@@ -57,7 +57,8 @@ export interface EmoteMatchResult {
 }
 
 export interface EmoteMatchChannel {
-  provider: ProviderId;
+  /** `whisper`: the whisper box's room, with no channel (Rust's `whisper_room`). */
+  provider: ProviderId | 'whisper';
   /** The login, slug or identifier the channel's emotes were fetched with. */
   channel: string;
   channelId?: string | null;

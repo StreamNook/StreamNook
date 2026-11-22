@@ -52,6 +52,14 @@ import {
   type StatusLine,
   type ThreadState,
 } from './whisperModel';
+import { EmotePickerPanel, useSwappingSmiley } from '../../components/chat/EmotePickerPanel';
+import { fetchAllEmotes, type EmoteSet } from '../../services/emoteService';
+import { getAppleEmojiUrl } from '../../services/emojiService';
+import { insertAtCaret } from '../../utils/chatInputWord';
+import { emotePanelHeight, useLastKeyboardHeight } from '../ui/keyboardHeight';
+
+/** The emote menu's surface in the keyboard's place, as in the chat box. */
+const PANEL_CLASS = 'h-full w-full border-t border-borderSubtle flex flex-col overflow-hidden !bg-background';
 
 const Picture: React.FC<{ id: string; url: string | null; size: number; name: string; live?: boolean }> = ({
   id,
@@ -176,6 +184,31 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
   const [draftKey] = useState(() => whisperDraftKey(whisperDraftOwner(), conversationKey));
   const [draft, setDraft] = useState(() => getWhisperDraft(draftKey));
   const [sendError, setSendError] = useState<string | null>(null);
+  // The emote menu (SN-291): emoji, your Twitch emotes, the globals and your
+  // 7TV personal emotes, in Rust's `whisper` room; the set loads on first open.
+  const [emotesOpen, setEmotesOpen] = useState(false);
+  const [whisperEmotes, setWhisperEmotes] = useState<EmoteSet | null>(null);
+  const keyboardHeight = useLastKeyboardHeight();
+  const { currentSmiley, cycleEmoteSmiley } = useSwappingSmiley();
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const emoteButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!emotesOpen || whisperEmotes) return;
+    let alive = true;
+    void fetchAllEmotes().then((set) => {
+      if (alive) setWhisperEmotes(set);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [emotesOpen, whisperEmotes]);
+  const insertEmote = (token: string) => {
+    setDraft((d) => {
+      const next = insertAtCaret(d, d.length, d.length, token).text;
+      setWhisperDraft(draftKey, next);
+      return next;
+    });
+  };
   const [reread, setReread] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const threadRef = useRef<ThreadState | null>(null);
@@ -460,8 +493,33 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
           className="chrome-glaze mx-2.5 mt-2 flex items-end gap-1.5 py-1 pl-3.5 pr-1"
           style={{ borderRadius: 22, '--glaze-frost': '24%' } as React.CSSProperties}
         >
+          <button
+            ref={emoteButtonRef}
+            type="button"
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => {
+              if (emotesOpen) {
+                // Back to the keyboard.
+                setEmotesOpen(false);
+                inputRef.current?.focus();
+                return;
+              }
+              cycleEmoteSmiley();
+              // The keyboard goes and the menu takes its place.
+              inputRef.current?.blur();
+              setEmotesOpen(true);
+            }}
+            disabled={!meta}
+            className={`-ml-2 shrink-0 self-end w-10 h-10 flex items-center justify-center active:opacity-70 disabled:opacity-40 ${emotesOpen ? 'text-accent' : ''}`}
+            aria-label="Emotes and emoji"
+            aria-pressed={emotesOpen}
+          >
+            <img src={getAppleEmojiUrl(currentSmiley)} alt="" draggable={false} className="h-[22px] w-[22px] object-contain" />
+          </button>
           <div className="flex-1 min-w-0 min-h-10 flex items-center">
             <textarea
+              ref={inputRef}
+              onFocus={() => setEmotesOpen(false)}
               value={draft}
               onChange={(e) => {
                 setDraft(e.target.value);
@@ -494,6 +552,25 @@ export const WhisperThread: React.FC<{ conversationKey: string; onBack: () => vo
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
             </svg>
           </button>
+        </div>
+        {/* The emote menu in the keyboard's place, at its height. */}
+        <div
+          className="overflow-hidden"
+          style={{ height: emotesOpen ? emotePanelHeight(keyboardHeight) : 0, marginTop: emotesOpen ? 8 : 0 }}
+        >
+          <EmotePickerPanel
+            open={emotesOpen}
+            onClose={() => setEmotesOpen(false)}
+            ignoreRef={emoteButtonRef}
+            emotes={whisperEmotes}
+            isTwitch
+            isKick={false}
+            isWhisper
+            isLoadingEmotes={!whisperEmotes}
+            onInsert={insertEmote}
+            gifs={false}
+            className={PANEL_CLASS}
+          />
         </div>
       </div>
     </div>

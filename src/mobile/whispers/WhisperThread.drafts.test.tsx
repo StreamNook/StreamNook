@@ -37,6 +37,11 @@ vi.mock('../mentions/mentionInbox', () => ({ closeInboxSheet: vi.fn() }));
 vi.mock('../mentions/InboxParts', () => ({ InboxParts: ({ text }: { text: string }) => <span>{text}</span> }));
 vi.mock('../../components/SevenTvAvatar', () => ({ SevenTvAvatar: () => <span /> }));
 vi.mock('../../components/chat/PinnedChatter', () => ({ PinnedChatter: () => <span /> }));
+// The composer's emote menu (SN-291) has nothing to do with drafts.
+vi.mock('../../components/chat/EmotePickerPanel', () => ({
+  EmotePickerPanel: () => null,
+  useSwappingSmiley: () => ({ currentSmiley: '🙂', cycleEmoteSmiley: () => {}, isSmileyTransitioning: false }),
+}));
 vi.mock('../../components/whispers/whisperView', () => ({ liveLine: () => null }));
 vi.mock('./whisperInbox', async () => {
   const { create } = await import('zustand');

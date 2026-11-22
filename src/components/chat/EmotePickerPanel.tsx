@@ -531,6 +531,11 @@ export interface EmotePickerPanelProps {
   isKick: boolean;
   /** YouTube chat: shows the emoji learned from this room's messages. */
   isYouTube?: boolean;
+  /** A whisper box (SN-291): no channel. Rust's `whisper` room offers what a
+   *  whisper can carry, your Twitch emotes, the 7TV, BTTV and FFZ globals and
+   *  your 7TV personal emotes, and the menu opens on 7TV, where those lead.
+   *  Pass with `isTwitch` and `emotes` from `fetchAllEmotes()` (no channel). */
+  isWhisper?: boolean;
   channelId?: string;
   channelLogin?: string;
   isLoadingEmotes?: boolean;
@@ -574,6 +579,7 @@ export function EmotePickerPanel({
   isTwitch,
   isKick,
   isYouTube = false,
+  isWhisper = false,
   channelId,
   channelLogin,
   isLoadingEmotes = false,
@@ -604,7 +610,7 @@ export function EmotePickerPanel({
   }
 
   const [selectedProvider, setSelectedProvider] = useState<ProviderTab>(
-    isTwitch ? 'twitch' : isKick ? 'kick' : isYouTube ? 'youtube' : 'emoji',
+    isWhisper ? '7tv' : isTwitch ? 'twitch' : isKick ? 'kick' : isYouTube ? 'youtube' : 'emoji',
   );
   // The emote tab to come back to from GIFs.
   const [lastEmoteTab, setLastEmoteTab] = useState<ProviderTab>(selectedProvider);
@@ -740,7 +746,7 @@ export function EmotePickerPanel({
   // (`emote_picker`), asked again whenever the tab, the search, the room's set
   // or your favorites change. YouTube emoji are not in Rust's set yet, so the
   // YouTube tab still groups its own below.
-  const pickerProvider = isTwitch ? 'twitch' : isKick ? 'kick' : isYouTube ? 'youtube' : null;
+  const pickerProvider = isWhisper ? 'whisper' : isTwitch ? 'twitch' : isKick ? 'kick' : isYouTube ? 'youtube' : null;
   const rustTab = selectedProvider !== 'emoji' && selectedProvider !== 'gifs' && selectedProvider !== 'youtube';
   const trimmedQuery = searchQuery.trim();
   // A typed query searches every source (below), so the tab's own answer is
@@ -751,11 +757,11 @@ export function EmotePickerPanel({
   const pickerKey = `${pickerProvider}|${channelLogin ?? ''}|${channelId ?? ''}|${rustTab ? selectedProvider : ''}|${pickerQuery}|${favoritesVersion}`;
   const [picker, setPicker] = useState<{ key: string; answer: PickerAnswer } | null>(null);
   useEffect(() => {
-    if (!open || !pickerProvider || !channelLogin) return;
+    if (!open || !pickerProvider || (!channelLogin && !isWhisper)) return;
     let cancelled = false;
     void invoke<PickerAnswer>('emote_picker', {
       provider: pickerProvider,
-      channel: channelLogin,
+      channel: channelLogin ?? '',
       channelId: channelId || null,
       tab: rustTab ? selectedProvider : null,
       query: pickerQuery,
@@ -769,16 +775,18 @@ export function EmotePickerPanel({
       cancelled = true;
     };
     // `emotes` is a dependency on purpose: a new or changed set means new rows.
-  }, [open, pickerProvider, channelLogin, channelId, rustTab, selectedProvider, pickerQuery, pickerKey, emotes]);
+  }, [open, pickerProvider, channelLogin, channelId, rustTab, selectedProvider, pickerQuery, pickerKey, emotes, isWhisper]);
   const answer = picker?.answer ?? null;
   const rustTabCount = (id: string) => answer?.tabs.find((t) => t.id === id)?.count ?? 0;
 
   const matchTarget = useMemo<EmoteMatchChannel | null>(
     () =>
-      channelLogin
-        ? { provider: isKick ? 'kick' : isYouTube ? 'youtube' : 'twitch', channel: channelLogin, channelId: channelId ?? null }
-        : null,
-    [channelLogin, channelId, isKick, isYouTube],
+      isWhisper
+        ? { provider: 'whisper', channel: '', channelId: null }
+        : channelLogin
+          ? { provider: isKick ? 'kick' : isYouTube ? 'youtube' : 'twitch', channel: channelLogin, channelId: channelId ?? null }
+          : null,
+    [channelLogin, channelId, isKick, isYouTube, isWhisper],
   );
 
   // Rust ranks across every source over the sets it holds (the same matcher

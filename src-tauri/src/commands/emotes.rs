@@ -228,6 +228,7 @@ pub async fn match_emote_tokens(
     state: State<'_, EmoteServiceState>,
     app_state: State<'_, AppState>,
 ) -> Result<EmoteMatchResult, String> {
+    let (provider, channel, channel_id) = whisper_room(provider, channel, channel_id);
     // The phones' "Only after a colon": the fill menu answers a plain word
     // with nothing, before any emote set is locked. Read from the settings
     // Rust holds right now, so the next keystroke after a save, or after a
@@ -552,6 +553,21 @@ pub async fn mention_suggestions(
 }
 
 /// Saved favorite emote ids, in the order they were saved.
+/// The emote set a whisper can use (SN-291). A whisper has no room, so the
+/// provider `whisper` reads the channel-less set `fetch_channel_emotes` caches
+/// when asked with no channel: your own Twitch emotes (global and subscriber)
+/// and the 7TV, BTTV and FFZ globals. Your 7TV personal emotes ride on top as
+/// in any Twitch room. Every other provider passes through unchanged.
+pub(crate) const WHISPER_SET: &str = "global";
+
+fn whisper_room(provider: Option<String>, channel: String, channel_id: Option<String>) -> (Option<String>, String, Option<String>) {
+    if provider.as_deref() == Some("whisper") {
+        (Some("twitch".to_string()), String::new(), Some(WHISPER_SET.to_string()))
+    } else {
+        (provider, channel, channel_id)
+    }
+}
+
 fn favorite_id_list() -> Vec<String> {
     cache_service::load_favorite_emotes()
         .ok()
@@ -581,6 +597,7 @@ pub async fn emote_picker(
     state: State<'_, EmoteServiceState>,
 ) -> Result<picker::PickerAnswer, String> {
     use picker::{Room, Tab};
+    let (provider, channel, channel_id) = whisper_room(provider, channel, channel_id);
     let room = Room::parse(provider.as_deref());
     let channel_id = channel_id.filter(|id| !id.is_empty());
     let tab = tab.as_deref().and_then(Tab::parse);
@@ -834,6 +851,19 @@ pub async fn emote_credit(
 mod tests {
     use super::*;
     use crate::services::emote_service::EmoteProvider;
+
+    /// SN-291: `whisper` is a Twitch room with no channel, on the channel-less set.
+    #[test]
+    fn the_whisper_room_reads_the_channel_less_set() {
+        assert_eq!(
+            whisper_room(Some("whisper".into()), "ignored".into(), Some("123".into())),
+            (Some("twitch".into()), String::new(), Some(WHISPER_SET.into()))
+        );
+        assert_eq!(
+            whisper_room(Some("kick".into()), "xqc".into(), None),
+            (Some("kick".into()), "xqc".into(), None)
+        );
+    }
 
     fn emote(provider: EmoteProvider, id: &str, name: &str) -> Emote {
         Emote {

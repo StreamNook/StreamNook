@@ -4,7 +4,11 @@
 // loaded page, keeps the draft, and sends what the viewer does.
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, type CSSProperties } from 'react';
 import { motion } from 'framer-motion';
-import { X, MessageCircle, Send, Search, Plus, ArrowLeft, Loader2, Users, Smile, User, Archive, RefreshCw, MoreHorizontal, Play } from 'lucide-react';
+import { X, MessageCircle, Send, Search, Plus, ArrowLeft, Loader2, Users, User, Archive, RefreshCw, MoreHorizontal, Play } from 'lucide-react';
+import { flushSync } from 'react-dom';
+import { EmotePickerPanel, useSwappingSmiley } from './chat/EmotePickerPanel';
+import { fetchAllEmotes, type EmoteSet } from '../services/emoteService';
+import { insertAtCaret } from '../utils/chatInputWord';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../stores/AppStore';
@@ -67,18 +71,6 @@ const LOAD_OLDER_PX = 80;
 const AT_BOTTOM_PX = 120;
 /** How long a refresh's words stay. */
 const STATUS_MS = 3000;
-
-// Emoji categories for the picker
-const emojiCategories: Record<string, string[]> = {
-    'Smileys': ['😀', '😃', '😄', '😁', '😅', '😂', '🤣', '😊', '😇', '🙂', '🙃', '😉', '😌', '😍', '🥰', '😘', '😗', '😙', '😚', '😋', '😛', '😜', '🤪', '😝', '🤑', '🤗', '🤭', '🤫', '🤔', '🤐', '🤨', '😐', '😑', '😶', '😏', '😒', '🙄', '😬', '🤥', '😔', '😪', '🤤', '😴', '😷', '🤒', '🤕', '🤢', '🤮', '🤧', '🥵', '🥶', '🥴', '😵', '🤯', '🤠', '🥳', '🥸', '😎', '🤓', '🧐'],
-    'Gestures': ['👍', '👎', '👊', '✊', '🤛', '🤜', '👏', '🙌', '👐', '🤲', '🤝', '🙏', '✌️', '🤞', '🤟', '🤘', '🤙', '👈', '👉', '👆', '👇', '☝️', '👋', '🤚', '🖐️', '✋', '🖖', '💪', '🦾', '🦿', '🦵', '🦶', '👂', '🦻', '👃', '🧠', '🫀', '🫁', '🦷', '🦴', '👀', '👁️', '👅', '👄'],
-    'Hearts': ['❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '🤎', '💔', '❣️', '💕', '💞', '💓', '💗', '💖', '💘', '💝', '💟', '♥️', '💌', '💋'],
-    'Animals': ['🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼', '🐨', '🐯', '🦁', '🐮', '🐷', '🐸', '🐵', '🙈', '🙉', '🙊', '🐔', '🐧', '🐦', '🐤', '🦆', '🦅', '🦉', '🦇', '🐺', '🐗', '🐴', '🦄', '🐝', '🐛', '🦋', '🐌', '🐞', '🐜', '🦟', '🦗', '🕷️', '🦂', '🐢', '🐍', '🦎', '🦖', '🦕', '🐙', '🦑', '🦐', '🦞', '🦀', '🐡', '🐠', '🐟', '🐬', '🐳', '🐋', '🦈', '🐊'],
-    'Food': ['🍎', '🍐', '🍊', '🍋', '🍌', '🍉', '🍇', '🍓', '🫐', '🍈', '🍒', '🍑', '🥭', '🍍', '🥥', '🥝', '🍅', '🍆', '🥑', '🥦', '🥬', '🥒', '🌶️', '🫑', '🌽', '🥕', '🫒', '🧄', '🧅', '🥔', '🍠', '🥐', '🥯', '🍞', '🥖', '🥨', '🧀', '🥚', '🍳', '🧈', '🥞', '🧇', '🥓', '🥩', '🍗', '🍖', '🦴', '🌭', '🍔', '🍟', '🍕', '🫓', '🥪', '🥙', '🧆', '🌮', '🌯', '🫔', '🥗'],
-    'Activities': ['⚽', '🏀', '🏈', '⚾', '🥎', '🎾', '🏐', '🏉', '🥏', '🎱', '🪀', '🏓', '🏸', '🏒', '🏑', '🥍', '🏏', '🪃', '🥅', '⛳', '🪁', '🏹', '🎣', '🤿', '🥊', '🥋', '🎽', '🛹', '🛼', '🛷', '⛸️', '🥌', '🎿', '⛷️', '🏂', '🪂', '🏋️', '🤼', '🤸', '🤺', '⛹️', '🤾', '🏌️', '🏇', '🧘', '🏄', '🏊', '🤽', '🚣', '🧗', '🚵', '🚴', '🏆', '🥇', '🥈', '🥉'],
-    'Objects': ['⌚', '📱', '💻', '⌨️', '🖥️', '💡', '🔦', '💎', '🔮', '🎮', '🎯', '🎨', '🎭', '🎪', '🎤', '🎧', '🎼', '🎹', '🥁', '🎷', '🎺', '🎸', '🪕', '🎻', '🎬', '🏹'],
-    'Symbols': ['❤️', '💯', '✨', '⭐', '🔥', '💥', '✅', '❌', '➕', '➖', '✖️', '➡️', '⬅️', '⬆️', '⬇️', '🔴', '🟠', '🟡', '🟢', '🔵', '🟣', '⚫', '⚪', '🟤']
-};
 
 interface OpenPage {
     key: string;
@@ -174,14 +166,16 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
     const [showMore, setShowMore] = useState(false);
     const [syncedAt, setSyncedAt] = useState<number | null>(null);
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-    const [emojiSearchQuery, setEmojiSearchQuery] = useState('');
-    const [selectedEmojiCategory, setSelectedEmojiCategory] = useState<string>('Smileys');
+    // What a whisper can carry (SN-291): your Twitch emotes and the 7TV, BTTV
+    // and FFZ globals, loaded on the first open; Rust adds your 7TV personal
+    // emotes in the picker's `whisper` room.
+    const [whisperEmotes, setWhisperEmotes] = useState<EmoteSet | null>(null);
+    const smiley = useSwappingSmiley();
     const [now, setNow] = useState(() => Date.now());
 
     const scrollRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const moreRef = useRef<HTMLDivElement>(null);
-    const emojiPickerRef = useRef<HTMLDivElement>(null);
     const emojiButtonRef = useRef<HTMLButtonElement>(null);
     const sendingRef = useRef(false);
     const loadingOlderRef = useRef(false);
@@ -441,7 +435,16 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
 
     // Close menus when clicking outside
     const markInsideMore = useOutsidePress(showMore, [moreRef], () => setShowMore(false));
-    const markInsideEmojiPicker = useOutsidePress(showEmojiPicker, [emojiPickerRef, emojiButtonRef], () => setShowEmojiPicker(false));
+    useEffect(() => {
+        if (!showEmojiPicker || whisperEmotes) return;
+        let alive = true;
+        void fetchAllEmotes().then((set) => {
+            if (alive) setWhisperEmotes(set);
+        });
+        return () => {
+            alive = false;
+        };
+    }, [showEmojiPicker, whisperEmotes]);
 
     const handleClose = useCallback(() => {
         setActiveKey(null);
@@ -564,16 +567,16 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
         }
     };
 
-    const insertEmoji = (emoji: string) => {
-        setMessage(prev => prev + emoji);
-        inputRef.current?.focus({ preventScroll: true });
-    };
-
-    const getFilteredEmojis = () => {
-        const categoryEmojis = emojiCategories[selectedEmojiCategory] || [];
-        if (!emojiSearchQuery) return categoryEmojis;
-        const allEmojis = Object.values(emojiCategories).flat();
-        return allEmojis.filter(emoji => emoji.includes(emojiSearchQuery));
+    // An emote or emoji from the picker goes in at the caret, spaced as the
+    // chat box spaces it.
+    const insertEmote = (name: string) => {
+        const ta = inputRef.current;
+        const value = ta?.value ?? message;
+        const { text, caret } = insertAtCaret(value, ta?.selectionStart ?? value.length, ta?.selectionEnd ?? value.length, name);
+        flushSync(() => setMessage(text));
+        const el = inputRef.current;
+        el?.focus({ preventScroll: true });
+        el?.setSelectionRange(caret, caret);
     };
 
     const handleProfileClick = () => {
@@ -1005,59 +1008,45 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
                                         </button>
                                     </div>
                                 )}
-                                {showEmojiPicker && (
-                                    <div ref={emojiPickerRef} onPointerDownCapture={markInsideEmojiPicker} className="absolute bottom-full left-[22px] right-[22px] mb-2 glass-flyout no-live-blur rounded-xl !p-0 overflow-hidden" style={{ height: '320px' }}>
-                                        <div className="p-3 border-b border-white/[0.06]">
-                                            <input
-                                                type="text"
-                                                value={emojiSearchQuery}
-                                                onChange={(e) => setEmojiSearchQuery(e.target.value)}
-                                                placeholder="Search emojis..."
-                                                className="w-full glass-input rounded-lg px-3 py-2 text-xs transition-colors"
-                                            />
-                                            <div className="flex gap-1 mt-2 overflow-x-auto scrollbar-thin pb-1">
-                                                {Object.keys(emojiCategories).map((category) => (
-                                                    <button
-                                                        type="button"
-                                                        key={category}
-                                                        onClick={() => { setSelectedEmojiCategory(category); setEmojiSearchQuery(''); }}
-                                                        className={`px-3 py-1.5 whitespace-nowrap ${selectedEmojiCategory === category ? `${ACCENT_BUTTON} !text-xs` : `${GLAZE_PILL} text-xs`}`}
-                                                        style={selectedEmojiCategory === category ? ACCENT_FILL : undefined}
-                                                    >
-                                                        {category}
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        </div>
-                                        <div className="p-3 overflow-y-auto scrollbar-thin" style={{ height: 'calc(100% - 90px)' }}>
-                                            <div className="grid grid-cols-8 gap-1">
-                                                {getFilteredEmojis().map((emoji, idx) => (
-                                                    <Tooltip key={`${emoji}-${idx}`} content={emoji} side="top">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => insertEmoji(emoji)}
-                                                            className="flex items-center justify-center p-2 hover:bg-white/[0.06] rounded-lg transition-colors"
-                                                        >
-                                                            <img src={getAppleEmojiUrl(emoji)} alt={emoji} className="w-6 h-6 object-contain" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; (e.target as HTMLImageElement).insertAdjacentText('afterend', emoji); }} />
-                                                        </button>
-                                                    </Tooltip>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    </div>
-                                )}
+                                {/* The chat box's emote menu in its whisper room (SN-291):
+                                    emoji, your Twitch emotes, the globals and your 7TV
+                                    personal emotes. No GIFs, commands or images: a
+                                    whisper carries only text. */}
+                                <EmotePickerPanel
+                                    open={showEmojiPicker}
+                                    onClose={() => setShowEmojiPicker(false)}
+                                    ignoreRef={emojiButtonRef}
+                                    emotes={whisperEmotes}
+                                    isTwitch
+                                    isKick={false}
+                                    isWhisper
+                                    isLoadingEmotes={!whisperEmotes}
+                                    onInsert={insertEmote}
+                                    gifs={false}
+                                    className="glass-flyout rounded-xl !p-0 absolute bottom-full left-[22px] right-[22px] mb-2 h-[420px] flex flex-col overflow-hidden origin-bottom z-[60]"
+                                />
 
                                 <div className={`${GLAZE_BANNER} relative flex items-end gap-2.5 py-2 pl-3 pr-2`} style={COMPOSER_BAR_STYLE}>
                                     <button
                                         type="button"
-                                        aria-label="Emoji"
+                                        aria-label="Emotes"
                                         ref={emojiButtonRef}
                                         onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+                                        onMouseLeave={smiley.cycleEmoteSmiley}
                                         className={`flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl transition-colors ${
                                             showEmojiPicker ? 'bg-accent/10 text-accent' : 'text-textSecondary hover:bg-white/[0.06] hover:text-textPrimary'
                                         }`}
                                     >
-                                        <Smile size={20} />
+                                        {showEmojiPicker ? (
+                                            <X size={18} aria-hidden />
+                                        ) : (
+                                            <img
+                                                src={getAppleEmojiUrl(smiley.currentSmiley)}
+                                                alt=""
+                                                draggable={false}
+                                                className={`h-5 w-5 object-contain transition-all ease-in-out ${smiley.isSmileyTransitioning ? 'scale-50 opacity-0 duration-100' : 'scale-100 opacity-100 duration-150'}`}
+                                            />
+                                        )}
                                     </button>
                                     {/* Wrapper so the spell-check underlay can sit over the
                                         textarea; the textarea keeps the `flex-1` sizing. */}
