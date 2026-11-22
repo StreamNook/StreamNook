@@ -56,7 +56,12 @@ pub fn clip_url(login: &str, slug: &str) -> String {
 }
 
 fn storage_path() -> Result<PathBuf, String> {
-    let owner = vod_progress_service::owner_id().unwrap_or_else(|| "anon".to_string());
+    storage_path_for(vod_progress_service::owner_id().as_deref())
+}
+
+/// The file of one account (`anon` when signed out).
+fn storage_path_for(owner: Option<&str>) -> Result<PathBuf, String> {
+    let owner = owner.filter(|o| !o.is_empty()).unwrap_or("anon");
     let dir = get_app_data_dir()
         .map_err(|e| format!("Failed to resolve app data dir: {e}"))?
         .join(STORE_DIR);
@@ -86,8 +91,13 @@ fn insert(clips: &mut Vec<MyClip>, clip: MyClip) {
 }
 
 pub fn record(clip: MyClip) -> Result<(), String> {
+    record_for(vod_progress_service::owner_id().as_deref(), clip)
+}
+
+/// Files a clip under the account that opened the editor, even if another signed in meanwhile.
+pub fn record_for(owner: Option<&str>, clip: MyClip) -> Result<(), String> {
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let path = storage_path()?;
+    let path = storage_path_for(owner)?;
     let mut clips = read(&path);
     insert(&mut clips, clip);
     write(&path, &clips)
@@ -100,8 +110,12 @@ pub fn list() -> Vec<MyClip> {
 }
 
 pub fn set_thumbnail(slug: &str, url: &str) -> Result<(), String> {
+    set_thumbnail_for(vod_progress_service::owner_id().as_deref(), slug, url)
+}
+
+pub fn set_thumbnail_for(owner: Option<&str>, slug: &str, url: &str) -> Result<(), String> {
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let path = storage_path()?;
+    let path = storage_path_for(owner)?;
     let mut clips = read(&path);
     let Some(clip) = clips.iter_mut().find(|c| c.slug == slug) else {
         return Ok(());

@@ -51,6 +51,8 @@ pub mod cast_session;
 pub mod category_tags;
 pub mod changelog;
 pub mod channel_media;
+pub mod clip_session;
+pub mod clip_trim;
 pub mod channel_avatars;
 pub mod ll_diagnostics;
 pub mod channel_points_websocket_service;

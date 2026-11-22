@@ -2129,6 +2129,62 @@ impl TwitchService {
         Ok((id, started_at))
     }
 
+    /// A live stream for a clip: Helix Streams by the channel's id, or by its login when the id
+    /// is not known yet (a `/clip` typed in a room still resolving). Brings the broadcast id
+    /// `CreateRawMedia` wants, the start, the title and name that fill the target, and the
+    /// answer's `Date` so the uptime is measured on Twitch's clock.
+    pub async fn live_for_clip(
+        user_id: Option<&str>,
+        login: &str,
+    ) -> std::result::Result<crate::services::clip_session::LiveSource, crate::services::clip_session::ClipFail> {
+        use crate::services::clip_session::{ClipFail, LiveSource};
+        let token = Self::get_token().await.map_err(|_| ClipFail::Reauth)?;
+        let query = match user_id.map(str::trim).filter(|id| !id.is_empty()) {
+            Some(id) => ("user_id", id.to_string()),
+            None if !login.trim().is_empty() => ("user_login", login.trim().to_lowercase()),
+            None => return Err(ClipFail::NoStream),
+        };
+        let resp = crate::services::http::client()
+            .get("https://api.twitch.tv/helix/streams")
+            .query(&[(query.0, query.1.as_str())])
+            .header(AUTHORIZATION, format!("Bearer {}", token))
+            .header("Client-Id", CLIENT_ID)
+            .send()
+            .await
+            .map_err(|_| ClipFail::Network)?;
+        match resp.status().as_u16() {
+            401 => return Err(ClipFail::Reauth),
+            429 => return Err(ClipFail::Throttled),
+            s if !(200..300).contains(&s) => return Err(ClipFail::Other),
+            _ => {}
+        }
+        let server_now_ms = resp
+            .headers()
+            .get(reqwest::header::DATE)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|d| chrono::DateTime::parse_from_rfc2822(d).ok())
+            .map(|d| d.timestamp_millis());
+        let json: serde_json::Value = resp.json().await.map_err(|_| ClipFail::Unsent)?;
+        let row = json
+            .get("data")
+            .and_then(|d| d.as_array())
+            .and_then(|a| a.first())
+            .ok_or(ClipFail::Offline)?;
+        let text = |key: &str| row.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let broadcast_id = text("id");
+        if broadcast_id.is_empty() {
+            return Err(ClipFail::Offline);
+        }
+        Ok(LiveSource {
+            broadcast_id,
+            started_at: text("started_at"),
+            title: text("title"),
+            user_id: text("user_id"),
+            user_name: text("user_name"),
+            server_now_ms,
+        })
+    }
+
     pub async fn get_user_info() -> Result<UserInfo> {
         // The token and the account generation it belongs to, read together.
         let (token, generation) = Self::get_token_with_generation().await?;

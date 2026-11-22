@@ -1,6 +1,7 @@
 use crate::models::settings::AppState;
 use crate::models::stream::{TwitchClip, TwitchStream, TwitchVideo};
 use crate::models::user::{ChannelInfo, UserInfo};
+use crate::services::clip_session::ClipFail;
 use crate::services::drops_auth_service::DropsAuthService;
 use crate::services::twitch_service::{DeviceCodeInfo, TokenHealthStatus, TwitchService};
 use anyhow::Result;
@@ -143,13 +144,37 @@ fn strip_typename(v: serde_json::Value) -> serde_json::Value {
     }
 }
 
+/// The clip calls' own client: a connect that stalls fails fast as a connect error, so a create
+/// that never left is told apart from one whose answer was lost.
+fn clip_client() -> &'static reqwest::Client {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(5))
+            .timeout(std::time::Duration::from_secs(30))
+            .build()
+            .unwrap_or_else(|_| crate::services::http::client().clone())
+    })
+}
+
+/// How long a clip GQL call may take.
+const CLIP_GQL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// The create mutation: a lost answer may still have made the clip.
+const OP_CREATE_CLIP: &str = "ClipCreation_CreateClipFromRawMedia";
+
+/// One clip GQL call, its failure typed: a connect error is Network, 401 Reauth, 429 Throttled.
+/// For the create mutation any other failure is Unknown (Twitch may have made the clip); for the
+/// rest a request that went out without a usable answer is Unsent and any other refusal Other.
 async fn clip_gql(
-    client: &reqwest::Client,
     token: &str,
     operation: &str,
     variables: serde_json::Value,
     hash: &str,
-) -> Result<serde_json::Value> {
+    timeout: std::time::Duration,
+) -> std::result::Result<serde_json::Value, ClipFail> {
+    use crate::services::clip_session::ClipFail as F;
+    let creates = operation == OP_CREATE_CLIP;
     let body = serde_json::json!({
         "operationName": operation,
         "variables": variables,
@@ -161,7 +186,18 @@ async fn clip_gql(
     // (chat_identity / channel_points / drops) sends these; the clip path must too.
     let device_id = uuid::Uuid::new_v4().to_string().replace('-', "");
     let session_id = uuid::Uuid::new_v4().to_string().replace('-', "");
-    let resp = client
+    let lost = |e: &reqwest::Error| {
+        if e.is_connect() {
+            F::Network
+        } else if creates && e.is_timeout() {
+            F::UnknownTimeout
+        } else if creates {
+            F::UnknownDropped
+        } else {
+            F::Unsent
+        }
+    };
+    let resp = clip_client()
         .post("https://gql.twitch.tv/gql")
         .header("Client-ID", ANDROID_CLIENT_ID)
         .header("Authorization", format!("OAuth {}", token))
@@ -171,23 +207,25 @@ async fn clip_gql(
         .header("X-Device-Id", device_id)
         .header("Client-Session-Id", session_id)
         .json(&body)
-        .timeout(std::time::Duration::from_secs(15))
+        .timeout(timeout)
         .send()
         .await
-        .map_err(|_| anyhow::anyhow!("NETWORK"))?;
+        .map_err(|e| lost(&e))?;
     let status = resp.status();
-    let json: serde_json::Value = resp.json().await.map_err(|_| anyhow::anyhow!("ERROR"))?;
-    if !status.is_success() {
-        return Err(anyhow::anyhow!(
-            "HTTP {} from {}",
-            status.as_u16(),
-            operation
-        ));
+    match status.as_u16() {
+        401 => return Err(F::Reauth),
+        429 => return Err(F::Throttled),
+        _ if !status.is_success() => {
+            warn!("[clip] {operation}: HTTP {}", status.as_u16());
+            return Err(if creates { F::UnknownDropped } else { F::Other });
+        }
+        _ => {}
     }
-    // Surface GQL-level errors verbatim (PersistedQueryNotFound, integrity, etc.)
-    // so the first live test tells us exactly what Twitch rejected.
+    let json: serde_json::Value = resp.json().await.map_err(|e| lost(&e))?;
+    // GQL-level errors (PersistedQueryNotFound, integrity, ...) go to the log, never to a shell.
     if let Some(errs) = json.get("errors").filter(|e| !e.is_null()) {
-        return Err(anyhow::anyhow!("{}: {}", operation, errs));
+        warn!("[clip] {operation}: {errs}");
+        return Err(if creates { F::UnknownDropped } else { F::Other });
     }
     Ok(json)
 }
@@ -211,18 +249,17 @@ async fn create_vod_clip_inner(
     let token = DropsAuthService::get_token()
         .await
         .map_err(|_| anyhow::anyhow!("REAUTH"))?;
-    let client = crate::services::http::client().clone();
     let offset = offset_seconds.max(0.0).round() as i64;
 
     // 1. Capture the raw media around the VOD offset.
     let raw = clip_gql(
-        &client,
         &token,
         "CreateRawMedia",
         serde_json::json!({
             "input": { "vodID": vod_id, "broadcastID": null, "offsetSeconds": offset }
         }),
         H_CREATE_RAW_MEDIA,
+        CLIP_GQL_TIMEOUT,
     )
     .await?;
     let raw_media = raw
@@ -276,11 +313,11 @@ async fn create_vod_clip_inner(
             tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
         }
         let made = clip_gql(
-            &client,
             &token,
-            "ClipCreation_CreateClipFromRawMedia",
+            OP_CREATE_CLIP,
             clip_vars.clone(),
             H_CREATE_CLIP_FROM_RAW,
+            CLIP_GQL_TIMEOUT,
         )
         .await?;
         let payload = made.pointer("/data/createClipFromRawMedia");
@@ -329,13 +366,21 @@ async fn get_clip_render_status_inner(slug: &str) -> Result<ClipRenderStatus> {
     let token = DropsAuthService::get_token()
         .await
         .map_err(|_| anyhow::anyhow!("REAUTH"))?;
-    let client = crate::services::http::client().clone();
+    Ok(clip_render_status(&token, slug, CLIP_GQL_TIMEOUT).await?)
+}
+
+/// A clip's render state with a given credential and deadline (the clip session's wait).
+async fn clip_render_status(
+    token: &str,
+    slug: &str,
+    timeout: std::time::Duration,
+) -> std::result::Result<ClipRenderStatus, ClipFail> {
     let json = clip_gql(
-        &client,
-        &token,
+        token,
         "ShareClipRenderStatus",
         serde_json::json!({ "slug": slug }),
         H_SHARE_CLIP_RENDER_STATUS,
+        timeout,
     )
     .await?;
 
@@ -374,23 +419,30 @@ async fn get_clip_render_status_inner(slug: &str) -> Result<ClipRenderStatus> {
     })
 }
 
-/// Delete a clip the user owns via `Clips_DeleteClips`.
+/// Delete a clip the user owns via `Clips_DeleteClips`; its "Your clips" row goes with it.
 #[tauri::command]
-pub async fn delete_clip(slug: String) -> Result<(), String> {
-    delete_clip_inner(&slug).await.map_err(|e| e.to_string())
+pub async fn delete_clip(app: AppHandle, slug: String) -> Result<(), String> {
+    delete_clip_inner(&slug).await.map_err(|e| e.to_string())?;
+    let forget = slug.clone();
+    match tokio::task::spawn_blocking(move || crate::services::my_clips::forget(&forget)).await {
+        Ok(Err(e)) => warn!("[Clip] could not forget {slug}: {e}"),
+        Err(e) => warn!("[Clip] could not forget {slug}: {e}"),
+        Ok(Ok(())) => {}
+    }
+    notify_my_clips(&app);
+    Ok(())
 }
 
 async fn delete_clip_inner(slug: &str) -> Result<()> {
     let token = DropsAuthService::get_token()
         .await
         .map_err(|_| anyhow::anyhow!("REAUTH"))?;
-    let client = crate::services::http::client().clone();
     clip_gql(
-        &client,
         &token,
         "Clips_DeleteClips",
         serde_json::json!({ "input": { "slugs": [slug] } }),
         H_DELETE_CLIPS,
+        CLIP_GQL_TIMEOUT,
     )
     .await?;
     Ok(())
@@ -414,20 +466,16 @@ pub struct MadeClip {
     pub channel_name: String,
 }
 
-/// The words a phone shows when a clip cannot be made, from the core's error codes.
-fn clip_failure_words(code: &str, live: bool) -> String {
-    if code.contains("OFFLINE") {
-        "You can only clip a live stream".to_string()
-    } else if code.contains("REAUTH") {
-        "Sign in to Twitch again to make clips".to_string()
-    } else if code.contains("EARLY") && live {
-        "This stream just started. Give it 30 seconds before clipping.".to_string()
-    } else if code.contains("EARLY") {
-        "Play at least 30 seconds of the video first".to_string()
-    } else if code.contains("THROTTLED") {
-        "Twitch is busy making clips. Try again in a minute.".to_string()
-    } else {
-        "Could not make a clip".to_string()
+/// The words the quick clip (`clip_create`, the iPhone's sheet before the trim editor) shows.
+/// Kept as they were until that sheet is gone.
+fn clip_failure_words(fail: &ClipFail) -> String {
+    match fail {
+        ClipFail::Offline => "You can only clip a live stream".to_string(),
+        ClipFail::Reauth => "Sign in to Twitch again to make clips".to_string(),
+        ClipFail::EarlyLive => "This stream just started. Give it 30 seconds before clipping.".to_string(),
+        ClipFail::EarlyVod => "Play at least 30 seconds of the video first".to_string(),
+        ClipFail::Throttled => "Twitch is busy making clips. Try again in a minute.".to_string(),
+        _ => "Could not make a clip".to_string(),
     }
 }
 
@@ -456,10 +504,9 @@ pub async fn clip_create(
     let made = quick_clip(&channel_id, vod_id.as_deref(), vod_offset, title.clone()).await;
     let (raw_title, slug, duration) = match made {
         Ok(made) => made,
-        Err(e) => {
-            let code = e.to_string();
-            warn!("[Clip] {login}: {code}");
-            return Err(clip_failure_words(&code, live));
+        Err(fail) => {
+            warn!("[Clip] {login}: {fail:?}");
+            return Err(clip_failure_words(&fail));
         }
     };
     let clip = crate::services::my_clips::MyClip {
@@ -512,28 +559,197 @@ async fn quick_clip(
     vod_id: Option<&str>,
     vod_offset: Option<f64>,
     title: Option<String>,
-) -> Result<(String, String, f64)> {
+) -> std::result::Result<(String, String, f64), ClipFail> {
+    let token = DropsAuthService::get_token().await.map_err(|_| ClipFail::Reauth)?;
     let (broadcast_id, offset) = match vod_id {
         Some(_) => (None, quick_clip_offset(vod_offset, None, 0)),
         None => {
-            let (broadcast_id, started_at) = TwitchService::get_live_broadcast(channel_id).await?;
-            let offset = quick_clip_offset(None, Some(&started_at), chrono::Utc::now().timestamp_millis());
-            (Some(broadcast_id), offset)
+            let live = TwitchService::live_for_clip(Some(channel_id), "").await?;
+            let now = live.server_now_ms.unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
+            (Some(live.broadcast_id), quick_clip_offset(None, Some(&live.started_at), now))
         }
     };
-    let offset = offset.ok_or_else(|| anyhow::anyhow!("NO_OFFSET"))?;
+    let offset = offset.ok_or(ClipFail::NoStart)?;
     if offset < QUICK_CLIP_SECONDS {
-        return Err(anyhow::anyhow!("EARLY"));
+        return Err(if vod_id.is_none() { ClipFail::EarlyLive } else { ClipFail::EarlyVod });
     }
-    let session = begin_clip_edit_inner(vod_id, broadcast_id.as_deref(), offset).await?;
+    let session = begin_clip_edit_inner(&token, vod_id, broadcast_id.as_deref(), offset).await?;
     let length = QUICK_CLIP_SECONDS.min(session.duration_seconds.max(5.0));
     let start = (session.duration_seconds - length).max(0.0);
     let title = title
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty())
         .unwrap_or_else(|| "Clip".to_string());
-    let made = finalize_clip_inner(&session.raw_media_id, start, length, Some(title.clone())).await?;
+    let made = finalize_clip_inner(&token, &session.raw_media_id, start, length, Some(title.clone())).await?;
     Ok((title, made.id, length))
+}
+
+// --- The clip editor's session (every shell) -----------------------------------------------
+// `services::clip_session` owns the session; these commands are its doors and `AppClipBackend`
+// is how it reaches Twitch and "Your clips".
+
+use crate::services::clip_session::{
+    self as clip_session, Answer, Capture, ClipBackend, ClipSessions, ClipState, Ev, LiveSource, RenderStatus,
+};
+
+struct AppClipBackend {
+    app: AppHandle,
+}
+
+#[async_trait::async_trait]
+impl ClipBackend for AppClipBackend {
+    async fn token(&self) -> std::result::Result<String, ClipFail> {
+        DropsAuthService::get_token().await.map_err(|_| ClipFail::Reauth)
+    }
+
+    async fn live(&self, channel_id: Option<&str>, login: &str) -> std::result::Result<LiveSource, ClipFail> {
+        TwitchService::live_for_clip(channel_id, login).await
+    }
+
+    async fn capture(
+        &self,
+        token: &str,
+        vod_id: Option<&str>,
+        broadcast_id: Option<&str>,
+        offset: f64,
+    ) -> std::result::Result<Capture, ClipFail> {
+        let s = begin_clip_edit_inner(token, vod_id, broadcast_id, offset).await?;
+        Ok(Capture { raw_media_id: s.raw_media_id, preview_url: s.preview_url, window: s.duration_seconds })
+    }
+
+    async fn finish(
+        &self,
+        token: &str,
+        raw_media_id: &str,
+        start: f64,
+        length: f64,
+        title: &str,
+    ) -> std::result::Result<String, ClipFail> {
+        Ok(finalize_clip_inner(token, raw_media_id, start, length, Some(title.to_string())).await?.id)
+    }
+
+    async fn render(&self, token: &str, slug: &str) -> std::result::Result<RenderStatus, ClipFail> {
+        let s = clip_render_status(token, slug, std::time::Duration::from_secs(3)).await?;
+        Ok(RenderStatus { ready: s.ready, thumbnail: s.thumbnail })
+    }
+
+    async fn play_url(&self, slug: &str) -> std::result::Result<String, ClipFail> {
+        // The web session, as `resolve_clip_media` plays a clip from chat.
+        let oauth = self.app.state::<AppState>().twitch_auth.get_token().await.ok();
+        crate::services::twitch_resolver::resolve_clip(slug, oauth.as_deref(), "best")
+            .await
+            .map(|r| r.url)
+            .map_err(|_| ClipFail::Other)
+    }
+
+    fn owner(&self) -> Option<String> {
+        crate::services::vod_progress_service::owner_id()
+    }
+
+    fn now_ms(&self) -> i64 {
+        chrono::Utc::now().timestamp_millis()
+    }
+
+    fn record(&self, owner: Option<&str>, clip: crate::services::my_clips::MyClip) {
+        let slug = clip.slug.clone();
+        if let Err(e) = crate::services::my_clips::record_for(owner, clip) {
+            warn!("[Clip] could not record {slug}: {e}");
+        }
+        notify_my_clips(&self.app);
+    }
+
+    fn set_thumbnail(&self, owner: Option<&str>, slug: &str, url: &str) {
+        if let Err(e) = crate::services::my_clips::set_thumbnail_for(owner, slug, url) {
+            warn!("[Clip] could not set the thumbnail of {slug}: {e}");
+        }
+        notify_my_clips(&self.app);
+    }
+}
+
+/// The app's one clip session, made on first use.
+fn clip_sessions(app: &AppHandle) -> std::sync::Arc<ClipSessions> {
+    static SESSIONS: std::sync::OnceLock<std::sync::Arc<ClipSessions>> = std::sync::OnceLock::new();
+    SESSIONS
+        .get_or_init(|| {
+            let spawn: clip_session::Spawner =
+                std::sync::Arc::new(|f| tauri::async_runtime::spawn(f).inner().abort_handle());
+            ClipSessions::new(
+                std::sync::Arc::new(AppClipBackend { app: app.clone() }),
+                std::sync::Arc::new(clip_session::AppSink(app.clone())),
+                spawn,
+            )
+        })
+        .clone()
+}
+
+/// Opens the clip editor for a target (or keeps the open one for the same clip). Refusals are
+/// sentences.
+#[tauri::command]
+pub async fn clip_open(
+    app: AppHandle,
+    channel_id: Option<String>,
+    login: String,
+    name: Option<String>,
+    title: Option<String>,
+    vod_id: Option<String>,
+    vod_offset: Option<f64>,
+) -> Result<ClipState, String> {
+    let target = clip_session::check_target(
+        channel_id.as_deref(),
+        &login,
+        name.as_deref(),
+        title.as_deref(),
+        vod_id.as_deref(),
+        vod_offset,
+    )
+    .map_err(|f| f.words())?;
+    let sessions = clip_sessions(&app);
+    let owner = sessions.backend().owner();
+    match sessions.feed(Ev::Open { target, owner }) {
+        (Answer::Refused(f), _) => Err(f.words()),
+        (_, state) => Ok(state),
+    }
+}
+
+/// The person's selection or title so far (sent at a drag's end and after typing settles).
+#[tauri::command]
+pub async fn clip_draft(
+    app: AppHandle,
+    id: u64,
+    seq: u64,
+    start: Option<f64>,
+    end: Option<f64>,
+    title: Option<String>,
+) -> Result<ClipState, String> {
+    let selection = start.zip(end);
+    Ok(clip_sessions(&app).feed(Ev::Draft { id, seq, selection, title }).1)
+}
+
+/// Create clip: settles the selection and the title and makes the clip.
+#[tauri::command]
+pub async fn clip_finish(
+    app: AppHandle,
+    id: u64,
+    start: Option<f64>,
+    length: Option<f64>,
+    title: String,
+) -> Result<ClipState, String> {
+    match clip_sessions(&app).feed(Ev::Finish { id, start, length, title }) {
+        (Answer::Stale, _) => Err(clip_session::STALE_WORDS.to_string()),
+        (_, state) => Ok(state),
+    }
+}
+
+/// Closes the editor. A clip being made still gets made.
+#[tauri::command]
+pub async fn clip_close(app: AppHandle, id: u64) -> Result<ClipState, String> {
+    Ok(clip_sessions(&app).feed(Ev::Close { id }).1)
+}
+
+/// The newest clip session state, for a shell that mounts or comes back.
+#[tauri::command]
+pub async fn clip_session_get(app: AppHandle) -> Result<ClipState, String> {
+    Ok(clip_sessions(&app).snapshot())
 }
 
 /// "Your clips", newest first.
@@ -591,11 +807,11 @@ mod quick_clip_tests {
 
     #[test]
     fn failures_read_as_words() {
-        assert_eq!(clip_failure_words("OFFLINE", true), "You can only clip a live stream");
-        assert_eq!(clip_failure_words("EARLY", true), "This stream just started. Give it 30 seconds before clipping.");
-        assert_eq!(clip_failure_words("EARLY", false), "Play at least 30 seconds of the video first");
-        assert_eq!(clip_failure_words("REAUTH", true), "Sign in to Twitch again to make clips");
-        assert_eq!(clip_failure_words("boom", true), "Could not make a clip");
+        assert_eq!(clip_failure_words(&ClipFail::Offline), "You can only clip a live stream");
+        assert_eq!(clip_failure_words(&ClipFail::EarlyLive), "This stream just started. Give it 30 seconds before clipping.");
+        assert_eq!(clip_failure_words(&ClipFail::EarlyVod), "Play at least 30 seconds of the video first");
+        assert_eq!(clip_failure_words(&ClipFail::Reauth), "Sign in to Twitch again to make clips");
+        assert_eq!(clip_failure_words(&ClipFail::Other), "Could not make a clip");
     }
 }
 
@@ -663,21 +879,21 @@ pub async fn begin_clip_edit(
     broadcast_id: Option<String>,
     offset_seconds: f64,
 ) -> Result<ClipEditSession, String> {
-    begin_clip_edit_inner(vod_id.as_deref(), broadcast_id.as_deref(), offset_seconds)
+    let token = DropsAuthService::get_token().await.map_err(|_| ClipFail::Reauth.words())?;
+    begin_clip_edit_inner(&token, vod_id.as_deref(), broadcast_id.as_deref(), offset_seconds)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|f| f.words())
 }
 
+/// The longest the footage may take to get ready after Twitch accepts the capture.
+const RAW_MEDIA_WAIT: std::time::Duration = std::time::Duration::from_secs(45);
+
 async fn begin_clip_edit_inner(
+    token: &str,
     vod_id: Option<&str>,
     broadcast_id: Option<&str>,
     offset_seconds: f64,
-) -> Result<ClipEditSession> {
-    // The editor shows this text as it is, so it is a sentence, not REAUTH.
-    let token = DropsAuthService::get_token()
-        .await
-        .map_err(|_| anyhow::anyhow!("Sign in to Twitch again to make clips."))?;
-    let client = crate::services::http::client().clone();
+) -> std::result::Result<ClipEditSession, ClipFail> {
     let offset = offset_seconds.max(0.0).round() as i64;
 
     // 1. Capture the raw-media window around the offset. The input differs only in
@@ -698,14 +914,16 @@ async fn begin_clip_edit_inner(
         if attempt > 0 {
             tokio::time::sleep(std::time::Duration::from_secs(4)).await;
         }
-        let raw = clip_gql(
-            &client,
-            &token,
-            "CreateRawMedia",
-            vars.clone(),
-            H_CREATE_RAW_MEDIA,
-        )
-        .await?;
+        let raw = match clip_gql(token, "CreateRawMedia", vars.clone(), H_CREATE_RAW_MEDIA, CLIP_GQL_TIMEOUT).await {
+            Ok(raw) => raw,
+            // An HTTP throttle is retried like a payload one.
+            Err(ClipFail::Throttled) => {
+                last_err = "REQUEST_THROTTLED (HTTP 429)".to_string();
+                last_code = Some("REQUEST_THROTTLED".to_string());
+                continue;
+            }
+            Err(f) => return Err(f),
+        };
         if let Some(id) = raw
             .pointer("/data/createRawMedia/rawMedia/id")
             .and_then(|v| v.as_str())
@@ -730,55 +948,88 @@ async fn begin_clip_edit_inner(
     }
     let raw_media_id = raw_media_id.ok_or_else(|| {
         warn!("[clip] CreateRawMedia refused: {}", last_err);
-        anyhow::anyhow!(raw_media_refusal(last_code.as_deref(), &last_err))
+        ClipFail::Words {
+            text: raw_media_refusal(last_code.as_deref(), &last_err),
+            retry: last_code.as_deref() != Some("CHANNEL_NOT_CLIPPABLE"),
+        }
     })?;
 
     // 2. Poll GetRawMedia until the footage has processed (status CREATED), then
-    // grab its signed source + duration.
-    for attempt in 0..30u32 {
-        if attempt > 0 {
-            tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+    // grab its signed source + duration. A read that fails in passing (a dropped
+    // connection, a throttle) counts as not ready yet; only a refused sign-in ends it.
+    let mut answered = false;
+    let poll = async {
+        for attempt in 0..30u32 {
+            if attempt > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+            }
+            let g = match clip_gql(
+                token,
+                "GetRawMedia",
+                serde_json::json!({ "id": raw_media_id }),
+                H_GET_RAW_MEDIA,
+                std::time::Duration::from_secs(5),
+            )
+            .await
+            {
+                Ok(g) => g,
+                Err(ClipFail::Reauth) => return Err(ClipFail::Reauth),
+                Err(ClipFail::Network | ClipFail::Unsent) => continue,
+                Err(_) => {
+                    answered = true;
+                    continue;
+                }
+            };
+            answered = true;
+            let rm = g.pointer("/data/rawMedia");
+            let ready = rm
+                .and_then(|m| m.get("status"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.eq_ignore_ascii_case("CREATED"))
+                .unwrap_or(false);
+            if !ready {
+                continue;
+            }
+            let asset_rendition = rm.and_then(|m| m.pointer("/assets/0/renditions/0"));
+            let duration_seconds = asset_rendition
+                .and_then(|r| r.get("duration"))
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
+            // Twitch sometimes says CREATED before it has the length: keep polling.
+            if !(duration_seconds > 0.0) {
+                continue;
+            }
+            let preview_url = asset_rendition
+                .and_then(|r| r.get("sourceURL"))
+                .and_then(|v| v.as_str())
+                .or_else(|| {
+                    rm.and_then(|m| m.pointer("/renditions/0/sourceURL"))
+                        .and_then(|v| v.as_str())
+                })
+                .map(String::from);
+            if let Some(preview_url) = preview_url.filter(|s| !s.is_empty()) {
+                return Ok(Some(ClipEditSession {
+                    raw_media_id: raw_media_id.clone(),
+                    duration_seconds,
+                    preview_url,
+                }));
+            }
         }
-        let g = clip_gql(
-            &client,
-            &token,
-            "GetRawMedia",
-            serde_json::json!({ "id": raw_media_id }),
-            H_GET_RAW_MEDIA,
-        )
-        .await?;
-        let rm = g.pointer("/data/rawMedia");
-        let ready = rm
-            .and_then(|m| m.get("status"))
-            .and_then(|v| v.as_str())
-            .map(|s| s.eq_ignore_ascii_case("CREATED"))
-            .unwrap_or(false);
-        if !ready {
-            continue;
-        }
-        let asset_rendition = rm.and_then(|m| m.pointer("/assets/0/renditions/0"));
-        let duration_seconds = asset_rendition
-            .and_then(|r| r.get("duration"))
-            .and_then(|v| v.as_f64())
-            .unwrap_or(0.0);
-        let preview_url = asset_rendition
-            .and_then(|r| r.get("sourceURL"))
-            .and_then(|v| v.as_str())
-            .or_else(|| {
-                rm.and_then(|m| m.pointer("/renditions/0/sourceURL"))
-                    .and_then(|v| v.as_str())
-            })
-            .map(String::from);
-        if let Some(preview_url) = preview_url.filter(|s| !s.is_empty()) {
-            return Ok(ClipEditSession {
-                raw_media_id,
-                duration_seconds,
-                preview_url,
-            });
-        }
+        Ok(None)
+    };
+    match tokio::time::timeout(RAW_MEDIA_WAIT, poll).await {
+        Ok(Ok(Some(session))) => return Ok(session),
+        Ok(Err(fail)) => return Err(fail),
+        Ok(Ok(None)) | Err(_) => {}
     }
-    warn!("[clip] raw media {} never finished processing", raw_media_id);
-    Err(anyhow::anyhow!("The footage took too long to get ready. Try again in a moment."))
+    warn!("[clip] raw media {raw_media_id} never finished processing (answered: {answered})");
+    if !answered {
+        return Err(ClipFail::Network);
+    }
+    Err(ClipFail::Words {
+        text: "The footage took too long to get ready. Try again in a moment.".to_string(),
+        retry: true,
+    })
 }
 
 #[tauri::command]
@@ -788,21 +1039,19 @@ pub async fn finalize_clip(
     duration_seconds: f64,
     title: Option<String>,
 ) -> Result<CreateClipResult, String> {
-    finalize_clip_inner(&raw_media_id, start_seconds, duration_seconds, title)
+    let token = DropsAuthService::get_token().await.map_err(|_| ClipFail::Reauth.words())?;
+    finalize_clip_inner(&token, &raw_media_id, start_seconds, duration_seconds, title)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|f| f.words())
 }
 
 async fn finalize_clip_inner(
+    token: &str,
     raw_media_id: &str,
     start_seconds: f64,
     duration_seconds: f64,
     title: Option<String>,
-) -> Result<CreateClipResult> {
-    let token = DropsAuthService::get_token()
-        .await
-        .map_err(|_| anyhow::anyhow!("REAUTH"))?;
-    let client = crate::services::http::client().clone();
+) -> std::result::Result<CreateClipResult, ClipFail> {
     let clip_title = title
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty())
@@ -825,21 +1074,14 @@ async fn finalize_clip_inner(
         }
     });
 
-    // The raw media is already CREATED (begin_clip_edit waited), so this usually
-    // succeeds first try; a couple retries cover a brief readiness lag.
-    let mut last_detail = String::from("(no clip, no error field)");
-    for attempt in 0..5u32 {
+    // The raw media is already CREATED (the capture waited). A create is not safe to repeat
+    // (Twitch may have made the clip from a lost answer), so only Twitch's own "try again" for its
+    // music check runs it a second time; a lost answer, a 5xx or a GQL error is Unknown and stops.
+    for attempt in 0..2u32 {
         if attempt > 0 {
             tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
         }
-        let made = clip_gql(
-            &client,
-            &token,
-            "ClipCreation_CreateClipFromRawMedia",
-            vars.clone(),
-            H_CREATE_CLIP_FROM_RAW,
-        )
-        .await?;
+        let made = clip_gql(token, OP_CREATE_CLIP, vars.clone(), H_CREATE_CLIP_FROM_RAW, CLIP_GQL_TIMEOUT).await?;
         let payload = made.pointer("/data/createClipFromRawMedia");
         if let Some(slug) = payload
             .and_then(|p| p.get("clip"))
@@ -851,15 +1093,20 @@ async fn finalize_clip_inner(
                 edit_url: format!("https://clips.twitch.tv/{}/edit", slug),
             });
         }
-        if let Some(code) = payload.and_then(|p| p.get("error")).and_then(clip_error_code) {
-            let (message, retry) = clip_error_message(&code);
-            if !retry {
-                return Err(anyhow::anyhow!("{message}"));
-            }
-            last_detail = message.to_string();
+        let Some(code) = payload.and_then(|p| p.get("error")).and_then(clip_error_code) else {
+            warn!("[clip] create answered with neither a clip nor an error: {made}");
+            return Err(ClipFail::UnknownDropped);
+        };
+        if code == "RAW_MEDIA_NOT_FOUND" {
+            return Err(ClipFail::RawMediaGone);
         }
+        let (message, retry) = clip_error_message(&code);
+        if code == "CONTENT_CHECK_UNAVAILABLE" && attempt == 0 {
+            continue;
+        }
+        return Err(ClipFail::Words { text: message.to_string(), retry });
     }
-    Err(anyhow::anyhow!("{}", last_detail))
+    Err(ClipFail::Words { text: clip_error_message("CONTENT_CHECK_UNAVAILABLE").0.to_string(), retry: true })
 }
 
 /// The code in a `createClipFromRawMedia` error: Twitch sends the code as a string, or an

@@ -101,7 +101,7 @@ pub static BUILTINS: &[Builtin] = &[
     cmd("popout", &["popoutchannel"], "Everyone", "/popout [channel]", "Open this (or another) channel's popout chat in your browser", "", &["/popout", "/popout someone"], LOCAL),
     cmd("popup", &[], "Everyone", "/popup [channel]", "Open this (or another) channel in a new StreamNook MultiChat window", "Opens a MultiChat window with that channel, no browser involved.", &["/popup", "/popup someone"], LOCAL | DESKTOP_ONLY),
     cmd("r", &[], "Everyone", "/r <message>", "Reply to the last whisper you received", "Replies to whoever whispered you most recently, so you never have to type their name.", &["/r sure, sounds good"], LOCAL),
-    cmd("clip", &["createclip"], "Everyone", "/clip", "Create a clip of the last 30 seconds of the current stream", "Creates a clip through Twitch and copies the link. The clip editor opens in your browser if you want to trim it.", &[], 0),
+    cmd("clip", &["createclip"], "Everyone", "/clip [title]", "Clip the stream or video you are watching", "Opens the clip editor: trim the moment (5 to 60 seconds) and give it a title. In another channel's chat it clips that channel's live stream.", &[], 0),
     cmd("chatters", &[], "Everyone", "/chatters", "Show how many chatters are connected right now", "", &[], LOCAL),
     cmd("ignore", &[], "Everyone", "/ignore <user>", "Hide a user from your chat everywhere (local only)", "Hides that person in every StreamNook chat. Twitch never knows. Undo it with /unignore.", &["/ignore someuser"], LOCAL),
     cmd("settitle", &[], "Channel", "/settitle <title>", "Set the stream title. Broadcaster and editors", "", &["/settitle Chill Sunday stream"], 0),

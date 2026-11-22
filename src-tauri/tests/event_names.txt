@@ -41,6 +41,7 @@ chat-mention-ping
 chat-overlay-click-through
 chat-rebuilt
 chat-tabs
+clip-session://changed
 discord-presence://changed
 discord-presence://page
 drop-claimed

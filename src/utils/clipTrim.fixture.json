@@ -1,0 +1,85 @@
+{
+  "_note": "The clip trim rule's cases. Rust services/clip_trim.rs owns the rule; src/utils/clipTrim.ts and iPhone SNKit/ClipTrim.swift are ports pinned here. Numbers in default, settle and drag are multiples of 1/64; \"inf\", \"-inf\" and \"nan\" stand for the non-finite numbers. A string may be [[piece, times], ...] joined.",
+  "default": [
+    { "window": 90, "want": [60, 90] },
+    { "window": 20, "want": [0, 20] },
+    { "window": 5, "want": [0, 5] },
+    { "window": 90.015625, "want": [60.015625, 90.015625] }
+  ],
+  "settle": [
+    { "start": 60, "length": 30, "window": 90, "want": [60, 30] },
+    { "start": 70, "length": 30, "window": 90, "want": [60, 30] },
+    { "start": -5, "length": 30, "window": 90, "want": [0, 30] },
+    { "start": 10, "length": 2, "window": 90, "want": [10, 5] },
+    { "start": 10, "length": 75, "window": 90, "want": [10, 60] },
+    { "start": 1, "length": 7.000000000000001, "window": 7, "want": [0, 7] },
+    { "start": 5, "length": 10, "window": 5, "want": [0, 5] },
+    { "start": 0, "length": 10, "window": 4.5, "want": null },
+    { "start": "nan", "length": 10, "window": 90, "want": null },
+    { "start": 0, "length": "inf", "window": 90, "want": null }
+  ],
+  "drag": [
+    { "grip": "start", "s0": 60, "e0": 90, "delta": -10, "window": 90, "want": [50, 90] },
+    { "grip": "start", "s0": 60, "e0": 90, "delta": -45, "window": 90, "want": [30, 90] },
+    { "grip": "start", "s0": 60, "e0": 90, "delta": 40, "window": 90, "want": [85, 90] },
+    { "grip": "start", "s0": 10, "e0": 40, "delta": -20, "window": 90, "want": [0, 40] },
+    { "grip": "start", "s0": 0, "e0": 3, "delta": -1, "window": 90, "want": [0, 3] },
+    { "grip": "start", "s0": 60, "e0": 90, "delta": "inf", "window": 90, "want": [60, 90] },
+    { "grip": "end", "s0": 60, "e0": 90, "delta": 10, "window": 90, "want": [60, 90] },
+    { "grip": "end", "s0": 60, "e0": 90, "delta": -40, "window": 90, "want": [60, 65] },
+    { "grip": "end", "s0": 10, "e0": 40, "delta": 50, "window": 90, "want": [10, 70] },
+    { "grip": "end", "s0": 87, "e0": 90, "delta": 0, "window": 90, "want": [87, 90] },
+    { "grip": "end", "s0": 60, "e0": 90, "delta": "nan", "window": 90, "want": [60, 90] },
+    { "grip": "body", "s0": 60, "e0": 90, "delta": -20, "window": 90, "want": [40, 70] },
+    { "grip": "body", "s0": 60, "e0": 90, "delta": 20, "window": 90, "want": [60, 90] },
+    { "grip": "body", "s0": 10, "e0": 40, "delta": -30, "window": 90, "want": [0, 30] },
+    { "grip": "body", "s0": 0, "e0": 10, "delta": 1, "window": 7.5, "want": [0, 7.5] },
+    { "grip": "body", "s0": 60.015625, "e0": 90.015625, "delta": -0.5, "window": 90.015625, "want": [59.515625, 89.515625] },
+    { "grip": "track", "s0": 60, "e0": 90, "delta": 5, "window": 90, "want": [60, 90] }
+  ],
+  "gripAt": [
+    { "x": 150, "startX": 100, "endX": 200, "want": "body" },
+    { "x": 100, "startX": 100, "endX": 200, "want": "body" },
+    { "x": 200, "startX": 100, "endX": 200, "want": "body" },
+    { "x": 99, "startX": 100, "endX": 200, "want": "start" },
+    { "x": 64, "startX": 100, "endX": 200, "want": "start" },
+    { "x": 63.5, "startX": 100, "endX": 200, "want": "track" },
+    { "x": 201, "startX": 100, "endX": 200, "want": "end" },
+    { "x": 236, "startX": 100, "endX": 200, "want": "end" },
+    { "x": 236.5, "startX": 100, "endX": 200, "want": "track" },
+    { "x": 107, "startX": 100, "endX": 114, "want": "body" },
+    { "x": 90, "startX": 100, "endX": 114, "want": "start" },
+    { "x": 120, "startX": 100, "endX": 114, "want": "end" }
+  ],
+  "label": [
+    { "start": 60, "end": 90, "want": "1:00 to 1:30 · 30.0s" },
+    { "start": 22.04, "end": 50.96, "want": "0:22 to 0:50 · 28.9s" },
+    { "start": 0, "end": 28.25, "want": "0:00 to 0:28 · 28.3s" },
+    { "start": 0, "end": 28.75, "want": "0:00 to 0:28 · 28.8s" },
+    { "start": 0, "end": 0.05, "want": "0:00 to 0:00 · 0.1s" },
+    { "start": 30, "end": 89.95, "want": "0:30 to 1:29 · 60.0s" },
+    { "start": 59.9, "end": 125, "want": "0:59 to 2:05 · 65.1s" }
+  ],
+  "titleCut": [
+    { "raw": "Nice play", "want": "Nice play" },
+    { "raw": [["a", 100]], "want": [["a", 100]] },
+    { "raw": [["a", 101]], "want": [["a", 100]] },
+    { "raw": [["a", 99], ["👨‍👩‍👧", 1]], "want": [["a", 99]] },
+    { "raw": [["a", 98], ["🇺🇸", 1]], "want": [["a", 98]] },
+    { "raw": [["a", 96], ["🇺🇸", 1]], "want": [["a", 96], ["🇺🇸", 1]] },
+    { "raw": [["a", 99], ["é", 1]], "want": [["a", 99]] },
+    { "raw": [["a", 98], ["é", 1]], "want": [["a", 98], ["é", 1]] },
+    { "raw": [["a", 1], ["́", 120]], "want": [["a", 1], ["́", 99]] }
+  ],
+  "title": [
+    { "raw": "  Nice   play  ", "want": "Nice play" },
+    { "raw": "Nice\nplay\tnow", "want": "Nice play now" },
+    { "raw": " Nice ", "want": "Nice" },
+    { "raw": "　Hi there", "want": "Hi there" },
+    { "raw": "﻿", "want": "" },
+    { "raw": "​​", "want": "" },
+    { "raw": "", "want": "" },
+    { "raw": "a​b", "want": "a​b" },
+    { "raw": [["a", 99], [" ", 1], ["b", 5]], "want": [["a", 99]] }
+  ]
+}

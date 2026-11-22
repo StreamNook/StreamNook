@@ -1,0 +1,120 @@
+{
+  "_note": "The clip session envelope every shell decodes (Rust services/clip_session.rs SessionView and ClipState). Written by hand; Rust's test serializes real views and compares, vitest checks its key list, SNKit decodes every entry. Absent optional fields are omitted, never null; a closed session is view null.",
+  "entries": [
+    {
+      "rev": 1,
+      "finishing": 0,
+      "view": {
+        "id": 1,
+        "phase": "preparing",
+        "channelId": "123",
+        "login": "streamer",
+        "channelName": "Streamer",
+        "source": "live",
+        "minSeconds": 5.0,
+        "maxSeconds": 60.0,
+        "title": "Big play",
+        "titleSeq": 1,
+        "restartable": false
+      }
+    },
+    {
+      "rev": 2,
+      "finishing": 0,
+      "view": {
+        "id": 1,
+        "phase": "editing",
+        "channelId": "123",
+        "login": "streamer",
+        "channelName": "Streamer",
+        "source": "live",
+        "previewUrl": "https://example.invalid/raw.mp4",
+        "windowSeconds": 90.0,
+        "start": 60.0,
+        "end": 90.0,
+        "minSeconds": 5.0,
+        "maxSeconds": 60.0,
+        "title": "Big play",
+        "titleSeq": 1,
+        "restartable": false
+      }
+    },
+    {
+      "rev": 3,
+      "finishing": 1,
+      "view": {
+        "id": 1,
+        "phase": "making",
+        "channelId": "123",
+        "login": "streamer",
+        "channelName": "Streamer",
+        "source": "live",
+        "previewUrl": "https://example.invalid/raw.mp4",
+        "windowSeconds": 90.0,
+        "start": 50.0,
+        "end": 80.0,
+        "minSeconds": 5.0,
+        "maxSeconds": 60.0,
+        "title": "Big play",
+        "titleSeq": 1,
+        "restartable": false
+      }
+    },
+    {
+      "rev": 5,
+      "finishing": 0,
+      "view": {
+        "id": 1,
+        "phase": "made",
+        "channelId": "123",
+        "login": "streamer",
+        "channelName": "Streamer",
+        "source": "live",
+        "previewUrl": "https://example.invalid/raw.mp4",
+        "windowSeconds": 90.0,
+        "start": 50.0,
+        "end": 80.0,
+        "minSeconds": 5.0,
+        "maxSeconds": 60.0,
+        "title": "Big play",
+        "titleSeq": 1,
+        "restartable": false,
+        "made": {
+          "slug": "SlugA",
+          "url": "https://www.twitch.tv/streamer/clip/SlugA",
+          "editUrl": "https://clips.twitch.tv/SlugA/edit",
+          "title": "Big play",
+          "channelName": "Streamer",
+          "login": "streamer",
+          "channelId": "123",
+          "lengthLabel": "0:30",
+          "renderState": "ready",
+          "playUrl": "https://example.invalid/clip.mp4"
+        }
+      }
+    },
+    {
+      "rev": 2,
+      "finishing": 0,
+      "view": {
+        "id": 1,
+        "phase": "failed",
+        "channelId": "123",
+        "login": "streamer",
+        "channelName": "Streamer",
+        "source": "vod",
+        "minSeconds": 5.0,
+        "maxSeconds": 60.0,
+        "title": "",
+        "titleSeq": 1,
+        "error": "Play at least 30 seconds of the video first.",
+        "restartable": false
+      }
+    },
+    {
+      "rev": 6,
+      "finishing": 0,
+      "view": null
+    }
+  ]
+}
