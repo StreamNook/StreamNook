@@ -909,13 +909,20 @@ const TitleBar = () => {
 
             {/* Hover Preview Card - portalled to body, positioned under the drops button */}
             {showDropsPreview && dropProgressActive && dropProgress?.current_drop && createPortal(
+              // The card says "Click for all drops" (SN-286), so a click on any of it
+              // opens them, as the button under it does.
               <div
-                className="drops-preview-card-right"
+                className="drops-preview-card-right cursor-pointer"
                 style={{ position: 'fixed', top: previewPos.top, left: previewPos.left, zIndex: 'var(--sn-z-titlebar-menu)' }}
                 onMouseEnter={() => {
                   if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
                 }}
                 onMouseLeave={handleDropsMouseLeave}
+                onClick={() => {
+                  if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
+                  setShowDropsPreview(false);
+                  setShowDropsOverlay(true);
+                }}
               >
                 <DropsPreviewCard
                   drop={dropProgress.current_drop}
