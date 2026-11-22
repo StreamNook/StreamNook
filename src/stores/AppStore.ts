@@ -496,6 +496,9 @@ export interface AppState {
    *  in detail by its history key, or null for the list. Presentation only;
    *  the songs are Rust's. */
   songsPanel: { focus: string | null } | null;
+  /** Your clips (components/clips/MyClipsPanelHost), opened from the title
+   *  bar's account menu. Presentation only; the list is Rust's. */
+  myClipsOpen: boolean;
   showDashboardOverlay: boolean;
   whisperTargetUser: { id: string; login: string; display_name: string; profile_image_url?: string } | null;
   isHomeActive: boolean;
@@ -729,6 +732,8 @@ export interface AppState {
   openSongs: (focus?: string | null) => void;
   closeSongs: () => void;
   setSongsFocus: (key: string | null) => void;
+  openMyClips: () => void;
+  closeMyClips: () => void;
   setShowDashboardOverlay: (show: boolean) => void;
   openWhisperWithUser: (user: { id: string; login: string; display_name: string; profile_image_url?: string }) => void;
   clearWhisperTargetUser: () => void;
@@ -1943,6 +1948,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   emoteSpotlight: null,
   showWhispersOverlay: false,
   songsPanel: null,
+  myClipsOpen: false,
   showDashboardOverlay: false,
   whisperTargetUser: null,
   isHomeActive: true,
@@ -3859,6 +3865,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   closeSongs: () => set({ songsPanel: null }),
   setSongsFocus: (key) => set((s) => (s.songsPanel ? { songsPanel: { focus: key } } : s)),
+  openMyClips: () => {
+    trackActivity('Opened Your clips');
+    set({ myClipsOpen: true });
+  },
+  closeMyClips: () => set({ myClipsOpen: false }),
   setShowDashboardOverlay: (show: boolean) => {
     if (show) trackActivity('Opened Dashboard');
     set({ showDashboardOverlay: show });
@@ -4486,6 +4497,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (s.showDashboardOverlay) s.setShowDashboardOverlay(false);
     if (s.profileViewerUserId !== null) s.closeProfileViewer();
     if (s.songsPanel !== null) s.closeSongs();
+    if (s.myClipsOpen) s.closeMyClips();
     if (s.emoteSpotlight !== null) s.setEmoteSpotlight(null);
     if (s.isCommandPaletteOpen) s.closeCommandPalette();
     if (s.profileModalUser !== null) s.setProfileModalUser(null);

@@ -10,6 +10,9 @@
 // Everything shown comes from the roster Rust builds (services/account_roster.rs)
 // and pushes on change; nothing here decides who is connected.
 //
+// The flyout also opens Your clips (components/clips/MyClipsPanelHost), the
+// clips this account made.
+//
 // Hovering opens the flyout; clicking goes straight to Settings > Profile, as
 // the Profile button always did. Connect flows are never run from here except
 // the Twitch sign-in StreamNook itself asked for: while Rust holds a reason for
@@ -18,7 +21,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { User } from 'lucide-react';
+import { Scissors, User } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
 import { useAccountRosterStore, type RosterAccount } from '../../stores/accountRosterStore';
 import { ProviderMark } from '../ProviderLogo';
@@ -129,6 +132,11 @@ export default function AccountStack() {
     cancelClose();
     setOpen(false);
     openSettings('Profile');
+  };
+  const openYourClips = () => {
+    cancelClose();
+    setOpen(false);
+    useAppStore.getState().openMyClips();
   };
   // The same sign-in Home and Settings run, nothing extra.
   const signInToTwitch = () => {
@@ -352,6 +360,27 @@ export default function AccountStack() {
                   })}
                 </div>
               )}
+
+              {/* What this account made, a group of its own between who you
+                  are and managing it. The mark and the picture's empty column
+                  keep the words in line with the names above, as 7TV's are. */}
+              <div
+                className="py-1"
+                style={{ borderTop: '1px solid color-mix(in srgb, var(--color-border-subtle) 55%, transparent)' }}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={openYourClips}
+                  className="flex w-full items-center gap-2.5 px-2.5 py-[6px] text-left text-[11.5px] leading-[15px] text-textSecondary outline-none transition-colors duration-150 hover:bg-white/[0.05] hover:text-textPrimary focus-visible:bg-white/[0.05] focus-visible:text-textPrimary"
+                >
+                  <span className="flex h-3 w-3 flex-shrink-0 items-center justify-center" aria-hidden>
+                    <Scissors size={12} />
+                  </span>
+                  <span className="w-[18px] flex-shrink-0" aria-hidden />
+                  Your clips
+                </button>
+              </div>
 
               <button
                 type="button"

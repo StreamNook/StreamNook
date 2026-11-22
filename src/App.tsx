@@ -51,6 +51,7 @@ import EmoteSpotlight from './components/EmoteSpotlight';
 import BadgeSpotlightHost from './components/BadgeSpotlightHost';
 import WhispersWidget from './components/WhispersWidget';
 import { SongsPanelHost } from './components/songs/SongsPanelHost';
+import { MyClipsPanelHost } from './components/clips/MyClipsPanelHost';
 import PluginRuntimeBridge from './components/plugins/PluginRuntimeBridge';
 import Sidebar from './components/Sidebar';
 import TwitchOverlay from './components/TwitchOverlay';
@@ -2563,6 +2564,7 @@ function App() {
         onClose={() => setShowWhispersOverlay(false)}
       />
       <SongsPanelHost />
+      <MyClipsPanelHost />
       <PluginRuntimeBridge />
       <PluginUiHost />
       <PluginUpdatesChecker />
