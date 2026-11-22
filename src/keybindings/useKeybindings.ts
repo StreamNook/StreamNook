@@ -16,6 +16,7 @@
 
 import { useEffect } from 'react';
 import { useAppStore } from '../stores/AppStore';
+import { useClipSessionStore } from '../stores/clipSessionStore';
 import { getBindableCommands } from './commands';
 import { getEffectiveBindings, getOverrides } from './registry';
 import { eventToCanonical, isModifierEvent } from './chord';
@@ -114,7 +115,9 @@ export function createKeybindingDispatcher(target: KeyTarget): (e: KeyboardEvent
       state.showWhispersOverlay ||
       state.songsPanel ||
       state.showDashboardOverlay ||
-      state.profileModalUser
+      state.profileModalUser ||
+      state.clipModal !== null ||
+      useClipSessionStore.getState().state.view !== null
     ) {
       return;
     }

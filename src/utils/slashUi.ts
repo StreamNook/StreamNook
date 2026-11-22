@@ -126,12 +126,13 @@ export async function applySlashUi(ui: SlashUi, channel: string, channelId: stri
         );
         return;
       case 'create_clip':
+        // The room it was typed in and the words after it (the clip's title).
         void useAppStore
           .getState()
-          .createClip()
+          .createClip({ channel: ui.channel || channel, channelId: ui.channel_id || channelId, title: ui.title })
           .catch((err) => {
             Logger.error('[Slash] /clip failed:', err);
-            toast('Could not create a clip', 'error');
+            toast("Twitch couldn't make the clip. Try again.", 'error');
           });
         return;
       case 'identify_song': {

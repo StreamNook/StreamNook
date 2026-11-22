@@ -264,6 +264,21 @@ if (isMain) {
         },
       );
 
+      // `/clip`, Alt+X or the palette in a popout chat or a MultiChat window: only main
+      // draws the clip editor and knows what plays (a VOD's playhead, a rewind), so it
+      // builds the target itself. Registered before `main-ready`, so a main window just
+      // recreated for this request hears it.
+      await listen<{ channel?: string; channelId?: string; title?: string }>(
+        'clip-request-in-main',
+        async (event) => {
+          await showAndFocusMain();
+          const { initClipSession } = await import('../stores/clipSessionStore');
+          await initClipSession();
+          const { useAppStore } = await import('../stores/AppStore');
+          await useAppStore.getState().createClip(event.payload ?? {});
+        },
+      );
+
       Logger.debug('[TrayBridge] tray listeners registered');
       // Tell any popout that just recreated this window (via ensureMainAlive) that
       // main's popout->main listeners are now live, so it can safely emit its

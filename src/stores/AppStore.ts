@@ -7,7 +7,7 @@ import { Logger, setDiagnosticsEnabled } from '../utils/logger';
 import { noticeHidden, type NoticeId } from '../utils/notices';
 import { getAppVersion } from '../utils/appVersion';
 // Direct import (not via the keybindings index) to avoid a storecommands cycle.
-import { getPlayerControls, playheadSecs } from '../keybindings/playerControls';
+import { playheadSecs } from '../keybindings/playerControls';
 import { qualitiesEquivalent } from '../utils/quality';
 import { compactChatPlacement } from '../utils/compactView';
 import { reportCodecPreference } from '../utils/codecPreference';
@@ -15,6 +15,8 @@ import { setInlineEmoteScale } from '../services/emoteService';
 import { updatePresence } from '../services/supabaseService';
 import { patchSettings, settingsDiff } from '../utils/settingsBroadcast';
 import { IS_MOBILE, isMainWindow } from '../utils/platform';
+import { clipTargetOf, type ClipRequest } from '../utils/clipTarget';
+import { openClip } from './clipSessionStore';
 import { makeKey, parseKey } from '../utils/providerKey';
 import { clearPauseIntent, forgetOwnChannel, holdOwnChannel } from '../utils/pausePark';
 import { favoritesDiffer, RUST_ONLY_KEYS, settlePending, type FavoritePending } from '../utils/favoriteLabel';
@@ -402,11 +404,19 @@ export interface AppState {
    *  viewer lands back exactly where they were. `created` (with `editUrl`) marks a
    *  clip the user just made, so the modal shows the full action bar underneath
    *  (Copy / Send to chat / Edit / Open) — the all-in-one post-create surface. */
-  clipModal: { url: string; info: MediaInfo; created?: boolean; editUrl?: string; shareOnly?: boolean } | null;
+  clipModal: {
+    url: string;
+    info: MediaInfo;
+    created?: boolean;
+    editUrl?: string;
+    shareOnly?: boolean;
+    /** The room a made clip belongs to: "Send to chat" posts there, not to the watched room. */
+    room?: { login: string; channelId: string };
+  } | null;
   openClipModal: (
     url: string,
     info: MediaInfo,
-    opts?: { created?: boolean; editUrl?: string; shareOnly?: boolean },
+    opts?: { created?: boolean; editUrl?: string; shareOnly?: boolean; room?: { login: string; channelId: string } },
   ) => void;
   closeClipModal: () => void;
   /** In-popout VOD player (parallel to clipModal). A VOD needs the HLS relay, so
@@ -415,26 +425,10 @@ export interface AppState {
   vodModal: { url: string; info: MediaInfo } | null;
   openVodModal: (url: string, info: MediaInfo) => void;
   closeVodModal: () => void;
-  /** True while a Create Clip request is in flight (drives the Clip button spinner). */
-  isCreatingClip: boolean;
-  /** Clip the channel/VOD currently being watched (live → instant Helix; VOD →
-   *  opens the trim editor). */
-  createClip: () => Promise<void>;
-  /** Active trim-editor session (a VOD by `vodId` OR a live broadcast by
-   *  `broadcastId`, plus where in it), or null. */
-  clipEditor: {
-    vodId?: string;
-    broadcastId?: string;
-    offsetSeconds: number;
-    channelName: string;
-  } | null;
-  openClipEditor: (opts: {
-    vodId?: string;
-    broadcastId?: string;
-    offsetSeconds: number;
-    channelName: string;
-  }) => void;
-  closeClipEditor: () => void;
+  /** Opens the clip editor (Rust's clip session) for what plays, or for the room a
+   *  `/clip` was typed in. A window without the editor hands the request to the main
+   *  window, which knows what plays. */
+  createClip: (req?: ClipRequest) => Promise<void>;
   setCurrentStream: (stream: TwitchStream | null) => void;
   chatPlacement: string;
   isLoading: boolean;
@@ -1920,8 +1914,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   streamTvOwns: false,
   clipModal: null,
   vodModal: null,
-  clipEditor: null,
-  isCreatingClip: false,
   setCurrentStream: (stream: TwitchStream | null) => set({ currentStream: stream }),
   chatPlacement: 'right',
   isLoading: false,
@@ -2518,6 +2510,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         created: opts?.created,
         editUrl: opts?.editUrl,
         shareOnly: opts?.shareOnly,
+        room: opts?.room,
       },
     });
   },
@@ -2527,68 +2520,32 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ vodModal: { url, info } });
   },
   closeVodModal: () => set({ vodModal: null }),
-  openClipEditor: (opts) => set({ clipEditor: opts }),
-  closeClipEditor: () => set({ clipEditor: null }),
-  createClip: async () => {
-    const { currentStream, currentMediaType, addToast, isCreatingClip, originalMediaUrl } = get();
-    if (isCreatingClip) return; // debounce rapid presses (keybind/button/palette)
-    const isLive = currentMediaType === 'live';
-    // A VOD is clippable whether it's playing directly (currentMediaType
-    // 'video') OR auto-loaded into the offline-chat space — both expose it via
-    // originalMediaUrl (https://twitch.tv/videos/<id>).
-    const vodId = isLive ? undefined : originalMediaUrl?.match(/\/videos\/(\d+)/)?.[1];
-    // A truly-offline channel (no VOD loaded) or a clip already playing can't be.
-    if (!currentStream || (!isLive && !vodId)) {
-      addToast('Play a live stream or VOD to clip it', 'warning');
+  createClip: async (req) => {
+    // Only the main window draws the editor and knows what plays: a popout or a
+    // MultiChat window hands the request over (recreating main if it is gone).
+    if (!IS_MOBILE && !isMainWindow()) {
+      const { ensureMainAndEmit } = await import('../utils/ensureMainWindow');
+      await ensureMainAndEmit('clip-request-in-main', req ?? {});
       return;
     }
-    const channelName = currentStream.user_name || currentStream.user_login || 'this channel';
-
-    // Live AND VOD both go through the same GQL trim editor → clean share card.
-    // Live: resolve the broadcast id + uptime first (the editor then captures the
-    // recent ~90s of the live broadcast via the identical raw-media flow).
-    if (isLive) {
-      set({ isCreatingClip: true });
-      try {
-        const live = await invoke<{ broadcast_id: string; started_at: string }>(
-          'get_live_broadcast',
-          { broadcasterId: currentStream.user_id },
-        );
-        const offsetSeconds = live.started_at
-          ? Math.max(0, Math.floor((Date.now() - new Date(live.started_at).getTime()) / 1000))
-          : 0;
-        // A clip grabs the ~30s before the live edge; a stream <30s old has
-        // nothing to capture yet (endless "Preparing…"), so nudge instead.
-        if (offsetSeconds < 30) {
-          addToast('This stream just started — give it ~30s before clipping', 'warning');
-          return;
-        }
-        trackActivity(`Created a clip of ${channelName}`);
-        get().openClipEditor({ broadcastId: live.broadcast_id, offsetSeconds, channelName });
-      } catch (e) {
-        const code = String(e);
-        const msg = code.includes('OFFLINE')
-          ? 'You can only clip a live stream'
-          : code.includes('REAUTH')
-            ? 'Log out and back in to enable clip creation'
-            : 'Could not start a clip';
-        addToast(msg, 'error');
-        Logger.error('[createClip] live failed:', e);
-      } finally {
-        set({ isCreatingClip: false });
-      }
+    const s = get();
+    const target = clipTargetOf(
+      {
+        currentStream: s.currentStream,
+        currentMediaType: s.currentMediaType,
+        vodPlayback: s.vodPlayback,
+        liveRewind: s.liveRewind,
+        originalMediaUrl: s.originalMediaUrl,
+        playhead: playheadSecs(),
+      },
+      req,
+    );
+    const refused = await openClip(target);
+    if (refused) {
+      s.addToast(refused, 'warning');
       return;
     }
-
-    // VOD → the trim editor. A clip captures the ~30s BEFORE the playhead; in the
-    // VOD's first 30s there's nothing to grab, so block it up front (the editor
-    // refines the exact in/out from there).
-    const vodOffset = Math.floor(getPlayerControls()?.getCurrentTime() ?? 0);
-    if (vodOffset < 30) {
-      addToast('Move ~30s into the VOD first — a clip grabs the previous 30s', 'warning');
-      return;
-    }
-    get().openClipEditor({ vodId: vodId as string, offsetSeconds: vodOffset, channelName });
+    trackActivity(`Opened the clip editor for ${target.login}`);
   },
   playMedia: async (type: 'clip' | 'video', url: string, info: MediaInfo) => {
     // While booting, a start the person made drops the link that is still waiting.

@@ -248,6 +248,7 @@ export default function ClipModal() {
           created={clipModal.created}
           editUrl={clipModal.editUrl}
           shareOnly={clipModal.shareOnly}
+          room={clipModal.room}
           quality={quality}
           onClose={close}
         />
@@ -264,6 +265,7 @@ function ClipModalInner({
   created,
   editUrl,
   shareOnly,
+  room,
 }: {
   url: string;
   info: MediaInfo;
@@ -272,6 +274,8 @@ function ClipModalInner({
   created?: boolean;
   editUrl?: string;
   shareOnly?: boolean;
+  /** A made clip's own room: "Send to chat" posts there. */
+  room?: { login: string; channelId: string };
 }) {
   const [src, setSrc] = useState<string | null>(null);
   const [error, setError] = useState(false);
@@ -441,7 +445,13 @@ function ClipModalInner({
 
   const sendToChat = (e: ReactMouseEvent) => {
     const { currentStream, currentUser } = useAppStore.getState();
-    if (!currentStream?.user_login) {
+    // A clip just made goes to the room it was made in; a clip from chat to the watched room.
+    const target = room?.login
+      ? { login: room.login, id: room.channelId || null }
+      : currentStream?.user_login
+        ? { login: currentStream.user_login, id: currentStream.user_id || null }
+        : null;
+    if (!target) {
       addToast('No channel to post to', 'warning');
       return;
     }
@@ -468,8 +478,8 @@ function ClipModalInner({
         await invoke('send_chat_message', {
           message: url,
           replyParentMsgId: null,
-          targetChannel: currentStream.user_login,
-          broadcasterId: currentStream.user_id || null,
+          targetChannel: target.login,
+          broadcasterId: target.id,
           senderId: currentUser?.user_id || null,
           senderAccountId: null,
         });

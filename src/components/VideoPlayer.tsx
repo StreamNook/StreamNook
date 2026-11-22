@@ -91,6 +91,20 @@ const COLD_START_SNAP_RESERVE_SECS = 1.0;
 /** How long after the first frame the snap keeps waiting for enough buffer. */
 const COLD_START_SNAP_WINDOW_MS = 8000;
 const NO_CHAPTERS: VodChapter[] = [];
+
+// While the clip editor or a playing clip mutes the stream, that mute is ours, not the
+// viewer's: a save in that time keeps the viewer's own mute setting.
+let clipMuteHeld = false;
+
+/** Saves the player's volume and mute (every player path's `volumechange`). */
+function persistPlayerVolume(volume: number, muted: boolean): void {
+  const { settings, updateSettings } = useAppStore.getState();
+  const current = settings.video_player;
+  const keepMuted = clipMuteHeld ? current.muted : muted;
+  if (current.volume !== volume || current.muted !== keepMuted) {
+    updateSettings({ ...settings, video_player: { ...current, volume, muted: keepMuted } });
+  }
+}
 /** The Chapters control's markup (lucide `list-video`); the label is
  *  written afterwards, so this stays static. */
 const CHAPTERS_BUTTON_HTML =
@@ -117,7 +131,8 @@ import { followLiveAfterResync } from '../utils/liveResync';
 import { HLS_START_CONFIG, resumeLoadAfterRecover, startLoadOnManifest } from '../utils/hlsStartLoad';
 import { trackFragLoads, watchFirstMedia, watchStalls, watchWedge } from '../utils/stallWatchdog';
 import { createRecovery } from '../utils/recovery';
-import { IS_MAC } from '../utils/platform';
+import { IS_MAC, isMainWindow } from '../utils/platform';
+import { useClipSessionStore } from '../stores/clipSessionStore';
 import { attachPauseRoutes, releaseTypingFocus } from '../utils/pauseRoutes';
 import { recognizeNowPlaying, announceSong, isQuietResult } from '../utils/songId';
 import { SongsSplitButton } from './songs/SongsFlyout';
@@ -190,7 +205,7 @@ const VideoPlayer = () => {
   // is mounted for the whole session, and a bare `useAppStore()` re-rendered it
   // on every unrelated store tick (toasts, mod logs, drops polling).
   const { getAvailableQualities, changeStreamQuality, handleStreamOffline, reloadStreamAndChat, restartStream, exitStream, toggleHome, setHomeActiveTab, setHomeSelectedCategory, createClip, openStreamerMedia, leaveOfflineRoomVod, openStreamCategory } = useAppStore.getState();
-  const { streamUrl, settings, activeQuality, adSource, isAutoSwitching, currentStream, isRestartingStream, isHomeActive, streamOriginCategory, isAuthenticated, currentMediaType, isCreatingClip, originalMediaUrl, vodPlayback, liveRewind, liveRewindAvailable, liveRewindAnchor, liveLeftOffSecs } = useAppStore(
+  const { streamUrl, settings, activeQuality, adSource, isAutoSwitching, currentStream, isRestartingStream, isHomeActive, streamOriginCategory, isAuthenticated, currentMediaType, originalMediaUrl, vodPlayback, liveRewind, liveRewindAvailable, liveRewindAnchor, liveLeftOffSecs } = useAppStore(
     useShallow((s) => ({
       streamUrl: s.streamUrl,
       settings: s.settings,
@@ -203,7 +218,6 @@ const VideoPlayer = () => {
       streamOriginCategory: s.streamOriginCategory,
       isAuthenticated: s.isAuthenticated,
       currentMediaType: s.currentMediaType,
-      isCreatingClip: s.isCreatingClip,
       originalMediaUrl: s.originalMediaUrl,
       vodPlayback: s.vodPlayback,
       liveRewind: s.liveRewind,
@@ -260,7 +274,10 @@ const VideoPlayer = () => {
   // A clip is playing in the centered overlay modal. The live stream keeps
   // playing underneath, so mute it while the modal is open to avoid two audio
   // tracks at once; restore the prior mute state on close.
-  const clipModalOpen = useAppStore((s) => s.clipModal !== null);
+  // The share card of a clip just made has no player, so it leaves the stream alone. The clip
+  // editor (main window only) mutes the stream too, and pauses a video under it.
+  const clipModalOpen = useAppStore((s) => s.clipModal !== null && !s.clipModal.shareOnly);
+  const clipEditorOpen = useClipSessionStore((s) => s.state.view !== null) && isMainWindow();
   // Stabilize handleStreamOffline in a ref so createPlayer's identity stays stable.
   // Without this, every Zustand set() call recreates handleStreamOffline, which changes
   // createPlayer's reference, which re-fires the player creation effect — causing double
@@ -308,18 +325,32 @@ const VideoPlayer = () => {
 
   // Mute the background stream while a clip modal is open (the clip carries its
   // own audio); restore the prior mute state when it closes.
-  const preClipMuteRef = useRef<boolean | null>(null);
+  // A video (or a rewind) under the editor pauses and plays on when it closes, as on the phones.
+  const clipHold = clipModalOpen || clipEditorOpen;
+  const holdsVideo = clipEditorOpen && (currentMediaType !== 'live' || !!liveRewind);
+  const clipPausedRef = useRef(false);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    if (clipModalOpen) {
-      if (preClipMuteRef.current === null) preClipMuteRef.current = video.muted;
+    if (clipHold) {
+      clipMuteHeld = true;
       video.muted = true;
-    } else if (preClipMuteRef.current !== null) {
-      video.muted = preClipMuteRef.current;
-      preClipMuteRef.current = null;
+      if (holdsVideo && !video.paused) {
+        video.pause();
+        clipPausedRef.current = true;
+      }
+      return;
     }
-  }, [clipModalOpen]);
+    if (clipMuteHeld) {
+      clipMuteHeld = false;
+      // Back to the viewer's own choice, as saved (a rebuilt player started from it too).
+      video.muted = useAppStore.getState().settings.video_player.muted;
+    }
+    if (clipPausedRef.current) {
+      clipPausedRef.current = false;
+      void video.play().catch(() => {});
+    }
+  }, [clipHold, holdsVideo, streamUrl]);
 
   // Route the live audio through the optional compressor + makeup-gain graph.
   // Re-applied whenever the audio-boost settings change. While the feature has
@@ -1079,16 +1110,7 @@ const VideoPlayer = () => {
       // Persist volume/muted changes back to settings (native controls path)
       const onVolumeChange = () => {
         if (volumeDebounceRef.current) clearTimeout(volumeDebounceRef.current);
-        volumeDebounceRef.current = setTimeout(() => {
-          const { settings, updateSettings } = useAppStore.getState();
-          const current = settings.video_player;
-          if (current.volume !== video.volume || current.muted !== video.muted) {
-            updateSettings({
-              ...settings,
-              video_player: { ...current, volume: video.volume, muted: video.muted },
-            });
-          }
-        }, 300);
+        volumeDebounceRef.current = setTimeout(() => persistPlayerVolume(video.volume, video.muted), 300);
       };
       video.addEventListener('volumechange', onVolumeChange);
 
@@ -1841,16 +1863,7 @@ const VideoPlayer = () => {
 
             // Debounce to avoid hammering the backend on every slider tick
             if (volumeDebounceRef.current) clearTimeout(volumeDebounceRef.current);
-            volumeDebounceRef.current = setTimeout(() => {
-              const { settings, updateSettings } = useAppStore.getState();
-              const current = settings.video_player;
-              if (current.volume !== newVolume || current.muted !== newMuted) {
-                updateSettings({
-                  ...settings,
-                  video_player: { ...current, volume: newVolume, muted: newMuted },
-                });
-              }
-            }, 300);
+            volumeDebounceRef.current = setTimeout(() => persistPlayerVolume(newVolume, newMuted), 300);
           });
         }
         if (isLowLatencyChannel) {
@@ -2652,16 +2665,7 @@ const VideoPlayer = () => {
         const newMuted = playerRef.current.muted;
 
         if (volumeDebounceRef.current) clearTimeout(volumeDebounceRef.current);
-        volumeDebounceRef.current = setTimeout(() => {
-          const { settings, updateSettings } = useAppStore.getState();
-          const current = settings.video_player;
-          if (current.volume !== newVolume || current.muted !== newMuted) {
-            updateSettings({
-              ...settings,
-              video_player: { ...current, volume: newVolume, muted: newMuted },
-            });
-          }
-        }, 300);
+        volumeDebounceRef.current = setTimeout(() => persistPlayerVolume(newVolume, newMuted), 300);
       });
 
       const onSafariLoadedMetadata = () => {
@@ -4036,22 +4040,15 @@ const VideoPlayer = () => {
           </Tooltip>
           )}
 
-          {/* Create Clip Button — live: last ~30s; VOD (incl. offline-chat's
-              auto-loaded VOD): ~30s at the current spot */}
+          {/* Create Clip: opens the clip editor (Rust's clip session) for the live
+              stream, a video or a rewind at the current spot. */}
           {overlayButtonOn('clip') && canClip && (
             <Tooltip content="Create clip (Alt+X)" side="bottom">
             <button
               onClick={() => createClip()}
-              disabled={isCreatingClip}
-              className={`flex items-center justify-center p-2 aspect-square chrome-glaze chrome-glaze--control chrome-glaze--frosted ${
-                isCreatingClip ? 'cursor-wait opacity-70' : ''
-              }`}
+              className="flex items-center justify-center p-2 aspect-square chrome-glaze chrome-glaze--control chrome-glaze--frosted"
             >
-              {isCreatingClip ? (
-                <Loader2 className="w-4 h-4 text-accent animate-spin" />
-              ) : (
-                <Clapperboard className="w-4 h-4 text-white hover:text-accent transition-colors duration-200" />
-              )}
+              <Clapperboard className="w-4 h-4 text-white hover:text-accent transition-colors duration-200" />
             </button>
             </Tooltip>
           )}

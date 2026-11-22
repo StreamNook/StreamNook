@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState, useRef, lazy, Suspense } fro
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
-import { IS_MOBILE, isPortrait, onOrientationChange } from './utils/platform';
+import { IS_MOBILE, isMainWindow, isPortrait, onOrientationChange } from './utils/platform';
+import { initClipSession, useClipSessionStore } from './stores/clipSessionStore';
 import MobileNav from './components/mobile/MobileNav';
 import { useAppStore, type SettingsTab } from './stores/AppStore';
 import { listenForSettingsUpdates } from './utils/settingsBroadcast';
@@ -609,7 +610,11 @@ function App() {
   const showEmoteSetsOverlay = useAppStore((s) => s.showEmoteSetsOverlay);
   const isCommandPaletteOpen = useAppStore((s) => s.isCommandPaletteOpen);
   const isClipModalOpen = useAppStore((s) => s.clipModal !== null);
-  const isClipEditorOpen = useAppStore((s) => s.clipEditor !== null);
+  const isClipEditorOpen = useClipSessionStore((s) => s.state.view !== null);
+  // The clip editor's session lives in Rust; this window mirrors it (only main draws it).
+  useEffect(() => {
+    if (isMainWindow()) void initClipSession();
+  }, []);
 
   // "Ever opened" latches: each always-mounted overlay owns its open/close
   // animation, so once its gate first opens it stays mounted. Setting state

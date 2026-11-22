@@ -11,7 +11,7 @@ const invoke = vi.fn(async (_cmd: string, _args?: Record<string, unknown>): Prom
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (cmd: string, args?: Record<string, unknown>) => invoke(cmd, args) }));
 
 const addToast = vi.fn();
-const createClip = vi.fn(async () => undefined);
+const createClip = vi.fn(async (_req?: unknown) => undefined);
 const appState = {
   addToast,
   createClip,
@@ -140,10 +140,10 @@ describe('applying the answer', () => {
     expect(order).toEqual(['reload', 'notice']);
   });
 
-  it('starts a clip for /clip', async () => {
-    answer(outcome({ ui: { kind: 'create_clip', channel: 'chan', channel_id: '42', title: '' } }));
-    await run('/clip');
-    expect(createClip).toHaveBeenCalled();
+  it('starts a clip for /clip in the room it was typed in, with its words as the title', async () => {
+    answer(outcome({ ui: { kind: 'create_clip', channel: 'chan', channel_id: '42', title: 'some words' } }));
+    await run('/clip some words');
+    expect(createClip).toHaveBeenCalledWith({ channel: 'chan', channelId: '42', title: 'some words' });
   });
 
   it('sends a reply through the chat store with its parent', async () => {
