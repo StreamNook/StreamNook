@@ -931,6 +931,45 @@ fn automation_cell() -> &'static RwLock<Arc<Vec<AutoHighlight>>> {
     AUTOMATION_HIGHLIGHTS.get_or_init(|| RwLock::new(Arc::new(Vec::new())))
 }
 
+/// SN-289: the Twitch user ids the signed-in account has blocked on Twitch.
+/// Their Twitch rows are dropped like a hidden user's, as Twitch's own chat
+/// does. Its own cell, like the automation highlights, so a settings save
+/// never wipes it; filled at sign-in and kept current by block and unblock.
+static TWITCH_BLOCKED: OnceLock<RwLock<HashSet<String>>> = OnceLock::new();
+
+fn twitch_blocked_cell() -> &'static RwLock<HashSet<String>> {
+    TWITCH_BLOCKED.get_or_init(|| RwLock::new(HashSet::new()))
+}
+
+/// Replace the blocked list (sign-in, or an account switch clearing it).
+pub fn set_twitch_blocked(ids: impl IntoIterator<Item = String>) {
+    if let Ok(mut g) = twitch_blocked_cell().write() {
+        *g = ids.into_iter().filter(|id| !id.is_empty()).collect();
+    }
+}
+
+/// One block or unblock made in the app, so it applies to the next row at once.
+pub fn note_twitch_block(user_id: &str, blocked: bool) {
+    if user_id.is_empty() {
+        return;
+    }
+    if let Ok(mut g) = twitch_blocked_cell().write() {
+        if blocked {
+            g.insert(user_id.to_string());
+        } else {
+            g.remove(user_id);
+        }
+    }
+}
+
+fn is_twitch_blocked(user_id: &str) -> bool {
+    !user_id.is_empty()
+        && twitch_blocked_cell()
+            .read()
+            .map(|g| !g.is_empty() && g.contains(user_id))
+            .unwrap_or(false)
+}
+
 /// Replace the automation highlights (reconcile calls this every pass).
 pub fn set_automation_highlights(list: Vec<AutoHighlight>) {
     if let Ok(mut g) = automation_cell().write() {
@@ -1350,6 +1389,9 @@ impl ChatRules {
         //    eat your sends (same rule the JS gate had).
         if !is_own {
             if rules.hide_bots && is_known_bot(&facts.login, &facts.display_lower) {
+                return Evaluation::dropped();
+            }
+            if facts.twitch && is_twitch_blocked(facts.user_id) {
                 return Evaluation::dropped();
             }
             if !rules.hidden_global.is_empty()
@@ -2767,6 +2809,30 @@ mod tests {
         let mut twitch_carl = msg("carl", "hi");
         twitch_carl.user_id = "44".into();
         assert!(!eval_with(&rules, &mut twitch_carl).drop);
+    }
+
+    /// SN-289: a Twitch-blocked id drops that sender's Twitch rows only; a block
+    /// or unblock made in the app applies to the next row.
+    #[test]
+    fn a_twitch_blocked_sender_is_dropped_on_twitch_only() {
+        let _own = ChatRules::own_identity_test_lock();
+        let _reset = PlatformReset::new();
+        let rules = rules_from("{}", "{}", "{}");
+        let blocked = "sn289-77";
+        note_twitch_block(blocked, true);
+        let mut row = msg("pest", "hi");
+        row.user_id = blocked.into();
+        assert!(eval_with(&rules, &mut row).drop);
+        // The same number on Kick is someone else.
+        let mut kick = msg("pest", "hi");
+        kick.provider = "kick".into();
+        kick.channel = "kick:xqc".into();
+        kick.user_id = blocked.into();
+        assert!(!eval_with(&rules, &mut kick).drop);
+        note_twitch_block(blocked, false);
+        let mut after = msg("pest", "hi");
+        after.user_id = blocked.into();
+        assert!(!eval_with(&rules, &mut after).drop);
     }
 
     #[test]

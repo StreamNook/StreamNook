@@ -6363,7 +6363,48 @@ impl TwitchService {
             return Err(anyhow::anyhow!(helix_refusal_text(status, &error_text)));
         }
 
+        crate::services::chat_rules::note_twitch_block(target_user_id, true);
         Ok(())
+    }
+
+    /// SN-289: every Twitch user id the signed-in account has blocked
+    /// (`user:read:blocked_users`), so their chat rows are hidden as on Twitch.
+    pub async fn get_blocked_user_ids() -> Result<Vec<String>> {
+        let token = Self::get_token().await?;
+        let client = crate::services::http::client().clone();
+        let me = Self::get_user_info().await?;
+        let mut ids = Vec::new();
+        let mut cursor: Option<String> = None;
+        // 100 per page; a cap of 50 pages (5,000 blocks) keeps a bad cursor from looping.
+        for _ in 0..50 {
+            let mut url = format!(
+                "https://api.twitch.tv/helix/users/blocks?broadcaster_id={}&first=100",
+                me.id
+            );
+            if let Some(c) = &cursor {
+                url.push_str("&after=");
+                url.push_str(&urlencoding::encode(c));
+            }
+            let response = client
+                .get(&url)
+                .header("Client-Id", CLIENT_ID)
+                .header(AUTHORIZATION, format!("Bearer {}", token))
+                .send()
+                .await?;
+            if !response.status().is_success() {
+                let status = response.status().as_u16();
+                let error_text = response.text().await.unwrap_or_default();
+                return Err(anyhow::anyhow!(helix_refusal_text(status, &error_text)));
+            }
+            let page = response.json::<serde_json::Value>().await?;
+            let (page_ids, next) = blocked_ids_page(&page);
+            ids.extend(page_ids);
+            match next {
+                Some(c) if !c.is_empty() => cursor = Some(c),
+                _ => break,
+            }
+        }
+        Ok(ids)
     }
 
     /// Unblock user
@@ -6391,6 +6432,7 @@ impl TwitchService {
             return Err(anyhow::anyhow!(helix_refusal_text(status, &error_text)));
         }
 
+        crate::services::chat_rules::note_twitch_block(target_user_id, false);
         Ok(())
     }
 
@@ -7811,6 +7853,47 @@ fn blocked_terms_page(page: &serde_json::Value) -> (Vec<RawBlockedTerm>, Option<
         .filter(|c| !c.is_empty())
         .map(String::from);
     (terms, cursor)
+}
+
+/// One Helix `users/blocks` page: the blocked user ids and the cursor to the next page.
+fn blocked_ids_page(page: &serde_json::Value) -> (Vec<String>, Option<String>) {
+    let ids = page["data"]
+        .as_array()
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|r| r["user_id"].as_str().filter(|s| !s.is_empty()).map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+    let cursor = page["pagination"]["cursor"]
+        .as_str()
+        .filter(|c| !c.is_empty())
+        .map(String::from);
+    (ids, cursor)
+}
+
+#[cfg(test)]
+mod blocked_ids_tests {
+    use super::blocked_ids_page;
+
+    #[test]
+    fn reads_ids_and_cursor_and_skips_empty_ids() {
+        let page = serde_json::json!({
+            "data": [
+                { "user_id": "11", "user_login": "a", "display_name": "A" },
+                { "user_id": "", "user_login": "b" },
+                { "user_id": "33", "user_login": "c" },
+            ],
+            "pagination": { "cursor": "abc" },
+        });
+        assert_eq!(blocked_ids_page(&page), (vec!["11".to_string(), "33".to_string()], Some("abc".to_string())));
+    }
+
+    #[test]
+    fn last_page_has_no_cursor() {
+        let page = serde_json::json!({ "data": [], "pagination": {} });
+        assert_eq!(blocked_ids_page(&page), (Vec::<String>::new(), None));
+    }
 }
 
 /// The listed terms as rows, newest first, each id once.

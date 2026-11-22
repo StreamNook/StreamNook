@@ -2198,6 +2198,24 @@ impl IrcService {
         *get_own_identity().lock().await = Some((user_info.login.clone(), user_info.id.clone()));
         ChatRules::set_own_identity(&user_info.login, &user_info.id);
         ChatRules::set_own_display_name(&user_info.display_name);
+        // SN-289: this account's Twitch blocks hide those people's rows, as on
+        // Twitch. Cleared first so a switched account never keeps the last one's
+        // list; a failed read leaves it empty (nobody hidden) and logs why.
+        crate::services::chat_rules::set_twitch_blocked(Vec::new());
+        let blocks_for = user_info.id.clone();
+        tokio::spawn(async move {
+            match TwitchService::get_blocked_user_ids().await {
+                Ok(ids) => {
+                    // Still the same account when the read lands.
+                    let same = TwitchService::get_user_info().await.map(|u| u.id == blocks_for).unwrap_or(false);
+                    if same {
+                        debug!("[IRC Chat] {} blocked users hidden", ids.len());
+                        crate::services::chat_rules::set_twitch_blocked(ids);
+                    }
+                }
+                Err(e) => warn!("[IRC Chat] Could not read the Twitch block list: {}", e),
+            }
+        });
 
         // Bring up (or reuse) the local WS bridge that fans parsed messages to
         // the frontend. Extracted into ensure_local_ws_bridge so non-Twitch
