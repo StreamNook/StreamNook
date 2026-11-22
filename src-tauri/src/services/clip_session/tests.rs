@@ -33,6 +33,18 @@ fn filing() -> Filing {
     }
 }
 
+/// Create, pressed by the account that opened the editor ("me"), with the credential signed in now.
+fn fin(id: u64, start: f64, length: f64, title: &str) -> Ev {
+    Ev::Finish {
+        id,
+        start: Some(start),
+        length: Some(length),
+        title: title.into(),
+        token: Some("tok".into()),
+        owner: Some("me".into()),
+    }
+}
+
 /// Runs events through `apply` the way `feed` does (a change bumps the revision).
 fn run(state: &mut State, ev: Ev) -> (Answer, Vec<Effect>, bool) {
     let out = apply(state, ev);
@@ -145,7 +157,7 @@ fn a_draft_applies_only_while_editing_and_in_order() {
     let v = s.envelope().view.unwrap();
     assert_eq!((v.title.as_str(), v.title_seq), ("Big ", 1));
     // Once making, a late draft changes nothing.
-    run(&mut s, Ev::Finish { id, start: Some(40.0), length: Some(30.0), title: "Big play".into() });
+    run(&mut s, fin(id, 40.0, 30.0, "Big play"));
     let (_, _, changed) = run(&mut s, Ev::Draft { id, seq: 4, selection: Some((0.0, 30.0)), title: Some("x".into()) });
     assert!(!changed);
 }
@@ -154,12 +166,12 @@ fn a_draft_applies_only_while_editing_and_in_order() {
 fn create_settles_the_selection_and_title_and_says_what_is_missing() {
     let mut s = State::default();
     let id = editing(&mut s);
-    let (answer, effects, _) = run(&mut s, Ev::Finish { id, start: Some(70.0), length: Some(30.0), title: "  ".into() });
+    let (answer, effects, _) = run(&mut s, fin(id, 70.0, 30.0, "  "));
     assert_eq!(answer, Answer::Done);
     assert!(effects.is_empty());
     assert_eq!(s.envelope().view.unwrap().error.as_deref(), Some(NO_TITLE_WORDS));
     // Past the window's end: settled back inside it.
-    let (_, effects, _) = run(&mut s, Ev::Finish { id, start: Some(70.0), length: Some(30.0), title: " Big  play ".into() });
+    let (_, effects, _) = run(&mut s, fin(id, 70.0, 30.0, " Big  play "));
     match effects.as_slice() {
         [Effect::SpawnFinish { start, length, title, token, .. }] => {
             assert_eq!((*start, *length, title.as_str(), token.as_str()), (60.0, 30.0, "Big play", "tok"));
@@ -169,18 +181,52 @@ fn create_settles_the_selection_and_title_and_says_what_is_missing() {
     let v = s.envelope().view.unwrap();
     assert_eq!((v.phase, v.start, v.end, s.envelope().finishing), ("making", Some(60.0), Some(90.0), 1));
     // A second tap while making: nothing new starts.
-    let (answer, effects, changed) = run(&mut s, Ev::Finish { id, start: Some(60.0), length: Some(30.0), title: "x".into() });
+    let (answer, effects, changed) = run(&mut s, fin(id, 60.0, 30.0, "x"));
     assert_eq!(answer, Answer::Done);
     assert!(effects.is_empty() && !changed);
     // An intent for a closed editor is stale.
-    assert_eq!(run(&mut s, Ev::Finish { id: id + 5, start: Some(1.0), length: Some(5.0), title: "x".into() }).0, Answer::Stale);
+    assert_eq!(run(&mut s, fin(id + 5, 1.0, 5.0, "x")).0, Answer::Stale);
+}
+
+#[test]
+fn create_never_makes_a_clip_on_an_account_that_did_not_open_the_editor() {
+    let mut s = State::default();
+    let id = editing(&mut s);
+    let other = Ev::Finish {
+        id,
+        start: Some(60.0),
+        length: Some(30.0),
+        title: "Big play".into(),
+        token: Some("someone-else".into()),
+        owner: Some("someone".into()),
+    };
+    let (_, effects, _) = run(&mut s, other);
+    assert!(effects.is_empty());
+    let v = s.envelope().view.unwrap();
+    assert_eq!((v.phase, v.restartable), ("failed", false));
+    assert_eq!(v.error, Some(ClipFail::OtherAccount.words()));
+    // The same account a fresh credential: Create uses the one signed in now.
+    let mut s = State::default();
+    let id = editing(&mut s);
+    let fresh = Ev::Finish {
+        id,
+        start: Some(60.0),
+        length: Some(30.0),
+        title: "Big play".into(),
+        token: Some("renewed".into()),
+        owner: Some("me".into()),
+    };
+    match run(&mut s, fresh).1.as_slice() {
+        [Effect::SpawnFinish { token, .. }] => assert_eq!(token, "renewed"),
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]
 fn closing_while_making_lets_the_finish_run_on_and_file_the_clip() {
     let mut s = State::default();
     let id = editing(&mut s);
-    run(&mut s, Ev::Finish { id, start: Some(60.0), length: Some(30.0), title: "Big play".into() });
+    run(&mut s, fin(id, 60.0, 30.0, "Big play"));
     run(&mut s, Ev::Close { id });
     assert!(s.envelope().view.is_none());
     assert_eq!(s.envelope().finishing, 1);
@@ -199,15 +245,15 @@ fn closing_while_making_lets_the_finish_run_on_and_file_the_clip() {
 fn a_create_that_may_have_worked_is_never_sent_again() {
     let mut s = State::default();
     let id = editing(&mut s);
-    run(&mut s, Ev::Finish { id, start: Some(60.0), length: Some(30.0), title: "Big play".into() });
+    run(&mut s, fin(id, 60.0, 30.0, "Big play"));
     run(&mut s, Ev::FinishFailed { id, fail: ClipFail::UnknownTimeout });
     let v = s.envelope().view.unwrap();
     assert_eq!((v.phase, v.restartable), ("failed", true));
-    assert_eq!(run(&mut s, Ev::Finish { id, start: Some(60.0), length: Some(30.0), title: "x".into() }).0, Answer::Stale);
+    assert_eq!(run(&mut s, fin(id, 60.0, 30.0, "x")).0, Answer::Stale);
     // A refusal (copyrighted music) goes back to editing: move to a moment without music.
     let mut s = State::default();
     let id = editing(&mut s);
-    run(&mut s, Ev::Finish { id, start: Some(60.0), length: Some(30.0), title: "Big play".into() });
+    run(&mut s, fin(id, 60.0, 30.0, "Big play"));
     let music = ClipFail::Words { text: "Twitch won't make this clip because it has copyrighted music in it. Try a moment without music.".into(), retry: false };
     run(&mut s, Ev::FinishFailed { id, fail: music });
     let v = s.envelope().view.unwrap();
@@ -241,7 +287,7 @@ fn the_envelope_matches_the_golden_every_shell_decodes() {
     got.push(s.envelope());
     run(&mut s, Ev::Captured { id: 1, draft: draft(), fill: Fill::default(), token: "tok".into() });
     got.push(s.envelope());
-    run(&mut s, Ev::Finish { id: 1, start: Some(50.0), length: Some(30.0), title: "Big play".into() });
+    run(&mut s, fin(1, 50.0, 30.0, "Big play"));
     got.push(s.envelope());
     run(&mut s, Ev::Made { id: 1, slug: "SlugA".into(), filing: filing(), at_ms: 1, token: "tok".into() });
     run(&mut s, Ev::Render { id: 1, state: "ready", play_url: Some("https://example.invalid/clip.mp4".into()) });
@@ -359,7 +405,7 @@ async fn a_live_clip_goes_from_capture_to_a_rendered_clip() {
     let v = s.snapshot().view.unwrap();
     // 10 minutes of uptime by the server's clock; the default selection; the live title filled.
     assert_eq!((v.phase, v.start, v.end, v.title.as_str()), ("editing", Some(60.0), Some(90.0), "Live title"));
-    s.feed(Ev::Finish { id, start: v.start, length: Some(30.0), title: v.title.clone() });
+    s.feed(fin(id, v.start.unwrap(), 30.0, &v.title));
     settle_tasks().await;
     let v = s.snapshot().view.unwrap();
     let made = v.made.unwrap();
@@ -393,10 +439,10 @@ async fn a_render_that_never_finishes_gives_up_instead_of_waiting_forever() {
         ..Default::default()
     });
     let s = store(Arc::clone(&twitch), Arc::new(Recorder::default()));
-    let (_, opened) = s.feed(Ev::Open { target: live_target("x"), owner: None });
+    let (_, opened) = s.feed(Ev::Open { target: live_target("x"), owner: Some("me".into()) });
     let id = opened.view.unwrap().id;
     settle_tasks().await;
-    s.feed(Ev::Finish { id, start: Some(60.0), length: Some(30.0), title: "x".into() });
+    s.feed(fin(id, 60.0, 30.0, "x"));
     for _ in 0..4 {
         settle_tasks().await;
     }

@@ -712,7 +712,11 @@ pub async fn clip_finish(
     length: Option<f64>,
     title: String,
 ) -> Result<ClipState, String> {
-    match clip_sessions(&app).feed(Ev::Finish { id, start, length, title }) {
+    // The credential and the account signed in now (never the ones read when the editor opened).
+    let sessions = clip_sessions(&app);
+    let token = sessions.backend().token().await.ok();
+    let owner = sessions.backend().owner();
+    match sessions.feed(Ev::Finish { id, start, length, title, token, owner }) {
         (Answer::Stale, _) => Err(clip_session::STALE_WORDS.to_string()),
         (_, state) => Ok(state),
     }

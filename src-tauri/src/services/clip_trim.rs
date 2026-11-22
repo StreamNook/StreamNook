@@ -158,7 +158,8 @@ pub fn title(raw: &str) -> String {
         space = false;
         out.push(c);
     }
-    if out.chars().all(is_default_ignorable) {
+    // Spaces between invisible characters are no title either.
+    if out.chars().all(|c| c == ' ' || is_default_ignorable(c)) {
         return String::new();
     }
     title_cut(&out).trim_end().to_string()

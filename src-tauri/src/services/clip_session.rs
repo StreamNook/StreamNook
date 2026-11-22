@@ -57,6 +57,8 @@ pub enum ClipFail {
     NotTwitch,
     NoStream,
     Loading,
+    /// The account changed between opening the editor and Create.
+    OtherAccount,
     Other,
 }
 
@@ -80,6 +82,7 @@ impl ClipFail {
             ClipFail::NotTwitch => "Clips work on Twitch channels.".into(),
             ClipFail::NoStream => "Play a live stream or a video to clip it.".into(),
             ClipFail::Loading => "The video is still loading. Try again in a moment.".into(),
+            ClipFail::OtherAccount => "You switched accounts. Open the clip editor again.".into(),
             ClipFail::Other => "Twitch couldn't make the clip. Try again.".into(),
         }
     }
@@ -88,7 +91,9 @@ impl ClipFail {
     pub fn retry(&self) -> bool {
         match self {
             ClipFail::Words { retry, .. } => *retry,
-            ClipFail::Reauth | ClipFail::EarlyVod | ClipFail::NotTwitch | ClipFail::NoStream => false,
+            ClipFail::Reauth | ClipFail::EarlyVod | ClipFail::NotTwitch | ClipFail::NoStream | ClipFail::OtherAccount => {
+                false
+            }
             _ => true,
         }
     }
@@ -441,7 +446,9 @@ pub enum Ev {
     Captured { id: u64, draft: Draft, fill: Fill, token: String },
     CaptureFailed { id: u64, fail: ClipFail },
     Draft { id: u64, seq: u64, selection: Option<(f64, f64)>, title: Option<String> },
-    Finish { id: u64, start: Option<f64>, length: Option<f64>, title: String },
+    /// Create. `token` and `owner` are read fresh at the press: the clip is made with the
+    /// credential signed in now, and only for the account that opened the editor.
+    Finish { id: u64, start: Option<f64>, length: Option<f64>, title: String, token: Option<String>, owner: Option<String> },
     Made { id: u64, slug: String, filing: Filing, at_ms: i64, token: String },
     FinishFailed { id: u64, fail: ClipFail },
     Render { id: u64, state: &'static str, play_url: Option<String> },
@@ -517,7 +524,7 @@ pub fn apply(state: &mut State, ev: Ev) -> (Answer, Vec<Effect>, bool) {
             }
             (Answer::Done, vec![], true)
         }
-        Ev::Finish { id, start, length, title } => {
+        Ev::Finish { id, start, length, title, token: fresh, owner } => {
             let Some(s) = state.current(id) else {
                 return (Answer::Stale, vec![], false);
             };
@@ -527,12 +534,26 @@ pub fn apply(state: &mut State, ev: Ev) -> (Answer, Vec<Effect>, bool) {
                 Phase::Editing => {}
                 _ => return (Answer::Stale, vec![], false),
             }
+            // Signed out, or another account signed in since the editor opened: never make the
+            // clip on an account that did not open it.
+            if owner != s.owner {
+                s.phase = Phase::Failed;
+                s.error = Some(ClipFail::OtherAccount.words());
+                s.restartable = false;
+                return (Answer::Done, vec![], true);
+            }
             let title = clip_trim::title(&title);
             if title.is_empty() {
                 s.error = Some(NO_TITLE_WORDS.into());
                 return (Answer::Done, vec![], true);
             }
-            let (Some(draft), Some(token)) = (s.draft.as_mut(), s.token.clone()) else {
+            let Some(token) = fresh.or_else(|| s.token.clone()) else {
+                s.phase = Phase::Failed;
+                s.error = Some(ClipFail::Reauth.words());
+                s.restartable = false;
+                return (Answer::Done, vec![], true);
+            };
+            let Some(draft) = s.draft.as_mut() else {
                 return (Answer::Stale, vec![], false);
             };
             let Some((st, len)) = start.zip(length).and_then(|(a, b)| clip_trim::settle(a, b, draft.window)) else {
@@ -601,6 +622,10 @@ pub fn apply(state: &mut State, ev: Ev) -> (Answer, Vec<Effect>, bool) {
         }
         Ev::FinishFailed { id, fail } => {
             state.finishing = state.finishing.saturating_sub(1);
+            if state.current(id).is_none() {
+                // Closed while it was being made: the editor's note said it might not be made.
+                log::warn!("[Clip] a clip closed while being made was not made: {fail:?}");
+            }
             if let Some(s) = state.current(id).filter(|s| s.phase == Phase::Making) {
                 s.error = Some(fail.words());
                 if fail.is_unknown() || fail == ClipFail::RawMediaGone {
@@ -924,8 +949,8 @@ impl ClipSessions {
                 self.feed(Ev::Render { id, state: "gaveUp", play_url: None });
                 break;
             }
-            // A closed editor only needs the thumbnail; past the first wait it stops.
-            if !self.is_current(id) && (thumbnail_done || elapsed >= pace.slow_after) {
+            // A closed editor only needs the thumbnail: once it is in "Your clips" the wait ends.
+            if !self.is_current(id) && thumbnail_done {
                 break;
             }
             if !said_slow && elapsed >= pace.slow_after {

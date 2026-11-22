@@ -78,6 +78,8 @@
     { "raw": "　Hi there", "want": "Hi there" },
     { "raw": "﻿", "want": "" },
     { "raw": "​​", "want": "" },
+    { "raw": "​ ​", "want": "" },
+    { "raw": "­ ­", "want": "" },
     { "raw": "", "want": "" },
     { "raw": "a​b", "want": "a​b" },
     { "raw": [["a", 99], [" ", 1], ["b", 5]], "want": [["a", 99]] }
