@@ -78,14 +78,13 @@ export function StyledChatName({
       // inline-block, not inline-flex: a flex container with centered items
       // gets a synthesized baseline, floating the name above the message text.
       //
-      // But inline-block is also ATOMIC — it cannot break internally. A long
-      // handle (YouTube's are unbounded, and the @ prefix adds to it) became one
-      // unbreakable box that couldn't fit beside the message start, so the whole
-      // name wrapped onto its own line and pushed the body down with it.
-      // `max-w-full` + anywhere-wrapping lets the name break inside itself
-      // instead, so the message keeps flowing next to it. Short names are
-      // unaffected: there is nothing to break.
-      className={`inline-block max-w-full [overflow-wrap:anywhere] ${interactive ? 'cursor-pointer' : ''} ${interactive && !isChip ? 'hover:underline' : ''}`}
+      // A name never breaks mid-word: in a narrow chat (the phones' 140 px side
+      // chat) a name split across lines read as two broken words. One that does
+      // not fit beside the badges starts the next line whole, and one wider than
+      // the whole line ends in an ellipsis (`max-w-full`). `overflow: clip`, not
+      // hidden: it lets the ellipsis show while keeping the box on the text's
+      // baseline (hidden would move it to the box's bottom edge).
+      className={`inline-block max-w-full whitespace-nowrap [overflow:clip] text-ellipsis align-baseline ${interactive ? 'cursor-pointer' : ''} ${interactive && !isChip ? 'hover:underline' : ''}`}
       onClick={onClick}
       onContextMenu={onContextMenu}
       data-no-drag="true"

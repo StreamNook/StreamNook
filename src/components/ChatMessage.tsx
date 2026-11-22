@@ -3872,7 +3872,8 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                     replies, as the row's Reply button says (SN-264). */}
                 <span
                     style={{ ...(actionTextStyle === usernameStyle ? null : usernameStyle), fontWeight: 700 }}
-                    className="cursor-pointer hover:underline inline-block"
+                    // Whole or ellipsized, never split mid-word (as StyledChatName).
+                    className="cursor-pointer hover:underline inline-block max-w-full whitespace-nowrap [overflow:clip] text-ellipsis align-baseline"
                     onClick={(e) => {
                       const userId = clickUserId;
                       const displayName = parsed.displayName || parsed.tags.get('display-name') || parsed.username;
