@@ -81,28 +81,6 @@ pub async fn create_clip(broadcaster_id: String) -> Result<CreateClipResult, Str
         .map_err(|e| e.to_string())
 }
 
-#[derive(serde::Serialize)]
-pub struct LiveBroadcast {
-    /// The live stream id — this is the `broadcastID` `CreateRawMedia` wants.
-    pub broadcast_id: String,
-    /// ISO start time; the frontend derives the live offset = now − started_at.
-    pub started_at: String,
-}
-
-/// Resolve the channel's current live broadcast (id + start) so a live clip can
-/// go through the same GQL raw-media editor as a VOD. Errors map like create_clip
-/// (OFFLINE / REAUTH / …).
-#[tauri::command]
-pub async fn get_live_broadcast(broadcaster_id: String) -> Result<LiveBroadcast, String> {
-    TwitchService::get_live_broadcast(&broadcaster_id)
-        .await
-        .map(|(broadcast_id, started_at)| LiveBroadcast {
-            broadcast_id,
-            started_at,
-        })
-        .map_err(|e| e.to_string())
-}
-
 // --- VOD clip creation via the GQL "raw media" pipeline ---------------------
 // Helix Create Clip is live-only; clipping a VOD at a timestamp uses Twitch's
 // web GQL flow (CreateRawMedia -> CreateClipFromRawMedia). Reuses the Android-
@@ -818,8 +796,9 @@ mod quick_clip_tests {
 // --- Clip trim editor (raw-media flow) --------------------------------------
 // The editor captures a ~90s raw-media window around the VOD offset, lets the
 // user scrub it and pick an exact [start, start+duration] segment + title, then
-// finalizes. `begin_clip_edit` does CreateRawMedia + polls GetRawMedia for the
-// SIGNED footage URL + length; `finalize_clip` does CreateClipFromRawMedia.
+// finalizes. `begin_clip_edit_inner` does CreateRawMedia + polls GetRawMedia for
+// the SIGNED footage URL + length; `finalize_clip_inner` does
+// CreateClipFromRawMedia. The clip session (`services::clip_session`) drives both.
 
 /// What the clip editor says when Twitch will not capture footage: one plain
 /// sentence by the error's `code`, never the raw GQL object (SN-277: a channel
@@ -871,18 +850,6 @@ pub struct ClipEditSession {
     pub duration_seconds: f64,
     /// Signed, directly-playable MP4 of the captured footage (for scrubbing).
     pub preview_url: String,
-}
-
-#[tauri::command]
-pub async fn begin_clip_edit(
-    vod_id: Option<String>,
-    broadcast_id: Option<String>,
-    offset_seconds: f64,
-) -> Result<ClipEditSession, String> {
-    let token = DropsAuthService::get_token().await.map_err(|_| ClipFail::Reauth.words())?;
-    begin_clip_edit_inner(&token, vod_id.as_deref(), broadcast_id.as_deref(), offset_seconds)
-        .await
-        .map_err(|f| f.words())
 }
 
 /// The longest the footage may take to get ready after Twitch accepts the capture.
@@ -1030,19 +997,6 @@ async fn begin_clip_edit_inner(
         text: "The footage took too long to get ready. Try again in a moment.".to_string(),
         retry: true,
     })
-}
-
-#[tauri::command]
-pub async fn finalize_clip(
-    raw_media_id: String,
-    start_seconds: f64,
-    duration_seconds: f64,
-    title: Option<String>,
-) -> Result<CreateClipResult, String> {
-    let token = DropsAuthService::get_token().await.map_err(|_| ClipFail::Reauth.words())?;
-    finalize_clip_inner(&token, &raw_media_id, start_seconds, duration_seconds, title)
-        .await
-        .map_err(|f| f.words())
 }
 
 async fn finalize_clip_inner(

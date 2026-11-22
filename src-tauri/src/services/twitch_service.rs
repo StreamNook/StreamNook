@@ -2081,54 +2081,6 @@ impl TwitchService {
         Err(anyhow::anyhow!("{}", code))
     }
 
-    /// Fetch the current live broadcast's stream id + start time via Helix Get
-    /// Streams. The stream `id` equals the GQL `broadcastID` that `CreateRawMedia`
-    /// wants for a live clip (confirmed by capture: `clip.broadcaster.stream.id`
-    /// == the `broadcastID`), and `started_at` lets the caller derive the live
-    /// offset (uptime). Errors "OFFLINE" when the channel isn't live.
-    pub async fn get_live_broadcast(broadcaster_id: &str) -> Result<(String, String)> {
-        let token = Self::get_token()
-            .await
-            .map_err(|_| anyhow::anyhow!("REAUTH"))?;
-        let client = crate::services::http::client().clone();
-        let resp = client
-            .get("https://api.twitch.tv/helix/streams")
-            .query(&[("user_id", broadcaster_id)])
-            .header(AUTHORIZATION, format!("Bearer {}", token))
-            .header("Client-Id", CLIENT_ID)
-            .send()
-            .await
-            .map_err(|_| anyhow::anyhow!("NETWORK"))?;
-        if !resp.status().is_success() {
-            let code = if resp.status().as_u16() == 401 {
-                "REAUTH"
-            } else {
-                "ERROR"
-            };
-            return Err(anyhow::anyhow!("{}", code));
-        }
-        let json: serde_json::Value = resp.json().await.map_err(|_| anyhow::anyhow!("ERROR"))?;
-        let data = json
-            .get("data")
-            .and_then(|d| d.as_array())
-            .and_then(|a| a.first())
-            .ok_or_else(|| anyhow::anyhow!("OFFLINE"))?;
-        let id = data
-            .get("id")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        let started_at = data
-            .get("started_at")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        if id.is_empty() {
-            return Err(anyhow::anyhow!("OFFLINE"));
-        }
-        Ok((id, started_at))
-    }
-
     /// A live stream for a clip: Helix Streams by the channel's id, or by its login when the id
     /// is not known yet (a `/clip` typed in a room still resolving). Brings the broadcast id
     /// `CreateRawMedia` wants, the start, the title and name that fill the target, and the
