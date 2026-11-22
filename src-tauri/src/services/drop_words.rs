@@ -184,6 +184,7 @@ mod tests {
             pool_rewards: Vec::new(),
             obtains_container: false,
             precondition_drops: Vec::new(),
+            holds_container: false,
         }
     }
 

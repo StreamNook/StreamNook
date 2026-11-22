@@ -952,6 +952,7 @@ impl DropsService {
                         pool_rewards: Vec::new(),
                         obtains_container: false,
                         precondition_drops: precondition_ids(drop_json),
+                        holds_container: false,
                     });
                 }
             }
@@ -1500,6 +1501,7 @@ impl DropsService {
                             pool_rewards: Vec::new(),
                             obtains_container: false,
                             precondition_drops: precondition_ids(drop_json),
+                            holds_container: false,
                         });
                     }
                 }
@@ -2723,6 +2725,7 @@ impl DropsService {
                         pool_rewards: Vec::new(),
                         obtains_container: false,
                         precondition_drops: Vec::new(),
+                        holds_container: false,
                     }
                 })
                 .collect();

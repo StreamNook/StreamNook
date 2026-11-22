@@ -139,6 +139,11 @@ pub struct TimeBasedDrop {
     /// starts its minutes only after they are claimed.
     #[serde(default)]
     pub precondition_drops: Vec<String>,
+    /// The account holds the container this tier opens, not yet opened (a
+    /// Night Out ball from the sub): Twitch lists an unopened ball in the
+    /// account's earned rewards under the tier's own reward id.
+    #[serde(default)]
+    pub holds_container: bool,
 }
 
 /// One reward a draw can give: a pool member.
