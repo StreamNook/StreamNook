@@ -60,8 +60,34 @@ export function setLiveVideo(el: HTMLVideoElement | null): void {
     el.addEventListener('play', onPlay);
     el.addEventListener('pause', onPause);
     el.addEventListener('volumechange', syncMuted);
+    // A player rebuilt while a clip holds the audio starts quiet too.
+    if (holds > 0) el.muted = true;
   }
   syncMuted();
+}
+
+// The clip sheets' hold on the live audio: muted while any hold is open, then back to
+// what the viewer wants. Counted, so two sheets (the clip editor and a clip it plays)
+// release in either order; a mute press while held changes only what comes back.
+let holds = 0;
+let wanted = false;
+
+/** Mutes the live stream until the returned release is called (once). */
+export function holdLiveAudio(): () => void {
+  if (holds === 0) wanted = !!liveVideo?.muted;
+  holds += 1;
+  if (liveVideo) liveVideo.muted = true;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    holds -= 1;
+    if (holds > 0) return;
+    if (liveVideo) {
+      liveVideo.muted = wanted;
+      setPipMuted(wanted);
+    }
+  };
 }
 
 /** True while the live element is paused by the viewer (or the system). */
@@ -96,6 +122,12 @@ export function useLiveVideoMuted(): boolean {
 export function toggleLiveMute(): boolean | null {
   const el = liveVideo;
   if (!el) return null;
+  if (holds > 0) {
+    // A clip holds the audio: the press decides what comes back when it lets go.
+    wanted = !wanted;
+    setPipMuted(wanted);
+    return wanted;
+  }
   el.muted = !el.muted;
   setPipMuted(el.muted);
   return el.muted;
@@ -106,23 +138,14 @@ export function getLiveVideo(): HTMLVideoElement | null {
 }
 
 /**
- * Mute the live stream and hand back a restore function.
+ * Mute the live stream while a clip plays and hand back the release.
  *
  * Mute, NOT pause. Pausing a live stream drops it off the live edge and forces
  * a catch-up (or a stall) when the clip closes; muting keeps it running exactly
- * where it was. Restoring the PREVIOUS muted state rather than unconditionally
- * unmuting matters because the viewer may already have been watching muted.
- *
- * Safe to call with no live element (clip opened from a non-watch surface): the
- * returned restore is then a no-op.
+ * where it was. The release restores what the viewer wants (their own mute,
+ * including a press made meanwhile), on whatever live element plays by then.
+ * The same counted hold as the clip editor's, so the two release in any order.
  */
 export function duckLiveAudio(): () => void {
-  const el = liveVideo;
-  if (!el) return () => {};
-  const wasMuted = el.muted;
-  el.muted = true;
-  return () => {
-    // The element may have been torn down while the clip played.
-    if (liveVideo === el) el.muted = wasMuted;
-  };
+  return holdLiveAudio();
 }

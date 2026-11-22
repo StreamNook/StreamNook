@@ -2542,7 +2542,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     );
     const refused = await openClip(target);
     if (refused) {
-      s.addToast(refused, 'warning');
+      // An error, so the phones show it too (they keep only errors and actions).
+      s.addToast(refused, 'error');
       return;
     }
     trackActivity(`Opened the clip editor for ${target.login}`);

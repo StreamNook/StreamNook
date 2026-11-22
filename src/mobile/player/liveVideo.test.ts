@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../nativeBridge', () => ({ setPipMuted: vi.fn() }));
 
 import { setPipMuted } from '../nativeBridge';
-import { liveVideoMuted, setLiveVideo, toggleLiveMute } from './liveVideo';
+import { holdLiveAudio, liveVideoMuted, setLiveVideo, toggleLiveMute } from './liveVideo';
 
 /** A stand-in <video>: an event target with a `muted` flag that announces
  *  changes the way the element does. */
@@ -63,5 +63,65 @@ describe('live video mute', () => {
     setLiveVideo(null);
     el.muted = true;
     expect(liveVideoMuted()).toBe(false);
+  });
+});
+
+describe('a clip holding the live audio', () => {
+  afterEach(() => setLiveVideo(null));
+
+  it('two holds release in either order and the stream comes back as it was', () => {
+    for (const order of [
+      [0, 1],
+      [1, 0],
+    ]) {
+      const el = fakeVideo(false);
+      attach(el);
+      const holds = [holdLiveAudio(), holdLiveAudio()];
+      expect(el.muted).toBe(true);
+      holds[order[0]]();
+      expect(el.muted, 'still held by the other').toBe(true);
+      holds[order[1]]();
+      expect(el.muted).toBe(false);
+      setLiveVideo(null);
+    }
+  });
+
+  it('a viewer already watching muted stays muted', () => {
+    const el = fakeVideo(true);
+    attach(el);
+    holdLiveAudio()();
+    expect(el.muted).toBe(true);
+  });
+
+  it('a player rebuilt while held starts quiet and gets the sound back on release', () => {
+    attach(fakeVideo(false));
+    const release = holdLiveAudio();
+    const rebuilt = fakeVideo(false);
+    attach(rebuilt);
+    expect(rebuilt.muted).toBe(true);
+    release();
+    expect(rebuilt.muted).toBe(false);
+  });
+
+  it('a mute press while held decides what comes back, and the stream stays quiet meanwhile', () => {
+    const el = fakeVideo(false);
+    attach(el);
+    const release = holdLiveAudio();
+    expect(toggleLiveMute()).toBe(true);
+    expect(el.muted).toBe(true);
+    release();
+    expect(el.muted).toBe(true);
+  });
+
+  it('a release called twice counts once', () => {
+    const el = fakeVideo(false);
+    attach(el);
+    const a = holdLiveAudio();
+    const b = holdLiveAudio();
+    a();
+    a();
+    expect(el.muted).toBe(true);
+    b();
+    expect(el.muted).toBe(false);
   });
 });

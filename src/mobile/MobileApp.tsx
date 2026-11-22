@@ -46,6 +46,7 @@ import { installMentionInbox } from './mentions/mentionInbox';
 import { SongsScreen } from './screens/SongsScreen';
 import { installWhisperInbox } from './whispers/whisperInbox';
 import { MobileClipSheet } from './watch/MobileClipSheet';
+import { MobileClipEditor } from './watch/MobileClipEditor';
 import { MobileChannelSheet } from './watch/MobileChannelSheet';
 import { ChannelHoldSheet } from './ui/ChannelHold';
 import { BadgeSheet } from './chat/BadgeSheet';
@@ -293,6 +294,8 @@ const MobileApp: React.FC = () => {
               MobileSheet, so it clears the watch layer regardless of position
               here. */}
           <MobileClipSheet />
+          {/* Create clip: the player's Clip button and `/clip`, on Rust's clip session. */}
+          <MobileClipEditor />
           {/* A channel's videos and clips, from the player's avatar and the offline room. */}
           <MobileChannelSheet />
           {/* A held card's sheet: one for every card, so a card that moves or
