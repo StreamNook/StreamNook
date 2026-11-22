@@ -7,6 +7,8 @@ import { CODEC_UNPLAYABLE, useMultiNookPlayer } from './useMultiNookPlayer';
 import { usemultiNookStore } from '../../stores/multiNookStore';
 import { useContextMenuStore } from '../../stores/contextMenuStore';
 import { useAppStore } from '../../stores/AppStore';
+import { useClipSessionStore } from '../../stores/clipSessionStore';
+import { isMainWindow } from '../../utils/platform';
 import { buildProviderUrl } from '../../utils/streamProvider';
 import { qualityLabel } from '../../utils/quality';
 import { prepareSettingsMenu } from '../../utils/plyrSettingsMenu';
@@ -127,12 +129,14 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, grid
   // so unmuting restores the focus/mute mix that was playing before. Selector
   // subscription: the tile only re-renders when the flag itself flips.
   const isAllMuted = usemultiNookStore((s) => s.isAllMuted);
+  // The clip editor's preview has the speaker while it is open (like mute-all, never saved).
+  const clipEditorOpen = useClipSessionStore((s) => s.state.view !== null) && isMainWindow();
 
   const { videoRef, playerRef, isPlaying, isBuffering, error } = useMultiNookPlayer({
     streamUrl,
     streamId: id,
     volume,
-    muted: muted || isAllMuted,
+    muted: muted || isAllMuted || clipEditorOpen,
     isMinimized,
   });
 

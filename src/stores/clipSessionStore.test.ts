@@ -7,7 +7,7 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({
   getCurrentWebviewWindow: () => ({ listen: async () => () => {} }),
 }));
 
-const { applyClipState, sendClipDraft, finishClip, useClipSessionStore, SESSION_VIEW_KEYS } = await import(
+const { applyClipState, sendClipDraft, finishClip, useClipSessionStore, SESSION_VIEW_KEYS, MADE_VIEW_KEYS } = await import(
   './clipSessionStore'
 );
 
@@ -34,26 +34,35 @@ describe('the clip session mirror', () => {
   it('knows every key Rust sends (the golden every shell decodes)', () => {
     const keys = new Set<string>();
     for (const e of golden.entries) for (const k of Object.keys(e.view ?? {})) keys.add(k);
-    for (const k of Object.keys(golden.entries[3].view?.made ?? {})) void k;
     expect([...keys].sort()).toEqual([...SESSION_VIEW_KEYS].sort());
   });
 
   it('sends drafts and the finish one after another, numbered per editor', async () => {
     const order: string[] = [];
+    const seqs: number[] = [];
     let release: () => void = () => {};
     invoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
-      order.push(`${cmd}:${String(args?.seq ?? '')}`);
-      if (cmd === 'clip_draft' && args?.seq === 1) await new Promise<void>((r) => (release = r));
+      order.push(cmd);
+      if (cmd === 'clip_draft') seqs.push(args?.seq as number);
+      if (cmd === 'clip_draft' && seqs.length === 1) await new Promise<void>((r) => (release = r));
       return { rev: order.length, view: null, finishing: 0 };
     });
     const first = sendClipDraft(9, { start: 10, end: 40 });
     const second = sendClipDraft(9, { title: 'x' });
     const done = finishClip(9, 10, 30, 'x');
     await Promise.resolve();
-    expect(order).toEqual(['clip_draft:1']);
+    expect(order).toEqual(['clip_draft']);
     release();
     await Promise.all([first, second, done]);
-    expect(order).toEqual(['clip_draft:1', 'clip_draft:2', 'clip_finish:']);
+    expect(order).toEqual(['clip_draft', 'clip_draft', 'clip_finish']);
+    // Numbered in order, and above anything a page before this one could have sent.
+    expect(seqs[1]).toBe(seqs[0] + 1);
+    expect(seqs[0]).toBeGreaterThan(1_000_000_000_000);
+  });
+
+  it('knows every key of a made clip too', () => {
+    const made = golden.entries[3].view!.made!;
+    expect(Object.keys(made).sort()).toEqual([...MADE_VIEW_KEYS].sort());
   });
 
   it('never sends a number JSON cannot carry', async () => {

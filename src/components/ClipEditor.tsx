@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Loader2, Clapperboard, Play } from 'lucide-react';
+import { X, Loader2, Scissors, Play, Pause, AlertCircle } from 'lucide-react';
 import { useAppStore } from '../stores/AppStore';
 import {
   closeClip,
@@ -12,11 +12,14 @@ import {
 } from '../stores/clipSessionStore';
 import { drag, gripAt, selectionLabel, titleCut, clipTitle, type Grip } from '../utils/clipTrim';
 import { isMainWindow } from '../utils/platform';
+import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from './ui/glazeButtons';
 
 // The clip trim editor. Rust's clip session (`services/clip_session.rs`) owns everything:
 // the footage, the limits, the selection and title it settles, making the clip. This
 // window draws the session and sends what the person does; only the drag runs here, every
-// frame, through the shared trim rule (`utils/clipTrim.ts`).
+// frame, through the shared trim rule (`utils/clipTrim.ts`). The same editor as the
+// phones': Create clip, the footage with a play mark, the timeline with grips just
+// outside the selection, the title, Create.
 
 function fmt(t: number): string {
   const s = Math.max(0, t);
@@ -28,6 +31,8 @@ function fmt(t: number): string {
 /** A preview that has not loaded by now says so (the timeline still works). */
 const PREVIEW_LOAD_MS = 10_000;
 const PREVIEW_FAILED = "The preview didn't load. You can still trim by the times.";
+/** How far beyond the selection a grip still takes the pointer (the shared rule's zone). */
+const GRIP_REACH_PX = 36;
 
 export default function ClipEditor() {
   const view = useClipSessionStore((s) => s.state.view);
@@ -42,6 +47,8 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
   const id = view.id;
   const window_ = view.windowSeconds ?? 0;
   const making = view.phase === 'making';
+  const editing = view.phase === 'editing';
+  const hasFootage = !!view.previewUrl && (editing || making);
 
   // The drawn selection: Rust's, except during a drag and until Rust has the drag's end.
   const [local, setLocal] = useState<{ start: number; end: number; until: number } | null>(null);
@@ -57,11 +64,15 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
     setTitle(view.title);
   }
   const titleTimer = useRef<number | null>(null);
-  useEffect(() => () => {
-    if (titleTimer.current) window.clearTimeout(titleTimer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (titleTimer.current) window.clearTimeout(titleTimer.current);
+    },
+    [],
+  );
 
   const [currentTime, setCurrentTime] = useState(0);
+  const [playing, setPlaying] = useState(false);
   const [previewBroken, setPreviewBroken] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -143,8 +154,8 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
     );
   }, [id]);
 
-  // A drag ends however the finger or mouse leaves: up, cancel, a lost capture, the
-  // window losing focus or the page hiding.
+  // A drag ends however the pointer leaves: up, cancel, a lost capture, the window losing
+  // focus or the page hiding.
   useEffect(() => {
     const onUp = (e: PointerEvent) => {
       if (dragRef.current && e.pointerId === dragRef.current.pointerId) endDrag();
@@ -164,26 +175,28 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
 
   const pct = (t: number) => (window_ > 0 ? (t / window_) * 100 : 0);
 
-  const onTrackDown = (e: React.PointerEvent) => {
+  // The surface around the track takes the pointer, so a grip's reach beyond the selection
+  // is grabbable at either end of the footage too.
+  const onSurfaceDown = (e: React.PointerEvent) => {
     const el = trackRef.current;
-    if (!el || window_ <= 0 || making || view.phase !== 'editing') return;
+    if (!el || window_ <= 0 || !editing) return;
     const r = el.getBoundingClientRect();
     const toX = (t: number) => (t / window_) * r.width;
     const x = e.clientX - r.left;
     const grip = gripAt(x, toX(start), toX(end));
     e.preventDefault();
     if (grip === 'track') {
-      seek((x / r.width) * window_);
+      if (x >= 0 && x <= r.width) seek((x / r.width) * window_);
       return;
     }
-    el.setPointerCapture?.(e.pointerId);
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     videoRef.current?.pause();
     dragRef.current = { grip, pointerId: e.pointerId, x0: e.clientX, s0: start, e0: end };
     movedRef.current = null;
     setLocal({ start, end, until: 0 });
   };
 
-  const onTrackMove = (e: React.PointerEvent) => {
+  const onSurfaceMove = (e: React.PointerEvent) => {
     const d = dragRef.current;
     const el = trackRef.current;
     if (!d || !el || e.pointerId !== d.pointerId) return;
@@ -194,14 +207,18 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
     seek(d.grip === 'end' ? en : s);
   };
 
-  // Plays just the selection: from its start, pausing at its end.
+  // Plays just the selection: from its start, pausing at its end. Pressed again, pauses.
   const stopAt = useRef<(() => void) | null>(null);
-  const previewSelection = () => {
+  const toggleSelection = () => {
     const v = videoRef.current;
-    if (!v) return;
+    if (!v || making) return;
+    if (!v.paused) {
+      v.pause();
+      return;
+    }
     stopAt.current?.();
     v.currentTime = start;
-    void v.play();
+    void v.play().catch(() => {});
     const stop = () => {
       if (v.currentTime >= end) {
         v.pause();
@@ -223,18 +240,19 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
     }, 300);
   };
 
+  const canCreate = editing && !!clipTitle(title);
   const create = async () => {
-    if (making || view.phase !== 'editing' || !clipTitle(title)) return;
+    if (!canCreate) return;
     if (titleTimer.current) {
       window.clearTimeout(titleTimer.current);
       titleTimer.current = null;
     }
+    videoRef.current?.pause();
     const refused = await finishClip(id, start, end - start, title);
-    if (refused) addToast(refused, 'warning');
+    if (refused) addToast(refused, 'error');
   };
 
   const len = end - start;
-  const canCreate = view.phase === 'editing' && !!clipTitle(title);
   // A drag that began inside the dialog and ended over the backdrop is not a click on it.
   const downOnBackdrop = useRef(false);
 
@@ -243,6 +261,19 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
   useLayoutEffect(() => {
     dialogRef.current?.focus();
   }, []);
+
+  const note = view.error ? (
+    <p className="flex items-start gap-1.5 text-[12px] leading-snug sn-clip-error">
+      <AlertCircle size={14} className="mt-px shrink-0" />
+      <span>{view.error}</span>
+    </p>
+  ) : making ? (
+    <p className="text-[12px] leading-snug text-textSecondary">
+      You can close this. If Twitch makes it, it shows up on your Twitch clips page.
+    </p>
+  ) : editing && !clipTitle(title) ? (
+    <p className="text-[12px] leading-snug text-textSecondary">Add a title to create your clip.</p>
+  ) : null;
 
   return createPortal(
     <motion.div
@@ -263,10 +294,10 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Trim clip"
+        aria-label="Create clip"
         tabIndex={-1}
         data-clip-editor=""
-        className="glass-panel relative w-full max-w-5xl overflow-hidden outline-none"
+        className="liquid-glass-panel relative max-h-[calc(100vh-3rem)] w-full max-w-5xl overflow-y-auto rounded-2xl outline-none"
         initial={{ scale: 0.96, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.96, opacity: 0 }}
@@ -274,9 +305,11 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 px-4 py-3">
-          <Clapperboard size={18} style={{ color: '#9146FF' }} className="flex-shrink-0" />
+          <Scissors size={18} className="flex-shrink-0 text-accent" />
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold text-textPrimary">Trim clip</div>
+            <div className="text-sm font-semibold text-textPrimary">
+              {view.phase === 'failed' ? "Couldn't make a clip" : 'Create clip'}
+            </div>
             <div className="truncate text-xs text-textSecondary">{view.channelName}</div>
           </div>
           <button
@@ -289,30 +322,17 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
           </button>
         </div>
 
-        <div className="relative w-full bg-black" style={{ aspectRatio: '16 / 9' }}>
-          {view.previewUrl ? (
-            <>
-              <video
-                ref={videoRef}
-                src={view.previewUrl}
-                controls
-                className="h-full w-full"
-                onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-                onSeeked={onSeeked}
-                onLoadedData={() => setPreviewBroken(false)}
-                onError={() => setPreviewBroken(true)}
-              />
-              {previewBroken && (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center">
-                  <p className="max-w-md text-sm text-textSecondary">{PREVIEW_FAILED}</p>
-                </div>
-              )}
-            </>
-          ) : view.phase === 'failed' ? (
+        {/* 16:9, but never so tall that the timeline and Create leave the window. The box is
+            always black, so its words are always light. */}
+        <div className="relative w-full bg-black" style={{ aspectRatio: '16 / 9', maxHeight: '56vh' }}>
+          {view.phase === 'failed' ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
-              <p className="text-sm font-medium text-textPrimary">Couldn&apos;t start a clip</p>
-              <p className="max-w-md break-words text-sm text-textSecondary">{view.error}</p>
-              <div className="flex gap-2">
+              <AlertCircle size={22} className="text-white/80" />
+              <p className="max-w-md break-words text-sm text-white/85">{view.error}</p>
+              <div className="mt-1 flex gap-2">
+                <button type="button" onClick={close} className={`${GLAZE_PILL} h-9 px-4 text-[13px] !bg-white/[0.12] !text-white`}>
+                  Close
+                </button>
                 {view.restartable && (
                   <button
                     type="button"
@@ -321,77 +341,109 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
                         .getState()
                         .createClip({ channel: view.login, channelId: view.channelId, title: view.title })
                     }
-                    className="rounded-md bg-white/[0.1] px-3 py-1.5 text-xs font-medium text-textPrimary transition-colors hover:bg-white/[0.14]"
+                    className={`${ACCENT_BUTTON} h-9 px-4`}
+                    style={ACCENT_FILL}
                   >
                     Try again
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={close}
-                  className="rounded-md bg-white/[0.06] px-3 py-1.5 text-xs text-textPrimary transition-colors hover:bg-white/[0.1]"
-                >
-                  Close
-                </button>
               </div>
             </div>
+          ) : hasFootage ? (
+            <>
+              <video
+                ref={videoRef}
+                src={view.previewUrl}
+                className="h-full w-full"
+                onClick={toggleSelection}
+                onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                onSeeked={onSeeked}
+                onLoadedData={() => setPreviewBroken(false)}
+                onError={() => setPreviewBroken(true)}
+              />
+              {previewBroken ? (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center">
+                  <p className="max-w-md text-sm text-white/75">{PREVIEW_FAILED}</p>
+                </div>
+              ) : !playing ? (
+                // glass-exempt: a dark scrim control over the footage, not a surface.
+                <button
+                  type="button"
+                  onClick={toggleSelection}
+                  disabled={making}
+                  aria-label="Play the selection"
+                  className="absolute inset-0 m-auto flex h-12 w-12 items-center justify-center rounded-full bg-black/55 text-white transition-transform hover:scale-105 disabled:opacity-60"
+                >
+                  <Play size={20} fill="currentColor" />
+                </button>
+              ) : (
+                // glass-exempt: a dark scrim control over the footage, not a surface.
+                <button
+                  type="button"
+                  onClick={toggleSelection}
+                  aria-label="Pause"
+                  className="absolute bottom-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white"
+                >
+                  <Pause size={15} fill="currentColor" />
+                </button>
+              )}
+            </>
           ) : (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
-              <Loader2 size={28} className="animate-spin text-textSecondary" />
-              <p className="text-xs text-textSecondary">Getting the footage</p>
+              <Loader2 size={28} className="animate-spin text-white/70" />
+              <p className="text-xs text-white/75">Getting the footage</p>
             </div>
           )}
         </div>
 
-        {view.previewUrl && (
-          <div className="px-4 pb-3 pt-3">
-            {/* The full window. Unselected regions dim; the white mark is the playhead;
-                the grips sit just outside the selection, and the selection drags whole. */}
+        {view.phase !== 'failed' && (
+          <div className="px-4 pb-4 pt-3">
+            {/* The surface takes the pointer a grip's reach beyond the track at both ends. */}
             <div
-              ref={trackRef}
-              onPointerDown={onTrackDown}
-              onPointerMove={onTrackMove}
+              onPointerDown={onSurfaceDown}
+              onPointerMove={onSurfaceMove}
               onLostPointerCapture={endDrag}
-              className={`relative h-14 w-full touch-none select-none overflow-visible rounded-lg border border-white/5 bg-black/40 ${
-                making ? 'opacity-60' : 'cursor-pointer'
-              }`}
+              className={`touch-none select-none ${editing ? 'cursor-pointer' : ''} ${hasFootage ? '' : 'opacity-50'}`}
+              style={{ paddingInline: GRIP_REACH_PX - 24 }}
             >
-              {/* glass-exempt: the trim veils and the selected span are marks on the timeline, not surfaces. */}
-              <div className="absolute inset-y-0 left-0 rounded-l-lg bg-black/45" style={{ width: `${pct(start)}%` }} />
-              <div
-                className="absolute inset-y-0 right-0 rounded-r-lg bg-black/45"
-                style={{ width: `${pct(window_ - end)}%` }}
-              />
-              <div
-                // glass-exempt: the selected span is a mark on the timeline, not a surface.
-                className="absolute inset-y-0 cursor-grab active:cursor-grabbing"
-                style={{
-                  left: `${pct(start)}%`,
-                  width: `${pct(len)}%`,
-                  background: 'rgba(145,70,255,0.22)',
-                  borderTop: '2px solid #9146FF',
-                  borderBottom: '2px solid #9146FF',
-                }}
-              />
-              <div
-                className="pointer-events-none absolute inset-y-0 w-0.5 bg-white/90"
-                style={{ left: `${pct(currentTime)}%` }}
-              />
-              {(['start', 'end'] as const).map((h) => (
-                <div
-                  key={h}
-                  className={`pointer-events-none absolute inset-y-0 flex w-3 items-center justify-center gap-[2px] ${
-                    h === 'start' ? '-translate-x-full rounded-l' : 'rounded-r'
-                  }`}
-                  style={{ left: `${pct(h === 'start' ? start : end)}%`, background: '#9146FF' }}
-                >
-                  <span className="h-4 w-px bg-white/70" />
-                  <span className="h-4 w-px bg-white/70" />
-                </div>
-              ))}
+              <div ref={trackRef} className="sn-clip-track relative mx-6 h-14 rounded-lg">
+                {hasFootage && (
+                  <>
+                    <div
+                      // glass-exempt: the selected span is a mark on the timeline, not a surface.
+                      className="absolute inset-y-0 cursor-grab active:cursor-grabbing"
+                      style={{
+                        left: `${pct(start)}%`,
+                        width: `${pct(len)}%`,
+                        background: 'color-mix(in srgb, var(--color-accent) 22%, transparent)',
+                        borderTop: '2px solid var(--color-accent)',
+                        borderBottom: '2px solid var(--color-accent)',
+                      }}
+                    />
+                    <div
+                      className="pointer-events-none absolute inset-y-0 w-0.5 bg-textPrimary/80"
+                      style={{ left: `${pct(currentTime)}%` }}
+                    />
+                    {(['start', 'end'] as const).map((h) => (
+                      <div
+                        key={h}
+                        className={`pointer-events-none absolute inset-y-0 flex w-3 items-center justify-center gap-[2px] bg-accent ${
+                          h === 'start' ? '-translate-x-full rounded-l' : 'rounded-r'
+                        }`}
+                        style={{ left: `${pct(h === 'start' ? start : end)}%` }}
+                      >
+                        <span className="h-4 w-px bg-background/70" />
+                        <span className="h-4 w-px bg-background/70" />
+                      </div>
+                    ))}
+                  </>
+                )}
+              </div>
             </div>
 
-            <div className="mt-1 flex justify-between text-[10px] tabular-nums text-textSecondary">
+            <div className="mx-[36px] mt-1 flex justify-between text-[10px] tabular-nums text-textSecondary">
               <span>0:00</span>
               <span>{fmt(window_)}</span>
             </div>
@@ -399,13 +451,16 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
             <div className="mt-2 flex items-center justify-between text-xs text-textSecondary">
               <button
                 type="button"
-                onClick={previewSelection}
-                disabled={making}
-                className="glass-button inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-textSecondary transition-all hover:text-textPrimary disabled:opacity-50"
+                onClick={toggleSelection}
+                disabled={!hasFootage || making}
+                className={`${GLAZE_PILL} inline-flex h-8 items-center gap-1.5 px-3 text-[12.5px]`}
               >
-                <Play size={13} fill="currentColor" /> Preview selection
+                {playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
+                {playing ? 'Pause' : 'Preview selection'}
               </button>
-              <div className="font-semibold tabular-nums text-textPrimary">{selectionLabel(start, end)}</div>
+              <div className="font-semibold tabular-nums text-textPrimary">
+                {hasFootage ? selectionLabel(start, end) : ''}
+              </div>
             </div>
 
             <div className="mt-3 border-t border-white/[0.06] pt-3">
@@ -413,44 +468,33 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
                 <input
                   type="text"
                   value={title}
-                  onChange={(e) =>
-                    onTitle(e.target.value, (e.nativeEvent as InputEvent).isComposing === true)
-                  }
+                  onChange={(e) => onTitle(e.target.value, (e.nativeEvent as InputEvent).isComposing === true)}
                   onCompositionEnd={(e) => onTitle(e.currentTarget.value, false)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.nativeEvent.isComposing) void create();
                   }}
-                  disabled={making}
+                  disabled={!editing}
                   placeholder="Clip title (required)"
                   aria-label="Clip title"
-                  className="min-w-0 flex-1 rounded-lg border border-white/[0.06] bg-white/[0.05] px-3 py-2 text-sm text-textPrimary transition-colors placeholder:text-textSecondary focus:border-[rgba(145,70,255,0.55)] focus:bg-white/[0.08] focus:outline-none disabled:opacity-60"
+                  className="glass-input min-w-0 flex-1 rounded-lg px-3 py-2 text-sm text-textPrimary placeholder:text-textSecondary disabled:opacity-60"
                 />
-                <button
-                  type="button"
-                  onClick={close}
-                  className="glass-button rounded-lg px-3 py-2 text-sm font-medium text-textSecondary transition-all hover:text-textPrimary"
-                >
+                <button type="button" onClick={close} className={`${GLAZE_PILL} h-9 px-4 text-[13.5px]`}>
                   {making ? 'Close' : 'Cancel'}
                 </button>
                 <button
                   type="button"
                   onClick={() => void create()}
-                  disabled={!canCreate}
-                  className="glass-button inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold text-[#bf94ff] transition-all hover:text-[#d4b3ff] disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={!canCreate && !making}
+                  aria-disabled={!canCreate}
+                  className={`${ACCENT_BUTTON} inline-flex h-9 items-center gap-1.5 px-4 ${making ? 'pointer-events-none' : ''}`}
+                  style={ACCENT_FILL}
                 >
-                  {making ? <Loader2 size={15} className="animate-spin" /> : <Clapperboard size={15} />}
+                  {making ? <Loader2 size={15} className="animate-spin" /> : <Scissors size={15} />}
                   {making ? 'Making your clip' : 'Create clip'}
                 </button>
               </div>
-              {view.error ? (
-                <div className="mt-1.5 text-[11px] text-red-300">{view.error}</div>
-              ) : making ? (
-                <div className="mt-1.5 text-[11px] text-textSecondary">
-                  You can close this. Your clip still gets made and shows up on your Twitch clips page.
-                </div>
-              ) : !clipTitle(title) ? (
-                <div className="mt-1.5 text-[11px] text-textSecondary">Add a title to create your clip.</div>
-              ) : null}
+              {/* The note's room is kept in every phase, so nothing above it moves. */}
+              <div className="mt-1.5 min-h-[18px]">{note}</div>
             </div>
           </div>
         )}

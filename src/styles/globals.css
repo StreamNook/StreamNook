@@ -9639,3 +9639,21 @@ html[data-sn-low-power] .sn-tbt-pointer {
 html[data-theme-tone='light'] {
   --pin-name-shadow: none;
 }
+
+/* The clip editor's timeline (desktop and phone): the footage's whole length in the text ink, so
+   it reads on every theme (a white film vanished on dark sheets and a black veil turned the light
+   ones into a slab with a hole where the selection was). */
+.sn-clip-track {
+  background: color-mix(in srgb, var(--color-text-primary) 10%, transparent);
+}
+html[data-theme-tone='light'] .sn-clip-track {
+  background: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+}
+
+/* The clip editor's refusal sentence: the theme's error, darkened on light themes to stay readable. */
+.sn-clip-error {
+  color: var(--color-error);
+}
+html[data-theme-tone='light'] .sn-clip-error {
+  color: color-mix(in srgb, var(--color-error) 75%, black);
+}

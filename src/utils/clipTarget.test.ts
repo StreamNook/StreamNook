@@ -60,8 +60,9 @@ describe('what a Clip press or /clip asks Rust to clip', () => {
     expect(t).toMatchObject({ vodId: '900', title: 'mine' });
   });
 
-  it('nothing playing or another provider passes through for Rust to word', () => {
+  it('nothing playing, a clip playing, or another provider passes through for Rust to word', () => {
     expect(clipTargetOf(facts({ currentStream: null }))).toEqual({ login: '' });
+    expect(clipTargetOf(facts({ currentMediaType: 'clip' }))).toEqual({ login: '' });
     const kick = clipTargetOf(facts({ currentStream: stream({ provider: 'kick', user_login: 'foo' } as Partial<TwitchStream>) }));
     expect(kick.login).toBe('kick:foo');
   });

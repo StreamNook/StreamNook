@@ -25,6 +25,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../../stores/AppStore';
 import { MobileSheet } from '../ui/MobileSheet';
 import { duckLiveAudio } from '../player/liveVideo';
+import { usePageState } from '../ui/usePageState';
 import { openExternal } from '../../utils/openExternal';
 import { Logger } from '../../utils/logger';
 import PenroseMarch from '../../components/PenroseMarch';
@@ -71,7 +72,10 @@ const ClipBody: React.FC<{ url: string; title?: string; onClose: () => void }> =
   // one speaker: otherwise the live audio and the clip audio both play. Mute
   // rather than pause, so the live stream stays at the live edge and does not
   // have to catch up when the sheet closes.
-  useEffect(() => duckLiveAudio(), []);
+  // Only while the clip is on screen: in PiP or the background the live stream has the speaker.
+  const page = usePageState();
+  const onScreen = page.visible && !page.pip;
+  useEffect(() => (onScreen ? duckLiveAudio() : undefined), [onScreen]);
 
   // Release the media element when it detaches. A detached <video> can keep
   // decoding, buffering, and even playing audio until GC reclaims it; pausing,

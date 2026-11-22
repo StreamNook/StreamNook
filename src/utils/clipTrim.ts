@@ -163,7 +163,8 @@ export function clipTitle(raw: string): string {
     space = false;
     out += c;
   }
-  if (Array.from(out).every((c) => isDefaultIgnorable(c.codePointAt(0) ?? 0))) return '';
+  // Spaces between invisible characters are no title either.
+  if (Array.from(out).every((c) => c === ' ' || isDefaultIgnorable(c.codePointAt(0) ?? 0))) return '';
   const cut = Array.from(titleCut(out));
   while (cut.length > 0 && isWhiteSpace(cut[cut.length - 1].codePointAt(0) ?? 0)) cut.pop();
   return cut.join('');

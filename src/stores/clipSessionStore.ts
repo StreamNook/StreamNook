@@ -67,6 +67,22 @@ export const SESSION_VIEW_KEYS = [
   'restartable',
   'made',
 ] as const satisfies readonly (keyof ClipSessionView)[];
+/** Every key of a made clip Rust sends (the golden's made entry). */
+export const MADE_VIEW_KEYS = [
+  'slug',
+  'url',
+  'editUrl',
+  'title',
+  'channelName',
+  'login',
+  'channelId',
+  'lengthLabel',
+  'renderState',
+  'playUrl',
+] as const satisfies readonly (keyof MadeClipView)[];
+type MissingMadeKeys = Exclude<keyof MadeClipView, (typeof MADE_VIEW_KEYS)[number]>;
+const noMadeKeyMissing: MissingMadeKeys extends never ? true : false = true;
+void noMadeKeyMissing;
 type MissingKeys = Exclude<keyof ClipSessionView, (typeof SESSION_VIEW_KEYS)[number]>;
 // A key added to the view and not to the list fails the type check here.
 const noKeyMissing: MissingKeys extends never ? true : false = true;
@@ -151,6 +167,9 @@ export async function openClip(target: ClipTarget): Promise<string | null> {
 // Drafts and the finish go to Rust one after another, never overtaking each other.
 let chain: Promise<unknown> = Promise.resolve();
 const seqs = new Map<number, number>();
+// A reloaded page numbers its drafts above anything the page before it sent, so Rust never
+// drops them as old.
+const PAGE_BASE = Date.now();
 
 function queued<T>(job: () => Promise<T>): Promise<T> {
   const next = chain.then(job, job);
@@ -164,7 +183,7 @@ export function sendClipDraft(
   id: number,
   draft: { start?: number; end?: number; title?: string },
 ): Promise<number> {
-  const seq = (seqs.get(id) ?? 0) + 1;
+  const seq = (seqs.get(id) ?? PAGE_BASE) + 1;
   seqs.set(id, seq);
   const both = draft.start != null && draft.end != null && Number.isFinite(draft.start) && Number.isFinite(draft.end);
   return queued(async () => {

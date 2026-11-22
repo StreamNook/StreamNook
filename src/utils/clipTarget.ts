@@ -45,7 +45,8 @@ export function clipTargetOf(facts: ClipWatchFacts, req: ClipRequest = {}): Clip
   if (req.channel && !(stream && twitch && isWatched(stream, req))) {
     return { channelId: req.channelId || undefined, login: req.channel, title: words };
   }
-  if (!stream) return { login: '' };
+  // A clip playing is not something to clip: Rust says to play a stream or a video.
+  if (!stream || facts.currentMediaType === 'clip') return { login: '' };
   if (!twitch) return { login: `${streamProvider(stream)}:${stream.user_login}` };
   const base = { channelId: stream.user_id, login: stream.user_login, name: stream.user_name };
   const playhead = facts.playhead != null && Number.isFinite(facts.playhead) ? facts.playhead : undefined;
