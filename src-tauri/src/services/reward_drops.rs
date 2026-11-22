@@ -223,12 +223,16 @@ fn group_drop(
     let mut ladder: Vec<&Value> = Vec::new();
     // A container this tier opens that the account holds unopened.
     let mut holds_container = false;
+    let mut container_ids: Vec<&str> = Vec::new();
     for reward in group["rewards"].as_array().into_iter().flatten() {
         let pool: Vec<&Value> = reward["pool"]["rewards"].as_array().into_iter().flatten().collect();
         // Read 2026-11-22: an opened ball leaves the list (only its badge
         // stays), so any listing, whatever its status, is one still held.
         if !pool.is_empty() {
-            holds_container |= reward["id"].as_str().is_some_and(|id| viewer.earned_items.contains(id));
+            if let Some(id) = reward["id"].as_str() {
+                container_ids.push(id);
+                holds_container |= viewer.earned_items.contains(id);
+            }
         }
         if !is_sub && repeats > 1 && pool.len() == repeats as usize {
             ladder = pool.clone();
@@ -275,6 +279,12 @@ fn group_drop(
     let own = inventory_self
         .filter(|s| s.is_object())
         .or_else(|| Some(&group["self"]).filter(|s| s.is_object()));
+    // The tier itself can name the ball as earned (the Night Out unlock does,
+    // read 2026-11-22): held while the tier is not yet claimed, opened after.
+    holds_container |= own.is_some_and(|s| {
+        !matches!(s["status"].as_str(), Some("CLAIMED" | "FULFILLED"))
+            && s["earnedReward"]["id"].as_str().is_some_and(|id| container_ids.contains(&id))
+    });
     // Twitch holds this tier until the campaign's other rewards are earned
     // (the GTAVI Golden Iguana, a Great Ball's watch tier before a ball is
     // held). It can still say CLAIMABLE once the minutes are in, and a claim
@@ -1400,6 +1410,12 @@ mod tests {
         d["currentUser"]["inventory"]["earnedDropRewards"] =
             json!({ "edges": [ { "node": { "status": "CLAIMED", "item": { "id": "id-Pichu" } } } ] });
         assert!(!holds(&d));
+        // The unlock tier naming the ball as earned: held until it is opened.
+        let tier = |status: &str| {
+            details(json!({ "status": status, "grantCount": 0, "earnedReward": { "id": "ball", "name": "Poké Ball" } }), json!([]))
+        };
+        assert!(holds(&tier("IN_PROGRESS")));
+        assert!(!holds(&tier("CLAIMED")));
     }
 
     #[test]
