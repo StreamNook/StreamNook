@@ -137,19 +137,56 @@ private const val HIDDEN_WATCH_TIMEOUT_MS = 30 * 1000L
 // (navigator.userAgentData), which report the real WebView engine version and an
 // "Android WebView" brand — so a UA-string override alone still trips the
 // "unsupported browser" wall on an older system WebView (e.g. the emulator's 124).
-// This script runs BEFORE any page script and makes userAgentData report a current
-// Chrome. On a real device with an up-to-date WebView it's a harmless no-op.
-private const val UA_CLIENT_HINTS_SPOOF = """
+// This script runs BEFORE any page script and makes userAgentData report Chrome.
+//
+// It describes THIS phone, as Chrome itself would: its own model and Android
+// version, and the WebView's own Chrome version (never an older one; at least
+// MIN_CHROME). Twitch's bot check (Kasada) rejects a browser whose claims
+// disagree with what it measures, with "Your browser is not supported at this
+// time": a Galaxy S26 told to say it was a Pixel 6 on Android 14 and Chrome 140
+// got exactly that (SN-295).
+
+/** The oldest Chrome the login pages are told about: an emulator's WebView 124
+ *  is behind Twitch's version wall. */
+private const val MIN_CHROME = 140
+
+/** The Chrome major version to report: the system WebView's own, or
+ *  MIN_CHROME when that is older or unreadable. */
+private fun chromeMajor(activity: Activity): Int {
+    val real = WebViewCompat.getCurrentWebViewPackage(activity)
+        ?.versionName
+        ?.substringBefore('.')
+        ?.toIntOrNull()
+    return maxOf(real ?: MIN_CHROME, MIN_CHROME)
+}
+
+/** The phone's model, safe inside a script string. */
+private fun deviceModel(): String =
+    android.os.Build.MODEL.orEmpty().filter { it.isLetterOrDigit() || it == ' ' || it == '-' || it == '_' }.trim()
+
+/** Android's version as Client Hints spell it ("16.0.0"). */
+private fun platformVersion(): String {
+    val parts = android.os.Build.VERSION.RELEASE.orEmpty().split('.').filter { it.all(Char::isDigit) && it.isNotEmpty() }
+    return (parts + listOf("0", "0", "0")).take(3).joinToString(".")
+}
+
+/** Chrome's own User-Agent on Android: since Chrome 110 it always reads
+ *  "Android 10; K", and the real model and version are Client Hints only. */
+private fun chromeUserAgent(major: Int): String =
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 " +
+        "(KHTML, like Gecko) Chrome/$major.0.0.0 Mobile Safari/537.36"
+
+private fun clientHintsSpoof(major: Int): String = """
 (function(){
   try {
     var brands = [
-      {brand:"Chromium", version:"140"},
-      {brand:"Google Chrome", version:"140"},
+      {brand:"Chromium", version:"$major"},
+      {brand:"Google Chrome", version:"$major"},
       {brand:"Not/A)Brand", version:"24"}
     ];
     var full = [
-      {brand:"Chromium", version:"140.0.0.0"},
-      {brand:"Google Chrome", version:"140.0.0.0"},
+      {brand:"Chromium", version:"$major.0.0.0"},
+      {brand:"Google Chrome", version:"$major.0.0.0"},
       {brand:"Not/A)Brand", version:"24.0.0.0"}
     ];
     var uaData = {
@@ -157,8 +194,8 @@ private const val UA_CLIENT_HINTS_SPOOF = """
       getHighEntropyValues: function(h){
         return Promise.resolve({
           architecture:"", bitness:"", brands: brands, fullVersionList: full,
-          mobile:true, model:"Pixel 6", platform:"Android", platformVersion:"14.0.0",
-          uaFullVersion:"140.0.0.0", wow64:false
+          mobile:true, model:"${deviceModel()}", platform:"Android", platformVersion:"${platformVersion()}",
+          uaFullVersion:"$major.0.0.0", wow64:false
         });
       },
       toJSON: function(){ return {brands:brands, mobile:true, platform:"Android"}; }
@@ -210,11 +247,12 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
     private var overlay: FrameLayout? = null
     private var webView: WebView? = null
 
-    // A recent mobile-Chrome UA (paired with the userAgentData spoof above) so
-    // Twitch's version gate sees a current browser.
-    private val chromeUa =
-        "Mozilla/5.0 (Linux; Android 14; Pixel 6) AppleWebKit/537.36 " +
-            "(KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
+    // Mobile Chrome's UA at this phone's own WebView version (paired with the
+    // userAgentData spoof above), so Twitch's version gate sees a current
+    // browser and its bot check sees one that agrees with itself.
+    private val major by lazy { chromeMajor(activity) }
+    private val chromeUa by lazy { chromeUserAgent(major) }
+    private val uaClientHintsSpoof by lazy { clientHintsSpoof(major) }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Command
@@ -281,7 +319,7 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                 WebViewCompat.addDocumentStartJavaScript(
                     wv,
-                    UA_CLIENT_HINTS_SPOOF,
+                    uaClientHintsSpoof,
                     setOf(
                         "https://twitch.tv", "https://*.twitch.tv",
                         "https://kick.com", "https://*.kick.com"
@@ -698,7 +736,7 @@ class TwitchLoginPlugin(private val activity: Activity) : Plugin(activity) {
             val origins = setOf("https://twitch.tv", "https://*.twitch.tv")
             val documentStart = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
             if (documentStart) {
-                WebViewCompat.addDocumentStartJavaScript(wv, UA_CLIENT_HINTS_SPOOF, origins)
+                WebViewCompat.addDocumentStartJavaScript(wv, uaClientHintsSpoof, origins)
                 WebViewCompat.addDocumentStartJavaScript(wv, args.script, origins)
             }
             wv.webViewClient = object : WebViewClient() {
