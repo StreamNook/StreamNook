@@ -176,11 +176,27 @@ export function attachLockScreenAudio(video: HTMLVideoElement, info: NowPlaying)
       downshift();
     } else if (action === 'pause' && v) {
       Logger.info('[lockScreenAudio] surface lost with Background play off; pausing');
+      pausedForSurface = true;
       v.pause();
     }
   };
+  // SN-294: a pause the app made because the surface went away was never the
+  // viewer's, so the stream plays again when the surface comes back (from the
+  // live edge once it was away longer than an interruption; the engine's
+  // resume rule decides). A pause the viewer made meanwhile keeps their place.
+  let pausedForSurface = false;
+  const surfaceBack = () => {
+    restore();
+    const v = attached;
+    if (!pausedForSurface || !v) return;
+    pausedForSurface = false;
+    if (!v.paused || v.ended) return;
+    Logger.info('[lockScreenAudio] surface back after an app-made pause; playing again');
+    void v.play().catch((err) => Logger.warn('[lockScreenAudio] play rejected', err));
+  };
 
   const onPlay = () => {
+    pausedForSurface = false;
     pushState(true);
     reviewStandDown();
     // A stream that started with no surface (raid while locked, background
@@ -212,6 +228,7 @@ export function attachLockScreenAudio(video: HTMLVideoElement, info: NowPlaying)
       void v.play().catch((err) => Logger.warn('[lockScreenAudio] play rejected', err));
     } else if (cmd === 'pause') {
       // The card or a headset: the viewer's own pause, which keeps their place.
+      pausedForSurface = false;
       noteViewerPause();
       v.pause();
     } else if (cmd === 'stop') {
@@ -243,7 +260,7 @@ export function attachLockScreenAudio(video: HTMLVideoElement, info: NowPlaying)
   };
   const onVisibility = () => {
     if (document.hidden) settleThenSurfaceLost();
-    else restore();
+    else surfaceBack();
     reviewStandDown();
   };
   // Closing the PiP window takes the surface away with no visibility change
@@ -255,7 +272,7 @@ export function attachLockScreenAudio(video: HTMLVideoElement, info: NowPlaying)
   };
   // Screen-off is unambiguous, so it acts at once (no PiP settle).
   window.addEventListener('sn:screen-off', surfaceLost);
-  window.addEventListener('sn:screen-on', restore);
+  window.addEventListener('sn:screen-on', surfaceBack);
   window.addEventListener('sn:pip-closed', onPipClosed);
   document.addEventListener('visibilitychange', onVisibility);
 
@@ -268,7 +285,7 @@ export function attachLockScreenAudio(video: HTMLVideoElement, info: NowPlaying)
     video.removeEventListener('ended', onEnded);
     window.removeEventListener('sn:media-cmd', onCommand);
     window.removeEventListener('sn:screen-off', surfaceLost);
-    window.removeEventListener('sn:screen-on', restore);
+    window.removeEventListener('sn:screen-on', surfaceBack);
     window.removeEventListener('sn:pip-closed', onPipClosed);
     document.removeEventListener('visibilitychange', onVisibility);
   };
