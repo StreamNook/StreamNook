@@ -734,18 +734,17 @@ pub async fn clip_session_get(app: AppHandle) -> Result<ClipState, String> {
     Ok(clip_sessions(&app).snapshot())
 }
 
-/// "Your clips", newest first.
+/// "Your clips": Twitch's list of the clips this account made, newest first.
 #[tauri::command]
 pub async fn my_clips_list() -> Result<Vec<MyClipRow>, String> {
-    Ok(tokio::task::spawn_blocking(crate::services::my_clips::list)
+    Ok(crate::services::my_clips::list_merged()
         .await
-        .map_err(|e| e.to_string())?
         .into_iter()
         .map(MyClipRow::from)
         .collect())
 }
 
-/// Take a clip off "Your clips" (the clip stays on Twitch).
+/// Take a clip off "Your clips" for this account (the clip stays on Twitch).
 #[tauri::command]
 pub async fn my_clips_forget(app: AppHandle, slug: String) -> Result<(), String> {
     tokio::task::spawn_blocking(move || crate::services::my_clips::forget(&slug))
