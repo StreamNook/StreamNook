@@ -311,22 +311,24 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
                 </span>
                 {remaining > 0 ? (
                   // What the next level still needs, as marks: the bits gem and
-                  // the sub star, each with its count, in one quiet chip.
+                  // the sub star, each with its count, in one quiet chip. A
+                  // tight row drops the bits first; the subs stay as long as the
+                  // level does (Brandon: bits are "the 2nd priority").
                   <span
                     className="hype-train-left flex items-center gap-1.5"
                     aria-label={`${formatShortCount(bitsNeeded)} bits or ${subsNeeded} ${subsNeeded === 1 ? 'sub' : 'subs'} to go`}
                   >
                     <span className={`hype-train-need flex ${rowH} items-center gap-1.5 rounded-full px-[7px] text-[11px] font-semibold text-textPrimary tabular-nums`} aria-hidden>
-                      <span className="flex items-center gap-1">
-                        <BitsMark gem={bitsGem} />
-                        {formatShortCount(bitsNeeded)}
-                      </span>
-                      <span className="hype-train-subs flex items-center gap-1.5">
-                        <span className="hype-train-need-divider h-[9px] w-px" />
+                      <span className="hype-train-bits flex items-center gap-1.5">
                         <span className="flex items-center gap-1">
-                          <SubMark />
-                          {subsNeeded}
+                          <BitsMark gem={bitsGem} />
+                          {formatShortCount(bitsNeeded)}
                         </span>
+                        <span className="hype-train-need-divider h-[9px] w-px" />
+                      </span>
+                      <span className="hype-train-subs flex items-center gap-1">
+                        <SubMark />
+                        {subsNeeded}
                       </span>
                     </span>
                     <span className={`hype-train-togo text-[11.5px] ${lead} text-textSecondary`} aria-hidden>to go</span>

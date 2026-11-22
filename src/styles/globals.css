@@ -4653,19 +4653,21 @@ html[data-motion="reduced"] .sub-progress-fill {
 }
 
 /* The bar's top row, stepped down by fitHeaderDensity while it overflows:
-   the subs go first, then the bits; "Level n" and the timer always stay.
-   Whole words leave, so no number is ever cut. */
-.hype-train-level[data-density='1'] .hype-train-subs,
-.hype-train-level[data-density='2'] .hype-train-subs,
+   the bits go first (Brandon: bits are "the 2nd priority" of what is left),
+   then "to go", the treasure chip and the type words; the subs still needed,
+   "Level n" and the timer always stay. Whole words leave, so no number is
+   ever cut. */
+.hype-train-level[data-density='1'] .hype-train-bits,
+.hype-train-level[data-density='2'] .hype-train-bits,
 .hype-train-level[data-density='2'] .hype-train-togo,
-.hype-train-level[data-density='3'] .hype-train-subs,
+.hype-train-level[data-density='3'] .hype-train-bits,
 .hype-train-level[data-density='3'] .hype-train-togo,
 .hype-train-level[data-density='3'] .hype-train-treasure,
-.hype-train-level[data-density='4'] .hype-train-subs,
+.hype-train-level[data-density='4'] .hype-train-bits,
 .hype-train-level[data-density='4'] .hype-train-togo,
 .hype-train-level[data-density='4'] .hype-train-treasure,
 .hype-train-level[data-density='4'] .hype-train-name-long,
-.hype-train-level[data-density='5'] .hype-train-subs,
+.hype-train-level[data-density='5'] .hype-train-bits,
 .hype-train-level[data-density='5'] .hype-train-togo,
 .hype-train-level[data-density='5'] .hype-train-treasure,
 .hype-train-level[data-density='5'] .hype-train-name,
