@@ -124,7 +124,7 @@ impl HostInner {
     /// can't start changed since the last push (a fresh list, a badge earned).
     pub async fn refresh_evolution_locks(&self) {
         self.freshen_second_list().await;
-        let locked = crate::services::evolution::locked_stages(&self.app).await;
+        let locked = crate::services::evolution::autopilot_locked(&self.app).await;
         let changed = SENT_LOCKED.lock().map(|s| s.as_ref() != Some(&locked)).unwrap_or(true);
         if changed {
             self.push_drops_settings().await;
@@ -178,7 +178,7 @@ impl HostInner {
         self.freshen_second_list().await;
         // The locks first: reading them looks up any stage's unknown base,
         // which the line order below then reads too.
-        let evolution_locked = crate::services::evolution::locked_stages(&self.app).await;
+        let evolution_locked = crate::services::evolution::autopilot_locked(&self.app).await;
         let evolution_bases = crate::services::evolution::evolution_bases().await;
         if let Ok(mut sent) = SENT_LOCKED.lock() {
             *sent = Some(evolution_locked.clone());
@@ -195,8 +195,9 @@ impl HostInner {
                 json!(evolution_bases),
             );
             // Nor this: the evolution stages this account cannot earn yet, by
-            // reward group, with the badge each needs first. A line whose
-            // first form is not held is never worked or followed.
+            // reward group, with the badge each needs first (a line whose
+            // first form is not held is never worked or followed), and the
+            // tiers it can no longer start, in words (`closed_tiers`).
             map.insert(
                 "evolution_locked".into(),
                 json!(evolution_locked),

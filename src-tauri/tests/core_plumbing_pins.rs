@@ -405,8 +405,9 @@ fn the_drops_push_is_serialized_and_carries_session_and_generation() {
         &[
             "let _push = self.push_lock.lock().await;",
             // Locks first: reading them looks up unknown evolution bases,
-            // which the line order read next then sees.
-            "crate::services::evolution::locked_stages(&self.app).await;",
+            // which the line order read next then sees. They carry the tiers
+            // closed to new starts too.
+            "crate::services::evolution::autopilot_locked(&self.app).await;",
             "crate::services::evolution::evolution_bases().await;",
             "state.drops_service.lock().await.get_settings().await;",
             "let generation = self.push_generation.fetch_add(1, Ordering::AcqRel) + 1;",

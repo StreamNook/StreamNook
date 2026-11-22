@@ -1813,9 +1813,12 @@ async fn step(app: &AppHandle, h: &Handles) -> Option<Duration> {
     let second = crate::services::reward_drops::cached();
     let list = campaigns(h, &place, &second).await;
     let gate = gate_open(&place, &list, &second);
-    let locked = crate::services::evolution::with_held_back(
-        crate::services::evolution::stage_words(crate::services::evolution::locked_stages(app).await),
-        &second,
+    let locked = crate::services::evolution::with_closed(
+        crate::services::evolution::with_held_back(
+            crate::services::evolution::stage_words(crate::services::evolution::locked_stages(app).await),
+            &second,
+        ),
+        crate::services::evolution::closed_tiers(app).await,
     );
     let (out, due, locked_changed) = with_state(|s| {
         if playing && !s.playing {
