@@ -931,6 +931,14 @@ fn automation_cell() -> &'static RwLock<Arc<Vec<AutoHighlight>>> {
     AUTOMATION_HIGHLIGHTS.get_or_init(|| RwLock::new(Arc::new(Vec::new())))
 }
 
+/// The chat design's "Show personal emotes" (on by default), for surfaces whose
+/// emotes Rust draws itself, like whispers.
+static SHOW_PERSONAL_EMOTES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+pub fn show_personal_emotes() -> bool {
+    SHOW_PERSONAL_EMOTES.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// SN-289: the Twitch user ids the signed-in account has blocked on Twitch.
 /// Their Twitch rows are dropped like a hidden user's, as Twitch's own chat
 /// does. Its own cell, like the automation highlights, so a settings save
@@ -1208,6 +1216,9 @@ impl ChatRules {
     /// Recompile from the live settings when the rule groups changed. Cheap
     /// to call on every settings save: it hashes the three JSON groups first.
     pub fn refresh(settings: &Settings) {
+        // Whispers draw 7TV personal emotes in Rust (SN-291); chat rows gate
+        // them in the shell, so whispers read the same setting here.
+        SHOW_PERSONAL_EMOTES.store(settings.chat_design.show_personal_emotes, std::sync::atomic::Ordering::Relaxed);
         // Timestamp clock lives next to the rules: same settings event.
         crate::services::irc_service::TIMESTAMP_24H.store(
             settings.chat_design.timestamp_format == "24h",

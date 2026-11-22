@@ -507,7 +507,10 @@ pub fn row_meta(meta: &ConversationMeta) -> RowMeta {
         badges: meta.badges.clone(),
         last_message_timestamp: meta.last_message_timestamp,
         last_text: meta.last_text.clone(),
-        last_parts: with_globals(&meta.last_parts, &meta.last_text),
+        last_parts: {
+            let sender = if meta.last_is_sent { current().map(|s| s.owner).unwrap_or_default() } else { meta.user_id.clone() };
+            with_globals(&meta.last_parts, &meta.last_text, &sender)
+        },
         last_is_sent: meta.last_is_sent,
         unread_count: meta.unread_count,
         archived: meta.archived,
@@ -799,17 +802,30 @@ fn split_globals(parts: &[MentionPart], text: &str, get: impl Fn(&str) -> Option
     out
 }
 
-fn with_globals(parts: &[MentionPart], text: &str) -> Vec<MentionPart> {
+/// The global emotes, and first the 7TV personal emotes of `sender` (a Twitch
+/// id) when 7TV has reported their set and "Show personal emotes" is on (SN-291:
+/// a 7TV subscriber's own emotes, which work everywhere, showed as words in
+/// whispers). A personal emote wins over a global of the same name, as in chat.
+fn with_globals(parts: &[MentionPart], text: &str, sender: &str) -> Vec<MentionPart> {
     let lookup = GLOBALS.read().unwrap_or_else(|e| e.into_inner()).clone();
-    match lookup {
-        Some(l) => split_globals(parts, text, |w| l.get(w).map(|e| e.url.clone())),
+    let global = |w: &str| lookup.as_ref().and_then(|l| l.get(w).map(|e| e.url.clone()));
+    if !sender.is_empty() && crate::services::chat_rules::show_personal_emotes() {
+        let split = crate::services::irc_service::with_personal_emotes(sender, |personal| {
+            split_globals(parts, text, |w| personal.get(w).map(|e| e.url.clone()).or_else(|| global(w)))
+        });
+        if let Some(out) = split {
+            return out;
+        }
+    }
+    match &lookup {
+        Some(_) => split_globals(parts, text, global),
         None => parts.to_vec(),
     }
 }
 
 fn with_globals_msg(mut m: StoredWhisper) -> StoredWhisper {
     if !m.deleted {
-        m.parts = with_globals(&m.parts, &m.message);
+        m.parts = with_globals(&m.parts, &m.message, &m.from_user_id);
     }
     m
 }
@@ -988,6 +1004,41 @@ mod tests {
         assert_eq!(unread_of(&idx), (2, 2));
         idx.island_cleared_through = Some(400);
         assert_eq!(unread_of(&idx), (2, 0));
+    }
+
+    /// SN-291: a sender's 7TV personal emotes show in their whispers, and only theirs.
+    #[tokio::test]
+    async fn a_senders_personal_emotes_show_in_their_whispers() {
+        use crate::services::emote_service::{Emote, EmoteProvider};
+        let mine = Emote {
+            id: "p-sn291".into(),
+            name: "sn291Wave".into(),
+            url: "https://cdn.7tv.app/emote/p-sn291/1x.avif".into(),
+            provider: EmoteProvider::SevenTV,
+            is_zero_width: None,
+            local_url: None,
+            emote_type: None,
+            owner_id: None,
+            owner_name: None,
+            original_name: None,
+            owner_ref: None,
+            width: None,
+            height: None,
+            modifier_flags: None,
+            ffz_sub_only: None,
+            animated: None,
+        };
+        crate::services::irc_service::IrcService::set_personal_emotes("sn291-sender".into(), "sn291-set".into(), vec![mine])
+            .await;
+        let parts = with_globals(&[], "hi sn291Wave", "sn291-sender");
+        assert_eq!(
+            parts[1],
+            MentionPart::Emote { name: "sn291Wave".into(), url: "https://cdn.7tv.app/emote/p-sn291/1x.avif".into() }
+        );
+        // Someone else typing the name is just a word.
+        assert!(!with_globals(&[], "hi sn291Wave", "sn291-other")
+            .iter()
+            .any(|p| matches!(p, MentionPart::Emote { name, .. } if name == "sn291Wave")));
     }
 
     #[test]
