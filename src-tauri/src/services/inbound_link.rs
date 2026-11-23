@@ -713,18 +713,26 @@ mod tests {
     }
 
     #[test]
-    fn libc_is_an_android_only_dependency() {
+    fn libc_is_only_an_android_and_linux_dependency() {
         // Fails if `libc` is missing from the Android table or listed for every target.
+        // The Linux table carries it too, for linux_graphics.rs's user-namespace probe.
         let toml = include_str!("../../Cargo.toml").replace("\r\n", "\n");
-        let header = "[target.'cfg(target_os = \"android\")'.dependencies]\n";
-        assert_eq!(toml.matches(header).count(), 1, "one Android table");
-        let start = toml.find(header).expect("the Android table") + header.len();
-        let table = toml[start..].split("\n[").next().expect("the table body");
-        assert!(
-            table.lines().any(|line| line.trim() == "libc = \"0.2\""),
-            "libc sits in the Android table"
-        );
-        assert_eq!(toml.matches("\nlibc = ").count(), 1, "and in no other table");
+        let tables = [
+            "[target.'cfg(target_os = \"android\")'.dependencies]\n",
+            "[target.'cfg(target_os = \"linux\")'.dependencies]\n",
+        ];
+        for header in tables {
+            assert_eq!(toml.matches(header).count(), 1, "one {header}");
+        }
+        let in_table = |header: &str| {
+            let start = toml.find(header).expect("the table") + header.len();
+            let table = toml[start..].split("\n[").next().expect("the table body");
+            table.lines().any(|line| line.trim() == "libc = \"0.2\"")
+        };
+        assert!(in_table(tables[0]), "libc sits in the Android table");
+        let listed = toml.matches("\nlibc = ").count();
+        let in_linux = usize::from(in_table(tables[1]));
+        assert_eq!(listed, 1 + in_linux, "and in no table but Android and Linux");
     }
 
     // sender text
