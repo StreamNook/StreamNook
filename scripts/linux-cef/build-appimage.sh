@@ -156,7 +156,11 @@ export STRACE_MODE=0
 # bundle (the host's would load against our glibc), so the snapshot's it is;
 # llvmpipe is also the software fallback on a machine without a usable GPU.
 export I_WANT_FAT_APPIMAGE=1
-export ADD_HOOKS="fix-namespaces.hook"
+# No fix-namespaces.hook: it asks for an admin password (pkexec) to turn off
+# Ubuntu's user-namespace restriction system-wide, and where it cannot, it
+# blocks the launch on an "unprivileged user-namespaces are disabled" dialog.
+# The app decides its sandbox itself (linux_graphics.rs: user namespaces when
+# they work, otherwise --no-sandbox, logged), so it needs neither.
 # CEF's own libraries (libcef.so, ANGLE's libEGL/libGLESv2, SwiftShader) are
 # passed so their dependencies get deployed too, but quick-sharun also copies
 # each one into lib/ under its full source path (lib/tmp/sn-appimage.X/AppDir/

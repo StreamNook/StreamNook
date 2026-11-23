@@ -11,6 +11,9 @@
 # eol=lf is load-bearing for shell scripts: scripts/android-build.sh runs under
 # WSL, where CRLF breaks the shebang.
 *.sh    text eol=lf
+# Built by Docker under WSL from this checkout; CRLF would end every RUN line
+# with a stray \r after its continuation backslash.
+Dockerfile text eol=lf
 *.yml   text eol=lf
 *.yaml  text eol=lf
 
