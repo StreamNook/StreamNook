@@ -104,6 +104,9 @@ void import('./utils/pinPresence').then((m) =>
   m.startPinPresence({ surfaces: !window.location.hash.startsWith('#/emote-palette') }),
 );
 
+// A plain target="_blank" link nothing else handled opens in the browser.
+void import('./utils/externalLinkNet').then((m) => m.installExternalLinkNet());
+
 // Route based on URL hash. Profile-card windows, the StreamNook MultiChat
 // popout, and ui-plugin popout windows share the same bundle as the main App;
 // main.tsx picks the root component to render.
