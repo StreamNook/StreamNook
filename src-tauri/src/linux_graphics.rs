@@ -46,6 +46,10 @@ pub enum NoSandboxReason {
     /// (`kernel.apparmor_restrict_unprivileged_userns`), the Ubuntu 24.04
     /// default.
     UserNamespacesRestricted,
+    /// The sysctls allow user namespaces but creating one fails anyway: a
+    /// seccomp filter (Docker's default profile), an LSM or an outer sandbox
+    /// refuses `unshare(CLONE_NEWUSER)`.
+    UserNamespacesDenied,
 }
 
 impl NoSandboxReason {
@@ -56,6 +60,9 @@ impl NoSandboxReason {
             }
             NoSandboxReason::UserNamespacesRestricted => {
                 "AppArmor restricts unprivileged user namespaces (kernel.apparmor_restrict_unprivileged_userns=1)"
+            }
+            NoSandboxReason::UserNamespacesDenied => {
+                "creating an unprivileged user namespace is refused (seccomp, an LSM or a container)"
             }
         }
     }
@@ -246,7 +253,40 @@ mod host {
         if sysctl("/proc/sys/kernel/apparmor_restrict_unprivileged_userns") == Some(1) {
             return Some(NoSandboxReason::UserNamespacesRestricted);
         }
+        // Helpers inherit the browser's switches; only the browser decides.
+        if !std::env::args().any(|a| a.starts_with("--type=")) && !can_create_user_namespace() {
+            return Some(NoSandboxReason::UserNamespacesDenied);
+        }
         None
+    }
+
+    /// Whether this process may create an unprivileged user namespace, tested
+    /// the way Chromium tests it before choosing its sandbox: a forked child
+    /// calls `unshare(CLONE_NEWUSER)`. The sysctls above miss hosts that
+    /// refuse it another way (Docker's default seccomp profile, hardened
+    /// kernels, outer sandboxes); Chromium then falls back to the setuid
+    /// helper, which an AppImage cannot provide, and aborts with "The SUID
+    /// sandbox helper binary was found, but is not configured correctly".
+    /// A probe that cannot run says yes, leaving Chromium's own check as is.
+    fn can_create_user_namespace() -> bool {
+        // SAFETY: the child calls only async-signal-safe functions (unshare,
+        // _exit) before it exits, so forking is sound even if threads exist;
+        // the parent only waits for it.
+        unsafe {
+            let pid = libc::fork();
+            if pid < 0 {
+                return true;
+            }
+            if pid == 0 {
+                let ok = libc::unshare(libc::CLONE_NEWUSER) == 0;
+                libc::_exit(if ok { 0 } else { 1 });
+            }
+            let mut status = 0;
+            if libc::waitpid(pid, &mut status, 0) != pid {
+                return true;
+            }
+            libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0
+        }
     }
 
     /// A helper Chromium will accept: root-owned, setuid, and not inside an
@@ -337,6 +377,7 @@ mod tests {
         for reason in [
             NoSandboxReason::UserNamespacesRestricted,
             NoSandboxReason::UserNamespacesUnavailable,
+            NoSandboxReason::UserNamespacesDenied,
         ] {
             let host = Host { userns_blocked: Some(reason), ..Host::default() };
             let p = plan(host, None, None);

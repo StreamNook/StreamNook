@@ -215,6 +215,10 @@ tauri-plugin-dialog = { version = "2.2.0", default-features = false, features = 
 # platform shims use: Android is unix and has no GTK, but its target_os is
 # "android", so this spelling excludes it and that one does not.
 gtk = "0.18"
+# fork + unshare(CLONE_NEWUSER) in linux_graphics.rs: the sandbox probe that
+# tells Chromium to run without its sandbox where user namespaces are refused.
+# Same line the Android table and the rest of the tree resolve to.
+libc = "0.2"
 # Secret Service store for the token vault's key. libdbus is already linked
 # (Tauri's window layer uses it); crypto-rust encrypts the session without OpenSSL.
 dbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }

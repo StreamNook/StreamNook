@@ -233,12 +233,11 @@ jobs:
     # manifest step), so Linux clients stay on their build and are told "no
     # update" instead of being offered the old AppImage under a newer version.
     if: vars.LINUX_RELEASE == 'true'
-    runs-on: ubuntu-22.04
-    # NOT ubuntu-latest, and this is not stylistic. glibc is forward-compatible
-    # only: a binary linked against 24.04's glibc refuses to start on 22.04 with
-    # `GLIBC_2.38 not found`, so the OLDEST supported runner is the correct
-    # builder and `ubuntu-latest` silently moves that floor under us on GitHub's
-    # schedule rather than ours. Raise this deliberately or not at all.
+    # The runner only hosts Docker: the app is built inside the Arch image from
+    # scripts/linux-cef/Dockerfile (Arch's codec-enabled CEF 151.3.24) and packed
+    # with sharun, which bundles its own glibc. So the runner's glibc no longer
+    # sets the users' floor and the old ubuntu-22.04 pin has no job left.
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     outputs:
@@ -281,88 +280,37 @@ jobs:
             echo "Release v$version does not exist; building the Linux bundle"
           fi
 
-      # Verified against this exact set on Ubuntu 26.04 before the job existed:
-      # webkit2gtk-4.1, javascriptcoregtk-4.1, gtk+-3.0, libsoup-3.0,
-      # ayatana-appindicator3-0.1, librsvg-2.0, openssl and libwebp all resolve,
-      # and the whole crate graph checks and tests clean with no cfg changes.
-      #
-      #   libssl-dev  - openssl-sys, pulled in by tokio-tungstenite's native-tls
-      #                 (reqwest is on rustls, tungstenite is not)
-      #   libwebp-dev - libwebp-sys2, via webp-animation
-      #   appindicator + rsvg - the tray icon
-      #   patchelf, file, desktop-file-utils - the AppImage bundler's own tools
-      #   xdg-utils  - the bundler shells out to `xdg-mime` and dies with
-      #                "xdg-mime binary not found" without it. Found by running
-      #                this build for real: the Rust half finished and only the
-      #                bundling step failed, which is the one part a `cargo
-      #                build` can never tell you about.
-      #
-      # THE GSTREAMER PLUGINS ARE NOT OPTIONAL, and their absence is silent.
-      # WebKitGTK answers `MediaSource.isTypeSupported()` out of whatever
-      # GStreamer decoders it can find, and hls.js gates the entire player on
-      # `isTypeSupported('video/mp4; codecs="avc1.42E01E,mp4a.40.2"')`. With only
-      # plugins-base and plugins-good installed, MediaSource and SourceBuffer both
-      # EXIST and every codec query returns false, so the build succeeds, the app
-      # launches, streams resolve with a full quality ladder, and the player dies
-      # with "HLS is not supported in this browser". Measured on a real build:
-      #
-      #   base+good only : h264+aac false, h264 false, aac false, vp9 false
-      #   + libav/bad/ugly: h264+aac TRUE,  h264 TRUE,  aac TRUE,  vp9 TRUE
-      #
-      # linuxdeploy-plugin-gstreamer bundles whatever is installed HERE into the
-      # AppImage, so this list is what every Linux user's decoder set will be.
-      # vp9 is in that list for YouTube playback, not for Twitch.
-      - name: Install Linux build dependencies
+      # The builder image and the CEF it carries. The app runs on CEF (see
+      # src-tauri/src/rt.rs), and the stock CEF downloads have no H.264 or AAC,
+      # which Twitch needs: a build that fell back to one plays black and silent
+      # (GitHub #250). scripts/linux-cef/Dockerfile pins Arch's codec-enabled
+      # cef 151.3.24-1, the exact CEF the runtime binds to, and
+      # build-appimage.sh refuses to pack unless the libcef.so beside the binary
+      # is byte-identical to it.
+      - name: Free runner disk
         if: steps.check_release.outputs.RELEASE_EXISTS == 'false'
         run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev \
-            libjavascriptcoregtk-4.1-dev \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            libssl-dev \
-            libwebp-dev \
-            libsoup-3.0-dev \
-            patchelf \
-            file \
-            desktop-file-utils \
-            xdg-utils \
-            gstreamer1.0-plugins-base \
-            gstreamer1.0-plugins-good \
-            gstreamer1.0-plugins-bad \
-            gstreamer1.0-plugins-ugly \
-            gstreamer1.0-libav
+          # The image (about 4 GB), the release target dir (about 8 GB) and the
+          # AppDir do not fit beside the preinstalled SDKs on a hosted runner.
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
 
-      - name: Setup Node.js
+      - name: Cargo cache
         if: steps.check_release.outputs.RELEASE_EXISTS == 'false'
-        uses: actions/setup-node@v4
+        uses: actions/cache@v4
         with:
-          node-version: 20
+          path: |
+            ${{ runner.temp }}/linux-target
+            ${{ runner.temp }}/linux-cargo
+          key: linux-cef-${{ hashFiles('src-tauri/Cargo.lock', 'scripts/linux-cef/Dockerfile') }}
+          restore-keys: linux-cef-
 
-      - name: Setup Rust
+      - name: Build the AppImage (Arch image, codec CEF, sharun)
         if: steps.check_release.outputs.RELEASE_EXISTS == 'false'
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Rust cache
-        if: steps.check_release.outputs.RELEASE_EXISTS == 'false'
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "./src-tauri -> target"
-          key: linux
-
-      - name: Install dependencies
-        if: steps.check_release.outputs.RELEASE_EXISTS == 'false'
-        run: npm ci
-
-      - name: Build Tauri app
-        if: steps.check_release.outputs.RELEASE_EXISTS == 'false'
-        run: npm run tauri build
         env:
           # Same values the Windows and macOS jobs use; the client IDs are
           # public by construction (see the comment on the Windows build step).
+          # build.rs and Vite both read them from the environment.
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           TWITCH_APP_CLIENT_ID: "1qgws7yzcp21g5ledlzffw3lmqdvie"
@@ -371,105 +319,27 @@ jobs:
           TWITCH_WEB_CLIENT_ID: "kimne78kx3ncx6brgo4mv6wki5h1ko"
           KICK_APP_CLIENT_ID: "01KMKM0HVR6HY0BMA101JFCTW3"
           KICK_APP_CLIENT_SECRET: ${{ secrets.KICK_APP_CLIENT_SECRET }}
-
-      # Remove the GPU DRIVER LOADERS from the bundle and repack.
-      #
-      # `libva` and `libvulkan` are loaders: they dlopen the HOST's GPU driver
-      # (iHD_drv_video.so, radeonsi_drv_video.so, the Vulkan ICDs), and loader
-      # and driver must be ABI-compatible. Shipping our own means a user on a
-      # different distro gets a loader that cannot open their driver,
-      # va_openDriver() fails, and GStreamer silently falls back to SOFTWARE
-      # decode - on exactly the machines where hardware decode matters most. The
-      # user-visible symptom is a stuttering 1080p60 stream on a perfectly
-      # capable GPU, with nothing logged to explain it.
-      #
-      # linuxdeploy already excludes libGL, libEGL, libdrm and libgbm for this
-      # reason (verified: those come from the host). These four slip past because
-      # linuxdeploy-plugin-gstreamer copies its plugins' own dependencies without
-      # consulting that excludelist.
-      #
-      # The DECODER PLUGINS stay (libgstva, libgstnvcodec, libgstlibav,
-      # libgstopenh264): the plugin is ours to ship, the loader is the host's.
-      # A host with no libva at all just fails to load libgstva and falls through
-      # to software decode, which is what it would have done anyway.
-      #
-      # Verified on a real build: after stripping, the app launches with no
-      # plugin-load failures and Twitch video still decodes and plays.
-      - name: Unbundle the host GPU loaders
-        if: steps.check_release.outputs.RELEASE_EXISTS == 'false'
-        env:
-          # linuxdeploy ships as an AppImage and GitHub runners have no FUSE.
-          APPIMAGE_EXTRACT_AND_RUN: 1
         run: |
           set -euo pipefail
-          bundle="src-tauri/target/release/bundle/appimage"
-          appdir="$bundle/StreamNook.AppDir"
-          test -d "$appdir" || { echo "no AppDir at $appdir"; ls -R "$bundle" || true; exit 1; }
-
-          # Two groups, one principle: anything the HOST's graphics stack loads
-          # must come from the host.
-          #
-          # 1. The GPU driver loaders (libva, libvulkan), which dlopen the host's
-          #    driver and must be ABI-compatible with it.
-          # 2. Low-level libraries that mesa and the EGL stack themselves pull
-          #    in. These are on the AppImage community excludelist for exactly
-          #    this reason, and leaving them in is NOT cosmetic: a CI artifact
-          #    built here died with "Could not create default EGL display:
-          #    EGL_BAD_PARAMETER. Aborting..." and rendered a BLANK WINDOW on a
-          #    newer host. Deleting these eight from the AppDir made the same
-          #    artifact paint in 12 seconds. Measured, not reasoned.
-          #
-          # This is the trap that makes the ubuntu-22.04 pin cut both ways:
-          # building on the oldest distro is right for the glibc floor, and it
-          # also guarantees every bundled library is the OLDEST, which maximises
-          # the mismatch against every user newer than the builder. The
-          # resolution is to not ship these at all.
-          removed=0
-          for lib in libva.so.2 libva-drm.so.2 libva-x11.so.2 libvulkan.so.1 \
-                     libwayland-client.so.0 libwayland-egl.so.1 \
-                     libwayland-server.so.0 libwayland-cursor.so.0 \
-                     libffi.so.8 libzstd.so.1 libelf.so.1 libgomp.so.1; do
-            while IFS= read -r f; do
-              rm -f "$f"; echo "unbundled $lib"; removed=$((removed+1))
-            done < <(find "$appdir" -name "$lib")
-          done
-          echo "unbundled $removed host-coupled librar(ies)"
-
-          # The decoders must survive; without them the player dies with
-          # "HLS is not supported in this browser".
-          for keep in libgstlibav.so libgstopenh264.so; do
-            find "$appdir" -name "$keep" | rg -q . || { echo "$keep went missing"; exit 1; }
-          done
-
-          # The GTK plugin's AppRun hook forces X11 on every Wayland desktop and
-          # lets the host's GIO modules load against our older GLib. The script
-          # explains both and fails the job if the hook no longer matches.
-          bash scripts/linux-appimage-hooks.sh "$appdir"
-
-          # Find the packer rather than assuming one path: tauri caches it under
-          # ~/.cache/tauri today, but a hardcoded path that moves would abort the
-          # whole Linux job on a step that is meant to be a refinement.
-          tool=$(find "$HOME/.cache" -name "linuxdeploy-plugin-appimage*.AppImage" -type f 2>/dev/null | head -1)
-          if [ -z "$tool" ]; then
-            echo "::error title=AppImage packer not found::Could not locate linuxdeploy-plugin-appimage under \$HOME/.cache. The GPU driver loaders are still bundled, which silently costs users hardware decode, so this fails rather than shipping that."
-            exit 1
-          fi
-          chmod +x "$tool"
-
-          # Repack BESIDE the original and only replace it once the new one
-          # exists. Deleting first means a failed repack leaves the job with no
-          # artifact at all, turning a refinement into a lost release.
-          old=$(find "$bundle" -maxdepth 1 -name '*.AppImage' | head -1)
-          test -n "$old" || { echo "no AppImage to repack"; exit 1; }
-          work="$bundle/repack"
-          rm -rf "$work"; mkdir -p "$work"
-          ( cd "$work" && LINUXDEPLOY_OUTPUT_APP_NAME=StreamNook "$tool" --appdir ../StreamNook.AppDir )
-          new=$(find "$work" -maxdepth 1 -name '*.AppImage' | head -1)
-          test -s "$new" || { echo "repack produced nothing; keeping the original"; exit 1; }
-          mv -f "$new" "$old"
-          rm -rf "$work"
-          chmod +x "$old"
-          ls -la "$bundle"/*.AppImage
+          docker build -t streamnook-linux-cef scripts/linux-cef
+          t="$RUNNER_TEMP"
+          mkdir -p "$t/linux-target" "$t/linux-cargo/registry" "$t/linux-cargo/git" "$t/linux-out"
+          docker run --rm \
+            -e JOBS="$(nproc)" \
+            -e VITE_SUPABASE_URL -e VITE_SUPABASE_ANON_KEY \
+            -e TWITCH_APP_CLIENT_ID -e TWITCH_APP_CLIENT_SECRET \
+            -e TWITCH_ANDROID_CLIENT_ID -e TWITCH_WEB_CLIENT_ID \
+            -e KICK_APP_CLIENT_ID -e KICK_APP_CLIENT_SECRET \
+            -v "$PWD:/src" \
+            -v "$t/linux-target:/target" \
+            -v "$t/linux-out:/out" \
+            -v "$t/linux-cargo/registry:/root/.cargo/registry" \
+            -v "$t/linux-cargo/git:/root/.cargo/git" \
+            -v "$PWD/scripts/linux-cef/build-appimage.sh:/builder/build-appimage.sh:ro" \
+            streamnook-linux-cef bash /builder/build-appimage.sh
+          # The container ran as root; hand the outputs back to the runner user.
+          sudo chown -R "$(id -u):$(id -g)" "$t/linux-target" "$t/linux-cargo" "$t/linux-out" "$PWD"
+          cat "$t/linux-out/build-info.txt"
 
       - name: Name and hash the AppImage
         if: steps.check_release.outputs.RELEASE_EXISTS == 'false'
@@ -477,16 +347,18 @@ jobs:
         run: |
           set -euo pipefail
           version=$(rg -m1 '^version' src-tauri/Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
-          src_dir="src-tauri/target/release/bundle/appimage"
-          # The bundler names it StreamNook_<version>_amd64.AppImage. The client
-          # asks for the STABLE name (default_bundle_name() returns
-          # "StreamNook.AppImage" and stage_linux_bundle parks it under that), so
-          # rename rather than teaching the client a version-dependent filename.
-          built=$(find "$src_dir" -maxdepth 1 -name '*.AppImage' | head -1)
-          test -n "$built" || { echo "no .AppImage under $src_dir"; ls -R "$src_dir" || true; exit 1; }
+          # build-appimage.sh already writes the STABLE name the client asks for
+          # (default_bundle_name() returns "StreamNook.AppImage" and
+          # stage_linux_bundle parks it under that).
+          built="$RUNNER_TEMP/linux-out/StreamNook.AppImage"
+          test -s "$built" || { echo "no AppImage at $built"; ls -la "$RUNNER_TEMP/linux-out" || true; exit 1; }
           bundle="StreamNook.AppImage"
           mv "$built" "$bundle"
           chmod +x "$bundle"
+          # `wrangler r2 object put` refuses files over 300 MiB; fail here, with
+          # the reason, rather than at the upload after signing.
+          size=$(stat -c%s "$bundle")
+          [ "$size" -lt $((300 * 1024 * 1024)) ] || { echo "::error title=AppImage too large::$size bytes; wrangler r2 object put takes at most 300 MiB"; exit 1; }
           # Refuse to publish something that is not actually an AppImage. The
           # client checks these same magic bytes before installing (see
           # looks_like_an_appimage in commands/components.rs), so checking here
