@@ -26,8 +26,12 @@
 //! rung's content measurably runs at, measures twice and keeps the faster
 //! segment before blaming the link for a stall, never steps down for a lost
 //! tail, and moves only where the switch is seamless (spliced into the
-//! playlist the player reads). Where it would reload the player, Auto holds
-//! the rung it started on.
+//! playlist the player reads). Where it would reload the player, desktop Auto
+//! holds the rung it started on. The phones may reload (`reload_ok`): a phone
+//! on the move loses signal mid-stream, and a second's reload onto a rung the
+//! link carries beats a stream frozen until the signal comes back. So on the
+//! phones' low-latency path a stall, or two tails the origin lost, has the
+//! link measured, and a link that cannot carry the rung steps down at once.
 //!
 //! Only "Auto" sessions change rendition (`auto` on every platform, and the
 //! phones' "best", which is what they shipped as Auto); a quality the viewer
@@ -124,6 +128,13 @@ const START_FACTOR: f64 = 0.8;
 const START_SAMPLES: usize = 2;
 /// How long the start pick reads each segment it downloads itself.
 const START_READ: Duration = Duration::from_millis(1500);
+/// How long a phone's trouble measure reads each segment. A link too weak for
+/// the rung would take far longer than this to deliver a whole one, so the
+/// read stops here and its rate is what arrived so far.
+const MEASURE_READ: Duration = Duration::from_secs(3);
+/// A capped read this long says what the link carries even when little
+/// arrived (a dying link brings only a few kilobytes).
+const CAPPED_READ_MIN_SECS: f64 = 1.0;
 /// How long one Twitch live segment plays. Twitch cuts every rendition into
 /// segments of this length, so a relay's own download of one also says what
 /// the rung's content really runs at.
@@ -233,6 +244,8 @@ pub struct Governor {
     tile: bool,
     /// Whether a switch now would be seamless (spliced, no reload).
     seamless: bool,
+    /// Whether a switch that reloads the player is allowed (the phones).
+    reload_ok: bool,
     /// The stream is parked: no player is loading it, so a probe would be the
     /// only download it makes.
     parked: bool,
@@ -275,6 +288,7 @@ impl Governor {
             ceiling_bw: None,
             tile: false,
             seamless: true,
+            reload_ok: false,
             parked: false,
             start_samples: Vec::new(),
             start_done: false,
@@ -328,6 +342,21 @@ impl Governor {
         self.seamless = seamless;
     }
 
+    /// Whether a switch that reloads the player may be made (the phones).
+    pub fn set_reload_ok(&mut self, reload_ok: bool) {
+        self.reload_ok = reload_ok;
+    }
+
+    pub fn reload_ok(&self) -> bool {
+        self.reload_ok
+    }
+
+    /// The next switch reloads the player and that is allowed: any codec
+    /// family will do, since the player builds a fresh decoder anyway.
+    fn reloads(&self) -> bool {
+        self.reload_ok && !self.seamless
+    }
+
     /// Whether the stream is parked; the runtime asks the stream's route
     /// before every decision. A parked stream is never probed.
     pub fn set_parked(&mut self, parked: bool) {
@@ -341,14 +370,14 @@ impl Governor {
     /// Whether automatic switches are off for now: a tile never moves, and on
     /// the desktop nothing moves where the switch would reload the player.
     fn holds(&self) -> bool {
-        self.tile || (self.rules == Rules::Desktop && !self.seamless)
+        self.tile || (self.rules == Rules::Desktop && !self.seamless && !self.reload_ok)
     }
 
     /// Why automatic switches are held, while they are.
     fn hold_reason(&self) -> Option<&'static str> {
         if self.tile {
             Some("a MultiNook tile never moves its own rung")
-        } else if self.rules == Rules::Desktop && !self.seamless {
+        } else if self.rules == Rules::Desktop && !self.seamless && !self.reload_ok {
             Some("a switch here would reload the player")
         } else {
             None
@@ -475,12 +504,14 @@ impl Governor {
     /// Desktop rules: the best rung below the playing one that `link` carries
     /// with room to spare, in the playing rung's codec family (crossing
     /// families needs a fresh decoder, which is a reload). The lowest such
-    /// rung when none fits; None when there is nowhere seamless to go.
+    /// rung when none fits; None when there is nowhere seamless to go. A
+    /// switch that reloads anyway (`reloads`) may land in any family.
     fn fit_below(&self, link: f64) -> Option<usize> {
         let family = &self.ladder.get(self.current)?.family;
         let scale = self.content_scale();
+        let any_family = self.reloads();
         let below: Vec<usize> = (self.current + 1..self.ladder.len())
-            .filter(|&i| &self.ladder[i].family == family)
+            .filter(|&i| any_family || &self.ladder[i].family == family)
             .collect();
         let lowest = *below.last()?;
         Some(
@@ -583,9 +614,20 @@ impl Governor {
             }
             // A lost tail is as often the broadcaster's ingest as the link, so
             // on the desktop it never moves the rung; it only restarts the
-            // clean-playback clock a step up waits for.
+            // clean-playback clock a step up waits for. On a phone it is the
+            // first sign of a link going bad on the low-latency path (the
+            // player only stalls after it), so two troubles have the link
+            // measured; the measure, not the tails, decides, so an ingest
+            // hiccup on a fast link moves nothing.
             Rules::Desktop => {
                 self.last_trouble = now;
+                if !self.reload_ok || !self.auto || self.holds() {
+                    return None;
+                }
+                self.troubles.push(now);
+                if self.recent_troubles(now) >= 2 {
+                    return self.judge_desktop("lost segment tails", now);
+                }
                 None
             }
         }
@@ -601,7 +643,10 @@ impl Governor {
         // Nothing arrived: no evidence the link is the cause (a broadcast can
         // stall just as well), so the rung stays.
         let m = sample?;
-        if m.bytes < MIN_SAMPLE_BYTES || m.secs <= 0.0 {
+        // A phone's read is capped (`MEASURE_READ`): one that ran a second or
+        // more measured the link even when only a little arrived.
+        let capped = self.reload_ok && m.secs >= CAPPED_READ_MIN_SECS;
+        if m.secs <= 0.0 || (m.bytes < MIN_SAMPLE_BYTES && !capped) {
             return None;
         }
         let link = m.bps();
@@ -1024,6 +1069,24 @@ pub fn phone_rules() -> bool {
     PHONE_RULES.load(Ordering::Relaxed)
 }
 
+/// Lets the harness allow reloading switches on a desktop test build, as the
+/// phones do.
+static RELOADS: AtomicBool = AtomicBool::new(false);
+
+#[cfg(test)]
+pub fn force_reloads(on: bool) {
+    RELOADS.store(on, Ordering::Relaxed);
+}
+
+/// Whether a solo stream's Auto may switch where the switch reloads the
+/// player: on the phones. Their main route is the low-latency path, where
+/// every switch is a reload, and a phone loses signal mid-stream (a car, a
+/// train): holding the start rung there froze the stream until the signal
+/// came back. The desktop sits on a steady link and keeps "never hitch".
+pub fn reloads_allowed() -> bool {
+    cfg!(mobile) || RELOADS.load(Ordering::Relaxed)
+}
+
 /// What applying a switch returns: the URL the player reloads on, or None
 /// when the switch was spliced into the playlist it is already reading.
 pub type SwitchFuture = Pin<Box<dyn Future<Output = anyhow::Result<Option<String>>> + Send>>;
@@ -1181,10 +1244,11 @@ fn begin_ladder(
     if ladder.is_empty() {
         return None;
     }
-    // The phones start below a rung the link just failed to hold. The
-    // desktop starts at its pick: where a switch would reload the player it
-    // never climbs back, so a guess low would last the whole session.
-    let start = if auto && stream_id == SOLO && phone_rules() {
+    // The phones start below a rung the link just failed to hold (they can
+    // climb back, reloading if they must). The desktop starts at its pick:
+    // where a switch would reload the player it never climbs back, so a guess
+    // low would last the whole session.
+    let start = if auto && stream_id == SOLO && (phone_rules() || reloads_allowed()) {
         start_rung(&ladder, selected, remembered())
     } else {
         selected
@@ -1201,6 +1265,7 @@ fn begin_ladder(
     let mut gov = Governor::with_rules(ladder, start, auto, rules, 0.0);
     // A tile's share of a link the grid splits says nothing about the link.
     gov.set_tile(stream_id != SOLO);
+    gov.set_reload_ok(reloads_allowed());
     sessions().insert(
         stream_id.to_string(),
         Session {
@@ -1312,7 +1377,7 @@ pub async fn start_measure(stream_id: &str, generation: Option<u64>) {
             None => return,
         }
     };
-    let samples = measure_start(&url).await;
+    let samples = timed_reads(&url, START_SAMPLES, START_READ).await;
     let mut guard = sessions();
     if let Some(s) = guard.get_mut(stream_id).filter(|s| s.generation == generation) {
         for m in samples {
@@ -1321,12 +1386,13 @@ pub async fn start_measure(stream_id: &str, generation: Option<u64>) {
     }
 }
 
-/// The start pick's own downloads: the newest `START_SAMPLES` segments of
-/// `playlist_url`, one after the other, each timed from its first byte (its
-/// connection's setup left out) and read for at most `START_READ`. A part read
-/// carries the share of the segment's length its bytes are, from the length
-/// header, so what the rung's content runs at is known too.
-async fn measure_start(playlist_url: &str) -> Vec<Measured> {
+/// Timed downloads of the newest `count` segments of `playlist_url`, one
+/// after the other, each timed from its first byte (its connection's setup
+/// left out) and read for at most `read` (the start pick's evidence, and a
+/// phone's trouble measure). A part read carries the share of the segment's
+/// length its bytes are, from the length header, so what the rung's content
+/// runs at is known too.
+async fn timed_reads(playlist_url: &str, count: usize, read: Duration) -> Vec<Measured> {
     let client = crate::services::http::client();
     let Ok(resp) = client.get(playlist_url).timeout(Duration::from_secs(8)).send().await else {
         return Vec::new();
@@ -1334,7 +1400,7 @@ async fn measure_start(playlist_url: &str) -> Vec<Measured> {
     let Ok(text) = resp.text().await else { return Vec::new() };
     let Ok(base) = reqwest::Url::parse(playlist_url) else { return Vec::new() };
     let mut out = Vec::new();
-    for (uri, length) in newest_segments(&text, START_SAMPLES) {
+    for (uri, length) in newest_segments(&text, count) {
         let Ok(url) = base.join(&uri) else { continue };
         let Ok(resp) = client.get(url).timeout(Duration::from_secs(10)).send().await else { continue };
         let Ok(mut resp) = resp.error_for_status() else { continue };
@@ -1342,7 +1408,7 @@ async fn measure_start(playlist_url: &str) -> Vec<Measured> {
         let started = Instant::now();
         let mut first_at: Option<Instant> = None;
         let mut bytes: u64 = 0;
-        while let Some(left) = START_READ.checked_sub(started.elapsed()) {
+        while let Some(left) = read.checked_sub(started.elapsed()) {
             match tokio::time::timeout(left, resp.chunk()).await {
                 Ok(Ok(Some(chunk))) => {
                     if first_at.is_none() {
@@ -1616,13 +1682,13 @@ async fn apply(stream_id: String, decision: Decision, generation: u64) {
     }
 }
 
-/// Rung `i`, the rung playing now and the stream's route, while `generation`
-/// is still the session.
-fn rung_of(stream_id: &str, generation: u64, i: usize) -> Option<(Rung, Rung, Arc<dyn Route>)> {
+/// Rung `i`, the rung playing now, the stream's route and whether a reloading
+/// switch is allowed, while `generation` is still the session.
+fn rung_of(stream_id: &str, generation: u64, i: usize) -> Option<(Rung, Rung, Arc<dyn Route>, bool)> {
     let guard = sessions();
     let s = guard.get(stream_id).filter(|s| s.generation == generation)?;
     let from = s.gov.ladder().get(s.gov.current())?.clone();
-    Some((s.gov.ladder().get(i)?.clone(), from, s.route.clone()))
+    Some((s.gov.ladder().get(i)?.clone(), from, s.route.clone(), s.gov.reload_ok()))
 }
 
 /// What `switch_to` did with a decision to move to another rung.
@@ -1640,12 +1706,12 @@ enum SwitchOutcome {
 }
 
 async fn switch_to(stream_id: &str, to: usize, why: &'static str, generation: u64) -> SwitchOutcome {
-    let Some((rung, from, route)) = rung_of(stream_id, generation, to) else {
+    let Some((rung, from, route, reload_ok)) = rung_of(stream_id, generation, to) else {
         return SwitchOutcome::Skipped;
     };
     let same_decoder = rung.family == from.family;
     let name = rung.name.clone();
-    if !phone_rules() && !(same_decoder && route.seamless()) {
+    if !phone_rules() && !reload_ok && !(same_decoder && route.seamless()) {
         info!("[LinkAdapt] {}: holding {}: a switch to {} would reload the player", stream_id, from.name, name);
         return SwitchOutcome::Skipped;
     }
@@ -1683,7 +1749,7 @@ async fn switch_to(stream_id: &str, to: usize, why: &'static str, generation: u6
 
 /// Times one whole, already-published segment of rung `rung`'s playlist.
 async fn probe(stream_id: &str, rung: usize, generation: u64) {
-    let Some((target, _, route)) = rung_of(stream_id, generation, rung) else { return };
+    let Some((target, _, route, _)) = rung_of(stream_id, generation, rung) else { return };
     if route.parked() {
         return;
     }
@@ -1710,6 +1776,9 @@ async fn probe(stream_id: &str, rung: usize, generation: u64) {
 
 /// Times two whole segments of the rung playing now (the first warms the
 /// connection), then lets the governor judge the trouble by the faster one.
+/// A phone reads each for at most `MEASURE_READ`: on a link too weak for the
+/// rung a whole segment takes many seconds, and the stream is frozen while it
+/// waits.
 async fn measure(stream_id: &str, why: &'static str, generation: u64) {
     let current = {
         let guard = sessions();
@@ -1721,15 +1790,23 @@ async fn measure(stream_id: &str, why: &'static str, generation: u64) {
                     .ladder()
                     .get(s.gov.current())
                     .cloned()
-                    .map(|rung| (rung, s.route.clone()))
+                    .map(|rung| (rung, s.route.clone(), s.gov.reload_ok()))
             })
     };
-    let Some((rung, route)) = current else { return };
+    let Some((rung, route, capped)) = current else { return };
     // A parked stream downloads nothing, a measure included.
     if route.parked() {
         return;
     }
-    let measured = measure_segment(&rung.url, 2).await;
+    let measured = if capped {
+        timed_reads(&rung.url, 2, MEASURE_READ)
+            .await
+            .into_iter()
+            .filter(|m| m.secs > 0.0)
+            .reduce(|a, b| if b.bps() > a.bps() { b } else { a })
+    } else {
+        measure_segment(&rung.url, 2).await
+    };
     if let Some(m) = measured {
         info!("[LinkAdapt] {}: measured {} after {}: {:.2} Mbit/s", stream_id, rung.name, why, m.bps() / 1e6);
     } else {
@@ -2176,6 +2253,107 @@ mod tests {
         // The same evidence moves it once the switch can be spliced.
         g.set_seamless(true);
         assert!(matches!(feed(&mut g, 8_200_000, 4e6, t + 102.0, 4).0, Some(Decision::Switch { .. })));
+    }
+
+    /// The phones today: the desktop's rules, allowed to reload the player,
+    /// on the low-latency path, where every switch reloads.
+    fn phone_now(current: usize) -> Governor {
+        let mut g = desk(current);
+        g.set_reload_ok(true);
+        g.set_seamless(false);
+        g
+    }
+
+    #[test]
+    fn phone_a_long_stall_on_the_low_latency_path_measures_and_steps_down() {
+        let mut g = phone_now(0);
+        assert_eq!(g.note_stall(3.5, false, 20.0), Some(Decision::Measure { why: "a long stall" }));
+        // A 3 s capped read on a 3 Mbit/s link: 480p30 is what fits.
+        let slow = Measured { bytes: 1_125_000, secs: 3.0, content_secs: None };
+        assert_eq!(
+            g.note_measured(Some(slow), "a long stall", 24.0),
+            Some(Decision::Switch { to: 2, why: "a long stall" })
+        );
+        // A hiccup on a fast link moves nothing.
+        let mut h = phone_now(0);
+        h.note_stall(3.5, false, 20.0);
+        let fast = Measured { bytes: 6_000_000, secs: 0.5, content_secs: None };
+        assert_eq!(h.note_measured(Some(fast), "a long stall", 21.0), None);
+    }
+
+    #[test]
+    fn phone_a_dying_link_goes_to_the_bottom_rung() {
+        // Only 20 KB arrived in a 3 s read: under the sample floor, but the
+        // read ran its whole window, so it measured the link.
+        let mut g = phone_now(0);
+        g.note_stall(4.0, false, 20.0);
+        let dying = Measured { bytes: 20_000, secs: 3.0, content_secs: None };
+        assert_eq!(
+            g.note_measured(Some(dying), "a long stall", 24.0),
+            Some(Decision::Switch { to: 4, why: "a long stall" })
+        );
+        // The desktop never trusts a read that small.
+        let mut d = desk(0);
+        d.note_stall(4.0, false, 20.0);
+        assert_eq!(d.note_measured(Some(dying), "a long stall", 24.0), None);
+    }
+
+    #[test]
+    fn phone_lost_tails_have_the_link_measured() {
+        let mut g = phone_now(0);
+        assert_eq!(g.note_tail_loss(20.0), None);
+        assert_eq!(g.note_tail_loss(25.0), Some(Decision::Measure { why: "lost segment tails" }));
+        // The broadcaster's ingest, not the link: the measure keeps the rung.
+        let fast = Measured { bytes: 6_000_000, secs: 0.5, content_secs: None };
+        assert_eq!(g.note_measured(Some(fast), "lost segment tails", 27.0), None);
+        assert_eq!(g.current(), 0);
+        // A stall and a lost tail in one minute are two troubles as well.
+        let mut h = phone_now(0);
+        h.note_stall(1.0, true, 20.0);
+        assert_eq!(h.note_tail_loss(30.0), Some(Decision::Measure { why: "lost segment tails" }));
+    }
+
+    #[test]
+    fn phone_a_reloading_step_down_may_change_codec_family() {
+        let r = |name: &str, bw: u64, family: &str| Rung {
+            name: name.into(),
+            bandwidth: bw,
+            url: format!("u/{name}"),
+            family: family.into(),
+        };
+        // An HEVC source with only H.264 below it: the desktop has nowhere
+        // seamless to go, a phone reloading anyway takes the H.264 rung.
+        let lone = vec![r("1440p60", 9_000_000, "hvc1"), r("1080p60", 8_000_000, "avc1"), r("720p60", 3_400_000, "avc1")];
+        let mut g = Governor::with_rules(lone, 0, true, Rules::Desktop, 0.0);
+        g.set_reload_ok(true);
+        g.set_seamless(false);
+        g.note_stall(4.0, false, 20.0);
+        let slow = Measured { bytes: 2_250_000, secs: 3.0, content_secs: None }; // 6 Mbit/s
+        assert_eq!(
+            g.note_measured(Some(slow), "a long stall", 24.0),
+            Some(Decision::Switch { to: 2, why: "a long stall" })
+        );
+    }
+
+    #[test]
+    fn phone_climbs_back_by_probing_once_the_link_recovers() {
+        let mut g = phone_now(0);
+        g.switched(2, 10.0); // stepped down to 480p30 in a dead zone
+        g.cold_pending = false;
+        assert_eq!(g.tick(30.0), None, "too soon after the step down");
+        assert_eq!(g.tick(45.0), Some(Decision::Probe { rung: 1 }));
+        // The next rung's segment came in at 6 Mbit/s: 720p60 fits.
+        let (b, s) = seg(3_420_000, 6e6);
+        assert_eq!(g.note_probe(1, b, s, 46.0), Some(Decision::Switch { to: 1, why: "the link carries more" }));
+    }
+
+    #[test]
+    fn phone_a_tile_still_never_moves() {
+        let mut g = phone_now(0);
+        g.set_tile(true);
+        assert_eq!(g.note_stall(9.0, false, 20.0), None);
+        assert_eq!(g.note_tail_loss(21.0), None);
+        assert_eq!(g.note_tail_loss(22.0), None);
     }
 
     #[test]

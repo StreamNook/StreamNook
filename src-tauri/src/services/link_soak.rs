@@ -362,6 +362,9 @@ async fn link_soak() {
     let opened = Instant::now();
     crate::services::link_adapt::force_enabled(adapt);
     crate::services::link_adapt::force_phone_rules(phone);
+    // `SOAK_PHONE=0 SOAK_RELOADS=1`: the rules the phones run today (the
+    // desktop's, allowed to reload the player).
+    crate::services::link_adapt::force_reloads(env("SOAK_RELOADS").is_some_and(|v| v == "1"));
     crate::services::ll_origin::set_disabled(!ll);
     // The desktop reports what it decodes (`reportCodecPreference`; AV1 and
     // HEVC with the default enhanced-codecs setting on). Unset: H.264 only.
