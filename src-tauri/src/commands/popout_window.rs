@@ -21,6 +21,7 @@
 //! take the mouse only while the cursor is over those buttons. Everywhere else
 //! clicks fall through to the app underneath.
 
+use crate::platform::writing_tools::{build_on_main, without_writing_tools};
 use crate::rt::{AppHandle, WebviewWindow, WebviewWindowBuilder, Window};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
@@ -158,12 +159,16 @@ pub async fn open_chat_overlay(
         .filter(|s| !s.is_empty())
         .unwrap_or(&login)
         .to_string();
-    let mut query = url::form_urlencoded::Serializer::new(String::new());
-    query.append_pair("channel", &login);
-    if let Some(id) = channel_id.as_deref().filter(|s| !s.is_empty()) {
-        query.append_pair("channelId", id);
-    }
-    query.append_pair("channelName", &name);
+    // A block, so the serializer (not Send) is gone before the build awaits.
+    let query = {
+        let mut query = url::form_urlencoded::Serializer::new(String::new());
+        query.append_pair("channel", &login);
+        if let Some(id) = channel_id.as_deref().filter(|s| !s.is_empty()) {
+            query.append_pair("channelId", id);
+        }
+        query.append_pair("channelName", &name);
+        query.finish()
+    };
 
     let placement = placement(
         &app,
@@ -173,33 +178,34 @@ pub async fn open_chat_overlay(
         open_overlays as u32,
         Kind::ChatOverlay.default_size(),
     );
-    let url = app_route(&app, &format!("/chat-overlay?{}", query.finish()));
-    let builder = WebviewWindowBuilder::new(&app, &label, url)
-        .title(format!("StreamNook chat overlay: {name}"))
-        .decorations(false)
-        .resizable(true)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        // Windows draws a 1px frame line as part of the window shadow, even on
-        // an undecorated window; the overlay's glass paints its own hairline.
-        .shadow(false)
-        .minimizable(false)
-        .maximizable(false)
-        .disable_drag_drop_handler();
-    // Linux cannot paint a transparent window, so the overlay is opaque there
-    // and its slider fades the whole window. macOS would need the private API.
-    #[cfg(target_os = "linux")]
-    let builder = builder.background_color(tauri::window::Color(0x0c, 0x0c, 0x0d, 0xff));
-    #[cfg(windows)]
-    let builder = builder.transparent(true);
-
+    let url = app_route(&app, &format!("/chat-overlay?{query}"));
     let (w, h) = placement.initial;
-    let win = builder
-        .inner_size(w, h)
-        // Hidden until `settle` has put it where it belongs.
-        .visible(false)
-        .build()
-        .map_err(|e| e.to_string())?;
+    let win = build_on_main(&app, move |app| {
+        let builder = without_writing_tools(WebviewWindowBuilder::new(app, &label, url))
+            .title(format!("StreamNook chat overlay: {name}"))
+            .decorations(false)
+            .resizable(true)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            // Windows draws a 1px frame line as part of the window shadow, even on
+            // an undecorated window; the overlay's glass paints its own hairline.
+            .shadow(false)
+            .minimizable(false)
+            .maximizable(false)
+            .disable_drag_drop_handler();
+        // Linux cannot paint a transparent window, so the overlay is opaque there
+        // and its slider fades the whole window. macOS would need the private API.
+        #[cfg(target_os = "linux")]
+        let builder = builder.background_color(tauri::window::Color(0x0c, 0x0c, 0x0d, 0xff));
+        #[cfg(windows)]
+        let builder = builder.transparent(true);
+        builder
+            .inner_size(w, h)
+            // Hidden until `settle` has put it where it belongs.
+            .visible(false)
+            .build()
+    })
+    .await?;
     settle(win, placement);
     Ok(PopoutOutcome::Opened)
 }
@@ -224,47 +230,53 @@ pub async fn open_multichat_window(
         return Ok(PopoutOutcome::Focused);
     }
 
-    let mut query = url::form_urlencoded::Serializer::new(String::new());
-    query.append_pair("id", &id);
-    if replace {
-        query.append_pair("replace", "1");
-    }
-    match channels.as_slice() {
-        [] => {}
-        [one] => {
-            query.append_pair("channel", &one.channel);
-            if let Some(cid) = one.channel_id.as_deref().filter(|s| !s.is_empty()) {
-                query.append_pair("channelId", cid);
+    // A block, so the serializer (not Send) is gone before the build awaits.
+    let query = {
+        let mut query = url::form_urlencoded::Serializer::new(String::new());
+        query.append_pair("id", &id);
+        if replace {
+            query.append_pair("replace", "1");
+        }
+        match channels.as_slice() {
+            [] => {}
+            [one] => {
+                query.append_pair("channel", &one.channel);
+                if let Some(cid) = one.channel_id.as_deref().filter(|s| !s.is_empty()) {
+                    query.append_pair("channelId", cid);
+                }
+                if let Some(name) = one.channel_name.as_deref().filter(|s| !s.is_empty()) {
+                    query.append_pair("channelName", name);
+                }
             }
-            if let Some(name) = one.channel_name.as_deref().filter(|s| !s.is_empty()) {
-                query.append_pair("channelName", name);
+            // Several channels ride one JSON param, so a new window never races a
+            // listener that is not up yet.
+            many => {
+                let json = serde_json::to_string(many).map_err(|e| e.to_string())?;
+                query.append_pair("channels", &json);
             }
         }
-        // Several channels ride one JSON param, so a new window never races a
-        // listener that is not up yet.
-        many => {
-            let json = serde_json::to_string(many).map_err(|e| e.to_string())?;
-            query.append_pair("channels", &json);
-        }
-    }
+        query.finish()
+    };
 
     let index = if id == "default" { 0 } else { count_open(&app, Kind::MultiChat) as u32 };
     let placement = placement(&app, &window, &label, Kind::MultiChat, index, Kind::MultiChat.default_size());
-    let url = app_route(&app, &format!("/multichat?{}", query.finish()));
+    let url = app_route(&app, &format!("/multichat?{query}"));
     let (w, h) = placement.initial;
-    let win = WebviewWindowBuilder::new(&app, &label, url)
-        .title(title)
-        .decorations(false)
-        .resizable(true)
-        .minimizable(true)
-        .maximizable(true)
-        // The OS drag-and-drop handler swallows HTML5 dragstart, which is how
-        // the tab strip reorders.
-        .disable_drag_drop_handler()
-        .inner_size(w, h)
-        .visible(false)
-        .build()
-        .map_err(|e| e.to_string())?;
+    let win = build_on_main(&app, move |app| {
+        without_writing_tools(WebviewWindowBuilder::new(app, &label, url))
+            .title(title)
+            .decorations(false)
+            .resizable(true)
+            .minimizable(true)
+            .maximizable(true)
+            // The OS drag-and-drop handler swallows HTML5 dragstart, which is how
+            // the tab strip reorders.
+            .disable_drag_drop_handler()
+            .inner_size(w, h)
+            .visible(false)
+            .build()
+    })
+    .await?;
     settle(win, placement);
     Ok(PopoutOutcome::Opened)
 }
@@ -302,30 +314,37 @@ pub async fn open_plugin_window(
         return Ok(PopoutOutcome::Focused);
     }
 
-    let mut query = url::form_urlencoded::Serializer::new(String::new());
-    query.append_pair("title", &request.title);
+    // A block, so the serializer (not Send) is gone before the build awaits.
+    let query = {
+        let mut query = url::form_urlencoded::Serializer::new(String::new());
+        query.append_pair("title", &request.title);
+        query.finish()
+    };
     let route = format!(
         "/plugin/{}/{}?{}",
         urlencoding::encode(&request.plugin_id),
         urlencoding::encode(&request.surface),
-        query.finish()
+        query
     );
     let (dw, dh) = Kind::Plugin.default_size();
     let size = (request.width.unwrap_or(dw), request.height.unwrap_or(dh));
     let index = count_open(&app, Kind::Plugin) as u32;
     let placement = placement(&app, &window, &label, Kind::Plugin, index, size);
     let (w, h) = placement.initial;
-    let win = WebviewWindowBuilder::new(&app, &label, app_route(&app, &route))
-        .title(&request.title)
-        .decorations(false)
-        .resizable(true)
-        .minimizable(true)
-        .maximizable(false)
-        .min_inner_size(request.min_width.unwrap_or(280.0), request.min_height.unwrap_or(360.0))
-        .inner_size(w, h)
-        .visible(false)
-        .build()
-        .map_err(|e| e.to_string())?;
+    let url = app_route(&app, &route);
+    let win = build_on_main(&app, move |app| {
+        without_writing_tools(WebviewWindowBuilder::new(app, &label, url))
+            .title(&request.title)
+            .decorations(false)
+            .resizable(true)
+            .minimizable(true)
+            .maximizable(false)
+            .min_inner_size(request.min_width.unwrap_or(280.0), request.min_height.unwrap_or(360.0))
+            .inner_size(w, h)
+            .visible(false)
+            .build()
+    })
+    .await?;
     settle(win, placement);
     Ok(PopoutOutcome::Opened)
 }
@@ -333,23 +352,26 @@ pub async fn open_plugin_window(
 /// Build the popped-out emote menu beside `caller`, the window holding the chat
 /// it types into. It is a tool window of that chat: no taskbar entry, owned by
 /// it on Windows (see `set_emote_palette_owner`).
-pub(crate) fn build_emote_palette(app: &AppHandle, caller: &Window) -> Result<(), String> {
+pub(crate) async fn build_emote_palette(app: &AppHandle, caller: &Window) -> Result<(), String> {
     let kind = Kind::EmotePalette;
     let placement = placement(app, caller, EMOTE_PALETTE_LABEL, kind, 0, kind.default_size());
     let (w, h) = placement.initial;
-    let win = WebviewWindowBuilder::new(app, EMOTE_PALETTE_LABEL, app_route(app, "/emote-palette"))
-        .title("StreamNook emotes")
-        .decorations(false)
-        .resizable(true)
-        .skip_taskbar(true)
-        .minimizable(false)
-        .maximizable(false)
-        .min_inner_size(300.0, 320.0)
-        .disable_drag_drop_handler()
-        .inner_size(w, h)
-        .visible(false)
-        .build()
-        .map_err(|e| e.to_string())?;
+    let url = app_route(app, "/emote-palette");
+    let win = build_on_main(app, move |app| {
+        without_writing_tools(WebviewWindowBuilder::new(app, EMOTE_PALETTE_LABEL, url))
+            .title("StreamNook emotes")
+            .decorations(false)
+            .resizable(true)
+            .skip_taskbar(true)
+            .minimizable(false)
+            .maximizable(false)
+            .min_inner_size(300.0, 320.0)
+            .disable_drag_drop_handler()
+            .inner_size(w, h)
+            .visible(false)
+            .build()
+    })
+    .await?;
     set_emote_palette_owner(&win, caller);
     settle(win, placement);
     Ok(())

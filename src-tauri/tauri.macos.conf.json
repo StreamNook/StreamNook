@@ -33,6 +33,7 @@
         "devtools": true,
         "visible": false,
         "backgroundColor": "#0c0c0d",
+        "create": false,
         "trafficLightPosition": {
           "x": 20,
           "y": 22

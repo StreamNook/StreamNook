@@ -130,7 +130,7 @@ pub async fn open_emote_palette(
         popout_window::bring_forward(&open);
         return Ok(PopoutOutcome::Focused);
     }
-    popout_window::build_emote_palette(&app, &window)?;
+    popout_window::build_emote_palette(&app, &window).await?;
     Ok(PopoutOutcome::Opened)
 }
 

@@ -50,7 +50,28 @@ const MACOS_ONLY_KEYS: &[&str] = &[
     // title-bar buttons. See the derivation in the second test: this value
     // resizes the container they centre in, it is not a top offset.
     "trafficLightPosition",
+    // false on macOS: setup builds the main window itself, with Apple's
+    // Writing Tools off (platform::writing_tools). WebKit takes that switch
+    // only from the configuration a webview is created with.
+    "create",
 ];
+
+/// With `create: false`, nothing builds the macOS main window unless setup
+/// does, and the Writing Tools switch only reaches a window built through
+/// `without_writing_tools`.
+#[test]
+fn macos_main_window_is_built_in_setup_without_writing_tools() {
+    let macos = window_object(MACOS_JSON, "tauri.macos.conf.json");
+    assert_eq!(macos.get("create"), Some(&Value::Bool(false)), "tauri.macos.conf.json main must set create: false");
+    let lib = include_str!("../src/lib.rs");
+    for needle in [
+        "let config = app.config().app.windows.iter().find(|w| w.label == \"main\").cloned();",
+        ".map(crate::platform::writing_tools::without_writing_tools)",
+        "let builder = crate::platform::writing_tools::without_writing_tools(builder)",
+    ] {
+        assert!(lib.contains(needle), "src/lib.rs must keep `{needle}`");
+    }
+}
 
 fn window_object(raw: &str, which: &str) -> serde_json::Map<String, Value> {
     let root: Value =

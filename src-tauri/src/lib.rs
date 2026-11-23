@@ -250,7 +250,7 @@ fn main_window_chrome(
     // (`icon_as_template`): three of the four macOS calls only exist on
     // macOS, so a plain chain would not compile on Windows.
     #[cfg(target_os = "macos")]
-    let builder = builder
+    let builder = crate::platform::writing_tools::without_writing_tools(builder)
         .decorations(true)
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
@@ -1264,6 +1264,26 @@ pub fn run() {
                         config.transparent = false;
                         if let Err(e) = crate::rt::WebviewWindowBuilder::from_config(app.handle(), &config)
                             .map(|builder| builder.on_download(linux_cef::on_download))
+                            .and_then(|builder| builder.build())
+                        {
+                            error!("[Main] Failed to create the main window: {e}");
+                        }
+                    }
+                    None => error!("[Main] No `main` window in the config"),
+                }
+            }
+            // macOS builds the main window here too (tauri.macos.conf.json sets
+            // `create: false`): WebKit takes the Writing Tools switch only from
+            // the configuration a webview is created with, and setup runs on the
+            // main thread, where that configuration can be made
+            // (platform::writing_tools). Every property comes from the config.
+            #[cfg(target_os = "macos")]
+            {
+                let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned();
+                match config {
+                    Some(config) => {
+                        if let Err(e) = crate::rt::WebviewWindowBuilder::from_config(app.handle(), &config)
+                            .map(crate::platform::writing_tools::without_writing_tools)
                             .and_then(|builder| builder.build())
                         {
                             error!("[Main] Failed to create the main window: {e}");
