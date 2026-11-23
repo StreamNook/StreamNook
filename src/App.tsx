@@ -18,6 +18,7 @@ import MainProviderChat from './components/MainProviderChat';
 import { activeChatSlot } from './stores/multiNookStore';
 import { streamProvider } from './utils/streamProvider';
 import { useFollowsStore, type ProviderStreamRow } from './stores/followsStore';
+import type { ProviderFollow } from './types';
 import { useFavoritesStore, type FavoriteStreamRow } from './stores/favoritesStore';
 import type { ProviderId } from './types/providers';
 import { ModLogsWidget } from './components/chat/ModLogsWidget';
@@ -300,6 +301,14 @@ function App() {
       if (cancelled) u();
       else unlistenLive = u;
     });
+    // Rust re-read the Kick follow list (a follow made on kick.com).
+    let unlistenFollows: (() => void) | undefined;
+    void listen<{ follows: ProviderFollow[] }>('provider-follows-changed', (event) => {
+      useFollowsStore.setState({ follows: event.payload.follows ?? [] });
+    }).then((u) => {
+      if (cancelled) u();
+      else unlistenFollows = u;
+    });
 
     // The same arrangement for FAVORITES, which are a separate watchlist: a
     // favorite need not be followed anywhere, so neither the Twitch follow
@@ -319,6 +328,7 @@ function App() {
     return () => {
       cancelled = true;
       unlistenLive?.();
+      unlistenFollows?.();
       unlistenFavorites?.();
     };
   }, []);

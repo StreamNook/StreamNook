@@ -49,6 +49,7 @@ import { noticeHidden } from '../../utils/notices';
 import { openMentionById } from '../mentions/mentionInbox';
 import { applyPlaybackAdapt, type PlaybackAdapt } from '../player/linkAdapt';
 import { useFollowsStore, type ProviderStreamRow } from '../../stores/followsStore';
+import type { ProviderFollow } from '../../types';
 import type { ProviderId } from '../../types/providers';
 import { streamProvider } from '../../utils/streamProvider';
 import { Logger } from '../../utils/logger';
@@ -260,6 +261,10 @@ export function useMobileBoot(): void {
           useFollowsStore.getState().setProviderLive(event.payload.provider, event.payload.streams ?? []);
         },
       );
+      // Rust re-read the Kick follow list (a follow made on kick.com).
+      await addListener<{ follows: ProviderFollow[] }>('provider-follows-changed', (event) => {
+        useFollowsStore.setState({ follows: event.payload.follows ?? [] });
+      });
       // The Kick stream being watched ended, reported the moment the backend
       // learns it. Without this the player froze on its last frame until the
       // slower liveness poll agreed. Same match as desktop.

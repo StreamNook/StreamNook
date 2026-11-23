@@ -376,7 +376,75 @@ pub async fn kick_account_sync(
     if report.status != "ok" {
         return Err("Sign-in did not finish on kick.com.".to_string());
     }
+    merge_kick_import(&state, report)
+}
 
+/// How long after launch the first quiet re-read of the Kick follow list runs.
+const KICK_RESYNC_FIRST: std::time::Duration = std::time::Duration::from_secs(120);
+/// How often the Kick follow list is read again after that.
+const KICK_RESYNC_EVERY: std::time::Duration = std::time::Duration::from_secs(20 * 60);
+
+/// Re-reads the Kick follow list on a slow clock, so a channel followed or
+/// unfollowed on kick.com shows here without signing in again. Kick has no
+/// follow event, and the import used to run only at sign-in (or the phone's
+/// re-sync button), so a follow made in a browser never arrived on desktop.
+pub fn start_kick_follow_resync(app: crate::rt::AppHandle, state: AppState) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(KICK_RESYNC_FIRST).await;
+        loop {
+            resync_kick_follows(&app, &state).await;
+            tokio::time::sleep(KICK_RESYNC_EVERY).await;
+        }
+    });
+}
+
+async fn resync_kick_follows(app: &crate::rt::AppHandle, state: &AppState) {
+    use tauri::Emitter;
+    if crate::services::window_visibility::phone_idle() {
+        return;
+    }
+    // Only an account whose follows were imported has a kick.com session to read.
+    let had_imported = state
+        .settings
+        .lock()
+        .map(|s| s.provider_follows.iter().any(|f| f.provider == "kick" && f.imported))
+        .unwrap_or(false);
+    if !had_imported {
+        return;
+    }
+    let report = match crate::services::providers::kick_account::import(false).await {
+        Ok(report) if report.status == "ok" => report,
+        Ok(report) => {
+            log::debug!("[Kick] follow re-read skipped: status {}", report.status);
+            return;
+        }
+        Err(e) => {
+            log::debug!("[Kick] follow re-read skipped: {e}");
+            return;
+        }
+    };
+    // An empty list where imported rows exist is far more likely a read that
+    // came back short than an account that unfollowed everyone at once.
+    if report.channels.is_empty() {
+        log::warn!("[Kick] follow re-read returned no channels; keeping the imported list");
+        return;
+    }
+    match merge_kick_import(state, report) {
+        Ok(result) => {
+            let _ = app.emit(
+                "provider-follows-changed",
+                serde_json::json!({ "follows": result.follows }),
+            );
+        }
+        Err(e) => log::warn!("[Kick] follow re-read could not be saved: {e}"),
+    }
+}
+
+/// Replaces the imported Kick rows with a fresh import, keeping hand-added ones.
+fn merge_kick_import(
+    state: &AppState,
+    report: crate::services::providers::kick_account::KickImportReport,
+) -> Result<SyncResult, String> {
     let now = chrono::Utc::now().to_rfc3339();
     let subscribed = report.channels.iter().filter(|c| c.subscribed).count();
     let imported = report.channels.len();
@@ -420,14 +488,14 @@ pub async fn kick_account_sync(
             });
         }
     }
-    persist(&state)?;
+    persist(state)?;
 
     let follows = {
         let settings = state.settings.lock().map_err(|e| e.to_string())?;
         settings.provider_follows.clone()
     };
     log::info!("[Kick] imported {} follows ({} subscribed)", imported, subscribed);
-    spawn_avatar_backfill(&state, "kick");
+    spawn_avatar_backfill(state, "kick");
     // Same as YouTube: paint who's live straight away instead of waiting for the
     // next cadence tick.
     if let Some(app) = crate::services::providers::app_handle() {
@@ -678,7 +746,7 @@ pub fn clear_imported_follows(provider: &str, state: &State<'_, AppState>) -> Re
     Ok(removed)
 }
 
-fn persist(state: &State<'_, AppState>) -> Result<(), String> {
+fn persist(state: &AppState) -> Result<(), String> {
     let snapshot = {
         let settings = state.settings.lock().map_err(|e| e.to_string())?;
         settings.clone()

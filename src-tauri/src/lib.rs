@@ -1768,6 +1768,11 @@ pub fn run() {
             // the SAME `streamer-went-live` event so the notification UI is
             // shared. Started here (not earlier in setup) because it needs the
             // AppState, which only exists at this point.
+            // A Kick follow made on kick.com arrives without signing in again.
+            commands::provider_browse::start_kick_follow_resync(
+                app_handle.clone(),
+                app_state_for_provider_live.clone(),
+            );
             services::provider_live_service::start(app_handle.clone(), app_state_for_provider_live);
 
             // Who's-live polling for FAVOURITED channels, which may not be

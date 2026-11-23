@@ -112,6 +112,7 @@ prediction-self-updated
 prediction-state
 prediction-updated
 profile-capture-stats
+provider-follows-changed
 provider-live-update
 provider-send-unconfirmed
 provider-stream-layout

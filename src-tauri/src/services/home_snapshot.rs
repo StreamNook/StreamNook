@@ -2217,12 +2217,12 @@ mod tests {
             let end = src[start..].find("\n}\n").expect("function end");
             src[start..start + end].to_string()
         };
-        let persist = body_of("fn persist(state: &State<'_, AppState>)");
+        let persist = body_of("fn persist(state: &AppState)");
         assert!(persist.contains("crate::services::home_snapshot::note_discover_inputs_changed();"));
         for writer in [
             "pub async fn provider_follow(",
             "pub async fn provider_unfollow(",
-            "pub async fn kick_account_sync(",
+            "fn merge_kick_import(",
             "pub async fn youtube_account_sync(",
             "pub fn clear_imported_follows(",
         ] {
