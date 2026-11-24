@@ -498,8 +498,10 @@ mod tests {
     fn normalizers_are_built_per_use() {
         // Guard: keeps the decision "normalizers built per use, no static" from drifting.
         let src = live_source();
-        assert!(src.contains(concat!("DecomposingNormalizerBorrowed::new_nfkd()", ".normalize(")));
-        assert!(src.contains(concat!("ComposingNormalizerBorrowed::new_nfkc()", ".normalize(")));
+        // Whitespace-free, so a call broken across lines still matches.
+        let compact: String = src.split_whitespace().collect();
+        assert!(compact.contains(concat!("DecomposingNormalizerBorrowed::new_nfkd()", ".normalize(")));
+        assert!(compact.contains(concat!("ComposingNormalizerBorrowed::new_nfkc()", ".normalize(")));
         let static_normalizer = src.lines().any(|l| {
             let t = l.trim_start();
             (t.starts_with("static ") || t.starts_with("pub static ") || t.starts_with("pub(crate) static ")) && t.contains("Normalizer")
