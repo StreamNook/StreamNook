@@ -9,6 +9,7 @@ import { canGridProvider, gridRefusal } from '../types/providers';
 import { buildProviderUrl } from '../utils/streamProvider';
 import { Logger } from '../utils/logger';
 import { clearTileOnEnd } from '../utils/pausePark';
+import { sameTags } from '../utils/streamTags';
 import { isMainWindow } from '../utils/platform';
 import { noteBootAction } from '../utils/noticeReport';
 import type { PlaybackAdapt } from '../utils/linkAdapt';
@@ -345,6 +346,11 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       // Offline: no title (a stale live title on an offline tile is wrong),
       // the last known category kept.
       const title = m.live ? m.title ?? undefined : undefined;
+      // Tags (SN-298): live with a list writes it, the slot's own array kept
+      // while equal so the tile's chip row keeps its state; live with null is
+      // "not known this round" (a signed-out read that failed), so the slot's
+      // stay; offline has none.
+      const tags = !m.live ? undefined : m.tags == null ? s.tags : sameTags(s.tags, m.tags) ? s.tags : m.tags;
       const gameName = m.game_name ?? s.gameName;
       const broadcasterType = m.broadcaster_type ?? s.broadcasterType;
       // The saved identity: a fresh avatar (Twitch CDN URLs expire), and an id
@@ -357,6 +363,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
         s.streamUrl === streamUrl &&
         s.loadError === loadError &&
         s.title === title &&
+        s.tags === tags &&
         s.gameName === gameName &&
         s.broadcasterType === broadcasterType &&
         s.profileImageUrl === profileImageUrl &&
@@ -368,11 +375,11 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
         identityChanged = true;
       }
       changed = true;
-      return { ...s, offline, streamUrl, loadError, title, gameName, broadcasterType, profileImageUrl, channelId, channelName };
+      return { ...s, offline, streamUrl, loadError, title, tags, gameName, broadcasterType, profileImageUrl, channelId, channelName };
     });
     if (!changed) return;
     set({ slots: next });
-    // Title, category and partner mark are ephemeral; only a repaired
+    // Title, tags, category and partner mark are ephemeral; only a repaired
     // identity is worth saving.
     if (identityChanged) void get().saveSlots();
   },
@@ -1337,6 +1344,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       delete cleaned.loadError;
       delete cleaned.offline;
       delete cleaned.title;
+      delete cleaned.tags;
       delete cleaned.broadcasterType;
       delete cleaned.raid;
       return cleaned as MultiNookSlot;

@@ -28,6 +28,7 @@ import { playerOverlayButtonOn } from '../../utils/playerOverlayButtons';
 import { PlayerVolumeOsd } from '../PlayerVolumeOsd';
 import { useVolumeOsd } from '../../hooks/useVolumeOsd';
 import StreamTitleWithEmojis from '../StreamTitleWithEmojis';
+import StreamTagChips from '../StreamTagChips';
 import { Tooltip } from '../ui/Tooltip';
 import { LiveAlertBell } from '../LiveAlertBell';
 import { TwitchVerifiedMark } from '../ui/TwitchGlyph';
@@ -89,10 +90,14 @@ const clearPendingTileClick = () => {
   }
 };
 
+/** A tag chip on a tile opens the Tag page for that tag (it leaves the tile's
+ *  full screen itself). */
+const openTagFromTile = (tag: string) => useAppStore.getState().openTagPage([tag]);
+
 const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, gridSpanClass = '', customStyle = {}, isMaximized = false, sizeTier = 'full', canMakeMain = false }) => {
   const full = sizeTier === 'full';
   const mini = sizeTier === 'mini';
-  const { id, provider, channelLogin, channelName, channelId, volume, muted, isFocused, streamUrl, isMinimized = false, loadError, profileImageUrl, title, broadcasterType, raid } = slot;
+  const { id, provider, channelLogin, channelName, channelId, volume, muted, isFocused, streamUrl, isMinimized = false, loadError, profileImageUrl, title, tags, broadcasterType, raid } = slot;
   // Actions only, so read them without subscribing. A bare `usemultiNookStore()`
   // here subscribed this tile to the WHOLE store, which meant any mutation
   // (including a volume drag on a sibling tile) re-rendered every tile in the
@@ -916,6 +921,15 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, grid
                   <StreamTitleWithEmojis title={title} />
                 </p>
               </Tooltip>
+            )}
+            {/* The live stream's tags (SN-298), under the title like the solo
+                player's, on full Twitch tiles that are live. Each chip is a
+                button, so the tile's click and double-click handlers leave it
+                alone; the overlay here takes pointer events. */}
+            {full && (provider ?? 'twitch') === 'twitch' && slot.offline !== true && !loadError && !!tags && tags.length > 0 && (
+              <div className="mt-1 min-w-0">
+                <StreamTagChips tags={tags} look="glass" onOpen={openTagFromTile} />
+              </div>
             )}
           </div>
 
