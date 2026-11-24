@@ -38,6 +38,9 @@ pub struct TileMeta {
     pub live: bool,
     pub title: Option<String>,
     pub game_name: Option<String>,
+    /// A live tile's tags: `None` while not known (offline, or a signed-out
+    /// read that failed), which the grid reads as "keep the tile's tags".
+    pub tags: Option<Vec<String>>,
     pub broadcaster_type: Option<String>,
     pub user_id: Option<String>,
     pub display_name: Option<String>,
@@ -125,13 +128,16 @@ async fn refresh(app: &AppHandle) {
         return;
     }
 
-    let live = match TwitchService::check_streams_online(&logins).await {
+    let mut live = match TwitchService::check_streams_online(&logins).await {
         Ok(streams) => streams,
         Err(e) => {
             debug!("[MultiNookMeta] streams: {e}");
             return;
         }
     };
+    // Signed out the batch's rows carry no tags: one public tags read for them
+    // (at most 3 s; its failure leaves them unknown). Signed in it asks nothing.
+    crate::services::stream_tags::fill_public_tags(&mut live).await;
     let looked_up = futures::future::join_all(unknown_types.into_iter().map(|login| async move {
         let user = TwitchService::get_user_by_login(&login).await.ok()?;
         Some((
@@ -184,6 +190,7 @@ fn build(
                     live: true,
                     title: some(&s.title),
                     game_name: some(&s.game_name).or_else(|| last.get(login).and_then(|m| m.game_name.clone())),
+                    tags: s.tags.clone(),
                     ..Default::default()
                 },
                 None => TileMeta {
@@ -191,6 +198,7 @@ fn build(
                     live: false,
                     title: None,
                     game_name: last.get(login).and_then(|m| m.game_name.clone()),
+                    tags: None,
                     ..Default::default()
                 },
             };
@@ -271,6 +279,7 @@ mod tests {
                 user_id: Some("11".into()),
                 display_name: Some("A".into()),
                 profile_image_url: Some("https://img/a.png".into()),
+                tags: None,
             }
         );
         assert_eq!(now[1], TileMeta { login: "b".into(), live: false, title: None, game_name: Some("Chess".into()), ..Default::default() });
@@ -300,5 +309,32 @@ mod tests {
         assert!(changed_entries(&last, &[a.clone()]).is_empty());
         let retitled = TileMeta { title: Some("new".into()), ..a };
         assert_eq!(changed_entries(&last, &[retitled.clone()]), vec![retitled]);
+    }
+
+    #[test]
+    fn build_carries_tags() {
+        // Fails without TileMeta.tags: tiles have a title line and no tags.
+        let logins = vec!["a".to_string(), "b".to_string()];
+        let mut row = stream("a", "hi", "Art");
+        row.tags = Some(vec!["English".into()]);
+        let now = build(&logins, &[row], &HashMap::new(), &HashMap::new());
+        assert_eq!(now[0].tags, Some(vec!["English".to_string()]));
+        assert_eq!(now[1].tags, None, "offline has no tags");
+        let mut last = HashMap::new();
+        last.insert("a".to_string(), now[0].clone());
+        let retagged = TileMeta { tags: Some(vec!["Chill".into()]), ..now[0].clone() };
+        assert_eq!(changed_entries(&last, &[retagged.clone()]), vec![retagged], "a tag-only change is sent");
+    }
+
+    #[test]
+    fn refresh_fills_public_tags_before_building_the_tiles() {
+        // Fails without the read: signed-out tiles never show tags.
+        let src = include_str!("multi_nook_meta.rs").replace("\r\n", "\n");
+        let start = src.find("async fn refresh(app: &AppHandle) {").expect("refresh");
+        let refresh = &src[start..start + src[start..].find("\n}\n").expect("refresh ends")];
+        let read = refresh.find("let mut live = match TwitchService::check_streams_online(").expect("the batch read");
+        let fill = refresh.find("crate::services::stream_tags::fill_public_tags(&mut live).await;").expect("the tags read");
+        let build = refresh.find("build(&logins, &live,").expect("the build");
+        assert!(read < fill && fill < build);
     }
 }

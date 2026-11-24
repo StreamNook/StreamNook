@@ -2374,6 +2374,8 @@ pub fn run() {
             get_streams_by_game_id,
             get_streams_by_game_with_tags,
             category_tag_suggestions,
+            get_streams_by_tags,
+            search_stream_tags,
             get_clips_by_game,
             get_clips_by_broadcaster,
             get_clip_reactions,

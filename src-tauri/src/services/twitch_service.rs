@@ -251,6 +251,103 @@ fn tag_streams_page(resp: &serde_json::Value, game_name: &str) -> (Vec<TwitchStr
     (rows, public_next_cursor(connection))
 }
 
+/// The Tag page's read: live streams with every one of `$tags` across all
+/// categories, most watched first. Root `streams` refuses `first` over 30.
+/// Each node names its own category (`game`).
+const STREAMS_BY_TAGS_QUERY: &str = "query StreamNookStreamsByTags($first: Int!, $after: Cursor, $tags: [String!]) { streams(first: $first, after: $after, options: { sort: VIEWER_COUNT, freeformTags: $tags }) { edges { cursor node { id title viewersCount createdAt type language previewImageURL freeformTags { name } game { id name displayName } broadcaster { id login displayName profileImageURL(width: 70) roles { isPartner isAffiliate } } } } pageInfo { hasNextPage } } }";
+
+/// Tag names that match typed text, in Twitch's order (search ignores spaces).
+const SEARCH_TAGS_QUERY: &str = "query StreamNookSearchTags($query: String!, $first: Int!) { searchFreeformTags(userQuery: $query, first: $first) { edges { node { tagName } } } }";
+
+/// The signed-out tags read: each live user's broadcast start and tags, by id.
+/// An offline or unknown user answers `stream: null` (or a null user).
+const STREAM_TAGS_PUBLIC_QUERY: &str = "query StreamNookStreamTagsPublic($ids: [ID!]) { users(ids: $ids) { id stream { createdAt freeformTags { name } } } }";
+
+/// The body of one Tag page; `after` is the bare GQL cursor.
+fn streams_by_tags_body(tags: &[String], after: Option<&str>, limit: u32) -> serde_json::Value {
+    serde_json::json!({
+        "operationName": "StreamNookStreamsByTags",
+        "query": STREAMS_BY_TAGS_QUERY,
+        "variables": {
+            "first": limit.clamp(1, crate::services::stream_tags::ROOT_STREAMS_MAX_FIRST),
+            "after": after,
+            "tags": tags,
+        },
+    })
+}
+
+/// One Tag page's rows (each with its own category) and the next public
+/// cursor. A body without `data.streams` (a throttle answer such as
+/// `{ "error": "Too Many Requests" }`) is an error, never "nobody is live".
+fn streams_by_tags_page(resp: &serde_json::Value) -> Result<(Vec<TwitchStream>, Option<String>)> {
+    let connection = resp
+        .pointer("/data/streams")
+        .filter(|c| !c.is_null())
+        .ok_or_else(|| anyhow::anyhow!("Twitch sent no tagged streams (no data)"))?;
+    let rows = gql_nodes(Some(connection))
+        .into_iter()
+        .filter_map(|node| stream_row_from_gql_node(node, ("", "")))
+        .collect();
+    Ok((rows, public_next_cursor(Some(connection))))
+}
+
+/// The body of one tag search.
+fn search_tags_body(query: &str, first: u32) -> serde_json::Value {
+    serde_json::json!({
+        "operationName": "StreamNookSearchTags",
+        "query": SEARCH_TAGS_QUERY,
+        "variables": { "query": query, "first": first.clamp(1, crate::services::stream_tags::SEARCH_MAX_FIRST) },
+    })
+}
+
+/// The tag names of one search, in Twitch's order. A body without
+/// `data.searchFreeformTags` is an error, never "no tags".
+fn search_tags_labels(resp: &serde_json::Value) -> Result<Vec<String>> {
+    let connection = resp
+        .pointer("/data/searchFreeformTags")
+        .filter(|c| !c.is_null())
+        .ok_or_else(|| anyhow::anyhow!("Twitch sent no tag names (no data)"))?;
+    Ok(gql_nodes(Some(connection))
+        .into_iter()
+        .filter_map(|node| node.get("tagName").and_then(|t| t.as_str()).map(String::from))
+        .collect())
+}
+
+/// The body of one signed-out tags read (up to 100 ids).
+fn stream_tags_public_body(ids: &[String]) -> serde_json::Value {
+    serde_json::json!({
+        "operationName": "StreamNookStreamTagsPublic",
+        "query": STREAM_TAGS_PUBLIC_QUERY,
+        "variables": { "ids": ids },
+    })
+}
+
+/// Each live user's broadcast start and tags, keyed by user id (never by
+/// position: an unknown id answers a null user). Offline users and null
+/// users are skipped; every tag is kept exactly as Twitch sent it. A body
+/// without a `data.users` list is an error.
+fn stream_tags_public_rows(
+    resp: &serde_json::Value,
+) -> Result<std::collections::HashMap<String, crate::services::stream_tags::PublicTags>> {
+    let users = resp
+        .pointer("/data/users")
+        .and_then(|u| u.as_array())
+        .ok_or_else(|| anyhow::anyhow!("Twitch sent no users (no data)"))?;
+    let mut out = std::collections::HashMap::new();
+    for user in users {
+        let Some(stream) = user.get("stream").filter(|s| !s.is_null()) else { continue };
+        let Some(id) = user.get("id").and_then(|v| v.as_str()).filter(|id| !id.is_empty()) else { continue };
+        let created_at = stream.get("createdAt").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+        let tags: Vec<String> = stream
+            .get("freeformTags")
+            .and_then(|t| t.as_array())
+            .map(|arr| arr.iter().filter_map(|t| t.get("name").and_then(|n| n.as_str()).map(String::from)).collect())
+            .unwrap_or_default();
+        out.insert(id.to_string(), crate::services::stream_tags::PublicTags { created_at, tags });
+    }
+    Ok(out)
+}
+
 /// `get_category_info`'s answer from Twitch's reply. A refusal is an error,
 /// never "no such category": the tag filter keeps a missing category for ten
 /// minutes, and a refusal must not hide one. Only `data.game: null` means "no
@@ -4234,6 +4331,42 @@ impl TwitchService {
         let body = tag_streams_body(game_name, &tags, public_cursor(cursor.as_deref()), limit);
         let resp = Self::gql_public_read(body).await?;
         Ok(tag_streams_page(&resp, game_name))
+    }
+
+    /// Live streams with every one of `tags` (already cleaned by
+    /// `stream_tags::clean_picked_tags`), across all categories, most watched
+    /// first. This list pages only on signed-out GQL cursors: any other cursor
+    /// is an error.
+    pub async fn get_streams_by_tags(
+        tags: &[String],
+        cursor: Option<&str>,
+        limit: u32,
+    ) -> Result<(Vec<TwitchStream>, Option<String>)> {
+        if cursor.is_some() && public_cursor(cursor).is_none() {
+            return Err(anyhow::anyhow!("not a tag page cursor"));
+        }
+        let body = streams_by_tags_body(tags, public_cursor(cursor), limit);
+        let resp = Self::gql_public_read(body).await?;
+        streams_by_tags_page(&resp)
+    }
+
+    /// Tag names Twitch knows for typed text, in its order, with no account.
+    pub async fn search_stream_tags(query: &str, first: u32) -> Result<Vec<String>> {
+        let resp = Self::gql_public_read(search_tags_body(query, first)).await?;
+        search_tags_labels(&resp)
+    }
+
+    /// Each live user's broadcast start and tags, with no account, in chunks
+    /// of 100 ids. Any chunk's failure fails the read (its caller drops it).
+    pub async fn get_stream_tags_public(
+        ids: &[String],
+    ) -> Result<std::collections::HashMap<String, crate::services::stream_tags::PublicTags>> {
+        let mut out = std::collections::HashMap::new();
+        for chunk in ids.chunks(100) {
+            let resp = Self::gql_public_read(stream_tags_public_body(chunk)).await?;
+            out.extend(stream_tags_public_rows(&resp)?);
+        }
+        Ok(out)
     }
 
     pub async fn get_clips_by_game(
@@ -9179,6 +9312,118 @@ mod slot_tests {
         let e = TokenError::VaultUnavailable.into_error("Not authenticated. Please log in to Twitch first.");
         assert_eq!(e.to_string(), "Not authenticated. Please log in to Twitch first.");
         assert_eq!(e.chain().find_map(|c| c.downcast_ref::<TokenError>()), Some(&TokenError::VaultUnavailable));
+    }
+}
+
+#[cfg(test)]
+mod stream_tags_gql_tests {
+    use super::*;
+
+    #[test]
+    fn streams_by_tags_body_caps_first_at_30() {
+        // Fails without the clamp at 30: a copy of tag_streams_body sends 40 and Twitch refuses every page.
+        let body = streams_by_tags_body(&["English".to_string()], Some("abc"), 40);
+        let query = body["query"].as_str().unwrap();
+        let name = body["operationName"].as_str().unwrap();
+        assert_eq!(name, "StreamNookStreamsByTags");
+        assert!(query.starts_with("query StreamNookStreamsByTags("), "the document must name the operation it is sent as");
+        assert!(query.contains("game { id name displayName }"), "each row names its own category");
+        assert_eq!(body["variables"]["first"], 30);
+        assert_eq!(body["variables"]["after"], "abc");
+        assert_eq!(body["variables"]["tags"], serde_json::json!(["English"]));
+        assert_eq!(streams_by_tags_body(&[], None, 0)["variables"]["first"], 1);
+        assert!(streams_by_tags_body(&[], None, 30)["variables"]["after"].is_null());
+    }
+
+    #[test]
+    fn streams_by_tags_page_reads_rows_with_their_own_game() {
+        // Fails without streams_by_tags_page: a sibling's fallback game would name one category for every row.
+        let node = |id: &str, game_id: &str, game: &str| {
+            serde_json::json!({
+                "id": id, "title": "hi", "viewersCount": 10, "createdAt": "2026-11-23T00:00:00Z", "type": "live",
+                "language": "EN", "previewImageURL": "https://p/x.jpg", "freeformTags": [{ "name": "Speedrun" }],
+                "game": { "id": game_id, "name": game.to_lowercase(), "displayName": game },
+                "broadcaster": { "id": format!("u{id}"), "login": format!("b{id}"), "displayName": "B", "roles": { "isAffiliate": true } }
+            })
+        };
+        let resp = serde_json::json!({ "data": { "streams": {
+            "edges": [{ "cursor": "c1", "node": node("1", "10", "Celeste") }, { "cursor": "c2", "node": node("2", "20", "Hollow Knight") }],
+            "pageInfo": { "hasNextPage": true } } } });
+        let (rows, next) = streams_by_tags_page(&resp).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!((rows[0].game_id.as_str(), rows[0].game_name.as_str()), ("10", "Celeste"));
+        assert_eq!((rows[1].game_id.as_str(), rows[1].game_name.as_str()), ("20", "Hollow Knight"));
+        assert_eq!(rows[0].tags.as_deref(), Some(&["Speedrun".to_string()][..]));
+        assert_eq!(rows[1].user_id, "u2");
+        assert_eq!(next.as_deref(), Some("gql:c2"));
+        let last = serde_json::json!({ "data": { "streams": { "edges": [], "pageInfo": { "hasNextPage": false } } } });
+        assert_eq!(streams_by_tags_page(&last).unwrap(), (Vec::new(), None));
+    }
+
+    #[test]
+    fn streams_by_tags_page_refuses_a_body_without_data() {
+        // Fails without the refusal: a throttle answer reads as "nobody is live with this tag".
+        assert!(streams_by_tags_page(&serde_json::json!({ "error": "Too Many Requests", "status": 429 })).is_err());
+        assert!(streams_by_tags_page(&serde_json::json!({ "data": { "streams": null } })).is_err());
+        assert!(streams_by_tags_page(&serde_json::json!({ "data": null })).is_err());
+    }
+
+    #[test]
+    fn search_tags_labels_refuses_a_body_without_data() {
+        // Fails without the refusal: a throttle answer reads as "no tags match".
+        assert!(search_tags_labels(&serde_json::json!({ "error": "Too Many Requests", "status": 429 })).is_err());
+        assert!(search_tags_labels(&serde_json::json!({ "data": { "searchFreeformTags": null } })).is_err());
+        let resp = serde_json::json!({ "data": { "searchFreeformTags": { "edges": [
+            { "node": { "tagName": "Speedrun" } }, { "node": { "tagName": "speedrunner" } }, { "node": {} }, { "node": null } ] } } });
+        assert_eq!(search_tags_labels(&resp).unwrap(), vec!["Speedrun".to_string(), "speedrunner".to_string()]);
+        let body = search_tags_body("speed", 26);
+        assert!(body["query"].as_str().unwrap().starts_with("query StreamNookSearchTags("));
+        assert_eq!(body["operationName"], "StreamNookSearchTags");
+        assert_eq!(body["variables"]["query"], "speed");
+        assert_eq!(body["variables"]["first"], 26);
+        assert_eq!(search_tags_body("speed", 500)["variables"]["first"], 100);
+    }
+
+    #[test]
+    fn gql_node_keeps_every_tag() {
+        // Fails if a system-tag removal is put back in stream_row_from_gql_node (sources would disagree again).
+        let node = serde_json::json!({ "id": "1", "freeformTags": [{ "name": "DropsEnabled" }, { "name": "English" }],
+            "broadcaster": { "id": "7", "login": "bas" } });
+        let row = stream_row_from_gql_node(&node, ("", "")).unwrap();
+        assert_eq!(row.tags, Some(vec!["DropsEnabled".to_string(), "English".to_string()]));
+    }
+
+    #[test]
+    fn stream_tags_public_rows_reads_live_users() {
+        // Fails without stream_tags_public_rows: no signed-out tags, and a throttle body would read as "no tags".
+        let resp = serde_json::json!({ "data": { "users": [
+            { "id": "1", "stream": { "createdAt": "2026-11-23T10:00:00Z", "freeformTags": [{ "name": "English" }, { "name": "DropsEnabled" }] } },
+            { "id": "2", "stream": { "createdAt": "2026-11-23T11:00:00Z", "freeformTags": [] } },
+            { "id": "3", "stream": null },
+            null ] } });
+        let rows = stream_tags_public_rows(&resp).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(
+            rows["1"],
+            crate::services::stream_tags::PublicTags {
+                created_at: "2026-11-23T10:00:00Z".to_string(),
+                tags: vec!["English".to_string(), "DropsEnabled".to_string()],
+            }
+        );
+        assert_eq!(rows["2"].tags, Vec::<String>::new());
+        assert!(stream_tags_public_rows(&serde_json::json!({ "error": "Too Many Requests", "status": 429 })).is_err());
+        assert!(stream_tags_public_rows(&serde_json::json!({ "data": { "users": null } })).is_err());
+        let body = stream_tags_public_body(&["1".to_string(), "2".to_string()]);
+        assert!(body["query"].as_str().unwrap().starts_with("query StreamNookStreamTagsPublic("));
+        assert_eq!(body["operationName"], "StreamNookStreamTagsPublic");
+        assert_eq!(body["variables"]["ids"], serde_json::json!(["1", "2"]));
+    }
+
+    #[tokio::test]
+    async fn an_unprefixed_tag_cursor_is_an_error() {
+        // Fails without the cursor check: a Helix cursor would be sent to GQL.
+        let page = TwitchService::get_streams_by_tags(&["English".to_string()], Some("raw"), 30).await;
+        assert!(page.is_err());
     }
 }
 

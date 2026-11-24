@@ -2129,6 +2129,48 @@ pub async fn category_tag_suggestions(
     Ok(crate::services::category_tags::suggestions(&game_name, &query, &selected, &shown, limit).await)
 }
 
+/// Live streams with every one of `tags` (cleaned in Rust: spaces removed, 1
+/// to 25 characters, at most five, none is an error), across all categories,
+/// for the Tag page. Hidden channels are left out, with one more page read
+/// when they emptied this one, and drops are stamped. These rows are not
+/// recorded into any category's tag pool, and no discovery language applies
+/// (the category page applies none either).
+#[tauri::command]
+pub async fn get_streams_by_tags(
+    tags: Vec<String>,
+    cursor: Option<String>,
+    limit: u32,
+) -> Result<(Vec<TwitchStream>, Option<String>), String> {
+    let tags = crate::services::stream_tags::clean_picked_tags(&tags)?;
+    let (mut streams, mut next) = TwitchService::get_streams_by_tags(&tags, cursor.as_deref(), limit)
+        .await
+        .map_err(|e| e.to_string())?;
+    let raw = streams.len();
+    crate::services::hidden_channels::retain_twitch(&mut streams, crate::services::hidden_channels::Realm::Browse);
+    if crate::services::stream_tags::needs_second_read(raw, streams.len(), next.as_deref()) {
+        let (more, after) = TwitchService::get_streams_by_tags(&tags, next.as_deref(), limit)
+            .await
+            .map_err(|e| e.to_string())?;
+        streams = more;
+        next = after;
+        crate::services::hidden_channels::retain_twitch(&mut streams, crate::services::hidden_channels::Realm::Browse);
+    }
+    crate::services::home_snapshot::stamp_drops(&mut streams).await;
+    Ok((streams, next))
+}
+
+/// Tag names that match typed text, for every tag search box (desktop
+/// search, the Tag page's "Add a tag", the palette, the phone's Browse
+/// Tags), cleaned and with the typed offer decided here. Never an error: a
+/// failed read answers `retry_after_ms` with the typed offer kept.
+#[tauri::command]
+pub async fn search_stream_tags(
+    query: String,
+    limit: u32,
+) -> Result<crate::services::category_tags::TagSuggestions, String> {
+    Ok(crate::services::stream_tags::search(&query, limit).await)
+}
+
 #[tauri::command]
 pub async fn get_user_by_id(user_id: String) -> Result<UserInfo, String> {
     TwitchService::get_user_by_id(&user_id)
