@@ -298,7 +298,7 @@ pub(crate) fn commit_badge_lists(
     writer: Option<&str>,
     change: impl FnOnce(&mut crate::models::settings::ChatDesignSettings) -> Result<bool, String>,
 ) -> Result<bool, String> {
-    let (settings, order_rev) = {
+    let (settings, order_rev, previous) = {
         let mut state_settings = state.settings.lock().map_err(|e| e.to_string())?;
         let mut group = state_settings.chat_design.clone();
         if !change(&mut group)? {
@@ -306,11 +306,35 @@ pub(crate) fn commit_badge_lists(
         }
         let order_rev =
             crate::services::badge_order::note_write(&state_settings.chat_design.badge_order, &group.badge_order);
+        let previous = (
+            state_settings.chat_design.badge_order.clone(),
+            state_settings.chat_design.hidden_badge_providers.clone(),
+        );
         state_settings.chat_design = group;
-        (state_settings.clone(), order_rev)
+        (state_settings.clone(), order_rev, previous)
     };
     after_settings_change(&settings, false, None);
-    write_settings_to_disk(&settings)?;
+    if let Err(e) = write_settings_to_disk(&settings) {
+        // The file still holds the old lists: put them back (unless a newer write
+        // already replaced ours), so Rust, every chat row and the page that is
+        // told "could not save" all agree with it.
+        let restored = {
+            let mut state_settings = state.settings.lock().map_err(|e| e.to_string())?;
+            let ours = state_settings.chat_design.badge_order == settings.chat_design.badge_order
+                && state_settings.chat_design.hidden_badge_providers == settings.chat_design.hidden_badge_providers;
+            if ours {
+                state_settings.chat_design.badge_order = previous.0;
+                state_settings.chat_design.hidden_badge_providers = previous.1;
+                Some(state_settings.clone())
+            } else {
+                None
+            }
+        };
+        if let Some(restored) = restored {
+            after_settings_change(&restored, false, None);
+        }
+        return Err(e);
+    }
     flush_now_if_phone_idle();
     let keys = vec!["chat_design".to_string()];
     let _ = app.emit(SETTINGS_UPDATED_EVENT, SettingsUpdated { source: None, keys });
@@ -1916,8 +1940,12 @@ mod patch_tests {
         assert!(at("state.settings.lock()") < at("change(&mut group)?"));
         assert!(at("change(&mut group)?") < at("badge_order::note_write("));
         assert!(at("badge_order::note_write(") < at("state_settings.chat_design = group;"));
-        assert!(at("state_settings.chat_design = group;") < at("write_settings_to_disk(&settings)?"));
-        assert!(at("write_settings_to_disk(&settings)?") < at("flush_now_if_phone_idle();"));
+        assert!(at("state_settings.chat_design = group;") < at("write_settings_to_disk(&settings)"));
+        // A failed write puts the old lists back before answering, so nothing
+        // runs on an order the file does not hold.
+        assert!(at("write_settings_to_disk(&settings)") < at("state_settings.chat_design.badge_order = previous.0;"));
+        assert!(at("state_settings.chat_design.badge_order = previous.0;") < at("return Err(e);"));
+        assert!(at("return Err(e);") < at("flush_now_if_phone_idle();"));
         // (No emit call spelled here: tests/event_registry.rs reads every emit
         // in src/ as an event name, string literals included.)
         assert!(at("vec![\"chat_design\".to_string()]") < at("\"badge-order-changed\""));
