@@ -1095,7 +1095,17 @@ export interface ChatRenderSettings {
   // Max messages held in the local buffer per channel. Default 100.
   // Range 50-1000. Larger = more scrollback at memory cost.
   message_buffer_cap?: number;
+  // Hover pause (desktop): 'hover' also pauses chat while the mouse moves over
+  // it. Default 'scroll' (only scrolling up pauses). Read through
+  // utils/hoverPause.ts readHoverPauseConfig, which snaps any other value.
+  pause_on?: PauseOn;
+  // How long chat waits after the mouse stops or leaves before it moves again,
+  // in ms: 250, 500, 750, 1000, 2500 or 5000. Default 750. A number.
+  pause_resume_ms?: number;
 }
+
+/** What pauses chat: scrolling up only, or also a mouse moving over it. */
+export type PauseOn = 'scroll' | 'hover';
 
 export interface ImageUploaderSettings {
   // Paste upload (desktop): an image pasted into the message box uploads.

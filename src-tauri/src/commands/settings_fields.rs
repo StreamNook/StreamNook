@@ -66,6 +66,9 @@ pub fn frontend_owned_defaults() -> Value {
         "chat_render": {
             "smooth_scroll_on_resume": true,
             "message_buffer_cap": 100,
+            // Hover pause: off until chosen, with FFZ's resume delay (a number, in ms).
+            "pause_on": "scroll",
+            "pause_resume_ms": 750,
         },
         "moderation": {
             "timeout_presets": [1, 600, 3600, 86400],
@@ -379,6 +382,18 @@ mod tests {
         let defaults = default_settings_value();
         assert_eq!(defaults["fullscreen_chat"]["vertical_open"], json!(true));
         assert_eq!(defaults["fullscreen_chat"]["landscape_open"], json!(true));
+    }
+
+    #[test]
+    fn chat_render_defaults_name_the_pause_settings() {
+        let defaults = frontend_owned_defaults();
+        let render = &defaults["chat_render"];
+        assert_eq!(render["pause_on"], json!("scroll"));
+        assert_eq!(render["pause_resume_ms"], json!(750));
+        assert!(render["pause_resume_ms"].is_u64(), "a number, never a string");
+        assert!(render.get("pause_key").is_none(), "there is no key mode");
+        assert_eq!(render["smooth_scroll_on_resume"], json!(true), "the group's other fields stay");
+        assert_eq!(render["message_buffer_cap"], json!(100));
     }
 
     #[test]

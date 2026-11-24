@@ -606,7 +606,7 @@ mod tests {
 
     #[test]
     fn every_need_names_a_real_capability() {
-        let known = ["combined_chat", "chat_dock", "scrollbar_marks", "spell_dictionary", "smiley_style"];
+        let known = ["combined_chat", "chat_dock", "scrollbar_marks", "spell_dictionary", "hover_pause", "smiley_style"];
         for row in rows() {
             for need in row.needs.iter().flat_map(|n| n.split('|')) {
                 let alert = need.strip_prefix("alert:").is_some_and(|id| crate::services::alert_types::ids().contains(&id));

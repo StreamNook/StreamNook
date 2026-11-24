@@ -1964,6 +1964,43 @@
   {
    "page": "chat",
    "section": "Chat Behavior",
+   "title": "Hover pause",
+   "paths": [
+    "chat_render.pause_on"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Chat also pauses while your mouse is over it, then picks up again on its own once you move away or keep still. Scrolling up always pauses chat.",
+   "aliases": [
+    "pause on hover",
+    "pause chat",
+    "pause chat while I hover",
+    "chat pausing",
+    "freeze chat",
+    "stop scrolling",
+    "mouseover pause"
+   ],
+   "needs": "hover_pause"
+  },
+  {
+   "page": "chat",
+   "section": "Chat Behavior",
+   "title": "Resume after",
+   "paths": [
+    "chat_render.pause_resume_ms"
+   ],
+   "nested": true,
+   "logo": null,
+   "detail": "How long chat waits after your mouse stops or leaves before it moves again.",
+   "aliases": [
+    "resume delay",
+    "hover delay"
+   ],
+   "needs": "hover_pause"
+  },
+  {
+   "page": "chat",
+   "section": "Chat Behavior",
    "title": "Smooth resume",
    "paths": [
     "chat_render.smooth_scroll_on_resume"

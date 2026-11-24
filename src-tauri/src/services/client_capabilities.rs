@@ -24,6 +24,8 @@ pub struct ClientCapabilities {
     /// Words taught to the chat spellchecker. A phone spells with its keyboard,
     /// which never reads them.
     pub spell_dictionary: bool,
+    /// Chat that pauses while the mouse is over it. A touch screen has no hover.
+    pub hover_pause: bool,
 }
 
 /// This build's answer.
@@ -34,6 +36,7 @@ pub fn current() -> ClientCapabilities {
         chat_dock: desktop,
         scrollbar_marks: desktop,
         spell_dictionary: desktop,
+        hover_pause: desktop,
     }
 }
 
@@ -47,6 +50,7 @@ pub fn has(name: &str) -> bool {
         "chat_dock" => caps.chat_dock,
         "scrollbar_marks" => caps.scrollbar_marks,
         "spell_dictionary" => caps.spell_dictionary,
+        "hover_pause" => caps.hover_pause,
         _ => false,
     }
 }
@@ -64,20 +68,27 @@ mod tests {
     #[test]
     fn desktop_surfaces_follow_the_build() {
         let caps = current();
-        for on in [caps.combined_chat, caps.chat_dock, caps.scrollbar_marks, caps.spell_dictionary] {
+        for on in [
+            caps.combined_chat,
+            caps.chat_dock,
+            caps.scrollbar_marks,
+            caps.spell_dictionary,
+            caps.hover_pause,
+        ] {
             assert_eq!(on, cfg!(desktop));
         }
         assert_eq!(has("combined_chat"), cfg!(desktop));
         assert_eq!(has("scrollbar_marks"), cfg!(desktop));
+        assert_eq!(has("hover_pause"), cfg!(desktop));
         assert!(!has("no_such_capability"));
     }
 
     #[test]
     fn serializes_snake_case_fields() {
         let json = serde_json::to_value(current()).unwrap();
-        for key in ["combined_chat", "chat_dock", "scrollbar_marks", "spell_dictionary"] {
+        for key in ["combined_chat", "chat_dock", "scrollbar_marks", "spell_dictionary", "hover_pause"] {
             assert_eq!(json[key], cfg!(desktop), "{key}");
         }
-        assert_eq!(json.as_object().unwrap().len(), 4);
+        assert_eq!(json.as_object().unwrap().len(), 5);
     }
 }

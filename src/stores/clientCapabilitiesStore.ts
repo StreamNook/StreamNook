@@ -18,6 +18,8 @@ export interface ClientCapabilities {
   scrollbar_marks: boolean;
   /** Words taught to the chat spellchecker (a phone spells with its keyboard). */
   spell_dictionary: boolean;
+  /** Chat that pauses while the mouse is over it (a touch screen has no hover). */
+  hover_pause: boolean;
 }
 
 const DESKTOP: ClientCapabilities = {
@@ -25,6 +27,7 @@ const DESKTOP: ClientCapabilities = {
   chat_dock: true,
   scrollbar_marks: true,
   spell_dictionary: true,
+  hover_pause: true,
 };
 
 const NONE: ClientCapabilities = {
@@ -32,6 +35,7 @@ const NONE: ClientCapabilities = {
   chat_dock: false,
   scrollbar_marks: false,
   spell_dictionary: false,
+  hover_pause: false,
 };
 
 /** Until Rust answers: a phone starts with none, so a desktop-only row never
