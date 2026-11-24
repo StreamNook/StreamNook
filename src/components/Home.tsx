@@ -4,7 +4,7 @@ import { useAppStore, ensureHomeSnapshotSync, announceHome, clipSourceOf, HomeTa
 import { IS_LINUX, IS_MOBILE } from '../utils/platform';
 import { createPortal } from 'react-dom';
 import { glowThumbProps } from '../utils/mediaGlow';
-import { Search, Heart, X, Pickaxe, LayoutGrid, Flame, ArrowUpRight, Undo2, Users, User, Loader2, Clock, Play, Check, Plus, Compass, List, MessageSquare } from 'lucide-react';
+import { Search, Heart, X, Pickaxe, LayoutGrid, Flame, ArrowUpRight, Undo2, Users, User, Loader2, Clock, Play, Check, Plus, Compass, List, MessageSquare, Tag as TagIcon } from 'lucide-react';
 import { Package, ShareNetwork, UsersThree } from 'phosphor-react';
 import { MediaCard } from './MediaCard';
 import ContinueWatchingRow from './ContinueWatchingRow';
@@ -46,6 +46,10 @@ import { makeKey } from '../utils/providerKey';
 
 import { GlassSelect } from './ui/GlassSelect';
 import { CategorySearchBox } from './ui/CategorySearchBox';
+import { TagSuggestionList } from './ui/TagSuggestionList';
+import { TagPage, type CardTagRow } from './home/TagPage';
+import { useStreamTagSearch } from '../hooks/useStreamTagSearch';
+import { ENTER_HINT, enterPick, stripTagSpace, TAG_COPY, TAG_HINT_MS, tagsOnScreen } from '../utils/streamTags';
 import { applyPage, beginMore, categoryKey, categoryTagsFor, failPage, newTagList, toggleTag, type TagList } from '../utils/tagFilter';
 import {
     loadRecentSearches,
@@ -193,6 +197,13 @@ const QuickAddButton = ({ stream }: { stream: TwitchStream }) => {
 // streams load and each load-more is told apart from its first page.
 type CategoryLoadKind = 'streams' | 'details' | 'clips' | 'videos' | 'moreStreams' | 'moreClips' | 'moreVideos';
 
+// The search dropdown's pill row (SN-298): what Enter searches.
+const SEARCH_PILLS: ReadonlyArray<{ mode: SearchMode; label: string }> = [
+    { mode: 'streamers', label: 'Channels' },
+    { mode: 'categories', label: 'Categories' },
+    { mode: 'tags', label: 'Tags' },
+];
+
 const Home = () => {
     // Actions without a subscription (stable for the store's lifetime); state
     // through one shallow-compared selector below, so unrelated store writes
@@ -315,12 +326,16 @@ const Home = () => {
     // leave it; a search started from the category still counts as inside it.
     const storedCategoryTags = useAppStore((s) => s.homeCategoryTags);
     const setHomeCategoryTags = useAppStore((s) => s.setHomeCategoryTags);
+    // The Tag page (SN-298): its picks, and where Back leaves it for.
+    const homeTagPage = useAppStore((s) => s.homeTagPage);
+    const homeTagReturn = useAppStore((s) => s.homeTagReturn);
     const selectedCategoryKey = categoryKey(selectedCategory?.name);
     const categoryTagState = categoryTagsFor({
         activeTab,
         searchReturnTab,
         categoryKey: selectedCategoryKey,
         stored: storedCategoryTags,
+        tagReturnTab: homeTagReturn?.tab ?? null,
     });
     const selectedCategoryTags = categoryTagState.tags;
     useEffect(() => {
@@ -380,7 +395,9 @@ const Home = () => {
         ) {
             const fallbackTab: HomeTab = isAuthenticated ? 'following' : 'recommended';
             const target =
-                searchReturnTab === 'search' || (searchReturnTab === 'category' && !selectedCategory)
+                searchReturnTab === 'search' ||
+                (searchReturnTab === 'category' && !selectedCategory) ||
+                (searchReturnTab === 'tag' && homeTagPage.length === 0)
                     ? fallbackTab
                     : searchReturnTab;
             setActiveTab(target);
@@ -537,6 +554,37 @@ const Home = () => {
     const [animatingHearts, setAnimatingHearts] = useState<Set<string>>(new Set());
     const [isSearchExpanded, setIsSearchExpanded] = useState(false);
     const searchInputRef = useRef<HTMLInputElement>(null);
+    // What Enter searches, as picked in the dropdown's pill row (SN-298); null
+    // follows the tab. Forgotten whenever the bar closes (adjusted during
+    // render, React's on-change pattern, so the next open starts fresh).
+    const [searchPick, setSearchPick] = useState<SearchMode | null>(null);
+    const [pickBarOpen, setPickBarOpen] = useState(isSearchExpanded);
+    if (pickBarOpen !== isSearchExpanded) {
+        setPickBarOpen(isSearchExpanded);
+        if (!isSearchExpanded) setSearchPick(null);
+    }
+    // The mode a plain Enter runs: what the tab implies (the derivation
+    // handleSearch always made) unless a pill was picked. Tags is not offered
+    // on another platform's filter, so a Tags pick falls back there.
+    const derivedSearchMode: SearchMode =
+        activeTab === 'browse' || (activeTab === 'search' && searchMode === 'categories') ? 'categories' : 'streamers';
+    const shownSearchMode: SearchMode =
+        searchPick === 'tags' && isProviderView ? derivedSearchMode : (searchPick ?? derivedSearchMode);
+    // Rust's tag names for the typed text, asked only while Tags mode shows them.
+    const tagSearchView = useStreamTagSearch({
+        query: searchQuery,
+        limit: 8,
+        enabled: isSearchExpanded && historyOpen && shownSearchMode === 'tags',
+        debounceMs: 250,
+    });
+    // A tag Enter that found nothing: its words in the pill row's hint slot.
+    const [searchHint, setSearchHint] = useState<{ text: string; shown: boolean }>({ text: '', shown: false });
+    const searchHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(() => () => {
+        if (searchHintTimerRef.current) clearTimeout(searchHintTimerRef.current);
+    }, []);
+    // The text a tag Enter is waiting on Rust's answer for.
+    const pendingTagEnterRef = useRef<string | null>(null);
     // Bumped per search, so a platform answering an earlier search late never
     // lands on a newer one's results.
     const searchSeqRef = useRef(0);
@@ -746,7 +794,7 @@ const Home = () => {
     useEffect(() => {
         // Don't override if user has navigated to a specific tab
         // Only auto-select on initial mount or when auth status truly changes
-        if (homeActiveTab === 'category' || homeActiveTab === 'search' || homeActiveTab === 'browse') {
+        if (homeActiveTab === 'category' || homeActiveTab === 'search' || homeActiveTab === 'browse' || homeActiveTab === 'tag') {
             return;
         }
         if (isAuthenticated && followedStreams.length > 0) {
@@ -1007,6 +1055,7 @@ const Home = () => {
     const CATEGORY_CACHE_TTL = 60_000; // 60 seconds
 
     const handleBrowseClick = () => {
+        useAppStore.getState().forgetTagForward();
         setActiveTab('browse');
         setIsSearchExpanded(false);
         
@@ -1025,6 +1074,7 @@ const Home = () => {
     };
 
     const handleCategoryClick = async (category: TwitchCategory) => {
+        useAppStore.getState().forgetTagForward();
         const key = categorySelectionKey(category);
         setSelectedCategory(category);
         setActiveTab('category');
@@ -1462,9 +1512,66 @@ const Home = () => {
         });
     };
 
+    // A tag from search (Enter, a suggestion, "Tags on these streams" or a
+    // replayed recent): open the Tag page, remember the tag, close the bar
+    // empty. It writes no searchMode, searchReturnTab or tab (openTagPage owns
+    // the tab), so the orphaned-search guard never sees it.
+    const openTagFromSearch = (raw: string) => {
+        const tag = stripTagSpace(raw);
+        if (!tag) return;
+        pendingTagEnterRef.current = null;
+        useAppStore.getState().openTagPage([tag]);
+        setRecentSearches(addRecentSearch(searchScope, tag, 'tags'));
+        setIsSearchExpanded(false);
+        setHistoryOpen(false);
+        setSearchQuery('');
+    };
+
+    const showSearchHint = (text: string) => {
+        if (searchHintTimerRef.current) clearTimeout(searchHintTimerRef.current);
+        setSearchHint({ text, shown: true });
+        searchHintTimerRef.current = setTimeout(() => {
+            searchHintTimerRef.current = null;
+            setSearchHint((h) => ({ ...h, shown: false }));
+        }, TAG_HINT_MS);
+    };
+
+    // Enter in Tags mode: only Rust's answer for exactly this text decides.
+    const tagEnter = () => {
+        const pick = enterPick(tagSearchView, searchQuery);
+        if (pick.kind === 'pick') openTagFromSearch(pick.tag);
+        else if (pick.kind === 'none') showSearchHint(ENTER_HINT[pick.why]);
+        else pendingTagEnterRef.current = searchQuery;
+    };
+
+    // An Enter that waited acts once Rust's answer for its text lands. Runs
+    // after every render (the view is a new object each render); the ref keeps
+    // it to one comparison while nothing waits.
+    useEffect(() => {
+        const text = pendingTagEnterRef.current;
+        if (text === null) return;
+        if (text !== searchQuery || shownSearchMode !== 'tags' || !isSearchExpanded) {
+            pendingTagEnterRef.current = null;
+            return;
+        }
+        const pick = enterPick(tagSearchView, text);
+        if (pick.kind === 'wait') return;
+        pendingTagEnterRef.current = null;
+        if (pick.kind === 'pick') openTagFromSearch(pick.tag);
+        else showSearchHint(ENTER_HINT[pick.why]);
+    });
+
     const handleSearch = async (opts?: { query?: string; mode?: SearchMode }) => {
         const q = (opts?.query ?? searchQuery).trim();
         if (!q) return;
+        // One mode, resolved first: a replayed recent's own, else the one the
+        // caller passed (the picked pill or the tab's), else the tab's.
+        const mode: SearchMode = opts?.mode ?? derivedSearchMode;
+        // Tags first, before any search state is written (SN-298).
+        if (mode === 'tags') {
+            openTagFromSearch(q);
+            return;
+        }
         if (opts?.query !== undefined && opts.query !== searchQuery) {
             setSearchQuery(opts.query);
         }
@@ -1482,16 +1589,14 @@ const Home = () => {
         const seq = ++searchSeqRef.current;
         let usedMode: SearchMode = 'streamers';
         try {
-            const forceStreamers = opts?.mode === 'streamers';
-            const forceCategories = opts?.mode === 'categories';
-            if (!forceStreamers && (forceCategories || activeTab === 'browse' || (activeTab === 'search' && searchMode === 'categories'))) {
+            if (mode === 'categories') {
                 usedMode = 'categories';
                 setSearchMode('categories');
                 setActiveTab('search');
                 const results = await invoke('search_categories', { query: q, limit: 40 }) as TwitchCategory[];
                 setCategorySearchResults(results);
                 setSearchResults([]);
-            } else if (!forceStreamers && ((activeTab === 'category' && selectedCategory) || (activeTab === 'search' && searchMode === 'streamers' && selectedCategory))) {
+            } else if (selectedCategory && (activeTab === 'category' || (activeTab === 'search' && searchMode === 'streamers'))) {
                 usedMode = 'streamers';
                 setSearchMode('streamers');
                 setActiveTab('search');
@@ -1554,7 +1659,8 @@ const Home = () => {
 
     const handleSearchKeyPress = (e: React.KeyboardEvent) => {
         if (e.key === 'Enter') {
-            handleSearch();
+            if (shownSearchMode === 'tags') tagEnter();
+            else handleSearch({ mode: shownSearchMode });
         } else if (e.key === 'Escape') {
             setIsSearchExpanded(false);
             setHistoryOpen(false);
@@ -2011,7 +2117,9 @@ const Home = () => {
     // section above it. Extracted rather than copied: the Categories tab
     // already has its own duplicate of this card, and a third copy would be
     // a third place for the two to drift apart.
-    const renderStreamCard = (stream: TwitchStream) => {
+    // `tagRow`: the Tag page's own chip row under the name (SN-298); every
+    // other grid passes none.
+    const renderStreamCard = (stream: TwitchStream, tagRow?: CardTagRow) => {
                                         // The heart's key; Rust names the channel when it is saved.
                                         const favoriteRef = favoriteRefOf(stream);
                                         const favoriteId = favoriteKeyOf(favoriteRef);
@@ -2242,6 +2350,20 @@ const Home = () => {
                                                                         );
                                                                     })()}
                                                                     </div>
+                                                                    {/* The Tag page's chip row: one reserved line, so a card with
+                                                                        no tags sits level with its neighbours. A chip toggles
+                                                                        that tag on the page. */}
+                                                                    {tagRow && (
+                                                                        <div className="min-h-[26px]">
+                                                                            {stream.tags && stream.tags.length > 0 && (
+                                                                                <StreamTileTags
+                                                                                    tags={stream.tags}
+                                                                                    selectedTags={tagRow.selected}
+                                                                                    onToggleTag={tagRow.onToggle}
+                                                                                />
+                                                                            )}
+                                                                        </div>
+                                                                    )}
                                                                     {/* min-h reserves this line even when a platform sends no
                                                                         category (YouTube), so the controls that live in it sit
                                                                         on the same line on every card in the row instead of
@@ -2539,6 +2661,12 @@ const Home = () => {
     // search box only picks tags (it doesn't fuzzy-filter the visible streams).
     const tagMode = selectedCategoryTags.length > 0;
     const baseLiveStreams = tagMode ? tagList.streams : categoryStreams;
+    // "Tags on these streams" for the search's empty Tags box: the rows this
+    // tab already loaded, no request (SN-298).
+    const searchTagsOnScreen = useMemo(
+        () => tagsOnScreen(activeTab === 'category' ? baseLiveStreams : displayStreams, 8),
+        [activeTab, baseLiveStreams, displayStreams],
+    );
 
     // The offline roster: Twitch's own list, followed channels on the other
     // platforms that aren't live, and favourites live nowhere, each channel
@@ -2923,7 +3051,7 @@ const Home = () => {
                                 <Tooltip content="Following" delay={200} disabled={!navIcons}>
                                 <button
                                     aria-label={navIcons ? 'Following' : undefined}
-                                    onClick={() => { setActiveTab('following'); setIsSearchExpanded(false); }}
+                                    onClick={() => { useAppStore.getState().forgetTagForward(); setActiveTab('following'); setIsSearchExpanded(false); }}
                                     className={`group relative ${tabPad} py-1 text-sm font-medium rounded-lg transition-colors duration-300 whitespace-nowrap ${activeTab === 'following'
                                         ? 'text-textPrimary'
                                         : 'text-textSecondary hover:text-textPrimary'
@@ -2961,7 +3089,7 @@ const Home = () => {
                             <Tooltip content="Discover" delay={200} disabled={!navIcons}>
                             <button
                                 aria-label={navIcons ? 'Discover' : undefined}
-                                onClick={() => { setActiveTab('recommended'); setIsSearchExpanded(false); }}
+                                onClick={() => { useAppStore.getState().forgetTagForward(); setActiveTab('recommended'); setIsSearchExpanded(false); }}
                                 className={`group relative ${tabPad} py-1 text-sm font-medium rounded-lg transition-colors duration-300 whitespace-nowrap ${activeTab === 'recommended'
                                     ? 'text-textPrimary'
                                     : 'text-textSecondary hover:text-textPrimary'
@@ -3006,7 +3134,7 @@ const Home = () => {
                                 <Tooltip content="Results" delay={200} disabled={!navIcons}>
                                 <button
                                     aria-label={navIcons ? 'Results' : undefined}
-                                    onClick={() => setActiveTab('search')}
+                                    onClick={() => { useAppStore.getState().forgetTagForward(); setActiveTab('search'); }}
                                     className={`group relative ${tabPad} py-1 text-sm font-medium rounded-lg transition-colors duration-300 whitespace-nowrap ${activeTab === 'search'
                                         ? 'text-textPrimary'
                                         : 'text-textSecondary hover:text-textPrimary'
@@ -3066,6 +3194,7 @@ const Home = () => {
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 onKeyDown={handleSearchKeyPress}
+                                placeholder={shownSearchMode === 'tags' ? TAG_COPY.searchTags : undefined}
                                 onFocus={() => setHistoryOpen(true)}
                                 onBlur={() => {
                                     // Item clicks use onMouseDown + preventDefault, so blur only
@@ -3117,8 +3246,12 @@ const Home = () => {
                             one renders nothing — the motion.div still animates in on its own. */}
                         {isSearchExpanded && historyOpen && historyRect && (() => {
                             const ql = searchQuery.trim().toLowerCase();
-                            const items = recentSearches.filter((r) => !ql || r.query.toLowerCase().includes(ql));
-                            if (items.length === 0) return null;
+                            // Tags mode with text: Rust's tag matches. With an empty box:
+                            // the recents, then "Tags on these streams". The pill row
+                            // always shows, so the dropdown opens on focus.
+                            const tagsMode = shownSearchMode === 'tags';
+                            const typingTags = tagsMode && ql !== '';
+                            const items = typingTags ? [] : recentSearches.filter((r) => !ql || r.query.toLowerCase().includes(ql));
                             return createPortal(
                                 <motion.div
                                     initial={{ opacity: 0, y: -4 }}
@@ -3128,6 +3261,46 @@ const Home = () => {
                                     style={{ position: 'fixed', top: historyRect.top, left: historyRect.left, width: historyRect.width }}
                                     className="z-[1000] rounded-xl overflow-hidden py-1 shadow-xl border border-borderSubtle bg-glass-base/95 backdrop-blur-md"
                                 >
+                                    {/* What Enter searches (SN-298). Pressed on mouse down with
+                                        preventDefault, so the input keeps focus and its blur never
+                                        closes the bar before the press lands. A pick writes only
+                                        searchPick: the results tab changes when a search runs. */}
+                                    <div data-search-pills className="flex items-center gap-1 px-2 pt-1 pb-1.5">
+                                        {SEARCH_PILLS.filter((p) => p.mode !== 'tags' || !isProviderView).map((p) => (
+                                            <button
+                                                key={p.mode}
+                                                type="button"
+                                                tabIndex={-1}
+                                                aria-pressed={shownSearchMode === p.mode}
+                                                onMouseDown={(e) => { e.preventDefault(); setSearchPick(p.mode); }}
+                                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                                                    shownSearchMode === p.mode
+                                                        ? 'bg-accent/15 text-accent ring-1 ring-accent/25'
+                                                        : 'text-textSecondary hover:bg-white/5 hover:text-textPrimary'
+                                                }`}
+                                            >
+                                                {p.label}
+                                            </button>
+                                        ))}
+                                        <span
+                                            aria-live="polite"
+                                            className="ml-auto truncate pr-1 text-[11px] text-textSecondary transition-opacity duration-200"
+                                            style={{ opacity: searchHint.shown ? 1 : 0 }}
+                                        >
+                                            {searchHint.text}
+                                        </span>
+                                    </div>
+                                    {typingTags && (
+                                        <TagSuggestionList
+                                            heading={`Tags matching "${searchQuery.trim()}"`}
+                                            labels={tagSearchView?.labels ?? []}
+                                            typed={tagSearchView?.typed ?? null}
+                                            failed={!!tagSearchView?.failed}
+                                            onPick={openTagFromSearch}
+                                        />
+                                    )}
+                                    {items.length > 0 && (
+                                    <>
                                     <div className="flex items-center justify-between px-3 py-1">
                                         <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-textSecondary">
                                             <Clock size={11} /> Recent · {scopeLabel}
@@ -3150,10 +3323,12 @@ const Home = () => {
                                             >
                                                 {r.mode === 'categories'
                                                     ? <LayoutGrid size={14} className="flex-shrink-0 text-textSecondary" />
-                                                    : <User size={14} className="flex-shrink-0 text-textSecondary" />}
+                                                    : r.mode === 'tags'
+                                                      ? <TagIcon size={14} className="flex-shrink-0 text-textSecondary" />
+                                                      : <User size={14} className="flex-shrink-0 text-textSecondary" />}
                                                 <span className="truncate">{r.query}</span>
                                                 <span className="ml-auto flex-shrink-0 text-[11px] text-textSecondary">
-                                                    {r.mode === 'categories' ? 'Category' : 'Channel'}
+                                                    {r.mode === 'categories' ? 'Category' : r.mode === 'tags' ? 'Tag' : 'Channel'}
                                                 </span>
                                             </button>
                                             <button
@@ -3165,6 +3340,17 @@ const Home = () => {
                                             </button>
                                         </div>
                                     ))}
+                                    </>
+                                    )}
+                                    {tagsMode && !typingTags && (
+                                        <TagSuggestionList
+                                            heading={TAG_COPY.onScreen}
+                                            labels={searchTagsOnScreen}
+                                            typed={null}
+                                            failed={false}
+                                            onPick={openTagFromSearch}
+                                        />
+                                    )}
                                 </motion.div>,
                                 document.body,
                             );
@@ -4058,6 +4244,11 @@ const Home = () => {
                 {/* Following/Recommended/Search Views. With a platform filter
                     active the Categories tab shows that platform's directory
                     here too, since it has no Twitch-style category grid. */}
+                {/* The Tag page (SN-298): live streams with every picked tag, across
+                    all categories, drawn with this page's own card renderer. */}
+                {activeTab === 'tag' && homeTagPage.length > 0 && (
+                    <TagPage tags={homeTagPage} renderCard={renderStreamCard} />
+                )}
                 {(activeTab === 'following' || activeTab === 'recommended' || activeTab === 'search' || (showsProviderDirectory && activeTab === 'browse')) && (
                     <>
                         {isSearching || isLoadingProvider ? (
@@ -4296,7 +4487,7 @@ const Home = () => {
                                             reachable in the Offline Channels roster below. */}
                                         <div className={streamGridClass}>
                                             <AnimatePresence mode="popLayout" initial={false}>
-                                                {liveFavorites.map(renderStreamCard)}
+                                                {liveFavorites.map((s) => renderStreamCard(s))}
                                             </AnimatePresence>
                                         </div>
                                         {/* Feathered at both ends, not a full-bleed rule. The wash
@@ -4333,7 +4524,7 @@ const Home = () => {
                                         instantly: the entrance is for cards arriving into a grid
                                         that is already on screen, not for the first one. */}
                                     <AnimatePresence mode="popLayout" initial={false}>
-                                        {displayStreams.map(renderStreamCard)}
+                                        {displayStreams.map((s) => renderStreamCard(s))}
                                     </AnimatePresence>
                                     </div>
                                 )}
