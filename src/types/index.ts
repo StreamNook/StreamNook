@@ -1458,6 +1458,9 @@ export interface MultiNookTileMeta {
   live: boolean;
   title: string | null;
   game_name: string | null;
+  /** The live stream's tags as Rust knows them; null when not known (offline,
+   *  or a signed-out row whose tags could not be read), which keeps the slot's. */
+  tags: string[] | null;
   broadcaster_type: string | null;
   /** The channel's account, looked up once per session: fills a saved grid's
    *  missing id and name and replaces an expired avatar. */
@@ -1506,6 +1509,7 @@ export interface MultiNookSlot {
   loadError?: boolean;       // Ephemeral: the proxy failed to start (offline/unreachable). Not persisted.
   offline?: boolean;         // Ephemeral: Rust's live check (Twitch tiles) says the channel is not streaming; undefined until it answers. Not persisted.
   title?: string;            // Ephemeral: current stream title, refreshed from Helix while the grid is open. Not persisted, since a saved title goes stale the moment the streamer edits it.
+  tags?: string[];           // Ephemeral: the live stream's tags (multi-nook://meta), drawn under a full tile's title. Not persisted, like the title.
   broadcasterType?: string;  // Ephemeral: 'partner' | 'affiliate' | ''. Drives the verified mark on the tile. Resolved from helix/users, which every slot-creating path already calls.
   raid?: MultiNookRaid;      // Ephemeral: the channel this tile's streamer raided. Covers the tile with a card until dismissed. Not persisted.
   startedCap?: number | null; // Ephemeral: the small-tile cap this tile's stream was started under (null = its own quality). A change means a restart. Not persisted.
@@ -2300,6 +2304,9 @@ export interface ChannelState {
   /** The live broadcast's title and category; null while offline. */
   title: string | null;
   game_name: string | null;
+  /** The live broadcast's tags: null while not known (offline, a hint, or a
+   *  signed-out poll whose tags read failed), `[]` when known to have none. */
+  tags: string[] | null;
   viewers_at: number | null;
   points: ChannelPoints | null;
   points_at: number | null;
@@ -2327,6 +2334,7 @@ export type ChannelStateUpdate =
       started_at: string | null;
       title: string | null;
       game_name: string | null;
+      tags: string[] | null;
       at: number;
     }
   | { section: 'points'; login: string; points: ChannelPoints | null; at: number }

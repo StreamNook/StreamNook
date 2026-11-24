@@ -14,6 +14,7 @@ const blank = (login: string): ChannelState => ({
   started_at: null,
   title: null,
   game_name: null,
+  tags: null,
   viewers_at: null,
   points: null,
   points_at: null,
@@ -41,6 +42,7 @@ describe('channel state store', () => {
       started_at: '2026-10-03T20:00:00Z',
       title: 'live',
       game_name: 'Just Chatting',
+      tags: null,
       at: 10,
     });
     answer(blank('summit1g'));

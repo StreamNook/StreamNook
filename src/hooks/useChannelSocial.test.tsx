@@ -63,6 +63,7 @@ const watched = (relationship: ChannelRelationship | null): ChannelState => ({
   started_at: null,
   title: null,
   game_name: null,
+  tags: null,
   viewers_at: null,
   points: null,
   points_at: null,

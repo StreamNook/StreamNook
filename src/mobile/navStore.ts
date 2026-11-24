@@ -34,6 +34,10 @@ interface MobileNavState {
   settingsReturn: string | null;
   /** Browse category drill: the open category's streams screen, or null. */
   browseCategory: TwitchCategory | null;
+  /** Browse tag screen: the picked tags (1 to 5), or null while closed. It
+   *  sits over the category drill (same z, mounted after it) and under the watch layer;
+   *  every link closes it. */
+  browseTags: string[] | null;
   /** The cosmetics (equip) screen. */
   cosmeticsOpen: boolean;
   /** The mentions inbox, over everything else (it opens from the chat too). */
@@ -138,6 +142,7 @@ export function backTakenBeforePlayer(s: {
 
 /** Every layer a link closes: the values `openBadgeLink` has always written. */
 const LAYERS_CLOSED = {
+  browseTags: null,
   settingsView: null,
   settingsTarget: null,
   settingsReturn: null,
@@ -177,6 +182,7 @@ export const useMobileNavStore = create<MobileNavState>((set, get) => ({
   settingsTarget: null,
   settingsReturn: null,
   browseCategory: null,
+  browseTags: null,
   cosmeticsOpen: false,
   mentionsOpen: false,
   whisperKey: null,

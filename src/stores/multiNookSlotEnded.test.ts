@@ -81,6 +81,7 @@ describe('applySlotMetadata', () => {
     live,
     title: null,
     game_name: null,
+    tags: null,
     broadcaster_type: null,
     user_id: null,
     display_name: null,

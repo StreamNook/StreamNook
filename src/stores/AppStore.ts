@@ -162,7 +162,25 @@ export interface Toast {
 
 export type SettingsTab = 'Profile' | 'Interface' | 'Player' | 'Chat' | 'Moderation' | 'Overlay' | 'Theme' | 'Integrations' | 'Plugins' | 'Notifications' | 'Automations' | 'Cache' | 'Command Palette' | 'Keybindings' | 'Backup' | 'Support' | 'Analytics';
 
-export type HomeTab = 'following' | 'recommended' | 'browse' | 'search' | 'category';
+export type HomeTab = 'following' | 'recommended' | 'browse' | 'search' | 'category' | 'tag';
+
+/** Where the Tag page was opened from: the Home tab, and for a category
+ *  return the category itself. */
+export interface TagPageReturn {
+  tab: HomeTab;
+  category: TwitchCategory | null;
+}
+
+/** Where leaving the Tag page lands (Back, or a platform with no tags). A
+ *  missing return, a category return with no category, or a return to the Tag
+ *  page itself lands on Following when signed in and Discover when signed
+ *  out, never on an empty category tab. */
+export function tagReturnTarget(ret: TagPageReturn | null, isAuthenticated: boolean): TagPageReturn {
+  if (!ret || ret.tab === 'tag' || (ret.tab === 'category' && !ret.category)) {
+    return { tab: isAuthenticated ? 'following' : 'recommended', category: null };
+  }
+  return { tab: ret.tab, category: ret.tab === 'category' ? ret.category : null };
+}
 
 export interface MediaInfo {
   id?: string;
@@ -580,6 +598,13 @@ export interface AppState {
   homeProviderCategory: ProviderCategory | null;
   /** The platform category last backed out of, so Forward can re-enter it. */
   homeLastExitedProviderCategory: ProviderCategory | null;
+  /** The Tag page's picked tags (1 to 5) while `homeActiveTab` is 'tag'; [] otherwise. */
+  homeTagPage: string[];
+  /** Where Back leaves the Tag page for; null off the Tag page. */
+  homeTagReturn: TagPageReturn | null;
+  /** The Tag page you last backed out of and where you backed out to, so
+   *  Forward can re-enter it from there; cleared by any new destination. */
+  homeLastExitedTag: { tags: string[]; from: TagPageReturn } | null;
   /**
    * Tab the most recent search was launched from. Used to send the user back to
    * a real page (instead of an empty "search" view) after they exit a stream
@@ -1987,6 +2012,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   streamOriginCategory: null,
   homeProviderCategory: null,
   homeLastExitedProviderCategory: null,
+  homeTagPage: [],
+  homeTagReturn: null,
+  homeLastExitedTag: null,
   searchReturnTab: 'following' as HomeTab,
   homeCategoryTab: 'live' as 'live' | 'clips' | 'videos',
   homeCategoryTags: { key: '', tags: [] },

@@ -38,6 +38,10 @@ fi
 # accepting removal-only registrations and device-only unregisters. Refuse to
 # build a release until that server is live (it says so at /version).
 if [[ "$LABEL" == "release" ]]; then
+  # The iPhone app must not fall behind Android: refuse while it still owes
+  # work (src/iphoneParityOwed.json), unless SN_IPHONE_PARITY_OVERRIDE gives a
+  # reason. Runs before anything is built.
+  node scripts/iphone-parity-owed.js || exit 1
   # Captured first, then searched: `curl | grep -q` under `set -o pipefail` can
   # fail on curl's SIGPIPE when grep stops early, refusing a live server.
   if ! ver=$(curl -fsS --max-time 10 https://notify.streamnook.app/version) \
