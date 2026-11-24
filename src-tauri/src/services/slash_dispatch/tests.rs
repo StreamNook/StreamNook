@@ -1429,6 +1429,60 @@ async fn setting_refuses_to_write_the_favorite_lists() {
     assert!(fake.calls("patch_settings").is_empty());
 }
 
+fn with_badge_lists(fake: &Arc<Fake>) {
+    *fake.settings.lock().unwrap() =
+        json!({ "chat_design": { "badge_order": ["7tv"], "hidden_badge_providers": ["ffz"], "show_badges": true } });
+}
+
+const BADGE_REFUSAL: &str = "Use Settings > Chat > Badge order to change the badge order and badge services.";
+
+#[tokio::test]
+async fn setting_refuses_to_write_the_badge_lists() {
+    let fake = Fake::new();
+    with_badge_lists(&fake);
+    let o = run(&fake, "/setting set chat_design.badge_order []").await;
+    assert_eq!(toast(&o, ToastKind::Error), vec![BADGE_REFUSAL]);
+    let o = run(&fake, "/setting set chat_design.hidden_badge_providers []").await;
+    assert_eq!(toast(&o, ToastKind::Error), vec![BADGE_REFUSAL]);
+    assert!(fake.calls("patch_settings").is_empty());
+    assert!(fake.calls("reset_settings").is_empty());
+}
+
+#[tokio::test]
+async fn setting_reset_of_the_badge_lists_goes_through_reset_settings() {
+    let fake = Fake::new();
+    with_badge_lists(&fake);
+    let o = run(&fake, "/setting reset chat_design.badge_order").await;
+    assert_eq!(o.notices, vec!["chat_design.badge_order is back to its default"]);
+    let o = run(&fake, "/setting reset chat_design.hidden_badge_providers").await;
+    assert_eq!(o.notices, vec!["chat_design.hidden_badge_providers is back to its default"]);
+    let o = run(&fake, "/setting reset chat_design").await;
+    assert_eq!(o.notices, vec!["chat_design is back to its default"]);
+    assert_eq!(
+        fake.calls("reset_settings"),
+        vec![
+            json!({ "paths": ["chat_design.badge_order"] }),
+            json!({ "paths": ["chat_design.hidden_badge_providers"] }),
+            json!({ "paths": ["chat_design"] }),
+        ]
+    );
+    assert!(fake.calls("patch_settings").is_empty());
+}
+
+#[tokio::test]
+async fn setting_set_of_chat_design_naming_a_badge_list_refuses() {
+    let fake = Fake::new();
+    with_badge_lists(&fake);
+    let o = run(&fake, r#"/setting set chat_design {"badge_order":["7tv"]}"#).await;
+    assert_eq!(toast(&o, ToastKind::Error), vec![BADGE_REFUSAL]);
+    let o = run(&fake, r#"/setting set chat_design {"show_badges":false,"hidden_badge_providers":[]}"#).await;
+    assert_eq!(toast(&o, ToastKind::Error), vec![BADGE_REFUSAL]);
+    assert!(fake.calls("patch_settings").is_empty());
+    // An object naming neither list goes through as before.
+    run(&fake, r#"/setting set chat_design {"show_badges":false}"#).await;
+    assert_eq!(fake.calls("patch_settings"), vec![json!({ "patch": { "chat_design": { "show_badges": false } } })]);
+}
+
 #[tokio::test]
 async fn emoteinfo_counts_per_provider() {
     let fake = Fake::new();

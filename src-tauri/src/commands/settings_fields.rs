@@ -7,7 +7,8 @@
 //! Rust holds, and answer which paths differ from a fresh install so a page
 //! can draw its reset arrows without a copy of the defaults.
 
-use crate::commands::settings::commit_settings_patch;
+use crate::commands::settings::{commit_badge_lists, commit_settings_patch};
+use crate::commands::settings_lists::{badge_list_route, BADGE_LIST_PATHS, BADGE_ORDER_PATH, HIDDEN_BADGES_PATH};
 use crate::models::settings::{AppState, Settings};
 use crate::rt::AppHandle;
 use serde_json::{Map, Value};
@@ -349,6 +350,32 @@ fn newest_write(applied: &mut std::collections::HashMap<String, u64>, order: &Wr
 /// Streams of numbered writes remembered at once.
 const ORDER_STREAMS_KEPT: usize = 64;
 
+/// Splits reset paths (SN-296) into the ones an ordinary patch resets and the
+/// badge lists, which only `commit_badge_lists` writes (every patch adopts
+/// them). `chat_design` covers both lists: it stays in the first list for the
+/// group's other fields and also puts both badge lists in the second.
+pub(crate) fn badge_list_paths(paths: Vec<String>) -> (Vec<String>, Vec<String>) {
+    let mut ordinary = Vec::new();
+    let mut badge: Vec<String> = Vec::new();
+    for path in paths {
+        if badge_list_route(&path) {
+            if !badge.contains(&path) {
+                badge.push(path);
+            }
+            continue;
+        }
+        if path == "chat_design" {
+            for list in BADGE_LIST_PATHS {
+                if !badge.iter().any(|b| b == list) {
+                    badge.push(list.to_string());
+                }
+            }
+        }
+        ordinary.push(path);
+    }
+    (ordinary, badge)
+}
+
 /// Put the given dotted paths back to a fresh install's values (removing the
 /// key where a fresh install has none), as one write.
 #[tauri::command]
@@ -361,15 +388,35 @@ pub async fn reset_settings(
     if paths.is_empty() {
         return Ok(());
     }
-    let defaults = default_settings_value();
-    let changes: Map<String, Value> = paths
-        .into_iter()
-        .map(|path| {
-            let value = get_path(&defaults, &path).cloned().unwrap_or(Value::Null);
-            (path, value)
-        })
-        .collect();
-    commit_settings_patch(&app, &state, source, |current| patch_for_changes(current, &changes))
+    let (ordinary, badge) = badge_list_paths(paths);
+    if !ordinary.is_empty() {
+        let defaults = default_settings_value();
+        let changes: Map<String, Value> = ordinary
+            .into_iter()
+            .map(|path| {
+                let value = get_path(&defaults, &path).cloned().unwrap_or(Value::Null);
+                (path, value)
+            })
+            .collect();
+        commit_settings_patch(&app, &state, source, |current| patch_for_changes(current, &changes))?;
+    }
+    if !badge.is_empty() {
+        // Both badge lists default to empty; their writer bumps and announces
+        // the order when it moved.
+        commit_badge_lists(&app, &state, None, |design| {
+            let mut changed = false;
+            if badge.iter().any(|p| p == BADGE_ORDER_PATH) && !design.badge_order.is_empty() {
+                design.badge_order.clear();
+                changed = true;
+            }
+            if badge.iter().any(|p| p == HIDDEN_BADGES_PATH) && !design.hidden_badge_providers.is_empty() {
+                design.hidden_badge_providers.clear();
+                changed = true;
+            }
+            Ok(changed)
+        })?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -394,6 +441,42 @@ mod tests {
         assert!(render.get("pause_key").is_none(), "there is no key mode");
         assert_eq!(render["smooth_scroll_on_resume"], json!(true), "the group's other fields stay");
         assert_eq!(render["message_buffer_cap"], json!(100));
+    }
+
+    #[test]
+    fn badge_list_paths_splits_them() {
+        let s = |list: &[&str]| list.iter().map(|p| p.to_string()).collect::<Vec<String>>();
+        assert_eq!(badge_list_paths(s(&["chat_design.font_size"])), (s(&["chat_design.font_size"]), s(&[])));
+        assert_eq!(
+            badge_list_paths(s(&["chat_design.badge_order", "chat_design.font_size"])),
+            (s(&["chat_design.font_size"]), s(&["chat_design.badge_order"]))
+        );
+        assert_eq!(
+            badge_list_paths(s(&["chat_design.hidden_badge_providers"])),
+            (s(&[]), s(&["chat_design.hidden_badge_providers"]))
+        );
+        // An ancestor resets every other field and both lists.
+        assert_eq!(
+            badge_list_paths(s(&["chat_design"])),
+            (s(&["chat_design"]), s(&["chat_design.badge_order", "chat_design.hidden_badge_providers"]))
+        );
+        assert_eq!(
+            badge_list_paths(s(&["chat_design", "chat_design.badge_order"])),
+            (s(&["chat_design"]), s(&["chat_design.badge_order", "chat_design.hidden_badge_providers"])),
+            "each list once"
+        );
+        assert_eq!(badge_list_paths(s(&["chat_design.badge_orders"])).1, s(&[]), "an exact match only");
+    }
+
+    #[test]
+    fn reset_settings_routes_the_badge_lists_to_their_writer() {
+        let src = include_str!("settings_fields.rs").replace("\r\n", "\n");
+        let start = src.find("pub async fn reset_settings(").expect("the reset door");
+        let body = &src[start..start + src[start..].find("\n}\n").unwrap()];
+        let split = body.find("let (ordinary, badge) = badge_list_paths(paths);").expect("the paths are split first");
+        let ordinary = body.find("commit_settings_patch(&app, &state, source,").expect("the ordinary reset");
+        let badge = body.find("commit_badge_lists(&app, &state, None,").expect("the badge lists through their writer");
+        assert!(split < ordinary && ordinary < badge);
     }
 
     #[test]

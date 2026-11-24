@@ -549,6 +549,13 @@ pub struct ChatDesignSettings {
     pub show_third_party_badges: bool,
     #[serde(default)]
     pub hidden_badge_providers: Vec<String>,
+    /// The viewer's badge order (SN-296): tier ids left to right
+    /// (`services::badge_order`), empty for the default. Rust-owned with
+    /// `hidden_badge_providers`: both change only through
+    /// `commands::settings::commit_badge_lists`, and every other save keeps
+    /// them (`Settings::adopt_backend_owned`). A bad entry never fails the load.
+    #[serde(default, deserialize_with = "lenient_string_list")]
+    pub badge_order: Vec<String>,
     /// Your own StreamNook badge beside your name on this screen (chat rows,
     /// your profile header). Off leaves it out here only, for clean screenshots;
     /// nothing is written anywhere else (`chat_row_view::own_badge_hidden`).
@@ -725,6 +732,20 @@ where
     Ok(clamp_gif_scale(raw.as_f64().unwrap_or_else(default_gif_scale)))
 }
 
+/// A list of strings that never fails the whole settings load: `null` or any
+/// value that is not an array reads as empty, and entries that are not
+/// strings are dropped (a hand-edited file, another build's shape).
+fn lenient_string_list<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    Ok(raw
+        .as_array()
+        .map(|items| items.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_default())
+}
+
 /// Smallest emote word: 0.6 of its look's own size.
 pub const EMOTE_WORDS_SCALE_MIN: f64 = 0.6;
 /// Largest emote word: 1.4 of its look's own size.
@@ -854,6 +875,7 @@ impl Default for ChatDesignSettings {
             ffz_custom_role_badges: true,
             show_third_party_badges: true,
             hidden_badge_providers: Vec::new(),
+            badge_order: Vec::new(),
             show_own_streamnook_badge: true,
             badge_fold_limit: default_badge_fold_limit(),
             badge_fold_show_all_adopted: true,
@@ -2358,6 +2380,11 @@ impl Settings {
         // The Pin mentions stamp changes only in the settings writers
         // (`stamp_pin_mentions`): a window's copy is stale at best.
         self.pin_mentions_enabled_at_ms = authoritative.pin_mentions_enabled_at_ms;
+        // The badge order and the badge services (SN-296) change only through
+        // `commands::settings::commit_badge_lists`: a window's stale
+        // `chat_design` copy never moves or turns them back.
+        self.chat_design.badge_order = authoritative.chat_design.badge_order.clone();
+        self.chat_design.hidden_badge_providers = authoritative.chat_design.hidden_badge_providers.clone();
     }
 
     /// The Pin mentions stamp (SN-284): set to `now_ms` when the saved switch
@@ -2754,6 +2781,35 @@ mod backup_persistence_tests {
         assert_eq!(parse_with(Some(serde_json::json!(0.75))), 0.75);
         // A stray null takes the default instead of failing the whole load.
         assert_eq!(parse_with(Some(serde_json::Value::Null)), 1.0);
+    }
+
+    #[test]
+    fn badge_order_defaults_to_empty_and_drops_non_strings() {
+        assert!(Settings::default().chat_design.badge_order.is_empty());
+        let parse_with = |value: Option<serde_json::Value>| -> Vec<String> {
+            let mut file = serde_json::to_value(Settings::default()).expect("serialize");
+            let cd = file["chat_design"].as_object_mut().expect("chat_design object");
+            match value {
+                Some(v) => cd.insert("badge_order".into(), v),
+                None => cd.remove("badge_order"),
+            };
+            let parsed: Settings = serde_json::from_value(file).expect("settings parse");
+            parsed.chat_design.badge_order
+        };
+        assert!(parse_with(None).is_empty(), "a file written before the field");
+        assert_eq!(
+            parse_with(Some(serde_json::json!(["7tv", 3, null, "platform", { "a": 1 }]))),
+            vec!["7tv", "platform"],
+            "non-strings are dropped, the rest kept in order"
+        );
+        assert!(parse_with(Some(serde_json::Value::Null)).is_empty(), "null never fails the load");
+        assert!(parse_with(Some(serde_json::json!("7tv"))).is_empty(), "a string never fails the load");
+        assert!(parse_with(Some(serde_json::json!({ "order": ["7tv"] }))).is_empty(), "an object never fails the load");
+        // The stored list round-trips as written; readers resolve it.
+        let mut s = Settings::default();
+        s.chat_design.badge_order = vec!["streamnook".into(), "7tv".into()];
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back.chat_design.badge_order, vec!["streamnook", "7tv"]);
     }
 
     #[test]

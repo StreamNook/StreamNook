@@ -283,6 +283,44 @@ pub(crate) fn commit_automations(
     Ok(true)
 }
 
+/// The one writer of the badge order and the badge services
+/// (`chat_design.badge_order`, `chat_design.hidden_badge_providers`, SN-296):
+/// `edit_settings_list` on those two paths and `reset_settings` naming them (or
+/// `chat_design`). `change` runs on a copy of the group under the settings
+/// lock; the copy is written back only when it answers true. Every other save
+/// keeps both fields (`Settings::adopt_backend_owned`). A write that changes the
+/// resolved order bumps `badge_order::rev` under the lock and is announced as
+/// `badge-order-changed` after it, naming `writer` (the asking window's label;
+/// None for Rust's own writes). Answers what `change` answered.
+pub(crate) fn commit_badge_lists(
+    app: &AppHandle,
+    state: &AppState,
+    writer: Option<&str>,
+    change: impl FnOnce(&mut crate::models::settings::ChatDesignSettings) -> Result<bool, String>,
+) -> Result<bool, String> {
+    let (settings, order_rev) = {
+        let mut state_settings = state.settings.lock().map_err(|e| e.to_string())?;
+        let mut group = state_settings.chat_design.clone();
+        if !change(&mut group)? {
+            return Ok(false);
+        }
+        let order_rev =
+            crate::services::badge_order::note_write(&state_settings.chat_design.badge_order, &group.badge_order);
+        state_settings.chat_design = group;
+        (state_settings.clone(), order_rev)
+    };
+    after_settings_change(&settings, false, None);
+    write_settings_to_disk(&settings)?;
+    flush_now_if_phone_idle();
+    let keys = vec!["chat_design".to_string()];
+    let _ = app.emit(SETTINGS_UPDATED_EVENT, SettingsUpdated { source: None, keys });
+    if let Some(rev) = order_rev {
+        let order = crate::services::badge_order::resolve(&settings.chat_design.badge_order);
+        let _ = app.emit("badge-order-changed", crate::services::badge_order::changed_payload(order, rev, writer));
+    }
+    Ok(true)
+}
+
 /// A write that spans more than one settings group (the reminders' convert and restore touch
 /// `automations` and `reminders` together; the Reminders writer touches `reminders`). `change`
 /// runs on a copy of the whole settings under the lock; the copy replaces the canonical one only
@@ -1196,7 +1234,7 @@ pub(crate) fn apply_imported_settings(
     keep_this_machines_drops_fields(&current, &mut imported);
 
     let favorites_changed = favorite_channels::favorites_changed(&current, &imported);
-    {
+    let order_rev = {
         let mut state_settings = state.settings.lock().map_err(|e| e.to_string())?;
         // A restored file never brings rules back live, turns automations on
         // or brings back an old away (reminders are untouched). Inside the
@@ -1205,8 +1243,13 @@ pub(crate) fn apply_imported_settings(
         // SN-284: a backup that brings Pin mentions on is stamped now, against
         // the settings live in this lock (never against the earlier copy).
         imported.stamp_pin_mentions(state_settings.chat_design.pin_mentions, chrono::Utc::now().timestamp_millis());
+        // SN-296: a backup that brings another badge order bumps the revision
+        // here, against the settings live in this lock (never the earlier copy,
+        // which a write between the two locks would leave stale).
+        let order_rev = crate::services::badge_order::note_write(&state_settings.chat_design.badge_order, &imported.chat_design.badge_order);
         *state_settings = imported.clone();
-    }
+        order_rev
+    };
     // The backup's recent polls and predictions go in front of the ones kept
     // here (settings are not held while the recents file is written).
     crate::services::stream_manager::import_poll_recents(incoming_obj);
@@ -1220,6 +1263,10 @@ pub(crate) fn apply_imported_settings(
     // right after this returns and must find the imported file on disk.
     write_settings_to_disk_sync(&imported)?;
     let _ = app.emit(SETTINGS_UPDATED_EVENT, SettingsUpdated { source: None, keys });
+    if let Some(rev) = order_rev {
+        let order = crate::services::badge_order::resolve(&imported.chat_design.badge_order);
+        let _ = app.emit("badge-order-changed", crate::services::badge_order::changed_payload(order, rev, None));
+    }
     Ok(imported)
 }
 
@@ -1702,8 +1749,8 @@ mod patch_tests {
     #[test]
     fn every_commit_path_flushes_a_background_phone_and_the_import_repairs() {
         let src = this_file();
-        // commit_settings_patch, commit_favorite_patch, commit_vertical_view, commit_automations, commit_settings (P5 reminders).
-        assert_eq!(src.matches("    flush_now_if_phone_idle();\n").count(), 5);
+        // commit_settings_patch, commit_favorite_patch, commit_vertical_view, commit_automations, commit_settings (P5 reminders), commit_badge_lists (SN-296).
+        assert_eq!(src.matches("    flush_now_if_phone_idle();\n").count(), 6);
         let import = &src[src.find("pub(crate) fn apply_imported_settings(").unwrap()..];
         let import = &import[..import.find("\n}\n").unwrap()];
         assert!(import.contains("favorite_channels::repair(&mut imported);"));
@@ -1805,6 +1852,27 @@ mod patch_tests {
     }
 
     #[test]
+    fn a_patch_with_a_stale_badge_order_keeps_the_canonical_one() {
+        let mut current = Settings::default();
+        current.chat_design.badge_order = vec!["streamnook".into(), "platform".into()];
+        current.chat_design.hidden_badge_providers = vec!["ffz".into()];
+        // A popout's copy of the group from before both changes, with another field moved.
+        let mut stale = serde_json::to_value(&Settings::default().chat_design).unwrap();
+        stale["badge_scale"] = json!(1.5);
+        let next = apply_settings_patch(&current, patch(json!({ "chat_design": stale }))).unwrap();
+        assert_eq!(next.chat_design.badge_order, current.chat_design.badge_order);
+        assert_eq!(next.chat_design.hidden_badge_providers, current.chat_design.hidden_badge_providers);
+        assert_eq!(next.chat_design.badge_scale, 1.5, "the rest of the group still applies");
+        // A group without the keys at all (an older shell).
+        let mut older = serde_json::to_value(&Settings::default().chat_design).unwrap();
+        older.as_object_mut().unwrap().remove("badge_order");
+        older.as_object_mut().unwrap().remove("hidden_badge_providers");
+        let next = apply_settings_patch(&current, patch(json!({ "chat_design": older }))).unwrap();
+        assert_eq!(next.chat_design.badge_order, current.chat_design.badge_order);
+        assert_eq!(next.chat_design.hidden_badge_providers, vec!["ffz".to_string()]);
+    }
+
+    #[test]
     fn an_import_without_the_field_keeps_the_pick() {
         let mut current = Settings::default();
         current.video_player.vertical_view = true;
@@ -1837,6 +1905,39 @@ mod patch_tests {
         // (No emit call spelled here: tests/event_registry.rs reads every emit
         // in src/ as an event name, string literals included.)
         assert!(at("vec![\"video_player\".to_string()]") < at("SETTINGS_UPDATED_EVENT, SettingsUpdated { source: None, keys }"));
+    }
+
+    #[test]
+    fn the_badge_lists_have_one_writer_that_bumps_inside_the_lock_and_announces_after() {
+        let src = this_file();
+        let body = &src[src.find("pub(crate) fn commit_badge_lists(").unwrap()..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        let at = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("{needle} missing:\n{body}"));
+        assert!(at("state.settings.lock()") < at("change(&mut group)?"));
+        assert!(at("change(&mut group)?") < at("badge_order::note_write("));
+        assert!(at("badge_order::note_write(") < at("state_settings.chat_design = group;"));
+        assert!(at("state_settings.chat_design = group;") < at("write_settings_to_disk(&settings)?"));
+        assert!(at("write_settings_to_disk(&settings)?") < at("flush_now_if_phone_idle();"));
+        // (No emit call spelled here: tests/event_registry.rs reads every emit
+        // in src/ as an event name, string literals included.)
+        assert!(at("vec![\"chat_design\".to_string()]") < at("\"badge-order-changed\""));
+        assert!(at("\"badge-order-changed\"") < at("changed_payload(order, rev, writer)"));
+    }
+
+    #[test]
+    fn an_import_bumps_the_badge_order_inside_its_lock_and_announces_it() {
+        let src = this_file();
+        let import = &src[src.find("pub(crate) fn apply_imported_settings(").unwrap()..];
+        let import = &import[..import.find("\n}\n").unwrap()];
+        let second_lock = import.rfind("state.settings.lock()").unwrap();
+        let bump = import
+            .find("badge_order::note_write(&state_settings.chat_design.badge_order, &imported.chat_design.badge_order)")
+            .expect("compared against the settings live in the lock, never the earlier copy");
+        let assign = import.find("*state_settings = imported.clone()").unwrap();
+        assert!(second_lock < bump && bump < assign, "the bump is inside the second lock, before the assignment");
+        let named = import.find("\"badge-order-changed\"").expect("the import announces a changed order");
+        assert!(assign < named, "announced after the lock");
+        assert!(import[named..].contains("changed_payload(order, rev, None)"), "a Rust write names no writer");
     }
 
     #[test]

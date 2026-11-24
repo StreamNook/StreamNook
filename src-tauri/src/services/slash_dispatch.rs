@@ -460,6 +460,15 @@ pub fn parse_setting_value(raw: &str) -> Value {
     serde_json::from_str(t).unwrap_or_else(|_| Value::String(t.to_string()))
 }
 
+/// What `/setting set` answers for the badge order and the badge services
+/// (SN-296), which change only in Settings.
+const BADGE_LIST_REFUSAL: &str = "Use Settings > Chat > Badge order to change the badge order and badge services.";
+
+/// Whether a `/setting set chat_design <object>` value names either badge list.
+fn names_a_badge_list(value: &Value) -> bool {
+    value.as_object().is_some_and(|o| o.contains_key("badge_order") || o.contains_key("hidden_badge_providers"))
+}
+
 /// "empty", "list", "number", "string", "boolean" or "object".
 fn kind_of(v: Option<&Value>) -> &'static str {
     match v {
@@ -3069,6 +3078,21 @@ async fn setting(c: &Call<'_>, o: &mut Outcome) -> Result<(), String> {
         let shown = js_stringify(current.as_ref().unwrap_or(&Value::Null));
         let shown = if shown.chars().count() > 300 { format!("{}...", shown.chars().take(300).collect::<String>()) } else { shown };
         o.say(format!("{name} = {shown}"));
+        return Ok(());
+    }
+    // SN-296: the badge order and the badge services have one writer in Rust
+    // (`commit_badge_lists`); a `chat_design` patch naming them is undone by
+    // the adopt while chat would say it worked. `set` refuses; `reset` goes
+    // through `reset_settings`, which routes them to that writer (`chat_design`
+    // itself resets every other field as before, and both lists with it).
+    let badge_list = crate::commands::settings_lists::BADGE_LIST_PATHS.contains(&name.as_str());
+    if verb == "set" && (badge_list || (name == "chat_design" && names_a_badge_list(&parse_setting_value(&c.from(2))))) {
+        o.err(BADGE_LIST_REFUSAL);
+        return Ok(());
+    }
+    if verb == "reset" && (badge_list || name == "chat_design") {
+        b.invoke("reset_settings", json!({ "paths": [name.clone()] })).await?;
+        o.say(format!("{name} is back to its default"));
         return Ok(());
     }
     let next = if verb == "reset" {

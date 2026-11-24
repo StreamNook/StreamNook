@@ -59,6 +59,14 @@ pub fn fold_kind(provider: &str, set_name: &str) -> FoldKind {
     }
 }
 
+/// Whether a provider key is one of the platforms' own (Twitch, an empty key,
+/// Kick, YouTube, TikTok: `platform_providers` in the rules file). The badge
+/// order's `platform` tier (`services::badge_order::tier_id`). Keys are
+/// lowercase; callers lowercase first.
+pub fn is_platform_provider(provider: &str) -> bool {
+    RULES.platform_providers.iter().any(|x| x == provider)
+}
+
 /// How rare a chatter's add-on collection is: 0 plain, then uncommon, rare,
 /// epic, legendary. It counts every add-on they wear, so the viewer's limit
 /// never changes it (a "+2" and a "+3" of the same chatter look alike).
@@ -184,6 +192,16 @@ mod tests {
         assert_eq!(fold_kind("7tv", ""), FoldKind::Seventv);
         assert_eq!(fold_kind("limerino", ""), FoldKind::Addon);
         assert_eq!(fold_kind("streamnook", ""), FoldKind::Streamnook);
+    }
+
+    #[test]
+    fn platform_providers_are_the_rules_list() {
+        for p in ["", "twitch", "kick", "youtube", "tiktok"] {
+            assert!(is_platform_provider(p), "{p:?}");
+        }
+        for p in ["7tv", "streamnook", "ffz", "Twitch", "some-new-client"] {
+            assert!(!is_platform_provider(p), "{p:?}");
+        }
     }
 
     #[derive(Deserialize)]

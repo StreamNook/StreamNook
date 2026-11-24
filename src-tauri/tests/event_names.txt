@@ -18,6 +18,7 @@ background-state-changed
 badge-available
 badge-metadata-amended
 badge-notification
+badge-order-changed
 badge-standing-changed
 badge-wall-sync
 bits-balance-changed

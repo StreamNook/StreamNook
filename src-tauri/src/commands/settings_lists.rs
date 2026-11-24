@@ -8,10 +8,11 @@
 //! a typed value needs (a site reduced to its host, a word lowercased, a
 //! trigger stripped), are made here so every shell stores the same thing.
 
-use crate::commands::settings::commit_settings_patch;
+use crate::commands::settings::{commit_badge_lists, commit_settings_patch};
 use crate::commands::settings_fields::{get_path, patch_for_changes};
 use crate::models::settings::{AppState, Settings};
 use crate::rt::AppHandle;
+use crate::services::badge_order::{self, OrderOp, OrderOutcome};
 use serde_json::{json, Map, Value};
 use tauri::State;
 
@@ -41,16 +42,26 @@ pub enum ListEdit {
         id: Option<String>,
         patch: Map<String, Value>,
     },
-    /// Move one entry to position `to` (order is match priority).
+    /// Move one entry to position `to` (order is match priority). The badge
+    /// order's page sends `to_index` and the order it saw (`from`); every
+    /// other list refuses a `from`.
     Move {
         #[serde(default)]
         index: Option<usize>,
         #[serde(default)]
         id: Option<String>,
+        #[serde(alias = "to_index")]
         to: usize,
+        #[serde(default)]
+        from: Option<Vec<String>>,
     },
     /// Add `value` to a set, or take it out when it is there.
     Toggle { value: Value },
+    /// Two tiers of the badge order trade places, made from the order `from`.
+    Swap { a: String, b: String, from: Vec<String> },
+    /// The badge order or the badge services back to the default (empty).
+    /// Only the two badge lists take it.
+    Reset,
 }
 
 /// The kinds of list the pages edit.
@@ -71,6 +82,9 @@ enum Kind {
     /// Live-alert mutes (`services::live_mute`): a bare Twitch login or
     /// `provider:channel`, compared without case.
     LiveChannels,
+    /// The badge order (SN-296): tier ids, changed only by the relative ops of
+    /// `services::badge_order::OrderOp` through `edit_badge_list`.
+    Order,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,6 +115,7 @@ fn kind_of(path: &str) -> Option<Kind> {
         "chat_highlights.users" => Kind::Entries(Entries::HighlightUsers),
         "chat_highlights.badges" => Kind::Entries(Entries::HighlightBadges),
         "chat_commands.user_commands" => Kind::Entries(Entries::UserCommands),
+        "chat_design.badge_order" => Kind::Order,
         "chat_events.hidden_provider_events" | "chat_design.hidden_badge_providers" => Kind::Set(&[]),
         "chat_design.scrollbar_mark_kinds" => Kind::Set(MARK_KINDS),
         "live_notifications.muted_live_channels" => Kind::LiveChannels,
@@ -109,6 +124,45 @@ fn kind_of(path: &str) -> Option<Kind> {
         "moderation.card_actions" => Kind::Entries(Entries::CardActions),
         _ => return None,
     })
+}
+
+/// The badge order (SN-296): tier ids, edited by relative ops only.
+pub(crate) const BADGE_ORDER_PATH: &str = "chat_design.badge_order";
+/// The badge services the viewer turned off (SN-296).
+pub(crate) const HIDDEN_BADGES_PATH: &str = "chat_design.hidden_badge_providers";
+/// The two badge lists. Rust owns both (`Settings::adopt_backend_owned`):
+/// they change only through `commands::settings::commit_badge_lists`.
+pub(crate) const BADGE_LIST_PATHS: [&str; 2] = [BADGE_ORDER_PATH, HIDDEN_BADGES_PATH];
+
+/// Whether an edit of `path` goes to the badge lists' own writer: an exact
+/// match on the two paths, as `kind_of` matches (no trimming, case folding or
+/// prefix).
+pub(crate) fn badge_list_route(path: &str) -> bool {
+    BADGE_LIST_PATHS.contains(&path)
+}
+
+/// A badge order edit as `badge_order::apply_order_op` takes it. A move names
+/// its tier and the order it was made from.
+fn order_op(edit: ListEdit) -> Result<OrderOp, String> {
+    match edit {
+        ListEdit::Move { id: Some(id), to, from: Some(from), .. } => Ok(OrderOp::Move { id, to, from }),
+        ListEdit::Move { .. } => Err("Badge order edits name the order they were made from.".to_string()),
+        ListEdit::Swap { a, b, from } => Ok(OrderOp::Swap { a, b, from }),
+        ListEdit::Reset => Ok(OrderOp::Reset),
+        _ => Err("The badge order only moves, swaps or resets.".to_string()),
+    }
+}
+
+/// The badge services after `edit`: a set (`add` and `remove` are wanted
+/// states, `toggle` flips one), and `reset` empties it. `Ok(None)` when
+/// nothing changes.
+fn hidden_badges_after(current: &[String], edit: ListEdit) -> Result<Option<Vec<String>>, String> {
+    if let ListEdit::Reset = edit {
+        return Ok((!current.is_empty()).then(Vec::new));
+    }
+    let list: Vec<Value> = current.iter().map(|p| json!(p)).collect();
+    let next = apply(Kind::Set(&[]), &list, edit)?;
+    Ok(next.map(|next| next.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()))
 }
 
 /// A trusted site as stored: the URL's host, lowercased, `www.` dropped.
@@ -222,6 +276,9 @@ fn position(list: &[Value], index: Option<usize>, id: Option<&str>) -> Option<us
 /// The list after `edit`, or an error the page can show. `Ok(None)` means the
 /// edit changed nothing (a duplicate, an empty word).
 fn apply(kind: Kind, list: &[Value], edit: ListEdit) -> Result<Option<Vec<Value>>, String> {
+    if kind == Kind::Order {
+        return Err("The badge order changes by its own moves, swaps and resets.".to_string());
+    }
     let mut list = list.to_vec();
     match edit {
         ListEdit::Add { item } => match kind {
@@ -262,7 +319,20 @@ fn apply(kind: Kind, list: &[Value], edit: ListEdit) -> Result<Option<Vec<Value>
                 clean_entry(entries, &mut entry);
                 list.push(Value::Object(entry));
             }
-            Kind::Set(_) | Kind::Logins | Kind::LiveChannels => return Err("toggle a set's values instead".to_string()),
+            Kind::Set(order) => {
+                // A wanted state (the iPhone's switch lists and the badge
+                // services send it): absent is added, present changes nothing.
+                let Some(item) = item else { return Ok(None) };
+                if list.contains(&item) {
+                    return Ok(None);
+                }
+                list.push(item);
+                if !order.is_empty() {
+                    let rank = |v: &Value| v.as_str().and_then(|s| order.iter().position(|o| *o == s)).unwrap_or(order.len());
+                    list.sort_by_key(rank);
+                }
+            }
+            Kind::Logins | Kind::LiveChannels | Kind::Order => return Err("toggle a set's values instead".to_string()),
         },
         ListEdit::Remove { index, id, value } => {
             let at = match (&value, kind) {
@@ -292,7 +362,8 @@ fn apply(kind: Kind, list: &[Value], edit: ListEdit) -> Result<Option<Vec<Value>
             }
             clean_entry(entries, entry);
         }
-        ListEdit::Move { index, id, to } => {
+        ListEdit::Move { from: Some(_), .. } => return Err("Only the badge order takes from.".to_string()),
+        ListEdit::Move { index, id, to, from: None } => {
             let Some(at) = position(&list, index, id.as_deref()) else { return Ok(None) };
             let to = to.min(list.len().saturating_sub(1));
             if at == to {
@@ -301,6 +372,8 @@ fn apply(kind: Kind, list: &[Value], edit: ListEdit) -> Result<Option<Vec<Value>
             let entry = list.remove(at);
             list.insert(to, entry);
         }
+        ListEdit::Swap { .. } => return Err("This list cannot swap entries.".to_string()),
+        ListEdit::Reset => return Err("Only the badge lists reset here.".to_string()),
         ListEdit::Toggle { value } if kind == Kind::LiveChannels => {
             let Some(entry) = value.as_str().and_then(crate::services::live_mute::normalize_entry) else {
                 return Ok(None);
@@ -362,10 +435,17 @@ pub async fn edit_settings_list(
     app: AppHandle,
     path: String,
     edit: ListEdit,
+    origin: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Value, String> {
     if crate::services::favorite_channels::is_rust_only_path(&path) {
         return Err("favorite lists change through set_favorite_channel".to_string());
+    }
+    // SN-296: the badge order and the badge services have their own writer,
+    // which every other save adopts from; `origin` names the asking window in
+    // its `badge-order-changed` event.
+    if badge_list_route(&path) {
+        return edit_badge_list(&app, &state, &path, edit, origin.as_deref());
     }
     // A mute edited by hand is never taken back by Copy from Twitch's Undo.
     let touched = if path == "live_notifications.muted_live_channels" {
@@ -402,6 +482,44 @@ pub async fn edit_settings_list(
     }
 }
 
+/// One edit of a badge list (SN-296), through its one writer
+/// (`commit_badge_lists`, which bumps the order's revision and announces it,
+/// naming `writer`). The order answers `{ outcome, order, rev }`; the badge
+/// services answer the stored list. The answer is read under the settings
+/// lock, where every revision bump happens, so its order and rev agree.
+fn edit_badge_list(
+    app: &AppHandle,
+    state: &AppState,
+    path: &str,
+    edit: ListEdit,
+    writer: Option<&str>,
+) -> Result<Value, String> {
+    if path == BADGE_ORDER_PATH {
+        let op = order_op(edit)?;
+        let mut outcome = OrderOutcome::Unchanged;
+        commit_badge_lists(app, state, writer, |design| {
+            let (answer, store) = badge_order::apply_order_op(&design.badge_order, &op)?;
+            outcome = answer;
+            if answer != OrderOutcome::Applied {
+                return Ok(false);
+            }
+            design.badge_order = store;
+            Ok(true)
+        })?;
+        let settings = state.settings.lock().map_err(|e| e.to_string())?;
+        return Ok(badge_order::order_answer(outcome, &settings.chat_design.badge_order, badge_order::rev()));
+    }
+    commit_badge_lists(app, state, writer, |design| {
+        let Some(next) = hidden_badges_after(&design.hidden_badge_providers, edit)? else {
+            return Ok(false);
+        };
+        design.hidden_badge_providers = next;
+        Ok(true)
+    })?;
+    let settings = state.settings.lock().map_err(|e| e.to_string())?;
+    Ok(json!(settings.chat_design.hidden_badge_providers))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -409,6 +527,15 @@ mod tests {
     fn run(path: &str, list: Value, edit: Value) -> Option<Vec<Value>> {
         let edit: ListEdit = serde_json::from_value(edit).unwrap();
         apply(kind_of(path).unwrap(), list.as_array().unwrap(), edit).unwrap()
+    }
+
+    fn try_run(path: &str, list: Value, edit: Value) -> Result<Option<Vec<Value>>, String> {
+        let edit: ListEdit = serde_json::from_value(edit).unwrap();
+        apply(kind_of(path).unwrap(), list.as_array().unwrap(), edit)
+    }
+
+    fn edit(v: Value) -> ListEdit {
+        serde_json::from_value(v).unwrap()
     }
 
     #[test]
@@ -499,5 +626,173 @@ mod tests {
     #[test]
     fn unknown_lists_are_refused() {
         assert!(kind_of("accounts").is_none());
+    }
+
+    #[test]
+    fn badge_list_route_names_only_the_badge_lists() {
+        assert!(badge_list_route("chat_design.badge_order"));
+        assert!(badge_list_route("chat_design.hidden_badge_providers"));
+        assert_eq!(kind_of("chat_design.badge_order"), Some(Kind::Order));
+        for near in [
+            "Chat_Design.badge_order",
+            " chat_design.badge_order",
+            "chat_design.badge_order.x",
+            "chat_design.badge_orders",
+            "chat_design",
+            "",
+        ] {
+            assert!(!badge_list_route(near), "{near:?} is a near miss, not a badge list");
+        }
+        for path in [
+            "chat_design.link_preview_trusted_domains",
+            "chat_input.spellcheck_custom_words",
+            "chat_filters.command_filters",
+            "chat_highlights.phrases",
+            "chat_filters.ignored_phrases",
+            "chat_highlights.users",
+            "chat_highlights.badges",
+            "chat_commands.user_commands",
+            "chat_events.hidden_provider_events",
+            "chat_design.scrollbar_mark_kinds",
+            "live_notifications.muted_live_channels",
+            "mentions.muted_channels",
+            "chat_highlights.custom_sounds",
+            "moderation.card_actions",
+        ] {
+            assert!(kind_of(path).is_some(), "{path} is an editable list");
+            assert!(!badge_list_route(path), "{path} keeps the ordinary commit");
+        }
+    }
+
+    #[test]
+    fn reset_op_is_only_for_the_badge_lists() {
+        for path in ["chat_design.link_preview_trusted_domains", "chat_events.hidden_provider_events", "chat_commands.user_commands"] {
+            assert_eq!(
+                try_run(path, json!([]), json!({ "op": "reset" })).unwrap_err(),
+                "Only the badge lists reset here.",
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn order_edits_need_from_and_id() {
+        let need = "Badge order edits name the order they were made from.";
+        assert_eq!(order_op(edit(json!({ "op": "move", "id": "7tv", "to_index": 0 }))).unwrap_err(), need);
+        assert_eq!(order_op(edit(json!({ "op": "move", "to_index": 0, "from": [] }))).unwrap_err(), need);
+        assert_eq!(order_op(edit(json!({ "op": "move", "index": 2, "to": 0, "from": [] }))).unwrap_err(), need);
+        assert_eq!(
+            order_op(edit(json!({ "op": "toggle", "value": "7tv" }))).unwrap_err(),
+            "The badge order only moves, swaps or resets."
+        );
+        assert_eq!(
+            order_op(edit(json!({ "op": "move", "id": "7tv", "to_index": 0, "from": ["platform"] }))).unwrap(),
+            OrderOp::Move { id: "7tv".into(), to: 0, from: vec!["platform".into()] }
+        );
+        assert_eq!(
+            order_op(edit(json!({ "op": "swap", "a": "ffz", "b": "bttv", "from": [] }))).unwrap(),
+            OrderOp::Swap { a: "ffz".into(), b: "bttv".into(), from: vec![] }
+        );
+        assert_eq!(order_op(edit(json!({ "op": "reset" }))).unwrap(), OrderOp::Reset);
+    }
+
+    #[test]
+    fn move_accepts_to_and_to_index() {
+        let ListEdit::Move { index, id, to, from } = edit(json!({ "op": "move", "id": "7tv", "to_index": 3, "from": ["platform"] })) else {
+            panic!("the page's move is a move");
+        };
+        assert_eq!((index, id.as_deref(), to, from), (None, Some("7tv"), 3, Some(vec!["platform".to_string()])));
+        // The iPhone's moves on other lists send `to` and no `from`.
+        let ListEdit::Move { index, id, to, from } = edit(json!({ "op": "move", "id": "a", "to": 2 })) else {
+            panic!("the iPhone's move is a move");
+        };
+        assert_eq!((index, id.as_deref(), to, from), (None, Some("a"), 2, None));
+        assert!(matches!(edit(json!({ "op": "swap", "a": "ffz", "b": "bttv", "from": [] })), ListEdit::Swap { .. }));
+        assert!(matches!(edit(json!({ "op": "reset" })), ListEdit::Reset));
+    }
+
+    #[test]
+    fn set_lists_accept_add_as_a_wanted_state() {
+        let hidden = "chat_design.hidden_badge_providers";
+        assert_eq!(run(hidden, json!([]), json!({ "op": "add", "item": "ffz" })), Some(vec![json!("ffz")]));
+        assert_eq!(run(hidden, json!(["ffz"]), json!({ "op": "add", "item": "ffz" })), None, "already off: nothing to write");
+        assert_eq!(run(hidden, json!(["ffz"]), json!({ "op": "remove", "value": "ffz" })), Some(vec![]));
+        assert_eq!(run(hidden, json!([]), json!({ "op": "remove", "value": "ffz" })), None, "already on: nothing to write");
+        assert_eq!(
+            run("chat_design.scrollbar_mark_kinds", json!(["mention", "pinned"]), json!({ "op": "add", "item": "highlight" })),
+            Some(vec![json!("mention"), json!("highlight"), json!("pinned")]),
+            "the mark kinds keep their order"
+        );
+        assert_eq!(
+            run("chat_events.hidden_provider_events", json!([]), json!({ "op": "add", "item": "kick:follow" })),
+            Some(vec![json!("kick:follow")])
+        );
+        assert_eq!(
+            try_run("mentions.muted_channels", json!([]), json!({ "op": "add", "item": "xqc" })).unwrap_err(),
+            "toggle a set's values instead"
+        );
+    }
+
+    #[test]
+    fn only_the_badge_order_takes_from_or_swap() {
+        assert_eq!(
+            try_run("chat_commands.user_commands", json!([{ "id": "a" }, { "id": "b" }]), json!({ "op": "move", "id": "a", "to": 1, "from": [] }))
+                .unwrap_err(),
+            "Only the badge order takes from."
+        );
+        assert_eq!(
+            try_run("chat_design.hidden_badge_providers", json!([]), json!({ "op": "swap", "a": "ffz", "b": "bttv", "from": [] }))
+                .unwrap_err(),
+            "This list cannot swap entries."
+        );
+        assert_eq!(
+            try_run("chat_design.badge_order", json!([]), json!({ "op": "add", "item": "7tv" })).unwrap_err(),
+            "The badge order changes by its own moves, swaps and resets."
+        );
+    }
+
+    #[test]
+    fn the_badge_services_reset_to_empty_and_take_wanted_states() {
+        let s = |list: &[&str]| list.iter().map(|x| x.to_string()).collect::<Vec<String>>();
+        assert_eq!(hidden_badges_after(&s(&["ffz", "7tv"]), edit(json!({ "op": "reset" }))), Ok(Some(vec![])));
+        assert_eq!(hidden_badges_after(&[], edit(json!({ "op": "reset" }))), Ok(None), "already empty: nothing to write");
+        assert_eq!(hidden_badges_after(&s(&["ffz"]), edit(json!({ "op": "add", "item": "bttv" }))), Ok(Some(s(&["ffz", "bttv"]))));
+        assert_eq!(hidden_badges_after(&s(&["ffz"]), edit(json!({ "op": "add", "item": "ffz" }))), Ok(None));
+        assert_eq!(hidden_badges_after(&s(&["ffz"]), edit(json!({ "op": "remove", "value": "ffz" }))), Ok(Some(vec![])));
+        assert_eq!(hidden_badges_after(&s(&["ffz"]), edit(json!({ "op": "toggle", "value": "ffz" }))), Ok(Some(vec![])));
+        assert_eq!(
+            hidden_badges_after(&[], edit(json!({ "op": "swap", "a": "x", "b": "y", "from": [] }))).unwrap_err(),
+            "This list cannot swap entries."
+        );
+    }
+
+    /// The source of this file, with Windows line ends folded.
+    fn this_file() -> String {
+        include_str!("settings_lists.rs").replace("\r\n", "\n")
+    }
+
+    /// The body of the first function whose text starts with `sig` (the real
+    /// one: every function sits above this test module).
+    fn body(src: &str, sig: &str) -> String {
+        let start = src.find(sig).unwrap_or_else(|| panic!("{sig} exists"));
+        src[start..start + src[start..].find("\n}\n").unwrap()].to_string()
+    }
+
+    #[test]
+    fn edit_settings_list_routes_the_badge_lists_to_their_writer() {
+        let src = this_file();
+        let door = body(&src, "pub async fn edit_settings_list(");
+        let route = door.find("if badge_list_route(&path) {").expect("the route is asked");
+        let branch = door
+            .find("return edit_badge_list(&app, &state, &path, edit, origin.as_deref());")
+            .expect("the badge branch hands the window label on");
+        let ordinary = door.find("commit_settings_patch(").expect("the ordinary commit");
+        assert!(route < branch && branch < ordinary, "the badge lists leave before the ordinary commit");
+        let writer = body(&src, "fn edit_badge_list(");
+        assert_eq!(writer.matches("commit_badge_lists(app, state, writer,").count(), 2, "both lists take the one writer");
+        assert!(!writer.contains("commit_settings_patch("), "never the ordinary commit, which the adopt undoes");
+        assert!(writer.contains("badge_order::apply_order_op(&design.badge_order, &op)?"));
+        assert!(writer.contains("hidden_badges_after(&design.hidden_badge_providers, edit)?"));
+        assert!(writer.contains("badge_order::order_answer(outcome, &settings.chat_design.badge_order, badge_order::rev())"));
     }
 }

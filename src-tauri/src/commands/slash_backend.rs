@@ -254,6 +254,13 @@ impl TauriBackend {
                 let patch = a["patch"].as_object().cloned().unwrap_or_default();
                 unit(st::patch_settings(app, patch, None, self.state()).await)
             }
+            "reset_settings" => {
+                let paths: Vec<String> = a["paths"]
+                    .as_array()
+                    .map(|list| list.iter().filter_map(|p| p.as_str().map(str::to_string)).collect())
+                    .unwrap_or_default();
+                unit(crate::commands::settings_fields::reset_settings(app, paths, None, self.state()).await)
+            }
             "set_favorite_channel" => to(
                 st::set_favorite_channel(
                     app,
