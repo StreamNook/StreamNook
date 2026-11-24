@@ -9,6 +9,7 @@ import { useBadgeSpotlightStore } from '../stores/badgeSpotlightStore';
 import { categoryAnswerOutcome, forgetFailedLinkedCategory, getLinkedCategory } from '../utils/linkedCategory';
 import { startTab } from './phonePrefs';
 import { nextChat, type VerticalChatState } from './watch/verticalView';
+import { MAX_PAGE_TAGS, normalizePageTags } from '../utils/streamTags';
 import type { TwitchCategory } from '../types';
 
 export type MobileTab = 'following' | 'browse' | 'chats' | 'rewards' | 'you';
@@ -108,6 +109,13 @@ interface MobileNavState {
   closeSettings: () => void;
   clearSettingsTarget: () => void;
   openBrowseCategory: (category: TwitchCategory | null) => void;
+  /** Opens the Tag screen on these tags (spaces removed, case duplicates
+   *  dropped, at most 5): the player shrinks so the stream keeps playing, and
+   *  Browse is the tab under it. No tags left: nothing happens. */
+  openTagScreen: (tags: string[]) => void;
+  /** The Tag screen's picks changed: [] closes it; more than 5 writes nothing
+   *  and answers false (the screen says "Up to 5 tags"). */
+  setBrowseTags: (tags: string[]) => boolean;
   setCosmeticsOpen: (open: boolean) => void;
   setMentionsOpen: (open: boolean) => void;
   /** The open inbox turns into this conversation (whisperInbox's
@@ -215,8 +223,9 @@ export const useMobileNavStore = create<MobileNavState>((set, get) => ({
       playerMode: 'mini',
       activeTab: 'rewards',
       focusDropCampaignId: campaignId,
-      // The category screen is a layer over every tab; left open it would hide Rewards.
+      // The category and Tag screens are layers over every tab; left open they would hide Rewards.
       browseCategory: null,
+      browseTags: null,
     }),
   clearDropFocus: () => set({ focusDropCampaignId: null }),
 
@@ -282,7 +291,20 @@ export const useMobileNavStore = create<MobileNavState>((set, get) => ({
   closeSettings: () =>
     set((s) => ({ settingsView: s.settingsReturn, settingsReturn: null, settingsTarget: null })),
   clearSettingsTarget: () => set({ settingsTarget: null }),
-  openBrowseCategory: (category) => set({ browseCategory: category }),
+  // The Tag screen draws over the category drill, so a category opened from a
+  // Tag screen card would open under it, out of sight: the Tag screen goes.
+  openBrowseCategory: (category) => set({ browseCategory: category, browseTags: null }),
+  openTagScreen: (tags) => {
+    const picked = normalizePageTags(tags).slice(0, MAX_PAGE_TAGS);
+    if (picked.length === 0) return;
+    set({ playerMode: 'mini', activeTab: 'browse', browseTags: picked });
+  },
+  setBrowseTags: (tags) => {
+    const picked = normalizePageTags(tags);
+    if (picked.length > MAX_PAGE_TAGS) return false;
+    set({ browseTags: picked.length > 0 ? picked : null });
+    return true;
+  },
   setCosmeticsOpen: (open) => set({ cosmeticsOpen: open }),
   // A conversation shown in You > Inbox goes with it.
   setMentionsOpen: (open) => set(open ? { mentionsOpen: true } : { mentionsOpen: false, whisperKey: null }),
@@ -342,6 +364,11 @@ export const useMobileNavStore = create<MobileNavState>((set, get) => ({
     // Browse): back leaves it for the tab it came from, category and all.
     if (activeTab === 'chats') {
       get().exitChats();
+      return true;
+    }
+    // The Tag screen sits over the category drill: Back closes it first.
+    if (get().browseTags) {
+      set({ browseTags: null });
       return true;
     }
     if (browseCategory) {

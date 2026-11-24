@@ -174,6 +174,20 @@ describe('links clear what other links set', () => {
   });
 });
 
+describe('every link closes the Tag screen (SN-298)', () => {
+  it.each<[string, () => void]>([
+    ['a badge link', () => nav().openBadgeLink('a/1')],
+    ['a category link', () => nav().openCategoryLink('509658')],
+    ['a watch link', () => nav().closeLinkSheet()],
+    ['a drop campaign jump', () => nav().openDropCampaign('c1')],
+  ])('%s', (_name, follow) => {
+    // Fails without browseTags in LAYERS_CLOSED and openDropCampaign: the Tag screen stayed over what the link opened.
+    useMobileNavStore.setState({ browseTags: ['English'] });
+    follow();
+    expect(nav().browseTags).toBeNull();
+  });
+});
+
 describe('fillBrowseCategory', () => {
   const found = { id: '509658', name: 'Just Chatting', box_art_url: 'art' };
 
