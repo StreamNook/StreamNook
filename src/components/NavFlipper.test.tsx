@@ -76,3 +76,74 @@ describe('the forward step back into a category', () => {
     expect(await forwardLabelFor({ id: '509658', name: 'Rust', box_art_url: '' })).toBe('Back to Rust');
   });
 });
+
+describe('the Tag page steps (SN-298)', () => {
+  const draw = async (state: Record<string, unknown>) => {
+    useAppStore.setState({
+      isHomeActive: true,
+      streamUrl: null,
+      homeSelectedCategory: null,
+      homeProviderCategory: null,
+      homeLastExitedCategory: null,
+      ...state,
+    } as never);
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(<NavFlipper />);
+    });
+    return Array.from(host.querySelectorAll('button'));
+  };
+
+  it('back is on the Tag page and names where it lands', async () => {
+    // Fails without the tag step: the flipper hid on the Tag page.
+    const [back] = await draw({
+      homeActiveTab: 'tag',
+      homeTagPage: ['Speedrun'],
+      homeTagReturn: { tab: 'recommended', category: null },
+      isAuthenticated: false,
+    });
+    expect(back.disabled).toBe(false);
+    expect(back.getAttribute('aria-label')).toBe('Back to Discover');
+  });
+
+  it('names the category it returns to, and the fallback tab for a missing return', async () => {
+    const [back] = await draw({
+      homeActiveTab: 'tag',
+      homeTagPage: ['Speedrun'],
+      homeTagReturn: { tab: 'category', category: { id: '509658', name: 'Rust', box_art_url: '' } },
+      isAuthenticated: true,
+    });
+    expect(back.getAttribute('aria-label')).toBe('Back to Rust');
+    await act(async () => {
+      root!.unmount();
+    });
+    host.remove();
+    const [fallback] = await draw({ homeActiveTab: 'tag', homeTagPage: ['Speedrun'], homeTagReturn: null, isAuthenticated: true });
+    expect(fallback.getAttribute('aria-label')).toBe('Back to Following');
+  });
+
+  it('forward re-enters the tagged streams from where back landed', async () => {
+    // Fails without the forward step: the Tag page could not be re-entered.
+    const [, forward] = await draw({
+      homeActiveTab: 'recommended',
+      homeLastExitedTag: { tags: ['Speedrun'], from: { tab: 'recommended', category: null } },
+    });
+    expect(forward.disabled).toBe(false);
+    expect(forward.getAttribute('aria-label')).toBe('Back to tagged streams');
+    await act(async () => {
+      forward.click();
+    });
+    expect(useAppStore.getState().homeActiveTab).toBe('tag');
+    expect(useAppStore.getState().homeTagPage).toEqual(['Speedrun']);
+  });
+
+  it('offers no tag step from another tab', async () => {
+    const buttons = await draw({
+      homeActiveTab: 'following',
+      homeLastExitedTag: { tags: ['Speedrun'], from: { tab: 'recommended', category: null } },
+    });
+    expect(buttons).toHaveLength(0);
+  });
+});

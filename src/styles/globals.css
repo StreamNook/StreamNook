@@ -9657,3 +9657,37 @@ html[data-theme-tone='light'] .sn-clip-track {
 html[data-theme-tone='light'] .sn-clip-error {
   color: color-mix(in srgb, var(--color-error) 75%, black);
 }
+
+/* SN-298: a refused press (a sixth tag on the Tag page) shakes its row once,
+   beside the "Up to 5 tags" line. Transform only; still under Reduced and Off
+   motion and the OS setting. Re-run it by re-adding the class (a key change). */
+@keyframes sn-refuse-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-4px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+.sn-refuse-shake {
+  animation: sn-refuse-shake 320ms ease-out 1;
+}
+html[data-motion="reduced"] .sn-refuse-shake,
+html[data-motion="off"] .sn-refuse-shake {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sn-refuse-shake {
+    animation: none;
+  }
+}

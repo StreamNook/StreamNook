@@ -21,8 +21,10 @@ import { shareLinkFor } from '../utils/shareLink';
 import { playerOverlayButtonOn } from '../utils/playerOverlayButtons';
 import { usemultiNookStore } from '../stores/multiNookStore';
 import { useChannelSocial } from '../hooks/useChannelSocial';
+import { useLiveTagsWatch } from '../hooks/useLiveTagsWatch';
 import { ARMED_DANGER_CLASS } from '../hooks/useConfirmPress';
 import StreamTitleWithEmojis from './StreamTitleWithEmojis';
+import PlayerTagLine from './PlayerTagLine';
 import PlayerStatsOverlay from './PlayerStatsOverlay';
 import OfflineRoomScreen, { OfflineRoomLivePill } from './OfflineRoomScreen';
 import { useVodProgressReporter } from '../hooks/useVodProgressReporter';
@@ -620,6 +622,10 @@ const VideoPlayer = () => {
     userLogin: currentStream?.user_login,
     userName: currentStream?.user_name,
   });
+
+  // The tag chips' own live-only watch (SN-298): here, not in the overlay,
+  // which mounts and unmounts with every hover.
+  useLiveTagsWatch();
 
   // Restart stream state
   const [isRestarting, setIsRestarting] = useState(false);
@@ -3829,6 +3835,9 @@ const VideoPlayer = () => {
                         : ` ${categorySuffix}`)}
                 </p>
               )}
+              {/* The live stream's tags, a line of their own (SN-298). The
+                  overlay is absolutely placed, so the line pushes nothing. */}
+              <PlayerTagLine />
             </div>
           </div>
           </motion.div>

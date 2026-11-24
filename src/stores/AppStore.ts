@@ -21,7 +21,8 @@ import { makeKey, parseKey } from '../utils/providerKey';
 import { clearPauseIntent, forgetOwnChannel, holdOwnChannel } from '../utils/pausePark';
 import { favoritesDiffer, RUST_ONLY_KEYS, settlePending, type FavoritePending } from '../utils/favoriteLabel';
 import { buildProviderUrl, streamProvider } from '../utils/streamProvider';
-import { categoryNavigation, type StreamCategoryTarget } from '../utils/streamCategory';
+import { categoryNavigation, categorySelectionKey, type StreamCategoryTarget } from '../utils/streamCategory';
+import { MAX_PAGE_TAGS, normalizePageTags } from '../utils/streamTags';
 import { signInRequiredFrom } from '../utils/signInRequired';
 import { transientSwapVerdict } from '../utils/transientSwap';
 import type { PlaybackAdapt } from '../utils/linkAdapt';
@@ -180,6 +181,20 @@ export function tagReturnTarget(ret: TagPageReturn | null, isAuthenticated: bool
     return { tab: isAuthenticated ? 'following' : 'recommended', category: null };
   }
   return { tab: ret.tab, category: ret.tab === 'category' ? ret.category : null };
+}
+
+/** Whether the Tag page's forward step can be taken from here: the tab Back
+ *  landed on, and for a category return that same category. NavFlipper and
+ *  `navigateForward` share it, so the control never offers a step the store
+ *  will not take. */
+export function tagForwardFits(
+  rec: { from: TagPageReturn } | null,
+  tab: HomeTab,
+  category: TwitchCategory | null,
+): boolean {
+  if (!rec || rec.from.tab !== tab) return false;
+  if (tab !== 'category') return true;
+  return !!rec.from.category && !!category && categorySelectionKey(rec.from.category) === categorySelectionKey(category);
 }
 
 export interface MediaInfo {
@@ -792,6 +807,16 @@ export interface AppState {
   setHomeProviderCategory: (category: ProviderCategory | null) => void;
   /** Open what a stream's category label points at (utils/streamCategory). */
   openStreamCategory: (target: StreamCategoryTarget) => void;
+  /** Open the Tag page (SN-298) on up to 5 tags: White_Space removed, case
+   *  duplicates dropped, the first 5 kept; nothing for none. Leaves full
+   *  screen and another platform's view first, like a category. */
+  openTagPage: (tags: string[]) => void;
+  /** The Tag page's picks changed on the page: [] steps back out, more than
+   *  5 is refused (false, nothing written). False off the Tag page. */
+  setTagPageTags: (tags: string[]) => boolean;
+  /** Drop the Tag page's forward step (a deliberate new destination: the tab
+   *  strip, a category pill). */
+  forgetTagForward: () => void;
   /** A category link: open the category's screen at once by id, with no name (Home asks for it). */
   openCategoryFromLink: (id: string) => void;
   /** An answer named a category: give every nameless copy of that id the name and art. */
@@ -3714,7 +3739,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         vodPlayback: result.vod ?? null,
         // The overlay names what is playing; the login (and so the chat and the
         // go-live watch) stays the room's.
-        currentStream: cs ? { ...cs, title: vod.title, game_name: vod.category || cs.game_name, started_at: vod.created_at } : cs,
+        currentStream: cs ? { ...cs, title: vod.title, game_name: vod.category || cs.game_name, started_at: vod.created_at, tags: undefined } : cs,
         streamOpenSeq: get().streamOpenSeq + 1,
       });
       // The VOD's own chat (synced replay) by default, with the toggle back to
@@ -3751,7 +3776,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       adSource: null,
       originalMediaUrl: null,
       vodPlayback: null,
-      currentStream: cs ? { ...cs, title: room?.last_title || '', game_name: room?.last_category || '', started_at: '' } : cs,
+      currentStream: cs ? { ...cs, title: room?.last_title || '', game_name: room?.last_category || '', started_at: '', tags: undefined } : cs,
     });
   },
   openSettings: (initialTab?: SettingsTab, initialSection?: string, initialRow?: string) => {
@@ -4382,6 +4407,19 @@ export const useAppStore = create<AppState>((set, get) => ({
       set(strandedOnFollowing ? { isHomeActive: true, homeActiveTab: 'recommended' as HomeTab } : { isHomeActive: true });
       return;
     }
+    // The Tag page steps back to where it was opened from and leaves a forward
+    // step to come back in from there.
+    if (s.homeActiveTab === 'tag') {
+      const target = tagReturnTarget(s.homeTagReturn, s.isAuthenticated);
+      set({
+        homeActiveTab: target.tab,
+        ...(target.tab === 'category' ? { homeSelectedCategory: target.category } : {}),
+        homeTagPage: [],
+        homeTagReturn: null,
+        homeLastExitedTag: s.homeTagPage.length > 0 ? { tags: s.homeTagPage, from: target } : null,
+      });
+      return;
+    }
     if (s.homeActiveTab === 'category' && s.homeSelectedCategory) {
       set({
         homeLastExitedCategory: s.homeSelectedCategory,
@@ -4399,8 +4437,18 @@ export const useAppStore = create<AppState>((set, get) => ({
   navigateForward: () => {
     const s = get();
     if (!s.isHomeActive) return;
-    // Innermost step first, mirroring back: re-enter the category before
-    // returning to the stream, so the two directions retrace the same path.
+    // Innermost step first, mirroring back: re-enter the Tag page, then the
+    // category, before returning to the stream, so the two directions retrace
+    // the same path.
+    if (s.homeLastExitedTag && tagForwardFits(s.homeLastExitedTag, s.homeActiveTab, s.homeSelectedCategory)) {
+      set({
+        homeActiveTab: 'tag',
+        homeTagPage: s.homeLastExitedTag.tags,
+        homeTagReturn: s.homeLastExitedTag.from,
+        homeLastExitedTag: null,
+      });
+      return;
+    }
     if (s.homeActiveTab === 'browse' && s.homeLastExitedCategory) {
       set({
         homeActiveTab: 'category',
@@ -4420,6 +4468,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setHomeActiveTab: (tab: HomeTab) => {
+    // The Tag page exists only with tags: openTagPage is its door.
+    if (tab === 'tag' && get().homeTagPage.length === 0) return;
     set({ homeActiveTab: tab });
   },
 
@@ -4430,7 +4480,15 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setActivePlatform: (platform) => {
-    if (get().activePlatform === platform) return;
+    const s = get();
+    if (s.activePlatform === platform) return;
+    // Tags are Twitch's: a platform without them leaves the Tag page for where
+    // it was opened from (a Twitch category there is the old platform's, so
+    // its Categories tab instead), and a search launched from the Tag page
+    // returns there too.
+    const leavesTags = platform !== 'all' && platform !== 'twitch';
+    const back = tagReturnTarget(s.homeTagReturn, s.isAuthenticated);
+    const backTab: HomeTab = back.tab === 'category' ? 'browse' : back.tab;
     // Leaving a platform drops its drill-down state, so returning later opens
     // on that platform's top level rather than a stale category.
     // Every drill-down and forward step belongs to the platform being left.
@@ -4440,6 +4498,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       homeLastExitedCategory: null,
       homeProviderCategory: null,
       homeLastExitedProviderCategory: null,
+      homeLastExitedTag: null,
+      ...(leavesTags ? { homeTagPage: [], homeTagReturn: null } : {}),
+      ...(leavesTags && s.homeActiveTab === 'tag' ? { homeActiveTab: backTab } : {}),
+      ...(leavesTags && s.searchReturnTab === 'tag' ? { searchReturnTab: backTab } : {}),
     });
     // Frontend-only preference: rides the settings catch-all as a top-level key.
     const settings = get().settings;
@@ -4450,7 +4512,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     // Opening a category is a new destination, not a retrace, so the forward
     // target goes with it. Clearing it to null is the back path's own doing
     // and must not wipe what that path just recorded.
-    set(category ? { homeSelectedCategory: category, homeLastExitedCategory: null } : { homeSelectedCategory: category });
+    set(
+      category
+        ? { homeSelectedCategory: category, homeLastExitedCategory: null, homeLastExitedTag: null }
+        : { homeSelectedCategory: category },
+    );
   },
 
   setStreamOriginCategory: (category: TwitchCategory | null) => {
@@ -4475,7 +4541,62 @@ export const useAppStore = create<AppState>((set, get) => ({
     const { platform, patch } = categoryNavigation(known ? { kind: 'provider', category: known } : target, get().activePlatform);
     // Switching platform drops the old drill-down and forward steps, so it goes first.
     if (platform) get().setActivePlatform(platform);
-    set({ ...patch, isHomeActive: true, showBadgesOverlay: false, showDropsOverlay: false });
+    // A new destination ends the Tag page's forward step; a category opened
+    // from the Tag page leaves it (Back from the category goes to browse).
+    const leavesTagPage = get().homeActiveTab === 'tag';
+    set({
+      ...patch,
+      isHomeActive: true,
+      showBadgesOverlay: false,
+      showDropsOverlay: false,
+      homeLastExitedTag: null,
+      ...(leavesTagPage ? { homeTagPage: [], homeTagReturn: null } : {}),
+    });
+  },
+
+  openTagPage: (tags) => {
+    const picked = normalizePageTags(tags).slice(0, MAX_PAGE_TAGS);
+    if (picked.length === 0) return;
+    trackActivity(`Opened tag page: ${picked.join(', ')}`);
+    // The category's choreography: Home sits under the player's full screen,
+    // and tags are Twitch's, so another platform's view switches first.
+    if (get().isPlayerFullscreen) exitPlayerFullscreen();
+    const platform = get().activePlatform;
+    if (platform !== 'all' && platform !== 'twitch') get().setActivePlatform('twitch');
+    const s = get();
+    // Opened again on the page (a card chip, a new search): keep where it came from.
+    const ret: TagPageReturn | null =
+      s.homeActiveTab === 'tag'
+        ? s.homeTagReturn
+        : { tab: s.homeActiveTab, category: s.homeActiveTab === 'category' ? s.homeSelectedCategory : null };
+    set({
+      homeActiveTab: 'tag',
+      homeTagPage: picked,
+      homeTagReturn: ret,
+      // A new destination ends every forward step.
+      homeLastExitedTag: null,
+      homeLastExitedCategory: null,
+      homeLastExitedProviderCategory: null,
+      isHomeActive: true,
+      showBadgesOverlay: false,
+      showDropsOverlay: false,
+    });
+  },
+
+  setTagPageTags: (tags) => {
+    if (get().homeActiveTab !== 'tag') return false;
+    const picked = normalizePageTags(tags);
+    if (picked.length > MAX_PAGE_TAGS) return false;
+    if (picked.length === 0) {
+      get().navigateBack();
+      return true;
+    }
+    set({ homeTagPage: picked });
+    return true;
+  },
+
+  forgetTagForward: () => {
+    set({ homeLastExitedTag: null });
   },
 
   openCategoryFromLink: (id) => {

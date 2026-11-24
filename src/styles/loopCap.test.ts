@@ -155,6 +155,11 @@ const CSS_ROWS: Record<string, Row> = {
   'styles/globals.css|.sn-mod-dwell': { d: 'cue', cover: '.sn-mod-dwell' },
   'styles/globals.css|.sn-mod-chip-label': { d: 'instant-ok' },
   'styles/globals.css|.sn-mod-track': { d: 'instant-ok' },
+  // SN-298: the Tag page's refusal shake; first and last frames match, so it needs its why.
+  'styles/globals.css|.sn-refuse-shake': {
+    d: 'instant-ok',
+    why: 'the "Up to 5 tags" line beside the row carries the refusal',
+  },
   'styles/globals.css|.sn-mod-rail': { d: 'instant-ok' },
   'styles/globals.css|.sn-mod-cap-dwell': { d: 'cue', cover: '.sn-mod-cap-dwell' },
   "styles/globals.css|[data-line-show='hover']:not([data-line-aim]) .chat-message-row:hover .sn-mod-line, [data-line-show='hover'][data-line-aim] .chat-message-row[data-line-open] .sn-mod-line": {
