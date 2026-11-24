@@ -96,8 +96,12 @@ export function BlendedChatPane({
   readOnly = false,
   transparent = false,
   pins = false,
+  hoverPauseOff = false,
 }: {
   channels: BlendedChannel[];
+  /** The overlay window's click-through: hover pause takes no input (its band
+   *  stays, so no row moves). */
+  hoverPauseOff?: boolean;
   /** The MultiChat host's blended chat registers as the `blended` pin surface
    *  (SN-284). The click-through overlay window never passes it: it shows no
    *  pins and reports no surface. */
@@ -232,6 +236,9 @@ export function BlendedChatPane({
   const lastNavTimeRef = useRef(0);
   const mountTimeRef = useRef(0);
   const pausedAtSeqRef = useRef(0);
+  // Rows a hover pause drew below the reader when a scroll ended it: the pause
+  // edge counts from before them, so "N new" includes them.
+  const carryRef = useRef(0);
   useEffect(() => {
     mountTimeRef.current = Date.now();
   }, []);
@@ -244,7 +251,7 @@ export function BlendedChatPane({
       if (!opts?.force && now - lastPauseToggleRef.current < PAUSE_SETTLE_MS) return;
       lastPauseToggleRef.current = now;
       pausedRef.current = next;
-      if (next) pausedAtSeqRef.current = seqRef.current.next;
+      if (next) pausedAtSeqRef.current = seqRef.current.next - carryRef.current;
       setPaused(next);
       if (!next && opts?.scrollToBottom) {
         lastResumeTimeRef.current = now;
@@ -578,9 +585,12 @@ export function BlendedChatPane({
   // A deliberate pause (a scrollbar press) is not wheel inertia, so the grace
   // windows never drop it: the list has already stopped following.
   const onPauseIntent = useCallback(
-    (opts?: { deliberate?: boolean }) => {
+    (opts?: { deliberate?: boolean; unseen?: number }) => {
+      // Read inside the mutator at the pause edge, so a refused pause carries nothing.
+      carryRef.current = opts?.unseen ?? 0;
       if (opts?.deliberate) setChatPaused(true, { force: true });
       else if (!inGrace()) setChatPaused(true);
+      carryRef.current = 0;
     },
     [inGrace, setChatPaused],
   );
@@ -633,6 +643,8 @@ export function BlendedChatPane({
           showSource={channels.length > 1}
           headerInset={Math.max(stackBottom, BLENDED_TOP_INSET_PX)}
           scrollToBottomRef={listScrollToBottomRef}
+          hoverPause
+          hoverPauseOff={hoverPauseOff}
         />
         {/* The top-of-chat stack, over the feed: a strip per hype train, the
             card for a mention too old to scroll to, then the pinned mentions. */}

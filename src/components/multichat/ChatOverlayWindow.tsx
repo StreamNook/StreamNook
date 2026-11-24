@@ -323,7 +323,7 @@ export default function ChatOverlayWindow() {
         </div>
       </div>
       <div className="sn-overlay-feed flex min-h-0 flex-1 flex-col">
-        <BlendedChatPane channels={channels} readOnly transparent />
+        <BlendedChatPane channels={channels} readOnly transparent hoverPauseOff={clickThrough} />
       </div>
       <BadgeSpotlightHost />
     </div>

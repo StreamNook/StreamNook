@@ -12,8 +12,10 @@ import { useChatConnectionStore } from '../stores/chatConnectionStore';
  * identity stable without the caller memoizing. Its per-flush subscription
  * re-renders only the component that calls it, so callers keep it in a small
  * leaf, never the whole chat; while not paused it reads 0 and never re-renders.
+ * `carried`: rows that came during a hover pause a scroll just ended (they sit
+ * below the reader), counted as new from the pause on.
  */
-export function usePausedNewCount(sliceKeys: string, isPaused: boolean): number {
+export function usePausedNewCount(sliceKeys: string, isPaused: boolean, carried = 0): number {
   const counting = isPaused && !!sliceKeys;
   // The total is the subscription's own value (slices are mutated in place and
   // each flush bumps the store), so nothing reads the store outside it.
@@ -26,7 +28,7 @@ export function usePausedNewCount(sliceKeys: string, isPaused: boolean): number 
   // Anchored once per pause, on the render that first sees it (React's
   // adjust-state-while-rendering pattern: no effect, no render-time ref write).
   const [anchor, setAnchor] = useState<number | null>(null);
-  if (counting && anchor === null) setAnchor(live);
+  if (counting && anchor === null) setAnchor(live - carried);
   if (!counting && anchor !== null) setAnchor(null);
   return counting && anchor !== null ? Math.max(0, live - anchor) : 0;
 }

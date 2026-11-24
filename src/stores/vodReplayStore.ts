@@ -49,6 +49,9 @@ interface ReplayStore {
   error: string | null;
   /** The VOD Chat / Live Chat switch. A new session always starts on replay. */
   showing: ReplayShowing;
+  /** Bumped on every reset step (a seek, or a session's first rows), so a chat
+   *  list's hover pause takes the new rows for a new view. */
+  resets: number;
 }
 
 export const useVodReplayStore = create<ReplayStore>(() => ({
@@ -58,6 +61,7 @@ export const useVodReplayStore = create<ReplayStore>(() => ({
   messages: [],
   error: null,
   showing: 'replay',
+  resets: 0,
 }));
 
 /** The VOD Chat / Live Chat switch. Replay keeps running underneath live, so
@@ -135,7 +139,12 @@ function apply(step: ReplayStep): void {
   }
   // A fresh array, so the list memo re-renders.
   const messages = visible;
-  useVodReplayStore.setState((s) => ({ messages, error, version: s.version + 1 }));
+  useVodReplayStore.setState((s) => ({
+    messages,
+    error,
+    version: s.version + 1,
+    resets: step.reset ? s.resets + 1 : s.resets,
+  }));
 }
 
 function tick(): void {

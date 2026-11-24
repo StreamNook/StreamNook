@@ -58,6 +58,7 @@ import { EmoteText, useTextEmotes } from '../utils/emoteText';
 import { isImeComposing } from '../utils/imeComposing';
 import { syncComposerPlaceholder, trackComposerWidth } from '../utils/composerNarrow';
 import { usePausedNewCount } from '../hooks/usePausedNewCount';
+import { chatHold } from '../utils/hoverPause';
 import { PinnedBar, type PinnedMessage } from './chat/PinnedBar';
 import UserProfileCard from './UserProfileCard';
 import ErrorBoundary from './ErrorBoundary';
@@ -295,7 +296,7 @@ interface ChatMessagesPanelProps {
   /** Replay-mode snapshot; null in live mode. */
   override: ChatMessagesPanelSource | null;
   isPaused: boolean;
-  onPauseIntent: (opts?: { deliberate?: boolean }) => void;
+  onPauseIntent: (opts?: { deliberate?: boolean; unseen?: number }) => void;
   /** Resume to live, as the Chat Paused button does (ChatMessageList calls it
    *  when a reason picker that paused chat closes). */
   onResumeIntent: () => void;
@@ -331,6 +332,11 @@ interface ChatMessagesPanelProps {
    *  messages at this panel's foot: never over the strips or the composer
    *  below. Chat Paused rises above it while it shows (listeningStrip.css). */
   listeningPill?: React.ReactNode;
+  /** What the merged feed or replay shows, for the list's hover pause view key:
+   *  `replay:<session>:<resets>`, `blend` or `live`. */
+  viewEpoch: string;
+  /** Filled by the list: whether it still draws a message id (scrollToMessage). */
+  drawnRef: React.RefObject<((id: string) => boolean) | null>;
 }
 
 /** How many consecutive untagged messages end the shared-chat indicator. */
@@ -377,6 +383,8 @@ const ChatMessagesPanel = ({
   scrollToBottomRef,
   pausedPill,
   listeningPill,
+  viewEpoch,
+  drawnRef,
 }: ChatMessagesPanelProps) => {
   const live = useChannelChat(override ? null : channelKey);
   const src: ChatMessagesPanelSource = override ?? live;
@@ -670,6 +678,9 @@ const ChatMessagesPanel = ({
             headerInset={headerInset}
             pinnedIds={pinnedIds}
             scrollToBottomRef={scrollToBottomRef}
+            hoverPause
+            viewKey={`${channelKey ?? ''}|${filterId ?? ''}|${localViewKey}|${viewEpoch}`}
+            drawnRef={drawnRef}
           />
         </ErrorBoundary>
       )}
@@ -684,8 +695,8 @@ const ChatMessagesPanel = ({
 // than one channel: a merged feed's "N new" is the total across every source,
 // and reading only the watched channel would under-count it by however much the
 // companions said while you were away.
-const PausedNewCount = ({ sliceKeys, isPaused }: { sliceKeys: string; isPaused: boolean }) => {
-  const delta = usePausedNewCount(sliceKeys, isPaused);
+const PausedNewCount = ({ sliceKeys, isPaused, carried }: { sliceKeys: string; isPaused: boolean; carried: number }) => {
+  const delta = usePausedNewCount(sliceKeys, isPaused, carried);
   // Capped at 99+: a busy room passes thousands in seconds, and the pill
   // must stay one line.
   return delta > 0 ? <> ({fitCount(delta)} new)</> : null;
@@ -1304,6 +1315,11 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     ((userId: string, username: string, displayName: string, color: string, badges: Array<{ key: string; info: any }>, event: React.MouseEvent) => void) | null
   >(null);
   const [isPaused, setIsPaused] = useState(false);
+  // Rows a hover pause drew below the reader when a scroll ended it, which the
+  // "N new" count includes (usePausedNewCount's `carried`). A pause that did
+  // not happen drops it on the next render.
+  const [pauseCarry, setPauseCarry] = useState(0);
+  if (!isPaused && pauseCarry !== 0) setPauseCarry(0);
   // "N new since paused" badge. Anchored to the channel's MONOTONIC live-message
   // counter (liveMessageCount) at the instant we enter pause, then shown as a
   // delta — accurate even when the buffer is capped/trimmed, unlike a
@@ -1348,6 +1364,16 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // This pane's own list glide; a window-wide slot used to belong to whichever
   // list mounted last, so Resume in one MultiChat pane glided another.
   const listScrollToBottomRef = useRef<(() => void) | null>(null);
+  // Hover pause (SN-299): the list answers whether it still draws a row a jump
+  // wants (scrollToMessage), and the in-window user card holds a hover-paused
+  // list while it is open.
+  const drawnRef = useRef<((id: string) => boolean) | null>(null);
+  const cardHoldRef = useRef<(() => void) | null>(null);
+  const dropCardHold = useCallback(() => {
+    cardHoldRef.current?.();
+    cardHoldRef.current = null;
+  }, []);
+  useEffect(() => dropCardHold, [dropCardHold]);
   const lastPauseToggleRef = useRef(0);
   // Filled by an effect further down, where the blend is wired. A ref because
   // `setChatPaused` is declared above that point and must not be re-created when
@@ -2244,6 +2270,12 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
           clearedUserContexts: replayChat.clearedUserContexts,
         }
       : blendOverride;
+  // What the list shows, for its hover pause: a seek or a new replay session is
+  // a new view, and so is switching between the merged feed and live chat.
+  const replaySessionId = useVodReplayStore((s) => s.sessionId);
+  const replayResets = useVodReplayStore((s) => s.resets);
+  const viewEpoch =
+    isVodReplay && chatMode === 'replay' ? `replay:${replaySessionId}:${replayResets}` : blendOverride ? 'blend' : 'live';
   useEffect(() => {
     setKickModDetected(false);
   }, [panelChannelKey]);
@@ -3133,10 +3165,11 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
 
     Logger.debug('[ChatWidget] scrollToMessage called:', { messageId, highlight, align });
 
-    // Find the message index
+    // Find the message index. A long hover pause can draw rows the store has
+    // already trimmed; the list says when it still draws this one.
     const messageIndex = messagesRef.current.findIndex(msg => getMessageId(msg) === messageId);
 
-    if (messageIndex === -1) {
+    if (messageIndex === -1 && !drawnRef.current?.(messageId)) {
       Logger.warn('[ChatWidget] Message not found in buffer. ID:', messageId);
       return false;
     }
@@ -4750,6 +4783,9 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // Declared here, above the early returns below, so it can be a useCallback
   // (hooks can't live after a conditional return).
   const handleUsernameClick = useCallback(async (userId: string, username: string, displayName: string, color: string, badges: Array<{ key: string; info: any }>, event: React.MouseEvent, fromProvider: ProviderId = 'twitch') => {
+    // The name's row, taken before the await: the in-window card holds a
+    // hover-paused list until it closes.
+    const anchor = event.target instanceof Element ? event.target : null;
     // Placement lives in openProfilePopup, which is the single implementation. This
     // used to hand-roll its own copy that added the main window's PHYSICAL position
     // to the click's LOGICAL clientX and passed the result as a logical window
@@ -4777,14 +4813,19 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
       clientY: event.clientY,
     });
     if (!opened) {
+      dropCardHold();
+      cardHoldRef.current = anchor ? chatHold(anchor, 'menu') : null;
       setSelectedUser({ userId, username, displayName, color, badges, position: { x: event.clientX, y: event.clientY } });
     }
-  }, [currentStream?.user_id, currentStream?.user_login, isModerator, provider]);
+  }, [currentStream?.user_id, currentStream?.user_login, isModerator, provider, dropCardHold]);
   // Refresh the latest-handler ref each render so window-event callers (e.g. the
   // /usercard and /user commands) invoke the current closure.
   handleUsernameClickRef.current = handleUsernameClick;
 
-  const handlePauseIntent = useCallback((opts?: { deliberate?: boolean }) => {
+  const handlePauseIntent = useCallback((opts?: { deliberate?: boolean; unseen?: number }) => {
+    // A scroll that ended a hover pause hands over the rows it joined below the
+    // reader, so "N new" counts them (dropped on the next render if no pause follows).
+    if (opts?.unseen) setPauseCarry(opts.unseen);
     // Fired the instant the user scrolls up by any amount. This
     // is the primary pause path — no distance threshold, just
     // like Twitch: scroll up at all and chat pauses. It is safe
@@ -5664,12 +5705,14 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
             headerInset={listSpacer}
             pinnedIds={pinnedIds}
             scrollToBottomRef={listScrollToBottomRef}
+            viewEpoch={viewEpoch}
+            drawnRef={drawnRef}
             pausedPill={
               isPaused ? (
                 <div className="sn-chat-paused absolute bottom-3 left-1/2 transform -translate-x-1/2 z-50 pointer-events-auto">
                   <button onMouseDown={(e) => e.preventDefault()} onClick={handleResume} className="flex items-center gap-2 whitespace-nowrap px-4 py-2 chrome-glaze chrome-glaze--control chrome-glaze--frosted text-white text-sm font-medium shadow-lg">
                     <CaretDown size={16} weight="bold" aria-hidden />
-                    <span>Chat Paused<PausedNewCount sliceKeys={pausedCountKeys} isPaused={isPaused} /></span>
+                    <span>Chat Paused<PausedNewCount sliceKeys={pausedCountKeys} isPaused={isPaused} carried={pauseCarry} /></span>
                     <CaretDown size={16} weight="bold" aria-hidden />
                   </button>
                 </div>
@@ -6307,7 +6350,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                 provider === 'twitch' ? selectedUser.userId : `${provider}:${selectedUser.userId}`,
               ) || []
             }
-            onClose={() => setSelectedUser(null)} position={selectedUser.position}
+            onClose={() => { dropCardHold(); setSelectedUser(null); }} position={selectedUser.position}
             isModerator={isModerator}
             viewerIsBroadcaster={!!isBroadcaster}
             broadcasterId={currentStream?.user_id}
