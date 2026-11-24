@@ -37,6 +37,7 @@ import { KeptSurface } from './KeptSurface';
 import { useChatsLifecycle } from './chat/useChatsLifecycle';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { CategoryStreamsScreen } from './screens/CategoryStreamsScreen';
+import { TagScreen } from './screens/TagScreen';
 import { RewardsScreen } from './screens/RewardsScreen';
 import { CosmeticsScreen } from './screens/CosmeticsScreen';
 import { MentionsScreen } from './screens/MentionsScreen';
@@ -281,6 +282,8 @@ const MobileApp: React.FC = () => {
           {/* The inbox from the title row's button: the same sheet as a chat's tray. */}
           <InboxSheet surface="home" />
           <CategoryStreamsScreen />
+          {/* Over the category drill (same z, later in the page), under Chats and the watch layer. */}
+          <TagScreen />
           <WatchScreen />
           <CosmeticsScreen />
           <SettingsScreen />
