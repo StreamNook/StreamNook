@@ -8,6 +8,8 @@ import { computePaintStyle } from '../../services/seventvService';
 import { ChatBadgeIcons, type ResolvedTwitchBadge } from '../chat/ChatBadgeIcons';
 import type { ThirdPartyBadge } from '../../services/badgeService';
 import { badgeFoldLimit } from '../../utils/badgeFold';
+import type { BadgeOrderRank } from '../../utils/badgeOrder';
+import { useBadgeOrder } from '../../hooks/useBadgeOrder';
 import { activityHighlightStyle, colorForKind, labelForKind } from '../../utils/activityCategories';
 import { PROVIDERS, type ProviderId } from '../../types/providers';
 import { ProviderLogo } from '../ProviderLogo';
@@ -236,7 +238,7 @@ const EMPTY_TP_BADGES: ThirdPartyBadge[] = [];
 // party badges are looked up live from the shared cosmetics store by the
 // chatter's id (Twitch = bare id, others namespaced), populated when they chat;
 // Twitch badges ride the event itself.
-function ActorIdentity({ e }: { e: ActivityEvent }) {
+function ActorIdentity({ e, badgeRank }: { e: ActivityEvent; badgeRank: BadgeOrderRank }) {
   const cosmeticsKey = e.actor.id
     ? e.provider !== 'twitch'
       ? `${e.provider}:${e.actor.id}`
@@ -285,6 +287,7 @@ function ActorIdentity({ e }: { e: ActivityEvent }) {
             streamNookMemberId={null}
             foldLimit={foldLimit}
             keyPrefix="act"
+            rank={badgeRank}
           />
         </span>
       )}
@@ -314,12 +317,15 @@ const ActivityRow = memo(function ActivityRow({
   multiSource,
   sourceName,
   targetCurrency,
+  badgeRank,
 }: {
   e: ActivityEvent;
   fontSize: number;
   multiSource: boolean;
   sourceName?: string;
   targetCurrency: string;
+  /** The viewer's badge order, read once by the list (content-stable, so the memo holds). */
+  badgeRank: BadgeOrderRank;
 }) {
   const provider = PROVIDERS[e.provider];
   // Color the row by PROVIDER so platforms are visually separated (Twitch purple,
@@ -393,7 +399,7 @@ const ActivityRow = memo(function ActivityRow({
           ['--sn-bomb-color' as string]: color,
         }}
       >
-        <ActorIdentity e={e} />
+        <ActorIdentity e={e} badgeRank={badgeRank} />
         <svg
           className="flex-shrink-0"
           style={{ width: '1.25em', height: '1.25em', color }}
@@ -451,7 +457,7 @@ const ActivityRow = memo(function ActivityRow({
           ['--sn-bomb-color' as string]: color,
         }}
       >
-        <ActorIdentity e={e} />
+        <ActorIdentity e={e} badgeRank={badgeRank} />
         <span className="flex-shrink-0 text-textMuted" style={{ fontSize: '0.85em' }}>
           sent
         </span>
@@ -511,7 +517,7 @@ const ActivityRow = memo(function ActivityRow({
       style={{ ...activityHighlightStyle(color), fontSize: `${fontSize}px` }}
     >
       <div className="flex items-center gap-1.5">
-        <ActorIdentity e={e} />
+        <ActorIdentity e={e} badgeRank={badgeRank} />
         <span className="flex-shrink-0 text-textMuted" style={{ fontSize: '0.85em' }}>
           {labelForKind(e.kind)}
         </span>
@@ -578,6 +584,8 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
 }: ActivityFeedWidgetProps) {
   const events = useActivityStore((s) => s.events);
   const fontSize = useAppStore((s) => s.settings.chat_design?.activity_font_size) ?? 14;
+  // The viewer's badge order (SN-296), once for the list; every row takes it.
+  const badgeRank = useBadgeOrder();
 
   // Scope: combined (all open sources, each row source-labeled) vs the current
   // tab only. Blended mode (one streamer across platforms) is always combined.
@@ -870,6 +878,7 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
                 multiSource={multiSource}
                 sourceName={sources?.[e.channel.toLowerCase()] ?? sources?.[e.channel]}
                 targetCurrency={targetCurrency}
+                badgeRank={badgeRank}
               />
             ))}
           </AnimatePresence>

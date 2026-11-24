@@ -73,6 +73,7 @@ import { openBadgeInfo, useBadgeSpotlightStore } from '../../stores/badgeSpotlig
 import { badgeDetailsRoute, directBadgeRoute, pickBadgeArt, streamNookBadgeRef, type BadgeRef } from '../../utils/badgeSpotlight';
 import type { ThirdPartyBadge } from '../../services/badgeService';
 import { Logger } from '../../utils/logger';
+import { BADGE_TIER_DEFAULT_ORDER, DEFAULT_BADGE_ORDER_RANK, moveTier, rankForStored, type BadgeOrderRank } from '../../utils/badgeOrder';
 
 type ClickableProps = { onClick?: () => void; 'aria-label'?: string; children?: ReactNode };
 
@@ -137,6 +138,7 @@ const SEVENTV = { id: '01HSUB', name: '7TV Subscriber', description: '7TV Subscr
 /** Click the one badge; the router loads on the click, so let it settle. */
 async function clickDirect(props: Partial<Parameters<typeof ChatBadgeIcons>[0]>): Promise<void> {
   const tree = ChatBadgeIcons({
+    rank: DEFAULT_BADGE_ORDER_RANK,
     twitchBadges: [],
     seventvBadge: null,
     thirdPartyBadges: [],
@@ -153,6 +155,7 @@ async function clickDirect(props: Partial<Parameters<typeof ChatBadgeIcons>[0]>)
 
 function clickOnly(props: Partial<Parameters<typeof ChatBadgeIcons>[0]>): BadgeRef {
   const tree = ChatBadgeIcons({
+    rank: DEFAULT_BADGE_ORDER_RANK,
     twitchBadges: [],
     seventvBadge: null,
     thirdPartyBadges: [],
@@ -206,6 +209,7 @@ describe('ChatBadgeIcons click routing', () => {
   it('a host override still receives Twitch-slot clicks', () => {
     const onBadgeClick = vi.fn();
     const tree = ChatBadgeIcons({
+      rank: DEFAULT_BADGE_ORDER_RANK,
       twitchBadges: [TWITCH_SUB],
       seventvBadge: null,
       thirdPartyBadges: [],
@@ -239,6 +243,7 @@ describe('ChatBadgeIcons click routing', () => {
 
   it('the StreamNook badge is made interactive and routes to the StreamNook tab', () => {
     const tree = ChatBadgeIcons({
+      rank: DEFAULT_BADGE_ORDER_RANK,
       twitchBadges: [],
       seventvBadge: null,
       thirdPartyBadges: [],
@@ -263,6 +268,7 @@ describe('ChatBadgeIcons click routing', () => {
 
   it('interactive={false} (inside another control) draws no buttons', () => {
     const tree = ChatBadgeIcons({
+      rank: DEFAULT_BADGE_ORDER_RANK,
       twitchBadges: [TWITCH_SUB, KICK_MOD],
       seventvBadge: SEVENTV,
       thirdPartyBadges: [FFZ_LOADOUT],
@@ -274,6 +280,7 @@ describe('ChatBadgeIcons click routing', () => {
 
   it('every badge type is a real button, labelled for assistive tech', () => {
     const tree = ChatBadgeIcons({
+      rank: DEFAULT_BADGE_ORDER_RANK,
       twitchBadges: [TWITCH_SUB, KICK_MOD],
       seventvBadge: SEVENTV,
       thirdPartyBadges: [FFZ_LOADOUT, BTTV_PRO],
@@ -288,6 +295,7 @@ describe('badge failure reports', () => {
   /** Fire the broken-image handler of the one badge image with this local file. */
   function failBadge(localUrl: string): void {
     const tree = ChatBadgeIcons({
+      rank: DEFAULT_BADGE_ORDER_RANK,
       twitchBadges: [{ key: 'moderator/1', info: { localUrl, title: 'Moderator', provider: 'kick' } }],
       seventvBadge: null,
       thirdPartyBadges: [],
@@ -339,6 +347,7 @@ describe('badge art picking', () => {
 
   it('a third-party badge serving one file for every size keeps that file', () => {
     const tree = ChatBadgeIcons({
+      rank: DEFAULT_BADGE_ORDER_RANK,
       twitchBadges: [],
       seventvBadge: null,
       thirdPartyBadges: [BTTV_PRO],
@@ -368,5 +377,86 @@ describe('BadgeHoverCard', () => {
   it('drops the hint where the badge does not open anything', () => {
     const html = renderToStaticMarkup(<BadgeHoverCard badge={ref} clickable={false} />);
     expect(html).not.toContain('Click for details');
+  });
+});
+
+// SN-296: the viewer's badge order decides the drawn order through the
+// required `rank` prop; the component reads no store for it.
+describe('the viewer badge order', () => {
+  const homies = (id: string, title: string, category: string): ThirdPartyBadge => ({
+    id,
+    title,
+    imageUrl: `https://homies/${id}.png`,
+    image1x: `https://homies/${id}.png`,
+    image2x: `https://homies/${id}.png`,
+    image4x: `https://homies/${id}.png`,
+    provider: 'homies',
+    category,
+  });
+  // As the index stores them: the custom badge, then the role badge.
+  const HOMIES_CUSTOM = homies('homies-custom', 'Homies Custom', 'homies-custom');
+  const HOMIES_ROLE = homies('homies-vip', 'Homies VIP', 'homies');
+
+  /** The drawn order: each badge button's label, the StreamNook badge as 'sn'. */
+  function drawn(rank: BadgeOrderRank, props: Partial<Parameters<typeof ChatBadgeIcons>[0]> = {}): string[] {
+    const tree = ChatBadgeIcons({
+      twitchBadges: [TWITCH_SUB],
+      seventvBadge: SEVENTV,
+      thirdPartyBadges: [FFZ_LOADOUT],
+      streamNookMemberId: '123',
+      ...props,
+      rank,
+    });
+    return elements(tree).flatMap((e) => {
+      if (e.type === 'button') return [String((e.props as ClickableProps)['aria-label'])];
+      if ((e.props as { userId?: string }).userId === '123') return ['sn'];
+      return [];
+    });
+  }
+
+  // Fails without the change: there is no rank, every order draws the same.
+  it('draws the default order as before: platform, 7TV, add-ons, StreamNook', () => {
+    expect(drawn(DEFAULT_BADGE_ORDER_RANK)).toEqual(['1-Year Subscriber', '7TV Subscriber - 6 Months', 'FFZ Supporter', 'sn']);
+  });
+
+  it('puts 7TV before the platform badges when the order says so', () => {
+    const rank = rankForStored(moveTier(BADGE_TIER_DEFAULT_ORDER, '7tv', 0));
+    expect(drawn(rank)).toEqual(['7TV Subscriber - 6 Months', '1-Year Subscriber', 'FFZ Supporter', 'sn']);
+  });
+
+  it('puts the StreamNook badge first when the order says so', () => {
+    expect(drawn(rankForStored(['streamnook', 'platform']))).toEqual([
+      'sn',
+      '1-Year Subscriber',
+      '7TV Subscriber - 6 Months',
+      'FFZ Supporter',
+    ]);
+  });
+
+  it('orders the Homies custom badge apart from the Homies role badge', () => {
+    const only = { twitchBadges: [], seventvBadge: null, streamNookMemberId: null, thirdPartyBadges: [HOMIES_CUSTOM, HOMIES_ROLE] };
+    expect(drawn(DEFAULT_BADGE_ORDER_RANK, only)).toEqual(['Homies Custom', 'Homies VIP']);
+    const rolesFirst = rankForStored(['platform', '7tv', 'ffz', 'bttv', 'chatterino', 'homies', 'homies-custom']);
+    expect(drawn(rolesFirst, only)).toEqual(['Homies VIP', 'Homies Custom']);
+  });
+
+  // Fails without the change: no slot carries a tier, so no slot list is sorted
+  // for the custom order either; and the default order must cost no sort.
+  it('two ranks draw the same badges two ways, and the default order sorts nothing', () => {
+    const isSlots = (ctx: unknown) =>
+      Array.isArray(ctx) && ctx.length > 0 && typeof ctx[0] === 'object' && ctx[0] !== null && 'tier' in ctx[0] && 'node' in ctx[0];
+    const custom = rankForStored(['streamnook', 'platform']);
+    const sort = vi.spyOn(Array.prototype, 'sort');
+    let first: string[] = [];
+    let second: string[] = [];
+    try {
+      first = drawn(DEFAULT_BADGE_ORDER_RANK);
+      expect(sort.mock.contexts.filter(isSlots)).toHaveLength(0);
+      second = drawn(custom);
+      expect(sort.mock.contexts.filter(isSlots)).toHaveLength(1);
+    } finally {
+      sort.mockRestore();
+    }
+    expect(first).not.toEqual(second);
   });
 });

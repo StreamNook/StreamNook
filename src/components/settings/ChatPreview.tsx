@@ -39,6 +39,7 @@ import { lineButtons, type LineButton } from '../chat/modLine';
 import { bindLineStrips, bindLineWheel, useLineArt, useLineButtons, type LineArt } from '../chat/lineArt';
 import { useLineConfig, useModSliderSteps, useSliderConfig } from '../../services/moderation';
 import { ChatBadgeIcons, type ResolvedTwitchBadge } from '../chat/ChatBadgeIcons';
+import { useBadgeOrder } from '../../hooks/useBadgeOrder';
 import type { ThirdPartyBadge } from '../../services/badgeService';
 import moderatorArt from '../../assets/badge-preview/moderator.png';
 import subscriberArt from '../../assets/badge-preview/subscriber.png';
@@ -852,25 +853,30 @@ const SAMPLE_ADDONS: ThirdPartyBadge[] = [
 
 /** One sample row with seven badges at the chosen limit. The chip is the real
  *  one, so hovering it shows the real strip. */
-export const BadgeFoldPreview = ({ limit }: { limit: number }) => (
-  <SettingPreview>
-    <div className="glass-panel rounded-lg px-3 py-2 text-[14px] leading-relaxed">
-      <span className="sn-badge-strip mr-1.5">
-        <ChatBadgeIcons
-          twitchBadges={SAMPLE_TWITCH}
-          seventvBadge={null}
-          thirdPartyBadges={SAMPLE_ADDONS}
-          streamNookMemberId={null}
-          foldLimit={limit}
-          interactive
-          keyPrefix="pv"
-        />
-      </span>
-      <span className="font-bold">SampleChatter</span>
-      <span>: hello chat</span>
-    </div>
-  </SettingPreview>
-);
+export const BadgeFoldPreview = ({ limit }: { limit: number }) => {
+  // The saved badge order (SN-296), so the sample folds as chat would.
+  const badgeRank = useBadgeOrder();
+  return (
+    <SettingPreview>
+      <div className="glass-panel rounded-lg px-3 py-2 text-[14px] leading-relaxed">
+        <span className="sn-badge-strip mr-1.5">
+          <ChatBadgeIcons
+            twitchBadges={SAMPLE_TWITCH}
+            seventvBadge={null}
+            thirdPartyBadges={SAMPLE_ADDONS}
+            streamNookMemberId={null}
+            foldLimit={limit}
+            interactive
+            keyPrefix="pv"
+            rank={badgeRank}
+          />
+        </span>
+        <span className="font-bold">SampleChatter</span>
+        <span>: hello chat</span>
+      </div>
+    </SettingPreview>
+  );
+};
 
 /** The message box in a room with chat modes on, drawn the chosen way: the
  *  real chip, or the prompt in place of "Send a message". */

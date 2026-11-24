@@ -36,6 +36,28 @@ export function patchSettings(patch: SettingsPatch): Promise<void> {
   return invoke('patch_settings', { patch, source: SENDER_ID });
 }
 
+/**
+ * The `chat_design` fields Rust owns (SN-296): they change only through
+ * `edit_settings_list` and `reset_settings`, and Rust keeps its own copy over
+ * any `chat_design` a window sends (`adopt_backend_owned`). A window's store
+ * keeps the copy it holds for them too, never a caller's (often older) object.
+ */
+export const RUST_OWNED_CHAT_DESIGN_FIELDS = ['badge_order', 'hidden_badge_providers'] as const;
+
+/** `next` with every Rust-owned `chat_design` field taken from `held` (the
+ *  store's current settings). `next` comes back unchanged when it has no
+ *  `chat_design`. */
+export function keepRustOwnedChatDesign(next: Settings, held: Settings): Settings {
+  if (!next.chat_design) return next;
+  const design = { ...next.chat_design } as Record<string, unknown>;
+  const heldDesign = (held.chat_design ?? {}) as Record<string, unknown>;
+  for (const field of RUST_OWNED_CHAT_DESIGN_FIELDS) {
+    if (heldDesign[field] === undefined) delete design[field];
+    else design[field] = heldDesign[field];
+  }
+  return { ...next, chat_design: design as unknown as Settings['chat_design'] };
+}
+
 /** The keys whose values differ between two settings objects, as a patch. */
 export function settingsDiff(before: Settings, after: Settings): SettingsPatch {
   const patch: Record<string, unknown> = {};

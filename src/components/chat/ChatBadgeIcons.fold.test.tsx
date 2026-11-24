@@ -67,6 +67,7 @@ vi.mock('../../utils/badgeArtFailures', () => ({
 
 import { ChatBadgeIcons, type ResolvedTwitchBadge } from './ChatBadgeIcons';
 import type { ThirdPartyBadge } from '../../services/badgeService';
+import { BADGE_TIER_DEFAULT_ORDER, DEFAULT_BADGE_ORDER_RANK, moveTier, rankForStored } from '../../utils/badgeOrder';
 
 const twitch = (key: string, art: string, provider?: string): ResolvedTwitchBadge => ({
   key,
@@ -91,7 +92,14 @@ const CHATTERINO = addon('chatterino-1', 'chatterino');
 
 function html(props: Partial<Parameters<typeof ChatBadgeIcons>[0]>): string {
   return renderToStaticMarkup(
-    <ChatBadgeIcons twitchBadges={[]} seventvBadge={null} thirdPartyBadges={[]} streamNookMemberId={null} {...props} />,
+    <ChatBadgeIcons
+      twitchBadges={[]}
+      seventvBadge={null}
+      thirdPartyBadges={[]}
+      streamNookMemberId={null}
+      rank={DEFAULT_BADGE_ORDER_RANK}
+      {...props}
+    />,
   );
 }
 
@@ -188,6 +196,41 @@ describe('ChatBadgeIcons folding', () => {
     } finally {
       failedArt.value = '';
     }
+  });
+
+  // SN-296. Fails without the change: the fold runs on the arrival order
+  // (Twitch, 7TV, Chatterino, FFZ, member), so it keeps 7TV instead of FFZ.
+  it('folds in the viewer order: the add-ons furthest left are the ones kept', () => {
+    const rank = rankForStored(moveTier(moveTier(moveTier(BADGE_TIER_DEFAULT_ORDER, 'ffz', 0), 'chatterino', 1), '7tv', 14));
+    const markup = html({
+      twitchBadges: [MOD],
+      seventvBadge: SEVENTV,
+      thirdPartyBadges: [CHATTERINO, FFZ],
+      streamNookMemberId: '123',
+      foldLimit: 2,
+      rank,
+    });
+    const shown = badgeImages(markup);
+    expect(shown).toHaveLength(3);
+    expect(shown[0]).toContain('src="/ffz-3.png"');
+    expect(shown[1]).toContain('src="/mod.png"');
+    expect(shown[2]).toContain('src="/sn.webp"');
+    expect(markup).toContain('aria-label="2 more badges"');
+    const peeks = peekImages(markup);
+    expect(peeks).toHaveLength(2);
+    expect(peeks[0]).toContain('src="/chatterino-1.png"');
+    expect(peeks[1]).toContain('01HSUB');
+  });
+
+  // SN-296. Fails without the change: the sample folds as a plain add-on and
+  // the fold keeps FFZ and Chatterino instead.
+  it('a StreamNook badge in the add-on list folds as the member badge (the Settings sample)', () => {
+    const markup = html({ thirdPartyBadges: [FFZ, CHATTERINO, addon('sn-sample', 'streamnook')], foldLimit: 2 });
+    const shown = badgeImages(markup).join('');
+    expect(shown).toContain('/sn-sample.png');
+    expect(shown).toContain('/ffz-3.png');
+    expect(shown).not.toContain('/chatterino-1.png');
+    expect(peekImages(markup)[0]).toContain('/chatterino-1.png');
   });
 
   it('draws the pill as a plain face inside another control', () => {

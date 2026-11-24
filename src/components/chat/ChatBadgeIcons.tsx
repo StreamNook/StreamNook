@@ -9,7 +9,7 @@ import { openBadgeInfo } from '../../stores/badgeSpotlightStore';
 import { sevenTvBadgeRef, thirdPartyBadgeRef, twitchRowBadgeRef } from '../../utils/badgeSpotlight';
 import { IS_MOBILE } from '../../utils/platform';
 import { useStillChat } from '../../utils/lowPower';
-import { CHANNEL_SPECIFIC_TWITCH_BADGES } from '../../utils/badgeOrder';
+import { CHANNEL_SPECIFIC_TWITCH_BADGES, badgeTierId, type BadgeOrderRank } from '../../utils/badgeOrder';
 import { queueBadgeForCaching, getCachedBadgeUrl } from '../../services/badgeImageCacheService';
 import type { ThirdPartyBadge } from '../../services/badgeService';
 import { Logger } from '../../utils/logger';
@@ -112,6 +112,11 @@ interface ChatBadgeIconsProps {
    *  `7tv-<id>`, `tp-<provider>-<id>`, `sn`). Live previews use it to play a
    *  swap on the badge that just changed; chat rows leave it out. */
   wrapSlot?: (id: string, node: ReactNode) => ReactNode;
+  /** The viewer's badge order (`chat_design.badge_order`) as ranks. Required,
+   *  so no caller can forget it: chat rows pass `rankForStored` of their
+   *  `chat_design` read, other surfaces one read per list, the Settings preview
+   *  its in-edit order. This component subscribes to nothing for it. */
+  rank: BadgeOrderRank;
 }
 
 // A flex box around a block image: an inline-block button put the image on its
@@ -128,6 +133,8 @@ interface BadgeSlot {
   /** The cosmetic it draws, for `wrapSlot`. */
   id: string;
   kind: FoldKind;
+  /** The badge tier it belongs to (`badgeTierOrder.json`), for the viewer's order. */
+  tier: string;
   url: string;
   remote?: string;
   node: ReactNode;
@@ -156,6 +163,7 @@ export function ChatBadgeIcons({
   foldLimit = 0,
   keyPrefix = 'badge',
   wrapSlot,
+  rank,
 }: ChatBadgeIconsProps) {
   // Battery Saver or Freeze emotes: the 7TV badge's published still (utils/lowPower).
   const stillBadges = useStillChat();
@@ -200,6 +208,7 @@ export function ChatBadgeIcons({
       key: `${keyPrefix}-${badge.key}-${idx}`,
       id: `tw-${badge.key}`,
       kind: foldKind(info.provider ?? 'twitch', badge.key.split('/')[0]),
+      tier: 'platform',
       url: src,
       remote: info.image_url_4x || info.image_url_1x,
       node: (
@@ -237,6 +246,7 @@ export function ChatBadgeIcons({
       key: `${keyPrefix}-7tv`,
       id: `7tv-${seventvBadge.id}`,
       kind: 'seventv',
+      tier: '7tv',
       url,
       node: (
         <Tooltip content={<BadgeHoverCard badge={ref} clickable={hoverClickable} />} side="top" delay={BADGE_TOOLTIP_DELAY_MS} requirePointerMove>
@@ -262,6 +272,8 @@ export function ChatBadgeIcons({
     .forEach((badge, idx) => {
       const ref = thirdPartyBadgeRef(badge);
       const url = badge.image2x || badge.imageUrl;
+      // Homies custom is a tier of its own (by id or wear category).
+      const tier = badgeTierId(badge.provider, badge.id, badge.category);
       const img = (
         <img
           src={url}
@@ -278,7 +290,10 @@ export function ChatBadgeIcons({
       slots.push({
         key: `${keyPrefix}-tp-${badge.id}-${idx}`,
         id: `tp-${badge.provider}-${badge.id}`,
-        kind: 'addon',
+        // A StreamNook badge in the add-on list (the Settings preview's
+        // sample) folds as the member badge, as the real one does.
+        kind: tier === 'streamnook' ? 'streamnook' : 'addon',
+        tier,
         url,
         node: (
           <Tooltip content={<BadgeHoverCard badge={ref} clickable={hoverClickable} />} side="top" delay={BADGE_TOOLTIP_DELAY_MS} requirePointerMove>
@@ -299,6 +314,7 @@ export function ChatBadgeIcons({
       key: `${keyPrefix}-sn`,
       id: 'sn',
       kind: 'streamnook',
+      tier: 'streamnook',
       url: '',
       node: (
         <StreamNookBadge
@@ -313,6 +329,11 @@ export function ChatBadgeIcons({
 
   // Art that finally failed to load is dropped before folding, so a dead image
   // leaves no gap and no "+N" that opens onto nothing.
+  // The viewer's order (SN-296), before the failed-art drop and the fold, so
+  // the fold's indices point into the drawn order and the add-ons furthest
+  // left are the ones a fold keeps. The default order is the order the slots
+  // were pushed in, so it skips the sort.
+  if (!rank.isDefault) slots.sort(rank.compare);
   const failedArt = useFailedBadgeArt(slots.map((s) => s.url));
   const drawable = slots.filter((s) => !s.url || !failedArt.includes(`${s.url}\n`));
   const fold = foldBadges(

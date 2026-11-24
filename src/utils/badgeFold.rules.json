@@ -25,6 +25,9 @@
     { "name": "one add-on is plain", "kinds": ["role","addon"], "limit": 2, "shown": [0,1], "hidden": [], "tier": 0 },
     { "name": "add-ons only, member first", "kinds": ["seventv","addon","addon","addon","streamnook"], "limit": 3, "shown": [0,1,4], "hidden": [2,3], "tier": 3 },
     { "name": "seven add-ons are still epic", "kinds": ["addon","addon","addon","addon","addon","addon","addon"], "limit": 0, "shown": [0,1,2,3,4,5,6], "hidden": [], "tier": 3 },
-    { "name": "eight add-ons shown in full are legendary", "kinds": ["addon","addon","addon","addon","addon","addon","addon","addon"], "limit": 0, "shown": [0,1,2,3,4,5,6,7], "hidden": [], "tier": 4 }
+    { "name": "eight add-ons shown in full are legendary", "kinds": ["addon","addon","addon","addon","addon","addon","addon","addon"], "limit": 0, "shown": [0,1,2,3,4,5,6,7], "hidden": [], "tier": 4 },
+    { "name": "add-ons ordered before the platform still keep every platform badge", "kinds": ["seventv","addon","role","platform","streamnook"], "limit": 1, "shown": [2,3,4], "hidden": [0,1], "tier": 2 },
+    { "name": "the add-ons furthest left survive a fold", "kinds": ["addon","addon","platform","seventv","addon"], "limit": 2, "shown": [0,1,2], "hidden": [3,4], "tier": 2 },
+    { "name": "a member badge ordered first stays first", "kinds": ["streamnook","platform","role","addon","seventv"], "limit": 2, "shown": [0,1,2,3], "hidden": [4], "tier": 2 }
   ]
 }

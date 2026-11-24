@@ -8,6 +8,7 @@ import { parseBadges } from '../../services/twitchBadges';
 import { useChatterLook } from '../../hooks/useChatterLook';
 import { pickRoleBadge } from '../../utils/chatterBadges';
 import { ChatBadgeIcons, type ResolvedTwitchBadge, type TwitchBadgeInfo } from './ChatBadgeIcons';
+import { useBadgeOrder } from '../../hooks/useBadgeOrder';
 import type { ThirdPartyBadge } from '../../services/badgeService';
 import type { ProviderId } from '../../types/providers';
 
@@ -72,6 +73,8 @@ export function PinnedChatter({
     [badgeTag, channelId],
   );
   const look = useChatterLook({ provider, userId, name, login, shownName, color, twitchBadges });
+  // The viewer's badge order (SN-296), as chat rows draw it.
+  const badgeRank = useBadgeOrder();
   const isBar = variant === 'bar';
   const isLine = variant === 'line';
   const roleBadge = useMemo(() => (isBar ? pickRoleBadge(look.twitchBadges) : null), [isBar, look.twitchBadges]);
@@ -88,6 +91,7 @@ export function PinnedChatter({
             streamNookMemberId={null}
             interactive={false}
             keyPrefix="pinbar"
+            rank={badgeRank}
           />
         </span>
       )}
@@ -108,6 +112,7 @@ export function PinnedChatter({
             interactive={!isLine}
             foldLimit={isLine && !fold ? undefined : look.foldLimit}
             keyPrefix="pin"
+            rank={badgeRank}
           />
         </span>
       )}

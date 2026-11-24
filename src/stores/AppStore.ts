@@ -13,7 +13,7 @@ import { compactChatPlacement } from '../utils/compactView';
 import { reportCodecPreference } from '../utils/codecPreference';
 import { setInlineEmoteScale } from '../services/emoteService';
 import { updatePresence } from '../services/supabaseService';
-import { patchSettings, settingsDiff } from '../utils/settingsBroadcast';
+import { keepRustOwnedChatDesign, patchSettings, RUST_OWNED_CHAT_DESIGN_FIELDS, settingsDiff } from '../utils/settingsBroadcast';
 import { IS_MOBILE, isMainWindow } from '../utils/platform';
 import { clipTargetOf, type ClipRequest } from '../utils/clipTarget';
 import { openClip } from './clipSessionStore';
@@ -671,6 +671,13 @@ export interface AppState {
   removeToast: (id: number) => void;
   loadSettings: () => Promise<void>;
   updateSettings: (newSettings: Settings) => Promise<void>;
+  /** Sets Rust-owned `chat_design` fields (`RUST_OWNED_CHAT_DESIGN_FIELDS`) in
+   *  this window's store from an answer Rust just gave (the badge services
+   *  switches, SN-296). Local only: it writes nothing anywhere, and a name
+   *  outside that list is ignored. */
+  setRustOwnedChatDesign: (
+    fields: Partial<Pick<NonNullable<Settings['chat_design']>, 'badge_order' | 'hidden_badge_providers'>>,
+  ) => void;
   watchStreaks: Record<string, number>;
   /** Twitch channel id -> its Shared Viewership group, for the stream cards.
    *  Owned by Rust's home snapshot; only channels in a group are present, and
@@ -2484,7 +2491,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     const state = get();
     const kept: Record<string, unknown> = {};
     for (const key of RUST_ONLY_KEYS) kept[key] = (state.settings as unknown as Record<string, unknown>)[key];
-    const next = { ...newSettings, ...kept } as Settings;
+    // The badge order and badge services are Rust's too (SN-296): this
+    // window ignores its own settings event, so a caller's older copy kept
+    // here would show until some other write.
+    const next = keepRustOwnedChatDesign({ ...newSettings, ...kept } as Settings, state.settings);
     if (state.isTheaterMode) {
       // Compact View keeps chat hidden unless the viewer keeps it there; either
       // way the placement to come back to follows the change.
@@ -2501,6 +2511,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (newSettings.error_reporting_enabled !== oldSettings.error_reporting_enabled) {
       setDiagnosticsEnabled(newSettings.error_reporting_enabled !== false);
     }
+  },
+  setRustOwnedChatDesign: (fields) => {
+    const settings = get().settings;
+    const design = { ...(settings.chat_design ?? {}) } as Record<string, unknown>;
+    for (const field of RUST_OWNED_CHAT_DESIGN_FIELDS) {
+      if (field in fields) design[field] = fields[field];
+    }
+    set({ settings: { ...settings, chat_design: design as unknown as Settings['chat_design'] } });
   },
   loadFollowedStreams: async () => {
     if (followedInFlight) return followedInFlight;

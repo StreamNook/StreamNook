@@ -47,6 +47,9 @@ interface PicksState {
 
   /** Your identity: the saved copy first when there is none yet, then fresh. */
   loadIdentity: (user: PicksUser) => Promise<void>;
+  /** The badge order changed (SN-296): the saved header, which Rust re-ranks
+   *  on read with no network; with none saved for this account, a full read. */
+  rerankIdentity: (user: PicksUser) => Promise<void>;
   /** Both picker halves, the bio and the 7TV status; each lands on its own. */
   loadPicks: (user: PicksUser, opts?: { external?: boolean }) => Promise<void>;
   patchSn: (fn: (sn: StreamNookPickerView) => StreamNookPickerView) => void;
@@ -168,6 +171,18 @@ export const usePicksStore = create<PicksState>((set, get) => {
       });
     },
 
+    rerankIdentity: async (user) => {
+      const { userId } = user;
+      if (!userId) return;
+      const cached = await invoke<OwnIdentityView | null>('own_identity_header_cached', { userId }).catch(
+        () => null,
+      );
+      if (!forUser(get, userId)) return;
+      // `identityFresh` stays as it was: the order changed, not the account.
+      if (cached) set({ identity: cached });
+      else await get().loadIdentity(user);
+    },
+
     patchSn: (fn) => set((s) => (s.sn ? { sn: fn(s.sn) } : {})),
     patchExt: (fn) => set((s) => (s.ext ? { ext: fn(s.ext) } : {})),
     setSn: (sn) => set({ sn }),
@@ -240,9 +255,14 @@ export function useOwnPicks(user: PicksUser | null, active = true): void {
       void now.loadIdentity(who);
       void now.loadPicks(who, { external: false });
     });
+    // Your badge order changed in some window (SN-296): the header row follows it.
+    const unlistenOrder = listen('badge-order-changed', () => {
+      void usePicksStore.getState().rerankIdentity(who);
+    });
     return () => {
       unsubscribe();
       void unlisten.then((fn) => fn());
+      void unlistenOrder.then((fn) => fn());
     };
   }, [active, userId, login, displayName]);
 }

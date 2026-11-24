@@ -1,7 +1,7 @@
 // The member's hero band: their avatar, painted name, worn badges,
 // applied atmosphere, view count, and rank. Doubles as a drag handle.
 
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { X, User, Eye } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { StreamNookBadge, getTier } from '../StreamNookBadge';
@@ -17,6 +17,9 @@ import { useLowPower } from '../../utils/lowPower';
 import { ProfileNameplate } from './ProfileNameplate';
 import { useProfileLink } from './useProfileLink';
 import { useOwnBadgeHidden } from '../../hooks/useOwnStreamNookBadge';
+import { badgeTierId } from '../../utils/badgeOrder';
+import { useBadgeOrder } from '../../hooks/useBadgeOrder';
+import { orderHeroBadges } from './badgeGroupOrder';
 
 export function MemberProfileHero({
   userId,
@@ -39,6 +42,8 @@ export function MemberProfileHero({
   // Your own badge off your own name (clean screenshots); a preview of what
   // others see keeps it.
   const ownBadgeOff = useOwnBadgeHidden(userId) && !preview;
+  // The viewer's badge order (SN-296) for the worn row.
+  const badgeRank = useBadgeOrder();
   const {
     info,
     namePaint,
@@ -159,17 +164,8 @@ export function MemberProfileHero({
                 );
                 // stopPropagation so a badge click opens the nested profile
                 // instead of starting a drag.
-                return (
-                  // Canonical badge order, the same as chat (utils/badgeOrder):
-                  // Twitch global, then 7TV, then third-party (BTTV Pro among
-                  // them), then StreamNook last. No channel context here, so the
-                  // channel-contextual tier (sub/poll) never appears.
-                  <div
-                    className="flex flex-wrap items-center gap-1.5"
-                    onPointerDown={(e) => e.stopPropagation()}
-                  >
-                    {twitch && imgBadge(twitch.src, `Twitch: ${twitch.title}`, 'tw')}
-                    {seventv && (() => {
+                const sevenTvNode = seventv
+                  ? (() => {
                       const urls = getBadgeImageUrls(seventv as any);
                       return urls.url4x ? (
                         <Tooltip content={`7TV: ${seventv.tooltip || seventv.name}`} side="bottom">
@@ -181,14 +177,43 @@ export function MemberProfileHero({
                           />
                         </Tooltip>
                       ) : null;
-                    })()}
-                    {thirdParty.map((b: any) =>
-                      imgBadge(b.src, `${b.title} (${b.provider.toUpperCase()})`, b.key || b.title),
-                    )}
-                    {bttvPro && imgBadge(bttvPro.src, 'BTTV Pro', 'bttvpro')}
-                    {memberNumber !== null && userId && !ownBadgeOff && (
-                      <StreamNookBadge userId={userId} side="bottom" className="h-[18px] w-[18px] flex-shrink-0 object-contain" />
-                    )}
+                    })()
+                  : null;
+                // Each worn badge with its tier (SN-296). Listed in today's
+                // order: Twitch global, 7TV, third-party, BTTV Pro, StreamNook.
+                // No channel context here, so the channel-contextual tier
+                // (sub/poll) never appears.
+                const items: { tier: string; key: string; node: ReactNode }[] = [
+                  ...(twitch ? [{ tier: 'platform', key: 'tw', node: imgBadge(twitch.src, `Twitch: ${twitch.title}`, 'tw') }] : []),
+                  ...(sevenTvNode ? [{ tier: '7tv', key: '7tv', node: sevenTvNode }] : []),
+                  ...thirdParty.map((b: any) => ({
+                    tier: badgeTierId(b.provider, b.key),
+                    key: `tp-${b.key || b.title}`,
+                    node: imgBadge(b.src, `${b.title} (${b.provider.toUpperCase()})`, b.key || b.title),
+                  })),
+                  ...(bttvPro ? [{ tier: 'bttv', key: 'bttvpro', node: imgBadge(bttvPro.src, 'BTTV Pro', 'bttvpro') }] : []),
+                  ...(memberNumber !== null && userId && !ownBadgeOff
+                    ? [
+                        {
+                          tier: 'streamnook',
+                          key: 'sn',
+                          node: (
+                            <StreamNookBadge userId={userId} side="bottom" className="h-[18px] w-[18px] flex-shrink-0 object-contain" />
+                          ),
+                        },
+                      ]
+                    : []),
+                ];
+                return (
+                  // The viewer's badge order (utils/badgeOrder), the same as
+                  // chat; the default order keeps the list as built above.
+                  <div
+                    className="flex flex-wrap items-center gap-1.5"
+                    onPointerDown={(e) => e.stopPropagation()}
+                  >
+                    {orderHeroBadges(items, badgeRank).map((item) => (
+                      <Fragment key={item.key}>{item.node}</Fragment>
+                    ))}
                   </div>
                 );
               })()}

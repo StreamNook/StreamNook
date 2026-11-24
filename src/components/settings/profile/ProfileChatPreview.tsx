@@ -8,6 +8,7 @@ import { useFreshIds } from '../../../hooks/useFreshIds';
 import { ExternalLink } from 'lucide-react';
 import { AtmosphereBackground } from '../../AtmosphereBackground';
 import { ChatBadgeIcons, type ResolvedTwitchBadge, type SevenTvBadgeLike } from '../../chat/ChatBadgeIcons';
+import { useBadgeOrder } from '../../../hooks/useBadgeOrder';
 import { Tooltip } from '../../ui/Tooltip';
 import { computePaintStyle } from '../../../services/seventvService';
 import { paintSwapStyle } from '../../../services/paintStyle';
@@ -79,6 +80,8 @@ export function ProfileChatPreview({
   };
   // Your fold limit from Chat settings, so the line folds like your chat does.
   const foldLimit = badgeFoldLimit(useAppStore((s) => s.settings?.chat_design?.badge_fold_limit));
+  // Your badge order (SN-296), so the line orders badges as your chat does.
+  const badgeRank = useBadgeOrder();
   // Your paint shadow setting, so the name glows as it does in your chat.
   const shadowMode = useAppStore((s) => s.settings?.cosmetics?.paint_shadows) ?? 'all';
   // The worn Twitch badge in the shape chat rows carry; the key is the one the
@@ -154,6 +157,7 @@ export function ProfileChatPreview({
               streamNookMemberId={memberId}
               foldLimit={foldLimit}
               keyPrefix="profile-preview"
+              rank={badgeRank}
               wrapSlot={wrapSlot}
             />
           </span>

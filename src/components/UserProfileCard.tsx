@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback, useSyncExternalStore } from 'react';
+import { Fragment, useState, useEffect, useMemo, useRef, useCallback, useSyncExternalStore } from 'react';
 import { ExternalAnchor } from './ui/ExternalAnchor';
 import { MessageCircle, UserPlus, UserMinus, Loader2, ChevronLeft, ChevronUp, Pencil, X, Share2, Check, EyeOff, History } from 'lucide-react';
 import { filterChannelKey, isHiddenInScope } from '../utils/chatFilters';
@@ -64,6 +64,8 @@ import { EmoteText, useTextEmotes } from '../utils/emoteText';
 import { useChannelEmotes } from '../stores/chatConnectionStore';
 import { historyKey } from '../utils/chatterIdentity';
 import { isChannelScopedTwitchBadge } from '../utils/badgeOrder';
+import { useBadgeOrder } from '../hooks/useBadgeOrder';
+import { orderBadgeGroups, sortGroupBadges } from './profile/badgeGroupOrder';
 import { usePlatformAccountStore } from '../stores/platformAccountStore';
 import { isImeComposing } from '../utils/imeComposing';
 import { openBadgeSpotlight } from '../stores/badgeSpotlightStore';
@@ -754,6 +756,8 @@ const UserProfileCard = ({
   // Which rows this card shows. Subscribed (not a one-shot read) so toggling a
   // row in Settings updates an open card.
   const cardPrefs = useAppStore((s) => s.settings.user_card);
+  // The viewer's badge order (SN-296): the badge panel's groups follow it.
+  const badgeRank = useBadgeOrder();
   // Pronouns (opt-in) and the private note, both served by Rust.
   const [pronouns, setPronouns] = useState<string | null>(null);
   useEffect(() => {
@@ -1814,95 +1818,114 @@ const UserProfileCard = ({
                   </p>
                 )}
                 <div className={isMemberCard ? 'flex flex-wrap gap-2' : 'glass-panel rounded-md px-3 py-3 space-y-3'}>
-                {renderBadgeGroup('Twitch', twitchBadges, (b, i) => (
-                  <Tooltip key={`twitch-${b.id}-${i}`} content={b.description ? `${b.title}\n${b.description}` : b.title} side="top">
-                    <img
-                      src={b.src}
-                      alt={b.title}
-                      className="w-5 h-5 cursor-pointer hover:scale-110 transition-transform"
-                      onClick={() => openBadgesWithTargetInMain({ tab: 'twitch-badges', query: b.title })}
-                      onError={e => { e.currentTarget.style.display = 'none'; }}
-                    />
-                  </Tooltip>
-                ))}
-                {renderBadgeGroup('7TV', seventvBadges, (b, i) => (
-                  <Tooltip key={`7tv-${b.id}-${i}`} content={b.title} side="top">
-                    <FallbackImage
-                      src={b.src}
-                      fallbackUrls={b.fallbackUrls}
-                      alt={b.title}
-                      className="w-5 h-5 cursor-pointer hover:scale-110 transition-transform"
-                      onClick={() => openBadgesWithBadgeInMain(b.id)}
-                    />
-                  </Tooltip>
-                ))}
-                {(() => {
-                  // Third-party chat-client badges, grouped per provider so each
-                  // badge shows its source (FrankerFaceZ / BetterTTV / Chatterino
-                  // / …) instead of a single undifferentiated "Other" row.
-                  const renderThirdPartyItem = (b: any, i: number) => (
-                    <Tooltip key={`3p-${b.id}-${i}`} content={b.title} side="top">
-                      <img
-                        src={b.src}
-                        alt={b.title}
-                        className="w-5 h-5 cursor-pointer hover:scale-110 transition-transform"
-                        // The badge's spotlight card, in this window. Rust
-                        // normalises the provider case ('bttv' contributor
-                        // badges, 'BTTV' Pro) and the loadout id space.
-                        onClick={() => openBadgeSpotlight(thirdPartyBadgeRef({
-                          id: b.id,
-                          title: b.title,
-                          provider: b.provider,
-                          description: b.description,
-                          image4x: b.src,
-                          link: b.link,
-                        }))}
-                        onError={e => { e.currentTarget.style.display = 'none'; }}
-                      />
-                    </Tooltip>
-                  );
-                  const known = new Set(THIRD_PARTY_PROVIDER_GROUPS.map(g => g.key));
-                  const ungrouped = visibleThirdPartyBadges.filter(b => !known.has(providerGroupKey(b.provider)));
-                  return (
-                    <>
-                      {THIRD_PARTY_PROVIDER_GROUPS.map(({ key, label }) =>
-                        renderBadgeGroup(
-                          label,
-                          visibleThirdPartyBadges.filter(b => providerGroupKey(b.provider) === key),
-                          renderThirdPartyItem,
-                          `3p-${key}`,
-                        ),
-                      )}
-                      {renderBadgeGroup('Other', ungrouped, renderThirdPartyItem, '3p-other')}
-                    </>
-                  );
-                })()}
-                {/* StreamNook badges. The active selection renders with the full
-                    tier-card tooltip (user identity surface). Other owned-but-
-                    inactive badges render as simple thumbnails alongside it,
-                    matching how 7TV / Third-party expose multiple owned items. */}
-                {streamNookBadgeCount > 0 && (
-                  <div className={badgeGroupTile}>
-                    <p className="text-[10px] text-textSecondary uppercase tracking-wider font-medium mb-2">
-                      StreamNook <span className="text-textSecondary/50 tabular-nums">{streamNookBadgeCount}</span>
-                    </p>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {streamNookUserNumber !== null && (
-                        <StreamNookBadge userId={cardMemberId} className="w-5 h-5 inline-block object-contain" />
-                      )}
-                      {inactiveOwnedSlugs.map(({ slug, cosmetic }) => (
-                        <Tooltip key={`sn-${slug}`} content={cosmetic.name} side="top">
-                          <CosmeticArt
-                            cosmetic={cosmetic}
-                            chatSize
-                            className="w-5 h-5 inline-block object-contain cursor-pointer hover:scale-110 transition-transform"
-                            onClick={() => openBadgesOnStreamNookInMain()}
+                {/* The groups follow the viewer's badge order (SN-296): under
+                    the default order Twitch, 7TV, the chat clients, Other,
+                    StreamNook, as before. */}
+                {orderBadgeGroups(
+                  [
+                    {
+                      key: 'platform',
+                      node: renderBadgeGroup('Twitch', twitchBadges, (b, i) => (
+                        <Tooltip key={`twitch-${b.id}-${i}`} content={b.description ? `${b.title}\n${b.description}` : b.title} side="top">
+                          <img
+                            src={b.src}
+                            alt={b.title}
+                            className="w-5 h-5 cursor-pointer hover:scale-110 transition-transform"
+                            onClick={() => openBadgesWithTargetInMain({ tab: 'twitch-badges', query: b.title })}
+                            onError={e => { e.currentTarget.style.display = 'none'; }}
                           />
                         </Tooltip>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                      )),
+                    },
+                    {
+                      key: '7tv',
+                      node: renderBadgeGroup('7TV', seventvBadges, (b, i) => (
+                        <Tooltip key={`7tv-${b.id}-${i}`} content={b.title} side="top">
+                          <FallbackImage
+                            src={b.src}
+                            fallbackUrls={b.fallbackUrls}
+                            alt={b.title}
+                            className="w-5 h-5 cursor-pointer hover:scale-110 transition-transform"
+                            onClick={() => openBadgesWithBadgeInMain(b.id)}
+                          />
+                        </Tooltip>
+                      )),
+                    },
+                    ...(() => {
+                      // Third-party chat-client badges, grouped per provider so each
+                      // badge shows its source (FrankerFaceZ / BetterTTV / Chatterino
+                      // / …) instead of a single undifferentiated "Other" row.
+                      const renderThirdPartyItem = (b: any, i: number) => (
+                        <Tooltip key={`3p-${b.id}-${i}`} content={b.title} side="top">
+                          <img
+                            src={b.src}
+                            alt={b.title}
+                            className="w-5 h-5 cursor-pointer hover:scale-110 transition-transform"
+                            // The badge's spotlight card, in this window. Rust
+                            // normalises the provider case ('bttv' contributor
+                            // badges, 'BTTV' Pro) and the loadout id space.
+                            onClick={() => openBadgeSpotlight(thirdPartyBadgeRef({
+                              id: b.id,
+                              title: b.title,
+                              provider: b.provider,
+                              description: b.description,
+                              image4x: b.src,
+                              link: b.link,
+                            }))}
+                            onError={e => { e.currentTarget.style.display = 'none'; }}
+                          />
+                        </Tooltip>
+                      );
+                      const known = new Set(THIRD_PARTY_PROVIDER_GROUPS.map(g => g.key));
+                      const ungrouped = visibleThirdPartyBadges.filter(b => !known.has(providerGroupKey(b.provider)));
+                      return [
+                        ...THIRD_PARTY_PROVIDER_GROUPS.map(({ key, label }) => ({
+                          key,
+                          node: renderBadgeGroup(
+                            label,
+                            // Homies holds two tiers (role and custom badges): they follow the order.
+                            sortGroupBadges(visibleThirdPartyBadges.filter(b => providerGroupKey(b.provider) === key), badgeRank),
+                            renderThirdPartyItem,
+                            `3p-${key}`,
+                          ),
+                        })),
+                        { key: 'other', node: renderBadgeGroup('Other', ungrouped, renderThirdPartyItem, '3p-other') },
+                      ];
+                    })(),
+                    {
+                      key: 'streamnook',
+                      // StreamNook badges. The active selection renders with the full
+                      // tier-card tooltip (user identity surface). Other owned-but-
+                      // inactive badges render as simple thumbnails alongside it,
+                      // matching how 7TV / Third-party expose multiple owned items.
+                      node: streamNookBadgeCount > 0 && (
+                        <div className={badgeGroupTile}>
+                          <p className="text-[10px] text-textSecondary uppercase tracking-wider font-medium mb-2">
+                            StreamNook <span className="text-textSecondary/50 tabular-nums">{streamNookBadgeCount}</span>
+                          </p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {streamNookUserNumber !== null && (
+                              <StreamNookBadge userId={cardMemberId} className="w-5 h-5 inline-block object-contain" />
+                            )}
+                            {inactiveOwnedSlugs.map(({ slug, cosmetic }) => (
+                              <Tooltip key={`sn-${slug}`} content={cosmetic.name} side="top">
+                                <CosmeticArt
+                                  cosmetic={cosmetic}
+                                  chatSize
+                                  className="w-5 h-5 inline-block object-contain cursor-pointer hover:scale-110 transition-transform"
+                                  onClick={() => openBadgesOnStreamNookInMain()}
+                                />
+                              </Tooltip>
+                            ))}
+                          </div>
+                        </div>
+                      ),
+                    },
+                  ],
+                  badgeRank,
+                ).map((g) => (
+                  <Fragment key={g.key}>{g.node}</Fragment>
+                ))}
               </div>
             </div>
           )}
