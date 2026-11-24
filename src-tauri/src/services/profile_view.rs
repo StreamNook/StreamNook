@@ -13,6 +13,7 @@ use crate::commands::chat_identity::ChatIdentityBadge;
 use crate::commands::identity::IdentityLoadout;
 use crate::models::chat_layout::PaintView;
 use crate::models::user::UserInfo;
+use crate::services::badge_order::BadgeRank;
 use crate::services::badge_service::UserBadgesResponse;
 use crate::services::bttv_pro_service::{self, BttvProBadge};
 use crate::services::cosmetics_registry::{self as registry, SnBadge};
@@ -65,6 +66,11 @@ impl ProfileBadge {
 pub struct BadgeGroup {
     /// "Twitch", "7TV" or "Chat clients".
     pub title: String,
+    /// The badge tier the group is ordered by (`rank_sheet`): `platform` (the
+    /// "Twitch" group), `7tv`, a chat client's provider key, `other` or
+    /// `streamnook`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub key: String,
     pub badges: Vec<ProfileBadge>,
 }
 
@@ -279,7 +285,8 @@ pub struct ProfileSheet {
     /// The same paint as 7TV defines it, for renderers that paint with CSS.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paint_def: Option<Value>,
-    /// Non-empty groups in their fixed order, images only.
+    /// Non-empty groups in the viewer's badge order (`rank_sheet`, on every
+    /// read), images only.
     pub groups: Vec<BadgeGroup>,
     /// Present only for a StreamNook member.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -302,7 +309,9 @@ pub struct ProfileSheet {
     /// Twitch holds for it. Absent for a non-member.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page_link: Option<PageLink>,
-    /// What they WEAR, in surface order, capped like the You card's row (members only).
+    /// What they WEAR, in the viewer's badge order, capped like the You card's
+    /// row (members only). The cache keeps the uncapped row; `rank_sheet` ranks
+    /// and caps it on every read.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub worn: Vec<ProfileBadge>,
     /// Their 7TV account, for the "open on 7TV" button.
@@ -499,23 +508,24 @@ fn pick_chat_clients(raw: Vec<ProfileBadge>, pro: Option<ProfileBadge>, filter: 
     list
 }
 
-/// Everyone's badge groups: StreamNook first (on a profile it is what matters
-/// most), then Twitch, 7TV, one group per chat client in the chat's own order,
-/// and "Other" for a provider this list does not know.
+/// Everyone's badge groups, each keyed by the tier `rank_sheet` orders it by,
+/// built in the default order: Twitch (`platform`), 7TV, one group per chat
+/// client in the chat's own order, "Other" (`other`) for a provider this list
+/// does not know, and StreamNook. Every read re-ranks them by the viewer's order.
 fn badge_groups(twitch: Vec<ProfileBadge>, seventv: Vec<ProfileBadge>, chat: Vec<ProfileBadge>, streamnook: Vec<ProfileBadge>) -> Vec<BadgeGroup> {
     let mut groups = Vec::new();
-    let mut push = |title: &str, list: Vec<ProfileBadge>| {
+    let mut push = |title: &str, key: &str, list: Vec<ProfileBadge>| {
         if !list.is_empty() {
-            groups.push(BadgeGroup { title: title.into(), badges: list });
+            groups.push(BadgeGroup { title: title.into(), key: key.into(), badges: list });
         }
     };
-    push("StreamNook", streamnook);
-    push("Twitch", twitch);
-    push("7TV", seventv);
+    push("Twitch", crate::services::badge_order::PLATFORM_TIER, twitch);
+    push("7TV", "7tv", seventv);
     for (key, title) in PROVIDER_GROUPS {
-        push(title, chat.iter().filter(|b| provider_key(b) == key).cloned().collect());
+        push(title, key, chat.iter().filter(|b| provider_key(b) == key).cloned().collect());
     }
-    push("Other", chat.iter().filter(|b| !PROVIDER_GROUPS.iter().any(|(key, _)| provider_key(b) == *key)).cloned().collect());
+    push("Other", "other", chat.iter().filter(|b| !PROVIDER_GROUPS.iter().any(|(key, _)| provider_key(b) == *key)).cloned().collect());
+    push("StreamNook", "streamnook", streamnook);
     groups
 }
 
@@ -549,7 +559,8 @@ struct WornInputs<'a> {
 
 /// The row of what a member WEARS, one builder for the sheet and the You header:
 /// Twitch, the selected 7TV badge, the chat-client badges their loadout lets show
-/// (with BetterTTV Pro), their StreamNook badge last, in surface order, capped.
+/// (with BetterTTV Pro) and their StreamNook badge, deduped and uncapped: every
+/// read ranks and caps it by the viewer's order (`rank_worn`).
 fn worn_row(w: WornInputs) -> Vec<ProfileBadge> {
     let chat = pick_chat_clients(w.chat, w.pro, w.filter, false);
     let rest: Vec<ProfileBadge> = w.twitch.into_iter().chain(w.seventv).chain(chat).collect();
@@ -745,6 +756,7 @@ pub fn cached_sheet(user_id: &str, channel_id: Option<&str>, open_id: Option<&st
     let line = next_roast(&mut entry.roast, entry.roast_hours, open_id, &mut rand);
     set_roast(&mut entry.sheet, line);
     let mut sheet = entry.sheet.clone();
+    rank_sheet(&mut sheet, &crate::services::badge_order::current());
     without_own_badge(&sheet.user_id, &mut sheet.worn);
     Some(sheet)
 }
@@ -1215,6 +1227,7 @@ pub async fn profile_sheet(
     )
     .await;
     let mut sheet = settle_roast(&key, open_id, built);
+    rank_sheet(&mut sheet, &crate::services::badge_order::current());
     without_own_badge(&sheet.user_id, &mut sheet.worn);
     sheet
 }
@@ -1227,6 +1240,32 @@ fn without_own_badge(user_id: &str, row: &mut Vec<ProfileBadge>) {
     if crate::services::chat_row_view::own_badge_hidden(user_id) {
         row.retain(|b| provider_key(b) != "streamnook");
     }
+}
+
+/// A badge group's rank: its key's tier; Homies at the smaller rank of its two
+/// tiers (the role badges and the custom badge share the group); "Other" at the
+/// unknown rank, right after the rightmost chat client.
+fn group_rank(key: &str, rank: &BadgeRank) -> u8 {
+    match key {
+        "homies" => rank.rank("homies").min(rank.rank(crate::services::badge_order::HOMIES_CUSTOM_TIER)),
+        "other" => rank.unknown(),
+        tier => rank.rank(tier),
+    }
+}
+
+/// A sheet as it leaves Rust, in the viewer's badge order: the groups by their
+/// key, each group's badges by their tier (stably: BTTV Pro stays after the
+/// member's other BetterTTV badge, a Homies custom badge sorts apart from the
+/// role badges), and the worn row ranked and capped (`rank_worn`). Runs on
+/// every read, so a cached sheet follows an order changed after it was built.
+pub fn rank_sheet(sheet: &mut ProfileSheet, rank: &BadgeRank) {
+    sheet.groups.sort_by_key(|g| group_rank(&g.key, rank));
+    for group in sheet.groups.iter_mut() {
+        group
+            .badges
+            .sort_by_key(|b| rank.rank(&crate::services::badge_order::tier_id(b.provider.as_deref().unwrap_or(""), &b.id)));
+    }
+    sheet.worn = rank_worn(&sheet.worn, rank);
 }
 
 // ---- The viewer's own identity header ----------------------------------------------
@@ -1252,9 +1291,15 @@ pub struct OwnIdentity {
     /// The Twitch profile banner; None when the account has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub banner_url: Option<String>,
-    /// What is WORN, in surface order (Twitch, 7TV, the other chat apps, the
-    /// StreamNook badge last), images only, deduped, capped.
+    /// What is WORN, in the viewer's badge order, images only, deduped, capped
+    /// (`rank_worn`). The saved file keeps it capped under the order it was
+    /// built with, so an older build reads a row it can draw.
     pub badges: Vec<ProfileBadge>,
+    /// The worn row before the cap, saved in the header file only: every read
+    /// ranks and caps `badges` from it under the current order, then clears it,
+    /// so no answer carries it. A file an older build wrote has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub worn_all: Vec<ProfileBadge>,
     /// Present only for a StreamNook member; drawn after the others.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub streamnook: Option<SnBadge>,
@@ -1300,12 +1345,32 @@ fn own_path() -> Option<std::path::PathBuf> {
 }
 
 /// The header as last built, from disk, so the You tab paints on its first
-/// frame. None for another account or before the first build.
+/// frame, ranked by the current badge order. None for another account or
+/// before the first build.
 pub fn cached_own_identity(user_id: &str) -> Option<OwnIdentity> {
     let bytes = std::fs::read(own_path()?).ok()?;
-    let mut header: OwnIdentity = serde_json::from_slice(&bytes).ok()?;
+    header_from_file(&bytes, user_id, &crate::services::badge_order::current())
+}
+
+/// A saved header read for `user_id` and answered under `rank`; None for
+/// another account or a file that does not parse.
+fn header_from_file(bytes: &[u8], user_id: &str, rank: &BadgeRank) -> Option<OwnIdentity> {
+    let header: OwnIdentity = serde_json::from_slice(bytes).ok()?;
+    (header.user_id == user_id).then(|| own_header_answer(header, rank))
+}
+
+/// The header as it leaves Rust: its badge row ranked and capped under `rank`
+/// from the uncapped `worn_all` (a file an older build wrote has none and keeps
+/// the `badges` it saved), the viewer's own StreamNook badge left off when they
+/// turned it off, and `worn_all` dropped, so the phones get the shape they
+/// always had.
+fn own_header_answer(mut header: OwnIdentity, rank: &BadgeRank) -> OwnIdentity {
+    if !header.worn_all.is_empty() {
+        header.badges = rank_worn(&header.worn_all, rank);
+    }
     without_own_badge(&header.user_id, &mut header.badges);
-    (header.user_id == user_id).then_some(header)
+    header.worn_all.clear();
+    header
 }
 
 /// The header's last inputs, so a saved loadout can rebuild the file without a
@@ -1392,6 +1457,7 @@ pub async fn own_identity(user_id: &str, login: &str, display_name: &str) -> Own
         streamnook: streamnook.as_ref(),
     });
     let (paint_def, paint) = worn_paint(user_id, inventory.as_ref());
+    let rank = crate::services::badge_order::current();
     let header = OwnIdentity {
         user_id: user_id.to_string(),
         login: login.to_string(),
@@ -1402,7 +1468,8 @@ pub async fn own_identity(user_id: &str, login: &str, display_name: &str) -> Own
         name_color,
         picture: pictures.get(user_id).cloned().flatten().and_then(|p| pick_avatar(&p, 56.0, 3.0, true)),
         banner_url,
-        badges: worn,
+        badges: rank_worn(&worn, &rank),
+        worn_all: worn,
         streamnook,
         atmosphere: look.atmosphere,
         cologne: look.cologne,
@@ -1411,9 +1478,7 @@ pub async fn own_identity(user_id: &str, login: &str, display_name: &str) -> Own
     if should_persist_own(registry::members_loaded(), is_member, &loadout) {
         save_own_header(user_id, loadout_stamp, &header);
     }
-    let mut header = header;
-    without_own_badge(&header.user_id, &mut header.badges);
-    header
+    own_header_answer(header, &rank)
 }
 
 /// The chat-client badges (FFZ, BetterTTV, Chatterino and the rest) someone wears:
@@ -1442,9 +1507,9 @@ fn chat_clients_worn(
 }
 
 /// The header's badge row: what Twitch, 7TV and the other apps show plus your
-/// StreamNook badge, deduped, in the one surface order every badge row uses
-/// (`badge_service::surface_rank`: StreamNook last). The cap never squeezes the
-/// StreamNook badge out, and one the other apps also list is not drawn twice.
+/// StreamNook badge, deduped (one the other apps also list is not drawn twice),
+/// your StreamNook badge after the rest. Neither sorted nor capped: every read
+/// does both under the viewer's order (`rank_worn`).
 fn own_worn_badges(streamnook: Option<&SnBadge>, rest: Vec<ProfileBadge>) -> Vec<ProfileBadge> {
     let own = streamnook.map(|b| ProfileBadge {
         id: b.slug.clone().unwrap_or_else(|| registry::DEFAULT_SLUG.to_string()),
@@ -1460,12 +1525,30 @@ fn own_worn_badges(streamnook: Option<&SnBadge>, rest: Vec<ProfileBadge>) -> Vec
         .filter(|b| b.provider.as_deref() != Some("streamnook"))
         .filter(|b| !b.url.is_empty() && seen.insert(b.id.clone()))
         .collect();
-    let rank = |b: &ProfileBadge| crate::services::badge_service::surface_rank(b.provider.as_deref().unwrap_or(""));
-    row.sort_by_key(rank);
-    row.truncate(HEADER_BADGE_CAP - usize::from(own.is_some()));
     row.extend(own);
-    row.sort_by_key(rank);
     row
+}
+
+/// A worn row as a header or sheet draws it: stably sorted by each badge's tier
+/// rank (`badge_order::tier_id` of its provider and id) under `rank`, then
+/// capped at `HEADER_BADGE_CAP` the way the row always was: the leftmost
+/// `HEADER_BADGE_CAP - 1` others and the StreamNook badge in its ranked place
+/// (it is never capped out), or the leftmost `HEADER_BADGE_CAP` for a row
+/// without one.
+pub fn rank_worn(worn: &[ProfileBadge], rank: &BadgeRank) -> Vec<ProfileBadge> {
+    let tier_rank =
+        |b: &ProfileBadge| rank.rank(&crate::services::badge_order::tier_id(b.provider.as_deref().unwrap_or(""), &b.id));
+    let mut row: Vec<ProfileBadge> = worn.to_vec();
+    row.sort_by_key(tier_rank);
+    let own = row.iter().find(|b| provider_key(b) == "streamnook").cloned();
+    let mut kept: Vec<ProfileBadge> = row
+        .into_iter()
+        .filter(|b| provider_key(b) != "streamnook")
+        .take(HEADER_BADGE_CAP - usize::from(own.is_some()))
+        .collect();
+    kept.extend(own);
+    kept.sort_by_key(tier_rank);
+    kept
 }
 
 // ---- The Cosmetics screen --------------------------------------------------------
@@ -1850,7 +1933,11 @@ mod tests {
             name_color: "#ffffff".into(),
             paint: None,
             paint_def: None,
-            groups: vec![BadgeGroup { title: "Twitch".into(), badges: vec![ProfileBadge { id: "b".into(), url: "x".into(), ..Default::default() }] }],
+            groups: vec![BadgeGroup {
+                title: "Twitch".into(),
+                key: "platform".into(),
+                badges: vec![ProfileBadge { id: "b".into(), url: "x".into(), ..Default::default() }],
+            }],
             streamnook: Some(SnBadge { slug: None, image_url: "streamnook-house:streamnook-default".into(), label: "StreamNook".into() }),
             member: Some(member_rank(7)),
             atmosphere: Some(registry::Atmosphere { id: "aurora".into(), name: "Aurora".into(), ..Default::default() }),
@@ -1954,27 +2041,28 @@ mod tests {
             shown("7tv-sub", Some("7tv")),
             shown("sn-loadout", Some("streamnook")),
         ];
-        let row = own_worn_badges(Some(&sn), rest.clone());
+        let row = rank_worn(&own_worn_badges(Some(&sn), rest.clone()), &BadgeRank::default());
         let ids: Vec<&str> = row.iter().map(|b| b.id.as_str()).collect();
         assert_eq!(ids, ["premium", "7tv-sub", "ffz-sub", "streamnook-singularity"]);
         let last = row.last().unwrap();
         assert_eq!((last.url.as_str(), last.provider.as_deref()), (sn.image_url.as_str(), Some("streamnook")));
         // Not a member: the row is what the platforms show.
-        assert_eq!(own_worn_badges(None, rest).len(), 3);
+        assert_eq!(rank_worn(&own_worn_badges(None, rest), &BadgeRank::default()).len(), 3);
         // The cap holds with the StreamNook badge counted, and never drops it.
         let many: Vec<ProfileBadge> = (0..20).map(|i| shown(&format!("b{i}"), None)).collect();
-        let capped = own_worn_badges(Some(&sn), many);
+        let capped = rank_worn(&own_worn_badges(Some(&sn), many), &BadgeRank::default());
         assert_eq!(capped.len(), HEADER_BADGE_CAP);
         assert_eq!(capped.last().map(|b| b.id.as_str()), Some("streamnook-singularity"));
     }
 
     #[test]
     fn every_badge_row_shares_one_surface_order() {
-        use crate::services::badge_service::surface_rank;
+        use crate::services::badge_order::tier_id;
+        let rank = BadgeRank::default();
         let order = ["", "twitch", "kick", "7tv", "ffz", "bttv", "dankchat", "some-new-client", "streamnook"];
-        let ranks: Vec<usize> = order.iter().map(|p| surface_rank(p)).collect();
+        let ranks: Vec<u8> = order.iter().map(|p| rank.rank(&tier_id(p, ""))).collect();
         assert!(ranks.windows(2).all(|w| w[0] <= w[1]), "{ranks:?}");
-        assert!(surface_rank("some-new-client") < surface_rank("streamnook"));
+        assert!(rank.rank(&tier_id("some-new-client", "")) < rank.rank("streamnook"));
     }
 
     // ---- Groups, the worn row and the loadout ----
@@ -2016,13 +2104,15 @@ mod tests {
         let groups = badge_groups(vec![cb("", "tw")], vec![cb("", "s7")], picked, vec![]);
         let titles: Vec<&str> = groups.iter().map(|g| g.title.as_str()).collect();
         assert_eq!(titles, vec!["Twitch", "7TV", "FrankerFaceZ", "BetterTTV", "Homies", "Other"]);
+        let keys: Vec<&str> = groups.iter().map(|g| g.key.as_str()).collect();
+        assert_eq!(keys, vec!["platform", "7tv", "ffz", "bttv", "homies", "other"]);
         let bttv = groups.iter().find(|g| g.title == "BetterTTV").unwrap();
         assert_eq!(ids(&bttv.badges), vec!["bttv-dev", "bttv-pro"], "Pro joins BetterTTV after its contributor badge");
         assert_eq!(ids(&groups.last().unwrap().badges), vec!["n-1"], "a provider the list does not know is Other");
         assert!(badge_groups(vec![], vec![], vec![], vec![]).is_empty());
         let member = badge_groups(vec![cb("", "tw")], vec![], vec![], vec![cb("", "sn")]);
         let titles: Vec<&str> = member.iter().map(|g| g.title.as_str()).collect();
-        assert_eq!(titles, vec!["StreamNook", "Twitch"], "a member's StreamNook badges lead the sheet");
+        assert_eq!(titles, vec!["Twitch", "StreamNook"], "a member's StreamNook badges come last by default, as on desktop");
     }
 
     #[test]
@@ -2073,17 +2163,23 @@ mod tests {
     #[test]
     fn the_worn_row_is_in_surface_order_with_the_streamnook_badge_last_and_capped() {
         let sn = SnBadge { slug: Some("streamnook-mobius".into()), image_url: "https://x/m.webp".into(), label: "StreamNook Mobius".into() };
-        let worn = worn_row(WornInputs {
-            twitch: vec![cb("", "tw")],
-            seventv: Some(cb("7tv", "s7")),
-            chat: vec![cb("ffz", "ffz-1"), cb("bttv", "bttv-dev")],
-            pro: Some(pro_profile_badge(&pro())),
-            filter: &LoadoutFilter::All,
-            streamnook: Some(&sn),
-        });
+        let worn = rank_worn(
+            &worn_row(WornInputs {
+                twitch: vec![cb("", "tw")],
+                seventv: Some(cb("7tv", "s7")),
+                chat: vec![cb("ffz", "ffz-1"), cb("bttv", "bttv-dev")],
+                pro: Some(pro_profile_badge(&pro())),
+                filter: &LoadoutFilter::All,
+                streamnook: Some(&sn),
+            }),
+            &BadgeRank::default(),
+        );
         assert_eq!(ids(&worn), vec!["tw", "s7", "ffz-1", "bttv-dev", "bttv-pro", "streamnook-mobius"]);
         let many: Vec<ProfileBadge> = (0..20).map(|i| cb("ffz", &format!("f{i}"))).collect();
-        let capped = worn_row(WornInputs { twitch: vec![], seventv: None, chat: many, pro: None, filter: &LoadoutFilter::All, streamnook: Some(&sn) });
+        let capped = rank_worn(
+            &worn_row(WornInputs { twitch: vec![], seventv: None, chat: many, pro: None, filter: &LoadoutFilter::All, streamnook: Some(&sn) }),
+            &BadgeRank::default(),
+        );
         assert_eq!(capped.len(), HEADER_BADGE_CAP);
         assert_eq!(capped.last().map(|b| b.id.as_str()), Some("streamnook-mobius"));
     }
@@ -2433,6 +2529,8 @@ mod tests {
         let mut rand = || 0.5;
         let line = roasts.pick(roast_hours.expect("the hours are shown"), &mut rand, None).text;
         set_roast(&mut sheet, Some(line));
+        // What leaves Rust: every read ranks the sheet (the default order here).
+        rank_sheet(&mut sheet, &BadgeRank::default());
         let wall: &AccoladeWall = sheet.member_profile.as_ref().unwrap().accolades.as_ref().expect("the wall");
         assert_eq!((wall.earned, wall.total), (6, 7));
 
@@ -2446,5 +2544,224 @@ mod tests {
         let text = std::fs::read_to_string(&path).expect("src/mobile/profile/fixtures/profileSheet.member.json is committed");
         let fixture: Value = serde_json::from_str(&text).expect("the fixture is JSON");
         assert_eq!(built, fixture, "the member sheet changed: run with UPDATE_FIXTURES=1 and review the fixture diff");
+    }
+
+    // ---- The viewer's badge order (SN-296) ----
+
+    const SN_FIRST: [&str; 15] = [
+        "streamnook", "platform", "7tv", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino",
+        "jilchat", "bchat", "chatsen", "chatty", "dankchat",
+    ];
+    const SEVEN_LAST: [&str; 15] = [
+        "platform", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat",
+        "chatsen", "chatty", "dankchat", "streamnook", "7tv",
+    ];
+    const DANKCHAT_EARLY: [&str; 15] = [
+        "streamnook", "dankchat", "7tv", "platform", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino",
+        "limerino", "jilchat", "bchat", "chatsen", "chatty",
+    ];
+    const HOMIES_CUSTOM_EARLY: [&str; 15] = [
+        "streamnook", "homies-custom", "platform", "7tv", "ffz", "bttv", "chatterino", "homies", "moltorino", "limerino",
+        "jilchat", "bchat", "chatsen", "chatty", "dankchat",
+    ];
+
+    /// The ranks of a full order (every tier once), checked to resolve to itself.
+    fn rank_of(ids: &[&str]) -> BadgeRank {
+        let stored: Vec<String> = ids.iter().map(|s| s.to_string()).collect();
+        let rank = BadgeRank::from_stored(&stored);
+        assert_eq!(rank.order(), stored.as_slice(), "the test names a full order");
+        rank
+    }
+
+    fn bare_sheet(user_id: &str, groups: Vec<BadgeGroup>, worn: Vec<ProfileBadge>) -> ProfileSheet {
+        ProfileSheet {
+            user_id: user_id.into(),
+            login: "a".into(),
+            display_name: "A".into(),
+            shown_login: None,
+            avatar_url: None,
+            picture: None,
+            name_color: "#ffffff".into(),
+            paint: None,
+            paint_def: None,
+            groups,
+            streamnook: None,
+            member: None,
+            atmosphere: None,
+            cologne: None,
+            member_profile: None,
+            page_link: None,
+            worn,
+            seventv_user_id: None,
+            theme: None,
+            frame: None,
+            accent: None,
+            caption: None,
+        }
+    }
+
+    fn own_header(user_id: &str, badges: Vec<ProfileBadge>, worn_all: Vec<ProfileBadge>) -> OwnIdentity {
+        OwnIdentity {
+            user_id: user_id.into(),
+            login: "a".into(),
+            display_name: "A".into(),
+            shown_login: None,
+            paint: None,
+            paint_def: None,
+            name_color: None,
+            picture: None,
+            banner_url: None,
+            badges,
+            worn_all,
+            streamnook: None,
+            atmosphere: None,
+            cologne: None,
+            page_link: None,
+        }
+    }
+
+    /// Seven worn badges plus a StreamNook badge: `HEADER_BADGE_CAP + 2`.
+    fn worn_eight() -> Vec<ProfileBadge> {
+        vec![
+            cb("", "tw0"),
+            cb("", "tw1"),
+            cb("7tv", "s7"),
+            cb("ffz", "f0"),
+            cb("ffz", "f1"),
+            cb("bttv", "b0"),
+            cb("dankchat", "d0"),
+            cb("streamnook", "sn"),
+        ]
+    }
+
+    fn fn_body<'a>(src: &'a str, head: &str) -> &'a str {
+        let start = src.find(head).unwrap_or_else(|| panic!("{head} not found"));
+        let end = start + src[start..].find("\n}\n").unwrap_or_else(|| panic!("the end of {head}"));
+        &src[start..end]
+    }
+
+    #[test]
+    fn rank_worn_keeps_six_for_a_non_member() {
+        let many: Vec<ProfileBadge> = (0..20).map(|i| cb("ffz", &format!("f{i}"))).collect();
+        let kept = rank_worn(&many, &BadgeRank::default());
+        assert_eq!(kept.len(), HEADER_BADGE_CAP, "a row without a StreamNook badge keeps all six");
+        assert_eq!(ids(&kept), vec!["f0", "f1", "f2", "f3", "f4", "f5"]);
+        let mut member = many.clone();
+        member.push(cb("streamnook", "sn"));
+        let default_row = rank_worn(&member, &BadgeRank::default());
+        assert_eq!(default_row.len(), HEADER_BADGE_CAP);
+        assert_eq!(ids(&default_row), vec!["f0", "f1", "f2", "f3", "f4", "sn"], "five others and the StreamNook badge, last by default");
+        let first = rank_worn(&member, &rank_of(&SN_FIRST));
+        assert_eq!(ids(&first), vec!["sn", "f0", "f1", "f2", "f3", "f4"], "the StreamNook badge in its ranked place");
+    }
+
+    #[test]
+    fn own_worn_badges_cap_keeps_the_leftmost() {
+        let sn = SnBadge { slug: Some("streamnook-mobius".into()), image_url: "https://x/m.webp".into(), label: "StreamNook Mobius".into() };
+        let rest = vec![cb("", "tw0"), cb("", "tw1"), cb("7tv", "s7"), cb("ffz", "f0"), cb("ffz", "f1"), cb("bttv", "b0"), cb("dankchat", "d0")];
+        let row = own_worn_badges(Some(&sn), rest);
+        assert_eq!(row.len(), 8, "the builder keeps every worn badge; the cap is applied on read");
+        assert_eq!(
+            ids(&rank_worn(&row, &rank_of(&SEVEN_LAST))),
+            vec!["tw0", "tw1", "f0", "f1", "b0", "streamnook-mobius"],
+            "with 7TV last the cap drops 7TV, never the StreamNook badge"
+        );
+        assert_eq!(
+            ids(&rank_worn(&row, &rank_of(&DANKCHAT_EARLY))),
+            vec!["streamnook-mobius", "d0", "s7", "tw0", "tw1", "f0"],
+            "the same row under another order keeps another set"
+        );
+    }
+
+    #[test]
+    fn rank_sheet_reorders_groups_and_worn() {
+        let _g = crate::services::badge_order::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let chat = vec![cb("ffz", "ffz-1"), cb("bttv", "bttv-dev"), cb("homies", "h-1"), cb("homies", "homies-custom"), cb("newclient", "n-1")];
+        let picked = pick_chat_clients(chat, Some(pro_profile_badge(&pro())), &LoadoutFilter::All, true);
+        let groups = badge_groups(vec![cb("", "tw")], vec![cb("", "s7")], picked, vec![cb("streamnook", "sn")]);
+        let worn = vec![
+            cb("ffz", "f0"),
+            cb("ffz", "f1"),
+            cb("", "tw0"),
+            cb("", "tw1"),
+            cb("7tv", "s7"),
+            cb("bttv", "b0"),
+            cb("dankchat", "d0"),
+            cb("dankchat", "d1"),
+            cb("streamnook", "sn"),
+        ];
+        assert_eq!(worn.len(), HEADER_BADGE_CAP + 3);
+        let mut sheet = bare_sheet("rank-sheet-test", groups.clone(), worn.clone());
+        rank_sheet(&mut sheet, &rank_of(&HOMIES_CUSTOM_EARLY));
+        let titles: Vec<&str> = sheet.groups.iter().map(|g| g.title.as_str()).collect();
+        assert_eq!(
+            titles,
+            ["StreamNook", "Homies", "Twitch", "7TV", "FrankerFaceZ", "BetterTTV", "Other"],
+            "Homies at the smaller rank of its two tiers, Other at the unknown rank"
+        );
+        let homies = sheet.groups.iter().find(|g| g.key == "homies").unwrap();
+        assert_eq!(ids(&homies.badges), vec!["homies-custom", "h-1"], "the custom badge leads under this order");
+        let bttv = sheet.groups.iter().find(|g| g.key == "bttv").unwrap();
+        assert_eq!(ids(&bttv.badges), vec!["bttv-dev", "bttv-pro"], "BTTV Pro stays inside BetterTTV, after the other badge");
+        assert_eq!(ids(&sheet.worn), vec!["sn", "tw0", "tw1", "s7", "f0", "f1"], "the worn row ranked and capped");
+        // A cached sheet keeps every worn badge and is ranked on each read.
+        let stored: Vec<String> = HOMIES_CUSTOM_EARLY.iter().map(|s| s.to_string()).collect();
+        crate::services::badge_order::set_current_for_test(Some(stored.as_slice()));
+        put_entry(
+            "rank-sheet-test:rank-sheet-test",
+            &Built { sheet: bare_sheet("rank-sheet-test", groups, worn), soft: Soft::default(), roast_hours: None },
+        );
+        let read = cached_sheet("rank-sheet-test", None, None).expect("the cached sheet");
+        crate::services::badge_order::set_current_for_test(None);
+        assert_eq!(read.groups.first().map(|g| g.key.as_str()), Some("streamnook"));
+        assert_eq!(ids(&read.worn), vec!["sn", "tw0", "tw1", "s7", "f0", "f1"]);
+        let held = SHEETS.lock().unwrap().as_ref().unwrap().peek("rank-sheet-test:rank-sheet-test").unwrap().sheet.worn.len();
+        assert_eq!(held, HEADER_BADGE_CAP + 3, "the cache holds the uncapped row");
+    }
+
+    #[test]
+    fn cached_own_identity_ranks_and_caps_on_read() {
+        let bytes = serde_json::to_vec(&own_header("501", vec![], worn_eight())).unwrap();
+        let seven_last = header_from_file(&bytes, "501", &rank_of(&SEVEN_LAST)).unwrap();
+        assert_eq!(ids(&seven_last.badges), vec!["tw0", "tw1", "f0", "f1", "b0", "sn"]);
+        let other = header_from_file(&bytes, "501", &rank_of(&DANKCHAT_EARLY)).unwrap();
+        assert_eq!(ids(&other.badges), vec!["sn", "d0", "s7", "tw0", "tw1", "f0"], "a badge an earlier order capped out comes back");
+        assert!(header_from_file(&bytes, "502", &BadgeRank::default()).is_none(), "another account's file is not theirs");
+    }
+
+    #[test]
+    fn own_header_file_keeps_badges_capped() {
+        let worn = worn_eight();
+        let file = own_header("500", rank_worn(&worn, &BadgeRank::default()), worn.clone());
+        let saved = serde_json::to_value(&file).unwrap();
+        assert!(saved["badges"].as_array().unwrap().len() <= HEADER_BADGE_CAP, "an older build reads a capped row");
+        assert_eq!(saved["worn_all"].as_array().unwrap().len(), HEADER_BADGE_CAP + 2);
+        // A file an older build wrote has no worn_all: it reads back with its badges as saved.
+        let old = json!({ "user_id": "500", "login": "a", "display_name": "A", "badges": [{ "id": "x", "url": "https://x/x.webp" }] });
+        let read = header_from_file(old.to_string().as_bytes(), "500", &BadgeRank::default()).expect("an older file still reads");
+        assert_eq!(ids(&read.badges), vec!["x"]);
+        // What the phones get never carries worn_all.
+        let answer = header_from_file(&serde_json::to_vec(&file).unwrap(), "500", &BadgeRank::default()).unwrap();
+        assert!(serde_json::to_value(&answer).unwrap().get("worn_all").is_none());
+        assert_eq!(answer.badges.len(), HEADER_BADGE_CAP);
+    }
+
+    #[test]
+    fn cached_and_fresh_reads_rank_by_the_current_order() {
+        let src = include_str!("profile_view.rs").replace("\r\n", "\n");
+        for (head, call) in [
+            ("pub fn cached_sheet(", "rank_sheet(&mut sheet, &crate::services::badge_order::current());"),
+            ("pub async fn profile_sheet(", "rank_sheet(&mut sheet, &crate::services::badge_order::current());"),
+            ("pub async fn own_identity(", "own_header_answer(header, &rank)"),
+            ("pub fn cached_own_identity(", "header_from_file(&bytes, user_id, &crate::services::badge_order::current())"),
+        ] {
+            assert!(fn_body(&src, head).contains(call), "{head} ranks on read with `{call}`");
+        }
+        let own = fn_body(&src, "pub async fn own_identity(");
+        assert!(own.contains("let rank = crate::services::badge_order::current();"));
+        assert!(
+            own.contains("badges: rank_worn(&worn, &rank),") && own.contains("worn_all: worn,"),
+            "the file keeps the capped row and the uncapped one"
+        );
     }
 }

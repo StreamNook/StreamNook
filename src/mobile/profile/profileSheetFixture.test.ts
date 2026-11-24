@@ -89,7 +89,7 @@ export const validateSheet: Check = shape(
     login: str,
     display_name: str,
     name_color: str,
-    groups: arrayOf(shape({ title: str, badges: arrayOf(badge) })),
+    groups: arrayOf(shape({ title: str, badges: arrayOf(badge) }, { key: str })),
   },
   {
     shown_login: str,

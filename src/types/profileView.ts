@@ -43,6 +43,10 @@ export interface FrameView {
 export interface ProfileBadgeGroup {
   /** "Twitch", "7TV", "Chat clients" or "StreamNook". */
   title: string;
+  /** The badge tier Rust ordered the group by (`platform`, `7tv`, a chat
+   *  client's key, `other`, `streamnook`): the groups arrive in the viewer's
+   *  badge order, so the phone draws them as they come. */
+  key?: string;
   badges: ProfileBadge[];
 }
 

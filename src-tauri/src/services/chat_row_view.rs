@@ -14,12 +14,13 @@ use crate::models::chat_layout::{
     ViewSpan,
 };
 use crate::models::settings::Settings;
+use crate::services::badge_order::{BadgeRank, PLATFORM_TIER};
 use lru::LruCache;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 
@@ -51,6 +52,9 @@ struct Prefs {
     link_previews: bool,
     link_preview_keep_link: bool,
     link_preview_trusted: Vec<String>,
+    /// The viewer's badge order as ranks (`badge_order`), read once per
+    /// settings change and shared by every row stamped until the next.
+    badge_rank: Arc<BadgeRank>,
 }
 
 impl Default for Prefs {
@@ -69,6 +73,7 @@ impl Default for Prefs {
             link_previews: true,
             link_preview_keep_link: false,
             link_preview_trusted: Vec::new(),
+            badge_rank: Arc::new(BadgeRank::default()),
         }
     }
 }
@@ -123,8 +128,12 @@ pub fn user_override(provider: &str, user_id: &str) -> Option<UserOverride> {
 
 /// Called with every settings change, next to the rule engine's refresh.
 pub fn refresh(settings: &Settings) {
+    // The viewer's badge order first: every row stamped after this ranks by it.
+    let order_changed = crate::services::badge_order::set_from(settings);
+    let badge_rank = crate::services::badge_order::current();
     let d = &settings.chat_design;
     let next = Prefs {
+        badge_rank: badge_rank.clone(),
         readable_colors: d.name_color_adjustment != "off",
         dark_theme: true,
         shorten_links: d.shorten_links,
@@ -153,6 +162,15 @@ pub fn refresh(settings: &Settings) {
     }
     if own_badge_changed {
         repaint_own_rows();
+    }
+    if order_changed && enabled() {
+        // Rows a native shell already holds re-sort by each badge's `source`.
+        // `refresh` also runs at boot and from code with no runtime entered,
+        // so the post goes through Tauri's own runtime, never a bare spawn.
+        let frame = badge_order_frame(&badge_rank);
+        tauri::async_runtime::spawn(async move {
+            crate::services::irc_service::post_frame_to_all(frame).await;
+        });
     }
 }
 
@@ -668,7 +686,7 @@ fn seventv_badge(def: &Value) -> Option<ViewBadge> {
         .or_else(|| def.get("name").and_then(Value::as_str))
         .unwrap_or_default()
         .to_string();
-    Some(ViewBadge { url, title, provider: "7tv".to_string(), ..Default::default() })
+    Some(ViewBadge { url, title, provider: "7tv".to_string(), source: "7tv".to_string(), ..Default::default() })
 }
 
 /// What a chatter wears, as the view draws it.
@@ -761,10 +779,13 @@ pub async fn repaint_changed_author(twitch_id: &str) {
 /// arrive.
 pub fn cosmetics_frame(channel: &str, provider: &str, user_id: &str, worn: &WornView) -> String {
     let prefs = prefs();
-    let badge = worn
+    let mut badge = worn
         .badge
         .clone()
         .filter(|_| prefs.show_third_party_badges && !prefs.hidden_badge_providers.iter().any(|p| p == "7tv"));
+    if let Some(badge) = badge.as_mut() {
+        stamp_rank(badge, &prefs.badge_rank);
+    }
     serde_json::json!({
         "type": "ROW_COSMETICS",
         "channel": channel,
@@ -792,10 +813,14 @@ fn role_rank(set: &str) -> Option<u8> {
 /// surface order), the one role badge a collapsed banner shows, and their 7TV
 /// paint and badge when already known.
 pub fn stamp_pins(pins: &mut [Value], channel_id: &str) {
-    let prefs = prefs();
+    stamp_pins_with(&prefs(), pins, channel_id);
+}
+
+/// `stamp_pins` with the preferences given (tests pass their own order).
+fn stamp_pins_with(prefs: &Prefs, pins: &mut [Value], channel_id: &str) {
     for pin in pins.iter_mut() {
         let color = pin.get("sender_color").and_then(Value::as_str);
-        let name_color = shown_color(color, &prefs);
+        let name_color = shown_color(color, prefs);
         let sets: Vec<(String, String)> = pin
             .get("sender_badges")
             .and_then(Value::as_array)
@@ -814,7 +839,14 @@ pub fn stamp_pins(pins: &mut [Value], channel_id: &str) {
         if prefs.show_badges {
             for (set, version) in &sets {
                 let Some((url, title)) = twitch_badge_art(Some(channel_id), set, version) else { continue };
-                let badge = ViewBadge { url, title, provider: "twitch".to_string(), role: role_rank(set).is_some() };
+                let badge = ViewBadge {
+                    url,
+                    title,
+                    provider: "twitch".to_string(),
+                    role: role_rank(set).is_some(),
+                    source: PLATFORM_TIER.to_string(),
+                    rank: 0,
+                };
                 if let Some(rank) = role_rank(set) {
                     if role.as_ref().is_none_or(|(best, _)| rank < *best) {
                         role = Some((rank, badge.clone()));
@@ -835,13 +867,13 @@ pub fn stamp_pins(pins: &mut [Value], channel_id: &str) {
                 badges.push(badge);
             }
         }
-        badges.extend(third_party_badges(&sender_id, &prefs));
+        badges.extend(third_party_badges(&sender_id, prefs));
         if shown("streamnook") && !sender_id.is_empty() && crate::services::cosmetics_registry::is_member(&sender_id) {
             if let Some(badge) = member_badge(&sender_id) {
                 badges.push(badge);
             }
         }
-        badges.sort_by_key(|b| crate::services::badge_service::surface_rank(&b.provider));
+        rank_badges(&mut badges, &prefs.badge_rank);
         let paint = worn.and_then(|w| w.paint);
         if let Some(obj) = pin.as_object_mut() {
             obj.insert(
@@ -868,8 +900,17 @@ pub fn whisper_sender_view(
     color: Option<&str>,
     twitch: &[crate::services::whisper_store::TwitchBadge],
 ) -> Value {
-    let prefs = prefs();
-    let name_color = shown_color(color, &prefs);
+    whisper_sender_view_with(&prefs(), user_id, color, twitch)
+}
+
+/// `whisper_sender_view` with the preferences given (tests pass their own order).
+fn whisper_sender_view_with(
+    prefs: &Prefs,
+    user_id: &str,
+    color: Option<&str>,
+    twitch: &[crate::services::whisper_store::TwitchBadge],
+) -> Value {
+    let name_color = shown_color(color, prefs);
     let mut badges = Vec::new();
     let mut role: Option<(u8, ViewBadge)> = None;
     if prefs.show_badges {
@@ -883,6 +924,8 @@ pub fn whisper_sender_view(
                 title: b.title.clone(),
                 provider: "twitch".to_string(),
                 role: rank.is_some(),
+                source: PLATFORM_TIER.to_string(),
+                rank: 0,
             };
             if let Some(rank) = rank {
                 if role.as_ref().is_none_or(|(best, _)| rank < *best) {
@@ -903,13 +946,13 @@ pub fn whisper_sender_view(
             badges.push(badge);
         }
     }
-    badges.extend(third_party_badges(user_id, &prefs));
+    badges.extend(third_party_badges(user_id, prefs));
     if shown("streamnook") && !user_id.is_empty() && crate::services::cosmetics_registry::is_member(user_id) {
         if let Some(badge) = member_badge(user_id) {
             badges.push(badge);
         }
     }
-    badges.sort_by_key(|b| crate::services::badge_service::surface_rank(&b.provider));
+    rank_badges(&mut badges, &prefs.badge_rank);
     serde_json::json!({
         "name_color": name_color,
         "badges": badges,
@@ -1345,6 +1388,8 @@ fn badges(msg: &ChatMessage, prefs: &Prefs, worn: Option<&WornView>) -> Vec<View
                     role: crate::services::badge_fold::fold_kind(&provider, &badge.name)
                         == crate::services::badge_fold::FoldKind::Role,
                     provider,
+                    source: PLATFORM_TIER.to_string(),
+                    rank: 0,
                 });
             } else if twitch {
                 if let Some((url, title)) = twitch_badge_art(room, &badge.name, &badge.version) {
@@ -1354,6 +1399,8 @@ fn badges(msg: &ChatMessage, prefs: &Prefs, worn: Option<&WornView>) -> Vec<View
                         role: crate::services::badge_fold::fold_kind("twitch", &badge.name)
                             == crate::services::badge_fold::FoldKind::Role,
                         provider: "twitch".to_string(),
+                        source: PLATFORM_TIER.to_string(),
+                        rank: 0,
                     });
                 }
             } else if msg.provider == "kick" {
@@ -1364,6 +1411,8 @@ fn badges(msg: &ChatMessage, prefs: &Prefs, worn: Option<&WornView>) -> Vec<View
                         role: crate::services::badge_fold::fold_kind("kick", &badge.name)
                             == crate::services::badge_fold::FoldKind::Role,
                         provider: "kick".to_string(),
+                        source: PLATFORM_TIER.to_string(),
+                        rank: 0,
                     });
                 }
             } else if msg.provider == "youtube" {
@@ -1374,6 +1423,8 @@ fn badges(msg: &ChatMessage, prefs: &Prefs, worn: Option<&WornView>) -> Vec<View
                         role: crate::services::badge_fold::fold_kind("youtube", &badge.name)
                             == crate::services::badge_fold::FoldKind::Role,
                         provider: "youtube".to_string(),
+                        source: PLATFORM_TIER.to_string(),
+                        rank: 0,
                     });
                 }
             }
@@ -1390,7 +1441,7 @@ fn badges(msg: &ChatMessage, prefs: &Prefs, worn: Option<&WornView>) -> Vec<View
     if twitch {
         out.extend(third_party_badges(&msg.user_id, prefs));
     }
-    // A StreamNook member's own badge, last, as every surface orders it. On Kick
+    // A StreamNook member's own badge (the order below places it). On Kick
     // or YouTube the member is the one who claimed that account, never whoever
     // holds the same number on Twitch.
     if prefs.show_third_party_badges && !prefs.hidden_badge_providers.iter().any(|p| p == "streamnook") {
@@ -1400,8 +1451,8 @@ fn badges(msg: &ChatMessage, prefs: &Prefs, worn: Option<&WornView>) -> Vec<View
             out.push(badge);
         }
     }
-    // The one surface order decides, so this row and the You card never disagree.
-    out.sort_by_key(|b| crate::services::badge_service::surface_rank(&b.provider));
+    // The viewer's badge order decides, so this row and the You card never disagree.
+    rank_badges(&mut out, &prefs.badge_rank);
     out
 }
 
@@ -1477,11 +1528,14 @@ fn queue_alias(key: String) {
 /// only that platform's rows of that account repaint.
 fn alias_frame(key: &str, member: &str, theme: &crate::services::member_theme::MemberTheme) -> String {
     let prefs = prefs();
-    let badge = member_badge(member).filter(|_| {
+    let mut badge = member_badge(member).filter(|_| {
         prefs.show_third_party_badges
             && !prefs.hidden_badge_providers.iter().any(|p| p == "streamnook")
             && !own_badge_hidden_with(&prefs, member)
     });
+    if let Some(badge) = badge.as_mut() {
+        stamp_rank(badge, &prefs.badge_rank);
+    }
     serde_json::json!({
         "type": "ROW_MEMBER",
         "user_id": key,
@@ -1492,8 +1546,33 @@ fn alias_frame(key: &str, member: &str, theme: &crate::services::member_theme::M
     .to_string()
 }
 
+/// Ranks each badge by the viewer's order (`badge_order`) and sorts the row by
+/// it, stably, so one tier's badges keep their own order (Twitch's inside the
+/// platform block). Rows, pins and whispers all go through this, so they never
+/// disagree; the ranks also ride the view for a shell that inserts a late badge.
+fn rank_badges(badges: &mut [ViewBadge], rank: &BadgeRank) {
+    for badge in badges.iter_mut() {
+        badge.rank = rank.rank(&badge.source);
+    }
+    badges.sort_by_key(|b| b.rank);
+}
+
+/// A lone badge a frame carries (`ROW_COSMETICS`, `ROW_MEMBER`), ranked by the
+/// viewer's order so a shell puts it in its place.
+fn stamp_rank(badge: &mut ViewBadge, rank: &BadgeRank) {
+    badge.rank = rank.rank(&badge.source);
+}
+
+/// `ROW_BADGE_ORDER` (see `RowView::badges`): posted to every room when the
+/// viewer's badge order changes, so a native shell re-sorts the rows it holds.
+pub fn badge_order_frame(rank: &BadgeRank) -> String {
+    rank.frame()
+}
+
 /// The chat clients' badges a Twitch user wears (FFZ, BTTV, Chatterino and the
-/// rest), as row art, minus the services the viewer turned off.
+/// rest), as row art, minus the services the viewer turned off. Each is keyed
+/// by its tier (`badge_order::tier_id`), so a Homies custom badge shows, hides
+/// and sorts apart from the Homies role badges, as on desktop.
 fn third_party_badges(twitch_id: &str, prefs: &Prefs) -> Vec<ViewBadge> {
     if !prefs.show_third_party_badges || twitch_id.is_empty() {
         return Vec::new();
@@ -1501,13 +1580,14 @@ fn third_party_badges(twitch_id: &str, prefs: &Prefs) -> Vec<ViewBadge> {
     let mut out = Vec::new();
     for badge in crate::commands::badge_service::third_party_worn_now(twitch_id) {
         let provider = badge.provider.as_key();
-        if prefs.hidden_badge_providers.iter().any(|p| p == provider) {
+        let info = badge.badge_info;
+        let tier = crate::services::badge_order::tier_id(provider, &info.set_id);
+        if prefs.hidden_badge_providers.iter().any(|p| *p == tier) {
             continue;
         }
-        let info = badge.badge_info;
         let url = [info.image_2x, info.image_4x, info.image_1x].into_iter().find(|u| !u.is_empty());
         if let Some(url) = url {
-            out.push(ViewBadge { url, title: info.title, provider: provider.to_string(), ..Default::default() });
+            out.push(ViewBadge { url, title: info.title, provider: provider.to_string(), source: tier, ..Default::default() });
         }
     }
     out
@@ -1516,7 +1596,13 @@ fn third_party_badges(twitch_id: &str, prefs: &Prefs) -> Vec<ViewBadge> {
 /// A member's StreamNook badge as row art, at the chat-size cut.
 fn member_badge(member_id: &str) -> Option<ViewBadge> {
     let badge = crate::services::cosmetics_registry::member_badge(member_id, true)?;
-    Some(ViewBadge { url: badge.image_url, title: badge.label, provider: "streamnook".to_string(), ..Default::default() })
+    Some(ViewBadge {
+        url: badge.image_url,
+        title: badge.label,
+        provider: "streamnook".to_string(),
+        source: "streamnook".to_string(),
+        ..Default::default()
+    })
 }
 
 /// The theme a Twitch row's author wears, when known; for a member whose theme
@@ -1545,11 +1631,14 @@ fn known_member_theme(msg: &ChatMessage) -> Option<crate::services::member_theme
 /// theme or badge changed. Only native shells read it.
 pub fn member_frame(theme: &crate::services::member_theme::MemberTheme) -> String {
     let prefs = prefs();
-    let badge = member_badge(&theme.member_id).filter(|_| {
+    let mut badge = member_badge(&theme.member_id).filter(|_| {
         prefs.show_third_party_badges
             && !prefs.hidden_badge_providers.iter().any(|p| p == "streamnook")
             && !own_badge_hidden_with(&prefs, &theme.member_id)
     });
+    if let Some(badge) = badge.as_mut() {
+        stamp_rank(badge, &prefs.badge_rank);
+    }
     serde_json::json!({
         "type": "ROW_MEMBER",
         "user_id": theme.member_id,
@@ -2176,5 +2265,203 @@ mod tests {
         assert_eq!(view["role_badge"]["url"], "https://w/mod");
         assert_ne!(view["name_color"], "#000080", "navy is lifted to read on a dark theme");
         assert!(view["paint"].is_null(), "no paint is known for an empty id");
+    }
+
+    // ---- The viewer's badge order (SN-296) ----
+
+    const DEFAULT_ORDER: [&str; 15] = [
+        "platform", "7tv", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat",
+        "chatsen", "chatty", "dankchat", "streamnook",
+    ];
+    const SEVEN_FIRST: [&str; 15] = [
+        "7tv", "platform", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat",
+        "chatsen", "chatty", "dankchat", "streamnook",
+    ];
+    const SN_FIRST: [&str; 15] = [
+        "streamnook", "platform", "7tv", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino",
+        "jilchat", "bchat", "chatsen", "chatty", "dankchat",
+    ];
+    const HOMIES_FIRST: [&str; 15] = [
+        "platform", "7tv", "ffz", "bttv", "chatterino", "homies", "homies-custom", "moltorino", "limerino", "jilchat", "bchat",
+        "chatsen", "chatty", "dankchat", "streamnook",
+    ];
+
+    /// The ranks of a full order (every tier once), checked to resolve to itself.
+    fn order(ids: &[&str]) -> Arc<BadgeRank> {
+        let stored: Vec<String> = ids.iter().map(|s| s.to_string()).collect();
+        let rank = BadgeRank::from_stored(&stored);
+        assert_eq!(rank.order(), stored.as_slice(), "the test names a full order");
+        Arc::new(rank)
+    }
+
+    fn worn_badge(
+        provider: crate::services::badge_service::BadgeProvider,
+        id: &str,
+        set_id: &str,
+    ) -> crate::services::badge_service::UserBadge {
+        crate::services::badge_service::UserBadge {
+            badge_info: crate::services::badge_service::BadgeInfo {
+                id: id.into(),
+                set_id: set_id.into(),
+                version: "1".into(),
+                title: id.into(),
+                description: String::new(),
+                image_1x: format!("https://x/{id}/1"),
+                image_2x: format!("https://x/{id}/2"),
+                image_4x: format!("https://x/{id}/4"),
+                click_action: None,
+                click_url: None,
+            },
+            provider,
+        }
+    }
+
+    fn carried_badge(name: &str, url: &str) -> crate::models::chat_layout::Badge {
+        crate::models::chat_layout::Badge {
+            name: name.to_string(),
+            version: "1".to_string(),
+            image_url_1x: None,
+            image_url_2x: Some(url.to_string()),
+            image_url_4x: None,
+            title: None,
+            description: None,
+        }
+    }
+
+    #[test]
+    fn badges_follow_the_viewer_order() {
+        use crate::services::badge_service::BadgeProvider;
+        use crate::services::cosmetics_registry::{set_for_test, TEST_LOCK};
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        set_for_test(&[("90211", 11)], vec![], &[], &[], vec![]);
+        crate::commands::badge_service::set_worn_for_test("90211", vec![worn_badge(BadgeProvider::FFZ, "ffz-1", "ffz")]);
+        let mut msg = notice("twitch", None, &[], None);
+        msg.user_id = "90211".into();
+        msg.badges = vec![carried_badge("subscriber", "https://c/sub/2")];
+        let worn = WornView { paint: None, badge: seventv_badge(&serde_json::json!({ "id": "b7" })) };
+        let providers = |rank: Arc<BadgeRank>| -> Vec<String> {
+            let prefs = Prefs { badge_rank: rank, ..Prefs::default() };
+            badges(&msg, &prefs, Some(&worn)).into_iter().map(|b| b.provider).collect()
+        };
+        let default_row = providers(order(&DEFAULT_ORDER));
+        let seven_first = providers(order(&SEVEN_FIRST));
+        let sn_first = providers(order(&SN_FIRST));
+        set_for_test(&[], vec![], &[], &[], vec![]);
+        crate::commands::badge_service::clear_worn_for_test();
+        assert_eq!(default_row, ["twitch", "7tv", "ffz", "streamnook"], "the default draws as before");
+        assert_eq!(seven_first, ["7tv", "twitch", "ffz", "streamnook"]);
+        assert_eq!(sn_first, ["streamnook", "twitch", "7tv", "ffz"]);
+    }
+
+    #[test]
+    fn pins_and_whispers_follow_the_viewer_order() {
+        use crate::services::badge_service::BadgeProvider;
+        use crate::services::cosmetics_registry::{set_for_test, TEST_LOCK};
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        note_twitch_badges(None, [("moderator", "1", "https://g/mod/2", "Moderator")]);
+        set_for_test(&[("90212", 12)], vec![], &[], &[], vec![]);
+        crate::commands::badge_service::set_worn_for_test("90212", vec![worn_badge(BadgeProvider::FFZ, "ffz-1", "ffz")]);
+        let pin_providers = |rank: Arc<BadgeRank>| -> Vec<String> {
+            let prefs = Prefs { badge_rank: rank, ..Prefs::default() };
+            let mut pins = vec![serde_json::json!({
+                "sender_id": "90212",
+                "sender_badges": [{ "set_id": "moderator", "version": "1" }],
+            })];
+            stamp_pins_with(&prefs, &mut pins, "42");
+            pins[0]["sender_view"]["badges"].as_array().unwrap().iter().map(|b| b["provider"].as_str().unwrap().to_string()).collect()
+        };
+        let whisper_providers = |rank: Arc<BadgeRank>| -> Vec<String> {
+            let prefs = Prefs { badge_rank: rank, ..Prefs::default() };
+            let moderator = crate::services::whisper_store::TwitchBadge {
+                set_id: "moderator".into(),
+                version: "1".into(),
+                title: "Moderator".into(),
+                image_url: "https://w/mod".into(),
+            };
+            let view = whisper_sender_view_with(&prefs, "90212", None, &[moderator]);
+            view["badges"].as_array().unwrap().iter().map(|b| b["provider"].as_str().unwrap().to_string()).collect()
+        };
+        let pins_default = pin_providers(order(&DEFAULT_ORDER));
+        let pins_sn_first = pin_providers(order(&SN_FIRST));
+        let whispers_default = whisper_providers(order(&DEFAULT_ORDER));
+        let whispers_sn_first = whisper_providers(order(&SN_FIRST));
+        set_for_test(&[], vec![], &[], &[], vec![]);
+        crate::commands::badge_service::clear_worn_for_test();
+        assert_eq!(pins_default, ["twitch", "ffz", "streamnook"]);
+        assert_eq!(pins_sn_first, ["streamnook", "twitch", "ffz"]);
+        assert_eq!(whispers_default, ["twitch", "ffz", "streamnook"]);
+        assert_eq!(whispers_sn_first, ["streamnook", "twitch", "ffz"]);
+    }
+
+    #[test]
+    fn homies_custom_is_its_own_tier() {
+        use crate::services::badge_service::BadgeProvider;
+        use crate::services::cosmetics_registry::TEST_LOCK;
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        // The index's shape (badge_service HOMIES_CUSTOM_FIXTURE): the custom badge's
+        // set is `homies-custom`, the role list's is `homies`. Handed in role first,
+        // so the default order's sort shows.
+        crate::commands::badge_service::set_worn_for_test(
+            "90213",
+            vec![
+                worn_badge(BadgeProvider::Homies, "homies-role", "homies"),
+                worn_badge(BadgeProvider::Homies, "homies-custom", "homies-custom"),
+            ],
+        );
+        let mut msg = notice("twitch", None, &[], None);
+        msg.user_id = "90213".into();
+        let row = |prefs: Prefs| -> Vec<(String, String)> {
+            badges(&msg, &prefs, None).into_iter().map(|b| (b.source, b.title)).collect()
+        };
+        let default_row = row(Prefs::default());
+        let homies_hidden = row(Prefs { hidden_badge_providers: vec!["homies".into()], ..Prefs::default() });
+        let custom_hidden = row(Prefs { hidden_badge_providers: vec!["homies-custom".into()], ..Prefs::default() });
+        let apart = row(Prefs { badge_rank: order(&HOMIES_FIRST), ..Prefs::default() });
+        crate::commands::badge_service::clear_worn_for_test();
+        let pair = |s: &str, t: &str| (s.to_string(), t.to_string());
+        assert_eq!(
+            default_row,
+            vec![pair("homies-custom", "homies-custom"), pair("homies", "homies-role")],
+            "the default draws the custom badge first"
+        );
+        assert_eq!(homies_hidden, vec![pair("homies-custom", "homies-custom")], "hiding Homies keeps the custom badge");
+        assert_eq!(custom_hidden, vec![pair("homies", "homies-role")], "hiding Homies custom keeps the role badge");
+        assert_eq!(apart, vec![pair("homies", "homies-role"), pair("homies-custom", "homies-custom")]);
+    }
+
+    #[test]
+    fn view_badges_carry_source_and_rank() {
+        use crate::services::cosmetics_registry::{set_for_test, TEST_LOCK};
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut msg = notice("kick", None, &[], None);
+        msg.badges = vec![carried_badge("moderator", "https://k/mod/2")];
+        let worn = WornView { paint: None, badge: seventv_badge(&serde_json::json!({ "id": "b7" })) };
+        let out = badges(&msg, &Prefs::default(), Some(&worn));
+        let tagged: Vec<(&str, &str, u8)> = out.iter().map(|b| (b.provider.as_str(), b.source.as_str(), b.rank)).collect();
+        assert_eq!(tagged, [("kick", "platform", 0u8), ("7tv", "7tv", 2u8)]);
+        let first = serde_json::to_value(&out[0]).unwrap();
+        assert_eq!((first["source"].as_str(), first["rank"].as_u64()), (Some("platform"), Some(0)));
+        // A lone badge in a frame carries its place too, so a shell inserts it by rank.
+        let frame: serde_json::Value = serde_json::from_str(&cosmetics_frame("c", "twitch", "1", &worn)).unwrap();
+        assert_eq!((frame["badge"]["source"].as_str(), frame["badge"]["rank"].as_u64()), (Some("7tv"), Some(2)));
+        set_for_test(&[("90214", 14)], vec![], &[], &[], vec![]);
+        let theme = crate::services::member_theme::resolve_theme("90214", None, false, false);
+        let member: serde_json::Value = serde_json::from_str(&member_frame(&theme)).unwrap();
+        let alias: serde_json::Value = serde_json::from_str(&alias_frame("kick:676", "90214", &theme)).unwrap();
+        set_for_test(&[], vec![], &[], &[], vec![]);
+        assert_eq!((member["badge"]["source"].as_str(), member["badge"]["rank"].as_u64()), (Some("streamnook"), Some(28)));
+        assert_eq!((alias["badge"]["source"].as_str(), alias["badge"]["rank"].as_u64()), (Some("streamnook"), Some(28)));
+        assert_eq!(badge_order_frame(&BadgeRank::default()), BadgeRank::default().frame());
+    }
+
+    #[test]
+    fn the_order_frame_posts_through_the_tauri_runtime() {
+        let src = include_str!("chat_row_view.rs").replace("\r\n", "\n");
+        let start = src.find("pub fn refresh(").expect("refresh");
+        let end = start + src[start..].find("\n}\n").expect("the end of refresh");
+        let body = &src[start..end];
+        assert!(body.contains("crate::services::badge_order::set_from(settings)"), "refresh reads the order first");
+        assert!(body.contains("tauri::async_runtime::spawn"), "refresh also runs at boot, with no runtime entered");
+        assert!(!body.contains("tokio::spawn("), "a bare tokio spawn panics outside a runtime");
     }
 }

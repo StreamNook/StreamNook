@@ -6,30 +6,15 @@
   "name_color": "#9147ff",
   "groups": [
     {
-      "title": "StreamNook",
-      "badges": [
-        {
-          "id": "streamnook-mobius",
-          "url": "https://cdn.streamnook.app/badges/mobius.webp",
-          "title": "streamnook mobius",
-          "provider": "streamnook"
-        },
-        {
-          "id": "streamnook-default",
-          "url": "streamnook-house:streamnook-default",
-          "title": "streamnook default",
-          "provider": "streamnook"
-        }
-      ]
-    },
-    {
       "title": "Twitch",
+      "key": "platform",
       "badges": [
         { "id": "prem", "url": "P4", "fallbacks": ["P4-2x", "P4-1x"], "title": "premium title" }
       ]
     },
     {
       "title": "7TV",
+      "key": "7tv",
       "badges": [
         {
           "id": "7tvb",
@@ -46,12 +31,14 @@
     },
     {
       "title": "FrankerFaceZ",
+      "key": "ffz",
       "badges": [
         { "id": "ffz-3", "url": "F3", "fallbacks": ["F3-2x", "F3-1x"], "title": "ffz title", "provider": "ffz" }
       ]
     },
     {
       "title": "BetterTTV",
+      "key": "bttv",
       "badges": [
         {
           "id": "bttv-pro",
@@ -59,6 +46,24 @@
           "title": "BTTV Pro",
           "name": "BTTV Pro",
           "provider": "bttv"
+        }
+      ]
+    },
+    {
+      "title": "StreamNook",
+      "key": "streamnook",
+      "badges": [
+        {
+          "id": "streamnook-mobius",
+          "url": "https://cdn.streamnook.app/badges/mobius.webp",
+          "title": "streamnook mobius",
+          "provider": "streamnook"
+        },
+        {
+          "id": "streamnook-default",
+          "url": "streamnook-house:streamnook-default",
+          "title": "streamnook default",
+          "provider": "streamnook"
         }
       ]
     }

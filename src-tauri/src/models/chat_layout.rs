@@ -490,7 +490,13 @@ pub struct ChatMessage {
 pub struct RowView {
     /// The author colour after the readability pass (`chat_design.name_color_adjustment`).
     pub name_color: String,
-    /// Badges in draw order, already filtered by the badge settings.
+    /// Badges in draw order (the viewer's badge order, `services::badge_order`),
+    /// already filtered by the badge settings. Each carries its tier (`source`)
+    /// and rank. When the viewer changes the order, every room gets
+    /// `ROW_BADGE_ORDER` (`{ "type", "order": [tier ids], "ranks": { tier: rank },
+    /// "unknown": rank }`, `chat_row_view::badge_order_frame`): the shell re-ranks
+    /// each held row's badges by `source` through `ranks` (`unknown` for a source
+    /// not listed) and sorts them stably, the way `ROW_COSMETICS` repaints a paint.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub badges: Vec<ViewBadge>,
     /// The 7TV paint the author wears, when known at parse time. Later
@@ -564,6 +570,15 @@ pub struct ViewBadge {
     /// folded badge strip always keeps.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub role: bool,
+    /// The badge's tier in the viewer's badge order: `platform`, `7tv`, a chat
+    /// client's key (`homies-custom` apart from `homies`) or `streamnook`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source: String,
+    /// Its rank under that order (2 x the tier's place; a tier in no list ranks
+    /// right after the rightmost chat client). A row's badges arrive sorted by
+    /// it, so a badge that arrives later (7TV, a member's) goes in by rank.
+    #[serde(default)]
+    pub rank: u8,
 }
 
 /// One piece of a drawn body.
