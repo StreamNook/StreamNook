@@ -1,0 +1,59 @@
+{
+  "default_order": ["platform", "7tv", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat", "streamnook"],
+  "resolve_cases": [
+    {"name": "empty is the default", "stored": [], "resolved": ["platform", "7tv", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat", "streamnook"]},
+    {"name": "trimmed, lowercased, first of each, unknown and non-strings dropped", "stored": ["7TV", "platform", "7tv",3, "zzz"], "resolved": ["7tv", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat", "streamnook", "platform"]},
+    {"name": "only unknown ids is the default", "stored": ["zzz",null,4], "resolved": ["platform", "7tv", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat", "streamnook"]},
+    {"name": "padded ids still count", "stored": ["  StreamNook ", "platform"], "resolved": ["streamnook", "platform", "7tv", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat"]},
+    {"name": "an older list without homies-custom puts it after chatterino", "stored": ["streamnook", "chatterino", "platform", "7tv", "ffz", "bttv", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat"], "resolved": ["streamnook", "chatterino", "homies-custom", "platform", "7tv", "ffz", "bttv", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat"]},
+    {"name": "a later provider lands after its default predecessor", "default": ["platform", "7tv", "dankchat", "x", "streamnook"], "stored": ["streamnook", "platform", "7tv", "dankchat"], "resolved": ["streamnook", "platform", "7tv", "dankchat", "x"]},
+    {"name": "a missing first id goes to the front", "default": ["a", "b", "c"], "stored": ["c", "b"], "resolved": ["a", "c", "b"]},
+    {"name": "a missing last id goes after its predecessor", "default": ["a", "b", "c"], "stored": ["b"], "resolved": ["a", "b", "c"]},
+    {"name": "unknown only, small default", "default": ["a", "b", "c"], "stored": ["q"], "resolved": ["a", "b", "c"]},
+    {"name": "7tv moved first", "stored": ["7tv", "platform", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat", "streamnook"], "resolved": ["7tv", "platform", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat", "streamnook"]},
+    {"name": "two ids alone keep the rest in default order around them", "stored": ["dankchat", "ffz"], "resolved": ["platform", "7tv", "dankchat", "streamnook", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty"]}
+  ],
+  "rank_cases": [
+    {"name": "the default keeps the old draw", "stored": [], "tiers": ["streamnook", "dankchat", "platform", "7tv", "ffz"], "sorted": ["platform", "7tv", "ffz", "dankchat", "streamnook"]},
+    {"name": "7tv first", "stored": ["7tv", "platform", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat", "streamnook"], "tiers": ["platform", "ffz", "7tv", "streamnook"], "sorted": ["7tv", "platform", "ffz", "streamnook"]},
+    {"name": "streamnook first", "stored": ["streamnook", "platform"], "tiers": ["platform", "ffz", "streamnook", "7tv"], "sorted": ["streamnook", "platform", "7tv", "ffz"]},
+    {"name": "an unknown provider sits right after the rightmost chat client", "stored": ["platform", "7tv", "streamnook", "ffz"], "tiers": ["some-new-client", "streamnook", "dankchat", "platform"], "sorted": ["platform", "streamnook", "dankchat", "some-new-client"]},
+    {"name": "unknown providers keep their own order", "stored": [], "tiers": ["zzz", "yyy", "streamnook", "ffz"], "sorted": ["ffz", "zzz", "yyy", "streamnook"]},
+    {"name": "homies apart from homies custom", "stored": ["platform", "7tv", "ffz", "bttv", "chatterino", "homies", "homies-custom"], "tiers": ["homies-custom", "homies", "homies-custom"], "sorted": ["homies", "homies-custom", "homies-custom"]}
+  ],
+  "tier_cases": [
+    {"provider": "twitch", "key": "moderator", "tier": "platform"},
+    {"provider": "", "key": "vip", "tier": "platform"},
+    {"provider": "Kick", "key": "og", "tier": "platform"},
+    {"provider": "youtube", "key": "owner", "tier": "platform"},
+    {"provider": "tiktok", "key": "x", "tier": "platform"},
+    {"provider": "7TV", "key": "01ABC", "tier": "7tv"},
+    {"provider": "streamnook", "key": "member", "tier": "streamnook"},
+    {"provider": "BTTV", "key": "bttv-pro", "tier": "bttv"},
+    {"provider": "ffz", "key": "ffz-slot-1", "tier": "ffz"},
+    {"provider": "homies", "key": "homies-custom", "tier": "homies-custom"},
+    {"provider": "homies", "key": "homies:homies-custom", "tier": "homies-custom"},
+    {"provider": "Homies", "key": "homies-custom", "tier": "homies-custom"},
+    {"provider": "homies", "key": "homies", "tier": "homies"},
+    {"provider": "homies", "key": "homies-staff", "tier": "homies"},
+    {"provider": "chatterino", "key": "homies-custom", "tier": "chatterino"},
+    {"provider": "some-new-client", "key": "a", "tier": "some-new-client"}
+  ],
+  "op_cases": [
+    {"name": "move 7tv to the front", "stored": [], "op": {"op": "move", "id": "7tv", "to": 0, "from": []}, "outcome": "applied", "stored_after": ["7tv", "platform", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat", "streamnook"]},
+    {"name": "a move back to the default stores empty", "stored": ["7tv", "platform", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat", "streamnook"], "op": {"op": "move", "id": "7tv", "to": 1, "from": ["7tv", "platform", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat", "streamnook"]}, "outcome": "applied", "stored_after": []},
+    {"name": "the same index is unchanged", "stored": [], "op": {"op": "move", "id": "platform", "to": 0, "from": []}, "outcome": "unchanged", "stored_after": []},
+    {"name": "a stale from is refused", "stored": ["7tv", "platform", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat", "streamnook"], "op": {"op": "move", "id": "ffz", "to": 0, "from": []}, "outcome": "stale", "stored_after": ["7tv", "platform", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat", "streamnook"]},
+    {"name": "from is resolved before it is compared", "stored": ["7TV", "ffz"], "op": {"op": "move", "id": "7tv", "to": 1, "from": ["7tv", "FFZ"]}, "outcome": "unchanged", "stored_after": ["7TV", "ffz"]},
+    {"name": "to is clamped to the last place", "stored": [], "op": {"op": "move", "id": "platform", "to": 99, "from": []}, "outcome": "applied", "stored_after": ["7tv", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat", "streamnook", "platform"]},
+    {"name": "moving an unknown id is an error", "stored": [], "op": {"op": "move", "id": "zzz", "to": 0, "from": []}, "outcome": "error", "error": "That badge service is not in the order."},
+    {"name": "swap two", "stored": [], "op": {"op": "swap", "a": "7tv", "b": "streamnook", "from": []}, "outcome": "applied", "stored_after": ["platform", "streamnook", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat", "7tv"]},
+    {"name": "swap back to the default stores empty", "stored": ["platform", "streamnook", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat", "7tv"], "op": {"op": "swap", "a": "streamnook", "b": "7tv", "from": ["platform", "streamnook", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat", "7tv"]}, "outcome": "applied", "stored_after": []},
+    {"name": "a swap of one id is unchanged", "stored": [], "op": {"op": "swap", "a": "ffz", "b": "ffz", "from": []}, "outcome": "unchanged", "stored_after": []},
+    {"name": "a stale swap is refused", "stored": [], "op": {"op": "swap", "a": "ffz", "b": "bttv", "from": ["streamnook", "platform"]}, "outcome": "stale", "stored_after": []},
+    {"name": "swapping an unknown id is an error", "stored": [], "op": {"op": "swap", "a": "ffz", "b": "zzz", "from": []}, "outcome": "error", "error": "That badge service is not in the order."},
+    {"name": "reset clears a custom order", "stored": ["7tv", "platform", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty", "dankchat", "streamnook"], "op": {"op": "reset"}, "outcome": "applied", "stored_after": []},
+    {"name": "reset of the default is unchanged", "stored": [], "op": {"op": "reset"}, "outcome": "unchanged", "stored_after": []},
+    {"name": "unknown stored ids are not carried", "stored": ["zzz", "dankchat", "ffz"], "op": {"op": "swap", "a": "platform", "b": "7tv", "from": ["platform", "7tv", "dankchat", "streamnook", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty"]}, "outcome": "applied", "stored_after": ["7tv", "platform", "dankchat", "streamnook", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat", "chatsen", "chatty"]}
+  ]
+}
