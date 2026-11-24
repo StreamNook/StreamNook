@@ -13,6 +13,8 @@ import { useAccountRosterStore } from '../../stores/accountRosterStore';
 // settings stop offering knobs that quietly do nothing.
 import { IS_MOBILE } from '../../utils/platform';
 import { setSettingsFields } from '../../utils/settingsFields';
+import { readHoverPauseConfig, RESUME_DELAYS_MS } from '../../utils/hoverPause';
+import { useSettingsFieldDraft } from './useSettingsFieldDraft';
 import PanelChannelList from '../plugins/PanelChannelList';
 import { Tooltip } from '../ui/Tooltip';
 import { Dropdown } from '../ui/Dropdown';
@@ -33,7 +35,7 @@ import { sideChatMin } from '../../mobile/watch/sideChat';
 import { useNameColorAdjust } from '../../hooks/useNameColor';
 import { CURRENCY_OPTIONS } from '../../services/currencyService';
 import { EVENT_CATEGORIES, EVENT_TEMPLATE_EXAMPLES, PROVIDER_CATEGORY_LABELS, PROVIDER_EVENT_CATEGORIES } from '../overlay/overlayConfig';
-import type { ChatEventCategory, ChatEventSettings, CommandFilter } from '../../types';
+import type { ChatEventCategory, ChatEventSettings, CommandFilter, PauseOn } from '../../types';
 import { MentionPinsBlock } from '../mentions/MentionPins';
 import { SAMPLE_PINS } from './pinSamples';
 import { Minus, Plus } from 'phosphor-react';
@@ -520,6 +522,9 @@ function replySoundChoice(cd: { reply_sound?: string; mention_sound_replies?: bo
   return cd.mention_sound_replies === false ? 'none' : 'same';
 }
 
+/** Hover pause's "Resume after" choices: 0.25s, 0.5s, 0.75s, 1s, 2.5s, 5s. */
+const RESUME_AFTER_OPTIONS = RESUME_DELAYS_MS.map((ms) => ({ value: String(ms), label: `${ms / 1000}s` }));
+
 const ChatSettings = ({ hidePlacement = false }: { hidePlacement?: boolean } = {}) => {
   const livePreview = !IS_MOBILE && !hidePlacement;
   useRequestSettingsWide(livePreview);
@@ -542,6 +547,19 @@ const ChatSettings = ({ hidePlacement = false }: { hidePlacement?: boolean } = {
   // platform's roster row): a row for a surface or platform it lacks is simply
   // not drawn.
   const caps = useClientCapabilities();
+  // Chat Behavior's chat_render rows write one path each (never the whole
+  // group, which a popout's stale copy would write back): what the viewer just
+  // chose shows until that write is answered.
+  const hoverPauseDraft = useSettingsFieldDraft<PauseOn>('chat_render.pause_on');
+  const resumeAfterDraft = useSettingsFieldDraft<number>('chat_render.pause_resume_ms');
+  const smoothDraft = useSettingsFieldDraft<boolean>('chat_render.smooth_scroll_on_resume');
+  const scrollbackDraft = useSettingsFieldDraft<number>('chat_render.message_buffer_cap');
+  const hoverCfg = readHoverPauseConfig(settings.chat_render);
+  const hoverOn = (hoverPauseDraft.draft ?? hoverCfg.mode) === 'hover';
+  const resumeAfter = resumeAfterDraft.draft ?? hoverCfg.resumeMs;
+  const smoothOn = smoothDraft.draft ?? settings.chat_render?.smooth_scroll_on_resume ?? true;
+  const scrollbackMax = IS_MOBILE ? 300 : 1000;
+  const scrollback = Math.min(scrollbackMax, scrollbackDraft.draft ?? settings.chat_render?.message_buffer_cap ?? 100);
   // Twitch's roster row says true on every build; before the roster answers it
   // is assumed, so the Twitch line never blinks in.
   const twitchWatch = useAccountRosterStore((s) => s.roster?.main.find((a) => a.id === 'twitch')?.can_watch ?? true);
@@ -785,12 +803,6 @@ const ChatSettings = ({ hidePlacement = false }: { hidePlacement?: boolean } = {
     updateSettings({
       ...settings,
       chat_blend: { ...settings.chat_blend, ...patch },
-    });
-
-  const setRender = (patch: Partial<NonNullable<typeof settings.chat_render>>) =>
-    updateSettings({
-      ...settings,
-      chat_render: { ...settings.chat_render, ...patch },
     });
 
   const setCosmetics = (patch: Partial<NonNullable<typeof settings.cosmetics>>) =>
@@ -3365,7 +3377,11 @@ const ChatSettings = ({ hidePlacement = false }: { hidePlacement?: boolean } = {
 
       <SettingsSection
         label="Chat Behavior"
-        description="Deleted messages, shared chat, scrolling, and how much chat is kept."
+        description={
+          caps.hover_pause
+            ? 'Deleted messages, shared chat, hover pause and scrolling, and how much chat is kept.'
+            : 'Deleted messages, shared chat, scrolling, and how much chat is kept.'
+        }
       >
         <SettingsRow
           title="Deleted messages"
@@ -3412,23 +3428,47 @@ const ChatSettings = ({ hidePlacement = false }: { hidePlacement?: boolean } = {
           }
         />
 
+        {caps.hover_pause && (
+          <SettingsRow
+            title="Hover pause"
+            onReset={resetFor(['chat_render.pause_on', 'scroll']) && (() => hoverPauseDraft.write('scroll'))}
+            description="Chat also pauses while your mouse is over it, then picks up again on its own once you move away or keep still. Scrolling up always pauses chat."
+            control={<Toggle enabled={hoverOn} onChange={() => hoverPauseDraft.write(hoverOn ? 'scroll' : 'hover')} />}
+          >
+            {hoverOn && (
+              <SubControls>
+                <SubControl
+                  title="Resume after"
+                  onReset={resetFor(['chat_render.pause_resume_ms', 750]) && (() => resumeAfterDraft.write(750))}
+                  description="How long chat waits after your mouse stops or leaves before it moves again."
+                  stacked
+                  control={
+                    <SegmentedSelect<string>
+                      value={String(resumeAfter)}
+                      onChange={(value) => resumeAfterDraft.write(Number(value))}
+                      options={RESUME_AFTER_OPTIONS}
+                    />
+                  }
+                />
+              </SubControls>
+            )}
+          </SettingsRow>
+        )}
+
         <SettingsRow
           title="Smooth resume"
-          onReset={resetFor(['chat_render.smooth_scroll_on_resume', true])}
-          description={`Animates the scroll back to the bottom when you ${IS_MOBILE ? 'tap' : 'click'} Resume; auto-scroll for new messages stays instant.`}
-          control={
-            <Toggle
-              enabled={settings.chat_render?.smooth_scroll_on_resume ?? true}
-              onChange={() =>
-                setRender({ smooth_scroll_on_resume: !(settings.chat_render?.smooth_scroll_on_resume ?? true) })
-              }
-            />
+          onReset={resetFor(['chat_render.smooth_scroll_on_resume', true]) && (() => smoothDraft.write(true))}
+          description={
+            caps.hover_pause
+              ? 'Animates the scroll back to the bottom when you click Resume or a hover pause ends; auto-scroll for new messages stays instant.'
+              : `Animates the scroll back to the bottom when you ${IS_MOBILE ? 'tap' : 'click'} Resume; auto-scroll for new messages stays instant.`
           }
+          control={<Toggle enabled={smoothOn} onChange={() => smoothDraft.write(!smoothOn)} />}
         />
 
         <SettingsRow
-          title={`Scrollback: ${Math.min(IS_MOBILE ? 300 : 1000, settings.chat_render?.message_buffer_cap ?? 100)} messages`}
-          onReset={resetFor(['chat_render.message_buffer_cap', 100])}
+          title={`Scrollback: ${scrollback} messages`}
+          onReset={resetFor(['chat_render.message_buffer_cap', 100]) && (() => scrollbackDraft.write(100))}
           description={
             IS_MOBILE
               ? 'How many messages each chat keeps to scroll back through. Phones stop at 300: more than that costs memory and smoothness with nothing extra to see.'
@@ -3438,10 +3478,10 @@ const ChatSettings = ({ hidePlacement = false }: { hidePlacement?: boolean } = {
           <input
             type="range"
             min="50"
-            max={IS_MOBILE ? 300 : 1000}
+            max={scrollbackMax}
             step="10"
-            value={Math.min(IS_MOBILE ? 300 : 1000, settings.chat_render?.message_buffer_cap ?? 100)}
-            onChange={(e) => setRender({ message_buffer_cap: parseInt(e.target.value, 10) })}
+            value={scrollback}
+            onChange={(e) => scrollbackDraft.write(parseInt(e.target.value, 10))}
             className="w-full accent-accent cursor-pointer"
           />
         </SettingsRow>

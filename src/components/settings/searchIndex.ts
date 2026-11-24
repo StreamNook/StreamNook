@@ -1034,7 +1034,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Chat',
     section: 'Chat Behavior',
     title: 'Chat Behavior',
-    description: 'Deleted messages, shared chat messages, the smooth scroll on Resume, and how many messages chat keeps.'
+    description: 'Deleted messages, shared chat messages, pausing chat on hover, the smooth scroll on Resume, and how many messages chat keeps.'
   },
   {
     tab: 'Chat',
@@ -1059,6 +1059,19 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Chat Behavior',
     title: 'Hide shared chat',
     description: "Hides messages that came from the other channel in a Twitch Shared Chat, so you only see this channel's own chatters. Previously \"Hide shared chat messages\"."
+  },
+  {
+    tab: 'Chat',
+    section: 'Chat Behavior',
+    title: 'Hover pause',
+    description: 'Chat also pauses while your mouse is over it, then picks up again on its own once you move away or keep still; scrolling up always pauses chat. Pause on hover, pause chat while I hover, mouseover pause, freeze chat, stop chat scrolling.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Chat Behavior',
+    title: 'Resume after',
+    parent: 'Hover pause',
+    description: 'How long chat waits after your mouse stops or leaves before it moves again. Hover delay, resume delay.'
   },
   {
     tab: 'Chat',
@@ -1188,7 +1201,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Chat',
     section: 'Chat Behavior',
     title: 'Smooth resume',
-    description: 'Animates the scroll back to the bottom when you click Resume; auto-scroll for new messages stays instant. Previously "Smooth scroll on Resume".'
+    description: 'Animates the scroll back to the bottom when you click Resume or a hover pause ends; auto-scroll for new messages stays instant. Previously "Smooth scroll on Resume".'
   },
   {
     tab: 'Chat',
