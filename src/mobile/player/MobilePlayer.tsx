@@ -41,6 +41,8 @@ import { useChannelSheet } from '../watch/MobileChannelSheet';
 import { createZoomSurface, fillScale, registerZoomSurface, type ZoomSurface } from './videoFill';
 import { useZoomToFill } from './zoomToFill';
 import { ADS_NOTE, pill } from '../watch/verticalView';
+import { WatchTagArea } from '../watch/WatchTagArea';
+import { liveStreamTags, liveTagsApply } from '../../utils/streamTags';
 
 const CONTROLS_HIDE_MS = 3000;
 // Every bottom-bar glyph at one size, so no button out-pulls another.
@@ -309,6 +311,15 @@ export const MobilePlayer: React.FC<{
   const liveTitle = liveFacts.title || currentStream?.title || '';
   const liveCategory = liveFacts.game || currentStream?.game_name || '';
   const liveStartedAt = liveFacts.started || currentStream?.started_at;
+  // SN-298: the live stream's tags, from the channel state this player already
+  // watches (the row's while not known). Live Twitch only: a VOD, a clip, an
+  // offline room or another platform draws none; a live rewind keeps them.
+  const tagGate = { provider: streamProvider(currentStream), mediaType: currentMediaType, offlineRoom: offline };
+  const liveTags = liveStreamTags({ ...tagGate, stateTags: channelState?.tags, rowTags: currentStream?.tags });
+  const tagLine = liveTags && liveTags.length > 0 ? liveTags : null;
+  // Landscape full screen has the room: its scrim covers a tag line from the
+  // first frame for every live Twitch stream, so it never grows when tags land.
+  const tagScrim = liveTagsApply(tagGate);
 
   // A stream that arrived without its avatar (a lookup hiccup on open) gets
   // one repair, keyed so a second miss for the same channel does not loop.
@@ -995,7 +1006,7 @@ export const MobilePlayer: React.FC<{
             aria-hidden
             className="absolute inset-x-0 top-0 pointer-events-none"
             style={{
-              height: immersive ? 'calc(var(--sn-safe-t, 0px) + 72px)' : 72,
+              height: immersive ? (tagScrim ? 'calc(var(--sn-safe-t, 0px) + 104px)' : 'calc(var(--sn-safe-t, 0px) + 72px)') : 72,
               background: 'linear-gradient(to bottom, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.3) 60%, transparent 100%)',
             }}
           />
@@ -1120,9 +1131,14 @@ export const MobilePlayer: React.FC<{
                     {liveTitle && (
                       <div className="text-[13px] leading-[17px] text-white/85 truncate">{liveTitle}</div>
                     )}
-                    {liveCategory && (
-                      <div className="text-[12px] leading-4 text-white/70 truncate">{liveCategory}</div>
+                    {tagLine && !immersive ? (
+                      <WatchTagArea tags={tagLine} variant="inline" category={liveCategory} />
+                    ) : (
+                      liveCategory && (
+                        <div className="text-[12px] leading-4 text-white/70 truncate">{liveCategory}</div>
+                      )
                     )}
+                    {tagLine && immersive && <WatchTagArea tags={tagLine} variant="line" />}
                   </>
                 )}
               </div>

@@ -26,8 +26,10 @@ import { SearchField } from '../ui/SearchField';
 import { EmptyNote } from '../ui/EmptyNote';
 import type { ProviderCategory } from '../../types/providers';
 import { KickBrowseBody } from './KickBrowseBody';
+import { BrowseTagsBody } from './BrowseTagsBody';
+import { TAG_COPY } from '../../utils/streamTags';
 
-type BrowseMode = 'live' | 'categories';
+type BrowseMode = 'live' | 'categories' | 'tags';
 type BrowsePlatform = 'twitch' | 'kick';
 
 const PLATFORM_KEY = 'sn-browse-platform';
@@ -53,6 +55,8 @@ const MODE_SEGMENTS: Segment<BrowseMode>[] = [
   { value: 'live', label: 'Live' },
   { value: 'categories', label: 'Categories' },
 ];
+/** Tags are Twitch's: the Kick platform shows Live and Categories only. */
+const TWITCH_MODE_SEGMENTS: Segment<BrowseMode>[] = [...MODE_SEGMENTS, { value: 'tags', label: 'Tags' }];
 
 // One page of categories. Twitch orders games only roughly by viewers, so the
 // backend sums each game's viewers and sorts the page on that, which is also
@@ -85,6 +89,7 @@ export const BrowseScreen: React.FC = () => {
     writePlatform(p);
     setQuery('');
     setKickCategory(null);
+    if (p === 'kick' && mode === 'tags') setMode('live');
   };
   const [view, setView] = useState<StreamViewMode>(readStreamView);
   const activeHypeTrainChannels = useAppStore((s) => s.activeHypeTrainChannels);
@@ -113,6 +118,8 @@ export const BrowseScreen: React.FC = () => {
   const [categoriesLoading, setCategoriesLoading] = useState(false);
   const searchSeq = useRef(0);
   const searchInput = useRef<HTMLInputElement | null>(null);
+  // Tags mode: the field's Enter goes to BrowseTagsBody, which waits for Rust's answer.
+  const tagEnter = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (recommendedStreams.length === 0) {
@@ -233,6 +240,11 @@ export const BrowseScreen: React.FC = () => {
       setSearching(false);
       return;
     }
+    // Tags mode asks Rust for tag names in BrowseTagsBody, never for categories.
+    if (mode === 'tags') {
+      setSearching(false);
+      return;
+    }
     const trimmed = query.trim();
     if (!trimmed) {
       setStreamResults(null);
@@ -249,6 +261,10 @@ export const BrowseScreen: React.FC = () => {
   const refresh = async () => {
     // A pull asks for the current state of everything, previews included.
     bumpPreviewStamp();
+    if (mode === 'tags') {
+      await loadRecommendedStreams();
+      return;
+    }
     const trimmed = query.trim();
     if (trimmed) {
       const seq = ++searchSeq.current;
@@ -305,12 +321,26 @@ export const BrowseScreen: React.FC = () => {
             ref={searchInput}
             value={query}
             onChange={setQuery}
+            onKeyDown={(e) => {
+              if (mode === 'tags' && e.key === 'Enter' && !e.nativeEvent.isComposing) tagEnter.current?.();
+            }}
             placeholder={
-              mode === 'live' ? (platform === 'kick' ? 'Search Kick channels' : 'Search channels') : 'Search categories'
+              mode === 'tags'
+                ? TAG_COPY.searchTags
+                : mode === 'live'
+                  ? platform === 'kick'
+                    ? 'Search Kick channels'
+                    : 'Search channels'
+                  : 'Search categories'
             }
           />
           <div className="flex">
-            <SegmentedControl label="Show" segments={MODE_SEGMENTS} value={mode} onChange={setMode} />
+            <SegmentedControl
+              label="Show"
+              segments={platform === 'twitch' ? TWITCH_MODE_SEGMENTS : MODE_SEGMENTS}
+              value={mode}
+              onChange={setMode}
+            />
           </div>
         </div>
       </div>
@@ -319,7 +349,7 @@ export const BrowseScreen: React.FC = () => {
       <div className="flex-1 min-h-0 flex flex-col">
         {platform === 'kick' ? (
           <KickBrowseBody
-            mode={mode}
+            mode={mode === 'tags' ? 'live' : mode}
             query={query}
             view={view}
             category={kickCategory}
@@ -332,7 +362,9 @@ export const BrowseScreen: React.FC = () => {
           />
         ) : (
           <PullToRefresh onRefresh={refresh}>
-            {mode === 'live' ? (
+            {mode === 'tags' ? (
+              <BrowseTagsBody query={query} streams={recommendedStreams} enterRef={tagEnter} />
+            ) : mode === 'live' ? (
               firstLoad || (searching && shownStreams.length === 0) ? (
                 <SkeletonCards />
               ) : shownStreams.length === 0 ? (
