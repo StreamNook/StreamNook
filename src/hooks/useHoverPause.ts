@@ -12,6 +12,7 @@ import { armThaw } from '../components/chat/chatHold';
 import {
   CHAT_HOLD_EVENT,
   HOVER_PAUSE_ROOT_ATTR,
+  liveChatHolds,
   readHoverPauseConfig,
   type ChatHoldDetail,
   type HoverPauseConfig,
@@ -151,6 +152,8 @@ export function useHoverPauseInput(
     el.addEventListener('pointerdown', onDown, true);
     el.addEventListener(PICKER_EVENT, onPicker);
     el.addEventListener(CHAT_HOLD_EVENT, onChatHold);
+    // Holds that began while input was away (a strip or the user card still open).
+    for (const h of liveChatHolds(el)) controller.hold(h.token, h.anchor);
     // Capture: a badge strip stops its own button-up and cancel in the bubble phase.
     window.addEventListener('pointerup', onUp, true);
     window.addEventListener('pointercancel', onCancel, true);

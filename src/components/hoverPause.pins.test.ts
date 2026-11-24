@@ -51,7 +51,7 @@ describe('the owners carry only the named edits', () => {
     expect(widget).toContain('carried={pauseCarry}');
     expect(
       between(widget, 'const handleUsernameClick = useCallback(', 'handleUsernameClickRef.current = handleUsernameClick;'),
-    ).toContain("chatHold(anchor, 'menu')");
+    ).toContain("chatHold(anchor, 'userCard')");
   });
 
   it('the merged feed offers it and counts from before the carried rows', () => {

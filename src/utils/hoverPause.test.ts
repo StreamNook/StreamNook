@@ -428,6 +428,30 @@ describe('holds', () => {
     expect(r.thaws).toEqual(['timer', 'timer']);
   });
 
+  // Fails if the user card and the selection menu share one hold: closing the
+  // menu let the list thaw under the still-open card.
+  it('keeps the user card hold when the selection menu closes, and the other way round', () => {
+    const r = rig();
+    const card = { isConnected: true };
+    r.move(0);
+    r.c.hold('userCard', card);
+    r.c.hold('menu');
+    r.at(100);
+    r.c.release('menu');
+    r.c.leave();
+    for (let ms = 150; ms <= 3000; ms += 50) r.tick(ms);
+    expect(r.thaws).toEqual([]);
+    r.c.hold('menu');
+    r.at(3000);
+    r.c.release('userCard', card);
+    for (let ms = 3050; ms <= 6000; ms += 50) r.tick(ms);
+    expect(r.thaws).toEqual([]);
+    r.at(6000);
+    r.c.release('menu');
+    r.tick(6760);
+    expect(r.thaws).toEqual(['timer']);
+  });
+
   // Fails without the 'menu' hold: rows slide from under an open menu.
   it('holds through a menu opened over the list, wherever the mouse goes', () => {
     const r = rig();

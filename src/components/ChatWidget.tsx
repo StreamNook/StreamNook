@@ -4814,7 +4814,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     });
     if (!opened) {
       dropCardHold();
-      cardHoldRef.current = anchor ? chatHold(anchor, 'menu') : null;
+      cardHoldRef.current = anchor ? chatHold(anchor, 'userCard') : null;
       setSelectedUser({ userId, username, displayName, color, badges, position: { x: event.clientX, y: event.clientY } });
     }
   }, [currentStream?.user_id, currentStream?.user_login, isModerator, provider, dropCardHold]);

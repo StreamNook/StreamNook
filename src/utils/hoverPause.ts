@@ -27,9 +27,11 @@ export interface HoverPauseView {
   countdown: { startedAt: number; ms: number } | null;
 }
 
-/** What keeps a frozen list frozen. `picker` and `fold` count one hold per
- *  open strip, by its anchor; the others are on or off. */
-export type HoldToken = 'picker' | 'fold' | 'card' | 'press' | 'select' | 'menu';
+/** What keeps a frozen list frozen. `picker`, `fold` and `userCard` count one
+ *  hold per open strip or card, by its anchor; the others are on or off.
+ *  `userCard` is the in-window user card, apart from the selection `menu`, so
+ *  closing one never lets go of the other. */
+export type HoldToken = 'picker' | 'fold' | 'userCard' | 'card' | 'press' | 'select' | 'menu';
 
 export interface HoldAnchor {
   readonly isConnected: boolean;
@@ -96,15 +98,16 @@ export const CHAT_HOLD_EVENT = 'sn-chat-hold';
 export const HOVER_PAUSE_ROOT_ATTR = 'data-hover-pause-root';
 
 export interface ChatHoldDetail {
-  token: 'fold' | 'menu';
+  token: 'fold' | 'userCard';
   on: boolean;
   anchor: Element;
 }
 
-type CountedToken = 'picker' | 'fold';
+type CountedToken = 'picker' | 'fold' | 'userCard';
 type FlagToken = Exclude<HoldToken, CountedToken>;
 
-const isCounted = (token: HoldToken): token is CountedToken => token === 'picker' || token === 'fold';
+const isCounted = (token: HoldToken): token is CountedToken =>
+  token === 'picker' || token === 'fold' || token === 'userCard';
 
 export function createHoverPause(deps: HoverPauseDeps = {}): HoverPauseController {
   const now = deps.now ?? (() => performance.now());
@@ -424,18 +427,33 @@ export function newerThan<T>(base: readonly T[], live: readonly T[], idOf: (m: T
  * goes to the same list root, so it still lands after the anchor's row was
  * trimmed away. Outside a hover-paused list it does nothing.
  */
-export function chatHold(anchor: Element, token: 'fold' | 'menu'): () => void {
+export function chatHold(anchor: Element, token: 'fold' | 'userCard'): () => void {
   const root = anchor.closest(`[${HOVER_PAUSE_ROOT_ATTR}]`);
   if (!root) return () => {};
   const send = (on: boolean) => {
     const detail: ChatHoldDetail = { token, on, anchor };
     root.dispatchEvent(new CustomEvent(CHAT_HOLD_EVENT, { detail }));
   };
+  // Kept per root while open, so input that comes back (hover pause turned off
+  // and on again) takes the hold up again; a release while input is away only
+  // leaves this list, so no hold is ever stranded.
+  const entry: ChatHoldDetail = { token, on: true, anchor };
+  const open = liveHolds.get(root) ?? new Set<ChatHoldDetail>();
+  open.add(entry);
+  liveHolds.set(root, open);
   send(true);
   let released = false;
   return () => {
     if (released) return;
     released = true;
+    open.delete(entry);
     send(false);
   };
+}
+
+const liveHolds = new WeakMap<Element, Set<ChatHoldDetail>>();
+
+/** The `chatHold` holds still open on a list root, for input that attaches after they began. */
+export function liveChatHolds(root: Element): ChatHoldDetail[] {
+  return Array.from(liveHolds.get(root) ?? []);
 }

@@ -284,6 +284,26 @@ describe('holds', () => {
     expect(calls).toEqual(['hold:fold:<row1>', 'release:fold:<row1>']);
   });
 
+  // Fails if turning hover pause off and on again drops a user card that stayed open,
+  // or brings back one that closed.
+  it('takes up an open user card hold again when input comes back, and only while it is open', () => {
+    const { c, calls } = recorder();
+    render(c);
+    let release = () => {};
+    act(() => {
+      release = chatHold(child, 'userCard');
+    });
+    render(c, false);
+    calls.length = 0;
+    render(c, true);
+    expect(calls).toContain('hold:userCard:<row1>');
+    act(() => release());
+    render(c, false);
+    calls.length = 0;
+    render(c, true);
+    expect(calls.filter((x) => x.startsWith('hold:userCard'))).toEqual([]);
+  });
+
   // Fails if one list's card holds every list, or none.
   it('holds for the emote card only in the list the mouse was over when it opened', () => {
     const { c, calls } = recorder();
