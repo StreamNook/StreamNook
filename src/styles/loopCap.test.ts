@@ -52,6 +52,7 @@ const BTTV = '[class*="sn-bttv-anim-"]';
 const CSS_ROWS: Record<string, Row> = {
   'components/MajorCologneChrome.css|.cologne-wash': { d: 'rest', cover: '.cologne-wash' },
   'components/chat/listeningStrip.css|.sn-listen-dots > i': { d: 'keeps', cover: '.sn-listen-dots > i' },
+  'components/chat/hoverPauseChip.css|.sn-hover-chip': { d: 'instant-ok' },
   'mobile/mobile.css|.sn-atm-breathe-1': { d: 'rest', cover: '.sn-atm-breathe-1' },
   'mobile/mobile.css|.sn-atm-breathe-2': { d: 'rest', cover: '.sn-atm-breathe-2' },
   'mobile/mobile.css|.sn-mobile .sn-chat-reveal': { d: 'instant-ok' },

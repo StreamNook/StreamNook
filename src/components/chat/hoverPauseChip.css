@@ -1,0 +1,44 @@
+/* Hover pause's chip (HoverPauseChip.tsx), in the band the chat list keeps
+   under its rows while hover pause is on. */
+.sn-hover-chip {
+  animation: sn-hover-chip-in 120ms ease-out;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes sn-hover-chip-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* While the listening pill shows at the panel's foot (listeningStrip.css), the
+   chip rises into the pill's top edge, over no row, on Chat Paused's curve.
+   The Off Motion setting makes the move instant (globals.css). */
+.sn-chat-panel:has([data-listening-shape]) .sn-hover-chip {
+  --tw-translate-y: -44px;
+}
+
+/* The drain: an inset track 8 px in from each side, 3 px above the chip's
+   foot, in the text ink (a white or black alpha vanishes on one theme). */
+.sn-hover-chip-track {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 3px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
+  pointer-events: none;
+}
+
+.sn-hover-chip-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--color-accent) 80%, transparent);
+  transform-origin: left center;
+}
