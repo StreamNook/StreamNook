@@ -7,7 +7,8 @@
 //   - Typed query: matches the full static catalog (settings, quick actions,
 //     snippets) + live store snapshots (followed channels, recent chatters)
 //     + debounced Twitch live search (`search_channels`) + debounced category
-//     search (`search_categories`).
+//     search (`search_categories`) + debounced tag search
+//     (`search_stream_tags`, rows that open the Tag page).
 //
 //   - Active row enrichment: when the active row is a streamer (followed or
 //     search result), its Twitch description is lazy-fetched once and shown
@@ -30,6 +31,7 @@ import {
   getRecentChatterItems,
   searchTwitchChannels,
   searchTwitchCategories,
+  searchStreamTags,
   scoreItem,
   loadRecentCommandIds,
   pushRecentCommand,
@@ -55,6 +57,7 @@ const SECTION_ORDER: PaletteSection[] = [
   'Share',
   'Settings',
   'Categories',
+  'Tags',
   'Followed Channels',
   'Recent Chatters',
   'Streamers',
@@ -83,6 +86,7 @@ const JUMP_TO_IDS = [
 
 const TWITCH_DEBOUNCE_MS = 250;
 const CATEGORY_DEBOUNCE_MS = 350;
+const TAG_DEBOUNCE_MS = 350;
 const MAX_RESULTS_PER_SECTION = 6;
 const DESCRIPTION_HOVER_DELAY_MS = 180;
 
@@ -101,6 +105,7 @@ const SECTION_TINTS: Partial<Record<PaletteSection, string>> = {
   Tips:            'rgba(195, 180, 150, 0.18)',
   Snippets:        'rgba(160, 180, 170, 0.20)',
   Categories:      'rgba(170, 165, 185, 0.20)',
+  Tags:            'rgba(170, 165, 185, 0.20)',
 };
 
 // Canonical bevel recipe lives in globals.css as --bevel-tile.
@@ -148,9 +153,11 @@ export default function CommandPalette() {
   // while a different prefix drops them at once). No effect clears results.
   const [twitchResultsRaw, setTwitchResults] = useState<SearchResults>(EMPTY_RESULTS);
   const [categoryResultsRaw, setCategoryResults] = useState<SearchResults>(EMPTY_RESULTS);
+  const [tagResultsRaw, setTagResults] = useState<SearchResults>(EMPTY_RESULTS);
   const queryKey = query.trim();
   const twitchResults = resultsFor(queryKey, twitchResultsRaw);
   const categoryResults = resultsFor(queryKey, categoryResultsRaw);
+  const tagResults = resultsFor(queryKey, tagResultsRaw);
   /** Tick state used to nudge a re-render after a lazy description fetch
    *  resolves. The actual description lives in the module-level cache. */
   const [, setEnrichmentTick] = useState(0);
@@ -184,6 +191,7 @@ export default function CommandPalette() {
   }, [focusRequest]);
   const twitchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const categoryDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tagDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const enrichDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -202,6 +210,7 @@ export default function CommandPalette() {
       mountedRef.current = false;
       if (twitchDebounceRef.current) clearTimeout(twitchDebounceRef.current);
       if (categoryDebounceRef.current) clearTimeout(categoryDebounceRef.current);
+      if (tagDebounceRef.current) clearTimeout(tagDebounceRef.current);
       if (enrichDebounceRef.current) clearTimeout(enrichDebounceRef.current);
     };
   }, []);
@@ -254,6 +263,24 @@ export default function CommandPalette() {
     }, CATEGORY_DEBOUNCE_MS);
     return () => {
       if (categoryDebounceRef.current) clearTimeout(categoryDebounceRef.current);
+    };
+  }, [query, isOpen]);
+
+  // Debounced Twitch tag search: Rust names up to three tags for the text, or
+  // offers the text itself as one. Each row opens the Tag page.
+  useEffect(() => {
+    if (!isOpen) return;
+    if (tagDebounceRef.current) clearTimeout(tagDebounceRef.current);
+    if (query.trim().length < 2) return;
+    tagDebounceRef.current = setTimeout(() => {
+      const issued = query.trim();
+      void searchStreamTags(issued).then((items) => {
+        if (!mountedRef.current) return;
+        if (queryRef.current.trim() === issued) setTagResults({ forQuery: issued, items });
+      });
+    }, TAG_DEBOUNCE_MS);
+    return () => {
+      if (tagDebounceRef.current) clearTimeout(tagDebounceRef.current);
     };
   }, [query, isOpen]);
 
@@ -369,6 +396,7 @@ export default function CommandPalette() {
       ...chatters,
       ...twitchResults,
       ...categoryResults,
+      ...tagResults,
     ];
 
     // De-duplicate by id — followed-channel rows and Twitch search rows can
@@ -395,6 +423,7 @@ export default function CommandPalette() {
     query,
     twitchResults,
     categoryResults,
+    tagResults,
     followedStreams,
     currentStream,
     chatUsersVersion,

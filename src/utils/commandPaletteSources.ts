@@ -13,6 +13,9 @@
 //   4. **Twitch live search** — debounced Helix `search_channels`.
 //   5. **Twitch categories** — debounced Helix `search_categories`. Each
 //      match expands into "Browse {Game}" + "View drops for {Game}" rows.
+//   6. **Twitch tags**: debounced `search_stream_tags` (Rust cleans Twitch's
+//      tag names). Each tag is one "Streams tagged {tag}" row that opens the
+//      Tag page; with no tag named, Rust's typed offer is the one row.
 //
 // All sources flatten to `PaletteItem` so the renderer doesn't need to know
 // where a result came from. `section` drives grouping; `score` is filled in by
@@ -41,6 +44,7 @@ import type { TwitchStream, TwitchVideo, TwitchClip } from '../types';
 import type { ChannelAboutData, SocialMediaLink } from '../types/panels';
 import { getShortcutDisplayMap } from '../keybindings/registry';
 import { clearAllRecentSearches } from './searchHistory';
+import type { TagSuggestions } from './tagFilter';
 import { getPlayerControls } from '../keybindings/playerControls';
 import { getBindableCommand } from '../keybindings/commands';
 
@@ -63,6 +67,7 @@ export type PaletteSection =
   | 'Share'
   | 'Snippets'
   | 'Categories'
+  | 'Tags'
   | 'Settings'
   | 'Followed Channels'
   | 'Recent Chatters'
@@ -1420,6 +1425,41 @@ function parseCategoryHits(raw: unknown): CategoryHit[] {
       box_art_url: typeof obj.box_art_url === 'string' ? obj.box_art_url : undefined,
     };
   });
+}
+
+// ---------- Twitch tag search (SN-298) -------------------------------------
+
+/** One Tags row: opens the Tag page for `label`. `asked` is the text it
+ *  answered, kept in its keywords so a tag Twitch matched with another
+ *  spelling (an accent, a joined word) still scores for that text. */
+function tagItem(label: string, asked: string): PaletteItem {
+  return {
+    id: `tag.open.${label}`,
+    section: 'Tags',
+    title: `Streams tagged ${label}`,
+    subtitle: 'Open the Tag page',
+    initial: (Array.from(label)[0] ?? '?').toUpperCase(),
+    keywords: `tag tags ${label.toLowerCase()} ${asked.toLowerCase()}`,
+    run: () => useAppStore.getState().openTagPage([label]),
+  };
+}
+
+/** Debounced tag lookup through Rust (`search_stream_tags`, limit 3): one row
+ *  per tag Twitch names, or Rust's typed offer when it names none. Rust never
+ *  answers an error (a failed read is no labels with the offer kept); a broken
+ *  call is no rows. */
+export async function searchStreamTags(query: string): Promise<PaletteItem[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  try {
+    const answer = await invoke<TagSuggestions>('search_stream_tags', { query: q, limit: 3 });
+    const labels = answer.labels.slice(0, 3);
+    const shown = labels.length > 0 ? labels : answer.offer_typed ? [answer.offer_typed] : [];
+    return shown.map((label) => tagItem(label, q));
+  } catch (err) {
+    Logger.warn('[CommandPalette] Twitch tag search failed:', err);
+    return [];
+  }
 }
 
 // ---------- Streamer enrichment (lazy about-data fetch) --------------------
