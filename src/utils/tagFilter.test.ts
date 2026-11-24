@@ -189,4 +189,28 @@ describe('desktop picks', () => {
     const empty = { key: '', tags: [] };
     expect(categoryTagsFor({ activeTab: 'browse', searchReturnTab: 'browse', categoryKey: '', stored: empty }).clear).toBe(false);
   });
+
+  it('keeps them on a Tag page opened from the category, and only then', () => {
+    // Fails without tagReturnTab: the clear effect wiped the category's picks on the way to the Tag page.
+    expect(
+      categoryTagsFor({ activeTab: 'tag', searchReturnTab: 'following', categoryKey: 'art', stored, tagReturnTab: 'category' }),
+    ).toEqual({ tags: ['English'], clear: false });
+    expect(
+      categoryTagsFor({ activeTab: 'tag', searchReturnTab: 'following', categoryKey: 'art', stored, tagReturnTab: 'following' }).clear,
+    ).toBe(true);
+    expect(categoryTagsFor({ activeTab: 'tag', searchReturnTab: 'following', categoryKey: 'art', stored }).clear).toBe(true);
+  });
+});
+
+describe('the first page failure flag', () => {
+  it('a failed first page sets it, a page clears it, a later page failure leaves it', () => {
+    // Fails without the flag: the Tag page could not tell a failure from an empty answer.
+    expect(newTagList(1, true).failed).toBe(false);
+    const failed = failPage(newTagList(1, true), 1, false);
+    expect(failed.failed).toBe(true);
+    expect(applyPage(failed, 1, [row('a')], null, false, 320).failed).toBe(false);
+    const shown = applyPage(newTagList(2, true), 2, [row('a')], 'c', false, 320);
+    expect(failPage(beginMore(shown, 2), 2, true).failed).toBe(false);
+    expect(failPage(failed, 9, false)).toBe(failed);
+  });
 });

@@ -50,11 +50,13 @@ export interface TagList {
   hasMore: boolean;
   loading: boolean;
   loadingMore: boolean;
+  /** The first page failed (the Tag page draws its error row; the category screens ignore it). */
+  failed: boolean;
 }
 
 /** A fresh list for a new set of picks (`active` false: no picks). */
 export function newTagList(gen: number, active: boolean): TagList {
-  return { gen, streams: [], cursor: null, hasMore: false, loading: active, loadingMore: false };
+  return { gen, streams: [], cursor: null, hasMore: false, loading: active, loadingMore: false, failed: false };
 }
 
 /** Pull to refresh with the same picks: a new generation that keeps the rows on
@@ -98,6 +100,7 @@ export function applyPage(
     hasMore: !!cursor && page.length > 0 && streams.length < cap,
     loading: append ? list.loading : false,
     loadingMore: append ? false : list.loadingMore,
+    failed: false,
   };
 }
 
@@ -105,7 +108,9 @@ export function applyPage(
  *  refresh keeps its list); pulling again retries. */
 export function failPage(list: TagList, gen: number, append: boolean): TagList {
   if (gen !== list.gen) return list;
-  return append ? { ...list, hasMore: false, loadingMore: false } : { ...list, hasMore: false, loading: false };
+  return append
+    ? { ...list, hasMore: false, loadingMore: false }
+    : { ...list, hasMore: false, loading: false, failed: true };
 }
 
 /** What Rust answers `category_tag_suggestions` with. */
@@ -133,6 +138,9 @@ export interface TagView {
   typed: string | null;
   /** The answer is for exactly the text on screen. Only Enter needs this. */
   current: boolean;
+  /** The read behind this answer failed (stream tag search only; the category
+   *  hook leaves it unset). */
+  failed?: boolean;
 }
 
 /** The newest answer for this category stays drawn while an ask for newer text
@@ -201,9 +209,15 @@ export function categoryTagsFor(args: {
   searchReturnTab: string;
   categoryKey: string;
   stored: StoredCategoryTags;
+  /** The Tag page's return tab (`homeTagReturn?.tab`): a Tag page opened from
+   *  the category is still inside it, so Back finds its picks. */
+  tagReturnTab?: string | null;
 }): { tags: readonly string[]; clear: boolean } {
   const { activeTab, searchReturnTab, categoryKey: key, stored } = args;
-  const inside = activeTab === 'category' || (activeTab === 'search' && searchReturnTab === 'category');
+  const inside =
+    activeTab === 'category' ||
+    (activeTab === 'search' && searchReturnTab === 'category') ||
+    (activeTab === 'tag' && args.tagReturnTab === 'category');
   if (inside && !!key && stored.key === key) return { tags: stored.tags, clear: false };
   return { tags: NO_TAGS, clear: stored.tags.length > 0 || stored.key !== '' };
 }

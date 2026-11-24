@@ -6,7 +6,8 @@
 // following / discover / categories) so each view has its own tidy list. The
 // stored shape is an object of `scope -> RecentSearch[]`.
 
-export type SearchMode = 'streamers' | 'categories';
+/** `'tags'` rows replay by opening the Tag page (SN-298); an older build skips them. */
+export type SearchMode = 'streamers' | 'categories' | 'tags';
 
 export interface RecentSearch {
   query: string;
@@ -22,7 +23,9 @@ function isRecent(r: unknown): r is RecentSearch {
   return (
     !!r &&
     typeof (r as RecentSearch).query === 'string' &&
-    ((r as RecentSearch).mode === 'streamers' || (r as RecentSearch).mode === 'categories')
+    ((r as RecentSearch).mode === 'streamers' ||
+      (r as RecentSearch).mode === 'categories' ||
+      (r as RecentSearch).mode === 'tags')
   );
 }
 
