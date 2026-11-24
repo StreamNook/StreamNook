@@ -90,6 +90,15 @@ pub struct StackRequest {
     pub folded: Vec<String>,
     /// The chat column's height.
     pub chat_height: f64,
+    /// The most the whole stack may take, sent only by the iPhone app on large windows (the
+    /// open iPhone Duo, iPad) so the composer's two rows stay visible while typing. The cap is
+    /// `min(share cap, floor(room))`; under the smallest form nothing draws (`withheld`).
+    /// `None` (every other shell) leaves the rule as it was.
+    pub room: Option<f64>,
+    /// The space the shell draws between two stack items. Each drawn item after the first
+    /// costs this much in every fit, so the drawn stack with its gaps stays inside the cap.
+    /// 0 (every other shell) changes nothing.
+    pub gap: f64,
     /// The channel's pinned message is open (`ChatRooms.pinsOpen`, every writer): the open
     /// card when the viewer opened nothing else.
     pub channel_pin_opened: bool,
@@ -138,6 +147,10 @@ fn is_zero(n: &usize) -> bool {
     *n == 0
 }
 
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
 /// The "N more cards" strip: the cards folded into it, lowest rank last.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct MoreCards {
@@ -162,6 +175,11 @@ pub struct StackLayout {
     /// The key of the chat this surface shows (the pins' open/folded store is keyed by it);
     /// empty when the request named no chat.
     pub room_key: String,
+    /// The request's `room` left less than the smallest form (the pins' count line, or the
+    /// "N more cards" strip): every card is folded, nothing draws, `height` is 0. The cards
+    /// come back when the room does. Only ever set when the request sent a `room`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub withheld: bool,
 }
 
 fn height_of(req: &StackRequest, kind: &str) -> CardHeights {
@@ -221,11 +239,28 @@ pub fn layout(req: &StackRequest) -> StackLayout {
         .filter(|k| has(k))
         .collect();
     let open = open_card(req);
-    let cap = (req.chat_height > 0.0).then(|| (req.chat_height * MAX_SHARE).max(MIN_HEIGHT));
+    let share = (req.chat_height > 0.0).then(|| (req.chat_height * MAX_SHARE).max(MIN_HEIGHT));
+    // `room` (the iPhone app on large windows) bounds the share; the 76 floor never overrides it,
+    // and an unknown chat height leaves `room` alone as the cap.
+    let cap = match req.room {
+        Some(r) => Some(share.unwrap_or(f64::INFINITY).min(r.max(0.0).floor())),
+        None => share,
+    };
+    // Each drawn item after the first costs `gap`: every form counts `gap` taller and the cap
+    // gets one `gap` back, so `sum(heights) + gap * (items - 1) <= cap` for what the shell draws.
+    // With a `room`, measured heights are whole points before the fit, so rounding the answer
+    // can never pass the room.
+    let g = req.gap.max(0.0);
+    let hs = |k: &str| {
+        let h = height_of(req, k);
+        let whole = |v: f64| if req.room.is_some() { v.round() } else { v };
+        CardHeights { strip: whole(h.strip) + g, open: whole(h.open) + g, line: whole(h.line) + g }
+    };
+    let more_unit = MORE_HEIGHT + g;
     let pins = order.contains(&"mention_pins");
     let others: Vec<&str> = order.iter().copied().filter(|k| *k != "mention_pins").collect();
     let open_kind = open.as_deref();
-    let strip = |k: &str| height_of(req, k).strip;
+    let strip = |k: &str| hs(k).strip;
     let room_key = match req.channel.as_deref().filter(|c| !c.trim().is_empty()) {
         Some(channel) => crate::services::mention_inbox::room_key(req.provider.as_deref().unwrap_or(""), channel),
         None => String::new(),
@@ -233,13 +268,26 @@ pub fn layout(req: &StackRequest) -> StackLayout {
 
     // Pass A: the floor, a separate "N more cards" strip. Pass B (too short for both): the
     // floor is one line with the count inline and the fold merges into it.
-    let floor = height_of(req, "mention_pins");
+    let floor = hs("mention_pins");
+    let cap_v = cap.map(|c| c + g).unwrap_or(f64::INFINITY);
+
+    // Withheld: the room left less than the smallest form that must draw (the pins' count line,
+    // else the "N more cards" strip), so nothing draws until the room comes back.
+    let smallest = if pins { floor.line - g } else { MORE_HEIGHT };
+    if req.room.is_some() && !order.is_empty() && cap.is_some_and(|c| c < smallest) {
+        let slots = order
+            .iter()
+            .map(|k| StackSlot { kind: (*k).to_string(), open: Some(*k) == open_kind, form: Form::Folded, height: 0.0, more_cards: 0 })
+            .collect();
+        return StackLayout { slots, max_height: cap.map(f64::round).unwrap_or(0.0), more: None, height: 0.0, room_key, withheld: true };
+    }
+
     // A running hype train is reserved like the pins floor: it never folds into "N more cards"
     // (SN-284 polish), unless it could not fit even beside what must stay next to it.
     // Beside the smallest form of the pins (their count line, which also takes the "N more cards"
     // fold) or, with no pins, beside the "N more cards" strip when another card may fold.
-    let beside = if pins { floor.line } else if others.len() > 1 { MORE_HEIGHT } else { 0.0 };
-    let hype_reserved = others.contains(&"hype") && strip("hype") + beside <= cap.unwrap_or(f64::INFINITY);
+    let beside = if pins { floor.line } else if others.len() > 1 { more_unit } else { 0.0 };
+    let hype_reserved = others.contains(&"hype") && strip("hype") + beside <= cap_v;
     let reserved_h = if hype_reserved { strip("hype") } else { 0.0 };
     let strips: Vec<&str> = others.iter().copied().filter(|k| Some(*k) != open_kind && !(hype_reserved && *k == "hype")).collect();
     let open_min = open_kind.filter(|k| others.contains(k)).map(strip).unwrap_or(0.0);
@@ -248,10 +296,9 @@ pub fn layout(req: &StackRequest) -> StackLayout {
     // One row: the floor is the newest row plus the count line.
     let row_h = (floor.strip - floor.line).max(1.0);
     let unlimited = cap.is_none();
-    let cap_v = cap.unwrap_or(f64::INFINITY);
 
     let fits_all = floor_h + reserved_h + all_strips + open_min <= cap_v;
-    let pass_a = fits_all || floor_h + reserved_h + MORE_HEIGHT + open_min <= cap_v;
+    let pass_a = fits_all || floor_h + reserved_h + more_unit + open_min <= cap_v;
     let merged = pins && !pass_a;
     let (pins_base, reserve_more) = if merged { (floor.line, false) } else { (floor_h, true) };
 
@@ -261,7 +308,7 @@ pub fn layout(req: &StackRequest) -> StackLayout {
     let mut used = pins_base + reserved_h + open_min;
     for (i, k) in strips.iter().enumerate() {
         let remaining_after: usize = strips.len() - i - 1;
-        let more_needed = if reserve_more && remaining_after > 0 { MORE_HEIGHT } else { 0.0 };
+        let more_needed = if reserve_more && remaining_after > 0 { more_unit } else { 0.0 };
         if used + strip(k) + more_needed <= cap_v {
             used += strip(k);
             kept.push(k);
@@ -272,7 +319,7 @@ pub fn layout(req: &StackRequest) -> StackLayout {
     let mut folded_kinds: Vec<String> = strips.iter().filter(|k| !kept.contains(k)).map(|k| (*k).to_string()).collect();
     // The "N more cards" strip is part of what the open card has to fit beside (decided
     // after it, so a column with no pins cannot end up over its share).
-    let mut more_h = if !merged && !folded_kinds.is_empty() { MORE_HEIGHT } else { 0.0 };
+    let mut more_h = if !merged && !folded_kinds.is_empty() { more_unit } else { 0.0 };
     // The open card folds too when it has no room at all.
     let open_folded = open_kind.is_some_and(|k| others.contains(&k)) && used + more_h > cap_v;
     let mut all_folded = folded_kinds.clone();
@@ -282,7 +329,7 @@ pub fn layout(req: &StackRequest) -> StackLayout {
             // Its room is given back and the "N more cards" strip counts it.
             used -= open_min;
             folded_kinds = all_folded.clone();
-            more_h = MORE_HEIGHT;
+            more_h = more_unit;
         }
     }
     used += more_h;
@@ -291,7 +338,7 @@ pub fn layout(req: &StackRequest) -> StackLayout {
     let mut open_h = 0.0;
     let mut open_is_strip = false;
     if let Some(k) = open_kind.filter(|k| others.contains(k)).filter(|_| !open_folded) {
-        let natural = height_of(req, k).open;
+        let natural = hs(k).open;
         let spare = if unlimited { f64::INFINITY } else { (cap_v - used).max(0.0) };
         open_h = (strip(k) + spare).min(natural).max(strip(k));
         used += open_h - strip(k);
@@ -328,17 +375,17 @@ pub fn layout(req: &StackRequest) -> StackLayout {
                 kind: (*k).to_string(),
                 open: false,
                 form,
-                height: pins_h.round(),
+                height: (pins_h - g).round(),
                 more_cards: if merged { all_folded.len() } else { 0 },
             }
         } else if all_folded.iter().any(|f| f == k) {
             StackSlot { kind: (*k).to_string(), open: is_open, form: Form::Folded, height: 0.0, more_cards: 0 }
         } else if is_open && open_is_strip {
-            StackSlot { kind: (*k).to_string(), open: true, form: Form::Strip, height: strip(k).round(), more_cards: 0 }
+            StackSlot { kind: (*k).to_string(), open: true, form: Form::Strip, height: (strip(k) - g).round(), more_cards: 0 }
         } else if is_open {
-            StackSlot { kind: (*k).to_string(), open: true, form: Form::Open, height: open_h.round(), more_cards: 0 }
+            StackSlot { kind: (*k).to_string(), open: true, form: Form::Open, height: (open_h - g).round(), more_cards: 0 }
         } else {
-            StackSlot { kind: (*k).to_string(), open: false, form: Form::Strip, height: strip(k).round(), more_cards: 0 }
+            StackSlot { kind: (*k).to_string(), open: false, form: Form::Strip, height: (strip(k) - g).round(), more_cards: 0 }
         };
         slots.push(slot);
     }
@@ -351,6 +398,7 @@ pub fn layout(req: &StackRequest) -> StackLayout {
         more,
         height,
         room_key,
+        withheld: false,
     }
 }
 
@@ -512,6 +560,70 @@ mod tests {
                         if cards.contains(&"mention_pins") {
                             let pins = form_of(&l, "mention_pins");
                             assert!(matches!(pins.form, Form::Floor | Form::Full | Form::CountLine));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The iPhone's `room` on large windows: for every set of cards, open card, measure, gap and
+    /// room, the stack is withheld exactly when the cap is under the smallest form (all folded,
+    /// nothing drawn); otherwise what the shell draws, gaps included, stays inside `floor(room)`
+    /// and the share, and the pins are never folded. No `room` is never withheld, and a room at or
+    /// above the share changes nothing.
+    #[test]
+    fn a_room_bounds_the_drawn_stack_with_its_gaps_or_withholds_it() {
+        let all = ["hype", "prediction", "poll", "drop", "channel_pin", "mention_context", "mention_pins"];
+        let rooms = [None, Some(0.0), Some(19.5), Some(27.9), Some(28.0), Some(35.5), Some(63.7), Some(150.2), Some(1e6)];
+        for mask in 1u32..(1 << all.len()) {
+            let cards: Vec<&str> = all.iter().enumerate().filter(|(i, _)| mask & (1 << i) != 0).map(|(_, k)| *k).collect();
+            let pins = cards.contains(&"mention_pins");
+            for height in [0.0, 120.0, 330.0, 460.0, 700.0] {
+                for strip in [0.0, 36.5, 52.0] {
+                    for gap in [0.0, 4.0] {
+                        for room in rooms {
+                            for opened in std::iter::once(None).chain(cards.iter().map(|k| Some(*k))) {
+                                let mut r = req(&cards, height);
+                                r.opened = opened.map(str::to_string);
+                                r.gap = gap;
+                                r.room = room;
+                                if strip > 0.0 {
+                                    for k in &cards {
+                                        if *k != "mention_pins" {
+                                            r.heights.insert((*k).to_string(), CardHeights { strip, open: strip + 80.0, line: 0.0 });
+                                        }
+                                    }
+                                }
+                                let l = layout(&r);
+                                let at = format!("{cards:?} open {opened:?} strip {strip} gap {gap} room {room:?} at {height}");
+                                let Some(room) = room else {
+                                    assert!(!l.withheld, "{at}: no room is never withheld");
+                                    continue;
+                                };
+                                let share = (height > 0.0).then(|| (height * MAX_SHARE).max(MIN_HEIGHT));
+                                let cap = share.unwrap_or(f64::INFINITY).min(room.floor());
+                                let smallest = if pins { 28.0 } else { MORE_HEIGHT };
+                                if cap < smallest {
+                                    assert!(l.withheld, "{at}: under the smallest form is withheld");
+                                    assert_eq!(l.height, 0.0, "{at}");
+                                    assert!(l.more.is_none(), "{at}");
+                                    assert!(l.slots.iter().all(|s| s.form == Form::Folded && s.height == 0.0), "{at}");
+                                    continue;
+                                }
+                                assert!(!l.withheld, "{at}: room for the smallest form is drawn");
+                                let drawn = l.slots.iter().filter(|s| s.form != Form::Folded).count() + usize::from(l.more.is_some());
+                                let with_gaps = l.height + gap * drawn.saturating_sub(1) as f64;
+                                assert!(with_gaps <= cap, "{at}: {with_gaps} drawn over the {cap} cap");
+                                if pins {
+                                    assert!(matches!(form_of(&l, "mention_pins").form, Form::Floor | Form::Full | Form::CountLine), "{at}");
+                                }
+                                if let Some(share) = share.filter(|s| room.floor() >= *s && gap == 0.0 && strip.fract() == 0.0) {
+                                    let mut none = r.clone();
+                                    none.room = None;
+                                    assert_eq!(l, layout(&none), "{at}: a room at or above the {share} share changes nothing");
+                                }
+                            }
                         }
                     }
                 }
@@ -715,6 +827,14 @@ mod tests {
             ("a_measured_hype_strip_is_kept_beside_a_taller_pins_floor_at_380", with(&["hype", "poll", "channel_pin", "mention_pins"], 380.0, &|r| {
                 r.heights.insert("hype".into(), CardHeights { strip: 52.0, open: 52.0, line: 0.0 });
                 r.heights.insert("mention_pins".into(), CardHeights { strip: 90.0, open: 240.0, line: 28.0 });
+            })),
+            // The iPhone app's `room` on large windows (the open iPhone Duo, iPad). No other shell sends it.
+            ("room_under_more_withholds", with(&all, 700.0, &|r| r.room = Some(20.0))),
+            ("room_never_raises_cap", with(&all, 700.0, &|r| r.room = Some(400.0))),
+            ("room_with_zero_chat_height_withholds", with(&["poll", "mention_pins"], 0.0, &|r| r.room = Some(20.0))),
+            ("room_counts_the_drawn_gaps", with(&["hype", "poll", "drop", "channel_pin", "mention_pins"], 700.0, &|r| {
+                r.room = Some(150.0);
+                r.gap = 4.0;
             })),
         ]
     }

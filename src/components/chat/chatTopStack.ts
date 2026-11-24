@@ -57,6 +57,9 @@ export interface StackLayout {
   /** The key of the chat this surface shows (Rust's room key): the open and
    *  folded choices are kept by it, so no shell builds a key of its own. */
   room_key: string;
+  /** Only the iPhone app's large windows send a `room`; there, nothing draws
+   *  when the room is under the smallest form. Never set for this shell. */
+  withheld?: boolean;
 }
 
 /** A card's last measured heights per form (`CardHeights` in Rust). */
@@ -76,6 +79,11 @@ export interface StackRequest {
   opened: StackKind | null;
   folded: StackKind[];
   chat_height: number;
+  /** The iPhone app's large windows only (the open iPhone Duo, iPad): the most
+   *  the stack may take. Never sent by this shell, so the rule is unchanged. */
+  room?: number | null;
+  /** The space the shell draws between stack items; the iPhone app only. */
+  gap?: number;
   /** The channel's pinned message is open (the per-room open store). */
   channel_pin_opened: boolean;
   /** Each card's last measured heights, per form. */

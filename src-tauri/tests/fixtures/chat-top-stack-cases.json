@@ -18,6 +18,8 @@
       "opened": null,
       "folded": [],
       "chat_height": 1000.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": false,
       "heights": {},
       "strips_only": false,
@@ -93,6 +95,8 @@
       "opened": null,
       "folded": [],
       "chat_height": 380.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": false,
       "heights": {},
       "strips_only": false,
@@ -179,6 +183,8 @@
       "opened": null,
       "folded": [],
       "chat_height": 320.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": false,
       "heights": {},
       "strips_only": false,
@@ -265,6 +271,8 @@
       "opened": "poll",
       "folded": [],
       "chat_height": 700.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": false,
       "heights": {},
       "strips_only": false,
@@ -336,6 +344,8 @@
       "opened": null,
       "folded": [],
       "chat_height": 700.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": false,
       "heights": {},
       "strips_only": false,
@@ -381,6 +391,8 @@
       "opened": null,
       "folded": [],
       "chat_height": 900.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": false,
       "heights": {},
       "strips_only": false,
@@ -414,6 +426,8 @@
       "opened": null,
       "folded": [],
       "chat_height": 140.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": false,
       "heights": {},
       "strips_only": false,
@@ -448,6 +462,8 @@
       "opened": null,
       "folded": [],
       "chat_height": 380.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": false,
       "heights": {},
       "strips_only": false,
@@ -489,6 +505,8 @@
       "opened": null,
       "folded": [],
       "chat_height": 600.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": false,
       "heights": {},
       "strips_only": true,
@@ -535,6 +553,8 @@
       "opened": null,
       "folded": [],
       "chat_height": 800.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": true,
       "heights": {},
       "strips_only": false,
@@ -579,6 +599,8 @@
       "opened": null,
       "folded": [],
       "chat_height": 380.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": false,
       "heights": {},
       "strips_only": false,
@@ -655,6 +677,8 @@
       "opened": null,
       "folded": [],
       "chat_height": 150.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": false,
       "heights": {},
       "strips_only": false,
@@ -708,6 +732,8 @@
       "opened": null,
       "folded": [],
       "chat_height": 800.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": false,
       "heights": {
         "mention_pins": {
@@ -753,6 +779,8 @@
       "opened": null,
       "folded": [],
       "chat_height": 700.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": false,
       "heights": {},
       "strips_only": false,
@@ -787,6 +815,8 @@
       "opened": null,
       "folded": [],
       "chat_height": 700.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": false,
       "heights": {},
       "strips_only": false,
@@ -827,6 +857,8 @@
       "opened": null,
       "folded": [],
       "chat_height": 0.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": false,
       "heights": {},
       "strips_only": false,
@@ -868,6 +900,8 @@
       "opened": null,
       "folded": [],
       "chat_height": 380.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": false,
       "heights": {},
       "strips_only": false,
@@ -916,6 +950,8 @@
       "opened": null,
       "folded": [],
       "chat_height": 380.0,
+      "room": null,
+      "gap": 0.0,
       "channel_pin_opened": false,
       "heights": {
         "hype": {
@@ -962,6 +998,268 @@
       ],
       "max_height": 152.0,
       "height": 152.0,
+      "room_key": ""
+    }
+  },
+  {
+    "name": "room_under_more_withholds",
+    "request": {
+      "cards": [
+        "hype",
+        "prediction",
+        "poll",
+        "drop",
+        "channel_pin",
+        "mention_context",
+        "mention_pins"
+      ],
+      "order": null,
+      "polls_start_collapsed": false,
+      "predictions_start_collapsed": false,
+      "prediction_waiting": false,
+      "opened": null,
+      "folded": [],
+      "chat_height": 700.0,
+      "room": 20.0,
+      "gap": 0.0,
+      "channel_pin_opened": false,
+      "heights": {},
+      "strips_only": false,
+      "provider": null,
+      "channel": null
+    },
+    "layout": {
+      "slots": [
+        {
+          "kind": "hype",
+          "open": false,
+          "form": "folded",
+          "height": 0.0
+        },
+        {
+          "kind": "prediction",
+          "open": true,
+          "form": "folded",
+          "height": 0.0
+        },
+        {
+          "kind": "poll",
+          "open": false,
+          "form": "folded",
+          "height": 0.0
+        },
+        {
+          "kind": "drop",
+          "open": false,
+          "form": "folded",
+          "height": 0.0
+        },
+        {
+          "kind": "channel_pin",
+          "open": false,
+          "form": "folded",
+          "height": 0.0
+        },
+        {
+          "kind": "mention_context",
+          "open": false,
+          "form": "folded",
+          "height": 0.0
+        },
+        {
+          "kind": "mention_pins",
+          "open": false,
+          "form": "folded",
+          "height": 0.0
+        }
+      ],
+      "max_height": 20.0,
+      "height": 0.0,
+      "room_key": "",
+      "withheld": true
+    }
+  },
+  {
+    "name": "room_never_raises_cap",
+    "request": {
+      "cards": [
+        "hype",
+        "prediction",
+        "poll",
+        "drop",
+        "channel_pin",
+        "mention_context",
+        "mention_pins"
+      ],
+      "order": null,
+      "polls_start_collapsed": false,
+      "predictions_start_collapsed": false,
+      "prediction_waiting": false,
+      "opened": null,
+      "folded": [],
+      "chat_height": 700.0,
+      "room": 400.0,
+      "gap": 0.0,
+      "channel_pin_opened": false,
+      "heights": {},
+      "strips_only": false,
+      "provider": null,
+      "channel": null
+    },
+    "layout": {
+      "slots": [
+        {
+          "kind": "hype",
+          "open": false,
+          "form": "strip",
+          "height": 36.0
+        },
+        {
+          "kind": "prediction",
+          "open": true,
+          "form": "strip",
+          "height": 36.0
+        },
+        {
+          "kind": "poll",
+          "open": false,
+          "form": "strip",
+          "height": 36.0
+        },
+        {
+          "kind": "drop",
+          "open": false,
+          "form": "strip",
+          "height": 36.0
+        },
+        {
+          "kind": "channel_pin",
+          "open": false,
+          "form": "strip",
+          "height": 36.0
+        },
+        {
+          "kind": "mention_context",
+          "open": false,
+          "form": "strip",
+          "height": 36.0
+        },
+        {
+          "kind": "mention_pins",
+          "open": false,
+          "form": "floor",
+          "height": 64.0
+        }
+      ],
+      "max_height": 280.0,
+      "height": 280.0,
+      "room_key": ""
+    }
+  },
+  {
+    "name": "room_with_zero_chat_height_withholds",
+    "request": {
+      "cards": [
+        "poll",
+        "mention_pins"
+      ],
+      "order": null,
+      "polls_start_collapsed": false,
+      "predictions_start_collapsed": false,
+      "prediction_waiting": false,
+      "opened": null,
+      "folded": [],
+      "chat_height": 0.0,
+      "room": 20.0,
+      "gap": 0.0,
+      "channel_pin_opened": false,
+      "heights": {},
+      "strips_only": false,
+      "provider": null,
+      "channel": null
+    },
+    "layout": {
+      "slots": [
+        {
+          "kind": "poll",
+          "open": true,
+          "form": "folded",
+          "height": 0.0
+        },
+        {
+          "kind": "mention_pins",
+          "open": false,
+          "form": "folded",
+          "height": 0.0
+        }
+      ],
+      "max_height": 20.0,
+      "height": 0.0,
+      "room_key": "",
+      "withheld": true
+    }
+  },
+  {
+    "name": "room_counts_the_drawn_gaps",
+    "request": {
+      "cards": [
+        "hype",
+        "poll",
+        "drop",
+        "channel_pin",
+        "mention_pins"
+      ],
+      "order": null,
+      "polls_start_collapsed": false,
+      "predictions_start_collapsed": false,
+      "prediction_waiting": false,
+      "opened": null,
+      "folded": [],
+      "chat_height": 700.0,
+      "room": 150.0,
+      "gap": 4.0,
+      "channel_pin_opened": false,
+      "heights": {},
+      "strips_only": false,
+      "provider": null,
+      "channel": null
+    },
+    "layout": {
+      "slots": [
+        {
+          "kind": "hype",
+          "open": false,
+          "form": "strip",
+          "height": 36.0
+        },
+        {
+          "kind": "poll",
+          "open": true,
+          "form": "open",
+          "height": 38.0
+        },
+        {
+          "kind": "drop",
+          "open": false,
+          "form": "strip",
+          "height": 36.0
+        },
+        {
+          "kind": "channel_pin",
+          "open": false,
+          "form": "folded",
+          "height": 0.0
+        },
+        {
+          "kind": "mention_pins",
+          "open": false,
+          "form": "count_line",
+          "height": 28.0,
+          "more_cards": 1
+        }
+      ],
+      "max_height": 150.0,
+      "height": 138.0,
       "room_key": ""
     }
   }
