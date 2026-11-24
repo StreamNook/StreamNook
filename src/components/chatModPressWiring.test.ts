@@ -9,11 +9,16 @@ import { resolve } from 'node:path';
 const read = (rel: string) => readFileSync(resolve(__dirname, '..', rel), 'utf8');
 const list = read('components/ChatMessageList.tsx');
 
-describe('no hover pause', () => {
-  it('nothing holds the list on hover', () => {
+describe('hover pause is opt-in and holds only the view', () => {
+  // SN-299 brings hover pause back as the viewer's choice (utils/hoverPause.ts):
+  // only the controller's freeze call sets the hover hold, and the old
+  // always-on hover hold below stays gone.
+  it('only the controller freezes the view on hover', () => {
     expect(list).not.toMatch(/addEventListener\('pointerover'/);
-    expect(list).not.toContain('freezeRef.current.hover');
-    expect(list).toContain('useRef({ press: false })');
+    expect(list).toContain('useRef({ press: false, hover: false })');
+    expect(list.match(/freezeRef\.current\.hover = true;/g)?.length).toBe(1);
+    const freeze = list.slice(list.indexOf('const freezeView = useCallback('), list.indexOf('const thawView = useCallback('));
+    expect(freeze).toContain('freezeRef.current.hover = true;');
   });
 
   it('the hover hold and its pill are gone', () => {
@@ -31,7 +36,7 @@ describe('the scrollbar pauses', () => {
   it('a press on the scroller itself is a deliberate scroll-up', () => {
     expect(list).toContain('onPointerDown={handleScrollbarPress}');
     expect(list).toMatch(/e\.target !== e\.currentTarget\) return;/);
-    expect(list).toContain("onPauseIntent?.({ deliberate: true });");
+    expect(list).toContain('onPauseIntent?.(unseen > 0 ? { deliberate: true, unseen } : { deliberate: true });');
   });
 
   it('every host takes a deliberate pause past its settle windows', () => {

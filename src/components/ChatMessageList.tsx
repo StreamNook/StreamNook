@@ -22,6 +22,9 @@ import { collectMarks, FALLBACK_MARK_KINDS } from './chat/scrollbarMarkLayout';
 import { spacerScrollTop, supportsOverflowAnchor } from './chat/stackSpacer';
 import { IS_MAC, IS_MOBILE } from '../utils/platform';
 import { releaseRowImagesOnUnmount } from '../utils/releaseImages';
+import { createHoverPause, hoverBandPx, joinView, newerThan, type ThawCause } from '../utils/hoverPause';
+import { useHoverPauseConfig, useHoverPauseInput } from '../hooks/useHoverPause';
+import { HoverPauseChip } from './chat/HoverPauseChip';
 
 /**
  * How many of the newest rows always paint (see MessageRow). Enough to fill
@@ -79,6 +82,23 @@ function rowsInView(rows: HTMLCollection, top: number, bottom: number): Map<Elem
     view.set(rows[i], edges);
   }
   return view;
+}
+
+/** The last row wholly inside `list`'s box, with its top, or null: what a
+ *  frozen view keeps still where the browser has no overflow anchoring. */
+function lastRowInView(list: Element, content: Element): { row: HTMLElement; top: number } | null {
+  const box = list.getBoundingClientRect();
+  let last: { row: HTMLElement; top: number } | null = null;
+  for (const [row, edges] of rowsInView(content.children, box.top, box.bottom)) {
+    if (row instanceof HTMLElement && edges.top >= box.top && edges.bottom <= box.bottom) last = { row, top: edges.top };
+  }
+  return last;
+}
+
+/** A drawn view held by a press or a hover pause, with the `viewKey` it was taken in. */
+interface HeldView {
+  key: string;
+  rows: (string | BackendChatMessage)[];
 }
 
 /**
@@ -291,7 +311,9 @@ interface ChatMessageListProps {
   // message moves the scrollbar but never emits a wheel event). `deliberate`:
   // a press that means pause (the scrollbar, a reason picker), which skips the
   // host's settle windows; those are for wheel inertia and layout settling.
-  onPauseIntent?: (opts?: { deliberate?: boolean }) => void;
+  // `unseen`: when the gesture ended a hover pause, the rows that came during
+  // it and now sit below the reader, which the host's "N new" counts.
+  onPauseIntent?: (opts?: { deliberate?: boolean; unseen?: number }) => void;
   /** Resume to live, as the Chat Paused button does. Called when a reason
    *  picker that paused chat closes and nobody paused it since. */
   onResumeIntent?: () => void;
@@ -346,6 +368,20 @@ interface ChatMessageListProps {
   /** Filled with this list's eased scroll to the live bottom. Call it in the
    *  same handler that un-pauses, before the re-render pins the list. */
   scrollToBottomRef?: React.RefObject<(() => void) | null>;
+  /** This list offers hover pause (SN-299): while the viewer has it on, the
+   *  list holds still under a moving mouse (utils/hoverPause.ts). Desktop
+   *  owners pass it; phones and clip chat do not. */
+  hoverPause?: boolean;
+  /** Offered but taking no input right now (the overlay's click-through): the
+   *  band stays, so nothing moves, and nothing freezes. */
+  hoverPauseOff?: boolean;
+  /** What this list shows (channel, filter, local views, replay or merged
+   *  feed). A change ends a hover pause at once, so another view's rows never
+   *  stay drawn. */
+  viewKey?: string | null;
+  /** Filled with "is this message id drawn now", for an owner's jump to a row
+   *  a long hover pause still shows after the store trimmed it. */
+  drawnRef?: React.RefObject<((id: string) => boolean) | null>;
 }
 
 /**
@@ -389,6 +425,10 @@ const ChatMessageList = memo(function ChatMessageList({
   headerInset,
   pinnedIds,
   scrollToBottomRef,
+  hoverPause,
+  hoverPauseOff,
+  viewKey,
+  drawnRef,
 }: ChatMessageListProps) {
   // The spacer at the top of the list: how much of it the floating chrome (the
   // header, the top-of-chat stack) covers. A host that measured it says so with
@@ -401,21 +441,58 @@ const ChatMessageList = memo(function ChatMessageList({
   // everyone does, by scrolling up or grabbing the scrollbar. The frozen array
   // is the store's own copy-on-write snapshot, so holding it costs one
   // reference. Everything below draws `messages`.
-  const [frozenView, setFrozenView] = useState<ChatMessageListProps['messages'] | null>(null);
-  const messages = frozenView ?? liveMessages;
+  //
+  // A hover pause (SN-299) holds the same view while the mouse moves over the
+  // list (utils/hoverPause.ts). When it ends, the rows that came meanwhile join
+  // below the held ones (`joinBase`, `joinView`), the list glides to the
+  // bottom, and only then draws live again: nothing above the reader is cut.
+  // Both views keep the `viewKey` they were taken in; one that no longer
+  // matches is dropped in this render, so another channel, filter or seek
+  // draws its own rows at once and an old view never comes back.
+  const viewKeyNow = viewKey ?? '';
+  const [frozenView, setFrozenView] = useState<HeldView | null>(null);
+  const [joinBase, setJoinBase] = useState<HeldView | null>(null);
+  if (frozenView !== null && frozenView.key !== viewKeyNow) setFrozenView(null);
+  if (joinBase !== null && joinBase.key !== viewKeyNow) setJoinBase(null);
+  const frozenRows = frozenView !== null && frozenView.key === viewKeyNow ? frozenView.rows : null;
+  const joinRows = joinBase !== null && joinBase.key === viewKeyNow ? joinBase.rows : null;
+  const joined = useMemo(
+    () => (joinRows ? joinView(joinRows, liveMessages, getMessageId) : null),
+    [joinRows, liveMessages, getMessageId],
+  );
+  const messages = frozenRows ?? joined ?? liveMessages;
   const shownRef = useRef(messages);
+  // The latest live rows: a scroll that ends a hover pause counts the rows it
+  // joined below the reader against them.
+  const liveRef = useRef(liveMessages);
   useLayoutEffect(() => {
     shownRef.current = messages;
+    liveRef.current = liveMessages;
   });
   const viewFrozenRef = useRef(false);
-  // Whether a press holds a row. The view thaws when it ends.
-  const freezeRef = useRef({ press: false });
+  // The view key the held views are taken in (the hover pause's `[viewKey]`
+  // layout effect writes it).
+  const viewKeyRef = useRef(viewKeyNow);
+  // Whether a press holds a row, or a hover pause holds the view. The view
+  // thaws when neither does.
+  const freezeRef = useRef({ press: false, hover: false });
   const syncFreeze = useCallback(() => {
-    const want = freezeRef.current.press;
+    const want = freezeRef.current.press || freezeRef.current.hover;
     if (want === viewFrozenRef.current) return;
     viewFrozenRef.current = want;
-    setFrozenView(want ? shownRef.current : null);
+    setFrozenView(want ? { key: viewKeyRef.current, rows: shownRef.current } : null);
   }, []);
+  // Hover pause: the controller (one per list, its timer inside), true exactly
+  // while it holds the view frozen, true from its thaw until the joined view is
+  // live again (only settleJoin and scrollToBottom move the scroller then), the
+  // row a frozen view keeps still on WebKit, and the rows the last scroll thaw
+  // joined below the reader.
+  const [controller] = useState(() => createHoverPause());
+  const hoverFrozenRef = useRef(false);
+  const joinedRef = useRef(false);
+  const freezeAnchorRef = useRef<{ row: HTMLElement; top: number } | null>(null);
+  const lastUnseenRef = useRef(0);
+  const settleJoinRef = useRef<(origin: 'start' | 'scroll' | 'landing') => void>(() => {});
   const containerRef = useRef<HTMLDivElement>(null);
   // A browser without overflow anchoring (WebKit) would show the rows jump by
   // the spacer's change; the same layout pass moves the scroll by it.
@@ -464,20 +541,26 @@ const ChatMessageList = memo(function ChatMessageList({
   // when the button comes up or the row leaves the list, so it can never
   // stick; then the list catches up to the live bottom unless it was paused.
   const rowHoldRef = useRef<{ row: HTMLElement; top: number } | null>(null);
+  // Written in the hover pause's `[isPaused]` layout effect below, so a freeze
+  // and the press release read the committed value from layout time.
   const isPausedRef = useRef(isPaused);
-  useEffect(() => {
-    isPausedRef.current = isPaused;
-  }, [isPaused]);
   const isRowHeld = () => {
     const held = rowHoldRef.current;
     if (held && !held.row.isConnected) rowHoldRef.current = null;
     return rowHoldRef.current !== null;
   };
-  /** Scroll by however far the held row moved, so it stays put on screen. */
-  const keepHeldRowStill = () => {
-    const held = rowHoldRef.current;
+  /** Scroll by however far the anchor row moved, so it stays put on screen: a
+   *  pressed row, or the row a hover-frozen view keeps still on WebKit. An
+   *  anchor that left the page (re-rendered, or its image swapped) hands the
+   *  job to the last row now wholly in view, measured from here on. */
+  const keepRowStill = (anchor: React.RefObject<{ row: HTMLElement; top: number } | null>) => {
+    const held = anchor.current;
     const el = containerRef.current;
     if (!held || !el) return;
+    if (!held.row.isConnected) {
+      anchor.current = contentRef.current ? lastRowInView(el, contentRef.current) : null;
+      return;
+    }
     const drift = held.row.getBoundingClientRect().top - held.top;
     if (Math.abs(drift) < 0.5) return;
     isScrollingProgrammatically.current = true;
@@ -510,6 +593,11 @@ const ChatMessageList = memo(function ChatMessageList({
       if (!rowHoldRef.current) return;
       rowHoldRef.current = null;
       if (isPausedRef.current || userScrolledUpRef.current) return;
+      // A hover pause holds the view, or settles its join itself.
+      if (hoverFrozenRef.current || joinedRef.current) {
+        settleJoinRef.current('start');
+        return;
+      }
       isScrollingProgrammatically.current = true;
       el!.scrollTop = el!.scrollHeight;
       wasAtBottomRef.current = true;
@@ -651,6 +739,16 @@ const ChatMessageList = memo(function ChatMessageList({
   // press), so a reason picker knows whether chat is still paused only
   // because of it.
   const userPausesRef = useRef(0);
+  // A wheel, finger or scrollbar press up (or a reason picker's pause) during
+  // a hover pause ends it first, so the rows that came meanwhile join below
+  // the reader and today's pause follows. Returns how many joined below.
+  const endFreezeForScroll = useCallback((): number => {
+    if (!hoverFrozenRef.current) return 0;
+    controller.scrollTook();
+    const unseen = lastUnseenRef.current;
+    lastUnseenRef.current = 0;
+    return unseen;
+  }, [controller]);
 
   // Handle wheel events - detect scroll-up intent directly from deltaY.
   // The wheel gesture is the single source of truth for "the user wants to
@@ -659,17 +757,18 @@ const ChatMessageList = memo(function ChatMessageList({
   // auto-scroll would keep stomping on in a fast chat.
   const handleWheel = useCallback((e: React.WheelEvent) => {
     if (e.deltaY < 0) {
+      const unseen = endFreezeForScroll();
       // Scrolling UP (away from bottom). Setting the ref here also halts every
       // programmatic re-pin below on the very next frame, so the snap-back
       // cannot yank the view back down before React commits the paused state.
       userScrolledUpRef.current = true;
       userPausesRef.current += 1;
-      onPauseIntent?.();
+      onPauseIntent?.(unseen > 0 ? { unseen } : undefined);
     } else if (e.deltaY > 0) {
       // Scrolling DOWN (toward bottom) - clear the flag
       userScrolledUpRef.current = false;
     }
-  }, [onPauseIntent]);
+  }, [onPauseIntent, endFreezeForScroll]);
 
   // Grabbing the scrollbar is a scroll-up like a wheel notch up: the list
   // stops following at once and chat pauses, so a message arriving mid-drag
@@ -680,10 +779,11 @@ const ChatMessageList = memo(function ChatMessageList({
   // following, with no Chat Paused to resume from).
   const handleScrollbarPress = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch' || e.button !== 0 || e.target !== e.currentTarget) return;
+    const unseen = endFreezeForScroll();
     userPausesRef.current += 1;
-    onPauseIntent?.({ deliberate: true });
+    onPauseIntent?.(unseen > 0 ? { deliberate: true, unseen } : { deliberate: true });
     userScrolledUpRef.current = true;
-  }, [onPauseIntent]);
+  }, [onPauseIntent, endFreezeForScroll]);
 
   // Handle touch scrolling - track direction via Y position change
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
@@ -709,15 +809,16 @@ const ChatMessageList = memo(function ChatMessageList({
     );
 
     if (intent === 'pause') {
+      const unseen = endFreezeForScroll();
       // Finger down: revealing older messages (away from the live bottom).
       userScrolledUpRef.current = true;
       userPausesRef.current += 1;
-      onPauseIntent?.();
+      onPauseIntent?.(unseen > 0 ? { unseen } : undefined);
     } else if (intent === 'clear') {
       // Finger up: heading back toward the live bottom - clear the flag.
       userScrolledUpRef.current = false;
     }
-  }, [onPauseIntent, touchPauseRatio]);
+  }, [onPauseIntent, touchPauseRatio, endFreezeForScroll]);
 
   // The latest pause and resume callbacks, so a new one never restarts the
   // moderator effect below.
@@ -855,8 +956,9 @@ const ChatMessageList = memo(function ChatMessageList({
     let resumeLater: number | undefined;
     const pauseForPicker = () => {
       if (pickerPause !== null || isPausedRef.current || userScrolledUpRef.current) return;
+      const unseen = endFreezeForScroll();
       pickerPause = userPausesRef.current;
-      onPauseIntentRef.current?.({ deliberate: true });
+      onPauseIntentRef.current?.(unseen > 0 ? { deliberate: true, unseen } : { deliberate: true });
       userScrolledUpRef.current = true;
     };
     const onPicker = (e: Event) => {
@@ -956,7 +1058,7 @@ const ChatMessageList = memo(function ChatMessageList({
       if (dimmed) delete dimmed.dataset.rowsMoving;
       delete el.dataset.lineAim;
     };
-  }, [isModerator]);
+  }, [isModerator, endFreezeForScroll]);
 
   // ResizeObserver: re-pin to bottom whenever the inner messages-wrapper
   // grows (badge/emote images settling, paint shaders sizing, etc.). This is
@@ -979,7 +1081,17 @@ const ChatMessageList = memo(function ChatMessageList({
       if (userScrolledUpRef.current) return;
       // A row is being slid; it must stay under the pointer.
       if (isRowHeld()) {
-        keepHeldRowStill();
+        keepRowStill(rowHoldRef);
+        return;
+      }
+      // A hover pause: a frozen view stays where it is (on WebKit, by its
+      // anchor row), and a joined one settles itself.
+      if (hoverFrozenRef.current) {
+        keepRowStill(freezeAnchorRef);
+        return;
+      }
+      if (joinedRef.current) {
+        settleJoinRef.current('start');
         return;
       }
       // Only re-pin when the user was already at bottom — never YANK them
@@ -1028,7 +1140,14 @@ const ChatMessageList = memo(function ChatMessageList({
     if (isResumeAnimatingRef.current) return;
     // A row being slid stays put; the hold's release catches up.
     if (!isChannelLoad && isRowHeld()) {
-      keepHeldRowStill();
+      keepRowStill(rowHoldRef);
+      return;
+    }
+    // A hover pause: the frozen view holds still, and a joined one settles
+    // itself (its glide is measured now, with the joined rows on the page).
+    if (hoverFrozenRef.current) return;
+    if (joinedRef.current) {
+      settleJoinRef.current('start');
       return;
     }
 
@@ -1045,6 +1164,8 @@ const ChatMessageList = memo(function ChatMessageList({
       if (!isChannelLoad && userScrolledUpRef.current) return;
       if (isResumeAnimatingRef.current) return;
       if (isRowHeld()) return;
+      // A hover pause holds or settles the view itself.
+      if (hoverFrozenRef.current || joinedRef.current) return;
       isScrollingProgrammatically.current = true;
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
       wasAtBottomRef.current = true;
@@ -1058,7 +1179,8 @@ const ChatMessageList = memo(function ChatMessageList({
     // For channel loads, do a third scroll after longer delay
     if (isChannelLoad) {
       setTimeout(() => {
-        if (containerRef.current) {
+        // A hover pause holds or settles the view itself.
+        if (containerRef.current && !hoverFrozenRef.current && !joinedRef.current) {
           isScrollingProgrammatically.current = true;
           containerRef.current.scrollTop = containerRef.current.scrollHeight;
           setTimeout(() => {
@@ -1102,6 +1224,9 @@ const ChatMessageList = memo(function ChatMessageList({
       // intent before it could ever pause. Intent is only cleared by a genuine
       // downward gesture or by actually reaching the bottom (handled above).
     }
+    // A hover pause's joined view draws live again once a scroll leaves it at
+    // the bottom.
+    settleJoinRef.current('scroll');
   }, [onScroll]);
 
   // Scroll to bottom (for the Resume button + auto-resume). Smooth by default:
@@ -1142,6 +1267,7 @@ const ChatMessageList = memo(function ChatMessageList({
       el.scrollTop = el.scrollHeight;
       requestAnimationFrame(() => {
         isScrollingProgrammatically.current = false;
+        settleJoinRef.current('landing');
       });
       return;
     }
@@ -1156,8 +1282,9 @@ const ChatMessageList = memo(function ChatMessageList({
     const step = (now: number) => {
       const node = containerRef.current;
       // Container gone, or the user grabbed the wheel mid-glide — abort and let
-      // the (re)pause path take over cleanly.
-      if (!node || userScrolledUpRef.current) {
+      // the (re)pause path take over cleanly. A hover freeze holds the view
+      // still, so a frame already queued stops too.
+      if (!node || userScrolledUpRef.current || hoverFrozenRef.current) {
         cancelResumeAnimation();
         isScrollingProgrammatically.current = false;
         return;
@@ -1175,6 +1302,8 @@ const ChatMessageList = memo(function ChatMessageList({
       node.scrollTop = node.scrollHeight;
       resumeRafRef.current = null;
       isResumeAnimatingRef.current = false;
+      // Landed at the bottom: a hover pause's joined view draws live now.
+      settleJoinRef.current('landing');
       requestAnimationFrame(() => {
         isScrollingProgrammatically.current = false;
       });
@@ -1184,6 +1313,151 @@ const ChatMessageList = memo(function ChatMessageList({
 
   // Cancel a glide in flight if the list unmounts.
   useEffect(() => () => cancelResumeAnimation(), [cancelResumeAnimation]);
+
+  // ---- Hover pause (SN-299) ----------------------------------------------------
+  // Off unless the viewer turned it on and this list's owner offers it (the
+  // desktop chats; never a phone or clip chat). Nothing here runs per mouse
+  // move: the controller decides, and the list only draws a held view.
+  const hoverCfg = useHoverPauseConfig();
+  const band = hoverBandPx(hoverCfg, !!hoverPause && !IS_MOBILE);
+  const freezeActive = band > 0 && !hoverPauseOff;
+  const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
+
+  // The controller's freeze: draw what is on screen now. Refused (the next
+  // move asks again) with no rows, while chat is paused or on its way to a
+  // scroll pause, and while an earlier thaw's join is still settling.
+  const freezeView = useCallback((): boolean => {
+    if (shownRef.current.length === 0 || isPausedRef.current || userScrolledUpRef.current || joinedRef.current) {
+      return false;
+    }
+    hoverFrozenRef.current = true;
+    cancelResumeAnimation();
+    isScrollingProgrammatically.current = false;
+    const el = containerRef.current;
+    freezeAnchorRef.current =
+      el && contentRef.current && !supportsOverflowAnchor() ? lastRowInView(el, contentRef.current) : null;
+    freezeRef.current.hover = true;
+    syncFreeze();
+    return true;
+  }, [cancelResumeAnimation, syncFreeze]);
+
+  // The controller's thaw. `detach` (a new view key, or the list going) goes
+  // straight back to live, refs only. Every other cause joins the rows that
+  // came meanwhile below the held ones, in one urgent batch with the thaw, so
+  // no commit ever draws live in between; settleJoin then glides and swaps.
+  const thawView = useCallback(
+    (cause: ThawCause) => {
+      const snapshot = shownRef.current;
+      hoverFrozenRef.current = false;
+      freezeAnchorRef.current = null;
+      freezeRef.current.hover = false;
+      if (cause === 'detach') {
+        joinedRef.current = false;
+        viewFrozenRef.current = freezeRef.current.press;
+        return;
+      }
+      lastUnseenRef.current = cause === 'scroll' ? newerThan(snapshot, liveRef.current, getMessageId) : 0;
+      joinedRef.current = true;
+      setJoinBase({ key: viewKeyRef.current, rows: snapshot });
+      syncFreeze();
+    },
+    [getMessageId, syncFreeze],
+  );
+
+  // The joined view's way back to live: a glide to the bottom, then the swap,
+  // which runs only from a scroll event or a frame callback (never an effect
+  // body). `start` only glides; `scroll` swaps at the bottom or glides;
+  // `landing` (a glide's or a snap's last frame) swaps at the bottom.
+  const settleJoin = useCallback(
+    (origin: 'start' | 'scroll' | 'landing') => {
+      const el = containerRef.current;
+      if (!el || !joinedRef.current || viewFrozenRef.current) return;
+      if (isPausedRef.current || userScrolledUpRef.current) return;
+      if (origin === 'start') {
+        if (!isResumeAnimatingRef.current) scrollToBottom();
+        return;
+      }
+      if (origin === 'scroll' && isResumeAnimatingRef.current) return;
+      if (el.scrollHeight - el.clientHeight - el.scrollTop <= 2) {
+        joinedRef.current = false;
+        setJoinBase(null);
+        return;
+      }
+      if (origin === 'scroll') scrollToBottom();
+    },
+    [scrollToBottom],
+  );
+  useLayoutEffect(() => {
+    settleJoinRef.current = settleJoin;
+  });
+
+  // Another channel, filter or seek: the held views no longer match (and are
+  // dropped in render), so its rows draw at once and nothing of the old view's
+  // pause carries over.
+  useLayoutEffect(() => {
+    if (viewKeyRef.current === viewKeyNow) return;
+    viewKeyRef.current = viewKeyNow;
+    controller.detach();
+    viewFrozenRef.current = false;
+    joinedRef.current = false;
+  }, [controller, viewKeyNow]);
+
+  useLayoutEffect(
+    () => controller.connect({ freeze: freezeView, unfreeze: thawView }),
+    [controller, freezeView, thawView],
+  );
+
+  // Hover pause turned off (or click-through on) ends a freeze with a join
+  // before paint; the input listeners go after it.
+  useLayoutEffect(() => {
+    controller.configure({ mode: freezeActive ? hoverCfg.mode : 'scroll', resumeMs: hoverCfg.resumeMs });
+  }, [controller, freezeActive, hoverCfg.mode, hoverCfg.resumeMs]);
+
+  // A new join glides once its rows are on the page (measured after this
+  // commit, never before it, or the glide has nowhere to go and snaps).
+  useLayoutEffect(() => {
+    settleJoinRef.current('start');
+  }, [joinBase]);
+
+  // The owner's pause, at layout time: a pause from outside the list (a reply
+  // or search jump) ends a freeze with the newer rows already joined, so the
+  // jump's next-frame lookup finds them; its end lets a join settle.
+  useLayoutEffect(() => {
+    isPausedRef.current = isPaused;
+    controller.ownerPaused(isPaused);
+    settleJoinRef.current('start');
+  }, [controller, isPaused]);
+
+  useHoverPauseInput(controller, rootEl, freezeActive, userScrolledUpRef);
+
+  // The band comes or goes with the setting: a list at its newest rows stays
+  // there.
+  const bandRef = useRef(band);
+  useLayoutEffect(() => {
+    const prev = bandRef.current;
+    bandRef.current = band;
+    const el = containerRef.current;
+    if (!el || prev === band) return;
+    if (hoverFrozenRef.current || joinedRef.current || isPausedRef.current || userScrolledUpRef.current) return;
+    if (rowHoldRef.current !== null || isResumeAnimatingRef.current) return;
+    isScrollingProgrammatically.current = true;
+    el.scrollTop = el.scrollHeight;
+    wasAtBottomRef.current = true;
+    requestAnimationFrame(() => {
+      isScrollingProgrammatically.current = false;
+    });
+  }, [band]);
+
+  // The owner's jump asks whether a row is drawn: a long hover pause can draw
+  // rows the store already trimmed.
+  useLayoutEffect(() => {
+    if (!drawnRef) return;
+    const drawn = (id: string) => shownRef.current.some((m) => getMessageId(m) === id);
+    drawnRef.current = drawn;
+    return () => {
+      if (drawnRef.current === drawn) drawnRef.current = null;
+    };
+  }, [drawnRef, getMessageId]);
 
   // Hand this list's own glide to its parent. One window-wide slot used to
   // serve every list, so in a window with several (MultiChat tabs and splits,
@@ -1232,7 +1506,13 @@ const ChatMessageList = memo(function ChatMessageList({
   );
 
   return (
-    <div className="relative h-full" style={IS_MOBILE ? PHONE_TOP_FADE : undefined}>
+    <div
+      ref={setRootEl}
+      className="relative h-full"
+      // While hover pause is on, a fixed band under the scroller holds its chip,
+      // so a freeze never moves a row to make room for it.
+      style={IS_MOBILE ? PHONE_TOP_FADE : band > 0 ? { paddingBottom: band } : undefined}
+    >
       <div
         ref={containerRef}
         data-scroll-root=""
@@ -1384,6 +1664,7 @@ const ChatMessageList = memo(function ChatMessageList({
       {marksOn && (
         <ScrollbarMarks scrollerRef={containerRef} contentRef={contentRef} marks={marks} overlay={IS_MAC} />
       )}
+      {band > 0 && <HoverPauseChip controller={controller} />}
       {emptyNote && liveMessages.length === 0 && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6">
           <p className="text-center text-[13px] text-textMuted">{emptyNote}</p>
