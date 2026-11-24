@@ -21,7 +21,7 @@ const LISTS = [
   'src/utils/badgeSpotlight.ts',
   'src/components/ChatClientsGallery.tsx',
   'src/components/UserProfileCard.tsx',
-  'src/components/settings/ChatSettings.tsx',
+  'src/components/settings/badgeProviders.ts',
   'src/components/overlay/overlayConfig.ts',
 ];
 

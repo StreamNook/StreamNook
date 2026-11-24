@@ -27,6 +27,7 @@ import {
 import { useState, useEffect, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useScrimClose } from './settings/scrimClose';
 // Panels are lazy: exactly one renders at a time, so the whole settings tree
 // (the heaviest source directory in the app) stays out of the dialog's chunk
 // and each tab loads on first visit. The tab bar itself stays instant.
@@ -128,6 +129,9 @@ const SettingsDialog = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [signOutConfirm, setSignOutConfirm] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
+  // Closes only for a press that began and ended on the backdrop: a badge row
+  // dragged out of the dialog and dropped there leaves Settings open.
+  const scrim = useScrimClose(closeSettings);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const tabs = TABS;
@@ -286,7 +290,7 @@ const SettingsDialog = () => {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[52px]"
-          onClick={closeSettings}
+          {...scrim}
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.97, y: 10 }}
@@ -617,7 +621,10 @@ const SettingsDialog = () => {
                 />
               </div>
 
-              <div
+              {/* layoutScroll: a Reorder list inside (Badge order) measures its
+                  rows against this scroller while it auto-scrolls a drag. */}
+              <motion.div
+                layoutScroll
                 ref={contentRef}
                 className="scrollbar-thin flex-1 overflow-y-auto px-8 pb-8"
               >
@@ -663,7 +670,7 @@ const SettingsDialog = () => {
                     keeps this one: its sections run longer than the column has room. */}
                 <SectionNav containerRef={contentRef} tabKey={activeTab} hidden={searching || activeTab === 'Overlay' || (activeTab === 'Profile' && tabWide)} />
                </div>
-              </div>
+              </motion.div>
             </section>
           </motion.div>
         </motion.div>

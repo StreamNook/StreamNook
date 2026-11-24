@@ -49,6 +49,12 @@ import chatterinoArt from '../../assets/badge-preview/chatterino.png';
 import dankchatArt from '../../assets/badge-preview/dankchat.png';
 import limerinoArt from '../../assets/badge-preview/limerino.png';
 
+import { motion } from 'framer-motion';
+import { badgeOrderRank, badgeTierId } from '../../utils/badgeOrder';
+import { BADGE_PROVIDERS } from './badgeProviders';
+import { REORDER_SPRING } from './reorderState';
+import streamNookBadgeArt from '../../assets/streamnook-badge-gold.png';
+
 // A few lines of sample chat for the settings page, drawn with the viewer's own
 // chat design (text size, spacing, dividers, stripes, timestamps, name style)
 // and the same helpers the real chat row uses, so a setting whose name cannot
@@ -873,6 +879,97 @@ export const BadgeFoldPreview = ({ limit }: { limit: number }) => {
         </span>
         <span className="font-bold">SampleChatter</span>
         <span>: hello chat</span>
+      </div>
+    </SettingPreview>
+  );
+};
+
+/** The tiers the Badge order preview has bundled art for, in no order of
+ *  their own: the line draws them in the edited order. 7TV, BTTV, Homies,
+ *  Homies custom, Moltorino, JilChat, bChat, Chatsen and Chatty have none. */
+const ORDER_SAMPLE_TIERS: readonly string[] = ['platform', 'ffz', 'chatterino', 'limerino', 'dankchat', 'streamnook'];
+
+/** The sample add-on badges, StreamNook's as a third-party badge (it folds as
+ *  the StreamNook badge). */
+const ORDER_SAMPLE_ADDONS: ThirdPartyBadge[] = [
+  sampleAddon('ffz', 'FFZ Supporter', ffzArt),
+  sampleAddon('chatterino', 'Chatterino Supporter', chatterinoArt),
+  sampleAddon('limerino', 'Limerino Founder', limerinoArt),
+  sampleAddon('dankchat', 'DankChat Supporter', dankchatArt),
+  sampleAddon('streamnook', 'StreamNook Member', streamNookBadgeArt),
+];
+
+const NO_TWITCH: ResolvedTwitchBadge[] = [];
+const ORDER_INSTANT = { duration: 0 } as const;
+const ORDER_FADE = 'linear-gradient(to right, black calc(100% - 24px), transparent)';
+/** One line at a fixed size: neither the Badge size setting nor any order
+ *  changes its height, so the list under it never moves. */
+const ORDER_LINE_STYLE = {
+  '--sn-badge-scale': '1',
+  maskImage: ORDER_FADE,
+  WebkitMaskImage: ORDER_FADE,
+} as CSSProperties;
+
+const orderTierWord = (tier: string): string =>
+  tier === 'platform' ? 'Twitch' : (BADGE_PROVIDERS.find((p) => p.id === tier)?.label ?? tier);
+
+const joinWords = (words: readonly string[]): string =>
+  words.length <= 1 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+
+/** Settings > Chat > Badge order's live line: the real badge strip in the
+ *  order being edited (the in-gesture order while a row is moving), each badge
+ *  gliding to its new place. Hidden tiers are left out as chat leaves them
+ *  out; with every sample tier off it draws them all dimmed instead of an
+ *  empty line. */
+export const BadgeOrderPreview = ({
+  order,
+  isShown,
+  foldLimit,
+  instant,
+}: {
+  order: readonly string[];
+  isShown: (tier: string) => boolean;
+  foldLimit: number;
+  instant: boolean;
+}) => {
+  const allOff = !ORDER_SAMPLE_TIERS.some((tier) => isShown(tier));
+  const visible = (tier: string) => allOff || isShown(tier);
+  const twitch = visible('platform') ? SAMPLE_TWITCH : NO_TWITCH;
+  const addons = ORDER_SAMPLE_ADDONS.filter((b) => visible(badgeTierId(b.provider)));
+  const rank = badgeOrderRank(order);
+  const drawn = rank.order.filter((tier) => ORDER_SAMPLE_TIERS.includes(tier) && visible(tier));
+  const caption = allOff
+    ? 'Every badge in this sample is turned off'
+    : `Sample badges from ${joinWords(drawn.map(orderTierWord))}`;
+  const transition = instant ? ORDER_INSTANT : REORDER_SPRING;
+  return (
+    <SettingPreview caption={caption}>
+      <div className="glass-panel rounded-lg px-3">
+        <div
+          data-badge-order-line=""
+          className={`flex h-9 items-center overflow-hidden whitespace-nowrap text-[14px] leading-none ${allOff ? 'opacity-40' : ''}`}
+          style={ORDER_LINE_STYLE}
+        >
+          <span className="sn-badge-strip mr-1.5 inline-flex items-center">
+            <ChatBadgeIcons
+              twitchBadges={twitch}
+              seventvBadge={null}
+              thirdPartyBadges={addons}
+              streamNookMemberId={null}
+              interactive={false}
+              foldLimit={foldLimit}
+              keyPrefix="bo"
+              rank={rank}
+              wrapSlot={(id, node) => (
+                <motion.span key={id} layout="position" transition={transition} className="inline-flex">
+                  {node}
+                </motion.span>
+              )}
+            />
+          </span>
+          <span className="font-bold">SampleChatter</span>
+          <span>: hello chat</span>
+        </div>
       </div>
     </SettingPreview>
   );

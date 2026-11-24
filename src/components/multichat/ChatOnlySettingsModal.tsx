@@ -14,6 +14,7 @@ import ChatSettings from '../settings/ChatSettings';
 import ConnectionsSettings from './ConnectionsSettings';
 import MultiChatThemePicker from './MultiChatThemePicker';
 import SettingsSearchResults from '../settings/SettingsSearchResults';
+import { useScrimClose } from '../settings/scrimClose';
 import { SettingsRow, SettingsSection } from '../settings/_primitives';
 import { Toggle } from '../ui/Toggle';
 import { findSettingTarget, flashSettingRow } from '../settings/settingsNavigation';
@@ -124,6 +125,9 @@ export default function ChatOnlySettingsModal({
   const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'chat');
   const [query, setQuery] = useState('');
   const contentRef = useRef<HTMLDivElement>(null);
+  // Closes only for a press that began and ended on the backdrop (a badge row
+  // dropped outside the modal leaves it open).
+  const scrim = useScrimClose(onClose);
   const searchRef = useRef<HTMLInputElement>(null);
 
   // Re-seed the tab + clear search whenever the modal opens (or is asked to open
@@ -208,7 +212,7 @@ export default function ChatOnlySettingsModal({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
           className="fixed inset-0 z-[200] bg-black/40 backdrop-blur-[40px]"
-          onClick={onClose}
+          {...scrim}
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.98, y: 8 }}
@@ -334,7 +338,8 @@ export default function ChatOnlySettingsModal({
                 </div>
               </div>
 
-              <div ref={contentRef} className="scrollbar-thin flex-1 overflow-y-auto px-4 pb-6 sm:px-6">
+              {/* layoutScroll: the Badge order list measures its rows against this scroller. */}
+              <motion.div layoutScroll ref={contentRef} className="scrollbar-thin flex-1 overflow-y-auto px-4 pb-6 sm:px-6">
                 {searching ? (
                   <SettingsSearchResults query={query} results={results} onSelect={handleResultSelect} />
                 ) : (
@@ -360,7 +365,7 @@ export default function ChatOnlySettingsModal({
                     )}
                   </>
                 )}
-              </div>
+              </motion.div>
             </section>
           </motion.div>
         </motion.div>

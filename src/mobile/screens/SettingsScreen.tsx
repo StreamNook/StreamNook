@@ -2,6 +2,7 @@
 // tab; this screen renders one tab's panel with a back header. Reuses the
 // existing desktop panel components in a phone-shaped container.
 import React, { Suspense, lazy, useEffect, useRef } from 'react';
+import { motion } from 'framer-motion';
 import {
   ArrowLeft,
   Bell,
@@ -194,7 +195,9 @@ export const SettingsScreen: React.FC = () => {
             tabs' large title. */}
         <h1 className="text-[17px] font-bold leading-[22px] text-textPrimary">{lastView}</h1>
       </div>
-      <div
+      {/* layoutScroll: the Badge order list measures its rows against this scroller. */}
+      <motion.div
+        layoutScroll
         ref={scrollRef}
         className="flex-1 min-h-0 overflow-y-auto px-4 py-3"
         style={{ paddingBottom: 'calc(var(--sn-safe-b, 0px) + 16px)' }}
@@ -206,7 +209,7 @@ export const SettingsScreen: React.FC = () => {
         ) : (
           <div className="py-10 text-center text-sm text-textMuted">Unknown section.</div>
         )}
-      </div>
+      </motion.div>
     </DrillInScreen>
   );
 };

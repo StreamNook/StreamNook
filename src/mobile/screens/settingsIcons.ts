@@ -251,6 +251,7 @@ const BY_TITLE: Record<string, LucideIcon> = {
   'Badge size': Scaling,
   'Add-on badges': BadgePlus,
   'Badges before +N': Layers,
+  'Badge order': ListOrdered,
   'Profile pictures': CircleUser,
   'Pictures in chat': CircleUserRound,
   '@ prefix': AtSign,

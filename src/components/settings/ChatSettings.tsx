@@ -69,6 +69,8 @@ import limerinoLogo from '../../assets/limerino-logo.png';
 import jilchatLogo from '../../assets/jilchat-logo.png';
 import bchatLogo from '../../assets/bchat-logo.png';
 import { badgeFoldLimit } from '../../utils/badgeFold';
+import { BadgeOrderSettings } from './BadgeOrderSettings';
+import { resetBadgeVisibility, useBadgeOrderResetArrow } from './badgeOrderEditor';
 import { useSmileyStyle } from './useSmileyStyle';
 import { SmileyStylePicker } from './SmileyStylePicker';
 
@@ -458,24 +460,6 @@ const HiddenNameEditor = ({
 
 const PROVIDER_LABELS: Record<string, string> = { twitch: 'Twitch', kick: 'Kick', youtube: 'YouTube', tiktok: 'TikTok' };
 
-/** Add-on badge services, by the lowercase id each resolved badge carries. */
-const BADGE_PROVIDERS: { id: string; label: string }[] = [
-  { id: 'streamnook', label: 'StreamNook' },
-  { id: '7tv', label: '7TV' },
-  { id: 'ffz', label: 'FFZ' },
-  { id: 'bttv', label: 'BTTV' },
-  { id: 'chatterino', label: 'Chatterino' },
-  { id: 'homies', label: 'Homies' },
-  { id: 'homies-custom', label: 'Homies custom' },
-  { id: 'moltorino', label: 'Moltorino' },
-  { id: 'limerino', label: 'Limerino' },
-  { id: 'jilchat', label: 'JilChat' },
-  { id: 'bchat', label: 'bChat' },
-  { id: 'chatsen', label: 'Chatsen' },
-  { id: 'chatty', label: 'Chatty' },
-  { id: 'dankchat', label: 'DankChat' },
-];
-
 /** The chat clients' own icons, bundled like the Badges gallery's. */
 const SERVICE_ICONS: Record<string, string> = {
   streamnook: streamNookMark,
@@ -605,6 +589,9 @@ const ChatSettings = ({ hidePlacement = false }: { hidePlacement?: boolean } = {
   const [pictureAnimationHover, setPictureAnimationHover] = useState<ProfilePictureAnimation | null>(null);
   const [pictureSourceHover, setPictureSourceHover] = useState<ProfilePictureSource | null>(null);
   const [foldPreview, setFoldPreview] = useState<number | null>(null);
+  // The Badge order row's arrow resets the order only; the services' switches
+  // reset with the Add-on badges arrow.
+  const badgeOrderReset = useBadgeOrderResetArrow();
   const pictureSource = profilePictureSource(settings.cosmetics?.profile_picture_source);
   const savedPictureAnimation = (settings.cosmetics?.profile_picture_animation ??
     DEFAULT_PROFILE_PICTURE_ANIMATION) as ProfilePictureAnimation;
@@ -715,9 +702,11 @@ const ChatSettings = ({ hidePlacement = false }: { hidePlacement?: boolean } = {
     chat_dock_switcher: stored?.chat_dock_switcher,
     username_colon: stored?.username_colon,
   };
-  const badgeProviderHidden = (id: string) => cd.hidden_badge_providers.includes(id);
-  const toggleBadgeProvider = (id: string) =>
-    void editSettingsList('chat_design.hidden_badge_providers', { op: 'toggle', value: id });
+  // The Add-on badges arrow covers the master switch and every badge service
+  // (their switches sit in the Badge order list); Rust resets the services.
+  const addonMasterReset = resetFor(['chat_design.show_third_party_badges', true]);
+  const addonBadgesReset =
+    addonMasterReset || cd.hidden_badge_providers.length > 0 ? () => resetBadgeVisibility(addonMasterReset) : undefined;
 
   // The stored group goes first so a field `cd` does not list (the ones the
   // Moderation tab owns: slider steps and length, line buttons) survives a
@@ -1557,8 +1546,8 @@ const ChatSettings = ({ hidePlacement = false }: { hidePlacement?: boolean } = {
           onReset={resetFor(['chat_events.hidden_provider_events', []])}
           description="Turn event kinds off per platform."
         >
-          {/* The same rule and indent as the other switch lists (Services under
-              Add-on badges), one titled group per platform. */}
+          {/* The same rule and indent as the other switch lists, one titled
+              group per platform. */}
           <SubControls>
             {(Object.keys(PROVIDER_EVENT_CATEGORIES) as Array<keyof typeof PROVIDER_EVENT_CATEGORIES>).filter(canWatch).map((provider) => (
               <div key={provider} className="w-full space-y-2">
@@ -2037,9 +2026,9 @@ const ChatSettings = ({ hidePlacement = false }: { hidePlacement?: boolean } = {
 
         <SettingsRow
           title="Add-on badges"
-          onReset={resetFor(['chat_design.show_third_party_badges', true])}
+          onReset={addonBadgesReset}
           description="Badges from 7TV, FFZ, Chatterino, Homies, Limerino, JilChat and the other badge services, plus StreamNook membership badges."
-          help="Services turns individual badge services off. My badge takes your StreamNook badge off your own name on your screen, for clean screenshots."
+          help="Badge order below turns single services on or off. My badge takes your StreamNook badge off your own name on your screen, for clean screenshots."
           control={
             <Toggle
               enabled={cd.show_third_party_badges}
@@ -2049,18 +2038,6 @@ const ChatSettings = ({ hidePlacement = false }: { hidePlacement?: boolean } = {
         >
           {cd.show_third_party_badges && (
             <SubControls>
-              <SubControl
-                title="Services"
-                onReset={resetFor(['chat_design.hidden_badge_providers', []])}
-                stacked
-                control={
-                  <SwitchList
-                    items={BADGE_PROVIDERS.map((p) => ({ id: p.id, label: p.label, mark: <ServiceMark id={p.id} size={14} /> }))}
-                    isOn={(id) => !badgeProviderHidden(id)}
-                    onToggle={toggleBadgeProvider}
-                  />
-                }
-              />
               <SubControl
                 title="My badge"
                 onReset={resetFor(['chat_design.show_own_streamnook_badge', true])}
@@ -2073,6 +2050,24 @@ const ChatSettings = ({ hidePlacement = false }: { hidePlacement?: boolean } = {
               />
             </SubControls>
           )}
+        </SettingsRow>
+
+        <SettingsRow
+          title="Badge order"
+          onReset={badgeOrderReset}
+          description={
+            IS_MOBILE
+              ? 'The order badges sit in next to names, left to right. Drag a handle to move one, or tap two handles to swap them.'
+              : 'The order badges sit in next to names, left to right. Drag a handle to move one, or click two handles to swap them.'
+          }
+          help="Twitch's own badges (Kick's and YouTube's on their rows) move as one block. A service you turn off keeps its place for when you turn it back on. User cards and profiles follow this order. With Badges before +N set, your StreamNook badge and then the add-on badges furthest left stay out of the +N."
+        >
+          <BadgeOrderSettings
+            showBadges={cd.show_badges}
+            showAddons={cd.show_third_party_badges}
+            foldLimit={badgeFoldLimit(cd.badge_fold_limit)}
+            serviceMark={(id) => <ServiceMark id={id} size={14} />}
+          />
         </SettingsRow>
 
         <SettingsRow

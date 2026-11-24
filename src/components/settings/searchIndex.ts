@@ -1785,9 +1785,8 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Chat',
     section: 'Names & Badges',
-    title: 'Services',
-    parent: 'Add-on badges',
-    description: 'Turn individual badge services off: 7TV, FFZ, Chatterino, Homies, Homies custom badges and the rest. Badge services, badge providers.'
+    title: 'Badge order',
+    description: 'The order badges sit in next to names, left to right, and which badge services show. Drag, swap, rearrange, move or reorder badges; badge services, badge providers.'
   },
   {
     tab: 'Chat',

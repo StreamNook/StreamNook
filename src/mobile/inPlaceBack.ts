@@ -4,6 +4,7 @@
 // kill it). The dedicated MobileApp shell overrides this with its own richer
 // chain (navStore) when it mounts.
 import { useAppStore } from '../stores/AppStore';
+import { runBackClaim } from '../utils/backClaim';
 
 export function installInPlaceBackHandler(): void {
   const w = window as Window & { __SN_BACK__?: () => boolean };
@@ -14,6 +15,8 @@ export function installInPlaceBackHandler(): void {
       return true;
     }
     if (s.isSettingsOpen) {
+      // Something inside Settings claimed Back first (a badge row picked up).
+      if (runBackClaim()) return true;
       s.closeSettings();
       return true;
     }

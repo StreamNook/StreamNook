@@ -8,6 +8,7 @@ import { useAppStore } from '../stores/AppStore';
 import { useBadgeSpotlightStore } from '../stores/badgeSpotlightStore';
 import { categoryAnswerOutcome, forgetFailedLinkedCategory, getLinkedCategory } from '../utils/linkedCategory';
 import { startTab } from './phonePrefs';
+import { runBackClaim } from '../utils/backClaim';
 import { nextChat, type VerticalChatState } from './watch/verticalView';
 import { MAX_PAGE_TAGS, normalizePageTags } from '../utils/streamTags';
 import type { TwitchCategory } from '../types';
@@ -338,6 +339,8 @@ export const useMobileNavStore = create<MobileNavState>((set, get) => ({
         return true;
       }
       if (settingsView) {
+        // Something inside Settings claimed Back first (a badge row picked up).
+        if (runBackClaim()) return true;
         get().closeSettings();
         return true;
       }

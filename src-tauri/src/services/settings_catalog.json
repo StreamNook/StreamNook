@@ -1114,7 +1114,8 @@
    "section": "Names & Badges",
    "title": "Add-on badges",
    "paths": [
-    "chat_design.show_third_party_badges"
+    "chat_design.show_third_party_badges",
+    "chat_design.hidden_badge_providers"
    ],
    "nested": false,
    "logo": null,
@@ -1123,20 +1124,11 @@
     "third party badges",
     "7tv badges",
     "ffz badges",
-    "chatterino badges"
+    "chatterino badges",
+    "badge services",
+    "services",
+    "hide a badge service"
    ]
-  },
-  {
-   "page": "chat",
-   "section": "Names & Badges",
-   "title": "Services",
-   "paths": [
-    "chat_design.hidden_badge_providers"
-   ],
-   "nested": true,
-   "logo": null,
-   "detail": "",
-   "aliases": []
   },
   {
    "page": "chat",
@@ -1155,6 +1147,26 @@
     "more badges",
     "overflow"
    ]
+  },
+  {
+   "page": "chat",
+   "section": "Names & Badges",
+   "title": "Badge order",
+   "paths": [
+    "chat_design.badge_order"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "The order badges sit in next to names, left to right.",
+   "aliases": [
+    "badge order",
+    "rearrange badges",
+    "move badges",
+    "reorder badges",
+    "swap badges",
+    "badge position"
+   ],
+   "hidden_on_ios": true
   },
   {
    "page": "chat",
