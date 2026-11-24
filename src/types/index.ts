@@ -421,6 +421,13 @@ export interface ChatDesignSettings {
   // 'ffz', 'bttv', 'chatterino', 'homies', 'moltorino', 'chatsen', 'chatty',
   // 'dankchat', 'limerino', 'jilchat', 'bchat'). Default none.
   hidden_badge_providers?: string[];
+  // The viewer's badge order (SN-296): badge tier ids, left to right
+  // ('platform', '7tv', the chat clients, 'streamnook';
+  // src/utils/badgeTierOrder.json). Empty or absent is the default order.
+  // Rust owns it with hidden_badge_providers: both change only through
+  // edit_settings_list (move, swap, reset) and reset_settings, never through
+  // updateSettings. Default [].
+  badge_order?: string[];
   // Your own StreamNook badge beside your name on this screen (chat rows,
   // profile headers). False leaves it out here only, for clean screenshots;
   // others still see it. Default true.
