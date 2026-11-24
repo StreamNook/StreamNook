@@ -665,9 +665,50 @@ pub struct SimilarChannel {
     pub thumbnail_url: Option<String>,
 }
 
-/// Fetch the live channels Twitch shows under "Viewers of X also watch".
-/// Anonymous, best-effort: every failure mode returns an empty list so the
-/// UI can simply hide the section.
+/// How long one channel's "Viewers also watch" answer is reused.
+const SIMILAR_TTL: std::time::Duration = std::time::Duration::from_secs(300);
+/// The most channels whose answer is kept.
+const SIMILAR_CACHE_MAX: usize = 64;
+
+struct SimilarEntry {
+    /// Monotonic: immune to clock changes, but on iOS and macOS it does not count time asleep.
+    at: std::time::Instant,
+    /// Wall clock: counts sleep, so a phone reopened in the morning never reuses last night's list.
+    wall: std::time::SystemTime,
+    channels: Vec<SimilarChannel>,
+}
+
+static SIMILAR_CACHE: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, SimilarEntry>>> =
+    std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+
+/// An answer is reused only while BOTH clocks say it is under the TTL: the monotonic one misses
+/// sleep on iOS and macOS, the wall one can be moved by the user.
+fn similar_fresh(monotonic: std::time::Duration, wall: Option<std::time::Duration>) -> bool {
+    monotonic < SIMILAR_TTL && wall.is_some_and(|w| w < SIMILAR_TTL)
+}
+
+fn similar_cached(login: &str) -> Option<Vec<SimilarChannel>> {
+    let cache = SIMILAR_CACHE.lock().ok()?;
+    let entry = cache.get(login)?;
+    similar_fresh(entry.at.elapsed(), entry.wall.elapsed().ok()).then(|| entry.channels.clone())
+}
+
+fn similar_store(login: &str, channels: &[SimilarChannel]) {
+    let Ok(mut cache) = SIMILAR_CACHE.lock() else { return };
+    cache.retain(|_, e| similar_fresh(e.at.elapsed(), e.wall.elapsed().ok()));
+    while cache.len() >= SIMILAR_CACHE_MAX {
+        let Some(oldest) = cache.iter().min_by_key(|(_, e)| e.at).map(|(k, _)| k.clone()) else { break };
+        cache.remove(&oldest);
+    }
+    cache.insert(
+        login.to_string(),
+        SimilarEntry { at: std::time::Instant::now(), wall: std::time::SystemTime::now(), channels: channels.to_vec() },
+    );
+}
+
+/// Fetch the live channels Twitch shows under "Viewers of X also watch", never the channel itself.
+/// Anonymous. A failure (network, parse, GQL errors) is an `Err`, never cached, so the shells hide the
+/// row and ask again next time; an answer is reused for five minutes per channel.
 #[tauri::command]
 pub async fn get_similar_channels(channel_login: String) -> Result<Vec<SimilarChannel>, String> {
     let login = channel_login.trim().to_lowercase();
@@ -679,6 +720,9 @@ pub async fn get_similar_channels(channel_login: String) -> Result<Vec<SimilarCh
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
     {
         return Ok(Vec::new());
+    }
+    if let Some(channels) = similar_cached(&login) {
+        return Ok(channels);
     }
 
     // Selecting the section title tokens can server-error, so the label is
@@ -709,18 +753,31 @@ pub async fn get_similar_channels(channel_login: String) -> Result<Vec<SimilarCh
             Ok(j) => j,
             Err(e) => {
                 debug!("[SimilarChannels] parse failed for {}: {}", login, e);
-                return Ok(Vec::new());
+                return Err(format!("could not read the similar channels: {e}"));
             }
         },
         Err(e) => {
             debug!("[SimilarChannels] request failed for {}: {}", login, e);
-            return Ok(Vec::new());
+            return Err(format!("could not reach Twitch for similar channels: {e}"));
         }
     };
 
+    let channels = parse_similar(&json, &login)?;
+    debug!(
+        "[SimilarChannels] {} live similar channels for {}",
+        channels.len(),
+        login
+    );
+    similar_store(&login, &channels);
+    Ok(channels)
+}
+
+/// The live channels in a `personalSections` answer, the context channel (`login`) left out.
+/// GQL errors are an `Err`.
+fn parse_similar(json: &serde_json::Value, login: &str) -> Result<Vec<SimilarChannel>, String> {
     if let Some(errors) = json.get("errors") {
         debug!("[SimilarChannels] GQL errors for {}: {}", login, errors);
-        return Ok(Vec::new());
+        return Err("Twitch answered the similar channels with errors".to_string());
     }
 
     let mut channels = Vec::new();
@@ -754,7 +811,8 @@ pub async fn get_similar_channels(channel_login: String) -> Result<Vec<SimilarCh
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string();
-            if user_login.is_empty() {
+            // Never the channel being watched itself.
+            if user_login.is_empty() || user_login.eq_ignore_ascii_case(login) {
                 continue;
             }
             let display_name = user
@@ -797,15 +855,65 @@ pub async fn get_similar_channels(channel_login: String) -> Result<Vec<SimilarCh
         }
     }
 
-    debug!(
-        "[SimilarChannels] {} live similar channels for {}",
-        channels.len(),
-        login
-    );
     // Both pictures come from Twitch; only a public web address is passed on.
     for channel in &mut channels {
         channel.profile_image_url = public_image(channel.profile_image_url.take());
         channel.thumbnail_url = public_image(channel.thumbnail_url.take());
     }
     Ok(channels)
+}
+
+#[cfg(test)]
+mod similar_tests {
+    use super::{parse_similar, similar_fresh, SIMILAR_TTL};
+    use std::time::Duration;
+
+    fn body(logins: &[(&str, bool)]) -> serde_json::Value {
+        let items: Vec<serde_json::Value> = logins
+            .iter()
+            .map(|(login, live)| {
+                serde_json::json!({
+                    "user": { "id": format!("id-{login}"), "login": login, "displayName": login.to_uppercase(),
+                              "profileImageURL": "https://static-cdn.jtvnw.net/a.png" },
+                    "content": if *live {
+                        serde_json::json!({ "__typename": "Stream", "id": "s", "viewersCount": 1200,
+                                            "previewImageURL": "https://static-cdn.jtvnw.net/p-{width}x{height}.jpg",
+                                            "game": { "name": "just chatting", "displayName": "Just Chatting" } })
+                    } else {
+                        serde_json::Value::Null
+                    },
+                })
+            })
+            .collect();
+        serde_json::json!({ "data": { "personalSections": [ { "type": "SIMILAR_SECTION", "items": items } ] } })
+    }
+
+    #[test]
+    fn the_answer_keeps_live_channels_and_never_the_channel_itself() {
+        let json = body(&[("xqc", true), ("Zackrawrr", true), ("offline_one", false), ("XQC", true)]);
+        let got = parse_similar(&json, "xqc").expect("parses");
+        let logins: Vec<&str> = got.iter().map(|c| c.user_login.as_str()).collect();
+        assert_eq!(logins, vec!["Zackrawrr"]);
+        assert_eq!(got[0].viewer_count, 1200);
+        assert_eq!(got[0].game_name.as_deref(), Some("Just Chatting"));
+    }
+
+    #[test]
+    fn gql_errors_are_an_err_so_nothing_is_cached() {
+        let json = serde_json::json!({ "errors": [ { "message": "service error" } ] });
+        assert!(parse_similar(&json, "xqc").is_err());
+        assert_eq!(parse_similar(&serde_json::json!({ "data": {} }), "xqc").unwrap().len(), 0);
+    }
+
+    /// The monotonic clock does not count sleep on iOS and macOS: a wall clock past the TTL wins, and
+    /// so does a monotonic one (a wall clock moved back), and a wall clock that went backwards.
+    #[test]
+    fn an_answer_is_fresh_only_while_both_clocks_say_so() {
+        let short = Duration::from_secs(60);
+        let long = SIMILAR_TTL + Duration::from_secs(1);
+        assert!(similar_fresh(short, Some(short)));
+        assert!(!similar_fresh(short, Some(long)), "asleep overnight: the wall clock says stale");
+        assert!(!similar_fresh(long, Some(short)), "the wall clock moved back");
+        assert!(!similar_fresh(short, None), "the wall clock went backwards");
+    }
 }

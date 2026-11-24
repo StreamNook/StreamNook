@@ -238,7 +238,9 @@ const StreamerAboutPanel = memo(({ channelLogin, hideHero, scrollRef, onChannelS
   }, [channelLogin]);
 
   // "Viewers also watch": independent of the about fetch so a failure here can
-  // never affect the rest of the panel. Best-effort; empty result hides the row.
+  // never affect the rest of the panel. Rust leaves the channel itself out and
+  // keeps each answer five minutes; a failure hides the row and is never kept,
+  // so the next time the panel opens it asks again.
   useEffect(() => {
     const key = channelLogin.toLowerCase();
     const cached = similarCache.get(key);
@@ -250,9 +252,8 @@ const StreamerAboutPanel = memo(({ channelLogin, hideHero, scrollRef, onChannelS
     setSimilarStreams(null);
     invoke<SimilarChannel[]>('get_similar_channels', { channelLogin: key })
       .then((rows) => {
-        const filtered = rows.filter((r) => r.user_login.toLowerCase() !== key);
-        similarCache.set(key, filtered);
-        if (!cancelled) setSimilarStreams(filtered);
+        similarCache.set(key, rows);
+        if (!cancelled) setSimilarStreams(rows);
       })
       .catch((err) => {
         Logger.debug('[StreamerAboutPanel] Similar channels unavailable:', err);
