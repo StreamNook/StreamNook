@@ -96,11 +96,15 @@
             "badges": [
               {
                 "provider": "twitch",
+                "rank": 0,
+                "source": "platform",
                 "title": "1-Year Subscriber",
                 "url": "https://badges.test/subscriber/12/2"
               },
               {
                 "provider": "twitch",
+                "rank": 0,
+                "source": "platform",
                 "title": "Prime Gaming",
                 "url": "https://badges.test/premium/1/2"
               }
@@ -227,7 +231,9 @@
             "badges": [
               {
                 "provider": "twitch",
+                "rank": 0,
                 "role": true,
+                "source": "platform",
                 "title": "Moderator",
                 "url": "https://badges.test/moderator/1/2"
               }
@@ -428,11 +434,15 @@
             "badges": [
               {
                 "provider": "twitch",
+                "rank": 0,
+                "source": "platform",
                 "title": "1-Year Subscriber",
                 "url": "https://badges.test/subscriber/12/2"
               },
               {
                 "provider": "twitch",
+                "rank": 0,
+                "source": "platform",
                 "title": "Prime Gaming",
                 "url": "https://badges.test/premium/1/2"
               }
@@ -573,11 +583,15 @@
             "badges": [
               {
                 "provider": "twitch",
+                "rank": 0,
+                "source": "platform",
                 "title": "1-Year Subscriber",
                 "url": "https://badges.test/subscriber/12/2"
               },
               {
                 "provider": "twitch",
+                "rank": 0,
+                "source": "platform",
                 "title": "Prime Gaming",
                 "url": "https://badges.test/premium/1/2"
               }
@@ -671,6 +685,8 @@
             "badges": [
               {
                 "provider": "twitch",
+                "rank": 0,
+                "source": "platform",
                 "title": "cheer 100",
                 "url": "https://badges.test/bits/100/2"
               }
@@ -788,6 +804,8 @@
             "badges": [
               {
                 "provider": "twitch",
+                "rank": 0,
+                "source": "platform",
                 "title": "Partner 3-Month Subscriber",
                 "url": "https://badges.test/subscriber/3/2"
               }
@@ -986,11 +1004,15 @@
             "badges": [
               {
                 "provider": "twitch",
+                "rank": 0,
+                "source": "platform",
                 "title": "1-Year Subscriber",
                 "url": "https://badges.test/subscriber/12/2"
               },
               {
                 "provider": "twitch",
+                "rank": 0,
+                "source": "platform",
                 "title": "Prime Gaming",
                 "url": "https://badges.test/premium/1/2"
               }
@@ -2192,12 +2214,16 @@
             "badges": [
               {
                 "provider": "kick",
+                "rank": 0,
+                "source": "platform",
                 "title": "Subscriber",
                 "url": "https://files.kick.com/badges/sub3.png"
               },
               {
                 "provider": "kick",
+                "rank": 0,
                 "role": true,
+                "source": "platform",
                 "title": "Moderator",
                 "url": "data:image/png;base64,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"
               }
@@ -2337,6 +2363,8 @@
             "badges": [
               {
                 "provider": "youtube",
+                "rank": 0,
+                "source": "platform",
                 "title": "Member (6 months)",
                 "url": "https://yt3.ggpht.com/member6=s32"
               }
@@ -2427,6 +2455,8 @@
             "badges": [
               {
                 "provider": "tiktok",
+                "rank": 0,
+                "source": "platform",
                 "title": "Fan club",
                 "url": "https://p16.tiktokcdn.com/badge1.png"
               }
@@ -4316,11 +4346,15 @@
             "badges": [
               {
                 "provider": "twitch",
+                "rank": 0,
+                "source": "platform",
                 "title": "1-Year Subscriber",
                 "url": "https://badges.test/subscriber/12/2"
               },
               {
                 "provider": "twitch",
+                "rank": 0,
+                "source": "platform",
                 "title": "Prime Gaming",
                 "url": "https://badges.test/premium/1/2"
               }
