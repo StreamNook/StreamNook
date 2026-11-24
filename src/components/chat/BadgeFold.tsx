@@ -14,6 +14,7 @@ import { AnimatePresence, motion, stagger } from 'framer-motion';
 import { IS_MOBILE } from '../../utils/platform';
 import { markBadgeArtFailed } from '../../utils/badgeArtFailures';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { chatHold } from '../../utils/hoverPause';
 import { activeStripToken, chipLeftView, openStrip, releaseStrip, stripPlace, type StripPlace } from './badgeFoldStrip';
 
 const EASE = [0.2, 0.8, 0.2, 1] as const;
@@ -217,6 +218,15 @@ export function BadgeFoldChip({
   };
 
   const outsideHandler = useOutsidePress(open, [chipRef, stripRef], close);
+
+  // While open, a hover-paused chat list under it holds still (utils/hoverPause.ts);
+  // the release reaches the list even after this row is trimmed. A no-op
+  // outside a hover-paused list (phones, the overlay builder).
+  useEffect(() => {
+    const chip = chipRef.current;
+    if (!open || !chip) return;
+    return chatHold(chip, 'fold');
+  }, [open]);
 
   // Place the strip before its first paint (the rAF loop then keeps it there).
   useLayoutEffect(() => {
