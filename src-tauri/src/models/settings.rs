@@ -1474,6 +1474,10 @@ pub struct Settings {
     /// Typed because the chat rules and the mentions inbox read it.
     #[serde(default)]
     pub mentions: MentionSettings,
+    /// The large-window layouts and the widget dock (the open iPhone Duo, iPad). Typed so a
+    /// new field persists; services/watch_dock.rs reads the widget list.
+    #[serde(default)]
+    pub watch_dock: WatchDockSettings,
     /// The phones' Chats screen keeps the screen on while it is in front, until
     /// `chat_tabs::KEEP_AWAKE_IDLE_SECS` pass with no touch.
     #[serde(default = "default_true")]
@@ -1843,6 +1847,110 @@ impl Default for ChatBurstSettings {
     }
 }
 
+/// The layouts of large windows (the open iPhone Duo, iPad) and the widget dock beside the
+/// picture (services/watch_dock.rs). The phones read and write it field by field. Mirrors the
+/// frontend `WatchDockSettings`. Read leniently (`from_value`): a value a newer build wrote,
+/// or a wrong type anywhere in the group, reads as that field's default and never fails the
+/// settings load.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct WatchDockSettings {
+    /// `auto`, `a` (picture and widgets beside chat), `b` (cinema), `c` (chat over the
+    /// picture) or `d` (stacked, held wide too). An unknown value reads as `auto`.
+    pub arrangement: String,
+    /// Chat's share of each layout's split, as the viewer dragged it (0 to 1). Absent is the
+    /// layout's default: the fold on an iPhone Duo, 38% chat on an iPad.
+    pub splits: WatchDockSplits,
+    /// The drag handle on each layout's split.
+    pub handle: bool,
+    /// The docked widgets in order (`services::watch_dock::DockWidget`). Absent is the fresh
+    /// install's dock; an empty list is a dock the viewer emptied.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub widgets: Option<Vec<crate::services::watch_dock::DockWidget>>,
+    /// Where a prediction or poll goes: `dock` (it takes the dock over) or `chat` (the top of
+    /// chat, as on a phone).
+    pub live_cards: String,
+    /// Keys the phones add to this group before this struct names them.
+    #[serde(flatten)]
+    pub extra: HashMap<String, serde_json::Value>,
+}
+
+impl Default for WatchDockSettings {
+    fn default() -> Self {
+        Self {
+            arrangement: "auto".to_string(),
+            splits: WatchDockSplits::default(),
+            handle: true,
+            widgets: None,
+            live_cards: "dock".to_string(),
+            extra: HashMap::new(),
+        }
+    }
+}
+
+impl WatchDockSettings {
+    const NAMED: [&'static str; 5] = ["arrangement", "splits", "handle", "widgets", "live_cards"];
+
+    pub fn from_value(v: &serde_json::Value) -> Self {
+        use crate::services::watch_dock::{other_keys, read_widgets, read_word};
+        let d = Self::default();
+        if !v.is_object() {
+            return d;
+        }
+        Self {
+            arrangement: read_word(v.get("arrangement"), &["auto", "a", "b", "c", "d"], &d.arrangement),
+            splits: v.get("splits").map(WatchDockSplits::from_value).unwrap_or_default(),
+            handle: v.get("handle").and_then(|h| h.as_bool()).unwrap_or(d.handle),
+            widgets: read_widgets(v.get("widgets")),
+            live_cards: read_word(v.get("live_cards"), &["dock", "chat"], &d.live_cards),
+            extra: other_keys(v, &Self::NAMED),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for WatchDockSettings {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from_value(&serde_json::Value::deserialize(deserializer)?))
+    }
+}
+
+/// Chat's share of the split per layout; `None` is the layout's default. Layouts A and B:
+/// chat's share of the usable width. D and upright: chat's share of the height under the
+/// picture's top. Layout C uses the phone overlay's own width (`fullscreen_chat.width`).
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+pub struct WatchDockSplits {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub a: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub b: Option<f64>,
+    /// Layout D: the height chat takes under the picture.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub d: Option<f64>,
+    /// A large window turned tall: the height chat takes under the picture.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upright: Option<f64>,
+    #[serde(flatten)]
+    pub extra: HashMap<String, serde_json::Value>,
+}
+
+impl WatchDockSplits {
+    pub fn from_value(v: &serde_json::Value) -> Self {
+        use crate::services::watch_dock::{other_keys, read_share};
+        Self {
+            a: read_share(v.get("a")),
+            b: read_share(v.get("b")),
+            d: read_share(v.get("d")),
+            upright: read_share(v.get("upright")),
+            extra: other_keys(v, &["a", "b", "d", "upright"]),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for WatchDockSplits {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from_value(&serde_json::Value::deserialize(deserializer)?))
+    }
+}
+
 /// What counts as someone mentioning you, and where mentions stay quiet.
 /// Read by the chat rules (services/mention_match.rs) and the mentions inbox.
 /// Mirrors the frontend `MentionSettings`.
@@ -2046,6 +2154,7 @@ impl Default for Settings {
             chat_input: ChatInputSettings::default(),
             chat_burst: ChatBurstSettings::default(),
             mentions: MentionSettings::default(),
+            watch_dock: WatchDockSettings::default(),
             chats_keep_screen_on: true,
             chat_design: ChatDesignSettings::first_run(),
             live_notifications: LiveNotificationSettings::default(),
@@ -3405,6 +3514,65 @@ mod backup_persistence_tests {
         let parsed: Settings = serde_json::from_value(value).unwrap();
         assert!(!parsed.extra.contains_key("chat_burst"));
         assert_eq!((parsed.chat_burst.delay_ms, parsed.chat_burst.vary_repeats), (30, false));
+    }
+
+    #[test]
+    fn watch_dock_settings_persist_and_an_old_file_gets_the_defaults() {
+        let defaults = Settings::default();
+        assert_eq!(defaults.watch_dock.arrangement, "auto");
+        assert!(defaults.watch_dock.handle);
+        assert_eq!(defaults.watch_dock.live_cards, "dock");
+        assert!(defaults.watch_dock.widgets.is_none());
+
+        let mut value = serde_json::to_value(Settings::default()).unwrap();
+        value.as_object_mut().unwrap().remove("watch_dock");
+        let parsed: Settings = serde_json::from_value(value).unwrap();
+        assert_eq!(parsed.watch_dock, WatchDockSettings::default());
+
+        // What the phones write comes back, a widget kind from a newer version included, and
+        // never lands in the catch-all.
+        let mut value = serde_json::to_value(Settings::default()).unwrap();
+        value["watch_dock"] = serde_json::json!({
+            "arrangement": "b",
+            "splits": { "a": 0.5, "upright": 0.4 },
+            "handle": false,
+            "widgets": [{ "kind": "drops", "size": "large" }, { "kind": "future_kind", "size": "huge" }],
+            "live_cards": "chat",
+        });
+        let parsed: Settings = serde_json::from_value(value).unwrap();
+        assert!(!parsed.extra.contains_key("watch_dock"));
+        let dock = &parsed.watch_dock;
+        assert_eq!((dock.arrangement.as_str(), dock.handle, dock.live_cards.as_str()), ("b", false, "chat"));
+        assert_eq!((dock.splits.a, dock.splits.b, dock.splits.upright), (Some(0.5), None, Some(0.4)));
+        let widgets = dock.widgets.as_ref().unwrap();
+        assert_eq!(widgets[1].kind, "future_kind");
+        let back = serde_json::to_value(&parsed).unwrap();
+        assert_eq!(back["watch_dock"]["widgets"][1]["size"], "huge");
+        assert!(back["watch_dock"]["splits"].get("b").is_none(), "a default split writes nothing");
+
+        // An empty group reads every default (the handle on), and junk anywhere in the group
+        // never fails the settings load.
+        for junk in [
+            serde_json::json!({}),
+            serde_json::json!(null),
+            serde_json::json!("dock"),
+            serde_json::json!({ "arrangement": "e", "handle": "yes", "live_cards": 3, "splits": { "a": "half", "d": 2.0 }, "widgets": "drops", "newer": { "x": 1 } }),
+        ] {
+            let mut value = serde_json::to_value(Settings::default()).unwrap();
+            value["watch_dock"] = junk.clone();
+            let parsed: Settings = serde_json::from_value(value).unwrap_or_else(|e| panic!("{junk}: {e}"));
+            let dock = &parsed.watch_dock;
+            assert_eq!((dock.arrangement.as_str(), dock.handle, dock.live_cards.as_str()), ("auto", true, "dock"), "{junk}");
+            assert!(dock.widgets.is_none(), "{junk}");
+            assert_eq!(dock.splits.a, None);
+        }
+        let mut value = serde_json::to_value(Settings::default()).unwrap();
+        value["watch_dock"] = serde_json::json!({ "splits": { "d": 2.0, "c": 0.3 }, "newer": { "x": 1 } });
+        let parsed: Settings = serde_json::from_value(value).unwrap();
+        assert_eq!(parsed.watch_dock.splits.d, Some(0.9), "a share is held to 0.1..0.9");
+        let back = serde_json::to_value(&parsed).unwrap();
+        assert_eq!(back["watch_dock"]["newer"]["x"], 1, "a newer build's key is written back");
+        assert_eq!(back["watch_dock"]["splits"]["c"], 0.3);
     }
 
     #[test]

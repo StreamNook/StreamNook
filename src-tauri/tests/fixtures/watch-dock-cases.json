@@ -1,0 +1,2459 @@
+[
+  {
+    "name": "duo_wide_fresh_install",
+    "request": {
+      "widgets": null,
+      "width": 451.0,
+      "height": 378.0,
+      "form": "",
+      "idle": [
+        "hype_train"
+      ],
+      "editing": false,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "drops",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 451.0,
+            "height": 135.0
+          }
+        },
+        {
+          "kind": "points",
+          "size": "small",
+          "rect": {
+            "x": 0.0,
+            "y": 145.0,
+            "width": 221.0,
+            "height": 106.0
+          }
+        },
+        {
+          "kind": "you_here",
+          "size": "small",
+          "rect": {
+            "x": 231.0,
+            "y": 145.0,
+            "width": 220.0,
+            "height": 106.0
+          }
+        },
+        {
+          "kind": "streamer",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 261.0,
+            "width": 451.0,
+            "height": 117.0
+          }
+        }
+      ],
+      "folded": [],
+      "pills": [],
+      "owns": [
+        "drop",
+        "points_inline"
+      ],
+      "content_width": 451.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "duo_wide_hype_train_running",
+    "request": {
+      "widgets": null,
+      "width": 451.0,
+      "height": 378.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "drops",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 451.0,
+            "height": 178.0
+          }
+        },
+        {
+          "kind": "points",
+          "size": "small",
+          "rect": {
+            "x": 0.0,
+            "y": 188.0,
+            "width": 221.0,
+            "height": 136.0
+          }
+        },
+        {
+          "kind": "hype_train",
+          "size": "small",
+          "rect": {
+            "x": 231.0,
+            "y": 188.0,
+            "width": 220.0,
+            "height": 136.0
+          }
+        }
+      ],
+      "folded": [
+        "streamer",
+        "you_here"
+      ],
+      "more": {
+        "x": 0.0,
+        "y": 334.0,
+        "width": 451.0,
+        "height": 44.0
+      },
+      "pills": [],
+      "owns": [
+        "drop",
+        "points_inline",
+        "hype"
+      ],
+      "content_width": 451.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "duo_camera_leading",
+    "request": {
+      "widgets": null,
+      "width": 367.0,
+      "height": 412.0,
+      "form": "",
+      "idle": [
+        "hype_train"
+      ],
+      "editing": false,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "drops",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 367.0,
+            "height": 148.0
+          }
+        },
+        {
+          "kind": "points",
+          "size": "small",
+          "rect": {
+            "x": 0.0,
+            "y": 158.0,
+            "width": 179.0,
+            "height": 115.0
+          }
+        },
+        {
+          "kind": "you_here",
+          "size": "small",
+          "rect": {
+            "x": 189.0,
+            "y": 158.0,
+            "width": 178.0,
+            "height": 115.0
+          }
+        },
+        {
+          "kind": "streamer",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 283.0,
+            "width": 367.0,
+            "height": 129.0
+          }
+        }
+      ],
+      "folded": [],
+      "pills": [],
+      "owns": [
+        "drop",
+        "points_inline"
+      ],
+      "content_width": 367.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "ipad_13_columns",
+    "request": {
+      "widgets": null,
+      "width": 816.0,
+      "height": 562.0,
+      "form": "",
+      "idle": [
+        "hype_train"
+      ],
+      "editing": false,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "drops",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 816.0,
+            "height": 206.0
+          }
+        },
+        {
+          "kind": "points",
+          "size": "small",
+          "rect": {
+            "x": 0.0,
+            "y": 216.0,
+            "width": 403.0,
+            "height": 154.0
+          }
+        },
+        {
+          "kind": "you_here",
+          "size": "small",
+          "rect": {
+            "x": 413.0,
+            "y": 216.0,
+            "width": 403.0,
+            "height": 154.0
+          }
+        },
+        {
+          "kind": "streamer",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 380.0,
+            "width": 816.0,
+            "height": 182.0
+          }
+        }
+      ],
+      "folded": [],
+      "pills": [],
+      "owns": [
+        "drop",
+        "points_inline"
+      ],
+      "content_width": 816.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "lone_small_draws_medium",
+    "request": {
+      "widgets": [
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "drops",
+          "size": "medium"
+        }
+      ],
+      "width": 451.0,
+      "height": 300.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "drops",
+          "size": "medium"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "points",
+          "size": "medium",
+          "resized": true,
+          "rect": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 451.0,
+            "height": 116.0
+          }
+        },
+        {
+          "kind": "drops",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 126.0,
+            "width": 451.0,
+            "height": 174.0
+          }
+        }
+      ],
+      "folded": [],
+      "pills": [],
+      "owns": [
+        "points_inline",
+        "drop"
+      ],
+      "content_width": 451.0,
+      "gallery": [
+        {
+          "kind": "hype_train",
+          "name": "Hype train",
+          "line": "The level, how close the next one is and the time left.",
+          "sizes": [
+            "small",
+            "medium"
+          ],
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "name": "The streamer",
+          "line": "Who is live and for how long, their bio and their links.",
+          "sizes": [
+            "medium",
+            "large"
+          ],
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "name": "You here",
+          "line": "How long you have followed and subscribed.",
+          "sizes": [
+            "small",
+            "medium"
+          ],
+          "size": "small"
+        }
+      ]
+    }
+  },
+  {
+    "name": "large_shrinks_then_folds",
+    "request": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "large"
+        },
+        {
+          "kind": "streamer",
+          "size": "large"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        }
+      ],
+      "width": 451.0,
+      "height": 300.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "large"
+        },
+        {
+          "kind": "streamer",
+          "size": "large"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "drops",
+          "size": "medium",
+          "resized": true,
+          "rect": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 451.0,
+            "height": 246.0
+          }
+        }
+      ],
+      "folded": [
+        "streamer",
+        "points"
+      ],
+      "more": {
+        "x": 0.0,
+        "y": 256.0,
+        "width": 451.0,
+        "height": 44.0
+      },
+      "pills": [],
+      "owns": [
+        "drop",
+        "points_inline"
+      ],
+      "content_width": 451.0,
+      "gallery": [
+        {
+          "kind": "hype_train",
+          "name": "Hype train",
+          "line": "The level, how close the next one is and the time left.",
+          "sizes": [
+            "small",
+            "medium"
+          ],
+          "size": "small"
+        },
+        {
+          "kind": "you_here",
+          "name": "You here",
+          "line": "How long you have followed and subscribed.",
+          "sizes": [
+            "small",
+            "medium"
+          ],
+          "size": "small"
+        }
+      ]
+    }
+  },
+  {
+    "name": "free_row_offered",
+    "request": {
+      "widgets": [
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "width": 451.0,
+      "height": 400.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "points",
+          "size": "small",
+          "rect": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 221.0,
+            "height": 150.0
+          }
+        },
+        {
+          "kind": "you_here",
+          "size": "small",
+          "rect": {
+            "x": 231.0,
+            "y": 0.0,
+            "width": 220.0,
+            "height": 150.0
+          }
+        }
+      ],
+      "folded": [],
+      "free": {
+        "x": 0.0,
+        "y": 160.0,
+        "width": 451.0,
+        "height": 240.0
+      },
+      "pills": [],
+      "owns": [
+        "points_inline"
+      ],
+      "content_width": 451.0,
+      "gallery": [
+        {
+          "kind": "drops",
+          "name": "Drops",
+          "line": "Your drop progress on this channel, reward by reward.",
+          "sizes": [
+            "medium",
+            "large"
+          ],
+          "size": "medium"
+        },
+        {
+          "kind": "hype_train",
+          "name": "Hype train",
+          "line": "The level, how close the next one is and the time left.",
+          "sizes": [
+            "small",
+            "medium"
+          ],
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "name": "The streamer",
+          "line": "Who is live and for how long, their bio and their links.",
+          "sizes": [
+            "medium",
+            "large"
+          ],
+          "size": "medium"
+        }
+      ]
+    }
+  },
+  {
+    "name": "all_kinds_share_the_spare",
+    "request": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "medium"
+        }
+      ],
+      "width": 451.0,
+      "height": 900.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "medium"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "drops",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 451.0,
+            "height": 269.0
+          }
+        },
+        {
+          "kind": "points",
+          "size": "small",
+          "rect": {
+            "x": 0.0,
+            "y": 279.0,
+            "width": 221.0,
+            "height": 202.0
+          }
+        },
+        {
+          "kind": "hype_train",
+          "size": "small",
+          "rect": {
+            "x": 231.0,
+            "y": 279.0,
+            "width": 220.0,
+            "height": 202.0
+          }
+        },
+        {
+          "kind": "streamer",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 491.0,
+            "width": 451.0,
+            "height": 237.0
+          }
+        },
+        {
+          "kind": "you_here",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 738.0,
+            "width": 451.0,
+            "height": 162.0
+          }
+        }
+      ],
+      "folded": [],
+      "pills": [],
+      "owns": [
+        "drop",
+        "points_inline",
+        "hype"
+      ],
+      "content_width": 451.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "measured_heights",
+    "request": {
+      "widgets": null,
+      "width": 451.0,
+      "height": 378.0,
+      "form": "",
+      "idle": [
+        "hype_train"
+      ],
+      "editing": false,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {
+        "drops": 150.0,
+        "streamer": 118.5
+      }
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "drops",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 451.0,
+            "height": 181.0
+          }
+        },
+        {
+          "kind": "points",
+          "size": "small",
+          "rect": {
+            "x": 0.0,
+            "y": 191.0,
+            "width": 221.0,
+            "height": 133.0
+          }
+        },
+        {
+          "kind": "you_here",
+          "size": "small",
+          "rect": {
+            "x": 231.0,
+            "y": 191.0,
+            "width": 220.0,
+            "height": 133.0
+          }
+        }
+      ],
+      "folded": [
+        "streamer"
+      ],
+      "more": {
+        "x": 0.0,
+        "y": 334.0,
+        "width": 451.0,
+        "height": 44.0
+      },
+      "pills": [],
+      "owns": [
+        "drop",
+        "points_inline"
+      ],
+      "content_width": 451.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "empty_dock",
+    "request": {
+      "widgets": [],
+      "width": 451.0,
+      "height": 378.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [],
+      "cells": [],
+      "folded": [],
+      "free": {
+        "x": 0.0,
+        "y": 0.0,
+        "width": 451.0,
+        "height": 378.0
+      },
+      "pills": [],
+      "owns": [],
+      "content_width": 451.0,
+      "gallery": [
+        {
+          "kind": "drops",
+          "name": "Drops",
+          "line": "Your drop progress on this channel, reward by reward.",
+          "sizes": [
+            "medium",
+            "large"
+          ],
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "name": "Channel points",
+          "line": "Your balance here, and the bonus when it is ready.",
+          "sizes": [
+            "small",
+            "medium"
+          ],
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "name": "Hype train",
+          "line": "The level, how close the next one is and the time left.",
+          "sizes": [
+            "small",
+            "medium"
+          ],
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "name": "The streamer",
+          "line": "Who is live and for how long, their bio and their links.",
+          "sizes": [
+            "medium",
+            "large"
+          ],
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "name": "You here",
+          "line": "How long you have followed and subscribed.",
+          "sizes": [
+            "small",
+            "medium"
+          ],
+          "size": "small"
+        }
+      ]
+    }
+  },
+  {
+    "name": "too_short_for_a_row",
+    "request": {
+      "widgets": null,
+      "width": 451.0,
+      "height": 100.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [],
+      "folded": [
+        "drops",
+        "points",
+        "hype_train",
+        "streamer",
+        "you_here"
+      ],
+      "more": {
+        "x": 0.0,
+        "y": 0.0,
+        "width": 451.0,
+        "height": 100.0
+      },
+      "pills": [],
+      "owns": [
+        "drop",
+        "points_inline",
+        "hype"
+      ],
+      "content_width": 451.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "withheld",
+    "request": {
+      "widgets": null,
+      "width": 451.0,
+      "height": 30.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [
+        {
+          "kind": "poll",
+          "id": "poll-1",
+          "phase": "open",
+          "hidden": false
+        }
+      ],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [],
+      "folded": [
+        "drops",
+        "points",
+        "hype_train",
+        "streamer",
+        "you_here"
+      ],
+      "pills": [],
+      "live_in_chat": true,
+      "withheld": true,
+      "owns": [],
+      "content_width": 451.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "editing_shows_idle",
+    "request": {
+      "widgets": null,
+      "width": 451.0,
+      "height": 378.0,
+      "form": "",
+      "idle": [
+        "hype_train",
+        "drops"
+      ],
+      "editing": true,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "drops",
+          "size": "medium",
+          "idle": true,
+          "rect": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 451.0,
+            "height": 178.0
+          }
+        },
+        {
+          "kind": "points",
+          "size": "small",
+          "rect": {
+            "x": 0.0,
+            "y": 188.0,
+            "width": 221.0,
+            "height": 136.0
+          }
+        },
+        {
+          "kind": "hype_train",
+          "size": "small",
+          "idle": true,
+          "rect": {
+            "x": 231.0,
+            "y": 188.0,
+            "width": 220.0,
+            "height": 136.0
+          }
+        }
+      ],
+      "folded": [
+        "streamer",
+        "you_here"
+      ],
+      "more": {
+        "x": 0.0,
+        "y": 334.0,
+        "width": 451.0,
+        "height": 44.0
+      },
+      "pills": [],
+      "owns": [
+        "drop",
+        "points_inline",
+        "hype"
+      ],
+      "content_width": 451.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "all_idle_still_draws",
+    "request": {
+      "widgets": [
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "drops",
+          "size": "medium"
+        }
+      ],
+      "width": 451.0,
+      "height": 378.0,
+      "form": "",
+      "idle": [
+        "hype_train",
+        "drops"
+      ],
+      "editing": false,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "drops",
+          "size": "medium"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "hype_train",
+          "size": "medium",
+          "resized": true,
+          "idle": true,
+          "rect": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 451.0,
+            "height": 140.0
+          }
+        },
+        {
+          "kind": "drops",
+          "size": "medium",
+          "idle": true,
+          "rect": {
+            "x": 0.0,
+            "y": 150.0,
+            "width": 451.0,
+            "height": 228.0
+          }
+        }
+      ],
+      "folded": [],
+      "pills": [],
+      "owns": [
+        "hype",
+        "drop"
+      ],
+      "content_width": 451.0,
+      "gallery": [
+        {
+          "kind": "points",
+          "name": "Channel points",
+          "line": "Your balance here, and the bonus when it is ready.",
+          "sizes": [
+            "small",
+            "medium"
+          ],
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "name": "The streamer",
+          "line": "Who is live and for how long, their bio and their links.",
+          "sizes": [
+            "medium",
+            "large"
+          ],
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "name": "You here",
+          "line": "How long you have followed and subscribed.",
+          "sizes": [
+            "small",
+            "medium"
+          ],
+          "size": "small"
+        }
+      ]
+    }
+  },
+  {
+    "name": "prediction_takes_over",
+    "request": {
+      "widgets": null,
+      "width": 451.0,
+      "height": 378.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [
+        {
+          "kind": "prediction",
+          "id": "prediction-1",
+          "phase": "open",
+          "hidden": false
+        }
+      ],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [],
+      "folded": [],
+      "live": {
+        "kind": "prediction",
+        "id": "prediction-1",
+        "pill": false,
+        "rect": {
+          "x": 0.0,
+          "y": 0.0,
+          "width": 451.0,
+          "height": 324.0
+        }
+      },
+      "pills": [
+        "drops",
+        "points",
+        "hype_train",
+        "streamer",
+        "you_here"
+      ],
+      "pills_rect": {
+        "x": 0.0,
+        "y": 334.0,
+        "width": 451.0,
+        "height": 44.0
+      },
+      "owns": [
+        "prediction",
+        "drop",
+        "points_inline",
+        "hype"
+      ],
+      "content_width": 451.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "takeover_without_room_for_pills",
+    "request": {
+      "widgets": null,
+      "width": 451.0,
+      "height": 220.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [
+        {
+          "kind": "poll",
+          "id": "poll-1",
+          "phase": "open",
+          "hidden": false
+        }
+      ],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [],
+      "folded": [
+        "drops",
+        "points",
+        "hype_train",
+        "streamer",
+        "you_here"
+      ],
+      "live": {
+        "kind": "poll",
+        "id": "poll-1",
+        "pill": false,
+        "rect": {
+          "x": 0.0,
+          "y": 0.0,
+          "width": 451.0,
+          "height": 220.0
+        }
+      },
+      "pills": [],
+      "owns": [
+        "poll"
+      ],
+      "content_width": 451.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "poll_hidden_until_result",
+    "request": {
+      "widgets": null,
+      "width": 451.0,
+      "height": 378.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [
+        {
+          "kind": "poll",
+          "id": "poll-1",
+          "phase": "open",
+          "hidden": true
+        }
+      ],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "drops",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 54.0,
+            "width": 451.0,
+            "height": 146.0
+          }
+        },
+        {
+          "kind": "points",
+          "size": "small",
+          "rect": {
+            "x": 0.0,
+            "y": 210.0,
+            "width": 221.0,
+            "height": 114.0
+          }
+        },
+        {
+          "kind": "hype_train",
+          "size": "small",
+          "rect": {
+            "x": 231.0,
+            "y": 210.0,
+            "width": 220.0,
+            "height": 114.0
+          }
+        }
+      ],
+      "folded": [
+        "streamer",
+        "you_here"
+      ],
+      "more": {
+        "x": 0.0,
+        "y": 334.0,
+        "width": 451.0,
+        "height": 44.0
+      },
+      "live": {
+        "kind": "poll",
+        "id": "poll-1",
+        "pill": true,
+        "rect": {
+          "x": 0.0,
+          "y": 0.0,
+          "width": 451.0,
+          "height": 44.0
+        }
+      },
+      "pills": [],
+      "owns": [
+        "poll",
+        "drop",
+        "points_inline",
+        "hype"
+      ],
+      "content_width": 451.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "prediction_waiting",
+    "request": {
+      "widgets": null,
+      "width": 451.0,
+      "height": 378.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [
+        {
+          "kind": "prediction",
+          "id": "prediction-1",
+          "phase": "waiting",
+          "hidden": false
+        }
+      ],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "drops",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 54.0,
+            "width": 451.0,
+            "height": 146.0
+          }
+        },
+        {
+          "kind": "points",
+          "size": "small",
+          "rect": {
+            "x": 0.0,
+            "y": 210.0,
+            "width": 221.0,
+            "height": 114.0
+          }
+        },
+        {
+          "kind": "hype_train",
+          "size": "small",
+          "rect": {
+            "x": 231.0,
+            "y": 210.0,
+            "width": 220.0,
+            "height": 114.0
+          }
+        }
+      ],
+      "folded": [
+        "streamer",
+        "you_here"
+      ],
+      "more": {
+        "x": 0.0,
+        "y": 334.0,
+        "width": 451.0,
+        "height": 44.0
+      },
+      "live": {
+        "kind": "prediction",
+        "id": "prediction-1",
+        "pill": true,
+        "rect": {
+          "x": 0.0,
+          "y": 0.0,
+          "width": 451.0,
+          "height": 44.0
+        }
+      },
+      "pills": [],
+      "owns": [
+        "prediction",
+        "drop",
+        "points_inline",
+        "hype"
+      ],
+      "content_width": 451.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "prediction_result",
+    "request": {
+      "widgets": null,
+      "width": 451.0,
+      "height": 378.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [
+        {
+          "kind": "prediction",
+          "id": "prediction-1",
+          "phase": "result",
+          "hidden": true
+        }
+      ],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "drops",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 54.0,
+            "width": 451.0,
+            "height": 146.0
+          }
+        },
+        {
+          "kind": "points",
+          "size": "small",
+          "rect": {
+            "x": 0.0,
+            "y": 210.0,
+            "width": 221.0,
+            "height": 114.0
+          }
+        },
+        {
+          "kind": "hype_train",
+          "size": "small",
+          "rect": {
+            "x": 231.0,
+            "y": 210.0,
+            "width": 220.0,
+            "height": 114.0
+          }
+        }
+      ],
+      "folded": [
+        "streamer",
+        "you_here"
+      ],
+      "more": {
+        "x": 0.0,
+        "y": 334.0,
+        "width": 451.0,
+        "height": 44.0
+      },
+      "live": {
+        "kind": "prediction",
+        "id": "prediction-1",
+        "pill": true,
+        "rect": {
+          "x": 0.0,
+          "y": 0.0,
+          "width": 451.0,
+          "height": 44.0
+        }
+      },
+      "pills": [],
+      "owns": [
+        "prediction",
+        "drop",
+        "points_inline",
+        "hype"
+      ],
+      "content_width": 451.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "live_cards_in_chat",
+    "request": {
+      "widgets": null,
+      "width": 451.0,
+      "height": 378.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [
+        {
+          "kind": "prediction",
+          "id": "prediction-1",
+          "phase": "open",
+          "hidden": false
+        }
+      ],
+      "live_cards": "chat",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "drops",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 451.0,
+            "height": 178.0
+          }
+        },
+        {
+          "kind": "points",
+          "size": "small",
+          "rect": {
+            "x": 0.0,
+            "y": 188.0,
+            "width": 221.0,
+            "height": 136.0
+          }
+        },
+        {
+          "kind": "hype_train",
+          "size": "small",
+          "rect": {
+            "x": 231.0,
+            "y": 188.0,
+            "width": 220.0,
+            "height": 136.0
+          }
+        }
+      ],
+      "folded": [
+        "streamer",
+        "you_here"
+      ],
+      "more": {
+        "x": 0.0,
+        "y": 334.0,
+        "width": 451.0,
+        "height": 44.0
+      },
+      "pills": [],
+      "live_in_chat": true,
+      "owns": [
+        "drop",
+        "points_inline",
+        "hype"
+      ],
+      "content_width": 451.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "short_dock_keeps_the_card_in_chat",
+    "request": {
+      "widgets": null,
+      "width": 451.0,
+      "height": 150.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [
+        {
+          "kind": "poll",
+          "id": "poll-1",
+          "phase": "open",
+          "hidden": false
+        }
+      ],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [],
+      "folded": [
+        "drops",
+        "points",
+        "hype_train",
+        "streamer",
+        "you_here"
+      ],
+      "more": {
+        "x": 0.0,
+        "y": 0.0,
+        "width": 451.0,
+        "height": 150.0
+      },
+      "pills": [],
+      "live_in_chat": true,
+      "owns": [
+        "drop",
+        "points_inline",
+        "hype"
+      ],
+      "content_width": 451.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "poll_first_order",
+    "request": {
+      "widgets": null,
+      "width": 451.0,
+      "height": 378.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [
+        {
+          "kind": "prediction",
+          "id": "prediction-1",
+          "phase": "open",
+          "hidden": false
+        },
+        {
+          "kind": "poll",
+          "id": "poll-1",
+          "phase": "open",
+          "hidden": false
+        }
+      ],
+      "live_cards": "",
+      "order": "poll-first",
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [],
+      "folded": [],
+      "live": {
+        "kind": "poll",
+        "id": "poll-1",
+        "pill": false,
+        "rect": {
+          "x": 0.0,
+          "y": 0.0,
+          "width": 451.0,
+          "height": 324.0
+        }
+      },
+      "pills": [
+        "drops",
+        "points",
+        "hype_train",
+        "streamer",
+        "you_here"
+      ],
+      "pills_rect": {
+        "x": 0.0,
+        "y": 334.0,
+        "width": 451.0,
+        "height": 44.0
+      },
+      "live_in_chat": true,
+      "owns": [
+        "poll",
+        "drop",
+        "points_inline",
+        "hype"
+      ],
+      "content_width": 451.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "upright_strip",
+    "request": {
+      "widgets": null,
+      "width": 645.0,
+      "height": 132.0,
+      "form": "strip",
+      "idle": [
+        "hype_train"
+      ],
+      "editing": false,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "drops",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 354.0,
+            "height": 132.0
+          }
+        },
+        {
+          "kind": "points",
+          "size": "small",
+          "rect": {
+            "x": 364.0,
+            "y": 0.0,
+            "width": 172.0,
+            "height": 132.0
+          }
+        },
+        {
+          "kind": "streamer",
+          "size": "medium",
+          "rect": {
+            "x": 546.0,
+            "y": 0.0,
+            "width": 354.0,
+            "height": 132.0
+          }
+        },
+        {
+          "kind": "you_here",
+          "size": "small",
+          "rect": {
+            "x": 910.0,
+            "y": 0.0,
+            "width": 172.0,
+            "height": 132.0
+          }
+        }
+      ],
+      "folded": [],
+      "pills": [],
+      "owns": [
+        "drop",
+        "points_inline"
+      ],
+      "content_width": 1082.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "upright_strip_two_cards_fill",
+    "request": {
+      "widgets": [
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "width": 645.0,
+      "height": 132.0,
+      "form": "strip",
+      "idle": [],
+      "editing": false,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "points",
+          "size": "small",
+          "rect": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 317.0,
+            "height": 132.0
+          }
+        },
+        {
+          "kind": "you_here",
+          "size": "small",
+          "rect": {
+            "x": 327.0,
+            "y": 0.0,
+            "width": 318.0,
+            "height": 132.0
+          }
+        }
+      ],
+      "folded": [],
+      "pills": [],
+      "owns": [
+        "points_inline"
+      ],
+      "content_width": 645.0,
+      "gallery": [
+        {
+          "kind": "drops",
+          "name": "Drops",
+          "line": "Your drop progress on this channel, reward by reward.",
+          "sizes": [
+            "medium",
+            "large"
+          ],
+          "size": "medium"
+        },
+        {
+          "kind": "hype_train",
+          "name": "Hype train",
+          "line": "The level, how close the next one is and the time left.",
+          "sizes": [
+            "small",
+            "medium"
+          ],
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "name": "The streamer",
+          "line": "Who is live and for how long, their bio and their links.",
+          "sizes": [
+            "medium",
+            "large"
+          ],
+          "size": "medium"
+        }
+      ]
+    }
+  },
+  {
+    "name": "upright_strip_with_a_prediction",
+    "request": {
+      "widgets": null,
+      "width": 645.0,
+      "height": 132.0,
+      "form": "strip",
+      "idle": [],
+      "editing": false,
+      "live": [
+        {
+          "kind": "prediction",
+          "id": "prediction-1",
+          "phase": "open",
+          "hidden": false
+        }
+      ],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "drops",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 354.0,
+            "height": 132.0
+          }
+        },
+        {
+          "kind": "points",
+          "size": "small",
+          "rect": {
+            "x": 364.0,
+            "y": 0.0,
+            "width": 172.0,
+            "height": 132.0
+          }
+        },
+        {
+          "kind": "hype_train",
+          "size": "small",
+          "rect": {
+            "x": 546.0,
+            "y": 0.0,
+            "width": 172.0,
+            "height": 132.0
+          }
+        },
+        {
+          "kind": "streamer",
+          "size": "medium",
+          "rect": {
+            "x": 728.0,
+            "y": 0.0,
+            "width": 354.0,
+            "height": 132.0
+          }
+        },
+        {
+          "kind": "you_here",
+          "size": "small",
+          "rect": {
+            "x": 1092.0,
+            "y": 0.0,
+            "width": 172.0,
+            "height": 132.0
+          }
+        }
+      ],
+      "folded": [],
+      "pills": [],
+      "live_in_chat": true,
+      "owns": [
+        "drop",
+        "points_inline",
+        "hype"
+      ],
+      "content_width": 1264.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "bars_hold_pills",
+    "request": {
+      "widgets": null,
+      "width": 0.0,
+      "height": 0.0,
+      "form": "pills",
+      "idle": [
+        "hype_train"
+      ],
+      "editing": false,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "size": "small"
+        }
+      ],
+      "cells": [],
+      "folded": [],
+      "pills": [
+        "drops",
+        "points",
+        "streamer",
+        "you_here"
+      ],
+      "owns": [
+        "drop",
+        "points_inline"
+      ],
+      "content_width": 0.0,
+      "gallery": []
+    }
+  },
+  {
+    "name": "unknown_and_repeated_kinds",
+    "request": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "small"
+        },
+        {
+          "kind": "future_kind",
+          "size": "huge"
+        },
+        {
+          "kind": "drops",
+          "size": "large"
+        },
+        {
+          "kind": "POINTS",
+          "size": ""
+        }
+      ],
+      "width": 451.0,
+      "height": 378.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "drops",
+          "size": "medium"
+        },
+        {
+          "kind": "future_kind",
+          "size": "huge"
+        },
+        {
+          "kind": "points",
+          "size": "small"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "drops",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 451.0,
+            "height": 223.0
+          }
+        },
+        {
+          "kind": "points",
+          "size": "medium",
+          "resized": true,
+          "rect": {
+            "x": 0.0,
+            "y": 233.0,
+            "width": 451.0,
+            "height": 145.0
+          }
+        }
+      ],
+      "folded": [],
+      "pills": [],
+      "owns": [
+        "drop",
+        "points_inline"
+      ],
+      "content_width": 451.0,
+      "gallery": [
+        {
+          "kind": "hype_train",
+          "name": "Hype train",
+          "line": "The level, how close the next one is and the time left.",
+          "sizes": [
+            "small",
+            "medium"
+          ],
+          "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "name": "The streamer",
+          "line": "Who is live and for how long, their bio and their links.",
+          "sizes": [
+            "medium",
+            "large"
+          ],
+          "size": "medium"
+        },
+        {
+          "kind": "you_here",
+          "name": "You here",
+          "line": "How long you have followed and subscribed.",
+          "sizes": [
+            "small",
+            "medium"
+          ],
+          "size": "small"
+        }
+      ]
+    }
+  }
+]

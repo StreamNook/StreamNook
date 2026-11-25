@@ -941,6 +941,26 @@ pub fn chat_top_stack(
     crate::services::chat_top_stack::layout(&request)
 }
 
+/// The widget dock beside the picture on a large window: where each docked widget draws, what
+/// folded, the "Add a widget" row, a live card's takeover and the gallery
+/// (`services/watch_dock.rs`).
+#[tauri::command]
+pub fn watch_dock_layout(
+    request: crate::services::watch_dock::DockRequest,
+) -> crate::services::watch_dock::DockLayout {
+    crate::services::watch_dock::layout(&request)
+}
+
+/// The widget list after one change the viewer made (add, remove, resize, move, reset); the
+/// phones write the answer to `watch_dock.widgets` whole.
+#[tauri::command]
+pub fn watch_dock_edit(
+    widgets: Option<Vec<crate::services::watch_dock::DockWidget>>,
+    edit: crate::services::watch_dock::DockEdit,
+) -> Vec<crate::services::watch_dock::DockWidget> {
+    crate::services::watch_dock::edit(widgets.as_deref(), &edit)
+}
+
 /// The poll card for `channel_id` now, read from Twitch when Rust has none,
 /// and followed until the poll ends (`poll-state` pushes).
 #[tauri::command]

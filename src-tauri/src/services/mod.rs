@@ -333,6 +333,7 @@ pub mod category_link;
 pub mod inbound_link;
 pub mod slash_commands;
 pub mod chat_top_stack;
+pub mod watch_dock;
 pub mod poll_view;
 pub mod predictions;
 pub mod sleep_timer;

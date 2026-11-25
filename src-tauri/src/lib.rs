@@ -2823,6 +2823,8 @@ pub fn run() {
             predict,
             watch_channel_poll_view,
             chat_top_stack,
+            watch_dock_layout,
+            watch_dock_edit,
             lift_theme_palette,
             redeem_channel_reward,
             redeem_reward,

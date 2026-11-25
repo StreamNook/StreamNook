@@ -173,6 +173,14 @@ pub fn badge_fold_plan(badges: Vec<BadgeFoldInput>, limit: Option<f64>) -> Badge
     }
 }
 
+/// The widget dock's layout (`services::watch_dock`), asked synchronously in the iPhone's
+/// layout pass so a split drag or a window resize never waits on the bridge: a
+/// `DockRequest` as JSON in, the `DockLayout` as JSON out.
+#[uniffi::export]
+pub fn watch_dock_plan(request_json: String) -> String {
+    crate::services::watch_dock::layout_json(&request_json)
+}
+
 /// The app's lifecycle as the shell sees it: `active`, `inactive`, `foreground`,
 /// `background`, `terminating` or `memory_warning`.
 #[uniffi::export]
