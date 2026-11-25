@@ -36,5 +36,42 @@ describe('watch dock case file', () => {
     const acl = readFileSync(resolve(root, 'src-tauri/permissions/app-commands.toml'), 'utf8');
     expect(acl).toContain('"watch_dock_layout"');
     expect(acl).toContain('"watch_dock_edit"');
+    expect(acl).toContain('"stream_pulse_watch"');
+    expect(acl).toContain('"stream_pulse_view"');
+  });
+});
+
+// The kinds as Rust holds them (src-tauri/tests/fixtures/watch-dock-registry.json, written by
+// services/watch_dock.rs `registry`): every case's gallery uses only these, at an allowed size.
+const registry = JSON.parse(readFileSync(resolve(root, 'src-tauri/tests/fixtures/watch-dock-registry.json'), 'utf8')) as Array<{
+  kind: string;
+  name: string;
+  line: string;
+  sizes: string[];
+  default: string;
+  min: [number, number, number];
+  max: [number, number, number];
+  chat_copy: string | null;
+}>;
+
+describe('watch dock registry', () => {
+  it('names every kind once, with words and a default it allows', () => {
+    const kinds = registry.map((k) => k.kind);
+    expect(new Set(kinds).size).toBe(kinds.length);
+    expect(kinds).toEqual(expect.arrayContaining(['drops', 'live_pulse', 'emote_board', 'second_chat', 'mentions', 'sleep_timer', 'together', 'clips', 'sound']));
+    for (const k of registry) {
+      expect(k.name.length).toBeGreaterThan(0);
+      expect(k.line.endsWith('.')).toBe(true);
+      expect(k.sizes).toContain(k.default);
+    }
+  });
+
+  it('every gallery row is a registry kind at an allowed size', () => {
+    const byKind = new Map(registry.map((k) => [k.kind, k]));
+    for (const c of cases) {
+      for (const g of c.layout.gallery) {
+        expect(byKind.get(g.kind)?.sizes).toContain(g.size);
+      }
+    }
   });
 });

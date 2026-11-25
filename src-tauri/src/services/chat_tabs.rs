@@ -116,6 +116,9 @@ pub struct ChatTabView {
 pub struct ChatTabsView {
     pub tabs: Vec<ChatTabView>,
     pub active_channel: Option<String>,
+    /// The room shown under the stream's on a large window (two chats at once); never the
+    /// stream tab, `None` when no second room is picked.
+    pub second_channel: Option<String>,
     /// The open rooms span platforms, so non-Twitch tabs wear a provider mark.
     pub mixed_platforms: bool,
     pub connection: Connection,
@@ -144,12 +147,17 @@ pub struct ChatTabsChange {
 pub struct SavedChats {
     pub tabs: Vec<ChatTab>,
     pub active: Option<String>,
+    /// The second room, when it is one of the saved chats.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub second: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChatTabs {
     tabs: Vec<ChatTab>,
     active: Option<String>,
+    /// The second room (two chats at once), by tab key.
+    second: Option<String>,
     connection: Connection,
     live: HashMap<String, LiveLine>,
     mentions: HashMap<String, u32>,
@@ -196,6 +204,7 @@ impl ChatTabs {
             mention_total: tabs.iter().map(|t| t.mentions).sum(),
             tabs,
             active_channel: self.active.clone(),
+            second_channel: self.second_room().map(str::to_string),
             mixed_platforms: self.tabs.iter().any(|t| Some(t.provider.as_str()) != first),
             connection: self.connection,
             park_after_secs: PARK_AFTER_SECS,
@@ -288,6 +297,7 @@ impl ChatTabs {
             .active
             .filter(|a| tabs.iter().any(|t| &t.channel == a))
             .or_else(|| tabs.first().map(|t| t.channel.clone()));
+        self.second = saved.second.filter(|s| tabs.iter().any(|t| &t.channel == s));
         self.tabs = tabs;
         self.connection = Connection::Idle;
         self.live.clear();
@@ -317,7 +327,60 @@ impl ChatTabs {
             .map(|t| ChatTab { pinned_to_stream: false, ..t.clone() })
             .collect();
         let active = self.active.clone().filter(|a| tabs.iter().any(|t| &t.channel == a));
-        SavedChats { tabs, active }
+        let second = self.second_room().filter(|s| tabs.iter().any(|t| t.channel == *s)).map(str::to_string);
+        SavedChats { tabs, active, second }
+    }
+
+    /// The second room as shells see it: an open tab that is not the stream tab.
+    pub fn second_room(&self) -> Option<&str> {
+        let key = self.second.as_deref()?;
+        self.tabs.iter().any(|t| t.channel == key && !t.pinned_to_stream).then_some(key)
+    }
+
+    /// Picks the room shown under the stream's (two chats at once), or none. The room opens as one
+    /// of your chats when it is not open yet, and the room on screen never changes: the stream's
+    /// tab stays the one the hype, pins and streaks follow. The stream's own room is no second.
+    pub fn set_second(&mut self, room: Option<&ChatRoomInput>) -> Effects {
+        let Some(tab) = room.and_then(|r| Self::tab_for(r, false)) else {
+            self.second = None;
+            return Effects::default();
+        };
+        if self.tabs.iter().any(|t| t.channel == tab.channel && t.pinned_to_stream) {
+            self.second = None;
+            return Effects::default();
+        }
+        let mut fx = self.connect();
+        match self.tabs.iter_mut().find(|t| t.channel == tab.channel) {
+            Some(open) => open.kept = true,
+            None => {
+                self.tabs.push(tab.clone());
+                fx.acquire.push(tab.clone());
+            }
+        }
+        self.second = Some(tab.channel);
+        fx
+    }
+
+    /// Swaps the two rooms: the second room's stream becomes the watched one (its tab the stream
+    /// tab, on screen), and the room watched before stays open, kept, as the second room. Nothing
+    /// changes without a second room and a stream tab.
+    pub fn swap(&mut self) -> Effects {
+        let Some(second) = self.second_room().map(str::to_string) else { return Effects::default() };
+        let Some(old) = self.tabs.iter_mut().find(|t| t.pinned_to_stream) else { return Effects::default() };
+        // Kept, so retiring it from the stream tab leaves it open.
+        old.kept = true;
+        let old_key = old.channel.clone();
+        let Some(next) = self.tabs.iter().find(|t| t.channel == second) else { return Effects::default() };
+        let room = ChatRoomInput {
+            provider: Some(next.provider.clone()),
+            channel: next.login.clone(),
+            channel_id: next.channel_id.clone(),
+            label: Some(next.label.clone()),
+            avatar: next.avatar.clone(),
+        };
+        let fx = self.open_stream(&room);
+        self.second = Some(old_key);
+        fx
     }
 
     /// The stream tab steps down when the player closes or moves to another
@@ -383,6 +446,10 @@ impl ChatTabs {
                 // Joined already, unless `connect` just asked for it.
             }
             None => fx.acquire.push(next.clone()),
+        }
+        // The new stream's own room is no second room any more.
+        if self.second.as_deref() == Some(next.channel.as_str()) {
+            self.second = None;
         }
         self.active = Some(next.channel.clone());
         self.tabs.insert(0, next);
@@ -452,6 +519,9 @@ impl ChatTabs {
         let tab = self.tabs.remove(i);
         self.live.remove(&key);
         self.mentions.remove(&key);
+        if self.second.as_deref() == Some(key.as_str()) {
+            self.second = None;
+        }
         if self.active.as_deref() == Some(key.as_str()) {
             self.active = self.tabs.first().map(|t| t.channel.clone());
         }
@@ -652,6 +722,82 @@ mod tests {
     }
 
     #[test]
+    fn a_second_room_opens_beside_the_stream_without_taking_the_screen() {
+        let mut t = ChatTabs::default();
+        t.sync_stream(Some(&room("twitch", "s", Some("1"), "S")));
+        let fx = t.set_second(Some(&room("kick", "B", None, "B")));
+        assert_eq!(names(&fx.acquire), ["kick:b"], "a room not open yet is joined");
+        assert_eq!(t.active.as_deref(), Some("s"), "the stream's room stays on screen");
+        assert_eq!(t.view().second_channel.as_deref(), Some("kick:b"));
+        assert!(t.tab("kick:b").expect("open").kept, "one of your chats");
+        // Picking an open room joins nothing new.
+        t.add(&room("twitch", "c", Some("3"), "C"));
+        t.set_active("s");
+        assert!(t.set_second(Some(&room("twitch", "c", Some("3"), "C"))).acquire.is_empty());
+        assert_eq!(t.view().second_channel.as_deref(), Some("c"));
+        // The stream's own room is no second; none clears it.
+        t.set_second(Some(&room("twitch", "s", Some("1"), "S")));
+        assert_eq!(t.view().second_channel, None);
+        t.set_second(Some(&room("twitch", "c", Some("3"), "C")));
+        t.set_second(None);
+        assert_eq!(t.view().second_channel, None);
+    }
+
+    #[test]
+    fn closing_the_second_room_or_watching_it_ends_it() {
+        let mut t = ChatTabs::default();
+        t.sync_stream(Some(&room("twitch", "s", Some("1"), "S")));
+        t.set_second(Some(&room("twitch", "b", Some("2"), "B")));
+        t.remove("b");
+        assert_eq!(t.view().second_channel, None);
+        t.set_second(Some(&room("twitch", "b", Some("2"), "B")));
+        // Watching the second room's stream makes it the stream tab: no second room left.
+        t.open_stream(&room("twitch", "b", Some("2"), "B"));
+        assert_eq!(t.view().second_channel, None);
+        assert_eq!(t.active.as_deref(), Some("b"));
+    }
+
+    #[test]
+    fn swap_watches_the_second_room_and_keeps_the_old_one_second() {
+        let mut t = ChatTabs::default();
+        t.sync_stream(Some(&room("twitch", "s", Some("1"), "S")));
+        t.set_second(Some(&room("twitch", "b", Some("2"), "B")));
+        let fx = t.swap();
+        assert!(fx.release.is_empty(), "the old stream's room stays joined");
+        assert_eq!(t.active.as_deref(), Some("b"));
+        assert!(t.tab("b").expect("b").pinned_to_stream);
+        assert_eq!(t.view().second_channel.as_deref(), Some("s"));
+        assert!(t.tab("s").expect("s").kept, "kept, so it stays open");
+        // And back.
+        t.swap();
+        assert_eq!(t.active.as_deref(), Some("s"));
+        assert_eq!(t.view().second_channel.as_deref(), Some("b"));
+        // No second room: nothing changes.
+        t.set_second(None);
+        let before = t.clone();
+        assert!(t.swap().acquire.is_empty());
+        assert_eq!(t, before);
+    }
+
+    #[test]
+    fn the_second_room_is_saved_per_account_and_restored() {
+        let mut t = ChatTabs::default();
+        t.sync_stream(Some(&room("twitch", "s", Some("1"), "S")));
+        t.set_second(Some(&room("twitch", "b", Some("2"), "B")));
+        let saved = t.saved();
+        assert_eq!(saved.second.as_deref(), Some("b"));
+        let mut other = ChatTabs::default();
+        other.restore("42".into(), saved.clone());
+        assert_eq!(other.view().second_channel.as_deref(), Some("b"));
+        // Another account's chats carry their own (here none).
+        other.restore("43".into(), SavedChats::default());
+        assert_eq!(other.view().second_channel, None);
+        // A saved file from before this field reads none.
+        let old: SavedChats = serde_json::from_str(r#"{"tabs":[],"active":null}"#).expect("an old file");
+        assert_eq!(old.second, None);
+    }
+
+    #[test]
     fn a_kick_tab_is_keyed_by_slug_and_never_carries_an_id() {
         let mut t = ChatTabs::default();
         let (fx, _) = t.add(&room("kick", "XQC", Some("676"), "xQc"));
@@ -777,6 +923,7 @@ mod tests {
         let saved = SavedChats {
             tabs: vec![ChatTabs::tab_for(&room("twitch", "a", Some("1"), "A"), false).unwrap()],
             active: Some("a".into()),
+            second: None,
         };
         t.restore("42".into(), saved);
         assert_eq!(t.active.as_deref(), Some("a"), "with no stream the saved room is in front");
@@ -902,6 +1049,7 @@ mod tests {
                 ChatTabs::tab_for(&room("kick", "b", None, "B"), false).unwrap(),
             ],
             active: Some("kick:b".into()),
+            second: None,
         };
         assert!(t.restore("42".into(), saved).release.is_empty());
         assert_eq!(t.connection, Connection::Idle);
@@ -913,7 +1061,7 @@ mod tests {
 
     #[test]
     fn a_stream_or_a_new_chat_joins_the_restored_ones() {
-        let saved = SavedChats { tabs: vec![ChatTabs::tab_for(&room("twitch", "a", Some("1"), "A"), false).unwrap()], active: None };
+        let saved = SavedChats { tabs: vec![ChatTabs::tab_for(&room("twitch", "a", Some("1"), "A"), false).unwrap()], active: None, second: None };
         let mut t = ChatTabs::default();
         t.restore("42".into(), saved.clone());
         assert_eq!(names(&t.sync_stream(Some(&room("twitch", "s", Some("2"), "S"))).acquire), ["twitch:a", "twitch:s"]);
@@ -945,6 +1093,7 @@ mod tests {
         let saved = SavedChats {
             tabs: vec![ChatTabs::tab_for(&room("twitch", "a", Some("1"), "A"), false).unwrap()],
             active: None,
+            second: None,
         };
         let mut t = ChatTabs::default();
         t.restore("42".into(), saved);

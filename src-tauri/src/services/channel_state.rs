@@ -710,6 +710,16 @@ async fn refresh_viewers(inner: &Inner) {
     };
     let rows: HashMap<String, TwitchStream> = streams.into_iter().map(|s| (s.user_id.clone(), s)).collect();
     let live: HashMap<String, Live> = rows.iter().map(|(id, s)| (id.clone(), live_of(s))).collect();
+    // The stream pulse samples every answer, before the holds and the change
+    // filter below (a steady count is a sample too). A channel Helix left out
+    // is unknown here, not offline: the two-miss hold decides that.
+    for (login, id) in &by_login {
+        let answer = match live.get(id) {
+            Some(l) => crate::services::stream_pulse::Viewers::Live(l.viewer_count, l.started_at.clone()),
+            None => crate::services::stream_pulse::Viewers::Unknown,
+        };
+        crate::services::stream_pulse::note_viewers("twitch", login, answer);
+    }
     let at = now_secs();
     let mut changed: Vec<(String, Live)> = Vec::new();
     let mut went_live: Vec<TwitchStream> = Vec::new();

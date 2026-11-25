@@ -58,12 +58,22 @@ pub struct Collaboration {
     /// The group in plain words, for screen readers: "1,500 watching together
     /// with A, B and C".
     pub label: String,
+    /// What the group is, short, for a small surface: "Streaming together".
+    pub short_words: String,
+    /// The shared viewers, compact: "1.5K watching".
+    pub viewers_words: String,
 }
 
 impl Collaboration {
     fn new(shared_viewers: u64, members: Vec<Collaborator>) -> Self {
         let label = format!("{} watching together with {}", grouped(shared_viewers), others_phrase(&members));
-        Self { shared_viewers, members, label }
+        Self {
+            shared_viewers,
+            members,
+            label,
+            short_words: "Streaming together".to_string(),
+            viewers_words: format!("{} watching", crate::services::count_text::compact(shared_viewers)),
+        }
     }
 }
 

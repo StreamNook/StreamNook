@@ -1,0 +1,273 @@
+[
+  {
+    "kind": "drops",
+    "name": "Drops",
+    "line": "Your drop progress on this channel, reward by reward.",
+    "sizes": [
+      "medium",
+      "large"
+    ],
+    "default": "medium",
+    "min": [
+      0.0,
+      132.0,
+      240.0
+    ],
+    "max": [
+      0.0,
+      200.0,
+      340.0
+    ],
+    "chat_copy": "drop"
+  },
+  {
+    "kind": "points",
+    "name": "Channel points",
+    "line": "Your balance here, and the bonus when it is ready.",
+    "sizes": [
+      "small",
+      "medium"
+    ],
+    "default": "small",
+    "min": [
+      104.0,
+      96.0,
+      0.0
+    ],
+    "max": [
+      150.0,
+      130.0,
+      0.0
+    ],
+    "chat_copy": "points_inline"
+  },
+  {
+    "kind": "hype_train",
+    "name": "Hype train",
+    "line": "The level, how close the next one is and the time left.",
+    "sizes": [
+      "medium"
+    ],
+    "default": "medium",
+    "min": [
+      0.0,
+      64.0,
+      0.0
+    ],
+    "max": [
+      0.0,
+      76.0,
+      0.0
+    ],
+    "chat_copy": "hype"
+  },
+  {
+    "kind": "streamer",
+    "name": "The streamer",
+    "line": "Who is live and for how long, their bio and their links.",
+    "sizes": [
+      "medium",
+      "large"
+    ],
+    "default": "medium",
+    "min": [
+      0.0,
+      112.0,
+      220.0
+    ],
+    "max": [
+      0.0,
+      176.0,
+      320.0
+    ],
+    "chat_copy": null
+  },
+  {
+    "kind": "you_here",
+    "name": "You here",
+    "line": "How long you have followed and subscribed.",
+    "sizes": [
+      "small",
+      "medium"
+    ],
+    "default": "small",
+    "min": [
+      96.0,
+      88.0,
+      0.0
+    ],
+    "max": [
+      140.0,
+      120.0,
+      0.0
+    ],
+    "chat_copy": null
+  },
+  {
+    "kind": "live_pulse",
+    "name": "Live pulse",
+    "line": "Viewers over the stream and how fast chat is moving.",
+    "sizes": [
+      "medium",
+      "large"
+    ],
+    "default": "medium",
+    "min": [
+      0.0,
+      112.0,
+      220.0
+    ],
+    "max": [
+      0.0,
+      150.0,
+      300.0
+    ],
+    "chat_copy": null
+  },
+  {
+    "kind": "emote_board",
+    "name": "Emote board",
+    "line": "The emotes chat is using most right now.",
+    "sizes": [
+      "medium"
+    ],
+    "default": "medium",
+    "min": [
+      0.0,
+      132.0,
+      0.0
+    ],
+    "max": [
+      0.0,
+      170.0,
+      0.0
+    ],
+    "chat_copy": null
+  },
+  {
+    "kind": "second_chat",
+    "name": "Second chat",
+    "line": "Another chat beside this one, right in the dock.",
+    "sizes": [
+      "medium",
+      "large"
+    ],
+    "default": "large",
+    "min": [
+      0.0,
+      150.0,
+      240.0
+    ],
+    "max": [
+      0.0,
+      220.0,
+      420.0
+    ],
+    "chat_copy": null
+  },
+  {
+    "kind": "mentions",
+    "name": "Your mentions",
+    "line": "The latest times someone said your name.",
+    "sizes": [
+      "small",
+      "medium"
+    ],
+    "default": "medium",
+    "min": [
+      150.0,
+      120.0,
+      0.0
+    ],
+    "max": [
+      170.0,
+      150.0,
+      0.0
+    ],
+    "chat_copy": "mention_arrival"
+  },
+  {
+    "kind": "sleep_timer",
+    "name": "Sleep timer",
+    "line": "Stop the stream after a while, and add more time.",
+    "sizes": [
+      "small",
+      "medium"
+    ],
+    "default": "small",
+    "min": [
+      104.0,
+      88.0,
+      0.0
+    ],
+    "max": [
+      140.0,
+      120.0,
+      0.0
+    ],
+    "chat_copy": null
+  },
+  {
+    "kind": "together",
+    "name": "Together",
+    "line": "The channels streaming together with this one.",
+    "sizes": [
+      "small",
+      "medium"
+    ],
+    "default": "small",
+    "min": [
+      104.0,
+      88.0,
+      0.0
+    ],
+    "max": [
+      140.0,
+      120.0,
+      0.0
+    ],
+    "chat_copy": null
+  },
+  {
+    "kind": "clips",
+    "name": "Clips this stream",
+    "line": "The newest clips from this broadcast.",
+    "sizes": [
+      "medium",
+      "large"
+    ],
+    "default": "medium",
+    "min": [
+      0.0,
+      132.0,
+      240.0
+    ],
+    "max": [
+      0.0,
+      170.0,
+      340.0
+    ],
+    "chat_copy": null
+  },
+  {
+    "kind": "sound",
+    "name": "Sound",
+    "line": "The volume and mute, right beside the stream.",
+    "sizes": [
+      "small",
+      "medium"
+    ],
+    "default": "small",
+    "min": [
+      104.0,
+      72.0,
+      0.0
+    ],
+    "max": [
+      140.0,
+      96.0,
+      0.0
+    ],
+    "chat_copy": null
+  }
+]

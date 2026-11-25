@@ -1350,6 +1350,8 @@ impl ChatRules {
                 crate::services::nuke::observe(&facts.channel_key, msg, facts.ts_ms);
                 // The composer's emote button wears the room's most used emote.
                 crate::services::emote_moment::observe(&facts.channel_key, msg, facts.flags);
+                // The dock's live pulse counts the room's messages a minute.
+                crate::services::stream_pulse::on_row(&facts.channel_key, msg, facts.flags);
             }
             ev
         };

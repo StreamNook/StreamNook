@@ -338,6 +338,7 @@ pub mod poll_view;
 pub mod predictions;
 pub mod sleep_timer;
 pub mod slash_dispatch;
+pub mod stream_pulse;
 pub mod nuke;
 pub mod hls_kind;
 pub mod home_snapshot;

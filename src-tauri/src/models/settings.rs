@@ -1928,19 +1928,23 @@ pub struct WatchDockSplits {
     /// A large window turned tall: the height chat takes under the picture.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub upright: Option<f64>,
+    /// Two chats at once: the top room's share of the chat column (0.25 to 0.75).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chats: Option<f64>,
     #[serde(flatten)]
     pub extra: HashMap<String, serde_json::Value>,
 }
 
 impl WatchDockSplits {
     pub fn from_value(v: &serde_json::Value) -> Self {
-        use crate::services::watch_dock::{other_keys, read_share};
+        use crate::services::watch_dock::{other_keys, read_chats_share, read_share};
         Self {
             a: read_share(v.get("a")),
             b: read_share(v.get("b")),
             d: read_share(v.get("d")),
             upright: read_share(v.get("upright")),
-            extra: other_keys(v, &["a", "b", "d", "upright"]),
+            chats: read_chats_share(v.get("chats")),
+            extra: other_keys(v, &["a", "b", "d", "upright", "chats"]),
         }
     }
 }
@@ -3570,6 +3574,16 @@ mod backup_persistence_tests {
         value["watch_dock"] = serde_json::json!({ "splits": { "d": 2.0, "c": 0.3 }, "newer": { "x": 1 } });
         let parsed: Settings = serde_json::from_value(value).unwrap();
         assert_eq!(parsed.watch_dock.splits.d, Some(0.9), "a share is held to 0.1..0.9");
+        // The two-chat seam keeps its own range, and its key is written once (never in `extra`).
+        let mut chats = serde_json::to_value(Settings::default()).unwrap();
+        chats["watch_dock"] = serde_json::json!({ "splits": { "chats": 0.9 } });
+        let chats: Settings = serde_json::from_value(chats).unwrap();
+        assert_eq!(chats.watch_dock.splits.chats, Some(0.75), "the top room's share is held to 0.25..0.75");
+        assert!(chats.watch_dock.splits.extra.is_empty());
+        let mut junk_chats = serde_json::to_value(Settings::default()).unwrap();
+        junk_chats["watch_dock"] = serde_json::json!({ "splits": { "chats": "half" } });
+        let junk_chats: Settings = serde_json::from_value(junk_chats).unwrap();
+        assert_eq!(junk_chats.watch_dock.splits.chats, None);
         let back = serde_json::to_value(&parsed).unwrap();
         assert_eq!(back["watch_dock"]["newer"]["x"], 1, "a newer build's key is written back");
         assert_eq!(back["watch_dock"]["splits"]["c"], 0.3);

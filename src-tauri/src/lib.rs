@@ -2286,6 +2286,7 @@ pub fn run() {
             create_vod_clip,
             clip_create,
             channel_media,
+            stream_clips,
             vod_replay_begin,
             vod_replay_tick,
             vod_replay_stop,
@@ -2825,6 +2826,8 @@ pub fn run() {
             chat_top_stack,
             watch_dock_layout,
             watch_dock_edit,
+            services::stream_pulse::stream_pulse_watch,
+            services::stream_pulse::stream_pulse_view,
             lift_theme_palette,
             redeem_channel_reward,
             redeem_reward,
@@ -2980,6 +2983,7 @@ pub fn run() {
             watch_start,
             watch_stop,
             sleep_timer_start,
+            sleep_timer_extend,
             sleep_timer_cancel,
             sleep_timer_state,
             watch_open_room,
@@ -3109,6 +3113,8 @@ pub fn run() {
             commands::chat_tabs::chat_tabs_remove,
             #[cfg(mobile)]
             commands::chat_tabs::chat_tabs_set_active,
+            commands::chat_tabs::chat_tabs_set_second,
+            commands::chat_tabs::chat_tabs_swap,
             #[cfg(mobile)]
             commands::chat_tabs::chat_tabs_connect,
             #[cfg(mobile)]

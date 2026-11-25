@@ -168,6 +168,24 @@ pub fn chat_tabs_remove(app: AppHandle, channel: String) -> ChatTabsChange {
     change
 }
 
+/// Picks the room shown under the stream's on a large window (two chats at once), or none. The
+/// room on screen never changes.
+#[tauri::command]
+pub fn chat_tabs_set_second(app: AppHandle, room: Option<ChatRoomInput>) -> ChatTabsChange {
+    let (change, ()) = chat_tabs::apply_settled(|t| (t.set_second(room.as_ref()), ()));
+    settle(&app, &change);
+    change
+}
+
+/// Swaps the two chats: the second room's stream becomes the watched one and the room watched
+/// before stays as the second room. The shell then opens that stream in the player.
+#[tauri::command]
+pub fn chat_tabs_swap(app: AppHandle) -> ChatTabsChange {
+    let (change, ()) = chat_tabs::apply_settled(|t| (t.swap(), ()));
+    settle(&app, &change);
+    change
+}
+
 /// Puts an open room on screen.
 #[tauri::command]
 pub fn chat_tabs_set_active(app: AppHandle, channel: String) -> ChatTabsChange {

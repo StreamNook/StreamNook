@@ -68,6 +68,46 @@ pub async fn page(
     Ok(MediaPage { rows: videos.iter().map(|v| video_row(v, now)).collect(), cursor })
 }
 
+/// Pages of the last day's clips read for "Clips this stream" (Twitch orders them by views, so
+/// a busy channel's newest clips can sit past the first page).
+const STREAM_CLIP_PAGES: usize = 3;
+/// Rows "Clips this stream" returns at most.
+const STREAM_CLIPS: usize = 6;
+
+/// Clips made during the live broadcast `login` is in, newest first (the dock's "Clips this
+/// stream"). Twitch only; empty when the channel is not live or its start is not known yet.
+pub async fn stream_clips(channel_id: &str, login: &str) -> anyhow::Result<Vec<MediaRow>> {
+    let Some(started_at) = crate::services::channel_state::get(login).await.and_then(|s| s.started_at) else {
+        return Ok(Vec::new());
+    };
+    let mut clips = Vec::new();
+    let mut cursor: Option<String> = None;
+    for _ in 0..STREAM_CLIP_PAGES {
+        let (page, next) =
+            TwitchService::get_clips_by_broadcaster(channel_id, PAGE, cursor.as_deref(), Some("24h")).await?;
+        clips.extend(page);
+        match next {
+            Some(next) => cursor = Some(next),
+            None => break,
+        }
+    }
+    let now = chrono::Utc::now().timestamp_millis();
+    Ok(since_start(clips, &started_at).iter().map(|c| clip_row(c, now)).collect())
+}
+
+/// The clips made at or after `started_at` (RFC 3339), newest first, at most [`STREAM_CLIPS`],
+/// each once. A start that does not parse keeps none.
+fn since_start(mut clips: Vec<TwitchClip>, started_at: &str) -> Vec<TwitchClip> {
+    let parse = |s: &str| chrono::DateTime::parse_from_rfc3339(s).ok().map(|t| t.timestamp_millis());
+    let Some(start) = parse(started_at) else { return Vec::new() };
+    clips.retain(|c| parse(&c.created_at).is_some_and(|at| at >= start));
+    clips.sort_by_key(|c| std::cmp::Reverse(parse(&c.created_at).unwrap_or(0)));
+    let mut seen = std::collections::HashSet::new();
+    clips.retain(|c| seen.insert(c.id.clone()));
+    clips.truncate(STREAM_CLIPS);
+    clips
+}
+
 fn video_row(v: &TwitchVideo, now_ms: i64) -> MediaRow {
     let length = v.length_seconds.map(f64::from).unwrap_or(0.0);
     let progress = v.progress.as_ref().and_then(|p| {
@@ -177,6 +217,34 @@ pub fn age_ms(at_ms: i64, now_ms: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn clip(id: &str, created_at: &str) -> TwitchClip {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "url": "", "embed_url": "", "broadcaster_id": "1", "broadcaster_name": "A",
+            "creator_id": "2", "creator_name": "B", "video_id": "", "game_id": "", "language": "en",
+            "title": id, "view_count": 1, "created_at": created_at, "thumbnail_url": "", "duration": 30.0,
+            "vod_offset": null
+        }))
+        .expect("a minimal clip")
+    }
+
+    #[test]
+    fn clips_this_stream_keep_the_broadcast_newest_first_once_each() {
+        let start = "2026-11-25T10:00:00Z";
+        let clips = vec![
+            clip("before", "2026-11-25T09:59:59Z"),
+            clip("first", "2026-11-25T10:05:00Z"),
+            clip("latest", "2026-11-25T11:30:00Z"),
+            clip("first", "2026-11-25T10:05:00Z"),
+            clip("at-start", "2026-11-25T10:00:00Z"),
+            clip("bad-date", "yesterday"),
+        ];
+        let ids: Vec<String> = since_start(clips, start).into_iter().map(|c| c.id).collect();
+        assert_eq!(ids, ["latest", "first", "at-start"]);
+        let many: Vec<TwitchClip> = (0..10).map(|i| clip(&format!("c{i}"), &format!("2026-11-25T10:{:02}:00Z", 10 + i))).collect();
+        assert_eq!(since_start(many, start).len(), STREAM_CLIPS);
+        assert!(since_start(vec![clip("x", "2026-11-25T10:05:00Z")], "not a date").is_empty());
+    }
 
     #[test]
     fn lengths() {

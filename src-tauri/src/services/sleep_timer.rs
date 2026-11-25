@@ -24,6 +24,8 @@ pub const FADE_SECS: u64 = 10;
 const MAX_MINUTES: u32 = 24 * 60;
 /// The menu's presets, in minutes.
 const PRESETS: [u32; 4] = [15, 30, 60, 120];
+/// What the dock's "+15" adds.
+pub const EXTEND_MINUTES: u32 = 15;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Timer {
@@ -51,9 +53,29 @@ pub struct SleepTimerState {
     pub remaining_secs: Option<u64>,
     /// The menu row while one runs: "Stops in 42 min".
     pub row_label: Option<String>,
+    /// The dock's clock while one runs: "0:42", "1:05" (hours and minutes, rounded up).
+    pub clock_label: Option<String>,
+    /// What the dock's extend button adds, and its words ("+15").
+    pub extend_minutes: u32,
+    pub extend_label: String,
     /// How long the fade before the stop lasts.
     pub fade_secs: u64,
     pub presets: Vec<Preset>,
+}
+
+/// "0:42", "1:05": the remaining time as hours and minutes, rounded up to the minute.
+pub fn clock_label(secs: u64) -> String {
+    let minutes = secs.div_ceil(60).max(1);
+    format!("{}:{:02}", minutes / 60, minutes % 60)
+}
+
+/// Where an extended timer ends: `minutes` past its end (or past now when it already passed),
+/// never past a day from now, and never earlier than it ended before.
+fn extended_end(ends_at_ms: Option<i64>, now: i64, minutes: u32) -> i64 {
+    let add = i64::from(minutes) * 60_000;
+    let cap = now + i64::from(MAX_MINUTES) * 60_000;
+    let from = ends_at_ms.map_or(now, |e| e.max(now));
+    (from + add).min(cap).max(ends_at_ms.unwrap_or(i64::MIN))
 }
 
 fn now_ms() -> i64 {
@@ -88,6 +110,9 @@ fn snapshot(timer: Option<Timer>, now: i64, phase_override: Option<&'static str>
         ends_at_ms: timer.map(|t| t.ends_at_ms),
         remaining_secs: remaining,
         row_label: remaining.map(|r| format!("Stops in {}", duration_label(r))),
+        clock_label: remaining.map(clock_label),
+        extend_minutes: EXTEND_MINUTES,
+        extend_label: format!("+{EXTEND_MINUTES}"),
         fade_secs: FADE_SECS,
         presets: presets(),
     }
@@ -118,6 +143,27 @@ pub fn start(app: &AppHandle, minutes: u32) -> SleepTimerState {
     let app = app.clone();
     tauri::async_runtime::spawn(async move { run(app, generation, ends_at_ms).await });
     current
+}
+
+/// Add `minutes` to the running timer (also while it fades: it runs again, and the shells raise
+/// the volume back as on any fading-to-running change). Off, it starts one for `minutes`.
+pub fn extend(app: &AppHandle, minutes: u32) -> SleepTimerState {
+    let minutes = minutes.clamp(1, MAX_MINUTES);
+    let current = *TIMER.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(timer) = current else { return start(app, minutes) };
+    let generation = {
+        let mut g = GENERATION.lock().unwrap_or_else(|e| e.into_inner());
+        *g += 1;
+        *g
+    };
+    let ends_at_ms = extended_end(Some(timer.ends_at_ms), now_ms(), minutes);
+    *TIMER.lock().unwrap_or_else(|e| e.into_inner()) = Some(Timer { ends_at_ms, generation, fading: false });
+    log::info!("[SleepTimer] extended by {}", duration_label(u64::from(minutes) * 60));
+    let state_now = state();
+    push(app, &state_now);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move { run(app, generation, ends_at_ms).await });
+    state_now
 }
 
 /// Turn the timer off. A timer already off answers off and pushes nothing.
@@ -174,6 +220,37 @@ mod tests {
         assert_eq!(duration_label(60 * 60), "1 h");
         assert_eq!(duration_label(65 * 60), "1 h 5 min");
         assert_eq!(duration_label(120 * 60), "2 h");
+    }
+
+    #[test]
+    fn the_dock_clock_reads_hours_and_minutes_rounded_up() {
+        assert_eq!(clock_label(42 * 60), "0:42");
+        assert_eq!(clock_label(42 * 60 - 30), "0:42");
+        assert_eq!(clock_label(65 * 60), "1:05");
+        assert_eq!(clock_label(5), "0:01");
+        assert_eq!(clock_label(0), "0:01");
+        let s = snapshot(Some(Timer { ends_at_ms: 42 * 60_000, generation: 1, fading: false }), 0, None);
+        assert_eq!(s.clock_label.as_deref(), Some("0:42"));
+        assert_eq!(s.extend_label, "+15");
+        assert_eq!(snapshot(None, 0, None).clock_label, None);
+    }
+
+    #[test]
+    fn extending_adds_to_the_end_never_shortens_and_caps_at_a_day() {
+        let now = 1_000_000;
+        // 42 minutes left, +15: 57 minutes left (no rounding to whole minutes).
+        let end = now + 42 * 60_000 + 30_000;
+        assert_eq!(extended_end(Some(end), now, 15), end + 15 * 60_000);
+        // A 3 hour timer keeps its length plus 15 (no cap at the longest preset).
+        let long = now + 180 * 60_000;
+        assert_eq!(extended_end(Some(long), now, 15), long + 15 * 60_000);
+        // Past its end (fading), it counts from now.
+        assert_eq!(extended_end(Some(now - 5_000), now, 15), now + 15 * 60_000);
+        // Never past a day from now, never earlier than it was.
+        let day = now + i64::from(MAX_MINUTES) * 60_000;
+        assert_eq!(extended_end(Some(day - 60_000), now, 15), day);
+        assert_eq!(extended_end(Some(day + 60_000), now, 15), day + 60_000);
+        assert_eq!(extended_end(None, now, 15), now + 15 * 60_000);
     }
 
     #[test]

@@ -12,6 +12,11 @@ export interface SleepTimerState {
   remainingSecs?: number | null;
   /** "Stops in 42 min" while one runs. */
   rowLabel?: string | null;
+  /** The dock's clock while one runs: "0:42". */
+  clockLabel?: string | null;
+  /** What the dock's extend button adds ("+15"), and its minutes. */
+  extendLabel?: string;
+  extendMinutes?: number;
   fadeSecs: number;
   presets: SleepTimerPreset[];
 }

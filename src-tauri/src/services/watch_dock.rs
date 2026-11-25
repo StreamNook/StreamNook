@@ -104,7 +104,7 @@ pub struct Kind {
 }
 
 /// Every widget kind, in the gallery's order.
-pub const KINDS: [Kind; 5] = [
+pub const KINDS: [Kind; 13] = [
     Kind {
         kind: "drops",
         name: "Drops",
@@ -151,7 +151,112 @@ pub const KINDS: [Kind; 5] = [
         min: [96.0, 88.0, 0.0],
         max: [140.0, 120.0, 0.0],
     },
+    // Slice 2 (DOCK.md P1 to P25).
+    Kind {
+        kind: "live_pulse",
+        name: "Live pulse",
+        line: "Viewers over the stream and how fast chat is moving.",
+        sizes: &[Size::Medium, Size::Large],
+        default: Size::Medium,
+        min: [0.0, 112.0, 220.0],
+        max: [0.0, 150.0, 300.0],
+    },
+    Kind {
+        kind: "emote_board",
+        name: "Emote board",
+        line: "The emotes chat is using most right now.",
+        sizes: &[Size::Medium],
+        default: Size::Medium,
+        min: [0.0, 132.0, 0.0],
+        max: [0.0, 170.0, 0.0],
+    },
+    Kind {
+        kind: "second_chat",
+        name: "Second chat",
+        line: "Another chat beside this one, right in the dock.",
+        sizes: &[Size::Medium, Size::Large],
+        default: Size::Large,
+        min: [0.0, 150.0, 240.0],
+        max: [0.0, 220.0, 420.0],
+    },
+    Kind {
+        kind: "mentions",
+        name: "Your mentions",
+        line: "The latest times someone said your name.",
+        sizes: &[Size::Small, Size::Medium],
+        default: Size::Medium,
+        min: [150.0, 120.0, 0.0],
+        max: [170.0, 150.0, 0.0],
+    },
+    Kind {
+        kind: "sleep_timer",
+        name: "Sleep timer",
+        line: "Stop the stream after a while, and add more time.",
+        sizes: &[Size::Small, Size::Medium],
+        default: Size::Small,
+        min: [104.0, 88.0, 0.0],
+        max: [140.0, 120.0, 0.0],
+    },
+    Kind {
+        kind: "together",
+        name: "Together",
+        line: "The channels streaming together with this one.",
+        sizes: &[Size::Small, Size::Medium],
+        default: Size::Small,
+        min: [104.0, 88.0, 0.0],
+        max: [140.0, 120.0, 0.0],
+    },
+    Kind {
+        kind: "clips",
+        name: "Clips this stream",
+        line: "The newest clips from this broadcast.",
+        sizes: &[Size::Medium, Size::Large],
+        default: Size::Medium,
+        min: [0.0, 132.0, 240.0],
+        max: [0.0, 170.0, 340.0],
+    },
+    Kind {
+        kind: "sound",
+        name: "Sound",
+        line: "The volume and mute, right beside the stream.",
+        sizes: &[Size::Small, Size::Medium],
+        default: Size::Small,
+        min: [104.0, 72.0, 0.0],
+        max: [140.0, 96.0, 0.0],
+    },
 ];
+
+/// One kind as the shared registry file holds it (`tests/fixtures/watch-dock-registry.json`), so
+/// the phones' copies of [`KINDS`] are checked against this one.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct RegistryRow {
+    pub kind: String,
+    pub name: String,
+    pub line: String,
+    pub sizes: Vec<String>,
+    pub default: String,
+    pub min: [f64; 3],
+    pub max: [f64; 3],
+    /// What the chat side leaves out while the dock draws this kind.
+    pub chat_copy: Option<String>,
+}
+
+/// Every kind as the registry file holds it, in the gallery's order.
+pub fn registry() -> Vec<RegistryRow> {
+    KINDS
+        .iter()
+        .map(|k| RegistryRow {
+            kind: k.kind.to_string(),
+            name: k.name.to_string(),
+            line: k.line.to_string(),
+            sizes: k.sizes.iter().map(|s| s.word().to_string()).collect(),
+            default: k.default.word().to_string(),
+            min: k.min,
+            max: k.max,
+            chat_copy: chat_copy(k.kind).map(str::to_string),
+        })
+        .collect()
+}
 
 /// The dock a fresh install shows. The hype train is in it, folded away until a train runs.
 pub const DEFAULT_WIDGETS: [(&str, Size); 5] = [
@@ -176,6 +281,8 @@ fn chat_copy(kind: &str) -> Option<&'static str> {
         "drops" => Some("drop"),
         "hype_train" => Some("hype"),
         "points" => Some("points_inline"),
+        // The watch surface's mention arrival card over the message bar.
+        "mentions" => Some("mention_arrival"),
         _ => None,
     }
 }
@@ -802,6 +909,11 @@ pub fn read_share(v: Option<&serde_json::Value>) -> Option<f64> {
     v?.as_f64().filter(|f| f.is_finite()).map(|f| f.clamp(0.1, 0.9))
 }
 
+/// The two-chat seam's stored share (the top room's), held to 0.25..0.75; junk reads none.
+pub fn read_chats_share(v: Option<&serde_json::Value>) -> Option<f64> {
+    v?.as_f64().filter(|f| f.is_finite()).map(|f| f.clamp(0.25, 0.75))
+}
+
 /// One of `allowed`, else `fallback`.
 pub fn read_word(v: Option<&serde_json::Value>, allowed: &[&str], fallback: &str) -> String {
     v.and_then(|s| s.as_str()).filter(|s| allowed.contains(s)).unwrap_or(fallback).to_string()
@@ -922,11 +1034,12 @@ mod tests {
 
     #[test]
     fn with_every_kind_docked_the_rows_share_the_spare_instead() {
-        let all = w(&[("drops", "medium"), ("points", "small"), ("hype_train", "small"), ("streamer", "medium"), ("you_here", "medium")]);
-        let l = layout(&grid(all, 451.0, 900.0));
+        // Every kind there is, at its default size, on a dock taller than all their maxima.
+        let all = Some(KINDS.iter().map(|k| DockWidget::new(k.kind, k.default)).collect::<Vec<_>>());
+        let l = layout(&grid(all, 451.0, 3000.0));
         assert!(l.free.is_none() && l.gallery.is_empty());
-        assert_eq!(bottom(&l), 900.0);
-        inside(&l, 451.0, 900.0);
+        assert_eq!(bottom(&l), 3000.0);
+        inside(&l, 451.0, 3000.0);
     }
 
     #[test]
@@ -1198,7 +1311,49 @@ mod tests {
                 r.idle = vec!["hype_train".into()];
             })),
             ("unknown_and_repeated_kinds", with(w(&[("drops", "small"), ("future_kind", "huge"), ("drops", "large"), ("POINTS", "")]), 451.0, 378.0, &|_| {})),
+            // Slice 2's kinds.
+            ("slice2_kinds_on_an_ipad", with(w(&[
+                ("live_pulse", "medium"), ("emote_board", "medium"), ("mentions", "small"), ("sleep_timer", "small"),
+                ("together", "small"), ("sound", "small"), ("clips", "medium"),
+            ]), 816.0, 900.0, &|_| {})),
+            ("second_chat_large_on_the_duo", with(w(&[("second_chat", "large"), ("points", "small"), ("sleep_timer", "small")]), 451.0, 378.0, &|_| {})),
+            ("slice2_large_forms_shrink_then_fold", with(w(&[("live_pulse", "large"), ("clips", "large"), ("second_chat", "large")]), 451.0, 378.0, &|_| {})),
+            ("slice2_idle_until_data", with(w(&[("live_pulse", "medium"), ("emote_board", "medium"), ("together", "small"), ("clips", "medium"), ("sound", "small")]), 451.0, 378.0, &|r| {
+                r.idle = vec!["live_pulse".into(), "emote_board".into(), "together".into(), "clips".into()];
+            })),
+            ("mentions_own_the_arrival_card", with(w(&[("mentions", "medium"), ("drops", "medium")]), 451.0, 378.0, &|_| {})),
+            ("slice2_strip", with(w(&[("live_pulse", "large"), ("sleep_timer", "small"), ("second_chat", "large"), ("sound", "small")]), 645.0, 132.0, &|r| r.form = "strip".into())),
+            ("slice2_pills", with(w(&[("live_pulse", "medium"), ("emote_board", "medium"), ("mentions", "small"), ("sleep_timer", "small"), ("together", "small"), ("clips", "medium"), ("sound", "small"), ("second_chat", "large")]), 0.0, 0.0, &|r| r.form = "pills".into())),
         ]
+    }
+
+    fn registry_path() -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("watch-dock-registry.json")
+    }
+
+    /// The registry file the phones' copies of `KINDS` are checked against; rewritten only with
+    /// `UPDATE_GOLDEN=1`.
+    #[test]
+    fn the_shared_registry_file_matches_the_kinds() {
+        let fresh = registry();
+        if std::env::var("UPDATE_GOLDEN").is_ok_and(|v| v == "1") {
+            std::fs::write(registry_path(), serde_json::to_string_pretty(&fresh).unwrap() + "\n").unwrap();
+        }
+        let stored: Vec<RegistryRow> = serde_json::from_str(
+            &std::fs::read_to_string(registry_path()).expect("run once with UPDATE_GOLDEN=1"),
+        )
+        .expect("registry file parses");
+        assert_eq!(stored, fresh, "the kinds moved: regenerate with UPDATE_GOLDEN=1 and update the phones' copies");
+    }
+
+    #[test]
+    fn slice_two_kinds_fold_while_idle_and_mentions_own_the_arrival_card() {
+        let mut r = grid(w(&[("live_pulse", "medium"), ("emote_board", "medium"), ("sound", "small")]), 451.0, 378.0);
+        r.idle = vec!["live_pulse".into(), "emote_board".into()];
+        assert_eq!(kinds(&layout(&r)), vec!["sound"], "idle kinds fold out of a drawn grid");
+        let l = layout(&grid(w(&[("mentions", "medium"), ("drops", "medium")]), 451.0, 378.0));
+        assert!(l.owns.contains(&"mention_arrival".to_string()));
+        assert!(l.owns.contains(&"drop".to_string()));
     }
 
     #[derive(Serialize, Deserialize)]

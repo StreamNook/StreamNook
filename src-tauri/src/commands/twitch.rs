@@ -2533,6 +2533,16 @@ pub async fn channel_media(
         .map_err(|e| e.to_string())
 }
 
+/// Clips made during a Twitch channel's live broadcast, newest first, for the phones' dock
+/// ("Clips this stream"; see `services::channel_media::stream_clips`).
+#[tauri::command]
+pub async fn stream_clips(
+    channel_id: String,
+    login: String,
+) -> Result<Vec<crate::services::channel_media::MediaRow>, String> {
+    crate::services::channel_media::stream_clips(&channel_id, &login).await.map_err(|e| e.to_string())
+}
+
 // --- VOD chat replay (synced historical comments) ---------------------------
 // VODs expose no Helix chat endpoint; Twitch's own web player reads historical
 // chat via the GQL VideoCommentsByOffsetOrCursor persisted query. We page by

@@ -43,6 +43,8 @@ pub struct SharedChat {
     /// The session in plain words, for screen readers: "Sharing chat with A
     /// and B".
     pub label: String,
+    /// What the group is, short, for a small surface: "Sharing chat".
+    pub short_words: String,
 }
 
 type Cache = HashMap<String, (Instant, Option<SharedChat>)>;
@@ -184,7 +186,7 @@ fn build(
     }
     members.sort_by(|a, b| b.is_self.cmp(&a.is_self).then(b.viewer_count.cmp(&a.viewer_count)));
     let label = format!("Sharing chat with {}", others_phrase(&members));
-    Some(SharedChat { members, label })
+    Some(SharedChat { members, label, short_words: "Sharing chat".to_string() })
 }
 
 #[cfg(test)]

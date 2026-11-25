@@ -49,6 +49,8 @@ allow = [
   "chat_tabs_add",
   "chat_tabs_remove",
   "chat_tabs_set_active",
+  "chat_tabs_set_second",
+  "chat_tabs_swap",
   "chat_tabs_connect",
   "chat_tabs_park",
   "chat_tabs_keep",

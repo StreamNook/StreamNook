@@ -42,6 +42,12 @@ pub fn sleep_timer_start(app: AppHandle, minutes: u32) -> crate::services::sleep
     crate::services::sleep_timer::start(&app, minutes)
 }
 
+/// Add `minutes` to the sleep timer (the dock's "+15"); off, it starts one.
+#[tauri::command]
+pub fn sleep_timer_extend(app: AppHandle, minutes: u32) -> crate::services::sleep_timer::SleepTimerState {
+    crate::services::sleep_timer::extend(&app, minutes)
+}
+
 #[tauri::command]
 pub fn sleep_timer_cancel(app: AppHandle) -> crate::services::sleep_timer::SleepTimerState {
     crate::services::sleep_timer::cancel(&app)

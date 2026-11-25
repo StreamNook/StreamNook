@@ -990,6 +990,8 @@ export interface WatchDockSplits {
   b?: number;
   d?: number;
   upright?: number;
+  // Two chats at once: the top room's share of the chat column (0.25 to 0.75).
+  chats?: number;
 }
 
 // The large-window layouts (the open iPhone Duo, iPad) and the widget dock.

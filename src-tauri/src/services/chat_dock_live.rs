@@ -258,6 +258,19 @@ pub async fn set_tab_live_channels(
     Ok(())
 }
 
+/// A strip the core itself declares (the stream pulse's watched rooms, under
+/// `strip`), so the poller covers channels no tab strip shows. Replaces what
+/// the same strip declared before; an empty list ends it.
+pub(crate) async fn set_core_strip(app: &AppHandle, strip: &str, channels: Vec<TabChannel>) {
+    let channels: Vec<TabChannel> = channels
+        .into_iter()
+        .filter(|c| is_provider_id(&c.provider) && !c.login.trim().is_empty())
+        .take(MAX_STRIP_CHANNELS)
+        .collect();
+    let seq = STRIP_SEQ.fetch_add(1, Ordering::Relaxed);
+    set_strip(app, format!("core/{strip}"), channels, seq).await;
+}
+
 /// A window was destroyed and its page ran no cleanup: end its strips.
 pub fn release_window(app: &AppHandle, label: &str) {
     let prefix = format!("{label}/");
@@ -381,6 +394,15 @@ async fn check(app: &AppHandle) {
         match src.live_check(logins).await {
             Ok(found) => {
                 let rows = rows_for(provider, logins, &found);
+                // Every answer, changed or not: the pulse samples a steady count too.
+                for (login, (_, row)) in logins.iter().zip(&rows) {
+                    let answer = if row.live {
+                        crate::services::stream_pulse::Viewers::Live(row.viewer_count.map(u64::from), None)
+                    } else {
+                        crate::services::stream_pulse::Viewers::Offline
+                    };
+                    crate::services::stream_pulse::note_viewers(provider, login, answer);
+                }
                 #[cfg(mobile)]
                 for (k, row) in &rows {
                     crate::commands::chat_tabs::note_live(k, row.live, row.viewer_count.map(u64::from));

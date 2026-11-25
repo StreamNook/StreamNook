@@ -114,7 +114,7 @@ fn rooms() -> MutexGuard<'static, HashMap<String, Room>> {
 /// clock stops while macOS, Linux and Android sleep, so the wall clock's
 /// elapsed time is taken when it is ahead (a laptop or phone that slept for
 /// an hour must not count the minute before it slept as "right now").
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     static START: OnceLock<(Instant, SystemTime)> = OnceLock::new();
     static LAST: AtomicI64 = AtomicI64::new(0);
     let (mono, wall) = *START.get_or_init(|| (Instant::now(), SystemTime::now()));
@@ -166,7 +166,7 @@ fn chatter_of(msg: &ChatMessage) -> u64 {
 }
 
 /// Whether a row is history replayed into the chat rather than said now.
-fn is_history(msg: &ChatMessage) -> bool {
+pub(crate) fn is_history(msg: &ChatMessage) -> bool {
     msg.metadata.from_backfill || msg.tags.get("historical").is_some_and(|v| v == "1")
 }
 
@@ -299,6 +299,34 @@ pub fn get(provider: &str, channel: &str) -> MomentAnswer {
         emit(out.clone());
     }
     out
+}
+
+/// The `n` emotes the most different chatters used in a room over the last
+/// minute, most first (ties: the latest use first), with their chatter counts.
+/// Unlike the moment it has no floor and no hold: the dock's emote board shows
+/// the room as it is. `key` is a [`room_key`].
+pub fn top(key: &str, n: usize) -> Vec<(MomentEmote, usize)> {
+    top_at(&rooms(), key, n, now_ms())
+}
+
+fn top_at(map: &HashMap<String, Room>, key: &str, n: usize, now: i64) -> Vec<(MomentEmote, usize)> {
+    let Some(room) = map.get(key) else { return Vec::new() };
+    let since = now - WINDOW_MS;
+    let mut ranked: Vec<(&Arc<str>, usize, i64)> = room
+        .seen
+        .iter()
+        .filter_map(|(name, who)| {
+            let recent: Vec<i64> = who.values().copied().filter(|at| *at >= since).collect();
+            let last = recent.iter().copied().max()?;
+            Some((name, recent.len(), last))
+        })
+        .collect();
+    ranked.sort_by(|a, b| (b.1, b.2).cmp(&(a.1, a.2)).then_with(|| a.0.cmp(b.0)));
+    ranked
+        .into_iter()
+        .filter_map(|(name, chatters, _)| room.info.get(name).map(|info| (info.clone(), chatters)))
+        .take(n)
+        .collect()
 }
 
 fn get_at(key: &str, now: i64) -> (MomentAnswer, bool) {
@@ -445,6 +473,21 @@ mod tests {
 
     fn reset(key: &str) {
         rooms().remove(key);
+    }
+
+    #[test]
+    fn top_ranks_by_chatters_with_no_floor_and_forgets_the_old_minute() {
+        let k = "test-top";
+        reset(k);
+        let now = 2_000_000;
+        feed(k, &[("a", &["LUL"]), ("old", &["Pog"])], now - WINDOW_MS - 1);
+        feed(k, &[("a", &["KEKW"]), ("b", &["KEKW", "LUL"]), ("c", &["KEKW"]), ("b", &["KEKW"])], now);
+        let top = top_at(&rooms(), k, 5, now);
+        let names: Vec<(&str, usize)> = top.iter().map(|(e, n)| (e.name.as_str(), *n)).collect();
+        // One chatter counts once (b twice is still 3 for KEKW); LUL's old use aged out; Pog is gone.
+        assert_eq!(names, vec![("KEKW", 3), ("LUL", 1)]);
+        assert_eq!(top_at(&rooms(), k, 1, now).len(), 1);
+        assert!(top_at(&rooms(), "test-top-none", 5, now).is_empty());
     }
 
     #[test]

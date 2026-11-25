@@ -79,6 +79,8 @@ interface RustTab {
 interface RustView {
   tabs: RustTab[];
   active_channel: string | null;
+  // The room under the stream's on a large window (two chats at once); never the stream tab.
+  second_channel?: string | null;
   mixed_platforms: boolean;
   connection?: ChatConnection;
   mention_total?: number;
