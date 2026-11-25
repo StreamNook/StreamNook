@@ -973,6 +973,40 @@ export interface ChatBurstSettings {
   vary_repeats?: boolean;
 }
 
+// One docked widget (services/watch_dock.rs DockWidget). Strings, so a list from a newer
+// version still loads: kind `drops`, `points`, `hype_train`, `streamer`, `you_here`; size
+// `small`, `medium`, `large`.
+export interface DockWidget {
+  kind: string;
+  size: string;
+}
+
+// Chat's share of each large-window layout's split (0.1 to 0.9), as the viewer dragged it.
+// Absent is the layout's default (the fold on an iPhone Duo). A and B: chat's share of the
+// usable width; D and upright: of the height under the picture's top. Layout C uses
+// `fullscreen_chat.width`. Mirrored in models/settings.rs.
+export interface WatchDockSplits {
+  a?: number;
+  b?: number;
+  d?: number;
+  upright?: number;
+}
+
+// The large-window layouts (the open iPhone Duo, iPad) and the widget dock.
+// Mirrored in models/settings.rs (WatchDockSettings).
+export interface WatchDockSettings {
+  // `auto`, `a` (picture and widgets beside chat), `b` (cinema), `c` (chat over the
+  // picture) or `d` (stacked). Default `auto`.
+  arrangement?: string;
+  splits?: WatchDockSplits;
+  // The drag handle on each layout's split. Default true.
+  handle?: boolean;
+  // The docked widgets in order; absent is the fresh install's dock.
+  widgets?: DockWidget[];
+  // Where a prediction or poll goes: `dock` (the default) or `chat`.
+  live_cards?: string;
+}
+
 // What counts as a mention of you, and which chats keep them quiet.
 // Mirrored in models/settings.rs (MentionSettings).
 export interface MentionSettings {
@@ -1851,6 +1885,8 @@ export interface Settings {
   cosmetics?: CosmeticsSettings;
   chat_burst?: ChatBurstSettings;
   mentions?: MentionSettings;
+  /** The large-window layouts and the widget dock (the open iPhone Duo, iPad). */
+  watch_dock?: WatchDockSettings;
   /** Account automations. Backend-owned (models/automations.rs): changed only through the automations commands, never a settings patch. */
   automations?: Automations;
   /** Automation preferences, written field by field. */
