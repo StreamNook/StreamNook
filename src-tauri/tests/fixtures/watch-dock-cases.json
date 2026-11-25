@@ -27,7 +27,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -116,7 +116,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -135,7 +135,7 @@
             "x": 0.0,
             "y": 0.0,
             "width": 451.0,
-            "height": 178.0
+            "height": 134.0
           }
         },
         {
@@ -143,25 +143,34 @@
           "size": "small",
           "rect": {
             "x": 0.0,
-            "y": 188.0,
+            "y": 144.0,
             "width": 221.0,
-            "height": 136.0
+            "height": 105.0
+          }
+        },
+        {
+          "kind": "you_here",
+          "size": "small",
+          "rect": {
+            "x": 231.0,
+            "y": 144.0,
+            "width": 220.0,
+            "height": 105.0
           }
         },
         {
           "kind": "hype_train",
-          "size": "small",
+          "size": "medium",
           "rect": {
-            "x": 231.0,
-            "y": 188.0,
-            "width": 220.0,
-            "height": 136.0
+            "x": 0.0,
+            "y": 259.0,
+            "width": 451.0,
+            "height": 65.0
           }
         }
       ],
       "folded": [
-        "streamer",
-        "you_here"
+        "streamer"
       ],
       "more": {
         "x": 0.0,
@@ -207,7 +216,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -298,7 +307,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -431,10 +440,9 @@
           "name": "Hype train",
           "line": "The level, how close the next one is and the time left.",
           "sizes": [
-            "small",
             "medium"
           ],
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -535,10 +543,9 @@
           "name": "Hype train",
           "line": "The level, how close the next one is and the time left.",
           "sizes": [
-            "small",
             "medium"
           ],
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "you_here",
@@ -637,10 +644,9 @@
           "name": "Hype train",
           "line": "The level, how close the next one is and the time left.",
           "sizes": [
-            "small",
             "medium"
           ],
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -702,7 +708,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -722,27 +728,28 @@
             "x": 0.0,
             "y": 0.0,
             "width": 451.0,
-            "height": 269.0
+            "height": 245.0
           }
         },
         {
           "kind": "points",
-          "size": "small",
+          "size": "medium",
+          "resized": true,
           "rect": {
             "x": 0.0,
-            "y": 279.0,
-            "width": 221.0,
-            "height": 202.0
+            "y": 255.0,
+            "width": 451.0,
+            "height": 159.0
           }
         },
         {
           "kind": "hype_train",
-          "size": "small",
+          "size": "medium",
           "rect": {
-            "x": 231.0,
-            "y": 279.0,
-            "width": 220.0,
-            "height": 202.0
+            "x": 0.0,
+            "y": 424.0,
+            "width": 451.0,
+            "height": 93.0
           }
         },
         {
@@ -751,9 +758,9 @@
           "resized": true,
           "rect": {
             "x": 0.0,
-            "y": 491.0,
+            "y": 527.0,
             "width": 451.0,
-            "height": 237.0
+            "height": 215.0
           }
         },
         {
@@ -761,9 +768,9 @@
           "size": "medium",
           "rect": {
             "x": 0.0,
-            "y": 738.0,
+            "y": 752.0,
             "width": 451.0,
-            "height": 162.0
+            "height": 148.0
           }
         }
       ],
@@ -809,7 +816,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -923,10 +930,9 @@
           "name": "Hype train",
           "line": "The level, how close the next one is and the time left.",
           "sizes": [
-            "small",
             "medium"
           ],
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -977,7 +983,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -992,9 +998,9 @@
       "folded": [
         "drops",
         "points",
+        "you_here",
         "hype_train",
-        "streamer",
-        "you_here"
+        "streamer"
       ],
       "more": {
         "x": 0.0,
@@ -1045,7 +1051,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -1101,7 +1107,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -1121,7 +1127,7 @@
             "x": 0.0,
             "y": 0.0,
             "width": 451.0,
-            "height": 178.0
+            "height": 134.0
           }
         },
         {
@@ -1129,26 +1135,35 @@
           "size": "small",
           "rect": {
             "x": 0.0,
-            "y": 188.0,
+            "y": 144.0,
             "width": 221.0,
-            "height": 136.0
+            "height": 105.0
+          }
+        },
+        {
+          "kind": "you_here",
+          "size": "small",
+          "rect": {
+            "x": 231.0,
+            "y": 144.0,
+            "width": 220.0,
+            "height": 105.0
           }
         },
         {
           "kind": "hype_train",
-          "size": "small",
+          "size": "medium",
           "idle": true,
           "rect": {
-            "x": 231.0,
-            "y": 188.0,
-            "width": 220.0,
-            "height": 136.0
+            "x": 0.0,
+            "y": 259.0,
+            "width": 451.0,
+            "height": 65.0
           }
         }
       ],
       "folded": [
-        "streamer",
-        "you_here"
+        "streamer"
       ],
       "more": {
         "x": 0.0,
@@ -1196,7 +1211,7 @@
       "widgets": [
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "drops",
@@ -1207,13 +1222,12 @@
         {
           "kind": "hype_train",
           "size": "medium",
-          "resized": true,
           "idle": true,
           "rect": {
             "x": 0.0,
             "y": 0.0,
             "width": 451.0,
-            "height": 140.0
+            "height": 101.0
           }
         },
         {
@@ -1223,9 +1237,9 @@
           "idle": true,
           "rect": {
             "x": 0.0,
-            "y": 150.0,
+            "y": 111.0,
             "width": 451.0,
-            "height": 228.0
+            "height": 267.0
           }
         }
       ],
@@ -1303,7 +1317,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -1383,7 +1397,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -1454,7 +1468,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -1487,7 +1501,7 @@
           }
         },
         {
-          "kind": "hype_train",
+          "kind": "you_here",
           "size": "small",
           "rect": {
             "x": 231.0,
@@ -1498,8 +1512,8 @@
         }
       ],
       "folded": [
-        "streamer",
-        "you_here"
+        "hype_train",
+        "streamer"
       ],
       "more": {
         "x": 0.0,
@@ -1562,7 +1576,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -1595,7 +1609,7 @@
           }
         },
         {
-          "kind": "hype_train",
+          "kind": "you_here",
           "size": "small",
           "rect": {
             "x": 231.0,
@@ -1606,8 +1620,8 @@
         }
       ],
       "folded": [
-        "streamer",
-        "you_here"
+        "hype_train",
+        "streamer"
       ],
       "more": {
         "x": 0.0,
@@ -1670,7 +1684,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -1703,7 +1717,7 @@
           }
         },
         {
-          "kind": "hype_train",
+          "kind": "you_here",
           "size": "small",
           "rect": {
             "x": 231.0,
@@ -1714,8 +1728,8 @@
         }
       ],
       "folded": [
-        "streamer",
-        "you_here"
+        "hype_train",
+        "streamer"
       ],
       "more": {
         "x": 0.0,
@@ -1778,7 +1792,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -1797,7 +1811,7 @@
             "x": 0.0,
             "y": 0.0,
             "width": 451.0,
-            "height": 178.0
+            "height": 134.0
           }
         },
         {
@@ -1805,25 +1819,34 @@
           "size": "small",
           "rect": {
             "x": 0.0,
-            "y": 188.0,
+            "y": 144.0,
             "width": 221.0,
-            "height": 136.0
+            "height": 105.0
+          }
+        },
+        {
+          "kind": "you_here",
+          "size": "small",
+          "rect": {
+            "x": 231.0,
+            "y": 144.0,
+            "width": 220.0,
+            "height": 105.0
           }
         },
         {
           "kind": "hype_train",
-          "size": "small",
+          "size": "medium",
           "rect": {
-            "x": 231.0,
-            "y": 188.0,
-            "width": 220.0,
-            "height": 136.0
+            "x": 0.0,
+            "y": 259.0,
+            "width": 451.0,
+            "height": 65.0
           }
         }
       ],
       "folded": [
-        "streamer",
-        "you_here"
+        "streamer"
       ],
       "more": {
         "x": 0.0,
@@ -1875,7 +1898,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -1890,9 +1913,9 @@
       "folded": [
         "drops",
         "points",
+        "you_here",
         "hype_train",
-        "streamer",
-        "you_here"
+        "streamer"
       ],
       "more": {
         "x": 0.0,
@@ -1950,7 +1973,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -2026,7 +2049,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -2167,10 +2190,9 @@
           "name": "Hype train",
           "line": "The level, how close the next one is and the time left.",
           "sizes": [
-            "small",
             "medium"
           ],
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -2218,7 +2240,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -2252,11 +2274,11 @@
         },
         {
           "kind": "hype_train",
-          "size": "small",
+          "size": "medium",
           "rect": {
             "x": 546.0,
             "y": 0.0,
-            "width": 172.0,
+            "width": 354.0,
             "height": 132.0
           }
         },
@@ -2264,7 +2286,7 @@
           "kind": "streamer",
           "size": "medium",
           "rect": {
-            "x": 728.0,
+            "x": 910.0,
             "y": 0.0,
             "width": 354.0,
             "height": 132.0
@@ -2274,7 +2296,7 @@
           "kind": "you_here",
           "size": "small",
           "rect": {
-            "x": 1092.0,
+            "x": 1274.0,
             "y": 0.0,
             "width": 172.0,
             "height": 132.0
@@ -2289,7 +2311,7 @@
         "points_inline",
         "hype"
       ],
-      "content_width": 1264.0,
+      "content_width": 1446.0,
       "gallery": []
     }
   },
@@ -2321,7 +2343,7 @@
         },
         {
           "kind": "hype_train",
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",
@@ -2431,10 +2453,9 @@
           "name": "Hype train",
           "line": "The level, how close the next one is and the time left.",
           "sizes": [
-            "small",
             "medium"
           ],
-          "size": "small"
+          "size": "medium"
         },
         {
           "kind": "streamer",

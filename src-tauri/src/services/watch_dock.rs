@@ -123,14 +123,15 @@ pub const KINDS: [Kind; 5] = [
         min: [104.0, 96.0, 0.0],
         max: [150.0, 130.0, 0.0],
     },
+    // The app's own hype train bar, drawn as is: a full-width strip, so medium only.
     Kind {
         kind: "hype_train",
         name: "Hype train",
         line: "The level, how close the next one is and the time left.",
-        sizes: &[Size::Small, Size::Medium],
-        default: Size::Small,
-        min: [104.0, 88.0, 0.0],
-        max: [150.0, 124.0, 0.0],
+        sizes: &[Size::Medium],
+        default: Size::Medium,
+        min: [0.0, 64.0, 0.0],
+        max: [0.0, 76.0, 0.0],
     },
     Kind {
         kind: "streamer",
@@ -156,7 +157,7 @@ pub const KINDS: [Kind; 5] = [
 pub const DEFAULT_WIDGETS: [(&str, Size); 5] = [
     ("drops", Size::Medium),
     ("points", Size::Small),
-    ("hype_train", Size::Small),
+    ("hype_train", Size::Medium),
     ("streamer", Size::Medium),
     ("you_here", Size::Small),
 ];
