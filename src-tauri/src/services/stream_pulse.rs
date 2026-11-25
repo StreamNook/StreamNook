@@ -115,7 +115,7 @@ pub struct PulseView {
     pub board_words: Option<String>,
     /// Live pulse has nothing to show yet (it folds out until it does).
     pub pulse_idle: bool,
-    /// The board has shown no emote this watch (it folds out until the first).
+    /// The board has shown no emote this watch and chat is still (it folds out until either).
     pub board_idle: bool,
     /// What VoiceOver reads for the pulse and for the board.
     pub pulse_spoken: String,
@@ -356,7 +356,8 @@ fn view_of(room: &mut Room, now: i64) -> PulseView {
         emotes,
         board_words,
         pulse_idle: viewers.is_none() && chat_per_min == 0 && room.line.iter().all(Option::is_none),
-        board_idle: !room.had_emotes,
+        // The board carries chat's pace too, so a moving chat shows it before the first emote.
+        board_idle: !room.had_emotes && chat_per_min == 0,
         pulse_spoken,
         board_spoken,
     }
@@ -701,6 +702,7 @@ mod tests {
         let second = refresh(r, now + 300).expect("a message changed it");
         assert!(second.seq > first.seq);
         assert!(!second.pulse_idle);
+        assert!(!second.board_idle, "chat's pace shows on the board before its first emote");
     }
 
     #[test]

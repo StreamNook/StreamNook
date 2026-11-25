@@ -1,7 +1,7 @@
 //! The widget dock beside the picture on large windows (the open iPhone Duo, iPad).
 //!
-//! The viewer docks small live widgets (their drops, their points, the hype train, the
-//! streamer, how long they have been here) in the room a large window leaves beside the
+//! The viewer docks small live widgets (their drops, their points, the hype train, this stream
+//! and their time here, the sound and sleep timer) in the room a large window leaves beside the
 //! picture. Every shell asks Rust how to lay them out, so the phones draw one answer:
 //!
 //! - **Grid** (layout A, the dock under the picture): two columns, a gap of `GAP`. A small
@@ -104,7 +104,7 @@ pub struct Kind {
 }
 
 /// Every widget kind, in the gallery's order.
-pub const KINDS: [Kind; 13] = [
+pub const KINDS: [Kind; 9] = [
     Kind {
         kind: "drops",
         name: "Drops",
@@ -133,38 +133,25 @@ pub const KINDS: [Kind; 13] = [
         min: [0.0, 64.0, 0.0],
         max: [0.0, 76.0, 0.0],
     },
+    // One card for everything about the stream (Brandon 2026-11-25: "we don't need singular
+    // widgets just because"): who is live and for how long, the viewers and their line, your
+    // time here, who they stream with, and (large) the bio and links. Old saved `you_here`,
+    // `live_pulse` and `together` widgets read as this one (`merged_kind`).
     Kind {
         kind: "streamer",
-        name: "The streamer",
-        line: "Who is live and for how long, their bio and their links.",
+        name: "This stream",
+        line: "Who is live, how many are watching, your time here and who they stream with.",
         sizes: &[Size::Medium, Size::Large],
         default: Size::Medium,
-        min: [0.0, 112.0, 220.0],
-        max: [0.0, 176.0, 320.0],
-    },
-    Kind {
-        kind: "you_here",
-        name: "You here",
-        line: "How long you have followed and subscribed.",
-        sizes: &[Size::Small, Size::Medium],
-        default: Size::Small,
-        min: [96.0, 88.0, 0.0],
-        max: [140.0, 120.0, 0.0],
+        // Medium: the face row and one facts row (links join when the row grows to its max).
+        min: [0.0, 118.0, 280.0],
+        max: [0.0, 172.0, 380.0],
     },
     // Slice 2 (DOCK.md P1 to P25).
     Kind {
-        kind: "live_pulse",
-        name: "Live pulse",
-        line: "Viewers over the stream and how fast chat is moving.",
-        sizes: &[Size::Medium, Size::Large],
-        default: Size::Medium,
-        min: [0.0, 112.0, 220.0],
-        max: [0.0, 150.0, 300.0],
-    },
-    Kind {
         kind: "emote_board",
         name: "Emote board",
-        line: "The emotes chat is using most right now.",
+        line: "The emotes chat is using most right now, and how fast it is moving.",
         sizes: &[Size::Medium],
         default: Size::Medium,
         min: [0.0, 132.0, 0.0],
@@ -189,24 +176,6 @@ pub const KINDS: [Kind; 13] = [
         max: [170.0, 150.0, 0.0],
     },
     Kind {
-        kind: "sleep_timer",
-        name: "Sleep timer",
-        line: "Stop the stream after a while, and add more time.",
-        sizes: &[Size::Small, Size::Medium],
-        default: Size::Small,
-        min: [104.0, 88.0, 0.0],
-        max: [140.0, 120.0, 0.0],
-    },
-    Kind {
-        kind: "together",
-        name: "Together",
-        line: "The channels streaming together with this one.",
-        sizes: &[Size::Small, Size::Medium],
-        default: Size::Small,
-        min: [104.0, 88.0, 0.0],
-        max: [140.0, 120.0, 0.0],
-    },
-    Kind {
         kind: "clips",
         name: "Clips this stream",
         line: "The newest clips from this broadcast.",
@@ -216,16 +185,27 @@ pub const KINDS: [Kind; 13] = [
         min: [0.0, 132.0, 240.0],
         max: [0.0, 150.0, 340.0],
     },
+    // The player's controls in one card: the volume, mute and the sleep timer (small stacks
+    // them, medium sets them side by side). An old saved `sleep_timer` reads as this one.
     Kind {
         kind: "sound",
-        name: "Sound",
-        line: "The volume and mute, right beside the stream.",
+        name: "Sound and sleep",
+        line: "The volume, mute and a sleep timer, right beside the stream.",
         sizes: &[Size::Small, Size::Medium],
         default: Size::Small,
-        min: [104.0, 72.0, 0.0],
-        max: [140.0, 96.0, 0.0],
+        min: [136.0, 104.0, 0.0],
+        max: [160.0, 124.0, 0.0],
     },
 ];
+
+/// The kind an older saved widget became when kinds were merged into one card, else itself.
+pub fn merged_kind(kind: &str) -> &str {
+    match kind {
+        "you_here" | "live_pulse" | "together" => "streamer",
+        "sleep_timer" => "sound",
+        other => other,
+    }
+}
 
 /// One kind as the shared registry file holds it (`tests/fixtures/watch-dock-registry.json`), so
 /// the phones' copies of [`KINDS`] are checked against this one.
@@ -260,12 +240,11 @@ pub fn registry() -> Vec<RegistryRow> {
 }
 
 /// The dock a fresh install shows. The hype train is in it, folded away until a train runs.
-pub const DEFAULT_WIDGETS: [(&str, Size); 5] = [
+pub const DEFAULT_WIDGETS: [(&str, Size); 4] = [
     ("drops", Size::Medium),
     ("points", Size::Small),
     ("hype_train", Size::Medium),
     ("streamer", Size::Medium),
-    ("you_here", Size::Small),
 ];
 
 /// The live cards that can take the dock over.
@@ -465,13 +444,14 @@ fn allowed(kind: &Kind, size: &str) -> Size {
         .unwrap_or(&kind.default)
 }
 
-/// The saved list as the rule reads it: known kinds get an allowed size, a repeated kind keeps
-/// its first place, unknown kinds stay (a newer version's widgets survive this one's edits).
+/// The saved list as the rule reads it: a merged kind reads as the card it joined, known kinds
+/// get an allowed size, a repeated kind keeps its first place, unknown kinds stay (a newer
+/// version's widgets survive this one's edits).
 pub fn normalize(widgets: Option<&[DockWidget]>) -> Vec<DockWidget> {
     let Some(list) = widgets else { return default_widgets() };
     let mut out: Vec<DockWidget> = Vec::new();
     for w in list {
-        let k = w.kind.trim().to_ascii_lowercase();
+        let k = merged_kind(&w.kind.trim().to_ascii_lowercase()).to_string();
         if k.is_empty() || out.iter().any(|o| o.kind == k) {
             continue;
         }
@@ -852,9 +832,10 @@ pub enum DockEdit {
 /// write the answer to `watch_dock.widgets` whole.
 pub fn edit(widgets: Option<&[DockWidget]>, edit: &DockEdit) -> Vec<DockWidget> {
     let mut list = normalize(widgets);
-    let find = |list: &[DockWidget], kind: &str| list.iter().position(|w| w.kind == kind);
+    let find = |list: &[DockWidget], kind: &str| list.iter().position(|w| w.kind == merged_kind(kind));
     match edit {
         DockEdit::Add { kind, at } => {
+            let kind = merged_kind(kind);
             let Some(info) = kind_of(kind) else { return list };
             let item = match find(&list, kind) {
                 Some(i) => list.remove(i),
@@ -863,9 +844,9 @@ pub fn edit(widgets: Option<&[DockWidget]>, edit: &DockEdit) -> Vec<DockWidget> 
             let at = at.unwrap_or(list.len()).min(list.len());
             list.insert(at, item);
         }
-        DockEdit::Remove { kind } => list.retain(|w| &w.kind != kind),
+        DockEdit::Remove { kind } => list.retain(|w| w.kind != merged_kind(kind)),
         DockEdit::Resize { kind, size } => {
-            if let (Some(i), Some(info)) = (find(&list, kind), kind_of(kind)) {
+            if let (Some(i), Some(info)) = (find(&list, kind), kind_of(merged_kind(kind))) {
                 let now = allowed(info, &list[i].size);
                 let next = match size {
                     Some(s) if info.sizes.contains(s) => *s,
@@ -982,9 +963,8 @@ mod tests {
         let mut r = grid(None, 451.0, 378.0);
         r.idle = vec!["hype_train".into()];
         let l = layout(&r);
-        assert_eq!(kinds(&l), vec!["drops", "points", "you_here", "streamer"]);
-        assert_eq!((l.cells[1].rect.x, l.cells[1].rect.width), (0.0, 221.0), "the extra point is the leading column's");
-        assert_eq!((l.cells[2].rect.x, l.cells[2].rect.width), (231.0, 220.0));
+        assert_eq!(kinds(&l), vec!["drops", "points", "streamer"]);
+        assert_eq!((l.cells[1].size, l.cells[1].rect.width), (Size::Medium, 451.0), "the lone small draws medium");
         assert!(l.folded.is_empty() && l.free.is_none());
         assert_eq!(bottom(&l), 378.0, "no empty space under the last row");
         assert_eq!(l.owns, vec!["drop", "points_inline"]);
@@ -1013,12 +993,12 @@ mod tests {
 
     #[test]
     fn rows_grow_to_their_maximum_then_offer_a_free_row() {
-        let l = layout(&grid(w(&[("points", "small"), ("you_here", "small")]), 451.0, 400.0));
+        let l = layout(&grid(w(&[("points", "small"), ("sound", "small")]), 451.0, 420.0));
         let free = l.free.expect("a free row");
-        assert_eq!(l.cells[0].rect.height, 150.0, "the row grew to its maximum first");
+        assert_eq!(l.cells[0].rect.height, 160.0, "the row grew to its maximum first");
         assert!(free.height >= FREE_ROW_MIN);
-        assert_eq!(bottom(&l), 400.0);
-        inside(&l, 451.0, 400.0);
+        assert_eq!(bottom(&l), 420.0);
+        inside(&l, 451.0, 420.0);
     }
 
     #[test]
@@ -1096,7 +1076,7 @@ mod tests {
         let slot = l.live.clone().expect("taken over");
         assert!(!slot.pill);
         assert_eq!(slot.rect.height, 378.0 - GAP - PILL_ROW);
-        assert_eq!(l.pills.len(), 5);
+        assert_eq!(l.pills.len(), DEFAULT_WIDGETS.len());
         assert!(l.cells.is_empty() && !l.live_in_chat);
         assert!(l.owns.contains(&"prediction".to_string()) && l.owns.contains(&"hype".to_string()));
         inside(&l, 451.0, 378.0);
@@ -1156,14 +1136,14 @@ mod tests {
 
     #[test]
     fn a_strip_scrolls_sideways_draws_large_as_medium_and_fills_when_narrow() {
-        let mut r = grid(w(&[("drops", "large"), ("points", "small"), ("streamer", "medium"), ("you_here", "small")]), 645.0, 132.0);
+        let mut r = grid(w(&[("drops", "large"), ("points", "small"), ("streamer", "medium"), ("sound", "small")]), 645.0, 132.0);
         r.form = "strip".into();
         let l = layout(&r);
         assert_eq!(l.cells[0].size, Size::Medium);
         assert_eq!(l.cells[0].rect.width, 172.0 * 2.0 + GAP);
         assert_eq!(l.cells[1].rect.x, 172.0 * 2.0 + GAP * 2.0);
         assert!(l.content_width > 645.0);
-        let mut few = grid(w(&[("points", "small"), ("you_here", "small")]), 645.0, 132.0);
+        let mut few = grid(w(&[("points", "small"), ("sound", "small")]), 645.0, 132.0);
         few.form = "strip".into();
         let l = layout(&few);
         assert_eq!(l.cells[1].rect.x + l.cells[1].rect.width, 645.0, "two cards fill the strip");
@@ -1189,6 +1169,23 @@ mod tests {
     }
 
     #[test]
+    fn merged_kinds_read_as_the_card_they_joined() {
+        // Saved before the merge: the parts become one card, at a size it allows, in the
+        // first part's place.
+        let saved = w(&[("you_here", "small"), ("drops", "medium"), ("streamer", "large"), ("sleep_timer", "medium"), ("together", "small")]);
+        assert_eq!(normalize(saved.as_deref()), vec![
+            DockWidget::new("streamer", Size::Medium),
+            DockWidget::new("drops", Size::Medium),
+            DockWidget::new("sound", Size::Medium),
+        ]);
+        let base = w(&[("drops", "medium")]);
+        let added = edit(base.as_deref(), &DockEdit::Add { kind: "live_pulse".into(), at: None });
+        assert_eq!(added.iter().map(|w| w.kind.as_str()).collect::<Vec<_>>(), vec!["drops", "streamer"]);
+        assert!(edit(Some(&added), &DockEdit::Remove { kind: "together".into() }).iter().all(|w| w.kind != "streamer"));
+        assert!(KINDS.iter().all(|k| merged_kind(k.kind) == k.kind), "a live kind is never merged away");
+    }
+
+    #[test]
     fn the_folded_count_never_rises_as_the_dock_grows() {
         let mut last = usize::MAX;
         for h in 0..1000 {
@@ -1205,8 +1202,8 @@ mod tests {
     #[test]
     fn edits_add_remove_resize_and_move() {
         let base = w(&[("drops", "medium"), ("points", "small")]);
-        let added = edit(base.as_deref(), &DockEdit::Add { kind: "you_here".into(), at: Some(1) });
-        assert_eq!(added.iter().map(|w| w.kind.as_str()).collect::<Vec<_>>(), vec!["drops", "you_here", "points"]);
+        let added = edit(base.as_deref(), &DockEdit::Add { kind: "sound".into(), at: Some(1) });
+        assert_eq!(added.iter().map(|w| w.kind.as_str()).collect::<Vec<_>>(), vec!["drops", "sound", "points"]);
         let again = edit(Some(&added), &DockEdit::Add { kind: "points".into(), at: Some(0) });
         assert_eq!(again[0].kind, "points", "adding a docked kind moves it");
         assert_eq!(again.len(), 3);
@@ -1268,8 +1265,8 @@ mod tests {
             ("ipad_13_columns", with(None, 816.0, 562.0, &|r| r.idle = vec!["hype_train".into()])),
             ("lone_small_draws_medium", with(w(&[("points", "small"), ("drops", "medium")]), 451.0, 300.0, &|_| {})),
             ("large_shrinks_then_folds", with(w(&[("drops", "large"), ("streamer", "large"), ("points", "small")]), 451.0, 300.0, &|_| {})),
-            ("free_row_offered", with(w(&[("points", "small"), ("you_here", "small")]), 451.0, 400.0, &|_| {})),
-            ("all_kinds_share_the_spare", with(w(&[("drops", "medium"), ("points", "small"), ("hype_train", "small"), ("streamer", "medium"), ("you_here", "medium")]), 451.0, 900.0, &|_| {})),
+            ("free_row_offered", with(w(&[("points", "small"), ("sound", "small")]), 451.0, 420.0, &|_| {})),
+            ("all_kinds_share_the_spare", with(w(&[("drops", "medium"), ("points", "small"), ("hype_train", "small"), ("streamer", "medium"), ("sound", "medium")]), 451.0, 900.0, &|_| {})),
             ("measured_heights", with(None, 451.0, 378.0, &|r| {
                 r.idle = vec!["hype_train".into()];
                 r.heights = [("drops".to_string(), 150.0), ("streamer".to_string(), 118.5)].into_iter().collect();
@@ -1302,7 +1299,7 @@ mod tests {
                 r.form = "strip".into();
                 r.idle = vec!["hype_train".into()];
             })),
-            ("upright_strip_two_cards_fill", with(w(&[("points", "small"), ("you_here", "small")]), 645.0, 132.0, &|r| r.form = "strip".into())),
+            ("upright_strip_two_cards_fill", with(w(&[("points", "small"), ("sound", "small")]), 645.0, 132.0, &|r| r.form = "strip".into())),
             ("upright_strip_with_a_prediction", with(None, 645.0, 132.0, &|r| {
                 r.form = "strip".into();
                 r.live = vec![live("prediction", "open", false)];
@@ -1314,17 +1311,18 @@ mod tests {
             ("unknown_and_repeated_kinds", with(w(&[("drops", "small"), ("future_kind", "huge"), ("drops", "large"), ("POINTS", "")]), 451.0, 378.0, &|_| {})),
             // Slice 2's kinds.
             ("slice2_kinds_on_an_ipad", with(w(&[
-                ("live_pulse", "medium"), ("emote_board", "medium"), ("mentions", "small"), ("sleep_timer", "small"),
-                ("together", "small"), ("sound", "small"), ("clips", "medium"),
+                ("streamer", "large"), ("emote_board", "medium"), ("mentions", "small"), ("sound", "small"), ("clips", "medium"),
             ]), 816.0, 900.0, &|_| {})),
-            ("second_chat_large_on_the_duo", with(w(&[("second_chat", "large"), ("points", "small"), ("sleep_timer", "small")]), 451.0, 378.0, &|_| {})),
-            ("slice2_large_forms_shrink_then_fold", with(w(&[("live_pulse", "large"), ("clips", "large"), ("second_chat", "large")]), 451.0, 378.0, &|_| {})),
-            ("slice2_idle_until_data", with(w(&[("live_pulse", "medium"), ("emote_board", "medium"), ("together", "small"), ("clips", "medium"), ("sound", "small")]), 451.0, 378.0, &|r| {
-                r.idle = vec!["live_pulse".into(), "emote_board".into(), "together".into(), "clips".into()];
+            ("second_chat_large_on_the_duo", with(w(&[("second_chat", "large"), ("points", "small"), ("sound", "small")]), 451.0, 378.0, &|_| {})),
+            ("slice2_large_forms_shrink_then_fold", with(w(&[("streamer", "large"), ("clips", "large"), ("second_chat", "large")]), 451.0, 378.0, &|_| {})),
+            ("slice2_idle_until_data", with(w(&[("emote_board", "medium"), ("clips", "medium"), ("sound", "small"), ("streamer", "medium")]), 451.0, 378.0, &|r| {
+                r.idle = vec!["emote_board".into(), "clips".into()];
             })),
             ("mentions_own_the_arrival_card", with(w(&[("mentions", "medium"), ("drops", "medium")]), 451.0, 378.0, &|_| {})),
-            ("slice2_strip", with(w(&[("live_pulse", "large"), ("sleep_timer", "small"), ("second_chat", "large"), ("sound", "small")]), 645.0, 132.0, &|r| r.form = "strip".into())),
-            ("slice2_pills", with(w(&[("live_pulse", "medium"), ("emote_board", "medium"), ("mentions", "small"), ("sleep_timer", "small"), ("together", "small"), ("clips", "medium"), ("sound", "small"), ("second_chat", "large")]), 0.0, 0.0, &|r| r.form = "pills".into())),
+            ("slice2_strip", with(w(&[("streamer", "large"), ("sound", "small"), ("second_chat", "large"), ("mentions", "small")]), 645.0, 132.0, &|r| r.form = "strip".into())),
+            ("slice2_pills", with(w(&[("streamer", "medium"), ("emote_board", "medium"), ("mentions", "small"), ("clips", "medium"), ("sound", "small"), ("second_chat", "large")]), 0.0, 0.0, &|r| r.form = "pills".into())),
+            // Saved before the merge into one card per subject.
+            ("merged_kinds_read_as_their_card", with(w(&[("you_here", "small"), ("live_pulse", "medium"), ("together", "small"), ("sleep_timer", "small"), ("drops", "medium")]), 451.0, 378.0, &|_| {})),
         ]
     }
 
@@ -1349,8 +1347,8 @@ mod tests {
 
     #[test]
     fn slice_two_kinds_fold_while_idle_and_mentions_own_the_arrival_card() {
-        let mut r = grid(w(&[("live_pulse", "medium"), ("emote_board", "medium"), ("sound", "small")]), 451.0, 378.0);
-        r.idle = vec!["live_pulse".into(), "emote_board".into()];
+        let mut r = grid(w(&[("clips", "medium"), ("emote_board", "medium"), ("sound", "small")]), 451.0, 378.0);
+        r.idle = vec!["clips".into(), "emote_board".into()];
         assert_eq!(kinds(&layout(&r)), vec!["sound"], "idle kinds fold out of a drawn grid");
         let l = layout(&grid(w(&[("mentions", "medium"), ("drops", "medium")]), 451.0, 378.0));
         assert!(l.owns.contains(&"mention_arrival".to_string()));

@@ -32,10 +32,6 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [
@@ -46,27 +42,18 @@
             "x": 0.0,
             "y": 0.0,
             "width": 451.0,
-            "height": 135.0
+            "height": 137.0
           }
         },
         {
           "kind": "points",
-          "size": "small",
+          "size": "medium",
+          "resized": true,
           "rect": {
             "x": 0.0,
-            "y": 145.0,
-            "width": 221.0,
-            "height": 106.0
-          }
-        },
-        {
-          "kind": "you_here",
-          "size": "small",
-          "rect": {
-            "x": 231.0,
-            "y": 145.0,
-            "width": 220.0,
-            "height": 106.0
+            "y": 147.0,
+            "width": 451.0,
+            "height": 98.0
           }
         },
         {
@@ -74,9 +61,9 @@
           "size": "medium",
           "rect": {
             "x": 0.0,
-            "y": 261.0,
+            "y": 255.0,
             "width": 451.0,
-            "height": 117.0
+            "height": 123.0
           }
         }
       ],
@@ -89,19 +76,9 @@
       "content_width": 451.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -128,26 +105,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -159,8 +116,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -201,10 +158,6 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [
@@ -215,27 +168,18 @@
             "x": 0.0,
             "y": 0.0,
             "width": 451.0,
-            "height": 134.0
+            "height": 139.0
           }
         },
         {
           "kind": "points",
-          "size": "small",
+          "size": "medium",
+          "resized": true,
           "rect": {
             "x": 0.0,
-            "y": 144.0,
-            "width": 221.0,
-            "height": 105.0
-          }
-        },
-        {
-          "kind": "you_here",
-          "size": "small",
-          "rect": {
-            "x": 231.0,
-            "y": 144.0,
-            "width": 220.0,
-            "height": 105.0
+            "y": 149.0,
+            "width": 451.0,
+            "height": 99.0
           }
         },
         {
@@ -243,9 +187,9 @@
           "size": "medium",
           "rect": {
             "x": 0.0,
-            "y": 259.0,
+            "y": 258.0,
             "width": 451.0,
-            "height": 65.0
+            "height": 66.0
           }
         }
       ],
@@ -267,19 +211,9 @@
       "content_width": 451.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -306,26 +240,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -337,8 +251,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -381,10 +295,6 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [
@@ -395,27 +305,18 @@
             "x": 0.0,
             "y": 0.0,
             "width": 367.0,
-            "height": 148.0
+            "height": 152.0
           }
         },
         {
           "kind": "points",
-          "size": "small",
+          "size": "medium",
+          "resized": true,
           "rect": {
             "x": 0.0,
-            "y": 158.0,
-            "width": 179.0,
-            "height": 115.0
-          }
-        },
-        {
-          "kind": "you_here",
-          "size": "small",
-          "rect": {
-            "x": 189.0,
-            "y": 158.0,
-            "width": 178.0,
-            "height": 115.0
+            "y": 162.0,
+            "width": 367.0,
+            "height": 106.0
           }
         },
         {
@@ -423,9 +324,9 @@
           "size": "medium",
           "rect": {
             "x": 0.0,
-            "y": 283.0,
+            "y": 278.0,
             "width": 367.0,
-            "height": 129.0
+            "height": 134.0
           }
         }
       ],
@@ -438,19 +339,9 @@
       "content_width": 367.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -477,26 +368,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -508,8 +379,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -552,10 +423,6 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [
@@ -566,27 +433,18 @@
             "x": 0.0,
             "y": 0.0,
             "width": 816.0,
-            "height": 206.0
+            "height": 215.0
           }
         },
         {
           "kind": "points",
-          "size": "small",
+          "size": "medium",
+          "resized": true,
           "rect": {
             "x": 0.0,
-            "y": 216.0,
-            "width": 403.0,
-            "height": 154.0
-          }
-        },
-        {
-          "kind": "you_here",
-          "size": "small",
-          "rect": {
-            "x": 413.0,
-            "y": 216.0,
-            "width": 403.0,
-            "height": 154.0
+            "y": 225.0,
+            "width": 816.0,
+            "height": 140.0
           }
         },
         {
@@ -594,9 +452,9 @@
           "size": "medium",
           "rect": {
             "x": 0.0,
-            "y": 380.0,
+            "y": 375.0,
             "width": 816.0,
-            "height": 182.0
+            "height": 187.0
           }
         }
       ],
@@ -609,19 +467,9 @@
       "content_width": 816.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -648,26 +496,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -679,8 +507,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -766,28 +594,8 @@
         },
         {
           "kind": "streamer",
-          "name": "The streamer",
-          "line": "Who is live and for how long, their bio and their links.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "name": "You here",
-          "line": "How long you have followed and subscribed.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
+          "name": "This stream",
+          "line": "Who is live, how many are watching, your time here and who they stream with.",
           "sizes": [
             "medium",
             "large"
@@ -797,7 +605,7 @@
         {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -824,26 +632,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -855,8 +643,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -947,29 +735,9 @@
           "size": "medium"
         },
         {
-          "kind": "you_here",
-          "name": "You here",
-          "line": "How long you have followed and subscribed.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -996,26 +764,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -1027,8 +775,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -1047,12 +795,12 @@
           "size": "small"
         },
         {
-          "kind": "you_here",
+          "kind": "sound",
           "size": "small"
         }
       ],
       "width": 451.0,
-      "height": 400.0,
+      "height": 420.0,
       "form": "",
       "idle": [],
       "editing": false,
@@ -1068,7 +816,7 @@
           "size": "small"
         },
         {
-          "kind": "you_here",
+          "kind": "sound",
           "size": "small"
         }
       ],
@@ -1080,26 +828,26 @@
             "x": 0.0,
             "y": 0.0,
             "width": 221.0,
-            "height": 150.0
+            "height": 160.0
           }
         },
         {
-          "kind": "you_here",
+          "kind": "sound",
           "size": "small",
           "rect": {
             "x": 231.0,
             "y": 0.0,
             "width": 220.0,
-            "height": 150.0
+            "height": 160.0
           }
         }
       ],
       "folded": [],
       "free": {
         "x": 0.0,
-        "y": 160.0,
+        "y": 170.0,
         "width": 451.0,
-        "height": 240.0
+        "height": 250.0
       },
       "pills": [],
       "owns": [
@@ -1128,18 +876,8 @@
         },
         {
           "kind": "streamer",
-          "name": "The streamer",
-          "line": "Who is live and for how long, their bio and their links.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
+          "name": "This stream",
+          "line": "Who is live, how many are watching, your time here and who they stream with.",
           "sizes": [
             "medium",
             "large"
@@ -1149,7 +887,7 @@
         {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -1176,26 +914,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -1204,16 +922,6 @@
             "large"
           ],
           "size": "medium"
-        },
-        {
-          "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
         }
       ]
     }
@@ -1239,7 +947,7 @@
           "size": "medium"
         },
         {
-          "kind": "you_here",
+          "kind": "sound",
           "size": "medium"
         }
       ],
@@ -1272,7 +980,7 @@
           "size": "medium"
         },
         {
-          "kind": "you_here",
+          "kind": "sound",
           "size": "medium"
         }
       ],
@@ -1315,17 +1023,17 @@
             "x": 0.0,
             "y": 436.0,
             "width": 451.0,
-            "height": 176.0
+            "height": 172.0
           }
         },
         {
-          "kind": "you_here",
+          "kind": "sound",
           "size": "medium",
           "rect": {
             "x": 0.0,
-            "y": 622.0,
+            "y": 618.0,
             "width": 451.0,
-            "height": 120.0
+            "height": 124.0
           }
         }
       ],
@@ -1345,19 +1053,9 @@
       "content_width": 451.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -1384,26 +1082,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -1412,16 +1090,6 @@
             "large"
           ],
           "size": "medium"
-        },
-        {
-          "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
         }
       ]
     }
@@ -1462,10 +1130,6 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [
@@ -1476,27 +1140,18 @@
             "x": 0.0,
             "y": 0.0,
             "width": 451.0,
-            "height": 181.0
+            "height": 190.0
           }
         },
         {
           "kind": "points",
-          "size": "small",
+          "size": "medium",
+          "resized": true,
           "rect": {
             "x": 0.0,
-            "y": 191.0,
-            "width": 221.0,
-            "height": 133.0
-          }
-        },
-        {
-          "kind": "you_here",
-          "size": "small",
-          "rect": {
-            "x": 231.0,
-            "y": 191.0,
-            "width": 220.0,
-            "height": 133.0
+            "y": 200.0,
+            "width": 451.0,
+            "height": 124.0
           }
         }
       ],
@@ -1517,19 +1172,9 @@
       "content_width": 451.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -1556,26 +1201,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -1587,8 +1212,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -1657,28 +1282,8 @@
         },
         {
           "kind": "streamer",
-          "name": "The streamer",
-          "line": "Who is live and for how long, their bio and their links.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "name": "You here",
-          "line": "How long you have followed and subscribed.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
+          "name": "This stream",
+          "line": "Who is live, how many are watching, your time here and who they stream with.",
           "sizes": [
             "medium",
             "large"
@@ -1688,7 +1293,7 @@
         {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -1715,26 +1320,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -1746,8 +1331,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -1788,17 +1373,12 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [],
       "folded": [
         "drops",
         "points",
-        "you_here",
         "hype_train",
         "streamer"
       ],
@@ -1817,19 +1397,9 @@
       "content_width": 451.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -1856,26 +1426,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -1887,8 +1437,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -1936,10 +1486,6 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [],
@@ -1947,8 +1493,7 @@
         "drops",
         "points",
         "hype_train",
-        "streamer",
-        "you_here"
+        "streamer"
       ],
       "pills": [],
       "live_in_chat": true,
@@ -1957,19 +1502,9 @@
       "content_width": 451.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -1996,26 +1531,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -2027,8 +1542,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -2072,10 +1587,6 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [
@@ -2087,27 +1598,18 @@
             "x": 0.0,
             "y": 0.0,
             "width": 451.0,
-            "height": 134.0
+            "height": 139.0
           }
         },
         {
           "kind": "points",
-          "size": "small",
+          "size": "medium",
+          "resized": true,
           "rect": {
             "x": 0.0,
-            "y": 144.0,
-            "width": 221.0,
-            "height": 105.0
-          }
-        },
-        {
-          "kind": "you_here",
-          "size": "small",
-          "rect": {
-            "x": 231.0,
-            "y": 144.0,
-            "width": 220.0,
-            "height": 105.0
+            "y": 149.0,
+            "width": 451.0,
+            "height": 99.0
           }
         },
         {
@@ -2116,9 +1618,9 @@
           "idle": true,
           "rect": {
             "x": 0.0,
-            "y": 259.0,
+            "y": 258.0,
             "width": 451.0,
-            "height": 65.0
+            "height": 66.0
           }
         }
       ],
@@ -2140,19 +1642,9 @@
       "content_width": 451.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -2179,26 +1671,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -2210,8 +1682,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -2303,28 +1775,8 @@
         },
         {
           "kind": "streamer",
-          "name": "The streamer",
-          "line": "Who is live and for how long, their bio and their links.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "name": "You here",
-          "line": "How long you have followed and subscribed.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
+          "name": "This stream",
+          "line": "Who is live, how many are watching, your time here and who they stream with.",
           "sizes": [
             "medium",
             "large"
@@ -2334,7 +1786,7 @@
         {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -2361,26 +1813,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -2392,8 +1824,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -2441,10 +1873,6 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [],
@@ -2464,8 +1892,7 @@
         "drops",
         "points",
         "hype_train",
-        "streamer",
-        "you_here"
+        "streamer"
       ],
       "pills_rect": {
         "x": 0.0,
@@ -2482,19 +1909,9 @@
       "content_width": 451.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -2521,26 +1938,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -2552,8 +1949,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -2601,10 +1998,6 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [],
@@ -2612,8 +2005,7 @@
         "drops",
         "points",
         "hype_train",
-        "streamer",
-        "you_here"
+        "streamer"
       ],
       "live": {
         "kind": "poll",
@@ -2633,19 +2025,9 @@
       "content_width": 451.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -2672,26 +2054,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -2703,8 +2065,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -2752,10 +2114,6 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [
@@ -2766,27 +2124,18 @@
             "x": 0.0,
             "y": 54.0,
             "width": 451.0,
-            "height": 146.0
+            "height": 153.0
           }
         },
         {
           "kind": "points",
-          "size": "small",
+          "size": "medium",
+          "resized": true,
           "rect": {
             "x": 0.0,
-            "y": 210.0,
-            "width": 221.0,
-            "height": 114.0
-          }
-        },
-        {
-          "kind": "you_here",
-          "size": "small",
-          "rect": {
-            "x": 231.0,
-            "y": 210.0,
-            "width": 220.0,
-            "height": 114.0
+            "y": 217.0,
+            "width": 451.0,
+            "height": 107.0
           }
         }
       ],
@@ -2821,19 +2170,9 @@
       "content_width": 451.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -2860,26 +2199,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -2891,8 +2210,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -2940,10 +2259,6 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [
@@ -2954,27 +2269,18 @@
             "x": 0.0,
             "y": 54.0,
             "width": 451.0,
-            "height": 146.0
+            "height": 153.0
           }
         },
         {
           "kind": "points",
-          "size": "small",
+          "size": "medium",
+          "resized": true,
           "rect": {
             "x": 0.0,
-            "y": 210.0,
-            "width": 221.0,
-            "height": 114.0
-          }
-        },
-        {
-          "kind": "you_here",
-          "size": "small",
-          "rect": {
-            "x": 231.0,
-            "y": 210.0,
-            "width": 220.0,
-            "height": 114.0
+            "y": 217.0,
+            "width": 451.0,
+            "height": 107.0
           }
         }
       ],
@@ -3009,19 +2315,9 @@
       "content_width": 451.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -3048,26 +2344,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -3079,8 +2355,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -3128,10 +2404,6 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [
@@ -3142,27 +2414,18 @@
             "x": 0.0,
             "y": 54.0,
             "width": 451.0,
-            "height": 146.0
+            "height": 153.0
           }
         },
         {
           "kind": "points",
-          "size": "small",
+          "size": "medium",
+          "resized": true,
           "rect": {
             "x": 0.0,
-            "y": 210.0,
-            "width": 221.0,
-            "height": 114.0
-          }
-        },
-        {
-          "kind": "you_here",
-          "size": "small",
-          "rect": {
-            "x": 231.0,
-            "y": 210.0,
-            "width": 220.0,
-            "height": 114.0
+            "y": 217.0,
+            "width": 451.0,
+            "height": 107.0
           }
         }
       ],
@@ -3197,19 +2460,9 @@
       "content_width": 451.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -3236,26 +2489,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -3267,8 +2500,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -3316,10 +2549,6 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [
@@ -3330,27 +2559,18 @@
             "x": 0.0,
             "y": 0.0,
             "width": 451.0,
-            "height": 134.0
+            "height": 139.0
           }
         },
         {
           "kind": "points",
-          "size": "small",
+          "size": "medium",
+          "resized": true,
           "rect": {
             "x": 0.0,
-            "y": 144.0,
-            "width": 221.0,
-            "height": 105.0
-          }
-        },
-        {
-          "kind": "you_here",
-          "size": "small",
-          "rect": {
-            "x": 231.0,
-            "y": 144.0,
-            "width": 220.0,
-            "height": 105.0
+            "y": 149.0,
+            "width": 451.0,
+            "height": 99.0
           }
         },
         {
@@ -3358,9 +2578,9 @@
           "size": "medium",
           "rect": {
             "x": 0.0,
-            "y": 259.0,
+            "y": 258.0,
             "width": 451.0,
-            "height": 65.0
+            "height": 66.0
           }
         }
       ],
@@ -3383,19 +2603,9 @@
       "content_width": 451.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -3422,26 +2632,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -3453,8 +2643,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -3502,17 +2692,12 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [],
       "folded": [
         "drops",
         "points",
-        "you_here",
         "hype_train",
         "streamer"
       ],
@@ -3532,19 +2717,9 @@
       "content_width": 451.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -3571,26 +2746,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -3602,8 +2757,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -3657,10 +2812,6 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [],
@@ -3680,8 +2831,7 @@
         "drops",
         "points",
         "hype_train",
-        "streamer",
-        "you_here"
+        "streamer"
       ],
       "pills_rect": {
         "x": 0.0,
@@ -3699,19 +2849,9 @@
       "content_width": 451.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -3738,26 +2878,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -3769,8 +2889,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -3813,10 +2933,6 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [
@@ -3849,16 +2965,6 @@
             "width": 354.0,
             "height": 132.0
           }
-        },
-        {
-          "kind": "you_here",
-          "size": "small",
-          "rect": {
-            "x": 910.0,
-            "y": 0.0,
-            "width": 172.0,
-            "height": 132.0
-          }
         }
       ],
       "folded": [],
@@ -3867,22 +2973,12 @@
         "drop",
         "points_inline"
       ],
-      "content_width": 1082.0,
+      "content_width": 900.0,
       "gallery": [
-        {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
         {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -3909,26 +3005,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -3940,8 +3016,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -3960,7 +3036,7 @@
           "size": "small"
         },
         {
-          "kind": "you_here",
+          "kind": "sound",
           "size": "small"
         }
       ],
@@ -3981,7 +3057,7 @@
           "size": "small"
         },
         {
-          "kind": "you_here",
+          "kind": "sound",
           "size": "small"
         }
       ],
@@ -3997,7 +3073,7 @@
           }
         },
         {
-          "kind": "you_here",
+          "kind": "sound",
           "size": "small",
           "rect": {
             "x": 327.0,
@@ -4035,18 +3111,8 @@
         },
         {
           "kind": "streamer",
-          "name": "The streamer",
-          "line": "Who is live and for how long, their bio and their links.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
+          "name": "This stream",
+          "line": "Who is live, how many are watching, your time here and who they stream with.",
           "sizes": [
             "medium",
             "large"
@@ -4056,7 +3122,7 @@
         {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -4083,26 +3149,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -4111,16 +3157,6 @@
             "large"
           ],
           "size": "medium"
-        },
-        {
-          "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
         }
       ]
     }
@@ -4163,10 +3199,6 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [
@@ -4209,16 +3241,6 @@
             "width": 354.0,
             "height": 132.0
           }
-        },
-        {
-          "kind": "you_here",
-          "size": "small",
-          "rect": {
-            "x": 1274.0,
-            "y": 0.0,
-            "width": 172.0,
-            "height": 132.0
-          }
         }
       ],
       "folded": [],
@@ -4229,22 +3251,12 @@
         "points_inline",
         "hype"
       ],
-      "content_width": 1446.0,
+      "content_width": 1264.0,
       "gallery": [
-        {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
         {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -4271,26 +3283,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -4302,8 +3294,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -4346,10 +3338,6 @@
         {
           "kind": "streamer",
           "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "size": "small"
         }
       ],
       "cells": [],
@@ -4357,8 +3345,7 @@
       "pills": [
         "drops",
         "points",
-        "streamer",
-        "you_here"
+        "streamer"
       ],
       "owns": [
         "drop",
@@ -4367,19 +3354,9 @@
       "content_width": 0.0,
       "gallery": [
         {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -4406,26 +3383,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -4437,8 +3394,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -4537,28 +3494,8 @@
         },
         {
           "kind": "streamer",
-          "name": "The streamer",
-          "line": "Who is live and for how long, their bio and their links.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "name": "You here",
-          "line": "How long you have followed and subscribed.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
+          "name": "This stream",
+          "line": "Who is live, how many are watching, your time here and who they stream with.",
           "sizes": [
             "medium",
             "large"
@@ -4568,7 +3505,7 @@
         {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -4595,26 +3532,6 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -4626,8 +3543,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -4642,8 +3559,8 @@
     "request": {
       "widgets": [
         {
-          "kind": "live_pulse",
-          "size": "medium"
+          "kind": "streamer",
+          "size": "large"
         },
         {
           "kind": "emote_board",
@@ -4651,14 +3568,6 @@
         },
         {
           "kind": "mentions",
-          "size": "small"
-        },
-        {
-          "kind": "sleep_timer",
-          "size": "small"
-        },
-        {
-          "kind": "together",
           "size": "small"
         },
         {
@@ -4683,8 +3592,8 @@
     "layout": {
       "widgets": [
         {
-          "kind": "live_pulse",
-          "size": "medium"
+          "kind": "streamer",
+          "size": "large"
         },
         {
           "kind": "emote_board",
@@ -4692,14 +3601,6 @@
         },
         {
           "kind": "mentions",
-          "size": "small"
-        },
-        {
-          "kind": "sleep_timer",
-          "size": "small"
-        },
-        {
-          "kind": "together",
           "size": "small"
         },
         {
@@ -4713,13 +3614,13 @@
       ],
       "cells": [
         {
-          "kind": "live_pulse",
-          "size": "medium",
+          "kind": "streamer",
+          "size": "large",
           "rect": {
             "x": 0.0,
             "y": 0.0,
             "width": 816.0,
-            "height": 165.0
+            "height": 380.0
           }
         },
         {
@@ -4727,9 +3628,9 @@
           "size": "medium",
           "rect": {
             "x": 0.0,
-            "y": 175.0,
+            "y": 390.0,
             "width": 816.0,
-            "height": 187.0
+            "height": 170.0
           }
         },
         {
@@ -4737,29 +3638,9 @@
           "size": "small",
           "rect": {
             "x": 0.0,
-            "y": 372.0,
+            "y": 570.0,
             "width": 403.0,
-            "height": 187.0
-          }
-        },
-        {
-          "kind": "sleep_timer",
-          "size": "small",
-          "rect": {
-            "x": 413.0,
-            "y": 372.0,
-            "width": 403.0,
-            "height": 187.0
-          }
-        },
-        {
-          "kind": "together",
-          "size": "small",
-          "rect": {
-            "x": 0.0,
-            "y": 569.0,
-            "width": 403.0,
-            "height": 154.0
+            "height": 170.0
           }
         },
         {
@@ -4767,9 +3648,9 @@
           "size": "small",
           "rect": {
             "x": 413.0,
-            "y": 569.0,
+            "y": 570.0,
             "width": 403.0,
-            "height": 154.0
+            "height": 170.0
           }
         },
         {
@@ -4777,9 +3658,9 @@
           "size": "medium",
           "rect": {
             "x": 0.0,
-            "y": 733.0,
+            "y": 750.0,
             "width": 816.0,
-            "height": 167.0
+            "height": 150.0
           }
         }
       ],
@@ -4820,26 +3701,6 @@
           "size": "medium"
         },
         {
-          "kind": "streamer",
-          "name": "The streamer",
-          "line": "Who is live and for how long, their bio and their links.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "name": "You here",
-          "line": "How long you have followed and subscribed.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "second_chat",
           "name": "Second chat",
           "line": "Another chat beside this one, right in the dock.",
@@ -4865,7 +3726,7 @@
           "size": "small"
         },
         {
-          "kind": "sleep_timer",
+          "kind": "sound",
           "size": "small"
         }
       ],
@@ -4890,19 +3751,20 @@
           "size": "small"
         },
         {
-          "kind": "sleep_timer",
+          "kind": "sound",
           "size": "small"
         }
       ],
       "cells": [
         {
           "kind": "second_chat",
-          "size": "large",
+          "size": "medium",
+          "resized": true,
           "rect": {
             "x": 0.0,
             "y": 0.0,
             "width": 451.0,
-            "height": 259.0
+            "height": 211.0
           }
         },
         {
@@ -4910,19 +3772,19 @@
           "size": "small",
           "rect": {
             "x": 0.0,
-            "y": 269.0,
+            "y": 221.0,
             "width": 221.0,
-            "height": 109.0
+            "height": 157.0
           }
         },
         {
-          "kind": "sleep_timer",
+          "kind": "sound",
           "size": "small",
           "rect": {
             "x": 231.0,
-            "y": 269.0,
+            "y": 221.0,
             "width": 220.0,
-            "height": 109.0
+            "height": 157.0
           }
         }
       ],
@@ -4954,28 +3816,8 @@
         },
         {
           "kind": "streamer",
-          "name": "The streamer",
-          "line": "Who is live and for how long, their bio and their links.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "name": "You here",
-          "line": "How long you have followed and subscribed.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
+          "name": "This stream",
+          "line": "Who is live, how many are watching, your time here and who they stream with.",
           "sizes": [
             "medium",
             "large"
@@ -4985,7 +3827,7 @@
         {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -5002,16 +3844,6 @@
           "size": "medium"
         },
         {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -5020,16 +3852,6 @@
             "large"
           ],
           "size": "medium"
-        },
-        {
-          "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
         }
       ]
     }
@@ -5039,7 +3861,7 @@
     "request": {
       "widgets": [
         {
-          "kind": "live_pulse",
+          "kind": "streamer",
           "size": "large"
         },
         {
@@ -5064,7 +3886,7 @@
     "layout": {
       "widgets": [
         {
-          "kind": "live_pulse",
+          "kind": "streamer",
           "size": "large"
         },
         {
@@ -5078,14 +3900,14 @@
       ],
       "cells": [
         {
-          "kind": "live_pulse",
+          "kind": "streamer",
           "size": "medium",
           "resized": true,
           "rect": {
             "x": 0.0,
             "y": 0.0,
             "width": 451.0,
-            "height": 157.0
+            "height": 166.0
           }
         },
         {
@@ -5094,9 +3916,9 @@
           "resized": true,
           "rect": {
             "x": 0.0,
-            "y": 167.0,
+            "y": 176.0,
             "width": 451.0,
-            "height": 157.0
+            "height": 148.0
           }
         }
       ],
@@ -5143,29 +3965,9 @@
           "size": "medium"
         },
         {
-          "kind": "streamer",
-          "name": "The streamer",
-          "line": "Who is live and for how long, their bio and their links.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "name": "You here",
-          "line": "How long you have followed and subscribed.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -5182,29 +3984,9 @@
           "size": "medium"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -5219,16 +4001,8 @@
     "request": {
       "widgets": [
         {
-          "kind": "live_pulse",
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "size": "medium"
-        },
-        {
-          "kind": "together",
-          "size": "small"
         },
         {
           "kind": "clips",
@@ -5237,15 +4011,17 @@
         {
           "kind": "sound",
           "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
         }
       ],
       "width": 451.0,
       "height": 378.0,
       "form": "",
       "idle": [
-        "live_pulse",
         "emote_board",
-        "together",
         "clips"
       ],
       "editing": false,
@@ -5257,16 +4033,8 @@
     "layout": {
       "widgets": [
         {
-          "kind": "live_pulse",
-          "size": "medium"
-        },
-        {
           "kind": "emote_board",
           "size": "medium"
-        },
-        {
-          "kind": "together",
-          "size": "small"
         },
         {
           "kind": "clips",
@@ -5275,6 +4043,10 @@
         {
           "kind": "sound",
           "size": "small"
+        },
+        {
+          "kind": "streamer",
+          "size": "medium"
         }
       ],
       "cells": [
@@ -5286,17 +4058,21 @@
             "x": 0.0,
             "y": 0.0,
             "width": 451.0,
-            "height": 96.0
+            "height": 154.0
+          }
+        },
+        {
+          "kind": "streamer",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 164.0,
+            "width": 451.0,
+            "height": 214.0
           }
         }
       ],
       "folded": [],
-      "free": {
-        "x": 0.0,
-        "y": 106.0,
-        "width": 451.0,
-        "height": 272.0
-      },
       "pills": [],
       "owns": [],
       "content_width": 451.0,
@@ -5331,26 +4107,6 @@
           "size": "medium"
         },
         {
-          "kind": "streamer",
-          "name": "The streamer",
-          "line": "Who is live and for how long, their bio and their links.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "name": "You here",
-          "line": "How long you have followed and subscribed.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "second_chat",
           "name": "Second chat",
           "line": "Another chat beside this one, right in the dock.",
@@ -5369,16 +4125,6 @@
             "medium"
           ],
           "size": "medium"
-        },
-        {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
         }
       ]
     }
@@ -5468,28 +4214,8 @@
         },
         {
           "kind": "streamer",
-          "name": "The streamer",
-          "line": "Who is live and for how long, their bio and their links.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "name": "You here",
-          "line": "How long you have followed and subscribed.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "live_pulse",
-          "name": "Live pulse",
-          "line": "Viewers over the stream and how fast chat is moving.",
+          "name": "This stream",
+          "line": "Who is live, how many are watching, your time here and who they stream with.",
           "sizes": [
             "medium",
             "large"
@@ -5499,7 +4225,7 @@
         {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
@@ -5516,26 +4242,6 @@
           "size": "large"
         },
         {
-          "kind": "sleep_timer",
-          "name": "Sleep timer",
-          "line": "Stop the stream after a while, and add more time.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "clips",
           "name": "Clips this stream",
           "line": "The newest clips from this broadcast.",
@@ -5547,8 +4253,8 @@
         },
         {
           "kind": "sound",
-          "name": "Sound",
-          "line": "The volume and mute, right beside the stream.",
+          "name": "Sound and sleep",
+          "line": "The volume, mute and a sleep timer, right beside the stream.",
           "sizes": [
             "small",
             "medium"
@@ -5563,11 +4269,11 @@
     "request": {
       "widgets": [
         {
-          "kind": "live_pulse",
+          "kind": "streamer",
           "size": "large"
         },
         {
-          "kind": "sleep_timer",
+          "kind": "sound",
           "size": "small"
         },
         {
@@ -5575,7 +4281,7 @@
           "size": "large"
         },
         {
-          "kind": "sound",
+          "kind": "mentions",
           "size": "small"
         }
       ],
@@ -5592,11 +4298,11 @@
     "layout": {
       "widgets": [
         {
-          "kind": "live_pulse",
+          "kind": "streamer",
           "size": "large"
         },
         {
-          "kind": "sleep_timer",
+          "kind": "sound",
           "size": "small"
         },
         {
@@ -5604,13 +4310,13 @@
           "size": "large"
         },
         {
-          "kind": "sound",
+          "kind": "mentions",
           "size": "small"
         }
       ],
       "cells": [
         {
-          "kind": "live_pulse",
+          "kind": "streamer",
           "size": "medium",
           "resized": true,
           "rect": {
@@ -5621,7 +4327,7 @@
           }
         },
         {
-          "kind": "sleep_timer",
+          "kind": "sound",
           "size": "small",
           "rect": {
             "x": 364.0,
@@ -5642,7 +4348,7 @@
           }
         },
         {
-          "kind": "sound",
+          "kind": "mentions",
           "size": "small",
           "rect": {
             "x": 910.0,
@@ -5654,7 +4360,9 @@
       ],
       "folded": [],
       "pills": [],
-      "owns": [],
+      "owns": [
+        "mention_arrival"
+      ],
       "content_width": 1082.0,
       "gallery": [
         {
@@ -5687,53 +4395,13 @@
           "size": "medium"
         },
         {
-          "kind": "streamer",
-          "name": "The streamer",
-          "line": "Who is live and for how long, their bio and their links.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
-          "size": "medium"
-        },
-        {
-          "kind": "you_here",
-          "name": "You here",
-          "line": "How long you have followed and subscribed.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
-        },
-        {
           "kind": "emote_board",
           "name": "Emote board",
-          "line": "The emotes chat is using most right now.",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
           "sizes": [
             "medium"
           ],
           "size": "medium"
-        },
-        {
-          "kind": "mentions",
-          "name": "Your mentions",
-          "line": "The latest times someone said your name.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "medium"
-        },
-        {
-          "kind": "together",
-          "name": "Together",
-          "line": "The channels streaming together with this one.",
-          "sizes": [
-            "small",
-            "medium"
-          ],
-          "size": "small"
         },
         {
           "kind": "clips",
@@ -5753,7 +4421,7 @@
     "request": {
       "widgets": [
         {
-          "kind": "live_pulse",
+          "kind": "streamer",
           "size": "medium"
         },
         {
@@ -5762,14 +4430,6 @@
         },
         {
           "kind": "mentions",
-          "size": "small"
-        },
-        {
-          "kind": "sleep_timer",
-          "size": "small"
-        },
-        {
-          "kind": "together",
           "size": "small"
         },
         {
@@ -5798,7 +4458,7 @@
     "layout": {
       "widgets": [
         {
-          "kind": "live_pulse",
+          "kind": "streamer",
           "size": "medium"
         },
         {
@@ -5807,14 +4467,6 @@
         },
         {
           "kind": "mentions",
-          "size": "small"
-        },
-        {
-          "kind": "sleep_timer",
-          "size": "small"
-        },
-        {
-          "kind": "together",
           "size": "small"
         },
         {
@@ -5833,11 +4485,9 @@
       "cells": [],
       "folded": [],
       "pills": [
-        "live_pulse",
+        "streamer",
         "emote_board",
         "mentions",
-        "sleep_timer",
-        "together",
         "clips",
         "sound",
         "second_chat"
@@ -5875,26 +4525,157 @@
             "medium"
           ],
           "size": "medium"
+        }
+      ]
+    }
+  },
+  {
+    "name": "merged_kinds_read_as_their_card",
+    "request": {
+      "widgets": [
+        {
+          "kind": "you_here",
+          "size": "small"
         },
         {
-          "kind": "streamer",
-          "name": "The streamer",
-          "line": "Who is live and for how long, their bio and their links.",
-          "sizes": [
-            "medium",
-            "large"
-          ],
+          "kind": "live_pulse",
           "size": "medium"
         },
         {
-          "kind": "you_here",
-          "name": "You here",
-          "line": "How long you have followed and subscribed.",
+          "kind": "together",
+          "size": "small"
+        },
+        {
+          "kind": "sleep_timer",
+          "size": "small"
+        },
+        {
+          "kind": "drops",
+          "size": "medium"
+        }
+      ],
+      "width": 451.0,
+      "height": 378.0,
+      "form": "",
+      "idle": [],
+      "editing": false,
+      "live": [],
+      "live_cards": "",
+      "order": null,
+      "heights": {}
+    },
+    "layout": {
+      "widgets": [
+        {
+          "kind": "streamer",
+          "size": "medium"
+        },
+        {
+          "kind": "sound",
+          "size": "small"
+        },
+        {
+          "kind": "drops",
+          "size": "medium"
+        }
+      ],
+      "cells": [
+        {
+          "kind": "streamer",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 0.0,
+            "width": 451.0,
+            "height": 119.0
+          }
+        },
+        {
+          "kind": "sound",
+          "size": "medium",
+          "resized": true,
+          "rect": {
+            "x": 0.0,
+            "y": 129.0,
+            "width": 451.0,
+            "height": 104.0
+          }
+        },
+        {
+          "kind": "drops",
+          "size": "medium",
+          "rect": {
+            "x": 0.0,
+            "y": 243.0,
+            "width": 451.0,
+            "height": 135.0
+          }
+        }
+      ],
+      "folded": [],
+      "pills": [],
+      "owns": [
+        "drop"
+      ],
+      "content_width": 451.0,
+      "gallery": [
+        {
+          "kind": "points",
+          "name": "Channel points",
+          "line": "Your balance here, and the bonus when it is ready.",
           "sizes": [
             "small",
             "medium"
           ],
           "size": "small"
+        },
+        {
+          "kind": "hype_train",
+          "name": "Hype train",
+          "line": "The level, how close the next one is and the time left.",
+          "sizes": [
+            "medium"
+          ],
+          "size": "medium"
+        },
+        {
+          "kind": "emote_board",
+          "name": "Emote board",
+          "line": "The emotes chat is using most right now, and how fast it is moving.",
+          "sizes": [
+            "medium"
+          ],
+          "size": "medium"
+        },
+        {
+          "kind": "second_chat",
+          "name": "Second chat",
+          "line": "Another chat beside this one, right in the dock.",
+          "sizes": [
+            "medium",
+            "large"
+          ],
+          "size": "large"
+        },
+        {
+          "kind": "mentions",
+          "name": "Your mentions",
+          "line": "The latest times someone said your name.",
+          "sizes": [
+            "small",
+            "medium"
+          ],
+          "size": "medium"
+        },
+        {
+          "kind": "clips",
+          "name": "Clips this stream",
+          "line": "The newest clips from this broadcast.",
+          "sizes": [
+            "medium",
+            "large"
+          ],
+          "size": "medium"
         }
       ]
     }

@@ -63,8 +63,8 @@
   },
   {
     "kind": "streamer",
-    "name": "The streamer",
-    "line": "Who is live and for how long, their bio and their links.",
+    "name": "This stream",
+    "line": "Who is live, how many are watching, your time here and who they stream with.",
     "sizes": [
       "medium",
       "large"
@@ -72,62 +72,20 @@
     "default": "medium",
     "min": [
       0.0,
-      112.0,
-      220.0
+      118.0,
+      280.0
     ],
     "max": [
       0.0,
-      176.0,
-      320.0
-    ],
-    "chat_copy": null
-  },
-  {
-    "kind": "you_here",
-    "name": "You here",
-    "line": "How long you have followed and subscribed.",
-    "sizes": [
-      "small",
-      "medium"
-    ],
-    "default": "small",
-    "min": [
-      96.0,
-      88.0,
-      0.0
-    ],
-    "max": [
-      140.0,
-      120.0,
-      0.0
-    ],
-    "chat_copy": null
-  },
-  {
-    "kind": "live_pulse",
-    "name": "Live pulse",
-    "line": "Viewers over the stream and how fast chat is moving.",
-    "sizes": [
-      "medium",
-      "large"
-    ],
-    "default": "medium",
-    "min": [
-      0.0,
-      112.0,
-      220.0
-    ],
-    "max": [
-      0.0,
-      150.0,
-      300.0
+      172.0,
+      380.0
     ],
     "chat_copy": null
   },
   {
     "kind": "emote_board",
     "name": "Emote board",
-    "line": "The emotes chat is using most right now.",
+    "line": "The emotes chat is using most right now, and how fast it is moving.",
     "sizes": [
       "medium"
     ],
@@ -187,48 +145,6 @@
     "chat_copy": "mention_arrival"
   },
   {
-    "kind": "sleep_timer",
-    "name": "Sleep timer",
-    "line": "Stop the stream after a while, and add more time.",
-    "sizes": [
-      "small",
-      "medium"
-    ],
-    "default": "small",
-    "min": [
-      104.0,
-      88.0,
-      0.0
-    ],
-    "max": [
-      140.0,
-      120.0,
-      0.0
-    ],
-    "chat_copy": null
-  },
-  {
-    "kind": "together",
-    "name": "Together",
-    "line": "The channels streaming together with this one.",
-    "sizes": [
-      "small",
-      "medium"
-    ],
-    "default": "small",
-    "min": [
-      104.0,
-      88.0,
-      0.0
-    ],
-    "max": [
-      140.0,
-      120.0,
-      0.0
-    ],
-    "chat_copy": null
-  },
-  {
     "kind": "clips",
     "name": "Clips this stream",
     "line": "The newest clips from this broadcast.",
@@ -251,21 +167,21 @@
   },
   {
     "kind": "sound",
-    "name": "Sound",
-    "line": "The volume and mute, right beside the stream.",
+    "name": "Sound and sleep",
+    "line": "The volume, mute and a sleep timer, right beside the stream.",
     "sizes": [
       "small",
       "medium"
     ],
     "default": "small",
     "min": [
+      136.0,
       104.0,
-      72.0,
       0.0
     ],
     "max": [
-      140.0,
-      96.0,
+      160.0,
+      124.0,
       0.0
     ],
     "chat_copy": null

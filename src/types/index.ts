@@ -974,8 +974,9 @@ export interface ChatBurstSettings {
 }
 
 // One docked widget (services/watch_dock.rs DockWidget). Strings, so a list from a newer
-// version still loads: kind `drops`, `points`, `hype_train`, `streamer`, `you_here`; size
-// `small`, `medium`, `large`.
+// version still loads: kinds as `watch_dock.rs` KINDS names them (older `you_here`,
+// `live_pulse`, `together` and `sleep_timer` read as the card they joined); size `small`,
+// `medium`, `large`.
 export interface DockWidget {
   kind: string;
   size: string;

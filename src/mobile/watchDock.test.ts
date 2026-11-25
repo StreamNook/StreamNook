@@ -58,7 +58,9 @@ describe('watch dock registry', () => {
   it('names every kind once, with words and a default it allows', () => {
     const kinds = registry.map((k) => k.kind);
     expect(new Set(kinds).size).toBe(kinds.length);
-    expect(kinds).toEqual(expect.arrayContaining(['drops', 'live_pulse', 'emote_board', 'second_chat', 'mentions', 'sleep_timer', 'together', 'clips', 'sound']));
+    expect(kinds).toEqual(['drops', 'points', 'hype_train', 'streamer', 'emote_board', 'second_chat', 'mentions', 'clips', 'sound']);
+    // Merged into one card per subject (This stream, Sound and sleep): never offered alone.
+    for (const gone of ['you_here', 'live_pulse', 'together', 'sleep_timer']) expect(kinds).not.toContain(gone);
     for (const k of registry) {
       expect(k.name.length).toBeGreaterThan(0);
       expect(k.line.endsWith('.')).toBe(true);
