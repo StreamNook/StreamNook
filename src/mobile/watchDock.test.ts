@@ -52,13 +52,24 @@ const registry = JSON.parse(readFileSync(resolve(root, 'src-tauri/tests/fixtures
   min: [number, number, number];
   max: [number, number, number];
   chat_copy: string | null;
+  needs: 'anyone' | 'editor' | 'moderator';
+  working: boolean;
+  empty: string | null;
 }>;
 
 describe('watch dock registry', () => {
   it('names every kind once, with words and a default it allows', () => {
     const kinds = registry.map((k) => k.kind);
     expect(new Set(kinds).size).toBe(kinds.length);
-    expect(kinds).toEqual(['drops', 'points', 'hype_train', 'streamer', 'emote_board', 'second_chat', 'mentions', 'clips', 'sound']);
+    expect(kinds).toEqual([
+      'drops', 'points', 'hype_train', 'streamer', 'emote_board', 'second_chat', 'mentions', 'clips', 'sound',
+      'channel', 'moderation', 'commands',
+    ]);
+    // The working cards: Your channel for editors, Moderation for moderators, Commands for anyone.
+    const needs = Object.fromEntries(registry.map((k) => [k.kind, k.needs]));
+    expect([needs.channel, needs.moderation, needs.commands]).toEqual(['editor', 'moderator', 'anyone']);
+    expect(registry.filter((k) => k.working).map((k) => k.kind)).toEqual(['channel', 'moderation', 'commands']);
+    for (const k of registry.filter((k) => k.working)) expect(k.empty?.endsWith('.')).toBe(true);
     // Merged into one card per subject (This stream, Sound and sleep): never offered alone.
     for (const gone of ['you_here', 'live_pulse', 'together', 'sleep_timer']) expect(kinds).not.toContain(gone);
     for (const k of registry) {
@@ -74,6 +85,19 @@ describe('watch dock registry', () => {
       for (const g of c.layout.gallery) {
         expect(byKind.get(g.kind)?.sizes).toContain(g.size);
       }
+    }
+  });
+
+  it('a role card is drawn and offered only to the roles it needs', () => {
+    const byKind = new Map(registry.map((k) => [k.kind, k]));
+    const meets = (needs: string, role: string | null | undefined) =>
+      needs === 'anyone' ||
+      (needs === 'editor' && ['broadcaster', 'editor', 'moderator_editor'].includes(role ?? '')) ||
+      (needs === 'moderator' && ['broadcaster', 'moderator', 'moderator_editor'].includes(role ?? ''));
+    for (const c of cases) {
+      const role = c.request.role;
+      const seen = [...c.layout.cells.map((x) => x.kind), ...c.layout.folded, ...c.layout.pills, ...c.layout.gallery.map((g) => g.kind)];
+      for (const kind of seen) expect(meets(byKind.get(kind)?.needs ?? 'anyone', role)).toBe(true);
     }
   });
 });

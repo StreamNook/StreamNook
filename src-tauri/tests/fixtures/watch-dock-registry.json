@@ -18,7 +18,10 @@
       200.0,
       340.0
     ],
-    "chat_copy": "drop"
+    "chat_copy": "drop",
+    "needs": "anyone",
+    "working": false,
+    "empty": null
   },
   {
     "kind": "points",
@@ -39,7 +42,10 @@
       130.0,
       0.0
     ],
-    "chat_copy": "points_inline"
+    "chat_copy": "points_inline",
+    "needs": "anyone",
+    "working": false,
+    "empty": null
   },
   {
     "kind": "hype_train",
@@ -59,7 +65,10 @@
       76.0,
       0.0
     ],
-    "chat_copy": "hype"
+    "chat_copy": "hype",
+    "needs": "anyone",
+    "working": false,
+    "empty": null
   },
   {
     "kind": "streamer",
@@ -80,7 +89,10 @@
       172.0,
       380.0
     ],
-    "chat_copy": null
+    "chat_copy": null,
+    "needs": "anyone",
+    "working": false,
+    "empty": null
   },
   {
     "kind": "emote_board",
@@ -100,7 +112,10 @@
       170.0,
       0.0
     ],
-    "chat_copy": null
+    "chat_copy": null,
+    "needs": "anyone",
+    "working": false,
+    "empty": null
   },
   {
     "kind": "second_chat",
@@ -121,7 +136,10 @@
       220.0,
       420.0
     ],
-    "chat_copy": null
+    "chat_copy": null,
+    "needs": "anyone",
+    "working": false,
+    "empty": null
   },
   {
     "kind": "mentions",
@@ -142,7 +160,10 @@
       150.0,
       0.0
     ],
-    "chat_copy": "mention_arrival"
+    "chat_copy": "mention_arrival",
+    "needs": "anyone",
+    "working": false,
+    "empty": null
   },
   {
     "kind": "clips",
@@ -163,7 +184,10 @@
       150.0,
       340.0
     ],
-    "chat_copy": null
+    "chat_copy": null,
+    "needs": "anyone",
+    "working": false,
+    "empty": null
   },
   {
     "kind": "sound",
@@ -184,6 +208,82 @@
       124.0,
       0.0
     ],
-    "chat_copy": null
+    "chat_copy": null,
+    "needs": "anyone",
+    "working": false,
+    "empty": null
+  },
+  {
+    "kind": "channel",
+    "name": "Your channel",
+    "line": "Your title and category, ads, polls, predictions and raids.",
+    "sizes": [
+      "medium",
+      "large"
+    ],
+    "default": "medium",
+    "min": [
+      0.0,
+      124.0,
+      270.0
+    ],
+    "max": [
+      0.0,
+      150.0,
+      380.0
+    ],
+    "chat_copy": null,
+    "needs": "editor",
+    "working": true,
+    "empty": "Nothing to manage here right now."
+  },
+  {
+    "kind": "moderation",
+    "name": "Moderation",
+    "line": "Chat modes, what AutoMod is holding and the latest mod actions.",
+    "sizes": [
+      "medium",
+      "large"
+    ],
+    "default": "medium",
+    "min": [
+      0.0,
+      230.0,
+      304.0
+    ],
+    "max": [
+      0.0,
+      250.0,
+      340.0
+    ],
+    "chat_copy": null,
+    "needs": "moderator",
+    "working": true,
+    "empty": "Chat's calm. Nothing held."
+  },
+  {
+    "kind": "commands",
+    "name": "Commands",
+    "line": "Your go-to chat commands, one tap away.",
+    "sizes": [
+      "small",
+      "medium",
+      "large"
+    ],
+    "default": "medium",
+    "min": [
+      148.0,
+      148.0,
+      230.0
+    ],
+    "max": [
+      176.0,
+      184.0,
+      380.0
+    ],
+    "chat_copy": null,
+    "needs": "anyone",
+    "working": true,
+    "empty": "Pin the commands you use most."
   }
 ]

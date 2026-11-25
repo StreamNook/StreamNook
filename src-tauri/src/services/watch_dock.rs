@@ -89,6 +89,38 @@ impl Size {
     }
 }
 
+/// Who may see a kind: the account's role in the watched channel (`DockRequest.role`, the
+/// stream manager's `Role` in snake case). A kind the role does not meet stays in the saved list
+/// but is never drawn, folded or offered in the gallery.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Needs {
+    Anyone,
+    /// The broadcaster or one of the channel's editors.
+    Editor,
+    /// The broadcaster or one of the channel's moderators.
+    Moderator,
+}
+
+impl Needs {
+    pub fn word(self) -> &'static str {
+        match self {
+            Needs::Anyone => "anyone",
+            Needs::Editor => "editor",
+            Needs::Moderator => "moderator",
+        }
+    }
+
+    /// Whether `role` meets this. A missing or unknown role reads as a viewer.
+    pub fn met_by(self, role: Option<&str>) -> bool {
+        let role = role.unwrap_or("viewer");
+        match self {
+            Needs::Anyone => true,
+            Needs::Editor => matches!(role, "broadcaster" | "editor" | "moderator_editor"),
+            Needs::Moderator => matches!(role, "broadcaster" | "moderator" | "moderator_editor"),
+        }
+    }
+}
+
 /// One kind of widget: its words for the gallery, its sizes and its heights per size.
 pub struct Kind {
     pub kind: &'static str,
@@ -101,10 +133,19 @@ pub struct Kind {
     pub min: [f64; 3],
     /// The height a row grows to before the rest becomes the "Add a widget" row.
     pub max: [f64; 3],
+    /// Who sees it.
+    pub needs: Needs,
+    /// A card of controls (Your channel, Moderation, Commands): fixed slot heights, so it never
+    /// takes a measured height, never draws its large form from spare height, never takes the
+    /// leftover past its maximum, folds out of a strip shorter than its minimum, and gets its
+    /// large size back once a fold frees the room (DOCK.md slice 3).
+    pub working: bool,
+    /// What the card says when it has nothing to show ("" when it never needs to).
+    pub empty: &'static str,
 }
 
 /// Every widget kind, in the gallery's order.
-pub const KINDS: [Kind; 9] = [
+pub const KINDS: [Kind; 12] = [
     Kind {
         kind: "drops",
         name: "Drops",
@@ -113,6 +154,9 @@ pub const KINDS: [Kind; 9] = [
         default: Size::Medium,
         min: [0.0, 132.0, 240.0],
         max: [0.0, 200.0, 340.0],
+        needs: Needs::Anyone,
+        working: false,
+        empty: "",
     },
     Kind {
         kind: "points",
@@ -122,6 +166,9 @@ pub const KINDS: [Kind; 9] = [
         default: Size::Small,
         min: [104.0, 96.0, 0.0],
         max: [150.0, 130.0, 0.0],
+        needs: Needs::Anyone,
+        working: false,
+        empty: "",
     },
     // The app's own hype train bar, drawn as is: a full-width strip, so medium only.
     Kind {
@@ -132,6 +179,9 @@ pub const KINDS: [Kind; 9] = [
         default: Size::Medium,
         min: [0.0, 64.0, 0.0],
         max: [0.0, 76.0, 0.0],
+        needs: Needs::Anyone,
+        working: false,
+        empty: "",
     },
     // One card for everything about the stream (Brandon 2026-11-25: "we don't need singular
     // widgets just because"): who is live and for how long, the viewers and their line, your
@@ -146,6 +196,9 @@ pub const KINDS: [Kind; 9] = [
         // Medium: the face row and one facts row (links join when the row grows to its max).
         min: [0.0, 118.0, 280.0],
         max: [0.0, 172.0, 380.0],
+        needs: Needs::Anyone,
+        working: false,
+        empty: "",
     },
     // Slice 2 (DOCK.md P1 to P25).
     Kind {
@@ -156,6 +209,9 @@ pub const KINDS: [Kind; 9] = [
         default: Size::Medium,
         min: [0.0, 132.0, 0.0],
         max: [0.0, 170.0, 0.0],
+        needs: Needs::Anyone,
+        working: false,
+        empty: "",
     },
     Kind {
         kind: "second_chat",
@@ -165,6 +221,9 @@ pub const KINDS: [Kind; 9] = [
         default: Size::Large,
         min: [0.0, 150.0, 240.0],
         max: [0.0, 220.0, 420.0],
+        needs: Needs::Anyone,
+        working: false,
+        empty: "",
     },
     Kind {
         kind: "mentions",
@@ -174,6 +233,9 @@ pub const KINDS: [Kind; 9] = [
         default: Size::Medium,
         min: [150.0, 120.0, 0.0],
         max: [170.0, 150.0, 0.0],
+        needs: Needs::Anyone,
+        working: false,
+        empty: "",
     },
     Kind {
         kind: "clips",
@@ -184,6 +246,9 @@ pub const KINDS: [Kind; 9] = [
         // Medium holds one clip row (its 81 pt thumbnail under the label); taller is blank glass.
         min: [0.0, 132.0, 240.0],
         max: [0.0, 150.0, 340.0],
+        needs: Needs::Anyone,
+        working: false,
+        empty: "",
     },
     // The player's controls in one card: the volume, mute and the sleep timer (small stacks
     // them, medium sets them side by side). An old saved `sleep_timer` reads as this one.
@@ -195,6 +260,53 @@ pub const KINDS: [Kind; 9] = [
         default: Size::Small,
         min: [136.0, 104.0, 0.0],
         max: [160.0, 124.0, 0.0],
+        needs: Needs::Anyone,
+        working: false,
+        empty: "",
+    },
+    // Slice 3: the working cards (DOCK.md "Slice 3 design" and revisions 1 to 11). Their slots
+    // have fixed heights, summed from their parts (padding 28, header 44, gaps 8).
+    Kind {
+        kind: "channel",
+        name: "Your channel",
+        line: "Your title and category, ads, polls, predictions and raids.",
+        sizes: &[Size::Medium, Size::Large],
+        default: Size::Medium,
+        // Medium: the 54 pt title row as the header, then one chip row (28 + 54 + 8 + 30 = 120).
+        min: [0.0, 124.0, 270.0],
+        max: [0.0, 150.0, 380.0],
+        needs: Needs::Editor,
+        working: true,
+        empty: "Nothing to manage here right now.",
+    },
+    Kind {
+        kind: "moderation",
+        name: "Moderation",
+        line: "Chat modes, what AutoMod is holding and the latest mod actions.",
+        sizes: &[Size::Medium, Size::Large],
+        default: Size::Medium,
+        // Medium: header, the mode grid (2 x 36 + 8) and the held slot (58): 28 + 44 + 8 + 80
+        // + 8 + 58 = 226. Large: the grid with length menus (2 x 40 + 8), a 2-line held slot (74)
+        // and the action slot (44): 28 + 44 + 8 + 88 + 8 + 74 + 8 + 44 = 302, so it fits the
+        // Duo's 378 beside the 64 pt hype train.
+        min: [0.0, 230.0, 304.0],
+        max: [0.0, 250.0, 340.0],
+        needs: Needs::Moderator,
+        working: true,
+        empty: "Chat's calm. Nothing held.",
+    },
+    Kind {
+        kind: "commands",
+        name: "Commands",
+        line: "Your go-to chat commands, one tap away.",
+        sizes: &[Size::Small, Size::Medium, Size::Large],
+        default: Size::Medium,
+        // Small and medium: header and two chip rows (28 + 44 + 8 + 30 + 6 + 30 = 146).
+        min: [148.0, 148.0, 230.0],
+        max: [176.0, 184.0, 380.0],
+        needs: Needs::Anyone,
+        working: true,
+        empty: "Pin the commands you use most.",
     },
 ];
 
@@ -220,6 +332,12 @@ pub struct RegistryRow {
     pub max: [f64; 3],
     /// What the chat side leaves out while the dock draws this kind.
     pub chat_copy: Option<String>,
+    /// Who sees it: `anyone`, `editor` or `moderator`.
+    pub needs: String,
+    /// A card of controls (fixed slots; see `Kind::working`).
+    pub working: bool,
+    /// What it says with nothing to show.
+    pub empty: Option<String>,
 }
 
 /// Every kind as the registry file holds it, in the gallery's order.
@@ -235,6 +353,9 @@ pub fn registry() -> Vec<RegistryRow> {
             min: k.min,
             max: k.max,
             chat_copy: chat_copy(k.kind).map(str::to_string),
+            needs: k.needs.word().to_string(),
+            working: k.working,
+            empty: (!k.empty.is_empty()).then(|| k.empty.to_string()),
         })
         .collect()
 }
@@ -335,8 +456,17 @@ pub struct DockRequest {
     /// `chat_overlay_order`: `prediction-first` (the default) or `poll-first`.
     pub order: Option<String>,
     /// Each kind's measured natural height at the size it last drew; the larger of it and the
-    /// kind's minimum is the row's start. A kind not named takes the minimum.
+    /// kind's minimum is the row's start. A kind not named takes the minimum. Working kinds
+    /// never take one (their slots have fixed heights).
     pub heights: BTreeMap<String, f64>,
+    /// The account's role in the watched channel (`stream_manager_role`); absent is a viewer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    /// Role-gated kinds the role allowed only after this visit's first layout: they take only
+    /// room nobody uses (the free row, the end of a scrolling strip, the pills row), so no card
+    /// already drawn moves; otherwise they wait for the next layout the viewer causes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub late: Vec<String>,
 }
 
 /// A rect in the dock's own space.
@@ -463,10 +593,10 @@ pub fn normalize(widgets: Option<&[DockWidget]>) -> Vec<DockWidget> {
     out
 }
 
-fn gallery(widgets: &[DockWidget]) -> Vec<GalleryItem> {
+fn gallery(widgets: &[DockWidget], role: Option<&str>) -> Vec<GalleryItem> {
     KINDS
         .iter()
-        .filter(|k| !widgets.iter().any(|w| w.kind == k.kind))
+        .filter(|k| k.needs.met_by(role) && !widgets.iter().any(|w| w.kind == k.kind))
         .map(|k| GalleryItem {
             kind: k.kind.to_string(),
             name: k.name.to_string(),
@@ -487,12 +617,13 @@ struct Item {
     idle: bool,
 }
 
-/// The known widgets the dock shows now.
+/// The known widgets the dock shows now: the role filter comes first, so a hidden role card
+/// never counts toward "every widget is idle".
 fn shown(req: &DockRequest, widgets: &[DockWidget]) -> Vec<Item> {
     let all: Vec<Item> = widgets
         .iter()
         .filter_map(|w| {
-            let info = kind_of(&w.kind)?;
+            let info = kind_of(&w.kind).filter(|k| k.needs.met_by(req.role.as_deref()))?;
             let size = allowed(info, &w.size);
             Some(Item { kind: info, asked: size, size, idle: req.idle.iter().any(|i| i == info.kind) })
         })
@@ -581,12 +712,17 @@ fn pack_grid(items: &[Item], req: &DockRequest, width: f64, top: f64, height: f6
         let free = (height >= FREE_ROW_MIN && can_add).then(|| rect(0.0, top, width, height));
         return Packed { cells: Vec::new(), folded: Vec::new(), more: None, free, withheld: false };
     }
-    let measured = |it: &Item| req.heights.get(it.kind.kind).copied().filter(|h| h.is_finite() && *h > 0.0).unwrap_or(0.0);
+    let measured = |it: &Item| {
+        if it.kind.working {
+            return 0.0;
+        }
+        req.heights.get(it.kind.kind).copied().filter(|h| h.is_finite() && *h > 0.0).unwrap_or(0.0)
+    };
     let min_of = |it: &Item| it.kind.min[it.size.index()].max(measured(it));
     let max_of = |it: &Item| it.kind.max[it.size.index()].max(min_of(it));
     let mut items = items.to_vec();
     // Shrink large widgets to medium, last first, until every row fits or none is large.
-    let (rows, mins, maxs) = loop {
+    let (rows, mut mins, mut maxs) = loop {
         let rows = rows_of(&mut items);
         let span = |r: &Row, f: &dyn Fn(&Item) -> f64| r.members().iter().map(|m| f(&items[*m])).fold(0.0, f64::max);
         let mins: Vec<f64> = rows.iter().map(|r| span(r, &min_of)).collect();
@@ -600,12 +736,14 @@ fn pack_grid(items: &[Item], req: &DockRequest, width: f64, top: f64, height: f6
             None => break (rows, mins, maxs),
         }
     };
-    let used = |k: usize| mins[..k].iter().sum::<f64>() + GAP * k.saturating_sub(1) as f64;
+    fn used_of(mins: &[f64], k: usize) -> f64 {
+        mins[..k].iter().sum::<f64>() + GAP * k.saturating_sub(1) as f64
+    }
     // The most rows that fit, with the pills row when some do not.
     let mut keep = rows.len();
     while keep > 0 {
         let pills = if keep < rows.len() { GAP + PILL_ROW } else { 0.0 };
-        if used(keep) + pills <= height {
+        if used_of(&mins, keep) + pills <= height {
             break;
         }
         keep -= 1;
@@ -616,6 +754,22 @@ fn pack_grid(items: &[Item], req: &DockRequest, width: f64, top: f64, height: f6
         return Packed { cells: Vec::new(), folded, more: Some(rect(0.0, top, width, height)), free: None, withheld: false };
     }
     let pills_h = if folded.is_empty() { 0.0 } else { GAP + PILL_ROW };
+    // A working card shrunk to medium gets its large size back, in list order, once the fold
+    // has freed the room for it (the shrink loop runs before anything folds).
+    for i in 0..keep {
+        if let Row::Wide(a) = rows[i] {
+            let it = items[a];
+            if it.kind.working && it.asked == Size::Large && it.size == Size::Medium {
+                let large_min = it.kind.min[Size::Large.index()];
+                if used_of(&mins, keep) - mins[i] + large_min + pills_h <= height {
+                    items[a].size = Size::Large;
+                    mins[i] = large_min;
+                    maxs[i] = it.kind.max[Size::Large.index()].max(large_min);
+                }
+            }
+        }
+    }
+    let used = |k: usize| used_of(&mins, k);
     let mut heights: Vec<f64> = mins[..keep].to_vec();
     let spare = height - used(keep) - pills_h;
     let room: Vec<f64> = (0..keep).map(|i| maxs[i] - mins[i]).collect();
@@ -640,10 +794,16 @@ fn pack_grid(items: &[Item], req: &DockRequest, width: f64, top: f64, height: f6
         }
     }
     if rest > 0.0 {
-        let total: f64 = heights.iter().sum();
-        let base = heights.clone();
-        for (h, b) in heights.iter_mut().zip(&base) {
-            *h += rest * b / total;
+        // Rows past their maximums share what is left, except a working card's row (its slots
+        // have fixed heights: extra height would be blank glass). With no other taker the rest
+        // stays empty under the last row.
+        let takes = |i: usize| !rows[i].members().iter().any(|m| items[*m].kind.working);
+        let total: f64 = (0..keep).filter(|i| takes(*i)).map(|i| heights[i]).sum();
+        if total > 0.0 {
+            let base = heights.clone();
+            for i in (0..keep).filter(|i| takes(*i)) {
+                heights[i] += rest * base[i] / total;
+            }
         }
     }
     // Whole points; the last row takes the rounding so the rows end where the space does.
@@ -674,9 +834,10 @@ fn pack_grid(items: &[Item], req: &DockRequest, width: f64, top: f64, height: f6
                 let mut c = cell(*a, 0.0, width);
                 // A medium row grown past halfway from its maximum to its kind's large minimum
                 // draws the large form: more to see, never a tall card of blank glass.
+                // A working card never: its large form is the viewer's choice alone.
                 let kind = items[*a].kind;
                 let promote = (kind.max[Size::Medium.index()] + kind.min[Size::Large.index()]) / 2.0;
-                if c.size == Size::Medium && kind.sizes.contains(&Size::Large) && *h >= promote {
+                if !kind.working && c.size == Size::Medium && kind.sizes.contains(&Size::Large) && *h >= promote {
                     c.size = Size::Large;
                     c.resized = c.size != items[*a].asked;
                 }
@@ -737,8 +898,12 @@ fn finite(v: f64) -> f64 {
 /// The layout for `req`.
 pub fn layout(req: &DockRequest) -> DockLayout {
     let widgets = normalize(req.widgets.as_deref());
-    let gallery = gallery(&widgets);
-    let items = shown(req, &widgets);
+    let gallery = gallery(&widgets, req.role.as_deref());
+    let all_items = shown(req, &widgets);
+    // Late kinds wait outside the pack (never while editing: the saved order draws then).
+    let is_late = |it: &Item| !req.editing && req.late.iter().any(|l| l == it.kind.kind);
+    let items: Vec<Item> = all_items.iter().copied().filter(|it| !is_late(it)).collect();
+    let late: Vec<Item> = all_items.iter().copied().filter(|it| is_late(it)).collect();
     let width = finite(req.width);
     let height = finite(req.height);
     let live = if req.editing || req.live_cards == "chat" { None } else { pick_live(req) };
@@ -747,16 +912,40 @@ pub fn layout(req: &DockRequest) -> DockLayout {
     let kinds = |items: &[Item]| items.iter().map(|i| i.kind.kind.to_string()).collect::<Vec<_>>();
     match req.form.as_str() {
         "pills" => {
-            out.pills = kinds(&items);
+            out.pills = kinds(&all_items);
             out.live_in_chat = any_live;
         }
         "strip" => {
             out.live_in_chat = any_live;
             if height < STRIP_MIN {
-                out.withheld = !items.is_empty();
-                out.folded = kinds(&items);
+                out.withheld = !all_items.is_empty();
+                out.folded = kinds(&all_items);
             } else {
-                let (cells, end) = pack_strip(&items, width, height);
+                // A working card taller than the strip folds into a "N more" card at its end.
+                let fits = |it: &Item| {
+                    let size = if it.size == Size::Large { Size::Medium } else { it.size };
+                    !it.kind.working || it.kind.min[size.index()] <= height
+                };
+                let in_strip: Vec<Item> = items.iter().copied().filter(|it| fits(it)).collect();
+                out.folded = items.iter().filter(|it| !fits(it)).map(|it| it.kind.kind.to_string()).collect();
+                let unit = strip_unit(height);
+                let reserve = if out.folded.is_empty() { 0.0 } else { unit + GAP };
+                let (mut cells, mut end) = pack_strip(&in_strip, (width - reserve).max(0.0), height);
+                // A late card joins only a strip that already scrolls, after the last card.
+                if end > width - reserve {
+                    for it in late.iter().filter(|it| fits(it)) {
+                        let size = if it.size == Size::Large { Size::Medium } else { it.size };
+                        let w = if size == Size::Small { unit } else { unit * 2.0 + GAP };
+                        let x = if cells.is_empty() { 0.0 } else { end + GAP };
+                        cells.push(DockCell { kind: it.kind.kind.to_string(), size, resized: size != it.asked, idle: it.idle, rect: rect(x, 0.0, w, height) });
+                        end = x + w;
+                    }
+                }
+                if !out.folded.is_empty() {
+                    let x = if cells.is_empty() { 0.0 } else { end + GAP };
+                    out.more = Some(rect(x, 0.0, unit, height));
+                    end = x + unit;
+                }
                 out.cells = cells;
                 out.content_width = end.max(width.min(end));
             }
@@ -770,10 +959,10 @@ pub fn layout(req: &DockRequest) -> DockLayout {
                     out.owns.push(card.kind.clone());
                     out.live = Some(LiveSlot { kind: card.kind, id: card.id, pill: false, rect: rect(0.0, 0.0, width, live_h) });
                     if with_pills {
-                        out.pills = kinds(&items);
+                        out.pills = kinds(&all_items);
                         out.pills_rect = Some(rect(0.0, live_h + GAP, width, PILL_ROW));
                     } else {
-                        out.folded = kinds(&items);
+                        out.folded = kinds(&all_items);
                     }
                     out.live_in_chat = req.live.len() > 1;
                     out.owns.extend(out.pills.iter().filter_map(|k| chat_copy(k).map(str::to_string)));
@@ -794,6 +983,25 @@ pub fn layout(req: &DockRequest) -> DockLayout {
             out.more = packed.more;
             out.free = packed.free;
             out.withheld = packed.withheld;
+            // Late kinds take only room nobody uses: the free row, else the pills row; else
+            // they wait. The cards already drawn keep their rects.
+            for it in &late {
+                if out.withheld {
+                    break;
+                }
+                let size = if it.kind.sizes.contains(&it.size) { it.size } else { it.kind.default };
+                let min = it.kind.min[size.index()];
+                match out.free {
+                    Some(free) if free.height >= min => {
+                        let h = free.height.min(it.kind.max[size.index()].max(min)).floor();
+                        out.cells.push(DockCell { kind: it.kind.kind.to_string(), size, resized: size != it.asked, idle: it.idle, rect: rect(0.0, free.y, width, h) });
+                        let left = free.height - h - GAP;
+                        out.free = (left >= FREE_ROW_MIN).then(|| rect(0.0, free.y + h + GAP, width, left));
+                    }
+                    _ if out.more.is_some() => out.folded.push(it.kind.kind.to_string()),
+                    _ => {}
+                }
+            }
             if out.withheld {
                 out.live = None;
                 out.owns.clear();
@@ -816,16 +1024,24 @@ pub fn layout(req: &DockRequest) -> DockLayout {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum DockEdit {
-    /// Adds a kind at its default size, at `at` (the end when absent). A kind already docked
-    /// moves there instead.
-    Add { kind: String, at: Option<usize> },
+    /// Adds a kind at its default size, just before the kind `before` names (the end when
+    /// absent or not in the list). A kind already docked moves there instead.
+    Add { kind: String, before: Option<String> },
     Remove { kind: String },
     /// Sets a kind's size; absent, the next allowed size (wrapping to the smallest).
     Resize { kind: String, size: Option<Size> },
-    /// Moves a kind to `to` in the list.
-    Move { kind: String, to: usize },
+    /// Moves a kind to just before the kind `before` names (the end when absent or not in the
+    /// list; itself changes nothing). By neighbor, never by position: the drawn list can be
+    /// shorter than the saved one (a role card hidden in this channel).
+    Move { kind: String, before: Option<String> },
     /// Back to the fresh install's dock.
     Reset,
+}
+
+/// Puts `item` just before the kind `before` names, else at the end.
+fn insert_before(list: &mut Vec<DockWidget>, item: DockWidget, before: Option<&str>) {
+    let at = before.map(merged_kind).and_then(|b| list.iter().position(|w| w.kind == b)).unwrap_or(list.len());
+    list.insert(at, item);
 }
 
 /// The list after `edit`, from the saved list (`None` = the fresh install's dock). The shells
@@ -834,15 +1050,17 @@ pub fn edit(widgets: Option<&[DockWidget]>, edit: &DockEdit) -> Vec<DockWidget> 
     let mut list = normalize(widgets);
     let find = |list: &[DockWidget], kind: &str| list.iter().position(|w| w.kind == merged_kind(kind));
     match edit {
-        DockEdit::Add { kind, at } => {
+        DockEdit::Add { kind, before } => {
             let kind = merged_kind(kind);
             let Some(info) = kind_of(kind) else { return list };
+            if before.as_deref().map(merged_kind) == Some(kind) {
+                return list;
+            }
             let item = match find(&list, kind) {
                 Some(i) => list.remove(i),
                 None => DockWidget::new(info.kind, info.default),
             };
-            let at = at.unwrap_or(list.len()).min(list.len());
-            list.insert(at, item);
+            insert_before(&mut list, item, before.as_deref());
         }
         DockEdit::Remove { kind } => list.retain(|w| w.kind != merged_kind(kind)),
         DockEdit::Resize { kind, size } => {
@@ -859,11 +1077,13 @@ pub fn edit(widgets: Option<&[DockWidget]>, edit: &DockEdit) -> Vec<DockWidget> 
                 list[i].size = next.word().to_string();
             }
         }
-        DockEdit::Move { kind, to } => {
+        DockEdit::Move { kind, before } => {
+            if before.as_deref().map(merged_kind) == Some(merged_kind(kind)) {
+                return list;
+            }
             if let Some(i) = find(&list, kind) {
                 let item = list.remove(i);
-                let to = (*to).min(list.len());
-                list.insert(to, item);
+                insert_before(&mut list, item, before.as_deref());
             }
         }
         DockEdit::Reset => list = default_widgets(),
@@ -1041,7 +1261,114 @@ mod tests {
         let l = layout(&grid(w(&[]), 451.0, 378.0));
         assert!(l.cells.is_empty());
         assert_eq!(l.free, Some(rect(0.0, 0.0, 451.0, 378.0)));
-        assert_eq!(l.gallery.len(), KINDS.len());
+        assert_eq!(l.gallery.len(), KINDS.iter().filter(|k| k.needs == Needs::Anyone).count(), "a viewer is offered no role card");
+    }
+
+    fn with_role(mut r: DockRequest, role: &str) -> DockRequest {
+        r.role = Some(role.into());
+        r
+    }
+
+    #[test]
+    fn role_cards_show_only_to_the_roles_they_need() {
+        let saved = w(&[("moderation", "medium"), ("channel", "medium"), ("drops", "medium")]);
+        let viewer = layout(&grid(saved.clone(), 451.0, 600.0));
+        assert_eq!(kinds(&viewer), vec!["drops"], "a viewer sees neither");
+        assert_eq!(viewer.widgets.len(), 3, "the saved list keeps them");
+        assert!(viewer.gallery.iter().all(|g| g.kind != "moderation" && g.kind != "channel"));
+        assert_eq!(kinds(&layout(&with_role(grid(saved.clone(), 451.0, 600.0), "moderator"))), vec!["moderation", "drops"]);
+        assert_eq!(kinds(&layout(&with_role(grid(saved.clone(), 451.0, 600.0), "editor"))), vec!["channel", "drops"]);
+        assert_eq!(kinds(&layout(&with_role(grid(saved, 451.0, 600.0), "broadcaster"))), vec!["moderation", "channel", "drops"]);
+        let gallery = layout(&with_role(grid(w(&[]), 451.0, 378.0), "moderator_editor")).gallery;
+        assert!(gallery.iter().any(|g| g.kind == "moderation") && gallery.iter().any(|g| g.kind == "channel"));
+        // A hidden role card never counts toward "every widget is idle".
+        let mut idle = grid(w(&[("moderation", "medium"), ("clips", "medium")]), 451.0, 378.0);
+        idle.idle = vec!["clips".into()];
+        assert_eq!(kinds(&layout(&idle)), vec!["clips"], "the one shown widget, idle, still draws");
+    }
+
+    #[test]
+    fn working_cards_keep_fixed_heights() {
+        // No auto-promotion and no leftover share: a lone medium Moderation on a tall dock stays
+        // medium at its maximum, and the rest is the free row.
+        let l = layout(&with_role(grid(w(&[("moderation", "medium")]), 451.0, 600.0), "moderator"));
+        assert_eq!((l.cells[0].size, l.cells[0].rect.height), (Size::Medium, 250.0));
+        assert!(l.free.is_some());
+        // A measured height never raises a working card.
+        let mut r = with_role(grid(w(&[("moderation", "medium"), ("drops", "medium")]), 451.0, 378.0), "moderator");
+        r.heights.insert("moderation".into(), 330.0);
+        assert_eq!(kinds(&layout(&r)), vec!["moderation", "drops"]);
+        // With only working rows and no free row, the rest stays empty under the last row.
+        let mut full = with_role(grid(Some(KINDS.iter().map(|k| DockWidget::new(k.kind, k.default)).collect()), 451.0, 3000.0), "broadcaster");
+        full.idle = vec![];
+        let l = layout(&full);
+        let m = l.cells.iter().find(|c| c.kind == "moderation").unwrap();
+        assert!(m.rect.height <= 250.0, "the working row never takes the leftover");
+    }
+
+    #[test]
+    fn a_working_card_gets_its_large_size_back_once_the_fold_frees_room() {
+        // The Duo: Moderation large beside the hype train fits (304 + 10 + 64 = 378).
+        let l = layout(&with_role(grid(w(&[("moderation", "large"), ("hype_train", "medium")]), 451.0, 378.0), "moderator"));
+        assert_eq!(l.cells[0].size, Size::Large);
+        assert!(l.cells[0].rect.height >= 304.0);
+        // With drops too, the shrink loop makes it medium and the fold sends drops and the train to
+        // pills; the room that frees gives Large back.
+        let l = layout(&with_role(grid(w(&[("moderation", "large"), ("drops", "medium"), ("hype_train", "medium")]), 451.0, 378.0), "moderator"));
+        assert_eq!(kinds(&l), vec!["moderation"]);
+        assert_eq!(l.cells[0].size, Size::Large);
+        assert!(!l.cells[0].resized);
+        assert_eq!(l.folded, vec!["drops", "hype_train"]);
+        assert!(l.more.is_some());
+        inside(&l, 451.0, 378.0);
+    }
+
+    #[test]
+    fn late_role_cards_take_only_room_nobody_uses() {
+        // A free row exists: the late card draws there; the cards above keep their rects.
+        let base = grid(w(&[("points", "small"), ("sound", "small"), ("moderation", "medium")]), 451.0, 700.0);
+        let mut reference = with_role(base.clone(), "moderator");
+        reference.widgets = w(&[("points", "small"), ("sound", "small")]);
+        let refl = layout(&reference);
+        let mut late = with_role(base, "moderator");
+        late.late = vec!["moderation".into()];
+        let l = layout(&late);
+        assert_eq!(l.cells[0].rect, refl.cells[0].rect, "a card already drawn keeps its rect");
+        assert_eq!(l.cells[1].rect, refl.cells[1].rect);
+        let m = l.cells.iter().find(|c| c.kind == "moderation").expect("drawn in the free row");
+        assert_eq!(m.rect.y, refl.free.unwrap().y);
+        inside(&l, 451.0, 700.0);
+        // No free row and no pills row: it waits.
+        let mut waits = with_role(grid(None, 451.0, 378.0), "moderator");
+        waits.widgets = w(&[("drops", "medium"), ("points", "small"), ("streamer", "medium"), ("moderation", "medium")]);
+        waits.late = vec!["moderation".into()];
+        let l = layout(&waits);
+        assert!(!kinds(&l).contains(&"moderation") && !l.folded.contains(&"moderation".to_string()));
+        // A pills row exists: it joins the pills.
+        let mut pills = with_role(grid(w(&[("drops", "large"), ("streamer", "large"), ("points", "small"), ("moderation", "medium")]), 451.0, 300.0), "moderator");
+        pills.late = vec!["moderation".into()];
+        assert_eq!(layout(&pills).folded.last().map(String::as_str), Some("moderation"));
+        // Editing draws the saved order.
+        let mut editing = waits.clone();
+        editing.editing = true;
+        assert!(layout(&editing).cells.iter().any(|c| c.kind == "moderation") || layout(&editing).folded.contains(&"moderation".to_string()));
+    }
+
+    #[test]
+    fn a_strip_folds_working_cards_taller_than_it_into_a_more_card() {
+        let mut r = with_role(grid(w(&[("streamer", "medium"), ("moderation", "medium"), ("sound", "small")]), 645.0, 132.0), "moderator");
+        r.form = "strip".into();
+        let l = layout(&r);
+        assert_eq!(kinds(&l), vec!["streamer", "sound"]);
+        assert_eq!(l.folded, vec!["moderation"]);
+        let more = l.more.expect("the more card");
+        assert_eq!(more.width, strip_unit(132.0));
+        assert_eq!(more.x + more.width, l.content_width.max(645.0).min(more.x + more.width));
+        // Ordinary kinds never fold out of a strip.
+        let mut plain = grid(w(&[("mentions", "small"), ("second_chat", "medium")]), 645.0, 132.0);
+        plain.form = "strip".into();
+        let l = layout(&plain);
+        assert!(l.folded.is_empty() && l.more.is_none());
     }
 
     #[test]
@@ -1179,7 +1506,7 @@ mod tests {
             DockWidget::new("sound", Size::Medium),
         ]);
         let base = w(&[("drops", "medium")]);
-        let added = edit(base.as_deref(), &DockEdit::Add { kind: "live_pulse".into(), at: None });
+        let added = edit(base.as_deref(), &DockEdit::Add { kind: "live_pulse".into(), before: None });
         assert_eq!(added.iter().map(|w| w.kind.as_str()).collect::<Vec<_>>(), vec!["drops", "streamer"]);
         assert!(edit(Some(&added), &DockEdit::Remove { kind: "together".into() }).iter().all(|w| w.kind != "streamer"));
         assert!(KINDS.iter().all(|k| merged_kind(k.kind) == k.kind), "a live kind is never merged away");
@@ -1202,9 +1529,9 @@ mod tests {
     #[test]
     fn edits_add_remove_resize_and_move() {
         let base = w(&[("drops", "medium"), ("points", "small")]);
-        let added = edit(base.as_deref(), &DockEdit::Add { kind: "sound".into(), at: Some(1) });
+        let added = edit(base.as_deref(), &DockEdit::Add { kind: "sound".into(), before: Some("points".into()) });
         assert_eq!(added.iter().map(|w| w.kind.as_str()).collect::<Vec<_>>(), vec!["drops", "sound", "points"]);
-        let again = edit(Some(&added), &DockEdit::Add { kind: "points".into(), at: Some(0) });
+        let again = edit(Some(&added), &DockEdit::Add { kind: "points".into(), before: Some("drops".into()) });
         assert_eq!(again[0].kind, "points", "adding a docked kind moves it");
         assert_eq!(again.len(), 3);
         let removed = edit(Some(&again), &DockEdit::Remove { kind: "drops".into() });
@@ -1215,10 +1542,16 @@ mod tests {
         assert_eq!(wrapped[0].size, "medium");
         let refused = edit(base.as_deref(), &DockEdit::Resize { kind: "drops".into(), size: Some(Size::Small) });
         assert_eq!(refused[0].size, "medium", "a size the kind does not allow changes nothing");
-        let moved = edit(base.as_deref(), &DockEdit::Move { kind: "drops".into(), to: 9 });
-        assert_eq!(moved[1].kind, "drops");
+        let moved = edit(base.as_deref(), &DockEdit::Move { kind: "drops".into(), before: None });
+        assert_eq!(moved[1].kind, "drops", "no neighbor is the end");
+        let unknown = edit(base.as_deref(), &DockEdit::Move { kind: "drops".into(), before: Some("gone".into()) });
+        assert_eq!(unknown[1].kind, "drops", "a neighbor not docked is the end");
+        let itself = edit(base.as_deref(), &DockEdit::Move { kind: "drops".into(), before: Some("drops".into()) });
+        assert_eq!(itself, normalize(base.as_deref()), "before itself changes nothing");
+        let front = edit(Some(&moved), &DockEdit::Move { kind: "drops".into(), before: Some("points".into()) });
+        assert_eq!(front[0].kind, "drops", "a drop at the front names the first card");
         assert_eq!(edit(base.as_deref(), &DockEdit::Reset), default_widgets());
-        assert_eq!(edit(base.as_deref(), &DockEdit::Add { kind: "nope".into(), at: None }), normalize(base.as_deref()));
+        assert_eq!(edit(base.as_deref(), &DockEdit::Add { kind: "nope".into(), before: None }), normalize(base.as_deref()));
         assert!(edit(Some(&[]), &DockEdit::Remove { kind: "drops".into() }).is_empty(), "an emptied dock stays empty");
     }
 
@@ -1323,6 +1656,26 @@ mod tests {
             ("slice2_pills", with(w(&[("streamer", "medium"), ("emote_board", "medium"), ("mentions", "small"), ("clips", "medium"), ("sound", "small"), ("second_chat", "large")]), 0.0, 0.0, &|r| r.form = "pills".into())),
             // Saved before the merge into one card per subject.
             ("merged_kinds_read_as_their_card", with(w(&[("you_here", "small"), ("live_pulse", "medium"), ("together", "small"), ("sleep_timer", "small"), ("drops", "medium")]), 451.0, 378.0, &|_| {})),
+            // Slice 3: the working cards (role-gated, fixed slots).
+            ("slice3_viewer_sees_no_role_card", with(w(&[("moderation", "medium"), ("channel", "medium"), ("drops", "medium")]), 451.0, 378.0, &|_| {})),
+            ("slice3_moderation_beside_drops", with(w(&[("moderation", "medium"), ("drops", "medium")]), 451.0, 378.0, &|r| r.role = Some("moderator".into()))),
+            ("slice3_channel_moderation_drops_fold", with(w(&[("channel", "medium"), ("moderation", "medium"), ("drops", "medium")]), 451.0, 378.0, &|r| r.role = Some("broadcaster".into()))),
+            ("slice3_moderation_large_beside_hype", with(w(&[("moderation", "large"), ("hype_train", "medium")]), 451.0, 378.0, &|r| r.role = Some("moderator".into()))),
+            ("slice3_moderation_large_size_back", with(w(&[("moderation", "large"), ("drops", "medium"), ("hype_train", "medium")]), 451.0, 378.0, &|r| r.role = Some("moderator".into()))),
+            ("slice3_fresh_dock_plus_moderation", with(w(&[("drops", "medium"), ("points", "small"), ("streamer", "medium"), ("moderation", "medium")]), 451.0, 378.0, &|r| r.role = Some("moderator".into()))),
+            ("slice3_late_card_in_the_free_row", with(w(&[("points", "small"), ("sound", "small"), ("moderation", "medium")]), 451.0, 700.0, &|r| {
+                r.role = Some("moderator".into());
+                r.late = vec!["moderation".into()];
+            })),
+            ("slice3_late_card_waits", with(w(&[("drops", "medium"), ("points", "small"), ("streamer", "medium"), ("moderation", "medium")]), 451.0, 378.0, &|r| {
+                r.role = Some("moderator".into());
+                r.late = vec!["moderation".into()];
+            })),
+            ("slice3_strip_folds_working_cards", with(w(&[("streamer", "medium"), ("moderation", "medium"), ("sound", "small")]), 645.0, 132.0, &|r| {
+                r.form = "strip".into();
+                r.role = Some("moderator".into());
+            })),
+            ("slice3_commands_small_pair", with(w(&[("commands", "small"), ("points", "small")]), 451.0, 378.0, &|_| {})),
         ]
     }
 

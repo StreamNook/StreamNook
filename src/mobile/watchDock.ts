@@ -30,6 +30,10 @@ export interface DockRequest {
   order: string | null;
   /** Each kind's measured natural height at the size it last drew. */
   heights: Record<string, number>;
+  /** The account's role in the watched channel (`stream_manager_role`); absent is a viewer. */
+  role?: string | null;
+  /** Role-gated kinds allowed only after this visit's first layout (drawn only in unused room). */
+  late?: string[];
 }
 
 export interface DockRect {
@@ -83,8 +87,10 @@ export interface DockLayout {
 
 /** `DockEdit` in services/watch_dock.rs. */
 export type DockEdit =
-  | { op: 'add'; kind: string; at: number | null }
+  /** Just before the kind `before` names; the end when null or not docked. */
+  | { op: 'add'; kind: string; before: string | null }
   | { op: 'remove'; kind: string }
   | { op: 'resize'; kind: string; size: DockSize | null }
-  | { op: 'move'; kind: string; to: number }
+  /** By neighbor, never by position (the drawn list can be shorter than the saved one). */
+  | { op: 'move'; kind: string; before: string | null }
   | { op: 'reset' };
