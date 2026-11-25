@@ -25,6 +25,45 @@ pub struct Relationship {
     /// The subscriber badge for the months the viewer has, or the next month
     /// a lapsed subscriber would reach.
     pub badge_url: Option<String>,
+    /// When the viewer followed (RFC 3339), while following.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub followed_at: Option<String>,
+    /// "Following for 2 years", for the phones' You here widget; absent while
+    /// not following or unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub follow_words: Option<String>,
+    /// "Subscribed for 14 months" (or "Subscribed 14 months before" once it
+    /// lapsed); absent with no sub history.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sub_words: Option<String>,
+}
+
+/// How long since `followed_at` (RFC 3339), at `now_ms`, in whole days,
+/// months or years: "Following for 2 years". None when it does not parse or
+/// lies in the future.
+pub fn follow_words(followed_at: &str, now_ms: i64) -> Option<String> {
+    let at = chrono::DateTime::parse_from_rfc3339(followed_at).ok()?.timestamp_millis();
+    let days = (now_ms - at) / 86_400_000;
+    if days < 0 {
+        return None;
+    }
+    let plural = |n: i64, one: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") };
+    Some(match days {
+        0 => "Following since today".to_string(),
+        d if d < 31 => format!("Following for {}", plural(d, "day")),
+        d if d < 365 => format!("Following for {}", plural((d / 30).max(1), "month")),
+        d => format!("Following for {}", plural(d / 365, "year")),
+    })
+}
+
+/// The sub's months in words: "Subscribed for 14 months", "Subscribed 14
+/// months before" once lapsed; None with no months.
+pub fn sub_words(subscribed: bool, cumulative_months: i64) -> Option<String> {
+    if cumulative_months <= 0 {
+        return subscribed.then(|| "Subscribed this month".to_string());
+    }
+    let months = if cumulative_months == 1 { "1 month".to_string() } else { format!("{cumulative_months} months") };
+    Some(if subscribed { format!("Subscribed for {months}") } else { format!("Subscribed {months} before") })
 }
 
 /// The subscriber badge version Twitch shows for `months` (its tiers).
@@ -71,16 +110,17 @@ pub async fn twitch(channel_id: &str, channel_login: &str) -> Relationship {
 /// `twitch`, and whether the subscription lookup answered: a failed one reads
 /// as "not subscribed", which must not replace an answer already held.
 pub async fn read_twitch(channel_id: &str, channel_login: &str) -> (Relationship, bool) {
-    let following = match own_follow(channel_id).await {
-        FollowAnswer::Following(_) => Some(true),
-        FollowAnswer::NotFollowing => Some(false),
-        FollowAnswer::Unknown => None,
+    let (following, followed_at) = match own_follow(channel_id).await {
+        FollowAnswer::Following(at) => (Some(true), Some(at).filter(|a| !a.is_empty())),
+        FollowAnswer::NotFollowing => (Some(false), None),
+        FollowAnswer::Unknown => (None, None),
     };
+    let follow_words = followed_at.as_deref().and_then(|at| follow_words(at, chrono::Utc::now().timestamp_millis()));
     let Some(me) = crate::services::account_store::AccountStore::primary() else {
         // Signed out, the Subscribe control still wears the channel's badge (a
         // new subscriber's), from the public badge ladder.
         let badge_url = Some(crate::services::sub_badge::twitch_art(channel_login, Some(channel_id), 0).await);
-        return (Relationship { following, badge_url, ..Default::default() }, true);
+        return (Relationship { following, badge_url, followed_at, follow_words, ..Default::default() }, true);
     };
     let subage_read = crate::services::ivr::subage_summary(&me.login, channel_login).await;
     let subs_answered = subage_read.is_ok();
@@ -95,6 +135,9 @@ pub async fn read_twitch(channel_id: &str, channel_login: &str) -> (Relationship
         has_sub_history: cumulative > 0 && !subscribed,
         cumulative_months: cumulative,
         badge_url,
+        followed_at,
+        follow_words,
+        sub_words: sub_words(subscribed, cumulative),
     };
     (relationship, subs_answered)
 }
@@ -105,10 +148,16 @@ pub async fn read_twitch(channel_id: &str, channel_login: &str) -> (Relationship
 pub fn merge(held: Option<&Relationship>, read: Relationship, subs_answered: bool) -> Relationship {
     let Some(held) = held else { return read };
     let following = read.following.or(held.following);
-    if subs_answered {
-        Relationship { following, ..read }
+    // The follow date and its words go with the follow answer they came from.
+    let (followed_at, follow_words) = if read.following.is_some() {
+        (read.followed_at.clone(), read.follow_words.clone())
     } else {
-        Relationship { following, ..held.clone() }
+        (held.followed_at.clone(), held.follow_words.clone())
+    };
+    if subs_answered {
+        Relationship { following, followed_at, follow_words, ..read }
+    } else {
+        Relationship { following, followed_at, follow_words, ..held.clone() }
     }
 }
 
@@ -155,7 +204,35 @@ mod tests {
             has_sub_history: months > 0 && !subscribed,
             cumulative_months: months,
             badge_url: Some(format!("badge{months}")),
+            ..Default::default()
         }
+    }
+
+    #[test]
+    fn the_dock_words_for_follow_and_sub_time() {
+        let now = chrono::DateTime::parse_from_rfc3339("2026-11-24T12:00:00Z").unwrap().timestamp_millis();
+        assert_eq!(follow_words("2026-11-24T08:00:00Z", now).as_deref(), Some("Following since today"));
+        assert_eq!(follow_words("2026-11-23T08:00:00Z", now).as_deref(), Some("Following for 1 day"));
+        assert_eq!(follow_words("2026-09-20T08:00:00Z", now).as_deref(), Some("Following for 2 months"));
+        assert_eq!(follow_words("2024-11-01T08:00:00Z", now).as_deref(), Some("Following for 2 years"));
+        assert_eq!(follow_words("2027-01-01T00:00:00Z", now), None, "a date in the future says nothing");
+        assert_eq!(follow_words("soon", now), None);
+        assert_eq!(sub_words(true, 14).as_deref(), Some("Subscribed for 14 months"));
+        assert_eq!(sub_words(true, 1).as_deref(), Some("Subscribed for 1 month"));
+        assert_eq!(sub_words(false, 3).as_deref(), Some("Subscribed 3 months before"));
+        assert_eq!(sub_words(false, 0), None);
+    }
+
+    #[test]
+    fn the_follow_date_goes_with_the_follow_answer_it_came_from() {
+        let mut held = rel(Some(true), false, 0);
+        held.followed_at = Some("2024-01-01T00:00:00Z".into());
+        held.follow_words = Some("Following for 2 years".into());
+        let unknown = merge(Some(&held), rel(None, false, 0), true);
+        assert_eq!(unknown.followed_at, held.followed_at, "an unanswered lookup keeps the date");
+        let unfollowed = merge(Some(&held), rel(Some(false), false, 0), true);
+        assert_eq!(unfollowed.followed_at, None, "an unfollow drops it");
+        assert_eq!(unfollowed.follow_words, None);
     }
 
     #[test]
