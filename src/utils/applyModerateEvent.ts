@@ -8,10 +8,31 @@ import { useAppStore } from '../stores/AppStore';
  * its own log with the acting moderator's identity. The `addModLog` de-dupe
  * merges this with the anonymized IRC entry for the same action.
  */
+/**
+ * Where a `channel.moderate` (v2) event keeps an action's details: most actions
+ * under their own name (`ban`, `slow`, `shared_chat_timeout`), an unban
+ * request's approve and deny under `unban_request`, and the four term actions
+ * under `automod_terms` (Twitch's EventSub reference; Rust's
+ * `room_mod_log::detail_key` is the same map).
+ */
+export function moderateDetailKey(action: string): string {
+  switch (action) {
+    case 'approve_unban_request':
+    case 'deny_unban_request':
+      return 'unban_request';
+    case 'add_blocked_term':
+    case 'add_permitted_term':
+    case 'remove_blocked_term':
+    case 'remove_permitted_term':
+      return 'automod_terms';
+    default:
+      return action;
+  }
+}
+
 export function applyModerateEvent(data: Record<string, unknown>) {
   const action = (data.action as string) || 'unknown';
-  // The action-specific detail object is keyed by the action name (e.g. data.ban).
-  const eventDetails = data[action] as Record<string, unknown> | undefined;
+  const eventDetails = data[moderateDetailKey(action)] as Record<string, unknown> | undefined;
   const targetUserFallback = String(data.target_user_name || data.target_user_login || '');
 
   useAppStore.getState().addModLog({

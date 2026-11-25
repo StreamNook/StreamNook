@@ -67,13 +67,25 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+/// Where a `channel.moderate` (v2) event keeps an action's details: most
+/// actions under their own name (`ban`, `slow`, `shared_chat_timeout`), an
+/// unban request's approve and deny under `unban_request`, and the four term
+/// actions under `automod_terms` (Twitch's EventSub reference).
+pub fn detail_key(action: &str) -> &str {
+    match action {
+        "approve_unban_request" | "deny_unban_request" => "unban_request",
+        "add_blocked_term" | "add_permitted_term" | "remove_blocked_term" | "remove_permitted_term" => "automod_terms",
+        other => other,
+    }
+}
+
 /// One `channel.moderate` event in words. Pure, for tests.
 pub fn entry_from(event: &Value, at_ms: i64) -> Option<LogEntry> {
     let action = s(event, "action")?.to_string();
     let channel = s(event, "broadcaster_user_login")?.to_lowercase();
     let moderator = name(event, "moderator_user").unwrap_or_else(|| "A moderator".to_string());
     // The action's own object carries the chatter and the details.
-    let detail = event.get(action.as_str()).filter(|d| d.is_object());
+    let detail = event.get(detail_key(&action)).filter(|d| d.is_object());
     // A shared chat action carries the same object as its plain twin and
     // happened in another channel of the session.
     let shared = action.strip_prefix("shared_chat_");
@@ -155,8 +167,16 @@ pub fn entry_from(event: &Value, at_ms: i64) -> Option<LogEntry> {
             };
             (format!("{moderator} {verb} a phrase"), terms, false)
         }
-        "approve_unban_request" => (format!("{moderator} approved {who}\u{2019}s unban request"), None, false),
-        "deny_unban_request" => (format!("{moderator} denied {who}\u{2019}s unban request"), None, false),
+        "approve_unban_request" => (
+            format!("{moderator} approved {who}\u{2019}s unban request"),
+            detail.and_then(|d| s(d, "moderator_message")).map(str::to_string),
+            false,
+        ),
+        "deny_unban_request" => (
+            format!("{moderator} denied {who}\u{2019}s unban request"),
+            detail.and_then(|d| s(d, "moderator_message")).map(str::to_string),
+            false,
+        ),
         other => (format!("{moderator}: {}", other.replace('_', " ")), None, false),
     };
     let is_shared = shared.is_some();
@@ -258,11 +278,28 @@ mod tests {
                            "slow": { "wait_time_seconds": 30 } });
         assert_eq!(entry_from(&slow, AT).unwrap().line, "Kay turned on slow mode (30s)");
 
+        // Twitch's channel.moderate v2 keeps the four term actions under `automod_terms`.
         let term = json!({ "broadcaster_user_login": "c", "moderator_user_name": "Kay", "action": "add_blocked_term",
-                           "add_blocked_term": { "terms": ["bad", "worse"] } });
+                           "automod_terms": { "action": "add", "list": "blocked", "terms": ["bad", "worse"],
+                                              "from_automod": false } });
         let t = entry_from(&term, AT).unwrap();
         assert_eq!(t.line, "Kay blocked a phrase");
         assert_eq!(t.quote.as_deref(), Some("bad, worse"));
+
+        // An approve or deny keeps its chatter under `unban_request`.
+        let approve = json!({ "broadcaster_user_login": "c", "moderator_user_name": "Kay",
+                              "action": "approve_unban_request",
+                              "unban_request": { "is_approved": true, "user_id": "77", "user_login": "gus",
+                                                 "user_name": "Gus", "moderator_message": "welcome back" } });
+        let a = entry_from(&approve, AT).unwrap();
+        assert_eq!(a.line, "Kay approved Gus\u{2019}s unban request");
+        assert_eq!(a.target_id.as_deref(), Some("77"));
+        assert_eq!(a.quote.as_deref(), Some("welcome back"));
+        let deny = json!({ "broadcaster_user_login": "c", "moderator_user_name": "Kay",
+                           "action": "deny_unban_request",
+                           "unban_request": { "is_approved": false, "user_id": "77", "user_login": "gus",
+                                              "user_name": "Gus", "moderator_message": "" } });
+        assert_eq!(entry_from(&deny, AT).unwrap().line, "Kay denied Gus\u{2019}s unban request");
 
         let odd = json!({ "broadcaster_user_login": "c", "action": "brand_new_thing" });
         assert_eq!(entry_from(&odd, AT).unwrap().line, "A moderator: brand new thing");

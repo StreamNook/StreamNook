@@ -301,7 +301,10 @@ pub fn settled_by(event: &Value) -> Option<(String, String)> {
         return None;
     }
     let channel = key_of(&s(event, "broadcaster_user_login"));
-    let user_id = event.get(action).map(|d| s(d, "user_id")).unwrap_or_default();
+    let user_id = event
+        .get(crate::services::room_mod_log::detail_key(action))
+        .map(|d| s(d, "user_id"))
+        .unwrap_or_default();
     if channel.is_empty() || user_id.is_empty() {
         return None;
     }
@@ -572,19 +575,25 @@ mod tests {
         r.channel = channel.into();
         assert!(add(r.clone()));
         assert!(!add(r), "the same request twice is one row");
+        // Twitch's channel.moderate v2 keeps both answers under `unban_request`.
         let ev = json!({
             "broadcaster_user_login": "Settle-Test", "moderator_user_name": "Kay",
             "action": "approve_unban_request",
-            "approve_unban_request": { "is_approved": true, "user_id": "77", "user_login": "gus",
-                                       "user_name": "Gus", "moderator_message": "ok" }
+            "unban_request": { "is_approved": true, "user_id": "77", "user_login": "gus",
+                               "user_name": "Gus", "moderator_message": "ok" }
         });
         assert_eq!(settled_by(&ev), Some((channel.to_string(), "77".to_string())));
         on_moderate(&ev);
         assert!(snapshot(channel, NOW).is_empty());
 
         let deny = json!({ "broadcaster_user_login": "c", "action": "deny_unban_request",
-                           "deny_unban_request": { "user_id": "5" } });
+                           "unban_request": { "is_approved": false, "user_id": "5", "user_login": "gus",
+                                              "user_name": "Gus", "moderator_message": "no" } });
         assert_eq!(settled_by(&deny), Some(("c".to_string(), "5".to_string())));
+        // The old guess (details under the action's own name) is not Twitch's shape.
+        let guessed = json!({ "broadcaster_user_login": "c", "action": "deny_unban_request",
+                              "deny_unban_request": { "user_id": "5" } });
+        assert!(settled_by(&guessed).is_none());
         let ban = json!({ "broadcaster_user_login": "c", "action": "ban", "ban": { "user_id": "5" } });
         assert!(settled_by(&ban).is_none());
         state().remove(channel);
