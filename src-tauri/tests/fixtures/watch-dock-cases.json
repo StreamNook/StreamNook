@@ -504,8 +504,7 @@
       "cells": [
         {
           "kind": "drops",
-          "size": "medium",
-          "resized": true,
+          "size": "large",
           "rect": {
             "x": 0.0,
             "y": 0.0,
@@ -717,7 +716,8 @@
       "cells": [
         {
           "kind": "drops",
-          "size": "medium",
+          "size": "large",
+          "resized": true,
           "rect": {
             "x": 0.0,
             "y": 0.0,
@@ -747,7 +747,8 @@
         },
         {
           "kind": "streamer",
-          "size": "medium",
+          "size": "large",
+          "resized": true,
           "rect": {
             "x": 0.0,
             "y": 491.0,
@@ -1217,7 +1218,8 @@
         },
         {
           "kind": "drops",
-          "size": "medium",
+          "size": "large",
+          "resized": true,
           "idle": true,
           "rect": {
             "x": 0.0,
@@ -2395,7 +2397,8 @@
       "cells": [
         {
           "kind": "drops",
-          "size": "medium",
+          "size": "large",
+          "resized": true,
           "rect": {
             "x": 0.0,
             "y": 0.0,

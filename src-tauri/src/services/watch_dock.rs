@@ -581,7 +581,18 @@ fn pack_grid(items: &[Item], req: &DockRequest, width: f64, top: f64, height: f6
                 cells.push(cell(*a, 0.0, lead));
                 cells.push(cell(*b, lead + GAP, half));
             }
-            Row::Wide(a) | Row::Big(a) => cells.push(cell(*a, 0.0, width)),
+            Row::Wide(a) | Row::Big(a) => {
+                let mut c = cell(*a, 0.0, width);
+                // A medium row grown past halfway from its maximum to its kind's large minimum
+                // draws the large form: more to see, never a tall card of blank glass.
+                let kind = items[*a].kind;
+                let promote = (kind.max[Size::Medium.index()] + kind.min[Size::Large.index()]) / 2.0;
+                if c.size == Size::Medium && kind.sizes.contains(&Size::Large) && *h >= promote {
+                    c.size = Size::Large;
+                    c.resized = c.size != items[*a].asked;
+                }
+                cells.push(c);
+            }
         }
         y += h + GAP;
     }
@@ -894,6 +905,18 @@ mod tests {
         assert!(free.height >= FREE_ROW_MIN);
         assert_eq!(bottom(&l), 400.0);
         inside(&l, 451.0, 400.0);
+    }
+
+    #[test]
+    fn a_medium_row_given_its_large_height_draws_large() {
+        // The split dragged toward chat leaves a 279 pt dock: Drops' row takes the spare.
+        let l = layout(&grid(w(&[("drops", "medium"), ("points", "small"), ("hype_train", "small"), ("streamer", "medium")]), 566.0, 279.0));
+        assert_eq!(l.cells[0].kind, "drops");
+        assert!(l.cells[0].rect.height >= 220.0);
+        assert_eq!(l.cells[0].size, Size::Large);
+        assert!(l.cells[0].resized);
+        let roomy = layout(&grid(w(&[("points", "medium")]), 451.0, 300.0));
+        assert_eq!(roomy.cells[0].size, Size::Medium, "a kind with no large form stays medium");
     }
 
     #[test]
