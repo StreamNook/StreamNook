@@ -212,8 +212,9 @@ pub const KINDS: [Kind; 13] = [
         line: "The newest clips from this broadcast.",
         sizes: &[Size::Medium, Size::Large],
         default: Size::Medium,
+        // Medium holds one clip row (its 81 pt thumbnail under the label); taller is blank glass.
         min: [0.0, 132.0, 240.0],
-        max: [0.0, 170.0, 340.0],
+        max: [0.0, 150.0, 340.0],
     },
     Kind {
         kind: "sound",
