@@ -400,11 +400,9 @@ fn set_surface(p: &mut Pulse, surface: &str, seq: u64, rooms: Vec<PulseRoom>, no
         .filter(|r| is_provider_id(&r.provider) && !r.channel.trim().is_empty())
         .take(MAX_ROOMS)
         .collect();
-    if rooms.is_empty() {
-        p.surfaces.remove(surface);
-    } else {
-        p.surfaces.insert(surface.to_string(), (seq, rooms));
-    }
+    // An empty set is kept with its seq (never removed), so an older declaration landing after it
+    // is still refused; an empty set watches nothing.
+    p.surfaces.insert(surface.to_string(), (seq, rooms));
     let watched = watched(p);
     for (key, room) in &watched {
         let r = p.rooms.entry(key.clone()).or_insert_with(|| Room {
@@ -476,10 +474,12 @@ fn emit(app: &AppHandle, view: &PulseView) {
 /// surface's declarations: an older one arriving late is ignored.
 #[tauri::command]
 pub async fn stream_pulse_watch(app: AppHandle, surface: String, seq: u64, rooms: Vec<PulseRoom>) -> Result<(), String> {
-    let Some(watched) = set_surface(&mut pulse(), &surface, seq, rooms, emote_moment::now_ms()) else {
+    if set_surface(&mut pulse(), &surface, seq, rooms, emote_moment::now_ms()).is_none() {
         return Ok(());
-    };
-    // The poller covers every watched room, also one only the player shows.
+    }
+    // The poller covers every watched room, also one only the player shows. The set is read again
+    // here, so two declarations racing each other both hand the poller the latest one.
+    let watched: Vec<PulseRoom> = watched(&pulse()).into_values().collect();
     let channels = watched
         .iter()
         .map(|r| crate::services::chat_dock_live::TabChannel {
@@ -542,6 +542,47 @@ mod tests {
         assert_eq!(key_of("youtube", "@SomeOne"), key_of("youtube", "youtube:@someone"));
     }
 
+    fn row(provider: &str, channel: &str) -> ChatMessage {
+        ChatMessage {
+            id: "m1".into(),
+            user_id: "u1".into(),
+            username: "someone".into(),
+            display_name: "Someone".into(),
+            color: None,
+            badges: vec![],
+            timestamp: "2026-11-25T10:00:00Z".into(),
+            content: "hello".into(),
+            provider: provider.into(),
+            channel: channel.into(),
+            received_at_ms: None,
+            badges_resolved: false,
+            emotes: vec![],
+            tags: HashMap::new(),
+            layout: Default::default(),
+            segments: vec![],
+            metadata: Default::default(),
+        }
+    }
+
+    /// The key a real row files under (what the chat hook sees) is the key a surface watches and a
+    /// poll answers under, on every platform's row shape.
+    #[test]
+    fn real_rows_land_on_the_key_the_surface_watches() {
+        use crate::services::chat_rules::MessageFacts;
+        use crate::services::providers::key::make_key;
+        // Twitch rows carry `#login`; Kick and YouTube rows carry their composite room key.
+        let cases = [
+            (row("twitch", "#Shroud"), key_of("twitch", "shroud")),
+            (row("kick", &make_key("kick", "xQc")), key_of("kick", "kick:xqc")),
+            (row("kick", &make_key("kick", "xqc")), key_of("kick", "xqc")),
+            (row("youtube", &make_key("youtube", "@SomeOne")), key_of("youtube", "@SomeOne")),
+        ];
+        for (msg, watched) in cases {
+            let facts = MessageFacts::from_message(&msg);
+            assert_eq!(facts.channel_key, watched, "{} row {}", msg.provider, msg.channel);
+        }
+    }
+
     #[test]
     fn a_surface_replaces_its_set_and_an_old_declaration_never_undoes_a_new_one() {
         let mut p = fresh();
@@ -555,9 +596,11 @@ mod tests {
         // Past the keep window a is dropped.
         set_surface(&mut p, "other", 1, vec![], now + KEEP_AFTER_MS + 1).expect("taken");
         assert!(!p.rooms.contains_key("a"));
-        // An empty set ends the surface.
+        // An empty set ends the surface, and an older set landing after it is still refused.
         let left = set_surface(&mut p, "iphone/dock", 4, vec![], now + KEEP_AFTER_MS + 2).expect("taken");
         assert!(left.is_empty());
+        assert!(set_surface(&mut p, "iphone/dock", 3, vec![room("twitch", "late")], now + KEEP_AFTER_MS + 3).is_none());
+        assert!(watched(&p).is_empty(), "a late older set never watches again");
     }
 
     #[test]

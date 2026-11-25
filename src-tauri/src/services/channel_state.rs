@@ -824,6 +824,8 @@ async fn refresh_viewers(inner: &Inner) {
     }
     for (id, login) in &went_offline {
         crate::services::watch_session::on_polled_offline(&inner.app, id, login);
+        // Confirmed offline (after the two-miss hold): the pulse's count ends here.
+        crate::services::stream_pulse::note_viewers("twitch", login, crate::services::stream_pulse::Viewers::Offline);
     }
     let live_logins = live_logins(&*inner.state.read().await, &by_login);
     refresh_collab(inner, &by_login, &live_logins).await;

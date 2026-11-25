@@ -3113,7 +3113,9 @@ pub fn run() {
             commands::chat_tabs::chat_tabs_remove,
             #[cfg(mobile)]
             commands::chat_tabs::chat_tabs_set_active,
+            #[cfg(mobile)]
             commands::chat_tabs::chat_tabs_set_second,
+            #[cfg(mobile)]
             commands::chat_tabs::chat_tabs_swap,
             #[cfg(mobile)]
             commands::chat_tabs::chat_tabs_connect,

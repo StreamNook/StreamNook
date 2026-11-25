@@ -177,10 +177,6 @@ pub fn cancel(app: &AppHandle) -> SleepTimerState {
     current
 }
 
-fn still_current(generation: u64) -> bool {
-    TIMER.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|t| t.generation == generation)
-}
-
 async fn run(app: AppHandle, generation: u64, ends_at_ms: i64) {
     let fade_at = ends_at_ms - (FADE_SECS as i64) * 1000;
     let wait = (fade_at - now_ms()).max(0) as u64;
@@ -195,11 +191,15 @@ async fn run(app: AppHandle, generation: u64, ends_at_ms: i64) {
     push(&app, &state());
     let wait = (ends_at_ms - now_ms()).max(0) as u64;
     tokio::time::sleep(Duration::from_millis(wait)).await;
-    if !still_current(generation) {
-        return;
+    // Off before the stop, so the stop's own cancel finds nothing to cancel. The check and the take
+    // are one hold of the lock: a "+15" landing between them would otherwise be thrown away.
+    {
+        let mut timer = TIMER.lock().unwrap_or_else(|e| e.into_inner());
+        if !timer.is_some_and(|t| t.generation == generation) {
+            return;
+        }
+        timer.take();
     }
-    // Off before the stop, so the stop's own cancel finds nothing to cancel.
-    TIMER.lock().unwrap_or_else(|e| e.into_inner()).take();
     log::info!("[SleepTimer] fired: stopping playback");
     push(&app, &snapshot(None, now_ms(), Some("fired")));
     let owner = app.clone();
