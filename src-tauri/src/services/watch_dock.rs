@@ -722,7 +722,7 @@ fn pack_grid(items: &[Item], req: &DockRequest, width: f64, top: f64, height: f6
     let max_of = |it: &Item| it.kind.max[it.size.index()].max(min_of(it));
     let mut items = items.to_vec();
     // Shrink large widgets to medium, last first, until every row fits or none is large.
-    let (rows, mut mins, mut maxs) = loop {
+    let (mut rows, mut mins, mut maxs) = loop {
         let rows = rows_of(&mut items);
         let span = |r: &Row, f: &dyn Fn(&Item) -> f64| r.members().iter().map(|m| f(&items[*m])).fold(0.0, f64::max);
         let mins: Vec<f64> = rows.iter().map(|r| span(r, &min_of)).collect();
@@ -739,16 +739,32 @@ fn pack_grid(items: &[Item], req: &DockRequest, width: f64, top: f64, height: f6
     fn used_of(mins: &[f64], k: usize) -> f64 {
         mins[..k].iter().sum::<f64>() + GAP * k.saturating_sub(1) as f64
     }
-    // The most rows that fit, with the pills row when some do not.
-    let mut keep = rows.len();
-    while keep > 0 {
-        let pills = if keep < rows.len() { GAP + PILL_ROW } else { 0.0 };
-        if used_of(&mins, keep) + pills <= height {
-            break;
+    // The most rows that fit, with the pills row when some do not. A row of working cards that
+    // does not fit folds on its own and the rows after it keep packing in list order: its fixed
+    // height is no wall (Your channel, Moderation, Drops on the Duo drew the channel alone over
+    // 175 pt of empty dock while Drops fit). Every other row that does not fit folds the tail.
+    let mut skipped: Vec<String> = Vec::new();
+    let keep = loop {
+        let mut keep = rows.len();
+        while keep > 0 {
+            let pills = if keep < rows.len() || !skipped.is_empty() { GAP + PILL_ROW } else { 0.0 };
+            if used_of(&mins, keep) + pills <= height {
+                break;
+            }
+            keep -= 1;
         }
-        keep -= 1;
-    }
-    let folded: Vec<String> = rows[keep..].iter().flat_map(|r| r.members()).map(|m| items[m].kind.kind.to_string()).collect();
+        let all_working = |r: &Row| r.members().iter().all(|m| items[*m].kind.working);
+        if keep + 1 < rows.len() && all_working(&rows[keep]) {
+            skipped.extend(rows[keep].members().iter().map(|m| items[*m].kind.kind.to_string()));
+            rows.remove(keep);
+            mins.remove(keep);
+            maxs.remove(keep);
+            continue;
+        }
+        break keep;
+    };
+    let folded: Vec<String> =
+        skipped.into_iter().chain(rows[keep..].iter().flat_map(|r| r.members()).map(|m| items[m].kind.kind.to_string())).collect();
     if keep == 0 {
         // No row fits beside the pills: the pills row is the whole dock.
         return Packed { cells: Vec::new(), folded, more: Some(rect(0.0, top, width, height)), free: None, withheld: false };
@@ -1659,7 +1675,11 @@ mod tests {
             // Slice 3: the working cards (role-gated, fixed slots).
             ("slice3_viewer_sees_no_role_card", with(w(&[("moderation", "medium"), ("channel", "medium"), ("drops", "medium")]), 451.0, 378.0, &|_| {})),
             ("slice3_moderation_beside_drops", with(w(&[("moderation", "medium"), ("drops", "medium")]), 451.0, 378.0, &|r| r.role = Some("moderator".into()))),
-            ("slice3_channel_moderation_drops_fold", with(w(&[("channel", "medium"), ("moderation", "medium"), ("drops", "medium")]), 451.0, 378.0, &|r| r.role = Some("broadcaster".into()))),
+            // Moderation does not fit after Your channel: it folds alone and Drops still draws.
+            ("slice3_moderation_folds_alone_drops_draws", with(w(&[("channel", "medium"), ("moderation", "medium"), ("drops", "medium")]), 451.0, 378.0, &|r| r.role = Some("broadcaster".into()))),
+            ("slice3_first_working_card_folds_alone", with(w(&[("moderation", "medium"), ("drops", "medium")]), 451.0, 200.0, &|r| r.role = Some("moderator".into()))),
+            // An ordinary card that does not fit still folds everything after it.
+            ("slice3_ordinary_card_folds_the_tail", with(w(&[("streamer", "large"), ("drops", "medium"), ("moderation", "medium")]), 451.0, 300.0, &|r| r.role = Some("moderator".into()))),
             ("slice3_moderation_large_beside_hype", with(w(&[("moderation", "large"), ("hype_train", "medium")]), 451.0, 378.0, &|r| r.role = Some("moderator".into()))),
             ("slice3_moderation_large_size_back", with(w(&[("moderation", "large"), ("drops", "medium"), ("hype_train", "medium")]), 451.0, 378.0, &|r| r.role = Some("moderator".into()))),
             ("slice3_fresh_dock_plus_moderation", with(w(&[("drops", "medium"), ("points", "small"), ("streamer", "medium"), ("moderation", "medium")]), 451.0, 378.0, &|r| r.role = Some("moderator".into()))),
