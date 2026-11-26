@@ -1869,6 +1869,11 @@ pub struct WatchDockSettings {
     /// Where a prediction or poll goes: `dock` (it takes the dock over) or `chat` (the top of
     /// chat, as on a phone).
     pub live_cards: String,
+    /// The Commands card's pinned commands in order (`builtin:<name>`, `custom:<trigger>`,
+    /// `services::dock_pad`). Absent is the fresh install's pad; an empty list is a pad the
+    /// viewer emptied. Written only by Rust (`dock_command_pad_edit`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commands: Option<Vec<String>>,
     /// Keys the phones add to this group before this struct names them.
     #[serde(flatten)]
     pub extra: HashMap<String, serde_json::Value>,
@@ -1882,13 +1887,14 @@ impl Default for WatchDockSettings {
             handle: true,
             widgets: None,
             live_cards: "dock".to_string(),
+            commands: None,
             extra: HashMap::new(),
         }
     }
 }
 
 impl WatchDockSettings {
-    const NAMED: [&'static str; 5] = ["arrangement", "splits", "handle", "widgets", "live_cards"];
+    const NAMED: [&'static str; 6] = ["arrangement", "splits", "handle", "widgets", "live_cards", "commands"];
 
     pub fn from_value(v: &serde_json::Value) -> Self {
         use crate::services::watch_dock::{other_keys, read_widgets, read_word};
@@ -1902,6 +1908,7 @@ impl WatchDockSettings {
             handle: v.get("handle").and_then(|h| h.as_bool()).unwrap_or(d.handle),
             widgets: read_widgets(v.get("widgets")),
             live_cards: read_word(v.get("live_cards"), &["dock", "chat"], &d.live_cards),
+            commands: crate::services::dock_pad::read_commands(v.get("commands")),
             extra: other_keys(v, &Self::NAMED),
         }
     }
@@ -3553,6 +3560,19 @@ mod backup_persistence_tests {
         let back = serde_json::to_value(&parsed).unwrap();
         assert_eq!(back["watch_dock"]["widgets"][1]["size"], "huge");
         assert!(back["watch_dock"]["splits"].get("b").is_none(), "a default split writes nothing");
+        assert!(back["watch_dock"].get("commands").is_none(), "a never-saved pad writes nothing");
+
+        // The Commands card's pins: strings only, kept in order, written once (never also in the
+        // group's catch-all, where flatten would write the stale copy after the field).
+        let mut value = serde_json::to_value(Settings::default()).unwrap();
+        value["watch_dock"] = serde_json::json!({ "commands": ["builtin:uptime", 7, "custom:hype"] });
+        let parsed: Settings = serde_json::from_value(value).unwrap();
+        assert_eq!(parsed.watch_dock.commands, Some(vec!["builtin:uptime".to_string(), "custom:hype".to_string()]));
+        assert!(!parsed.watch_dock.extra.contains_key("commands"));
+        let back = serde_json::to_value(&parsed).unwrap();
+        assert_eq!(back["watch_dock"]["commands"], serde_json::json!(["builtin:uptime", "custom:hype"]));
+        let again: Settings = serde_json::from_value(back).unwrap();
+        assert_eq!(again.watch_dock.commands, parsed.watch_dock.commands);
 
         // An empty group reads every default (the handle on), and junk anywhere in the group
         // never fails the settings load.

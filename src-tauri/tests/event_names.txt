@@ -90,6 +90,7 @@ multichat-popout-closed
 my-clips://changed
 new-favorite-drops
 notice-action-pending
+nuke://changed
 own-accolades-changed
 performance-state
 platform-account-changed

@@ -225,13 +225,30 @@ fn snapshot(channel: &str, now: i64) -> Vec<UnbanRequest> {
         .unwrap_or_default()
 }
 
+/// One request that just left the list, and who settled it, so a sheet can keep its row in place
+/// with the outcome ("Approved by kay_lee") instead of losing it under a thumb.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Settled {
+    pub request_id: String,
+    pub user_id: String,
+    /// The moderator who settled it (None when nothing says who: a 404 or a merge).
+    pub by_id: Option<String>,
+    pub by_name: Option<String>,
+    /// "approved", "denied" or "unbanned".
+    pub action: String,
+}
+
 fn emit(channel: &str) {
+    emit_settled(channel, Vec::new());
+}
+
+fn emit_settled(channel: &str, settled: Vec<Settled>) {
     let requests = snapshot(channel, now_ms());
     if let Some(app) = crate::services::providers::app_handle() {
         use tauri::Emitter;
         let _ = app.emit(
             "unban-requests",
-            serde_json::json!({ "channel": channel, "requests": requests }),
+            serde_json::json!({ "channel": channel, "requests": requests, "settled": settled }),
         );
     }
 }
@@ -259,26 +276,27 @@ fn add(row: UnbanRequest) -> bool {
 }
 
 /// Drop a chatter's request in a channel. Returns whether one was there.
-fn remove_user(channel: &str, user_id: &str, now: i64) -> bool {
+/// Drop a chatter's requests. Returns the ids removed (empty: nothing changed).
+fn remove_user(channel: &str, user_id: &str, now: i64) -> Vec<String> {
     let mut map = state();
     // A channel never read has no requests and no read in flight to guard.
-    let Some(st) = map.get_mut(channel) else { return false };
+    let Some(st) = map.get_mut(channel) else { return Vec::new() };
     st.gone.retain(|_, at| now - *at < GONE_MS);
     st.gone.insert(user_id.to_string(), now);
-    let before = st.rows.len();
+    let removed: Vec<String> = st.rows.iter().filter(|r| r.user_id == user_id).map(|r| r.id.clone()).collect();
     st.rows.retain(|r| r.user_id != user_id);
-    st.rows.len() != before
+    removed
 }
 
-/// Drop a request by id, wherever it is. Returns its channel.
-fn remove_id(request_id: &str, now: i64) -> Option<String> {
+/// Drop a request by id, wherever it is. Returns its channel and chatter.
+fn remove_id(request_id: &str, now: i64) -> Option<(String, String)> {
     let mut map = state();
     for (channel, st) in map.iter_mut() {
         if let Some(pos) = st.rows.iter().position(|r| r.id == request_id) {
             let row = st.rows.remove(pos);
             st.gone.retain(|_, at| now - *at < GONE_MS);
-            st.gone.insert(row.user_id, now);
-            return Some(channel.clone());
+            st.gone.insert(row.user_id.clone(), now);
+            return Some((channel.clone(), row.user_id));
         }
     }
     None
@@ -315,9 +333,27 @@ pub fn settled_by(event: &Value) -> Option<(String, String)> {
 /// request off the list.
 pub fn on_moderate(event: &Value) {
     let Some((channel, user_id)) = settled_by(event) else { return };
-    if remove_user(&channel, &user_id, now_ms()) {
-        emit(&channel);
+    let removed = remove_user(&channel, &user_id, now_ms());
+    if removed.is_empty() {
+        return;
     }
+    let action = match event.get("action").and_then(Value::as_str) {
+        Some("approve_unban_request") => "approved",
+        Some("deny_unban_request") => "denied",
+        _ => "unbanned",
+    };
+    let by_id = event.get("moderator_user_id").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+    let by_name = event
+        .get("moderator_user_name")
+        .or_else(|| event.get("moderator_user_login"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let settled = removed
+        .into_iter()
+        .map(|request_id| Settled { request_id, user_id: user_id.clone(), by_id: by_id.clone(), by_name: by_name.clone(), action: action.to_string() })
+        .collect();
+    emit_settled(&channel, settled);
 }
 
 async fn moderator_id() -> Result<(String, String), String> {
@@ -432,6 +468,7 @@ pub async fn resolve_unban_request(
     text: Option<String>,
 ) -> Result<(), String> {
     let (token, me) = moderator_id().await?;
+    let me_id = me.clone();
     let mut query: Vec<(&str, String)> = vec![
         ("broadcaster_id", channel_id.trim().to_string()),
         ("moderator_id", me),
@@ -452,8 +489,16 @@ pub async fn resolve_unban_request(
         .map_err(|_| refusal_words(&Refusal::Other).to_string())?;
     let status = resp.status().as_u16();
     if resp.status().is_success() {
-        if let Some(channel) = remove_id(&request_id, now_ms()) {
-            emit(&channel);
+        if let Some((channel, user_id)) = remove_id(&request_id, now_ms()) {
+            // Your own answer: the sheet that sent it shows its outcome in the row.
+            let settled = Settled {
+                request_id: request_id.clone(),
+                user_id,
+                by_id: Some(me_id),
+                by_name: None,
+                action: if approve { "approved" } else { "denied" }.to_string(),
+            };
+            emit_settled(&channel, vec![settled]);
         }
         return Ok(());
     }
@@ -462,7 +507,7 @@ pub async fn resolve_unban_request(
     let why = refusal(status);
     match why {
         Refusal::AlreadyHandled => {
-            if let Some(channel) = remove_id(&request_id, now_ms()) {
+            if let Some((channel, _)) = remove_id(&request_id, now_ms()) {
                 emit(&channel);
             }
         }
@@ -605,7 +650,7 @@ mod tests {
         let mut r = row("q1", "88", NOW);
         r.channel = channel.into();
         add(r);
-        assert_eq!(remove_id("q1", NOW).as_deref(), Some(channel));
+        assert_eq!(remove_id("q1", NOW), Some((channel.to_string(), "88".to_string())));
         assert!(remove_id("q1", NOW).is_none());
         assert!(state().get(channel).unwrap().gone.contains_key("88"));
         state().remove(channel);

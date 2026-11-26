@@ -240,6 +240,20 @@ fn key(channel: &str) -> String {
     channel.trim_start_matches('#').to_lowercase()
 }
 
+/// A room's open /nuke windows changed (one opened, closed, was stopped or undone): the
+/// Moderation card and sheets read `nuke_active` again on it. Payload `{channel, active}`.
+pub const NUKE_CHANGED: &str = "nuke://changed";
+
+/// Says a room's windows changed. Called after the state lock is released.
+fn announce(channel: &str) {
+    let ch = key(channel);
+    let active = active_count(&ch) > 0;
+    if let Some(app) = crate::services::providers::app_handle() {
+        use tauri::Emitter;
+        let _ = app.emit(NUKE_CHANGED, serde_json::json!({ "channel": ch, "active": active }));
+    }
+}
+
 /// Remember a nuke that just ran, and open its future window when it has one.
 /// Returns the record's id.
 pub fn remember(channel: &str, broadcaster_id: &str, parsed: &ParsedNuke, affected: Vec<Affected>, now_ms: i64) -> u64 {
@@ -259,11 +273,17 @@ pub fn remember(channel: &str, broadcaster_id: &str, parsed: &ParsedNuke, affect
         future_expires_ms: if parsed.future_seconds > 0 { now_ms + parsed.future_seconds as i64 * 1000 } else { 0 },
         seen,
     }));
-    let mut s = state();
-    s.last.insert(ch.clone(), record.clone());
-    if parsed.future_seconds > 0 {
-        s.active.entry(ch).or_default().push(record);
-        recount(&s);
+    let opened = parsed.future_seconds > 0;
+    {
+        let mut s = state();
+        s.last.insert(ch.clone(), record.clone());
+        if opened {
+            s.active.entry(ch.clone()).or_default().push(record);
+            recount(&s);
+        }
+    }
+    if opened {
+        announce(&ch);
     }
     id
 }
@@ -277,15 +297,19 @@ pub fn set_closer(id: u64, task: tauri::async_runtime::JoinHandle<()>) {
 /// more people it caught, or None when it was already stopped.
 pub fn close(channel: &str, id: u64) -> Option<(String, usize)> {
     let ch = key(channel);
-    let mut s = state();
-    s.closers.remove(&id);
-    let list = s.active.get_mut(&ch)?;
-    let pos = list.iter().position(|r| r.lock().map(|r| r.id == id).unwrap_or(false))?;
-    let record = list.remove(pos);
-    if list.is_empty() {
-        s.active.remove(&ch);
-    }
-    recount(&s);
+    let record = {
+        let mut s = state();
+        s.closers.remove(&id);
+        let list = s.active.get_mut(&ch)?;
+        let pos = list.iter().position(|r| r.lock().map(|r| r.id == id).unwrap_or(false))?;
+        let record = list.remove(pos);
+        if list.is_empty() {
+            s.active.remove(&ch);
+        }
+        recount(&s);
+        record
+    };
+    announce(&ch);
     let r = record.lock().ok()?;
     Some((r.source.clone(), r.affected.len().saturating_sub(r.initial_affected)))
 }
@@ -293,18 +317,22 @@ pub fn close(channel: &str, id: u64) -> Option<(String, usize)> {
 /// `/nuke stop`: end every open window in a room. Returns how many.
 pub fn stop(channel: &str) -> usize {
     let ch = key(channel);
-    let mut s = state();
-    let Some(list) = s.active.remove(&ch) else { return 0 };
-    for record in &list {
-        if let Ok(mut r) = record.lock() {
-            r.future_expires_ms = 0;
-            if let Some(task) = s.closers.remove(&r.id) {
-                task.abort();
+    let stopped = {
+        let mut s = state();
+        let Some(list) = s.active.remove(&ch) else { return 0 };
+        for record in &list {
+            if let Ok(mut r) = record.lock() {
+                r.future_expires_ms = 0;
+                if let Some(task) = s.closers.remove(&r.id) {
+                    task.abort();
+                }
             }
         }
-    }
-    recount(&s);
-    list.len()
+        recount(&s);
+        list.len()
+    };
+    announce(&ch);
+    stopped
 }
 
 /// How many windows are open in a room.
@@ -323,25 +351,35 @@ pub struct UndoPlan {
 
 pub fn take_last(channel: &str) -> Option<UndoPlan> {
     let ch = key(channel);
-    let mut s = state();
-    let record = s.last.remove(&ch)?;
-    if let Some(list) = s.active.get_mut(&ch) {
-        list.retain(|r| !Arc::ptr_eq(r, &record));
-        if list.is_empty() {
-            s.active.remove(&ch);
+    let (plan, closed) = {
+        let mut s = state();
+        let record = s.last.remove(&ch)?;
+        let before = s.active.get(&ch).map(Vec::len).unwrap_or(0);
+        if let Some(list) = s.active.get_mut(&ch) {
+            list.retain(|r| !Arc::ptr_eq(r, &record));
+            if list.is_empty() {
+                s.active.remove(&ch);
+            }
         }
+        let closed = s.active.get(&ch).map(Vec::len).unwrap_or(0) != before;
+        recount(&s);
+        let r = record.lock().ok()?;
+        if let Some(task) = s.closers.remove(&r.id) {
+            task.abort();
+        }
+        let plan = UndoPlan {
+            source: r.source.clone(),
+            broadcaster_id: r.broadcaster_id.clone(),
+            action: r.action,
+            affected: r.affected.clone(),
+        };
+        (plan, closed)
+    };
+    // /undo closed its open window: the expiry event never comes, so say it here.
+    if closed {
+        announce(&ch);
     }
-    recount(&s);
-    let r = record.lock().ok()?;
-    if let Some(task) = s.closers.remove(&r.id) {
-        task.abort();
-    }
-    Some(UndoPlan {
-        source: r.source.clone(),
-        broadcaster_id: r.broadcaster_id.clone(),
-        action: r.action,
-        affected: r.affected.clone(),
-    })
+    Some(plan)
 }
 
 /// The moderation call one catch needs, decided under the records' lock and

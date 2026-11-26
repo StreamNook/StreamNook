@@ -386,6 +386,63 @@ pub fn js_parse_int(raw: &str) -> Option<i64> {
 
 /// "30s", "5m", "1h30m", "2d", "1w", or a bare number of seconds, as
 /// milliseconds. Units go in that order, each at most once.
+/// Why a script line refuses before it runs: its usage, or a reason.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ScriptRefusal {
+    Usage(&'static str),
+    Err(String),
+}
+
+/// The lines a script command runs, split exactly as the dispatcher splits them (`/chain`,
+/// `/foreach`, `/timer`, `/runin`), or why it refuses; `None` for any other command. The
+/// dispatcher's own arms use it, so the dock's pad can never read a chain differently from how it
+/// runs (a hold chip is never a tap chip by a parsing drift).
+pub fn script_steps(command: &str, rest: &str) -> Option<Result<Vec<String>, ScriptRefusal>> {
+    let rest = rest.trim();
+    let (first, after) = rest.split_once(char::is_whitespace).map(|(a, b)| (a, b.trim())).unwrap_or((rest, ""));
+    Some(match command {
+        "chain" => {
+            let steps: Vec<String> = rest.split('|').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect();
+            if steps.len() < 2 {
+                Err(ScriptRefusal::Usage("/chain <command> | <command>"))
+            } else if steps.len() > MAX_CHAIN {
+                Err(ScriptRefusal::Err(format!("/chain takes up to {MAX_CHAIN} steps")))
+            } else {
+                Ok(steps)
+            }
+        }
+        "foreach" => {
+            let items: Vec<&str> = first.split(',').map(str::trim).filter(|s| !s.is_empty()).collect();
+            if items.is_empty() || after.is_empty() {
+                Err(ScriptRefusal::Usage("/foreach <a,b,c> <command with $>"))
+            } else if !after.contains('$') {
+                Err(ScriptRefusal::Err("Put $ where each item goes, for example /foreach a,b /shoutout $".to_string()))
+            } else if items.len() > MAX_FOREACH {
+                Err(ScriptRefusal::Err(format!("/foreach takes up to {MAX_FOREACH} items")))
+            } else {
+                Ok(items.iter().map(|i| after.replace('$', i)).collect())
+            }
+        }
+        "timer" => {
+            if first.eq_ignore_ascii_case("stop") {
+                Ok(Vec::new())
+            } else if parse_delay(first).is_none() || after.is_empty() {
+                Err(ScriptRefusal::Usage("/timer <delay> <command or message>"))
+            } else {
+                Ok(vec![after.to_string()])
+            }
+        }
+        "runin" => {
+            if first.is_empty() || after.is_empty() {
+                Err(ScriptRefusal::Usage("/runin <channel> <command or message>"))
+            } else {
+                Ok(vec![after.to_string()])
+            }
+        }
+        _ => return None,
+    })
+}
+
 pub fn parse_delay(raw: &str) -> Option<u64> {
     let s = raw.trim().to_lowercase();
     if s.is_empty() {
@@ -2199,6 +2256,21 @@ fn ext_usage(o: &mut Outcome, command: &str, fallback: &str) {
     o.info(format!("Usage: {usage}"));
 }
 
+/// A script command's lines (`script_steps`), or its refusal said in the outcome.
+fn script_or_refuse(o: &mut Outcome, command: &str, rest: &str) -> Option<Vec<String>> {
+    match script_steps(command, rest)? {
+        Ok(lines) => Some(lines),
+        Err(ScriptRefusal::Usage(usage)) => {
+            ext_usage(o, command, usage);
+            None
+        }
+        Err(ScriptRefusal::Err(why)) => {
+            o.err(why);
+            None
+        }
+    }
+}
+
 /// One Stream manager action through the door the Manage channel window uses,
 /// so a typed command and a press get the same rules and words.
 async fn manager_act(c: &Call<'_>, o: &mut Outcome, action: Value) -> Result<(), String> {
@@ -2774,39 +2846,18 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
             merge(o, s);
         }
         "foreach" => {
-            let items: Vec<String> = c.arg(0).split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect();
-            let template = c.from(1).trim().to_string();
-            if items.is_empty() || template.is_empty() {
-                ext_usage(o, "foreach", "/foreach <a,b,c> <command with $>");
-                return Ok(true);
-            }
-            if !template.contains('$') {
-                o.err("Put $ where each item goes, for example /foreach a,b /shoutout $");
-                return Ok(true);
-            }
-            if items.len() > MAX_FOREACH {
-                o.err(format!("/foreach takes up to {MAX_FOREACH} items"));
-                return Ok(true);
-            }
+            let Some(lines) = script_or_refuse(o, "foreach", c.rest) else { return Ok(true) };
             if c.depth >= MAX_SCRIPT_DEPTH {
                 o.err("Commands can only nest three deep");
                 return Ok(true);
             }
-            for item in items {
-                let s = run_script_line(c.ctx.clone(), template.replace('$', &item), c.depth + 1).await;
+            for line in lines {
+                let s = run_script_line(c.ctx.clone(), line, c.depth + 1).await;
                 merge(o, s);
             }
         }
         "chain" => {
-            let steps: Vec<String> = c.rest.split('|').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect();
-            if steps.len() < 2 {
-                ext_usage(o, "chain", "/chain <command> | <command>");
-                return Ok(true);
-            }
-            if steps.len() > MAX_CHAIN {
-                o.err(format!("/chain takes up to {MAX_CHAIN} steps"));
-                return Ok(true);
-            }
+            let Some(steps) = script_or_refuse(o, "chain", c.rest) else { return Ok(true) };
             if c.depth >= MAX_SCRIPT_DEPTH {
                 o.err("Commands can only nest three deep");
                 return Ok(true);

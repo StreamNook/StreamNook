@@ -11,6 +11,9 @@ const LOCAL: u8 = 1;
 const DESKTOP_ONLY: u8 = 2;
 const DEV_ONLY: u8 = 4;
 const SONG_ID: u8 = 8;
+/// Cannot be undone and reaches everyone (clear chat, run an ad, raid now, end a poll): a
+/// one-tap surface (the dock's Commands card) runs it on a press and hold.
+const HARSH: u8 = 16;
 
 /// One built-in command.
 pub struct Builtin {
@@ -42,6 +45,10 @@ impl Builtin {
     /// iPhone app plays through AVPlayer and has none, so its list leaves these out.
     pub fn song_id(&self) -> bool {
         self.flags & SONG_ID != 0
+    }
+    /// Cannot be undone and reaches everyone: one-tap surfaces hold to run it.
+    pub fn harsh(&self) -> bool {
+        self.flags & HARSH != 0
     }
 }
 
@@ -76,7 +83,7 @@ pub static BUILTINS: &[Builtin] = &[
     cmd("unmonitor", &[], "Moderator", "/unmonitor <username>", "Stop monitoring a user's messages", "", &[], 0),
     cmd("restrict", &[], "Moderator", "/restrict <username>", "Start restricting a user's messages", "A restricted user still sees chat as normal, but their messages only reach moderators until someone approves them.", &[], 0),
     cmd("unrestrict", &[], "Moderator", "/unrestrict <username>", "Stop restricting a user's messages", "", &[], 0),
-    cmd("clear", &[], "Chat Flow", "/clear", "Wipe the chat history", "", &[], 0),
+    cmd("clear", &[], "Chat Flow", "/clear", "Wipe the chat history", "", &[], HARSH),
     cmd("slow", &[], "Chat Flow", "/slow <seconds>", "Set limit on how often users can send messages", "Everyone except mods and VIPs has to wait this many seconds between messages. Turn it off with /slowoff.", &["/slow 10", "/slow 120"], 0),
     cmd("slowoff", &[], "Chat Flow", "/slowoff", "Disable slow mode", "", &[], 0),
     cmd("followers", &[], "Chat Flow", "/followers [duration]", "Restrict chat to followers", "With no duration anyone who follows can talk. A duration means they must have followed for at least that long. Turn it off with /followersoff.", &["/followers", "/followers 10m", "/followers 1d"], 0),
@@ -90,10 +97,10 @@ pub static BUILTINS: &[Builtin] = &[
     cmd("announce", &[], "Engagement", "/announce <message>", "Highlight a message for chat's attention", "The message shows with a colored band in every viewer’s chat, the same as the Twitch /announce.", &["/announce Raffle winners in five minutes"], 0),
     cmd("shoutout", &[], "Engagement", "/shoutout <username>", "Share another streamer's channel", "Posts an official Twitch shoutout with the channel card. Twitch allows one every two minutes, and the same person once per hour.", &["/shoutout someone"], 0),
     cmd("poll", &[], "Channel", "/poll", "Open the poll builder. Broadcaster, editors and moderators", "", &[], 0),
-    cmd("commercial", &[], "Broadcaster", "/commercial [seconds]", "Run a commercial for all viewers (30-180s)", "Runs an ad break for viewers without ad-free status. Length must be 30, 60, 90, 120, 150 or 180 seconds.", &["/commercial", "/commercial 90"], 0),
+    cmd("commercial", &[], "Broadcaster", "/commercial [seconds]", "Run a commercial for all viewers (30-180s)", "Runs an ad break for viewers without ad-free status. Length must be 30, 60, 90, 120, 150 or 180 seconds.", &["/commercial", "/commercial 90"], HARSH),
     cmd("goal", &[], "Broadcaster", "/goal", "Make or edit a sub or follower goal", "Opens your Creator Goals page on Twitch, the only place goals can be made or changed.", &[], 0),
     cmd("prediction", &[], "Channel", "/prediction", "Open the prediction builder. Broadcaster, editors and moderators", "", &[], 0),
-    cmd("raid", &[], "Broadcaster", "/raid <channel>", "Send viewers to another live channel", "Starts the raid countdown. Everyone watching moves to the target when it fires. Cancel with /unraid.", &["/raid someone"], 0),
+    cmd("raid", &[], "Broadcaster", "/raid <channel>", "Send viewers to another live channel", "Starts the raid countdown. Everyone watching moves to the target when it fires. Cancel with /unraid.", &["/raid someone"], HARSH),
     cmd("unraid", &["raidcancel"], "Broadcaster", "/unraid", "Cancel the active raid", "", &[], 0),
     cmd("marker", &[], "Broadcaster", "/marker [description]", "Add a stream marker", "Adds a marker at the current point in the VOD so you can find the moment later in the highlighter.", &["/marker", "/marker great play"], 0),
     cmd("clearmessages", &["clearchat"], "Everyone", "/clearmessages", "Hide messages currently shown in this chat. Visual only, not the moderator /clear.", "Clears what you see in this pane. Nothing is deleted for anyone else.", &[], LOCAL),
@@ -114,15 +121,15 @@ pub static BUILTINS: &[Builtin] = &[
     cmd("usercard", &["userinfo"], "Everyone", "/usercard <user>", "Open a user's StreamNook profile card", "", &["/usercard someuser"], LOCAL),
     cmd("user", &[], "Everyone", "/user <user>", "Open a user's StreamNook profile card", "", &["/user someuser"], LOCAL),
     cmd("banid", &[], "Moderator", "/banid <userID> [reason]", "Ban by Twitch user ID (works on suspended accounts that /ban no longer reaches)", "", &["/banid 12345678 ban evasion"], 0),
-    cmd("nuke", &[], "Moderator", "/nuke <pattern> <action> <past[:future]>", "Mass-action by phrase or /regex/. action = delete | ban | duration. Example: /nuke spam ban 5m:1m. Use /nuke stop to end a running window early.", "Looks back over the past window and acts on every message that matches. A future window keeps catching new matches for that long. The preview above the box shows how many messages and people it would hit before you press Enter.", &["/nuke spam ban 5m:1m", "/nuke /bad\\s*word/ delete 10m", "/nuke stop"], 0),
-    cmd("undo", &[], "Moderator", "/undo", "Reverse the most recent /nuke on this channel (bans and timeouts only, deletes are permanent)", "Unbans or untimes-out everyone the last /nuke hit. Deleted messages cannot come back.", &[], 0),
-    cmd("endpoll", &[], "Channel", "/endpoll", "End the running poll and leave the result on screen. Broadcaster, editors and moderators", "", &[], 0),
-    cmd("cancelpoll", &["deletepoll"], "Channel", "/cancelpoll", "Cancel the running poll and hide it entirely. Broadcaster, editors and moderators", "", &[], 0),
-    cmd("lockprediction", &[], "Channel", "/lockprediction", "Stop taking bets on the running prediction. Broadcaster, editors and moderators", "", &[], 0),
-    cmd("cancelprediction", &[], "Channel", "/cancelprediction", "Cancel the running prediction and refund everyone. Broadcaster, editors and moderators", "", &[], 0),
-    cmd("completeprediction", &[], "Channel", "/completeprediction <number|title>", "Pay out the running prediction to a winning outcome, by position or name. Broadcaster, editors and moderators", "", &["/completeprediction 1", "/completeprediction Yes"], 0),
+    cmd("nuke", &[], "Moderator", "/nuke <pattern> <action> <past[:future]>", "Mass-action by phrase or /regex/. action = delete | ban | duration. Example: /nuke spam ban 5m:1m. Use /nuke stop to end a running window early.", "Looks back over the past window and acts on every message that matches. A future window keeps catching new matches for that long. The preview above the box shows how many messages and people it would hit before you press Enter.", &["/nuke spam ban 5m:1m", "/nuke /bad\\s*word/ delete 10m", "/nuke stop"], HARSH),
+    cmd("undo", &[], "Moderator", "/undo", "Reverse the most recent /nuke on this channel (bans and timeouts only, deletes are permanent)", "Unbans or untimes-out everyone the last /nuke hit. Deleted messages cannot come back.", &[], HARSH),
+    cmd("endpoll", &[], "Channel", "/endpoll", "End the running poll and leave the result on screen. Broadcaster, editors and moderators", "", &[], HARSH),
+    cmd("cancelpoll", &["deletepoll"], "Channel", "/cancelpoll", "Cancel the running poll and hide it entirely. Broadcaster, editors and moderators", "", &[], HARSH),
+    cmd("lockprediction", &[], "Channel", "/lockprediction", "Stop taking bets on the running prediction. Broadcaster, editors and moderators", "", &[], HARSH),
+    cmd("cancelprediction", &[], "Channel", "/cancelprediction", "Cancel the running prediction and refund everyone. Broadcaster, editors and moderators", "", &[], HARSH),
+    cmd("completeprediction", &[], "Channel", "/completeprediction <number|title>", "Pay out the running prediction to a winning outcome, by position or name. Broadcaster, editors and moderators", "", &["/completeprediction 1", "/completeprediction Yes"], HARSH),
     cmd("pin", &[], "Moderator", "/pin <id|@user> [duration] | /pin <message>", "Pin a message by its id, pin that person's most recent one, or send a message and pin it. Length from 30s to 30m for an id or a user; leave it off to pin until the stream ends", "Pinned messages sit above chat for everyone until the timer ends or a mod runs /unpin. A message you send with /pin stays pinned until the stream ends.", &["/pin @someuser", "/pin @someuser 5m", "/pin Giveaway starts at the top of the hour"], 0),
-    cmd("unpin", &[], "Moderator", "/unpin", "Remove the currently pinned message", "", &[], 0),
+    cmd("unpin", &[], "Moderator", "/unpin", "Remove the currently pinned message", "", &[], HARSH),
     cmd("blockterm", &[], "Moderator", "/blockterm <phrase>", "Add a phrase to the channel's AutoMod blocked terms", "AutoMod holds any message with that phrase for moderator review.", &["/blockterm free followers"], 0),
     cmd("unblockterm", &[], "Moderator", "/unblockterm <phrase>", "Remove a phrase from the channel's AutoMod blocked terms", "", &[], 0),
     cmd("refresh", &[], "Everyone", "/refresh", "Force re-fetch emotes for this channel (busts the local cache)", "Refetches Twitch, 7TV, BTTV and FFZ emotes for this channel. Use it when a new emote is not showing yet.", &[], LOCAL),
@@ -133,7 +140,7 @@ pub static BUILTINS: &[Builtin] = &[
     cmd("help", &[], "Everyone", "/help [command]", "Show how a command works, or list them all", "", &["/help", "/help timeout"], LOCAL),
     cmd("untimeout", &[], "Moderator", "/untimeout <username>", "End a timeout early", "Add --channel to end it in other chats you moderate instead of this one.", &["/untimeout someuser", "/untimeout --channel otherchat someuser"], 0),
     cmd("warn", &[], "Moderator", "/warn <username> <reason>", "Send a warning they must acknowledge before chatting again", "They see your reason and have to accept it before they can type again. Nothing else happens to them.", &["/warn someuser keep it friendly"], 0),
-    cmd("shield", &[], "Moderator", "/shield", "Turn on Shield Mode", "Shield Mode applies the stricter chat settings you set up for raids and harassment, all at once.", &[], 0),
+    cmd("shield", &[], "Moderator", "/shield", "Turn on Shield Mode", "Shield Mode applies the stricter chat settings you set up for raids and harassment, all at once.", &[], HARSH),
     cmd("shieldoff", &[], "Moderator", "/shieldoff", "Turn off Shield Mode", "", &[], 0),
     cmd("announceblue", &[], "Engagement", "/announceblue <message>", "Announcement with a blue band", "", &["/announceblue Stream starts in 5"], 0),
     cmd("announcegreen", &[], "Engagement", "/announcegreen <message>", "Announcement with a green band", "", &[], 0),
@@ -210,7 +217,7 @@ pub static BUILTINS: &[Builtin] = &[
     cmd("modlogs", &[], "Moderator", "/modlogs", "Show or hide the moderation log", "", &[], LOCAL | DESKTOP_ONLY),
     cmd("requests", &[], "Moderator", "/requests", "Open the reward requests queue", "Opens Twitch's reward queue for this channel in your browser.", &[], 0),
     cmd("raidbrowser", &[], "Broadcaster", "/raidbrowser", "List live channels you follow to raid", "", &[], LOCAL),
-    cmd("raidsend", &[], "Broadcaster", "/raidsend", "Send the raid now instead of waiting for the countdown", "", &[], 0),
+    cmd("raidsend", &[], "Broadcaster", "/raidsend", "Send the raid now instead of waiting for the countdown", "", &[], HARSH),
     cmd("massunban", &["unbanall"], "Broadcaster", "/massunban [stop]", "Unban everyone in your channel", "Lifts every permanent ban, about three a second, and asks you to confirm first. /massunban stop ends it. Timeouts run out by themselves.", &[], 0),
     cmd("leadmod", &[], "Broadcaster", "/leadmod <username>", "Make a moderator a lead moderator", "", &[], 0),
     cmd("unleadmod", &[], "Broadcaster", "/unleadmod <username>", "Remove a lead moderator", "", &[], 0),

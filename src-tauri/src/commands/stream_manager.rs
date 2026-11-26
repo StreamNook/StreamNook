@@ -28,6 +28,18 @@ pub async fn get_stream_manager(
     stream_manager::view(&state.twitch_auth, &channel_id, &channel_login).await
 }
 
+/// The account's role in a channel (`broadcaster`, `editor`, `moderator`,
+/// `moderator_editor` or `viewer`), for the phones' dock: which working cards it
+/// draws. A viewer when signed out; an error when the account could not be read.
+#[tauri::command]
+pub async fn stream_manager_role(
+    state: State<'_, AppState>,
+    channel_id: String,
+    channel_login: String,
+) -> Result<stream_manager::Role, String> {
+    stream_manager::dock_role(&state.twitch_auth, &channel_id, &channel_login).await
+}
+
 /// The stream info form's problems, counts and preview tile for a draft.
 #[tauri::command]
 pub async fn check_stream_info(channel_id: String, draft: StreamInfoDraft) -> Result<InfoCheck, String> {

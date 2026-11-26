@@ -526,11 +526,13 @@ fn handle_text(txt: &str, app_handle: &AppHandle, seen: &mut SeenMessages) -> Op
                 }
                 "automod.message.hold" => {
                     if let Some(row) = crate::services::automod_queue::AutomodQueue::from_hold_event(event) {
-                        let _ = app_handle.emit("eventsub://automod-hold", &row);
                         // The phones draw it inline in chat, where it arrived.
                         let frame = crate::services::automod_queue::row_frame(&row, None).to_string();
                         let channel = row.channel.clone();
+                        let announced = row.clone();
+                        // Queued first: a shell that reads the queue on this event finds the row.
                         crate::services::automod_queue::AutomodQueue::hold(row);
+                        let _ = app_handle.emit("eventsub://automod-hold", &announced);
                         tauri::async_runtime::spawn(async move {
                             crate::services::irc_service::ship_channel_frame(&channel, frame).await;
                         });
@@ -539,6 +541,9 @@ fn handle_text(txt: &str, app_handle: &AppHandle, seen: &mut SeenMessages) -> Op
                 "automod.message.update" => {
                     if let Some(row) = crate::services::automod_queue::AutomodQueue::update_row(event) {
                         let moderator = event.pointer("/moderator_user_name").and_then(|x| x.as_str());
+                        // Who decided, by id: a shell tells its own decision from another
+                        // moderator's even when this echo lands before its own request answers.
+                        let moderator_id = event.pointer("/moderator_user_id").and_then(|x| x.as_str());
                         let _ = app_handle.emit(
                             "eventsub://automod-update",
                             serde_json::json!({
@@ -546,6 +551,7 @@ fn handle_text(txt: &str, app_handle: &AppHandle, seen: &mut SeenMessages) -> Op
                                 "message_id": row.message_id,
                                 "status": row.status,
                                 "moderator": moderator,
+                                "moderator_user_id": moderator_id,
                                 "line": crate::services::automod_queue::resolved_line(&row),
                             }),
                         );

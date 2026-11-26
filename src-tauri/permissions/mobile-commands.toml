@@ -59,4 +59,8 @@ allow = [
   "search_chat_rooms",
   "chat_picker",
   "rebuild_chat",
+  "stream_manager_role",
+  "dock_command_pad",
+  "dock_command_pad_edit",
+  "mod_card_next",
 ]

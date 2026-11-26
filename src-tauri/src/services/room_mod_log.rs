@@ -44,6 +44,11 @@ pub struct LogEntry {
     pub at_ms: i64,
     /// A ban or timeout that Unban would lift.
     pub liftable: bool,
+    /// The acting moderator's Twitch id (`moderator_user_id`), so a shell tells its own action
+    /// from another moderator's.
+    pub moderator_id: Option<String>,
+    /// When a timeout ends (unix ms), so a "Lift timeout" past it is settled, not offered.
+    pub expires_at_ms: Option<i64>,
 }
 
 static LOG: OnceLock<Mutex<HashMap<String, VecDeque<LogEntry>>>> = OnceLock::new();
@@ -186,9 +191,19 @@ pub fn entry_from(event: &Value, at_ms: i64) -> Option<LogEntry> {
         (true, Some(source)) => format!("{line} in {source}\u{2019}s chat"),
         _ => line,
     };
+    let expires_at_ms = if kind == "timeout" {
+        detail
+            .and_then(|d| s(d, "expires_at"))
+            .and_then(|e| chrono::DateTime::parse_from_rfc3339(e).ok())
+            .map(|e| e.timestamp_millis())
+    } else {
+        None
+    };
     Some(LogEntry {
         id: format!("{channel}-{at_ms}-{action}-{}", target_id.as_deref().unwrap_or("")),
         channel,
+        moderator_id: s(event, "moderator_user_id").map(str::to_string),
+        expires_at_ms,
         action,
         moderator,
         target,

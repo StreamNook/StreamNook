@@ -1008,6 +1008,9 @@ export interface WatchDockSettings {
   widgets?: DockWidget[];
   // Where a prediction or poll goes: `dock` (the default) or `chat`.
   live_cards?: string;
+  // The Commands card's pinned commands in order (`builtin:<name>`, `custom:<trigger>`);
+  // absent is the fresh install's pad. Written only by Rust (`dock_command_pad_edit`).
+  commands?: string[];
 }
 
 // What counts as a mention of you, and which chats keep them quiet.

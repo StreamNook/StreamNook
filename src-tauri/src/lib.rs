@@ -3103,6 +3103,15 @@ pub fn run() {
             #[cfg(mobile)]
             note_app_resumed,
             // The phone chat pane's tabs and its Add a chat sheet.
+            // The dock's working cards: the account's role in the watched channel.
+            #[cfg(mobile)]
+            commands::stream_manager::stream_manager_role,
+            #[cfg(mobile)]
+            commands::dock_cards::dock_command_pad,
+            #[cfg(mobile)]
+            commands::dock_cards::dock_command_pad_edit,
+            #[cfg(mobile)]
+            commands::dock_cards::mod_card_next,
             #[cfg(mobile)]
             commands::chat_tabs::chat_tabs_get,
             #[cfg(mobile)]

@@ -1307,6 +1307,10 @@ pub fn raid_targets(streams: &[crate::models::stream::TwitchStream], own_id: &st
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct AdsView {
     pub lengths: Vec<Choice>,
+    /// The length a one-tap "Run ad" uses (the sheet's default), and its label ("1 min"), so a
+    /// button can name the length it runs.
+    pub default_seconds: u32,
+    pub default_label: String,
     pub schedule: Option<AdSchedule>,
     /// Set when this sign-in predates the ad scopes: one line saying how to
     /// see the schedule. Running an ad works either way.
@@ -1409,6 +1413,8 @@ pub struct ChatModeRow {
     /// "followers", "slow", "subs", "emotes", "unique".
     pub kind: String,
     pub label: String,
+    /// One word for a small toggle (the dock's Moderation grid): "Followers", "Slow".
+    pub short: String,
     pub on: bool,
     /// The length in force (followers minutes, slow seconds), when it has one.
     pub value: Option<u32>,
@@ -1470,6 +1476,7 @@ pub fn chat_view(settings: &Value, shield: Option<bool>) -> ChatView {
         ChatModeRow {
             kind: "followers".into(),
             label: "Followers-only".into(),
+            short: "Followers".into(),
             on: fo,
             value: fv,
             value_label: fv.map(|v| label_for(&followers, v, |v| format!("{v} min"))),
@@ -1478,14 +1485,15 @@ pub fn chat_view(settings: &Value, shield: Option<bool>) -> ChatView {
         ChatModeRow {
             kind: "slow".into(),
             label: "Slow mode".into(),
+            short: "Slow".into(),
             on: so,
             value: sv,
             value_label: sv.map(|v| label_for(&slow, v, |v| format!("{v}s"))),
             options: slow,
         },
-        ChatModeRow { kind: "subs".into(), label: "Subscriber-only".into(), on: flag("subscriber_mode"), value: None, value_label: None, options: vec![] },
-        ChatModeRow { kind: "emotes".into(), label: "Emote-only".into(), on: flag("emote_mode"), value: None, value_label: None, options: vec![] },
-        ChatModeRow { kind: "unique".into(), label: "Unique chat".into(), on: flag("unique_chat_mode"), value: None, value_label: None, options: vec![] },
+        ChatModeRow { kind: "subs".into(), label: "Subscriber-only".into(), short: "Subs".into(), on: flag("subscriber_mode"), value: None, value_label: None, options: vec![] },
+        ChatModeRow { kind: "emotes".into(), label: "Emote-only".into(), short: "Emotes".into(), on: flag("emote_mode"), value: None, value_label: None, options: vec![] },
+        ChatModeRow { kind: "unique".into(), label: "Unique chat".into(), short: "Unique".into(), on: flag("unique_chat_mode"), value: None, value_label: None, options: vec![] },
     ];
     ChatView {
         modes,
@@ -2079,6 +2087,15 @@ impl Session {
         Ok(Session { helix_token: token, generation, user_id, login, web: tokio::sync::OnceCell::new() })
     }
 
+    /// `open`, telling "signed out" (`Ok(None)`) apart from an account that could not be read
+    /// (`Err`), for an answer that must never guess a viewer on a failed read.
+    pub async fn open_if_signed_in() -> Result<Option<Session>, String> {
+        if TwitchService::get_token_with_generation().await.is_err() {
+            return Ok(None);
+        }
+        Session::open(false).await.map(Some).map_err(|_| "Could not read your Twitch account".to_string())
+    }
+
     /// Still the account selected when this run began.
     pub fn still_current(&self) -> Result<(), String> {
         if TwitchService::account_generation() == self.generation {
@@ -2354,15 +2371,25 @@ async fn read_running(session: &Session, auth: &TwitchAuthService, channel_id: &
 async fn read_ads(session: &Session, channel_id: &str) -> AdsView {
     let granted = TwitchService::token_scopes(&session.helix_token).await.unwrap_or_default();
     if lacks_scope(&granted, "channel:read:ads") {
-        return AdsView { lengths: ad_lengths(), schedule: None, schedule_hint: Some(ADS_SCOPE_HINT.into()) };
+        return ads_view(None, Some(ADS_SCOPE_HINT.into()));
     }
     let schedule = session
         .helix_get(&format!("https://api.twitch.tv/helix/channels/ads?broadcaster_id={channel_id}"))
         .await
         .ok()
         .map(|(v, offset)| ad_schedule(&v["data"][0], now_ms(), offset));
-    AdsView { lengths: ad_lengths(), schedule, schedule_hint: None }
+    ads_view(schedule, None)
 }
+
+/// The ads part of the view: the lengths, the one-tap default (60 s, the sheet's) and its label.
+pub fn ads_view(schedule: Option<AdSchedule>, schedule_hint: Option<String>) -> AdsView {
+    let lengths = ad_lengths();
+    let default_label = lengths.iter().find(|c| c.value == AD_DEFAULT).map(|c| c.label.clone()).unwrap_or_default();
+    AdsView { lengths, default_seconds: AD_DEFAULT, default_label, schedule, schedule_hint }
+}
+
+/// A one-tap ad's length.
+const AD_DEFAULT: u32 = 60;
 
 async fn read_chat(session: &Session, channel_id: &str) -> Result<ChatView, String> {
     let own_id = &session.user_id;
@@ -2405,6 +2432,17 @@ pub async fn read_queue(auth: &TwitchAuthService, channel_id: &str) -> Result<Qu
 /// Everything the manager shows for `channel_id`. Parts that fail say so in
 /// `problems`; the rest still draws. An `Err` is a view that could not be
 /// built at all (signed out, or the role could not be read).
+/// The account's role in a channel, for the phones' dock (`stream_manager_role`): a viewer at
+/// once when signed out or when the id is not a Twitch id; an error when the account could not
+/// be read (the shell asks again), never a guessed viewer.
+pub async fn dock_role(auth: &TwitchAuthService, channel_id: &str, channel_login: &str) -> Result<Role, String> {
+    if channel_id.is_empty() || !channel_id.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(Role::Viewer);
+    }
+    let Some(session) = Session::open_if_signed_in().await? else { return Ok(Role::Viewer) };
+    role_in(&session, auth, channel_id, channel_login, false).await
+}
+
 pub async fn view(auth: &TwitchAuthService, channel_id: &str, channel_login: &str) -> Result<StreamManagerView, String> {
     let rev = next_rev();
     let session = Session::open(false).await?;
@@ -3518,8 +3556,9 @@ mod tests {
         let s = ad_schedule(&row, now, 0);
         assert_eq!(s.snooze_line, "2 snoozes left");
         assert_eq!(s.preroll_line.as_deref(), Some("Pre-rolls are off for 23 min"));
-        let ads = AdsView { lengths: ad_lengths(), schedule: Some(s), schedule_hint: None };
+        let ads = ads_view(Some(s), None);
         assert_eq!(ads_detail(&ads, now).as_deref(), Some("Next ad in 14 min · 2 snoozes left"));
+        assert_eq!((ads.default_seconds, ads.default_label.as_str()), (60, "1 min"), "a one-tap ad names its length");
         let none = ad_schedule(&json!({ "snooze_count": "0", "snooze_refresh_at": (now / 1000) + 42 * 60 }), now, 0);
         assert_eq!(none.snooze_line, "No snoozes left, one comes back in 42 min");
         assert_eq!(none.next_ad_ms, None);
@@ -3658,6 +3697,8 @@ mod tests {
         v.prediction = Some(RunningPrediction { id: "e".into(), title: "W".into(), status: "locked".into(), outcomes: vec![], locks_at_ms: Some(now + 1) });
         v.ads = Some(AdsView {
             lengths: vec![],
+            default_seconds: 60,
+            default_label: "1 min".into(),
             schedule: Some(AdSchedule {
                 next_ad_ms: Some(now + 90_000),
                 next_ad_seconds: 60,
