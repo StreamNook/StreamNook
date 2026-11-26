@@ -63,6 +63,8 @@ export function useUnbanRequests(channelId: string, channel: string, enabled = t
   const [heard, setHeard] = useState<UnbanRequest[]>([]);
   /** request id -> who settled it, for rows that settle in place. */
   const [settled, setSettled] = useState<Record<string, UnbanSettled>>({});
+  /** The channel whose first read answered (either way), for a surface that lays out below the list. */
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
 
   useEffect(() => {
     if (!enabled || !key) return;
@@ -72,7 +74,10 @@ export function useUnbanRequests(channelId: string, channel: string, enabled = t
         .then((rows) => {
           if (alive) setHeard(rows);
         })
-        .catch((err) => Logger.debug('[Unban requests] read failed:', err));
+        .catch((err) => Logger.debug('[Unban requests] read failed:', err))
+        .finally(() => {
+          if (alive) setLoadedKey(key);
+        });
     };
     load();
     const off = listen<UnbanPush>('unban-requests', (e) => {
@@ -114,5 +119,5 @@ export function useUnbanRequests(channelId: string, channel: string, enabled = t
     [channelId],
   );
 
-  return { rows, resolve, settled };
+  return { rows, resolve, settled, loaded: enabled && loadedKey === key };
 }

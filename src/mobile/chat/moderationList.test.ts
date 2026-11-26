@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ARM_MS, isArmed, newArmingBook, noteShown } from './arming';
-import { heldSettledLine, keepInPlace, liftState, requestSettledLine, supersededLine, type LogRow } from './moderationList';
+import { heldSettledLine, keepAndQueue, keepInPlace, liftState, requestSettledLine, supersededLine, type LogRow } from './moderationList';
 
 const id = (r: { id: string }) => r.id;
 const row = (x: string) => ({ id: x, v: 1 });
@@ -21,6 +21,14 @@ describe('keepInPlace', () => {
   it('draws the live copy of a row that is still live', () => {
     const rows = keepInPlace([{ id: 'a', v: 1 }], [{ id: 'a', v: 2 }], id);
     expect(rows[0].v).toBe(2);
+  });
+});
+
+describe('keepAndQueue', () => {
+  it('keeps the shown rows and only counts the new ones, so nothing below moves', () => {
+    const { rows, waiting } = keepAndQueue([row('a'), row('b')], [row('c'), row('a'), row('d')], id);
+    expect(rows.map(id)).toEqual(['a', 'b']);
+    expect(waiting).toBe(2);
   });
 });
 
@@ -69,6 +77,12 @@ describe('recent actions', () => {
     expect(supersededLine(ban, [timeout, ban])).toBe('Now timed out by mod_b');
   });
 
+  it('a lifted timeout says so, not unbanned', () => {
+    const old = entry({});
+    const lifted = entry({ id: 'e2', action: 'untimeout', moderator: 'mod_b', at_ms: 2000, liftable: false });
+    expect(supersededLine(old, [lifted, old])).toBe('Timeout lifted by mod_b');
+  });
+
   it('another chatter or an older action never settles a row', () => {
     const e = entry({ at_ms: 2000 });
     expect(supersededLine(e, [entry({ id: 'x', target_id: '7', at_ms: 3000 }), entry({ id: 'y', at_ms: 500 })])).toBeNull();
@@ -91,16 +105,34 @@ describe('arming', () => {
   });
 });
 
+/** Bare `<button>`s that carry a decision word or call a decision: each one skips the arming. */
+function bareDecisions(source: string): string[] {
+  const buttons = source.match(/<button[\s\S]*?<\/button>/g) ?? [];
+  return buttons.filter(
+    (b) =>
+      />\s*(Allow|Deny|Approve|Unban|Lift timeout)\s*</.test(b) ||
+      /'(Lift timeout|Unban)'/.test(b) ||
+      /\b(decide|answerUnban|lift|moderateChatter)\(/.test(b),
+  );
+}
+
 describe('every decision on the phone sheet goes through DecideButton', () => {
   const source = readFileSync(join(__dirname, 'ModerationSheet.tsx'), 'utf8');
 
-  it('draws no bare button with a decision word', () => {
-    const buttons = source.match(/<button[\s\S]*?<\/button>/g) ?? [];
-    expect(buttons.length).toBeGreaterThan(0);
-    for (const b of buttons) {
-      expect(b).not.toMatch(/>\s*(Allow|Deny|Approve|Unban|Lift timeout)\s*</);
-      expect(b).not.toMatch(/'(Lift timeout|Unban)'/);
-    }
+  it('the check catches a planted bare button, words or call', () => {
+    expect(bareDecisions('<button\n  type="button"\n  onClick={() => x()}\n>\n  Unban\n</button>')).toHaveLength(1);
+    expect(bareDecisions('<button onClick={() => void decide(m, true)}>{label}</button>')).toHaveLength(1);
+    expect(bareDecisions('<button onClick={() => void lift(e)}><Icon /></button>')).toHaveLength(1);
+    expect(bareDecisions('<button onClick={showIncoming}>3 new</button>')).toHaveLength(0);
+  });
+
+  it('draws no bare button with a decision word or call', () => {
+    expect(source.match(/<button/g)?.length).toBeGreaterThan(0);
+    expect(bareDecisions(source)).toEqual([]);
+    // The core calls sit only inside their own handlers.
+    expect(source.match(/moderateChatter\(/g)?.length).toBe(1);
+    expect(source.match(/void lift\(/g)?.length).toBe(1);
+    expect(source).toMatch(/onLift=\{\(entry\) => void lift\(entry\)\}/);
   });
 
   it('wires each decision through the shared button', () => {

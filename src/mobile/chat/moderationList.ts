@@ -12,6 +12,20 @@ export function keepInPlace<T>(shown: readonly T[], live: readonly T[], idOf: (r
   return [...shown.map((row) => liveById.get(idOf(row)) ?? row), ...live.filter((row) => !shownIds.has(idOf(row)))];
 }
 
+/**
+ * Once a section has loaded, new items no longer join by themselves (that would push every
+ * section below down under a thumb): the shown rows stay as they are (live copies), and the
+ * new ones wait behind the section's "N new" pill.
+ */
+export function keepAndQueue<T>(shown: readonly T[], live: readonly T[], idOf: (row: T) => string): { rows: T[]; waiting: number } {
+  const liveById = new Map(live.map((row) => [idOf(row), row]));
+  const shownIds = new Set(shown.map(idOf));
+  return {
+    rows: shown.map((row) => liveById.get(idOf(row)) ?? row),
+    waiting: live.filter((row) => !shownIds.has(idOf(row))).length,
+  };
+}
+
 /** How a held message left the queue, as the AutoMod store last heard it. */
 export interface HeldResolution {
   status: string;
@@ -81,6 +95,8 @@ export function supersededLine(entry: LogRow, log: readonly LogRow[]): string | 
       return `Now timed out by ${newer.moderator}`;
     case 'approve_unban_request':
       return `${newer.moderator} approved ${who}’s unban request`;
+    case 'untimeout':
+      return `Timeout lifted by ${newer.moderator}`;
     default:
       return `Unbanned by ${newer.moderator}`;
   }

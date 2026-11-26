@@ -16,7 +16,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { ArrowUp, CaretRight, Flag, SlidersHorizontal, StopCircle } from 'phosphor-react';
+import { ArrowDown, ArrowUp, CaretRight, Flag, SlidersHorizontal, StopCircle } from 'phosphor-react';
 import { MobileSheet } from '../ui/MobileSheet';
 import { useAutomodStore, type HeldMessage } from '../../stores/automodStore';
 import { UNBAN_REPLY_MAX, useUnbanRequests, type UnbanRequest } from '../../components/chat/unbanRequests';
@@ -24,7 +24,7 @@ import { moderateChatter } from '../../services/moderation';
 import { Logger } from '../../utils/logger';
 import { newArmingBook, useArmed, type ArmingBook } from './arming';
 import { DecideButton } from './DecideButton';
-import { hasExpired, heldSettledLine, keepInPlace, liftState, requestSettledLine } from './moderationList';
+import { hasExpired, heldSettledLine, keepAndQueue, keepInPlace, liftState, requestSettledLine } from './moderationList';
 
 export interface RoomModAction {
   id: string;
@@ -69,14 +69,27 @@ const heldId = (m: HeldMessage) => m.message_id;
 const requestId = (r: UnbanRequest) => r.id;
 
 /** A settled row's line where its buttons were, so nothing shifts. */
-const Outcome: React.FC<{ line: string; tone: 'good' | 'bad' | 'quiet' }> = ({ line, tone }) => (
+const Outcome: React.FC<{ line: string; tone: 'good' | 'bad' | 'quiet'; tall?: boolean }> = ({ line, tone, tall }) => (
+  // `tall`: an unban request's reply field and buttons (36 + 8 + 34), so the rows below stay put.
   <div
-    className={`mt-2 flex h-[34px] items-center justify-center text-[14px] font-semibold ${
+    className={`mt-2 flex ${tall ? 'h-[78px]' : 'h-[34px]'} items-center justify-center text-[14px] font-semibold ${
       tone === 'good' ? 'text-success' : tone === 'bad' ? 'text-error' : 'text-textSecondary'
     }`}
   >
     {line}
   </div>
+);
+
+/** "N new" in a section's heading: what arrived while the sheet is open, shown only on a tap. */
+const NewPill: React.FC<{ count: number; onPress: () => void; below?: boolean }> = ({ count, onPress, below }) => (
+  <button
+    type="button"
+    onClick={onPress}
+    className="flex items-center gap-1 text-[12px] font-semibold normal-case tracking-normal text-accent"
+  >
+    {below ? <ArrowDown size={11} weight="bold" /> : <ArrowUp size={11} weight="bold" />}
+    {count} new
+  </button>
 );
 
 interface HeldRowProps {
@@ -131,7 +144,7 @@ const RequestRow: React.FC<RequestRowProps> = ({ request: r, settled, book, busy
       </div>
       {r.text && <p className="mt-0.5 text-[14px] leading-snug text-textPrimary [overflow-wrap:anywhere]">{r.text}</p>}
       {settled ? (
-        <Outcome line={settled.line} tone={settled.tone} />
+        <Outcome line={settled.line} tone={settled.tone} tall />
       ) : (
         <>
           <input
@@ -214,7 +227,12 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
   const [blocked, setBlocked] = useState<string | null>(null);
   /** Actions that arrived while the sheet is open, behind the "N new" pill. */
   const [incoming, setIncoming] = useState<RoomModAction[]>([]);
-  const { rows: unbanRequests, resolve: resolveUnban, settled: unbanSettled } = useUnbanRequests(channelId, channel, open && !!channelId);
+  const {
+    rows: unbanRequests,
+    resolve: resolveUnban,
+    settled: unbanSettled,
+    loaded: requestsLoaded,
+  } = useUnbanRequests(channelId, channel, open && !!channelId);
   const [unbanNote, setUnbanNote] = useState<string | null>(null);
   const [unbanReplies, setUnbanReplies] = useState<Record<string, string>>({});
 
@@ -233,6 +251,9 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
   const [requestsShown, setRequestsShown] = useState<{ src: UnbanRequest[]; rows: UnbanRequest[] }>({ src: [], rows: [] });
   /** The /nuke row keeps its slot once shown, so the rows under it never jump. */
   const [nukeSeen, setNukeSeen] = useState(false);
+  /** The held queue's first read for this opening answered: from then on new holds wait behind a pill. */
+  const [heldReady, setHeldReady] = useState(false);
+  const requestsReady = !channelId || requestsLoaded;
 
   if (open !== wasOpen) {
     setWasOpen(open);
@@ -245,13 +266,31 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
       setHeldShown({ src: held, rows: held ?? [] });
       setRequestsShown({ src: unbanRequests, rows: unbanRequests });
       setNukeSeen(false);
+      setHeldReady(false);
     }
   } else {
-    if (heldShown.src !== held) setHeldShown({ src: held, rows: keepInPlace(heldShown.rows, held ?? [], heldId) });
+    // Until a section's first read answers, everything joins (nothing is under a thumb yet);
+    // after it, new items wait behind the section's pill so the sections below never move.
+    if (heldShown.src !== held) {
+      setHeldShown({
+        src: held,
+        rows: heldReady ? keepAndQueue(heldShown.rows, held ?? [], heldId).rows : keepInPlace(heldShown.rows, held ?? [], heldId),
+      });
+    }
     if (requestsShown.src !== unbanRequests) {
-      setRequestsShown({ src: unbanRequests, rows: keepInPlace(requestsShown.rows, unbanRequests, requestId) });
+      setRequestsShown({
+        src: unbanRequests,
+        rows: requestsReady
+          ? keepAndQueue(requestsShown.rows, unbanRequests, requestId).rows
+          : keepInPlace(requestsShown.rows, unbanRequests, requestId),
+      });
     }
   }
+  const heldWaiting = keepAndQueue(heldShown.rows, held ?? [], heldId).waiting;
+  const requestsWaiting = keepAndQueue(requestsShown.rows, unbanRequests, requestId).waiting;
+  const showHeld = () => setHeldShown({ src: held, rows: keepInPlace(heldShown.rows, held ?? [], heldId) });
+  const showRequests = () =>
+    setRequestsShown({ src: unbanRequests, rows: keepInPlace(requestsShown.rows, unbanRequests, requestId) });
   if (nukes > 0 && !nukeSeen) setNukeSeen(true);
 
   const readNukes = useCallback(async () => {
@@ -264,7 +303,10 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
 
   const reload = useCallback(async () => {
     setIncoming([]);
-    void useAutomodStore.getState().seed(channel);
+    void useAutomodStore
+      .getState()
+      .seed(channel)
+      .finally(() => setHeldReady(true));
     try {
       setLog(await invoke<RoomModAction[]>('get_room_mod_log', { channel }));
     } catch (err) {
@@ -413,7 +455,10 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
   return (
     <MobileSheet open={open} onClose={onClose} title="Moderation" maxHeightFraction={0.85}>
       <div key={openings} className="px-3 pb-4">
-        <div className={heading}>{waiting > 0 ? `Held by AutoMod · ${waiting}` : 'Held by AutoMod'}</div>
+        <div className={`${heading} flex items-baseline justify-between`}>
+          {waiting > 0 ? `Held by AutoMod · ${waiting}` : 'Held by AutoMod'}
+          {heldWaiting > 0 && <NewPill count={heldWaiting} below onPress={showHeld} />}
+        </div>
         <div className="glass-panel divide-y divide-white/[0.06] overflow-hidden">
           {heldRows.length === 0 ? (
             <p className="px-3 py-3 text-[13px] text-textMuted">Nothing held right now.</p>
@@ -432,7 +477,10 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
         </div>
         {heldNote && <p className={note}>{heldNote}</p>}
 
-        <div className={heading}>{asking > 0 ? `Unban requests · ${asking}` : 'Unban requests'}</div>
+        <div className={`${heading} flex items-baseline justify-between`}>
+          {asking > 0 ? `Unban requests · ${asking}` : 'Unban requests'}
+          {requestsWaiting > 0 && <NewPill count={requestsWaiting} below onPress={showRequests} />}
+        </div>
         <div className="glass-panel divide-y divide-white/[0.06] overflow-hidden">
           {requestRows.length === 0 ? (
             <p className="px-3 py-3 text-[13px] text-textMuted">No one is asking to be unbanned right now.</p>
@@ -455,19 +503,11 @@ export const ModerationSheet: React.FC<Props> = ({ open, onClose, channelId, cha
 
         <div className={`${heading} flex items-baseline justify-between`}>
           Recent actions
-          {incoming.length > 0 && (
-            <button
-              type="button"
-              onClick={showIncoming}
-              className="flex items-center gap-1 text-[12px] font-semibold normal-case tracking-normal text-accent"
-            >
-              <ArrowUp size={11} weight="bold" />
-              {incoming.length} new
-            </button>
-          )}
+          {incoming.length > 0 && <NewPill count={incoming.length} onPress={showIncoming} />}
         </div>
         <div className="glass-panel divide-y divide-white/[0.06] overflow-hidden">
-          {log == null ? null : log.length === 0 && incoming.length === 0 ? (
+          {/* Drawn once the sections above have loaded, so their rows never push its Unban buttons down. */}
+          {log == null || !heldReady || !requestsReady ? null : log.length === 0 && incoming.length === 0 ? (
             <p className="px-3 py-3 text-[13px] text-textMuted">No moderator actions since you opened this chat.</p>
           ) : (
             log.map((e) => (
