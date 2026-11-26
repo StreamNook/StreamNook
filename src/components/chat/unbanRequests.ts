@@ -22,9 +22,22 @@ export interface UnbanRequest {
   age: string;
 }
 
+/** Who settled a request that left the list, as Rust heard it. */
+export interface UnbanSettled {
+  request_id: string;
+  user_id: string;
+  /** The moderator who settled it; null when nothing says who. */
+  by_id: string | null;
+  by_name: string | null;
+  /** "approved", "denied" or "unbanned". */
+  action: string;
+}
+
 interface UnbanPush {
   channel: string;
   requests: UnbanRequest[];
+  /** Requests that just left the list and who settled them (empty on a plain refresh). */
+  settled?: UnbanSettled[];
 }
 
 /** Twitch's limit on the reply the chatter sees. */
@@ -48,6 +61,8 @@ export function countLabel(count: number): string {
 export function useUnbanRequests(channelId: string, channel: string, enabled = true) {
   const key = channel.toLowerCase();
   const [heard, setHeard] = useState<UnbanRequest[]>([]);
+  /** request id -> who settled it, for rows that settle in place. */
+  const [settled, setSettled] = useState<Record<string, UnbanSettled>>({});
 
   useEffect(() => {
     if (!enabled || !key) return;
@@ -61,7 +76,16 @@ export function useUnbanRequests(channelId: string, channel: string, enabled = t
     };
     load();
     const off = listen<UnbanPush>('unban-requests', (e) => {
-      if (alive && e.payload.channel === key) setHeard(e.payload.requests);
+      if (!alive || e.payload.channel !== key) return;
+      setHeard(e.payload.requests);
+      const news = e.payload.settled ?? [];
+      if (news.length > 0) {
+        setSettled((cur) => {
+          const next = { ...cur };
+          for (const s of news) next[s.request_id] = s;
+          return next;
+        });
+      }
     });
     const timer = window.setInterval(load, REFRESH_MS);
     return () => {
@@ -90,5 +114,5 @@ export function useUnbanRequests(channelId: string, channel: string, enabled = t
     [channelId],
   );
 
-  return { rows, resolve };
+  return { rows, resolve, settled };
 }
