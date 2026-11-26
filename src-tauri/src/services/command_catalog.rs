@@ -218,7 +218,7 @@ pub static BUILTINS: &[Builtin] = &[
     cmd("requests", &[], "Moderator", "/requests", "Open the reward requests queue", "Opens Twitch's reward queue for this channel in your browser.", &[], 0),
     cmd("raidbrowser", &[], "Broadcaster", "/raidbrowser", "List live channels you follow to raid", "", &[], LOCAL),
     cmd("raidsend", &[], "Broadcaster", "/raidsend", "Send the raid now instead of waiting for the countdown", "", &[], HARSH),
-    cmd("massunban", &["unbanall"], "Broadcaster", "/massunban [stop]", "Unban everyone in your channel", "Lifts every permanent ban, about three a second, and asks you to confirm first. /massunban stop ends it. Timeouts run out by themselves.", &[], 0),
+    cmd("massunban", &["unbanall"], "Broadcaster", "/massunban [stop]", "Unban everyone in your channel", "Lifts every permanent ban, about three a second, and asks you to confirm first. /massunban stop ends it. Timeouts run out by themselves.", &[], HARSH),
     cmd("leadmod", &[], "Broadcaster", "/leadmod <username>", "Make a moderator a lead moderator", "", &[], 0),
     cmd("unleadmod", &[], "Broadcaster", "/unleadmod <username>", "Remove a lead moderator", "", &[], 0),
     cmd("editor", &[], "Broadcaster", "/editor <username>", "Make someone an editor of your channel", "Editors can change your title, category, ads and more, so it asks you to confirm.", &[], 0),

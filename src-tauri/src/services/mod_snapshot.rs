@@ -166,6 +166,7 @@ fn superseded(input: &ModInput, a: &Action) -> Option<String> {
         "ban" => format!("Now banned by {}", newer.moderator),
         "timeout" => format!("Now timed out by {}", newer.moderator),
         "approve_unban_request" => format!("{} approved {who}\u{2019}s unban request", newer.moderator),
+        "untimeout" => format!("Timeout lifted by {}", newer.moderator),
         _ => format!("Unbanned by {}", newer.moderator),
     })
 }
@@ -452,6 +453,15 @@ mod tests {
         assert_eq!(c["a_timeout_that_ended_settles"].action_slot.line.as_deref(), Some("Timeout ended"));
         assert_eq!(c["a_shared_chat_twin_never_settles_a_local_entry"].action_slot.phase, "live");
         assert_eq!(c["a_running_nuke_is_the_pill"].pill.as_deref(), Some("Nuke running"));
+    }
+
+    #[test]
+    fn a_lifted_timeout_says_so_not_unbanned() {
+        let mut i = input();
+        i.actions = vec![act("u", "untimeout", "gus", T - 1_000), act("t", "timeout", "gus", T - 9_000)];
+        i.action_slot = showing("t");
+        let card = next(&i);
+        assert_eq!(card.action_slot.line.as_deref(), Some("Timeout lifted by kay"));
     }
 
     #[test]

@@ -278,7 +278,7 @@ mod tests {
         let harsh: Vec<&str> = BUILTINS.iter().filter(|b| b.harsh()).map(|b| b.name).collect();
         let mut want = vec![
             "clear", "commercial", "raidsend", "endpoll", "cancelpoll", "lockprediction", "cancelprediction", "undo", "unpin",
-            "shield", "nuke", "completeprediction", "raid",
+            "shield", "nuke", "completeprediction", "raid", "massunban",
         ];
         let mut got = harsh.clone();
         want.sort_unstable();
@@ -299,7 +299,8 @@ mod tests {
         assert_eq!(run_of(&v, "builtin:raid").as_deref(), Some("type"));
         assert_eq!(run_of(&v, "builtin:nuke").as_deref(), Some("type"));
         assert_eq!(run_of(&v, "builtin:editor").as_deref(), Some("type"));
-        assert_eq!(run_of(&v, "builtin:massunban").as_deref(), Some("now"), "Rust already confirms it");
+        // Its confirm is "run it again within 20 s": a double tap on a one-tap chip would be both.
+        assert_eq!(run_of(&v, "builtin:massunban").as_deref(), Some("hold"), "a repeat confirm is no guard on a chip");
         assert_eq!(run_of(&v, "builtin:deletepoll").as_deref(), Some("hold"), "an alias holds like its command");
     }
 

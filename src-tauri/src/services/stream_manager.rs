@@ -2091,6 +2091,11 @@ impl Session {
     /// (`Err`), for an answer that must never guess a viewer on a failed read.
     pub async fn open_if_signed_in() -> Result<Option<Session>, String> {
         if TwitchService::get_token_with_generation().await.is_err() {
+            // A stored sign-in whose refresh failed (offline on resume) is a failed read, not a
+            // viewer: answering viewer would drop the role cards for the whole visit.
+            if TwitchService::has_stored_credentials().await {
+                return Err("Could not read your Twitch account".to_string());
+            }
             return Ok(None);
         }
         Session::open(false).await.map(Some).map_err(|_| "Could not read your Twitch account".to_string())
