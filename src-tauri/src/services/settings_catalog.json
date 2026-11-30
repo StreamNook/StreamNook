@@ -1165,8 +1165,7 @@
     "reorder badges",
     "swap badges",
     "badge position"
-   ],
-   "hidden_on_ios": true
+   ]
   },
   {
    "page": "chat",
