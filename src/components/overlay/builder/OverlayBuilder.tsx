@@ -2248,7 +2248,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
           </SettingsRow>
           <SettingsRow onReset={resetFor('badgeLimit')} title="Badges before +N" description="Add-on badges past this many fold into a +N on the overlay. Twitch's own badges always show.">
             <SegmentedSelect
-              value={String(style.badgeLimit ?? 3)}
+              value={String(style.badgeLimit ?? DEFAULT_OVERLAY_STYLE.badgeLimit)}
               onChange={(v) => set('badgeLimit', Number(v))}
               options={[
                 { value: '0', label: 'Show all' },

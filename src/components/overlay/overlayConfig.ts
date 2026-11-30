@@ -251,7 +251,7 @@ export interface OverlayStyle {
    *  start off, so an overlay saved before one existed never gains it. */
   shownBadgeProviders: string[];
   /** Badges shown before the rest fold into a static "+N" (0 = all). The
-   *  overlay's own choice, apart from chat's. Default 3. */
+   *  overlay's own choice, apart from chat's. Default 0, as in chat. */
   badgeLimit: number;
   /** Twitch badge categories to hide, by id (e.g. 'predictions', 'roles'), on top
    *  of the showBadges master. See TWITCH_BADGE_CATEGORIES. */
@@ -751,7 +751,7 @@ export const DEFAULT_OVERLAY_STYLE: OverlayStyle = {
   showAtmospheres: true,
   hiddenBadgeProviders: [],
   shownBadgeProviders: [],
-  badgeLimit: 3,
+  badgeLimit: 0,
   hiddenTwitchBadgeCategories: [],
   ffzCustomRoleBadges: false,
   emojiStyle: 'apple',
@@ -948,7 +948,7 @@ export const clampOverlayStyle = (s: OverlayStyle): OverlayStyle => {
     hidePhrases: phrases,
     hiddenEvents: [],
     hiddenProviderEvents: Array.from(providerEvents),
-    // The overlay keeps its own default; chat's "show all" default is not its.
+    // The overlay's own setting and default, whatever chat's are.
     badgeLimit: typeof s.badgeLimit === 'number' ? badgeFoldLimit(s.badgeLimit) : DEFAULT_OVERLAY_STYLE.badgeLimit,
     // Absent on configs saved before badge categories existed → every badge shows.
     hiddenTwitchBadgeCategories: Array.from(new Set(

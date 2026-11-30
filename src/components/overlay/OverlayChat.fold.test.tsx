@@ -82,11 +82,12 @@ describe('overlay badge fold', () => {
     expect(imgs(cluster(html).kept)).toBe(7);
   });
 
-  it('clamps a stored limit and defaults a missing one to 3', () => {
+  it('clamps a stored limit and shows every badge when none is stored', () => {
+    expect(DEFAULT_OVERLAY_STYLE.badgeLimit).toBe(0);
     expect(clampOverlayStyle({ ...DEFAULT_OVERLAY_STYLE, badgeLimit: 1 }).badgeLimit).toBe(2);
     expect(clampOverlayStyle({ ...DEFAULT_OVERLAY_STYLE, badgeLimit: 9 }).badgeLimit).toBe(5);
     const legacy: Record<string, unknown> = { ...DEFAULT_OVERLAY_STYLE };
     delete legacy.badgeLimit;
-    expect(clampOverlayStyle(legacy as unknown as OverlayStyle).badgeLimit).toBe(3);
+    expect(clampOverlayStyle(legacy as unknown as OverlayStyle).badgeLimit).toBe(0);
   });
 });

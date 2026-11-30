@@ -82,7 +82,7 @@
       "jilchat",
       "bchat"
     ],
-    "badgeLimit": 0,
+    "badgeLimit": 4,
     "hiddenTwitchBadgeCategories": [
       "subscriber",
       "predictions",
