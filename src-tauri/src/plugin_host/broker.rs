@@ -427,9 +427,30 @@ pub fn handle_log_notification(record: &InstalledPlugin, params: &Value) {
     append_plugin_log(&record.id, level, message);
 }
 
-/// Appends one line to the plugin's own log file (plugin.log in its state dir).
+/// Past this size `plugin.log` is moved to `plugin.log.1` (one old file kept),
+/// so a plugin that logs every decision cannot fill the disk over months.
+const PLUGIN_LOG_MAX_BYTES: u64 = 5 * 1024 * 1024;
+
+/// Appends one line to the plugin's own log file (plugin.log in its state dir)
+/// and copies it into the app's log.
+///
+/// The copy is what makes a plugin's decisions reach a bug report: people send
+/// streamnook.log, and a plugin's own file sits in its state folder where no
+/// one thinks to look. A report of a stream stuck on an ad (2026-11-24) came
+/// with the app's half of the story and none of the Ad-Free plugin's.
 pub fn append_plugin_log(plugin_id: &str, level: &str, message: &str) {
+    let message = strip_url_userinfo(message);
+    log::log!(
+        plugin_log_level(level),
+        "[Plugin:{}] {}",
+        plugin_id,
+        message
+    );
     if let Ok(dir) = registry::plugin_state_dir(plugin_id) {
+        let path = dir.join("plugin.log");
+        if std::fs::metadata(&path).is_ok_and(|m| m.len() > PLUGIN_LOG_MAX_BYTES) {
+            let _ = std::fs::rename(&path, dir.join("plugin.log.1"));
+        }
         let line = format!(
             "{} [{}] {}\n",
             chrono::Utc::now().to_rfc3339(),
@@ -439,7 +460,79 @@ pub fn append_plugin_log(plugin_id: &str, level: &str, message: &str) {
         let _ = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(dir.join("plugin.log"))
+            .open(&path)
             .and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
+    }
+}
+
+/// The app log level for a plugin's level word. A plugin's stderr is a warning:
+/// it is where a panic lands.
+fn plugin_log_level(level: &str) -> log::Level {
+    match level {
+        "error" => log::Level::Error,
+        "warning" | "warn" | "stderr" => log::Level::Warn,
+        "debug" => log::Level::Debug,
+        "trace" => log::Level::Trace,
+        _ => log::Level::Info,
+    }
+}
+
+/// Blank the `user:password@` part of any URL in a plugin's line. A plugin's
+/// own messages are meant to be scrubbed already, but its stderr is not, and a
+/// proxy URL can carry the viewer's password.
+fn strip_url_userinfo(message: &str) -> std::borrow::Cow<'_, str> {
+    if !message.contains("://") || !message.contains('@') {
+        return std::borrow::Cow::Borrowed(message);
+    }
+    let mut out = String::with_capacity(message.len());
+    let mut rest = message;
+    while let Some(i) = rest.find("://") {
+        let after = i + 3;
+        out.push_str(&rest[..after]);
+        let tail = &rest[after..];
+        let authority_end = tail
+            .find(|c: char| c == '/' || c == '?' || c == '#' || c.is_whitespace())
+            .unwrap_or(tail.len());
+        let authority = &tail[..authority_end];
+        match authority.rfind('@') {
+            Some(at) => {
+                out.push_str("***@");
+                out.push_str(&authority[at + 1..]);
+            }
+            None => out.push_str(authority),
+        }
+        rest = &tail[authority_end..];
+    }
+    out.push_str(rest);
+    std::borrow::Cow::Owned(out)
+}
+
+#[cfg(test)]
+mod plugin_log_tests {
+    use super::*;
+
+    #[test]
+    fn passwords_in_urls_are_blanked() {
+        assert_eq!(
+            strip_url_userinfo("proxy http://bob:hunter2@1.2.3.4:8080/x failed"),
+            "proxy http://***@1.2.3.4:8080/x failed"
+        );
+        assert_eq!(
+            strip_url_userinfo("a https://u:p@h/x and https://h2/y"),
+            "a https://***@h/x and https://h2/y"
+        );
+        // Lines without a password are untouched.
+        assert_eq!(strip_url_userinfo("relay on https://h/x?a=b"), "relay on https://h/x?a=b");
+        assert_eq!(strip_url_userinfo("mail me@example"), "mail me@example");
+    }
+
+    #[test]
+    fn plugin_levels_map_to_app_levels() {
+        assert_eq!(plugin_log_level("error"), log::Level::Error);
+        assert_eq!(plugin_log_level("warning"), log::Level::Warn);
+        assert_eq!(plugin_log_level("stderr"), log::Level::Warn);
+        assert_eq!(plugin_log_level("info"), log::Level::Info);
+        assert_eq!(plugin_log_level("debug"), log::Level::Debug);
+        assert_eq!(plugin_log_level("something"), log::Level::Info);
     }
 }
