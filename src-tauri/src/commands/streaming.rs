@@ -1610,9 +1610,16 @@ pub fn set_max_video_height(height: u32) {
 ///   Rust also drops them where a local relay served the segment from memory.
 /// - `stall`: playback has been frozen `ms` so far (sent while it lasts).
 /// - `stall_end`: a stall ended after `ms`.
+/// - `load`: the player began loading a source, its `load_id` (`loadId`)
+///   counting up with every load; `first_frame`: that load's first frame
+///   showed. Rust watches the gap on the phones (`link_adapt::start_watch`).
+///   Without a `load_id` both are ignored.
+/// - `network`: the phone's network is now `kind` (`wifi`, `cellular`, or
+///   anything else for unknown).
 ///
 /// Decisions come back as the `playback-adapt` event.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn report_playback_health(
     event: String,
     bytes: Option<u64>,
@@ -1620,6 +1627,8 @@ pub fn report_playback_health(
     stream_id: Option<String>,
     cc: Option<u64>,
     media_ms: Option<f64>,
+    kind: Option<String>,
+    load_id: Option<u64>,
 ) {
     let id = stream_id.as_deref().unwrap_or(crate::services::link_adapt::SOLO);
     let secs = ms.unwrap_or(0.0).max(0.0) / 1000.0;
@@ -1635,6 +1644,17 @@ pub fn report_playback_health(
         }
         "stall" => crate::services::link_adapt::note_stall(id, secs, false),
         "stall_end" => crate::services::link_adapt::note_stall(id, secs, true),
+        "load" => {
+            if let Some(load_id) = load_id {
+                crate::services::link_adapt::note_load(id, load_id);
+            }
+        }
+        "first_frame" => {
+            if let Some(load_id) = load_id {
+                crate::services::link_adapt::note_first_frame(id, load_id);
+            }
+        }
+        "network" => crate::services::link_adapt::note_network(kind.as_deref().unwrap_or("")),
         _ => {}
     }
 }

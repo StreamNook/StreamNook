@@ -40,12 +40,15 @@ export interface SegmentFacts {
   durationMs: number;
 }
 
+type HealthEvent = 'frag' | 'stall' | 'stall_end' | 'load' | 'first_frame' | 'network';
+
 function report(
-  event: 'frag' | 'stall' | 'stall_end',
+  event: HealthEvent,
   bytes: number | null,
   ms: number,
   streamId: string | undefined,
   facts?: SegmentFacts,
+  extra?: { kind?: string; loadId?: number },
 ): void {
   invoke('report_playback_health', {
     event,
@@ -54,9 +57,35 @@ function report(
     streamId: streamId ?? null,
     cc: facts ? facts.cc : null,
     mediaMs: facts ? facts.durationMs : null,
+    kind: extra?.kind ?? null,
+    loadId: extra?.loadId ?? null,
   }).catch(() => {
     /* best effort: a lost report only delays a decision */
   });
+}
+
+let loadCounter = 0;
+
+/**
+ * The player began loading a source: a new number for this load, counting up
+ * for the life of the page, so Rust can tell this load's first frame from a
+ * replaced player's. Rust watches the gap on the phones and measures the link
+ * when no frame comes (`link_adapt::start_watch`).
+ */
+export function reportLoad(streamId?: string): number {
+  loadCounter += 1;
+  report('load', null, 0, streamId, undefined, { loadId: loadCounter });
+  return loadCounter;
+}
+
+/** Load `loadId`'s first frame showed. */
+export function reportFirstFrame(loadId: number, streamId?: string): void {
+  report('first_frame', null, 0, streamId, undefined, { loadId });
+}
+
+/** The phone's network is now `kind`. */
+export function reportNetwork(kind: 'wifi' | 'cellular' | 'unknown'): void {
+  report('network', null, 0, undefined, undefined, { kind });
 }
 
 /**

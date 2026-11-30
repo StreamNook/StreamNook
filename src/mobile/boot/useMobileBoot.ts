@@ -47,7 +47,7 @@ import { installHeldLinkRelease, installWarmTaps, makePhoneLinkDeps, phoneShould
 import { alertOn, loadAlertTypes } from '../alertTypes';
 import { noticeHidden } from '../../utils/notices';
 import { openMentionById } from '../mentions/mentionInbox';
-import { applyPlaybackAdapt, type PlaybackAdapt } from '../player/linkAdapt';
+import { applyPlaybackAdapt, watchNetworkKind, type PlaybackAdapt } from '../player/linkAdapt';
 import { useFollowsStore, type ProviderStreamRow } from '../../stores/followsStore';
 import type { ProviderFollow } from '../../types';
 import type { ProviderId } from '../../types/providers';
@@ -244,6 +244,9 @@ export function useMobileBoot(): void {
       await addListener<PlaybackAdapt>('playback-adapt', (event) => {
         applyPlaybackAdapt(event.payload);
       });
+      // Phone Auto starts no higher than cellular carries: Rust hears the
+      // network kind now and on every change.
+      addCleanup(watchNetworkKind());
 
       // Follow/unfollow actions elsewhere ask the shell to refresh the list.
       await addListener<void>('refresh-following-list', () => {

@@ -13,10 +13,41 @@
 // useMobileHlsEngine for the same reasoning).
 import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
-import { isSoloAdapt, type PlaybackAdapt } from '../../utils/linkAdapt';
+import { isSoloAdapt, reportNetwork, type PlaybackAdapt } from '../../utils/linkAdapt';
 
 export type { PlaybackAdapt } from '../../utils/linkAdapt';
-export { createStallReporter, reportSegment } from '../../utils/linkAdapt';
+export { createStallReporter, reportFirstFrame, reportLoad, reportSegment } from '../../utils/linkAdapt';
+
+/** What the WebView's Network Information API calls a connection type. */
+interface NetworkConnection extends EventTarget {
+  type?: string;
+}
+
+/**
+ * The network kind Rust plans a phone start around: `cellular`, `wifi` (also
+ * ethernet and WiMAX), else `unknown`, which starts exactly as before.
+ */
+export function netKindOf(type: string | undefined): 'wifi' | 'cellular' | 'unknown' {
+  if (type === 'cellular') return 'cellular';
+  if (type === 'wifi' || type === 'ethernet' || type === 'wimax') return 'wifi';
+  return 'unknown';
+}
+
+/**
+ * Tells Rust the phone's network kind now and on every change (phone Auto
+ * starts no higher than cellular carries). Without the API it says unknown
+ * once. Returns the stop.
+ */
+export function watchNetworkKind(
+  connection: NetworkConnection | undefined = (navigator as Navigator & { connection?: NetworkConnection })
+    .connection,
+): () => void {
+  reportNetwork(netKindOf(connection?.type));
+  if (!connection) return () => {};
+  const onChange = () => reportNetwork(netKindOf(connection.type));
+  connection.addEventListener('change', onChange);
+  return () => connection.removeEventListener('change', onChange);
+}
 
 export function applyPlaybackAdapt(event: PlaybackAdapt): void {
   if (!isSoloAdapt(event)) return;

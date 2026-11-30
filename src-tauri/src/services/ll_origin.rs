@@ -102,6 +102,13 @@ const BACKFILL_SEGMENTS: usize = 2;
 /// per-chunk read timeout instead. Without these, a hung fetch could block stream
 /// start or freeze the reader.
 const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
+/// Phones: the start's playlist, CMAF init and backfill all end by this long.
+const START_BUDGET: Duration = Duration::from_secs(6);
+
+/// `cap`, or less when `deadline` comes sooner (zero once it has passed).
+fn time_left(cap: Duration, deadline: Option<std::time::Instant>) -> Duration {
+    deadline.map_or(cap, |d| cap.min(d.saturating_duration_since(std::time::Instant::now())))
+}
 /// Max wait for the FIRST chunk of an in-progress segment. Generous on purpose:
 /// the CDN holds a preopened GET until the segment starts producing, so a slow
 /// segment start legitimately spends a couple of seconds here (2.5s+ shell gaps
@@ -1642,6 +1649,18 @@ impl LlOrigin {
     /// when the origin declined). Awaited from stream start so the player can read the
     /// result before constructing hls.js.
     pub async fn start(self: Arc<Self>, upstream_playlist_url: String) -> StartOutcome {
+        // On the phones the playlist, the CMAF init and the backfill share one
+        // budget: on a link too weak for the rung, two 10 s backfill timeouts
+        // kept the player waiting for its URL, and every later step down ran
+        // them again. A backfill segment the budget cuts is skipped, and none
+        // at all is the stable whole-segment path, as any failed backfill is.
+        let deadline = crate::services::link_adapt::phone_deadline(START_BUDGET);
+        self.start_within(upstream_playlist_url, deadline).await
+    }
+
+    /// `start`, with every network wait ending by `deadline` (None: each
+    /// request's own `FETCH_TIMEOUT` only, as on the desktop).
+    async fn start_within(self: Arc<Self>, upstream_playlist_url: String, deadline: Option<std::time::Instant>) -> StartOutcome {
         if self.closed.load(Ordering::SeqCst) {
             return StartOutcome::default();
         }
@@ -1673,7 +1692,7 @@ impl LlOrigin {
 
         let text = match client
             .get(&upstream_playlist_url)
-            .timeout(FETCH_TIMEOUT)
+            .timeout(time_left(FETCH_TIMEOUT, deadline))
             .send()
             .await
         {
@@ -1751,7 +1770,7 @@ impl LlOrigin {
         // before backfill — backfilled parts get durations too).
         *self.cmaf_video.lock().unwrap() = None;
         if container == Container::Cmaf && !init_url.is_empty() {
-            match client.get(&init_url).timeout(FETCH_TIMEOUT).send().await {
+            match client.get(&init_url).timeout(time_left(FETCH_TIMEOUT, deadline)).send().await {
                 Ok(resp) => {
                     let bytes = resp.bytes().await.map(|b| b.to_vec()).unwrap_or_default();
                     let parsed = parse_cmaf_video_track(&bytes);
@@ -1780,7 +1799,10 @@ impl LlOrigin {
             .cloned()
             .collect();
         for (sn, pdt, url) in backfill {
-            let fetched = client.get(&url).timeout(FETCH_TIMEOUT).send().await.ok();
+            if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+                break;
+            }
+            let fetched = client.get(&url).timeout(time_left(FETCH_TIMEOUT, deadline)).send().await.ok();
             if self.start_superseded(gen) {
                 return inactive;
             }
@@ -1789,7 +1811,10 @@ impl LlOrigin {
                     // Timed from the response, so the connection's setup (and
                     // the first one's handshake) is left out.
                     let t0 = std::time::Instant::now();
-                    let bytes = resp.bytes().await.map(|b| b.to_vec()).unwrap_or_default();
+                    // A body cut short (the request's timeout covers it) is no
+                    // segment and no sample: its zero bytes would read as a
+                    // link that carries nothing.
+                    let Ok(bytes) = resp.bytes().await.map(|b| b.to_vec()) else { continue };
                     // A whole published segment at the link's full rate: the
                     // parts path's best measure of it, and the start pick's.
                     crate::services::link_adapt::note_throughput(
@@ -4317,6 +4342,43 @@ mod tests {
         let (rebuild, fetch) = catch_up_plan(false, 8500, 8540, 8553);
         assert!(rebuild);
         assert_eq!(fetch.collect::<Vec<_>>(), vec![8552]);
+    }
+
+    /// A phone's start budget ends a backfill the link cannot deliver: the start goes
+    /// inactive (the whole-segment path) in about the budget, not after two 10 s timeouts.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_start_budget_ends_a_backfill_the_link_cannot_deliver() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else { return };
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 2048];
+                    let n = sock.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                    if req.split_whitespace().nth(1) == Some("/live.m3u8") {
+                        // A CMAF low-latency playlist (it runs whatever the TS switch says).
+                        let body = "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:1\n\
+#EXT-X-MAP:URI=\"init.mp4\"\n#EXT-X-PROGRAM-DATE-TIME:2026-06-09T03:02:33.166Z\n\
+#EXTINF:2.000,live\na1.mp4\n#EXTINF:2.000,live\na2.mp4\n#EXT-X-TWITCH-PREFETCH:a3.mp4\n";
+                        let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                        let _ = sock.write_all(format!("{head}{body}").as_bytes()).await;
+                    } else {
+                        // Every segment and the init: the link delivers nothing.
+                        tokio::time::sleep(Duration::from_secs(30)).await;
+                    }
+                });
+            }
+        });
+        let origin = LlOrigin::new(6);
+        let t0 = std::time::Instant::now();
+        let deadline = std::time::Instant::now() + Duration::from_secs(1);
+        let out = origin.clone().start_within(format!("http://{addr}/live.m3u8"), Some(deadline)).await;
+        assert!(!out.active, "no complete segment: the whole-segment path");
+        assert!(t0.elapsed() < Duration::from_secs(4), "took {:?}", t0.elapsed());
+        origin.stop();
     }
 
     #[tokio::test]
