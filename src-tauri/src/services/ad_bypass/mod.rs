@@ -50,6 +50,8 @@ pub mod proxies;
 
 use log::{debug, info};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use crate::models::settings::VideoPlayerSettings;
 use crate::services::twitch_auth_service::TwitchAuthService;
@@ -67,6 +69,50 @@ static ENABLED: AtomicBool = AtomicBool::new(true);
 /// ad-free through Twitch itself and never routes through a relay, and a stream
 /// whose relays all failed fell back to the direct master.
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+
+/// How long a stream coasts on its buffer behind a playlist with nothing left
+/// in it. The player restarts a stream whose playhead has sat still for 8 s
+/// (`watchStalls`), and a restart is a new Twitch session that replays the ad
+/// break from its first ad, so the coast ends well inside that and still leaves
+/// the pivot a few seconds to land. Polls come about 2 s apart.
+const COAST: Duration = Duration::from_secs(4);
+
+/// What the stream now playing was last served, so an all-ad window strips to
+/// an empty playlist only while the player has something left to play. The
+/// Ad-Free Playback plugin's relay keeps the same rule per session.
+struct Coast {
+    /// Some poll of this stream served a real segment.
+    served_real: bool,
+    /// Since when every poll has left nothing real.
+    empty_since: Option<Instant>,
+    /// The last poll served the break as it is. The player then holds nothing
+    /// but the ad, so it keeps playing until real segments come back.
+    serving_raw: bool,
+}
+
+impl Coast {
+    const fn new() -> Self {
+        Self { served_real: false, empty_since: None, serving_raw: false }
+    }
+
+    /// Whether this poll serves the window as Twitch sent it, ads included.
+    fn serve_raw(&mut self, all_ads: bool, now: Instant) -> bool {
+        if !all_ads {
+            *self = Self { served_real: true, ..Self::new() };
+            return false;
+        }
+        let since = *self.empty_since.get_or_insert(now);
+        self.serving_raw =
+            !self.served_real || self.serving_raw || now.saturating_duration_since(since) >= COAST;
+        self.serving_raw
+    }
+}
+
+static COASTING: Mutex<Coast> = Mutex::new(Coast::new());
+
+fn coasting() -> MutexGuard<'static, Coast> {
+    COASTING.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// Whether ad-free playback is switched on.
 pub fn enabled() -> bool {
@@ -117,6 +163,8 @@ pub async fn resolve_master(
     }
 
     ENABLED.store(settings.ad_bypass_enabled, Ordering::Relaxed);
+    // A start has nothing buffered yet.
+    *coasting() = Coast::new();
     if !settings.ad_bypass_enabled {
         stand_down();
         return None;
@@ -261,6 +309,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_stream_that_starts_in_a_break_plays_it_until_the_stream_is_back() {
+        let t = Instant::now();
+        let mut c = Coast::new();
+        assert!(c.serve_raw(true, t), "nothing is buffered: an empty playlist would never start");
+        assert!(c.serve_raw(true, t + Duration::from_secs(2)));
+        assert!(!c.serve_raw(false, t + Duration::from_secs(4)));
+    }
+
+    #[test]
+    fn a_break_mid_stream_coasts_then_plays_before_the_player_restarts() {
+        let at = |s: u64| Duration::from_secs(s);
+        let t = Instant::now();
+        let mut c = Coast::new();
+        assert!(!c.serve_raw(false, t));
+        // The buffer carries the first polls, while a pivot may land.
+        assert!(!c.serve_raw(true, t + at(2)));
+        assert!(!c.serve_raw(true, t + at(4)));
+        // Then the break plays, and keeps playing: the player holds only the ad.
+        assert!(c.serve_raw(true, t + at(6)));
+        assert!(c.serve_raw(true, t + at(8)));
+        // Real segments end it, and the next break gets its own full coast.
+        assert!(!c.serve_raw(false, t + at(10)));
+        assert!(!c.serve_raw(true, t + at(12)));
+        assert!(COAST + at(2) < at(8), "the coast and one poll fit inside the 8 s restart");
+    }
+
+    #[test]
     fn a_vertical_start_stands_the_relay_session_down() {
         // A landscape start was relayed: relay in use, pivot armed, stripping on.
         ENABLED.store(true, Ordering::Relaxed);
@@ -310,7 +385,23 @@ pub fn filter_and_escalate(playlist: &str) -> String {
     if active() {
         pivot::maybe_trigger(outcome.all_ads());
     }
-    if outcome.dropped == 0 {
+    let raw = {
+        let mut coast = coasting();
+        let was_raw = coast.serving_raw;
+        let raw = coast.serve_raw(outcome.all_ads(), Instant::now());
+        if raw != was_raw {
+            info!(
+                "[AdBypass] {}",
+                if raw {
+                    "nothing but ads left to serve; playing the break until the stream is back"
+                } else {
+                    "the stream is back; stripping ads again"
+                }
+            );
+        }
+        raw
+    };
+    if raw || outcome.dropped == 0 {
         return playlist.to_string();
     }
     debug!(
