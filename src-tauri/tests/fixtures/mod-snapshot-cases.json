@@ -917,5 +917,389 @@
       "pill": "Nuke running",
       "wake_at_ms": null
     }
+  },
+  {
+    "name": "own_act_refused_keeps_its_row_live",
+    "input": {
+      "held": [
+        {
+          "message_id": "a",
+          "user_name": "gus",
+          "text": "bad words",
+          "status": "held",
+          "moderator_id": null,
+          "moderator": null
+        },
+        {
+          "message_id": "b",
+          "user_name": "gus",
+          "text": "bad words",
+          "status": "held",
+          "moderator_id": null,
+          "moderator": null
+        }
+      ],
+      "actions": [
+        {
+          "id": "b1",
+          "action": "ban",
+          "target_id": "max",
+          "target": "max",
+          "moderator": "kay",
+          "moderator_id": "2",
+          "line": "kay ban max",
+          "at_ms": 995000,
+          "liftable": true,
+          "expires_at_ms": null
+        },
+        {
+          "id": "b2",
+          "action": "ban",
+          "target_id": "gus",
+          "target": "gus",
+          "moderator": "kay",
+          "moderator_id": "2",
+          "line": "kay ban gus",
+          "at_ms": 991000,
+          "liftable": true,
+          "expires_at_ms": null
+        }
+      ],
+      "held_slot": {
+        "id": "a",
+        "phase": "live",
+        "line": null,
+        "since_ms": 995000
+      },
+      "action_slot": {
+        "id": "b2",
+        "phase": "live",
+        "line": null,
+        "since_ms": 995000
+      },
+      "acting": [],
+      "decided": [],
+      "me": "1",
+      "now_ms": 1000000,
+      "touching": false,
+      "last_release_ms": 940000,
+      "nuke_active": false
+    },
+    "card": {
+      "held_slot": {
+        "id": "a",
+        "phase": "live",
+        "line": null,
+        "since_ms": 995000
+      },
+      "action_slot": {
+        "id": "b2",
+        "phase": "live",
+        "line": null,
+        "since_ms": 995000
+      },
+      "held_more": 1,
+      "pill": null,
+      "wake_at_ms": 1030000
+    }
+  },
+  {
+    "name": "own_act_refused_after_another_mod_settles_as_theirs",
+    "input": {
+      "held": [
+        {
+          "message_id": "a",
+          "user_name": "gus",
+          "text": "bad words",
+          "status": "denied",
+          "moderator_id": "2",
+          "moderator": "kay"
+        },
+        {
+          "message_id": "b",
+          "user_name": "gus",
+          "text": "bad words",
+          "status": "held",
+          "moderator_id": null,
+          "moderator": null
+        }
+      ],
+      "actions": [],
+      "held_slot": {
+        "id": "a",
+        "phase": "settled",
+        "line": "Denied by kay",
+        "since_ms": 999600
+      },
+      "action_slot": {
+        "id": null,
+        "phase": "",
+        "line": null,
+        "since_ms": 0
+      },
+      "acting": [],
+      "decided": [],
+      "me": "1",
+      "now_ms": 1000000,
+      "touching": false,
+      "last_release_ms": 940000,
+      "nuke_active": false
+    },
+    "card": {
+      "held_slot": {
+        "id": "a",
+        "phase": "settled",
+        "line": "Denied by kay",
+        "since_ms": 999600
+      },
+      "action_slot": {
+        "id": null,
+        "phase": "empty",
+        "line": null,
+        "since_ms": 1000000
+      },
+      "held_more": 1,
+      "pill": null,
+      "wake_at_ms": 1000600
+    }
+  },
+  {
+    "name": "a_nuke_starting_moves_no_slot",
+    "input": {
+      "held": [
+        {
+          "message_id": "a",
+          "user_name": "gus",
+          "text": "bad words",
+          "status": "held",
+          "moderator_id": null,
+          "moderator": null
+        },
+        {
+          "message_id": "b",
+          "user_name": "gus",
+          "text": "bad words",
+          "status": "held",
+          "moderator_id": null,
+          "moderator": null
+        }
+      ],
+      "actions": [
+        {
+          "id": "b1",
+          "action": "ban",
+          "target_id": "max",
+          "target": "max",
+          "moderator": "kay",
+          "moderator_id": "2",
+          "line": "kay ban max",
+          "at_ms": 995000,
+          "liftable": true,
+          "expires_at_ms": null
+        }
+      ],
+      "held_slot": {
+        "id": "a",
+        "phase": "live",
+        "line": null,
+        "since_ms": 995000
+      },
+      "action_slot": {
+        "id": "b1",
+        "phase": "live",
+        "line": null,
+        "since_ms": 995000
+      },
+      "acting": [],
+      "decided": [],
+      "me": "1",
+      "now_ms": 1000000,
+      "touching": false,
+      "last_release_ms": 940000,
+      "nuke_active": true
+    },
+    "card": {
+      "held_slot": {
+        "id": "a",
+        "phase": "live",
+        "line": null,
+        "since_ms": 995000
+      },
+      "action_slot": {
+        "id": "b1",
+        "phase": "live",
+        "line": null,
+        "since_ms": 995000
+      },
+      "held_more": 1,
+      "pill": "Nuke running",
+      "wake_at_ms": 1030000
+    }
+  },
+  {
+    "name": "a_nuke_ending_moves_no_slot",
+    "input": {
+      "held": [
+        {
+          "message_id": "a",
+          "user_name": "gus",
+          "text": "bad words",
+          "status": "held",
+          "moderator_id": null,
+          "moderator": null
+        },
+        {
+          "message_id": "b",
+          "user_name": "gus",
+          "text": "bad words",
+          "status": "held",
+          "moderator_id": null,
+          "moderator": null
+        }
+      ],
+      "actions": [
+        {
+          "id": "b1",
+          "action": "ban",
+          "target_id": "max",
+          "target": "max",
+          "moderator": "kay",
+          "moderator_id": "2",
+          "line": "kay ban max",
+          "at_ms": 995000,
+          "liftable": true,
+          "expires_at_ms": null
+        }
+      ],
+      "held_slot": {
+        "id": "a",
+        "phase": "live",
+        "line": null,
+        "since_ms": 995000
+      },
+      "action_slot": {
+        "id": "b1",
+        "phase": "live",
+        "line": null,
+        "since_ms": 995000
+      },
+      "acting": [],
+      "decided": [],
+      "me": "1",
+      "now_ms": 1000000,
+      "touching": false,
+      "last_release_ms": 940000,
+      "nuke_active": false
+    },
+    "card": {
+      "held_slot": {
+        "id": "a",
+        "phase": "live",
+        "line": null,
+        "since_ms": 995000
+      },
+      "action_slot": {
+        "id": "b1",
+        "phase": "live",
+        "line": null,
+        "since_ms": 995000
+      },
+      "held_more": 1,
+      "pill": null,
+      "wake_at_ms": 1030000
+    }
+  },
+  {
+    "name": "a_size_change_keeps_what_the_slots_show",
+    "input": {
+      "held": [
+        {
+          "message_id": "a",
+          "user_name": "gus",
+          "text": "bad words",
+          "status": "held",
+          "moderator_id": null,
+          "moderator": null
+        },
+        {
+          "message_id": "b",
+          "user_name": "gus",
+          "text": "bad words",
+          "status": "held",
+          "moderator_id": null,
+          "moderator": null
+        },
+        {
+          "message_id": "c",
+          "user_name": "gus",
+          "text": "bad words",
+          "status": "held",
+          "moderator_id": null,
+          "moderator": null
+        }
+      ],
+      "actions": [
+        {
+          "id": "t2",
+          "action": "timeout",
+          "target_id": "kit",
+          "target": "kit",
+          "moderator": "kay",
+          "moderator_id": "2",
+          "line": "kay timeout kit",
+          "at_ms": 999000,
+          "liftable": true,
+          "expires_at_ms": null
+        },
+        {
+          "id": "b1",
+          "action": "ban",
+          "target_id": "max",
+          "target": "max",
+          "moderator": "kay",
+          "moderator_id": "2",
+          "line": "kay ban max",
+          "at_ms": 995000,
+          "liftable": true,
+          "expires_at_ms": null
+        }
+      ],
+      "held_slot": {
+        "id": "b",
+        "phase": "live",
+        "line": null,
+        "since_ms": 995000
+      },
+      "action_slot": {
+        "id": "b1",
+        "phase": "live",
+        "line": null,
+        "since_ms": 995000
+      },
+      "acting": [],
+      "decided": [],
+      "me": "1",
+      "now_ms": 1000000,
+      "touching": false,
+      "last_release_ms": 940000,
+      "nuke_active": false
+    },
+    "card": {
+      "held_slot": {
+        "id": "b",
+        "phase": "live",
+        "line": null,
+        "since_ms": 995000
+      },
+      "action_slot": {
+        "id": "b1",
+        "phase": "live",
+        "line": null,
+        "since_ms": 995000
+      },
+      "held_more": 2,
+      "pill": null,
+      "wake_at_ms": 1030000
+    }
   }
 ]

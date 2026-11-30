@@ -1,0 +1,511 @@
+{
+  "views": [
+    {
+      "name": "a_fresh_pad_with_no_commands_of_yours",
+      "saved": null,
+      "user": [],
+      "role": null,
+      "view": {
+        "chips": [
+          {
+            "entry": "builtin:uptime",
+            "label": "/uptime",
+            "description": "Show this channel's current stream uptime",
+            "run": "now"
+          },
+          {
+            "entry": "builtin:followage",
+            "label": "/followage",
+            "description": "How long you (or someone) have followed this channel",
+            "run": "now"
+          },
+          {
+            "entry": "builtin:clip",
+            "label": "/clip",
+            "description": "Clip the stream or video you are watching",
+            "run": "now"
+          },
+          {
+            "entry": "builtin:lurk",
+            "label": "/lurk",
+            "description": "Tell chat you are lurking, with a random line each time",
+            "run": "now"
+          }
+        ],
+        "saved": [
+          {
+            "entry": "builtin:uptime",
+            "label": "/uptime",
+            "shadowed_by": null,
+            "lock": null,
+            "known": true
+          },
+          {
+            "entry": "builtin:followage",
+            "label": "/followage",
+            "shadowed_by": null,
+            "lock": null,
+            "known": true
+          },
+          {
+            "entry": "builtin:clip",
+            "label": "/clip",
+            "shadowed_by": null,
+            "lock": null,
+            "known": true
+          },
+          {
+            "entry": "builtin:lurk",
+            "label": "/lurk",
+            "shadowed_by": null,
+            "lock": null,
+            "known": true
+          }
+        ],
+        "empty_line": null
+      }
+    },
+    {
+      "name": "a_fresh_pad_takes_your_own_commands",
+      "saved": null,
+      "user": [
+        {
+          "trigger": "hype",
+          "expansion": "LET'S GO"
+        },
+        {
+          "trigger": "so",
+          "expansion": "/shoutout {1}"
+        }
+      ],
+      "role": "viewer",
+      "view": {
+        "chips": [
+          {
+            "entry": "custom:hype",
+            "label": "/hype",
+            "description": "LET'S GO",
+            "run": "now"
+          },
+          {
+            "entry": "custom:so",
+            "label": "/so",
+            "description": "/shoutout {1}",
+            "run": "type"
+          }
+        ],
+        "saved": [
+          {
+            "entry": "custom:hype",
+            "label": "/hype",
+            "shadowed_by": null,
+            "lock": null,
+            "known": true
+          },
+          {
+            "entry": "custom:so",
+            "label": "/so",
+            "shadowed_by": null,
+            "lock": null,
+            "known": true
+          }
+        ],
+        "empty_line": null
+      }
+    },
+    {
+      "name": "every_way_a_chip_runs",
+      "saved": [
+        "builtin:uptime",
+        "builtin:clear",
+        "builtin:timeout",
+        "custom:cleanup"
+      ],
+      "user": [
+        {
+          "trigger": "cleanup",
+          "expansion": "/clear"
+        }
+      ],
+      "role": "broadcaster",
+      "view": {
+        "chips": [
+          {
+            "entry": "builtin:uptime",
+            "label": "/uptime",
+            "description": "Show this channel's current stream uptime",
+            "run": "now"
+          },
+          {
+            "entry": "builtin:clear",
+            "label": "/clear",
+            "description": "Wipe the chat history",
+            "run": "hold"
+          },
+          {
+            "entry": "builtin:timeout",
+            "label": "/timeout",
+            "description": "Temporarily ban a user",
+            "run": "type"
+          },
+          {
+            "entry": "custom:cleanup",
+            "label": "/cleanup",
+            "description": "/clear",
+            "run": "hold"
+          }
+        ],
+        "saved": [
+          {
+            "entry": "builtin:uptime",
+            "label": "/uptime",
+            "shadowed_by": null,
+            "lock": null,
+            "known": true
+          },
+          {
+            "entry": "builtin:clear",
+            "label": "/clear",
+            "shadowed_by": null,
+            "lock": null,
+            "known": true
+          },
+          {
+            "entry": "builtin:timeout",
+            "label": "/timeout",
+            "shadowed_by": null,
+            "lock": null,
+            "known": true
+          },
+          {
+            "entry": "custom:cleanup",
+            "label": "/cleanup",
+            "shadowed_by": null,
+            "lock": null,
+            "known": true
+          }
+        ],
+        "empty_line": null
+      }
+    },
+    {
+      "name": "locked_unknown_and_broken_entries_stay_saved",
+      "saved": [
+        "builtin:clear",
+        "builtin:nope",
+        "weird",
+        "builtin:uptime"
+      ],
+      "user": [],
+      "role": "viewer",
+      "view": {
+        "chips": [
+          {
+            "entry": "builtin:uptime",
+            "label": "/uptime",
+            "description": "Show this channel's current stream uptime",
+            "run": "now"
+          }
+        ],
+        "saved": [
+          {
+            "entry": "builtin:clear",
+            "label": "/clear",
+            "shadowed_by": null,
+            "lock": "Needs moderator status in this channel",
+            "known": true
+          },
+          {
+            "entry": "builtin:nope",
+            "label": "builtin:nope",
+            "shadowed_by": null,
+            "lock": null,
+            "known": false
+          },
+          {
+            "entry": "weird",
+            "label": "weird",
+            "shadowed_by": null,
+            "lock": null,
+            "known": false
+          },
+          {
+            "entry": "builtin:uptime",
+            "label": "/uptime",
+            "shadowed_by": null,
+            "lock": null,
+            "known": true
+          }
+        ],
+        "empty_line": null
+      }
+    },
+    {
+      "name": "shadowed_both_ways",
+      "saved": [
+        "custom:clear",
+        "builtin:shield",
+        "custom:shield"
+      ],
+      "user": [
+        {
+          "trigger": "clear",
+          "expansion": "/clearmessages"
+        },
+        {
+          "trigger": "shield",
+          "expansion": "hello"
+        }
+      ],
+      "role": "moderator",
+      "view": {
+        "chips": [
+          {
+            "entry": "custom:shield",
+            "label": "/shield",
+            "description": "hello",
+            "run": "now"
+          }
+        ],
+        "saved": [
+          {
+            "entry": "custom:clear",
+            "label": "/clear",
+            "shadowed_by": "builtin:clear",
+            "lock": null,
+            "known": true
+          },
+          {
+            "entry": "builtin:shield",
+            "label": "/shield",
+            "shadowed_by": "custom:shield",
+            "lock": null,
+            "known": true
+          },
+          {
+            "entry": "custom:shield",
+            "label": "/shield",
+            "shadowed_by": null,
+            "lock": null,
+            "known": true
+          }
+        ],
+        "empty_line": null
+      }
+    },
+    {
+      "name": "no_chip_is_left",
+      "saved": [
+        "builtin:clear"
+      ],
+      "user": [],
+      "role": null,
+      "view": {
+        "chips": [],
+        "saved": [
+          {
+            "entry": "builtin:clear",
+            "label": "/clear",
+            "shadowed_by": null,
+            "lock": "Needs moderator status in this channel",
+            "known": true
+          }
+        ],
+        "empty_line": "Pin the commands you use most."
+      }
+    },
+    {
+      "name": "an_emptied_pad",
+      "saved": [],
+      "user": [],
+      "role": "moderator",
+      "view": {
+        "chips": [],
+        "saved": [],
+        "empty_line": "Pin the commands you use most."
+      }
+    }
+  ],
+  "edits": [
+    {
+      "name": "pin_at_the_end",
+      "saved": [
+        "builtin:uptime",
+        "builtin:clip",
+        "custom:hype"
+      ],
+      "edit": {
+        "op": "pin",
+        "entry": "builtin:lurk",
+        "before": null
+      },
+      "after": [
+        "builtin:uptime",
+        "builtin:clip",
+        "custom:hype",
+        "builtin:lurk"
+      ]
+    },
+    {
+      "name": "pin_before_a_neighbor",
+      "saved": [
+        "builtin:uptime",
+        "builtin:clip",
+        "custom:hype"
+      ],
+      "edit": {
+        "op": "pin",
+        "entry": "builtin:lurk",
+        "before": "builtin:clip"
+      },
+      "after": [
+        "builtin:uptime",
+        "builtin:lurk",
+        "builtin:clip",
+        "custom:hype"
+      ]
+    },
+    {
+      "name": "pin_before_an_unknown_goes_last",
+      "saved": [
+        "builtin:uptime",
+        "builtin:clip",
+        "custom:hype"
+      ],
+      "edit": {
+        "op": "pin",
+        "entry": "builtin:lurk",
+        "before": "builtin:gone"
+      },
+      "after": [
+        "builtin:uptime",
+        "builtin:clip",
+        "custom:hype",
+        "builtin:lurk"
+      ]
+    },
+    {
+      "name": "pinned_twice_is_once",
+      "saved": [
+        "builtin:uptime",
+        "builtin:clip",
+        "custom:hype"
+      ],
+      "edit": {
+        "op": "pin",
+        "entry": "builtin:clip",
+        "before": null
+      },
+      "after": [
+        "builtin:uptime",
+        "builtin:clip",
+        "custom:hype"
+      ]
+    },
+    {
+      "name": "a_broken_entry_is_not_pinned",
+      "saved": [
+        "builtin:uptime",
+        "builtin:clip",
+        "custom:hype"
+      ],
+      "edit": {
+        "op": "pin",
+        "entry": "weird",
+        "before": null
+      },
+      "after": [
+        "builtin:uptime",
+        "builtin:clip",
+        "custom:hype"
+      ]
+    },
+    {
+      "name": "unpin",
+      "saved": [
+        "builtin:uptime",
+        "builtin:clip",
+        "custom:hype"
+      ],
+      "edit": {
+        "op": "unpin",
+        "entry": "builtin:clip"
+      },
+      "after": [
+        "builtin:uptime",
+        "custom:hype"
+      ]
+    },
+    {
+      "name": "unpin_what_is_not_pinned",
+      "saved": [
+        "builtin:uptime",
+        "builtin:clip",
+        "custom:hype"
+      ],
+      "edit": {
+        "op": "unpin",
+        "entry": "builtin:lurk"
+      },
+      "after": [
+        "builtin:uptime",
+        "builtin:clip",
+        "custom:hype"
+      ]
+    },
+    {
+      "name": "move_to_the_front",
+      "saved": [
+        "builtin:uptime",
+        "builtin:clip",
+        "custom:hype"
+      ],
+      "edit": {
+        "op": "move",
+        "entry": "custom:hype",
+        "before": "builtin:uptime"
+      },
+      "after": [
+        "custom:hype",
+        "builtin:uptime",
+        "builtin:clip"
+      ]
+    },
+    {
+      "name": "move_to_the_end",
+      "saved": [
+        "builtin:uptime",
+        "builtin:clip",
+        "custom:hype"
+      ],
+      "edit": {
+        "op": "move",
+        "entry": "builtin:uptime",
+        "before": null
+      },
+      "after": [
+        "builtin:clip",
+        "custom:hype",
+        "builtin:uptime"
+      ]
+    },
+    {
+      "name": "move_before_itself_changes_nothing",
+      "saved": [
+        "builtin:uptime",
+        "builtin:clip",
+        "custom:hype"
+      ],
+      "edit": {
+        "op": "move",
+        "entry": "builtin:clip",
+        "before": "builtin:clip"
+      },
+      "after": [
+        "builtin:uptime",
+        "builtin:clip",
+        "custom:hype"
+      ]
+    }
+  ]
+}
