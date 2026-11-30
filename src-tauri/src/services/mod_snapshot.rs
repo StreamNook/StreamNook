@@ -300,8 +300,8 @@ pub fn next(input: &ModInput) -> ModCard {
     }
 }
 
-/// The JSON door the phones call (`mod_card_next`, and the iPhone's synchronous FFI): an input
-/// in, the card out. An unreadable input answers the empty card.
+/// The JSON door the iPhone calls (`ios_ffi::mod_card_plan`, synchronous): an input in, the card
+/// out. An unreadable input answers the empty card.
 pub fn next_json(input_json: &str) -> String {
     let input: ModInput = serde_json::from_str(input_json).unwrap_or_default();
     serde_json::to_string(&next(&input)).unwrap_or_else(|_| "{}".to_string())
@@ -422,6 +422,41 @@ mod tests {
         let mut i = input();
         i.nuke_active = true;
         cases.push(("a_running_nuke_is_the_pill", i));
+        // Your own act was refused (nothing in flight, nothing decided): the row is live again,
+        // its buttons back, and nothing takes its slot.
+        let mut i = input();
+        i.held = vec![held("a", "held"), held("b", "held")];
+        i.held_slot = showing("a");
+        i.actions = vec![act("b1", "ban", "max", T - 5_000), act("b2", "ban", "gus", T - 9_000)];
+        i.action_slot = showing("b2");
+        cases.push(("own_act_refused_keeps_its_row_live", i));
+        // Refused because another moderator got there first: their settled line stands.
+        let mut i = input();
+        i.held = vec![by(held("a", "denied"), "2", "kay"), held("b", "held")];
+        i.held_slot = Slot { id: Some("a".into()), phase: "settled".into(), line: Some("Denied by kay".into()), since_ms: T - 400 };
+        cases.push(("own_act_refused_after_another_mod_settles_as_theirs", i));
+        // A /nuke starting or ending changes the pill alone, never what the slots show.
+        let mut i = input();
+        i.held = vec![held("a", "held"), held("b", "held")];
+        i.held_slot = showing("a");
+        i.actions = vec![act("b1", "ban", "max", T - 5_000)];
+        i.action_slot = showing("b1");
+        i.nuke_active = true;
+        cases.push(("a_nuke_starting_moves_no_slot", i));
+        let mut i = input();
+        i.held = vec![held("a", "held"), held("b", "held")];
+        i.held_slot = showing("a");
+        i.actions = vec![act("b1", "ban", "max", T - 5_000)];
+        i.action_slot = showing("b1");
+        cases.push(("a_nuke_ending_moves_no_slot", i));
+        // A size change asks again with the same slots (one held and one action slot at every
+        // size): each keeps its item, newer ones waiting behind.
+        let mut i = input();
+        i.held = vec![held("a", "held"), held("b", "held"), held("c", "held")];
+        i.held_slot = showing("b");
+        i.actions = vec![act("t2", "timeout", "kit", T - 1_000), act("b1", "ban", "max", T - 5_000)];
+        i.action_slot = showing("b1");
+        cases.push(("a_size_change_keeps_what_the_slots_show", i));
         cases
     }
 
@@ -453,6 +488,19 @@ mod tests {
         assert_eq!(c["a_timeout_that_ended_settles"].action_slot.line.as_deref(), Some("Timeout ended"));
         assert_eq!(c["a_shared_chat_twin_never_settles_a_local_entry"].action_slot.phase, "live");
         assert_eq!(c["a_running_nuke_is_the_pill"].pill.as_deref(), Some("Nuke running"));
+        let refused = &c["own_act_refused_keeps_its_row_live"];
+        assert_eq!((&refused.held_slot, &refused.action_slot), (&showing("a"), &showing("b2")), "a refusal changes nothing");
+        let theirs_first = &c["own_act_refused_after_another_mod_settles_as_theirs"];
+        assert_eq!((theirs_first.held_slot.phase.as_str(), theirs_first.held_slot.line.as_deref()), ("settled", Some("Denied by kay")));
+        assert_eq!(theirs_first.held_slot.since_ms, T - 400, "your refusal does not restart their line");
+        let started = &c["a_nuke_starting_moves_no_slot"];
+        let ended = &c["a_nuke_ending_moves_no_slot"];
+        assert_eq!((&started.held_slot, &started.action_slot), (&showing("a"), &showing("b1")));
+        assert_eq!((&started.held_slot, &started.action_slot), (&ended.held_slot, &ended.action_slot));
+        assert_eq!((started.pill.as_deref(), ended.pill.as_deref()), (Some("Nuke running"), None));
+        let resized = &c["a_size_change_keeps_what_the_slots_show"];
+        assert_eq!((&resized.held_slot, &resized.action_slot), (&showing("b"), &showing("b1")));
+        assert_eq!(resized.held_more, 2);
     }
 
     #[test]
@@ -491,9 +539,11 @@ mod tests {
         }
         let stored: Vec<Case> =
             serde_json::from_str(&std::fs::read_to_string(cases_path()).expect("run once with UPDATE_GOLDEN=1")).expect("case file parses");
-        assert_eq!(stored.len(), fresh.len(), "a case was added or removed: regenerate with UPDATE_GOLDEN=1");
+        // The stored cases first, so a run with no env proves the old ones unchanged before the
+        // count says new ones are waiting.
         for s in &stored {
             assert_eq!(s.card, next(&s.input), "{}: the rule moved; regenerate with UPDATE_GOLDEN=1 and review", s.name);
         }
+        assert_eq!(stored.len(), fresh.len(), "a case was added or removed: regenerate with UPDATE_GOLDEN=1");
     }
 }

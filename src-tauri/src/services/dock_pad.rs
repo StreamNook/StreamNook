@@ -377,4 +377,98 @@ mod tests {
         assert_eq!(first, vec!["builtin:uptime", "builtin:followage", "builtin:clip"]);
         assert_eq!(read_commands(Some(&serde_json::json!(["builtin:uptime", 7, null]))), Some(vec!["builtin:uptime".to_string()]));
     }
+
+    /// A custom command as the case file writes it.
+    #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+    struct UserCase {
+        trigger: String,
+        expansion: String,
+    }
+
+    #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+    struct ViewCase {
+        name: String,
+        saved: Option<Vec<String>>,
+        user: Vec<UserCase>,
+        role: Option<String>,
+        view: PadView,
+    }
+
+    #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+    struct EditCase {
+        name: String,
+        saved: Vec<String>,
+        edit: PadEdit,
+        after: Vec<String>,
+    }
+
+    #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+    struct PadCases {
+        views: Vec<ViewCase>,
+        edits: Vec<EditCase>,
+    }
+
+    const EMPTY: &str = "Pin the commands you use most.";
+
+    fn view_of(saved: Option<&[String]>, user: &[UserCase], role: Option<&str>) -> PadView {
+        let user: Vec<UserCommand> = user.iter().map(|u| uc(&u.trigger, &u.expansion)).collect();
+        pad(saved, &user, role, true, EMPTY)
+    }
+
+    fn pad_cases() -> PadCases {
+        let list = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<String>>();
+        let mine = |pairs: &[(&str, &str)]| {
+            pairs.iter().map(|(t, e)| UserCase { trigger: t.to_string(), expansion: e.to_string() }).collect::<Vec<UserCase>>()
+        };
+        let mut views = Vec::new();
+        let mut view = |name: &str, saved: Option<Vec<String>>, user: Vec<UserCase>, role: Option<&str>| {
+            let view = view_of(saved.as_deref(), &user, role);
+            views.push(ViewCase { name: name.to_string(), saved, user, role: role.map(str::to_string), view });
+        };
+        view("a_fresh_pad_with_no_commands_of_yours", None, vec![], None);
+        view("a_fresh_pad_takes_your_own_commands", None, mine(&[("hype", "LET'S GO"), ("so", "/shoutout {1}")]), Some("viewer"));
+        view(
+            "every_way_a_chip_runs",
+            Some(list(&["builtin:uptime", "builtin:clear", "builtin:timeout", "custom:cleanup"])),
+            mine(&[("cleanup", "/clear")]),
+            Some("broadcaster"),
+        );
+        view("locked_unknown_and_broken_entries_stay_saved", Some(list(&["builtin:clear", "builtin:nope", "weird", "builtin:uptime"])), vec![], Some("viewer"));
+        view("shadowed_both_ways", Some(list(&["custom:clear", "builtin:shield", "custom:shield"])), mine(&[("clear", "/clearmessages"), ("shield", "hello")]), Some("moderator"));
+        view("no_chip_is_left", Some(list(&["builtin:clear"])), vec![], None);
+        view("an_emptied_pad", Some(vec![]), vec![], Some("moderator"));
+        let base = list(&["builtin:uptime", "builtin:clip", "custom:hype"]);
+        let mut edits = Vec::new();
+        let mut change = |name: &str, change: PadEdit| {
+            let after = edit(Some(&base), &[], true, &change);
+            edits.push(EditCase { name: name.to_string(), saved: base.clone(), edit: change, after });
+        };
+        change("pin_at_the_end", PadEdit::Pin { entry: "builtin:lurk".into(), before: None });
+        change("pin_before_a_neighbor", PadEdit::Pin { entry: "builtin:lurk".into(), before: Some("builtin:clip".into()) });
+        change("pin_before_an_unknown_goes_last", PadEdit::Pin { entry: "builtin:lurk".into(), before: Some("builtin:gone".into()) });
+        change("pinned_twice_is_once", PadEdit::Pin { entry: "builtin:clip".into(), before: None });
+        change("a_broken_entry_is_not_pinned", PadEdit::Pin { entry: "weird".into(), before: None });
+        change("unpin", PadEdit::Unpin { entry: "builtin:clip".into() });
+        change("unpin_what_is_not_pinned", PadEdit::Unpin { entry: "builtin:lurk".into() });
+        change("move_to_the_front", PadEdit::Move { entry: "custom:hype".into(), before: Some("builtin:uptime".into()) });
+        change("move_to_the_end", PadEdit::Move { entry: "builtin:uptime".into(), before: None });
+        change("move_before_itself_changes_nothing", PadEdit::Move { entry: "builtin:clip".into(), before: Some("builtin:clip".into()) });
+        PadCases { views, edits }
+    }
+
+    #[test]
+    fn the_pad_case_file_matches_the_rule() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("dock-pad-cases.json");
+        let fresh = pad_cases();
+        if std::env::var("UPDATE_GOLDEN").is_ok_and(|v| v == "1") {
+            std::fs::write(&path, serde_json::to_string_pretty(&fresh).unwrap() + "\n").unwrap();
+        }
+        let stored: PadCases =
+            serde_json::from_str(&std::fs::read_to_string(&path).expect("run once with UPDATE_GOLDEN=1")).expect("case file parses");
+        assert_eq!(stored, fresh, "the pad moved: regenerate with UPDATE_GOLDEN=1 and review (the iPhone decodes this file)");
+        // The cases hold what their names say, whatever the file says.
+        let all: Vec<&str> = fresh.views[2].view.chips.iter().map(|c| c.run.as_str()).collect();
+        assert_eq!(all, vec!["now", "hold", "type", "hold"]);
+        assert!(fresh.views.iter().any(|v| v.view.empty_line.is_some()) && fresh.views.iter().any(|v| v.view.saved.iter().any(|s| s.lock.is_some())));
+    }
 }
