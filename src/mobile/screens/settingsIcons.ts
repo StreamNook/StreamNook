@@ -358,9 +358,12 @@ const BY_TITLE: Record<string, LucideIcon> = {
   'Log export': Share,
   'Log folder': FolderOpen,
   'Channels and emotes': ListVideo,
+  'Activity counts': Hash,
   'Version and platform': Info,
   'Linked accounts': KeyRound,
   'VOD positions': History,
+  'Missed mentions': AtSign,
+  'Privacy policy': FileText,
 
   // Theme
   Theme: Palette,

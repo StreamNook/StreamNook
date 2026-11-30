@@ -3304,13 +3304,19 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Support',
     section: 'Account Data',
     title: 'Channels and emotes',
-    description: 'Counts which channels you watch and which emotes you use to fill in your profile stats and unlock accolades. Privacy: running totals only, nothing is counted while signed out.'
+    description: 'Counts how long you watch each channel and which emotes you use to fill in your profile stats and unlock accolades. Privacy: running totals, plus a one-day minute log for event rewards; nothing is counted while signed out.'
+  },
+  {
+    tab: 'Support',
+    section: 'Account Data',
+    title: 'Activity counts',
+    description: 'Counts the messages you send, streams you watch and channel points you collect for your profile stats. Only the numbers; profile stats are public.'
   },
   {
     tab: 'Support',
     section: 'Account Data',
     title: 'Version and platform',
-    description: 'Records which build you are on, your operating system, and whether your updater is working, so a client that quietly stopped updating is visible.'
+    description: 'Records which build you are on, your operating system, when the app was last open, and whether your updater is working, so a client that quietly stopped updating is visible.'
   },
   {
     tab: 'Support',
@@ -3323,6 +3329,18 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Account Data',
     title: 'VOD positions',
     description: 'With Device sync on, keeps where you left off in each VOD you open so Continue Watching follows you to your other devices. Privacy: only VODs you open yourself, kept 90 days.'
+  },
+  {
+    tab: 'Support',
+    section: 'Account Data',
+    title: 'Missed mentions',
+    description: "With Mentions while you're away on, StreamNook's server watches your followed channels' chat for messages that mention or reply to you and holds each one 7 days until your app picks it up."
+  },
+  {
+    tab: 'Support',
+    section: 'Account Data',
+    title: 'Privacy policy',
+    description: 'Opens streamnook.app/privacy: everything StreamNook keeps, who can see it, and how to have it deleted.'
   },
   // === Backup ===
   {

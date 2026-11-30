@@ -2467,8 +2467,21 @@
    "paths": [],
    "nested": false,
    "logo": null,
-   "detail": "Counts which channels you watch and which emotes you use, which is what fills in your profile stats and unlocks accolades.",
+   "detail": "Counts how long you watch each channel and which emotes you use, which is what fills in your profile stats and unlocks accolades.",
    "aliases": []
+  },
+  {
+   "page": "support",
+   "section": "Account Data",
+   "title": "Activity counts",
+   "paths": [],
+   "nested": false,
+   "logo": null,
+   "detail": "Counts the messages you send, streams you watch and channel points you collect, for your profile stats.",
+   "aliases": [
+    "messages sent",
+    "stats"
+   ]
   },
   {
    "page": "support",
@@ -2477,7 +2490,7 @@
    "paths": [],
    "nested": false,
    "logo": null,
-   "detail": "Records which build you are on, your operating system, and whether update checks are getting through.",
+   "detail": "Records which build you are on, your operating system, when the app was last open, and whether update checks are getting through.",
    "aliases": []
   },
   {
@@ -2502,6 +2515,33 @@
     "vod",
     "privacy",
     "continue watching"
+   ]
+  },
+  {
+   "page": "support",
+   "section": "Account Data",
+   "title": "Missed mentions",
+   "paths": [],
+   "nested": false,
+   "logo": null,
+   "detail": "With Mentions while you're away on, StreamNook's server watches your followed channels' chat for messages that mention or reply to you, and holds each one until your app picks it up.",
+   "aliases": [
+    "mentions",
+    "privacy"
+   ]
+  },
+  {
+   "page": "support",
+   "section": "Account Data",
+   "title": "Privacy policy",
+   "paths": [],
+   "nested": false,
+   "logo": null,
+   "detail": "Everything StreamNook keeps, who can see it, and how to have it deleted.",
+   "aliases": [
+    "privacy",
+    "delete my data",
+    "gdpr"
    ]
   },
   {

@@ -369,16 +369,21 @@ const DiagnosticLoggingSection = () => {
 const DataRecordedSection = () => (
     <SettingsSection
         label="Account Data"
-        description="Signed in, StreamNook keeps a few things against your account. Chat messages and anything you type are not among them."
+        description="Signed in, StreamNook keeps a few things against your account. Your chat messages and anything you type are not among them; chat goes straight between you and the platform."
     >
         <SettingsRow
             title="Channels and emotes"
-            description="Counts which channels you watch and which emotes you use, which is what fills in your profile stats and unlocks accolades."
-            help="Stored as running totals per channel and per emote, not as a history of when you watched. Signed out, nothing is counted."
+            description="Counts how long you watch each channel and which emotes you use, which is what fills in your profile stats and unlocks accolades."
+            help="Kept as running totals per channel and per emote. Each minute you watch is also logged with its channel for one day (longer while an event runs) so event rewards never count a minute twice. Signed out, nothing is counted."
+        />
+        <SettingsRow
+            title="Activity counts"
+            description="Counts the messages you send, streams you watch and channel points you collect, for your profile stats."
+            help="Only the numbers. Your profile stats are public, like a Twitch profile."
         />
         <SettingsRow
             title="Version and platform"
-            description="Records which build you are on, your operating system, and whether update checks are getting through."
+            description="Records which build you are on, your operating system, when the app was last open, and whether update checks are getting through."
             help="This is how a broken update path becomes visible. Without it a client that quietly stopped updating looks identical to one that is already current."
         />
         <SettingsRow
@@ -395,7 +400,36 @@ const DataRecordedSection = () => (
             }
             help="Only past broadcasts you open yourself, never live watching. Kept for 90 days. Turn off Device sync under Player > Resume VODs and nothing more is sent."
         />
+        <SettingsRow
+            title="Missed mentions"
+            description="With Mentions while you're away on, StreamNook's server watches your followed channels' chat for messages that mention or reply to you, and holds each one until your app picks it up."
+            help="Each mention is kept 7 days. Turning it off deletes what the server holds for you at once."
+        />
+        <SettingsRow
+            title="Privacy policy"
+            description="Everything StreamNook keeps, who can see it, and how to have it deleted."
+            control={
+                <button
+                    onClick={() => void openPrivacyPolicy()}
+                    className="px-3 py-1.5 rounded-md text-sm text-textPrimary bg-white/[0.06] hover:bg-white/[0.1] transition-colors"
+                >
+                    Read it
+                </button>
+            }
+        />
     </SettingsSection>
 );
+
+const PRIVACY_POLICY_URL = 'https://streamnook.app/privacy';
+
+async function openPrivacyPolicy() {
+    try {
+        const { open } = await import('@tauri-apps/plugin-shell');
+        await open(PRIVACY_POLICY_URL);
+    } catch (err) {
+        Logger.error('Failed to open the privacy policy:', err);
+        window.open(PRIVACY_POLICY_URL, '_blank');
+    }
+}
 
 export default SupportSettings;

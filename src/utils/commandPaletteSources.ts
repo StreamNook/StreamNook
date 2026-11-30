@@ -1061,7 +1061,7 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Support', keywords: 'support help community discord join invite feature request updates' },
   { tab: 'Support', section: 'Community Discord', keywords: 'community discord join invite server help feature request' },
   { tab: 'Support', section: 'Diagnostics', keywords: 'diagnostics detailed log keep a detailed log for bug reports log folder find the log file log export diagnostic log logs logging verbose debug error reporting bug report troubleshoot' },
-  { tab: 'Support', section: 'Account Data', keywords: 'account data what your account records privacy data tracking telemetry analytics collect collected what do you collect records recorded stats watch time channels emotes version platform linked accounts profile accolades vod positions continue watching device sync' },
+  { tab: 'Support', section: 'Account Data', keywords: 'account data privacy policy delete my data gdpr what your account records privacy data tracking telemetry analytics collect collected what do you collect records recorded stats watch time channels emotes version platform linked accounts profile accolades vod positions continue watching device sync' },
 
   // Analytics (admin)
   { tab: 'Analytics', keywords: 'analytics dashboard users online stats supabase' },
