@@ -2804,6 +2804,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   { tab: 'Integrations', section: 'Status', sectionId: 'discord-status-editor', title: 'Activity', description: 'Watching, Playing or Listening on your Discord status.' },
   { tab: 'Integrations', section: 'Status', sectionId: 'discord-status-editor', title: 'Member list', description: "What a server's member list shows under your name." },
   { tab: 'Integrations', section: 'Status', sectionId: 'discord-status-editor', title: 'Timer', description: 'Your Discord status timer: time watching, stream uptime, or off.' },
+  { tab: 'Integrations', section: 'Status', sectionId: 'discord-status-editor', title: 'Show in the tray', description: 'Keep or hide your Discord status while StreamNook runs only in the tray, like Autopilot in the background with every window closed.' },
   { tab: 'Integrations', section: 'Buttons', sectionId: 'discord-status-editor', title: 'Watch button', description: 'A button friends click to open the stream, VOD or clip.' },
   { tab: 'Integrations', section: 'Buttons', sectionId: 'discord-status-editor', parent: 'Watch button', title: 'Label', description: 'The Watch button text.' },
   { tab: 'Integrations', section: 'Buttons', sectionId: 'discord-status-editor', title: 'StreamNook button', description: 'The streamnook.app button on your Discord status. Subscribers can turn it off.' },

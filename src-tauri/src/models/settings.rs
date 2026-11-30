@@ -1631,6 +1631,9 @@ pub struct DiscordPresenceSettings {
     /// While browsing: "phrases" | "custom" | "hidden"
     pub idle_mode: String,
     pub idle_text: String,
+    /// Off clears the status while no StreamNook window is open and the app
+    /// runs on in the tray.
+    pub show_in_tray: bool,
     #[serde(flatten)]
     pub extra: HashMap<String, serde_json::Value>,
 }
@@ -1658,6 +1661,7 @@ impl Default for DiscordPresenceSettings {
             app_name: "streamnook".into(),
             idle_mode: "phrases".into(),
             idle_text: "Browsing streams".into(),
+            show_in_tray: true,
             extra: HashMap::new(),
         }
     }

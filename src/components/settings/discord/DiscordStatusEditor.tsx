@@ -610,6 +610,12 @@ export default function DiscordStatusEditor({ focusRow, onClose }: { focusRow?: 
                   />
                 }
               />
+              <SettingsRow
+                title="Show in the tray"
+                description="Keeps your status up while every StreamNook window is closed and it runs on in the tray."
+                onReset={reset('show_in_tray')}
+                control={<Toggle enabled={draft.show_in_tray} onChange={() => change('show_in_tray', !draft.show_in_tray)} ariaLabel="Show in the tray" />}
+              />
               </div>
             </SettingsSection>
 

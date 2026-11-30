@@ -1829,6 +1829,8 @@ export interface DiscordPresenceSettings {
   app_name: 'streamnook' | 'platform';
   idle_mode: 'phrases' | 'custom' | 'hidden';
   idle_text: string;
+  /** Off clears the status while the app runs only in the tray. */
+  show_in_tray: boolean;
 }
 
 export interface Settings {

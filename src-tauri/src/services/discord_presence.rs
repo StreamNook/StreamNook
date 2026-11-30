@@ -1195,7 +1195,14 @@ struct Presence {
     delivered: Delivered,
     last_shown: String,
     idle_since: Option<Instant>,
+    /// No StreamNook window is open: the app runs on in the tray.
+    in_tray: bool,
     rev: u64,
+}
+
+/// Whether the status is cleared because the app is only in the tray.
+fn tray_hides(in_tray: bool, style: &DiscordPresenceSettings) -> bool {
+    in_tray && !style.show_in_tray
 }
 
 static PRESENCE: Lazy<Mutex<Presence>> = Lazy::new(|| Mutex::new(Presence::default()));
@@ -1461,6 +1468,20 @@ pub fn set_media(label: &str, gen: u64, seq: u64, media: Option<MediaFacts>) -> 
         wake();
     }
     WriteResult::Applied
+}
+
+/// Whether the app is only in the tray (told once a second by the window poll;
+/// a minimized window still counts as open).
+pub fn note_tray(in_tray: bool) {
+    {
+        let mut p = lock();
+        if p.in_tray == in_tray {
+            return;
+        }
+        p.in_tray = in_tray;
+        p.rev += 1;
+    }
+    wake();
 }
 
 /// The switch or the style changed (any window's save). Reads the settings
@@ -1893,7 +1914,11 @@ async fn pump(app: AppHandle) {
                 assets: &p.assets,
                 member: p.member,
             };
-            let payload = build(&shown, &ctx);
+            let payload = if tray_hides(p.in_tray, &p.style) {
+                None
+            } else {
+                build(&shown, &ctx)
+            };
             let connected = DiscordService::connected();
             p.connected = connected;
             p.delivered = st.delivered.clone();
@@ -3023,6 +3048,28 @@ mod tests {
             "the leading tile's platform"
         );
         assert_eq!(p.buttons[0].url, "https://twitch.tv/a");
+    }
+
+    #[test]
+    fn the_tray_hides_the_status_only_when_asked() {
+        let on = style();
+        assert!(on.show_in_tray, "the status stays up in the tray by default");
+        let off = DiscordPresenceSettings {
+            show_in_tray: false,
+            ..style()
+        };
+        assert!(!tray_hides(true, &on) && !tray_hides(false, &off));
+        assert!(tray_hides(true, &off));
+        // A file saved before the option existed keeps its status.
+        let old: DiscordPresenceSettings =
+            serde_json::from_value(serde_json::json!({ "idle_mode": "hidden" })).unwrap();
+        assert!(old.show_in_tray);
+        assert!(
+            presets()
+                .iter()
+                .all(|p| !p.fields.contains_key("show_in_tray")),
+            "a look never changes it"
+        );
     }
 
     #[test]

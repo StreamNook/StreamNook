@@ -159,12 +159,19 @@ pub fn start(app: AppHandle) {
             let windows = app.webview_windows();
             last.retain(|label, _| windows.contains_key(label));
             let mut on_screen = false;
+            #[cfg(desktop)]
+            let mut open = false;
             for (label, window) in windows {
                 let hidden = window.is_minimized().unwrap_or(false);
                 // The emote menu only serves a chat window; on its own it is
                 // nobody watching anything, so it never keeps the UI pollers up.
                 let visible = window.is_visible().unwrap_or(true);
                 on_screen |= !hidden && !serves_another_window(&label) && visible;
+                #[cfg(desktop)]
+                {
+                    // Minimized is still open: only closed to the tray is not.
+                    open |= !serves_another_window(&label) && (visible || hidden);
+                }
                 crate::services::whisper_claims::note_minimized(&label, hidden || !visible);
                 let changed = last.get(&label) != Some(&hidden);
                 if changed {
@@ -176,6 +183,8 @@ pub fn start(app: AppHandle) {
                 }
             }
             set_on_screen(on_screen);
+            #[cfg(desktop)]
+            crate::services::discord_presence::note_tray(!open);
             // Performance mode's backstop: who is in front, asked once a
             // second while "In the background" is picked.
             #[cfg(desktop)]
