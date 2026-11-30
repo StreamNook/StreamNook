@@ -1,8 +1,9 @@
 //! Escape a relay that is serving nothing but ads.
 //!
 //! Stripping handles a leaked ad seamlessly, with no reload and no gap. It
-//! can't help when the relay's whole window is ads: there is no real segment
-//! left to serve. That is the rare case this handles, by re-resolving the same
+//! can't help once a break reaches the live edge: the stripped playlist stops
+//! growing, and the player runs dry within seconds, long before the whole
+//! window is ads. That is the case this handles, by re-resolving the same
 //! channel through a region we haven't tried yet and hot-swapping the relay's
 //! upstream underneath the player.
 //!
@@ -139,8 +140,9 @@ fn end_with_cooldown(generation: u64) {
     EMPTY_POLLS.store(0, Ordering::Relaxed);
 }
 
-/// Called once per served media playlist with "stripping left nothing playable".
-/// Non-blocking: the escalation runs on its own task.
+/// Called once per served media playlist with "a break is at the live edge"
+/// (the newest segment upstream is an ad). Non-blocking: the escalation runs on
+/// its own task.
 pub fn maybe_trigger(all_ads: bool) {
     if !all_ads {
         EMPTY_POLLS.store(0, Ordering::Relaxed);

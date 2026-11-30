@@ -22,6 +22,11 @@ pub struct FilterOutcome {
     pub dropped: u32,
     /// Real (non-ad) segments still in the served playlist.
     pub real: u32,
+    /// The newest segment upstream is an ad: a break is running at the live
+    /// edge. The served playlist then stops growing at the content before it,
+    /// long before the whole window is ads, so this is what a stall is timed
+    /// from.
+    pub newest_is_ad: bool,
 }
 
 impl FilterOutcome {
@@ -95,6 +100,15 @@ fn tag_attr(line: &str, key: &str) -> Option<String> {
 /// the filtered output when `dropped > 0`, so an ad-free playlist passes
 /// through byte-for-byte untouched.
 pub fn filter_ad_segments(playlist: &str) -> (String, FilterOutcome) {
+    filter_ad_segments_through(playlist, false)
+}
+
+/// `filter_ad_segments`, or with `through_end` the break as it is: the newest
+/// run of real segments and every segment after it, ads included (the whole
+/// window when nothing in it is real). The ads before that run still go, so
+/// the headers move exactly as the stripped playlist's do and a player that
+/// goes from one to the other never sees a sequence number go back.
+pub fn filter_ad_segments_through(playlist: &str, through_end: bool) -> (String, FilterOutcome) {
     // Pass 1: collect ad time windows from ad dateranges (best-effort; a parse
     // failure just means we fall back to the "Amazon" title signal).
     let mut windows: Vec<(DateTime<FixedOffset>, DateTime<FixedOffset>)> = Vec::new();
@@ -144,8 +158,13 @@ pub fn filter_ad_segments(playlist: &str) -> (String, FilterOutcome) {
         }
     }
     // The newest unbroken run of real segments: [keep_from, keep_to].
+    let newest_is_ad = is_ad.last().copied().unwrap_or(false);
     let (keep_from, keep_to) = match is_ad.iter().rposition(|ad| !*ad) {
-        Some(last) => (is_ad[..last].iter().rposition(|ad| *ad).map_or(0, |i| i + 1), last),
+        Some(last) => (
+            is_ad[..last].iter().rposition(|ad| *ad).map_or(0, |i| i + 1),
+            if through_end { is_ad.len() - 1 } else { last },
+        ),
+        None if through_end => (0, is_ad.len().saturating_sub(1)),
         None => (is_ad.len(), 0), // nothing real: serve no segment
     };
 
@@ -221,7 +240,9 @@ pub fn filter_ad_segments(playlist: &str) -> (String, FilterOutcome) {
         if seg_idx >= keep_from && seg_idx <= keep_to {
             out.append(&mut pending);
             out.push(raw.to_string());
-            real += 1;
+            if !is_ad[seg_idx] {
+                real += 1;
+            }
         } else {
             dropped += 1;
             // Ahead of the served run, its numbers and discontinuities move into
@@ -237,7 +258,11 @@ pub fn filter_ad_segments(playlist: &str) -> (String, FilterOutcome) {
         seg_idx += 1;
     }
 
-    if leading_dropped > 0 {
+    // A playlist that serves no segment keeps upstream's headers: moving them
+    // past the whole window would set the next playlist that serves the break
+    // (Twitch's own numbers) back below them.
+    let served = keep_from < is_ad.len();
+    if leading_dropped > 0 && served {
         if let (Some(idx), Some(val)) = (mediaseq_idx, mediaseq_val) {
             // Saturating, not wrapping: the value is parsed from relay-supplied
             // text, and a wrapped sequence number would poison the projection map
@@ -253,7 +278,7 @@ pub fn filter_ad_segments(playlist: &str) -> (String, FilterOutcome) {
     // header would never once fire in production. When the tag that opens an ad
     // pod is dropped off the front of the window the header has to be INSERTED,
     // or every surviving segment reads one discontinuity lower than it should.
-    if leading_disc_dropped > 0 {
+    if leading_disc_dropped > 0 && served {
         let bumped = format!(
             "#EXT-X-DISCONTINUITY-SEQUENCE:{}",
             discseq_val.unwrap_or(0).saturating_add(leading_disc_dropped as u64)
@@ -272,7 +297,7 @@ pub fn filter_ad_segments(playlist: &str) -> (String, FilterOutcome) {
 
     let mut joined = out.join("\n");
     joined.push('\n');
-    (joined, FilterOutcome { dropped, real })
+    (joined, FilterOutcome { dropped, real, newest_is_ad })
 }
 
 #[cfg(test)]
@@ -473,8 +498,38 @@ mod tests {
         let pl = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:100\n\
 #EXTINF:2.0,Amazon|1\nhttps://cdn/ad0.ts\n\
 #EXTINF:2.0,Amazon|2\nhttps://cdn/ad1.ts\n";
-        let (_, o) = filter_ad_segments(pl);
+        let (out, o) = filter_ad_segments(pl);
         assert!(o.all_ads());
+        assert!(o.newest_is_ad);
+        // Nothing is served, so the header stays Twitch's: the break served as it
+        // is next carries the same number, never a lower one.
+        assert!(out.contains("#EXT-X-MEDIA-SEQUENCE:100\n"), "{out}");
+        assert!(!out.contains("DISCONTINUITY-SEQUENCE"), "{out}");
+        let (raw, r) = filter_ad_segments_through(pl, true);
+        assert!(raw.contains("#EXT-X-MEDIA-SEQUENCE:100\n") && raw.contains("ad0.ts") && raw.contains("ad1.ts"), "{raw}");
+        assert_eq!((r.real, r.dropped), (0, 0));
+    }
+
+    #[test]
+    fn a_break_starting_at_the_edge_is_seen_at_once_and_played_with_the_same_numbers() {
+        // An old break leading the window, content, then a new break at the edge.
+        let pl = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:200\n\
+#EXTINF:2.0,Amazon|1\nhttps://cdn/old-ad.ts\n\
+#EXT-X-DISCONTINUITY\n#EXTINF:2.0,live\nhttps://cdn/a.ts\n\
+#EXTINF:2.0,live\nhttps://cdn/b.ts\n\
+#EXT-X-DISCONTINUITY\n#EXTINF:2.0,Amazon|1\nhttps://cdn/new-ad.ts\n";
+        let (stripped, s) = filter_ad_segments(pl);
+        assert!(s.newest_is_ad && !s.all_ads(), "a break at the edge with content still in the window");
+        assert!(stripped.contains("#EXT-X-MEDIA-SEQUENCE:201\n") && !stripped.contains("new-ad.ts"), "{stripped}");
+        let (raw, r) = filter_ad_segments_through(pl, true);
+        assert_eq!(r.real, 2);
+        assert!(raw.contains("#EXT-X-MEDIA-SEQUENCE:201\n"), "the same first number as the stripped playlist: {raw}");
+        // Line for line the stripped playlist, then the break: no number moves when
+        // the player goes from one to the other.
+        assert!(raw.starts_with(&stripped), "stripped:\n{stripped}\nraw:\n{raw}");
+        assert!(raw.contains("new-ad.ts") && !raw.contains("old-ad.ts"), "{raw}");
+        let (_, clean) = filter_ad_segments("#EXTM3U\n#EXTINF:2.0,live\nhttps://cdn/a.ts\n");
+        assert!(!clean.newest_is_ad);
     }
 
     #[test]

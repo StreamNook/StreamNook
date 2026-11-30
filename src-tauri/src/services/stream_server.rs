@@ -267,6 +267,9 @@ fn reset_ad_state() {
     // A new or stopped stream starts unparked.
     note_solo_plain_request_at(0);
     *AD_STATE.lock().unwrap_or_else(|e| e.into_inner()) = AdDetectionState::default();
+    // The player on the new upstream starts with nothing buffered.
+    #[cfg(mobile)]
+    crate::services::ad_bypass::player_starts_empty();
     // Tear down the LL-HLS origin (background reader + live edge) for the old stream.
     // No park carries over to the next stream.
     crate::services::earning_gate::reset_main_park();

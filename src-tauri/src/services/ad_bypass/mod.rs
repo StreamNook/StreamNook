@@ -70,21 +70,24 @@ static ENABLED: AtomicBool = AtomicBool::new(true);
 /// whose relays all failed fell back to the direct master.
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
-/// How long a stream coasts on its buffer behind a playlist with nothing left
-/// in it. The player restarts a stream whose playhead has sat still for 8 s
-/// (`watchStalls`), and a restart is a new Twitch session that replays the ad
-/// break from its first ad, so the coast ends well inside that and still leaves
-/// the pivot a few seconds to land. Polls come about 2 s apart.
+/// How long a stream coasts on its buffer once a break reaches the live edge.
+/// From the first poll whose newest segment is an ad, the stripped playlist
+/// stops growing (it ends at the content before the break), and the player
+/// plays out what it holds. The player restarts a stream whose playhead has
+/// sat still for 8 s (`watchStalls`), and a restart is a new Twitch session
+/// that replays the break from its first ad, so the coast ends well inside
+/// that and still leaves the pivot a moment to land. Polls come about 2 s
+/// apart.
 const COAST: Duration = Duration::from_secs(4);
 
-/// What the stream now playing was last served, so an all-ad window strips to
-/// an empty playlist only while the player has something left to play. The
-/// Ad-Free Playback plugin's relay keeps the same rule per session.
+/// What the stream now playing was last served, so a break at the live edge is
+/// cut only while the player has something left to play. The Ad-Free Playback
+/// plugin's relay keeps the same rule per session.
 struct Coast {
-    /// Some poll of this stream served a real segment.
+    /// Some poll of this player served a real segment.
     served_real: bool,
-    /// Since when every poll has left nothing real.
-    empty_since: Option<Instant>,
+    /// Since when the newest segment upstream has been an ad.
+    behind_since: Option<Instant>,
     /// The last poll served the break as it is. The player then holds nothing
     /// but the ad, so it keeps playing until real segments come back.
     serving_raw: bool,
@@ -92,16 +95,18 @@ struct Coast {
 
 impl Coast {
     const fn new() -> Self {
-        Self { served_real: false, empty_since: None, serving_raw: false }
+        Self { served_real: false, behind_since: None, serving_raw: false }
     }
 
-    /// Whether this poll serves the window as Twitch sent it, ads included.
-    fn serve_raw(&mut self, all_ads: bool, now: Instant) -> bool {
-        if !all_ads {
-            *self = Self { served_real: true, ..Self::new() };
+    /// Whether this poll serves the break as it is: the content before it and
+    /// the ads after. `real` is what the stripped playlist would hold.
+    fn serve_raw(&mut self, newest_is_ad: bool, real: u32, now: Instant) -> bool {
+        if !newest_is_ad {
+            *self = Self { served_real: self.served_real || real > 0, ..Self::new() };
             return false;
         }
-        let since = *self.empty_since.get_or_insert(now);
+        self.served_real |= real > 0;
+        let since = *self.behind_since.get_or_insert(now);
         self.serving_raw =
             !self.served_real || self.serving_raw || now.saturating_duration_since(since) >= COAST;
         self.serving_raw
@@ -112,6 +117,28 @@ static COASTING: Mutex<Coast> = Mutex::new(Coast::new());
 
 fn coasting() -> MutexGuard<'static, Coast> {
     COASTING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The player starts empty: a new stream, a pivot to another region, a tile
+/// promoted to the solo player, a stop. Called where the relay's upstream
+/// changes (`stream_server::reset_ad_state`), never at resolve time, which an
+/// old player's polls can still follow.
+pub fn player_starts_empty() {
+    *coasting() = Coast::new();
+}
+
+/// What one poll serves: the playlist (`None` for upstream's own bytes), what
+/// the filter saw, and whether it is the break as it is.
+fn serve(playlist: &str, now: Instant, coast: &mut Coast) -> (Option<String>, filter::FilterOutcome, bool) {
+    let (stripped, outcome) = filter::filter_ad_segments(playlist);
+    let raw = coast.serve_raw(outcome.newest_is_ad, outcome.real, now);
+    let body = if raw {
+        let (through, kept) = filter::filter_ad_segments_through(playlist, true);
+        (kept.dropped > 0).then_some(through)
+    } else {
+        (outcome.dropped > 0).then_some(stripped)
+    };
+    (body, outcome, raw)
 }
 
 /// Whether ad-free playback is switched on.
@@ -163,8 +190,6 @@ pub async fn resolve_master(
     }
 
     ENABLED.store(settings.ad_bypass_enabled, Ordering::Relaxed);
-    // A start has nothing buffered yet.
-    *coasting() = Coast::new();
     if !settings.ad_bypass_enabled {
         stand_down();
         return None;
@@ -308,31 +333,83 @@ pub fn decline_for_vertical() {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_stream_that_starts_in_a_break_plays_it_until_the_stream_is_back() {
-        let t = Instant::now();
-        let mut c = Coast::new();
-        assert!(c.serve_raw(true, t), "nothing is buffered: an empty playlist would never start");
-        assert!(c.serve_raw(true, t + Duration::from_secs(2)));
-        assert!(!c.serve_raw(false, t + Duration::from_secs(4)));
+    /// A live window of 14 two-second segments starting at `first`, ads where
+    /// `ad(seq)` says, with a discontinuity at each change as Twitch writes it.
+    fn window(first: u64, ad: impl Fn(u64) -> bool) -> String {
+        let mut s = format!("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:{first}\n");
+        let mut prev = None;
+        for n in first..first + 14 {
+            let is_ad = ad(n);
+            if prev.is_some_and(|p| p != is_ad) {
+                s.push_str("#EXT-X-DISCONTINUITY\n");
+            }
+            s.push_str(&format!("#EXTINF:2.000,{}\nhttps://cdn/{n}.ts\n", if is_ad { "Amazon|1" } else { "live" }));
+            prev = Some(is_ad);
+        }
+        s
+    }
+
+    /// The first and the newest sequence number a served playlist hands the player.
+    fn served(body: &str) -> (u64, Option<u64>) {
+        let first = body
+            .lines()
+            .find_map(|l| l.strip_prefix("#EXT-X-MEDIA-SEQUENCE:"))
+            .and_then(|v| v.trim().parse().ok())
+            .unwrap();
+        let count = body.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).count() as u64;
+        (first, count.checked_sub(1).map(|n| first + n))
     }
 
     #[test]
-    fn a_break_mid_stream_coasts_then_plays_before_the_player_restarts() {
-        let at = |s: u64| Duration::from_secs(s);
+    fn a_midroll_never_leaves_the_player_still_long_enough_to_restart() {
+        // A 60 s break (sequences 1000 to 1029) slides through a 28 s window, one
+        // poll every 2 s, the way a live player sees it.
+        let is_ad = |n: u64| (1000..1030).contains(&n);
+        let t0 = Instant::now();
+        let mut coast = Coast::new();
+        let (mut last_first, mut newest, mut newest_since) = (0u64, 0u64, 0u64);
+        let (mut longest_still, mut played_raw, mut back_to_stripped) = (0u64, false, false);
+        for (poll, first) in (980..1040u64).enumerate() {
+            let secs = poll as u64 * 2;
+            let pl = window(first, is_ad);
+            let (body, outcome, raw) = serve(&pl, t0 + Duration::from_secs(secs), &mut coast);
+            let body = body.unwrap_or(pl);
+            let (seq, last) = served(&body);
+            assert!(seq >= last_first, "poll {poll}: the media sequence went back from {last_first} to {seq}");
+            last_first = seq;
+            let last = last.expect("every poll serves a segment");
+            if last > newest {
+                newest = last;
+                newest_since = secs;
+            }
+            longest_still = longest_still.max(secs - newest_since);
+            played_raw |= raw;
+            back_to_stripped |= played_raw && !raw && !outcome.newest_is_ad;
+        }
+        assert!(played_raw, "the break plays once the coast runs out");
+        assert!(back_to_stripped, "and the stream comes back stripped when content resumes");
+        assert!(longest_still < 8, "the newest segment stood still {longest_still} s: the player would restart");
+        assert!(longest_still >= 2, "the coast still gives a pivot its moment");
+    }
+
+    #[test]
+    fn a_start_inside_a_break_plays_at_once_and_a_reset_starts_over() {
         let t = Instant::now();
-        let mut c = Coast::new();
-        assert!(!c.serve_raw(false, t));
-        // The buffer carries the first polls, while a pivot may land.
-        assert!(!c.serve_raw(true, t + at(2)));
-        assert!(!c.serve_raw(true, t + at(4)));
-        // Then the break plays, and keeps playing: the player holds only the ad.
-        assert!(c.serve_raw(true, t + at(6)));
-        assert!(c.serve_raw(true, t + at(8)));
-        // Real segments end it, and the next break gets its own full coast.
-        assert!(!c.serve_raw(false, t + at(10)));
-        assert!(!c.serve_raw(true, t + at(12)));
-        assert!(COAST + at(2) < at(8), "the coast and one poll fit inside the 8 s restart");
+        let all_ads = window(500, |_| true);
+        let mut coast = Coast::new();
+        let (body, _, raw) = serve(&all_ads, t, &mut coast);
+        assert!(raw, "nothing is buffered: an empty playlist would never start");
+        assert_eq!(served(&body.unwrap_or(all_ads.clone())), (500, Some(513)));
+        // Content before the break at a start: that plays, then the break.
+        player_starts_empty();
+        let mut coast = Coast::new();
+        let edge = window(500, |n| n >= 510);
+        assert!(!serve(&edge, t, &mut coast).2);
+        assert!(serve(&edge, t + COAST, &mut coast).2);
+        // The real reset hook clears what the shared player state held.
+        coasting().served_real = true;
+        player_starts_empty();
+        assert!(!coasting().served_real && coasting().behind_since.is_none());
     }
 
     #[test]
@@ -379,34 +456,33 @@ pub fn filter_and_escalate(playlist: &str) -> String {
     if !enabled() || !playlist.contains("#EXTINF:") {
         return playlist.to_string();
     }
-    let (filtered, outcome) = filter::filter_ad_segments(playlist);
-    // Escalation is only meaningful for a stream that is actually on a relay;
-    // an entitled or direct stream has nowhere else to go.
-    if active() {
-        pivot::maybe_trigger(outcome.all_ads());
-    }
-    let raw = {
+    let (body, outcome, raw, changed) = {
         let mut coast = coasting();
         let was_raw = coast.serving_raw;
-        let raw = coast.serve_raw(outcome.all_ads(), Instant::now());
-        if raw != was_raw {
-            info!(
-                "[AdBypass] {}",
-                if raw {
-                    "nothing but ads left to serve; playing the break until the stream is back"
-                } else {
-                    "the stream is back; stripping ads again"
-                }
-            );
-        }
-        raw
+        let (body, outcome, raw) = serve(playlist, Instant::now(), &mut coast);
+        (body, outcome, raw, raw != was_raw)
     };
-    if raw || outcome.dropped == 0 {
-        return playlist.to_string();
+    // Escalation is only meaningful for a stream that is actually on a relay;
+    // an entitled or direct stream has nowhere else to go. A break at the live
+    // edge is the cue: by the time the whole window is ads the player has long
+    // run dry.
+    if active() {
+        pivot::maybe_trigger(outcome.newest_is_ad);
     }
-    debug!(
-        "[AdBypass] stripped {} ad segment(s); {} real remain",
-        outcome.dropped, outcome.real
-    );
-    filtered
+    if changed {
+        info!(
+            "[AdBypass] {}",
+            if raw {
+                "a break reached the live edge and outlasted the buffer; playing it until the stream is back"
+            } else {
+                "the stream is back; stripping ads again"
+            }
+        );
+    } else if !raw && outcome.dropped > 0 {
+        debug!(
+            "[AdBypass] stripped {} ad segment(s); {} real remain",
+            outcome.dropped, outcome.real
+        );
+    }
+    body.unwrap_or_else(|| playlist.to_string())
 }
