@@ -35,7 +35,7 @@ import { SplitWalletGlyph, WalletChestGlyph } from '../../components/chat/SplitW
 import { ChannelPointsIcon } from '../../components/ChannelPointsIcon';
 import { useChannelPoints } from './useChannelPoints';
 import { MobileEmoteCarousel } from './MobileEmoteCarousel';
-import { getWordRange, insertAtCaret, type EmoteTabCandidate } from '../../utils/chatInputWord';
+import { getWordRange, insertAtCaret, replaceInputRange, type EmoteTabCandidate } from '../../utils/chatInputWord';
 import { matchEmoteFill, rowsToTabCandidates, createRequestSeq } from '../../services/emoteMatch';
 import { ComposerMenuSheet } from './ComposerMenuSheet';
 import { closeInboxSheet, setComposerBusy, toggleInboxSheet, useMentionsStore, type InboxSurface } from '../mentions/mentionInbox';
@@ -950,9 +950,11 @@ const MobileChatInputImpl: React.FC<Props> = ({
         )}
         {/* The emote trigger and the points button live INSIDE the field so the
             typing area keeps full width instead of being squeezed by chrome.
-            Exactly 40px, the height of the round button beside it. */}
+            Exactly 40px at one line, the height of the round button beside it.
+            A longer message grows it to four lines, upward (the row is aligned
+            to its end), and the buttons stay on the last line. */}
         <div
-          className={`glass-input flex-1 min-w-0 h-10 flex items-center gap-1 pr-2 ${hideEmoteButton ? 'pl-3' : 'pl-1'}`}
+          className={`glass-input flex-1 min-w-0 min-h-10 flex items-end gap-1 py-px pr-2 ${hideEmoteButton ? 'pl-3' : 'pl-1'}`}
         >
           {!hideEmoteButton && (
             <button
@@ -985,7 +987,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
             <button
               onClick={() => void usePlatformAccountStore.getState().connect('kick')}
               disabled={kickBusy}
-              className="flex-1 min-w-0 py-2 text-left text-[15px] font-medium text-accent disabled:opacity-60"
+              className="flex-1 min-w-0 min-h-9 py-1 text-left text-[15px] font-medium text-accent disabled:opacity-60"
             >
               {kickBusy ? 'Waiting for you to sign in' : 'Sign in to Kick to chat'}
             </button>
@@ -1014,6 +1016,14 @@ const MobileChatInputImpl: React.FC<Props> = ({
                   void send();
                 }
               }}
+              onPaste={(e) => {
+                // A chat message is one line: pasted line breaks go in as spaces.
+                const pasted = e.clipboardData.getData('text');
+                if (!/[\r\n]/.test(pasted)) return;
+                e.preventDefault();
+                const el = e.currentTarget;
+                replaceInputRange(el, el.selectionStart, el.selectionEnd, pasted.replace(/\s*[\r\n]+\s*/g, ' '));
+              }}
               placeholder={placeholder}
               data-hint-layer={hintGate.layer ? '' : undefined}
               // Typing is switched off, not just discouraged, when the badges prove
@@ -1023,7 +1033,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
               spellCheck={spellcheck}
               autoCorrect={spellcheck ? 'on' : 'off'}
               rows={1}
-              className="flex-1 min-w-0 resize-none bg-transparent py-2 text-[15px] leading-[1.4] text-textPrimary outline-none max-h-[96px] placeholder:text-textMuted"
+              className="flex-1 min-w-0 resize-none bg-transparent py-[7.5px] text-[15px] leading-[1.4] text-textPrimary outline-none max-h-[99px] [field-sizing:content] placeholder:text-textMuted"
               enterKeyHint="send"
             />
             <PhoneHintLayer
@@ -1032,7 +1042,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
               gifs={deckGifs}
               gate={hintGate}
               pick={(wordings) => pickFittingText(wordings, fieldBox.width - 2, (t) => measureText(t, fieldBox.font))}
-              className="py-2 text-[15px] leading-[1.4] text-textMuted"
+              className="py-[7.5px] text-[15px] leading-[1.4] text-textMuted"
             />
             </div>
           )}
