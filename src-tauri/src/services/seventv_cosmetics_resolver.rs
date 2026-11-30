@@ -407,7 +407,9 @@ fn worn_cosmetics(user: &Value) -> UserCosmetics {
 /// Everything a user owns, from the full inventory selection, with the worn
 /// ones marked selected. One 7TV keeps but will not let the account wear right
 /// now (most often a subscriber cosmetic after the subscription ended) carries
-/// `"accessible": false` and comes after every wearable one.
+/// `"accessible": false` and comes after every wearable one. 7TV lists a
+/// cosmetic once per grant (bought again, gifted, part of two bundles), so each
+/// id is kept once, in the wearable part when any of its grants is wearable.
 fn owned_cosmetics(user: &Value) -> UserCosmetics {
     let active_paint = user.pointer("/style/activePaint/id").and_then(Value::as_str);
     let active_badge = user.pointer("/style/activeBadge/id").and_then(Value::as_str);
@@ -431,6 +433,11 @@ fn owned_cosmetics(user: &Value) -> UserCosmetics {
             })
             .partition(|def| def.get("accessible").and_then(Value::as_bool) != Some(false));
         wearable.extend(kept);
+        let mut seen = std::collections::HashSet::new();
+        wearable.retain(|def| match def.get("id").and_then(Value::as_str) {
+            Some(id) => seen.insert(id.to_string()),
+            None => true,
+        });
         wearable
     };
     let picture = user.pointer("/style/activeProfilePicture").and_then(profile_picture_from);
@@ -1846,6 +1853,26 @@ mod tests {
         assert_eq!(owned.badges[0]["selected"], true);
         assert!(owned.badges[1].get("accessible").is_none());
         assert_eq!(owned.badges[2]["accessible"], false);
+    }
+
+    #[test]
+    fn a_cosmetic_granted_more_than_once_is_listed_once_and_stays_wearable() {
+        let user = json!({ "id": "u", "style": { "activePaint": { "id": "july" }, "activeBadge": null },
+            "inventory": {
+                "paints": [
+                    { "accessible": true, "to": { "paint": { "id": "july" } } },
+                    { "accessible": true, "to": { "paint": { "id": "july" } } },
+                    { "accessible": true, "to": { "paint": { "id": "ruby" } } },
+                    { "accessible": true, "to": { "paint": { "id": "july" } } } ],
+                "badges": [
+                    { "accessible": false, "to": { "badge": { "id": "b1" } } },
+                    { "accessible": true, "to": { "badge": { "id": "b1" } } } ] } });
+        let owned = owned_cosmetics(&user);
+        let ids: Vec<&str> = owned.paints.iter().map(|p| p["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["july", "ruby"]);
+        assert_eq!(owned.paints[0]["selected"], true);
+        assert_eq!(owned.badges.len(), 1);
+        assert!(owned.badges[0].get("accessible").is_none());
     }
 
     #[test]
