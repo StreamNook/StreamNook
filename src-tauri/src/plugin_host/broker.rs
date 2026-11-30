@@ -439,13 +439,14 @@ const PLUGIN_LOG_MAX_BYTES: u64 = 5 * 1024 * 1024;
 /// one thinks to look. A report of a stream stuck on an ad (2026-11-24) came
 /// with the app's half of the story and none of the Ad-Free plugin's.
 pub fn append_plugin_log(plugin_id: &str, level: &str, message: &str) {
-    let message = strip_url_userinfo(message);
-    log::log!(
-        plugin_log_level(level),
-        "[Plugin:{}] {}",
-        plugin_id,
-        message
-    );
+    let message = scrub_plugin_line(message);
+    let (keep, left_out) = plugin_app_log_budget(plugin_id, Instant::now());
+    if let Some(n) = left_out {
+        log::warn!("[Plugin:{plugin_id}] {n} line(s) left out of this log in the last minute; plugin.log has them all");
+    }
+    if keep {
+        log::log!(plugin_log_level(level), "[Plugin:{}] {}", plugin_id, message);
+    }
     if let Ok(dir) = registry::plugin_state_dir(plugin_id) {
         let path = dir.join("plugin.log");
         if std::fs::metadata(&path).is_ok_and(|m| m.len() > PLUGIN_LOG_MAX_BYTES) {
@@ -477,34 +478,74 @@ fn plugin_log_level(level: &str) -> log::Level {
     }
 }
 
-/// Blank the `user:password@` part of any URL in a plugin's line. A plugin's
-/// own messages are meant to be scrubbed already, but its stderr is not, and a
-/// proxy URL can carry the viewer's password.
-fn strip_url_userinfo(message: &str) -> std::borrow::Cow<'_, str> {
-    if !message.contains("://") || !message.contains('@') {
-        return std::borrow::Cow::Borrowed(message);
+/// The longest plugin line kept, in characters; the rest is cut.
+const PLUGIN_LINE_MAX: usize = 2000;
+
+/// Plugin lines copied into the app log per plugin per minute. `plugin.log`
+/// keeps every line; past this, a plugin stuck in a loop cannot roll the app
+/// log over and push the app's own lines out of a report.
+const PLUGIN_APP_LOG_PER_MINUTE: u32 = 120;
+
+/// The secrets a plugin's line can carry: a password in a URL (one holding `/`
+/// or `@` too), a proxy written without a scheme, a token in a query, and an
+/// authorization header or scheme.
+static PLUGIN_SECRETS: once_cell::sync::Lazy<[(regex::Regex, &'static str); 5]> = once_cell::sync::Lazy::new(|| {
+    let re = |p: &str| regex::Regex::new(p).expect("a plugin secret pattern");
+    [
+        (re(r#"://[^\s"'<>]*@"#), "://***@"),
+        (re(r#"(^|[\s"'(=,\[])[^\s:/@"'=]+:[^\s@"'/][^\s@"']*@"#), "${1}***@"),
+        (
+            re(r#"(?i)([?&;](?:token|sig|signature|access_token|oauth_token|auth|password|passwd|key|client_secret)=)[^&\s"']*"#),
+            "${1}***",
+        ),
+        (re(r#"(?i)\b(Bearer|OAuth)\s+[A-Za-z0-9._~+/=:-]+"#), "${1} ***"),
+        (re(r#"(?i)(authorization["']?\s*[:=]\s*["']?)[^\s"',]+"#), "${1}***"),
+    ]
+});
+
+/// One plugin line made safe for both logs: on one line (a line break cannot
+/// forge app log lines, such as a start banner the boot analysis anchors on),
+/// at most `PLUGIN_LINE_MAX` characters, and with its secrets blanked. A
+/// plugin's own messages are meant to be scrubbed already, but its stderr is
+/// not, and a proxy URL can carry the viewer's password.
+fn scrub_plugin_line(message: &str) -> String {
+    let mut line: String = message
+        .chars()
+        .take(PLUGIN_LINE_MAX)
+        .map(|c| if c == '\r' || c == '\n' { ' ' } else { c })
+        .collect();
+    if message.chars().nth(PLUGIN_LINE_MAX).is_some() {
+        line.push_str("...");
     }
-    let mut out = String::with_capacity(message.len());
-    let mut rest = message;
-    while let Some(i) = rest.find("://") {
-        let after = i + 3;
-        out.push_str(&rest[..after]);
-        let tail = &rest[after..];
-        let authority_end = tail
-            .find(|c: char| c == '/' || c == '?' || c == '#' || c.is_whitespace())
-            .unwrap_or(tail.len());
-        let authority = &tail[..authority_end];
-        match authority.rfind('@') {
-            Some(at) => {
-                out.push_str("***@");
-                out.push_str(&authority[at + 1..]);
-            }
-            None => out.push_str(authority),
+    for (pattern, with) in PLUGIN_SECRETS.iter() {
+        if let std::borrow::Cow::Owned(changed) = pattern.replace_all(&line, *with) {
+            line = changed;
         }
-        rest = &tail[authority_end..];
     }
-    out.push_str(rest);
-    std::borrow::Cow::Owned(out)
+    line
+}
+
+/// Whether this plugin line also goes to the app log, under its per-minute
+/// budget; once a minute is over, how many lines the last one left out.
+fn plugin_app_log_budget(plugin_id: &str, now: Instant) -> (bool, Option<u32>) {
+    static SPENT: std::sync::Mutex<Option<std::collections::HashMap<String, (Instant, u32, u32)>>> =
+        std::sync::Mutex::new(None);
+    let mut guard = SPENT.lock().unwrap_or_else(|e| e.into_inner());
+    let entry = guard
+        .get_or_insert_with(Default::default)
+        .entry(plugin_id.to_string())
+        .or_insert((now, 0, 0));
+    let mut left_out = None;
+    if now.saturating_duration_since(entry.0) >= Duration::from_secs(60) {
+        left_out = (entry.2 > 0).then_some(entry.2);
+        *entry = (now, 0, 0);
+    }
+    entry.1 += 1;
+    let keep = entry.1 <= PLUGIN_APP_LOG_PER_MINUTE;
+    if !keep {
+        entry.2 += 1;
+    }
+    (keep, left_out)
 }
 
 #[cfg(test)]
@@ -514,16 +555,56 @@ mod plugin_log_tests {
     #[test]
     fn passwords_in_urls_are_blanked() {
         assert_eq!(
-            strip_url_userinfo("proxy http://bob:hunter2@1.2.3.4:8080/x failed"),
+            scrub_plugin_line("proxy http://bob:hunter2@1.2.3.4:8080/x failed"),
             "proxy http://***@1.2.3.4:8080/x failed"
         );
         assert_eq!(
-            strip_url_userinfo("a https://u:p@h/x and https://h2/y"),
+            scrub_plugin_line("a https://u:p@h/x and https://h2/y"),
             "a https://***@h/x and https://h2/y"
         );
+        // A password holding the characters that end a host.
+        assert_eq!(scrub_plugin_line("via http://bob:pa/ss?#@1.2.3.4:8080/x"), "via http://***@1.2.3.4:8080/x");
+        // A proxy written without a scheme.
+        assert_eq!(scrub_plugin_line("proxy bob:hunter2@1.2.3.4:8080 down"), "proxy ***@1.2.3.4:8080 down");
+        assert_eq!(scrub_plugin_line("proxy=bob:hunter2@1.2.3.4:8080"), "proxy=***@1.2.3.4:8080");
         // Lines without a password are untouched.
-        assert_eq!(strip_url_userinfo("relay on https://h/x?a=b"), "relay on https://h/x?a=b");
-        assert_eq!(strip_url_userinfo("mail me@example"), "mail me@example");
+        assert_eq!(scrub_plugin_line("relay on https://h/x?a=b"), "relay on https://h/x?a=b");
+        assert_eq!(scrub_plugin_line("mail me@example"), "mail me@example");
+        assert_eq!(scrub_plugin_line("at 12:30 it ran"), "at 12:30 it ran");
+    }
+
+    #[test]
+    fn tokens_in_queries_and_headers_are_blanked() {
+        assert_eq!(
+            scrub_plugin_line("GET https://usher/x.m3u8?sig=abc123&token=%7B%22a%22%7D&p=1"),
+            "GET https://usher/x.m3u8?sig=***&token=***&p=1"
+        );
+        assert_eq!(scrub_plugin_line("u?access_token=zz&x=1"), "u?access_token=***&x=1");
+        assert_eq!(scrub_plugin_line("header Bearer abc.def-123 sent"), "header Bearer *** sent");
+        assert_eq!(scrub_plugin_line("OAuth 9f8e7d"), "OAuth ***");
+        assert!(!scrub_plugin_line(r#"{"Authorization": "Bearer xyz"}"#).contains("xyz"));
+        assert!(!scrub_plugin_line("Authorization: abc123").contains("abc123"));
+    }
+
+    #[test]
+    fn a_line_break_cannot_forge_app_log_lines_and_a_long_line_is_cut() {
+        let forged = scrub_plugin_line("ok\n==== StreamNook 9.9.9 started ====\r\nmore");
+        assert!(!forged.contains('\n') && !forged.contains('\r'));
+        let long = scrub_plugin_line(&"x".repeat(PLUGIN_LINE_MAX + 50));
+        assert_eq!(long.chars().count(), PLUGIN_LINE_MAX + 3);
+        assert!(long.ends_with("..."));
+    }
+
+    #[test]
+    fn a_looping_plugin_reaches_the_app_log_at_a_set_rate() {
+        let t = Instant::now();
+        let id = "test.budget";
+        let kept = (0..PLUGIN_APP_LOG_PER_MINUTE + 30).filter(|_| plugin_app_log_budget(id, t).0).count();
+        assert_eq!(kept as u32, PLUGIN_APP_LOG_PER_MINUTE);
+        assert!(plugin_app_log_budget("test.other", t).0, "each plugin has its own");
+        let (keep, left_out) = plugin_app_log_budget(id, t + Duration::from_secs(61));
+        assert!(keep);
+        assert_eq!(left_out, Some(30), "the next minute says how many were left out");
     }
 
     #[test]
