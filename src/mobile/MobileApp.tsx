@@ -41,6 +41,7 @@ import { TagScreen } from './screens/TagScreen';
 import { RewardsScreen } from './screens/RewardsScreen';
 import { CosmeticsScreen } from './screens/CosmeticsScreen';
 import { MentionsScreen } from './screens/MentionsScreen';
+import { MyClipsScreen } from './screens/MyClipsScreen';
 import { InboxArrival } from './mentions/InboxArrival';
 import { InboxSheet } from './mentions/InboxSheet';
 import { installMentionInbox } from './mentions/mentionInbox';
@@ -113,7 +114,9 @@ const MobileApp: React.FC = () => {
   const shellHidden = shellCovered || page.pip;
   // A layer over the tabs (the inbox screen, settings, cosmetics, songs): the
   // browsing card waits for the tabs to show again.
-  const layerOverTabs = useMobileNavStore((s) => s.mentionsOpen || !!s.settingsView || s.cosmeticsOpen || s.songsOpen);
+  const layerOverTabs = useMobileNavStore(
+    (s) => s.mentionsOpen || !!s.settingsView || s.cosmeticsOpen || s.songsOpen || s.myClipsOpen,
+  );
   // The watch layer is up at full size over the shell: a stream, one still loading, or an offline
   // room (WatchScreen shows on `streamUrl || isLoading`), from the layer's first frame. Input
   // follows this one: the keyboard and the menus left open under the layer. The rests
@@ -286,6 +289,8 @@ const MobileApp: React.FC = () => {
           <TagScreen />
           <WatchScreen />
           <CosmeticsScreen />
+          {/* You > Your clips; a clip plays in the clip sheet over it. */}
+          <MyClipsScreen />
           <SettingsScreen />
           {/* Over settings and the watch layer: the chat menu opens it too. */}
           <MentionsScreen />

@@ -24,6 +24,7 @@ const base = {
   songsOpen: false,
   songsFocus: null,
   mentionsOpen: false,
+  myClipsOpen: false,
   settingsView: null as string | null,
   cosmeticsOpen: false,
   browseCategory: null,
@@ -35,6 +36,7 @@ describe('Back before the player', () => {
     { sheetStack: ['quality'] },
     { songsOpen: true },
     { mentionsOpen: true },
+    { myClipsOpen: true },
     { settingsView: 'player' },
     { cosmeticsOpen: true },
   ])('%o takes Back before the player shrinks', (open) => {

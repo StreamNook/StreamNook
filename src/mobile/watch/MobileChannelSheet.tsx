@@ -13,7 +13,7 @@ import { useAppStore } from '../../stores/AppStore';
 import { MobileSheet } from '../ui/MobileSheet';
 import { SegmentedControl, type Segment } from '../ui/SegmentedControl';
 import { EmptyNote } from '../ui/EmptyNote';
-import { hapticCommit } from '../ui/haptics';
+import { MediaRowButton } from '../ui/MediaRowButton';
 import { useMobileNavStore } from '../navStore';
 import PenroseMarch from '../../components/PenroseMarch';
 import { Logger } from '../../utils/logger';
@@ -53,10 +53,6 @@ const TABS: Segment<MediaTab>[] = [
   { value: 'videos', label: 'Videos' },
   { value: 'clips', label: 'Clips' },
 ];
-
-/** How long a press must rest before it is a hold, and how far a finger may travel. */
-const HOLD_MS = 450;
-const SLOP_PX = 10;
 
 /** Plays one of a channel's videos in the watch layer, full screen. `at` is a clip's
  *  moment in it, which wins over the saved position. */
@@ -215,7 +211,16 @@ const ChannelMedia: React.FC<{ channel: TwitchStream }> = ({ channel }) => {
 
       <div className="flex flex-col gap-3.5 py-2">
         {rows.map((row) => (
-          <MediaRowButton key={row.id} row={row} onOpen={open} onHold={setHeld} />
+          <MediaRowButton
+            key={row.id}
+            thumbnailUrl={row.thumbnailUrl}
+            title={row.title}
+            lines={[metaLine(row), countLine(row)]}
+            progress={row.progress}
+            watched={row.watched}
+            onOpen={() => open(row)}
+            onHold={() => setHeld(row)}
+          />
         ))}
         <div ref={tailRef} aria-hidden className="h-px" />
         {loading ? (
@@ -290,77 +295,5 @@ const ChannelMedia: React.FC<{ channel: TwitchStream }> = ({ channel }) => {
         </div>
       </MobileSheet>
     </div>
-  );
-};
-
-/** A video or clip row: the thumbnail with no words on it, the resume bar under it
- *  when there is one, then the title and up to two quiet lines. A tap opens it, a
- *  hold offers the row's menu. */
-const MediaRowButton: React.FC<{
-  row: MediaRow;
-  onOpen: (row: MediaRow) => void;
-  onHold: (row: MediaRow) => void;
-}> = ({ row, onOpen, onHold }) => {
-  const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
-  const heldNow = useRef(false);
-  const clear = () => {
-    if (press.current) clearTimeout(press.current.timer);
-    press.current = null;
-  };
-  const lines = [metaLine(row), countLine(row)].filter(Boolean);
-  return (
-    <button
-      type="button"
-      className="flex w-full items-start gap-3 text-left active:opacity-70 select-none [-webkit-touch-callout:none]"
-      onContextMenu={(e) => e.preventDefault()}
-      onPointerDown={(e) => {
-        heldNow.current = false;
-        clear();
-        press.current = {
-          x: e.clientX,
-          y: e.clientY,
-          timer: setTimeout(() => {
-            press.current = null;
-            heldNow.current = true;
-            hapticCommit();
-            onHold(row);
-          }, HOLD_MS),
-        };
-      }}
-      onPointerMove={(e) => {
-        const p = press.current;
-        if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > SLOP_PX) clear();
-      }}
-      onPointerUp={clear}
-      onPointerCancel={clear}
-      onClick={() => {
-        if (heldNow.current) return;
-        onOpen(row);
-      }}
-    >
-      <div className="flex w-36 shrink-0 flex-col gap-[5px]">
-        <div className={`aspect-video w-full overflow-hidden rounded-lg bg-surface ${row.watched ? 'opacity-60' : ''}`}>
-          {row.thumbnailUrl && (
-            <img src={row.thumbnailUrl} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" />
-          )}
-        </div>
-        {row.progress != null && (
-          <div className="h-[3px] w-full overflow-hidden rounded-full bg-white/[0.12]">
-            <div
-              className={`h-full rounded-full ${row.watched ? 'bg-white/40' : 'bg-accent'}`}
-              style={{ width: `${Math.max(4, Math.min(100, row.progress * 100))}%` }}
-            />
-          </div>
-        )}
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="line-clamp-2 text-[14px] font-semibold leading-[18px] text-textPrimary">{row.title}</div>
-        {lines.map((line, i) => (
-          <div key={i} className="truncate text-[12.5px] leading-4 text-textSecondary">
-            {line}
-          </div>
-        ))}
-      </div>
-    </button>
   );
 };

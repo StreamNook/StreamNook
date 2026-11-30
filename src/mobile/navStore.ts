@@ -52,6 +52,8 @@ interface MobileNavState {
   songsOpen: boolean;
   /** The song open in its detail, by its history key; null shows the list. */
   songsFocus: string | null;
+  /** You > Your clips: the clips made in StreamNook on this account. */
+  myClipsOpen: boolean;
   /** Watch presentation: full screen, or the draggable in-app mini player
    *  (the tab shell stays live behind it). System PiP is separate: that hands
    *  the whole activity to the OS window. */
@@ -128,25 +130,29 @@ interface MobileNavState {
   openSongs: (focus?: string | null) => void;
   closeSongs: () => void;
   setSongsFocus: (key: string | null) => void;
+  setMyClipsOpen: (open: boolean) => void;
   setPlayerMode: (mode: 'full' | 'mini') => void;
-  /** Back chain: top sheet (the inbox sheet steps from a conversation to its list first) -> a song's detail -> songs -> inbox (a conversation, then the list) -> settings -> cosmetics -> the tall layout's grown chat folds -> minimize the watch layer
+  /** Back chain: top sheet (the inbox sheet steps from a conversation to its list first) -> a song's detail -> songs -> inbox (a conversation, then the list) -> your clips -> settings -> cosmetics -> the tall layout's grown chat folds -> minimize the watch layer
    *  -> category drill -> a tab other than the start tab -> not consumed
    *  (native backgrounds the task). */
   handleBack: () => boolean;
 }
 
 /** What takes Back before the full player shrinks, in handleBack's order: an
- *  open sheet, Songs, the inbox, Settings, Cosmetics. The watch
+ *  open sheet, Songs, the inbox, Your clips, Settings, Cosmetics. The watch
  *  layer's claim on chat's screen edge reads it too (SN-30), so a new Back
  *  consumer ahead of the player belongs here as well as in handleBack. */
 export function backTakenBeforePlayer(s: {
   sheetStack: string[];
   songsOpen: boolean;
   mentionsOpen: boolean;
+  myClipsOpen: boolean;
   settingsView: string | null;
   cosmeticsOpen: boolean;
 }): boolean {
-  return s.sheetStack.length > 0 || s.songsOpen || s.mentionsOpen || !!s.settingsView || s.cosmeticsOpen;
+  return (
+    s.sheetStack.length > 0 || s.songsOpen || s.mentionsOpen || s.myClipsOpen || !!s.settingsView || s.cosmeticsOpen
+  );
 }
 
 /** Every layer a link closes: the values `openBadgeLink` has always written. */
@@ -160,6 +166,7 @@ const LAYERS_CLOSED = {
   whisperKey: null,
   songsOpen: false,
   songsFocus: null,
+  myClipsOpen: false,
 } as const;
 
 // Pushed sheets close the way they close themselves: each id in a snapshot gets
@@ -197,6 +204,7 @@ export const useMobileNavStore = create<MobileNavState>((set, get) => ({
   whisperKey: null,
   songsOpen: false,
   songsFocus: null,
+  myClipsOpen: false,
   playerMode: 'full',
   verticalTall: false,
   verticalChat: 'lower',
@@ -314,6 +322,7 @@ export const useMobileNavStore = create<MobileNavState>((set, get) => ({
   openSongs: (focus = null) => set({ songsOpen: true, songsFocus: focus }),
   closeSongs: () => set({ songsOpen: false, songsFocus: null }),
   setSongsFocus: (key) => set({ songsFocus: key }),
+  setMyClipsOpen: (open) => set({ myClipsOpen: open }),
   setPlayerMode: (mode) => set({ playerMode: mode }),
 
   handleBack: () => {
@@ -336,6 +345,10 @@ export const useMobileNavStore = create<MobileNavState>((set, get) => ({
       if (mentionsOpen) {
         // A conversation steps back to the list first.
         set(get().whisperKey ? { whisperKey: null } : { mentionsOpen: false });
+        return true;
+      }
+      if (get().myClipsOpen) {
+        set({ myClipsOpen: false });
         return true;
       }
       if (settingsView) {

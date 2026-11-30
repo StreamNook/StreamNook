@@ -163,8 +163,14 @@ const SheetSurface: React.FC<Omit<MobileSheetProps, 'open'>> = ({
         >
           <div className="w-9 h-1 rounded-full bg-textMuted/40" />
           {/* The sheet title the iPhone uses, 16/600: at 14 it read as a
-              section label rather than the sheet's name. */}
-          {title && <div className="mt-2 text-[16px] font-semibold leading-5 text-textPrimary">{title}</div>}
+              section label rather than the sheet's name. A long one (a clip's
+              or video's title) keeps the content's gutter, centered, two lines
+              at most. */}
+          {title && (
+            <div className="mt-2 line-clamp-2 max-w-full px-4 text-center text-[16px] font-semibold leading-5 text-textPrimary">
+              {title}
+            </div>
+          )}
         </div>
         <div
           className={

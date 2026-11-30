@@ -3,7 +3,7 @@
 // every picture, name and cosmetic), the accounts you are signed in with (each
 // with its own sign in / sign out), then settings sections inline.
 import React, { useEffect, useState } from 'react';
-import { ArrowCircleDown, MusicNotes, Tray } from 'phosphor-react';
+import { ArrowCircleDown, MusicNotes, Scissors, Tray } from 'phosphor-react';
 import { useMentionsStore } from '../mentions/mentionInbox';
 import { ChevronRight } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
@@ -30,6 +30,7 @@ export const YouScreen: React.FC = () => {
   const setMentionsOpen = useMobileNavStore((s) => s.setMentionsOpen);
   const inboxUnread = useMentionsStore((s) => s.unreadTotal);
   const openSongs = useMobileNavStore((s) => s.openSongs);
+  const setMyClipsOpen = useMobileNavStore((s) => s.setMyClipsOpen);
   const startTab = usePhonePrefs((s) => s.startTab);
   const setStartTab = usePhonePrefs((s) => s.setStartTab);
   const addToast = useAppStore((s) => s.addToast);
@@ -140,6 +141,31 @@ export const YouScreen: React.FC = () => {
       <div className="px-4 mb-4">
         <AccountsCard />
       </div>
+
+      {/* The clips you made, under their own heading after Accounts as on the
+          iPhone. Clips are made on a Twitch account, so the section waits for one. */}
+      {currentUser?.user_id && (
+        <>
+          <div className="text-[12px] font-semibold text-textMuted uppercase tracking-wide px-4 mb-1">
+            Clips
+          </div>
+          <div className="px-4 mb-4">
+            <div className="glass-panel w-full overflow-hidden">
+              <button
+                onClick={() => setMyClipsOpen(true)}
+                className="w-full flex items-center gap-3 px-3.5 py-3 text-left active:bg-surface-active"
+              >
+                <Scissors size={20} className="text-textSecondary shrink-0" />
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[15px] font-medium text-textPrimary">Your clips</span>
+                  <span className="block text-[12.5px] text-textMuted truncate">Clips you made while watching</span>
+                </span>
+                <ChevronRight size={16} className="text-textMuted shrink-0" />
+              </button>
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Where the app lands on open. Following is the right default for most
           people, but someone who lives in Browse or checks drops first should

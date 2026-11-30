@@ -47,6 +47,7 @@ const OPEN_LAYERS = {
   whisperKey: 'w',
   songsOpen: true,
   songsFocus: 's',
+  myClipsOpen: true,
 };
 const LAYERS_CLOSED = {
   settingsView: null,
@@ -57,6 +58,7 @@ const LAYERS_CLOSED = {
   whisperKey: null,
   songsOpen: false,
   songsFocus: null,
+  myClipsOpen: false,
 };
 const FOUND = { state: 'found', id: '509658', name: 'Just Chatting', box_art_url: 'art', viewer_count: null };
 
