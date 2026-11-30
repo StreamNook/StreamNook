@@ -3111,8 +3111,6 @@ pub fn run() {
             #[cfg(mobile)]
             commands::dock_cards::dock_command_pad_edit,
             #[cfg(mobile)]
-            commands::dock_cards::mod_card_next,
-            #[cfg(mobile)]
             commands::chat_tabs::chat_tabs_get,
             #[cfg(mobile)]
             commands::chat_tabs::chat_tabs_sync_stream,

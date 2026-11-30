@@ -62,5 +62,4 @@ allow = [
   "stream_manager_role",
   "dock_command_pad",
   "dock_command_pad_edit",
-  "mod_card_next",
 ]

@@ -1,12 +1,12 @@
-//! The phones' dock working cards (DOCK.md slice 3): the Commands card's pad and its edits, and
-//! the Moderation card's slots. Registered for the mobile shell only (`#[cfg(mobile)]` in
-//! lib.rs, `permissions/mobile-commands.toml`).
+//! The phones' dock working cards (DOCK.md slice 3): the Commands card's pad and its edits.
+//! Registered for the mobile shell only (`#[cfg(mobile)]` in lib.rs,
+//! `permissions/mobile-commands.toml`). The Moderation card's slots need no command: only the
+//! iPhone draws them, and it asks `ios_ffi::mod_card_plan` synchronously.
 
 use crate::models::settings::AppState;
 use crate::rt::AppHandle;
 use crate::services::command_catalog::user_commands;
 use crate::services::dock_pad::{self, PadEdit, PadView};
-use crate::services::mod_snapshot::{self, ModCard, ModInput};
 use tauri::State;
 
 /// The Commands card's line when no chip draws here (the registry's `empty`).
@@ -37,10 +37,4 @@ pub fn dock_command_pad_edit(app: AppHandle, state: State<'_, AppState>, edit: P
         Ok(true)
     })?;
     dock_command_pad(state, role)
-}
-
-/// The Moderation card's slots after this pass (`services/mod_snapshot.rs`).
-#[tauri::command]
-pub fn mod_card_next(input: ModInput) -> ModCard {
-    mod_snapshot::next(&input)
 }
