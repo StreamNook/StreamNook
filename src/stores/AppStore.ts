@@ -140,8 +140,11 @@ function adSourceFrom(result: StreamStartResult): AdSource | null {
  * part of its unobtrusive top-left stream note instead. Silent when the two are
  * equivalent (e.g. "480" vs "480p30"), which is just a naming difference.
  */
-function logQualityFallback(requested: string, actual: string) {
-  if (qualitiesEquivalent(requested, actual)) return;
+function logQualityFallback(requested: string | undefined, actual: string | undefined) {
+  // A start before settings load (a launch link) asks with no quality: the
+  // stream is fine, and there is no preference to have fallen back from. This
+  // used to throw on `.trim()` and fail the whole start.
+  if (!requested || !actual || qualitiesEquivalent(requested, actual)) return;
   Logger.info(`[Stream] Quality fallback: ${requested} -> ${actual}`);
 }
 
