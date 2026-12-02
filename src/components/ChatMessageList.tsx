@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useLayoutEffect, useCallback, useMemo, useState, memo } from 'react';
+import React, { useRef, useEffect, useLayoutEffect, useCallback, useMemo, useState, memo, cloneElement, type ReactElement } from 'react';
 import ChatMessage from './ChatMessage';
 import HeldMessageRow from './chat/HeldMessageRow';
 import { isHiddenEvent } from '../utils/chatEvents';
@@ -22,7 +22,7 @@ import { collectMarks, FALLBACK_MARK_KINDS } from './chat/scrollbarMarkLayout';
 import { spacerScrollTop, supportsOverflowAnchor } from './chat/stackSpacer';
 import { IS_MAC, IS_MOBILE } from '../utils/platform';
 import { releaseRowImagesOnUnmount } from '../utils/releaseImages';
-import { stripeFor } from '../utils/chatStripes';
+import { stripesFor, type StripeRow } from '../utils/chatStripes';
 import { createHoverPause, hoverBandPx, joinView, newerThan, type ThawCause } from '../utils/hoverPause';
 import { useHoverPauseConfig, useHoverPauseInput } from '../hooks/useHoverPause';
 import { HoverPauseChip } from './chat/HoverPauseChip';
@@ -1498,9 +1498,17 @@ const ChatMessageList = memo(function ChatMessageList({
   // Fresh per render.
   const renderedIds = new Set<string>();
   // Alternating backgrounds: each drawn row's stripe, fixed per message
-  // (utils/chatStripes), so trimming the oldest row re-styles nothing.
+  // (utils/chatStripes), so trimming the oldest row re-styles nothing. The
+  // rows are collected as they are drawn and striped together, so history
+  // loaded above live rows alternates across the seam.
   const striped = !!chatDesign?.alternating_backgrounds;
-  let stripeAbove: boolean | null = null;
+  const drawnRows: StripeRow[] = [];
+  const withStripes = (rows: (ReactElement<MessageRowProps> | null)[]) => {
+    if (!striped) return rows;
+    const stripes = stripesFor(drawnRows);
+    let next = 0;
+    return rows.map((el) => (el ? cloneElement(el, { stripe: stripes[next++] }) : el));
+  };
 
   // Scrollbar marks: Rust stamps which rows are marked; this keeps the ones the
   // viewer chose to see. One pass per feed change, no row re-renders. A phone
@@ -1567,10 +1575,8 @@ const ChatMessageList = memo(function ChatMessageList({
           data-header-inset={topSpace}
           data-entrance={chatDesign?.message_entrance && chatDesign.message_entrance !== 'none' ? chatDesign.message_entrance : undefined}
         >
-          {messages.map((message, index) => {
+          {withStripes(messages.map((message, index) => {
             const messageId = getMessageId(message);
-            // Stripes follow the rows actually drawn, so the next drawn row
-            // sees this one's (set where the row is returned below).
             // Event categories the viewer turned off for this platform.
             if (typeof message !== 'string' && isHiddenEvent(message, hiddenEvents)) return null;
 
@@ -1645,8 +1651,8 @@ const ChatMessageList = memo(function ChatMessageList({
               showSource && typeof message !== 'string'
                 ? ((message as BackendChatMessage).provider as ProviderId | undefined)
                 : undefined;
-            const stripe = striped ? stripeFor(message, messageId, stripeAbove) : false;
-            stripeAbove = stripe;
+            // Its stripe is stamped once every drawn row is known (withStripes).
+            drawnRows.push({ row: message, id: messageId });
             return (
               <MessageRow
                 key={messageId || `msg-${index}`}
@@ -1654,7 +1660,7 @@ const ChatMessageList = memo(function ChatMessageList({
                 userId={userId}
                 isModFocus={!!modFocusId && messageId === modFocusId}
                 isNewest={index >= messages.length - NEWEST_ROWS_PAINTED}
-                stripe={stripe}
+                stripe={false}
                 intrinsicSizeCSS={intrinsicSizeCSS}
                 sourceProvider={sourceProvider}
                 message={message}
@@ -1674,7 +1680,7 @@ const ChatMessageList = memo(function ChatMessageList({
                 onBadgeClick={onBadgeClick}
               />
             );
-          })}
+          }))}
         </div>
       </div>
       {marksOn && (

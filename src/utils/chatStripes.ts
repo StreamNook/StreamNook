@@ -7,15 +7,18 @@
 // re-style the whole list each time. With six busy chats in MultiNook's Sliced
 // layout that was the largest cost left on the page thread (measured
 // 2026-12-02: 68 fps with the stripes against 164 without). A row now keeps
-// the stripe it was drawn with: the opposite of the row drawn just above it
-// when it first appeared. Trimming changes nothing for the rows that stay, and
-// the stripes no longer shift under the reader's eye as rows scroll away.
+// the stripe it was first drawn with. Trimming changes nothing for the rows
+// that stay, and the stripes no longer shift under the reader's eye.
 //
-// Called while a list renders. The answer for a message is fixed the first
-// time it is asked for, so asking again (a second render, another list showing
-// the same message) returns the same stripe.
+// New rows below the rows already striped take the opposite of the row above;
+// history loaded above them takes the opposite of the row below, so the seam
+// between history and live rows alternates too.
 
-type Row = string | object;
+/** A drawn row: the message (string or object) and its id when it has one. */
+export interface StripeRow {
+  row: string | object;
+  id: string | null;
+}
 
 /** Rows keyed by message id (the id survives Rust re-stamping the row). */
 const byId = new Map<string, boolean>();
@@ -35,19 +38,39 @@ function remember(map: Map<string, boolean>, key: string, stripe: boolean): void
   }
 }
 
-/**
- * The stripe of a row: true for the tinted one. `id` is the message id when
- * there is one; `above` is the stripe of the row drawn just above it, or null
- * for the first row of the list.
- */
-export function stripeFor(row: Row, id: string | null, above: boolean | null): boolean {
-  const known = id ? byId.get(id) : typeof row === 'string' ? byText.get(row) : byRow.get(row);
-  if (known !== undefined) return known;
-  const stripe = above === null ? false : !above;
+function known({ row, id }: StripeRow): boolean | undefined {
+  if (id) return byId.get(id);
+  return typeof row === 'string' ? byText.get(row) : byRow.get(row);
+}
+
+function keep({ row, id }: StripeRow, stripe: boolean): boolean {
   if (id) remember(byId, id, stripe);
   else if (typeof row === 'string') remember(byText, row, stripe);
   else byRow.set(row, stripe);
   return stripe;
+}
+
+/**
+ * The stripe of every drawn row, top to bottom: true for the tinted one. A row
+ * keeps the stripe it was first given; a new row takes the opposite of the row
+ * above it, or, above the first row that already has one, of the row below.
+ */
+export function stripesFor(rows: StripeRow[]): boolean[] {
+  const out: boolean[] = rows.map((r) => known(r) ?? false);
+  const first = rows.findIndex((r) => known(r) !== undefined);
+  if (first === -1) {
+    rows.forEach((r, i) => (out[i] = keep(r, i % 2 === 1)));
+    return out;
+  }
+  for (let i = first + 1; i < rows.length; i++) {
+    const had = known(rows[i]);
+    out[i] = had ?? keep(rows[i], !out[i - 1]);
+  }
+  for (let i = first - 1; i >= 0; i--) {
+    const had = known(rows[i]);
+    out[i] = had ?? keep(rows[i], !out[i + 1]);
+  }
+  return out;
 }
 
 /** Tests only: forget every decision. */
