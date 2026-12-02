@@ -260,11 +260,17 @@ tokio-tungstenite = { version = "0.30.0", features = ["native-tls"] }
 # same OS TLS the WebSocket uses. Already in the tree under tokio-tungstenite.
 tokio-native-tls = "0.3.1"
 
-# reqwest on Windows and macOS: the default feature set (native-tls = schannel /
-# Security.framework, charset, http2, system-proxy) plus rustls for the one
-# client that opts into it (HTTP_RESOLVE in providers/kick.rs).
+# reqwest on Windows and macOS: rustls only, like Linux and the phones. From
+# 2026-12-01 ~23:50 UTC Twitch's GQL answers every request made over Windows'
+# own TLS (schannel through native-tls) with an empty `{"data":{}}`, signed in
+# or not, so no stream could start on Windows while the same request over
+# rustls is answered in full (proven side by side with one reqwest build).
+# Both root sets: the bundled Mozilla roots, and the OS store so an antivirus
+# or company proxy that re-signs HTTPS keeps working as it did with schannel.
+# Restated in full because `default-features = false` drops charset, http2 and
+# system-proxy too. IRC's raw TLS socket stays on tokio-native-tls (table above).
 [target.'cfg(not(any(target_os = "android", target_os = "ios", target_os = "linux")))'.dependencies]
-reqwest = { version = "0.12.24", features = ["json", "gzip", "cookies", "multipart", "rustls-tls"] }
+reqwest = { version = "0.12.24", default-features = false, features = ["json", "gzip", "cookies", "multipart", "rustls-tls", "rustls-tls-native-roots", "http2", "charset", "system-proxy"] }
 
 # Linux's reqwest is rustls-only; it sits in the Linux table above.
 

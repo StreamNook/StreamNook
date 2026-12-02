@@ -3,6 +3,19 @@ use std::fs;
 use std::path::Path;
 
 fn main() {
+    // An 8 MB main-thread stack on Windows (the default is 1 MB). In a debug
+    // build the `generate_handler!` dispatcher gives every command its own
+    // stack slot, so its one frame is ~805 KB, and a command that arrives
+    // while `create_window` is still pumping messages runs on top of that:
+    // `tauri dev` died with STATUS_STACK_OVERFLOW on 2026-12-02 (measured with
+    // cdb `kf`: 1,017,376 of 1,048,576 bytes in use). Release builds overlap
+    // those slots; the reserve costs address space only, not memory.
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
+    {
+        println!("cargo:rustc-link-arg-bins=/STACK:8388608");
+    }
+
     // Load .env file from project root to inject admin IDs at compile time
     let manifest_dir = env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
     let project_root = Path::new(&manifest_dir).parent().unwrap_or(Path::new("."));
