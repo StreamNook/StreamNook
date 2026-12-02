@@ -30,6 +30,7 @@ import { isHomeRow, rowProvider } from '../utils/chatAuthority';
 import { useBlendedChatSource } from '../hooks/useBlendedChatSource';
 import { useBlendCompanions, type BlendCompanion } from '../hooks/useBlendCompanions';
 import { sendToSource } from '../utils/sendToSource';
+import { refreshChatFrom, setChatFrom } from '../stores/chatFromStore';
 import { varyRepeat } from '../utils/sentContent';
 import { ReplyContextCard } from './chat/ReplyContextCard';
 import BlendBar, { type BlendView } from './chat/BlendBar';
@@ -2062,6 +2063,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     enabled: blendEnabled,
     suggestions: blendSuggestions,
     dismissSuggestion: hideBlendSuggestion,
+    chatFrom,
   } = useBlendCompanions(provider, isMainSurface ? homeChannel : null);
   // Default ON, because linking is already the deliberate act: a viewer who
   // told the app "these are the same streamer" has opted in, and making them
@@ -2143,6 +2145,8 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
           action,
         });
         refreshBlendLinks();
+        // Unlinking the platform the panel is "chat from" drops that choice in Rust.
+        refreshChatFrom();
       } catch (err) {
         Logger.error('[Blend] could not update the link:', err);
       }
@@ -5321,11 +5325,19 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                       const offInSettings = settings.chat_blend?.platforms?.[c.provider] === false;
                       return {
                         source: c,
-                        included: blendOn && !offInSettings && !c.hidden,
+                        included: !chatFrom && blendOn && !offInSettings && !c.hidden,
                         offInSettings,
                         error: blendErrorMap?.[c.provider],
                       };
                     })}
+                    home={{
+                      provider,
+                      channel: homeChannel,
+                      channelName: currentStream?.user_name || homeChannel,
+                      offInSettings: settings.chat_blend?.platforms?.[provider] === false,
+                    }}
+                    chatFrom={chatFrom}
+                    onChooseChatFrom={(source) => void setChatFrom(provider, homeChannel, source)}
                     suggestions={blendSuggestions}
                     suggestionsUnseen={blendSuggestionsUnseen}
                     panelOpen={blendPanel !== 'closed'}

@@ -3119,6 +3119,12 @@ pub fn run() {
             #[cfg(mobile)]
             commands::chat_tabs::chat_tabs_sync_stream,
             #[cfg(mobile)]
+            commands::chat_tabs::chat_tabs_set_chat_from,
+            #[cfg(mobile)]
+            commands::chat_tabs::get_chat_from_choices,
+            #[cfg(mobile)]
+            commands::chat_tabs::chat_from_suggest,
+            #[cfg(mobile)]
             commands::chat_tabs::chat_tabs_add,
             #[cfg(mobile)]
             commands::chat_tabs::chat_tabs_remove,
@@ -3162,6 +3168,7 @@ pub fn run() {
             // Cross-platform channel links (one streamer, several platforms)
             get_channel_links,
             update_channel_link,
+            set_chat_from,
             probe_channel_links,
 
             // Resub notification commands

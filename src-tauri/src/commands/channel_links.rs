@@ -20,6 +20,10 @@ use tauri::State;
 pub struct ChannelLinkView {
     pub group: Option<ChannelLinkGroup>,
     pub companions: Vec<Companion>,
+    /// The member whose chat the panel shows for this streamer, already checked
+    /// against the Settings switches (see `channel_link_service::chat_from_of`).
+    /// None means Combined. It can be the channel asked from.
+    pub chat_from: Option<LinkMember>,
 }
 
 /// One of the other platforms' channels, and whether the viewer left it out of
@@ -55,7 +59,11 @@ fn view(settings: &crate::models::settings::Settings, provider: &str, channel: &
             member,
         })
         .collect();
-    ChannelLinkView { group, companions }
+    ChannelLinkView {
+        group,
+        companions,
+        chat_from: links::chat_from_of(settings, provider, channel),
+    }
 }
 
 /// The streamer that owns this channel, as seen FROM this channel.
@@ -99,6 +107,31 @@ pub async fn update_channel_link(
                 links::set_hidden(&mut settings, &provider, &channel, &member.provider, &member.channel, hide);
             }
         }
+        (settings.clone(), view(&settings, &provider, &channel))
+    };
+    crate::commands::settings::write_settings_to_disk(&snapshot)?;
+    Ok(result)
+}
+
+/// Pick which linked platform's chat shows for the streamer that owns
+/// `(provider, channel)`, whichever of their platforms is being watched; `null`
+/// goes back to Combined. The send box follows the same choice, because the
+/// panel is simply that platform's own chat.
+#[tauri::command]
+pub async fn set_chat_from(
+    provider: String,
+    channel: String,
+    member: Option<LinkMember>,
+    state: State<'_, AppState>,
+) -> Result<ChannelLinkView, String> {
+    let (snapshot, result) = {
+        let mut settings = state.settings.lock().map_err(|e| e.to_string())?;
+        links::set_chat_from(
+            &mut settings,
+            &provider,
+            &channel,
+            member.as_ref().map(|m| (m.provider.as_str(), m.channel.as_str())),
+        );
         (settings.clone(), view(&settings, &provider, &channel))
     };
     crate::commands::settings::write_settings_to_disk(&snapshot)?;

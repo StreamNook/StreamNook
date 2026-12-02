@@ -796,6 +796,7 @@ allow = [
   "unwatch_user_history",
   "get_channel_links",
   "update_channel_link",
+  "set_chat_from",
   "probe_channel_links",
   "get_resub_notification",
   "use_resub_token",

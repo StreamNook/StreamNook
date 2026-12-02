@@ -2080,6 +2080,10 @@ export interface ChannelLinkGroup {
   /** `provider:channel` members kept linked but left out of this streamer's
    *  combined feed (the chat header's platform marks). */
   hidden?: string[];
+  /** `provider:channel` of the member whose chat this streamer's chat panel
+   *  shows and sends to, whichever platform is watched. Absent = Combined.
+   *  Backend-owned: written only by the `set_chat_from` command. */
+  chat_from?: string;
 }
 
 /** Merging other platforms' chat into the normal chat panel. Mirrors

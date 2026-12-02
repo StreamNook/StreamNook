@@ -101,6 +101,7 @@ pub fn link(
         settings.channel_links[prev]
             .members
             .retain(|m| !matches(m, &member.provider, &member.channel));
+        forget_chat_from(&mut settings.channel_links[prev], &member.provider, &member.channel);
         if settings.channel_links[prev].members.len() < 2 {
             settings.channel_links.remove(prev);
         }
@@ -119,6 +120,7 @@ pub fn link(
                 }],
                 dismissed: vec![],
                 hidden: vec![],
+                chat_from: None,
             });
             settings.channel_links.len() - 1
         }
@@ -157,8 +159,72 @@ pub fn unlink(settings: &mut Settings, provider: &str, channel: &str) {
     settings.channel_links[idx]
         .hidden
         .retain(|h| !h.eq_ignore_ascii_case(&key));
+    forget_chat_from(&mut settings.channel_links[idx], provider, channel);
     if settings.channel_links[idx].members.len() < 2 {
         settings.channel_links.remove(idx);
+    }
+}
+
+/// Drop the "chat from" choice if it named this member, so a channel that left
+/// the streamer's group can never stay the room their chat panel shows.
+fn forget_chat_from(group: &mut ChannelLinkGroup, provider: &str, channel: &str) {
+    let key = member_key(provider, channel);
+    if group.chat_from.as_deref().is_some_and(|c| c.eq_ignore_ascii_case(&key)) {
+        group.chat_from = None;
+    }
+}
+
+/// The member whose chat the panel shows for the streamer that owns
+/// (provider, channel), or None for Combined.
+///
+/// None also when the choice cannot be honored: combined chat is off, the
+/// member is gone from the group, or the viewer switched that platform off in
+/// Settings. The panel then falls back to the watched chat instead of showing
+/// a room the viewer asked never to see.
+pub fn chat_from_of(settings: &Settings, provider: &str, channel: &str) -> Option<LinkMember> {
+    if !settings.chat_blend.enabled {
+        return None;
+    }
+    chat_from_member(settings, provider, channel)
+}
+
+/// `chat_from_of` without the combined-chat switch, for the phones: they have
+/// no Combine chat setting at all (and no merged feed), so a choice made there
+/// must not wait on a switch the phone cannot reach. The per-platform Settings
+/// switch still applies.
+pub fn chat_from_member(settings: &Settings, provider: &str, channel: &str) -> Option<LinkMember> {
+    let group = group_for(settings, provider, channel)?;
+    let want = group.chat_from.as_deref()?;
+    let member = group
+        .members
+        .iter()
+        .find(|m| member_key(&m.provider, &m.channel).eq_ignore_ascii_case(want))?;
+    if settings.chat_blend.platforms.get(&member.provider) == Some(&false) {
+        return None;
+    }
+    Some(member.clone())
+}
+
+/// Choose which linked platform's chat the panel shows for the streamer that
+/// owns (provider, channel). `None` goes back to Combined. A member that is not
+/// in the group changes nothing, so a stale click cannot invent a room.
+pub fn set_chat_from(
+    settings: &mut Settings,
+    provider: &str,
+    channel: &str,
+    member: Option<(&str, &str)>,
+) {
+    let Some(idx) = index_of(&settings.channel_links, provider, channel) else {
+        return;
+    };
+    let group = &mut settings.channel_links[idx];
+    match member {
+        None => group.chat_from = None,
+        Some((mp, mc)) => {
+            if let Some(found) = group.members.iter().find(|m| matches(m, mp, mc)) {
+                group.chat_from = Some(member_key(&found.provider, &found.channel));
+            }
+        }
     }
 }
 
@@ -224,6 +290,7 @@ pub fn dismiss(
                 }],
                 dismissed: vec![],
                 hidden: vec![],
+                chat_from: None,
             });
             settings.channel_links.len() - 1
         }
@@ -392,10 +459,6 @@ pub async fn probe(app: &AppHandle, settings: &Settings, provider: &str, channel
     if !settings.chat_blend.enabled || !settings.chat_blend.suggest_links {
         return;
     }
-    if !is_probeable_name(provider, channel) {
-        return;
-    }
-
     // Every platform searched at once: a slow YouTube lookup must not hold
     // back the Kick suggestion, or the other way round.
     futures::future::join_all(
@@ -408,27 +471,63 @@ pub async fn probe(app: &AppHandle, settings: &Settings, provider: &str, channel
 
 /// Search `candidate` for this streamer, and emit a suggestion if found.
 async fn probe_one(app: &AppHandle, settings: &Settings, provider: &str, channel: &str, candidate: &str) {
+    let Some(suggestion) = find_one(settings, provider, channel, candidate, true).await else {
+        return;
+    };
+    if let Err(e) = app.emit(EVENT, &suggestion) {
+        debug!("[ChannelLinks] emit failed: {e}");
+    }
+}
+
+/// Every other platform the streamer turns up on, answered rather than emitted,
+/// for the phones' "Chat from" sheet: the viewer opened it to find them, which is
+/// the ask, so it needs no Combine chat switch (a phone has none) and skips the
+/// "asked recently" memory a background probe keeps. Never linked on its own.
+pub async fn find_suggestions(settings: &Settings, provider: &str, channel: &str) -> Vec<LinkSuggestion> {
+    futures::future::join_all(
+        ["kick", "youtube"]
+            .into_iter()
+            .map(|candidate| find_one(settings, provider, channel, candidate, false)),
+    )
+    .await
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// Search `candidate` for this streamer. `throttled` keeps the background probe's
+/// memory of what it asked recently; an explicit ask passes false.
+async fn find_one(
+    settings: &Settings,
+    provider: &str,
+    channel: &str,
+    candidate: &str,
+    throttled: bool,
+) -> Option<LinkSuggestion> {
+    if !is_probeable_name(provider, channel) {
+        return None;
+    }
     if provider == candidate {
-        return; // already the platform we would be suggesting
+        return None; // already the platform we would be suggesting
     }
     if settings.chat_blend.platforms.get(candidate) == Some(&false) {
         // Excluded everywhere in Settings, so finding one would be noise. Said
         // out loud: a platform switched off is otherwise a probe that silently
         // never happens, which reads exactly like "suggestions are broken".
         log::debug!("[ChannelLinks] {candidate} probe for {channel}: skipped, {candidate} is off in Settings");
-        return;
+        return None;
     }
     if group_for(settings, provider, channel)
         .map(|g| g.members.iter().any(|m| m.provider == candidate))
         .unwrap_or(false)
     {
-        return; // already linked
+        return None; // already linked
     }
     // Cached per CANDIDATE platform, not per watched channel: finding one
     // must not suppress the search for the other.
     let cache_key = format!("{}|{}", member_key(provider, channel), candidate);
-    if !probe_is_due(&cache_key) {
-        return;
+    if throttled && !probe_is_due(&cache_key) {
+        return None;
     }
 
     let found = match candidate {
@@ -453,23 +552,20 @@ async fn probe_one(app: &AppHandle, settings: &Settings, provider: &str, channel
         // offer, and re-asking on every channel open would be a request per
         // channel forever.
         mark_probed(&cache_key, false);
-        return;
+        return None;
     };
     mark_probed(&cache_key, true);
     if is_dismissed(settings, provider, channel, &member.provider, &member.channel) {
-        return; // the viewer already said this is not them
+        return None; // the viewer already said this is not them
     }
 
-    let suggestion = LinkSuggestion {
+    Some(LinkSuggestion {
         provider: provider.to_string(),
         channel: channel.to_string(),
         candidate: member,
         title,
         is_live,
-    };
-    if let Err(e) = app.emit(EVENT, &suggestion) {
-        debug!("[ChannelLinks] emit failed: {e}");
-    }
+    })
 }
 
 #[cfg(test)]
@@ -705,6 +801,97 @@ mod tests {
         assert!(!names_match("", "nickmercs"));
         // Folding must not make two different people collapse into one.
         assert!(!names_match("nick mercs tv", "nickmercs"));
+    }
+
+    fn blend_on(s: &mut Settings) {
+        s.chat_blend.enabled = true;
+    }
+
+    /// The choice belongs to the streamer, so it resolves from whichever
+    /// platform's page the viewer is on, not only the one it was made from.
+    #[test]
+    fn a_chat_from_choice_resolves_from_every_platform_of_the_streamer() {
+        let mut s = linked();
+        blend_on(&mut s);
+        assert!(chat_from_of(&s, "twitch", "xqc").is_none(), "Combined until chosen");
+
+        set_chat_from(&mut s, "kick", "xqc", Some(("twitch", "XQC")));
+        let from_twitch = chat_from_of(&s, "twitch", "xqc").expect("chosen");
+        let from_kick = chat_from_of(&s, "kick", "xqc").expect("same streamer");
+        assert_eq!(from_twitch.provider, "twitch");
+        assert_eq!(from_kick.provider, "twitch");
+
+        set_chat_from(&mut s, "kick", "xqc", None);
+        assert!(chat_from_of(&s, "twitch", "xqc").is_none(), "back to Combined");
+    }
+
+    /// A stale click for a channel that is not in the group must not invent a room.
+    #[test]
+    fn a_chat_from_choice_needs_a_member_of_the_group() {
+        let mut s = linked();
+        blend_on(&mut s);
+        set_chat_from(&mut s, "twitch", "xqc", Some(("youtube", "UCnotlinked")));
+        assert!(chat_from_of(&s, "twitch", "xqc").is_none());
+        assert!(group_for(&s, "twitch", "xqc").unwrap().chat_from.is_none());
+        // And a streamer with no group has nowhere to keep one.
+        set_chat_from(&mut s, "twitch", "nobody", Some(("kick", "nobody")));
+        assert_eq!(s.channel_links.len(), 1);
+    }
+
+    /// Off in Settings (combined chat, or that one platform) means the panel
+    /// falls back to the watched chat; the stored choice waits for it to come back.
+    #[test]
+    fn a_chat_from_choice_is_ignored_while_its_platform_is_switched_off() {
+        let mut s = linked();
+        s.chat_blend.enabled = false;
+        set_chat_from(&mut s, "twitch", "xqc", Some(("kick", "xqc")));
+        assert!(chat_from_of(&s, "twitch", "xqc").is_none(), "combined chat is off");
+
+        blend_on(&mut s);
+        assert_eq!(chat_from_of(&s, "twitch", "xqc").unwrap().provider, "kick");
+
+        s.chat_blend.platforms.insert("kick".into(), false);
+        assert!(chat_from_of(&s, "twitch", "xqc").is_none());
+        s.chat_blend.platforms.insert("kick".into(), true);
+        assert!(chat_from_of(&s, "twitch", "xqc").is_some(), "the choice was kept");
+    }
+
+    /// The phones have no Combine chat switch, so their choice must not wait on
+    /// one; the per-platform Settings switch still applies to both.
+    #[test]
+    fn the_phone_reads_a_choice_without_the_combine_switch() {
+        let mut s = linked();
+        s.chat_blend.enabled = false;
+        set_chat_from(&mut s, "twitch", "xqc", Some(("kick", "xqc")));
+        assert!(chat_from_of(&s, "twitch", "xqc").is_none(), "desktop: combined chat is off");
+        assert_eq!(chat_from_member(&s, "kick", "xqc").unwrap().provider, "kick");
+
+        s.chat_blend.platforms.insert("kick".into(), false);
+        assert!(chat_from_member(&s, "twitch", "xqc").is_none(), "a platform switched off stays off");
+    }
+
+    /// Unlinking the chosen platform must not leave the panel pointing at a
+    /// room that is no longer the streamer's.
+    #[test]
+    fn unlinking_the_chosen_platform_forgets_the_choice() {
+        let mut s = linked();
+        blend_on(&mut s);
+        link(&mut s, "twitch", "xqc", member("youtube", "UCabc"));
+        set_chat_from(&mut s, "twitch", "xqc", Some(("kick", "xqc")));
+        unlink(&mut s, "kick", "xqc");
+        assert!(group_for(&s, "twitch", "xqc").unwrap().chat_from.is_none());
+        assert!(chat_from_of(&s, "twitch", "xqc").is_none());
+    }
+
+    /// A group written before this existed has no choice, and a group with none
+    /// writes no key, so older builds read newer settings unchanged.
+    #[test]
+    fn the_choice_is_optional_on_disk() {
+        let s = linked();
+        let json = serde_json::to_value(&s.channel_links[0]).expect("serialize");
+        assert!(json.get("chat_from").is_none(), "absent, not null");
+        let back: ChannelLinkGroup = serde_json::from_value(json).expect("older group loads");
+        assert!(back.chat_from.is_none());
     }
 
     /// Three platforms is the case the feature exists for.

@@ -30,6 +30,8 @@ import { useRewardGrantedToast } from './hooks/useRewardGrantedToast';
 import { useChatDockHold, useDockView } from './hooks/useChatDock';
 import { chatKey } from './stores/chatDockStore';
 import ChatDockPane from './components/chat/ChatDockPane';
+import ChatFromPane from './components/chat/ChatFromPane';
+import { useChatFrom } from './stores/chatFromStore';
 import { useTitleBarAutoHide } from './hooks/useTitleBarAutoHide';
 import { useVerticalLayout } from './hooks/useVerticalLayout';
 import { aspectTitleBarReserve } from './utils/titleBarTuck';
@@ -2155,6 +2157,20 @@ function App() {
   // A docked chat on screen takes the pane; MultiNook never sees it (the dock
   // sleeps there, see dockView).
   const { shown: dockedChat } = useDockView();
+  // "Chat from": the streamer's chat panel comes from another of their
+  // platforms than the one playing (their Twitch chat beside their YouTube
+  // video). Live streams only: a VOD's chat is its own replay.
+  const watchedProvider = currentStream ? streamProvider(currentStream) : 'twitch';
+  const watchedLogin = currentStream?.user_login ?? '';
+  const chatFromChoice = useChatFrom(
+    watchedProvider,
+    currentMediaType === 'live' && !isMultiNookActive ? watchedLogin : null,
+  );
+  const chatFromElsewhere =
+    chatFromChoice &&
+    !(chatFromChoice.provider === watchedProvider && chatFromChoice.channel.toLowerCase() === watchedLogin.toLowerCase())
+      ? chatFromChoice
+      : null;
   const chatPane =
     activeTile && activeTileProvider !== 'twitch' ? (
       <MainProviderChat
@@ -2170,6 +2186,11 @@ function App() {
       />
     ) : dockedChat ? (
       <ChatDockPane key={chatKey(dockedChat)} chat={dockedChat} />
+    ) : chatFromElsewhere ? (
+      <ChatFromPane
+        key={`${chatFromElsewhere.provider}:${chatFromElsewhere.channel}`}
+        choice={chatFromElsewhere}
+      />
     ) : currentStream && streamProvider(currentStream) !== 'twitch' ? (
       <MainProviderChat
         provider={streamProvider(currentStream)}

@@ -1595,6 +1595,13 @@ pub struct ChannelLinkGroup {
     /// default, and a header click must never change them.
     #[serde(default)]
     pub hidden: Vec<String>,
+    /// The one member whose chat this streamer's chat panel shows (and sends
+    /// to) while the viewer watches ANY of their platforms, stored as
+    /// `provider:channel`. Absent means Combined: the watched platform's chat
+    /// with the linked ones merged in. Per streamer, so the choice is
+    /// remembered whichever platform the viewer arrives from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_from: Option<String>,
 }
 
 /// One snippet the user wrote. Ids start `custom.` so they never collide with
@@ -3048,6 +3055,7 @@ mod backup_persistence_tests {
                 .collect(),
             dismissed: vec![],
             hidden: vec![],
+            chat_from: None,
         }
     }
 

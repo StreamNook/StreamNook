@@ -2,10 +2,12 @@
 //! chat" sheet. The rules live in `services::chat_tabs`; every change is
 //! emitted as `chat-tabs` and answers which rooms the shell must join and leave.
 
-use crate::models::settings::AppState;
+use crate::models::settings::{AppState, LinkMember};
 use crate::models::stream::TwitchStream;
 use crate::rt::AppHandle;
+use crate::services::channel_link_service as links;
 use crate::services::chat_tabs::{self, ChatRoomInput, ChatTab, ChatTabsChange, ChatTabsView};
+use crate::services::providers::key::same_channel;
 use crate::services::providers::watch_urls::{classify, WatchTarget};
 use serde::Serialize;
 use std::sync::OnceLock;
@@ -116,9 +118,79 @@ pub fn chat_tabs_get(app: AppHandle) -> ChatTabsChange {
 /// the player closed (a kept one stays as one of your chats). `focus`: the
 /// viewer opened this stream (`ChatTabs::open_stream`), so its tab goes on
 /// screen even when it already showed it.
+///
+/// The stream tab is the chat of the streamer's "Chat from" platform when they
+/// chose one (their Twitch chat beside their YouTube video), so the room it
+/// points at can be another platform's than the stream's. Both phone shells
+/// call this one command, so both follow the choice with no code of their own.
 #[tauri::command]
-pub fn chat_tabs_sync_stream(app: AppHandle, room: Option<ChatRoomInput>, focus: Option<bool>) -> ChatTabsChange {
-    let focus = focus.unwrap_or(false);
+pub async fn chat_tabs_sync_stream(
+    app: AppHandle,
+    room: Option<ChatRoomInput>,
+    focus: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<ChatTabsChange, String> {
+    *WATCHED.lock().unwrap_or_else(|e| e.into_inner()) = room.clone();
+    let room = match room {
+        Some(r) => Some(chat_room_for(&state, r).await),
+        None => None,
+    };
+    Ok(sync_stream_now(&app, room, focus.unwrap_or(false)))
+}
+
+/// The stream the shell last pointed the stream tab at, as it named it: the
+/// WATCHED stream, which is not always the room whose chat the tab shows.
+static WATCHED: std::sync::Mutex<Option<ChatRoomInput>> = std::sync::Mutex::new(None);
+
+fn watched() -> Option<ChatRoomInput> {
+    WATCHED.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+fn provider_of(room: &ChatRoomInput) -> String {
+    room.provider.as_deref().map(str::trim).filter(|p| !p.is_empty()).unwrap_or("twitch").to_lowercase()
+}
+
+/// The room the stream tab shows for a watched stream: the streamer's chosen
+/// "Chat from" platform, or the stream's own room when none is chosen (or the
+/// choice is the stream itself).
+async fn chat_room_for(state: &AppState, room: ChatRoomInput) -> ChatRoomInput {
+    let provider = provider_of(&room);
+    let from = {
+        let Ok(settings) = state.settings.lock() else { return room };
+        links::chat_from_member(&settings, &provider, &room.channel)
+    };
+    let Some(member) = from else { return room };
+    if member.provider == provider && same_channel(&provider, &member.channel, &room.channel) {
+        return room;
+    }
+    // A Twitch room carries its numeric id (Helix, points, pins); the choice
+    // stores only the login. An open tab for it already knows it.
+    let channel_id = if member.provider == "twitch" {
+        let known = chat_tabs::view().tabs.into_iter().find_map(|t| {
+            (t.tab.provider == "twitch" && t.tab.login.eq_ignore_ascii_case(&member.channel))
+                .then_some(t.tab.channel_id)
+                .flatten()
+        });
+        match known {
+            Some(id) => Some(id),
+            None => crate::services::twitch_service::TwitchService::get_user_by_login(&member.channel)
+                .await
+                .ok()
+                .map(|u| u.id),
+        }
+    } else {
+        None
+    };
+    ChatRoomInput {
+        provider: Some(member.provider),
+        channel: member.channel,
+        channel_id,
+        label: member.display_name,
+        avatar: member.avatar,
+    }
+}
+
+fn sync_stream_now(app: &AppHandle, room: Option<ChatRoomInput>, focus: bool) -> ChatTabsChange {
     let (change, ()) = chat_tabs::apply_settled(|t| {
         let fx = match room.as_ref() {
             Some(r) if focus => t.open_stream(r),
@@ -126,8 +198,102 @@ pub fn chat_tabs_sync_stream(app: AppHandle, room: Option<ChatRoomInput>, focus:
         };
         (fx, ())
     });
-    settle(&app, &change);
+    settle(app, &change);
     change
+}
+
+/// One platform a phone's "Chat from" sheet offers.
+#[derive(Serialize)]
+pub struct ChatFromChoice {
+    #[serde(flatten)]
+    pub member: LinkMember,
+    /// The chat the stream tab shows now.
+    pub selected: bool,
+    /// Switched off for every channel in Settings, so it cannot be picked.
+    pub off: bool,
+}
+
+/// The platforms the streamer behind `(provider, channel)` is linked on, and
+/// which one the phone's stream chat comes from: the viewer's choice, else the
+/// platform being watched. Empty while nothing is linked. Addressed by any of
+/// the streamer's channels, so asking from the room on screen works.
+#[tauri::command]
+pub fn get_chat_from_choices(
+    provider: String,
+    channel: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<ChatFromChoice>, String> {
+    let settings = state.settings.lock().map_err(|e| e.to_string())?;
+    let Some(group) = links::group_for(&settings, &provider, &channel) else { return Ok(vec![]) };
+    let chosen = links::chat_from_member(&settings, &provider, &channel);
+    let watching = watched();
+    let selected_key = chosen
+        .as_ref()
+        .map(|m| links::member_key(&m.provider, &m.channel))
+        .or_else(|| {
+            watching.as_ref().and_then(|w| {
+                let wp = provider_of(w);
+                group
+                    .members
+                    .iter()
+                    .find(|m| m.provider == wp && same_channel(&wp, &m.channel, &w.channel))
+                    .map(|m| links::member_key(&m.provider, &m.channel))
+            })
+        })
+        .unwrap_or_else(|| links::member_key(&provider, &channel));
+    Ok(group
+        .members
+        .into_iter()
+        .map(|m| ChatFromChoice {
+            selected: links::member_key(&m.provider, &m.channel).eq_ignore_ascii_case(&selected_key),
+            off: settings.chat_blend.platforms.get(&m.provider) == Some(&false),
+            member: m,
+        })
+        .collect())
+}
+
+/// Picks which linked platform's chat the stream tab shows for the streamer
+/// behind `(provider, channel)`, and moves the tab there at once; `None` goes
+/// back to the platform being watched. Nothing playing just remembers it.
+#[tauri::command]
+pub async fn chat_tabs_set_chat_from(
+    app: AppHandle,
+    provider: String,
+    channel: String,
+    member: Option<LinkMember>,
+    state: State<'_, AppState>,
+) -> Result<ChatTabsChange, String> {
+    let snapshot = {
+        let mut settings = state.settings.lock().map_err(|e| e.to_string())?;
+        links::set_chat_from(
+            &mut settings,
+            &provider,
+            &channel,
+            member.as_ref().map(|m| (m.provider.as_str(), m.channel.as_str())),
+        );
+        settings.clone()
+    };
+    crate::commands::settings::write_settings_to_disk(&snapshot)?;
+    let Some(stream) = watched() else {
+        let (change, ()) = chat_tabs::apply_settled(|_| (Default::default(), ()));
+        return Ok(change);
+    };
+    let room = chat_room_for(&state, stream).await;
+    Ok(sync_stream_now(&app, Some(room), true))
+}
+
+/// Looks for the streamer on the other platforms for a phone's "Chat from"
+/// sheet and answers what it found (Kick and YouTube channels that look like
+/// them). Never linked on its own: the viewer says yes through
+/// `update_channel_link` (see `channel_link_service::find_suggestions`).
+#[tauri::command]
+pub async fn chat_from_suggest(
+    provider: String,
+    channel: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<links::LinkSuggestion>, String> {
+    let settings = state.settings.lock().map_err(|e| e.to_string())?.clone();
+    Ok(links::find_suggestions(&settings, &provider, &channel).await)
 }
 
 /// Opens a room as one of your chats and puts it on screen. A non-Twitch room

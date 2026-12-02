@@ -11,6 +11,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { acquireChannel, releaseChannel } from '../stores/chatConnectionStore';
 import { useAppStore } from '../stores/AppStore';
+import { useChatFrom } from '../stores/chatFromStore';
 import { makeKey } from '../utils/providerKey';
 import { Logger } from '../utils/logger';
 import type { ProviderId } from '../types/providers';
@@ -170,9 +171,15 @@ export function useBlendCompanions(provider: ProviderId, channel: string | null)
   // Memoized because this list is a dependency of the merge, and the merge walks
   // every open chat slice. A fresh array each render would re-run that walk on
   // every render of the chat panel, including every keystroke in its composer.
+  //
+  // Empty while a "Chat from" choice is set: the panel is then that platform's
+  // own chat, so no companion connects or merges in. Rust owns and validates the
+  // choice.
+  const chatFrom = useChatFrom(provider, channel);
   const attached = useMemo(
-    () => (enabled ? linked.filter((c) => platforms?.[c.provider] !== false && !c.hidden) : EMPTY),
-    [enabled, linked, platforms],
+    () =>
+      enabled && !chatFrom ? linked.filter((c) => platforms?.[c.provider] !== false && !c.hidden) : EMPTY,
+    [enabled, chatFrom, linked, platforms],
   );
 
   // Hold a chat connection per attached companion, ref-counted by the store so a
@@ -222,5 +229,5 @@ export function useBlendCompanions(provider: ProviderId, channel: string | null)
     [],
   );
 
-  return { linked, attached, refresh, enabled, suggestions, dismissSuggestion };
+  return { linked, attached, refresh, enabled, suggestions, dismissSuggestion, chatFrom };
 }

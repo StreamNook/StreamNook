@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CaretDown, Plus } from 'phosphor-react';
+import { CaretDown, Check, Plus } from 'phosphor-react';
 import { Tooltip } from '../ui/Tooltip';
 import { Toggle } from '../ui/Toggle';
 import { ProviderMark } from '../ProviderLogo';
@@ -25,8 +25,27 @@ export interface BlendSourceRow {
   error?: string;
 }
 
+/** The channel this chat panel is pointed at: one of the platform choices in
+ *  "Chat from", beside the linked ones in `rows`. */
+export interface BlendHome {
+  provider: ProviderId;
+  channel: string;
+  channelName: string;
+  /** Turned off for every channel in Settings, so it cannot be chosen here. */
+  offInSettings: boolean;
+}
+
+/** The one platform whose chat the panel shows, or null for Combined. Same
+ *  channel means same room, whatever the case a platform spells it in. */
+type ChatFromPick = { provider: ProviderId; channel: string };
+const isPick = (a: ChatFromPick | null, b: ChatFromPick) =>
+  !!a && a.provider === b.provider && a.channel.toLowerCase() === b.channel.toLowerCase();
+
 export function BlendSourcesButton({
   rows,
+  home,
+  chatFrom,
+  onChooseChatFrom,
   suggestions,
   suggestionsUnseen,
   panelOpen,
@@ -36,6 +55,10 @@ export function BlendSourcesButton({
   onClosePanel,
 }: {
   rows: BlendSourceRow[];
+  home: BlendHome;
+  /** The platform chosen in "Chat from"; null is Combined. */
+  chatFrom: ChatFromPick | null;
+  onChooseChatFrom: (source: ChatFromPick | null) => void;
   suggestions: LinkSuggestion[];
   suggestionsUnseen: boolean;
   /** The link editor or suggestions bar under the header is showing. */
@@ -70,7 +93,9 @@ export function BlendSourcesButton({
   }, [menuOpen]);
 
   const found = suggestions.map((s) => s.candidate.provider);
-  const label = rows.length
+  const label = chatFrom
+    ? `Chat from ${PROVIDERS[chatFrom.provider].label}`
+    : rows.length
     ? `Combined chat: ${rows.map((r) => PROVIDERS[r.source.provider].label).join(', ')}`
     : found.length
       ? `Also streaming on ${found.map((p) => PROVIDERS[p].label).join(' and ')}? Take a look`
@@ -91,8 +116,18 @@ export function BlendSourcesButton({
     setMenuOpen((o) => !o);
   };
 
-  const marks: ProviderId[] = rows.length ? rows.map((r) => r.source.provider) : found;
-  const dim = (p: ProviderId) => rows.length > 0 && !rows.find((r) => r.source.provider === p)?.included;
+  // One mark when the panel is a single platform's chat; otherwise every linked one.
+  const marks: ProviderId[] = chatFrom ? [chatFrom.provider] : rows.length ? rows.map((r) => r.source.provider) : found;
+  const dim = (p: ProviderId) => !chatFrom && rows.length > 0 && !rows.find((r) => r.source.provider === p)?.included;
+  const choices = [
+    { provider: home.provider, channel: home.channel, channelName: home.channelName, offInSettings: home.offInSettings },
+    ...rows.map((r) => ({
+      provider: r.source.provider,
+      channel: r.source.channel,
+      channelName: r.source.channelName,
+      offInSettings: r.offInSettings,
+    })),
+  ];
 
   return (
     <>
@@ -137,9 +172,67 @@ export function BlendSourcesButton({
             style={{ left: place.left, top: place.top }}
           >
             <div className="px-2 pb-1 pt-0.5 text-[10px] font-semibold uppercase tracking-wider text-textMuted">
-              In this chat
+              Chat from
             </div>
-            {rows.map((r) => {
+            {/* One platform's own chat (read it, and send to it as your account
+                there), or every linked chat together. Per streamer: it holds
+                whichever of their platforms you watch. */}
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={!chatFrom}
+              onClick={() => {
+                onChooseChatFrom(null);
+                setMenuOpen(false);
+              }}
+              className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/[0.06]"
+            >
+              <span className="flex shrink-0 items-center -space-x-[3px]">
+                {choices.slice(0, 2).map((c) => (
+                  <ProviderMark key={c.provider} provider={c.provider} size={10} />
+                ))}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-semibold text-textPrimary">Combined</span>
+                <span className="block truncate text-[11px] text-textMuted">All their chats in one</span>
+              </span>
+              {!chatFrom && <Check size={13} weight="bold" className="shrink-0 text-accent" aria-hidden />}
+            </button>
+            {choices.map((c) => {
+              const picked = isPick(chatFrom, c);
+              return (
+                <button
+                  key={`${c.provider}:${c.channel}`}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={picked}
+                  aria-disabled={c.offInSettings}
+                  onClick={() => {
+                    if (c.offInSettings) return;
+                    onChooseChatFrom({ provider: c.provider, channel: c.channel });
+                    setMenuOpen(false);
+                  }}
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/[0.06] ${
+                    c.offInSettings ? 'opacity-60' : ''
+                  }`}
+                >
+                  <ProviderMark provider={c.provider} size={14} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-semibold text-textPrimary">{c.channelName}</span>
+                    <span className="block truncate text-[11px] text-textMuted">
+                      {c.offInSettings ? `${PROVIDERS[c.provider].label} is off in Settings` : `${PROVIDERS[c.provider].label} chat only`}
+                    </span>
+                  </span>
+                  {picked && <Check size={13} weight="bold" className="shrink-0 text-accent" aria-hidden />}
+                </button>
+              );
+            })}
+            {!chatFrom && (
+              <div className="mt-1 border-t border-white/[0.06] px-2 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-textMuted">
+                In this chat
+              </div>
+            )}
+            {(chatFrom ? [] : rows).map((r) => {
               const meta = PROVIDERS[r.source.provider];
               return (
                 <div
