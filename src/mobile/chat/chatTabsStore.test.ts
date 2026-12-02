@@ -64,6 +64,22 @@ describe('chat tabs mirror Rust', () => {
     expect(useChatTabsStore.getState().tabs).toHaveLength(1);
   });
 
+  it('moves the stream tab to the chosen platform and joins/leaves what Rust answers', async () => {
+    // Watching their YouTube video; their Twitch chat is chosen.
+    const yt = tab('youtube:ucabc', 'youtube', 'UCabc', null, true);
+    const twitch = tab('xqc', 'twitch', 'xqc', '71092938', true);
+    invokeMock.mockResolvedValue({ tabs: [twitch], active_channel: 'xqc', mixed_platforms: false, revision: 3, acquire: [twitch], release: [yt] });
+    useChatTabsStore.getState().setChatFrom('youtube', 'UCabc', { provider: 'twitch', channel: 'xqc' });
+    expect(invokeMock).toHaveBeenCalledWith('chat_tabs_set_chat_from', {
+      provider: 'youtube',
+      channel: 'UCabc',
+      member: { provider: 'twitch', channel: 'xqc' },
+    });
+    await vi.waitFor(() => expect(release).toHaveBeenCalledWith('UCabc', 'youtube'));
+    expect(acquire).toHaveBeenLastCalledWith('xqc', '71092938', 'twitch');
+    expect(useChatTabsStore.getState().tabs[0]).toMatchObject({ channel: 'xqc', provider: 'twitch', pinnedToStream: true });
+  });
+
   it('drops the stream tab with a null room', () => {
     useChatTabsStore.getState().syncStreamTab(null, null, '');
     expect(invokeMock).toHaveBeenCalledWith('chat_tabs_sync_stream', { room: null });

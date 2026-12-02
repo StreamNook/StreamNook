@@ -120,6 +120,13 @@ interface ChatTabsState {
     provider?: ProviderId,
     focus?: boolean,
   ) => void;
+  /** Chooses which linked platform's chat the stream tab shows for the streamer
+   *  behind (provider, channel); null goes back to the platform being watched. */
+  setChatFrom: (
+    provider: ProviderId,
+    channel: string,
+    member: { provider: ProviderId; channel: string; display_name?: string | null; avatar?: string | null } | null,
+  ) => void;
   addTab: (
     channel: string,
     channelId: string | null,
@@ -293,6 +300,12 @@ export const useChatTabsStore = create<ChatTabsState>((set, get) => {
         room: channel ? room(channel, channelId, label, avatar, provider) : null,
         ...(focus && channel ? { focus: true } : {}),
       }),
+
+    // Rust saves the choice and moves the stream tab to that platform's room
+    // (or back to the watched one with null); the answer's joins and leaves
+    // are applied like any other tab change.
+    setChatFrom: (provider, channel, member) =>
+      change('chat_tabs_set_chat_from', { provider, channel, member }),
 
     addTab: (channel, channelId, label, avatar, provider) =>
       change('chat_tabs_add', { room: room(channel, channelId, label, avatar, provider) }),
