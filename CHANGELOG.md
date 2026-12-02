@@ -1,3 +1,68 @@
+## [8.9.5] - 2026-12-01
+
+### Windows and macOS
+
+#### Features
+- [Vertical screens](streamnook://settings/Chat/Vertical%20screens) for a monitor turned on its side. While the window is taller than it is wide, the video runs the full width at the top and chat fills everything under it, and the title bar and sidebar can tuck away.
+- MultiNook has a Sliced layout: every stream side by side, each with its own chat under it.
+- Chat from, in the chat header's platform menu with Combine chat on: pick which of a streamer's platforms your chat shows and sends to, so you can watch their YouTube video with their Twitch chat and send as your Twitch account. Combined is still there. Requested by Raxx (SN-301).
+- Donate to a channel's Twitch Charity fundraiser, like Together for Good, without leaving the app. A Donate button with the charity's logo sits beside Subscribe on the player, MultiNook tiles and the About panel, its card shows how much has been raised, and it opens Twitch's own donate page signed in as you. Requested by killa (SN-306).
+- [Hover pause](streamnook://settings/Chat/Hover%20pause) stops chat from moving while your mouse moves over it, so the line you're reading or clicking stays put. It picks up again once the mouse rests or leaves, after a delay you choose, and a chip shows the time left. Requested by Raxx (SN-299).
+- Your clips, in the account menu: every clip your account has made, on any channel and in any app, newest first. A clip plays right in the list.
+- /clip in another channel's chat clips that channel live, and the words after it become the clip's title.
+- [Show in the tray](streamnook://settings/Integrations/Show%20in%20the%20tray) clears your Discord status while every StreamNook window is closed and the app runs on in the tray. Requested by killa (SN-304).
+
+#### Bug Fixes
+- Streams play on Windows again. Since December 1, Twitch had been sending the app empty answers, so streams sat loading and points, badges, subscriptions and drops came back blank.
+- The drops card in the title bar opens all drops when you click it, as it says. Reported by ypxle (SN-286).
+- A Pokémon unlock your account can no longer start, like the Night Out Gastly tier for anyone without the ball, shows as closed on the Drops page with the date it could be started until.
+- The OBS overlay shows every badge before +N by default, as chat does. Reported by zoox (SN-297).
+- Busy chats run smoother with motion turned off or reduced motion on your device, most of all with several busy chats open in MultiNook. Alternating backgrounds also stay put as old lines drop away.
+- A stream opened from a link at launch plays instead of failing with an error.
+- On macOS, the "Write with Siri" button no longer covers the message box.
+
+### Android and iPhone
+
+#### Bug Fixes
+- Auto quality gets a stream going on a weak connection instead of loading forever. On cellular it starts at 720p60, a stream with no picture after 6 seconds measures the connection and starts at what it can carry, and each network remembers what worked for 10 minutes. Reported by twisteeR (SN-293).
+- Auto steps down when the signal drops, instead of holding the quality it started on. Reported by twisteeR (SN-293).
+- An ad break, at the start or in the middle of a stream, plays through instead of freezing the stream into a restart that replays it.
+
+### Android
+
+#### Features
+- Clip a stream from the app: the scissors button after Share, or /clip, opens the clip editor with the footage playing in the sheet.
+- Your clips in the You tab: your account's clips, newest first. Tap one to play it, or hold it to copy its link or take it off.
+- Donate to a channel's Twitch Charity fundraiser from the chat menu, with how much has been raised under the charity's name. Requested by killa (SN-306).
+- Chat from, in the chat menu: pick which of the streamer's linked platforms the stream's chat comes from, and link another channel of theirs when the app finds one. Requested by Raxx (SN-301).
+- The message box grows with your message, up to four lines, then scrolls inside.
+- The Moderation sheet keeps its rows in place while it's open. New held messages and unban requests wait behind a "new" pill, and answered requests say who answered them.
+
+#### Bug Fixes
+- A stream the app paused when the screen went off, with Background play off, plays again when the screen comes back. Requested by twisteeR (SN-294).
+- Twitch and Kick sign-in no longer say the browser isn't supported. Reported by ypxle (SN-295).
+- A long name in a narrow chat moves to the next line whole instead of breaking mid-word.
+
+### Everywhere
+
+#### Features
+- Stream tags: a stream's tags show under its title, a tag opens a page of every live stream carrying it across all categories, and search has a Tags mode. Requested by Necroniks (SN-298).
+- [When you unpause](streamnook://settings/Player/When%20you%20unpause) picks where a paused live stream starts again: where you paused, or right at live. Requested by zoox (SN-247) and twisteeR (SN-302).
+- [Badge order](streamnook://settings/Chat/Badge%20order) puts your chat badges in any order you like, by dragging, swapping or with the keyboard, with a live preview. Requested by SpaceBoyInfinite (SN-296).
+- The whisper box has chat's emote menu, with your 7TV personal emotes first. Requested by killa (SN-291).
+- A person's Twitch badges on their profile are listed newest first, the same order as the Badges wall.
+- The hype train bar keeps the subs still needed in view at every width.
+- Account Data lists everything an account keeps, with a link to the privacy policy.
+
+#### Bug Fixes
+- People you've blocked on Twitch no longer show in chat. Requested by Vervaticus (SN-289).
+- A 7TV subscriber's personal emotes show in their whispers instead of as words. Requested by killa (SN-291).
+- A 7TV paint or badge granted more than once shows once in your collection and on profile cards. Reported by Knotixe (SN-300).
+- A channel you follow or unfollow on kick.com shows up in the app within 20 minutes, without signing in again.
+- Viewers also watch no longer lists the channel you're watching.
+- An unban request another moderator answers settles right away.
+- The "How to set one up" guide link in Ad-Free Playback opens.
+
 ## [8.9.4] - 2026-11-21
 
 ### Windows and macOS
