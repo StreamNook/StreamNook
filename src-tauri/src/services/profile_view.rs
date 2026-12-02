@@ -406,11 +406,23 @@ pub fn member_rank(number: u32) -> MemberRank {
 /// would answer for the person's own channel, where everyone who streams is
 /// the broadcaster; so they show only in the room the sheet was opened from.
 /// The earned list is never one room's, so it never carries them.
+///
+/// The room's badges lead, in the room only; then the person's collection in the
+/// order the badge read gives it, newest released first, as the Badges wall
+/// orders badges (`badge_service::collection_newest_first`); then any displayed
+/// badge of their own the collection lacks (none once the read has folded them in).
 fn sheet_twitch_badges(resp: &UserBadgesResponse, in_room: bool) -> Vec<ProfileBadge> {
     let personal = |b: &&crate::services::badge_service::UserBadge| !CHANNEL_SCOPED.contains(&b.badge_info.set_id.as_str());
+    let room = |b: &&crate::services::badge_service::UserBadge| in_room && !personal(b);
     twitch_badges(&UserBadgesResponse {
-        display_badges: resp.display_badges.iter().filter(|b| in_room || personal(b)).cloned().collect(),
-        earned_badges: resp.earned_badges.iter().filter(personal).cloned().collect(),
+        display_badges: resp.display_badges.iter().filter(room).cloned().collect(),
+        earned_badges: resp
+            .earned_badges
+            .iter()
+            .filter(personal)
+            .chain(resp.display_badges.iter().filter(personal))
+            .cloned()
+            .collect(),
         third_party_badges: Vec::new(),
     })
 }
@@ -1317,7 +1329,7 @@ pub struct OwnIdentity {
 }
 
 /// Twitch badge sets that belong to one channel rather than to the person.
-const CHANNEL_SCOPED: &[&str] = &[
+pub(crate) const CHANNEL_SCOPED: &[&str] = &[
     "broadcaster",
     "moderator",
     "lead_moderator",
@@ -1984,14 +1996,19 @@ mod tests {
 
     #[test]
     fn channel_badges_show_only_in_the_room_they_belong_to() {
+        // The read's earned list is the collection newest released first, the
+        // displayed "p" folded in; the displayed badge never jumps to the front.
         let resp = UserBadgesResponse {
             display_badges: vec![badge("bc", "broadcaster", "BC4"), badge("p", "premium", "P4")],
-            earned_badges: vec![badge("m", "moderator", "M4"), badge("g", "glhf-pledge", "G4")],
+            earned_badges: vec![badge("g", "glhf-pledge", "G4"), badge("m", "moderator", "M4"), badge("p", "premium", "P4")],
             third_party_badges: vec![],
         };
         let ids = |list: Vec<ProfileBadge>| list.into_iter().map(|b| b.id).collect::<Vec<_>>();
-        assert_eq!(ids(sheet_twitch_badges(&resp, false)), vec!["p", "g"]);
-        assert_eq!(ids(sheet_twitch_badges(&resp, true)), vec!["bc", "p", "g"]);
+        assert_eq!(ids(sheet_twitch_badges(&resp, false)), vec!["g", "p"]);
+        assert_eq!(ids(sheet_twitch_badges(&resp, true)), vec!["bc", "g", "p"]);
+        // A displayed badge the collection lacks still shows, after it.
+        let short = UserBadgesResponse { earned_badges: vec![badge("g", "glhf-pledge", "G4")], ..resp };
+        assert_eq!(ids(sheet_twitch_badges(&short, false)), vec!["g", "p"]);
     }
 
     #[test]

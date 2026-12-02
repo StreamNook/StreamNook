@@ -1487,9 +1487,12 @@ const UserProfileCard = ({
             }))
         : [];
 
-    // Merge display and earned badges for Twitch (deduped)
+    // Merge the Twitch sources (deduped). Rust's earned list is the person's whole
+    // collection newest released first, the order the Badges wall uses
+    // (badge_service::collection_newest_first), so it leads and the card keeps
+    // its order; the cached profile is built the same way while Rust is loading.
     const twitchMap = new Map<string, any>();
-    [...twitchFromCache, ...twitchFromRust, ...earnedFromRust, ...fromMessage].forEach((b: any) => {
+    [...earnedFromRust, ...twitchFromCache, ...twitchFromRust, ...fromMessage].forEach((b: any) => {
       if (!twitchMap.has(b.id || b.setID)) {
         twitchMap.set(b.id || b.setID, b);
       }

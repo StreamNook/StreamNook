@@ -3,10 +3,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const badgeCalls = { n: 0 };
+let badgeAnswer: { displayBadges: unknown[]; earnedBadges: unknown[]; thirdPartyBadges: unknown[] } = {
+  displayBadges: [],
+  earnedBadges: [],
+  thirdPartyBadges: [],
+};
 vi.mock('./badgeService', () => ({
   getAllUserBadgesWithEarned: async () => {
     badgeCalls.n += 1;
-    return { displayBadges: [], earnedBadges: [], thirdPartyBadges: [] };
+    return badgeAnswer;
   },
 }));
 
@@ -40,9 +45,26 @@ beforeEach(() => {
   wornCalls.n = 0;
   inventory = null;
   worn = { data: { paints: [], badges: [] }, hardFail: false };
+  badgeAnswer = { displayBadges: [], earnedBadges: [], thirdPartyBadges: [] };
 });
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('getFullProfileWithFallback Twitch badge order', () => {
+  it("keeps Rust's newest-released-first collection order; the worn badge does not jump ahead", async () => {
+    const twitch = (id: string) => ({ id, setID: id, version: '1', title: id, image1x: `${id}-1x`, image2x: `${id}-2x`, image4x: `${id}-4x` });
+    // Rust's earned list is the whole collection newest first (worn "old"
+    // folded in); display is what they wear here, a sub badge and "old".
+    badgeAnswer = {
+      displayBadges: [twitch('subscriber'), twitch('old')],
+      earnedBadges: [twitch('wolf'), twitch('chains'), twitch('old')],
+      thirdPartyBadges: [],
+    };
+    const profile = await getFullProfileWithFallback('9', 'nine');
+    expect(profile.twitchBadges.map((b: { id: string }) => b.id)).toEqual(['wolf', 'chains', 'old', 'subscriber']);
+    expect(profile.displayBadgeIds).toEqual(['subscriber', 'old']);
+  });
 });
 
 describe('getFullProfileWithFallback answer flags', () => {

@@ -559,10 +559,12 @@ export async function getFullProfileWithFallback(
       ]);
       const seventvCosmetics = sevenTv.cosmetics;
 
-      // Merge display and earned Twitch badges, then strip cache-dead fields.
+      // Merge earned and display Twitch badges, then strip cache-dead fields.
+      // Earned leads: Rust sends it as the whole collection newest released
+      // first (badge_service::collection_newest_first), and the card keeps it.
       const uniqueTwitchBadges = new Map<string, any>();
-      badgeData.displayBadges.forEach((badge: any) => uniqueTwitchBadges.set(badge.id, badge));
-      badgeData.earnedBadges.forEach((badge: any) => {
+      badgeData.earnedBadges.forEach((badge: any) => uniqueTwitchBadges.set(badge.id, badge));
+      badgeData.displayBadges.forEach((badge: any) => {
         if (!uniqueTwitchBadges.has(badge.id)) uniqueTwitchBadges.set(badge.id, badge);
       });
       const twitchBadges = compactTwitchBadges(Array.from(uniqueTwitchBadges.values()));

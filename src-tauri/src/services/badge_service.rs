@@ -1,6 +1,6 @@
 use lru::LruCache;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -276,8 +276,40 @@ fn homies_role_rank(roles: usize, index: usize, second_feed: bool) -> usize {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserBadgesResponse {
     pub display_badges: Vec<UserBadge>,
+    /// On the profile read (`get_user_badges_with_earned`) the person's whole
+    /// Twitch collection, every badge they display included, newest released
+    /// first (`collection_newest_first`). Profile surfaces list it first and in
+    /// this order.
     pub earned_badges: Vec<UserBadge>,
     pub third_party_badges: Vec<UserBadge>,
+}
+
+/// One person's Twitch collection in the Badges wall's Newest First order:
+/// `earned` plus every displayed badge of their own it lacks (a channel's badges
+/// stay out), each once, by its place in `places` (`badge_standing::release_places`,
+/// the places the wall sorts by). As on the wall and in `badgeAddedOrder.ts`, a
+/// badge with no place (one the catalogue does not hold yet) leads, and ties
+/// settle by the lowercased `<set>-v<version>` key, compared by code unit. The
+/// sort is stable, so two answers for one person list the same way.
+pub fn collection_newest_first(display: &[UserBadge], earned: Vec<UserBadge>, places: &HashMap<String, u32>) -> Vec<UserBadge> {
+    let key = |b: &UserBadge| crate::services::badge_index::index_key(&b.badge_info.set_id, &b.badge_info.version);
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut list: Vec<UserBadge> = earned
+        .into_iter()
+        .chain(
+            display
+                .iter()
+                .filter(|b| !crate::services::profile_view::CHANNEL_SCOPED.contains(&b.badge_info.set_id.as_str()))
+                .cloned(),
+        )
+        .filter(|b| seen.insert(key(b)))
+        .collect();
+    list.sort_by_cached_key(|b| {
+        let tie = key(b);
+        // `None` sorts before `Some`: an unplaced badge leads.
+        (places.get(&tie).copied(), tie)
+    });
+    list
 }
 
 /// One distinct third-party badge for the browse gallery (not per-user). The
@@ -3495,9 +3527,10 @@ impl BadgeService {
                 // Fall back to IRC cache if available
                 if let Some(badge_str) = self.get_user_badge_string(user_id).await {
                     let display = self.resolve_badge_string(&badge_str, channel_id).await;
+                    let places = crate::services::badge_standing::release_places().await;
                     return Ok(UserBadgesResponse {
                         display_badges: display.clone(),
-                        earned_badges: display.clone(),
+                        earned_badges: collection_newest_first(&display, display.clone(), &places),
                         third_party_badges: self.get_third_party_badges_for_user(user_id).await,
                     });
                 }
@@ -3516,10 +3549,14 @@ impl BadgeService {
             Vec::new()
         };
 
-        // Fetch all earned badges (merges channel + global)
-        let earned_badges = self
-            .fetch_all_earned_badges(channel_earned_ids, user_id, username, channel_id)
-            .await;
+        // Fetch all earned badges (merges channel + global), and beside it the
+        // places the Badges wall sorts by: a profile lists the collection newest
+        // released first.
+        let (earned, places) = tokio::join!(
+            self.fetch_all_earned_badges(channel_earned_ids, user_id, username, channel_id),
+            crate::services::badge_standing::release_places(),
+        );
+        let earned_badges = collection_newest_first(&display_badges, earned, &places);
 
         // Fetch third-party badges
         self.fetch_third_party_badges().await?;

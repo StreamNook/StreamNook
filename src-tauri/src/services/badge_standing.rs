@@ -912,6 +912,52 @@ fn added_dates(catalogue: &[CatalogueBadge]) -> AddedAndArt {
     (build_added(catalogue, &index, &positions), build_art(catalogue, &index))
 }
 
+/// Every catalogue badge's place in Newest First, keyed like the index
+/// (`badge_index::index_key`, lowercased `<set>-v<version>`): the very places the
+/// Badges wall sorts by (`build_added`, from the same index copy and, without
+/// one, the same fallback), for the surfaces that list one person's Twitch
+/// badges (`badge_service::collection_newest_first`). Empty when the catalogue
+/// cannot be read; the read runs on the blocking pool.
+pub(crate) async fn release_places() -> HashMap<String, u32> {
+    let catalogue = load_catalogue().await;
+    if catalogue.is_empty() {
+        return HashMap::new();
+    }
+    let built = tokio::task::spawn_blocking(move || {
+        let index = badge_index::snapshot();
+        let positions = if index.index_loaded() {
+            HashMap::new()
+        } else {
+            load_positions(&catalogue)
+        };
+        places_of(&catalogue, &index, &positions)
+    })
+    .await;
+    match built {
+        Ok(places) => places,
+        Err(e) => {
+            warn!("[BadgeStanding] Building the release places failed: {}", e);
+            HashMap::new()
+        }
+    }
+}
+
+/// `build_added`'s places, keyed by `badge_index::index_key`. Pure.
+pub(crate) fn places_of(
+    catalogue: &[CatalogueBadge],
+    index: &badge_index::Snapshot,
+    positions: &HashMap<String, u32>,
+) -> HashMap<String, u32> {
+    let added = build_added(catalogue, index, positions);
+    catalogue
+        .iter()
+        .filter_map(|b| {
+            let place = added.get(&b.key())?.order;
+            Some((badge_index::index_key(&b.set_id, &b.version), place))
+        })
+        .collect()
+}
+
 /// A failed `added` task (a panic, a cancelled runtime) leaves both maps empty;
 /// the rest of the standing is built apart from it and is unaffected.
 fn added_or_empty(joined: Result<AddedAndArt, tokio::task::JoinError>) -> AddedAndArt {
@@ -1614,6 +1660,56 @@ mod tests {
         assert_eq!(added["chains/1"].label.as_deref(), Some("12 November 2026"));
         assert_eq!(added["old/1"].label.as_deref(), Some("March 2017"));
         assert_eq!(added["old/1"].ms, Some(T_OLD));
+    }
+
+    #[test]
+    fn a_profile_lists_the_collection_in_the_walls_newest_first_order() {
+        use crate::services::badge_service::{collection_newest_first, BadgeInfo, BadgeProvider, UserBadge};
+        let user = |set: &str, version: &str| UserBadge {
+            badge_info: BadgeInfo {
+                id: format!("{set}_{version}"),
+                set_id: set.into(),
+                version: version.into(),
+                title: set.into(),
+                description: String::new(),
+                image_1x: String::new(),
+                image_2x: String::new(),
+                image_4x: String::new(),
+                click_action: None,
+                click_url: None,
+            },
+            provider: BadgeProvider::Twitch,
+        };
+        let (catalogue, _) = fixture();
+        let snapshot = Snapshot::for_test(Some(&dated_fixture_index()), &[]);
+        let places = places_of(&catalogue, &snapshot, &HashMap::new());
+        // Displayed: a channel's sub badge (never part of the collection), the
+        // badge they wear ("old", the oldest) and one Twitch left out of their
+        // earned list ("soon").
+        let display = vec![user("subscriber", "12"), user("old", "1"), user("soon", "1")];
+        // Earned, in Twitch's order, with two badges the catalogue does not hold yet.
+        let earned = vec![user("old", "1"), user("chains", "1"), user("Zed", "1"), user("wolf", "1"), user("fresh", "1"), user("permanent", "1")];
+        let keys = |list: Vec<UserBadge>| {
+            list.into_iter().map(|b| format!("{}/{}", b.badge_info.set_id, b.badge_info.version)).collect::<Vec<_>>()
+        };
+        let got = keys(collection_newest_first(&display, earned.clone(), &places));
+        // Badges with no place lead by their lowercased key, then the wall's order.
+        assert_eq!(got, ["fresh/1", "Zed/1", "permanent/1", "soon/1", "wolf/1", "chains/1", "old/1"]);
+        // The placed part is exactly the wall's Newest First order for these badges.
+        let added = build_added(&catalogue, &snapshot, &HashMap::new());
+        let wall: Vec<&str> = by_order(&added).into_iter().filter(|k| got.iter().any(|g| g == k)).collect();
+        assert_eq!(&got[2..], wall.as_slice());
+        // Whatever order Twitch answers in, the profile lists the same way.
+        let reversed: Vec<UserBadge> = earned.into_iter().rev().collect();
+        let mut display_reversed = display.clone();
+        display_reversed.reverse();
+        assert_eq!(keys(collection_newest_first(&display_reversed, reversed, &places)), got);
+        // Without the places (no catalogue yet) every badge is unplaced and the
+        // list still has one fixed order.
+        assert_eq!(
+            keys(collection_newest_first(&display, Vec::new(), &HashMap::new())),
+            ["old/1", "soon/1"]
+        );
     }
 
     #[test]
