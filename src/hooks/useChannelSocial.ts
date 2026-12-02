@@ -8,6 +8,7 @@ import { useChatConnectionStore } from '../stores/chatConnectionStore';
 import { useChannelState } from '../stores/channelStateStore';
 import { sliceLookupKey } from '../utils/providerKey';
 import type { ProviderId } from '../types/providers';
+import type { CharityCampaign } from '../types';
 import { IS_MOBILE } from '../utils/platform';
 import { isApprovalClosed } from '../utils/twitchApproval';
 import { subscribeBadgePending } from '../utils/subscribeBadge';
@@ -452,6 +453,44 @@ export function useChannelSocial({ provider: providerProp, userId, userLogin, us
     }
   }, [userLogin, userName, provider, isTwitch, userId, pushed, isSubscribed]);
 
+  // The channel's Twitch Charity fundraiser (Twitch's "Together for Good" runs
+  // on it). Rust holds it in the channel state for a chat that is open; a
+  // channel no chat watches is asked of Rust once (cached there).
+  const charityHeld = isTwitch && watchedState?.charity_at != null;
+  const charityKey = enabled && isTwitch && userLogin && !charityHeld ? userLogin.toLowerCase() : '';
+  const [lookedUpCharity, setLookedUpCharity] = useState<{ key: string; campaign: CharityCampaign | null } | null>(null);
+  useEffect(() => {
+    if (!charityKey) return;
+    let cancelled = false;
+    void invoke<CharityCampaign | null>('channel_charity_campaign', { channelLogin: charityKey })
+      .then((campaign) => {
+        if (!cancelled) setLookedUpCharity({ key: charityKey, campaign: campaign ?? null });
+      })
+      .catch((err) => Logger.debug('[useChannelSocial] charity campaign:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [charityKey]);
+  const charity: CharityCampaign | null = !enabled || !isTwitch
+    ? null
+    : charityHeld
+      ? (watchedState?.charity ?? null)
+      : lookedUpCharity?.key === charityKey
+        ? lookedUpCharity.campaign
+        : null;
+
+  // Twitch's own Donate page for the fundraiser, in the signed-in panel like
+  // Subscribe: the amount, payment and checkout are all Twitch's.
+  const handleDonateClick = useCallback(async () => {
+    if (!userLogin || !isTwitch) return;
+    try {
+      await invoke<string>('open_charity_window', { channelLogin: userLogin });
+    } catch (e) {
+      Logger.error('[useChannelSocial] Error opening the donate page:', e);
+      useAppStore.getState().addToast("Couldn't open Twitch's donate page. Try again.", 'error');
+    }
+  }, [userLogin, isTwitch]);
+
   const badgeUrl = (pushed ? pushed.badge_url : subscriberBadgeUrl) || chatMemberBadge || channelArtUrl;
 
   return {
@@ -479,5 +518,8 @@ export function useChannelSocial({ provider: providerProp, userId, userLogin, us
     hasSubHistory: pushed ? pushed.has_sub_history : hasSubHistory,
     cumulativeMonths: pushed ? pushed.cumulative_months : cumulativeMonths,
     handleSubscribeClick,
+    // Donate: the channel's charity fundraiser, null when it runs none.
+    charity,
+    handleDonateClick,
   };
 }

@@ -64,6 +64,10 @@ export const useChannelStateStore = create<ChannelStateStore>((set, get) => ({
         next.relationship = update.relationship;
         next.relationship_at = update.at;
         break;
+      case 'charity':
+        next.charity = update.charity;
+        next.charity_at = update.at;
+        break;
     }
     const channels = new Map(get().channels);
     channels.set(login, next);
@@ -105,6 +109,8 @@ function emptyState(login: string): ChannelState {
     collab_at: null,
     relationship: null,
     relationship_at: null,
+    charity: null,
+    charity_at: null,
   };
 }
 
@@ -143,6 +149,10 @@ export function newestSections(prev: ChannelState, incoming: ChannelState): Chan
   if (isNewer(prev.relationship_at, incoming.relationship_at)) {
     out.relationship = prev.relationship;
     out.relationship_at = prev.relationship_at;
+  }
+  if (isNewer(prev.charity_at, incoming.charity_at)) {
+    out.charity = prev.charity;
+    out.charity_at = prev.charity_at;
   }
   return out;
 }
@@ -198,7 +208,7 @@ export async function unwatchChannel(login: string, liveOnly = false): Promise<v
 /** Ask Rust to refresh one section now (after a pin, a claim, a spend). */
 export function refreshChannelState(
   login: string,
-  section: 'viewers' | 'points' | 'bits' | 'pinned' | 'relationship',
+  section: 'viewers' | 'points' | 'bits' | 'pinned' | 'relationship' | 'charity',
 ): Promise<void> {
   return invoke<void>('refresh_channel_state', { login: login.toLowerCase(), section }).catch((e: unknown) => {
     Logger.debug('[ChannelState] refresh failed:', e);

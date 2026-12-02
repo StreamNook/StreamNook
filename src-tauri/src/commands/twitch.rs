@@ -1697,6 +1697,10 @@ pub fn dismiss_login_overlay(app: &AppHandle, label: &str) {
     if label.starts_with("bits-") {
         crate::commands::bits::refresh_balance_after_purchase(app);
     }
+    // Back from Twitch's Donate page: a donation changed the total.
+    if let Some(login) = charity_login_of_label(label) {
+        crate::services::channel_state::charity_panel_closed(login);
+    }
     let _ = app.emit("twitch-overlay-close", serde_json::json!({ "label": label }));
 }
 
@@ -1882,6 +1886,72 @@ pub async fn open_subscribe_window(
     #[cfg(target_os = "ios")]
     crate::services::ios_sheet::open_overlay(&app, &url, &title)?;
     Ok(format!("subscribe-{}", channel_login))
+}
+
+/// Twitch's own Donate page for a channel's charity fundraiser.
+fn charity_url(channel_login: &str) -> Result<String, String> {
+    let login = channel_login.trim().trim_start_matches('#').to_ascii_lowercase();
+    if login.is_empty() || !login.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err("Not a Twitch channel".to_string());
+    }
+    Ok(format!("https://www.twitch.tv/charity/{login}"))
+}
+
+/// The overlay label the Donate panel opens under; the login comes back out
+/// of it when the panel closes (`charity_login_of_label`).
+fn charity_label(channel_login: &str) -> String {
+    format!(
+        "charity-{}-{}",
+        channel_login.trim().to_ascii_lowercase(),
+        chrono::Utc::now().timestamp_millis()
+    )
+}
+
+/// The channel a Donate panel's label was opened for. Twitch logins hold no
+/// `-`, so the login is everything between the prefix and the last `-`.
+#[cfg(any(desktop, test))]
+fn charity_login_of_label(label: &str) -> Option<&str> {
+    let rest = label.strip_prefix("charity-")?;
+    let (login, stamp) = rest.rsplit_once('-')?;
+    (!login.is_empty() && stamp.chars().all(|c| c.is_ascii_digit())).then_some(login)
+}
+
+/// Donate to a channel's charity fundraiser (Twitch Charity, "Together for
+/// Good"): Twitch's own Donate page, `twitch.tv/charity/<login>`, as a centered
+/// in-app panel in the active account's web profile, exactly as Subscribe
+/// opens `/subs/<login>`. The amount, payment and checkout are all Twitch's;
+/// the app never sees them. Closing the panel reads the total again.
+#[cfg(desktop)]
+#[tauri::command]
+pub fn open_charity_window(app: AppHandle, channel_login: String) -> Result<String, String> {
+    let url = charity_url(&channel_login)?;
+    let label = charity_label(&channel_login);
+    emit_overlay_open_with(&app, &label, &url, "panel", None)?;
+    Ok(label)
+}
+
+/// The phone's Donate: the same Twitch page in the login overlay (Android) or
+/// sheet (iPhone), which share the app's cookie jar and its Twitch session.
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn open_charity_window(app: AppHandle, channel_login: String) -> Result<String, String> {
+    let url = charity_url(&channel_login)?;
+    let title = "Donate";
+    #[cfg(target_os = "android")]
+    crate::twitch_login_plugin::open_overlay(&app, &url, title)?;
+    #[cfg(target_os = "ios")]
+    crate::services::ios_sheet::open_overlay(&app, &url, title)?;
+    Ok(charity_label(&channel_login))
+}
+
+/// A channel's charity fundraiser, for a surface no open chat watches (the
+/// channel state carries it for every chat that is open). `None` when the
+/// channel runs none.
+#[tauri::command]
+pub async fn channel_charity_campaign(
+    channel_login: String,
+) -> Result<Option<crate::services::charity::CharityCampaign>, String> {
+    crate::services::charity::channel_campaign(&channel_login, false).await
 }
 
 /// Each platform's subscribe page, and the signed-in web profile the desktop
@@ -3520,6 +3590,19 @@ mod tests {
 #[cfg(test)]
 mod overlay_script_tests {
     use super::*;
+
+    /// The Donate panel's label carries its channel back out when it closes,
+    /// and only Twitch logins make a Donate page.
+    #[test]
+    fn charity_label_round_trips_its_login() {
+        let label = charity_label("Furball_Farm");
+        assert_eq!(charity_login_of_label(&label), Some("furball_farm"));
+        assert_eq!(charity_login_of_label("subscribe-abc-123"), None);
+        assert_eq!(charity_login_of_label("charity-abc"), None);
+        assert_eq!(charity_url("#Furball_Farm").unwrap(), "https://www.twitch.tv/charity/furball_farm");
+        assert!(charity_url("a/b").is_err());
+        assert!(charity_url("").is_err());
+    }
 
     /// Popup containment is a native NewWindowRequested hook, not a script
     /// override, so this only pins the LIST: YouTube's sign-in needs it, and the

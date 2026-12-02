@@ -35,7 +35,7 @@ vi.mock('../stores/channelStateStore', async (importOriginal) => {
 });
 
 import { useChannelStateStore } from '../stores/channelStateStore';
-import type { ChannelRelationship, ChannelState } from '../types';
+import type { ChannelRelationship, ChannelState, CharityCampaign } from '../types';
 import { useChannelSocial } from './useChannelSocial';
 
 function Probe() {
@@ -47,6 +47,7 @@ function Probe() {
       data-subscribed={String(s.isSubscribed)}
       data-history={String(s.hasSubHistory)}
       data-badge={String(s.subscriberBadgeUrl)}
+      data-charity={String(s.charity?.progress_text ?? null)}
     />
   );
 }
@@ -56,7 +57,7 @@ const firstPaint = (): Record<string, string> => {
   return Object.fromEntries([...html.matchAll(/data-(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
 };
 
-const watched = (relationship: ChannelRelationship | null): ChannelState => ({
+const watched = (relationship: ChannelRelationship | null, charity: CharityCampaign | null = null): ChannelState => ({
   login: 'xqc',
   channel_id: '71092938',
   viewer_count: null,
@@ -76,7 +77,22 @@ const watched = (relationship: ChannelRelationship | null): ChannelState => ({
   collab_at: null,
   relationship,
   relationship_at: relationship ? 5 : null,
+  charity,
+  charity_at: 5,
 });
+
+const FUNDRAISER: CharityCampaign = {
+  id: 'c1',
+  charity_name: 'Furball Farm Cat Sanctuary',
+  charity_logo_url: null,
+  raised: 203100,
+  goal: 1000000,
+  currency: 'USD',
+  raised_text: '$2,031.00',
+  goal_text: '$10,000.00',
+  percent: 20,
+  progress_text: '$2,031.00 raised of $10,000.00',
+};
 
 afterEach(() => useChannelStateStore.setState({ channels: new Map() }));
 
@@ -96,7 +112,22 @@ describe('chat menu follow and subscribe state', () => {
       subscribed: 'false',
       history: 'true',
       badge: 'b9',
+      charity: 'null',
     });
+  });
+
+  it('a watched channel that is fundraising offers Donate on first paint, and a pushed total replaces it', () => {
+    useChannelStateStore.setState({ channels: new Map([['xqc', watched(null, FUNDRAISER)]]) });
+    expect(firstPaint().charity).toBe('$2,031.00 raised of $10,000.00');
+    useChannelStateStore.getState().apply({
+      section: 'charity',
+      login: 'xqc',
+      charity: { ...FUNDRAISER, raised: 250000, raised_text: '$2,500.00', percent: 25, progress_text: '$2,500.00 raised of $10,000.00' },
+      at: 9,
+    });
+    expect(firstPaint().charity).toBe('$2,500.00 raised of $10,000.00');
+    useChannelStateStore.getState().apply({ section: 'charity', login: 'xqc', charity: null, at: 10 });
+    expect(firstPaint().charity).toBe('null');
   });
 
   it('a pushed follow change is what the menu shows next', () => {

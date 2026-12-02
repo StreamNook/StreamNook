@@ -106,6 +106,8 @@ allow = [
   "clear_webview_data",
   "open_twitch_login_window",
   "open_subscribe_window",
+  "open_charity_window",
+  "channel_charity_campaign",
   "open_bits_window",
   "open_youtube_channel_switcher",
   "report_login_popup_url",

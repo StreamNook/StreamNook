@@ -2384,6 +2384,30 @@ export interface ChannelState {
    *  null until the first answer. */
   relationship: ChannelRelationship | null;
   relationship_at: number | null;
+  /** The channel's Twitch Charity fundraiser; null when it runs none (or
+   *  before the first answer, which `charity_at` tells apart). */
+  charity: CharityCampaign | null;
+  charity_at: number | null;
+}
+
+/** A channel's Twitch Charity fundraiser, ready to show (Rust
+ *  `charity::CharityCampaign`; every string is built in Rust). */
+export interface CharityCampaign {
+  id: string;
+  charity_name: string;
+  charity_logo_url: string | null;
+  /** Raised so far, in the currency's smallest unit. */
+  raised: number;
+  goal: number | null;
+  currency: string;
+  /** "$2,031.00", as twitch.tv writes it. */
+  raised_text: string;
+  /** "$10,000.00"; null without a goal. */
+  goal_text: string | null;
+  /** 0 to 100 toward the goal; null without a goal. */
+  percent: number | null;
+  /** "$2,031.00 raised of $10,000.00", or "$2,031.00 raised" without a goal. */
+  progress_text: string;
 }
 
 /** One changed section, the payload of the `channel-state` event. */
@@ -2402,7 +2426,8 @@ export type ChannelStateUpdate =
   | { section: 'bits'; login: string; bits: ChannelBitsFace | null; at: number }
   | { section: 'pinned'; login: string; pinned: unknown[]; at: number }
   | { section: 'collab'; login: string; collab: Collaboration | null; shared_chat: SharedChat | null; at: number }
-  | { section: 'relationship'; login: string; relationship: ChannelRelationship | null; at: number };
+  | { section: 'relationship'; login: string; relationship: ChannelRelationship | null; at: number }
+  | { section: 'charity'; login: string; charity: CharityCampaign | null; at: number };
 
 /** One channel's bulk hype-train status, as Rust reports it. */
 export interface HypeTrainBulkStatus {

@@ -38,6 +38,7 @@ use crate::models::settings::AppState;
 use crate::models::stream::TwitchStream;
 use crate::services::account_automations::{self, LiveEdge};
 use crate::services::channel_relationship::{self, Relationship};
+use crate::services::charity::CharityCampaign;
 use crate::services::collaboration::{self, Collaboration};
 use crate::services::shared_chat::{self, SharedChat};
 use crate::services::twitch_service::TwitchService;
@@ -49,6 +50,9 @@ const POINTS_PERIOD: Duration = Duration::from_secs(60);
 const PINNED_PERIOD: Duration = Duration::from_secs(30);
 /// Follows and subs change through this app (set at once) or rarely elsewhere.
 const RELATIONSHIP_PERIOD: Duration = Duration::from_secs(10 * 60);
+/// A fundraiser's total moves as viewers donate; the Donate panel closing
+/// reads it again at once.
+const CHARITY_PERIOD: Duration = Duration::from_secs(2 * 60);
 /// How long a live answer from the watch session holds while Helix, which
 /// lists a new stream a minute or more late, still leaves the channel out.
 const LIVE_HINT_GRACE: Duration = Duration::from_secs(5 * 60);
@@ -169,6 +173,10 @@ pub struct ChannelState {
     /// first answer.
     pub relationship: Option<Relationship>,
     pub relationship_at: Option<u64>,
+    /// The channel's Twitch Charity fundraiser; `None` when it runs none (or
+    /// before the first answer, which `charity_at` tells apart).
+    pub charity: Option<CharityCampaign>,
+    pub charity_at: Option<u64>,
     /// Numbers each pinned fetch as it starts. Fetches overlap (the poll, a
     /// refresh after a pin, the follow-up checks), and only the newest one to
     /// start may write, so a slow answer from before a pin can never put the
@@ -230,6 +238,11 @@ pub enum ChannelUpdate {
     Relationship {
         login: String,
         relationship: Option<Relationship>,
+        at: u64,
+    },
+    Charity {
+        login: String,
+        charity: Option<CharityCampaign>,
         at: u64,
     },
 }
@@ -315,7 +328,7 @@ pub fn start(app: AppHandle) {
             }
         }
     });
-    let relationships = inner;
+    let relationships = inner.clone();
     tauri::async_runtime::spawn(async move {
         loop {
             tokio::time::sleep(RELATIONSHIP_PERIOD).await;
@@ -324,6 +337,18 @@ pub fn start(app: AppHandle) {
             }
             for login in fully_watched_logins(&relationships).await {
                 refresh_relationship(&relationships, &login, true).await;
+            }
+        }
+    });
+    let charity = inner;
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(CHARITY_PERIOD).await;
+            if crate::services::window_visibility::phone_idle() {
+                continue;
+            }
+            for login in fully_watched_logins(&charity).await {
+                refresh_charity(&charity, &login, false).await;
             }
         }
     });
@@ -360,6 +385,7 @@ pub async fn watch(login: &str, channel_id: &str, live_only: bool) -> ChannelSta
                 refresh_points(&inner, &l).await;
                 refresh_pinned(&inner, &l).await;
                 refresh_bits(&inner, &l).await;
+                refresh_charity(&inner, &l, false).await;
             }
         });
     }
@@ -509,7 +535,8 @@ pub async fn note_live(row: &TwitchStream) {
 }
 
 /// Manual refresh of one section (`viewers`, `points`, `pinned`, `bits`,
-/// `relationship`) for a watched channel: after a pin, a claim, a spend.
+/// `relationship`, `charity`) for a watched channel: after a pin, a claim, a
+/// spend.
 pub async fn refresh(login: &str, section: &str) -> Result<(), String> {
     let inner = SERVICE.get().ok_or("channel state not started")?;
     let login = login.to_lowercase();
@@ -522,6 +549,7 @@ pub async fn refresh(login: &str, section: &str) -> Result<(), String> {
         "pinned" => refresh_pinned(inner, &login).await,
         "bits" => refresh_bits(inner, &login).await,
         "relationship" => refresh_relationship(inner, &login, true).await,
+        "charity" => refresh_charity(inner, &login, true).await,
         other => return Err(format!("unknown channel section: {other}")),
     }
     Ok(())
@@ -1229,6 +1257,43 @@ pub async fn refresh_all_bits() {
     for login in fully_watched_logins(inner).await {
         refresh_bits(inner, &login).await;
     }
+}
+
+/// The channel's Twitch Charity fundraiser. `fresh` skips the short cache (the
+/// Donate panel just closed). A failed read keeps what was held.
+async fn refresh_charity(inner: &Inner, login: &str, fresh: bool) {
+    if !inner.watched.read().await.contains_key(login) {
+        return;
+    }
+    let charity = match crate::services::charity::channel_campaign(login, fresh).await {
+        Ok(c) => c,
+        Err(e) => {
+            debug!("[ChannelState] charity for {login}: {e}");
+            return;
+        }
+    };
+    let at = now_secs();
+    let changed = {
+        let mut state = inner.state.write().await;
+        let Some(s) = state.get_mut(login) else { return };
+        let changed = s.charity_at.is_none() || s.charity != charity;
+        s.charity = charity.clone();
+        s.charity_at = Some(at);
+        changed
+    };
+    if changed {
+        emit(&inner.app, ChannelUpdate::Charity { login: login.to_string(), charity, at });
+    }
+}
+
+/// The Donate panel for `login` closed: read its total again now, so a
+/// donation just made shows without waiting for the next poll.
+pub fn charity_panel_closed(login: &str) {
+    let login = login.to_lowercase();
+    tauri::async_runtime::spawn(async move {
+        let Some(inner) = SERVICE.get() else { return };
+        refresh_charity(inner, &login, true).await;
+    });
 }
 
 async fn refresh_pinned(inner: &Inner, login: &str) {

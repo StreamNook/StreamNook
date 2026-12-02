@@ -30,6 +30,7 @@ import { useVolumeOsd } from '../../hooks/useVolumeOsd';
 import StreamTitleWithEmojis from '../StreamTitleWithEmojis';
 import StreamTagChips from '../StreamTagChips';
 import { Tooltip } from '../ui/Tooltip';
+import { DonateButton } from '../charity/DonateButton';
 import { LiveAlertBell } from '../LiveAlertBell';
 import { TwitchVerifiedMark } from '../ui/TwitchGlyph';
 import { ProviderLogo } from '../ProviderLogo';
@@ -284,6 +285,8 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, grid
     subscriberBadgePending,
     handleSubscribeClick,
     offersMembership,
+    charity,
+    handleDonateClick,
   } = useChannelSocial({
     provider: provider ?? 'twitch',
     userId: channelId,
@@ -1017,6 +1020,17 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, grid
                     )}
                   </button>
                 </Tooltip>
+            )}
+            {/* Donate, while the channel runs a Twitch Charity fundraiser. */}
+            {showSubscribeButton && charity && (
+              <DonateButton
+                campaign={charity}
+                onClick={() => void handleDonateClick()}
+                className={glassButton}
+                markSize={16}
+                side="top"
+                iconOnly
+              />
             )}
 
             {/* Make main: swap places with the large tile; sound and chat follow. */}

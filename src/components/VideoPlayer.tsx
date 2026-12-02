@@ -41,6 +41,7 @@ import { useCurrentChapter } from '../hooks/useCurrentChapter';
 import VodChapterMarks from './VodChapterMarks';
 import VodChaptersMenu from './VodChaptersMenu';
 import { Tooltip } from './ui/Tooltip';
+import { DonateButton } from './charity/DonateButton';
 import { LiveAlertBell } from './LiveAlertBell';
 import { TwitchVerifiedMark } from './ui/TwitchGlyph';
 import { registerPlayerControls, type PlayerControls } from '../keybindings';
@@ -617,6 +618,8 @@ const VideoPlayer = () => {
     offersMembership,
     membershipTier,
     membershipDuration,
+    charity,
+    handleDonateClick,
   } = useChannelSocial({
     userId: currentStream?.user_id,
     userLogin: currentStream?.user_login,
@@ -4047,6 +4050,16 @@ const VideoPlayer = () => {
             )}
           </button>
           </Tooltip>
+          )}
+
+          {/* Donate: only while the channel runs a Twitch Charity fundraiser
+              (Together for Good). It rides the Subscribe overlay option. */}
+          {overlayButtonOn('subscribe') && charity && (
+            <DonateButton
+              campaign={charity}
+              onClick={() => void handleDonateClick()}
+              className="flex items-center gap-2 px-4 py-2 chrome-glaze chrome-glaze--control chrome-glaze--frosted text-white text-sm font-semibold"
+            />
           )}
 
           {/* Create Clip: opens the clip editor (Rust's clip session) for the live

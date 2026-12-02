@@ -22,6 +22,7 @@ import { useAppStore } from '../../stores/AppStore';
 import { mutedIncludes, setLiveAlert } from '../notifyChannels';
 import { setFavoriteChannel, useIsFavorite, type FavoriteRef } from '../../utils/favoriteDoor';
 import { GlassHeart, SubscribeBadge, favoriteLabel } from '../ui/menuIcons';
+import { CharityMark } from '../../components/charity/DonateButton';
 import { useUnbanRequests } from '../../components/chat/unbanRequests';
 
 // The same glyph per mode as the composer's room-mode icon, so the icon you
@@ -122,6 +123,8 @@ export const ComposerMenuSheet: React.FC<Props> = ({
     hasSubHistory,
     subscriberBadgeUrl,
     handleSubscribeClick,
+    charity,
+    handleDonateClick,
   } = useChannelSocial({
     provider,
     userId: channelId,
@@ -252,6 +255,23 @@ export const ComposerMenuSheet: React.FC<Props> = ({
           >
             {isSubscribed ? terms.paidGift : hasSubHistory ? terms.paidAgain : terms.paid}
             {!isSubscribed && activeLabel ? ` to ${activeLabel}` : ''}
+          </GroupRow>
+        )}
+
+        {/* Donate, while the channel runs a Twitch Charity fundraiser: the
+            charity and how far it is, then Twitch's own Donate page in the
+            login overlay, like Subscribe. The open chat's channel state already
+            holds it, so the row is there when the sheet opens. */}
+        {charity && (
+          <GroupRow
+            onClick={() => {
+              onClose();
+              void handleDonateClick();
+            }}
+            icon={<CharityMark campaign={charity} size={ICON} />}
+            detail={charity.progress_text}
+          >
+            Donate to {charity.charity_name}
           </GroupRow>
         )}
 

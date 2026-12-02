@@ -27,6 +27,8 @@ const blank = (login: string): ChannelState => ({
   collab_at: null,
   relationship: null,
   relationship_at: null,
+  charity: null,
+  charity_at: null,
 });
 
 describe('channel state store', () => {

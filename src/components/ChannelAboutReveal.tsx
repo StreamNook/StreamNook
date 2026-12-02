@@ -10,6 +10,7 @@ import { playerOverlayButtonOn } from '../utils/playerOverlayButtons';
 import { useChannelSocial } from '../hooks/useChannelSocial';
 import { ARMED_DANGER_CLASS } from '../hooks/useConfirmPress';
 import { LiveAlertBell } from './LiveAlertBell';
+import { DonateButton } from './charity/DonateButton';
 import StreamerAboutPanel from './StreamerAboutPanel';
 
 interface ChannelAboutRevealProps {
@@ -112,6 +113,8 @@ export default function ChannelAboutReveal({ enabled, channelLogin, children }: 
     subscriberBadgePending,
     handleSubscribeClick,
     offersMembership,
+    charity,
+    handleDonateClick,
   } = useChannelSocial({
     userId: currentStream?.user_id,
     userLogin: currentStream?.user_login,
@@ -257,6 +260,16 @@ export default function ChannelAboutReveal({ enabled, channelLogin, children }: 
                   )}
                   {isSubscribed ? terms.paidGift : hasSubHistory ? terms.paidAgain : terms.paid}
                 </button>
+                )}
+                {charity && playerOverlayButtonOn(playerOverlayButtons, 'subscribe') && (
+                  <DonateButton
+                    campaign={charity}
+                    onClick={() => void handleDonateClick()}
+                    className="flex items-center gap-2 px-3 py-1.5 glass-button rounded-lg text-xs font-semibold text-textPrimary"
+                    markSize={16}
+                    side="bottom"
+                    markFirst
+                  />
                 )}
                 {currentStream?.user_id && (
                   <button

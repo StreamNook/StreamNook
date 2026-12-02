@@ -2309,6 +2309,10 @@ pub fn run() {
             open_twitch_login_window,
             // Two bodies: a desktop panel, and the phone's login overlay or sheet.
             open_subscribe_window,
+            // Twitch's Donate page for a channel's charity fundraiser; two
+            // bodies, like Subscribe.
+            open_charity_window,
+            channel_charity_campaign,
             #[cfg(any(desktop, target_os = "android"))]
             open_bits_window,
             #[cfg(desktop)]

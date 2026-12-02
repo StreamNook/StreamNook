@@ -290,6 +290,8 @@ pub mod twitch_auth_service;
 pub mod twitch_web_gql;
 pub mod twitch_integrity;
 pub mod bits;
+// A channel's Twitch Charity fundraiser, for the Donate entry.
+pub mod charity;
 pub mod count_text;
 pub mod twitch_resolver;
 pub mod twitch_view;
