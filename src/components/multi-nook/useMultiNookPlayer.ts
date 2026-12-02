@@ -30,6 +30,7 @@ import {
   markTileHeld,
   notePauseIntent,
   tileStreamEnded,
+  unpauseBehaviorOf,
   windowedPauseTimings,
   type PausePark,
 } from '../../utils/pausePark';
@@ -356,7 +357,8 @@ export const useMultiNookPlayer = ({
           : undefined,
         stillPaused: () => hlsRef.current === hls && video.paused,
         log: (m) => Logger.warn(`[MultiNook-${streamId}] ${m}`),
-        timings: () => windowedPauseTimings(hls, video),
+        timings: () =>
+          windowedPauseTimings(hls, video, unpauseBehaviorOf(useAppStore.getState().settings.video_player)),
       });
 
       // Continuous live-latency maintenance, same forward-buffer governor as the solo

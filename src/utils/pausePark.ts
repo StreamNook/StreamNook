@@ -70,13 +70,33 @@ export function resyncCutoffMs(
   return Math.min(cap, Math.max(0, (bufferEnd - windowStart - aged - marginSec) * 1000));
 }
 
+/** What playing again does to a live stream (`video_player.unpause_behavior`,
+ *  SN-247 / SN-302). 'resume': picks up at the paused frame, and jumps to live
+ *  once the pause outlives the window (the default, and what it always did).
+ *  'live': always starts over at the live edge. A VOD never reads it. */
+export type UnpauseBehavior = 'resume' | 'live';
+
+/** The saved choice, anything unreadable meaning the default. */
+export function unpauseBehaviorOf(videoPlayer: { unpause_behavior?: string | null } | null | undefined): UnpauseBehavior {
+  return videoPlayer?.unpause_behavior === 'live' ? 'live' : 'resume';
+}
+
+/** Jump to live: the resync cut-off drops to the moment loading stops, so a
+ *  blink of a pause (a double tap, a slip of the key) still resumes in place
+ *  and anything longer comes back at the edge. */
+export function liveUnpauseCutoffMs(timings: PauseParkTimings): number {
+  return Math.min(timings.resyncMs, timings.stopLoadMs);
+}
+
 /** The pause spans for a player: the defaults (or a test run's override) with
  *  the resync cut-off cut down to what its playlist window and buffer allow,
  *  measured now. The margin is two target durations, or
- *  `RESUME_MARGIN_FALLBACK_SEC` when the playlist reports none. */
+ *  `RESUME_MARGIN_FALLBACK_SEC` when the playlist reports none. With the
+ *  viewer's choice set to Jump to live the cut-off is the stop-load span. */
 export function windowedPauseTimings(
   hls: { latestLevelDetails?: { fragmentStart?: number; age?: number; targetduration?: number } | null },
   video: Pick<HTMLVideoElement, 'buffered' | 'currentTime'>,
+  behavior: UnpauseBehavior = 'resume',
 ): PauseParkTimings {
   const base = pauseParkTimings();
   let bufferEnd = video.currentTime;
@@ -90,10 +110,11 @@ export function windowedPauseTimings(
   const details = hls.latestLevelDetails;
   const target = details?.targetduration;
   const marginSec = target != null && Number.isFinite(target) && target > 0 ? 2 * target : RESUME_MARGIN_FALLBACK_SEC;
-  return {
+  const windowed = {
     ...base,
     resyncMs: resyncCutoffMs(bufferEnd, details?.fragmentStart, details?.age, base.resyncMs, marginSec),
   };
+  return behavior === 'live' ? { ...windowed, resyncMs: liveUnpauseCutoffMs(windowed) } : windowed;
 }
 
 export type PlayOutcome ='none' | 'resume' | 'resync';

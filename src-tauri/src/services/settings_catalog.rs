@@ -564,6 +564,27 @@ mod tests {
     }
 
     #[test]
+    fn when_you_unpause_defaults_to_resume_and_is_found_by_its_words() {
+        let nothing = |_: &str| false;
+        for ios in [false, true] {
+            let hit = search_on("jump to live", 3, ios, &nothing);
+            assert!(titles(&hit).contains(&"When you unpause"), "ios {ios}");
+            let changed = changed_rows_on(&["video_player.unpause_behavior".to_string()], ios, &nothing);
+            assert!(titles(&changed).contains(&"When you unpause"), "ios {ios}");
+        }
+        let fresh = serde_json::to_value(crate::models::settings::Settings::default()).unwrap();
+        assert_eq!(
+            crate::commands::settings_fields::get_path(&fresh, "video_player.unpause_behavior"),
+            Some(&serde_json::json!("resume"))
+        );
+        // A settings file from before the choice keeps today's behavior.
+        let mut v = serde_json::to_value(crate::models::settings::VideoPlayerSettings::default()).unwrap();
+        v.as_object_mut().unwrap().remove("unpause_behavior");
+        let old: crate::models::settings::VideoPlayerSettings = serde_json::from_value(v).unwrap();
+        assert_eq!(old.unpause_behavior, "resume");
+    }
+
+    #[test]
     fn timestamp_position_defaults_inline_and_sits_under_timestamps() {
         let fresh = serde_json::to_value(crate::models::settings::Settings::default()).unwrap();
         assert_eq!(

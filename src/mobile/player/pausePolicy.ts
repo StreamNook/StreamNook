@@ -20,11 +20,21 @@ const STAND_DOWN_CHECK_MS = 60_000;
  *  Shorter, the loader never stopped and the governor closes the gap. */
 export const INTERRUPTION_RESYNC_MS = 4_000;
 
+/** "When you unpause" set to Jump to live (SN-247 / SN-302): a pause the
+ *  viewer chose this long comes back at the live edge. It is the moment the
+ *  player stops downloading (the engine's own stop-load span), so a blink of a
+ *  pause still picks up in place. */
+export const LIVE_UNPAUSE_RESYNC_MS = 2_000;
+
 /** Whether playing again starts over at the live edge. `chosen`: the viewer
  *  paused it (the player's button, the media card, a headset), which keeps
- *  their place until the relay parks. */
-export function resyncOnResume(pausedAt: number | null, now: number, chosen = true): boolean {
-  return pausedAt !== null && now - pausedAt >= (chosen ? RESYNC_AFTER_PAUSE_MS : INTERRUPTION_RESYNC_MS);
+ *  their place until the relay parks, unless `goLive` (the viewer's "When you
+ *  unpause: Jump to live") sends it to the edge after a moment. An
+ *  interruption keeps its own, sooner, rule either way. */
+export function resyncOnResume(pausedAt: number | null, now: number, chosen = true, goLive = false): boolean {
+  if (pausedAt === null) return false;
+  const limit = !chosen ? INTERRUPTION_RESYNC_MS : goLive ? LIVE_UNPAUSE_RESYNC_MS : RESYNC_AFTER_PAUSE_MS;
+  return now - pausedAt >= limit;
 }
 
 export type SurfaceLossAction = 'none' | 'downshift' | 'pause';

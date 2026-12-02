@@ -20,6 +20,7 @@ import {
   pausedTileIds,
   resyncCutoffMs,
   tileStreamEnded,
+  unpauseBehaviorOf,
   windowedPauseTimings,
   type PauseParkTimings,
 } from './pausePark';
@@ -237,6 +238,55 @@ describe('pausePark', () => {
     const video = { currentTime: 100, buffered: { length: 0, start: () => 0, end: () => 0 } };
     expect(windowedPauseTimings({}, video as never).resyncMs).toBe(RESYNC_AFTER_PAUSE_MS);
     expect(windowedPauseTimings({ latestLevelDetails: null }, video as never).resyncMs).toBe(RESYNC_AFTER_PAUSE_MS);
+  });
+
+  describe('When you unpause (SN-247 / SN-302)', () => {
+    const video = { currentTime: 100, buffered: { length: 1, start: () => 90, end: () => 120 } };
+    const hls = { latestLevelDetails: { fragmentStart: 90, age: 0, targetduration: 2 } };
+
+    it('reads the saved choice, anything unreadable meaning Where you paused', () => {
+      expect(unpauseBehaviorOf({ unpause_behavior: 'live' })).toBe('live');
+      expect(unpauseBehaviorOf({ unpause_behavior: 'resume' })).toBe('resume');
+      expect(unpauseBehaviorOf({ unpause_behavior: 'nonsense' })).toBe('resume');
+      expect(unpauseBehaviorOf({})).toBe('resume');
+      expect(unpauseBehaviorOf(undefined)).toBe('resume');
+    });
+
+    it('Where you paused leaves the cut-off as it always was', () => {
+      // 30 s of buffer past the window start, less two target durations.
+      expect(windowedPauseTimings(hls, video as never, 'resume').resyncMs).toBe(26_000);
+      expect(windowedPauseTimings(hls, video as never).resyncMs).toBe(26_000);
+      const open = { latestLevelDetails: null };
+      expect(windowedPauseTimings(open, video as never, 'resume').resyncMs).toBe(RESYNC_AFTER_PAUSE_MS);
+    });
+
+    it('Jump to live cuts the cut-off to the span at which loading stops', () => {
+      expect(windowedPauseTimings(hls, video as never, 'live').resyncMs).toBe(STOP_LOAD_AFTER_PAUSE_MS);
+      // A window that is already the shorter span stays shorter.
+      const tight = { currentTime: 100, buffered: { length: 1, start: () => 90, end: () => 102 } };
+      const tightHls = { latestLevelDetails: { fragmentStart: 90, age: 0, targetduration: 6 } };
+      expect(windowedPauseTimings(tightHls, tight as never, 'live').resyncMs).toBe(0);
+    });
+
+    it('a 5 s pause resumes in place by default and jumps to live when asked', () => {
+      const run = (behavior: 'resume' | 'live') => {
+        const { park, at } = make(true, () => windowedPauseTimings(hls, video as never, behavior));
+        park.paused(0);
+        vi.advanceTimersByTime(STOP_LOAD_AFTER_PAUSE_MS);
+        at(5_000);
+        return park.play(5_000);
+      };
+      expect(run('resume')).toBe('resume');
+      expect(run('live')).toBe('resync');
+    });
+
+    it('a blink of a pause under Jump to live still resumes in place', () => {
+      const { park, calls, at } = make(true, () => windowedPauseTimings(hls, video as never, 'live'));
+      park.paused(0);
+      at(500);
+      expect(park.play(500)).toBe('none');
+      expect(calls).toEqual([]);
+    });
   });
 
   it('a tile hold survives a remount and ends when the tile is forgotten', () => {

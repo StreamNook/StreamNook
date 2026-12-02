@@ -204,6 +204,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Player',
     section: 'Playback',
     sectionId: 'settings-section-video-player',
+    title: 'When you unpause',
+    description: 'Where a paused live stream starts again: where you paused, or jump to live. Unpause, resume, play again after a pause, go live, jump to the live edge, catch up to live, stay behind, delay after pausing, live latency after pause.'
+  },
+  {
+    tab: 'Player',
+    section: 'Playback',
+    sectionId: 'settings-section-video-player',
     title: 'Resume VODs',
     description: 'Reopening a past broadcast picks up at your last position, and Home keeps a Continue Watching row. Previously "Resume VODs where you left off".'
   },

@@ -190,6 +190,14 @@ pub struct VideoPlayerSettings {
     /// (Windows): it is a browser switch, so a change applies on the next start.
     #[serde(default = "default_true")]
     pub media_keys: bool,
+    /// What playing a paused LIVE stream does (SN-247, SN-302): "resume"
+    /// (default) picks up where it was paused and jumps to live once the pause
+    /// has outlived the stream's window (about 30 s); "live" always jumps to
+    /// the live edge. A VOD always resumes. Every player reads it where it
+    /// decides a resync (desktop `utils/pausePark.ts`, Android
+    /// `mobile/player/pausePolicy.ts`, iPhone `PausePark`).
+    #[serde(default = "default_unpause_behavior")]
+    pub unpause_behavior: String,
     /// How much one wheel notch moves the volume (0.01-0.25). Default 5%.
     #[serde(default = "default_wheel_volume_step")]
     pub wheel_volume_step: f32,
@@ -272,6 +280,10 @@ fn first_run_background_mode() -> String {
     "audio".to_string()
 }
 
+fn default_unpause_behavior() -> String {
+    "resume".to_string()
+}
+
 fn default_wheel_volume_step() -> f32 {
     0.05
 }
@@ -302,6 +314,7 @@ impl Default for VideoPlayerSettings {
             middle_click_mute: true,
             middle_click_multinook: true,
             media_keys: true,
+            unpause_behavior: default_unpause_behavior(),
             wheel_volume_step: 0.05,
             resume_vod_playback: true,
             sync_vod_progress: true,

@@ -109,6 +109,11 @@ export interface VideoPlayerSettings {
    *  read at launch on Windows, so a change applies on the next start. Typed
    *  in Rust. */
   media_keys?: boolean;
+  /** What playing a paused LIVE stream does (SN-247, SN-302). 'resume' (default)
+   *  picks up where you paused, and jumps to live once the pause has outlived
+   *  the stream's window (about 30 seconds). 'live' always jumps to the live
+   *  edge. A VOD always resumes. Typed in Rust. */
+  unpause_behavior?: 'resume' | 'live';
   /** Volume moved per wheel notch, 0.01-0.25. Default 0.05. */
   wheel_volume_step?: number;
   /** Reopen a VOD where you left off. Default true. Typed in Rust. */

@@ -128,6 +128,27 @@
   {
    "page": "player",
    "section": "Playback",
+   "title": "When you unpause",
+   "paths": [
+    "video_player.unpause_behavior"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Where a paused live stream starts again. Where you paused picks up there; Jump to live goes straight to the live edge.",
+   "aliases": [
+    "unpause",
+    "resume",
+    "jump to live",
+    "go live",
+    "live edge",
+    "catch up",
+    "play after pause",
+    "delay after pause"
+   ]
+  },
+  {
+   "page": "player",
+   "section": "Playback",
    "title": "Picture-in-picture",
    "paths": [
     "video_player.pip_on_leave"

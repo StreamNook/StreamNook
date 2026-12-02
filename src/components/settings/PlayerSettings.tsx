@@ -525,6 +525,24 @@ const PlayerSettings = () => {
           }
         />
 
+        {/* SN-247 / SN-302: every platform, live streams only. */}
+        <SettingsRow
+          title="When you unpause"
+          onReset={resetFor(['video_player.unpause_behavior', 'resume'])}
+          description="Where a paused live stream starts again. Where you paused picks up there; Jump to live goes straight to the live edge."
+          help="Where you paused: a stream paused for about 30 seconds or more has moved on, so it jumps to live anyway. Jump to live: even a short pause comes back live, a little behind where you stopped. VODs always pick up where you paused."
+          control={
+            <SegmentedSelect
+              value={videoPlayer?.unpause_behavior === 'live' ? 'live' : 'resume'}
+              onChange={(v) => setVideoPlayer({ unpause_behavior: v })}
+              options={[
+                { value: 'resume', label: 'Where you paused' },
+                { value: 'live', label: 'Jump to live' },
+              ]}
+            />
+          }
+        />
+
         {/* Windows only: Rust reads it at launch and turns off the webview's
             media key handling, which is what puts the player in Windows' media
             controls. */}

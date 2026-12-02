@@ -40,6 +40,7 @@ import { createStallReporter, reportFirstFrame, reportLoad, reportSegment } from
 import { SEAM_MAX_SECS, learnedLLCushion, rememberLLCushion } from '../../utils/llCushion';
 import { streamProvider } from '../../utils/streamProvider';
 import { resyncOnResume } from './pausePolicy';
+import { unpauseBehaviorOf } from '../../utils/pausePark';
 import { takeViewerPause } from './viewerPause';
 import { isMainParked } from '../appPresence';
 
@@ -511,7 +512,7 @@ export function useMobileHlsEngine(videoRef: React.RefObject<HTMLVideoElement | 
         // rebuild a failed load takes, not a stale playhead. Same URL, so an
         // audio-only stream stays audio-only. The core's own park flag counts
         // too: its timer and this one start a moment apart.
-        if (!vodStart && !frozen && (resyncOnResume(pausedAt, Date.now(), pauseChosen) || isMainParked())) {
+        if (!vodStart && !frozen && (resyncOnResume(pausedAt, Date.now(), pauseChosen, unpauseBehaviorOf(useAppStore.getState().settings.video_player) === 'live') || isMainParked())) {
           Logger.info(
             `[MobilePlayer] ${pauseChosen ? 'paused past the live window' : 'interrupted'} for ${Math.round(
               (Date.now() - (pausedAt ?? Date.now())) / 1000,

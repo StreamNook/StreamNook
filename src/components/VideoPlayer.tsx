@@ -127,6 +127,7 @@ import {
   createPausePark,
   heldPause,
   notePauseIntent,
+  unpauseBehaviorOf,
   windowedPauseTimings,
   type PausePark,
 } from '../utils/pausePark';
@@ -1387,7 +1388,10 @@ const VideoPlayer = () => {
               : undefined,
             stillPaused: () => hlsRef.current === hls && video.paused,
             log: (m) => Logger.warn(`[Player] ${m}`),
-            timings: () => windowedPauseTimings(hls, video),
+            // "When you unpause" (SN-247): read at the pause, so a change in
+            // Settings applies to the next one.
+            timings: () =>
+              windowedPauseTimings(hls, video, unpauseBehaviorOf(playerSettingsRef.current)),
           });
       const park = pauseParkRef.current;
       // The viewer paused this channel before this player was built (a

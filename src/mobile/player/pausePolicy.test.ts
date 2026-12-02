@@ -18,6 +18,16 @@ describe('pausePolicy', () => {
     expect(resyncOnResume(null, 1e9, false)).toBe(false);
   });
 
+  it('Jump to live (SN-247) sends the viewer\'s own pause to the edge after 2 s, never an earlier blink', () => {
+    expect(resyncOnResume(0, 1_999, true, true)).toBe(false);
+    expect(resyncOnResume(0, 2_000, true, true)).toBe(true);
+    expect(resyncOnResume(0, 10_000, true, false)).toBe(false);
+    expect(resyncOnResume(null, 1e9, true, true)).toBe(false);
+    // An interruption keeps its own rule whichever way it is set.
+    expect(resyncOnResume(0, 3_999, false, true)).toBe(false);
+    expect(resyncOnResume(0, 4_000, false, false)).toBe(true);
+  });
+
   it('only a pause noted just before it counts as the viewer chose it', () => {
     expect(takeViewerPause(1_000)).toBe(false);
     noteViewerPause(1_000);

@@ -195,6 +195,7 @@ const BY_TITLE: Record<string, LucideIcon> = {
   'Middle-click mute': MousePointerClick,
   'Middle-click opens MultiNook': LayoutGrid,
   Autoplay: Play,
+  'When you unpause': Radio,
   'Picture-in-picture': PictureInPicture2,
   'Background play': Headphones,
   'Zoom to fill': Expand,
