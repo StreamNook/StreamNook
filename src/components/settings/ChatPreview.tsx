@@ -141,7 +141,7 @@ const PreviewChat = ({
 }) => (
   <div className="glass-panel overflow-hidden rounded-lg py-1">
     <div
-      className={`flex flex-col${design.alternating_backgrounds ? ' chat-striped' : ''}`}
+      className={`flex flex-col${design.alternating_backgrounds ? ' chat-striped sn-stripe-by-position' : ''}`}
       data-entrance={entrance && entrance !== 'none' ? entrance : undefined}
     >
       {children}
@@ -780,7 +780,7 @@ export const ScrollbarMarksPreview = ({
       <div className="glass-panel relative overflow-hidden rounded-lg">
         <div className="relative h-36">
           <div ref={scrollerRef} className="h-full overflow-y-auto overflow-x-hidden scrollbar-thin">
-            <div ref={contentRef} className={`flex flex-col py-1${design.alternating_backgrounds ? ' chat-striped' : ''}`}>
+            <div ref={contentRef} className={`flex flex-col py-1${design.alternating_backgrounds ? ' chat-striped sn-stripe-by-position' : ''}`}>
               {MARK_SAMPLES.map((s, i) => (
                 <div key={sampleId(i)} data-message-id={sampleId(i)} className="chat-message-row">
                   <PreviewLine design={design} who={s.who} text={s.text} minutesAgo={MARK_SAMPLES.length - i} first={i === 0} />

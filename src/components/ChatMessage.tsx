@@ -3496,8 +3496,8 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   // A pin is on screen for a while and never flashes.
   if (pinned) animationClass = '';
 
-  // Alternating row backgrounds are handled in CSS (.chat-striped > row:nth-child)
-  // so they cost zero React re-renders. See ChatMessageList + globals.css.
+  // Alternating row backgrounds are the row's data-stripe, fixed per message by
+  // ChatMessageList (utils/chatStripes), so they cost no re-render here.
 
   // Build border class based on settings
   // Divider anchored to the TOP of each message instead of the bottom. That

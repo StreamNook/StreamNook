@@ -364,7 +364,7 @@ export function LiveChatPreview({ moderation = false }: { moderation?: boolean }
           <div
             key={scene}
             ref={contentRef}
-            className={`sn-preview-scene flex min-h-full flex-col justify-end${design?.alternating_backgrounds ? ' chat-striped' : ''}`}
+            className={`sn-preview-scene flex min-h-full flex-col justify-end${design?.alternating_backgrounds ? ' chat-striped sn-stripe-by-position' : ''}`}
             data-entrance={entrance}
           >
             {rows.map((message, i) => (

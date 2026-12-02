@@ -22,6 +22,7 @@ import { collectMarks, FALLBACK_MARK_KINDS } from './chat/scrollbarMarkLayout';
 import { spacerScrollTop, supportsOverflowAnchor } from './chat/stackSpacer';
 import { IS_MAC, IS_MOBILE } from '../utils/platform';
 import { releaseRowImagesOnUnmount } from '../utils/releaseImages';
+import { stripeFor } from '../utils/chatStripes';
 import { createHoverPause, hoverBandPx, joinView, newerThan, type ThawCause } from '../utils/hoverPause';
 import { useHoverPauseConfig, useHoverPauseInput } from '../hooks/useHoverPause';
 import { HoverPauseChip } from './chat/HoverPauseChip';
@@ -122,6 +123,9 @@ interface MessageRowProps {
   isModFocus: boolean;
   /** One of the newest rows, which are on screen whenever the list follows. */
   isNewest: boolean;
+  /** The tinted row of the alternating backgrounds, fixed per message
+   *  (utils/chatStripes). False when the list is not striped. */
+  stripe: boolean;
   intrinsicSizeCSS: string;
   /** Blended feed: the platform logo ChatMessage draws in the name line. */
   sourceProvider: ProviderId | undefined;
@@ -157,6 +161,7 @@ const messageRowAreEqual = (prev: MessageRowProps, next: MessageRowProps): boole
   if (prev.userId !== next.userId) return false;
   if (prev.isModFocus !== next.isModFocus) return false;
   if (prev.isNewest !== next.isNewest) return false;
+  if (prev.stripe !== next.stripe) return false;
   if (prev.intrinsicSizeCSS !== next.intrinsicSizeCSS) return false;
   if (prev.sourceProvider !== next.sourceProvider) return false;
   if (prev.message !== next.message) {
@@ -183,6 +188,7 @@ const MessageRow = memo(function MessageRow({
   userId,
   isModFocus,
   isNewest,
+  stripe,
   intrinsicSizeCSS,
   sourceProvider,
   message,
@@ -252,6 +258,7 @@ const MessageRow = memo(function MessageRow({
     <div
       ref={attachRow}
       data-message-id={messageId || undefined}
+      data-stripe={stripe ? '' : undefined}
       // The row's own order (badges, name, body) is left to right whatever a
       // chatter types; their text is isolated inside it (ChatMessage).
       dir="ltr"
@@ -1490,6 +1497,10 @@ const ChatMessageList = memo(function ChatMessageList({
   // last-line guarantee that the render layer is always key-safe regardless.
   // Fresh per render.
   const renderedIds = new Set<string>();
+  // Alternating backgrounds: each drawn row's stripe, fixed per message
+  // (utils/chatStripes), so trimming the oldest row re-styles nothing.
+  const striped = !!chatDesign?.alternating_backgrounds;
+  let stripeAbove: boolean | null = null;
 
   // Scrollbar marks: Rust stamps which rows are marked; this keeps the ones the
   // viewer chose to see. One pass per feed change, no row re-renders. A phone
@@ -1558,6 +1569,8 @@ const ChatMessageList = memo(function ChatMessageList({
         >
           {messages.map((message, index) => {
             const messageId = getMessageId(message);
+            // Stripes follow the rows actually drawn, so the next drawn row
+            // sees this one's (set where the row is returned below).
             // Event categories the viewer turned off for this platform.
             if (typeof message !== 'string' && isHiddenEvent(message, hiddenEvents)) return null;
 
@@ -1632,6 +1645,8 @@ const ChatMessageList = memo(function ChatMessageList({
               showSource && typeof message !== 'string'
                 ? ((message as BackendChatMessage).provider as ProviderId | undefined)
                 : undefined;
+            const stripe = striped ? stripeFor(message, messageId, stripeAbove) : false;
+            stripeAbove = stripe;
             return (
               <MessageRow
                 key={messageId || `msg-${index}`}
@@ -1639,6 +1654,7 @@ const ChatMessageList = memo(function ChatMessageList({
                 userId={userId}
                 isModFocus={!!modFocusId && messageId === modFocusId}
                 isNewest={index >= messages.length - NEWEST_ROWS_PAINTED}
+                stripe={stripe}
                 intrinsicSizeCSS={intrinsicSizeCSS}
                 sourceProvider={sourceProvider}
                 message={message}

@@ -2968,11 +2968,14 @@ html[data-theme-tone='light'] .settings-card {
 }
 
 /* Zebra striping for chat rows, opt-in via the `alternating_backgrounds` setting
-   (which adds .chat-striped to the list wrapper). Done in CSS so it costs zero
-   React re-renders: a busy channel's list rotates at its cap every frame, and
-   computing the stripe in JS from the array index re-rendered every row on every
-   flush, which starved the hype-train/confetti animations of main-thread time. */
-.chat-striped > .chat-message-row:nth-child(even) {
+   (which adds .chat-striped to the list wrapper). The stripe is fixed per message
+   (data-stripe, utils/chatStripes.ts), never by position: :nth-child(even)
+   flipped every row each time a busy list trimmed its oldest line, re-styling
+   the whole list on almost every flush, and an index computed in JS re-rendered
+   every row. A fixed stripe costs neither. The settings previews are fixed
+   lists that never trim, so they keep the positional rule (sn-stripe-by-position). */
+.chat-striped > .chat-message-row[data-stripe],
+.chat-striped.sn-stripe-by-position > .chat-message-row:nth-child(even) {
   background-color: var(--color-surface);
 }
 
@@ -3471,14 +3474,21 @@ html[data-player-fullscreen] {
    repaints on every frame. Spinners, the Penrose rotate and marked loaders
    (.sn-loader) are exempt so loading still reads as "working" rather than
    frozen. Every name on the exempt list is a single class, so the selector stays
-   at 0,2,1, which the Penrose and offline-drift restatements below outrank. */
+   at 0,2,1, which the Penrose and offline-drift restatements below outrank.
+   Transitions go to 0s, not 0.001ms: transition-property defaults to `all`, so
+   any duration above zero made every style change on every element a real
+   transition firing transitionrun/start/end. A striped chat flips every row's
+   background each time it trims its oldest line, which was ~1,600 transitions
+   a second with six busy chats (measured 2026-12-02). Nothing waits on
+   transitionend (pictureVisibility also re-checks on clicks, keys and store
+   changes). */
 html[data-motion="off"] *:not(.animate-spin, .animate-penrose-rotate, .sn-loader, .sn-loader *),
 html[data-motion="off"] *:not(.animate-spin, .animate-penrose-rotate, .sn-loader, .sn-loader *)::before,
 html[data-motion="off"] *:not(.animate-spin, .animate-penrose-rotate, .sn-loader, .sn-loader *)::after {
   animation-duration: 0.001ms !important;
   animation-delay: 0ms !important;
   animation-iteration-count: 1 !important;
-  transition-duration: 0.001ms !important;
+  transition-duration: 0s !important;
   transition-delay: 0ms !important;
 }
 html[data-motion="off"] {
@@ -9150,7 +9160,7 @@ html[data-motion="reduced"] .sn-ffz-anim-leave {
 .sn-overlay-feed [class*="border-white/"] {
   border-color: rgba(255, 255, 255, calc(0.09 * var(--sn-overlay-alpha))) !important;
 }
-.sn-overlay-feed .chat-striped > .chat-message-row:nth-child(even) {
+.sn-overlay-feed .chat-striped > .chat-message-row[data-stripe] {
   background-color: color-mix(in srgb, var(--color-surface) calc(var(--sn-overlay-alpha) * 100%), transparent);
 }
 .sn-overlay-feed .overflow-y-auto::-webkit-scrollbar {

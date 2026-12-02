@@ -534,6 +534,9 @@ describe('Motion Off and the cheap-draw caps', () => {
     expect(sorted(list)).toEqual(sorted(OFF_EXEMPT));
     expect(declOf(rule, 'animation-iteration-count')).toEqual({ value: '1', important: true });
     expect(declOf(rule, 'animation-duration')).toEqual({ value: '0.001ms', important: true });
+    // Never above zero: transition-property defaults to `all`, so any duration
+    // turns every style change on every element into a firing transition.
+    expect(declOf(rule, 'transition-duration')).toEqual({ value: '0s', important: true });
   });
 
   it('the Penrose march and the offline drift restate their endless loops', () => {
