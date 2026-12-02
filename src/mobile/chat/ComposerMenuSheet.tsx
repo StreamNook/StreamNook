@@ -1,7 +1,7 @@
 // The menu behind the composer's trailing button when there is nothing to send.
 // Send and this share one slot, so the composer never carries a dead button.
 import React, { useMemo, useState } from 'react';
-import { ArrowsClockwise, ArrowsLeftRight, Bell, BellSlash, BookmarkSimple, Tray, CaretRight, ChatsCircle, Heart, HeartBreak, PencilSimpleLine, PushPin, ShieldCheck, Terminal, X } from 'phosphor-react';
+import { ArrowsClockwise, ArrowsLeftRight, Bell, BellSlash, BookmarkSimple, Tray, CaretRight, ChatsCircle, GearSix, Heart, HeartBreak, PencilSimpleLine, PushPin, ShieldCheck, Terminal, X } from 'phosphor-react';
 import {
   Fingerprint as ModeUnique,
   Heart as ModeFollowers,
@@ -19,6 +19,7 @@ import { type ProviderId } from '../../types/providers';
 import type { RoomModeKind, RoomModeView } from '../../stores/chatConnectionStore';
 import { useChatTabsStore } from './chatTabsStore';
 import { ChatFromSheet } from './ChatFromSheet';
+import { ChatSettingsSheet } from './ChatSettingsSheet';
 import { ProviderMark } from '../../components/ProviderLogo';
 import { useAppStore } from '../../stores/AppStore';
 import { mutedIncludes, setLiveAlert } from '../notifyChannels';
@@ -104,6 +105,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
   });
   const keep = useChatTabsStore((s) => s.keep);
   const [chatFromOpen, setChatFromOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   // The desktop client's follow logic, ported rather than reimplemented: this
   // hook lives in hooks/ precisely so several surfaces can share it, and it
@@ -409,6 +411,19 @@ export const ComposerMenuSheet: React.FC<Props> = ({
           </GroupRow>
         )}
 
+        {/* The Chat settings page over the stream, Landscape Chat first, so the
+            overlay and the chat can be tuned without leaving the watch screen. */}
+        <GroupRow
+          onClick={() => {
+            onClose();
+            setSettingsOpen(true);
+          }}
+          icon={<GearSix size={ICON} className="text-textSecondary" />}
+          trailing={<CaretRight size={16} className="text-textMuted" />}
+        >
+          Chat settings
+        </GroupRow>
+
         {onModeration && (
           <GroupRow
             onClick={() => {
@@ -469,6 +484,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
         <GroupFooter className="px-4 pt-2">Long-press any message for delete, timeout and ban.</GroupFooter>
       )}
     </MobileSheet>
+    <ChatSettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     {streamTab && (
       <ChatFromSheet
         open={chatFromOpen}
