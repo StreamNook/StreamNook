@@ -4,8 +4,7 @@
 // you get, and it follows the size slider as it moves. The choice is a setting
 // Rust keeps (settings.multi_nook_layout); the store's setLayout saves it.
 //
-// Sliced comes from the Kudos RP live page's multi-view (live.kudosrp.gg):
-// slices side by side that each carry their own chat.
+// Sliced: slices side by side that each carry their own chat.
 //
 // The body is the menu glass (`glass-flyout`); the choices are the glazed
 // capsules, the chosen one filled with the accent. Both go solid at 0%

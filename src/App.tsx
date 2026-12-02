@@ -2326,7 +2326,15 @@ function App() {
                   // Vertical screens: the player takes a 16:9 band of this
                   // box's width and chat the rest (globals.css). A MultiNook
                   // grid adds its toolbar on top, so its tile still gets 16:9.
-                  data-sn-vertical={isVerticalLayout ? (isMultiNookActive ? 'nook' : '') : undefined}
+                  // A MultiNook with its shared chat hidden (Hide chat, or
+                  // Sliced's own chats) has nothing to stack: the grid fills
+                  // the window, since the rule would hold it in the band above
+                  // a still-mounted, zero-height panel and leave the rest blank.
+                  data-sn-vertical={
+                    isVerticalLayout && !(isMultiNookActive && isChatHidden)
+                      ? (isMultiNookActive ? 'nook' : '')
+                      : undefined
+                  }
                   className={`flex flex-1 h-full overflow-hidden relative ${chatPlacement === 'bottom' ? 'flex-col' : 'flex-row'}`}
                 >
                   <ChannelAboutReveal
