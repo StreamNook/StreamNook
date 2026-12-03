@@ -228,7 +228,11 @@ export interface CssFill {
 }
 
 export interface StreamNookPickerView {
+  /** The worn one lit; the plain mark (`streamnook-default`) when none was picked. */
   badges: { slug: string; name: string; image_url?: string; worn: boolean }[];
+  /** The StreamNook badge is taken off: the None tile is the lit one. Absent
+   *  from an older core. */
+  badge_hidden?: boolean;
   /** The Default tile (`tier`) first. */
   atmospheres: { id: string; name: string; swatch: CssFill; allowed: boolean; worn: boolean }[];
   theme: string;

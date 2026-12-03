@@ -2363,13 +2363,11 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
           const asset = resolveCosmeticAsset(cosmetic);
           const owned = ownedCosmeticSlugs.has(cosmetic.slug);
           const isActive = activeCosmeticSlug === cosmetic.slug;
-          // Switch only — never unequip. A StreamNook member always wears a
-          // badge so their StreamNook identity stays visible to other members;
-          // tapping the already-active badge does nothing rather than clearing
-          // the selection back to none.
+          // The worn badge's button unequips it: no StreamNook badge at all, the
+          // same as the None tile in Settings > Profile.
           const handleEquip = async () => {
-            if (!currentUser?.user_id || isActive) return;
-            await setActiveCosmetic(currentUser.user_id, cosmetic.slug);
+            if (!currentUser?.user_id) return;
+            await setActiveCosmetic(currentUser.user_id, isActive ? null : cosmetic.slug, { off: isActive });
           };
           // streamnook.app is the only purchase path. ko_fi_url is intentionally
           // ignored — Ko-fi is retired. Fall back to the generic support page if
@@ -2456,11 +2454,11 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                         disabled={!currentUser?.user_id}
                         className={`flex-1 px-4 py-2 text-sm font-medium rounded-lg transition-all ${
                           isActive
-                            ? 'glass-input border border-accent/50 text-textPrimary cursor-default'
+                            ? 'glass-input border border-accent/50 text-textPrimary hover:bg-white/5'
                             : 'glass-button text-textPrimary hover:bg-white/5'
                         }`}
                       >
-                        {isActive ? 'Equipped' : 'Equip'}
+                        {isActive ? 'Unequip' : 'Equip'}
                       </button>
                     ) : supportUrl && contributionPoints == null ? (
                       <button

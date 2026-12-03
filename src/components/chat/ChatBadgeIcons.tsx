@@ -5,6 +5,7 @@ import { StreamNookBadge } from '../StreamNookBadge';
 import { BadgeHoverCard } from './BadgeHoverCard';
 import { BadgeFoldChip, BadgeFoldItem } from './BadgeFold';
 import { getBadgeImageUrl, getBadgeFallbackUrls } from '../../services/seventvService';
+import { isStreamNookBadgeOff } from '../../services/supabaseService';
 import { openBadgeInfo } from '../../stores/badgeSpotlightStore';
 import { sevenTvBadgeRef, thirdPartyBadgeRef, twitchRowBadgeRef } from '../../utils/badgeSpotlight';
 import { IS_MOBILE } from '../../utils/platform';
@@ -309,7 +310,9 @@ export function ChatBadgeIcons({
       });
     });
 
-  if (streamNookMemberId) {
+  // A member who took their badge off gets no slot (no gap, no fold count);
+  // StreamNookBadge itself also draws nothing if the flip lands on a drawn row.
+  if (streamNookMemberId && !isStreamNookBadgeOff(streamNookMemberId)) {
     slots.push({
       key: `${keyPrefix}-sn`,
       id: 'sn',

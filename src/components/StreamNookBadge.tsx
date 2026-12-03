@@ -11,6 +11,7 @@ import {
   getActiveCosmeticSlug,
   getCosmeticBySlug,
   getCosmeticsVersion,
+  isStreamNookBadgeOff,
   subscribeCosmeticsVersion,
   getAtmospheresVersion,
   subscribeAtmospheresVersion,
@@ -514,6 +515,10 @@ export const StreamNookBadge = memo(function StreamNookBadge({
       : null) ??
     streamNookLogo;
   const ref = streamNookBadgeRef(userId ?? '', label, fullArt, cosmeticSlug ?? undefined);
+
+  // A member who took their badge off (the picker's None) wears none at all,
+  // not even the plain mark. useActiveCosmeticAsset above re-renders on the flip.
+  if (isStreamNookBadgeOff(userId)) return null;
 
   const img = (
     <img

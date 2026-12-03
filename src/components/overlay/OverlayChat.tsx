@@ -905,7 +905,11 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
     .filter((b) => !twitchCategoryHidden(b.name))
     .sort((a, b) => (provider === 'youtube' ? (YT_BADGE_ORDER[a.name] ?? 9) - (YT_BADGE_ORDER[b.name] ?? 9) : 0));
   const showNativeBadges = nativeBadgesOn && nativeBadges.length > 0;
-  const showSnBadge = thirdPartyOn && !badgeSourceHidden('streamnook') && message.streamNookUserNumber != null;
+  const showSnBadge =
+    thirdPartyOn &&
+    !badgeSourceHidden('streamnook') &&
+    message.streamNookUserNumber != null &&
+    !message.streamNookBadgeOff;
   const showSeventvBadge = thirdPartyOn && !!message.seventvBadgeUrl && !badgeSourceHidden('7tv');
   const visibleExtraBadges = thirdPartyOn ? (message.extraBadges ?? []).filter((b) => !extraBadgeHidden(b)) : [];
   const showExtraBadges = visibleExtraBadges.length > 0;

@@ -71,6 +71,9 @@ export type OverlayMessage = BackendChatMessage & {
   /** Resolved StreamNook cosmetic badge image URL (the member's equipped badge);
    *  absent → the default StreamNook logo. */
   streamNookBadgeUrl?: string | null;
+  /** The member took their StreamNook badge off: no badge at all, not even
+   *  the default logo (they stay a member for everything else). */
+  streamNookBadgeOff?: boolean;
   /** Resolved StreamNook Atmosphere → renders the member's animated wash behind
    *  the row. Absent/null means none. */
   atmosphere?: OverlayAtmosphere | null;

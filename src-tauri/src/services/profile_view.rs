@@ -1590,6 +1590,9 @@ pub struct PickerAtmosphere {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct StreamNookPicker {
     pub badges: Vec<PickerBadge>,
+    /// The StreamNook badge is taken off (the None tile is the worn one).
+    #[serde(default)]
+    pub badge_hidden: bool,
     /// The Default tile first, then each Atmosphere the account may see.
     pub atmospheres: Vec<PickerAtmosphere>,
     pub theme: String,
@@ -1608,7 +1611,11 @@ pub async fn streamnook_picker(user_id: &str) -> StreamNookPicker {
         tokio::join!(member_theme::profile_prefs(user_id), stripe_subscriber(user_id), accolades(user_id));
     let accolades: HashSet<String> = accolades.unwrap_or_default().into_iter().collect();
     let owned = registry::owned_slugs(user_id);
-    let worn_badge = registry::worn_badge_slug(user_id);
+    // Exactly one choice is lit: the None tile when the badge is off, else the
+    // worn badge, else the plain mark a member wears until they pick one.
+    let badge_hidden = registry::badge_off(user_id);
+    let worn_badge =
+        (!badge_hidden).then(|| registry::worn_badge_slug(user_id).unwrap_or_else(|| registry::DEFAULT_SLUG.to_string()));
     let badges = registry::catalog()
         .into_iter()
         .filter(|c| (c.kind.is_empty() || c.kind == "badge") && owned.contains(&c.slug))
@@ -1642,6 +1649,7 @@ pub async fn streamnook_picker(user_id: &str) -> StreamNookPicker {
     }
     StreamNookPicker {
         badges,
+        badge_hidden,
         atmospheres,
         show_chat_toggle: registry::atmosphere(&theme).is_some(),
         chat_atmosphere: prefs.chat_atmosphere,
@@ -1984,6 +1992,7 @@ mod tests {
         assert_eq!(v["groups"][0]["badges"][0]["url"], "x");
         let picker = StreamNookPicker {
             badges: vec![PickerBadge { slug: "s".into(), name: "S".into(), image_url: None, worn: true }],
+            badge_hidden: false,
             atmospheres: vec![],
             theme: "tier".into(),
             show_chat_toggle: false,

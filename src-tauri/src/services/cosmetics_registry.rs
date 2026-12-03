@@ -166,6 +166,9 @@ struct State {
     catalog: Vec<CatalogEntry>,
     grants: HashMap<String, BTreeSet<String>>,
     active: HashMap<String, String>,
+    /// Members who took their StreamNook badge off (`badge_hidden`): they wear
+    /// no StreamNook badge at all, not even the plain mark.
+    badge_off: BTreeSet<String>,
     cosmetics_loaded: bool,
     atmospheres: Vec<Atmosphere>,
     atmospheres_loaded: bool,
@@ -231,11 +234,16 @@ pub async fn refresh() {
             Err(e) => log::warn!("[CosmeticsRegistry] member registry read failed, keeping the last copy: {e}"),
         }
         match cosmetics {
-            Ok((catalog, grants, active)) => write(|s| {
-                changed |= s.catalog != catalog || s.grants != grants || s.active != active || !s.cosmetics_loaded;
+            Ok((catalog, grants, active, badge_off)) => write(|s| {
+                changed |= s.catalog != catalog
+                    || s.grants != grants
+                    || s.active != active
+                    || s.badge_off != badge_off
+                    || !s.cosmetics_loaded;
                 s.catalog = catalog;
                 s.grants = grants;
                 s.active = active;
+                s.badge_off = badge_off;
                 s.cosmetics_loaded = true;
             }),
             Err(e) => log::warn!("[CosmeticsRegistry] cosmetics read failed, keeping the last copy: {e}"),
@@ -281,14 +289,23 @@ async fn load_members() -> Result<HashMap<String, u32>, String> {
         .collect())
 }
 
-type CosmeticsTables = (Vec<CatalogEntry>, HashMap<String, BTreeSet<String>>, HashMap<String, String>);
+type CosmeticsTables =
+    (Vec<CatalogEntry>, HashMap<String, BTreeSet<String>>, HashMap<String, String>, BTreeSet<String>);
 
 async fn load_cosmetics() -> Result<CosmeticsTables, String> {
+    // `select=*` on the active table, so a server without `badge_hidden` yet
+    // still answers (the column is simply absent) instead of refusing the read.
     let (catalog, grants, active) = tokio::join!(
         backend::select("cosmetics", "select=*&is_active=eq.true&order=sort_order"),
         backend::select_all("user_cosmetics", "select=twitch_user_id,slug&order=twitch_user_id,slug"),
-        backend::select_all("user_cosmetic_active", "select=twitch_user_id,active_slug&order=twitch_user_id"),
+        backend::select_all("user_cosmetic_active", "select=*&order=twitch_user_id"),
     );
+    let active = active?;
+    let badge_off = active
+        .iter()
+        .filter(|r| r["badge_hidden"].as_bool() == Some(true))
+        .filter_map(|r| r["twitch_user_id"].as_str().map(String::from))
+        .collect();
     let catalog: Vec<CatalogEntry> = catalog?.into_iter().filter_map(|r| serde_json::from_value(r).ok()).collect();
     let mut grant_map: HashMap<String, BTreeSet<String>> = HashMap::new();
     for row in grants? {
@@ -296,11 +313,11 @@ async fn load_cosmetics() -> Result<CosmeticsTables, String> {
             grant_map.entry(id.to_string()).or_default().insert(slug.to_string());
         }
     }
-    let active_map = active?
+    let active_map = active
         .iter()
         .filter_map(|r| Some((r["twitch_user_id"].as_str()?.to_string(), r["active_slug"].as_str()?.to_string())))
         .collect();
-    Ok((catalog, grant_map, active_map))
+    Ok((catalog, grant_map, active_map, badge_off))
 }
 
 async fn load_atmospheres() -> Result<Vec<Atmosphere>, String> {
@@ -484,7 +501,16 @@ pub fn worn_badge_slug(member_id: &str) -> Option<String> {
     read(|s| worn_in(s, member_id))
 }
 
+/// Whether a member took their StreamNook badge off: then no surface draws one
+/// for them, not even the plain mark.
+pub fn badge_off(member_id: &str) -> bool {
+    read(|s| s.badge_off.contains(member_id))
+}
+
 fn worn_in(s: &State, member_id: &str) -> Option<String> {
+    if s.badge_off.contains(member_id) {
+        return None;
+    }
     let slug = s.active.get(member_id)?;
     (owned_in(s, member_id).contains(slug) && is_badge_kind_in(s, slug)).then(|| slug.clone())
 }
@@ -520,9 +546,10 @@ pub struct SnBadge {
     pub label: String,
 }
 
-/// The StreamNook badge a member wears, None for anyone who is not a member.
+/// The StreamNook badge a member wears, None for anyone who is not a member and
+/// for a member who took theirs off.
 pub fn member_badge(member_id: &str, chat: bool) -> Option<SnBadge> {
-    if !is_member(member_id) {
+    if !is_member(member_id) || badge_off(member_id) {
         return None;
     }
     let entry = worn_badge_slug(member_id).and_then(|slug| catalog_entry(&slug));
@@ -588,64 +615,87 @@ pub fn may_wear_atmosphere(member_id: &str, theme: Option<&str>, own: bool) -> b
 
 // ---- Writes ------------------------------------------------------------------
 
-/// Equips (or with None, takes off) a member's StreamNook badge. The registry
-/// flips first so every surface shows the pick at once, and rolls back if the
-/// write is refused. Errors are the server's words, or None when it gave none.
-pub async fn equip_badge(member_id: &str, slug: Option<&str>) -> Result<(), Option<String>> {
+/// Equips a member's StreamNook badge: a slug wears that badge, None wears the
+/// plain mark, and `off` takes the StreamNook badge off entirely (7TV's "None":
+/// no badge at all, the slug is cleared with it). The registry flips first so
+/// every surface shows the pick at once, and rolls back if the write is
+/// refused. Errors are the server's words, or None when it gave none.
+pub async fn equip_badge(member_id: &str, slug: Option<&str>, off: bool) -> Result<(), Option<String>> {
     if member_id.is_empty() {
         return Err(None);
     }
+    let slug = if off { None } else { slug };
     if let Some(slug) = slug {
         if !is_badge_kind(slug) {
             log::warn!("[CosmeticsRegistry] refusing to equip non-badge cosmetic in the badge slot: {slug}");
             return Err(None);
         }
     }
-    let previous = read(|s| s.active.get(member_id).cloned());
-    set_active(member_id, slug.map(String::from));
-    let result = write_active(member_id, slug).await;
+    let previous = read(|s| (s.active.get(member_id).cloned(), s.badge_off.contains(member_id)));
+    set_active(member_id, slug.map(String::from), off);
+    // The flag is written only when it is set or being cleared, so a server
+    // without the column yet still takes every ordinary equip.
+    let result = write_active(member_id, slug, (off || previous.1).then_some(off)).await;
     if result.is_err() {
-        set_active(member_id, previous);
+        set_active(member_id, previous.0, previous.1);
     }
     result
 }
 
-fn set_active(member_id: &str, slug: Option<String>) {
-    write(|s| match slug {
-        Some(slug) => {
-            s.active.insert(member_id.to_string(), slug);
+fn set_active(member_id: &str, slug: Option<String>, off: bool) {
+    write(|s| {
+        match slug {
+            Some(slug) => {
+                s.active.insert(member_id.to_string(), slug);
+            }
+            None => {
+                s.active.remove(member_id);
+            }
         }
-        None => {
-            s.active.remove(member_id);
+        if off {
+            s.badge_off.insert(member_id.to_string());
+        } else {
+            s.badge_off.remove(member_id);
         }
     });
     bump();
 }
 
-async fn write_active(member_id: &str, slug: Option<&str>) -> Result<(), Option<String>> {
+async fn write_active(member_id: &str, slug: Option<&str>, off: Option<bool>) -> Result<(), Option<String>> {
     if crate::services::client_config::get().await.write_via_api {
-        let body = serde_json::json!({ "slug": slug });
+        let mut body = serde_json::json!({ "slug": slug });
+        if let Some(off) = off {
+            body["hidden"] = Value::Bool(off);
+        }
         let res = crate::commands::streamnook_api::post_json("/api/cosmetics/equip", &body, None).await;
         match res {
+            // A server that predates taking the badge off clears the slug and
+            // ignores `hidden`; its answer lacks `badge_hidden`, so say so
+            // instead of showing an "off" the others never see.
+            Ok(r) if r.ok && off == Some(true) && !answer_says_off(&r.body) => {
+                return Err(Some("Could not take the badge off.".to_string()));
+            }
             Ok(r) if r.ok => return Ok(()),
             Ok(r) => return Err(Some(r.body.chars().take(200).collect::<String>()).filter(|b| !b.trim().is_empty())),
             Err(e) => log::warn!("[CosmeticsRegistry] /api/cosmetics/equip unavailable, falling back: {e}"),
         }
     }
-    backend::upsert(
-        "user_cosmetic_active",
-        "twitch_user_id",
-        serde_json::json!({
-            "twitch_user_id": member_id,
-            "active_slug": slug,
-            "updated_at": chrono::Utc::now().to_rfc3339(),
-        }),
-    )
-    .await
-    .map_err(|e| {
+    let mut row = serde_json::json!({
+        "twitch_user_id": member_id,
+        "active_slug": slug,
+        "updated_at": chrono::Utc::now().to_rfc3339(),
+    });
+    if let Some(off) = off {
+        row["badge_hidden"] = Value::Bool(off);
+    }
+    backend::upsert("user_cosmetic_active", "twitch_user_id", row).await.map_err(|e| {
         log::warn!("[CosmeticsRegistry] equip failed: {e}");
         None
     })
+}
+
+fn answer_says_off(body: &str) -> bool {
+    serde_json::from_str::<Value>(body).ok().and_then(|v| v.get("badge_hidden").and_then(Value::as_bool)) == Some(true)
 }
 
 // ---- The pages' copy -----------------------------------------------------------
@@ -665,6 +715,8 @@ pub struct Snapshot {
     pub grants: HashMap<String, Vec<String>>,
     /// The badge each member wears, already checked against what they own.
     pub worn: HashMap<String, String>,
+    /// Members who took their StreamNook badge off: no surface draws one.
+    pub badge_off: Vec<String>,
     pub atmospheres: Vec<Atmosphere>,
 }
 
@@ -678,6 +730,7 @@ pub fn snapshot() -> Snapshot {
         catalog: s.catalog.clone(),
         grants: s.grants.iter().map(|(k, v)| (k.clone(), v.iter().cloned().collect())).collect(),
         worn: s.active.keys().filter_map(|id| worn_in(s, id).map(|slug| (id.clone(), slug))).collect(),
+        badge_off: s.badge_off.iter().cloned().collect(),
         atmospheres: s.atmospheres.clone(),
     })
 }
@@ -700,6 +753,7 @@ pub(crate) fn set_for_test(
             s.grants.entry(id.to_string()).or_default().insert(slug.to_string());
         }
         s.active = active.iter().map(|(id, slug)| (id.to_string(), slug.to_string())).collect();
+        s.badge_off = BTreeSet::new();
         s.cosmetics_loaded = true;
         s.atmospheres = atmospheres;
         s.atmospheres_loaded = true;
@@ -801,6 +855,26 @@ mod tests {
         assert_eq!(plain.label, "StreamNook");
         assert_eq!(plain.image_url, "streamnook-house:streamnook-default");
         assert!(member_badge("999", false).is_none());
+    }
+
+    #[test]
+    fn a_badge_taken_off_draws_nothing_and_stays_a_member() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        fixture();
+        write(|s| {
+            s.active.remove("1");
+            s.badge_off.insert("1".into());
+        });
+        assert!(badge_off("1"));
+        assert!(member_badge("1", true).is_none());
+        assert_eq!(worn_badge_slug("1"), None);
+        assert!(is_member("1"));
+        assert_eq!(snapshot().badge_off, vec!["1".to_string()]);
+        // The plain mark is still a member's floor when nothing is taken off.
+        assert!(!badge_off("2"));
+        assert!(member_badge("2", true).is_some());
+        assert!(answer_says_off(r#"{"ok":true,"active_slug":null,"badge_hidden":true}"#));
+        assert!(!answer_says_off(r#"{"ok":true,"active_slug":null}"#));
     }
 
     #[test]

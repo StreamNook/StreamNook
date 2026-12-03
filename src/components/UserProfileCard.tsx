@@ -40,6 +40,7 @@ import {
   getStreamNookRegistryVersion,
   getOwnedCosmeticSlugs,
   getActiveCosmeticSlug,
+  isStreamNookBadgeOff,
   getCosmeticBySlug,
   getCosmeticsVersion,
   subscribeCosmeticsVersion,
@@ -948,7 +949,10 @@ const UserProfileCard = ({
       .filter((entry): entry is typeof entry & { asset: string } => !!entry.asset)
       .sort((a, b) => a.cosmetic.sort_order - b.cosmetic.sort_order);
   }, [ownedStreamNookSlugs, shownPrimarySlug]);
-  const streamNookBadgeCount = isStreamNookMember ? 1 + inactiveOwnedSlugs.length : 0;
+  // A member who took their badge off shows no StreamNook group, as on the
+  // phones' profile sheet (Rust's streamnook_badges).
+  const streamNookBadgeCount =
+    isStreamNookMember && !isStreamNookBadgeOff(cardMemberId) ? 1 + inactiveOwnedSlugs.length : 0;
   if (import.meta.env.DEV && typeof window !== 'undefined') {
     (window as any).__snProfileDebug = { userId, username, displayName, streamNookUserNumber };
   }

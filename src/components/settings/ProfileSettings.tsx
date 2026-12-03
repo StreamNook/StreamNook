@@ -9,7 +9,7 @@ import { MajorCologneChrome } from '../MajorCologneChrome';
 import { getPreviewEmotes, type PreviewEmote } from '../../utils/previewChat';
 import { openBadgesWithPaintInMain, openBadgesOnStreamNookInMain } from '../../utils/openBadgesInMain';
 import streamNookLogo from '../../assets/streamnook-logo-128.webp';
-import { User, Link, Unlink, Image as ImageIcon, Film, Heart, Check, ExternalLink, Lock, ArrowUpRight } from 'lucide-react';
+import { User, Link, Unlink, Image as ImageIcon, Film, Heart, Check, ExternalLink, Lock, ArrowUpRight, Ban } from 'lucide-react';
 import {
   computePaintStyle,
   getBadgeImageUrls,
@@ -44,6 +44,7 @@ import {
   getAllCosmetics,
   getOwnedCosmeticSlugs,
   getActiveCosmeticSlug,
+  isStreamNookBadgeOff,
   setActiveCosmetic,
   getProfilePrefs,
   setProfileTheme,
@@ -62,7 +63,7 @@ import { MAJOR_COLOGNE_THEME_ID, MAJOR_COLOGNE_ACCOLADE_ID, parseCologneTheme, b
 import { getTier, getTierAccent, StreamNookBadge } from '../StreamNookBadge';
 import { ProfileNameplate } from '../profile/ProfileNameplate';
 import { useProfileLink } from '../profile/useProfileLink';
-import { resolveCosmeticAsset } from '../cosmeticAssets';
+import { resolveCosmeticAsset, DEFAULT_COSMETIC_SLUG } from '../cosmeticAssets';
 import { CosmeticArt } from '../CosmeticArt';
 import {
   captureProfileCard,
@@ -217,6 +218,11 @@ const ProfileSettings = () => {
   const activeCosmeticSlug = currentUser?.user_id
     ? getActiveCosmeticSlug(currentUser.user_id)
     : null;
+  // Taken off with the None tile: no StreamNook badge at all.
+  const snBadgeOff = isStreamNookBadgeOff(currentUser?.user_id);
+  // Exactly one tile is lit: None, the worn badge, or the plain mark a member
+  // wears until they pick one (as the phones' picker lights it).
+  const wornSnSlug = snBadgeOff ? null : (activeCosmeticSlug ?? DEFAULT_COSMETIC_SLUG);
 
   const [twitchBadges, setTwitchBadges] = useState<TwitchBadge[]>(
     () => (seededProfile?.twitchBadges as TwitchBadge[] | undefined) ?? [],
@@ -994,6 +1000,7 @@ const ProfileSettings = () => {
   // Each wall narrowed by the search (all of it while the search is empty).
   const searchingCosmetics = cosmeticFilter.length > 0;
   const snOwnedHits = ownedBadges.filter((c) => matchesCosmetic(c.name, cosmeticFilter));
+  const snNoneHit = matchesCosmetic('None', cosmeticFilter);
   const snLockedHits = lockedBadges.filter((c) => matchesCosmetic(c.name, cosmeticFilter));
   const thirdPartyHits = allThirdParty.filter(
     (b) => matchesCosmetic(b.title, cosmeticFilter) || matchesCosmetic(b.provider, cosmeticFilter),
@@ -1581,17 +1588,54 @@ const ProfileSettings = () => {
           <SubTitle
             title="Badges"
             count={snOwnedHits.length}
-            wearing={ownedBadges.find((c) => c.slug === activeCosmeticSlug)?.name}
+            wearing={snBadgeOff ? 'None' : ownedBadges.find((c) => c.slug === wornSnSlug)?.name}
           />
           <div className={BADGE_GRID}>
+            {/* None first, as 7TV's own picker lists it: no StreamNook badge at
+                all, in chat, overlays and on your profile. */}
+            {snNoneHit && (
+              <Tooltip
+                content={
+                  <div className="text-center">
+                    <div className="font-semibold">None</div>
+                    <div className="text-[11px] text-textSecondary mt-0.5">Wear no StreamNook badge</div>
+                  </div>
+                }
+                side="top"
+              >
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => { if (!snBadgeOff) void setActiveCosmetic(currentUser.user_id, null, { off: true }); }}
+                  onKeyDown={(e) => {
+                    if ((e.key === 'Enter' || e.key === ' ') && !snBadgeOff) {
+                      e.preventDefault();
+                      void setActiveCosmetic(currentUser.user_id, null, { off: true });
+                    }
+                  }}
+                  aria-label="None"
+                  aria-pressed={snBadgeOff}
+                  className={`
+                    relative p-2 rounded-lg transition-all
+                    ${snBadgeOff
+                      ? 'glass-input border-accent/50 ring-1 ring-accent/30 cursor-default'
+                      : 'border border-transparent cursor-pointer hover:bg-glass hover:border-borderLight'}
+                  `}
+                >
+                  <Ban
+                    className={`w-8 h-8 p-1.5 ${snBadgeOff ? 'text-textPrimary' : 'text-textSecondary'}`}
+                    strokeWidth={1.75}
+                  />
+                  {snBadgeOff && <CheckChip tone="accent" />}
+                </div>
+              </Tooltip>
+            )}
             {snOwnedHits.map((cosmetic) => {
               const asset = resolveCosmeticAsset(cosmetic, { chatSize: true });
               if (!asset) return null;
-              const isActive = activeCosmeticSlug === cosmetic.slug;
-              // Switch only — never unequip. A StreamNook member always wears a
-              // badge so their StreamNook identity stays visible to other members;
-              // clicking the already-active badge is a no-op rather than clearing
-              // the selection back to none.
+              const isActive = wornSnSlug === cosmetic.slug;
+              // Clicking the worn badge again takes it off (None), as the 7TV
+              // rows below do.
               return (
                 <Tooltip
                   key={cosmetic.slug}
@@ -1606,12 +1650,14 @@ const ProfileSettings = () => {
                   side="top"
                 >
                   <div
-                    onClick={() => { if (!isActive) void setActiveCosmetic(currentUser.user_id, cosmetic.slug); }}
+                    onClick={() =>
+                      void setActiveCosmetic(currentUser.user_id, isActive ? null : cosmetic.slug, { off: isActive })
+                    }
                     aria-label={cosmetic.name}
                     className={`
                       relative p-2 rounded-lg transition-all
                       ${isActive
-                        ? 'glass-input border-accent/50 ring-1 ring-accent/30 cursor-default'
+                        ? 'glass-input border-accent/50 ring-1 ring-accent/30 cursor-pointer'
                         : 'border border-transparent cursor-pointer hover:bg-glass hover:border-borderLight'}
                     `}
                   >

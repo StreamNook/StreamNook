@@ -22,6 +22,7 @@ import {
   isStreamNookUser,
   getStreamNookUserNumber,
   getActiveCosmeticSlug,
+  isStreamNookBadgeOff,
   getCosmeticBySlug,
   getCosmeticsVersion,
   subscribeCosmeticsVersion,
@@ -141,6 +142,8 @@ function adapt(
   // catalog's CDN file. The twin falls back to the default logo when there's none.
   const snSlug = memberId && streamNookUserNumber != null ? getActiveCosmeticSlug(memberId) : null;
   const streamNookBadgeUrl = snSlug ? resolveCosmeticAsset(getCosmeticBySlug(snSlug)) : null;
+  // Taken off (the picker's None): the member wears no StreamNook badge at all.
+  const streamNookBadgeOff = memberId ? isStreamNookBadgeOff(memberId) : false;
   const atmosphere =
     user?.atmosphereId && !user.themeHiddenInChat ? toOverlayAtmosphere(getAtmosphere(user.atmosphereId)) : null;
 
@@ -153,6 +156,7 @@ function adapt(
     extraBadges,
     streamNookUserNumber,
     streamNookBadgeUrl,
+    ...(streamNookBadgeOff ? { streamNookBadgeOff } : {}),
     atmosphere,
   };
 }

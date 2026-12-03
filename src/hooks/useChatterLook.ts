@@ -8,7 +8,7 @@ import { useChatUserStore } from '../stores/chatUserStore';
 import { useAppStore } from '../stores/AppStore';
 import { computePaintStyle } from '../services/seventvService';
 import {
-  isStreamNookUser,
+  wearsStreamNookBadge,
   subscribeStreamNookRegistryVersion,
   getStreamNookRegistryVersion,
 } from '../services/supabaseService';
@@ -125,7 +125,7 @@ export function useChatterLook({ provider, userId, name, login, shownName, color
   const memberId = memberIdFor(key);
   const ownBadgeOff = useOwnBadgeHidden(memberId);
   const streamNookMemberId =
-    visible.streamNook && memberId && !ownBadgeOff && isStreamNookUser(memberId) ? memberId : null;
+    visible.streamNook && memberId && !ownBadgeOff && wearsStreamNookBadge(memberId) ? memberId : null;
 
   return {
     displayName: getDisplayedName(key, shownName || name, overrides),
