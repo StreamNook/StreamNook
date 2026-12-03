@@ -1,8 +1,17 @@
 // Touch-first player surface: the video element plus a tap-driven glass control
 // overlay. No Plyr; hls.js runs via useMobileHlsEngine.
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowClockwise, Bell, BellSlash, CaretLeft, ChatTeardropText, Columns, Gear, MoonStars, Pause, Play, Rows, Scissors, Screencast, ShareNetwork, SpeakerHigh, SpeakerSlash, UsersThree, CaretDown, X, CornersIn, CornersOut } from 'phosphor-react';
+import { ArrowClockwise, Bell, BellSlash, CaretLeft, ChatTeardropText, Columns, Gear, MoonStars, Pause, Play, Rows, Scissors, Screencast, ShareNetwork, SpeakerHigh, SpeakerSlash, UsersThree, CaretDown, X, CornersIn, CornersOut, ArrowBendUpRight, ArrowCounterClockwise, ArrowUUpLeft } from 'phosphor-react';
 import { BAR_ORDER, barGiveWay, clipSlotShown, type BarSlot } from './playerBar';
+import {
+  effectiveTurn,
+  isTallPicture,
+  nextTurn,
+  turnAvailable,
+  turnBox,
+  turnLabel,
+  type PictureTurn,
+} from './turnPicture';
 import { SubscribeBadge } from '../ui/menuIcons';
 import { shareText } from '../nativeBridge';
 import { mutedIncludes, setLiveAlert } from '../notifyChannels';
@@ -359,6 +368,17 @@ export const MobilePlayer: React.FC<{
   const signedIn = useAppStore((s) => s.isAuthenticated);
   // The bottom bar: which buttons this stream shows, and what gives way on a narrow row
   // (playerBar.ts). The free width is measured, the buttons' sizes are constants.
+  // Turn picture: the picture's own shape (the element's natural size, read below), and
+  // the turn the viewer chose. Not saved; every reset puts it back to normal.
+  const [pictureTall, setPictureTall] = useState(false);
+  const turnOn = turnAvailable(landscapeNow, pictureTall);
+  const playingUrl = useAppStore((s) => s.streamUrl);
+  // The choice is keyed to the stream and to the button being available: leaving
+  // landscape, a wide picture or another stream drops it by itself, so a later tall
+  // picture never opens already sideways (closing the player unmounts this).
+  const turnKey = `${playingUrl ?? ''}|${turnOn}`;
+  const [turnChoice, setTurnChoice] = useState<{ key: string; turn: PictureTurn }>({ key: '', turn: 'none' });
+  const turn = effectiveTurn(turnChoice.key === turnKey ? turnChoice.turn : 'none', landscapeNow, pictureTall);
   const clipShown = clipSlotShown({
     signedIn,
     twitch: !!currentStream && streamProv === 'twitch',
@@ -382,6 +402,8 @@ export const MobilePlayer: React.FC<{
         return true;
       case 'chat':
         return !!onToggleFullscreen;
+      case 'turn':
+        return turnOn && !compact;
       case 'rotate':
         return !!onRotate;
       case 'minimize':
@@ -620,6 +642,7 @@ export const MobilePlayer: React.FC<{
     const video = videoRef.current;
     if (!video) return;
     const read = () => {
+      setPictureTall(isTallPicture(video.videoWidth, video.videoHeight));
       const url = useAppStore.getState().streamUrl;
       if (!url) return;
       const w = video.videoWidth;
@@ -636,8 +659,9 @@ export const MobilePlayer: React.FC<{
   // A layout effect, so a pinch's release (a discrete event) lands the new rest
   // before the browser paints: the picture never dips through the old one.
   useLayoutEffect(() => {
-    zoomSurface.current?.setInputs({ zoomable, want: fillWanted });
-  }, [zoomable, fillWanted]);
+    // A turned picture is already contained on its side: no zoom over it.
+    zoomSurface.current?.setInputs({ zoomable: zoomable && turn === 'none', want: fillWanted });
+  }, [zoomable, fillWanted, turn]);
 
   // Header give-way (see GIVE_WAY_*), decided from hidden copies of each part
   // at full size, so the choice never depends on what is already cut.
@@ -861,13 +885,22 @@ export const MobilePlayer: React.FC<{
     >
       {/* Zoom to fill's wrapper, in every mode so the video never remounts;
           its transform belongs to the zoom surface alone. */}
-      <div ref={zoomRef} className="absolute inset-0" style={{ transformOrigin: '50% 50%' }}>
+      <div
+        ref={zoomRef}
+        className="absolute inset-0"
+        // A size container: the turned picture's box is sized in its cq units.
+        style={{ transformOrigin: '50% 50%', containerType: 'size' }}
+      >
         <video
           // Callback ref so the clip sheet can duck this element's audio while a
           // clip plays. Assigns the same ref object the engine reads, then
           // publishes it; both are cleared on unmount when React passes null.
           ref={attachVideo}
-          className="w-full h-full object-contain"
+          // Turn picture: centered, and turned on its own box (never the wrapper,
+          // which the zoom surface owns). Width and height swap against the player
+          // when turned, so the rotated box is the contain fit.
+          className="sn-turn-video absolute left-1/2 top-1/2 object-contain"
+          style={turnBox(turn)}
           playsInline
           autoPlay
           // A <video> with no poster gets Android WebView's own grey play-triangle
@@ -1382,6 +1415,30 @@ export const MobilePlayer: React.FC<{
                           "chat" in both states, and a crossed-out icon read as a
                           warning rather than as the way back. */}
                       <ChatTeardropText size={BAR_ICON} weight={chatOpen ? 'fill' : 'regular'} />
+                    </button>
+                  )}
+                  </>
+                )}
+                {slot === 'turn' && (
+                  <>
+                  {turnOn && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setTurnChoice({ key: turnKey, turn: nextTurn(turn) });
+                        scheduleHide();
+                      }}
+                      className="sn-bar-btn flex items-center justify-center text-white"
+                      aria-label={turnLabel(turn)}
+                      title={turnLabel(turn)}
+                    >
+                      {turn === 'none' ? (
+                        <ArrowBendUpRight size={BAR_ICON} />
+                      ) : turn === 'cw' ? (
+                        <ArrowCounterClockwise size={BAR_ICON} />
+                      ) : (
+                        <ArrowUUpLeft size={BAR_ICON} />
+                      )}
                     </button>
                   )}
                   </>

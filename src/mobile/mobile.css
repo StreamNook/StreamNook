@@ -170,6 +170,20 @@ body:has(.sn-mobile) .glass-input:focus {
   min-width: 44px;
 }
 
+/* Turn picture: the video's box and turn ease together. Motion Off is collapsed by the
+   global rule; Reduced and the OS setting snap it. */
+.sn-mobile .sn-turn-video {
+  transition: width 260ms ease-out, height 260ms ease-out, transform 260ms ease-out;
+}
+html[data-motion='reduced'] .sn-mobile .sn-turn-video {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sn-mobile .sn-turn-video {
+    transition: none;
+  }
+}
+
 /* A player bar button: 44px when the bar has room, giving way to 34px each
    when it is full, so a narrow phone keeps every button on one row. */
 .sn-bar-btn {

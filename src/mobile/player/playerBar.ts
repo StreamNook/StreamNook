@@ -4,7 +4,7 @@
 
 /** Left to right: the most used at the right, under the thumb, Minimize last. Clip sits
  *  after Share, as on the iPhone. */
-export const BAR_ORDER = ['cast', 'share', 'clip', 'mute', 'reload', 'settings', 'chat', 'rotate', 'minimize'] as const;
+export const BAR_ORDER = ['cast', 'share', 'clip', 'mute', 'reload', 'settings', 'chat', 'turn', 'rotate', 'minimize'] as const;
 
 export type BarSlot = (typeof BAR_ORDER)[number];
 
