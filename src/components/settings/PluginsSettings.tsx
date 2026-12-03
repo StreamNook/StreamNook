@@ -755,22 +755,41 @@ const PluginsSettings = () => {
                                   Twitch login · {state === 'revoked' ? 'revoked' : 'allowed'}
                                 </span>
                               </span>
-                              <Chip
-                                label={state === 'revoked' ? 'Allow' : 'Revoke'}
-                                onClick={async () => {
-                                  try {
-                                    await invoke(
-                                      state === 'revoked'
-                                        ? 'plugins_reset_credential_consent'
-                                        : 'plugins_revoke_credential',
-                                      { pluginId: plugin.id, kind }
-                                    );
-                                    await refresh();
-                                  } catch (err) {
-                                    fail(err);
-                                  }
-                                }}
-                              />
+                              <span className="flex items-center gap-1.5">
+                                {/* The Drops sign-in this login is (SN-307): signing out and
+                                    approving again is the way back when it stops working.
+                                    The plugin drops its old token on the new sign-in. */}
+                                {kind === 'twitch.android' && state !== 'revoked' && (
+                                  <Chip
+                                    label="Sign in again"
+                                    onClick={async () => {
+                                      try {
+                                        await invoke('drops_logout');
+                                        await invoke('connect_twitch_approval');
+                                        await refresh();
+                                      } catch (err) {
+                                        fail(err);
+                                      }
+                                    }}
+                                  />
+                                )}
+                                <Chip
+                                  label={state === 'revoked' ? 'Allow' : 'Revoke'}
+                                  onClick={async () => {
+                                    try {
+                                      await invoke(
+                                        state === 'revoked'
+                                          ? 'plugins_reset_credential_consent'
+                                          : 'plugins_revoke_credential',
+                                        { pluginId: plugin.id, kind }
+                                      );
+                                      await refresh();
+                                    } catch (err) {
+                                      fail(err);
+                                    }
+                                  }}
+                                />
+                              </span>
                             </div>
                           );
                         })}
