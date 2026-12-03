@@ -69,6 +69,14 @@ impl DropCampaign {
             (!channel_id.is_empty() && c.id == channel_id) || (!login.is_empty() && c.name.to_lowercase() == login)
         })
     }
+
+    /// A restricted campaign that names this channel: the channel takes part
+    /// in it whatever it is streaming. Twitch credits some of these outside the
+    /// campaign's category (Fortnite's Treasure Hours on a streamer in Just
+    /// Chatting, 2026-12-02), so the inventory is worth reading to see.
+    pub fn lists_channel(&self, channel_id: &str, login: &str) -> bool {
+        (self.is_acl_based || !self.allowed_channels.is_empty()) && self.earnable_on(channel_id, login)
+    }
 }
 
 /// You can earn drops by watching this channel in this category right now:

@@ -511,12 +511,19 @@ fn counts_here(c: &DropCampaign, place: &Place) -> bool {
         && (c.counts_in(&place.game_id, &place.game_name) || accruing(c))
 }
 
-/// Some campaign can be earned here, so the inventory is worth reading.
+/// Some campaign can be earned here, so the inventory is worth reading. A
+/// campaign whose allow-list names this channel opens it in any category:
+/// whether it is earning here shows only in the inventory (`accruing`), so a
+/// gate that waited for that could never open (the drops bar never showed
+/// for Treasure Hours on a channel in Just Chatting, though Twitch credited
+/// the minutes).
 pub fn gate_open(place: &Place, list: &[DropCampaign], second: &[DropCampaign]) -> bool {
     if (place.channel_id.is_empty() && place.login.is_empty()) || (place.game_id.is_empty() && place.game_name.is_empty()) {
         return false;
     }
-    list.iter().chain(second).any(|c| counts_here(c, place))
+    list.iter()
+        .chain(second)
+        .any(|c| counts_here(c, place) || c.lists_channel(&place.channel_id, &place.login))
 }
 
 struct Row<'a> {
@@ -1969,7 +1976,7 @@ pub(crate) mod golden {
         })
     }
 
-    fn campaign(c: &Value, with_progress: bool) -> DropCampaign {
+    pub fn campaign(c: &Value, with_progress: bool) -> DropCampaign {
         let id = c["id"].as_str().unwrap();
         let game = c["game"].as_str().unwrap();
         let allowed: Vec<Value> = c["allowed"]
@@ -2336,6 +2343,29 @@ mod tests {
             t0 + chrono::Duration::minutes(9),
         );
         assert!(!gate_open(&place, &[], &flat));
+    }
+
+    /// zoox 2026-12-02: Fortnite's Treasure Hours credited minutes on a
+    /// channel streaming Just Chatting, yet no drops bar showed. The gate waited
+    /// for `accruing`, which only the inventory read it kept closed can tell.
+    #[test]
+    fn a_campaign_that_lists_the_channel_opens_the_gate_in_another_category() {
+        let place = golden::place(); // shroud, streaming Rust
+        let listed = golden::campaign(
+            &json!({ "id": "th", "game": "Fortnite", "allowed": ["shroud"], "tiers": [{ "id": "1", "need": 60 }] }),
+            false,
+        );
+        assert!(gate_open(&place, &[listed], &[]), "the channel is on its list");
+        let elsewhere = golden::campaign(
+            &json!({ "id": "other", "game": "Fortnite", "allowed": ["someone_else"], "tiers": [{ "id": "1", "need": 60 }] }),
+            false,
+        );
+        assert!(!gate_open(&place, &[elsewhere], &[]), "a list without this channel");
+        let open_to_all = golden::campaign(
+            &json!({ "id": "all", "game": "Fortnite", "tiers": [{ "id": "1", "need": 60 }] }),
+            false,
+        );
+        assert!(!gate_open(&place, &[open_to_all], &[]), "an unrestricted campaign still needs its game");
     }
 
     /// Brandon 2026-11-13: the Jordan x Space Jam badge opened for one
