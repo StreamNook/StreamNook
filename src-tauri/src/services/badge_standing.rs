@@ -466,6 +466,19 @@ impl CatalogueBadge {
 pub(crate) struct BadgeMeta {
     pub more_info: Option<String>,
     pub enrichment: Option<serde_json::Value>,
+    /// When Twitch added the badge ("2 December 2024"): the year year-less
+    /// prose in `more_info` is read in.
+    pub date_added: Option<String>,
+}
+
+impl BadgeMeta {
+    fn window(&self) -> Option<badge_window::ResolvedWindow> {
+        badge_window::resolve_added(
+            self.more_info.as_deref(),
+            self.enrichment.as_ref(),
+            self.date_added.as_deref(),
+        )
+    }
 }
 
 pub(crate) async fn load_catalogue() -> Vec<CatalogueBadge> {
@@ -516,6 +529,11 @@ fn meta_from_entry(entry: &universal_cache_service::UniversalCacheEntry) -> Badg
             .get("enrichment")
             .filter(|v| !v.is_null())
             .cloned(),
+        date_added: entry
+            .data
+            .get("date_added")
+            .and_then(|v| v.as_str())
+            .map(String::from),
     }
 }
 
@@ -694,7 +712,7 @@ fn build_standing_with(
         let key = badge.key();
         let own = metadata
             .get(&key)
-            .and_then(|meta| badge_window::resolve(meta.more_info.as_deref(), meta.enrichment.as_ref()))
+            .and_then(BadgeMeta::window)
             .map(|w| w.runs);
         let Some(runs) = own.or_else(|| fills.get(&key).map(|f| f.runs.clone())) else {
             continue;
@@ -1220,10 +1238,7 @@ pub async fn window_for(
         .ok()
         .flatten()
         .filter(|entry| entry.cache_type == CacheType::Badge)
-        .and_then(|entry| {
-            let meta = meta_from_entry(&entry);
-            badge_window::resolve(meta.more_info.as_deref(), meta.enrichment.as_ref())
-        })
+        .and_then(|entry| meta_from_entry(&entry).window())
         .map(|w| w.runs);
     if own.is_some() {
         return own;
@@ -1273,6 +1288,7 @@ mod tests {
             enrichment: Some(
                 json!({ "starts_utc": iso(start), "ends_utc": iso(end), "action": "Watch it" }),
             ),
+            date_added: None,
         }
     }
 
@@ -1308,6 +1324,7 @@ mod tests {
             BadgeMeta {
                 more_info: Some("Given to subscribers.".into()),
                 enrichment: None,
+                date_added: None,
             },
         );
         (catalogue, meta)
@@ -1553,6 +1570,7 @@ mod tests {
                 "An evolved form of the {base} global chat badge. Evolution is available until January 30, 2099."
             )),
             enrichment: None,
+            date_added: None,
         };
         let mut meta = HashMap::new();
         meta.insert("pikachu/1".to_string(), evolves("Pichu"));

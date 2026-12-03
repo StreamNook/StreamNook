@@ -531,6 +531,43 @@ pub fn resolve(
     resolve_with_year(more_info, enrichment, current_local_year())
 }
 
+/// `resolve` for a catalogue badge whose metadata says when Twitch added it
+/// ("2 December 2024"). Year-less prose is read in the year the badge was
+/// added, not the current one, so last year's "December 3–15" does not read as
+/// open again every December. Copy written in late December for a January
+/// event would end long before the badge was added when read that way, so it
+/// is read in the following year. Without a readable date this is `resolve`.
+pub fn resolve_added(
+    more_info: Option<&str>,
+    enrichment: Option<&serde_json::Value>,
+    date_added: Option<&str>,
+) -> Option<ResolvedWindow> {
+    let Some(added) = date_added.and_then(parse_date_added) else {
+        return resolve(more_info, enrichment);
+    };
+    let year = added.year();
+    let window = resolve_with_year(more_info, enrichment, year)?;
+    if window.source != WindowSource::Prose {
+        return Some(window);
+    }
+    let added_ms = local_ms(year, added.month0(), added.day() as i64, 0, 0, 0)?;
+    let month_ms = 30 * 24 * 3_600_000;
+    let ended_before_added = window
+        .runs
+        .iter()
+        .all(|r| r.end_ms.is_some_and(|e| e < added_ms - month_ms));
+    if ended_before_added {
+        resolve_with_year(more_info, enrichment, year + 1)
+    } else {
+        Some(window)
+    }
+}
+
+/// The catalogue's `date_added` ("2 December 2024").
+fn parse_date_added(text: &str) -> Option<NaiveDate> {
+    NaiveDate::parse_from_str(text.trim(), "%d %B %Y").ok()
+}
+
 pub(crate) fn resolve_with_year(
     more_info: Option<&str>,
     enrichment: Option<&serde_json::Value>,
@@ -704,6 +741,48 @@ mod tests {
 
     fn end(r: &WindowRun) -> chrono::DateTime<Local> {
         local(r.end_ms.unwrap())
+    }
+
+    // Together For Good '24 copy as the catalogue holds it.
+    const PIXEL_HEARTS: &str = "During the “Together For Good” campaign (December 3–15), viewers could earn up to three unique badges by donating through the Twitch Charity tool.";
+
+    #[test]
+    fn year_less_prose_is_read_in_the_year_the_badge_was_added() {
+        let w = resolve_added(Some(PIXEL_HEARTS), None, Some("2 December 2024")).unwrap();
+        assert_eq!(start(&w.runs[0]).year(), 2024);
+        assert_eq!((end(&w.runs[0]).month(), end(&w.runs[0]).day()), (12, 15));
+        // So in December 2026 the 2024 hearts are over, not open again.
+        let dec_2026 = local_ms(2026, 11, 5, 12, 0, 0).unwrap();
+        assert_eq!(status_at(&w.runs, dec_2026), WindowStatus::Expired);
+    }
+
+    #[test]
+    fn a_january_event_added_in_late_december_is_read_in_the_next_year() {
+        let w = resolve_added(Some("Event duration: Jan 5 - Jan 10"), None, Some("28 December 2025")).unwrap();
+        assert_eq!(start(&w.runs[0]).year(), 2026);
+        assert_eq!(start(&w.runs[0]).day(), 5);
+    }
+
+    #[test]
+    fn a_dated_window_ignores_the_added_date() {
+        let w = resolve_added(
+            Some("Event duration: December 6, 2025 – December 7, 2025"),
+            None,
+            Some("2 December 2024"),
+        )
+        .unwrap();
+        assert_eq!(start(&w.runs[0]).year(), 2025);
+        let campaign = json!({ "starts_utc": "2026-12-03T08:00:00Z", "ends_utc": "2026-12-15T07:59:00Z" });
+        let w = resolve_added(Some(PIXEL_HEARTS), Some(&campaign), Some("2 December 2024")).unwrap();
+        assert_eq!(w.source, WindowSource::Campaign);
+    }
+
+    #[test]
+    fn without_a_readable_added_date_year_less_prose_keeps_the_current_year() {
+        for added in [None, Some(""), Some("sometime")] {
+            let w = resolve_added(Some(PIXEL_HEARTS), None, added).unwrap();
+            assert_eq!(start(&w.runs[0]).year(), current_local_year());
+        }
     }
 
     #[test]
