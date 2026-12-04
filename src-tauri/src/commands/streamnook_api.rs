@@ -46,6 +46,11 @@ const ALLOWED_PATHS: &[&str] = &[
     // Twitch Recap hours. Written by the Rust recap service, and by the profile
     // switch that takes them back off; the member comes from the token.
     "/api/v1/stats/recap",
+    // The Recap's collector standing: the member's Twitch badges new in a year
+    // go up, their place among members and their months of support come back.
+    // The member comes from the token; the server counts 7TV and StreamNook.
+    // Rust only (`RUST_ONLY_PATHS`).
+    "/api/v1/recap/haul",
     // Which sections the member hides from their public profile. The member
     // comes from the token; the server refreshes their public page on save.
     "/api/v1/profile/prefs",
@@ -74,7 +79,12 @@ const ALLOWED_PATHS: &[&str] = &[
 ];
 
 /// Allowed paths only Rust may call. `streamnook_api_post` refuses them.
-const RUST_ONLY_PATHS: &[&str] = &["/api/v1/automations/claim"];
+const RUST_ONLY_PATHS: &[&str] = &[
+    "/api/v1/automations/claim",
+    // The haul's Twitch count is the one part the server takes on trust: only
+    // Rust, which counted it, may send it.
+    "/api/v1/recap/haul",
+];
 
 /// Whether a page may post to `path` through `streamnook_api_post`.
 fn page_may_post(path: &str) -> bool {

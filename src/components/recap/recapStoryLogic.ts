@@ -2,7 +2,7 @@
 // press is window chrome, where focus goes on close, and the shell's own words.
 // The phone story (B3) reuses the paging, swipe and copy rules.
 import type { CSSProperties } from 'react';
-import type { RecapAnswerState, RecapCard, RecapCardKind, RecapStory, ShareResult } from '../../types/recap';
+import type { RecapAnswerState, RecapCard, RecapCardKind, RecapEmote, RecapPage, RecapStory, ShareResult } from '../../types/recap';
 
 /** Twitch's purple: the Twitch mark, the intro's color and the shown year. */
 export const TWITCH_PURPLE = '#9146FF';
@@ -17,6 +17,44 @@ export const RECAP_STAGE_TEXT = {
 /** One card of a kind from the story, typed. */
 export function cardOf<K extends RecapCardKind>(story: RecapStory, kind: K): Extract<RecapCard, { kind: K }> | undefined {
   return story.cards.find((c): c is Extract<RecapCard, { kind: K }> => c.kind === kind);
+}
+
+/** The story's pages before the share card: Twitch's cards, then StreamNook's
+ *  when the story carries its part (the newest year's only). Its counts page
+ *  comes only when there is something on it past the hours. */
+export function storyPages(story: RecapStory): RecapPage[] {
+  const pages: RecapPage[] = [...story.cards];
+  // The hours in other words, right after the intro that shows them.
+  if (story.hours_math) {
+    const intro = pages.findIndex((p) => p.kind === 'intro');
+    pages.splice(intro + 1, 0, { kind: 'hours_math' });
+  }
+  // What came out this year and is yours, at the end of Twitch's year: before
+  // the thank-you and the years, which close it.
+  if (story.collection) {
+    const closing = pages.findIndex((p) => p.kind === 'thank_you' || p.kind === 'years');
+    pages.splice(closing < 0 ? pages.length : closing, 0, { kind: 'collection' });
+  }
+  const sn = story.streamnook;
+  if (!sn) return pages;
+  const more = sn.stats.length > 0 || sn.favorite !== null || sn.emotes.length > 0;
+  pages.push({ kind: 'streamnook_hours' });
+  if (more) pages.push({ kind: 'streamnook_stats' });
+  if (story.memes && story.memes.wall.length > 0) pages.push({ kind: 'streamnook_memes' });
+  return pages;
+}
+
+/** One of the story's poking-fun emotes by name, when Rust sent it. */
+export function decorEmote(story: RecapStory, name: string): RecapEmote | null {
+  return story.decor?.find((e) => e.text === name) ?? null;
+}
+
+/** The share pictures the share card offers, in its order: Twitch's Recap
+ *  (Twitch's own image when it has one, else ours), and with StreamNook's part
+ *  also StreamNook's picture and the two together. */
+export type SharePick = 'twitch' | 'streamnook' | 'both';
+export function sharePicks(story: RecapStory): SharePick[] {
+  return story.streamnook ? ['twitch', 'streamnook', 'both'] : ['twitch'];
 }
 
 /** Presses and keys on these act on the control and never page the story (D15). */

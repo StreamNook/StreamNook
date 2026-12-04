@@ -138,6 +138,24 @@ pub struct RecapStory {
     /// Empty cards are left out; the shells draw the share card last.
     pub cards: Vec<RecapCard>,
     pub share: RecapShare,
+    /// StreamNook's own part, after Twitch's cards: only on the newest year's
+    /// story, attached as the answer leaves (`recap_story`), never kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streamnook: Option<crate::services::recap_streamnook::StreamNookRecap>,
+    /// The "in other words" page for the year's hours, attached the same way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hours_math: Option<crate::services::recap_hours_math::HoursMath>,
+    /// The meme page (chat's top emotes, the ones you sent lit), with
+    /// StreamNook's part only, attached the same way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memes: Option<crate::services::recap_memes::RecapMemes>,
+    /// The badges and paints new in the year that are yours, attached the
+    /// same way, on every year's story.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<crate::services::recap_collection::RecapCollection>,
+    /// The emotes the story pokes fun with, attached the same way.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decor: Vec<RecapEmote>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -560,6 +578,11 @@ pub(crate) fn build_story(
                 link: SHARE_LINK.into(),
                 emote: EmoteState::None,
             },
+            streamnook: None,
+            hours_math: None,
+            memes: None,
+            collection: None,
+            decor: Vec::new(),
         },
     })
 }

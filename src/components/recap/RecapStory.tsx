@@ -34,6 +34,7 @@ import {
   recapSwipeStep,
   recapZoneStep,
   storyChromeInside,
+  storyPages,
   type RecapStep,
 } from './recapStoryLogic';
 
@@ -123,11 +124,12 @@ export default function RecapStory({ year, homeVisible, changelogOpen }: RecapSt
   // ---- What shows ----
   const shown = view !== null && view.year === requested ? view.answer : null;
   const story = shown?.state === 'ready' ? shown.story : null;
-  const pages = story ? story.cards.length + 1 : 1;
+  const storyCards = story ? storyPages(story) : [];
+  const pages = story ? storyCards.length + 1 : 1;
   const index = pos.year === requested ? Math.min(pos.index, pages - 1) : 0;
   const dir = pos.year === requested ? pos.dir : 1;
-  const card = story !== null && index < story.cards.length ? story.cards[index] : null;
-  const onShareCard = story !== null && index === story.cards.length;
+  const card = story !== null && index < storyCards.length ? storyCards[index] : null;
+  const onShareCard = story !== null && index === storyCards.length;
   const emoteGranted = story !== null && (story.share.emote === 'granted' || grantedYears.has(story.year));
   const stateCopy = shown !== null && shown.state !== 'ready' ? recapStateCopy(shown.state, requested) : null;
   const instant = motionOff || quiet;

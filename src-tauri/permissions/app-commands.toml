@@ -802,6 +802,7 @@ allow = [
   "get_resub_notification",
   "use_resub_token",
   "recap_story",
+  "recap_shelf",
   "set_recap_home_card_dismissed",
   "recap_share",
   "recap_share_preview",

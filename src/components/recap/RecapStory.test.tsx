@@ -703,7 +703,7 @@ describe('the share card (D17)', () => {
       img.dispatchEvent(new Event('error'));
     });
     expect(card().querySelector('img[src="https://static-cdn/recap-summary.png"]')).toBeNull();
-    expect(previewAsks().map((a) => a.args)).toEqual([{ year: 2026 }]);
+    expect(previewAsks().map((a) => a.args)).toEqual([{ year: 2026, image: 'ours' }]);
     await act(async () => {
       previewAsks()[0].resolve({ data_url: OUR_PNG });
     });
@@ -718,8 +718,10 @@ describe('the share card (D17)', () => {
     next();
     next();
     next();
-    expect(previewAsks().map((a) => a.args)).toEqual([{ year: 2026 }]);
+    expect(previewAsks().map((a) => a.args)).toEqual([{ year: 2026, image: 'ours' }]);
     expect(shown()?.getAttribute('data-recap-share-preview')).toBe('drawing');
+    // Without StreamNook's part there is one picture, so no choice.
+    expect(document.querySelector('[data-share-pick]')).toBeNull();
     expect(card().querySelector('img')).toBeNull();
     await act(async () => {
       previewAsks()[0].resolve({ data_url: OUR_PNG });
@@ -732,6 +734,63 @@ describe('the share card (D17)', () => {
     expect(shareAsks()[0].args).toEqual({ year: 2026, image: 'ours', action: 'copy' });
   });
   // Catches: a preview drawn in the webview (a different layout) instead of Rust's render.
+
+  it("with StreamNook's part, offers three pictures and previews and shares the one picked", async () => {
+    const twitch_images = [{ card_id: 'summary', locale: 'en-US', url: 'https://static-cdn/recap-summary.png' }];
+    const streamnook = {
+      hours_text: '1,204',
+      hours_label: 'hours watched on StreamNook',
+      roast: null,
+      member_text: 'Member #12',
+      stats: [],
+      favorite: null,
+      emotes: [],
+      emotes_text: null,
+    };
+    await open(
+      2026,
+      ready(2026, { streamnook, share: { twitch_images, link: 'https://www.twitch.tv/annual-recap', emote: 'available' } }),
+    );
+    for (let i = 0; i < 8 && kind() !== 'share'; i++) next();
+    expect(kind()).toBe('share');
+    const picks = () => [...document.querySelectorAll('[data-share-pick]')];
+    expect(picks().map((p) => p.getAttribute('data-share-pick'))).toEqual(['twitch', 'streamnook', 'both']);
+    expect(picks().map((p) => p.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
+    // Twitch's Recap first, Twitch's own image; the other two are drawn at once
+    // for their choices, each asked for once.
+    expect(shown()?.getAttribute('src')).toBe('https://static-cdn/recap-summary.png');
+    expect(previewAsks().map((a) => a.args)).toEqual([
+      { year: 2026, image: 'streamnook' },
+      { year: 2026, image: 'both' },
+    ]);
+    const SN_PNG = 'data:image/png;base64,U04=';
+    await act(async () => {
+      previewAsks()[0].resolve({ data_url: SN_PNG });
+    });
+    // Each choice shows its own picture small.
+    const thumb = (i: number) => picks()[i].querySelector('[data-share-thumb]');
+    expect(thumb(0)?.getAttribute('src')).toBe('https://static-cdn/recap-summary.png');
+    expect(thumb(1)?.getAttribute('src')).toBe(SN_PNG);
+    expect(thumb(2)).toBeNull();
+
+    act(() => (picks()[1] as HTMLElement).click());
+    expect(picks()[1].getAttribute('aria-checked')).toBe('true');
+    expect(shown()?.getAttribute('data-recap-share-preview')).toBe('streamnook');
+    expect(shown()?.getAttribute('src')).toBe(SN_PNG);
+    act(() => button('Save image').click());
+    expect(shareAsks()[0].args).toEqual({ year: 2026, image: 'streamnook', action: 'save' });
+
+    act(() => (picks()[2] as HTMLElement).click());
+    // The last picture never stands in for the one now picked.
+    expect(shown()?.getAttribute('data-recap-share-preview')).toBe('drawing');
+    act(() => button('Copy image').click());
+    expect(shareAsks().at(-1)?.args).toEqual({ year: 2026, image: 'both', action: 'copy' });
+
+    act(() => (picks()[0] as HTMLElement).click());
+    expect(shown()?.getAttribute('src')).toBe('https://static-cdn/recap-summary.png');
+    expect(previewAsks()).toHaveLength(2);
+  });
+  // Catches: a share that sends one picture while the card shows another.
 
   it("shows Rust's sentence when our picture could not be drawn", async () => {
     await open();
@@ -819,4 +878,85 @@ describe('answers that are not a story', () => {
     next();
     expect(kind()).toBe('not_ready');
   });
+});
+
+// ---- The haul and the meme wall -------------------------------------------
+
+describe('the haul and the meme wall', () => {
+  const streamnook = {
+    hours_text: '1,204',
+    hours_label: 'hours watched on StreamNook',
+    roast: null,
+    member_text: null,
+    stats: [],
+    favorite: null,
+    emotes: [],
+    emotes_text: null,
+  };
+  const collection = {
+    haul_text: '17',
+    haul_label: 'new in your collection',
+    rank: 'Completionist',
+    rank_line: 'At this point the badges collect you.',
+    twitch: {
+      count_text: '12',
+      label: 'new Twitch badges',
+      total_text: '48 of 612 collected',
+      badges: [{ id: 'b1', name: 'Hype Train 2026', image_url: 'https://static-cdn/b1.png' }],
+      rarest: null,
+    },
+    seventv: null,
+    accolades: null,
+    standing: { place_text: '#4', line: 'Top ten collector on StreamNook', note: 'Among StreamNook members who opened their 2026 Recap' },
+    supporter: { key: 'supporter', value_text: '14', label: 'months supporting StreamNook' },
+  };
+  const meme = (id: string, sent: boolean) => ({
+    id,
+    text: id.toUpperCase(),
+    image_url: `https://cdn.7tv.app/emote/${id}/3x.webp`,
+    still_url: `https://cdn.7tv.app/emote/${id}/3x_static.png`,
+    count_text: sent ? '9 uses' : null,
+  });
+  const memes = {
+    known_text: '1',
+    known_label: "of chat's top 30 emotes are in your vocabulary",
+    verdict: 'Tourist',
+    verdict_line: 'Lurking with intent.',
+    verdict_emote: null,
+    wall: [meme('kekw', true), meme('xdd', false)],
+    go_to: null,
+    trending: [],
+  };
+  const goTo = (page: string) => {
+    for (let i = 0; i < 12 && kind() !== page; i++) next();
+    expect(kind()).toBe(page);
+  };
+
+  it('shows the standing, the badges and the months supporting StreamNook, and leaves the rank line to a haul with no standing', async () => {
+    await open(2026, ready(2026, { collection, streamnook, memes }));
+    goTo('collection');
+    expect(card().querySelector('[data-recap-standing]')?.textContent).toContain('#4');
+    expect(card().querySelector('[data-recap-standing]')?.textContent).toContain('Top ten collector on StreamNook');
+    expect(card().querySelector('img[alt="Hype Train 2026"]')).not.toBeNull();
+    expect(card().textContent).toContain('months supporting StreamNook');
+    expect(card().textContent).not.toContain('At this point the badges collect you.');
+  });
+
+  it('a wall emote that will not load tries its still frame, and only then shows its name', async () => {
+    await open(2026, ready(2026, { collection, streamnook, memes }));
+    goTo('streamnook_memes');
+    const tile = () => card().querySelector('[data-recap-meme="lit"]')!;
+    expect(tile().querySelector('img')?.getAttribute('src')).toBe('https://cdn.7tv.app/emote/kekw/3x.webp');
+    act(() => {
+      tile().querySelector('img')!.dispatchEvent(new Event('error'));
+    });
+    expect(tile().querySelector('img')?.getAttribute('src')).toBe('https://cdn.7tv.app/emote/kekw/3x_static.png');
+    act(() => {
+      tile().querySelector('img')!.dispatchEvent(new Event('error'));
+    });
+    expect(tile().querySelector('img')).toBeNull();
+    expect(tile().textContent).toBe('KEKW');
+    expect(card().querySelector('[data-recap-meme="dim"]')).not.toBeNull();
+  });
+  // Catches: a wall of names where pictures should be (the animated file is heavy and can fail).
 });

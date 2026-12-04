@@ -14,6 +14,7 @@ import { checkForAndroidUpdate, openAndroidUpdate, type AndroidUpdate } from '..
 import { OwnIdentityCard, SignedOutIdentityCard } from '../profile/OwnIdentityHeader';
 import { SettingsDirectory } from './SettingsSearch';
 import { AccountsCard } from '../profile/AccountsCard';
+import { RecapYouSection } from '../recap/RecapYouSection';
 
 const START_TABS: Segment<MobileTab>[] = [
   { value: 'following', label: 'Following' },
@@ -166,6 +167,9 @@ export const YouScreen: React.FC = () => {
           </div>
         </>
       )}
+
+      {/* Every year of the viewer's Twitch Recap, any day of the year. */}
+      {currentUser?.user_id && <RecapYouSection />}
 
       {/* Where the app lands on open. Following is the right default for most
           people, but someone who lives in Browse or checks drops first should

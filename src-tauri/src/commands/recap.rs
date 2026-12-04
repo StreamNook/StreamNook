@@ -1,4 +1,5 @@
-//! Twitch Recap commands: the story, the Home card's close button, and sharing.
+//! Twitch Recap commands: the story, the shelf of years, the Home card's close
+//! button, and sharing.
 //!
 //! Sharing works on the primary account's kept story, never on URLs a shell
 //! sends. The picture is Twitch's own share image when the story has one (the
@@ -27,14 +28,32 @@ use serde::{Deserialize, Serialize};
 
 use crate::rt::AppHandle;
 use crate::services::account_store::AccountStore;
-use crate::services::recap_share_image::{self as share_image, Drawn, Kept, Purpose};
+use crate::services::recap_share_image::{self as share_image, Drawn, Kept, PictureKind, Purpose};
+use crate::services::{recap_collection, recap_hours_math, recap_memes, recap_streamnook};
+use crate::services::twitch_recap::RecapShelfYear;
 use crate::services::twitch_recap_story::{self as story, RecapStoryAnswer};
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum ShareImage {
+    /// Twitch's own share image (ours when Twitch has none).
     Twitch,
+    /// The Twitch Recap picture StreamNook draws.
     Ours,
+    /// StreamNook's own picture: its hours, the haul, the meme verdict.
+    Streamnook,
+    /// The two together.
+    Both,
+}
+
+impl ShareImage {
+    fn kind(self) -> PictureKind {
+        match self {
+            ShareImage::Streamnook => PictureKind::StreamNook,
+            ShareImage::Both => PictureKind::Both,
+            ShareImage::Twitch | ShareImage::Ours => PictureKind::Twitch,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -77,6 +96,7 @@ const COPY_FAILED: &str = "Could not copy the image.";
 const SAVE_FAILED: &str = "Could not save the image.";
 const LINK_FAILED: &str = "Could not copy the link.";
 const DOWNLOAD_FAILED: &str = "Could not get Twitch's Recap image. Try again.";
+const NO_STREAMNOOK: &str = "StreamNook's stats are on your newest Recap.";
 
 /// Twitch's share image may be no larger than this.
 const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
@@ -95,7 +115,52 @@ pub async fn recap_story(
     year: i32,
     refresh: bool,
 ) -> Result<RecapStoryAnswer, String> {
-    Ok(story::answer(&app, year, refresh).await)
+    let mut answer = story::answer(&app, year, refresh).await;
+    // StreamNook's own part rides on the newest year's story only (its counts
+    // are all time, not that year's).
+    if let RecapStoryAnswer::Ready { story } = &mut answer {
+        if let Some(account) = AccountStore::primary() {
+            // The badges and paints new in the year are dated by their release,
+            // so every year's story has its own; StreamNook's part (and the
+            // meme page with it) rides on the newest year's only.
+            let newest = recap_streamnook::rides_on(story.year, &story.years);
+            let (collection, part, memes) = tokio::join!(
+                recap_collection::for_account(&app, &account.user_id, story.year),
+                async {
+                    if newest {
+                        recap_streamnook::for_member(&account.user_id, &account.login).await
+                    } else {
+                        None
+                    }
+                },
+                async {
+                    if newest {
+                        recap_memes::for_member(&account.user_id).await
+                    } else {
+                        None
+                    }
+                },
+            );
+            story.collection = collection;
+            story.memes = memes.filter(|_| part.is_some());
+            story.streamnook = part;
+            // The year's hours as days, movies and flights, with a line about them.
+            if let Some(cached) = story::cached_story(&account.user_id, story.year) {
+                story.hours_math = recap_hours_math::build_now(cached.hours);
+            }
+        }
+        story.decor = recap_hours_math::decor();
+    }
+    Ok(answer)
+}
+
+/// The Recap shelf: every year of the primary account's Recap the story can
+/// open, newest first, any day of the year. Empty when signed out.
+#[tauri::command]
+pub async fn recap_shelf() -> Result<Vec<RecapShelfYear>, String> {
+    Ok(AccountStore::primary()
+        .map(|account| crate::services::twitch_recap::shelf(&account.user_id))
+        .unwrap_or_default())
 }
 
 /// Closes (`true`) or reopens (`false`) the Recap card on Following for `year`.
@@ -133,14 +198,19 @@ pub async fn recap_share(
     Ok(outcome)
 }
 
-/// The picture StreamNook draws for `year`, for the share card to show when
-/// Twitch has none (or Twitch's would not load): the PNG a share of ours
+/// A picture StreamNook draws for `year` (`image`: ours, the default, or
+/// StreamNook's, or both), for the share card to show: the PNG a share of it
 /// sends, drawn once and kept. The `Err` is a short sentence.
 #[tauri::command]
-pub async fn recap_share_preview(app: AppHandle, year: i32) -> Result<SharePreview, String> {
+pub async fn recap_share_preview(
+    app: AppHandle,
+    year: i32,
+    image: Option<ShareImage>,
+) -> Result<SharePreview, String> {
     let account = AccountStore::primary().ok_or_else(|| NOT_SIGNED_IN.to_string())?;
     let cached = kept_story(&app, &account.user_id, year).await?;
-    let drawn = render_ours(&account.user_id, year, &cached, Purpose::Preview).await?;
+    let kind = image.unwrap_or(ShareImage::Ours).kind();
+    let drawn = render_ours(&app, &account.user_id, year, &cached, kind, Purpose::Preview).await?;
     Ok(SharePreview {
         data_url: drawn.data_url(),
     })
@@ -262,9 +332,9 @@ async fn picture(
 ) -> Result<Picture, String> {
     let cached = kept_story(app, account, year).await?;
     let urls = twitch_urls(&cached);
-    // Ours when Twitch has no image for the year.
-    if image == ShareImage::Ours || urls.is_empty() {
-        return render_ours(account, year, &cached, Purpose::Share)
+    // Ours when asked for, or when Twitch has no image for the year.
+    if image != ShareImage::Twitch || urls.is_empty() {
+        return render_ours(app, account, year, &cached, image.kind(), Purpose::Share)
             .await
             .map(Picture::Ours);
     }
@@ -285,23 +355,56 @@ async fn picture(
     }
 }
 
-/// Our picture per (account, year), drawn once: the preview and every share
-/// of ours read it (one drawing at a time; a second ask joins it).
+/// Our pictures per (account, year, kind), each drawn once: the preview and
+/// every share of it read it (one drawing at a time; a second ask joins it).
 static KEPT: Lazy<Kept> = Lazy::new(Kept::new);
 
 async fn render_ours(
+    app: &AppHandle,
     account: &str,
     year: i32,
     cached: &story::CachedStory,
+    kind: PictureKind,
     purpose: Purpose,
 ) -> Result<Arc<Drawn>, String> {
-    let model = share_image::ShareCardModel::from_cached(cached);
-    KEPT.get((account.to_string(), year), model, purpose, share_image::render)
+    let mut model = share_image::ShareCardModel::from_cached(cached);
+    if kind != PictureKind::Twitch {
+        model = with_streamnook(app, account, year, cached, model, kind).await?;
+    }
+    KEPT.get((account.to_string(), year, kind), model, purpose, share_image::render)
         .await
         .map_err(|e| {
             warn!("[RecapShare] {e}");
             DRAW_FAILED.to_string()
         })
+}
+
+/// StreamNook's part of a picture, as the story shows it: its hours and stats
+/// (the newest year's only), the year's haul and the meme verdict. Each is
+/// kept for minutes by its own service, so this rarely asks anyone.
+async fn with_streamnook(
+    app: &AppHandle,
+    account: &str,
+    year: i32,
+    cached: &story::CachedStory,
+    model: share_image::ShareCardModel,
+    kind: PictureKind,
+) -> Result<share_image::ShareCardModel, String> {
+    if !recap_streamnook::rides_on(year, &cached.story.years) {
+        return Err(NO_STREAMNOOK.to_string());
+    }
+    let (part, collection, memes) = tokio::join!(
+        recap_streamnook::for_member(account, &cached.story.login),
+        recap_collection::for_account(app, account, year),
+        recap_memes::for_member(account),
+    );
+    let part = part.ok_or_else(|| NO_STREAMNOOK.to_string())?;
+    Ok(model.with_streamnook(
+        kind,
+        share_image::ShareStreamNook::from_recap(&part),
+        collection.as_ref().map(share_image::ShareHaul::from_collection),
+        memes.as_ref().map(share_image::ShareMemes::from_memes),
+    ))
 }
 
 // ── Downloading Twitch's image ─────────────────────────────────────────────
@@ -630,6 +733,15 @@ mod tests {
         );
         let image: ShareImage = serde_json::from_str(r#""ours""#).unwrap();
         assert_eq!(image, ShareImage::Ours);
+        // The shells' words for the three pictures we draw.
+        for (word, kind) in [
+            ("ours", PictureKind::Twitch),
+            ("streamnook", PictureKind::StreamNook),
+            ("both", PictureKind::Both),
+        ] {
+            let image: ShareImage = serde_json::from_str(&format!("\"{word}\"")).unwrap();
+            assert_eq!(image.kind(), kind);
+        }
         let action: ShareAction = serde_json::from_str(r#""link""#).unwrap();
         assert_eq!(action, ShareAction::Link);
     }
@@ -661,6 +773,10 @@ mod tests {
         img.put_pixel(3, 4, image::Rgba([145, 70, 255, 255]));
         Arc::new(Drawn {
             model: share_image::ShareCardModel {
+                kind: PictureKind::Twitch,
+                sn: None,
+                haul: None,
+                memes: None,
                 year: 2026,
                 name: "Viewer".into(),
                 login: "viewer".into(),
@@ -709,12 +825,12 @@ mod tests {
     fn the_preview_and_the_share_read_the_kept_picture() {
         let src = source();
         let preview = fn_body(&src, "pub async fn recap_share_preview(");
-        assert!(preview.contains("render_ours(&account.user_id, year, &cached, Purpose::Preview)"));
+        assert!(preview.contains("render_ours(&app, &account.user_id, year, &cached, kind, Purpose::Preview)"));
         assert!(preview.contains("drawn.data_url()"));
         let share = fn_body(&src, "async fn picture(");
-        assert!(share.contains("render_ours(account, year, &cached, Purpose::Share)"));
+        assert!(share.contains("render_ours(app, account, year, &cached, image.kind(), Purpose::Share)"));
         let render = fn_body(&src, "async fn render_ours(");
-        assert!(render.contains("KEPT.get("));
+        assert!(render.contains("KEPT.get((account.to_string(), year, kind)"));
         assert!(!src.contains(&["share_image::", "encode_png(drawn"].concat()));
     }
 

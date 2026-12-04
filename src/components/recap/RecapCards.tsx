@@ -16,15 +16,31 @@ import type { CSSProperties, ReactNode } from 'react';
 import { AnimatePresence, animate, motion, useReducedMotion } from 'framer-motion';
 import { Play } from 'lucide-react';
 import { TwitchGlyph } from '../ui/TwitchGlyph';
+import { Tooltip } from '../ui/Tooltip';
 import { ACCENT_BUTTON } from '../ui/glazeButtons';
 import { isWindowHidden, onWindowVisibility } from '../../utils/windowVisibility';
-import type { RecapCard, RecapCardKind, RecapClip, RecapEmote, RecapStory } from '../../types/recap';
-import { cardOf, recapStateButton, TWITCH_PURPLE, type RecapStateCopy } from './recapStoryLogic';
+import type {
+  RecapCard,
+  RecapCardKind,
+  RecapClip,
+  RecapCollection,
+  RecapEmote,
+  RecapHoursMath,
+  RecapMeme,
+  RecapMemes,
+  RecapPage,
+  RecapStory,
+  StreamNookRecap,
+} from '../../types/recap';
+import streamnookLogo from '../../assets/streamnook-logo-128.webp';
+import { computePaintStyle } from '../../services/paintStyle';
+import { cardOf, decorEmote, recapStateButton, TWITCH_PURPLE, type RecapStateCopy } from './recapStoryLogic';
 
 // ---- Colors and the field -------------------------------------------------
 
-/** A page of the story: a card, or the share card drawn last. */
-export type RecapPageKind = RecapCardKind | 'share';
+/** A page of the story: a card (Twitch's or StreamNook's), or the share card
+ *  drawn last. */
+export type RecapPageKind = RecapPage['kind'] | 'share';
 
 /** Each page's two colors: the lead and its partner. Fixed, not the theme's:
  *  the story is its own dark stage on every theme. */
@@ -36,6 +52,11 @@ const PALETTE: Record<RecapPageKind, readonly [string, string]> = {
   community: ['#FF7A1A', '#FFD23F'],
   thank_you: ['#FF6BD6', TWITCH_PURPLE],
   years: ['#7CFF4F', '#2EE6C8'],
+  hours_math: ['#FFD23F', '#FF4F8B'],
+  streamnook_hours: ['#4FD1C5', '#6E8BFF'],
+  streamnook_stats: ['#C08BFF', '#4FD1C5'],
+  streamnook_memes: ['#A3FF47', '#FF4FD8'],
+  collection: ['#FFC94D', '#B57BFF'],
   share: [TWITCH_PURPLE, '#38E1FF'],
 };
 
@@ -103,6 +124,27 @@ const BUBBLES: readonly (readonly [number, number, number])[] = [
   [22, 47, 18],
 ];
 
+/** StreamNook's cube lattice: each cube's center, offset every other row. */
+const CUBES: readonly (readonly [number, number])[] = Array.from({ length: 9 * 10 }, (_, i) => {
+  const row = Math.floor(i / 10);
+  const col = i % 10;
+  return [col * 10.4 + (row % 2 ? 5.2 : 0) - 4, row * 18 + 4] as const;
+});
+
+/** The meme page's sparkles: x, y, size, which color. In the margins and the
+ *  foot, clear of the wall. */
+const STICKERS: readonly (readonly [number, number, number, 0 | 1])[] = [
+  [4, 30, 2.2, 0],
+  [86, 24, 1.6, 1],
+  [3, 58, 1.4, 1],
+  [87, 52, 2.4, 0],
+  [5, 120, 2, 1],
+  [86, 112, 1.5, 0],
+  [12, 152, 1.8, 0],
+  [46, 156, 1.3, 1],
+  [78, 151, 2.2, 1],
+];
+
 /** Each page's own art over its field, drawn faint in white and its colors. */
 function FieldArt({ page, a, b }: { page: RecapPageKind; a: string; b: string }) {
   const line = { fill: 'none', stroke: 'white', strokeOpacity: 0.07, strokeWidth: 0.35 } as const;
@@ -114,6 +156,15 @@ function FieldArt({ page, a, b }: { page: RecapPageKind; a: string; b: string })
       break;
     case 'thank_you':
       art = [16, 25, 35, 47, 62, 80, 100].map((r) => <circle key={r} cx={45} cy={110} r={r} {...line} />);
+      break;
+    case 'hours_math':
+      // A clock face's ticks, big, off the top right corner.
+      art = Array.from({ length: 60 }, (_, i) => {
+        const rad = (i * 6 * Math.PI) / 180;
+        const long = i % 5 === 0;
+        const at = (r: number) => `${82 + Math.cos(rad) * r} ${18 + Math.sin(rad) * r}`;
+        return <path key={i} d={`M${at(long ? 44 : 48)}L${at(52)}`} {...line} strokeOpacity={long ? 0.12 : 0.07} strokeWidth={long ? 0.8 : 0.4} />;
+      });
       break;
     case 'channels':
       art = Array.from({ length: 28 }, (_, i) => {
@@ -161,6 +212,38 @@ function FieldArt({ page, a, b }: { page: RecapPageKind; a: string; b: string })
     case 'years':
       art = Array.from({ length: 11 }, (_, i) => <line key={i} x1={0} x2={90} y1={40 + i * 11} y2={40 + i * 11} {...line} />);
       break;
+    case 'streamnook_hours':
+    case 'streamnook_stats':
+      // A lattice of cubes, after StreamNook's own mark: each cube's top face
+      // a touch lighter than its sides.
+      art = CUBES.map(([x, y], i) => (
+        <g key={i} {...line} strokeOpacity={0.045}>
+          <path d={`M${x} ${y - 6}l5.2 3v6l-5.2 3-5.2-3v-6z`} />
+          <path d={`M${x} ${y - 6}l5.2 3-5.2 3-5.2-3z`} fill="white" fillOpacity={0.018} />
+          <path d={`M${x} ${y}v6`} />
+        </g>
+      ));
+      break;
+    case 'collection':
+      // A display case's shelves, faint, down the page.
+      art = Array.from({ length: 9 }, (_, i) => (
+        <g key={i}>
+          <line x1={0} x2={90} y1={22 + i * 17} y2={22 + i * 17} {...line} strokeOpacity={0.06} />
+          <line x1={0} x2={90} y1={22.8 + i * 17} y2={22.8 + i * 17} stroke={a} strokeOpacity={0.05} strokeWidth={0.6} />
+        </g>
+      ));
+      break;
+    case 'streamnook_memes':
+      // A sticker sheet: little sparkles scattered in the page's colors.
+      art = STICKERS.map(([x, y, s, which], i) => (
+        <path
+          key={i}
+          d={`M${x} ${y - s}C${x + s * 0.16} ${y - s * 0.16} ${x + s * 0.16} ${y - s * 0.16} ${x + s} ${y}C${x + s * 0.16} ${y + s * 0.16} ${x + s * 0.16} ${y + s * 0.16} ${x} ${y + s}C${x - s * 0.16} ${y + s * 0.16} ${x - s * 0.16} ${y + s * 0.16} ${x - s} ${y}C${x - s * 0.16} ${y - s * 0.16} ${x - s * 0.16} ${y - s * 0.16} ${x} ${y - s}z`}
+          fill={which ? b : a}
+          fillOpacity={0.16}
+        />
+      ));
+      break;
   }
   return (
     <svg className="absolute inset-0 h-full w-full" viewBox="0 0 90 160" preserveAspectRatio="xMidYMid slice">
@@ -171,7 +254,7 @@ function FieldArt({ page, a, b }: { page: RecapPageKind; a: string; b: string })
 
 // ---- Marks ----------------------------------------------------------------
 
-type MarkKind = RecapCardKind | 'gift' | 'clip' | 'hype' | 'star';
+type MarkKind = RecapCardKind | 'gift' | 'clip' | 'hype' | 'star' | 'days' | 'tv' | 'plane' | 'work' | 'gem';
 
 /** Filled marks (24-unit box unless noted), painted in the page's two colors. */
 const MARKS: Record<Exclude<MarkKind, 'intro' | 'star'>, { box: string; d: string }> = {
@@ -195,6 +278,21 @@ const MARKS: Record<Exclude<MarkKind, 'intro' | 'star'>, { box: string; d: strin
     d: 'M3 8.5A1.5 1.5 0 0 1 4.5 7h15A1.5 1.5 0 0 1 21 8.5V12H3V8.5ZM4.5 13h6.5v9H6a1.5 1.5 0 0 1-1.5-1.5V13Zm8.5 0h6.5v7.5A1.5 1.5 0 0 1 18 22h-5v-9ZM11.4 6.6C9.6 3 6.2 2.4 6.2 4.8c0 1.6 2.3 2.1 5.2 1.8Zm1.2 0c1.8-3.6 5.2-4.2 5.2-1.8 0 1.6-2.3 2.1-5.2 1.8Z',
   },
   clip: { box: '0 0 24 24', d: 'M3 10h18v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 19v-9Zm.2-2.4 15.9-4.3c.8-.2 1.6.3 1.8 1.1l.4 1.5-17.4 4.6-.4-1.5c-.2-.6.1-1.2.7-1.4ZM7 4.9l2.6 3.4M12 3.6l2.6 3.4' },
+  days: {
+    box: '0 0 24 24',
+    d: 'M6 2.5h2V5h8V2.5h2V5h1.5A2.5 2.5 0 0 1 22 7.5v12a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 19.5v-12A2.5 2.5 0 0 1 4.5 5H6V2.5ZM4 10v9.5c0 .3.2.5.5.5h15c.3 0 .5-.2.5-.5V10H4Zm2.5 2.5h3v3h-3v-3Z',
+  },
+  tv: { box: '0 0 24 24', d: 'M4.5 6h15A2.5 2.5 0 0 1 22 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17.5v-9A2.5 2.5 0 0 1 4.5 6ZM8 1.5l4 3.5 4-3.5 1 1.1L13.6 6h-3.2L7 2.6l1-1.1ZM7 21h10v1.5H7z' },
+  plane: { box: '0 0 24 24', d: 'M21.5 16v-2l-8.5-5V3.5a1.5 1.5 0 0 0-3 0V9l-8.5 5v2l8.5-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5l-2-1.5v-5.5l8.5 2.5Z' },
+  work: {
+    box: '0 0 24 24',
+    d: 'M9 3h6a2 2 0 0 1 2 2v1h3.5A1.5 1.5 0 0 1 22 7.5V12H2V7.5A1.5 1.5 0 0 1 3.5 6H7V5a2 2 0 0 1 2-2Zm0 3h6V5H9v1ZM2 13.5h8V15h4v-1.5h8v5a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 18.5v-5Z',
+  },
+  // A cut gem, its facets cut out.
+  gem: {
+    box: '0 0 24 24',
+    d: 'M6.6 2.5h10.8l5.1 6.4L12 21.5 1.5 8.9l5.1-6.4ZM7.5 4.5 4.6 8h3.6l1.4-3.5H7.5Zm4.5.5L10.6 8h2.8L12 5Zm2.4-.5L15.8 8h3.6l-2.9-3.5h-2.1ZM4.9 10l5 6-1.9-6H4.9Zm5.2 0 1.9 6.1 1.9-6.1h-3.8Zm6 0-1.9 6 5-6h-3.1Z',
+  },
   // Twitch's own hype train glyph (as `HypeTrainGlyph` draws it).
   hype: {
     box: '0 0 15 13',
@@ -315,15 +413,13 @@ function Hero({ text, a, b, size, align = 'center' }: { text: string; a: string;
   );
 }
 
-/** A picture inside a ring of the page's two colors, glowing. */
-function Ringed({ url, a, b, className, glow = true }: { url: string | null; a: string; b: string; className: string; glow?: boolean }) {
+/** A picture inside a ring of the page's two colors. Nothing is drawn past
+ *  the ring, so no edge can cut it. */
+function Ringed({ url, a, b, className }: { url: string | null; a: string; b: string; className: string }) {
   return (
     <span
       className={`block shrink-0 rounded-full p-[4%] ${className}`}
-      style={{
-        background: `conic-gradient(from 210deg, ${a}, ${b}, ${a})`,
-        boxShadow: glow ? `0 0 48px ${mix(a, 55)}` : undefined,
-      }}
+      style={{ background: `conic-gradient(from 210deg, ${a}, ${b}, ${a})` }}
     >
       <span className="block h-full w-full rounded-full p-[3%]" style={{ background: STAGE }}>
         <Picture url={url} className="block h-full w-full rounded-full" />
@@ -470,7 +566,7 @@ export function RecapYearChips({
                 ? 'h-7 shrink-0 rounded-full px-3 text-[13px] font-bold tabular-nums text-white'
                 : 'h-7 shrink-0 rounded-full px-2.5 text-[13px] font-semibold tabular-nums text-textSecondary transition-colors hover:bg-white/[0.1] hover:text-textPrimary'
             }
-            style={on ? { background: TWITCH_PURPLE, boxShadow: `0 0 16px ${mix(TWITCH_PURPLE, 55)}` } : undefined}
+            style={on ? { background: TWITCH_PURPLE, boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.22)' } : undefined}
           >
             {y}
           </button>
@@ -502,7 +598,7 @@ export function RecapStateCard({ copy, onAction }: { copy: RecapStateCopy; onAct
 // ---- Cards -----------------------------------------------------------------
 
 export interface RecapCardViewProps {
-  card: RecapCard;
+  card: RecapPage;
   story: RecapStory;
   /** A line under the first card telling how to page (each shell words its own). */
   hint?: string;
@@ -546,7 +642,503 @@ export function RecapCardView({ card, story, hint, onMediaError, onOpenClip, onP
       );
     case 'years':
       return <YearsCard card={card} story={story} a={a} b={b} />;
+    case 'hours_math':
+      return story.hours_math ? <HoursMathCard math={story.hours_math} story={story} a={a} b={b} /> : null;
+    case 'streamnook_hours':
+      return story.streamnook ? <StreamNookHoursCard sn={story.streamnook} story={story} a={a} b={b} /> : null;
+    case 'streamnook_stats':
+      return story.streamnook ? <StreamNookStatsCard sn={story.streamnook} story={story} a={a} b={b} /> : null;
+    case 'streamnook_memes':
+      return story.memes ? <MemesCard memes={story.memes} a={a} b={b} /> : null;
+    case 'collection':
+      return story.collection ? <CollectionCard col={story.collection} story={story} a={a} b={b} /> : null;
   }
+}
+
+// ---- Poking fun ----------------------------------------------------------------
+
+/** One of the story's poking-fun emotes, popping in with a tilt. Never over
+ *  text: callers give it its own place in the layout. */
+function Decor({ emote, className, turn = 0, step = 3 }: { emote: RecapEmote | null; className: string; turn?: number; step?: number }) {
+  if (!emote) return null;
+  return (
+    <motion.img
+      src={emote.image_url}
+      alt=""
+      aria-hidden
+      draggable={false}
+      className={`pointer-events-none shrink-0 object-contain ${className}`}
+      initial={{ opacity: 0, scale: 0.5, rotate: 0 }}
+      animate={{ opacity: 1, scale: 1, rotate: turn }}
+      transition={{ type: 'spring', stiffness: 320, damping: 14, delay: 0.15 + step * 0.07 }}
+    />
+  );
+}
+
+/** A line said to you, with an emote pointing at it from its side. */
+function Jab({ text, emote, a, b, step }: { text: string; emote: RecapEmote | null; step: number } & Colors) {
+  return (
+    <Rise step={step} className="flex items-end gap-2">
+      <Decor emote={emote} className="h-[clamp(56px,19cqw,84px)]" turn={-6} step={step + 1} />
+      <p
+        className="glaze-inset min-w-0 flex-1 rounded-3xl rounded-bl-md px-4 py-3 text-[clamp(15px,4.6cqw,19px)] font-bold leading-snug text-textPrimary"
+        style={{ background: `linear-gradient(150deg, ${mix(a, 24)}, ${mix(b, 10)})` }}
+      >
+        {text}
+      </p>
+    </Rise>
+  );
+}
+
+const MATH_MARKS: Record<string, MarkKind> = { days: 'days', movies: 'clip', seasons: 'tv', flights: 'plane', weeks: 'work' };
+
+/** The year's hours in other words: days, movies, seasons, flights, and a
+ *  line about them with Pepe pointing and laughing. */
+function HoursMathCard({ math, story, a, b }: { math: RecapHoursMath; story: RecapStory } & Colors) {
+  return (
+    <div data-recap-page="hours_math" className="flex flex-1 flex-col gap-4">
+      <Rise step={0} className="flex items-center gap-3">
+        <h2 className="flex min-w-0 flex-1 items-center gap-3 text-balance text-[clamp(24px,7.4cqw,34px)] font-black leading-[1.05] tracking-tight text-textPrimary">
+          <Mark kind="days" a={a} b={b} size="1.05em" />
+          <span className="min-w-0">In other words</span>
+        </h2>
+        <Decor emote={decorEmote(story, 'PepeLaugh')} className="h-[clamp(44px,14cqw,64px)]" turn={8} step={1} />
+      </Rise>
+      <div className="flex flex-1 flex-col justify-center gap-4">
+        <Rise step={1}>
+          <p className="text-[clamp(22px,7cqw,30px)] font-black tracking-tight text-textSecondary">{math.lead}</p>
+        </Rise>
+        {math.lines.length > 0 && (
+          <Rise step={2} className="grid grid-cols-2 gap-2.5">
+            {math.lines.map((l, i) => (
+              <div
+                key={l.key}
+                data-recap-math={l.key}
+                className={`glaze-inset flex min-w-0 flex-col gap-2 rounded-3xl p-4 ${math.lines.length % 2 === 1 && i === math.lines.length - 1 ? 'col-span-2' : ''}`}
+                style={{ background: `linear-gradient(155deg, ${mix(i % 2 ? b : a, 24)}, ${mix(i % 2 ? a : b, 6)})` }}
+              >
+                <Mark kind={MATH_MARKS[l.key] ?? 'star'} a={a} b={b} size={28} />
+                <span className="truncate text-[clamp(34px,12cqw,54px)] font-black leading-none tracking-tight tabular-nums text-textPrimary">
+                  <CountUp text={l.value_text} />
+                </span>
+                <span className="line-clamp-2 text-sm font-semibold text-textSecondary">{l.label}</span>
+              </div>
+            ))}
+          </Rise>
+        )}
+      </div>
+      <Jab text={math.roast} emote={decorEmote(story, 'PepePoint')} a={a} b={b} step={3} />
+    </div>
+  );
+}
+
+// ---- StreamNook's own pages ------------------------------------------------------
+
+/** StreamNook's mark: its cube logo, lifted so its steel cubes read on the
+ *  dark stage. */
+export function StreamNookMark({ size }: { size: number | string }) {
+  return (
+    <img
+      src={streamnookLogo}
+      alt=""
+      aria-hidden
+      draggable={false}
+      className="shrink-0 object-contain"
+      style={{ width: size, height: size, filter: 'brightness(1.9) saturate(1.15)' }}
+    />
+  );
+}
+
+/** A small "All time" chip: StreamNook's counts are not one year's. */
+function AllTime({ a, b }: Colors) {
+  return (
+    <span
+      className="rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.18em]"
+      style={{ background: `linear-gradient(90deg, ${a}, ${b})`, color: STAGE }}
+    >
+      All time
+    </span>
+  );
+}
+
+/** StreamNook's hours: you, your member number, and the hours StreamNook
+ *  counted, huge. */
+function StreamNookHoursCard({ sn, story, a, b }: { sn: StreamNookRecap; story: RecapStory } & Colors) {
+  return (
+    <div data-streamnook-page="hours" className="flex flex-1 flex-col">
+      <Rise step={0} className="flex items-center justify-between gap-3">
+        <h2 className="flex min-w-0 items-center gap-3 text-[clamp(24px,7.4cqw,34px)] font-black leading-[1.05] tracking-tight text-textPrimary">
+          <StreamNookMark size="1.05em" />
+          <span className="min-w-0">Your StreamNook</span>
+        </h2>
+        <AllTime a={a} b={b} />
+      </Rise>
+      <Rise step={1} className="mt-[10cqw] flex flex-col items-center gap-4 text-center">
+        <Ringed url={story.avatar_url} a={a} b={b} className="aspect-square w-[40%]" />
+        <div className="flex max-w-full flex-col items-center">
+          <p className="max-w-full truncate text-xl font-black text-textPrimary">{story.name}</p>
+          {sn.member_text && (
+            <p className="mt-1 text-sm font-extrabold uppercase tracking-[0.2em]" style={{ color: a }}>
+              {sn.member_text}
+            </p>
+          )}
+        </div>
+      </Rise>
+      <Rise step={2} className="my-auto flex flex-col items-center pt-4 text-center">
+        <Hero text={sn.hours_text} a={a} b={b} size="text-[clamp(76px,27cqw,136px)]" />
+        <p className="mt-1.5 text-lg font-semibold text-textSecondary">{sn.hours_label}</p>
+      </Rise>
+      {sn.roast && <Jab text={sn.roast} emote={decorEmote(story, 'KEKW')} a={a} b={b} step={3} />}
+    </div>
+  );
+}
+
+/** What else StreamNook counted: the counts as tiles, the channel you watched
+ *  most, and your emotes. */
+function StreamNookStatsCard({ sn, story, a, b }: { sn: StreamNookRecap; story: RecapStory } & Colors) {
+  const odd = sn.stats.length % 2 === 1;
+  // The channel's picture when Twitch's own cards carry it; else its initial.
+  const favoriteLogin = sn.favorite?.login.toLowerCase();
+  const favoriteAvatar =
+    cardOf(story, 'channels')?.channels.find((c) => c.login.toLowerCase() === favoriteLogin)?.avatar_url ?? null;
+  return (
+    <div data-streamnook-page="stats" className="flex flex-1 flex-col gap-4">
+      <Rise step={0} className="flex items-center justify-between gap-3">
+        <h2 className="flex min-w-0 items-center gap-3 text-[clamp(24px,7.4cqw,34px)] font-black leading-[1.05] tracking-tight text-textPrimary">
+          <StreamNookMark size="1.05em" />
+          <span className="min-w-0">What StreamNook counted</span>
+        </h2>
+      </Rise>
+      <div className="flex flex-1 flex-col justify-center gap-4">
+      {sn.stats.length > 0 && (
+        <Rise step={1} className="grid grid-cols-2 gap-2.5">
+          {sn.stats.map((s, i) => (
+            <div
+              key={s.key}
+              data-streamnook-stat={s.key}
+              className={`glaze-inset flex min-w-0 flex-col gap-1 rounded-3xl p-4 ${odd && i === sn.stats.length - 1 ? 'col-span-2' : ''}`}
+              style={{ background: `linear-gradient(155deg, ${mix(i % 2 ? b : a, 26)}, ${mix(i % 2 ? a : b, 7)})` }}
+            >
+              <span className="truncate text-[clamp(30px,10cqw,44px)] font-black leading-none tracking-tight tabular-nums text-textPrimary">
+                <CountUp text={s.value_text} />
+              </span>
+              <span className="line-clamp-2 text-sm font-semibold text-textSecondary">{s.label}</span>
+            </div>
+          ))}
+        </Rise>
+      )}
+      {sn.favorite && (
+        <Rise step={2} className={`${TILE} flex min-w-0 items-center gap-3 p-3.5`}>
+          {favoriteAvatar ? (
+            <Ringed url={favoriteAvatar} a={a} b={b} className="h-12 w-12" />
+          ) : (
+            <span
+              aria-hidden
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-lg font-black uppercase"
+              style={{ background: `linear-gradient(135deg, ${a}, ${b})`, color: STAGE }}
+            >
+              {sn.favorite.name.slice(0, 1)}
+            </span>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-extrabold uppercase tracking-[0.18em]" style={{ color: a }}>
+              Most watched
+            </p>
+            <p className="truncate text-lg font-black text-textPrimary">{sn.favorite.name}</p>
+          </div>
+          <span className="shrink-0 text-sm font-bold tabular-nums text-textSecondary">{sn.favorite.hours_text}</span>
+        </Rise>
+      )}
+      {sn.emotes.length > 0 && (
+        <Rise step={3} className="flex flex-col gap-2.5">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="text-base font-extrabold text-textPrimary">Your emotes</p>
+            {sn.emotes_text && <p className="truncate text-xs font-semibold text-textSecondary">{sn.emotes_text}</p>}
+          </div>
+          <ol className="flex items-stretch gap-2">
+            {sn.emotes.map((e, i) => (
+              <li
+                key={e.id}
+                className={`${TILE} flex min-w-0 flex-1 flex-col items-center justify-end gap-2 px-1.5 pb-2.5 pt-3`}
+                style={i === 0 ? { background: `linear-gradient(180deg, ${mix(a, 30)}, ${mix(b, 10)})` } : undefined}
+              >
+                <EmoteImage key={e.image_url} emote={e} box={i === 0 ? 'h-12' : 'h-9'} />
+                <span className="max-w-full truncate text-xs font-semibold tabular-nums text-textSecondary">{e.count_text}</span>
+              </li>
+            ))}
+          </ol>
+        </Rise>
+      )}
+      </div>
+    </div>
+  );
+}
+
+/** The year's haul, for collectors: how many badges and paints came out this
+ *  year and are yours, your collector rank, the badges in a case, your rarest
+ *  pull, and your name written in each new paint. */
+function CollectionCard({ col, story, a, b }: { col: RecapCollection; story: RecapStory } & Colors) {
+  const tw = col.twitch;
+  const sv = col.seventv;
+  return (
+    <div data-recap-page="collection" className="flex flex-1 flex-col gap-3.5">
+      <Rise step={0} className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <CardTitle kind="gem" a={a} b={b}>
+            Your {story.year} haul
+          </CardTitle>
+        </div>
+        <Decor emote={decorEmote(story, 'ICANT')} className="h-[clamp(40px,12cqw,56px)]" turn={-8} step={1} />
+      </Rise>
+      <Rise step={1} className="flex items-end gap-3">
+        <p
+          className="bg-clip-text pb-[0.06em] text-[clamp(72px,24cqw,120px)] font-black leading-[0.86] tracking-[-0.045em] tabular-nums text-transparent"
+          style={{ backgroundImage: `linear-gradient(100deg, #ffffff 18%, ${a} 62%, ${b})` }}
+        >
+          <CountUp text={col.haul_text} />
+        </p>
+        <div className="mb-1.5 flex min-w-0 flex-col gap-1">
+          <p className="text-[clamp(14px,4.2cqw,17px)] font-bold leading-snug text-textSecondary">{col.haul_label}</p>
+          <p
+            className="bg-clip-text text-[clamp(20px,6.4cqw,28px)] font-black uppercase leading-none tracking-tight text-transparent"
+            style={{ backgroundImage: `linear-gradient(90deg, ${a}, ${b})` }}
+          >
+            {col.rank}
+          </p>
+        </div>
+      </Rise>
+      <div className="flex flex-1 flex-col justify-center gap-3">
+        {col.standing && (
+          <Rise step={2}>
+            <div
+              data-recap-standing=""
+              className="glaze-inset flex min-w-0 items-center gap-3.5 rounded-3xl px-4 py-3"
+              style={{ background: `linear-gradient(110deg, ${mix(a, 42)}, ${mix(b, 22)} 70%, ${mix(b, 8)})` }}
+            >
+              <p
+                className="shrink-0 bg-clip-text text-[clamp(34px,11cqw,52px)] font-black leading-none tracking-tight tabular-nums text-transparent"
+                style={{ backgroundImage: `linear-gradient(180deg, #ffffff 30%, ${mix(a, 100, '#ffffff')})` }}
+              >
+                {col.standing.place_text}
+              </p>
+              <div className="min-w-0 flex-1">
+                <p className="text-balance text-[clamp(15px,4.4cqw,18px)] font-black leading-tight text-textPrimary">{col.standing.line}</p>
+                <p className="mt-0.5 text-[11px] font-semibold leading-snug text-textSecondary">{col.standing.note}</p>
+              </div>
+            </div>
+          </Rise>
+        )}
+        {tw && (
+          <Rise step={2} className={`${TILE} flex min-w-0 flex-col gap-2.5 p-3.5`}>
+            <div className="flex min-w-0 items-center gap-2">
+              <span aria-hidden className="shrink-0" style={{ color: TWITCH_PURPLE }}>
+                <TwitchGlyph size={16} />
+              </span>
+              <p className="min-w-0 flex-1 truncate text-sm font-semibold text-textSecondary">
+                <span className="font-black tabular-nums text-textPrimary">{tw.count_text}</span> {tw.label}
+              </p>
+              <span className="shrink-0 text-xs font-semibold tabular-nums text-textSecondary">{tw.total_text}</span>
+            </div>
+            <ol className="grid grid-cols-6 gap-1.5" aria-label={tw.label}>
+              {/* One row when 7TV has its own section under it, two alone. */}
+              {tw.badges.slice(0, sv ? 6 : 12).map((badge, i) => (
+                <Tooltip key={badge.id} content={badge.name}>
+                  <motion.li
+                    className="glaze-inset flex aspect-square min-w-0 items-center justify-center rounded-xl bg-white/[0.06] p-[18%]"
+                    initial={{ opacity: 0, scale: 0.6 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ type: 'spring', stiffness: 360, damping: 16, delay: 0.3 + i * 0.03 }}
+                  >
+                    <img src={badge.image_url} alt={badge.name} draggable={false} loading="lazy" className="h-full w-full object-contain" />
+                  </motion.li>
+                </Tooltip>
+              ))}
+            </ol>
+            {tw.rarest && (
+              <div
+                className="glaze-inset flex min-w-0 items-center gap-3 rounded-2xl p-2.5"
+                style={{ background: `linear-gradient(120deg, ${mix(a, 30)}, ${mix(b, 12)})` }}
+              >
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl p-1.5" style={{ background: STAGE }}>
+                  <img src={tw.rarest.badge.image_url} alt="" aria-hidden draggable={false} className="h-full w-full object-contain" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-extrabold uppercase tracking-[0.18em]" style={{ color: a }}>
+                    Rarest pull
+                  </p>
+                  <p className="truncate text-base font-black leading-tight text-textPrimary">{tw.rarest.badge.name}</p>
+                  <p className="truncate text-xs font-semibold text-textSecondary">{tw.rarest.line}</p>
+                </div>
+              </div>
+            )}
+          </Rise>
+        )}
+        {sv && (
+          <Rise step={3} className={`${TILE} flex min-w-0 flex-col gap-2.5 p-3.5`}>
+            <div className="flex min-w-0 items-center gap-2">
+              <p className="min-w-0 flex-1 truncate text-sm font-semibold text-textSecondary">
+                <span className="font-black tabular-nums text-textPrimary">{sv.count_text}</span> {sv.label}
+              </p>
+              <span className="shrink-0 text-xs font-semibold tabular-nums text-textSecondary">{sv.split_text}</span>
+            </div>
+            {sv.paints.length > 0 && (
+              <ul className="flex flex-wrap gap-1.5" aria-label="New paints">
+                {sv.paints.map((paint) => (
+                  <li key={paint.id} className="max-w-full truncate rounded-full px-3 py-1.5" style={{ background: 'rgba(0,0,0,0.42)' }}>
+                    <span className="text-sm font-black" style={computePaintStyle(paint, '#ffffff', 'all')}>
+                      {paint.name || story.name}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {sv.badges.length > 0 && (
+              <div className="flex min-w-0 items-center gap-2 overflow-hidden">
+                {sv.badges.map((badge) => (
+                  <Tooltip key={badge.id} content={badge.name}>
+                    <img src={badge.image_url} alt={badge.name} draggable={false} loading="lazy" className="h-8 w-8 shrink-0 object-contain" />
+                  </Tooltip>
+                ))}
+              </div>
+            )}
+            <p className="text-xs font-semibold text-textSecondary">{sv.total_text}</p>
+          </Rise>
+        )}
+        {(col.accolades || col.supporter) && (
+          <Rise step={4} className="flex min-w-0 flex-col gap-1.5 px-1">
+            {[col.accolades, col.supporter].map(
+              (s) =>
+                s && (
+                  <div key={s.key} className="flex min-w-0 items-center gap-2.5">
+                    <StreamNookMark size={22} />
+                    <p className="min-w-0 truncate text-sm font-semibold text-textSecondary">
+                      <span className="font-black tabular-nums text-textPrimary">{s.value_text}</span> {s.label}
+                    </p>
+                  </div>
+                ),
+            )}
+          </Rise>
+        )}
+      </div>
+      {!col.standing && (
+        <Rise step={5}>
+          <p className="text-center text-sm font-bold italic text-textSecondary">{col.rank_line}</p>
+        </Rise>
+      )}
+    </div>
+  );
+}
+
+/** Your meme fluency: how many of chat's top 7TV emotes you have sent, the
+ *  verdict on that, the wall of them with yours lit, and what chat picked up
+ *  this week. */
+function MemesCard({ memes, a, b }: { memes: RecapMemes } & Colors) {
+  return (
+    <div data-streamnook-page="memes" className="flex flex-1 flex-col gap-4">
+      <Rise step={0} className="flex items-center justify-between gap-3">
+        <h2 className="flex min-w-0 items-center gap-3 text-[clamp(24px,7.4cqw,34px)] font-black leading-[1.05] tracking-tight text-textPrimary">
+          <StreamNookMark size="1.05em" />
+          <span className="min-w-0">Meme fluency</span>
+        </h2>
+        <AllTime a={a} b={b} />
+      </Rise>
+      <Rise step={1} className="flex items-end gap-3">
+        <p
+          className="bg-clip-text pb-[0.06em] text-[clamp(72px,24cqw,120px)] font-black leading-[0.86] tracking-[-0.045em] tabular-nums text-transparent"
+          style={{ backgroundImage: `linear-gradient(100deg, #ffffff 18%, ${a} 62%, ${b})` }}
+        >
+          <CountUp text={memes.known_text} />
+        </p>
+        <div className="mb-1.5 flex min-w-0 flex-1 flex-col gap-1">
+          <p className="text-balance text-[clamp(14px,4.2cqw,17px)] font-bold leading-snug text-textSecondary">{memes.known_label}</p>
+          <p
+            className="bg-clip-text text-[clamp(20px,6.4cqw,28px)] font-black uppercase leading-none tracking-tight text-transparent"
+            style={{ backgroundImage: `linear-gradient(90deg, ${a}, ${b})` }}
+          >
+            {memes.verdict}
+          </p>
+        </div>
+        <Decor emote={memes.verdict_emote} className="mb-1 h-[clamp(52px,17cqw,76px)]" turn={6} step={2} />
+      </Rise>
+      <Rise step={2} className="flex flex-col gap-2">
+        <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-textSecondary">Chat's top emotes on 7TV</p>
+        <ol className="grid grid-cols-6 gap-1.5" aria-label="Chat's top emotes, the ones you sent first">
+          {memes.wall.map((m, i) => {
+            const lit = m.count_text !== null;
+            return (
+              <Tooltip key={m.id} content={lit ? `${m.text}, ${m.count_text}` : m.text}>
+                <motion.li
+                  data-recap-meme={lit ? 'lit' : 'dim'}
+                  className={`flex aspect-square min-w-0 items-center justify-center rounded-xl p-1 ${lit ? 'glaze-inset' : ''}`}
+                  style={{
+                    background: lit ? `linear-gradient(150deg, ${mix(i % 2 ? b : a, 38)}, ${mix(i % 2 ? a : b, 14)})` : 'rgba(255,255,255,0.03)',
+                  }}
+                  initial={{ opacity: 0, scale: lit ? 0.6 : 1 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={lit ? { type: 'spring', stiffness: 360, damping: 15, delay: 0.25 + i * 0.02 } : { duration: 0.3, delay: 0.2 }}
+                >
+                  <WallEmote key={m.image_url} meme={m} lit={lit} />
+                </motion.li>
+              </Tooltip>
+            );
+          })}
+        </ol>
+        {memes.go_to && (
+          <p className="flex min-w-0 items-center gap-2 text-sm font-semibold text-textSecondary">
+            <span className="shrink-0">Your go-to:</span>
+            <img src={memes.go_to.image_url} alt="" aria-hidden draggable={false} className="h-6 w-auto shrink-0 object-contain" />
+            <span className="truncate">
+              <span className="font-black text-textPrimary">{memes.go_to.text}</span>, {memes.go_to.count_text}
+            </span>
+          </p>
+        )}
+      </Rise>
+      {memes.trending.length > 0 && (
+        <Rise step={3} className={`${TILE} flex min-w-0 flex-col gap-2 px-3.5 py-3`}>
+          <p className="text-xs font-extrabold uppercase tracking-[0.18em]" style={{ color: a }}>
+            Trending this week
+          </p>
+          <div className="flex min-w-0 items-center justify-between gap-2 overflow-hidden">
+            {memes.trending.slice(0, 7).map((e) => (
+              <Tooltip key={e.id} content={e.text}>
+                <span className="flex h-9 w-9 min-w-0 shrink items-center justify-center">
+                  <WallEmote key={e.image_url} meme={e} lit />
+                </span>
+              </Tooltip>
+            ))}
+          </div>
+        </Rise>
+      )}
+      <Rise step={4} className="mt-auto">
+        <p className="text-center text-sm font-bold italic text-textSecondary">{memes.verdict_line}</p>
+      </Rise>
+    </div>
+  );
+}
+
+/** One emote of the meme wall: lit and moving when you sent it, a faint grey
+ *  still when not. A picture that fails tries its still frame, and only when
+ *  both fail does its name stand in. */
+function WallEmote({ meme, lit }: { meme: RecapMeme; lit: boolean }) {
+  const [tries, setTries] = useState(0);
+  const src = tries === 0 ? meme.image_url : meme.still_url;
+  const failed = tries > 1 || (tries === 1 && meme.still_url === meme.image_url);
+  if (failed) {
+    return (
+      <span className={`max-w-full truncate text-[10px] font-bold ${lit ? 'text-textPrimary' : 'text-textSecondary opacity-60'}`}>{meme.text}</span>
+    );
+  }
+  return (
+    <img
+      key={src}
+      src={src}
+      alt={meme.text}
+      draggable={false}
+      className="h-full w-full object-contain"
+      style={lit ? undefined : { filter: 'grayscale(1)', opacity: 0.28 }}
+      onError={() => setTries((n) => n + 1)}
+    />
+  );
 }
 
 type CardOf<K extends RecapCardKind> = Extract<RecapCard, { kind: K }>;
@@ -855,7 +1447,7 @@ function YearsCard({ card, story, a, b }: { card: CardOf<'years'>; story: RecapS
                   style={{
                     height: `${pct}%`,
                     background: now ? `linear-gradient(180deg, ${a}, ${b})` : undefined,
-                    boxShadow: now ? `0 0 40px ${mix(a, 45)}` : undefined,
+                    boxShadow: now ? 'inset 0 1px 0 rgba(255,255,255,0.35), inset 0 0 24px rgba(255,255,255,0.12)' : undefined,
                   }}
                   initial={{ scaleY: 0 }}
                   animate={{ scaleY: 1 }}

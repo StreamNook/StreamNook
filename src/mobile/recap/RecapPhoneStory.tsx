@@ -29,6 +29,7 @@ import {
   recapSwipeStep,
   recapZoneStep,
   RECAP_STAGE_TEXT,
+  storyPages,
   TWITCH_PURPLE,
 } from '../../components/recap/recapStoryLogic';
 import { TwitchGlyph } from '../../components/ui/TwitchGlyph';
@@ -147,10 +148,11 @@ export const RecapPhoneStory: React.FC<{ initialYear: number; onClose: () => voi
 
   const answer = loaded?.year === year ? loaded.answer : null;
   const story = answer?.state === 'ready' ? answer.story : null;
-  const pages = story ? story.cards.length + 1 : 1;
+  const storyCards = story ? storyPages(story) : [];
+  const pages = story ? storyCards.length + 1 : 1;
   const at = Math.max(0, Math.min(index, pages - 1));
-  const card = story && at < story.cards.length ? story.cards[at] : null;
-  const onShareCard = story !== null && at === story.cards.length;
+  const card = story && at < storyCards.length ? storyCards[at] : null;
+  const onShareCard = story !== null && at === storyCards.length;
   const kind = onShareCard ? 'share' : (card?.kind ?? answer?.state ?? 'loading');
   const emoteGranted = story !== null && (story.share.emote === 'granted' || granted.includes(story.year));
   const stateCopy = answer && answer.state !== 'ready' ? recapStateCopy(answer.state, year) : null;

@@ -592,6 +592,41 @@ fn card_for(entry: &AccountRecap, today: NaiveDate) -> Option<RecapHomeCard> {
     })
 }
 
+/// One year on the Recap shelf (your own profile on desktop, the phone's You
+/// tab): a year the story can open, any day of the year.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct RecapShelfYear {
+    pub year: i32,
+    pub hours_text: String,
+}
+
+/// Every year of `entry` the story can draw, newest first. Unlike the Home
+/// card this has no season and ignores a closed card: the shelf is where a
+/// viewer looks back.
+fn shelf_of(entry: Option<&AccountRecap>) -> Vec<RecapShelfYear> {
+    entry
+        .map(|a| {
+            a.years
+                .iter()
+                .rev()
+                .filter(|(y, r)| STORY_YEARS.contains(*y) && r.hours > 0)
+                .map(|(y, r)| RecapShelfYear {
+                    year: *y,
+                    hours_text: format!("{} watched", hours_words(r.hours)),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The Recap shelf for `account_id`. Empty when the cache cannot be read.
+pub(crate) fn shelf(account_id: &str) -> Vec<RecapShelfYear> {
+    read_copy(|c| shelf_of(c.get(account_id))).unwrap_or_else(|e| {
+        debug!("[TwitchRecap] {e}");
+        Vec::new()
+    })
+}
+
 /// The years with hours for `account_id`, newest first. Empty when the cache
 /// cannot be read.
 pub(crate) fn cached_years(account_id: &str) -> Vec<i32> {
@@ -1144,6 +1179,24 @@ mod tests {
         assert_eq!(card_for(&entry(&[(2025, 900)], 0), date(2026, 12, 3)), None, "last year's Recap is not this December's card");
         let ahead = entry(&[(2026, 812), (2027, 5)], 0);
         assert_eq!(card_for(&ahead, date(2027, 12, 5)), None, "a year the story has no words for gets no card");
+    }
+
+    /// New behavior: the shelf lists every year the story can open, newest
+    /// first, on any day, including one whose Home card was closed.
+    #[test]
+    fn the_shelf_holds_every_story_year_all_year() {
+        let mut a = entry(&[(2022, 50), (2023, 1551), (2024, 0), (2025, 862), (2027, 5)], 0);
+        a.dismissed = vec![2025];
+        let shelf = shelf_of(Some(&a));
+        assert_eq!(
+            shelf,
+            vec![
+                RecapShelfYear { year: 2025, hours_text: "862 hours watched".into() },
+                RecapShelfYear { year: 2023, hours_text: "1,551 hours watched".into() },
+            ],
+            "newest first; no year without hours or that the story cannot draw; a closed card stays on the shelf"
+        );
+        assert!(shelf_of(None).is_empty(), "an account with no Recap has an empty shelf");
     }
 
     #[test]

@@ -89,11 +89,63 @@ const STANDARD: FetchRules = FetchRules {
 
 // ── What the picture shows ─────────────────────────────────────────────────
 
+/// Which of our pictures: Twitch's Recap, StreamNook's own, or the two
+/// together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum PictureKind {
+    Twitch,
+    StreamNook,
+    Both,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ShareChannel {
     pub name: String,
     pub login: String,
     pub avatar_url: Option<String>,
+    /// "82 hours watched".
+    pub line: Option<String>,
+}
+
+/// StreamNook's part of a picture, in the story's words.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ShareStreamNook {
+    pub hours_text: String,
+    pub hours_label: String,
+    pub member_text: Option<String>,
+    /// (value, label), zeros already left out.
+    pub stats: Vec<(String, String)>,
+    /// (name, login, "312 hours").
+    pub favorite: Option<(String, String, String)>,
+    pub emotes: Vec<ShareEmote>,
+}
+
+impl ShareStreamNook {
+    pub(crate) fn from_recap(sn: &crate::services::recap_streamnook::StreamNookRecap) -> Self {
+        ShareStreamNook {
+            hours_text: sn.hours_text.clone(),
+            hours_label: sn.hours_label.clone(),
+            member_text: sn.member_text.clone(),
+            stats: sn
+                .stats
+                .iter()
+                .map(|s| (s.value_text.clone(), s.label.clone()))
+                .collect(),
+            favorite: sn
+                .favorite
+                .as_ref()
+                .map(|f| (f.name.clone(), f.login.clone(), f.hours_text.clone())),
+            emotes: sn
+                .emotes
+                .iter()
+                .map(|e| ShareEmote {
+                    code: e.text.clone(),
+                    count_text: e.count_text.clone(),
+                    image_url: e.image_url.clone(),
+                })
+                .collect(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -109,8 +161,90 @@ pub(crate) struct ShareEmote {
     pub image_url: String,
 }
 
+/// The year's haul, from the collection page.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ShareHaul {
+    /// "17".
+    pub haul_text: String,
+    /// "new in your collection".
+    pub haul_label: String,
+    /// "Hoarder".
+    pub rank: String,
+    /// "#4" or "Top 3%", when the member has a standing.
+    pub place_text: Option<String>,
+    /// The standing's line, else the rank's.
+    pub line: String,
+    /// ("14", "months supporting StreamNook").
+    pub supporter: Option<(String, String)>,
+    /// The new badges' pictures, Twitch's first: at most [`HAUL_BADGES`].
+    pub badges: Vec<String>,
+}
+
+pub(crate) const HAUL_BADGES: usize = 8;
+
+impl ShareHaul {
+    pub(crate) fn from_collection(c: &crate::services::recap_collection::RecapCollection) -> Self {
+        let twitch = c.twitch.iter().flat_map(|t| t.badges.iter());
+        let seventv = c.seventv.iter().flat_map(|s| s.badges.iter());
+        ShareHaul {
+            haul_text: c.haul_text.clone(),
+            haul_label: c.haul_label.clone(),
+            rank: c.rank.clone(),
+            place_text: c.standing.as_ref().map(|s| s.place_text.clone()),
+            line: c
+                .standing
+                .as_ref()
+                .map(|s| s.line.clone())
+                .unwrap_or_else(|| c.rank_line.clone()),
+            supporter: c
+                .supporter
+                .as_ref()
+                .map(|s| (s.value_text.clone(), s.label.clone())),
+            badges: twitch
+                .chain(seventv)
+                .take(HAUL_BADGES)
+                .map(|b| b.image_url.clone())
+                .collect(),
+        }
+    }
+}
+
+/// The meme page in short: how many of chat's top emotes are yours.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ShareMemes {
+    /// "7".
+    pub known_text: String,
+    /// "of chat's top 30 emotes are in your vocabulary".
+    pub known_label: String,
+    /// "Chronically online".
+    pub verdict: String,
+    /// (first frame as a PNG, sent by you): the ones you sent first, at most
+    /// [`MEME_STRIP`].
+    pub emotes: Vec<(String, bool)>,
+}
+
+pub(crate) const MEME_STRIP: usize = 8;
+
+impl ShareMemes {
+    pub(crate) fn from_memes(m: &crate::services::recap_memes::RecapMemes) -> Self {
+        let lit = m.wall.iter().filter(|e| e.count_text.is_some());
+        let dim = m.wall.iter().filter(|e| e.count_text.is_none());
+        ShareMemes {
+            known_text: m.known_text.clone(),
+            known_label: m.known_label.clone(),
+            verdict: m.verdict.clone(),
+            emotes: lit
+                .map(|e| (e.still_url.clone(), true))
+                .chain(dim.map(|e| (e.still_url.clone(), false)))
+                .take(MEME_STRIP)
+                .collect(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ShareCardModel {
+    pub kind: PictureKind,
     pub year: i32,
     pub name: String,
     pub login: String,
@@ -121,6 +255,11 @@ pub(crate) struct ShareCardModel {
     pub channels: Vec<ShareChannel>,
     pub category: Option<ShareCategory>,
     pub emote: Option<ShareEmote>,
+    /// StreamNook's part: only on the StreamNook and the both pictures.
+    pub sn: Option<ShareStreamNook>,
+    /// The year's haul and the meme verdict, on the same two pictures.
+    pub haul: Option<ShareHaul>,
+    pub memes: Option<ShareMemes>,
 }
 
 impl ShareCardModel {
@@ -128,6 +267,10 @@ impl ShareCardModel {
     pub(crate) fn from_cached(cached: &CachedStory) -> Self {
         let story = &cached.story;
         let mut model = ShareCardModel {
+            kind: PictureKind::Twitch,
+            sn: None,
+            haul: None,
+            memes: None,
             year: story.year,
             name: story.name.clone(),
             login: story.login.clone(),
@@ -149,6 +292,7 @@ impl ShareCardModel {
                             name: c.name.clone(),
                             login: c.login.clone(),
                             avatar_url: c.avatar_url.clone(),
+                            line: c.line.clone(),
                         })
                         .collect();
                 }
@@ -171,13 +315,40 @@ impl ShareCardModel {
         model
     }
 
+    /// The StreamNook or the both picture of the same story: Twitch's facts
+    /// stay (the both picture shows them; StreamNook's finds the channel it
+    /// counted most among them for its picture).
+    pub(crate) fn with_streamnook(
+        mut self,
+        kind: PictureKind,
+        sn: ShareStreamNook,
+        haul: Option<ShareHaul>,
+        memes: Option<ShareMemes>,
+    ) -> Self {
+        self.kind = kind;
+        self.sn = Some(sn);
+        self.haul = haul;
+        self.memes = memes;
+        self
+    }
+
     /// Every image the picture draws, in a fixed order: the avatar, each
-    /// channel's avatar, the category art, the emote.
+    /// channel's avatar, the category art, the emote, StreamNook's emotes,
+    /// the haul's badges, the meme strip.
     pub(crate) fn image_urls(&self) -> Vec<Option<String>> {
         let mut urls = vec![self.avatar_url.clone()];
         urls.extend(self.channels.iter().map(|c| c.avatar_url.clone()));
         urls.push(self.category.as_ref().and_then(|c| c.art_url.clone()));
         urls.push(self.emote.as_ref().map(|e| e.image_url.clone()));
+        if let Some(sn) = &self.sn {
+            urls.extend(sn.emotes.iter().map(|e| Some(e.image_url.clone())));
+        }
+        if let Some(haul) = &self.haul {
+            urls.extend(haul.badges.iter().cloned().map(Some));
+        }
+        if let Some(memes) = &self.memes {
+            urls.extend(memes.emotes.iter().map(|(url, _)| Some(url.clone())));
+        }
         urls
     }
 }
@@ -259,20 +430,32 @@ pub(crate) fn decode_limited(bytes: &[u8]) -> Option<DynamicImage> {
     }
 }
 
-/// The decoded images, cut to the size each is drawn at.
+/// The decoded images, cut to a size at least as large as any they are drawn
+/// at (a ringed picture is scaled to its ring when drawn).
 #[derive(Default)]
 pub(crate) struct Images {
     avatar: Option<RgbaImage>,
     channels: Vec<Option<RgbaImage>>,
     art: Option<RgbaImage>,
     emote: Option<RgbaImage>,
+    sn_emotes: Vec<Option<RgbaImage>>,
+    badges: Vec<Option<RgbaImage>>,
+    memes: Vec<Option<RgbaImage>>,
 }
 
-const AVATAR: u32 = 136;
-const ROW_AVATAR: u32 = 64;
-const ART_W: u32 = 96;
-const ART_H: u32 = 128;
-const EMOTE: u32 = 96;
+const AVATAR: u32 = 320;
+const ROW_AVATAR: u32 = 160;
+const ART_W: u32 = 120;
+const ART_H: u32 = 160;
+const EMOTE: u32 = 112;
+const BADGE: u32 = 72;
+const MEME: u32 = 84;
+
+/// Scaled to fit a `side` box, its shape kept (emotes and badges are not
+/// always square).
+fn contain(img: &DynamicImage, side: u32) -> RgbaImage {
+    img.resize(side, side, FilterType::Lanczos3).to_rgba8()
+}
 
 impl Images {
     /// `fetched` is in `ShareCardModel::image_urls` order.
@@ -286,12 +469,30 @@ impl Images {
             .map(|_| next().map(|i| fill(&i, ROW_AVATAR, ROW_AVATAR)))
             .collect();
         let art = next().map(|i| fill(&i, ART_W, ART_H));
-        let emote = next().map(|i| i.resize(EMOTE, EMOTE, FilterType::Lanczos3).to_rgba8());
+        let emote = next().map(|i| contain(&i, EMOTE));
+        let sn_emotes = model
+            .sn
+            .as_ref()
+            .map(|sn| sn.emotes.iter().map(|_| next().map(|i| contain(&i, EMOTE))).collect())
+            .unwrap_or_default();
+        let badges = model
+            .haul
+            .as_ref()
+            .map(|h| h.badges.iter().map(|_| next().map(|i| contain(&i, BADGE))).collect())
+            .unwrap_or_default();
+        let memes = model
+            .memes
+            .as_ref()
+            .map(|m| m.emotes.iter().map(|_| next().map(|i| contain(&i, MEME))).collect())
+            .unwrap_or_default();
         Images {
             avatar,
             channels,
             art,
             emote,
+            sn_emotes,
+            badges,
+            memes,
         }
     }
 }
@@ -335,86 +536,79 @@ struct Style {
     color: [u8; 4],
 }
 
-const TEXT: [u8; 4] = [235, 240, 242, 255];
-const ACCENT: [u8; 4] = [151, 177, 185, 255];
-const MUTED: [u8; 4] = [151, 177, 185, 191];
-const BG_TOP: [u8; 3] = [12, 12, 13];
-const BG_BOTTOM: [u8; 3] = [20, 24, 26];
+// The story's dark stage and its two colors per picture (the story's own
+// `PALETTE`: Twitch's purple and pink, StreamNook's teal and periwinkle).
+const STAGE: [u8; 3] = [11, 10, 18];
+const WHITE: [u8; 3] = [255, 255, 255];
+const INK: [u8; 4] = [247, 245, 255, 255];
+const SOFT: [u8; 4] = [240, 236, 255, 178];
+const ON_COLOR: [u8; 4] = [11, 10, 18, 255];
+const TW_A: [u8; 3] = [145, 70, 255];
+const TW_B: [u8; 3] = [255, 107, 214];
+const SN_A: [u8; 3] = [79, 209, 197];
+const SN_B: [u8; 3] = [110, 139, 255];
 
-const HEADER: Style = Style {
-    size: 36.0,
-    weight: 600,
-    color: ACCENT,
-};
-const BRAND: Style = Style {
-    size: 30.0,
-    weight: 600,
-    color: MUTED,
-};
-const NAME: Style = Style {
-    size: 60.0,
-    weight: 700,
-    color: TEXT,
-};
-const LOGIN: Style = Style {
-    size: 34.0,
-    weight: 500,
-    color: MUTED,
-};
-const HOURS_SIZES: [f32; 3] = [220.0, 184.0, 152.0];
-const HOURS_LABEL: Style = Style {
-    size: 52.0,
-    weight: 500,
-    color: ACCENT,
-};
-const STAT_VALUE: Style = Style {
-    size: 64.0,
-    weight: 800,
-    color: TEXT,
-};
-const STAT_LABEL: Style = Style {
-    size: 30.0,
-    weight: 500,
-    color: MUTED,
-};
-const PANEL_TITLE: Style = Style {
-    size: 34.0,
-    weight: 600,
-    color: ACCENT,
-};
-const ROW_NAME: Style = Style {
-    size: 42.0,
-    weight: 600,
-    color: TEXT,
-};
-const SMALL_TITLE: Style = Style {
-    size: 30.0,
-    weight: 600,
-    color: MUTED,
-};
-const BIG_NAME: Style = Style {
-    size: 44.0,
-    weight: 700,
-    color: TEXT,
-};
-const COUNT: Style = Style {
-    size: 30.0,
-    weight: 500,
-    color: MUTED,
-};
-const FOOTER: Style = Style {
-    size: 30.0,
-    weight: 500,
-    color: MUTED,
-};
+const fn style(size: f32, weight: u16, color: [u8; 4]) -> Style {
+    Style {
+        size,
+        weight,
+        color,
+    }
+}
+
+const fn tint(c: [u8; 3]) -> [u8; 4] {
+    [c[0], c[1], c[2], 255]
+}
+
+const TITLE: Style = style(46.0, 800, INK);
+const PILL: Style = style(34.0, 900, ON_COLOR);
+const NAME: Style = style(60.0, 800, INK);
+const LOGIN: Style = style(34.0, 500, SOFT);
+const HERO_LABEL: Style = style(46.0, 700, SOFT);
+const TILE_VALUE: Style = style(66.0, 900, INK);
+const KICKER_SIZE: f32 = 26.0;
+const ROW_NAME: Style = style(54.0, 800, INK);
+const ROW_LINE: Style = style(30.0, 600, SOFT);
+const SMALL_NAME: Style = style(28.0, 700, INK);
+const COUNT: Style = style(28.0, 600, SOFT);
+const FOOTER: Style = style(28.0, 600, SOFT);
 
 /// The left and right edges every line stays inside.
 const LEFT: i32 = 72;
 const RIGHT: i32 = 1008;
-const PANEL_X: i32 = 48;
-const PANEL_W: u32 = 984;
-const PANEL_INNER_LEFT: i32 = 88;
-const PANEL_INNER_RIGHT: i32 = 992;
+const INNER_W: f32 = (RIGHT - LEFT) as f32;
+const CENTER: i32 = WIDTH as i32 / 2;
+
+/// StreamNook's cube mark (the app icon), for the pictures' marks and footer.
+static SN_MARK_PNG: &[u8] = include_bytes!("../../icons/128x128.png");
+
+/// Twitch's glyph in its 24-unit box: the two eyes, the frame, the frame's
+/// hole (filled even-odd).
+const TWITCH_GLYPH: [&[(f32, f32)]; 4] = [
+    &[(11.571, 4.714), (13.286, 4.714), (13.286, 9.857), (11.57, 9.857)],
+    &[(16.286, 4.714), (18.0, 4.714), (18.0, 9.857), (16.286, 9.857)],
+    &[
+        (6.0, 0.0),
+        (1.714, 4.286),
+        (1.714, 19.714),
+        (6.857, 19.714),
+        (6.857, 24.0),
+        (11.143, 19.714),
+        (14.571, 19.714),
+        (22.286, 12.0),
+        (22.286, 0.0),
+    ],
+    &[
+        (20.571, 11.143),
+        (17.143, 14.571),
+        (13.714, 14.571),
+        (10.714, 17.571),
+        (10.714, 14.571),
+        (6.857, 14.571),
+        (6.857, 1.714),
+        (20.571, 1.714),
+    ],
+];
 
 /// How a line came out: its width, how many lines it took, and how many of
 /// its glyphs no font could draw.
@@ -548,10 +742,6 @@ fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
     [0, 1, 2].map(|i| (a[i] as f32 + (b[i] as f32 - a[i] as f32) * t).round() as u8)
 }
 
-fn rgb(c: [u8; 4]) -> [u8; 3] {
-    [c[0], c[1], c[2]]
-}
-
 /// How much of the pixel at (px, py), measured from a rounded rectangle's top
 /// left, lies inside it (soft one-pixel edge).
 fn round_coverage(px: f32, py: f32, w: f32, h: f32, r: f32) -> f32 {
@@ -601,229 +791,817 @@ fn blit_round(img: &mut RgbaImage, src: &RgbaImage, x: i32, y: i32, r: f32) {
     }
 }
 
-/// The page: dark, a little lighter at the bottom, a soft accent glow top right.
-fn background(img: &mut RgbaImage) {
-    for (x, y, p) in img.enumerate_pixels_mut() {
-        let t = y as f32 / (HEIGHT - 1) as f32;
-        let base = mix(BG_TOP, BG_BOTTOM, t);
-        let (dx, dy) = (x as f32 - 900.0, y as f32 - 120.0);
-        let glow = (1.0 - (dx * dx + dy * dy).sqrt() / 900.0).max(0.0).powi(2) * 0.22;
-        let c = mix(base, rgb(ACCENT), glow);
-        *p = Rgba([c[0], c[1], c[2], 255]);
-    }
-}
+// ── The stage and its pieces ───────────────────────────────────────────────
+
+/// The collection page's gold and violet, and the meme page's lime and pink.
+const COL_A: [u8; 3] = [255, 201, 77];
+const COL_B: [u8; 3] = [181, 123, 255];
+const MEME_A: [u8; 3] = [163, 255, 71];
+const MEME_B: [u8; 3] = [255, 79, 216];
+
+const PILL_SMALL: Style = style(26.0, 900, ON_COLOR);
+const LINE_BIG: Style = style(38.0, 800, INK);
+const HOURS_SIDE: Style = style(34.0, 800, INK);
+
+/// Where the footer's mark starts; panels end above `FOOT_ROOM`.
+const FOOT: i32 = 1846;
+const FOOT_ROOM: i32 = FOOT - 36;
+const PANEL_GAP: i32 = 24;
+
+/// Where a line's capitals start and its baseline sits, as a share of its
+/// size from the top of its box (Inter at `LINE` 1.25).
+const CAPS_TOP: f32 = 0.26;
+const BASELINE: f32 = 0.99;
+/// How far a comma hangs below the baseline, as a share of the size.
+const COMMA_TAIL: f32 = 0.17;
+
+/// Sparkles in the stage's margins: (x, y, radius, where between the two
+/// colors).
+const SPARKLES: [(f32, f32, f32, f32); 6] = [
+    (968.0, 236.0, 20.0, 0.2),
+    (150.0, 252.0, 10.0, 0.7),
+    (1034.0, 700.0, 12.0, 0.5),
+    (40.0, 840.0, 14.0, 0.3),
+    (1036.0, 1480.0, 10.0, 0.8),
+    (38.0, 1700.0, 16.0, 0.6),
+];
 
 fn words(n: i64, one: &str, many: &str) -> String {
     (if n == 1 { one } else { many }).to_string()
 }
 
-/// The whole picture.
+/// The story's dark stage: near black, lit by the picture's two colors from
+/// opposite corners, a few sparkles in the margins.
+fn stage(img: &mut RgbaImage, a: [u8; 3], b: [u8; 3]) {
+    let (w, h) = (WIDTH as f32, HEIGHT as f32);
+    for (x, y, p) in img.enumerate_pixels_mut() {
+        let (fx, fy) = (x as f32, y as f32);
+        let glow = |cx: f32, cy: f32, r: f32| {
+            let d = ((fx - cx).powi(2) + (fy - cy).powi(2)).sqrt() / r;
+            (1.0 - d).max(0.0).powi(2)
+        };
+        let mut c = STAGE;
+        c = mix(c, a, glow(0.10 * w, 0.08 * h, 1150.0) * 0.55);
+        c = mix(c, b, glow(0.96 * w, 0.80 * h, 1150.0) * 0.42);
+        c = mix(c, a, glow(0.10 * w, 1.04 * h, 720.0) * 0.22);
+        *p = Rgba([c[0], c[1], c[2], 255]);
+    }
+    for (sx, sy, r, t) in SPARKLES {
+        sparkle(img, sx, sy, r, mix(mix(a, b, t), WHITE, 0.35), 0.6);
+    }
+}
+
+/// A four-pointed sparkle.
+fn sparkle(img: &mut RgbaImage, cx: f32, cy: f32, r: f32, color: [u8; 3], alpha: f32) {
+    let reach = r.ceil() as i32 + 1;
+    for py in -reach..=reach {
+        for px in -reach..=reach {
+            let mut hit = 0;
+            for sy in 0..3 {
+                for sx in 0..3 {
+                    let dx = (px as f32 + (sx as f32 + 0.5) / 3.0 - 0.5).abs() / r;
+                    let dy = (py as f32 + (sy as f32 + 0.5) / 3.0 - 0.5).abs() / r;
+                    if dx.sqrt() + dy.sqrt() <= 1.0 {
+                        hit += 1;
+                    }
+                }
+            }
+            if hit > 0 {
+                blend(img, cx as i32 + px, cy as i32 + py, color, alpha * hit as f32 / 9.0);
+            }
+        }
+    }
+}
+
+/// A rounded rectangle's rim, `width` thick.
+#[allow(clippy::too_many_arguments)]
+fn stroke_round(
+    img: &mut RgbaImage,
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+    r: f32,
+    color: [u8; 3],
+    alpha: f32,
+    width: f32,
+) {
+    let (fw, fh) = (w as f32, h as f32);
+    for dy in 0..h {
+        for dx in 0..w {
+            let (px, py) = (dx as f32 + 0.5, dy as f32 + 0.5);
+            let outer = round_coverage(px, py, fw, fh, r);
+            let inner = round_coverage(
+                px - width,
+                py - width,
+                fw - 2.0 * width,
+                fh - 2.0 * width,
+                (r - width).max(0.0),
+            );
+            let cover = (outer - inner).max(0.0);
+            if cover > 0.0 {
+                blend(img, x + dx as i32, y + dy as i32, color, alpha * cover);
+            }
+        }
+    }
+}
+
+/// A panel: a pane of glass tinted by `tint`, with a hairline rim. Its depth
+/// stays inside it (no glow past its edge).
+fn glass(img: &mut RgbaImage, x: i32, y: i32, w: u32, h: u32, tint: [u8; 3]) {
+    fill_round(img, x, y, w, h, 32.0, mix(WHITE, tint, 0.55), 0.09);
+    fill_round(img, x, y, w, h / 2, 32.0, WHITE, 0.025);
+    stroke_round(img, x, y, w, h, 32.0, mix(WHITE, tint, 0.4), 0.24, 2.0);
+}
+
+/// A round picture in a ring that turns from `a` (top left) to `b` (bottom
+/// right) around it; a plain disc when the picture did not come.
+#[allow(clippy::too_many_arguments)]
+fn ringed(
+    img: &mut RgbaImage,
+    pic: Option<&RgbaImage>,
+    cx: i32,
+    cy: i32,
+    side: u32,
+    ring: f32,
+    a: [u8; 3],
+    b: [u8; 3],
+) {
+    let inner = side as f32 / 2.0 + 6.0;
+    let outer = inner + ring;
+    let reach = outer.ceil() as i32 + 1;
+    for dy in -reach..reach {
+        for dx in -reach..reach {
+            let (fx, fy) = (dx as f32 + 0.5, dy as f32 + 0.5);
+            let d = (fx * fx + fy * fy).sqrt();
+            let cover = (outer - d + 0.5).clamp(0.0, 1.0) * (d - inner + 0.5).clamp(0.0, 1.0);
+            if cover > 0.0 {
+                let t = 0.5 + 0.5 * (fx + fy) / (d.max(1.0) * std::f32::consts::SQRT_2);
+                blend(img, cx + dx, cy + dy, mix(a, b, t), cover);
+            }
+        }
+    }
+    let half = side as i32 / 2;
+    match pic {
+        Some(p) => {
+            let p = if p.width() == side && p.height() == side {
+                p.clone()
+            } else {
+                image::imageops::resize(p, side, side, FilterType::Lanczos3)
+            };
+            blit_round(img, &p, cx - half, cy - half, side as f32 / 2.0);
+        }
+        None => fill_round(
+            img,
+            cx - half,
+            cy - half,
+            side,
+            side,
+            side as f32 / 2.0,
+            mix(STAGE, a, 0.45),
+            1.0,
+        ),
+    }
+}
+
+/// `src` centered in a `side` box at (x, y); gray and faint when `dim`.
+fn blit_in_box(img: &mut RgbaImage, src: &RgbaImage, x: i32, y: i32, side: u32, dim: bool) {
+    let ox = x + (side as i32 - src.width() as i32) / 2;
+    let oy = y + (side as i32 - src.height() as i32) / 2;
+    for (dx, dy, p) in src.enumerate_pixels() {
+        let alpha = p.0[3] as f32 / 255.0 * if dim { 0.3 } else { 1.0 };
+        if alpha <= 0.0 {
+            continue;
+        }
+        let rgb = if dim {
+            let l = (0.3 * p.0[0] as f32 + 0.59 * p.0[1] as f32 + 0.11 * p.0[2] as f32) as u8;
+            [l, l, l]
+        } else {
+            [p.0[0], p.0[1], p.0[2]]
+        };
+        blend(img, ox + dx as i32, oy + dy as i32, rgb, alpha);
+    }
+}
+
+fn point_in(poly: &[(f32, f32)], x: f32, y: f32) -> bool {
+    let mut inside = false;
+    let mut j = poly.len() - 1;
+    for i in 0..poly.len() {
+        let (xi, yi) = poly[i];
+        let (xj, yj) = poly[j];
+        if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+/// Twitch's glyph, `size` tall, its top left at (x, y).
+fn twitch_glyph(img: &mut RgbaImage, x: i32, y: i32, size: u32, color: [u8; 3]) {
+    let scale = size as f32 / 24.0;
+    for py in 0..size {
+        for px in 0..size {
+            let mut hit = 0;
+            for sy in 0..4 {
+                for sx in 0..4 {
+                    let gx = (px as f32 + (sx as f32 + 0.5) / 4.0) / scale;
+                    let gy = (py as f32 + (sy as f32 + 0.5) / 4.0) / scale;
+                    let crossings = TWITCH_GLYPH.iter().filter(|p| point_in(p, gx, gy)).count();
+                    if crossings % 2 == 1 {
+                        hit += 1;
+                    }
+                }
+            }
+            if hit > 0 {
+                blend(img, x + px as i32, y + py as i32, color, hit as f32 / 16.0);
+            }
+        }
+    }
+}
+
+/// StreamNook's mark, `side` square, its top left at (x, y).
+fn sn_mark(img: &mut RgbaImage, x: i32, y: i32, side: u32) {
+    if let Ok(mark) = image::load_from_memory(SN_MARK_PNG) {
+        let mark = mark.resize(side, side, FilterType::Lanczos3).to_rgba8();
+        blit_round(img, &mark, x, y, side as f32 * 0.22);
+    }
+}
+
+fn kicker_style(color: [u8; 3]) -> Style {
+    style(KICKER_SIZE, 800, tint(mix(color, WHITE, 0.3)))
+}
+
+impl Canvas {
+    /// Draws one line centered on `cx`.
+    fn text_center(&mut self, text: &str, style: Style, cx: i32, y: i32) {
+        let width = self.measure(text, style).width;
+        self.text(text, style, cx - (width / 2.0).round() as i32, y);
+    }
+
+    /// The first of `sizes` at which `text` fits `room` whole, else the last.
+    fn fit_size(&mut self, text: &str, sizes: &[f32], weight: u16, color: [u8; 4], room: f32) -> Style {
+        let last = style(sizes[sizes.len() - 1], weight, color);
+        sizes
+            .iter()
+            .map(|&size| style(size, weight, color))
+            .find(|s| self.measure(text, *s).width <= room)
+            .unwrap_or(last)
+    }
+
+    /// One line painted from `a` (left) to `b` (right), lighter at its top;
+    /// gives its width.
+    #[allow(clippy::too_many_arguments)]
+    fn text_gradient(&mut self, text: &str, style: Style, x: i32, y: i32, a: [u8; 3], b: [u8; 3]) -> f32 {
+        let mut buf = self.layout(text, style);
+        let width = buf.layout_runs().map(|r| r.line_w).fold(0.0, f32::max).max(1.0);
+        let height = style.size * LINE;
+        let Canvas { img, fs, cache } = self;
+        buf.draw(fs, cache, Color::rgba(255, 255, 255, 255), |gx, gy, w, h, c| {
+            let alpha = c.a() as f32 / 255.0;
+            if alpha <= 0.0 {
+                return;
+            }
+            for dy in 0..h as i32 {
+                for dx in 0..w as i32 {
+                    let across = (gx + dx) as f32 / width;
+                    let down = (gy + dy) as f32 / height;
+                    let color = mix(mix(a, b, across), WHITE, 0.4 * (1.0 - down).clamp(0.0, 1.0));
+                    blend(img, x + gx + dx, y + gy + dy, color, alpha);
+                }
+            }
+        });
+        width
+    }
+
+    /// Words on a filled capsule whose right end is at `right`; gives the
+    /// capsule's left edge.
+    fn pill_left_of(&mut self, words: &str, style: Style, right: i32, top: i32, fill: [u8; 3]) -> i32 {
+        let text_w = self.measure(words, style).width.ceil() as i32;
+        let pad = (style.size * 0.75) as i32;
+        let h = (style.size * 1.7) as u32;
+        let x = right - text_w - 2 * pad;
+        fill_round(&mut self.img, x, top, (text_w + 2 * pad) as u32, h, h as f32 / 2.0, fill, 1.0);
+        let text_top = top + ((h as f32 - style.size * LINE) / 2.0).round() as i32;
+        self.text(words, style, x + pad, text_top);
+        x
+    }
+
+    /// "@login" under the name, unless the name already shows the login.
+    fn login_line(&mut self, m: &ShareCardModel) -> Option<String> {
+        let shown = self.shown_name(&m.name, &m.login, NAME);
+        (!m.login.is_empty() && !shown.eq_ignore_ascii_case(&m.login))
+            .then(|| format!("@{}", m.login))
+    }
+}
+
+/// The viewer: ringed avatar, name, and a line under it. Gives the y below.
+#[allow(clippy::too_many_arguments)]
+fn who(
+    c: &mut Canvas,
+    avatar: Option<&RgbaImage>,
+    m: &ShareCardModel,
+    sub: Option<&str>,
+    top: i32,
+    side: u32,
+    a: [u8; 3],
+    b: [u8; 3],
+) -> i32 {
+    let half = side as i32 / 2 + 16;
+    let cy = top + half;
+    ringed(&mut c.img, avatar, CENTER, cy, side, 10.0, a, b);
+    let mut y = cy + half + 24;
+    let shown = c.shown_name(&m.name, &m.login, NAME);
+    let name = c.fit(&shown, NAME, INNER_W);
+    c.text_center(&name, NAME, CENTER, y);
+    y += 76;
+    if let Some(sub) = sub {
+        let sub = c.fit(sub, LOGIN, INNER_W);
+        c.text_center(&sub, LOGIN, CENTER, y);
+        y += 46;
+    }
+    y
+}
+
+/// The big number, as large as fits, painted in the picture's colors, with
+/// its label under it. Gives the y below.
+#[allow(clippy::too_many_arguments)]
+fn hero(c: &mut Canvas, value: &str, label: &str, top: i32, sizes: &[f32], a: [u8; 3], b: [u8; 3]) -> i32 {
+    let big = c.fit_size(value, sizes, 900, INK, INNER_W);
+    let value = c.fit(value, big, INNER_W);
+    let width = c.measure(&value, big).width;
+    c.text_gradient(&value, big, CENTER - (width / 2.0).round() as i32, top, a, b);
+    // Below the comma's tail, which hangs past the baseline.
+    let label_y = top + (big.size * (BASELINE + COMMA_TAIL)) as i32 + 4;
+    let label = c.fit(label, HERO_LABEL, INNER_W);
+    c.text_center(&label, HERO_LABEL, CENTER, label_y);
+    label_y + 58
+}
+
+/// Stat tiles, `cols` to a row, `h` tall. Gives the y below.
+fn stat_tiles(c: &mut Canvas, stats: &[(String, String)], top: i32, tint_of: [u8; 3], cols: usize, h: u32) -> i32 {
+    if stats.is_empty() {
+        return top;
+    }
+    let cols = cols.clamp(1, stats.len()) as i32;
+    let w = (INNER_W as i32 - PANEL_GAP * (cols - 1)) / cols;
+    let mut bottom = top;
+    for (i, (value, label)) in stats.iter().enumerate() {
+        let (row, col) = (i as i32 / cols, i as i32 % cols);
+        let x = LEFT + col * (w + PANEL_GAP);
+        let y = top + row * (h as i32 + 20);
+        glass(&mut c.img, x, y, w as u32, h, tint_of);
+        let room = (w - 64) as f32;
+        let value = c.fit(value, TILE_VALUE, room);
+        c.text(&value, TILE_VALUE, x + 32, y + h as i32 / 2 - 58);
+        let small = c.fit_size(label, &[30.0, 27.0, 24.0], 600, SOFT, room);
+        let label = c.fit(label, small, room);
+        c.text(&label, small, x + 32, y + h as i32 / 2 + 26);
+        bottom = y + h as i32;
+    }
+    bottom
+}
+
+/// "#2 Name", centered on `cx`, the rank in the picture's color.
+fn ranked_name(c: &mut Canvas, rank: usize, ch: &ShareChannel, cx: i32, y: i32, room: f32, color: [u8; 3]) {
+    let rank = format!("#{rank}");
+    let rank_style = style(SMALL_NAME.size, 900, tint(mix(color, WHITE, 0.3)));
+    let rank_w = c.measure(&rank, rank_style).width;
+    let shown = c.shown_name(&ch.name, &ch.login, SMALL_NAME);
+    let name = c.fit(&shown, SMALL_NAME, (room - rank_w - 8.0).max(0.0));
+    let name_w = c.measure(&name, SMALL_NAME).width;
+    let x = cx - ((rank_w + 8.0 + name_w) / 2.0).round() as i32;
+    c.text(&rank, rank_style, x, y);
+    c.text(&name, SMALL_NAME, x + rank_w.round() as i32 + 8, y);
+}
+
+/// Channels in a row of `cols`, ranked from `first_rank`. Gives the y below.
+#[allow(clippy::too_many_arguments)]
+fn channel_row(
+    c: &mut Canvas,
+    channels: &[ShareChannel],
+    pics: &[Option<RgbaImage>],
+    first_rank: usize,
+    top: i32,
+    cols: usize,
+    side: u32,
+    a: [u8; 3],
+    b: [u8; 3],
+) -> i32 {
+    let col_w = INNER_W as i32 / cols as i32;
+    let half = side as i32 / 2 + 11;
+    for (i, ch) in channels.iter().take(cols).enumerate() {
+        let cx = LEFT + col_w * i as i32 + col_w / 2;
+        ringed(&mut c.img, pics.get(i).and_then(Option::as_ref), cx, top + half, side, 5.0, a, b);
+        ranked_name(c, first_rank + i, ch, cx, top + 2 * half + 12, (col_w - 16) as f32, b);
+    }
+    top + 2 * half + 12 + 36
+}
+
+/// The #1 channel in a panel of its own. Gives the y below.
+fn first_channel(c: &mut Canvas, ch: &ShareChannel, pic: Option<&RgbaImage>, top: i32, a: [u8; 3], b: [u8; 3]) -> i32 {
+    let h = 150;
+    glass(&mut c.img, LEFT, top, INNER_W as u32, h, a);
+    let mid = top + h as i32 / 2;
+    ringed(&mut c.img, pic, LEFT + 28 + 62, mid, 100, 6.0, a, b);
+    let tx = LEFT + 180;
+    let pill_x = c.pill_left_of("#1", PILL_SMALL, RIGHT - 28, mid - 22, b);
+    let room = (pill_x - 24 - tx) as f32;
+    let shown = c.shown_name(&ch.name, &ch.login, ROW_NAME);
+    let name = c.fit(&shown, ROW_NAME, room);
+    match &ch.line {
+        Some(line) => {
+            c.text(&name, ROW_NAME, tx, top + 24);
+            let line = c.fit(line, ROW_LINE, room);
+            c.text(&line, ROW_LINE, tx, top + 92);
+        }
+        None => {
+            c.text(&name, ROW_NAME, tx, mid - (ROW_NAME.size * 0.625) as i32);
+        }
+    }
+    top + h as i32
+}
+
+/// A panel's kicker, top left.
+fn kicker(c: &mut Canvas, words: &str, x: i32, y: i32, color: [u8; 3]) {
+    let style = kicker_style(color);
+    let words = c.fit(words, style, (RIGHT - 32 - x) as f32);
+    c.text(&words, style, x, y);
+}
+
+/// The footer: StreamNook's mark and name on the left, a link on the right.
+fn footer(c: &mut Canvas, link: &str) {
+    sn_mark(&mut c.img, LEFT, FOOT, 44);
+    c.text("Made with StreamNook", FOOTER, LEFT + 58, FOOT + 4);
+    c.text_right(link, FOOTER, RIGHT, FOOT + 4);
+}
+
+// ── Panels below the stats ─────────────────────────────────────────────────
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Panel {
+    Haul,
+    Memes,
+    Favorite,
+    Emotes,
+}
+
+impl Panel {
+    fn present(self, m: &ShareCardModel) -> bool {
+        match self {
+            Panel::Haul => m.haul.is_some(),
+            Panel::Memes => m.memes.is_some(),
+            Panel::Favorite => m.sn.as_ref().is_some_and(|sn| sn.favorite.is_some()),
+            Panel::Emotes => m.sn.as_ref().is_some_and(|sn| !sn.emotes.is_empty()),
+        }
+    }
+
+    /// Its height, full or without its strip of pictures.
+    fn height(self, m: &ShareCardModel, compact: bool) -> i32 {
+        match self {
+            Panel::Haul if compact || m.haul.as_ref().is_some_and(|h| h.badges.is_empty()) => 206,
+            Panel::Memes if compact || m.memes.as_ref().is_some_and(|h| h.emotes.is_empty()) => 206,
+            Panel::Haul | Panel::Memes => 300,
+            Panel::Favorite => 140,
+            Panel::Emotes => 210,
+        }
+    }
+
+    fn draw(self, c: &mut Canvas, m: &ShareCardModel, im: &Images, y: i32, compact: bool) {
+        let h = self.height(m, compact) as u32;
+        match self {
+            Panel::Haul => {
+                let Some(haul) = &m.haul else { return };
+                glass(&mut c.img, LEFT, y, INNER_W as u32, h, COL_A);
+                kicker(c, &format!("YOUR {} HAUL", m.year), LEFT + 32, y + 28, COL_A);
+                let left = c.pill_left_of(&haul.rank.to_uppercase(), PILL_SMALL, RIGHT - 28, y + 20, COL_A);
+                if let Some(place) = &haul.place_text {
+                    c.pill_left_of(place, PILL_SMALL, left - 12, y + 20, COL_B);
+                }
+                let label_top = big_number(c, &haul.haul_text, y + 66, COL_A, COL_B);
+                big_number_lines(c, label_top, &haul.line, &haul.haul_label, y + 66);
+                if h == 300 {
+                    let n = haul.badges.len() as i32;
+                    let gap = if n > 1 { ((INNER_W as i32 - 64 - n * BADGE as i32) / (n - 1)).min(44) } else { 0 };
+                    for i in 0..n {
+                        let x = LEFT + 32 + i * (BADGE as i32 + gap);
+                        match im.badges.get(i as usize).and_then(Option::as_ref) {
+                            Some(pic) => blit_in_box(&mut c.img, pic, x, y + 206, BADGE, false),
+                            None => fill_round(&mut c.img, x, y + 206, BADGE, BADGE, 16.0, mix(STAGE, COL_A, 0.35), 1.0),
+                        }
+                    }
+                }
+            }
+            Panel::Memes => {
+                let Some(memes) = &m.memes else { return };
+                glass(&mut c.img, LEFT, y, INNER_W as u32, h, MEME_A);
+                kicker(c, "MEME FLUENCY", LEFT + 32, y + 28, MEME_A);
+                c.pill_left_of(&memes.verdict.to_uppercase(), PILL_SMALL, RIGHT - 28, y + 20, MEME_A);
+                let x = big_number(c, &memes.known_text, y + 66, MEME_A, MEME_B);
+                // One line, centered on the number's capitals.
+                let room = (RIGHT - 32 - x) as f32;
+                let label = c.fit_size(&memes.known_label, &[34.0, 30.0, 26.0], 700, INK, room);
+                let words = c.fit(&memes.known_label, label, room);
+                let mid = y + 66 + ((CAPS_TOP + BASELINE) / 2.0 * NUMBER_SLOT) as i32;
+                c.text(&words, label, x, mid - (label.size * 0.625) as i32);
+                if h == 300 {
+                    let n = memes.emotes.len() as i32;
+                    let gap = if n > 1 { ((INNER_W as i32 - 64 - n * MEME as i32) / (n - 1)).min(48) } else { 0 };
+                    for (i, (_, lit)) in memes.emotes.iter().enumerate() {
+                        let x = LEFT + 32 + i as i32 * (MEME as i32 + gap);
+                        match im.memes.get(i).and_then(Option::as_ref) {
+                            Some(pic) => blit_in_box(&mut c.img, pic, x, y + 200, MEME, !lit),
+                            None => fill_round(&mut c.img, x, y + 200, MEME, MEME, 18.0, mix(STAGE, MEME_A, 0.25), 1.0),
+                        }
+                    }
+                }
+            }
+            Panel::Favorite => {
+                let Some((name, login, hours)) = m.sn.as_ref().and_then(|sn| sn.favorite.clone()) else {
+                    return;
+                };
+                glass(&mut c.img, LEFT, y, INNER_W as u32, h, SN_B);
+                let pic = m
+                    .channels
+                    .iter()
+                    .position(|ch| ch.login.eq_ignore_ascii_case(&login))
+                    .and_then(|i| im.channels.get(i))
+                    .and_then(Option::as_ref);
+                ringed(&mut c.img, pic, LEFT + 28 + 53, y + 70, 84, 5.0, SN_A, SN_B);
+                let tx = LEFT + 158;
+                kicker(c, "MOST WATCHED ON STREAMNOOK", tx, y + 28, SN_A);
+                let hours_w = c.measure(&hours, HOURS_SIDE).width.ceil() as i32;
+                c.text_right(&hours, HOURS_SIDE, RIGHT - 32, y + 72);
+                let shown = c.shown_name(&name, &login, LINE_BIG);
+                let shown = c.fit(&shown, LINE_BIG, (RIGHT - 32 - hours_w - 24 - tx) as f32);
+                c.text(&shown, LINE_BIG, tx, y + 68);
+            }
+            Panel::Emotes => {
+                let Some(sn) = &m.sn else { return };
+                glass(&mut c.img, LEFT, y, INNER_W as u32, h, SN_A);
+                kicker(c, "YOUR TOP EMOTES ON STREAMNOOK", LEFT + 32, y + 28, SN_A);
+                let n = sn.emotes.len().min(6) as i32;
+                let gap = if n > 1 { ((INNER_W as i32 - 64 - n * EMOTE as i32) / (n - 1)).min(48) } else { 0 };
+                for i in 0..n {
+                    let x = LEFT + 32 + i * (EMOTE as i32 + gap);
+                    match im.sn_emotes.get(i as usize).and_then(Option::as_ref) {
+                        Some(pic) => blit_in_box(&mut c.img, pic, x, y + 76, EMOTE, false),
+                        None => fill_round(&mut c.img, x, y + 76, EMOTE, EMOTE, 20.0, mix(STAGE, SN_A, 0.3), 1.0),
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The tallest a panel's big number is drawn (its baseline stays put when a
+/// long number is drawn smaller).
+const NUMBER_SLOT: f32 = 110.0;
+
+/// A panel's big number at `slot_top`, painted `a` to `b`; gives the x where
+/// its words start.
+fn big_number(c: &mut Canvas, text: &str, slot_top: i32, a: [u8; 3], b: [u8; 3]) -> i32 {
+    let big = c.fit_size(text, &[NUMBER_SLOT, 96.0, 84.0], 900, INK, 300.0);
+    let text = c.fit(text, big, 300.0);
+    let baseline = slot_top as f32 + BASELINE * NUMBER_SLOT;
+    let top = (baseline - BASELINE * big.size).round() as i32;
+    let width = c.text_gradient(&text, big, LEFT + 32, top, a, b);
+    LEFT + 32 + width.ceil() as i32 + 28
+}
+
+/// Two lines beside a panel's big number: `first` level with its capitals,
+/// `second` on its baseline.
+fn big_number_lines(c: &mut Canvas, x: i32, first: &str, second: &str, slot_top: i32) {
+    let room = (RIGHT - 32 - x) as f32;
+    let caps = slot_top as f32 + CAPS_TOP * NUMBER_SLOT;
+    let baseline = slot_top as f32 + BASELINE * NUMBER_SLOT;
+    let first = c.fit(first, LINE_BIG, room);
+    c.text(&first, LINE_BIG, x, (caps - CAPS_TOP * LINE_BIG.size).round() as i32);
+    let small = style(30.0, 600, SOFT);
+    let second = c.fit(second, small, room);
+    c.text(&second, small, x, (baseline - BASELINE * small.size).round() as i32);
+}
+
+/// Panels in `order` from `top` down, each whole, or without its strip of
+/// pictures when only that fits; one that does not fit is left out. The room
+/// left over is shared out between them.
+fn place_panels(c: &mut Canvas, m: &ShareCardModel, im: &Images, order: &[Panel], top: i32) {
+    let room = FOOT_ROOM - top;
+    let chosen = choose_panels(m, order, room);
+    let used: i32 = chosen.iter().map(|(_, _, h)| h + PANEL_GAP).sum::<i32>() - PANEL_GAP;
+    let extra = ((room - used.max(0)) / (chosen.len() as i32 + 1)).clamp(0, 40);
+    let mut y = top + extra;
+    for (panel, compact, h) in chosen {
+        panel.draw(c, m, im, y, compact);
+        y += h + PANEL_GAP + extra;
+    }
+}
+
+/// The panels drawn in `room`: (panel, without its strip, height).
+fn choose_panels(m: &ShareCardModel, order: &[Panel], room: i32) -> Vec<(Panel, bool, i32)> {
+    let mut chosen = Vec::new();
+    let mut used = 0;
+    for &panel in order.iter().filter(|p| p.present(m)) {
+        let gap = if chosen.is_empty() { 0 } else { PANEL_GAP };
+        for compact in [false, true] {
+            let h = panel.height(m, compact);
+            if used + gap + h <= room {
+                chosen.push((panel, compact, h));
+                used += gap + h;
+                break;
+            }
+        }
+    }
+    chosen
+}
+
+// ── The three pictures ─────────────────────────────────────────────────────
+
+/// Twitch's Recap: the viewer, the hours, days and messages, the top
+/// channels, the top category and emote.
+fn draw_twitch(c: &mut Canvas, m: &ShareCardModel, im: &Images) {
+    let (a, b) = (TW_A, TW_B);
+    stage(&mut c.img, a, b);
+    twitch_glyph(&mut c.img, LEFT, 87, 50, WHITE);
+    c.text("Twitch Recap", TITLE, LEFT + 68, 84);
+    c.pill_left_of(&m.year.to_string(), PILL, RIGHT, 84, b);
+
+    let sub = c.login_line(m);
+    let y = who(c, im.avatar.as_ref(), m, sub.as_deref(), 176, 220, a, b);
+    let hours = tile_number(m.hours.max(0) as u64);
+    let label = format!("{} watched", words(m.hours, "hour", "hours"));
+    let y = hero(c, &hours, &label, y + 14, &[220.0, 190.0, 160.0, 130.0], a, b);
+
+    let mut stats = Vec::new();
+    if m.days > 0 {
+        stats.push((
+            tile_number(m.days as u64),
+            format!("{} watched", words(m.days, "day", "days")),
+        ));
+    }
+    if m.messages > 0 {
+        stats.push((
+            tile_number(m.messages as u64),
+            format!("{} sent", words(m.messages, "message", "messages")),
+        ));
+    }
+    let mut y = stat_tiles(c, &stats, y + 52, a, 2, 140) + 68;
+
+    if let Some((first, rest)) = m.channels.split_first() {
+        kicker(c, "TOP CHANNELS", LEFT, y, b);
+        y = first_channel(c, first, im.channels.first().and_then(Option::as_ref), y + 40, a, b) + 34;
+        if !rest.is_empty() {
+            let pics = im.channels.get(1..).unwrap_or(&[]);
+            y = channel_row(c, rest, pics, 2, y, 4, 96, a, b);
+        }
+        y += 36;
+    }
+
+    let tiles = usize::from(m.category.is_some()) + usize::from(m.emote.is_some());
+    if tiles > 0 && y + 190 <= FOOT_ROOM {
+        let w = (INNER_W as i32 - PANEL_GAP * (tiles as i32 - 1)) / tiles as i32;
+        let mut x = LEFT;
+        if let Some(category) = &m.category {
+            glass(&mut c.img, x, y, w as u32, 190, b);
+            match &im.art {
+                Some(art) => blit_round(&mut c.img, art, x + 20, y + 15, 14.0),
+                None => fill_round(&mut c.img, x + 20, y + 15, ART_W, ART_H, 14.0, mix(STAGE, a, 0.45), 1.0),
+            }
+            let tx = x + 20 + ART_W as i32 + 24;
+            let room = (x + w - 24 - tx) as f32;
+            kicker(c, "TOP CATEGORY", tx, y + 44, b);
+            let big = c.fit_size(&category.name, &[40.0, 34.0, 28.0], 800, INK, room);
+            let name = c.fit(&category.name, big, room);
+            c.text(&name, big, tx, y + 84);
+            x += w + PANEL_GAP;
+        }
+        if let Some(emote) = &m.emote {
+            glass(&mut c.img, x, y, w as u32, 190, b);
+            match &im.emote {
+                Some(pic) => blit_in_box(&mut c.img, pic, x + 20, y + 39, EMOTE, false),
+                None => fill_round(&mut c.img, x + 20, y + 39, EMOTE, EMOTE, 20.0, mix(STAGE, a, 0.45), 1.0),
+            }
+            let tx = x + 20 + EMOTE as i32 + 24;
+            let room = (x + w - 24 - tx) as f32;
+            kicker(c, "TOP EMOTE", tx, y + 44, b);
+            let big = c.fit_size(&emote.code, &[40.0, 34.0, 28.0], 800, INK, room);
+            let code = c.fit(&emote.code, big, room);
+            c.text(&code, big, tx, y + 84);
+            let count = c.fit(&emote.count_text, COUNT, room);
+            c.text(&count, COUNT, tx, y + 136);
+        }
+    }
+
+    footer(c, "twitch.tv/annual-recap");
+}
+
+/// StreamNook's own: the viewer and member number, StreamNook hours and
+/// stats, then the haul, the meme verdict, the favorite channel and emotes
+/// as they fit.
+fn draw_streamnook(c: &mut Canvas, m: &ShareCardModel, im: &Images) {
+    let Some(sn) = &m.sn else {
+        return draw_twitch(c, m, im);
+    };
+    let (a, b) = (SN_A, SN_B);
+    stage(&mut c.img, a, b);
+    sn_mark(&mut c.img, LEFT, 85, 52);
+    c.text("StreamNook", TITLE, LEFT + 68, 84);
+    c.pill_left_of(&format!("Recap {}", m.year), PILL, RIGHT, 84, a);
+
+    let sub = sn.member_text.clone().or_else(|| c.login_line(m));
+    let y = who(c, im.avatar.as_ref(), m, sub.as_deref(), 172, 180, a, b);
+    let y = hero(c, &sn.hours_text, &sn.hours_label, y + 4, &[190.0, 160.0, 130.0, 110.0], a, b);
+
+    let mut stats = sn.stats.clone();
+    if let Some(supporter) = m.haul.as_ref().and_then(|h| h.supporter.clone()) {
+        stats.push(supporter);
+    }
+    stats.truncate(4);
+    let y = stat_tiles(c, &stats, y + 16, a, 2, 130);
+
+    place_panels(c, m, im, &[Panel::Haul, Panel::Memes, Panel::Favorite, Panel::Emotes], y + 40);
+    footer(c, "streamnook.app");
+}
+
+/// The two together: Twitch's year and StreamNook's hours side by side, the
+/// stats, the top channels, then the haul and the meme verdict as they fit.
+fn draw_both(c: &mut Canvas, m: &ShareCardModel, im: &Images) {
+    let Some(sn) = &m.sn else {
+        return draw_twitch(c, m, im);
+    };
+    stage(&mut c.img, TW_A, SN_A);
+    twitch_glyph(&mut c.img, LEFT, 87, 50, WHITE);
+    sn_mark(&mut c.img, LEFT + 66, 85, 52);
+    c.text("Recap", TITLE, LEFT + 136, 84);
+    c.pill_left_of(&m.year.to_string(), PILL, RIGHT, 84, TW_B);
+
+    let sub = c.login_line(m);
+    let y = who(c, im.avatar.as_ref(), m, sub.as_deref(), 170, 170, TW_A, SN_A);
+
+    let top = y + 28;
+    let w = (INNER_W as i32 - PANEL_GAP) / 2;
+    let twitch_hours = tile_number(m.hours.max(0) as u64);
+    let twitch_label = format!("{} in {}", words(m.hours, "hour", "hours"), m.year);
+    hero_tile(c, LEFT, top, w, "ON TWITCH", &twitch_hours, &twitch_label, TW_A, TW_B);
+    hero_tile(c, LEFT + w + PANEL_GAP, top, w, "ON STREAMNOOK", &sn.hours_text, "hours, all time", SN_A, SN_B);
+
+    let mut stats = Vec::new();
+    if m.days > 0 {
+        stats.push((
+            tile_number(m.days as u64),
+            format!("{} watched", words(m.days, "day", "days")),
+        ));
+    }
+    if m.messages > 0 {
+        stats.push((
+            tile_number(m.messages as u64),
+            format!("{} sent", words(m.messages, "message", "messages")),
+        ));
+    }
+    stats.extend(sn.stats.first().cloned());
+    let mut y = stat_tiles(c, &stats, top + HERO_TILE + 28, TW_B, 3, 130) + 40;
+
+    if !m.channels.is_empty() {
+        kicker(c, "TOP CHANNELS", LEFT, y, TW_B);
+        y = channel_row(c, &m.channels, &im.channels, 1, y + 40, 5, 88, TW_A, SN_A);
+    }
+
+    place_panels(c, m, im, &[Panel::Haul, Panel::Memes], y + 16);
+    footer(c, "streamnook.app");
+}
+
+const HERO_TILE: i32 = 250;
+
+/// Half-width panel: a kicker, a big number, a label.
+#[allow(clippy::too_many_arguments)]
+fn hero_tile(c: &mut Canvas, x: i32, top: i32, w: i32, kick: &str, value: &str, label: &str, a: [u8; 3], b: [u8; 3]) {
+    glass(&mut c.img, x, top, w as u32, HERO_TILE as u32, a);
+    let style_k = kicker_style(a);
+    let kick = c.fit(kick, style_k, (w - 64) as f32);
+    c.text(&kick, style_k, x + 32, top + 28);
+    let room = (w - 64) as f32;
+    let big = c.fit_size(value, &[120.0, 100.0, 84.0, 70.0], 900, INK, room);
+    let value = c.fit(value, big, room);
+    let baseline = top as f32 + 52.0 + BASELINE * 120.0;
+    c.text_gradient(&value, big, x + 32, (baseline - BASELINE * big.size).round() as i32, a, b);
+    let small = style(30.0, 600, SOFT);
+    let label = c.fit(label, small, room);
+    // Below the comma's tail.
+    c.text(&label, small, x + 32, (baseline + COMMA_TAIL * big.size).round() as i32 + 4);
+}
+
+/// The whole picture, by kind.
 pub(crate) fn draw_card(
     model: &ShareCardModel,
     images: &Images,
     db: fontdb::Database,
 ) -> RgbaImage {
     let mut c = Canvas::new(db);
-    background(&mut c.img);
-
-    // Header.
-    c.text(&format!("Twitch Recap {}", model.year), HEADER, LEFT, 88);
-    c.text_right("StreamNook", BRAND, RIGHT, 94);
-
-    // Who.
-    match &images.avatar {
-        Some(avatar) => blit_round(&mut c.img, avatar, LEFT, 168, AVATAR as f32 / 2.0),
-        None => fill_round(
-            &mut c.img,
-            LEFT,
-            168,
-            AVATAR,
-            AVATAR,
-            AVATAR as f32 / 2.0,
-            rgb(ACCENT),
-            0.25,
-        ),
+    match model.kind {
+        PictureKind::Twitch => draw_twitch(&mut c, model, images),
+        PictureKind::StreamNook => draw_streamnook(&mut c, model, images),
+        PictureKind::Both => draw_both(&mut c, model, images),
     }
-    let name_x = LEFT + AVATAR as i32 + 32;
-    let slot = (RIGHT - name_x) as f32;
-    let shown = c.shown_name(&model.name, &model.login, NAME);
-    let login_line = !model.login.is_empty() && !shown.eq_ignore_ascii_case(&model.login);
-    let name = c.fit(&shown, NAME, slot);
-    c.text(&name, NAME, name_x, if login_line { 178 } else { 200 });
-    if login_line {
-        let login = c.fit(&format!("@{}", model.login), LOGIN, slot);
-        c.text(&login, LOGIN, name_x, 254);
-    }
-
-    // Hours, as big as fits.
-    let hours = tile_number(model.hours.max(0) as u64);
-    let room = (WIDTH as i32 - 2 * 66) as f32;
-    let size = HOURS_SIZES
-        .iter()
-        .copied()
-        .find(|&size| {
-            c.measure(
-                &hours,
-                Style {
-                    size,
-                    weight: 800,
-                    color: TEXT,
-                },
-            )
-            .width
-                <= room
-        })
-        .unwrap_or(HOURS_SIZES[HOURS_SIZES.len() - 1]);
-    let big = Style {
-        size,
-        weight: 800,
-        color: TEXT,
-    };
-    let hours = c.fit(&hours, big, room);
-    c.text(&hours, big, 66, 356);
-    c.text(
-        &format!("{} watched", words(model.hours, "hour", "hours")),
-        HOURS_LABEL,
-        LEFT,
-        620,
-    );
-
-    // Days and messages.
-    let mut stats = Vec::new();
-    if model.days > 0 {
-        stats.push((
-            tile_number(model.days as u64),
-            format!("{} watched", words(model.days, "day", "days")),
-        ));
-    }
-    if model.messages > 0 {
-        stats.push((
-            tile_number(model.messages as u64),
-            format!("{} sent", words(model.messages, "message", "messages")),
-        ));
-    }
-    for (i, (value, label)) in stats.iter().enumerate() {
-        let x = LEFT + i as i32 * 420;
-        let value = c.fit(value, STAT_VALUE, 380.0);
-        c.text(&value, STAT_VALUE, x, 720);
-        let label = c.fit(label, STAT_LABEL, 380.0);
-        c.text(&label, STAT_LABEL, x, 800);
-    }
-
-    // Top channels.
-    let mut y = 884;
-    if !model.channels.is_empty() {
-        let height = 92 + model.channels.len() as u32 * 84 + 8;
-        fill_round(
-            &mut c.img,
-            PANEL_X,
-            y,
-            PANEL_W,
-            height,
-            28.0,
-            rgb(ACCENT),
-            0.08,
-        );
-        c.text("Top channels", PANEL_TITLE, PANEL_INNER_LEFT, y + 30);
-        for (i, channel) in model.channels.iter().enumerate() {
-            let row = y + 92 + i as i32 * 84;
-            match images.channels.get(i).and_then(Option::as_ref) {
-                Some(avatar) => blit_round(
-                    &mut c.img,
-                    avatar,
-                    PANEL_INNER_LEFT,
-                    row,
-                    ROW_AVATAR as f32 / 2.0,
-                ),
-                None => fill_round(
-                    &mut c.img,
-                    PANEL_INNER_LEFT,
-                    row,
-                    ROW_AVATAR,
-                    ROW_AVATAR,
-                    ROW_AVATAR as f32 / 2.0,
-                    rgb(ACCENT),
-                    0.25,
-                ),
-            }
-            let x = PANEL_INNER_LEFT + ROW_AVATAR as i32 + 28;
-            let shown = c.shown_name(&channel.name, &channel.login, ROW_NAME);
-            let name = c.fit(&shown, ROW_NAME, (PANEL_INNER_RIGHT - x) as f32);
-            c.text(&name, ROW_NAME, x, row + 7);
-        }
-        y += height as i32 + 32;
-    }
-
-    // Top category and top emote.
-    if model.category.is_some() || model.emote.is_some() {
-        let both = model.category.is_some() && model.emote.is_some();
-        let height = 40
-            + if model.category.is_some() { ART_H } else { 0 }
-            + if both { 32 } else { 0 }
-            + if model.emote.is_some() { EMOTE } else { 0 }
-            + 40;
-        fill_round(
-            &mut c.img,
-            PANEL_X,
-            y,
-            PANEL_W,
-            height,
-            28.0,
-            rgb(ACCENT),
-            0.08,
-        );
-        let mut row = y + 40;
-        let x = PANEL_INNER_LEFT + ART_W as i32 + 24;
-        if let Some(category) = &model.category {
-            match &images.art {
-                Some(art) => blit_round(&mut c.img, art, PANEL_INNER_LEFT, row, 12.0),
-                None => fill_round(
-                    &mut c.img,
-                    PANEL_INNER_LEFT,
-                    row,
-                    ART_W,
-                    ART_H,
-                    12.0,
-                    rgb(ACCENT),
-                    0.2,
-                ),
-            }
-            c.text("Top category", SMALL_TITLE, x, row + 24);
-            let name = c.fit(&category.name, BIG_NAME, (PANEL_INNER_RIGHT - x) as f32);
-            c.text(&name, BIG_NAME, x, row + 62);
-            row += ART_H as i32 + 32;
-        }
-        if let Some(emote) = &model.emote {
-            match &images.emote {
-                Some(img) => {
-                    let ox = (EMOTE - img.width()) as i32 / 2;
-                    let oy = (EMOTE - img.height()) as i32 / 2;
-                    blit_round(&mut c.img, img, PANEL_INNER_LEFT + ox, row + oy, 16.0);
-                }
-                None => fill_round(
-                    &mut c.img,
-                    PANEL_INNER_LEFT,
-                    row,
-                    EMOTE,
-                    EMOTE,
-                    16.0,
-                    rgb(ACCENT),
-                    0.2,
-                ),
-            }
-            c.text("Top emote", SMALL_TITLE, x, row + 4);
-            let count_w = c.measure(&emote.count_text, COUNT).width.ceil() as i32;
-            c.text_right(&emote.count_text, COUNT, PANEL_INNER_RIGHT, row + 52);
-            let code = c.fit(
-                &emote.code,
-                BIG_NAME,
-                (PANEL_INNER_RIGHT - x - count_w - 24).max(0) as f32,
-            );
-            c.text(&code, BIG_NAME, x, row + 40);
-        }
-    }
-
-    c.text("twitch.tv/annual-recap", FOOTER, LEFT, 1836);
     c.img
 }
 
@@ -882,10 +1660,10 @@ pub(crate) enum Purpose {
     Share,
 }
 
-/// (account id, year).
-pub(crate) type DrawKey = (String, i32);
+/// (account id, year, which picture).
+pub(crate) type DrawKey = (String, i32, PictureKind);
 
-/// The latest picture per (account, year), for the app's run.
+/// The latest picture per (account, year, kind), for the app's run.
 pub(crate) struct Kept {
     drawn: Arc<Mutex<HashMap<DrawKey, Arc<Drawn>>>>,
     /// One drawing at a time per key; a second ask joins it.
@@ -1088,6 +1866,10 @@ mod tests {
 
     fn model() -> ShareCardModel {
         ShareCardModel {
+            kind: PictureKind::Twitch,
+            sn: None,
+            haul: None,
+            memes: None,
             year: 2026,
             name: "A_Very_Long_Display_Name_That_Truncates_Somewhere_Past_Sixty".into(),
             login: "viewer".into(),
@@ -1100,6 +1882,7 @@ mod tests {
                     name: format!("Channel number {i} with a long name that will not fit"),
                     login: format!("channel{i}"),
                     avatar_url: None,
+                    line: (i == 0).then(|| "82 hours watched".to_string()),
                 })
                 .collect(),
             category: Some(ShareCategory {
@@ -1124,7 +1907,8 @@ mod tests {
         let img = draw_card(&model, &images, renderer_db(false));
         assert_eq!((img.width(), img.height()), (WIDTH, HEIGHT));
 
-        let center = img.get_pixel(LEFT as u32 + AVATAR / 2, 168 + AVATAR / 2).0;
+        // The ringed avatar is centered at the top: 176 + 110 + 16.
+        let center = img.get_pixel(CENTER as u32, 302).0;
         assert!(
             center[0] > 200 && center[1] < 60,
             "the avatar is drawn: {center:?}"
@@ -1143,8 +1927,8 @@ mod tests {
             n
         };
         assert!(
-            bright(240, RIGHT as u32, 178, 260) > 500,
-            "the name is drawn"
+            bright(LEFT as u32, RIGHT as u32, 452, 530) > 500,
+            "the name is drawn under the avatar"
         );
         assert_eq!(
             bright(1040, WIDTH, 0, HEIGHT),
@@ -1156,6 +1940,114 @@ mod tests {
         assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
         let back = decode_limited(&png).unwrap();
         assert_eq!((back.width(), back.height()), (WIDTH, HEIGHT));
+    }
+
+    fn streamnook_model(kind: PictureKind) -> ShareCardModel {
+        let mut m = model();
+        m.name = "Viewer".into();
+        m.channels[2].login = "fav".into();
+        m.with_streamnook(
+            kind,
+            ShareStreamNook {
+                hours_text: "1,204".into(),
+                hours_label: "hours watched on StreamNook".into(),
+                member_text: Some("Member #1,234".into()),
+                stats: vec![
+                    ("312".into(), "streams watched".into()),
+                    ("4,210".into(), "messages sent".into()),
+                    ("88,000".into(), "channel points collected".into()),
+                ],
+                favorite: Some(("Fav".into(), "fav".into(), "312 hours".into())),
+                emotes: (0..5)
+                    .map(|i| ShareEmote {
+                        code: format!("E{i}"),
+                        count_text: "9 uses".into(),
+                        image_url: format!("https://e/{i}"),
+                    })
+                    .collect(),
+            },
+            Some(ShareHaul {
+                haul_text: "17".into(),
+                haul_label: "new in your collection".into(),
+                rank: "Completionist".into(),
+                place_text: Some("#4".into()),
+                line: "Top ten collector on StreamNook".into(),
+                supporter: Some(("14".into(), "months supporting StreamNook".into())),
+                badges: (0..HAUL_BADGES).map(|i| format!("https://b/{i}")).collect(),
+            }),
+            Some(ShareMemes {
+                known_text: "7".into(),
+                known_label: "of chat's top 30 emotes are in your vocabulary".into(),
+                verdict: "Chronically online".into(),
+                emotes: (0..MEME_STRIP).map(|i| (format!("https://m/{i}"), i < 3)).collect(),
+            }),
+        )
+    }
+
+    /// Every picture, with every image a solid square of its own color.
+    fn drawn(model: &ShareCardModel) -> RgbaImage {
+        let fetched = (0..model.image_urls().len())
+            .map(|i| {
+                let shade = (40 + i * 23 % 200) as u8;
+                Some(encode_png(&RgbaImage::from_pixel(64, 64, Rgba([shade, 120, 255 - shade, 255]))).unwrap())
+            })
+            .collect();
+        let images = Images::decode(model, fetched);
+        draw_card(model, &images, renderer_db(false))
+    }
+
+    #[test]
+    fn the_streamnook_and_both_pictures_keep_inside_their_margins_and_above_the_footer() {
+        for kind in [PictureKind::StreamNook, PictureKind::Both] {
+            let model = streamnook_model(kind);
+            assert_eq!(model.image_urls().len(), 1 + 5 + 2 + 5 + HAUL_BADGES + MEME_STRIP);
+            let img = drawn(&model);
+            assert_eq!((img.width(), img.height()), (WIDTH, HEIGHT));
+            let bright = (1040..WIDTH)
+                .flat_map(|x| (0..HEIGHT).map(move |y| (x, y)))
+                .filter(|&(x, y)| img.get_pixel(x, y).0.iter().take(3).all(|&v| v > 180))
+                .count();
+            assert_eq!(bright, 0, "{kind:?}: nothing past the right margin");
+        }
+    }
+
+    #[test]
+    fn panels_that_do_not_fit_are_drawn_without_their_strip_or_left_out() {
+        let m = streamnook_model(PictureKind::StreamNook);
+        let order = [Panel::Haul, Panel::Memes, Panel::Favorite, Panel::Emotes];
+        // Room for one whole panel and one without its strip.
+        assert_eq!(
+            choose_panels(&m, &order, 300 + PANEL_GAP + 206),
+            vec![(Panel::Haul, false, 300), (Panel::Memes, true, 206)]
+        );
+        // A small panel further down still takes the room that is left.
+        assert_eq!(
+            choose_panels(&m, &order, 300 + PANEL_GAP + 140),
+            vec![(Panel::Haul, false, 300), (Panel::Favorite, false, 140)]
+        );
+        let mut twitch_only = m.clone();
+        twitch_only.haul = None;
+        twitch_only.memes = None;
+        twitch_only.sn = None;
+        assert!(choose_panels(&twitch_only, &order, 2000).is_empty());
+    }
+    // Catches: a panel drawn over the footer, or a hole where a smaller panel fits.
+
+    /// Writes the three pictures to `RECAP_SHARE_OUT` to look at:
+    /// `cargo test --no-default-features share_pictures_to_look_at -- --ignored`.
+    #[test]
+    #[ignore]
+    fn share_pictures_to_look_at() {
+        let Ok(dir) = std::env::var("RECAP_SHARE_OUT") else { return };
+        for (kind, name) in [
+            (PictureKind::Twitch, "twitch"),
+            (PictureKind::StreamNook, "streamnook"),
+            (PictureKind::Both, "both"),
+        ] {
+            let model = if kind == PictureKind::Twitch { model() } else { streamnook_model(kind) };
+            let png = encode_png(&drawn(&model)).unwrap();
+            std::fs::write(format!("{dir}/share-{name}.png"), png).unwrap();
+        }
     }
 
     #[test]
@@ -1209,6 +2101,11 @@ mod tests {
                     link: String::new(),
                     emote: crate::services::twitch_recap_story::EmoteState::None,
                 },
+                streamnook: None,
+                hours_math: None,
+                decor: Vec::new(),
+                memes: None,
+                collection: None,
             },
         };
         let model = ShareCardModel::from_cached(&cached);
@@ -1244,7 +2141,7 @@ mod tests {
     }
 
     fn key() -> DrawKey {
-        ("123".to_string(), 2026)
+        ("123".to_string(), 2026, PictureKind::Twitch)
     }
 
     #[tokio::test]
@@ -1304,13 +2201,20 @@ mod tests {
         assert_eq!(draws.load(Ordering::SeqCst), 2);
         assert_ne!(first.png, changed.png);
         assert_eq!(changed.model, more);
-        kept.get(("123".into(), 2025), more.clone(), Purpose::Share, counting(&draws, true))
+        kept.get(("123".into(), 2025, PictureKind::Twitch), more.clone(), Purpose::Share, counting(&draws, true))
             .await
             .unwrap();
-        kept.get(("456".into(), 2026), more, Purpose::Share, counting(&draws, true))
+        kept.get(("456".into(), 2026, PictureKind::Twitch), more.clone(), Purpose::Share, counting(&draws, true))
             .await
             .unwrap();
         assert_eq!(draws.load(Ordering::SeqCst), 4);
+        // Each of the three pictures is kept apart.
+        let streamnook = kept
+            .get(("123".into(), 2026, PictureKind::StreamNook), more, Purpose::Share, counting(&draws, true))
+            .await
+            .unwrap();
+        assert_eq!(draws.load(Ordering::SeqCst), 5);
+        assert_ne!(streamnook.png, changed.png);
     }
 
     #[tokio::test]

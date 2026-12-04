@@ -13,11 +13,90 @@ import {
   recapZoneStep,
   sentenceFrom,
   shareResultText,
+  sharePicks,
   storyChromeInside,
+  storyPages,
 } from './recapStoryLogic';
+import type { RecapCollection, RecapMemes, RecapStory, StreamNookRecap } from '../../types/recap';
 
 afterEach(() => {
   document.body.innerHTML = '';
+});
+
+describe("the story's pages", () => {
+  const base = (extra: Partial<RecapStory> = {}): RecapStory => ({
+    year: 2026,
+    years: [2026],
+    name: 'Viewer',
+    login: 'viewer',
+    avatar_url: null,
+    cards: [
+      { kind: 'intro', title: '', hours_text: '10', days_text: null },
+      { kind: 'channels', title: '', channels: [] },
+      { kind: 'thank_you', title: '', streamer_name: 'S', mp4_url: 'https://v.mp4', webm_url: null },
+      { kind: 'years', title: '', bars: [] },
+    ],
+    share: { twitch_images: [], link: '', emote: 'none' },
+    ...extra,
+  });
+  const collection: RecapCollection = {
+    haul_text: '3',
+    haul_label: 'new in your collection',
+    rank: 'Collector',
+    rank_line: '',
+    twitch: null,
+    seventv: null,
+    accolades: null,
+    standing: null,
+    supporter: null,
+  };
+  const memes = (wall: number): RecapMemes => ({
+    known_text: '1',
+    known_label: "of chat's top 30 emotes are in your vocabulary",
+    verdict: 'Tourist',
+    verdict_line: '',
+    verdict_emote: null,
+    wall: Array.from({ length: wall }, (_, i) => ({
+      id: `e${i}`,
+      text: `E${i}`,
+      image_url: 'https://cdn.7tv.app/emote/e/3x.png',
+      still_url: 'https://cdn.7tv.app/emote/e/3x.png',
+      count_text: null,
+    })),
+    go_to: null,
+    trending: [],
+  });
+  const streamnook: StreamNookRecap = {
+    hours_text: '1',
+    hours_label: 'hours watched on StreamNook',
+    roast: null,
+    member_text: null,
+    stats: [],
+    favorite: null,
+    emotes: [],
+    emotes_text: null,
+  };
+  const kinds = (s: RecapStory) => storyPages(s).map((p) => p.kind);
+
+  it('puts the haul before the thank-you and the years that close Twitch’s year', () => {
+    expect(kinds(base({ collection }))).toEqual(['intro', 'channels', 'collection', 'thank_you', 'years']);
+    expect(kinds(base({ collection, cards: [{ kind: 'intro', title: '', hours_text: '1', days_text: null }] }))).toEqual([
+      'intro',
+      'collection',
+    ]);
+  });
+
+  it("adds StreamNook's pages after Twitch's, the meme page only with a wall", () => {
+    expect(kinds(base({ streamnook, memes: memes(0) })).slice(-1)).toEqual(['streamnook_hours']);
+    expect(kinds(base({ streamnook, memes: memes(30) })).slice(-2)).toEqual(['streamnook_hours', 'streamnook_memes']);
+    // No meme page without StreamNook's part, which it rides with.
+    expect(kinds(base({ memes: memes(30) }))).not.toContain('streamnook_memes');
+  });
+
+  it("offers StreamNook's picture and the two together only with StreamNook's part", () => {
+    expect(sharePicks(base())).toEqual(['twitch']);
+    expect(sharePicks(base({ streamnook }))).toEqual(['twitch', 'streamnook', 'both']);
+  });
 });
 
 function page(html: string) {

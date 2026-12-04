@@ -467,7 +467,7 @@ describe('the Recap story on the phone', () => {
     await openStory();
     expect(page()).toBe('share');
     // The preview is the PNG Rust drew, the one Save and Share send.
-    expect(rust.calls.filter((c) => c.cmd === 'recap_share_preview').map((c) => c.args)).toEqual([{ year: 2026 }]);
+    expect(rust.calls.filter((c) => c.cmd === 'recap_share_preview').map((c) => c.args)).toEqual([{ year: 2026, image: 'ours' }]);
     expect(q('[data-recap-share-preview]')?.getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=');
     const actions = Array.from(document.body.querySelectorAll('[data-share-action]')).map((b) =>
       b.getAttribute('data-share-action'),
