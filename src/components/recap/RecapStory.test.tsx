@@ -24,7 +24,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   invoke: vi.fn((cmd: string, args?: Record<string, unknown>) =>
-    cmd === 'recap_story' || cmd === 'recap_share'
+    cmd === 'recap_story' || cmd === 'recap_share' || cmd === 'recap_share_preview'
       ? new Promise((resolve, reject) => h.asks.push({ cmd, args: args ?? {}, resolve, reject }))
       : Promise.resolve(undefined),
   ),
@@ -192,6 +192,10 @@ afterEach(() => {
 
 const storyAsks = () => h.asks.filter((a) => a.cmd === 'recap_story');
 const shareAsks = () => h.asks.filter((a) => a.cmd === 'recap_share');
+/** What `recap_share_preview` answers: Rust's PNG as a data URL. */
+const OUR_PNG = 'data:image/png;base64,iVBORw0KGgo=';
+const previewAsks = () => h.asks.filter((a) => a.cmd === 'recap_share_preview');
+const shown = () => card().querySelector('[data-recap-share-preview]');
 const isOpen = () => useAppStore.getState().recapStory !== null;
 const held = () => useAppStore.getState().recapAudioHeld;
 const storyEl = () => document.querySelector<HTMLElement>('[data-recap-story]');
@@ -699,10 +703,66 @@ describe('the share card (D17)', () => {
       img.dispatchEvent(new Event('error'));
     });
     expect(card().querySelector('img[src="https://static-cdn/recap-summary.png"]')).toBeNull();
+    expect(previewAsks().map((a) => a.args)).toEqual([{ year: 2026 }]);
+    await act(async () => {
+      previewAsks()[0].resolve({ data_url: OUR_PNG });
+    });
+    expect(shown()?.getAttribute('src')).toBe(OUR_PNG);
     act(() => button('Save image').click());
     expect(shareAsks()[0].args).toEqual({ year: 2026, image: 'ours', action: 'save' });
   });
-  // Catches: the summary replaced a failed Twitch image while the share still sent `image: 'twitch'`.
+  // Catches: our picture replaced a failed Twitch image while the share still sent `image: 'twitch'`.
+
+  it("with no Twitch image, shows the picture Rust drew, the one a share sends", async () => {
+    await open();
+    next();
+    next();
+    next();
+    expect(previewAsks().map((a) => a.args)).toEqual([{ year: 2026 }]);
+    expect(shown()?.getAttribute('data-recap-share-preview')).toBe('drawing');
+    expect(card().querySelector('img')).toBeNull();
+    await act(async () => {
+      previewAsks()[0].resolve({ data_url: OUR_PNG });
+    });
+    const img = shown()!;
+    expect(img.tagName).toBe('IMG');
+    expect(img.getAttribute('data-recap-share-preview')).toBe('ours');
+    expect(img.getAttribute('src')).toBe(OUR_PNG);
+    act(() => button('Copy image').click());
+    expect(shareAsks()[0].args).toEqual({ year: 2026, image: 'ours', action: 'copy' });
+  });
+  // Catches: a preview drawn in the webview (a different layout) instead of Rust's render.
+
+  it("shows Rust's sentence when our picture could not be drawn", async () => {
+    await open();
+    next();
+    next();
+    next();
+    await act(async () => {
+      previewAsks()[0].reject('Could not draw your Recap image. Try again.');
+    });
+    expect(shown()?.getAttribute('data-recap-share-preview')).toBe('failed');
+    expect(shown()?.textContent).toBe('Could not draw your Recap image. Try again.');
+  });
+
+  it('a refreshed story asks for its own picture and never shows the last one', async () => {
+    const twitch_images = [{ card_id: 'summary', locale: 'en-US', url: 'https://static-cdn/recap-summary.png' }];
+    await open(2026, ready(2026, { share: { twitch_images, link: 'https://www.twitch.tv/annual-recap', emote: 'available' } }));
+    next();
+    next();
+    next();
+    act(() => {
+      card().querySelector('img')!.dispatchEvent(new Event('error'));
+    });
+    await act(async () => {
+      previewAsks()[0].resolve({ data_url: OUR_PNG });
+    });
+    // The failed image asked Rust for fresh links: the new story has none.
+    expect(storyAsks().at(-1)?.args).toEqual({ year: 2026, refresh: true });
+    await settle(storyAsks().length - 1, ready(2026));
+    expect(previewAsks()).toHaveLength(2);
+    expect(shown()?.getAttribute('data-recap-share-preview')).toBe('drawing');
+  });
 
   it('shows the emote line once granted: from the event for this year only, or from the answer', async () => {
     await open();

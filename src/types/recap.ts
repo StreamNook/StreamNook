@@ -93,6 +93,12 @@ export type ShareImage = 'twitch' | 'ours';
 export type ShareAction = 'copy' | 'save' | 'share' | 'link';
 export type ShareResult = 'copied' | 'saved' | 'shared' | 'link_copied';
 
+/** `recap_share_preview`: our picture as Rust drew and keeps it. */
+export interface RecapSharePreview {
+  /** `data:image/png;base64,...`: the very PNG a share of ours sends. */
+  data_url: string;
+}
+
 export interface ShareOutcome {
   result: ShareResult;
   path: string | null;

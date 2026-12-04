@@ -461,10 +461,14 @@ describe('the Recap story on the phone', () => {
       if (args?.action === 'save') return { result: 'shared', path: null };
       throw "Could not get Twitch's Recap image. Try again.";
     });
+    rust.answers.set('recap_share_preview', () => ({ data_url: 'data:image/png;base64,iVBORw0KGgo=' }));
     await render();
     await push(1, CARD);
     await openStory();
     expect(page()).toBe('share');
+    // The preview is the PNG Rust drew, the one Save and Share send.
+    expect(rust.calls.filter((c) => c.cmd === 'recap_share_preview').map((c) => c.args)).toEqual([{ year: 2026 }]);
+    expect(q('[data-recap-share-preview]')?.getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=');
     const actions = Array.from(document.body.querySelectorAll('[data-share-action]')).map((b) =>
       b.getAttribute('data-share-action'),
     );

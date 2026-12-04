@@ -1,6 +1,7 @@
-// The share card, drawn last in every story. It shows Twitch's own share
-// image when the story has one, else a summary drawn here, and one button per
-// share action the shell offers. A result shows in place on the pressed
+// The share card, drawn last in every story. It shows the picture a share
+// sends: Twitch's own share image when the story has one, else the PNG Rust
+// draws and keeps for the year (`recap_share_preview`, the very bytes Copy,
+// Save and Share send), and one button per share action the shell offers. A result shows in place on the pressed
 // button for 1.5 s (D17): toasts would draw under the story. The emote line
 // shows once Twitch granted the Recap emote, from the answer or the
 // `recap-emote-granted` event the story passes in.
@@ -8,10 +9,8 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { AlertCircle, Check } from 'lucide-react';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
-import { TwitchGlyph } from '../ui/TwitchGlyph';
-import type { RecapStory, ShareAction, ShareImage, ShareOutcome } from '../../types/recap';
-import { Picture } from './RecapCards';
-import { cardOf, sentenceFrom, shareResultText, TWITCH_PURPLE } from './recapStoryLogic';
+import type { RecapSharePreview, RecapStory, ShareAction, ShareImage, ShareOutcome } from '../../types/recap';
+import { sentenceFrom, shareResultText } from './recapStoryLogic';
 
 /** How long a share result stays on its button. */
 export const SHARE_RESULT_MS = 1500;
@@ -37,8 +36,8 @@ export interface RecapShareCardProps {
 export function RecapShareCard({ story, actions, emoteGranted, onMediaError }: RecapShareCardProps) {
   const twitchUrl = story.share.twitch_images[0]?.url ?? null;
   // The URL of Twitch's image that failed to load here. While it is the one on
-  // offer, the summary shows and a share sends our picture, so a press never
-  // fetches an image this window could not load (a refreshed URL tries again).
+  // offer, our picture shows and a share sends it, so a press never fetches an
+  // image this window could not load (a refreshed URL tries again).
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const preview = twitchUrl !== null && twitchUrl !== failedUrl ? twitchUrl : null;
   const image: ShareImage = preview !== null ? 'twitch' : 'ours';
@@ -96,7 +95,7 @@ export function RecapShareCard({ story, actions, emoteGranted, onMediaError }: R
             }}
           />
         ) : (
-          <SummaryPoster story={story} />
+          <OurPicture story={story} />
         )}
       </div>
       {emoteGranted && (
@@ -145,46 +144,59 @@ function ShareButton({
   );
 }
 
-/** Twitch's own share image; the card swaps in the summary if it fails. */
+const PICTURE_CLASS = 'max-h-full max-w-full rounded-xl object-contain';
+const pictureAlt = (story: RecapStory) => `${story.name}'s ${story.year} Twitch Recap`;
+
+/** Twitch's own share image; the card swaps in ours if it fails. */
 function SharePreview({ url, story, onError }: { url: string; story: RecapStory; onError: () => void }) {
   return (
     <img
       src={url}
-      alt={`${story.name}'s ${story.year} Twitch Recap`}
+      alt={pictureAlt(story)}
       draggable={false}
-      className="max-h-full max-w-full rounded-xl object-contain"
+      data-recap-share-preview="twitch"
+      className={PICTURE_CLASS}
       onError={onError}
     />
   );
 }
 
-/** The summary drawn here when Twitch has no share image of its own. */
-function SummaryPoster({ story }: { story: RecapStory }) {
-  const intro = cardOf(story, 'intro');
-  const channels = cardOf(story, 'channels');
+type Drawn = { kind: 'ready'; url: string } | { kind: 'failed'; text: string };
+
+/** Our picture as Rust drew it: the PNG a share of ours sends, byte for byte.
+ *  Held per story, so a refreshed story shows its own picture, never the last. */
+function OurPicture({ story }: { story: RecapStory }) {
+  const [drawn, setDrawn] = useState<{ story: RecapStory; result: Drawn } | null>(null);
+  useEffect(() => {
+    let live = true;
+    const land = (result: Drawn) => {
+      if (live) setDrawn({ story, result });
+    };
+    invoke<RecapSharePreview>('recap_share_preview', { year: story.year })
+      .then((p) =>
+        land(typeof p?.data_url === 'string' ? { kind: 'ready', url: p.data_url } : { kind: 'failed', text: sentenceFrom(null) }),
+      )
+      .catch((err: unknown) => land({ kind: 'failed', text: sentenceFrom(err) }));
+    return () => {
+      live = false;
+    };
+  }, [story]);
+
+  const result = drawn?.story === story ? drawn.result : null;
+  if (result?.kind === 'ready') {
+    return <img src={result.url} alt={pictureAlt(story)} draggable={false} data-recap-share-preview="ours" className={PICTURE_CLASS} />;
+  }
+  // Drawing (the buttons' spinner) or failed (Rust's sentence; a share draws again).
   return (
-    <div className="glaze-inset flex aspect-[9/16] h-full max-h-full max-w-full flex-col gap-3 overflow-hidden rounded-xl bg-white/[0.06] p-4">
-      <div className="flex items-center gap-2">
-        <span aria-hidden style={{ color: TWITCH_PURPLE }}>
-          <TwitchGlyph size={18} />
-        </span>
-        <span className="text-sm font-bold tabular-nums text-textPrimary">Recap {story.year}</span>
-      </div>
-      <div className="flex min-w-0 items-center gap-2">
-        <Picture url={story.avatar_url} className="h-8 w-8 shrink-0 rounded-full" />
-        <span className="truncate text-sm font-semibold text-textPrimary">{story.name}</span>
-      </div>
-      {intro && (
-        <p className="break-words text-2xl font-extrabold leading-tight tabular-nums text-textPrimary">{intro.hours_text}</p>
-      )}
-      {channels && channels.channels.length > 0 && (
-        <ol className="flex min-w-0 flex-col gap-1 text-xs text-textSecondary">
-          {channels.channels.slice(0, 3).map((c, i) => (
-            <li key={c.login} className="truncate">
-              {i + 1}. {c.name}
-            </li>
-          ))}
-        </ol>
+    <div
+      data-recap-share-preview={result ? 'failed' : 'drawing'}
+      aria-busy={result === null}
+      className="glaze-inset flex aspect-[9/16] h-full max-h-full max-w-full items-center justify-center overflow-hidden rounded-xl bg-white/[0.06] p-4"
+    >
+      {result ? (
+        <p className="text-balance text-center text-sm text-textSecondary">{result.text}</p>
+      ) : (
+        <span aria-hidden className="h-5 w-5 animate-spin rounded-full border-2 border-textSecondary border-t-transparent" />
       )}
     </div>
   );

@@ -3180,6 +3180,7 @@ pub fn run() {
             commands::recap::recap_story,
             commands::recap::set_recap_home_card_dismissed,
             commands::recap::recap_share,
+            commands::recap::recap_share_preview,
             get_my_subscriptions,
             get_my_past_subscriptions,
             // Channel Panels commands

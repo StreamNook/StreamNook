@@ -804,6 +804,7 @@ allow = [
   "recap_story",
   "set_recap_home_card_dismissed",
   "recap_share",
+  "recap_share_preview",
   "get_my_subscriptions",
   "get_my_past_subscriptions",
   "get_channel_about_data",

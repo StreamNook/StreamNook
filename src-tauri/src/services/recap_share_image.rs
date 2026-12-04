@@ -24,13 +24,25 @@
 //!
 //! ## Where it runs
 //!
-//! Fetching is async; decoding and drawing run on a blocking thread with a
-//! font system of their own (the font database is a parameter, so tests can
-//! draw with Inter alone).
+//! Fetching is async; decoding, drawing and the PNG encode run on a blocking
+//! thread with a font system of their own (the font database is a parameter,
+//! so tests can draw with Inter alone).
+//!
+//! ## One picture per account and year
+//!
+//! [`Kept`] holds the latest PNG per (account, year) for the app's run. The
+//! share card previews it and every share of ours sends it, so what the viewer
+//! sees is the file they share, byte for byte. A story with other facts draws
+//! again; a picture missing an image is drawn again for the next preview, but
+//! a share always sends the one the card is showing.
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::io::Cursor;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+use base64::Engine as _;
 
 use cosmic_text::{
     fontdb, Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, Weight, Wrap,
@@ -40,7 +52,7 @@ use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
 use log::debug;
 
 use crate::services::member_profile::tile_number;
-use crate::services::twitch_recap_story::{CachedStory, RecapCard};
+use crate::services::twitch_recap_story::{CachedStory, RecapCard, SingleFlight};
 
 static INTER_TTF: &[u8] = include_bytes!("../../assets/fonts/InterVariable.ttf");
 
@@ -815,16 +827,20 @@ pub(crate) fn draw_card(
     c.img
 }
 
-/// Draws the picture: images fetched under the shared deadline, then decoded
-/// and drawn on a blocking thread with the system's fonts.
-pub(crate) async fn render(model: ShareCardModel) -> Result<RgbaImage, String> {
-    let fetched = fetch_images(model.image_urls(), STANDARD, fetch_image).await;
+/// Draws the picture as a PNG: images fetched under the shared deadline, then
+/// decoded, drawn and encoded on a blocking thread with the system's fonts.
+pub(crate) async fn render(model: ShareCardModel) -> Result<Drawn, String> {
+    let urls = model.image_urls();
+    let asked = urls.iter().filter(|u| u.is_some()).count();
+    let fetched = fetch_images(urls, STANDARD, fetch_image).await;
+    let whole = fetched.iter().filter(|f| f.is_some()).count() == asked;
     tauri::async_runtime::spawn_blocking(move || {
         let images = Images::decode(&model, fetched);
-        draw_card(&model, &images, renderer_db(true))
+        let png = encode_png(&draw_card(&model, &images, renderer_db(true)))?;
+        Ok(Drawn { model, png, whole })
     })
     .await
-    .map_err(|e| format!("the share picture stopped drawing: {e}"))
+    .map_err(|e| format!("the share picture stopped drawing: {e}"))?
 }
 
 pub(crate) fn encode_png(img: &RgbaImage) -> Result<Vec<u8>, String> {
@@ -832,6 +848,101 @@ pub(crate) fn encode_png(img: &RgbaImage) -> Result<Vec<u8>, String> {
     img.write_to(&mut out, ImageFormat::Png)
         .map_err(|e| e.to_string())?;
     Ok(out.into_inner())
+}
+
+// ── The kept picture ───────────────────────────────────────────────────────
+
+/// One drawn picture: the PNG the share card previews and every share of ours
+/// sends (a saved file, the share sheet; the clipboard gets its pixels).
+#[derive(Debug)]
+pub(crate) struct Drawn {
+    /// The facts it was drawn from: a story with other facts draws again.
+    pub model: ShareCardModel,
+    pub png: Vec<u8>,
+    /// Every image it asked for came in (one that did not is a plain shape).
+    pub whole: bool,
+}
+
+impl Drawn {
+    /// The PNG as a `data:` URL, for a preview with no file to serve.
+    pub(crate) fn data_url(&self) -> String {
+        format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(&self.png)
+        )
+    }
+}
+
+/// Who asks for the picture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Purpose {
+    /// The share card's preview: a picture missing an image is drawn again.
+    Preview,
+    /// A share: sends the picture the card shows, whole or not.
+    Share,
+}
+
+/// (account id, year).
+pub(crate) type DrawKey = (String, i32);
+
+/// The latest picture per (account, year), for the app's run.
+pub(crate) struct Kept {
+    drawn: Arc<Mutex<HashMap<DrawKey, Arc<Drawn>>>>,
+    /// One drawing at a time per key; a second ask joins it.
+    flights: SingleFlight<DrawKey, Result<Arc<Drawn>, String>>,
+}
+
+impl Kept {
+    pub(crate) fn new() -> Self {
+        Kept {
+            drawn: Arc::new(Mutex::new(HashMap::new())),
+            flights: SingleFlight::new(),
+        }
+    }
+
+    fn reusable(&self, key: &DrawKey, model: &ShareCardModel, purpose: Purpose) -> Option<Arc<Drawn>> {
+        let drawn = self.drawn.lock().unwrap_or_else(|e| e.into_inner());
+        let kept = drawn.get(key)?;
+        (kept.model == *model && (kept.whole || purpose == Purpose::Share)).then(|| kept.clone())
+    }
+
+    /// The picture of `model` for `key`: the kept one when it still fits,
+    /// else one drawing by `draw` (a second ask joins it), kept for the next.
+    /// A drawing that fails is not kept.
+    pub(crate) async fn get<F, Fut>(
+        &self,
+        key: DrawKey,
+        model: ShareCardModel,
+        purpose: Purpose,
+        draw: F,
+    ) -> Result<Arc<Drawn>, String>
+    where
+        F: FnOnce(ShareCardModel) -> Fut,
+        Fut: Future<Output = Result<Drawn, String>> + Send + 'static,
+    {
+        if let Some(kept) = self.reusable(&key, &model, purpose) {
+            return Ok(kept);
+        }
+        let drawn = self.drawn.clone();
+        let at = key.clone();
+        self.flights
+            .run(
+                key,
+                move || {
+                    let fut = draw(model);
+                    async move {
+                        let made = Arc::new(fut.await?);
+                        drawn
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .insert(at, made.clone());
+                        Ok(made)
+                    }
+                },
+                Err("the share picture stopped drawing".to_string()),
+            )
+            .await
+    }
 }
 
 #[cfg(test)]
@@ -1106,5 +1217,152 @@ mod tests {
         assert_eq!(model.emote.as_ref().unwrap().code, "Kappa");
         assert_eq!((model.hours, model.days, model.messages), (10, 2, 3));
         assert_eq!(model.image_urls().len(), 1 + 5 + 2);
+    }
+
+    // ── The kept picture ──────────────────────────────────────────────────
+
+    use base64::Engine as _;
+
+    type Drawing = std::pin::Pin<Box<dyn Future<Output = Result<Drawn, String>> + Send>>;
+
+    /// A drawing that counts itself and makes a small real PNG.
+    fn counting(draws: &Arc<AtomicUsize>, whole: bool) -> impl FnOnce(ShareCardModel) -> Drawing {
+        let draws = draws.clone();
+        move |model| {
+            let n = draws.fetch_add(1, Ordering::SeqCst) as u8;
+            let drawing: Drawing = Box::pin(async move {
+                let mut img = RgbaImage::new(9, 16);
+                img.put_pixel(0, 0, Rgba([n, 0, 0, 255]));
+                Ok(Drawn {
+                    model,
+                    png: encode_png(&img)?,
+                    whole,
+                })
+            });
+            drawing
+        }
+    }
+
+    fn key() -> DrawKey {
+        ("123".to_string(), 2026)
+    }
+
+    #[tokio::test]
+    async fn the_picture_is_drawn_once_and_the_preview_and_the_share_get_the_same_png() {
+        let kept = Kept::new();
+        let draws = Arc::new(AtomicUsize::new(0));
+        let preview = kept
+            .get(key(), model(), Purpose::Preview, counting(&draws, true))
+            .await
+            .unwrap();
+        let share = kept
+            .get(key(), model(), Purpose::Share, counting(&draws, true))
+            .await
+            .unwrap();
+        let again = kept
+            .get(key(), model(), Purpose::Preview, counting(&draws, true))
+            .await
+            .unwrap();
+        assert_eq!(draws.load(Ordering::SeqCst), 1);
+        assert!(Arc::ptr_eq(&preview, &share) && Arc::ptr_eq(&preview, &again));
+        // The preview is the PNG itself, not a picture of it.
+        let b64 = preview.data_url().strip_prefix("data:image/png;base64,").unwrap().to_string();
+        assert_eq!(base64::engine::general_purpose::STANDARD.decode(b64).unwrap(), share.png);
+    }
+    // Catches: a share that draws its own picture again, so the file differs from the preview.
+
+    #[tokio::test]
+    async fn a_share_before_any_preview_draws_once_and_the_preview_reuses_it() {
+        let kept = Kept::new();
+        let draws = Arc::new(AtomicUsize::new(0));
+        let share = kept
+            .get(key(), model(), Purpose::Share, counting(&draws, true))
+            .await
+            .unwrap();
+        let preview = kept
+            .get(key(), model(), Purpose::Preview, counting(&draws, true))
+            .await
+            .unwrap();
+        assert_eq!(draws.load(Ordering::SeqCst), 1);
+        assert_eq!(preview.png, share.png);
+    }
+
+    #[tokio::test]
+    async fn a_story_with_other_facts_or_another_year_or_account_draws_again() {
+        let kept = Kept::new();
+        let draws = Arc::new(AtomicUsize::new(0));
+        let first = kept
+            .get(key(), model(), Purpose::Preview, counting(&draws, true))
+            .await
+            .unwrap();
+        let mut more = model();
+        more.hours += 1;
+        let changed = kept
+            .get(key(), more.clone(), Purpose::Share, counting(&draws, true))
+            .await
+            .unwrap();
+        assert_eq!(draws.load(Ordering::SeqCst), 2);
+        assert_ne!(first.png, changed.png);
+        assert_eq!(changed.model, more);
+        kept.get(("123".into(), 2025), more.clone(), Purpose::Share, counting(&draws, true))
+            .await
+            .unwrap();
+        kept.get(("456".into(), 2026), more, Purpose::Share, counting(&draws, true))
+            .await
+            .unwrap();
+        assert_eq!(draws.load(Ordering::SeqCst), 4);
+    }
+
+    #[tokio::test]
+    async fn a_picture_missing_an_image_is_shared_as_shown_but_drawn_again_for_the_next_preview() {
+        let kept = Kept::new();
+        let draws = Arc::new(AtomicUsize::new(0));
+        let shown = kept
+            .get(key(), model(), Purpose::Preview, counting(&draws, false))
+            .await
+            .unwrap();
+        let shared = kept
+            .get(key(), model(), Purpose::Share, counting(&draws, true))
+            .await
+            .unwrap();
+        assert!(Arc::ptr_eq(&shown, &shared), "the share sends the picture on screen");
+        assert_eq!(draws.load(Ordering::SeqCst), 1);
+        let redrawn = kept
+            .get(key(), model(), Purpose::Preview, counting(&draws, true))
+            .await
+            .unwrap();
+        assert_eq!(draws.load(Ordering::SeqCst), 2);
+        assert!(redrawn.whole);
+        let shared = kept
+            .get(key(), model(), Purpose::Share, counting(&draws, true))
+            .await
+            .unwrap();
+        assert!(Arc::ptr_eq(&redrawn, &shared));
+    }
+
+    #[tokio::test]
+    async fn a_failed_drawing_is_not_kept() {
+        let kept = Kept::new();
+        let failed = kept
+            .get(key(), model(), Purpose::Preview, |_| async { Err::<Drawn, _>("no".to_string()) })
+            .await;
+        assert_eq!(failed.unwrap_err(), "no");
+        let draws = Arc::new(AtomicUsize::new(0));
+        kept.get(key(), model(), Purpose::Share, counting(&draws, true))
+            .await
+            .unwrap();
+        assert_eq!(draws.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn two_asks_at_once_share_one_drawing() {
+        let kept = Kept::new();
+        let draws = Arc::new(AtomicUsize::new(0));
+        let (a, b) = tokio::join!(
+            kept.get(key(), model(), Purpose::Preview, counting(&draws, true)),
+            kept.get(key(), model(), Purpose::Share, counting(&draws, true)),
+        );
+        assert_eq!(draws.load(Ordering::SeqCst), 1);
+        assert_eq!(a.unwrap().png, b.unwrap().png);
     }
 }

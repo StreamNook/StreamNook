@@ -5,6 +5,9 @@
 //! viewer can also pick ours), downloaded over https only, from a URL the
 //! kept story holds, capped at 10 MB while it streams, within 15 s; a 403 or
 //! 404 (Twitch's image links expire) refreshes the story once and tries again.
+//! Ours is drawn once per account and year and kept (`share_image::Kept`):
+//! `recap_share_preview` hands the share card that PNG, and a share of ours
+//! sends the same bytes.
 //!
 //! A share is done when its action returned: the desktop clipboard or file
 //! write succeeded, Android saved to Downloads or opened the share sheet, the
@@ -24,8 +27,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::rt::AppHandle;
 use crate::services::account_store::AccountStore;
-use crate::services::recap_share_image as share_image;
-use crate::services::twitch_recap_story::{self as story, RecapStoryAnswer, SingleFlight};
+use crate::services::recap_share_image::{self as share_image, Drawn, Kept, Purpose};
+use crate::services::twitch_recap_story::{self as story, RecapStoryAnswer};
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -47,6 +50,13 @@ pub enum ShareAction {
 pub struct ShareOutcome {
     pub result: ShareResult,
     pub path: Option<String>,
+}
+
+/// The share card's preview of our picture.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SharePreview {
+    /// `data:image/png;base64,...`: the very PNG a share of ours sends.
+    pub data_url: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -123,6 +133,19 @@ pub async fn recap_share(
     Ok(outcome)
 }
 
+/// The picture StreamNook draws for `year`, for the share card to show when
+/// Twitch has none (or Twitch's would not load): the PNG a share of ours
+/// sends, drawn once and kept. The `Err` is a short sentence.
+#[tauri::command]
+pub async fn recap_share_preview(app: AppHandle, year: i32) -> Result<SharePreview, String> {
+    let account = AccountStore::primary().ok_or_else(|| NOT_SIGNED_IN.to_string())?;
+    let cached = kept_story(&app, &account.user_id, year).await?;
+    let drawn = render_ours(&account.user_id, year, &cached, Purpose::Preview).await?;
+    Ok(SharePreview {
+        data_url: drawn.data_url(),
+    })
+}
+
 /// Actions a platform has no way to do, refused before any work.
 fn refused(action: ShareAction, desktop: bool) -> Option<&'static str> {
     match (action, desktop) {
@@ -164,25 +187,22 @@ async fn perform(
 
 // ── The picture ────────────────────────────────────────────────────────────
 
-/// A share picture: Twitch's file as downloaded, or ours as drawn.
+/// A share picture: Twitch's file as downloaded, or ours as drawn and kept.
 enum Picture {
     Twitch(Vec<u8>),
-    Ours(Arc<RgbaImage>),
+    Ours(Arc<Drawn>),
 }
 
 impl Picture {
-    /// The file to save or share: bytes, extension, mime type.
+    /// The file to save or share: bytes, extension, mime type. Ours is the
+    /// kept PNG the share card previews, never drawn again here.
     fn file(&self) -> Result<(Vec<u8>, &'static str, &'static str), String> {
         match self {
             Picture::Twitch(bytes) => {
                 let (ext, mime) = file_kind(bytes).ok_or_else(|| DOWNLOAD_FAILED.to_string())?;
                 Ok((bytes.clone(), ext, mime))
             }
-            Picture::Ours(img) => Ok((
-                share_image::encode_png(img).map_err(|_| DRAW_FAILED.to_string())?,
-                "png",
-                "image/png",
-            )),
+            Picture::Ours(drawn) => Ok((drawn.png.clone(), "png", "image/png")),
         }
     }
 
@@ -193,7 +213,9 @@ impl Picture {
             Picture::Twitch(bytes) => share_image::decode_limited(bytes)
                 .map(|img| Arc::new(img.to_rgba8()))
                 .ok_or_else(|| DOWNLOAD_FAILED.to_string()),
-            Picture::Ours(img) => Ok(img.clone()),
+            Picture::Ours(drawn) => image::load_from_memory_with_format(&drawn.png, image::ImageFormat::Png)
+                .map(|img| Arc::new(img.to_rgba8()))
+                .map_err(|_| DRAW_FAILED.to_string()),
         }
     }
 }
@@ -219,25 +241,32 @@ fn twitch_urls(cached: &story::CachedStory) -> Vec<String> {
         .collect()
 }
 
+/// The kept story for (account, year), asking for it when none is kept.
+async fn kept_story(app: &AppHandle, account: &str, year: i32) -> Result<story::CachedStory, String> {
+    match story::cached_story(account, year) {
+        Some(cached) => Ok(cached),
+        None => match story::answer(app, year, false).await {
+            RecapStoryAnswer::Ready { .. } => {
+                story::cached_story(account, year).ok_or_else(|| NOT_READY.to_string())
+            }
+            _ => Err(NOT_READY.to_string()),
+        },
+    }
+}
+
 async fn picture(
     app: &AppHandle,
     account: &str,
     year: i32,
     image: ShareImage,
 ) -> Result<Picture, String> {
-    let cached = match story::cached_story(account, year) {
-        Some(cached) => cached,
-        None => match story::answer(app, year, false).await {
-            RecapStoryAnswer::Ready { .. } => {
-                story::cached_story(account, year).ok_or_else(|| NOT_READY.to_string())?
-            }
-            _ => return Err(NOT_READY.to_string()),
-        },
-    };
+    let cached = kept_story(app, account, year).await?;
     let urls = twitch_urls(&cached);
     // Ours when Twitch has no image for the year.
     if image == ShareImage::Ours || urls.is_empty() {
-        return render_ours(account, year, &cached).await.map(Picture::Ours);
+        return render_ours(account, year, &cached, Purpose::Share)
+            .await
+            .map(Picture::Ours);
     }
     let app = app.clone();
     let owner = account.to_string();
@@ -256,28 +285,23 @@ async fn picture(
     }
 }
 
-/// One drawing at a time per (account, year); a second press joins it.
-static RENDERS: Lazy<SingleFlight<(String, i32), Result<Arc<RgbaImage>, String>>> =
-    Lazy::new(SingleFlight::new);
+/// Our picture per (account, year), drawn once: the preview and every share
+/// of ours read it (one drawing at a time; a second ask joins it).
+static KEPT: Lazy<Kept> = Lazy::new(Kept::new);
 
 async fn render_ours(
     account: &str,
     year: i32,
     cached: &story::CachedStory,
-) -> Result<Arc<RgbaImage>, String> {
+    purpose: Purpose,
+) -> Result<Arc<Drawn>, String> {
     let model = share_image::ShareCardModel::from_cached(cached);
-    RENDERS
-        .run(
-            (account.to_string(), year),
-            move || async move {
-                share_image::render(model).await.map(Arc::new).map_err(|e| {
-                    warn!("[RecapShare] {e}");
-                    DRAW_FAILED.to_string()
-                })
-            },
-            Err(DRAW_FAILED.to_string()),
-        )
+    KEPT.get((account.to_string(), year), model, purpose, share_image::render)
         .await
+        .map_err(|e| {
+            warn!("[RecapShare] {e}");
+            DRAW_FAILED.to_string()
+        })
 }
 
 // ── Downloading Twitch's image ─────────────────────────────────────────────
@@ -630,6 +654,68 @@ mod tests {
             dir.join("twitch-recap-2026 (3).png")
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn drawn() -> Arc<Drawn> {
+        let mut img = RgbaImage::new(9, 16);
+        img.put_pixel(3, 4, image::Rgba([145, 70, 255, 255]));
+        Arc::new(Drawn {
+            model: share_image::ShareCardModel {
+                year: 2026,
+                name: "Viewer".into(),
+                login: "viewer".into(),
+                avatar_url: None,
+                hours: 1,
+                days: 1,
+                messages: 0,
+                channels: Vec::new(),
+                category: None,
+                emote: None,
+            },
+            png: share_image::encode_png(&img).unwrap(),
+            whole: true,
+        })
+    }
+
+    /// The file a share of ours sends is the kept PNG the preview shows, and
+    /// the clipboard gets that PNG's pixels.
+    #[test]
+    fn ours_is_shared_as_the_previewed_png() {
+        let drawn = drawn();
+        let preview = SharePreview {
+            data_url: drawn.data_url(),
+        };
+        let picture = Picture::Ours(drawn.clone());
+        let (bytes, ext, mime) = picture.file().unwrap();
+        assert_eq!((ext, mime), ("png", "image/png"));
+        assert_eq!(bytes, drawn.png);
+        use base64::Engine as _;
+        let shown = base64::engine::general_purpose::STANDARD
+            .decode(preview.data_url.strip_prefix("data:image/png;base64,").unwrap())
+            .unwrap();
+        assert_eq!(shown, bytes);
+        let rgba = picture.rgba().unwrap();
+        assert_eq!((rgba.width(), rgba.height()), (9, 16));
+        assert_eq!(rgba.get_pixel(3, 4), &image::Rgba([145, 70, 255, 255]));
+        assert_eq!(
+            serde_json::to_value(&preview).unwrap(),
+            serde_json::json!({ "data_url": preview.data_url })
+        );
+    }
+    // Catches: a share that encodes or draws ours again instead of sending the kept PNG.
+
+    /// The preview and every share of ours read the one kept picture.
+    #[test]
+    fn the_preview_and_the_share_read_the_kept_picture() {
+        let src = source();
+        let preview = fn_body(&src, "pub async fn recap_share_preview(");
+        assert!(preview.contains("render_ours(&account.user_id, year, &cached, Purpose::Preview)"));
+        assert!(preview.contains("drawn.data_url()"));
+        let share = fn_body(&src, "async fn picture(");
+        assert!(share.contains("render_ours(account, year, &cached, Purpose::Share)"));
+        let render = fn_body(&src, "async fn render_ours(");
+        assert!(render.contains("KEPT.get("));
+        assert!(!src.contains(&["share_image::", "encode_png(drawn"].concat()));
     }
 
     #[test]
