@@ -1,10 +1,18 @@
 // Pure rules of the Recap story: which key does what, which press pages, which
 // press is window chrome, where focus goes on close, and the shell's own words.
 // The phone story (B3) reuses the paging, swipe and copy rules.
+import type { CSSProperties } from 'react';
 import type { RecapAnswerState, RecapCard, RecapCardKind, RecapStory, ShareResult } from '../../types/recap';
 
-/** Twitch's purple, for the Twitch mark only. */
+/** Twitch's purple: the Twitch mark, the intro's color and the shown year. */
 export const TWITCH_PURPLE = '#9146FF';
+
+/** The story is a dark stage on every theme (RecapField paints it): each
+ *  shell puts these text colors on its column. */
+export const RECAP_STAGE_TEXT = {
+  '--color-text-primary': '#f7f5ff',
+  '--color-text-secondary': 'rgba(240, 236, 255, 0.7)',
+} as CSSProperties;
 
 /** One card of a kind from the story, typed. */
 export function cardOf<K extends RecapCardKind>(story: RecapStory, kind: K): Extract<RecapCard, { kind: K }> | undefined {

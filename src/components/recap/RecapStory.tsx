@@ -21,9 +21,10 @@ import { usePerformanceQuiet } from '../../utils/lowPower';
 import { TwitchGlyph } from '../ui/TwitchGlyph';
 import { GLAZE_BANNER } from '../ui/glazeButtons';
 import type { RecapClip, RecapStoryAnswer, ShareAction } from '../../types/recap';
-import { RecapCardView, RecapGlow, RecapProgress, RecapStateCard, RecapYearChips } from './RecapCards';
+import { RecapCardView, RecapField, RecapProgress, RecapStateCard, RecapYearChips } from './RecapCards';
 import { RecapShareCard } from './RecapShareCard';
 import {
+  RECAP_STAGE_TEXT,
   TWITCH_PURPLE,
   focusAfterClose,
   focusQuietly,
@@ -47,6 +48,7 @@ const COLUMN_STYLE = {
   borderRadius: 24,
   '--glaze-frost': '24%',
   containerType: 'inline-size',
+  ...RECAP_STAGE_TEXT,
 } as CSSProperties;
 
 type View = { year: number; answer: RecapStoryAnswer };
@@ -286,7 +288,7 @@ export default function RecapStory({ year, homeVisible, changelogOpen }: RecapSt
         animate={{ opacity: 1, scale: 1 }}
         transition={fade}
       >
-        <RecapGlow kind={onShareCard ? 'share' : (card?.kind ?? null)} />
+        <RecapField kind={onShareCard ? 'share' : (card?.kind ?? null)} />
         <header data-recap-control="" className="relative flex shrink-0 flex-col gap-2.5 px-4 pt-3">
           <RecapProgress count={pages} index={index} />
           <div className="flex min-w-0 items-center gap-2">

@@ -17,7 +17,7 @@ import { X } from 'lucide-react';
 import PenroseMarch from '../../components/PenroseMarch';
 import {
   RecapCardView,
-  RecapGlow,
+  RecapField,
   RecapProgress,
   RecapStateCard,
   RecapYearChips,
@@ -28,6 +28,7 @@ import {
   recapStateCopy,
   recapSwipeStep,
   recapZoneStep,
+  RECAP_STAGE_TEXT,
   TWITCH_PURPLE,
 } from '../../components/recap/recapStoryLogic';
 import { TwitchGlyph } from '../../components/ui/TwitchGlyph';
@@ -42,7 +43,7 @@ const PHONE_SHARE: readonly ShareAction[] = ['share', 'save', 'link'];
 const INTRO_HINT = 'Tap or swipe for the next card';
 const FAILED: RecapStoryAnswer = { state: 'failed' };
 /** 9:16, as tall as the screen allows; the card views size their type to it. */
-const COLUMN_STYLE = { aspectRatio: '9 / 16', containerType: 'inline-size' } as React.CSSProperties;
+const COLUMN_STYLE = { aspectRatio: '9 / 16', containerType: 'inline-size', ...RECAP_STAGE_TEXT } as React.CSSProperties;
 
 /** The answer on screen and the year it was asked for. */
 interface Loaded {
@@ -251,7 +252,7 @@ export const RecapPhoneStory: React.FC<{ initialYear: number; onClose: () => voi
         className="relative flex h-full max-w-full flex-col overflow-hidden"
         style={COLUMN_STYLE}
       >
-        <RecapGlow kind={onShareCard ? 'share' : (card?.kind ?? null)} />
+        <RecapField kind={onShareCard ? 'share' : (card?.kind ?? null)} />
         <header data-recap-control="" className="relative flex shrink-0 flex-col gap-2.5 px-4 pt-2">
           <RecapProgress count={pages} index={at} />
           <div className="flex h-10 min-w-0 items-center gap-2">
