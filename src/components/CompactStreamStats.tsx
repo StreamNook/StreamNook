@@ -1,10 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Timer, UsersThree } from 'phosphor-react';
 import { useAppStore } from '../stores/AppStore';
 import { unwatchChannel, useChannelState, watchChannel } from '../stores/channelStateStore';
+import { formatUptimeClock } from '../utils/streamStats';
 import { streamProvider } from '../utils/streamProvider';
 import { TogetherChip } from './SharedViewers';
-import { UptimeClock } from './UptimeClock';
 
 /**
  * Viewer count and stream uptime for Compact View. Compact View sets
@@ -17,6 +17,7 @@ import { UptimeClock } from './UptimeClock';
  */
 const CompactStreamStats = () => {
     const currentStream = useAppStore((s) => s.currentStream);
+    const uptimeRef = useRef<HTMLSpanElement | null>(null);
 
     // Channel state is keyed by Twitch login. A Kick or YouTube slug that
     // happens to match a Twitch account would read that stranger's count, so
@@ -41,6 +42,18 @@ const CompactStreamStats = () => {
         : currentStream?.viewer_count ?? null;
     const collab = userLogin ? (channelState?.collab ?? null) : null;
 
+    // Write the clock straight into the span rather than through state, so a
+    // 1 Hz tick never re-renders the title bar. Held by its own ref, like the
+    // chat header's clock.
+    useEffect(() => {
+        const tick = () => {
+            if (uptimeRef.current) uptimeRef.current.textContent = formatUptimeClock(startedAt);
+        };
+        tick();
+        const id = setInterval(tick, 1000);
+        return () => clearInterval(id);
+    }, [startedAt]);
+
     if (!currentStream) return null;
 
     return (
@@ -62,8 +75,7 @@ const CompactStreamStats = () => {
             {startedAt && (
                 <div className="flex items-center gap-1 text-xs text-textSecondary">
                     <Timer size={13} weight="bold" />
-                    {/* Ticks by itself, so the title bar never re-renders once a second. */}
-                    <UptimeClock startedAt={startedAt} className="tabular-nums" />
+                    <span ref={uptimeRef} className="tabular-nums" />
                 </div>
             )}
         </>

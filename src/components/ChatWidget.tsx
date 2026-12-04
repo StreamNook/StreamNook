@@ -175,8 +175,7 @@ import { stopArgs, stopToast } from '../utils/dropsStop';
 // Unsent composer text per channel key, for the per-channel draft restore.
 const chatDrafts = new Map<string, string>();
 import { useVisibleInterval } from '../utils/useVisibleInterval';
-import { pickLiveStartedAt } from '../utils/streamStats';
-import { UptimeClock } from './UptimeClock';
+import { formatUptimeClock, pickLiveStartedAt } from '../utils/streamStats';
 import { fitCount, fitSeconds } from '../utils/fitNumber';
 import { lastLiveLabel } from '../utils/lastLive';
 import { moderateChatter, moderateWithToast, type ModAction, type ModRequest } from '../services/moderation';
@@ -1431,6 +1430,11 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
 
   const mountTimeRef = useRef<number>(Date.now());
   const [viewerCount, setViewerCount] = useState<number | null>(null);
+  // This header's own "Live for" span. Held by ref, never found by a DOM id:
+  // MultiChat and the chat dock mount several ChatWidgets in one window, and a
+  // shared id sent every header's tick into the first one (it flipped between
+  // two channels' times) while the others froze.
+  const uptimeSpanRef = useRef<HTMLSpanElement | null>(null);
   // Hype train rendering (countdown, level-up) lives in HypeTrainBanner. Its
   // level-up confetti is thrown here, over the whole chat column, so what lands
   // on the composer's controls stays there (until hovered) after the bar's
@@ -2426,6 +2430,19 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
       void refreshChannelEmotes(login, id, p);
     }
   }, 60000);
+
+  // Tick this header's uptime once a second, written straight into its span so
+  // the whole chat never re-renders for it. A layout effect fills the span
+  // before the first paint; each tick reads the ref afresh, so a remounted span
+  // is picked up. Same clock the Compact View chips use, so the two agree.
+  useLayoutEffect(() => {
+    const updateUptime = () => {
+      if (uptimeSpanRef.current) uptimeSpanRef.current.textContent = formatUptimeClock(liveStartedAt);
+    };
+    updateUptime();
+    const intervalId = window.setInterval(updateUptime, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [liveStartedAt]);
 
   // Only the main surface empties the chatter store on a channel switch. The
   // store is one per window, so in MultiChat every pane shares it, and a pane
@@ -5507,9 +5524,8 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                         <Tooltip content="Live for" side="bottom">
                           <span className="chat-header-stat chat-header-uptime cursor-default pointer-events-auto">
                             <Timer size={13} weight="bold" />
-                            {/* Its own ticking span per header: MultiChat holds
-                                several headers in one window. */}
-                            <UptimeClock startedAt={liveStartedAt} />
+                            {/* No children: the tick above owns its text. */}
+                            <span ref={uptimeSpanRef} />
                           </span>
                         </Tooltip>
                       )}
