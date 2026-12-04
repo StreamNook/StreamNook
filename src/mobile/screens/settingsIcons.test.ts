@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Smile } from 'lucide-react';
+import { HandHeart, Smile } from 'lucide-react';
 import { FALLBACK_SETTING_ICON, settingIcon, settingIconFor, settingRowName } from './settingsIcons';
 
 interface Row {
@@ -12,6 +12,8 @@ interface Row {
   section: string;
   title: string;
   nested?: boolean;
+  paths?: string[];
+  aliases?: string[];
 }
 
 const catalog = JSON.parse(
@@ -41,6 +43,16 @@ describe('phone settings glyphs', () => {
   it('gives the Smiley style row the smile glyph', () => {
     expect(settingIconFor('Emotes', 'Smiley style')).toBe(Smile);
   });
+
+  it('lists Fundraiser card under Chat > Fundraisers, with its words and the hand-heart glyph', () => {
+    const rows = catalog.rows.filter((r) => r.title === 'Fundraiser card');
+    expect(rows).toHaveLength(1);
+    expect([rows[0].page, rows[0].section, rows[0].nested ?? false]).toEqual(['chat', 'Fundraisers', false]);
+    expect(rows[0].paths).toEqual(['chat_design.fundraiser_card']);
+    expect(rows[0].aliases).toEqual(expect.arrayContaining(['donate', 'charity', 'fundraiser', 'together for good']));
+    expect(settingIconFor('Fundraisers', 'Fundraiser card')).toBe(HandHeart);
+  });
+  // Catches: no catalog row and no glyph for the setting today.
 
   it('falls back to the generic glyph rather than none', () => {
     expect(settingIconFor(undefined, 'Not a real setting')).toBeNull();

@@ -20,6 +20,7 @@ vi.mock('../../utils/logger', () => ({ Logger: { debug: vi.fn() } }));
 
 import { invoke } from '@tauri-apps/api/core';
 import {
+  STEP_OUT_FOR,
   useChatTopStack,
   type ChatTopStackOptions,
   type StackKind,
@@ -258,4 +259,80 @@ describe('a card that toggles itself as it appears', () => {
     expect(latest.control.mention_context.placed).toBe(true);
     expect(latest.control.mention_context.open).toBe(true);
   });
+});
+
+describe('the fundraiser card in the stack', () => {
+  // Reports while mounted and gives its slot back on unmount, as a card does.
+  function Present({ kind, onPresence }: { kind: StackKind; onPresence: (id: string | null) => void }) {
+    React.useEffect(() => {
+      onPresence(kind);
+      return () => onPresence(null);
+    }, [kind, onPresence]);
+    return null;
+  }
+  function Host({ cards, col }: { cards: StackKind[]; col: HTMLElement }) {
+    const stack = useChatTopStack(col);
+    React.useLayoutEffect(() => {
+      latest = stack;
+    });
+    return (
+      <>
+        {cards.map((k) => (
+          <Present key={k} kind={k} onPresence={stack.control[k].onPresence} />
+        ))}
+      </>
+    );
+  }
+  // Rust's rule as far as these tests need it: a card of the step-out set takes
+  // the fundraiser's slot away, and the viewer's pick opens.
+  const rustAnswers = () =>
+    vi.mocked(invoke).mockImplementation(async (_cmd, args) => {
+      const r = (args as { request: StackRequest }).request;
+      const stepOut = r.cards.some((k) => STEP_OUT_FOR.includes(k));
+      const slots = r.cards
+        .filter((k) => !(stepOut && k === 'charity'))
+        .map((kind) => {
+          const open = kind === r.opened;
+          return { kind, open, form: open ? ('open' as const) : ('strip' as const), height: open ? 112 : 36 };
+        });
+      return {
+        slots,
+        max_height: 400,
+        height: slots.reduce((a, s) => a + s.height, 0),
+        room_key: 'fundraiser-room',
+      } satisfies StackLayout;
+    });
+
+  it('keeps the fundraiser the viewer opened for when the poll leaves; the poll draws as it would alone', async () => {
+    rustAnswers();
+    const col = column(1000);
+    act(() => reactRoot.render(<Host cards={['charity']} col={col} />));
+    await flush();
+    expect(latest.control.charity.placed).toBe(true);
+    act(() => latest.control.charity.onToggle());
+    await flush();
+    expect(latest.control.charity.open).toBe(true);
+    // A poll starts: the fundraiser steps out, the poll is the strip it would be alone.
+    act(() => reactRoot.render(<Host cards={['poll', 'charity']} col={col} />));
+    await flush();
+    expect(requests().at(-1)!.opened).toBe('charity');
+    expect(latest.control.charity.placed).toBe(false);
+    expect(latest.control.poll.form).toBe('strip');
+    expect(latest.control.poll.open).toBe(false);
+    // The poll ends: the fundraiser comes back, still open.
+    act(() => reactRoot.render(<Host cards={['charity']} col={col} />));
+    await flush();
+    expect(latest.control.charity.placed).toBe(true);
+    expect(latest.control.charity.open).toBe(true);
+  });
+  // Catches: a poll's arrival clearing the viewer's `opened = charity` (it must reopen when the poll leaves).
+
+  it('draws no fundraiser beside a poll when Rust cannot answer', async () => {
+    vi.mocked(invoke).mockRejectedValue(new Error('no answer'));
+    mount(['poll', 'charity']);
+    await flush();
+    expect(latest.control.poll.placed).toBe(true);
+    expect(latest.control.charity.placed).toBe(false);
+  });
+  // Catches [T3-5]: today's invoke-failure fallback places every reported card, the fundraiser beside the poll.
 });

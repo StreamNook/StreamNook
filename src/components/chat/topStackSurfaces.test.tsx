@@ -206,6 +206,26 @@ describe('the desktop chat widget', () => {
     expect(widget).toMatch(/<ChatOverlayStack\s+top=\{overlayTop\}[\s\S]*?hidden=\{searchOpen\}/);
   });
 
+  it('the fundraiser is a card of the stack on Twitch chats only, once, after the pin', () => {
+    const stack = between('<ChatOverlayStack', '</ChatOverlayStack>');
+    expect(stack.match(/<CharityStackCard/g)).toHaveLength(1);
+    expect(stack).toMatch(/\{isTwitch && \(\s*<CharityStackCard/);
+    expect(stack).toContain('campaign={channelState?.charity ?? null}');
+    expect(stack).toContain('login={channelStateLogin}');
+    expect(stack).toContain("replay={isVodReplay && chatMode === 'replay'}");
+    expect(stack).toContain('stack={topStack.control.charity}');
+    expect(stack.indexOf('<PinnedBar')).toBeLessThan(stack.indexOf('<CharityStackCard'));
+    // The desktop folds it only by its own chevron, as the pinned message.
+    expect(stack).not.toContain('foldOnOutsideTap');
+  });
+  // Catches: no fundraiser card in the desktop chat today.
+
+  it('the combined feed and the settings preview draw no fundraiser card (D4)', () => {
+    expect(src('src/components/multichat/BlendedChatPane.tsx')).not.toContain('CharityStackCard');
+    expect(src('src/components/settings/LiveChatPreview.tsx')).not.toContain('CharityStackCard');
+  });
+  // Guard: passes today and must stay so.
+
   it('the combined feed and the pane ids follow the design', () => {
     const blended = src('src/components/multichat/BlendedChatPane.tsx');
     expect(blended).toContain("useChatTopStack(feedEl, { surface:");

@@ -5,7 +5,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { choiceKey, slotControl, toggleCard, type StackLayout, type StackRequest } from './chatTopStack';
+import {
+  choiceKey,
+  fallbackLayout,
+  KINDS,
+  slotControl,
+  STEP_OUT_FOR,
+  toggleCard,
+  type StackKind,
+  type StackLayout,
+  type StackRequest,
+} from './chatTopStack';
 
 // Hoisted above the import: the hook's modules need no app to load.
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -61,6 +71,47 @@ describe('chat top stack: the TS shapes match Rust', () => {
     expect(phone).not.toContain('topStack.control.drop');
     expect(phone).not.toContain('DropProgressBar');
   });
+});
+
+describe("chat top stack: the card order and the step-out set are Rust's", () => {
+  it('KINDS is CARD_ORDER in services/chat_top_stack.rs, kind for kind', () => {
+    const m = read(RUST).match(/pub const CARD_ORDER:\s*\[&str;\s*(\d+)\]\s*=\s*\[([^\]]*)\]/);
+    expect(m, 'CARD_ORDER not found in chat_top_stack.rs').not.toBeNull();
+    const order = [...m![2].matchAll(/"(\w+)"/g)].map((x) => x[1]);
+    expect(order).toHaveLength(Number(m![1]));
+    expect([...KINDS]).toEqual(order);
+    // The fundraiser sits after the mention context card, before the pinned mentions.
+    expect(KINDS.indexOf('charity')).toBe(KINDS.indexOf('mention_pins') - 1);
+  });
+  // Catches: TS and Rust drifting apart (after A1 alone, Rust has 8 kinds and today's KINDS 7).
+
+  it('the fallback steps the fundraiser out for the same cards as Rust (STEP_OUT_FOR)', () => {
+    const m = read(RUST).match(/STEP_OUT_FOR:[^=]*=\s*&?\[([^\]]*)\]/);
+    expect(m, 'STEP_OUT_FOR not found in chat_top_stack.rs').not.toBeNull();
+    const rust = [...m![1].matchAll(/"(\w+)"/g)].map((x) => x[1]).sort();
+    expect([...STEP_OUT_FOR].sort()).toEqual(rust);
+  });
+  // Catches: a step-out set edited on one side only.
+});
+
+describe('chat top stack: what draws while Rust cannot answer', () => {
+  it('draws no fundraiser beside a poll, even one the viewer opened', () => {
+    expect(fallbackLayout(['poll', 'charity'], null).slots).toEqual([{ kind: 'poll', open: false, form: 'strip', height: 0 }]);
+    expect(fallbackLayout(['poll', 'charity'], 'charity').slots.map((s) => s.kind)).toEqual(['poll']);
+  });
+  // Catches [T3-5]: today's fallback draws every reported card as a strip, so the fundraiser would sit beside the poll.
+
+  it('steps it out for every card of the set, and keeps it beside the pin and the pins', () => {
+    for (const k of STEP_OUT_FOR) {
+      expect(fallbackLayout([k, 'charity'], null).slots.map((s) => s.kind), k).toEqual([k]);
+    }
+    expect(fallbackLayout(['channel_pin', 'charity', 'mention_pins'], 'charity').slots).toEqual([
+      { kind: 'channel_pin', open: false, form: 'strip', height: 0 },
+      { kind: 'charity', open: true, form: 'open', height: 0 },
+      { kind: 'mention_pins', open: false, form: 'strip', height: 0 },
+    ]);
+  });
+  // Catches: a fallback that drops the fundraiser everywhere, or loses the viewer's open pick.
 });
 
 describe('chat top stack: a tap on a head', () => {
@@ -153,6 +204,27 @@ describe('chat top stack: the shared case file', () => {
       expect(control.form).toBe('strip');
     }
   });
+
+  it('names only cards this shell knows, the fundraiser among them', () => {
+    const known = new Set<string>(KINDS);
+    for (const c of cases) {
+      for (const k of c.request.cards as string[]) expect(known.has(k), `${c.name} asks for ${k}`).toBe(true);
+      for (const s of c.layout.slots) expect(known.has(s.kind), `${c.name} places ${s.kind}`).toBe(true);
+    }
+    expect(cases.some((c) => (c.request.cards as string[]).includes('charity'))).toBe(true);
+  });
+  // Catches: a Rust kind (A1's `charity` cases) this shell would draw nowhere; today KINDS lacks it.
+
+  it('never places the fundraiser while a card that steps it out is up, nor counts it in "N more"', () => {
+    for (const c of cases) {
+      const cards = c.request.cards as StackKind[];
+      if (cards.some((k) => STEP_OUT_FOR.includes(k))) {
+        expect(c.layout.slots.map((s) => s.kind), c.name).not.toContain('charity');
+      }
+      expect(c.layout.more?.kinds ?? [], c.name).not.toContain('charity');
+    }
+  });
+  // Catches: a case file regenerated under a rule other than D1's step-out.
 
   it('keeps the open and folded choice by the room key Rust named, and the phones by room only', () => {
     expect(choiceKey('main-chat', 'xqc', false)).toBe('main-chat|xqc');

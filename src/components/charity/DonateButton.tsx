@@ -25,13 +25,21 @@ export function CharityMark({ campaign, size }: { campaign: CharityCampaign; siz
   return <HandHeart aria-hidden className="shrink-0 text-pink-300" style={{ width: size, height: size }} />;
 }
 
-/** The inset progress track toward the goal; nothing without a goal. */
-export function CharityProgress({ campaign }: { campaign: CharityCampaign }) {
+/** The inset progress track toward the goal; nothing without a goal.
+ *  `trackClassName` fills the empty part: white over a stream (the default),
+ *  the theme's text tint on a chat card, so it still reads on a light theme. */
+export function CharityProgress({
+  campaign,
+  trackClassName = 'bg-white/25',
+}: {
+  campaign: CharityCampaign;
+  trackClassName?: string;
+}) {
   if (campaign.percent == null) return null;
   return (
     <div
       // The empty part must still read as a track over a bright stream.
-      className="h-[3px] w-full overflow-hidden rounded-full bg-white/25"
+      className={`h-[3px] w-full overflow-hidden rounded-full ${trackClassName}`}
       role="progressbar"
       aria-valuemin={0}
       aria-valuemax={100}
@@ -47,19 +55,27 @@ export function CharityProgress({ campaign }: { campaign: CharityCampaign }) {
   );
 }
 
+/** The charity's logo, then "Fundraising for" over its name: the head of the
+ *  hover card and of the open fundraiser card at the top of chat. */
+export function CharityHeading({ campaign }: { campaign: CharityCampaign }) {
+  return (
+    <div className="flex items-center gap-2">
+      <CharityMark campaign={campaign} size={28} />
+      <div className="min-w-0">
+        <div className="text-[11px] leading-tight text-textSecondary">Fundraising for</div>
+        <div className="truncate text-[13px] font-semibold leading-tight text-textPrimary">{campaign.charity_name}</div>
+      </div>
+    </div>
+  );
+}
+
 /** What the fundraiser is, for the hover card: the charity, then the progress. */
 export function CharityCard({ campaign }: { campaign: CharityCampaign }) {
   return (
     // Left-aligned: the tooltip centers its text, which floated these lines
     // away from the logo they belong to.
     <div className="flex w-56 flex-col gap-2 py-0.5 text-left">
-      <div className="flex items-center gap-2">
-        <CharityMark campaign={campaign} size={28} />
-        <div className="min-w-0">
-          <div className="text-[11px] leading-tight text-textSecondary">Fundraising for</div>
-          <div className="truncate text-[13px] font-semibold leading-tight text-textPrimary">{campaign.charity_name}</div>
-        </div>
-      </div>
+      <CharityHeading campaign={campaign} />
       <div className="flex flex-col gap-1">
         <CharityProgress campaign={campaign} />
         <div className="text-[12px] text-textSecondary tabular-nums">{campaign.progress_text}</div>

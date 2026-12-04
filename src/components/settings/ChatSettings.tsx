@@ -667,6 +667,7 @@ const ChatSettings = ({ hidePlacement = false }: { hidePlacement?: boolean } = {
     predictions_start_collapsed: stored?.predictions_start_collapsed ?? false,
     confetti_auto_clear: stored?.confetti_auto_clear ?? false,
     confetti_clear_seconds: stored?.confetti_clear_seconds ?? CONFETTI_CLEAR_DEFAULT_S,
+    fundraiser_card: stored?.fundraiser_card ?? true,
     name_color_adjustment: (stored?.name_color_adjustment ?? 'hsl_loop') as 'off' | 'hsl_loop',
     show_badges: stored?.show_badges ?? true,
     badge_scale: stored?.badge_scale ?? 1,
@@ -1381,6 +1382,26 @@ const ChatSettings = ({ hidePlacement = false }: { hidePlacement?: boolean } = {
             </SubControls>
           )}
         </SettingsRow>
+      </SettingsSection>
+
+      {/* After Hype Train, in the iPhone page's order. Desktop and Android draw this
+          panel; the iPhone page has its own row (A4). */}
+      <SettingsSection
+        label="Fundraisers"
+        description="The card at the top of chat while a channel raises money for charity on Twitch."
+      >
+        <SettingsRow
+          title="Fundraiser card"
+          onReset={resetFor(['chat_design.fundraiser_card', true])}
+          description="Shows the charity, how much has been raised and a Donate button, in one line you can open."
+          help="Donate opens Twitch's own donate page, where you choose the amount. The card steps aside while a hype train, poll, prediction, drop or mention card is up, and comes back after."
+          control={
+            <Toggle
+              enabled={cd.fundraiser_card}
+              onChange={() => setDesign({ fundraiser_card: !cd.fundraiser_card })}
+            />
+          }
+        />
       </SettingsSection>
 
       <SettingsSection

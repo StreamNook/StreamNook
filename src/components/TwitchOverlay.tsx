@@ -31,6 +31,28 @@ interface OverlayState {
   profile?: string;
 }
 
+/** The `twitch-overlay-open` payload (`emit_overlay_open_with`), and what
+ *  `take_pending_overlay_open` hands back: Rust's `OverlayOpenRequest`. */
+interface OverlayOpenRequest {
+  label: string;
+  url: string;
+  mode: OverlayMode;
+  profile?: string | null;
+}
+
+/** The overlay an open request draws. */
+const overlayFrom = (req: OverlayOpenRequest): OverlayState => ({
+  label: req.label,
+  url: req.url,
+  mode: req.mode,
+  profile: req.profile ?? undefined,
+});
+
+/** What the address bar shows for a request's page. A fresh sign-in opens
+ *  blank while Rust clears the old session, then navigates; like a browser,
+ *  the bar shows no address for the blank page. */
+const addressOf = (url: string): string => (url === 'about:blank' ? '' : url);
+
 // Matches the React TitleBar height (h-[40px]); the overlay sits just below it so
 // the window controls and drag region stay usable.
 const TITLE_BAR_HEIGHT = 40;
@@ -110,29 +132,35 @@ export default function TwitchOverlay() {
     overlayRef.current = overlay;
   }, [overlay]);
 
-  // Backend events: open a new overlay, live URL updates, and dismissal.
+  // Backend events: open a new overlay, live URL updates, and dismissal; then
+  // one take of an open that landed before they were attached.
   useEffect(() => {
     const uns: Array<() => void> = [];
-    listen<{ label: string; url: string; mode: OverlayMode; profile?: string }>('twitch-overlay-open', (e) => {
+    // A listener that attaches after this effect was cleaned up (StrictMode runs
+    // it twice in dev) is let go at once, so each event has one listener.
+    let disposed = false;
+    const keep = (u: () => void) => {
+      if (disposed) u();
+      else uns.push(u);
+    };
+    const opened = listen<OverlayOpenRequest>('twitch-overlay-open', (e) => {
       setOverlay((cur) => {
         if (cur && cur.label !== e.payload.label) {
           invoke('close_login_overlay', { label: cur.label }).catch(() => {});
         }
-        return { label: e.payload.label, url: e.payload.url, mode: e.payload.mode, profile: e.payload.profile };
+        return overlayFrom(e.payload);
       });
-      // A fresh sign-in opens blank while Rust clears the old session, then
-      // navigates; like a browser, the bar shows no address for the blank page.
-      setDisplayUrl(e.payload.url === 'about:blank' ? '' : e.payload.url);
-    }).then((u) => uns.push(u));
+      setDisplayUrl(addressOf(e.payload.url));
+    }).then(keep);
 
-    listen<{ label: string; url: string }>('twitch-overlay-url', (e) => {
+    const moved = listen<{ label: string; url: string }>('twitch-overlay-url', (e) => {
       setOverlay((cur) => {
         if (cur && cur.label === e.payload.label) setDisplayUrl(e.payload.url);
         return cur;
       });
-    }).then((u) => uns.push(u));
+    }).then(keep);
 
-    listen<{ label: string }>('twitch-overlay-close', (e) => {
+    const closed = listen<{ label: string }>('twitch-overlay-close', (e) => {
       const closing = overlayRef.current;
       setOverlay((cur) => (cur && cur.label === e.payload.label ? null : cur));
       // A Twitch subscribe page closed: Twitch posts a resub only once it is
@@ -157,9 +185,31 @@ export default function TwitchOverlay() {
           })
           .catch((err) => Logger.warn('[overlay] YouTube identity refresh failed:', err));
       }
-    }).then((u) => uns.push(u));
+    }).then(keep);
 
-    return () => uns.forEach((u) => u());
+    // A Donate or Subscribe press from a popout raises this window, which Rust
+    // may have had to build again: its open was emitted before these listeners
+    // existed. Rust keeps the last press for a minute (`take_pending_overlay_open`
+    // always empties it). Taken once all three listeners are attached (listener
+    // first, then take), through the listener's own steps, and only while nothing
+    // is open, so a newer live open is never replaced. No cancellation guard:
+    // StrictMode's second run would find Rust's slot already emptied by the first.
+    Promise.all([opened, moved, closed])
+      .then(() => invoke<OverlayOpenRequest | null>('take_pending_overlay_open'))
+      .then((req) => {
+        if (!req) return;
+        setOverlay((cur) => {
+          if (cur) return cur;
+          setDisplayUrl(addressOf(req.url));
+          return overlayFrom(req);
+        });
+      })
+      .catch((err) => Logger.debug('[TwitchOverlay] pending open not taken:', err));
+
+    return () => {
+      disposed = true;
+      uns.forEach((u) => u());
+    };
   }, []);
 
   // Recompute on real window resizes only.

@@ -25,6 +25,8 @@
     { "query": "the 7tv readability thing where the emote name is next to the emote", "title": "Emote words", "top": 3 },
     { "query": "7tv readability", "title": "Emote words", "top": 3 },
     { "query": "captions under emotes", "title": "Emote words", "top": 3 },
-    { "query": "hard to read emotes", "title": "Emote words", "top": 3 }
+    { "query": "hard to read emotes", "title": "Emote words", "top": 3 },
+    { "query": "donate", "title": "Fundraiser card", "top": 3 },
+    { "query": "charity", "title": "Fundraiser card", "top": 3 }
   ]
 }

@@ -67,6 +67,7 @@ import PredictionOverlay from './PredictionOverlay';
 import PollOverlay from './PollOverlay';
 import { ChatOverlayStack } from './chat/ChatOverlayStack';
 import { HypeStackCard } from './chat/HypeStackCard';
+import { CharityStackCard } from './chat/CharityStackCard';
 import { jumpTarget, recenterAfterSearch, stackSpacer } from './chat/stackSpacer';
 import { useChatTopStack, type StackKind } from './chat/chatTopStack';
 import PollPredictionComposer from './chat/PollPredictionComposer';
@@ -5300,6 +5301,18 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
             onBadgeClick={handleBadgeClick}
             renderText={renderPinTextWithEmotes}
           />
+          {/* The channel's Twitch Charity fundraiser: one strip with Donate, open on
+              a tap. Rust steps it out while a hype train, poll, prediction or mention
+              card is up. Twitch chats only, never a VOD's recorded chat. */}
+          {isTwitch && (
+            <CharityStackCard
+              campaign={channelState?.charity ?? null}
+              login={channelStateLogin}
+              replay={isVodReplay && chatMode === 'replay'}
+              stack={topStack.control.charity}
+              measure={topStack.measure}
+            />
+          )}
           {/* A mention older than this chat's history, pinned above the
               messages until the viewer puts it away. */}
           {shownMentionCard && (

@@ -367,6 +367,8 @@ export interface ChatDesignSettings {
   confetti_auto_clear?: boolean;
   /** Seconds a landed piece of confetti rests before it fades (3 to 15, default 5). */
   confetti_clear_seconds?: number;
+  /** The fundraiser card at the top of chat while a channel runs a Twitch Charity fundraiser. Typed in Rust too (ChatDesignSettings.fundraiser_card). Read `?? true`: default on. */
+  fundraiser_card?: boolean;
   /** Sound when a live message mentions you: a built-in tone id or `file:<id>`. Absent or empty: no sound. */
   mention_sound?: string;
   /** Mention sound volume, percent of the sound's own level (0-200, default 100). */

@@ -13,9 +13,10 @@ import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
 
-/** The seven cards of the stack (SN-284), in Rust's order. The poll, prediction
+/** The eight cards of the stack (SN-284), in Rust's order. The poll, prediction
  *  and drop cards report themselves; the others are reported by their host
- *  through `control[kind].onPresence`. */
+ *  through `control[kind].onPresence`. `charity` is the channel's Twitch Charity
+ *  fundraiser (CharityStackCard). */
 export type StackKind =
   | 'hype'
   | 'prediction'
@@ -23,6 +24,7 @@ export type StackKind =
   | 'drop'
   | 'channel_pin'
   | 'mention_context'
+  | 'charity'
   | 'mention_pins';
 
 /** How Rust says a card is drawn (`Form` in services/chat_top_stack.rs). */
@@ -119,7 +121,36 @@ export interface StackCardControl {
   onWaiting: (waiting: boolean) => void;
 }
 
-const KINDS: StackKind[] = ['hype', 'prediction', 'poll', 'drop', 'channel_pin', 'mention_context', 'mention_pins'];
+/** Rust's `CARD_ORDER` (services/chat_top_stack.rs); chatTopStack.test.ts reads
+ *  the Rust array and compares. */
+export const KINDS: readonly StackKind[] = [
+  'hype',
+  'prediction',
+  'poll',
+  'drop',
+  'channel_pin',
+  'mention_context',
+  'charity',
+  'mention_pins',
+];
+
+/** Rust's `STEP_OUT_FOR`: while any of these cards is up, the fundraiser has no
+ *  slot at all, so it never costs another card its place or its automatic open. */
+export const STEP_OUT_FOR: readonly StackKind[] = ['hype', 'prediction', 'poll', 'drop', 'mention_context'];
+
+/** What draws while Rust cannot answer: every card a strip, the viewer's own
+ *  pick open, and the fundraiser left out while a card of the step-out set is
+ *  up, as Rust's rule leaves it out. */
+export function fallbackLayout(cards: readonly StackKind[], opened: StackKind | null): StackLayout {
+  const stepOut = cards.some((k) => STEP_OUT_FOR.includes(k));
+  const shown = stepOut ? cards.filter((k) => k !== 'charity') : cards;
+  return {
+    slots: shown.map((kind) => ({ kind, open: kind === opened, form: kind === opened ? 'open' : 'strip', height: 0 })),
+    max_height: 0,
+    height: 0,
+    room_key: '',
+  };
+}
 
 // A drag of the split handle or a fold resizes the column every frame; Rust is
 // asked once the size settles.
@@ -368,17 +399,11 @@ export function useChatTopStack(
         if (live) setLayout(next);
       })
       .catch((err) => {
-        // Without an answer every card still shows and the viewer's own pick
-        // still opens, so nothing is lost but the automatic open.
+        // Without an answer every card still shows (the fundraiser steps out as
+        // Rust's rule says) and the viewer's own pick still opens, so nothing is
+        // lost but the automatic open.
         Logger.debug('[ChatTopStack] layout failed:', err);
-        if (live) {
-          setLayout({
-            slots: cards.map((kind) => ({ kind, open: kind === opened, form: kind === opened ? 'open' : 'strip', height: 0 })),
-            max_height: 0,
-            height: 0,
-            room_key: '',
-          });
-        }
+        if (live) setLayout(fallbackLayout(cards, opened));
       });
     return () => {
       live = false;
