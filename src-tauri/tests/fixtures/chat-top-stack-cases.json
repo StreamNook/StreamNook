@@ -1262,5 +1262,360 @@
       "height": 138.0,
       "room_key": ""
     }
+  },
+  {
+    "name": "a_fundraiser_alone_is_a_strip",
+    "request": {
+      "cards": [
+        "charity"
+      ],
+      "order": null,
+      "polls_start_collapsed": false,
+      "predictions_start_collapsed": false,
+      "prediction_waiting": false,
+      "opened": null,
+      "folded": [],
+      "chat_height": 700.0,
+      "room": null,
+      "gap": 0.0,
+      "channel_pin_opened": false,
+      "heights": {},
+      "strips_only": false,
+      "provider": null,
+      "channel": null
+    },
+    "layout": {
+      "slots": [
+        {
+          "kind": "charity",
+          "open": false,
+          "form": "strip",
+          "height": 36.0
+        }
+      ],
+      "max_height": 280.0,
+      "height": 36.0,
+      "room_key": ""
+    }
+  },
+  {
+    "name": "a_fundraiser_fits_before_the_pins_grow_at_500",
+    "request": {
+      "cards": [
+        "charity",
+        "mention_pins"
+      ],
+      "order": null,
+      "polls_start_collapsed": false,
+      "predictions_start_collapsed": false,
+      "prediction_waiting": false,
+      "opened": null,
+      "folded": [],
+      "chat_height": 500.0,
+      "room": null,
+      "gap": 0.0,
+      "channel_pin_opened": false,
+      "heights": {
+        "mention_pins": {
+          "strip": 64.0,
+          "open": 208.0,
+          "line": 28.0
+        }
+      },
+      "strips_only": false,
+      "provider": null,
+      "channel": null
+    },
+    "layout": {
+      "slots": [
+        {
+          "kind": "charity",
+          "open": false,
+          "form": "strip",
+          "height": 36.0
+        },
+        {
+          "kind": "mention_pins",
+          "open": false,
+          "form": "full",
+          "height": 164.0
+        }
+      ],
+      "max_height": 200.0,
+      "height": 200.0,
+      "room_key": ""
+    }
+  },
+  {
+    "name": "a_fundraiser_folds_silently_beside_the_pin_and_pins_at_300",
+    "request": {
+      "cards": [
+        "channel_pin",
+        "charity",
+        "mention_pins"
+      ],
+      "order": null,
+      "polls_start_collapsed": false,
+      "predictions_start_collapsed": false,
+      "prediction_waiting": false,
+      "opened": null,
+      "folded": [],
+      "chat_height": 300.0,
+      "room": null,
+      "gap": 0.0,
+      "channel_pin_opened": false,
+      "heights": {},
+      "strips_only": false,
+      "provider": null,
+      "channel": null
+    },
+    "layout": {
+      "slots": [
+        {
+          "kind": "channel_pin",
+          "open": false,
+          "form": "strip",
+          "height": 36.0
+        },
+        {
+          "kind": "charity",
+          "open": false,
+          "form": "folded",
+          "height": 0.0
+        },
+        {
+          "kind": "mention_pins",
+          "open": false,
+          "form": "floor",
+          "height": 64.0
+        }
+      ],
+      "max_height": 120.0,
+      "height": 100.0,
+      "room_key": ""
+    }
+  },
+  {
+    "name": "a_fundraiser_folds_silently_beside_a_measured_pin_at_150",
+    "request": {
+      "cards": [
+        "channel_pin",
+        "charity"
+      ],
+      "order": null,
+      "polls_start_collapsed": false,
+      "predictions_start_collapsed": false,
+      "prediction_waiting": false,
+      "opened": null,
+      "folded": [],
+      "chat_height": 150.0,
+      "room": null,
+      "gap": 0.0,
+      "channel_pin_opened": false,
+      "heights": {
+        "channel_pin": {
+          "strip": 52.0,
+          "open": 90.0,
+          "line": 0.0
+        }
+      },
+      "strips_only": false,
+      "provider": null,
+      "channel": null
+    },
+    "layout": {
+      "slots": [
+        {
+          "kind": "channel_pin",
+          "open": false,
+          "form": "strip",
+          "height": 52.0
+        },
+        {
+          "kind": "charity",
+          "open": false,
+          "form": "folded",
+          "height": 0.0
+        }
+      ],
+      "max_height": 76.0,
+      "height": 52.0,
+      "room_key": ""
+    }
+  },
+  {
+    "name": "a_fundraiser_the_viewer_opened_beside_the_pin_and_pins_at_700",
+    "request": {
+      "cards": [
+        "channel_pin",
+        "charity",
+        "mention_pins"
+      ],
+      "order": null,
+      "polls_start_collapsed": false,
+      "predictions_start_collapsed": false,
+      "prediction_waiting": false,
+      "opened": "charity",
+      "folded": [],
+      "chat_height": 700.0,
+      "room": null,
+      "gap": 0.0,
+      "channel_pin_opened": false,
+      "heights": {},
+      "strips_only": false,
+      "provider": null,
+      "channel": null
+    },
+    "layout": {
+      "slots": [
+        {
+          "kind": "channel_pin",
+          "open": false,
+          "form": "strip",
+          "height": 36.0
+        },
+        {
+          "kind": "charity",
+          "open": true,
+          "form": "open",
+          "height": 112.0
+        },
+        {
+          "kind": "mention_pins",
+          "open": false,
+          "form": "full",
+          "height": 132.0
+        }
+      ],
+      "max_height": 280.0,
+      "height": 280.0,
+      "room_key": ""
+    }
+  },
+  {
+    "name": "a_fundraiser_the_viewer_opened_folds_a_measured_pin_at_150",
+    "request": {
+      "cards": [
+        "channel_pin",
+        "charity"
+      ],
+      "order": null,
+      "polls_start_collapsed": false,
+      "predictions_start_collapsed": false,
+      "prediction_waiting": false,
+      "opened": "charity",
+      "folded": [],
+      "chat_height": 150.0,
+      "room": null,
+      "gap": 0.0,
+      "channel_pin_opened": false,
+      "heights": {
+        "channel_pin": {
+          "strip": 52.0,
+          "open": 90.0,
+          "line": 0.0
+        }
+      },
+      "strips_only": false,
+      "provider": null,
+      "channel": null
+    },
+    "layout": {
+      "slots": [
+        {
+          "kind": "channel_pin",
+          "open": false,
+          "form": "folded",
+          "height": 0.0
+        },
+        {
+          "kind": "charity",
+          "open": true,
+          "form": "open",
+          "height": 48.0
+        }
+      ],
+      "max_height": 76.0,
+      "more": {
+        "count": 1,
+        "kinds": [
+          "channel_pin"
+        ],
+        "height": 28.0
+      },
+      "height": 76.0,
+      "room_key": ""
+    }
+  },
+  {
+    "name": "a_poll_up_steps_the_opened_fundraiser_out",
+    "request": {
+      "cards": [
+        "poll",
+        "charity"
+      ],
+      "order": null,
+      "polls_start_collapsed": false,
+      "predictions_start_collapsed": false,
+      "prediction_waiting": false,
+      "opened": "charity",
+      "folded": [],
+      "chat_height": 700.0,
+      "room": null,
+      "gap": 0.0,
+      "channel_pin_opened": false,
+      "heights": {},
+      "strips_only": false,
+      "provider": null,
+      "channel": null
+    },
+    "layout": {
+      "slots": [
+        {
+          "kind": "poll",
+          "open": true,
+          "form": "open",
+          "height": 150.0
+        }
+      ],
+      "max_height": 280.0,
+      "height": 150.0,
+      "room_key": ""
+    }
+  },
+  {
+    "name": "the_opened_fundraiser_opens_once_the_poll_leaves",
+    "request": {
+      "cards": [
+        "charity"
+      ],
+      "order": null,
+      "polls_start_collapsed": false,
+      "predictions_start_collapsed": false,
+      "prediction_waiting": false,
+      "opened": "charity",
+      "folded": [],
+      "chat_height": 700.0,
+      "room": null,
+      "gap": 0.0,
+      "channel_pin_opened": false,
+      "heights": {},
+      "strips_only": false,
+      "provider": null,
+      "channel": null
+    },
+    "layout": {
+      "slots": [
+        {
+          "kind": "charity",
+          "open": true,
+          "form": "open",
+          "height": 112.0
+        }
+      ],
+      "max_height": 280.0,
+      "height": 112.0,
+      "room_key": ""
+    }
   }
 ]
