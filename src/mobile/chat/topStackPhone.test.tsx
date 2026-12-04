@@ -186,7 +186,7 @@ describe('the cleared tall chat keeps its pins over the video', () => {
 
   it('the screen draws them outside the hidden column and asks the pins alone as strips', () => {
     const watch = src('src/mobile/screens/WatchScreen.tsx');
-    expect(watch).toContain('only: chatOverlay || verticalCleared ? PINS_ONLY : undefined');
+    expect(watch).toContain('only: chatOverlay || verticalCleared ? PINS_ONLY : verticalLower ? LOWER_THIRD : undefined');
     expect(watch).toContain('{pinSurface.clearedOverVideo && mentionPins.pins.length > 0 && (');
     expect(watch).toContain('{!verticalCleared && (');
     expect(watch).toContain("onBeforeOpen={() => moveVerticalChat('expanded')}");
@@ -230,7 +230,7 @@ describe('the phone surfaces ask the one stack', () => {
 
   it('the watch screen lays every card out through Rust, the landscape column asks for the pins alone', () => {
     expect(watch).toContain("surface: 'phone-watch'");
-    expect(watch).toMatch(/only: chatOverlay \|\| verticalCleared \? PINS_ONLY : undefined/);
+    expect(watch).toMatch(/only: chatOverlay \|\| verticalCleared \? PINS_ONLY : verticalLower \? LOWER_THIRD : undefined/);
     expect(watch).toContain("const PINS_ONLY: readonly StackKind[] = ['mention_pins']");
     for (const kind of ['hype', 'prediction', 'poll', 'channel_pin', 'mention_context', 'mention_pins']) {
       expect(watch).toContain(`stack={stackControl.${kind}}`);
@@ -265,4 +265,34 @@ describe('the phone surfaces ask the one stack', () => {
     expect(src('src/mobile/chat/MobileChatInput.tsx')).toContain('pins.setOpen(true)');
     expect(src('src/mobile/watch/pinsOpen.ts')).toContain('usePinsOpenStore');
   });
+});
+
+describe('the fundraiser card on the phones', () => {
+  const watch = src('src/mobile/screens/WatchScreen.tsx');
+  const chats = src('src/mobile/screens/ChatsScreen.tsx');
+  const card = src('src/mobile/chat/CharityStackCard.tsx');
+
+  it('both screens draw it in the stack, the watch screen never in the landscape column', () => {
+    expect(watch).toMatch(/\{!chatOverlay && \(\s*\/\/[^\n]*\n[^\n]*\n\s*<PhoneCharityStackCard stack=\{stackControl\.charity\} measure=\{topStack\.measure\} surface="watch" \/>/);
+    expect(chats).toContain('<PhoneCharityStackCard stack={topStack.control.charity} measure={topStack.measure} surface="chats" />');
+    expect(watch.match(/<PhoneCharityStackCard/g)).toHaveLength(1);
+    expect(chats.match(/<PhoneCharityStackCard/g)).toHaveLength(1);
+  });
+  // Catches: no fundraiser card on either phone screen today.
+
+  it('the lower third and the cleared chat do not ask for it', () => {
+    expect(watch).toContain("const LOWER_THIRD: readonly StackKind[] = KINDS.filter((k) => k !== 'charity');");
+    expect(watch).toContain('verticalLower ? LOWER_THIRD : undefined');
+    expect(watch).toContain("const PINS_ONLY: readonly StackKind[] = ['mention_pins']");
+  });
+  // Catches: today the lower third asks for every card (`only` undefined there).
+
+  it("reads the chat on screen's room, never the watched stream, and folds on a tap outside", () => {
+    expect(card).toContain('const login = usePinLogin();');
+    expect(card).toContain('useChannelState(login)?.charity');
+    expect(card).toContain('foldOnOutsideTap');
+    expect(card).not.toContain('currentStream');
+    expect(src('src/mobile/chat/useRoomPins.ts')).toContain('const pinLogin = usePinLogin();');
+  });
+  // Catches: today neither the phone card nor usePinLogin exists.
 });

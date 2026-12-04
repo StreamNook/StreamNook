@@ -36,6 +36,19 @@ export interface PinnedMessage {
 // effects that read it.
 const NO_PINS: PinnedMessage[] = [];
 
+/** The Twitch login of the chat on screen (the active chat tab, lowercased),
+ *  never the stream being watched. Keyed to the CHAT on screen, not to the
+ *  stream: a pinned message or a fundraiser is a property of the room you are
+ *  reading, and the state is looked up by that room's own login, so one
+ *  channel's card can never sit above another's messages. Kick rooms have no
+ *  Twitch id and show none. */
+export function usePinLogin(): string | null {
+  return useChatTabsStore((s) => {
+    const t = s.tabs.find((tab) => tab.channel === s.activeChannel);
+    return t?.provider === 'twitch' && t.channelId ? t.login.toLowerCase() : null;
+  });
+}
+
 /** The pins of the room on screen; `active` is false while no chat shows. */
 export function useRoomPins(active: boolean): PinnedMessage[] {
   const refreshNonce = usePinStore((s) => s.refreshNonce);
@@ -74,14 +87,8 @@ export function useRoomPins(active: boolean): PinnedMessage[] {
     };
   }, []);
 
-  // Keyed to the CHAT on screen, not to the stream. A pinned message is a
-  // property of the room you are reading, and the state is looked up by that
-  // room's own login, so one channel's pin can never sit above another's
-  // messages. Kick rooms have no Twitch id and show none.
-  const pinLogin = useChatTabsStore((s) => {
-    const t = s.tabs.find((tab) => tab.channel === s.activeChannel);
-    return t?.provider === 'twitch' && t.channelId ? t.login.toLowerCase() : null;
-  });
+  // Keyed to the CHAT on screen, not to the stream (usePinLogin).
+  const pinLogin = usePinLogin();
   const pinState = useChannelState(pinLogin);
   const pinned = useMemo(
     () => (pinState?.pinned as PinnedMessage[] | undefined) ?? NO_PINS,

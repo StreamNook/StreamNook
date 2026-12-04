@@ -20,6 +20,7 @@ import { ChatPicker } from '../chat/ChatPicker';
 import { useChatTabsStore, type ChatTab } from '../chat/chatTabsStore';
 import { useRoomPins } from '../chat/useRoomPins';
 import { PinnedBanner } from '../watch/PinnedBanner';
+import { PhoneCharityStackCard } from '../chat/CharityStackCard';
 import { ChatOverlayStack } from '../../components/chat/ChatOverlayStack';
 import { useChatTopStack } from '../../components/chat/chatTopStack';
 import { usePinsOpen } from '../watch/pinsOpen';
@@ -432,6 +433,7 @@ export const ChatsScreen: React.FC<{ shown?: boolean; idle?: boolean }> = ({ sho
                     stack={topStack.control.channel_pin}
                     measure={topStack.measure}
                   />
+                  <PhoneCharityStackCard stack={topStack.control.charity} measure={topStack.measure} surface="chats" />
                   {showMentionCard && mentionCard && (
                     <MentionContextCard
                       entry={mentionCard}

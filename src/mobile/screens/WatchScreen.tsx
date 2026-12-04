@@ -58,6 +58,7 @@ import { MentionContextCard } from '../mentions/MentionContextCard';
 import { PhonePins, usePhonePins } from '../chat/PhonePins';
 import { watchPinSurface } from '../chat/pinSurfaceRules';
 import { PinnedBanner } from '../watch/PinnedBanner';
+import { PhoneCharityStackCard } from '../chat/CharityStackCard';
 import { usePinsOpen } from '../watch/pinsOpen';
 import { HypeStackCard } from '../../components/chat/HypeStackCard';
 import ConfettiBurst from '../../components/ConfettiBurst';
@@ -65,7 +66,7 @@ import { useConfettiClearMs } from '../../hooks/useConfettiClearMs';
 import PollOverlay from '../../components/PollOverlay';
 import PredictionOverlay from '../../components/PredictionOverlay';
 import { ChatOverlayStack } from '../../components/chat/ChatOverlayStack';
-import { useChatTopStack, type StackKind } from '../../components/chat/chatTopStack';
+import { KINDS, useChatTopStack, type StackKind } from '../../components/chat/chatTopStack';
 import {
   consumePipClosed,
   getMediaVolume,
@@ -193,6 +194,9 @@ function clampMini(
 const TAP_SLOP_PX = 8;
 // Over the video only the mentions pinned for you are asked of the stack.
 const PINS_ONLY: readonly StackKind[] = ['mention_pins'];
+// The lower third over the video: every card but the fundraiser, which waits
+// for the grown chat (a strip with Donate over a stream is one line too many).
+const LOWER_THIRD: readonly StackKind[] = KINDS.filter((k) => k !== 'charity');
 const NO_TRAINS: readonly HypeTrainData[] = [];
 // Travel before the shrink is fully previewed. A fraction of the screen, not a
 // fixed pixel count, so the gesture feels the same on a compact phone and an
@@ -1035,7 +1039,8 @@ export const WatchScreen: React.FC = () => {
     channelPinOpened: pins.open,
     onChannelPinOpen: pins.setOpen,
     // Cleared, the pins alone stay, as strips over the video (the iPhone does the same).
-    only: chatOverlay || verticalCleared ? PINS_ONLY : undefined,
+    // The lower third leaves the fundraiser out.
+    only: chatOverlay || verticalCleared ? PINS_ONLY : verticalLower ? LOWER_THIRD : undefined,
   });
   // The poll and prediction cards in the lower third: one-line strips, and a
   // tap grows the chat with that card open.
@@ -2406,6 +2411,11 @@ export const WatchScreen: React.FC = () => {
                     stack={stackControl.channel_pin}
                     measure={topStack.measure}
                   />
+                )}
+                {!chatOverlay && (
+                  // The channel's Twitch Charity fundraiser, for the chat on screen. Never in
+                  // the landscape column or the lower third (not asked there).
+                  <PhoneCharityStackCard stack={stackControl.charity} measure={topStack.measure} surface="watch" />
                 )}
                 {!chatOverlay && showMentionCard && mentionCard && (
                   <MentionContextCard
