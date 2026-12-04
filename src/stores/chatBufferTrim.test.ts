@@ -42,6 +42,12 @@ describe('isEventRow', () => {
     expect(isEventRow(chat())).toBe(false);
     expect(isEventRow('@badges=;id=1 :x!x@x PRIVMSG #c :hi')).toBe(false);
   });
+
+  it('reads the retention Rust stamped on an evaluated row', () => {
+    // The list would rescue a raid; the stamp says no.
+    expect(isEventRow({ metadata: { rules_evaluated: true, msg_type: 'raid' } })).toBe(false);
+    expect(isEventRow({ metadata: { rules_evaluated: true, retain: true } })).toBe(true);
+  });
 });
 
 describe('trimWithEventRetention', () => {

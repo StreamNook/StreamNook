@@ -37,6 +37,9 @@ export const EVENT_RETAIN = 30;
  */
 export const EVENT_LOOKBACK = 600;
 
+// A copy of Rust's `chat_row_view::RETAINED_MSG_IDS`, pinned by the Rust test
+// `the_web_retention_list_matches`. Rows the rule engine evaluated carry
+// `metadata.retain` instead, and only rows it never saw read this.
 const EVENT_MSG_IDS = new Set([
   'sub', 'resub', 'subgift', 'submysterygift', 'anonsubgift', 'anonsubmysterygift',
   'raid', 'unraid', 'viewermilestone', 'announcement', 'bitsbadgetier', 'charitydonation',
@@ -45,6 +48,7 @@ const EVENT_MSG_IDS = new Set([
 
 export function isEventRow(m: any): boolean {
   if (!m || typeof m !== 'object') return false; // raw-string fallback rows aren't rescued
+  if (m.metadata?.rules_evaluated) return m.metadata.retain === true;
   const mt = m.metadata?.msg_type || m.tags?.['msg-id'];
   return !!(
     m.metadata?.system_message ||

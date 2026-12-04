@@ -2,8 +2,11 @@
 // belongs to, whether the viewer has hidden that category for that platform,
 // and the values a custom wording template can draw on.
 //
-// The category map is the same one the OBS overlay uses, kept here so the chat
-// row, the chat list and the settings page all agree on what a "gift" is.
+// The category table is a copy of Rust's `chat_row_view::EVENT_CATEGORIES`,
+// pinned to it by the Rust test `the_web_category_table_matches`. Rows the
+// rule engine evaluated carry `metadata.event_key` and never read it; it stays
+// for rows the engine never saw (a notice Rust could not parse, which arrives
+// as a raw line) and for the stream overlay, which also runs without Rust.
 import type { EventCategory, EventTemplateContext } from '../components/overlay/overlayConfig';
 
 export type { EventCategory };
@@ -30,7 +33,7 @@ export function categoryOf(msgType: string | undefined | null): EventCategory | 
 /** The shape of a message as the chat list sees it; only what this needs. */
 export interface EventLikeMessage {
   provider?: string;
-  metadata?: { msg_type?: string; bits_amount?: number };
+  metadata?: { msg_type?: string; bits_amount?: number; rules_evaluated?: boolean; event_key?: string | null };
   tags?: Map<string, string> | Record<string, string>;
 }
 
@@ -43,6 +46,8 @@ const tagOf = (tags: EventLikeMessage['tags'], key: string): string | undefined 
  * here the way the overlay does it.
  */
 export function eventKeyOf(message: EventLikeMessage): string | null {
+  // The rule engine's answer wins: it is the one list (Rust).
+  if (message.metadata?.rules_evaluated) return message.metadata.event_key ?? null;
   const provider = message.provider ?? 'twitch';
   const msgType = message.metadata?.msg_type ?? tagOf(message.tags, 'msg-id');
   let category = categoryOf(msgType);

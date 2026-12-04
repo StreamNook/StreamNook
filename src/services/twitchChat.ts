@@ -98,6 +98,12 @@ export interface MessageMetadata {
   shown_name?: string;
   /** The body has plain words besides its emotes, stamped by Rust. */
   has_words?: boolean;
+  /** The chat event this row is, as `provider:category`, stamped by the Rust
+   *  rule engine (`chat_row_view::stamp_kind`). Absent on ordinary messages. */
+  event_key?: string;
+  /** The chat buffer keeps this row past its natural scroll-off for a while
+   *  (Rust `chat_row_view::retained`). Absent when false. */
+  retain?: boolean;
   /** The tick this row puts on the chat scrollbar, stamped by Rust. */
   scrollbar_mark?: ScrollbarMarkStamp;
 }

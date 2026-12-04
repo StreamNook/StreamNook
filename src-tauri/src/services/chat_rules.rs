@@ -1372,6 +1372,7 @@ impl ChatRules {
         msg.metadata.suspicious = ev.suspicious;
         msg.metadata.scrollbar_mark = ev.scrollbar_mark;
         msg.metadata.has_words = crate::models::chat_layout::segments_have_words(&msg.segments);
+        crate::services::chat_row_view::stamp_kind(msg);
         msg.metadata.rules_evaluated = true;
     }
 

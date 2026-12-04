@@ -1758,22 +1758,104 @@ fn leads_with_gift_art(msg: &ChatMessage) -> bool {
     twitch && sub_or_gift && msg.tags.get("msg-param-sub-plan").map_or(true, |plan| plan != "Prime")
 }
 
-/// A notice's chat event category by its msg-id / msg_type. Shared with the
-/// web renderers' `categoryOf` (src/utils/chatEvents.ts) so a key the settings
-/// page writes hides the same rows on every shell.
+/// Every notice kind that is a chat event, by its msg-id / msg_type, with its
+/// category. The one list: `src/utils/chatEvents.ts` `CATEGORY_OF` is a copy
+/// the web renderers read only for rows the rule engine never evaluated (a
+/// notice the core could not parse, the stream overlay in the web builder),
+/// pinned to this one by `the_web_category_table_matches`.
+pub(crate) const EVENT_CATEGORIES: &[(&str, &str)] = &[
+    ("sub", "subscription"),
+    ("resub", "subscription"),
+    ("primepaidupgrade", "subscription"),
+    ("giftpaidupgrade", "subscription"),
+    ("anongiftpaidupgrade", "subscription"),
+    ("standardpayforward", "subscription"),
+    ("communitypayforward", "subscription"),
+    ("membership", "subscription"),
+    ("sharedchatnotice", "subscription"),
+    ("subgift", "gift"),
+    ("submysterygift", "gift"),
+    ("anonsubgift", "gift"),
+    ("anonsubmysterygift", "gift"),
+    ("membergift", "gift"),
+    ("giftedsub", "gift"),
+    ("tiktok_gift", "gift"),
+    ("kick_gift", "gift"),
+    ("kick_gifted", "gift"),
+    ("raid", "raid"),
+    ("unraid", "raid"),
+    ("announcement", "announcement"),
+    ("ritual", "announcement"),
+    ("viewermilestone", "milestone"),
+    ("watchstreak", "milestone"),
+    ("bitsbadgetier", "milestone"),
+    ("charitydonation", "cheer"),
+    ("cheer", "cheer"),
+    ("bits", "cheer"),
+    ("superchat", "cheer"),
+    ("superticker", "cheer"),
+    ("supersticker", "cheer"),
+    ("tiktok_follow", "follow"),
+    ("tiktok_share", "follow"),
+    ("follow", "follow"),
+    ("kick_follow", "follow"),
+];
+
+/// A notice's chat event category by its msg-id / msg_type.
 fn event_category(msg_type: &str) -> Option<&'static str> {
-    Some(match msg_type {
-        "sub" | "resub" | "primepaidupgrade" | "giftpaidupgrade" | "anongiftpaidupgrade" | "standardpayforward"
-        | "communitypayforward" | "membership" | "sharedchatnotice" => "subscription",
-        "subgift" | "submysterygift" | "anonsubgift" | "anonsubmysterygift" | "membergift" | "giftedsub"
-        | "tiktok_gift" | "kick_gift" | "kick_gifted" => "gift",
-        "raid" | "unraid" => "raid",
-        "announcement" | "ritual" => "announcement",
-        "viewermilestone" | "watchstreak" | "bitsbadgetier" => "milestone",
-        "charitydonation" | "cheer" | "bits" | "superchat" | "superticker" | "supersticker" => "cheer",
-        "tiktok_follow" | "tiktok_share" | "follow" | "kick_follow" => "follow",
-        _ => return None,
-    })
+    EVENT_CATEGORIES.iter().find(|(id, _)| *id == msg_type).map(|(_, category)| *category)
+}
+
+/// Notice kinds the chat buffer keeps past their natural scroll-off for a
+/// while, besides system notices and redemptions (`retained`). A list of its
+/// own, not "every event": follows and cheers would crowd out the subs and
+/// raids the rescue exists for. `src/stores/chatBufferTrim.ts` `EVENT_MSG_IDS`
+/// is the copy for rows the rule engine never evaluated, pinned by
+/// `the_web_retention_list_matches`.
+pub(crate) const RETAINED_MSG_IDS: &[&str] = &[
+    "sub",
+    "resub",
+    "subgift",
+    "submysterygift",
+    "anonsubgift",
+    "anonsubmysterygift",
+    "raid",
+    "unraid",
+    "viewermilestone",
+    "announcement",
+    "bitsbadgetier",
+    "charitydonation",
+    "highlighted-message",
+    "gigantified-emote-message",
+    "animated-message",
+    "skip-subs-mode-message",
+];
+
+/// Whether the chat buffer keeps this row past its natural scroll-off for a
+/// while: a system notice, a channel points redemption, or a notice kind in
+/// `RETAINED_MSG_IDS`. The rule `isEventRow` in `src/stores/chatBufferTrim.ts`
+/// applies to rows the engine never evaluated; an empty value counts as none,
+/// as it does there.
+pub fn retained(msg: &ChatMessage) -> bool {
+    let tag = |key: &str| msg.tags.get(key).is_some_and(|v| !v.is_empty());
+    let msg_type = msg
+        .metadata
+        .msg_type
+        .as_deref()
+        .filter(|t| !t.is_empty())
+        .or_else(|| msg.tags.get("msg-id").map(String::as_str));
+    msg.metadata.system_message.as_deref().is_some_and(|s| !s.is_empty())
+        || tag("system-msg")
+        || tag("custom-reward-id")
+        || msg_type.is_some_and(|t| RETAINED_MSG_IDS.contains(&t))
+}
+
+/// Stamps the row's event key and buffer retention for every renderer. The
+/// rule engine calls it with its verdict (`ChatRules::apply`, which also sets
+/// `rules_evaluated`), so a shell reads the answer and keeps no list of its own.
+pub fn stamp_kind(msg: &mut ChatMessage) {
+    msg.metadata.event_key = event_key(msg);
+    msg.metadata.retain = retained(msg);
 }
 
 /// `provider:category` for an event row, or None for an ordinary message. A
@@ -2463,5 +2545,100 @@ mod tests {
         assert!(body.contains("crate::services::badge_order::set_from(settings)"), "refresh reads the order first");
         assert!(body.contains("tauri::async_runtime::spawn"), "refresh also runs at boot, with no runtime entered");
         assert!(!body.contains("tokio::spawn("), "a bare tokio spawn panics outside a runtime");
+    }
+
+    #[test]
+    fn retention_matches_the_buffer_rule() {
+        assert!(retained(&notice("twitch", Some("resub"), &[], None)));
+        assert!(retained(&notice("twitch", None, &[("msg-id", "raid")], None)));
+        assert!(retained(&notice("twitch", Some(""), &[("msg-id", "raid")], None)), "an empty msg_type falls back to msg-id");
+        assert!(retained(&notice("twitch", None, &[("custom-reward-id", "r1")], None)));
+        assert!(retained(&notice("twitch", None, &[("system-msg", "x")], None)));
+        assert!(retained(&notice("twitch", Some("highlighted-message"), &[], None)));
+        let mut system = notice("twitch", None, &[], None);
+        system.metadata.system_message = Some("x resubscribed".into());
+        assert!(retained(&system));
+        // Events the rescue leaves alone, and plain chat.
+        assert!(!retained(&notice("kick", Some("kick_follow"), &[], None)));
+        assert!(!retained(&notice("twitch", None, &[], Some(100))));
+        assert!(!retained(&notice("twitch", None, &[("custom-reward-id", "")], None)));
+        assert!(!retained(&notice("twitch", None, &[], None)));
+    }
+
+    #[test]
+    fn the_rule_engine_stamps_the_kind() {
+        let rules = crate::services::chat_rules::ChatRules::snapshot();
+        let mut raid = notice("twitch", Some("raid"), &[], None);
+        let _ = crate::services::chat_rules::ChatRules::evaluate_unrecorded(&mut raid, &rules);
+        assert!(raid.metadata.rules_evaluated);
+        assert_eq!(raid.metadata.event_key.as_deref(), Some("twitch:raid"));
+        assert!(raid.metadata.retain);
+        let json = serde_json::to_value(&raid).unwrap();
+        assert_eq!(json["metadata"]["event_key"], "twitch:raid");
+        assert_eq!(json["metadata"]["retain"], true);
+
+        let mut plain = notice("twitch", None, &[], None);
+        let _ = crate::services::chat_rules::ChatRules::evaluate_unrecorded(&mut plain, &rules);
+        let json = serde_json::to_value(&plain).unwrap();
+        assert!(json["metadata"].get("event_key").is_none());
+        assert!(json["metadata"].get("retain").is_none());
+    }
+
+    /// The text between `start` and the next `end` in a source file.
+    fn ts_block<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
+        let from = src.find(start).unwrap_or_else(|| panic!("marker not found: {start}")) + start.len();
+        let len = src[from..].find(end).unwrap_or_else(|| panic!("end not found after: {start}"));
+        &src[from..from + len]
+    }
+
+    #[test]
+    fn the_web_category_table_matches() {
+        let src = include_str!("../../../src/utils/chatEvents.ts");
+        let block = ts_block(src, "const CATEGORY_OF: Record<string, EventCategory> = {", "};");
+        let mut web: Vec<(String, String)> = block
+            .split(',')
+            .filter_map(|pair| {
+                let (id, category) = pair.split_once(':')?;
+                Some((id.trim().to_string(), category.trim().trim_matches('\'').to_string()))
+            })
+            .collect();
+        let mut core: Vec<(String, String)> =
+            EVENT_CATEGORIES.iter().map(|(id, c)| (id.to_string(), c.to_string())).collect();
+        web.sort();
+        core.sort();
+        assert_eq!(web, core, "src/utils/chatEvents.ts CATEGORY_OF must list exactly EVENT_CATEGORIES");
+    }
+
+    #[test]
+    fn the_web_retention_list_matches() {
+        let src = include_str!("../../../src/stores/chatBufferTrim.ts");
+        let block = ts_block(src, "const EVENT_MSG_IDS = new Set([", "]);");
+        let mut web: Vec<String> = block
+            .split(',')
+            .map(|id| id.trim().trim_matches('\'').to_string())
+            .filter(|id| !id.is_empty())
+            .collect();
+        let mut core: Vec<String> = RETAINED_MSG_IDS.iter().map(|id| id.to_string()).collect();
+        web.sort();
+        core.sort();
+        assert_eq!(web, core, "src/stores/chatBufferTrim.ts EVENT_MSG_IDS must list exactly RETAINED_MSG_IDS");
+    }
+
+    #[test]
+    fn the_overlay_category_table_matches() {
+        let src = include_str!("../../../src/components/overlay/OverlayChat.tsx");
+        let block = ts_block(src, "const CATEGORY_OF: Record<string, EventCategory> = {", "};");
+        let mut web: Vec<(String, String)> = block
+            .split(',')
+            .filter_map(|pair| {
+                let (id, category) = pair.split_once(':')?;
+                Some((id.trim().to_string(), category.trim().trim_matches('\'').to_string()))
+            })
+            .collect();
+        let mut core: Vec<(String, String)> =
+            EVENT_CATEGORIES.iter().map(|(id, c)| (id.to_string(), c.to_string())).collect();
+        web.sort();
+        core.sort();
+        assert_eq!(web, core, "OverlayChat.tsx CATEGORY_OF must list exactly EVENT_CATEGORIES");
     }
 }

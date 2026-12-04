@@ -3,6 +3,13 @@ import { categoryOf, chatEventTemplateContext, eventKeyOf, isHiddenEvent } from 
 import { renderEventTemplate } from '../components/overlay/overlayConfig';
 
 describe('chat events', () => {
+  it('reads the key the rule engine stamped on an evaluated row, never its own table', () => {
+    // The table would say twitch:raid; the stamp says this row is no event.
+    expect(eventKeyOf({ provider: 'twitch', metadata: { rules_evaluated: true, msg_type: 'raid' } })).toBeNull();
+    expect(eventKeyOf({ provider: 'kick', metadata: { rules_evaluated: true, event_key: 'kick:follow' } })).toBe('kick:follow');
+    expect(isHiddenEvent({ provider: 'twitch', metadata: { rules_evaluated: true, event_key: 'twitch:raid' } }, ['twitch:raid'])).toBe(true);
+  });
+
   it('maps notice ids to categories', () => {
     expect(categoryOf('resub')).toBe('subscription');
     expect(categoryOf('submysterygift')).toBe('gift');

@@ -294,6 +294,16 @@ pub struct MessageMetadata {
     /// the rule engine; omitted when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_words: bool,
+    /// The chat event this row is, as `provider:category` (`twitch:subscription`,
+    /// `kick:follow`), for every renderer: stamped by the rule engine with its
+    /// verdict (`chat_row_view::stamp_kind`). Omitted for an ordinary message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_key: Option<String>,
+    /// The chat buffer keeps this row past its natural scroll-off for a while
+    /// (`chat_row_view::retained`): a system notice, a redemption, or a notice
+    /// kind in `RETAINED_MSG_IDS`. Stamped with `event_key`; omitted when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retain: bool,
     /// The row worked out for a native renderer (`services::chat_row_view`):
     /// readable name colour, badge art, paint and the grouped body. Stamped
     /// only while a native shell asked for it; the web renderers derive the
