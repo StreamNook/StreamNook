@@ -10,7 +10,6 @@ use crate::services::chat_logger_service::ChatLoggerService;
 use crate::services::emoji_service;
 use crate::services::link_detect;
 use crate::services::emote_service::{Emote, EmoteService, EmoteSet};
-use crate::services::layout_service::LayoutService;
 use crate::services::twitch_service::{TokenError, TwitchService};
 use crate::services::user_message_history_service::UserMessageHistoryService;
 use crate::services::irc_transport::{self, IrcTransport, IrcWriter};
@@ -2042,7 +2041,6 @@ impl IrcService {
         // one forever on a duplicate socket.
         let _start_guard = get_start_lock().lock().await;
 
-        let layout_service = state.layout_service.clone();
         let emote_service = state.emote_service.clone();
         let _ = PLUGIN_HOST.set(state.plugin_host.clone());
         ChatLoggerService::init(state.settings.clone());
@@ -2255,7 +2253,6 @@ impl IrcService {
             Self::run_irc_connection(
                 &username,
                 &initial_channel,
-                layout_service,
                 Arc::clone(&emote_service),
             )
             .await;
@@ -2275,7 +2272,6 @@ impl IrcService {
     async fn run_irc_connection(
         username: &str,
         initial_channel: &str,
-        layout_service: Arc<LayoutService>,
         emote_service: Arc<tokio::sync::RwLock<EmoteService>>,
     ) {
         irc_transport::load_hint().await;
@@ -2331,7 +2327,6 @@ impl IrcService {
                 username,
                 &token,
                 initial_channel,
-                &layout_service,
                 &emote_service,
             )
             .await;
@@ -2434,7 +2429,6 @@ impl IrcService {
         username: &str,
         token: &str,
         initial_channel: &str,
-        layout_service: &Arc<LayoutService>,
         emote_service: &Arc<tokio::sync::RwLock<EmoteService>>,
     ) -> std::result::Result<SessionEnd, SessionError> {
         debug!("[IRC Chat] Connecting to Twitch IRC...");
@@ -2851,7 +2845,7 @@ impl IrcService {
                             // working. A stall now becomes a detected drop.
                             match tokio::time::timeout(
                                 HANDLER_STALL_TIMEOUT,
-                                Self::handle_irc_message(&line, &writer, layout_service),
+                                Self::handle_irc_message(&line, &writer),
                             )
                             .await
                             {
@@ -2893,7 +2887,6 @@ impl IrcService {
     async fn handle_irc_message(
         line: &str,
         writer: &Arc<Mutex<IrcWriter>>,
-        layout_service: &LayoutService,
     ) -> Result<()> {
         let trimmed = line.trim();
 

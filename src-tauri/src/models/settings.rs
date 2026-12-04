@@ -1,7 +1,6 @@
 use crate::services::background_service::BackgroundService;
 use crate::services::drops_service::DropsService;
 use crate::services::emote_service::EmoteService;
-use crate::services::layout_service::LayoutService;
 use crate::services::twitch_auth_service::TwitchAuthService;
 use crate::models::automations::{AutomationPrefs, Automations};
 use serde::{Deserialize, Serialize};
@@ -2472,7 +2471,6 @@ pub struct AppState {
     pub settings: Arc<Mutex<Settings>>,
     pub drops_service: Arc<TokioMutex<DropsService>>,
     pub background_service: Arc<TokioMutex<BackgroundService>>,
-    pub layout_service: Arc<LayoutService>,
     pub emote_service: Arc<RwLock<EmoteService>>,
     /// Single owner of the Twitch web auth cookie. All code that previously
     /// scraped the cookie via `webview_cookie::read_twitch_web_auth_token`

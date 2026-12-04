@@ -1045,12 +1045,6 @@ pub fn run() {
     // Initialize whisper service
     let whisper_service = Arc::new(TokioMutex::new(WhisperService::new()));
 
-    // Initialize layout service, following the saved chat GIF size
-    let layout_service = Arc::new(services::layout_service::LayoutService::new());
-    if let Ok(saved) = settings_arc.lock() {
-        layout_service.set_gif_scale(saved.chat_design.gif_scale);
-    }
-
     // Initialize emote service
     let emote_service = Arc::new(tokio::sync::RwLock::new(
         services::emote_service::EmoteService::new(),
@@ -1181,7 +1175,6 @@ pub fn run() {
     builder
         .manage(live_notification_service.clone())
         .manage(whisper_service.clone())
-        .manage(layout_service.clone())
         .manage(emote_service_state)
         .manage(emote_prefetch_state)
         .manage(eventsub_service_state)
@@ -1725,7 +1718,6 @@ pub fn run() {
                 settings: settings_arc,
                 drops_service,
                 background_service: background_service.clone(),
-                layout_service: layout_service.clone(),
                 emote_service: emote_service.clone(),
                 twitch_auth,
                 plugin_host: plugin_host.clone(),

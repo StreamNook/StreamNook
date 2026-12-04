@@ -2067,7 +2067,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
             // stays on the first line instead of dropping to the GIF's middle
             // (the same placement as the stream overlay). Height is the 5rem
             // (80px) base times the GIF size setting, which ChatMessageList
-            // carries as --sn-gif-scale (layout_service.rs uses the same base).
+            // carries as --sn-gif-scale.
             className={`inline-block w-auto max-w-full rounded-md object-contain ${inGrid ? '' : 'align-text-top'} ${marginClass}`}
             style={{ ...gridStyle, height: 'calc(5rem * var(--sn-gif-scale, 1))' }}
             onError={(e) => {

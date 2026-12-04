@@ -1999,7 +1999,7 @@ mod tests {
         let at = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("{needle} missing:\n{body}"));
         assert!(at("state.settings.lock()") < at("change(&mut copy)"));
         assert!(at("change(&mut copy)") < at("*state_settings = copy;"));
-        assert!(at("after_settings_change(&settings, false, None)") < at("write_settings_to_disk(&settings)?"));
+        assert!(at("after_settings_change(&settings, false)") < at("write_settings_to_disk(&settings)?"));
         assert!(at("write_settings_to_disk(&settings)?") < at("flush_now_if_phone_idle();"));
         assert!(at("flush_now_if_phone_idle();") < at("SETTINGS_UPDATED_EVENT, SettingsUpdated { source: None, keys }"));
     }

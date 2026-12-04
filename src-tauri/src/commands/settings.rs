@@ -185,7 +185,7 @@ pub(crate) fn commit_settings_patch(
         *state_settings = next.clone();
         (next, keys, favorites_changed, role_art_changed, source)
     };
-    after_settings_change(&settings, favorites_changed, Some(state.layout_service.as_ref()));
+    after_settings_change(&settings, favorites_changed);
     write_settings_to_disk(&settings)?;
     flush_now_if_phone_idle();
     let _ = app.emit(SETTINGS_UPDATED_EVENT, SettingsUpdated { source, keys });
@@ -214,7 +214,7 @@ pub(crate) fn commit_favorite_patch(
         state_settings.favorite_channels = channels;
         state_settings.clone()
     };
-    after_settings_change(&settings, true, Some(state.layout_service.as_ref()));
+    after_settings_change(&settings, true);
     write_settings_to_disk(&settings)?;
     flush_now_if_phone_idle();
     let keys = favorite_channels::RUST_ONLY_KEYS.iter().map(|k| k.to_string()).collect();
@@ -249,7 +249,7 @@ pub(crate) fn commit_vertical_view(
         }
         state_settings.clone()
     };
-    after_settings_change(&settings, false, None);
+    after_settings_change(&settings, false);
     write_settings_to_disk(&settings)?;
     flush_now_if_phone_idle();
     let keys = vec!["video_player".to_string()];
@@ -275,7 +275,7 @@ pub(crate) fn commit_automations(
         state_settings.automations = group;
         state_settings.clone()
     };
-    after_settings_change(&settings, false, None);
+    after_settings_change(&settings, false);
     write_settings_to_disk(&settings)?;
     flush_now_if_phone_idle();
     let keys = vec!["automations".to_string()];
@@ -313,7 +313,7 @@ pub(crate) fn commit_badge_lists(
         state_settings.chat_design = group;
         (state_settings.clone(), order_rev, previous)
     };
-    after_settings_change(&settings, false, None);
+    after_settings_change(&settings, false);
     if let Err(e) = write_settings_to_disk(&settings) {
         // The file still holds the old lists: put them back (unless a newer write
         // already replaced ours), so Rust, every chat row and the page that is
@@ -331,7 +331,7 @@ pub(crate) fn commit_badge_lists(
             }
         };
         if let Some(restored) = restored {
-            after_settings_change(&restored, false, None);
+            after_settings_change(&restored, false);
         }
         return Err(e);
     }
@@ -370,7 +370,7 @@ pub(crate) fn commit_settings(
         *state_settings = copy;
         written
     };
-    after_settings_change(&settings, false, None);
+    after_settings_change(&settings, false);
     write_settings_to_disk(&settings)?;
     flush_now_if_phone_idle();
     let keys: Vec<String> = keys.iter().map(|k| k.to_string()).collect();
@@ -508,7 +508,7 @@ pub async fn set_chat_user_hidden(
         state_settings.extra.insert("chat_filters".to_string(), filters);
         state_settings.clone()
     };
-    after_settings_change(&settings, false, None);
+    after_settings_change(&settings, false);
     write_settings_to_disk(&settings)?;
     let _ = app.emit(
         SETTINGS_UPDATED_EVENT,
@@ -534,7 +534,7 @@ pub async fn set_favorite_category(
         }
         state_settings.clone()
     };
-    after_settings_change(&settings, false, None);
+    after_settings_change(&settings, false);
     write_settings_to_disk(&settings)?;
     let _ = app.emit(
         SETTINGS_UPDATED_EVENT,
@@ -562,7 +562,7 @@ pub async fn set_suggest_platforms(
         }
         (stored, state_settings.clone())
     };
-    after_settings_change(&settings, false, None);
+    after_settings_change(&settings, false);
     write_settings_to_disk(&settings)?;
     let _ = app.emit(
         SETTINGS_UPDATED_EVENT,
@@ -691,7 +691,7 @@ pub async fn set_evolution_closed(
         }
         state_settings.clone()
     };
-    after_settings_change(&settings, false, None);
+    after_settings_change(&settings, false);
     write_settings_to_disk(&settings)?;
     let _ = app.emit(
         SETTINGS_UPDATED_EVENT,
@@ -743,7 +743,7 @@ pub async fn set_channel_hidden(
         }
         state_settings.clone()
     };
-    after_settings_change(&settings, false, None);
+    after_settings_change(&settings, false);
     write_settings_to_disk(&settings)?;
     let _ = app.emit(
         SETTINGS_UPDATED_EVENT,
@@ -768,7 +768,7 @@ pub async fn set_hidden_channel_realms(
         }
         state_settings.clone()
     };
-    after_settings_change(&settings, false, None);
+    after_settings_change(&settings, false);
     write_settings_to_disk(&settings)?;
     let _ = app.emit(
         SETTINGS_UPDATED_EVENT,
@@ -917,7 +917,7 @@ pub async fn set_chat_user_override(
         state_settings.extra.insert("chat_customization".to_string(), group);
         state_settings.clone()
     };
-    after_settings_change(&settings, false, None);
+    after_settings_change(&settings, false);
     write_settings_to_disk(&settings)?;
     let _ = app.emit(
         SETTINGS_UPDATED_EVENT,
@@ -1027,20 +1027,11 @@ fn live_settings() -> Option<Settings> {
 }
 
 /// What every settings change has to refresh, whichever path wrote it. Every
-/// caller has let go of the settings lock first. `layout` is the chat layout
-/// service, from the writers that can change its GIF size (applied here, in
-/// save order, like every other hook).
-fn after_settings_change(
-    saved: &Settings,
-    favorites_changed: bool,
-    layout: Option<&crate::services::layout_service::LayoutService>,
-) {
+/// caller has let go of the settings lock first.
+fn after_settings_change(saved: &Settings, favorites_changed: bool) {
     let _in_order = AFTER_SAVE.lock().unwrap_or_else(|p| p.into_inner());
     let live = live_settings();
     let settings = live.as_ref().unwrap_or(saved);
-    if let Some(layout) = layout {
-        layout.set_gif_scale(settings.chat_design.gif_scale);
-    }
     // Detailed logging, from whichever window saved it. Applied only when the
     // saved value changes, so a save of anything else never resets the level.
     crate::services::diagnostic_logger::apply_setting(settings.error_reporting_enabled);
@@ -1279,7 +1270,7 @@ pub(crate) fn apply_imported_settings(
     crate::services::stream_manager::import_poll_recents(incoming_obj);
     // The same refresh set as every other write path, so imported reminders,
     // chat rules and the notification polls apply without waiting for a save.
-    after_settings_change(&imported, favorites_changed, Some(state.layout_service.as_ref()));
+    after_settings_change(&imported, favorites_changed);
     // An import can bring any follow, favorite or hidden list: the Following and
     // Discover lists are rebuilt whatever the favorites did.
     crate::services::home_snapshot::note_discover_inputs_changed();
@@ -1611,7 +1602,7 @@ mod save_hook_order_tests {
         let body = &src[start..start + src[start..].find("\n}\n").expect("function end")];
         let lock = body.find("AFTER_SAVE.lock()").expect("hooks take the order lock");
         let live = body.find("live_settings()").expect("hooks read the live settings");
-        let first_hook = body.find("set_gif_scale(").expect("the first hook");
+        let first_hook = body.find("diagnostic_logger::apply_setting(").expect("the first hook");
         assert!(lock < live && live < first_hook, "the lock, then the live read, then every hook");
         // The caller's copy is only the stand-in for no live settings.
         assert!(body.contains("let settings = live.as_ref().unwrap_or(saved);"));
@@ -1622,7 +1613,7 @@ mod save_hook_order_tests {
         // No save side effect runs outside the ordered door.
         let outside = src.replace(body, "");
         let outside = &outside[..outside.find("mod save_hook_order_tests").expect("these tests")];
-        assert!(!outside.contains(".set_gif_scale("), "the GIF size is applied inside the ordered door");
+        assert!(!outside.contains("ChatRules::refresh("), "chat rules are refreshed inside the ordered door");
     }
 }
 
