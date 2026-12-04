@@ -236,9 +236,7 @@ impl TauriBackend {
             "open_url" => unit(tw::open_browser_url(app, s(&a, "url")).await),
             "copy_text" => unit(sl::slash_copy_text(app, s(&a, "text"))),
             "open_subscribe_window" => {
-                #[cfg(desktop)]
-                let opened = tw::open_subscribe_window(app, s(&a, "channelLogin"), os(&a, "title"), os(&a, "provider"));
-                #[cfg(mobile)]
+                // Async on every platform, with one signature.
                 let opened = tw::open_subscribe_window(app, s(&a, "channelLogin"), os(&a, "title"), os(&a, "provider")).await;
                 to(opened)
             }

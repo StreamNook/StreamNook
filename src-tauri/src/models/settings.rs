@@ -420,6 +420,11 @@ pub struct ChatDesignSettings {
     /// Default true, also for a settings file saved before it existed.
     #[serde(default = "default_true")]
     pub show_drops_in_chat: bool,
+    /// A channel's charity fundraiser as a card at the top of its chat: the
+    /// cause, how much is raised and a Donate button. Default true, also for
+    /// a settings file saved before it existed.
+    #[serde(default = "default_true")]
+    pub fundraiser_card: bool,
     /// Twitch chat GIF size multiplier on the 80px base height, held to
     /// `GIF_SCALE_MIN..=GIF_SCALE_MAX` on every load and save. Default 1.
     #[serde(default = "default_gif_scale", deserialize_with = "deserialize_gif_scale")]
@@ -859,6 +864,7 @@ impl Default for ChatDesignSettings {
             animate_emotes: default_animate_emotes(),
             show_chat_gifs: true,
             show_drops_in_chat: true,
+            fundraiser_card: true,
             gif_scale: default_gif_scale(),
             backfill_opacity: default_backfill_opacity(),
             emote_margin: 0.125,
@@ -3755,6 +3761,29 @@ mod backup_persistence_tests {
         assert!(!parsed.chat_design.show_drops_in_chat);
         let again = serde_json::to_value(&parsed).expect("re-serialize");
         assert_eq!(again["chat_design"]["show_drops_in_chat"], serde_json::json!(false));
+    }
+
+    /// A `chat_design` block saved before the Fundraiser card existed has no
+    /// `fundraiser_card` key: the card is on for that viewer, as for a new one,
+    /// and a saved off stays off.
+    #[test]
+    fn fundraiser_card_defaults_on_for_a_file_without_it() {
+        let old: ChatDesignSettings = serde_json::from_str(
+            r##"{"show_dividers":false,"alternating_backgrounds":false,"message_spacing":8,"font_size":14,"font_weight":400,"mention_color":"#ff4444","reply_color":"#ff6b6b","mention_animation":true}"##,
+        )
+        .expect("an old chat_design block loads");
+        assert!(old.fundraiser_card, "a file saved before the setting existed reads on");
+        assert!(ChatDesignSettings::default().fundraiser_card);
+        assert!(ChatDesignSettings::first_run().fundraiser_card);
+
+        let mut value = serde_json::to_value(Settings::default()).expect("serialize defaults");
+        let design = value["chat_design"].as_object_mut().expect("chat_design object");
+        assert_eq!(design.get("fundraiser_card"), Some(&serde_json::json!(true)));
+        design.insert("fundraiser_card".into(), serde_json::json!(false));
+        let parsed: Settings = serde_json::from_value(value).expect("deserialize");
+        assert!(!parsed.chat_design.fundraiser_card, "off is kept");
+        let again = serde_json::to_value(&parsed).expect("re-serialize");
+        assert_eq!(again["chat_design"]["fundraiser_card"], serde_json::json!(false));
     }
 
     #[test]

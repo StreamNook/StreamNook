@@ -115,6 +115,7 @@ allow = [
   "mount_twitch_overlay",
   "set_twitch_overlay_bounds",
   "set_twitch_overlay_visible",
+  "take_pending_overlay_open",
   "has_stored_credentials",
   "list_twitch_accounts",
   "get_twitch_account_count",

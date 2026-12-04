@@ -1529,6 +1529,9 @@ pub async fn mount_twitch_overlay(
     // so a sign-in lands in the right cookie jar.
     profile: Option<String>,
 ) -> Result<(), String> {
+    // First, before any early return: this overlay's held open is delivered,
+    // so a failed mount never leaves a request to replay.
+    PENDING_OVERLAY.clear_if(&label);
     use crate::rt::WebviewWindowBuilder;
 
     debug!(
@@ -1677,6 +1680,8 @@ pub async fn set_twitch_overlay_visible(app: AppHandle, label: String, visible: 
 #[cfg(desktop)]
 pub fn dismiss_login_overlay(app: &AppHandle, label: &str) {
     use tauri::Emitter;
+    // A dismissed overlay's held open must not come back on the next mount.
+    PENDING_OVERLAY.clear_if(label);
     if let Some(win) = app.get_webview_window(label) {
         let _ = win.close();
     }
@@ -1783,6 +1788,86 @@ pub mod linux_overlays {
     }
 }
 
+/// What `twitch-overlay-open` carries: the overlay's label, its page, "fullbody"
+/// or "panel", and the web profile (`None` = the active Twitch account's). A
+/// held open (`take_pending_overlay_open`) answers in this same shape, so a
+/// Kick or YouTube subscribe comes back with its own profile.
+#[derive(serde::Serialize, Clone, Debug, PartialEq)]
+pub struct OverlayOpenRequest {
+    pub label: String,
+    pub url: String,
+    pub mode: String,
+    pub profile: Option<String>,
+}
+
+impl OverlayOpenRequest {
+    fn new(label: &str, url: &str, mode: &str, profile: Option<&str>) -> Self {
+        Self {
+            label: label.to_string(),
+            url: url.to_string(),
+            mode: mode.to_string(),
+            profile: profile.map(str::to_string),
+        }
+    }
+}
+
+/// How long a held Donate or Subscribe open can still be taken.
+#[cfg(desktop)]
+const PENDING_OVERLAY_FOR: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// The newest Donate or Subscribe open, held in case no page heard it. The
+/// panel lives only in the main window, which `show_main_window` may have just
+/// recreated (or whose page may still be loading), so the emit can land before
+/// any listener; `TwitchOverlay` takes it once its listeners are up. Every press
+/// fills it, delivery clears it (the panel's mount or dismissal names its
+/// label), and a take always clears it and answers only within a minute, so
+/// nothing stale ever opens by itself.
+#[cfg(desktop)]
+pub(crate) struct PendingOverlay(std::sync::Mutex<Option<(OverlayOpenRequest, std::time::Instant)>>);
+
+#[cfg(desktop)]
+impl PendingOverlay {
+    pub(crate) const fn new() -> Self {
+        Self(std::sync::Mutex::new(None))
+    }
+
+    fn slot(&self) -> std::sync::MutexGuard<'_, Option<(OverlayOpenRequest, std::time::Instant)>> {
+        self.0.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// A press: hold its open (a newer press replaces an older one).
+    pub(crate) fn fill(&self, req: OverlayOpenRequest) {
+        *self.slot() = Some((req, std::time::Instant::now()));
+    }
+
+    /// The held open if it was filled within the last minute. Always clears it.
+    pub(crate) fn take(&self, now: std::time::Instant) -> Option<OverlayOpenRequest> {
+        let (req, at) = self.slot().take()?;
+        (now.saturating_duration_since(at) <= PENDING_OVERLAY_FOR).then_some(req)
+    }
+
+    /// The overlay `label` was delivered (mounted) or dismissed: its open is done.
+    pub(crate) fn clear_if(&self, label: &str) {
+        let mut slot = self.slot();
+        if slot.as_ref().is_some_and(|(req, _)| req.label == label) {
+            *slot = None;
+        }
+    }
+}
+
+#[cfg(desktop)]
+static PENDING_OVERLAY: PendingOverlay = PendingOverlay::new();
+
+/// The Donate or Subscribe open no page may have heard (the main window was
+/// recreated for it, or was still loading). `TwitchOverlay` asks once its
+/// listeners are up and applies it only when no overlay is open. Clears it; an
+/// open older than a minute answers nothing.
+#[cfg(desktop)]
+#[tauri::command]
+pub fn take_pending_overlay_open() -> Option<OverlayOpenRequest> {
+    PENDING_OVERLAY.take(std::time::Instant::now())
+}
+
 /// Tell the React overlay to take over the app body (or, for subscribe, a centered
 /// panel) with a Twitch page. React renders the chrome and mounts the single Twitch
 /// webview at the rect it measures. `mode` is "fullbody" (login, drops) or "panel"
@@ -1804,7 +1889,7 @@ pub(crate) fn emit_overlay_open_with(
     use tauri::Emitter;
     app.emit(
         "twitch-overlay-open",
-        serde_json::json!({ "label": label, "url": url, "mode": mode, "profile": profile }),
+        OverlayOpenRequest::new(label, url, mode, profile),
     )
     .map_err(|e| e.to_string())
 }
@@ -1843,9 +1928,13 @@ fn youtube_join_url(identifier: &str) -> Option<String> {
 /// to the active (main) account's web profile so you subscribe as the account you
 /// watch and stream as. Returns the overlay label so the caller can dismiss it when a
 /// subscription is detected. The panel header shows the live URL.
+///
+/// Async: it may recreate the main window (`show_main_window`), and a sync
+/// command runs on the main thread, where building a window deadlocks on
+/// Windows. Callers invoke it exactly as before.
 #[cfg(desktop)]
 #[tauri::command]
-pub fn open_subscribe_window(
+pub async fn open_subscribe_window(
     app: AppHandle,
     channel_login: String,
     title: Option<String>,
@@ -1860,6 +1949,12 @@ pub fn open_subscribe_window(
         chrono::Utc::now().timestamp_millis()
     );
     let (url, profile) = subscribe_target(provider.as_deref(), &channel_login)?;
+    // The panel lives only in the main window, and this press may come from a
+    // MultiChat popout or `/gift` with main hidden, minimized or destroyed by
+    // Go Live. Held first (a main window recreated here takes it on mount),
+    // then main comes forward, then the live page hears it.
+    PENDING_OVERLAY.fill(OverlayOpenRequest::new(&label, &url, "panel", profile));
+    crate::show_main_window(&app);
     emit_overlay_open_with(&app, &label, &url, "panel", profile)?;
     Ok(label)
 }
@@ -1921,27 +2016,84 @@ fn charity_login_of_label(label: &str) -> Option<&str> {
 /// in-app panel in the active account's web profile, exactly as Subscribe
 /// opens `/subs/<login>`. The amount, payment and checkout are all Twitch's;
 /// the app never sees them. Closing the panel reads the total again.
+///
+/// Async for the same reason as `open_subscribe_window`: the fundraiser card
+/// sits in MultiChat popouts too, so this may recreate the main window.
 #[cfg(desktop)]
 #[tauri::command]
-pub fn open_charity_window(app: AppHandle, channel_login: String) -> Result<String, String> {
+pub async fn open_charity_window(app: AppHandle, channel_login: String) -> Result<String, String> {
     let url = charity_url(&channel_login)?;
     let label = charity_label(&channel_login);
+    // Held first (a main window recreated here takes it on mount), then main
+    // comes forward, then the live page hears it.
+    PENDING_OVERLAY.fill(OverlayOpenRequest::new(&label, &url, "panel", None));
+    crate::show_main_window(&app);
     emit_overlay_open_with(&app, &label, &url, "panel", None)?;
     Ok(label)
 }
 
 /// The phone's Donate: the same Twitch page in the login overlay (Android) or
 /// sheet (iPhone), which share the app's cookie jar and its Twitch session.
+/// Neither tells Rust when the person closes it, so a watch asks whether it is
+/// still open and reads the fundraiser's total again once it closes, as the
+/// desktop panel's close does.
 #[cfg(mobile)]
 #[tauri::command]
 pub async fn open_charity_window(app: AppHandle, channel_login: String) -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    use crate::twitch_login_plugin as overlay;
+    #[cfg(target_os = "ios")]
+    use crate::services::ios_sheet as overlay;
+
     let url = charity_url(&channel_login)?;
     let title = "Donate";
     #[cfg(target_os = "android")]
     crate::twitch_login_plugin::open_overlay(&app, &url, title)?;
     #[cfg(target_os = "ios")]
     crate::services::ios_sheet::open_overlay(&app, &url, title)?;
+    let login = channel_login.trim().trim_start_matches('#').to_ascii_lowercase();
+    let watched = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if watch_panel_close(move || overlay::overlay_is_open(&watched), PANEL_POLL, PANEL_WATCH_CAP).await {
+            crate::services::channel_state::charity_panel_closed(&login);
+        }
+    });
     Ok(charity_label(&channel_login))
+}
+
+/// How often a phone's Donate panel is asked whether it is still open, and
+/// for how long at most.
+#[cfg(any(mobile, test))]
+const PANEL_POLL: std::time::Duration = std::time::Duration::from_secs(2);
+#[cfg(any(mobile, test))]
+const PANEL_WATCH_CAP: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+/// A panel not seen open within this many looks never opened: the watch stops.
+#[cfg(any(mobile, test))]
+const PANEL_OPEN_WITHIN: u32 = 5;
+
+/// Watch a panel the shell gives no close hook for. Waits one `period` first
+/// (the panel is still coming up), then asks `is_open` every `period`. True
+/// once a "closed" follows an "open" (the caller refreshes once); false when
+/// it was not seen open within the first `PANEL_OPEN_WITHIN` looks, or is
+/// still open at `cap`.
+#[cfg(any(mobile, test))]
+async fn watch_panel_close(is_open: impl Fn() -> bool, period: std::time::Duration, cap: std::time::Duration) -> bool {
+    let mut waited = std::time::Duration::ZERO;
+    let mut looks = 0u32;
+    let mut seen_open = false;
+    while waited < cap {
+        tokio::time::sleep(period).await;
+        waited += period;
+        looks += 1;
+        if is_open() {
+            seen_open = true;
+        } else if seen_open {
+            return true;
+        } else if looks >= PANEL_OPEN_WITHIN {
+            return false;
+        }
+    }
+    false
 }
 
 /// A channel's charity fundraiser, for a surface no open chat watches (the
@@ -3679,5 +3831,194 @@ mod overlay_script_tests {
             s.chars().filter(|c| *c == '}').count(),
             "unbalanced braces in the generated script",
         );
+    }
+}
+
+#[cfg(test)]
+mod panel_watch_tests {
+    use super::*;
+    use std::cell::Cell;
+    use std::time::Duration;
+
+    const MS: Duration = Duration::from_millis(10);
+
+    /// A panel that answers `script[i]` on look `i` (the last answer repeats).
+    fn scripted(script: &'static [bool]) -> impl Fn() -> bool {
+        let looks = Cell::new(0usize);
+        move || {
+            let i = looks.get();
+            looks.set(i + 1);
+            script[i.min(script.len() - 1)]
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_close_after_the_panel_was_seen_open_refreshes_once() {
+        let start = tokio::time::Instant::now();
+        let first_look = Cell::new(None);
+        let looks = Cell::new(0u32);
+        let script = [true, true, false];
+        let closed = watch_panel_close(
+            || {
+                if looks.get() == 0 {
+                    first_look.set(Some(start.elapsed()));
+                }
+                looks.set(looks.get() + 1);
+                script[(looks.get() as usize - 1).min(script.len() - 1)]
+            },
+            MS,
+            Duration::from_secs(1),
+        )
+        .await;
+        assert!(closed, "closed after it was open");
+        assert_eq!(looks.get(), 3, "stops at the first close");
+        assert!(first_look.get().is_some_and(|t| t >= MS), "waits one period before the first look");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_panel_still_coming_up_is_not_a_close() {
+        // Not open yet on the first look, then open, then closed: one refresh.
+        assert!(watch_panel_close(scripted(&[false, true, false]), MS, Duration::from_secs(1)).await);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_panel_never_seen_open_is_given_up() {
+        let looks = Cell::new(0u32);
+        let closed = watch_panel_close(
+            || {
+                looks.set(looks.get() + 1);
+                false
+            },
+            MS,
+            Duration::from_secs(60),
+        )
+        .await;
+        assert!(!closed, "no refresh");
+        assert_eq!(looks.get(), PANEL_OPEN_WITHIN);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_panel_still_open_at_the_cap_is_not_a_close() {
+        let looks = Cell::new(0u32);
+        let closed = watch_panel_close(
+            || {
+                looks.set(looks.get() + 1);
+                true
+            },
+            PANEL_POLL,
+            PANEL_WATCH_CAP,
+        )
+        .await;
+        assert!(!closed, "no refresh");
+        assert_eq!(looks.get(), 900, "every 2 s for 30 minutes");
+    }
+
+    /// This file without this module and the ones after it, CRLF folded, so a
+    /// pin never matches its own text.
+    fn code() -> String {
+        let src = include_str!("twitch.rs").replace("\r\n", "\n");
+        let code = src.split("mod panel_watch_tests {").next().unwrap().to_string();
+        assert!(code.len() > 100_000, "cut too early: {}", code.len());
+        code
+    }
+
+    /// The item starting at `head` (attributes included) up to its closing
+    /// brace at the start of a line.
+    fn item<'a>(src: &'a str, head: &str) -> &'a str {
+        let at = src.find(head).unwrap_or_else(|| panic!("{head:?} not found"));
+        let rest = &src[at..];
+        &rest[..rest.find("\n}\n").expect("the item closes") + 2]
+    }
+
+    #[test]
+    fn the_phone_donate_watches_its_panel_and_refreshes_on_close() {
+        let code = code();
+        let phone = item(&code, "#[cfg(mobile)]\n#[tauri::command]\npub async fn open_charity_window(");
+        for needle in ["tauri::async_runtime::spawn(", "watch_panel_close(", "overlay::overlay_is_open(", "charity_panel_closed(&login)"] {
+            assert!(phone.contains(needle), "the phone Donate lacks {needle}");
+        }
+    }
+
+    #[test]
+    fn desktop_donate_and_subscribe_are_async_and_hold_then_raise_main_before_the_emit() {
+        let code = code();
+        for head in [
+            "#[cfg(desktop)]\n#[tauri::command]\npub async fn open_charity_window(",
+            "#[cfg(desktop)]\n#[tauri::command]\npub async fn open_subscribe_window(",
+        ] {
+            let body = item(&code, head);
+            let at = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("{head:?} lacks {needle}"));
+            let (fill, show, emit) = (at("PENDING_OVERLAY.fill("), at("crate::show_main_window(&app)"), at("emit_overlay_open_with("));
+            assert!(fill < show && show < emit, "{head:?}: hold, then raise main, then emit");
+        }
+    }
+
+    #[test]
+    fn a_mount_clears_the_held_open_first_and_a_dismiss_clears_it() {
+        let code = code();
+        let mount = item(&code, "pub async fn mount_twitch_overlay(");
+        let body = &mount[mount.find("{\n").expect("body") + 2..];
+        let first = body.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("//"));
+        assert_eq!(first, Some("PENDING_OVERLAY.clear_if(&label);"), "before any early return");
+        assert!(item(&code, "pub fn dismiss_login_overlay(").contains("PENDING_OVERLAY.clear_if(label);"));
+    }
+
+    #[test]
+    fn ensure_main_window_is_async_and_the_aspect_hook_installs_on_the_window_thread() {
+        let lib = include_str!("../lib.rs").replace("\r\n", "\n");
+        assert!(
+            lib.contains("#[cfg(desktop)]\n#[tauri::command]\nasync fn ensure_main_window(app: crate::rt::AppHandle) {"),
+            "ensure_main_window is async"
+        );
+        let show = item(&lib, "pub(crate) fn show_main_window(");
+        assert!(show.contains("app.run_on_main_thread(move || services::window_aspect::install(&aspect_win))"));
+        assert!(!show.contains("            services::window_aspect::install(&win);"), "never from a tokio worker");
+    }
+}
+
+#[cfg(all(test, desktop))]
+mod panel_open_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    fn donate(label: &str) -> OverlayOpenRequest {
+        OverlayOpenRequest::new(label, "https://www.twitch.tv/charity/abc", "panel", None)
+    }
+
+    /// The held open is the event's own payload, so a replay rebuilds a Kick
+    /// or YouTube subscribe exactly, its profile included.
+    #[test]
+    fn the_held_open_is_the_overlay_open_payload() {
+        let kick = OverlayOpenRequest::new("subscribe-abc-1", "https://kick.com/abc/subscribe", "panel", Some("kick-account"));
+        assert_eq!(
+            serde_json::to_value(&kick).unwrap(),
+            serde_json::json!({ "label": "subscribe-abc-1", "url": "https://kick.com/abc/subscribe", "mode": "panel", "profile": "kick-account" })
+        );
+        assert_eq!(serde_json::to_value(donate("charity-abc-1")).unwrap()["profile"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn a_delivered_open_is_cleared_by_its_own_label_only() {
+        let slot = PendingOverlay::new();
+        slot.fill(donate("charity-abc-1"));
+        slot.clear_if("charity-xyz-2");
+        assert_eq!(slot.take(Instant::now()), Some(donate("charity-abc-1")), "another label leaves it");
+        slot.fill(donate("charity-abc-1"));
+        slot.clear_if("charity-abc-1");
+        assert_eq!(slot.take(Instant::now()), None, "its own mount or dismiss clears it");
+    }
+
+    #[test]
+    fn a_take_answers_once_and_only_within_a_minute() {
+        let slot = PendingOverlay::new();
+        slot.fill(donate("charity-abc-1"));
+        assert_eq!(slot.take(Instant::now() + Duration::from_secs(61)), None, "older than a minute");
+        assert_eq!(slot.take(Instant::now()), None, "the late take cleared it");
+        slot.fill(donate("charity-abc-1"));
+        assert_eq!(slot.take(Instant::now()), Some(donate("charity-abc-1")));
+        assert_eq!(slot.take(Instant::now()), None, "a second take finds nothing");
+        slot.fill(donate("charity-abc-1"));
+        slot.fill(donate("charity-abc-2"));
+        assert_eq!(slot.take(Instant::now()).map(|r| r.label), Some("charity-abc-2".to_string()), "the newest press wins");
     }
 }

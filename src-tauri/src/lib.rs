@@ -340,7 +340,11 @@ pub(crate) fn show_main_window(app: &crate::rt::AppHandle) {
             // recreated window is a new X window with no hints on it, so
             // skipping this here would silently leave the lock off for the rest
             // of the session on that platform.
-            services::window_aspect::install(&win);
+            // On the window's own thread: `SetWindowSubclass` cannot subclass a
+            // window from another thread, and the async commands (Donate,
+            // Subscribe, `ensure_main_window`) reach here from a tokio worker.
+            let aspect_win = win.clone();
+            let _ = app.run_on_main_thread(move || services::window_aspect::install(&aspect_win));
             services::background_mode::refresh_tray(app);
         }
         Err(e) => error!("[Main] Failed to recreate main window: {e}"),
@@ -394,9 +398,12 @@ fn sanitize_restore_rect(window: &crate::rt::WebviewWindow) {
 /// needs the main app (badge/paint overlay, public profile viewer, whisper,
 /// watch-in-main, clip/VOD playback, or the "open main app" button) after Go Live
 /// destroyed it. Shows the existing window if it's only hidden.
+///
+/// Async: it may build the main window, and a sync command runs on the main
+/// thread, where building a window deadlocks on Windows.
 #[cfg(desktop)]
 #[tauri::command]
-fn ensure_main_window(app: crate::rt::AppHandle) {
+async fn ensure_main_window(app: crate::rt::AppHandle) {
     show_main_window(&app);
 }
 
@@ -2319,6 +2326,9 @@ pub fn run() {
             set_twitch_overlay_bounds,
             #[cfg(desktop)]
             set_twitch_overlay_visible,
+            // A Donate or Subscribe open no page heard (main recreated or loading).
+            #[cfg(desktop)]
+            take_pending_overlay_open,
             has_stored_credentials,
             list_twitch_accounts,
             get_twitch_account_count,

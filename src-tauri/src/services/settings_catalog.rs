@@ -787,6 +787,25 @@ mod tests {
         assert_eq!(defaults["automation_prefs"]["chat_notes"], serde_json::json!(true));
     }
 
+    /// The Fundraiser card switch: on for a new install, and found by the words
+    /// people use for it on every phone.
+    #[test]
+    fn the_fundraiser_card_row_is_on_by_default_and_found_by_its_words() {
+        let fresh = serde_json::to_value(crate::models::settings::Settings::default()).unwrap();
+        assert_eq!(
+            crate::commands::settings_fields::get_path(&fresh, "chat_design.fundraiser_card"),
+            Some(&serde_json::json!(true))
+        );
+        for ios in [false, true] {
+            for word in ["donate", "charity", "fundraiser"] {
+                let hit = search_on(word, 3, ios, &nothing);
+                assert_eq!(hit.first().map(|r| r.title.as_str()), Some("Fundraiser card"), "{word} on ios {ios}");
+                assert_eq!(hit[0].paths, ["chat_design.fundraiser_card"]);
+                assert_eq!((hit[0].page.as_str(), hit[0].section.as_str()), ("chat", "Fundraisers"));
+            }
+        }
+    }
+
     #[test]
     fn keep_screen_on_is_searchable_in_the_chats_tab_section() {
         let hit = search_on("keep screen on", 3, false, &nothing);

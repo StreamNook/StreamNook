@@ -8,9 +8,10 @@
 //! shells only draw it, scrolling an open card's body inside that height.
 
 //!
-//! The seven cards (SN-284): `hype`, the votes (`prediction`, `poll`), `drop`, the channel's
-//! pinned message (`channel_pin`), the mention context card (`mention_context`) and the pinned
-//! mentions (`mention_pins`). The stack floats over the chat on every surface and never takes
+//! The eight cards (SN-284): `hype`, the votes (`prediction`, `poll`), `drop`, the channel's
+//! pinned message (`channel_pin`), the mention context card (`mention_context`), the channel's
+//! charity fundraiser (`charity`) and the pinned mentions (`mention_pins`). The stack floats
+//! over the chat on every surface and never takes
 //! more than `MAX_SHARE` of it. Budget, in order: the pinned mentions' floor (the newest row
 //! and a count) is reserved first and never folded; the other cards are strips, and the ones
 //! that do not fit fold, lowest rank (last) first, into one "N more cards" strip; the open card
@@ -20,6 +21,14 @@
 //! is open never depends on heights, so a measured height can never change the choice and
 //! loop. The shared cases (`tests/fixtures/chat-top-stack-cases.json`) pin all of it for every
 //! shell.
+//!
+//! The fundraiser steps aside. While a hype train, a vote, a drop or the mention context card is
+//! up it has no slot at all, so the layout is exactly the one without it and it can never cost
+//! another card its place or its automatic open. Beside only the channel pin and the pinned
+//! mentions it never counts toward "N more cards" and never folds into it: it takes its strip
+//! after the open card and before the pins grow past their floor, and with no room it is folded
+//! silently (Donate stays in the player overlay, About and the phones' chat menu). It never opens
+//! by itself; opened by the viewer it is an ordinary open card.
 
 use std::collections::BTreeMap;
 
@@ -34,7 +43,11 @@ pub const COMPACT_BELOW: f64 = 460.0;
 pub const MIN_HEIGHT: f64 = 76.0;
 
 /// Every card, in the order the stack draws them top to bottom.
-pub const CARD_ORDER: [&str; 7] = ["hype", "prediction", "poll", "drop", "channel_pin", "mention_context", "mention_pins"];
+pub const CARD_ORDER: [&str; 8] = ["hype", "prediction", "poll", "drop", "channel_pin", "mention_context", "charity", "mention_pins"];
+
+/// While any of these is in the stack the fundraiser (`charity`) has no slot: the layout is the
+/// one without it.
+pub const STEP_OUT_FOR: [&str; 5] = ["hype", "prediction", "poll", "drop", "mention_context"];
 
 /// A card's measured heights per form. Shells keep the last measured height of each form and
 /// send it; a missing or zero field takes the default for the card's kind.
@@ -58,6 +71,7 @@ fn default_heights(kind: &str) -> CardHeights {
         "drop" => CardHeights { strip: 36.0, open: 120.0, line: 0.0 },
         "channel_pin" => CardHeights { strip: 36.0, open: 90.0, line: 0.0 },
         "mention_context" => CardHeights { strip: 36.0, open: 80.0, line: 0.0 },
+        "charity" => CardHeights { strip: 36.0, open: 112.0, line: 0.0 },
         // The hype train has one form.
         _ => CardHeights { strip: 36.0, open: 36.0, line: 0.0 },
     }
@@ -71,7 +85,7 @@ const MORE_HEIGHT: f64 = 28.0;
 #[serde(default)]
 pub struct StackRequest {
     /// The cards present: any of `hype`, `prediction`, `poll`, `drop`, `channel_pin`,
-    /// `mention_context`, `mention_pins`.
+    /// `mention_context`, `charity`, `mention_pins`.
     pub cards: Vec<String>,
     /// `chat_overlay_order`: `prediction-first` (the default) or `poll-first`.
     pub order: Option<String>,
@@ -193,14 +207,14 @@ fn height_of(req: &StackRequest, kind: &str) -> CardHeights {
 /// never change it. The viewer's last open card stays; else, on a column tall enough, the first
 /// vote they have not folded (a poll only when polls do not start collapsed; a prediction only
 /// when predictions do not, and never one waiting for its result), else the drop when it is
-/// alone. The hype train, the pinned mentions and (unless opened) the channel pin and the
-/// mention context never open by themselves; the lower third opens nothing.
+/// alone. The hype train, the pinned mentions and (unless opened) the channel pin, the
+/// mention context and the fundraiser never open by themselves; the lower third opens nothing.
 pub fn open_card(req: &StackRequest) -> Option<String> {
     if req.strips_only {
         return None;
     }
     let has = |kind: &str| req.cards.iter().any(|c| c == kind);
-    const OPENABLE: [&str; 5] = ["prediction", "poll", "drop", "channel_pin", "mention_context"];
+    const OPENABLE: [&str; 6] = ["prediction", "poll", "drop", "channel_pin", "mention_context", "charity"];
     let by_viewer = req.opened.as_deref().filter(|k| has(k) && OPENABLE.contains(k));
     if let Some(k) = by_viewer {
         return Some(k.to_string());
@@ -228,9 +242,17 @@ pub fn open_card(req: &StackRequest) -> Option<String> {
 }
 
 /// The layout for `req`: the cards in order (hype, the votes in the viewer's order, the drop,
-/// the channel pin, the mention context, the pinned mentions), at most one open, every card
-/// given a form and a height inside the cap.
+/// the channel pin, the mention context, the fundraiser, the pinned mentions), at most one open,
+/// every card given a form and a height inside the cap.
 pub fn layout(req: &StackRequest) -> StackLayout {
+    // A transient card is up: the fundraiser steps out and the answer is the one without it
+    // (an `opened` naming it then fails `open_card`'s presence check in both, so the open card
+    // is the same too).
+    if req.cards.iter().any(|c| c == "charity") && req.cards.iter().any(|c| STEP_OUT_FOR.contains(&c.as_str())) {
+        let mut without = req.clone();
+        without.cards.retain(|c| c != "charity");
+        return layout(&without);
+    }
     let has = |kind: &str| req.cards.iter().any(|c| c == kind);
     let votes: [&str; 2] = if req.order.as_deref() == Some("poll-first") { ["poll", "prediction"] } else { ["prediction", "poll"] };
     let order: Vec<&str> = std::iter::once(CARD_ORDER[0])
@@ -258,8 +280,12 @@ pub fn layout(req: &StackRequest) -> StackLayout {
     };
     let more_unit = MORE_HEIGHT + g;
     let pins = order.contains(&"mention_pins");
-    let others: Vec<&str> = order.iter().copied().filter(|k| *k != "mention_pins").collect();
     let open_kind = open.as_deref();
+    // The fundraiser beside only the pin and the pins, when it is not the open card, stays out of
+    // the strips, the fold and every "N more cards" count; it is fitted on its own below.
+    let charity_apart = order.contains(&"charity") && open_kind != Some("charity");
+    let others: Vec<&str> =
+        order.iter().copied().filter(|k| *k != "mention_pins" && !(charity_apart && *k == "charity")).collect();
     let strip = |k: &str| hs(k).strip;
     let room_key = match req.channel.as_deref().filter(|c| !c.trim().is_empty()) {
         Some(channel) => crate::services::mention_inbox::room_key(req.provider.as_deref().unwrap_or(""), channel),
@@ -345,6 +371,12 @@ pub fn layout(req: &StackRequest) -> StackLayout {
         // A body that cannot show above the strip's own height stays a strip.
         open_is_strip = open_h <= strip(k);
     }
+    // The fundraiser (not the open card) takes its strip next, before the pins grow past their
+    // floor. With no room it is folded, with no "N more cards" strip for it.
+    let charity_fits = charity_apart && (unlimited || used + strip("charity") <= cap_v);
+    if charity_fits {
+        used += strip("charity");
+    }
     let pins_h = if !pins {
         0.0
     } else if merged {
@@ -378,6 +410,9 @@ pub fn layout(req: &StackRequest) -> StackLayout {
                 height: (pins_h - g).round(),
                 more_cards: if merged { all_folded.len() } else { 0 },
             }
+        } else if charity_apart && *k == "charity" {
+            let (form, height) = if charity_fits { (Form::Strip, (strip(k) - g).round()) } else { (Form::Folded, 0.0) };
+            StackSlot { kind: (*k).to_string(), open: false, form, height, more_cards: 0 }
         } else if all_folded.iter().any(|f| f == k) {
             StackSlot { kind: (*k).to_string(), open: is_open, form: Form::Folded, height: 0.0, more_cards: 0 }
         } else if is_open && open_is_strip {
@@ -539,7 +574,7 @@ mod tests {
     /// never passes its share (pins or not) and the pins are never folded.
     #[test]
     fn the_stack_stays_inside_its_share_for_every_set_of_cards_every_open_card_and_every_measure() {
-        let all = ["hype", "prediction", "poll", "drop", "channel_pin", "mention_context", "mention_pins"];
+        let all = ["hype", "prediction", "poll", "drop", "channel_pin", "mention_context", "charity", "mention_pins"];
         for mask in 1u32..(1 << all.len()) {
             let cards: Vec<&str> = all.iter().enumerate().filter(|(i, _)| mask & (1 << i) != 0).map(|(_, k)| *k).collect();
             for height in [60.0, 120.0, 200.0, 250.0, 330.0, 380.0, 460.0, 700.0] {
@@ -574,7 +609,7 @@ mod tests {
     /// above the share changes nothing.
     #[test]
     fn a_room_bounds_the_drawn_stack_with_its_gaps_or_withholds_it() {
-        let all = ["hype", "prediction", "poll", "drop", "channel_pin", "mention_context", "mention_pins"];
+        let all = ["hype", "prediction", "poll", "drop", "channel_pin", "mention_context", "charity", "mention_pins"];
         let rooms = [None, Some(0.0), Some(19.5), Some(27.9), Some(28.0), Some(35.5), Some(63.7), Some(150.2), Some(1e6)];
         for mask in 1u32..(1 << all.len()) {
             let cards: Vec<&str> = all.iter().enumerate().filter(|(i, _)| mask & (1 << i) != 0).map(|(_, k)| *k).collect();
@@ -792,6 +827,199 @@ mod tests {
         assert_eq!(form_of(&l, "drop").height, 120.0);
     }
 
+    // ---- The fundraiser ---------------------------------------------------
+
+    /// The pin's measured strip on the phones, used by the no-pins cases.
+    fn measured_pin(r: &mut StackRequest) {
+        r.heights.insert("channel_pin".into(), CardHeights { strip: 52.0, open: 90.0, line: 0.0 });
+    }
+
+    /// With a hype train, a vote, a drop or the mention context up, the fundraiser has no slot
+    /// and the answer is exactly the one without it: every set of cards, open card, measure,
+    /// gap and room.
+    #[test]
+    fn the_fundraiser_steps_out_while_a_transient_card_is_up() {
+        // Alone it has a slot of its own.
+        assert_eq!(kinds(&layout(&req(&["charity"], 700.0))), vec!["charity"]);
+        let rest = ["hype", "prediction", "poll", "drop", "channel_pin", "mention_context", "mention_pins"];
+        for mask in 1u32..(1 << rest.len()) {
+            let base: Vec<&str> = rest.iter().enumerate().filter(|(i, _)| mask & (1 << i) != 0).map(|(_, k)| *k).collect();
+            if !base.iter().any(|k| STEP_OUT_FOR.contains(k)) {
+                continue;
+            }
+            let mut cards = base.clone();
+            cards.push("charity");
+            for height in [0.0, 120.0, 330.0, 460.0, 700.0] {
+                for strip in [0.0, 52.0] {
+                    for gap in [0.0, 4.0] {
+                        for room in [None, Some(63.7), Some(150.2)] {
+                            for opened in std::iter::once(None).chain(cards.iter().map(|k| Some(*k))) {
+                                let mut r = req(&cards, height);
+                                r.opened = opened.map(str::to_string);
+                                r.gap = gap;
+                                r.room = room;
+                                if strip > 0.0 {
+                                    for k in &cards {
+                                        if *k != "mention_pins" {
+                                            r.heights.insert((*k).to_string(), CardHeights { strip, open: strip + 80.0, line: 0.0 });
+                                        }
+                                    }
+                                }
+                                let mut without = r.clone();
+                                without.cards.retain(|c| c != "charity");
+                                let l = layout(&r);
+                                let at = format!("{cards:?} open {opened:?} strip {strip} gap {gap} room {room:?} at {height}");
+                                assert_eq!(l, layout(&without), "{at}: the layout without the fundraiser");
+                                assert!(l.slots.iter().all(|s| s.kind != "charity"), "{at}: no slot");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Beside only the channel pin and the pinned mentions, with the fundraiser not the open
+    /// card: every other card keeps its form and height, except that the pins grow less (Full
+    /// may shrink or become Floor). The fundraiser never counts toward or joins "N more cards".
+    #[test]
+    fn the_fundraiser_beside_the_pin_and_the_pins_changes_no_other_card() {
+        let bases: [&[&str]; 3] = [&["channel_pin"], &["mention_pins"], &["channel_pin", "mention_pins"]];
+        for base in bases {
+            let mut cards = base.to_vec();
+            cards.push("charity");
+            for height in [0.0, 60.0, 120.0, 150.0, 200.0, 250.0, 300.0, 380.0, 460.0, 500.0, 700.0, 1000.0] {
+                for strip in [0.0, 36.5, 52.0] {
+                    for tall_pins in [false, true] {
+                        for gap in [0.0, 4.0] {
+                            for room in [None, Some(0.0), Some(27.9), Some(63.7), Some(150.2)] {
+                                for opened in [None, Some("channel_pin"), Some("mention_pins")] {
+                                    for pin_open in [false, true] {
+                                        let mut r = req(&cards, height);
+                                        r.opened = opened.map(str::to_string);
+                                        r.channel_pin_opened = pin_open;
+                                        r.gap = gap;
+                                        r.room = room;
+                                        if strip > 0.0 {
+                                            for k in ["channel_pin", "charity"] {
+                                                r.heights.insert(k.to_string(), CardHeights { strip, open: strip + 80.0, line: 0.0 });
+                                            }
+                                        }
+                                        if tall_pins {
+                                            r.heights.insert("mention_pins".into(), CardHeights { strip: 96.0, open: 260.0, line: 30.0 });
+                                        }
+                                        let mut without = r.clone();
+                                        without.cards.retain(|c| c != "charity");
+                                        let (l, w) = (layout(&r), layout(&without));
+                                        let at = format!(
+                                            "{cards:?} open {opened:?} pin_open {pin_open} strip {strip} tall {tall_pins} gap {gap} room {room:?} at {height}"
+                                        );
+                                        assert_eq!(l.more, w.more, "{at}: the same \"N more cards\"");
+                                        assert_eq!((l.max_height, l.withheld, &l.room_key), (w.max_height, w.withheld, &w.room_key), "{at}");
+                                        let charity = form_of(&l, "charity");
+                                        assert!(!charity.open && matches!(charity.form, Form::Strip | Form::Folded), "{at}: never open by itself");
+                                        assert_eq!(charity.height == 0.0, charity.form == Form::Folded, "{at}");
+                                        assert!(!l.more.as_ref().is_some_and(|m| m.kinds.iter().any(|k| k == "charity")), "{at}: never in the fold");
+                                        let others: Vec<&StackSlot> = l.slots.iter().filter(|s| s.kind != "charity").collect();
+                                        assert_eq!(others.len(), w.slots.len(), "{at}");
+                                        for (s, ws) in others.iter().zip(&w.slots) {
+                                            assert_eq!((s.kind.as_str(), s.open, s.more_cards), (ws.kind.as_str(), ws.open, ws.more_cards), "{at}");
+                                            if s.kind == "mention_pins" && ws.form == Form::Full {
+                                                assert!(matches!(s.form, Form::Full | Form::Floor) && s.height <= ws.height, "{at}: the pins only grow less");
+                                            } else {
+                                                assert_eq!((s.form, s.height), (ws.form, ws.height), "{at}: {} unchanged", s.kind);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The fundraiser never opens by itself, at any height and beside anything that leaves it a
+    /// slot; alone it is always a strip. A tap opens it.
+    #[test]
+    fn the_fundraiser_never_opens_by_itself() {
+        let sets: [&[&str]; 3] = [&["charity", "channel_pin"], &["charity", "mention_pins"], &["charity", "channel_pin", "mention_pins"]];
+        for height in [0.0, 60.0, 120.0, 300.0, 459.0, 460.0, 700.0, 1000.0, 2000.0] {
+            let alone = layout(&req(&["charity"], height));
+            let slot = form_of(&alone, "charity");
+            assert_eq!((slot.open, slot.form, slot.height), (false, Form::Strip, 36.0), "alone at {height}");
+            for cards in sets {
+                for pin_open in [false, true] {
+                    let mut r = req(cards, height);
+                    r.channel_pin_opened = pin_open;
+                    assert_ne!(open_card(&r).as_deref(), Some("charity"), "{cards:?} at {height}");
+                    assert!(!form_of(&layout(&r), "charity").open, "{cards:?} at {height}");
+                }
+            }
+            let mut tapped = req(&["charity"], height);
+            tapped.opened = Some("charity".into());
+            assert_eq!(open_of(&layout(&tapped)), vec!["charity"], "a tap opens it at {height}");
+        }
+    }
+
+    /// The fit's fixed cases, worked by hand (they are also in the shared case file).
+    #[test]
+    fn the_fundraiser_fits_before_the_pins_grow_and_folds_silently() {
+        // 500 px, cap 200: the floor (64), the fundraiser's strip (36), then the pins grow into
+        // the 100 left, short of their natural 208.
+        let mut r = req(&["charity", "mention_pins"], 500.0);
+        r.heights.insert("mention_pins".into(), CardHeights { strip: 64.0, open: 208.0, line: 28.0 });
+        let l = layout(&r);
+        assert_eq!((form_of(&l, "charity").form, form_of(&l, "charity").height), (Form::Strip, 36.0));
+        assert_eq!((form_of(&l, "mention_pins").form, form_of(&l, "mention_pins").height), (Form::Full, 164.0));
+
+        // 300 px, cap 120: the floor and the pin's strip leave 20, so the fundraiser folds with no
+        // "N more cards". As an ordinary card, pin and fundraiser would both be "2 more cards".
+        let l = layout(&req(&["channel_pin", "charity", "mention_pins"], 300.0));
+        assert_eq!(kinds(&l), vec!["channel_pin", "charity", "mention_pins"]);
+        assert_eq!((form_of(&l, "channel_pin").form, form_of(&l, "channel_pin").height), (Form::Strip, 36.0));
+        assert_eq!((form_of(&l, "charity").form, form_of(&l, "charity").height), (Form::Folded, 0.0));
+        assert_eq!((form_of(&l, "mention_pins").form, form_of(&l, "mention_pins").height), (Form::Floor, 64.0));
+        assert!(l.more.is_none());
+
+        // No pins, the pin measured at 52 on a 150 px column (cap 76): the pin stays, the
+        // fundraiser folds silently.
+        let mut r = req(&["channel_pin", "charity"], 150.0);
+        measured_pin(&mut r);
+        let l = layout(&r);
+        assert_eq!((form_of(&l, "channel_pin").form, form_of(&l, "channel_pin").height), (Form::Strip, 52.0));
+        assert_eq!(form_of(&l, "charity").form, Form::Folded);
+        assert!(l.more.is_none());
+
+        // Opened by the viewer it is an ordinary open card: beside the pin and the pins at 700 px...
+        let mut r = req(&["channel_pin", "charity", "mention_pins"], 700.0);
+        r.opened = Some("charity".into());
+        let l = layout(&r);
+        assert_eq!(open_of(&l), vec!["charity"]);
+        assert_eq!((form_of(&l, "charity").form, form_of(&l, "charity").height), (Form::Open, 112.0));
+        assert_eq!(form_of(&l, "channel_pin").form, Form::Strip);
+        assert_eq!((form_of(&l, "mention_pins").form, form_of(&l, "mention_pins").height), (Form::Full, 132.0));
+        // ...and on a short column it may fold the pin into "N more cards", like any viewer open.
+        let mut r = req(&["channel_pin", "charity"], 150.0);
+        measured_pin(&mut r);
+        r.opened = Some("charity".into());
+        let l = layout(&r);
+        assert_eq!((form_of(&l, "charity").form, form_of(&l, "charity").height), (Form::Open, 48.0));
+        assert_eq!(form_of(&l, "channel_pin").form, Form::Folded);
+        assert_eq!(l.more.as_ref().map(|m| m.kinds.clone()), Some(vec!["channel_pin".to_string()]));
+
+        // A poll up: the fundraiser the viewer opened steps out and the poll opens as it would
+        // without it; once the poll leaves, the fundraiser is the open card again.
+        let mut r = req(&["poll", "charity"], 700.0);
+        r.opened = Some("charity".into());
+        let l = layout(&r);
+        assert_eq!(kinds(&l), vec!["poll"]);
+        assert_eq!(l, layout(&req(&["poll"], 700.0)));
+        r.cards.retain(|c| c != "poll");
+        assert_eq!(open_of(&layout(&r)), vec!["charity"]);
+    }
+
     // ---- The shared case file ---------------------------------------------
 
     fn authored() -> Vec<(&'static str, StackRequest)> {
@@ -836,6 +1064,23 @@ mod tests {
                 r.room = Some(150.0);
                 r.gap = 4.0;
             })),
+            // The fundraiser: it steps out while a transient card is up, fits before the pins grow,
+            // folds silently with no room, and opens only when the viewer opens it.
+            ("a_fundraiser_alone_is_a_strip", with(&["charity"], 700.0, &|_| {})),
+            ("a_fundraiser_fits_before_the_pins_grow_at_500", with(&["charity", "mention_pins"], 500.0, &|r| {
+                r.heights.insert("mention_pins".into(), CardHeights { strip: 64.0, open: 208.0, line: 28.0 });
+            })),
+            ("a_fundraiser_folds_silently_beside_the_pin_and_pins_at_300", with(&["channel_pin", "charity", "mention_pins"], 300.0, &|_| {})),
+            ("a_fundraiser_folds_silently_beside_a_measured_pin_at_150", with(&["channel_pin", "charity"], 150.0, &|r| measured_pin(r))),
+            ("a_fundraiser_the_viewer_opened_beside_the_pin_and_pins_at_700", with(&["channel_pin", "charity", "mention_pins"], 700.0, &|r| {
+                r.opened = Some("charity".into());
+            })),
+            ("a_fundraiser_the_viewer_opened_folds_a_measured_pin_at_150", with(&["channel_pin", "charity"], 150.0, &|r| {
+                measured_pin(r);
+                r.opened = Some("charity".into());
+            })),
+            ("a_poll_up_steps_the_opened_fundraiser_out", with(&["poll", "charity"], 700.0, &|r| r.opened = Some("charity".into()))),
+            ("the_opened_fundraiser_opens_once_the_poll_leaves", with(&["charity"], 700.0, &|r| r.opened = Some("charity".into()))),
         ]
     }
 

@@ -517,6 +517,23 @@
   },
   {
    "page": "chat",
+   "section": "Fundraisers",
+   "title": "Fundraiser card",
+   "paths": [
+    "chat_design.fundraiser_card"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "When a channel is raising money for a charity, a card at the top of its chat shows how much has been raised, with a Donate button.",
+   "aliases": [
+    "donate",
+    "charity",
+    "fundraiser",
+    "together for good"
+   ]
+  },
+  {
+   "page": "chat",
    "section": "Combined Chat",
    "title": "Merged feed",
    "paths": [
