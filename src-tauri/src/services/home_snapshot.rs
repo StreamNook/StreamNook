@@ -91,6 +91,8 @@ use crate::services::twitch_service::TwitchService;
 use crate::services::unified_discover::{self, DiscoverRow, Surface, UnifiedDiscover, View};
 use crate::services::unified_following::{self, FavoriteListEntry, Following};
 use crate::services::favorite_categories::{self, FavoriteCategoryRow};
+use crate::services::account_store::AccountStore;
+use crate::services::twitch_recap::{self, RecapHomeCard};
 use crate::services::{favorite_live_service, provider_categories, provider_live_service};
 
 /// Event name for section updates. Payload: `HomeUpdate`.
@@ -197,6 +199,12 @@ pub struct HomeSnapshot {
     /// they were starred, with live viewer counts (`favorite_categories`).
     pub favorite_categories: Vec<FavoriteCategoryRow>,
     pub favorite_categories_at: Option<u64>,
+    /// The Recap card on the Following view (`twitch_recap::home_card`), or
+    /// none. Worked out when the snapshot is read (see `note_recap`).
+    pub recap: Option<RecapHomeCard>,
+    /// The revision `recap` went out under. A window keeps a snapshot's card
+    /// only when it is at least as new as the one it holds.
+    pub recap_rev: u64,
 }
 
 /// One card in Home's Continue Watching row. Built entirely from the local
@@ -300,6 +308,12 @@ pub enum HomeUpdate {
     FavoriteCategories {
         categories: Vec<FavoriteCategoryRow>,
         at: u64,
+    },
+    /// The Recap card on the Following view: see `HomeSnapshot::recap`. `rev`
+    /// only ever rises; `card: null` hides the card.
+    Recap {
+        rev: u64,
+        card: Option<RecapHomeCard>,
     },
 }
 
@@ -412,6 +426,11 @@ struct Inner {
     /// like `discover`, so two rebuilds cannot emit out of order.
     following: Mutex<FollowingSlot>,
     other_categories: Mutex<Option<Vec<ProviderCategory>>>,
+    /// The Recap card as last sent, with its revision (`note_recap`). Kept
+    /// outside `snap`, so the signed-out reset of that struct never zeroes it
+    /// without the windows being told. A plain mutex: never held across an
+    /// await.
+    recap_last: std::sync::Mutex<RecapSlot>,
 }
 
 impl Inner {
@@ -507,6 +526,7 @@ pub fn start(app: AppHandle, notifications: Arc<LiveNotificationService>) {
         discover: Mutex::new(UnifiedDiscover::default()),
         following: Mutex::new(None),
         other_categories: Mutex::new(None),
+        recap_last: std::sync::Mutex::new((0, None)),
     });
     if SERVICE.set(inner.clone()).is_err() {
         return;
@@ -801,6 +821,50 @@ pub fn note_suggest_platforms_changed() {
             refresh_directories(&inner, unified_discover::MOUNT_STALE_SECS).await;
         }
     });
+}
+
+/// The Recap card as last sent and the revision it went out under.
+type RecapSlot = (u64, Option<RecapHomeCard>);
+
+/// Stores `card` under the next revision and returns that revision when it
+/// differs from the one held; `None` when it is the same card, or when it could
+/// not be read (a read error keeps the card the windows hold and never sends
+/// "no card").
+fn recap_step(slot: &mut RecapSlot, card: Result<Option<RecapHomeCard>, ()>) -> Option<u64> {
+    let Ok(card) = card else {
+        return None;
+    };
+    if slot.1 == card {
+        return None;
+    }
+    slot.0 += 1;
+    slot.1 = card;
+    Some(slot.0)
+}
+
+/// Works the Recap card out now, sends it if it changed, and returns what is
+/// held. `recap_last` stays locked across the registry read, the card, the
+/// compare, the store and the send, so two callers can never send out of
+/// order. Lock order: `recap_last`, then the registry read, then the recap
+/// cache. Never awaits; never called inside a recap cache update or while
+/// `snap` is held.
+fn recap_now(inner: &Inner) -> RecapSlot {
+    let mut slot = inner.recap_last.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let primary = AccountStore::primary().map(|a| a.user_id);
+    let today = chrono::Local::now().date_naive();
+    if let Some(rev) = recap_step(&mut slot, twitch_recap::home_card(primary.as_deref(), today)) {
+        emit(&inner.app, HomeUpdate::Recap { rev, card: slot.1.clone() });
+    }
+    slot.clone()
+}
+
+/// The Recap card may have changed: after a recap cache write (probe, close,
+/// emote answer), on every registry save (switch, sign-out, sign-in), and at
+/// the top of the followed poll (the date window). Sync and cheap: a registry
+/// read and a compare against the in-memory recap cache; sends only on change.
+pub(crate) fn note_recap() {
+    let Some(inner) = SERVICE.get() else { return };
+    recap_now(inner);
 }
 
 /// The main window, the only one with a Home, is up: neither hidden to the
@@ -1536,6 +1600,10 @@ pub async fn snapshot() -> HomeSnapshot {
     snap.following_at = Some(now_secs());
     snap.other_categories = other_categories_now();
     snap.other_categories_at = Some(now_secs());
+    // The Recap card as it stands now, under the revision it went out with.
+    let (recap_rev, recap) = recap_now(inner);
+    snap.recap = recap;
+    snap.recap_rev = recap_rev;
     snap
 }
 
@@ -1683,6 +1751,10 @@ pub async fn refresh(
 }
 
 async fn refresh_followed(inner: &Inner) {
+    // The Recap card on Following, first: so the signed-out and failed polls
+    // show or hide it too, before any network. This 60 s poll is also what
+    // ends the card after 15 January.
+    note_recap();
     let Some(state) = app_state(&inner.app) else { return };
     if !signed_in().await {
         // Signed out: drop whatever the last account left behind so the next
@@ -2263,5 +2335,49 @@ mod tests {
     fn a_successful_followed_poll_runs_the_identity_fill() {
         let body = fn_body("async fn refresh_followed(inner: &Inner) {");
         assert!(body.contains("crate::services::favorite_channels::spawn_fill_identities(inner.app.clone());"));
+    }
+
+    fn recap_card(year: i32) -> RecapHomeCard {
+        RecapHomeCard { year, hours_text: "812 hours watched".into() }
+    }
+
+    /// New behavior [R3-m1, T3-1]: one send per change, under a rising revision.
+    #[test]
+    fn the_recap_card_goes_out_once_per_change_under_a_rising_revision() {
+        let mut slot: RecapSlot = (0, None);
+        assert_eq!(recap_step(&mut slot, Ok(Some(recap_card(2026)))), Some(1));
+        assert_eq!(recap_step(&mut slot, Ok(Some(recap_card(2026)))), None, "the same card twice goes out once");
+        assert_eq!(recap_step(&mut slot, Ok(None)), Some(2), "hiding the card is a change too");
+        assert_eq!(slot, (2, None));
+    }
+
+    /// New behavior [T3-2]: a read error never sends "no card".
+    #[test]
+    fn a_recap_read_error_keeps_the_card_and_sends_nothing() {
+        let mut slot: RecapSlot = (4, Some(recap_card(2026)));
+        assert_eq!(recap_step(&mut slot, Err(())), None);
+        assert_eq!(slot, (4, Some(recap_card(2026))));
+    }
+
+    /// Source pins [R3-m1]: where the card is worked out, and that it is one
+    /// locked, never-awaiting step.
+    #[test]
+    fn the_recap_card_is_worked_out_on_the_following_paths() {
+        let followed = fn_body("async fn refresh_followed(inner: &Inner) {");
+        let note = followed.find("note_recap();").expect("the followed poll works out the Recap card");
+        assert!(note < followed.find("signed_in().await").unwrap(), "before the sign-in check, so every path runs it");
+        assert!(note < followed.find("inner.snap.write()").unwrap(), "never while snap is held");
+        let snapshot = fn_body("pub async fn snapshot() -> HomeSnapshot {");
+        let served = snapshot.find("let (recap_rev, recap) = recap_now(inner);").expect("the snapshot works it out");
+        assert!(snapshot.find("drop(discover);").unwrap() < served);
+        assert!(snapshot.contains("snap.recap = recap;") && snapshot.contains("snap.recap_rev = recap_rev;"));
+        let now = fn_body("fn recap_now(inner: &Inner) -> RecapSlot {");
+        let lock = now.find("inner.recap_last.lock()").expect("one lock around the whole step");
+        let card = now.find("twitch_recap::home_card(").unwrap();
+        assert!(lock < now.find("AccountStore::primary()").unwrap() && lock < card);
+        assert!(card < now.find("HomeUpdate::Recap {").unwrap());
+        assert!(!now.contains(".await"), "sync: it never awaits");
+        let note = fn_body("pub(crate) fn note_recap() {");
+        assert!(note.contains("recap_now(inner);") && !note.contains(".await"));
     }
 }

@@ -354,6 +354,10 @@ impl AccountStore {
         // Remembered failed token fetches are forgotten and the rules recompile
         // (a no-op before the engine starts; only reached after a good write).
         crate::services::account_automations::on_accounts_changed();
+        // The Recap card on Following belongs to the main account: a switch,
+        // sign-out, logout or fresh sign-in shows or hides it now. Last, after
+        // the registry write let go of its lock, since this reads the registry.
+        crate::services::home_snapshot::note_recap();
         Ok(())
     }
 
@@ -1271,6 +1275,19 @@ mod tests {
         ] {
             assert!(src.contains(sig), "{sig}");
         }
+    }
+
+    /// Source pin [R3-m2, T3-3]: every registry change (set_active,
+    /// sign_out_active, reset_all, a fresh sign-in, `twitch_logout` through
+    /// `forget_primary`) tells the Recap card, after the write let go of its
+    /// lock.
+    #[test]
+    fn every_registry_save_tells_the_recap_card() {
+        let src = include_str!("account_store.rs");
+        let save = body_of(src, "fn save(accounts: &[StoredAccount])", "\n    }\n");
+        let note = save.find("crate::services::home_snapshot::note_recap();").expect("save tells the Recap card");
+        assert!(save.find("Self::save_at(&path, accounts)?").unwrap() < note, "after the write");
+        assert!(save.find("on_accounts_changed()").unwrap() < note, "last");
     }
 
     #[test]
