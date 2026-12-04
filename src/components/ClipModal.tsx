@@ -542,6 +542,7 @@ function ClipModalInner({
   if (shareOnly) {
     return createPortal(
       <motion.div
+        data-clip-modal=""
         className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-6 backdrop-blur-sm"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -619,6 +620,7 @@ function ClipModalInner({
 
   return createPortal(
     <motion.div
+      data-clip-modal=""
       className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-6 backdrop-blur-sm"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}

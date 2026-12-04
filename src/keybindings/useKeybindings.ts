@@ -117,6 +117,7 @@ export function createKeybindingDispatcher(target: KeyTarget): (e: KeyboardEvent
       state.showDashboardOverlay ||
       state.profileModalUser ||
       !!state.clipModal ||
+      !!state.recapStory ||
       !!useClipSessionStore.getState().state.view
     ) {
       return;

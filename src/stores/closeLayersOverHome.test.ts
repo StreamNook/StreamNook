@@ -16,6 +16,7 @@ vi.mock('../bootPreload', () => ({ takePreloadedSettings: () => null }));
 import { useAppStore } from './AppStore';
 import { useBadgeSpotlightStore } from './badgeSpotlightStore';
 import type { BadgeRef } from '../utils/badgeSpotlight';
+import { layerOverHomeOpen } from './layerOverHome';
 
 const get = () => useAppStore.getState();
 const clipInfo = { id: 'c1', title: 'A clip' } as never;
@@ -44,6 +45,7 @@ const layers: Array<{
   { name: 'Profile modal', open: { profileModalUser: { user_login: 'chan' } }, closer: 'setProfileModalUser', args: [null] },
   { name: 'Clip modal', open: { clipModal: { url: 'https://clips/c1', info: clipInfo } }, closer: 'closeClipModal', args: [] },
   { name: 'VOD modal', open: { vodModal: { url: 'https://vods/v1', info: clipInfo } }, closer: 'closeVodModal', args: [] },
+  { name: 'Recap story', open: { recapStory: { year: 2026 } }, closer: 'closeRecapStory', args: [] },
 ];
 
 const closed: Record<string, unknown> = {
@@ -63,6 +65,7 @@ const closed: Record<string, unknown> = {
   profileModalUser: null,
   clipModal: null,
   vodModal: null,
+  recapStory: null,
 };
 
 const realClosers = Object.fromEntries(layers.map((l) => [l.closer, (get() as never)[l.closer]]));
@@ -146,6 +149,26 @@ describe('closeLayersOverHome', () => {
   });
 });
 
+// The Recap story closes itself when any layer above opens (S2-M1, S3-m4,
+// X4-m11). Its check reads the same table, so a layer added to
+// closeLayersOverHome without joining the check fails here.
+describe('layerOverHomeOpen', () => {
+  const OVER_THE_STORY = new Set(['Clip modal', 'Recap story']);
+
+  it('is false with every layer closed', () => {
+    expect(layerOverHomeOpen(get(), false)).toBe(false);
+  });
+
+  it.each(layers)('$name: true unless it opens over the story', ({ name, open }) => {
+    useAppStore.setState(open);
+    expect(layerOverHomeOpen(get(), false)).toBe(!OVER_THE_STORY.has(name));
+  });
+
+  it('the badge spotlight, held in its own store, counts too', () => {
+    expect(layerOverHomeOpen(get(), true)).toBe(true);
+  });
+});
+
 // App mounts the layers the store cannot close (changelog, the badge detail
 // slot) and the ones a link must keep. A new root in that block has to be
 // classified here, so a layer cannot be added without deciding what a link does
@@ -178,6 +201,7 @@ describe('App overlay block', () => {
     EntitlementUnlockNote: 'not-a-layer',
     CommandPalette: 'closed',
     InputContextMenuHost: 'not-a-layer',
+    RecapStoryHost: 'closed',
     ClipModal: 'closed',
     ClipEditor: 'kept',
     TwitchOverlay: 'kept',

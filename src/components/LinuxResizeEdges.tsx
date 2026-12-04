@@ -82,6 +82,7 @@ export default function LinuxResizeEdges() {
         <div
           key={edge.direction}
           aria-hidden
+          data-window-edge=""
           style={{ position: 'fixed', zIndex: 2147483647, cursor: edge.cursor, ...edge.style }}
           onMouseDown={(e) => {
             if (e.button !== 0) return;

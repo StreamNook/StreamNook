@@ -167,6 +167,36 @@ describe('deferred bindings', () => {
   });
 });
 
+describe('the Recap story owns the keys', () => {
+  it('arrows and player keys never reach a binding while the story is open', () => {
+    const seek = vi.fn();
+    h.commands = [
+      ...h.commands,
+      {
+        id: 'player.seekForward',
+        label: 'Seek forward',
+        category: 'Player',
+        context: 'global',
+        defaultBindings: ['→'],
+        run: seek,
+      } as BindableCommand,
+    ];
+    const win = new FakeWindow();
+    const capture = createKeybindingDispatcher(win as unknown as Window);
+    // Bound and matched with no story open.
+    dispatch(win, capture, press('ArrowRight', 'ArrowRight'));
+    expect(seek).toHaveBeenCalledTimes(1);
+    h.store = { recapStory: { year: 2026 } };
+    const arrow = press('ArrowRight', 'ArrowRight');
+    dispatch(win, capture, arrow);
+    dispatch(win, capture, press('KeyM', 'm'));
+    expect(seek).toHaveBeenCalledTimes(1);
+    expect(toggleMute).not.toHaveBeenCalled();
+    // Left for the story's own listener to claim.
+    expect(arrow.defaultPrevented).toBe(false);
+  });
+});
+
 describe('ordinary bindings', () => {
   it('are still swallowed and run in the capture pass', () => {
     const win = new FakeWindow();

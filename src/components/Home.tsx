@@ -77,6 +77,7 @@ import { TogetherChip } from './SharedViewers';
 import { groupFor } from '../utils/sharedViewers';
 import { signInReasonText, useTwitchSignInReason } from '../utils/twitchSignIn';
 import { ARMED_DANGER_CLASS, useConfirmPress } from '../hooks/useConfirmPress';
+import RecapFollowingCard from './recap/RecapFollowingCard';
 // Types for drops data
 interface DropCampaign {
     id: string;
@@ -3367,6 +3368,7 @@ const Home = () => {
             {/* Content */}
             <div
                 ref={scrollContainerRef}
+                data-home-scroll=""
                 // pt-14 is the 16px the grid already had plus the title bar's
                 // 40px, which it stopped reserving for anyone when it came out of
                 // flow.
@@ -4250,7 +4252,13 @@ const Home = () => {
                     <TagPage tags={homeTagPage} renderCard={renderStreamCard} />
                 )}
                 {(activeTab === 'following' || activeTab === 'recommended' || activeTab === 'search' || (showsProviderDirectory && activeTab === 'browse')) && (
-                    <>
+                    <div className="grid min-h-full grid-rows-[auto_1fr]">
+                        {/* The Recap card (Following, Twitch or All) sits above
+                            whichever state shows, so loading, empty and the list
+                            all keep it; the state takes the row below and fills
+                            what is left, as its own h-full did before. */}
+                        {activeTab === 'following' && !isProviderView && <RecapFollowingCard />}
+                        <div className="row-start-2 min-w-0">
                         {isSearching || isLoadingProvider ? (
                             <div className="flex items-center justify-center h-full">
                                 <div className="text-center">
@@ -4618,7 +4626,8 @@ const Home = () => {
                                 )}
                             </>
                         )}
-                    </>
+                        </div>
+                    </div>
                 )}
 
                 {/* Flying Gift Animation - flies up toward title bar */}

@@ -47,6 +47,7 @@ import { isSoloAdapt, type PlaybackAdapt } from './utils/linkAdapt';
 import LoadingWidget from './components/LoadingWidget';
 import ToastManager from './components/ToastManager';
 import DeviceLoginOverlay from './components/DeviceLoginOverlay';
+import RecapStoryHost from './components/recap/RecapStoryHost';
 import EntitlementUnlockNote from './components/EntitlementUnlockNote';
 import AnnouncementsBanner from './components/AnnouncementsBanner';
 import { Tooltip } from './components/ui/Tooltip';
@@ -2671,6 +2672,13 @@ function App() {
       <EntitlementUnlockNote />
       {commandPaletteEverOpened && <Suspense fallback={null}><CommandPalette /></Suspense>}
       <InputContextMenuHost />
+      {/* The Recap story: z-[100] under ClipModal's z-[200]. Home's own
+          visibility expression, so a stream, MultiNook, a raid or a link
+          taking over closes it. */}
+      <RecapStoryHost
+        homeVisible={isHomeActive || (!streamUrl && !isLoading && !isMultiNookActive)}
+        changelogOpen={showChangelog}
+      />
       {clipModalEverOpened && <Suspense fallback={null}><ClipModal /></Suspense>}
       {clipEditorEverOpened && <Suspense fallback={null}><ClipEditor /></Suspense>}
       <TwitchOverlay />

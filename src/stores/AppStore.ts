@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, emit } from '@tauri-apps/api/event';
-import type { Settings, TwitchUser, TwitchStream, UserInfo, TwitchCategory, HypeTrainData, ModLogEvent, DropProgressStatus, VodStartInfo, LiveRewindInfo, HomeSnapshot, HomeSnapshotUpdate, HypeTrainBulkStatus, HypeTrainLookData, ContinueWatchingItem, FollowingLists, Collaboration, SharedChat, OfflineRoom } from '../types';
+import type { Settings, TwitchUser, TwitchStream, UserInfo, TwitchCategory, HypeTrainData, ModLogEvent, DropProgressStatus, VodStartInfo, LiveRewindInfo, HomeSnapshot, HomeSnapshotUpdate, HypeTrainBulkStatus, HypeTrainLookData, ContinueWatchingItem, FollowingLists, Collaboration, SharedChat, OfflineRoom, RecapHomeCard } from '../types';
 import { trackActivity } from '../services/logService';
 import { Logger, setDiagnosticsEnabled } from '../utils/logger';
 import { noticeHidden, type NoticeId } from '../utils/notices';
@@ -833,6 +833,20 @@ export interface AppState {
   fillLinkedCategory: (id: string, category: TwitchCategory) => void;
   /** Close each layer drawn above Home that this store holds, through that layer's own closer. */
   closeLayersOverHome: () => void;
+  /** The Recap card on Following (Rust's home snapshot), or null. */
+  recapHomeCard: RecapHomeCard | null;
+  /** The revision `recapHomeCard` came under; -1 before the first. */
+  recapRev: number;
+  /** The open Recap story (desktop), or null. Presentation state only. */
+  recapStory: { year: number } | null;
+  /** The story's thank-you video is playing: the one media hold keeps every player quiet. */
+  recapAudioHeld: boolean;
+  /** Open the Recap story for `year`. Leaves Compact View first, as a category link does. */
+  openRecapStory: (year: number) => void;
+  /** Close the story and release its media hold in one write. Every close goes through here. */
+  closeRecapStory: () => void;
+  /** The thank-you video started (true) or stopped (false). A start is refused while no story is open. */
+  setRecapAudioHeld: (held: boolean) => void;
   /** Home's own tab choice. Not a person's action, so the boot watch ignores it. */
   autoSelectHomeTab: (tab: HomeTab) => void;
   setSearchReturnTab: (tab: HomeTab) => void;
@@ -1979,6 +1993,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   streamTvOwns: false,
   clipModal: null,
   vodModal: null,
+  recapHomeCard: null,
+  recapRev: -1,
+  recapStory: null,
+  recapAudioHeld: false,
   setCurrentStream: (stream: TwitchStream | null) => set({ currentStream: stream }),
   chatPlacement: 'right',
   isLoading: false,
@@ -2199,6 +2217,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       const rev = snapshot.following_rev ?? held;
       if (snapshot.following_rev == null || rev >= held) set(followingFields(get(), snapshot.following, rev));
     }
+    // The Recap card, under the same rule: a snapshot at or above the held
+    // revision applies (null hides the card); an older one would bring back a
+    // card a newer push hid. A build without the section leaves it undefined.
+    if (snapshot.recap !== undefined) {
+      const held = get().recapRev;
+      const rev = snapshot.recap_rev ?? held;
+      if (snapshot.recap_rev == null || rev >= held) set({ recapHomeCard: snapshot.recap, recapRev: rev });
+    }
     if (snapshot.other_categories_at != null && snapshot.other_categories) {
       set({ otherCategories: snapshot.other_categories });
     }
@@ -2271,6 +2297,11 @@ export const useAppStore = create<AppState>((set, get) => ({
         );
         break;
       }
+      case 'recap':
+        // Newer than held only, as `following`: Rust raises the revision on every change.
+        if (update.rev <= get().recapRev) break;
+        set({ recapHomeCard: update.card, recapRev: update.rev });
+        break;
       case 'other_categories':
         set({ otherCategories: update.categories });
         break;
@@ -4653,6 +4684,19 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  openRecapStory: (year) => {
+    // Leave compact view the way a category link does: the window is smaller there.
+    if (get().isTheaterMode) get().toggleTheaterMode();
+    trackActivity(`Opened Recap ${year}`);
+    set({ recapStory: { year } });
+  },
+  closeRecapStory: () => set({ recapStory: null, recapAudioHeld: false }),
+  setRecapAudioHeld: (held) => {
+    // A late play event from a story already closed must not hold anything.
+    if (held && get().recapStory === null) return;
+    if (get().recapAudioHeld === held) return;
+    set({ recapAudioHeld: held });
+  },
   closeLayersOverHome: () => {
     const s = get();
     // Each layer through its own closer (some also record state), and only the
@@ -4673,6 +4717,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (s.profileModalUser !== null) s.setProfileModalUser(null);
     if (s.clipModal !== null) s.closeClipModal();
     if (s.vodModal !== null) s.closeVodModal();
+    if (s.recapStory !== null) s.closeRecapStory();
     const spotlight = useBadgeSpotlightStore.getState();
     if (spotlight.badge !== null) spotlight.close();
   },

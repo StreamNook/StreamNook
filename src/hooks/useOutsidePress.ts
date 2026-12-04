@@ -4,9 +4,11 @@ import { IS_MOBILE } from '../utils/platform';
 import { isTap } from '../mobile/ui/outsideTap';
 import { closesCoveredMenu, menuOutOfSight, OUT_OF_SIGHT_SELECTOR } from '../mobile/ui/coveredSurface';
 
-/** What counts as the menu: a ref, or a selector for a part drawn by another
- *  component that the menu holds no ref to (a toggle in a header). */
-export type OutsidePressInside = RefObject<Element | null> | string;
+/** What counts as the menu: a ref, a selector for a part drawn by another
+ *  component that the menu holds no ref to (a toggle in a header), or a
+ *  predicate for a rule a selector cannot say (the title bar's own element,
+ *  but not the buttons inside it). */
+export type OutsidePressInside = RefObject<Element | null> | string | ((target: Element) => boolean);
 
 /**
  * Closes a menu on a press anywhere outside it. Every chat menu lets go this
@@ -37,14 +39,20 @@ export function useOutsidePress(
   const pressedInsideRef = useRef(false);
   const isInside = useEffectEvent((target: Element) =>
     inside.some((part) =>
-      typeof part === 'string' ? target.closest(part) !== null : !!part?.current?.contains(target),
+      typeof part === 'string'
+        ? target.closest(part) !== null
+        : typeof part === 'function'
+          ? part(target)
+          : !!part?.current?.contains(target),
     ),
   );
   const close = useEffectEvent(() => onOutside());
   // The menu sits in a surface out of sight (Chats under the full player, the player's hidden
   // chat): a selector part names something drawn elsewhere and does not count.
   const menuCovered = useEffectEvent(() =>
-    menuOutOfSight(inside.map((part) => (part && typeof part !== 'string' ? part.current : null))),
+    menuOutOfSight(
+      inside.map((part) => (part && typeof part !== 'string' && typeof part !== 'function' ? part.current : null)),
+    ),
   );
 
   useEffect(() => {

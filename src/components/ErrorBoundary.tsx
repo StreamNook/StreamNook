@@ -28,6 +28,9 @@ interface Props {
      *  `resetKeys` change). Use it to drop stale local state that contributed
      *  to the failure. */
     onReset?: () => void;
+    /** Called once when the boundary catches. An overlay that should go away
+     *  rather than show a fallback closes itself here (the Recap story). */
+    onError?: () => void;
 }
 
 interface State {
@@ -67,6 +70,7 @@ class ErrorBoundary extends Component<Props, State> {
             Logger.warn(`[${componentName}] Error caught and handled by boundary:`, error.message || error.toString());
             Logger.warn(`[${componentName}] Component stack:`, errorInfo.componentStack);
         }
+        this.props.onError?.();
     }
 
     componentDidUpdate(prevProps: Props) {

@@ -84,6 +84,10 @@ const TitleBar = () => {
   const [updateProgress, setUpdateProgress] = useState<string | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [showAbout, setShowAbout] = useState(false);
+  // About draws where the Recap story's column is: the story steps aside (D21).
+  useEffect(() => {
+    if (showAbout && useAppStore.getState().recapStory !== null) useAppStore.getState().closeRecapStory();
+  }, [showAbout]);
   // The finished campaign whose check was already seen (Drops opened while it
   // showed). The check is news, not a standing state: once looked at, the
   // drops button goes back to its box until another campaign finishes.

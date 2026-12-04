@@ -2497,6 +2497,13 @@ export interface HypeTrainLookData {
   channel_color: string | null;
 }
 
+/** The Recap card on the Following view (Rust `twitch_recap::RecapHomeCard`).
+ *  `hours_text` is worded by Rust ("12,345 hours watched"). */
+export interface RecapHomeCard {
+  year: number;
+  hours_text: string;
+}
+
 /** The Rust-owned Home snapshot (src-tauri/src/services/home_snapshot.rs):
  *  everything the Home grid and the Sidebar render, with a fetch time per
  *  section (unix seconds, null until first fetched). */
@@ -2546,6 +2553,11 @@ export interface HomeSnapshot {
    *  counts, in the order the categories were starred. */
   favorite_categories?: TwitchCategory[];
   favorite_categories_at?: number | null;
+  /** The Recap card on Following, or null. Undefined from a build without it. */
+  recap?: RecapHomeCard | null;
+  /** The revision `recap` went out under; a window applies it when at least as
+   *  new as the revision it holds. */
+  recap_rev?: number;
 }
 
 /** A channel hidden from browsing, and whether StreamNook also blocked it on
@@ -2650,7 +2662,9 @@ export type HomeSnapshotUpdate =
       at: number;
     }
   | { section: 'other_categories'; categories: ProviderCategory[]; at: number }
-  | { section: 'favorite_categories'; categories: TwitchCategory[]; at: number };
+  | { section: 'favorite_categories'; categories: TwitchCategory[]; at: number }
+  /** Only ever rising `rev`; `card: null` hides the card. */
+  | { section: 'recap'; rev: number; card: RecapHomeCard | null };
 
 /**
  * A live stream row. The name is historical: rows may now come from any
