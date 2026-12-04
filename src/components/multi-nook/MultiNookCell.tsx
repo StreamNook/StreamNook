@@ -12,7 +12,7 @@ import { isMainWindow } from '../../utils/platform';
 import { buildProviderUrl } from '../../utils/streamProvider';
 import { qualityLabel } from '../../utils/quality';
 import { prepareSettingsMenu } from '../../utils/plyrSettingsMenu';
-import { useMediaGlow } from '../../utils/mediaGlow';
+import { liveStillUrl, useMediaGlow } from '../../utils/mediaGlow';
 import { useFlat } from '../../utils/lowPower';
 import { useChannelSocial } from '../../hooks/useChannelSocial';
 import { ARMED_DANGER_CLASS } from '../../hooks/useConfirmPress';
@@ -537,7 +537,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, grid
   const cellRef = useRef<HTMLDivElement | null>(null);
   // Slot id rather than a channel key: two tiles can show the same channel,
   // and each one needs its own colour.
-  useMediaGlow(videoRef, cellRef, streamUrl ? id : null, mediaGlowEnabled);
+  useMediaGlow(videoRef, cellRef, streamUrl ? id : null, mediaGlowEnabled, false, liveStillUrl(provider, channelLogin));
 
   const setRefs = useCallback((node: HTMLDivElement | null) => {
     setNodeRef(node);

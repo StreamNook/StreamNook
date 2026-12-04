@@ -6,7 +6,7 @@ import { isWindowHidden, onWindowVisibility } from './windowVisibility';
 import { coveredByOverlay } from './coverage';
 import { pausedFrameAlreadyRead } from './mediaGlowPaused';
 import { Logger } from './logger';
-import { IS_LINUX } from './platform';
+import { IS_LINUX, IS_MAC } from './platform';
 import {
   ATTACK_MS,
   CALM_ATTACK_MS,
@@ -194,6 +194,30 @@ export function glowThumbProps(url: string | undefined) {
   };
 }
 
+/**
+ * macOS never reads the live picture back. Copying a playing video into a
+ * canvas on WebKit asks the GPU process for the decoded frame and waits for it,
+ * on the page's own thread, and that wait is the prime suspect for the watch
+ * page freezing on Macs (a `[PageHang]` with the stream still decoding). There
+ * the light takes the stream's colour from its preview image instead, read by
+ * Rust (`sample_media_glow`), and refreshed as often as Twitch refreshes it.
+ * The colour is the same kind of answer; only the chase of the immersive
+ * bands is given up there.
+ */
+const READS_STILL = IS_MAC;
+
+/** How often the preview image is read again. Twitch renews it about every
+ *  five minutes, so asking sooner only fetches the same picture. */
+const STILL_MS = 5 * 60_000;
+
+/** The preview image a live stream's colour is read from where the live
+ *  picture is not (macOS), or null where there is none to read (only Twitch
+ *  serves one at an address known from the login alone). */
+export function liveStillUrl(provider: string | null | undefined, login: string | null | undefined): string | null {
+  if (provider !== 'twitch' || !login) return null;
+  return `https://static-cdn.jtvnw.net/previews-ttv/live_user_${login.toLowerCase()}-320x180.jpg`;
+}
+
 /* ===================== the live half: an ambilight ========================
  *
  * Everything above answers "what colour IS this stream" for a card, once, from
@@ -284,6 +308,7 @@ export function useMediaGlow(
   key: string | null,
   enabled: boolean,
   fast = false,
+  still: string | null = null,
 ) {
   // Held across renders so a re-render does not throw the canvas away.
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -319,6 +344,9 @@ export function useMediaGlow(
     let last = 0;
     // The paused frame's time, once read back (NaN while playing).
     let pausedReadAt = Number.NaN;
+    // macOS: when the preview image was last asked for, and whether it is out.
+    let stillAt = 0;
+    let stillBusy = false;
     liveRef.current = { overall: null, top: [], bottom: [] };
     wroteRef.current = [];
 
@@ -383,6 +411,32 @@ export function useMediaGlow(
           host.style.setProperty('--sn-video-ar', ar);
           host.style.setProperty('--sn-video-arn', String(el.videoWidth / el.videoHeight));
         }
+      }
+
+      if (READS_STILL) {
+        if (!still || stillBusy || (stillAt !== 0 && now - stillAt < STILL_MS)) return;
+        stillAt = now;
+        stillBusy = true;
+        // A new address per refresh, or Rust's cache would answer with the
+        // first picture's colour for as long as the stream runs.
+        const url = `${still}?sn=${Math.floor(Date.now() / STILL_MS)}`;
+        void invoke<Glow | null>('sample_media_glow', { url })
+          .then((glow) => {
+            if (stopped || !glow?.overall || wroteRef.current[0] === glow.overall) return;
+            wroteRef.current[0] = glow.overall;
+            host.style.setProperty('--stream-glow', glow.overall);
+            if (!announced.current) {
+              announced.current = true;
+              Logger.warn(`[MediaGlow] colour for ${key} read from the preview image (macOS): ${glow.overall}`);
+            }
+          })
+          .catch(() => {
+            // No picture, no colour: the light keeps the theme colour.
+          })
+          .finally(() => {
+            stillBusy = false;
+          });
+        return;
       }
 
       let canvas = canvasRef.current;
@@ -481,7 +535,7 @@ export function useMediaGlow(
     let armed: HTMLVideoElement | null = null;
     const arm = () => {
       const el = video.current;
-      if (!fast || !el || el === armed) return;
+      if (!fast || READS_STILL || !el || el === armed) return;
       if (typeof el.requestVideoFrameCallback !== 'function') return;
       armed = el;
       const onFrame = (now: number) => {
@@ -515,7 +569,7 @@ export function useMediaGlow(
         arm();
         sample(performance.now());
       },
-      fast ? (canRideTheDecoder ? WATCHDOG_MS : FAST_MS) : CALM_MS,
+      READS_STILL || !fast ? CALM_MS : canRideTheDecoder ? WATCHDOG_MS : FAST_MS,
     );
 
     // One immediate sample so the glow appears with the stream rather than a
@@ -554,5 +608,5 @@ export function useMediaGlow(
         host?.style.removeProperty(`--glow-b${i}`);
       }
     };
-  }, [enabled, key, fast, video, target]);
+  }, [enabled, key, fast, video, target, still]);
 }

@@ -12,7 +12,7 @@ import { mainChatRoom, useAppStore, type AutoReloadReason } from '../stores/AppS
 import { streamProvider } from '../utils/streamProvider';
 import { currentCategoryTarget } from '../utils/streamCategory';
 import { makeKey } from '../utils/providerKey';
-import { useMediaGlow } from '../utils/mediaGlow';
+import { liveStillUrl, useMediaGlow } from '../utils/mediaGlow';
 import { useContentZoom } from '../utils/contentZoom';
 import { canGridProvider, gridRefusal } from '../types/providers';
 import { platformTerms } from '../utils/platformTerms';
@@ -258,7 +258,10 @@ const VideoPlayer = () => {
   // Only immersive mode needs the decoder-driven rate. With the strip off
   // nothing on screen changes faster than the card rim, so the sampler stays
   // on its once-a-second path and costs what it always did.
-  useMediaGlow(videoRef, containerRef, glowKey, glowOn, immersive);
+  // macOS reads the colour from the preview image, never the live picture.
+  const glowStill =
+    currentMediaType === 'live' ? liveStillUrl(streamProvider(currentStream), currentStream?.user_login) : null;
+  useMediaGlow(videoRef, containerRef, glowKey, glowOn, immersive, glowStill);
   // A TikTok co-host LIVE draws its picture in a band across a 9:16 frame, the
   // rest black; zoom to that band so the people fill the player. The channel
   // routes Rust's co-host layout events to this player.
