@@ -20,6 +20,7 @@ import { ScreenHeader } from '../ui/ScreenHeader';
 import { TitleCapsule, ViewMenu } from '../ui/TitleControls';
 import { InboxTitleButton } from '../mentions/InboxTitleButton';
 import { GlassHeart } from '../ui/menuIcons';
+import { RecapFollowingCard } from '../recap/RecapFollowingCard';
 
 /** Which platform Following shows. null is everything. */
 type PlatformFilter = 'twitch' | 'kick' | null;
@@ -164,6 +165,9 @@ export const FollowingScreen: React.FC = () => {
         onRefresh={refresh}
         className="px-0 [padding-left:var(--sn-safe-l)] [padding-right:var(--sn-safe-r)]"
       >
+        {/* December's Twitch Recap: above the loading, empty and list states,
+            so it shows when nobody followed is live. Twitch or All only. */}
+        <RecapFollowingCard shown={activeFilter !== 'kick'} />
         {firstLoad ? (
           <SkeletonCards />
         ) : total === 0 ? (

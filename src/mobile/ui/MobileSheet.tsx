@@ -36,6 +36,12 @@ export interface MobileSheetProps {
   /** Art behind the handle and the scrolling content, clipped to the sheet's top
    *  corners and fixed while the content scrolls (a member's Atmosphere). */
   backdrop?: React.ReactNode;
+  /** Full screen: the whole window edge to edge, square corners, an opaque
+   *  page, no handle and no drag; only the top and bottom clear the system
+   *  bars. A surface that is a page of its own (the Recap story). `title` is
+   *  not drawn: the page draws its own header. Back, links and the sheet
+   *  stack treat it as every sheet. */
+  cover?: boolean;
 }
 
 const DISMISS_DISTANCE = 96;
@@ -60,6 +66,7 @@ const SheetSurface: React.FC<Omit<MobileSheetProps, 'open'>> = ({
   fill = false,
   flush = false,
   backdrop,
+  cover = false,
 }) => {
   const [dragY, setDragY] = useState(0);
   const cap = `min(calc(100dvh * ${maxHeightFraction}), calc(100dvh - var(--sn-kb, 0px) - ${SAFE_T} - 12px))`;
@@ -124,7 +131,12 @@ const SheetSurface: React.FC<Omit<MobileSheetProps, 'open'>> = ({
       <motion.div
         // Capped and centred rather than edge to edge: a sheet stretched across a
         // tablet or an unfolded Fold puts its controls a hand-span apart.
-        className="absolute inset-x-0 bottom-0 mx-auto w-full max-w-[640px] glass-modal rounded-b-none flex flex-col isolate"
+        className={
+          cover
+            ? 'absolute inset-0 w-full bg-background flex flex-col isolate'
+            : 'absolute inset-x-0 bottom-0 mx-auto w-full max-w-[640px] glass-modal rounded-b-none flex flex-col isolate'
+        }
+        data-sheet-cover={cover ? '' : undefined}
         // Rides the soft keyboard. The app draws edge to edge, so the viewport
         // never shrinks for the IME; the native bridge reports its height as
         // --sn-kb instead (the keyboard MINUS the gesture bar, which the
@@ -133,13 +145,19 @@ const SheetSurface: React.FC<Omit<MobileSheetProps, 'open'>> = ({
         // shrinks by the same amount so a tall sheet cannot grow past the top.
         // Both are 0 with the keyboard closed, so sheets without an input are
         // unchanged.
-        style={{
-          bottom: 'var(--sn-kb, 0px)',
-          maxHeight: cap,
-          height: fill ? cap : undefined,
-          paddingBottom: SAFE_B,
-          transition: 'bottom 0.15s ease-out',
-        }}
+        style={
+          cover
+            ? // The whole window; the status bar and the gesture bar are cleared
+              // inside it. No keyboard ride: a cover has no field.
+              { paddingTop: SAFE_T, paddingBottom: SAFE_B }
+            : {
+                bottom: 'var(--sn-kb, 0px)',
+                maxHeight: cap,
+                height: fill ? cap : undefined,
+                paddingBottom: SAFE_B,
+                transition: 'bottom 0.15s ease-out',
+              }
+        }
         initial={{ y: '100%' }}
         animate={{ y: dragY }}
         exit={{ y: '100%' }}
@@ -154,31 +172,35 @@ const SheetSurface: React.FC<Omit<MobileSheetProps, 'open'>> = ({
             {backdrop}
           </div>
         )}
-        <div
-          className="flex flex-col items-center pt-2.5 pb-1 shrink-0 touch-none"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-        >
-          <div className="w-9 h-1 rounded-full bg-textMuted/40" />
-          {/* The sheet title the iPhone uses, 16/600: at 14 it read as a
-              section label rather than the sheet's name. A long one (a clip's
-              or video's title) keeps the content's gutter, centered, two lines
-              at most. */}
-          {title && (
-            <div className="mt-2 line-clamp-2 max-w-full px-4 text-center text-[16px] font-semibold leading-5 text-textPrimary">
-              {title}
-            </div>
-          )}
-        </div>
+        {/* A cover has no handle and no drag: it is a page of its own, put away
+            by its own close, Back or a link. */}
+        {!cover && (
+          <div
+            className="flex flex-col items-center pt-2.5 pb-1 shrink-0 touch-none"
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+          >
+            <div className="w-9 h-1 rounded-full bg-textMuted/40" />
+            {/* The sheet title the iPhone uses, 16/600: at 14 it read as a
+                section label rather than the sheet's name. A long one (a clip's
+                or video's title) keeps the content's gutter, centered, two lines
+                at most. */}
+            {title && (
+              <div className="mt-2 line-clamp-2 max-w-full px-4 text-center text-[16px] font-semibold leading-5 text-textPrimary">
+                {title}
+              </div>
+            )}
+          </div>
+        )}
         <div
           className={
-            flush
+            flush || cover
               ? 'flex-1 min-h-0 flex flex-col overflow-hidden'
               : `flex-1 min-h-0 overflow-y-auto px-4 pb-4 ${scrolled ? 'sn-fade-top' : ''}`
           }
-          onScroll={flush ? undefined : onScroll}
+          onScroll={flush || cover ? undefined : onScroll}
           // A sheet is a form or a list: a button, switch or row pressed while
           // typing acts, and the keyboard goes.
           data-taps-through-keyboard=""
