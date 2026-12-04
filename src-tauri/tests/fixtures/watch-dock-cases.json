@@ -461,12 +461,13 @@
       "cells": [
         {
           "kind": "drops",
-          "size": "medium",
+          "size": "large",
+          "resized": true,
           "rect": {
             "x": 0.0,
             "y": 0.0,
             "width": 816.0,
-            "height": 215.0
+            "height": 240.0
           }
         },
         {
@@ -475,9 +476,9 @@
           "resized": true,
           "rect": {
             "x": 0.0,
-            "y": 225.0,
+            "y": 250.0,
             "width": 816.0,
-            "height": 140.0
+            "height": 130.0
           }
         },
         {
@@ -485,9 +486,9 @@
           "size": "medium",
           "rect": {
             "x": 0.0,
-            "y": 375.0,
+            "y": 390.0,
             "width": 816.0,
-            "height": 187.0
+            "height": 172.0
           }
         }
       ],
@@ -1882,7 +1883,7 @@
             "x": 0.0,
             "y": 0.0,
             "width": 451.0,
-            "height": 101.0
+            "height": 76.0
           }
         },
         {
@@ -1892,9 +1893,9 @@
           "idle": true,
           "rect": {
             "x": 0.0,
-            "y": 111.0,
+            "y": 86.0,
             "width": 451.0,
-            "height": 267.0
+            "height": 292.0
           }
         }
       ],
@@ -3746,7 +3747,7 @@
             "x": 0.0,
             "y": 0.0,
             "width": 451.0,
-            "height": 223.0
+            "height": 238.0
           }
         },
         {
@@ -3755,9 +3756,9 @@
           "resized": true,
           "rect": {
             "x": 0.0,
-            "y": 233.0,
+            "y": 248.0,
             "width": 451.0,
-            "height": 145.0
+            "height": 130.0
           }
         }
       ],
@@ -4388,17 +4389,18 @@
             "x": 0.0,
             "y": 0.0,
             "width": 451.0,
-            "height": 154.0
+            "height": 124.0
           }
         },
         {
           "kind": "streamer",
-          "size": "medium",
+          "size": "large",
+          "resized": true,
           "rect": {
             "x": 0.0,
-            "y": 164.0,
+            "y": 134.0,
             "width": 451.0,
-            "height": 214.0
+            "height": 244.0
           }
         }
       ],
@@ -4512,7 +4514,7 @@
             "x": 0.0,
             "y": 0.0,
             "width": 451.0,
-            "height": 157.0
+            "height": 150.0
           }
         },
         {
@@ -4520,9 +4522,9 @@
           "size": "medium",
           "rect": {
             "x": 0.0,
-            "y": 167.0,
+            "y": 160.0,
             "width": 451.0,
-            "height": 211.0
+            "height": 200.0
           }
         }
       ],

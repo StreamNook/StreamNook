@@ -9,8 +9,9 @@
 //!   kind and size has a minimum and a natural maximum height; a row starts at the larger of
 //!   its widgets' minimums and their measured heights (text is never squeezed: the roomy
 //!   surfaces rule), spare height grows the rows toward their maximums, and what is left past
-//!   that is the "Add a widget" row when the gallery has something to add (else the rows
-//!   share it). A lone small widget draws medium. When rows do not fit, large widgets shrink
+//!   that is the "Add a widget" row when the gallery has something to add (else a medium card
+//!   with a large form takes the room to draw it, and the rest stays plain page: never a card
+//!   taller than its content). A lone small widget draws medium. When rows do not fit, large widgets shrink
 //!   to medium first (last first), then the rest fold, as a suffix, into one pills row.
 //! - **Strip** (upright and layout D): one row the dock's height, scrolled sideways; large
 //!   widgets draw as medium; cards narrower than the strip grow to fill it.
@@ -810,16 +811,23 @@ fn pack_grid(items: &[Item], req: &DockRequest, width: f64, top: f64, height: f6
         }
     }
     if rest > 0.0 {
-        // Rows past their maximums share what is left, except a working card's row (its slots
-        // have fixed heights: extra height would be blank glass). With no other taker the rest
-        // stays empty under the last row.
-        let takes = |i: usize| !rows[i].members().iter().any(|m| items[*m].kind.working);
-        let total: f64 = (0..keep).filter(|i| takes(*i)).map(|i| heights[i]).sum();
-        if total > 0.0 {
-            let base = heights.clone();
-            for i in (0..keep).filter(|i| takes(*i)) {
-                heights[i] += rest * base[i] / total;
+        // Rows stop at their maximums: a card taller than its content is blank glass (the Duo's
+        // book page drew Points and This stream as tall empty cards). A medium card with a large
+        // form takes the room to draw it (more to see), up to its large maximum, in list order;
+        // what is left stays plain page under the last row.
+        for i in 0..keep {
+            let Row::Wide(a) = rows[i] else { continue };
+            let kind = items[a].kind;
+            if kind.working || items[a].size != Size::Medium || !kind.sizes.contains(&Size::Large) {
+                continue;
             }
+            let promote = (kind.max[Size::Medium.index()] + kind.min[Size::Large.index()]) / 2.0;
+            if heights[i] + rest < promote {
+                continue;
+            }
+            let add = rest.min(kind.max[Size::Large.index()] - heights[i]).max(0.0);
+            heights[i] += add;
+            rest -= add;
         }
     }
     // Whole points; the last row takes the rounding so the rows end where the space does.
@@ -1250,13 +1258,31 @@ mod tests {
     }
 
     #[test]
-    fn with_every_kind_docked_the_rows_share_the_spare_instead() {
-        // Every kind there is, at its default size, on a dock taller than all their maxima.
+    fn with_every_kind_docked_no_card_grows_past_its_maximum() {
+        // Every kind there is, at its default size, on a dock taller than all their maxima: the
+        // cards stop at their maximums and the rest stays plain page (no tall blank glass).
         let all = Some(KINDS.iter().map(|k| DockWidget::new(k.kind, k.default)).collect::<Vec<_>>());
-        let l = layout(&grid(all, 451.0, 3000.0));
+        let req = grid(all, 451.0, 3000.0);
+        let l = layout(&req);
         assert!(l.free.is_none() && l.gallery.is_empty());
-        assert_eq!(bottom(&l), 3000.0);
+        assert!(bottom(&l) < 3000.0, "the spare stays under the last row");
         inside(&l, 451.0, 3000.0);
+        no_blank_glass("every kind", &req, &l);
+    }
+
+    /// No full-width card drawn taller than its drawn size's maximum (or its measured height): a
+    /// card taller than its content is blank glass. A pair's shorter card takes its row's height,
+    /// so only full-width cards are held to it.
+    fn no_blank_glass(name: &str, req: &DockRequest, l: &DockLayout) {
+        for c in &l.cells {
+            if c.rect.width < l.content_width.floor() - 0.5 {
+                continue;
+            }
+            let Some(k) = KINDS.iter().find(|k| k.kind == c.kind) else { continue };
+            let measured = req.heights.get(c.kind.as_str()).copied().unwrap_or(0.0);
+            let cap = k.max[c.size.index()].max(k.min[c.size.index()]).max(measured);
+            assert!(c.rect.height <= cap + 1.0, "{name}: {} drawn {} tall past its maximum {cap}", c.kind, c.rect.height);
+        }
     }
 
     #[test]
@@ -1740,14 +1766,14 @@ mod tests {
     }
 
     #[test]
-    fn every_authored_case_stays_inside_its_dock_and_fills_it() {
+    fn every_authored_case_stays_inside_its_dock_without_blank_glass() {
         for (name, req) in authored() {
             let l = layout(&req);
             if req.form.is_empty() && req.height >= PILL_ROW {
                 inside(&l, req.width, req.height);
                 let drew = !drawn(&l).is_empty();
                 assert!(drew, "{name}: a grid that fits a pills row draws something");
-                assert_eq!(bottom(&l), req.height.floor(), "{name}: empty space under the dock");
+                no_blank_glass(name, &req, &l);
             }
         }
     }
