@@ -1229,11 +1229,10 @@ fn kicker(c: &mut Canvas, words: &str, x: i32, y: i32, color: [u8; 3]) {
     c.text(&words, style, x, y);
 }
 
-/// The footer: StreamNook's mark and name on the left, a link on the right.
+/// The footer: the picture's link alone, centered. No "Made with StreamNook"
+/// (Brandon): the pictures carry no maker line.
 fn footer(c: &mut Canvas, link: &str) {
-    sn_mark(&mut c.img, LEFT, FOOT, 44);
-    c.text("Made with StreamNook", FOOTER, LEFT + 58, FOOT + 4);
-    c.text_right(link, FOOTER, RIGHT, FOOT + 4);
+    c.text_center(link, FOOTER, CENTER, FOOT + 4);
 }
 
 // ── Panels below the stats ─────────────────────────────────────────────────
