@@ -15,7 +15,13 @@ import { listen } from '@tauri-apps/api/event';
 import { motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import PenroseMarch from '../../components/PenroseMarch';
-import { RecapCardView, RecapProgress, RecapStateCard, RecapYearChips } from '../../components/recap/RecapCards';
+import {
+  RecapCardView,
+  RecapGlow,
+  RecapProgress,
+  RecapStateCard,
+  RecapYearChips,
+} from '../../components/recap/RecapCards';
 import { RecapShareCard } from '../../components/recap/RecapShareCard';
 import {
   insideRecapControl,
@@ -245,7 +251,8 @@ export const RecapPhoneStory: React.FC<{ initialYear: number; onClose: () => voi
         className="relative flex h-full max-w-full flex-col overflow-hidden"
         style={COLUMN_STYLE}
       >
-        <header data-recap-control="" className="flex shrink-0 flex-col gap-2.5 px-4 pt-2">
+        <RecapGlow kind={onShareCard ? 'share' : (card?.kind ?? null)} />
+        <header data-recap-control="" className="relative flex shrink-0 flex-col gap-2.5 px-4 pt-2">
           <RecapProgress count={pages} index={at} />
           <div className="flex h-10 min-w-0 items-center gap-2">
             <span aria-hidden className="flex shrink-0" style={{ color: TWITCH_PURPLE }}>

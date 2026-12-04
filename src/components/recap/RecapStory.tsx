@@ -21,7 +21,7 @@ import { usePerformanceQuiet } from '../../utils/lowPower';
 import { TwitchGlyph } from '../ui/TwitchGlyph';
 import { GLAZE_BANNER } from '../ui/glazeButtons';
 import type { RecapClip, RecapStoryAnswer, ShareAction } from '../../types/recap';
-import { RecapCardView, RecapProgress, RecapStateCard, RecapYearChips } from './RecapCards';
+import { RecapCardView, RecapGlow, RecapProgress, RecapStateCard, RecapYearChips } from './RecapCards';
 import { RecapShareCard } from './RecapShareCard';
 import {
   TWITCH_PURPLE,
@@ -280,13 +280,14 @@ export default function RecapStory({ year, homeVisible, changelogOpen }: RecapSt
         }}
       />
       <motion.section
-        className={`${GLAZE_BANNER} flex flex-col overflow-hidden`}
+        className={`${GLAZE_BANNER} relative flex flex-col overflow-hidden`}
         style={COLUMN_STYLE}
         initial={{ opacity: 0, scale: instant ? 1 : 0.97 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={fade}
       >
-        <header data-recap-control="" className="flex shrink-0 flex-col gap-2.5 px-4 pt-3">
+        <RecapGlow kind={onShareCard ? 'share' : (card?.kind ?? null)} />
+        <header data-recap-control="" className="relative flex shrink-0 flex-col gap-2.5 px-4 pt-3">
           <RecapProgress count={pages} index={index} />
           <div className="flex min-w-0 items-center gap-2">
             <span aria-hidden className="shrink-0" style={{ color: TWITCH_PURPLE }}>
@@ -308,7 +309,7 @@ export default function RecapStory({ year, homeVisible, changelogOpen }: RecapSt
         </header>
         <div
           data-recap-zone=""
-          className="flex min-h-0 flex-1 flex-col select-none"
+          className="relative flex min-h-0 flex-1 flex-col select-none"
           style={{ touchAction: 'pan-y' }}
           onPointerDown={onZoneDown}
           onPointerUp={onZoneUp}
