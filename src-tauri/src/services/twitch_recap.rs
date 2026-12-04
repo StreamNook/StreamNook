@@ -290,20 +290,40 @@ async fn tick(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// The twitch.tv session the member's StreamNook sign-in created, if it can
-/// be read in time.
-pub(crate) async fn web_session_token(app: &AppHandle) -> Option<String> {
-    let auth = app.try_state::<AppState>().map(|s| s.twitch_auth.clone())?;
+/// What reading the member's twitch.tv session gave.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum WebSession {
+    Token(String),
+    /// No session: the member's sign-in made none, or it ended.
+    Missing,
+    /// The session did not answer within the budget (a cold hidden window):
+    /// not a sign-out, so a story says "try again" rather than "sign in".
+    Slow,
+}
+
+/// Read the twitch.tv session the member's StreamNook sign-in created.
+pub(crate) async fn read_web_session(app: &AppHandle) -> WebSession {
+    let Some(auth) = app.try_state::<AppState>().map(|s| s.twitch_auth.clone()) else {
+        return WebSession::Missing;
+    };
     match tokio::time::timeout(TOKEN_BUDGET, auth.get_token()).await {
-        Ok(Ok(t)) => Some(t),
+        Ok(Ok(t)) => WebSession::Token(t),
         Ok(Err(e)) => {
             debug!("[TwitchRecap] no web session: {e}");
-            None
+            WebSession::Missing
         }
         Err(_) => {
             debug!("[TwitchRecap] web session read timed out");
-            None
+            WebSession::Slow
         }
+    }
+}
+
+/// The twitch.tv session's token, if it can be read in time.
+pub(crate) async fn web_session_token(app: &AppHandle) -> Option<String> {
+    match read_web_session(app).await {
+        WebSession::Token(t) => Some(t),
+        WebSession::Missing | WebSession::Slow => None,
     }
 }
 

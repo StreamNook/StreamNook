@@ -818,7 +818,7 @@ where
 /// session; tests answer from a fake.
 #[async_trait::async_trait]
 pub(crate) trait StorySource: Send + Sync {
-    async fn web_token(&self) -> Option<String>;
+    async fn web_token(&self) -> recap::WebSession;
     async fn current_user(&self, token: &str) -> Result<String, String>;
     async fn query(&self, token: &str, body: Value) -> Result<Value, String>;
 }
@@ -829,8 +829,8 @@ struct AppSource {
 
 #[async_trait::async_trait]
 impl StorySource for AppSource {
-    async fn web_token(&self) -> Option<String> {
-        recap::web_session_token(&self.app).await
+    async fn web_token(&self) -> recap::WebSession {
+        recap::read_web_session(&self.app).await
     }
     async fn current_user(&self, token: &str) -> Result<String, String> {
         recap::current_user_id(token).await
@@ -859,8 +859,11 @@ pub(crate) async fn fetch_story(
     let Some(query) = story_query(year) else {
         return Fetched::Answer(RecapStoryAnswer::NotReady);
     };
-    let Some(token) = source.web_token().await else {
-        return Fetched::Answer(RecapStoryAnswer::SignedOut);
+    let token = match source.web_token().await {
+        recap::WebSession::Token(t) => t,
+        recap::WebSession::Missing => return Fetched::Answer(RecapStoryAnswer::SignedOut),
+        // A slow session is not a sign-out: "try again", never a needless sign-in.
+        recap::WebSession::Slow => return Fetched::Answer(RecapStoryAnswer::Failed),
     };
     let viewer_id = match source.current_user(&token).await {
         Ok(id) => id,
@@ -1797,7 +1800,7 @@ mod tests {
     }
 
     struct FakeSource {
-        token: Option<String>,
+        token: recap::WebSession,
         user: Result<String, String>,
         resp: Value,
         queries: AtomicUsize,
@@ -1805,7 +1808,7 @@ mod tests {
 
     #[async_trait::async_trait]
     impl StorySource for FakeSource {
-        async fn web_token(&self) -> Option<String> {
+        async fn web_token(&self) -> recap::WebSession {
             self.token.clone()
         }
         async fn current_user(&self, _token: &str) -> Result<String, String> {
@@ -1822,7 +1825,7 @@ mod tests {
 
     fn source(user: &str) -> FakeSource {
         FakeSource {
-            token: Some("t".into()),
+            token: recap::WebSession::Token("t".into()),
             user: Ok(user.into()),
             resp: resp_with(viewer_2026()),
             queries: AtomicUsize::new(0),
@@ -1842,11 +1845,23 @@ mod tests {
     #[tokio::test]
     async fn no_web_session_is_signed_out() {
         let mut src = source("123");
-        src.token = None;
+        src.token = recap::WebSession::Missing;
         assert_eq!(
             fetch_story(&src, &account(), 2026, 0).await,
             Fetched::Answer(RecapStoryAnswer::SignedOut)
         );
+    }
+
+    #[tokio::test]
+    async fn a_slow_web_session_fails_instead_of_signing_out() {
+        let mut src = source("123");
+        src.token = recap::WebSession::Slow;
+        assert_eq!(
+            fetch_story(&src, &account(), 2026, 0).await,
+            Fetched::Answer(RecapStoryAnswer::Failed),
+            "a session that only answered late is not a sign-out"
+        );
+        assert_eq!(src.queries.load(Ordering::SeqCst), 0);
     }
 
     #[tokio::test]
