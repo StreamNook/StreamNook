@@ -60,6 +60,7 @@ import {
   Gift,
   Globe,
   Hand,
+  HandHeart,
   HardDrive,
   Hash,
   Headphones,
@@ -327,6 +328,8 @@ const BY_TITLE: Record<string, LucideIcon> = {
   'Returning chatters': UserCheck,
   'Your own messages': User,
   'Raid announcements': Swords,
+  // The Donate button's own glyph (components/charity/DonateButton.tsx).
+  'Fundraiser card': HandHeart,
   Speed: Gauge,
   'Vary repeats': Shuffle,
   'Swipe to moderate': Hand,
