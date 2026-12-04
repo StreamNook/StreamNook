@@ -63,6 +63,7 @@ pub mod overlay_file;
 pub mod plugins;
 pub mod profile_cache;
 pub mod provider_browse;
+pub mod recap;
 // Opening and placing the chat popouts (desktop windows only).
 #[cfg(desktop)]
 pub mod popout_window;

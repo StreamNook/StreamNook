@@ -119,6 +119,7 @@ provider-live-update
 provider-send-unconfirmed
 provider-stream-layout
 provider-stream-offline
+recap-emote-granted
 reward-granted
 room-mod-log
 seventv-connected

@@ -82,6 +82,8 @@ pub mod client_config;
 pub mod client_identity;
 pub mod version_report;
 pub mod twitch_recap;
+pub mod twitch_recap_story;
+pub mod recap_share_image;
 pub mod pronouns;
 pub mod mention_ping;
 pub mod mention_watch;

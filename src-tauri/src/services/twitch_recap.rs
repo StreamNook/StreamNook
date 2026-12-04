@@ -581,6 +581,26 @@ pub(crate) fn cached_years(account_id: &str) -> Vec<i32> {
     })
 }
 
+/// Each cached year with hours for `account_id` and its hours, oldest first,
+/// for the Recap story's years card. Empty when the cache cannot be read.
+pub(crate) fn cached_year_hours(account_id: &str) -> Vec<(i32, i64)> {
+    read_copy(|c| {
+        c.get(account_id)
+            .map(|a| {
+                a.years
+                    .iter()
+                    .filter(|(_, r)| r.hours > 0)
+                    .map(|(y, r)| (*y, r.hours))
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
+    .unwrap_or_else(|e| {
+        debug!("[TwitchRecap] {e}");
+        Vec::new()
+    })
+}
+
 /// The Recap emote line for `account_id` and `year`: `Granted` once Twitch
 /// granted it, `None` when Twitch said there is none or the year has no emote
 /// (`GRANT_YEARS`), else `Available`.

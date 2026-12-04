@@ -3176,6 +3176,10 @@ pub fn run() {
             // Resub notification commands
             get_resub_notification,
             use_resub_token,
+            // Twitch Recap: the story, the Home card's close, sharing
+            commands::recap::recap_story,
+            commands::recap::set_recap_home_card_dismissed,
+            commands::recap::recap_share,
             get_my_subscriptions,
             get_my_past_subscriptions,
             // Channel Panels commands
