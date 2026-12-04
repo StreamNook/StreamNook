@@ -8,6 +8,12 @@ src-tauri/target/
 # Tauri auto-generated schemas (regenerated on every build)
 src-tauri/gen/schemas/
 scripts/*
+# Fetches Satoshi per machine at npm install; CI and release builds need it.
+!scripts/fetch-fonts.mjs
+
+# Satoshi is under the ITF Free Font License, which forbids hosting the file in
+# a repository: scripts/fetch-fonts.mjs puts it here per machine instead.
+src/assets/fonts/Satoshi-*
 
 # Documentation: scratch docs stay untracked, but the frozen plugin-system spec
 # is versioned with the code that implements it.
