@@ -39,15 +39,7 @@ import { HLS_START_CONFIG, resumeLoadAfterRecover, startLoadOnManifest } from '.
 import { watchStalls } from '../../utils/stallWatchdog';
 import { createRecovery } from '../../utils/recovery';
 import { isViewerPlay, shouldKeepHeldPause } from './keepHeldPause';
-import type { MultiNookSlot } from '../../types';
-
-/** A mute or unmute done by hand on the tile, remembered as `heldMuted`.
- *  The store already holds any mute it asked for (focus, dock), so a player
- *  whose mute disagrees with the store was changed by the viewer: its mute
- *  button, a middle click, or the wheel taking it to zero. Nothing otherwise. */
-function heldMuteChange(slot: MultiNookSlot | undefined, playerMuted: boolean): Partial<MultiNookSlot> | null {
-  return slot && slot.muted !== playerMuted ? { heldMuted: playerMuted } : null;
-}
+import { isMediaHeld, syncTileVolume } from '../../utils/mediaHold';
 
 /** Whether the tile `streamId` plays the signed-in account's own Twitch
  *  channel, compared by login the way the Own channel shortcut finds it. */
@@ -125,6 +117,18 @@ export const useMultiNookPlayer = ({
   const isMinimizedRef = useRef(isMinimized);
   isMinimizedRef.current = isMinimized;
 
+  // The player build below runs once per stream URL, when the manifest (or the native metadata)
+  // arrives, and reads the mute and volume through these, so a mute or a hold that changed after
+  // the build started still reaches the new player. Kept current by the props effect below.
+  const mutedRef = useRef(muted);
+  const volumeRef = useRef(volume);
+  // The last mute this hook applied to the player (props, dock, build, autoplay fallback). A
+  // `volumechange` whose mute differs from it was the viewer's own (syncTileVolume). A value, not
+  // a one-shot "the next event is ours" flag: a write of the mute already there queues no
+  // `volumechange`, so a flag would wait for an event that never comes and swallow the viewer's
+  // next real mute.
+  const appliedMutedRef = useRef(muted);
+
   // Paint the LIVE control at 4 Hz on the clock every tile shares (see
   // tileTicker). Docked tiles skip; a hidden window skips the tick itself.
   const paintLive = useCallback(() => {
@@ -191,20 +195,25 @@ export const useMultiNookPlayer = ({
   }, []);
 
   useEffect(() => {
+    mutedRef.current = muted;
+    volumeRef.current = volume;
     const video = videoRef.current;
     if (!video) return;
 
-    // Apply volume/mute to native video if plyr isn't ready
+    // Apply volume/mute to native video if plyr isn't ready. The mute asked for is the applied
+    // one whether or not it needs a write (the player may already be there).
     if (playerRef.current) {
       // Only apply if changed to prevent Plyr from implicitly unmuting on volume assignments
       if (typeof volume === 'number' && playerRef.current.volume !== volume) {
         playerRef.current.volume = volume;
       }
-      if (typeof muted === 'boolean' && playerRef.current.muted !== muted) {
-        playerRef.current.muted = muted;
+      if (typeof muted === 'boolean') {
+        appliedMutedRef.current = muted;
+        if (playerRef.current.muted !== muted) playerRef.current.muted = muted;
       }
     } else {
       if (video.volume !== volume) video.volume = volume;
+      appliedMutedRef.current = muted;
       if (video.muted !== muted) video.muted = muted;
     }
   }, [volume, muted]);
@@ -214,9 +223,11 @@ export const useMultiNookPlayer = ({
     
     // Explicitly mute/restore volume when toggling dock state
     if (isMinimized) {
+      appliedMutedRef.current = true;
       if (!playerRef.current.muted) playerRef.current.muted = true;
     } else {
       if (playerRef.current.volume !== volume) playerRef.current.volume = volume;
+      appliedMutedRef.current = muted;
       if (playerRef.current.muted !== muted) playerRef.current.muted = muted;
     }
   }, [isMinimized, muted, volume]); // Added muted, volume to deps for correct restoration
@@ -290,6 +301,25 @@ export const useMultiNookPlayer = ({
     let unregisterSync: (() => void) | null = null;
     let stopLinkReports: (() => void) | null = null;
     let park: PausePark | null = null;
+
+    // Both players' `volumechange` (hls.js below and the Safari fallback) save the tile's audio
+    // here: nothing while the media is held (read now, when the event arrives), and the mute only
+    // when it was the viewer's (utils/mediaHold.ts, syncTileVolume).
+    const saveTileVolume = (player: Plyr) => {
+      const store = usemultiNookStore.getState();
+      const sync = syncTileVolume(
+        { volume: player.volume, muted: player.muted },
+        {
+          held: isMediaHeld(),
+          slot: store.slots.find((s) => s.id === streamId),
+          isAllMuted: store.isAllMuted,
+          appliedMuted: appliedMutedRef.current,
+        },
+      );
+      appliedMutedRef.current = sync.appliedMuted;
+      if (sync.liftAllMuted) store.setAllMuted(false);
+      if (sync.patch) store.updateSlot(streamId, sync.patch);
+    };
 
     if (Hls.isSupported()) {
       const hls = new Hls({
@@ -438,6 +468,8 @@ export const useMultiNookPlayer = ({
         }
         video.play().catch((e) => {
           Logger.debug(`[MultiNook-${streamId}] Autoplay failed:`, e);
+          // The browser's autoplay rule muted it, not the viewer: this hook applied it.
+          appliedMutedRef.current = true;
           video.muted = true;
           video.play().catch(() => {});
         });
@@ -453,11 +485,13 @@ export const useMultiNookPlayer = ({
         
         // Initialize Plyr once Media is attached
         if (!playerRef.current) {
+          // Built with the mute as it is now (a hold may have started since this effect ran).
+          appliedMutedRef.current = mutedRef.current;
           playerRef.current = new Plyr(video, {
             controls: ['play', 'volume', 'settings', 'fullscreen'],
             settings: ['speed'], // Quality submenu is injected manually by MultiNookCell (every tile)
             autoplay: false, // Wait for buffer gate
-            muted: muted,
+            muted: mutedRef.current,
             clickToPlay: false, // Disabled so we can capture clicks for focus
             // Force Plyr's CSS-only fullscreen and bridge it to the Tauri window's
             // true OS fullscreen (see syncTauriWindowFullscreen). Without this a
@@ -485,8 +519,8 @@ export const useMultiNookPlayer = ({
             configurable: true,
           });
           
-          if (typeof volume === 'number') playerRef.current.volume = volume;
-          if (typeof muted === 'boolean') playerRef.current.muted = muted;
+          if (typeof volumeRef.current === 'number') playerRef.current.volume = volumeRef.current;
+          if (typeof mutedRef.current === 'boolean') playerRef.current.muted = mutedRef.current;
 
           // A press inside the tile marks the next play as the viewer's own.
           const gestureHost = (playerRef.current as unknown as { elements?: { container?: HTMLElement } }).elements?.container;
@@ -521,26 +555,9 @@ export const useMultiNookPlayer = ({
              }, 50);
           });
 
-          // Sync backwards to store
+          // Sync backwards to store (docked, mute-all and the hold rules are syncTileVolume's)
           playerRef.current.on('volumechange', () => {
-            if (!playerRef.current) return;
-            // Prevent syncing changes if we are minimized (docked streams are forced mute)
-            const store = usemultiNookStore.getState();
-            const currentState = store.slots.find(s => s.id === streamId);
-            if (currentState?.isMinimized) return;
-
-            // Toolbar mute-all forces the player muted without touching slot.muted
-            // (that state is what unmute-all restores), so never sync the forced
-            // mute back. A hands-on unmute of this tile while mute-all is engaged
-            // is an explicit break-out: lift the global mute and sync normally.
-            if (store.isAllMuted) {
-              if (playerRef.current.muted) return;
-              store.setAllMuted(false);
-            }
-
-            const newVol = playerRef.current.volume;
-            const newMuted = playerRef.current.muted;
-            usemultiNookStore.getState().updateSlot(streamId, { volume: newVol, muted: newMuted, ...heldMuteChange(currentState, newMuted) });
+            if (playerRef.current) saveTileVolume(playerRef.current);
           });
 
           playerRef.current.on('controlsshown', () => setShowControls(true));
@@ -788,11 +805,13 @@ export const useMultiNookPlayer = ({
       video.src = streamUrl;
       const onNativeLoadedMetadata = () => {
         if (!playerRef.current) {
+          // Built with the mute as it is now (a hold may have started since this effect ran).
+          appliedMutedRef.current = mutedRef.current;
           playerRef.current = new Plyr(video, {
             controls: ['play', 'volume', 'settings', 'fullscreen'],
             settings: ['speed'], // Quality submenu is injected manually by MultiNookCell (every tile)
             autoplay: false,
-            muted: muted,
+            muted: mutedRef.current,
             clickToPlay: false, // Disabled so we can capture clicks for focus
             // Force Plyr's CSS-only fullscreen and bridge it to the Tauri window's
             // true OS fullscreen (see syncTauriWindowFullscreen). Without this a
@@ -819,26 +838,12 @@ export const useMultiNookPlayer = ({
             configurable: true,
           });
 
-          if (typeof volume === 'number') playerRef.current.volume = volume;
-          if (typeof muted === 'boolean') playerRef.current.muted = muted;
+          if (typeof volumeRef.current === 'number') playerRef.current.volume = volumeRef.current;
+          if (typeof mutedRef.current === 'boolean') playerRef.current.muted = mutedRef.current;
 
-          // Sync backwards to store
+          // Sync backwards to store (same rules as the hls path: syncTileVolume)
           playerRef.current.on('volumechange', () => {
-            if (!playerRef.current) return;
-            const store = usemultiNookStore.getState();
-            const currentState = store.slots.find(s => s.id === streamId);
-            if (currentState?.isMinimized) return;
-
-            // Same mute-all guard as the hls path: never sync the forced mute
-            // back; a hands-on unmute of this tile breaks out of mute-all.
-            if (store.isAllMuted) {
-              if (playerRef.current.muted) return;
-              store.setAllMuted(false);
-            }
-
-            const newVol = playerRef.current.volume;
-            const newMuted = playerRef.current.muted;
-            usemultiNookStore.getState().updateSlot(streamId, { volume: newVol, muted: newMuted, ...heldMuteChange(currentState, newMuted) });
+            if (playerRef.current) saveTileVolume(playerRef.current);
           });
 
           playerRef.current.on('controlsshown', () => setShowControls(true));

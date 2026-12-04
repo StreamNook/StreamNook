@@ -95,19 +95,7 @@ const COLD_START_SNAP_RESERVE_SECS = 1.0;
 const COLD_START_SNAP_WINDOW_MS = 8000;
 const NO_CHAPTERS: VodChapter[] = [];
 
-// While the clip editor or a playing clip mutes the stream, that mute is ours, not the
-// viewer's: a save in that time keeps the viewer's own mute setting.
-let clipMuteHeld = false;
-
-/** Saves the player's volume and mute (every player path's `volumechange`). */
-function persistPlayerVolume(volume: number, muted: boolean): void {
-  const { settings, updateSettings } = useAppStore.getState();
-  const current = settings.video_player;
-  const keepMuted = clipMuteHeld ? current.muted : muted;
-  if (current.volume !== volume || current.muted !== keepMuted) {
-    updateSettings({ ...settings, video_player: { ...current, volume, muted: keepMuted } });
-  }
-}
+// The volume save and the mute a clip or the Recap video holds live in utils/mediaHold.ts.
 /** The Chapters control's markup (lucide `list-video`); the label is
  *  written afterwards, so this stays static. */
 const CHAPTERS_BUTTON_HTML =
@@ -137,6 +125,13 @@ import { trackFragLoads, watchFirstMedia, watchStalls, watchWedge } from '../uti
 import { createRecovery } from '../utils/recovery';
 import { IS_MAC, isMainWindow } from '../utils/platform';
 import { useClipSessionStore } from '../stores/clipSessionStore';
+import {
+  noteSoloHoldMute,
+  persistPlayerVolume,
+  releaseSoloHoldMute,
+  soloStartMuted,
+  useMediaHeld,
+} from '../utils/mediaHold';
 import { attachPauseRoutes, releaseTypingFocus } from '../utils/pauseRoutes';
 import { recognizeNowPlaying, announceSong, isQuietResult } from '../utils/songId';
 import { SongsSplitButton } from './songs/SongsFlyout';
@@ -278,12 +273,8 @@ const VideoPlayer = () => {
   const canClip =
     isTwitchStream &&
     (currentMediaType === 'live' || (!!originalMediaUrl && /\/videos\/\d+/.test(originalMediaUrl)));
-  // A clip is playing in the centered overlay modal. The live stream keeps
-  // playing underneath, so mute it while the modal is open to avoid two audio
-  // tracks at once; restore the prior mute state on close.
-  // The share card of a clip just made has no player, so it leaves the stream alone. The clip
-  // editor (main window only) mutes the stream too, and pauses a video under it.
-  const clipModalOpen = useAppStore((s) => s.clipModal !== null && !s.clipModal.shareOnly);
+  // The clip editor (main window only) also pauses a video under it; the mute it shares with a
+  // playing clip and the Recap video is the one media hold below.
   const clipEditorOpen = useClipSessionStore((s) => s.state.view !== null) && isMainWindow();
   // Stabilize handleStreamOffline in a ref so createPlayer's identity stays stable.
   // Without this, every Zustand set() call recreates handleStreamOffline, which changes
@@ -330,17 +321,18 @@ const VideoPlayer = () => {
   const overlayTimerRef = useRef<NodeJS.Timeout | null>(null);
   const OVERLAY_HIDE_DELAY = 2600; // Match Plyr's native control hide timing (2.6s)
 
-  // Mute the background stream while a clip modal is open (the clip carries its
-  // own audio); restore the prior mute state when it closes.
+  // Mute the stream while the one media hold is on (a clip playing in the clip modal, the clip
+  // editor, the Recap thank-you video: each carries its own audio) and put the viewer's saved
+  // mute back when it ends (utils/mediaHold.ts).
   // A video (or a rewind) under the editor pauses and plays on when it closes, as on the phones.
-  const clipHold = clipModalOpen || clipEditorOpen;
+  const clipHold = useMediaHeld();
   const holdsVideo = clipEditorOpen && (currentMediaType !== 'live' || !!liveRewind);
   const clipPausedRef = useRef(false);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     if (clipHold) {
-      clipMuteHeld = true;
+      noteSoloHoldMute();
       video.muted = true;
       if (holdsVideo && !video.paused) {
         video.pause();
@@ -348,11 +340,10 @@ const VideoPlayer = () => {
       }
       return;
     }
-    if (clipMuteHeld) {
-      clipMuteHeld = false;
-      // Back to the viewer's own choice, as saved (a rebuilt player started from it too).
-      video.muted = useAppStore.getState().settings.video_player.muted;
-    }
+    // Back to the viewer's own choice, as saved (a player rebuilt during the hold started muted
+    // and is put back here too).
+    const savedMuted = releaseSoloHoldMute();
+    if (savedMuted !== null) video.muted = savedMuted;
     if (clipPausedRef.current) {
       clipPausedRef.current = false;
       void video.play().catch(() => {});
@@ -1117,7 +1108,7 @@ const VideoPlayer = () => {
       video.controls = true;
       video.src = streamUrl;
       video.volume = currentSettings.volume;
-      video.muted = currentSettings.muted;
+      video.muted = soloStartMuted(currentSettings.muted);
       video.load();
 
       // Persist volume/muted changes back to settings (native controls path)
@@ -1779,7 +1770,7 @@ const VideoPlayer = () => {
               options: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2],
             },
             autoplay: false, // Gate controls playback start — wait for enough buffer
-            muted: currentSettings.muted,
+            muted: soloStartMuted(currentSettings.muted),
             volume: currentSettings.volume,
             invertTime: false,
             // Player hotkeys are owned by StreamNook's unified keybinding
@@ -1839,9 +1830,9 @@ const VideoPlayer = () => {
             });
           }
 
-          // Initial volume sync
+          // Initial volume sync (muted while a hold is on: a rebuild never plays over a clip)
           playerRef.current.volume = currentSettings.volume;
-          playerRef.current.muted = currentSettings.muted;
+          playerRef.current.muted = soloStartMuted(currentSettings.muted);
 
           // Listen for Plyr events
           player.on('play', () => {
@@ -2643,7 +2634,7 @@ const VideoPlayer = () => {
           options: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2],
         },
         autoplay: currentSettings.autoplay,
-        muted: currentSettings.muted,
+        muted: soloStartMuted(currentSettings.muted),
         volume: currentSettings.volume,
         invertTime: false,
         keyboard: { focused: true, global: true },
@@ -2668,7 +2659,7 @@ const VideoPlayer = () => {
       playerRef.current = player;
       setTimelineHost(containerRef.current?.querySelector<HTMLElement>('.plyr__progress') ?? null);
       playerRef.current.volume = currentSettings.volume;
-      playerRef.current.muted = currentSettings.muted;
+      playerRef.current.muted = soloStartMuted(currentSettings.muted);
 
       player.on('enterfullscreen', () => syncTauriWindowFullscreen(true));
       player.on('exitfullscreen', () => syncTauriWindowFullscreen(false));
@@ -2922,11 +2913,11 @@ const VideoPlayer = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [streamUrl, updateLiveTimeDisplay]);
 
-  // Update volume when settings change
+  // Update volume when settings change (still muted while a hold is on)
   useEffect(() => {
     if (playerRef.current) {
       playerRef.current.volume = playerSettings.volume;
-      playerRef.current.muted = playerSettings.muted;
+      playerRef.current.muted = soloStartMuted(playerSettings.muted);
     }
   }, [playerSettings.volume, playerSettings.muted]);
 
