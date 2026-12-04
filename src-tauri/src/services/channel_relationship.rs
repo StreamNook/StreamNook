@@ -103,13 +103,19 @@ pub fn badge_art(badges: &HelixBadgesResponse, set_id: &str, version: &str) -> O
 
 /// The viewer's relationship to the Twitch channel `channel_id` (login
 /// `channel_login`).
-pub async fn twitch(channel_id: &str, channel_login: &str) -> Relationship {
-    read_twitch(channel_id, channel_login).await.0
+pub async fn twitch(channel_id: &str, channel_login: &str, fresh: bool) -> Relationship {
+    read_twitch_with(channel_id, channel_login, fresh).await.0
 }
 
 /// `twitch`, and whether the subscription lookup answered: a failed one reads
 /// as "not subscribed", which must not replace an answer already held.
 pub async fn read_twitch(channel_id: &str, channel_login: &str) -> (Relationship, bool) {
+    read_twitch_with(channel_id, channel_login, false).await
+}
+
+/// `read_twitch`; `fresh` asks IVR past its 5-minute cache (the subscribe
+/// page's watch, which must see a sub made seconds ago).
+async fn read_twitch_with(channel_id: &str, channel_login: &str, fresh: bool) -> (Relationship, bool) {
     let (following, followed_at) = match own_follow(channel_id).await {
         FollowAnswer::Following(at) => (Some(true), Some(at).filter(|a| !a.is_empty())),
         FollowAnswer::NotFollowing => (Some(false), None),
@@ -122,7 +128,7 @@ pub async fn read_twitch(channel_id: &str, channel_login: &str) -> (Relationship
         let badge_url = Some(crate::services::sub_badge::twitch_art(channel_login, Some(channel_id), 0).await);
         return (Relationship { following, badge_url, followed_at, follow_words, ..Default::default() }, true);
     };
-    let subage_read = crate::services::ivr::subage_summary(&me.login, channel_login).await;
+    let subage_read = crate::services::ivr::subage_summary_read(&me.login, channel_login, fresh).await;
     let subs_answered = subage_read.is_ok();
     let subage = subage_read.ok().flatten();
     let subscribed = subage.as_ref().is_some_and(|s| s.active_sub_type.is_some());

@@ -6,7 +6,7 @@ import { streamProvider, followIdentifier } from '../utils/streamProvider';
 import { useFollowsStore } from '../stores/followsStore';
 import { useChatConnectionStore } from '../stores/chatConnectionStore';
 import { useChannelState } from '../stores/channelStateStore';
-import { sliceLookupKey } from '../utils/providerKey';
+import { parseKey, sliceLookupKey } from '../utils/providerKey';
 import type { ProviderId } from '../types/providers';
 import type { CharityCampaign } from '../types';
 import { IS_MOBILE } from '../utils/platform';
@@ -14,6 +14,17 @@ import { isApprovalClosed } from '../utils/twitchApproval';
 import { subscribeBadgePending } from '../utils/subscribeBadge';
 import { onOwnSubSettled, stopOwnSubWatch, watchSubscribePage } from '../utils/ownSubWatch';
 import { useConfirmPress } from './useConfirmPress';
+
+/** The USERNOTICE msg-ids that mean your own sub (or gift) went through. */
+const OWN_SUB_NOTICE_IDS = new Set([
+  'sub',
+  'resub',
+  'subgift',
+  'submysterygift',
+  'giftpaidupgrade',
+  'primepaidupgrade',
+  'anongiftpaidupgrade',
+]);
 
 interface ChannelSocialTarget {
   /** Which platform this channel is on. Pass it whenever the channel is NOT the
@@ -385,13 +396,17 @@ export function useChannelSocial({ provider: providerProp, userId, userLogin, us
   useEffect(() => {
     if (!enabled) return;
 
-    const handleSubscriptionDetected = async (event: Event) => {
-      const customEvent = event as CustomEvent<{ login: string; msgId: string; displayName: string }>;
-      const { login, msgId } = customEvent.detail;
+    const onOwnSubNotice = async (login: string | undefined, msgId: string | undefined) => {
       const currentUserLogin = currentUser?.login?.toLowerCase();
 
       // Only react to the current user's own subscription on this channel's window
-      if (currentUserLogin && login === currentUserLogin && subscribeWindowLabelRef.current) {
+      if (
+        currentUserLogin &&
+        login?.toLowerCase() === currentUserLogin &&
+        msgId &&
+        OWN_SUB_NOTICE_IDS.has(msgId) &&
+        subscribeWindowLabelRef.current
+      ) {
         // The chat notice got there first: the watch on Twitch can stop.
         if (userLogin) stopOwnSubWatch(userLogin);
         useAppStore.getState().addToast(
@@ -411,9 +426,27 @@ export function useChannelSocial({ provider: providerProp, userId, userLogin, us
       }
     };
 
-    window.addEventListener('twitch-subscription-detected', handleSubscriptionDetected);
+    // Rust hands every Twitch USERNOTICE to the chat store already parsed, and
+    // the store announces a sub as `provider-activity-detected` (channel key,
+    // msg-id, the subscriber's login). `twitch-subscription-detected` comes
+    // only from the raw-line fallback when a notice fails to parse; listening
+    // to it alone left the subscribe page open after every sub.
+    const handleActivity = (event: Event) => {
+      const d = (event as CustomEvent<{ provider?: string; channelKey?: string; msgId?: string; username?: string }>).detail;
+      if (!d || d.provider !== 'twitch' || !d.channelKey || !userLogin) return;
+      if (parseKey(d.channelKey).channel.toLowerCase() !== userLogin.toLowerCase()) return;
+      void onOwnSubNotice(d.username, d.msgId);
+    };
+    const handleRawSub = (event: Event) => {
+      const d = (event as CustomEvent<{ login?: string; msgId?: string }>).detail;
+      void onOwnSubNotice(d?.login, d?.msgId);
+    };
+
+    window.addEventListener('provider-activity-detected', handleActivity);
+    window.addEventListener('twitch-subscription-detected', handleRawSub);
     return () => {
-      window.removeEventListener('twitch-subscription-detected', handleSubscriptionDetected);
+      window.removeEventListener('provider-activity-detected', handleActivity);
+      window.removeEventListener('twitch-subscription-detected', handleRawSub);
     };
   }, [enabled, currentUser?.login, userLogin]);
 

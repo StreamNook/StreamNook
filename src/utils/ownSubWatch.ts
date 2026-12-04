@@ -129,7 +129,9 @@ export function watchSubscribePage(channel: string, channelId: string, label: st
   stopOwnSubWatch(login);
   const stop = pollUntilSubscribed(
     () =>
-      invoke<{ subscribed: boolean }>('channel_relationship', { channelId, channelLogin: login }).then(
+      // `fresh`: past Rust's 5-minute subscription cache, which otherwise holds
+      // the "not subscribed" read while checkout was still open.
+      invoke<{ subscribed: boolean }>('channel_relationship', { channelId, channelLogin: login, fresh: true }).then(
         (rel) => !!rel?.subscribed,
       ),
     () => {

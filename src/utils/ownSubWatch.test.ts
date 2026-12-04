@@ -136,7 +136,13 @@ describe('watchSubscribePage', () => {
       await vi.advanceTimersByTimeAsync(SUB_POLL_MS);
       await flush();
     }
-    expect(invoke).toHaveBeenCalledWith('channel_relationship', { channelId: '81687332', channelLogin: 'cloakzy' });
+    // Past Rust's 5-minute subscription cache: a cached "not subscribed" from
+    // while checkout was open would otherwise answer every check.
+    expect(invoke).toHaveBeenCalledWith('channel_relationship', {
+      channelId: '81687332',
+      channelLogin: 'cloakzy',
+      fresh: true,
+    });
     expect(addToast).toHaveBeenCalledTimes(1);
     expect(invoke).toHaveBeenCalledWith('close_login_overlay', { label: 'subscribe-cloakzy-9' });
     expect(heard).toHaveBeenCalled();

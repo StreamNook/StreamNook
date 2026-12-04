@@ -306,9 +306,23 @@ pub async fn subage_summary(
     login: &str,
     channel: &str,
 ) -> Result<Option<IvrSubageSummary>, String> {
+    subage_summary_read(login, channel, false).await
+}
+
+/// `subage_summary`, asked of IVR even when an answer is cached (`fresh`):
+/// the open subscribe page's watch must see a sub made seconds ago, which a
+/// 5-minute-old "not subscribed" would hide until the watch gave up. The
+/// fresh answer replaces the cached one.
+pub async fn subage_summary_read(
+    login: &str,
+    channel: &str,
+    fresh: bool,
+) -> Result<Option<IvrSubageSummary>, String> {
     let key = format!("{}:{}", login.to_lowercase(), channel.to_lowercase());
-    if let Some(hit) = cached(&SUBAGE_SUMMARIES, &key) {
-        return Ok(hit);
+    if !fresh {
+        if let Some(hit) = cached(&SUBAGE_SUMMARIES, &key) {
+            return Ok(hit);
+        }
     }
     let value = match subage(login, channel).await {
         Ok(subage) => Some(subage_summary_from(&subage)),

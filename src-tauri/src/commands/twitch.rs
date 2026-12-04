@@ -2283,12 +2283,16 @@ pub async fn unfollow_channel(target_user_id: String) -> Result<(), String> {
 
 /// The viewer's follow and subscription state for a Twitch channel, for the
 /// follow and subscribe controls (`following` is null while unknown).
+/// `fresh` reads the subscription past the 5-minute cache: the open subscribe
+/// page's watch asks it, so a sub made seconds ago closes the page.
 #[tauri::command]
 pub async fn channel_relationship(
     channel_id: String,
     channel_login: String,
+    fresh: Option<bool>,
 ) -> Result<crate::services::channel_relationship::Relationship, String> {
-    Ok(crate::services::channel_relationship::twitch(&channel_id, &channel_login.to_lowercase()).await)
+    Ok(crate::services::channel_relationship::twitch(&channel_id, &channel_login.to_lowercase(), fresh.unwrap_or(false))
+        .await)
 }
 
 /// The subscriber badge art a Subscribe control shows for a Twitch or Kick
