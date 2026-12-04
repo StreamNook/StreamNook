@@ -176,11 +176,13 @@ describe('the rest of the category page', () => {
     expect(effect).not.toContain('setActiveTab(');
   });
 
-  it('leaves the control byte in the selectedTagsKey line alone', () => {
-    // An edit that rewrote this line would have turned the byte into something else.
+  it('joins selectedTagsKey with a written \\u0001 escape, never a raw control byte', () => {
+    // A raw control byte hid the file from ripgrep and the Edit tool; the
+    // separator is now spelled as an escape, so the key is unchanged.
     const line = home.split('\n').find((l) => l.includes('const selectedTagsKey'))!;
-    expect(line).toContain('.join(\'\u0001\');');
-    expect(home.split('\u0001').length).toBe(2);
+    expect(line).toContain(".join('\\u0001');");
+    const raw = [...home].filter((c) => c < ' ' && !'\t\n\r'.includes(c));
+    expect(raw).toEqual([]);
   });
 });
 

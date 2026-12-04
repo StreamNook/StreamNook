@@ -84,7 +84,9 @@ describe('hover pause never pauses the owner', () => {
       const src = code(rel);
       for (const name of ['setChatPaused', 'onPauseIntent', 'onResumeIntent']) expect(src, `${rel} ${name}`).not.toContain(name);
     }
-    expect(count(list, 'onPauseIntent?.(')).toBe(3);
+    // Wheel, scrollbar press, touch, keyboard (PageUp/Home/ArrowUp) and an
+    // upward select drag.
+    expect(count(list, 'onPauseIntent?.(')).toBe(5);
     expect(count(list, 'onPauseIntentRef.current?.(')).toBe(1);
   });
 });

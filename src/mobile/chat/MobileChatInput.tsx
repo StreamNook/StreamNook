@@ -563,7 +563,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
         }
         // A command may answer with text to send (/me); that send is judged
         // like any other, so a dropped one keeps the draft too.
-        const chat: { pending?: Promise<SendChannelOutcome | null> } = {};
+        const chat: { pending?: Promise<SendChannelOutcome | null>; runFailed?: boolean } = {};
         const handled = await handleSlashCommand(
           message,
           channelId,
@@ -573,7 +573,12 @@ const MobileChatInputImpl: React.FC<Props> = ({
           },
           0,
           source,
+          () => {
+            chat.runFailed = true;
+          },
         );
+        // Rust could not run it (the toast says why): the draft stays.
+        if (chat.runFailed) return;
         if (handled && !chat.pending) {
           sent();
           return;

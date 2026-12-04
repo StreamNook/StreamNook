@@ -118,7 +118,8 @@ export async function applySlashOutcome(
 /**
  * Run a typed line through Rust and apply the answer. True when it was a
  * command (the caller clears the box); false when the caller should send the
- * text as typed.
+ * text as typed. `onRunFailed` runs when Rust could not run it at all, so a
+ * caller that already cleared the box can put the typed line back.
  */
 export const handleSlashCommand = async (
   message: string,
@@ -127,6 +128,7 @@ export const handleSlashCommand = async (
   sendMessageToChat: (msg: string) => void,
   depth = 0,
   source = '',
+  onRunFailed?: () => void,
 ): Promise<boolean> => {
   let outcome: SlashOutcome;
   try {
@@ -135,6 +137,7 @@ export const handleSlashCommand = async (
     const errMsg = err instanceof Error ? err.message : String(err);
     Logger.error('[Command Handler] run_slash_command failed:', err);
     useAppStore.getState().addToast(`Command failed: ${errMsg}`, 'error');
+    onRunFailed?.();
     return true;
   }
   if (!outcome.handled) return false;

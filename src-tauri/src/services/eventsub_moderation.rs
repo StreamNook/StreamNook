@@ -170,17 +170,32 @@ async fn subscribe_all(
     session_id: &str,
 ) -> Result<Vec<String>, SubOutcome> {
     let mut ids = Vec::new();
+    let mut optional_failed = false;
     for (i, (topic, version)) in TOPICS.iter().enumerate() {
         match create_subscription(topic, version, broadcaster_id, moderator_user_id, session_id).await {
             SubOutcome::Created(id) => ids.push(id),
             SubOutcome::OverBudget => return Err(SubOutcome::OverBudget),
             SubOutcome::Forbidden if i == 0 => return Err(SubOutcome::Forbidden),
             SubOutcome::Transient if i == 0 => return Err(SubOutcome::Transient),
+            // A blip on an optional topic: noted, so the channel is retried whole.
+            SubOutcome::Transient => optional_failed = true,
             _ => {} // optional topic unavailable (scope); keep going
         }
     }
+    if optional_failed {
+        // Undo the rest, so the retry posts every topic once and none twice.
+        for id in &ids {
+            delete_subscription(id).await;
+        }
+        return Err(SubOutcome::Transient);
+    }
     Ok(ids)
 }
+
+/// The first wait before a channel whose subscribe failed on a blip is tried
+/// again on the same socket, doubling up to `SUBSCRIBE_RETRY_MAX`.
+const SUBSCRIBE_RETRY_MIN: Duration = Duration::from_secs(15);
+const SUBSCRIBE_RETRY_MAX: Duration = Duration::from_secs(300);
 
 /// POST one EventSub subscription bound to this websocket session.
 async fn create_subscription(
@@ -367,6 +382,11 @@ async fn connect_and_run(
 
     // Active subscription ids for THIS session, keyed by channel name.
     let mut active: HashMap<String, Vec<String>> = HashMap::new();
+    // A channel wanted but not subscribed after a blip (a 429, a network error)
+    // is tried again on this socket, rather than left without mod events,
+    // AutoMod holds or low-trust rows until the socket happens to cycle.
+    let mut retry_due: Option<tokio::time::Instant> = None;
+    let mut retry_wait = SUBSCRIBE_RETRY_MIN;
 
     // (Re)subscribe the full desired set (covers reconnect + channels added while
     // the socket was down). Prune channels we don't moderate.
@@ -386,7 +406,9 @@ async fn connect_and_run(
                     let _ = write.send(Message::Close(None)).await;
                     return Ok(ModEnded::OverBudget);
                 }
-                Err(_) => {}
+                Err(_) => {
+                    retry_due.get_or_insert_with(|| tokio::time::Instant::now() + retry_wait);
+                }
             }
         }
     }
@@ -454,6 +476,38 @@ async fn connect_and_run(
                     }
                 }
             }
+            _ = async { tokio::time::sleep_until(retry_due.expect("guarded by is_some")).await }, if retry_due.is_some() => {
+                retry_due = None;
+                let missing: Vec<ChannelSub> = subs
+                    .read()
+                    .await
+                    .values()
+                    .filter(|s| !active.contains_key(&s.channel_name))
+                    .cloned()
+                    .collect();
+                let mut failed = false;
+                for sub in missing {
+                    match subscribe_all(&sub.broadcaster_id, &moderator_user_id, &session_id).await {
+                        Ok(ids) => {
+                            if active.is_empty() {
+                                live.mark_subscribed();
+                            }
+                            active.insert(sub.channel_name.clone(), ids);
+                        }
+                        Err(SubOutcome::Forbidden) => { subs.write().await.remove(&sub.channel_name); }
+                        // The socket limit: the rest would meet it too.
+                        Err(SubOutcome::OverBudget) => { failed = true; break; }
+                        Err(_) => failed = true,
+                    }
+                }
+                if failed {
+                    retry_wait = (retry_wait * 2).min(SUBSCRIBE_RETRY_MAX);
+                    retry_due = Some(tokio::time::Instant::now() + retry_wait);
+                    debug!("[EventSub Mod] a channel's subscribe failed again; next try in {}s", retry_wait.as_secs());
+                } else {
+                    retry_wait = SUBSCRIBE_RETRY_MIN;
+                }
+            }
             cmd = cmd_rx.recv() => {
                 match cmd {
                     Some(Cmd::Subscribe(sub)) => {
@@ -466,7 +520,9 @@ async fn connect_and_run(
                                     active.insert(sub.channel_name.clone(), ids);
                                 }
                                 Err(SubOutcome::Forbidden) => { subs.write().await.remove(&sub.channel_name); }
-                                Err(_) => {}
+                                Err(_) => {
+                                    retry_due.get_or_insert_with(|| tokio::time::Instant::now() + retry_wait);
+                                }
                             }
                         }
                     }
@@ -517,7 +573,12 @@ fn handle_text(txt: &str, app_handle: &AppHandle, seen: &mut SeenMessages) -> Op
                     // window and each popout feed their own mod-log store.
                     let _ = app_handle.emit("eventsub://channel-moderate", event);
                     // The phones' Moderation sheet reads the room's log from Rust.
-                    crate::services::room_mod_log::on_moderate_event(event);
+                    let sent_at_ms = v
+                        .pointer("/metadata/message_timestamp")
+                        .and_then(|s| s.as_str())
+                        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+                        .map(|t| t.timestamp_millis());
+                    crate::services::room_mod_log::on_moderate_event(event, sent_at_ms);
                     // An approve, deny or unban settles a pending unban request.
                     crate::services::unban_requests::on_moderate(event);
                 }

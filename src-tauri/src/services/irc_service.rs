@@ -48,11 +48,6 @@ static IRC_HANDLE: OnceLock<Mutex<Option<tokio::task::JoinHandle<()>>>> = OnceLo
 static IRC_PING_ABORT: OnceLock<Mutex<Option<tokio::task::AbortHandle>>> = OnceLock::new();
 static IRC_HEARTBEAT_ABORT: OnceLock<Mutex<Option<tokio::task::AbortHandle>>> = OnceLock::new();
 static IRC_WRITER: OnceLock<Mutex<Option<Arc<Mutex<IrcWriter>>>>> = OnceLock::new();
-static SHARED_CHAT_ROOMS: OnceLock<Mutex<HashMap<String, Vec<String>>>> = OnceLock::new();
-// Fast-path gate for enhance_message_with_shared_chat: the overwhelming
-// majority of sessions never see a shared-chat room, so the per-message
-// lock + line copy is skipped entirely until one is detected.
-static SHARED_CHAT_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 // Process-wide port of the local WebSocket bridge. Stored so a second
 // `start_chat` call (typically from a popout window like StreamNook MultiChat
 // opening its own JS store) can be made idempotent — instead of tearing the
@@ -826,10 +821,6 @@ fn get_irc_writer() -> &'static Mutex<Option<Arc<Mutex<IrcWriter>>>> {
     IRC_WRITER.get_or_init(|| Mutex::new(None))
 }
 
-fn get_shared_chat_rooms() -> &'static Mutex<HashMap<String, Vec<String>>> {
-    SHARED_CHAT_ROOMS.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
 fn get_user_badges_cache() -> &'static Mutex<HashMap<String, String>> {
     USER_BADGES_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
@@ -907,9 +898,13 @@ pub async fn own_follow_changed(room_id: &str, following: bool) {
 /// Bounded, and drained by the first client to attach. The frontend dedupes
 /// by message id, so a replayed row cannot double up one that arrived live.
 static PENDING_MESSAGES: OnceLock<Mutex<Vec<BridgeFrame>>> = OnceLock::new();
-/// Enough for a full join backlog with headroom; past this the oldest go, because
-/// a buffer that grows without a listener is a leak, not a feature.
-const PENDING_MESSAGES_MAX: usize = 200;
+/// Enough for one channel's full join backlog with headroom. Counted per
+/// channel, so a busy room restored beside quiet ones (MultiChat) cannot push
+/// their backlog or a held delete out; past it that channel's oldest go.
+const PENDING_PER_CHANNEL: usize = 200;
+/// The whole buffer's ceiling: a buffer that grows without a listener is a
+/// leak, not a feature.
+const PENDING_TOTAL_MAX: usize = 1000;
 
 fn get_pending_messages() -> &'static Mutex<Vec<BridgeFrame>> {
     PENDING_MESSAGES.get_or_init(|| Mutex::new(Vec::new()))
@@ -918,9 +913,17 @@ fn get_pending_messages() -> &'static Mutex<Vec<BridgeFrame>> {
 /// Hold a message that had no subscriber, for replay when one attaches.
 pub async fn hold_undelivered_message(frame: BridgeFrame) {
     let mut pending = get_pending_messages().lock().await;
-    if pending.len() >= PENDING_MESSAGES_MAX {
-        let overflow = pending.len() + 1 - PENDING_MESSAGES_MAX;
-        pending.drain(0..overflow);
+    hold_in(&mut pending, frame);
+}
+
+fn hold_in(pending: &mut Vec<BridgeFrame>, frame: BridgeFrame) {
+    if pending.iter().filter(|f| f.channel == frame.channel).count() >= PENDING_PER_CHANNEL {
+        if let Some(oldest) = pending.iter().position(|f| f.channel == frame.channel) {
+            pending.remove(oldest);
+        }
+    }
+    if pending.len() >= PENDING_TOTAL_MAX {
+        pending.remove(0);
     }
     pending.push(frame);
 }
@@ -1233,8 +1236,9 @@ impl IrcService {
             channel: extract_channel_from_irc_line(line),
             target_msg_id,
             login: Self::extract_tag_value(line, "login").unwrap_or_default(),
-            // The deleted message text is the trailing param after the last " :".
-            text: line.rfind(" :").map(|idx| line[idx + 2..].trim().to_string()),
+            // The deleted message text is the trailing param: the first " :" after
+            // the command, so a deleted "lol :)" keeps its whole text.
+            text: line_trailing(line).map(|t| t.trim().to_string()),
         })
     }
 
@@ -1244,10 +1248,11 @@ impl IrcService {
         ClearChat {
             channel: extract_channel_from_irc_line(line),
             target_user_id: Self::extract_tag_value(line, "target-user-id"),
-            // The target username is the trailing param. A full clear has no
-            // trailing " :", so an earlier inline colon is never read as one.
-            target_user: line.rfind(" :").map(|idx| line[idx + 2..].trim().to_string()),
-            ban_duration_secs: Self::extract_tag_value(line, "ban-duration").map(|d| d.parse::<u64>().unwrap_or(0)),
+            // The target username is the trailing param. A full clear has none;
+            // read after the command, the " :" before the server prefix never counts.
+            target_user: line_trailing(line).map(|t| t.trim().to_string()).filter(|t| !t.is_empty()),
+            // An unreadable length is no length (a ban), never a 0 s timeout.
+            ban_duration_secs: Self::extract_tag_value(line, "ban-duration").and_then(|d| d.parse::<u64>().ok()),
         }
     }
 
@@ -1768,6 +1773,20 @@ pub(crate) fn irc_command(line: &str) -> Option<&str> {
     rest.split(' ').next().filter(|c| !c.is_empty())
 }
 
+/// A raw IRC line from its command on (`PRIVMSG #chan :text`), past the
+/// optional tags and prefix: the same token walk as `irc_command`, so text in
+/// a tag value never counts as the command.
+fn line_from_command(line: &str) -> Option<&str> {
+    let mut rest = line.trim_start();
+    if rest.starts_with('@') {
+        rest = rest.split_once(' ')?.1.trim_start();
+    }
+    if rest.starts_with(':') {
+        rest = rest.split_once(' ')?.1.trim_start();
+    }
+    Some(rest).filter(|r| !r.is_empty())
+}
+
 /// A USERNOTICE with neither the chatter's text nor a system message renders
 /// as a blank row (an `onetapgiftredeemed` with no text, for one); live chat
 /// and history both leave it out.
@@ -2147,10 +2166,7 @@ impl IrcService {
 
         // Clear all per-channel caches on a fresh start. stop() also clears these,
         // but be defensive in case start() is called without a preceding stop().
-        get_user_badges_cache().lock().await.clear();
-        get_room_state_cache().lock().await.clear();
-        crate::services::channel_rewards::forget_all_rooms();
-        get_pending_messages().lock().await.clear();
+        Self::reset_session_caches().await;
         // Emote tables are NOT cleared here: `stop` already trimmed them to the
         // rooms that were open, and those rooms are about to be rejoined (a
         // phone back from the background). Clearing them made every rejoined
@@ -2885,10 +2901,14 @@ impl IrcService {
             return Ok(());
         }
 
-        // Handle PING - extract the server data after "PING "
-        if trimmed.starts_with("PING") {
-            // Safe slice: extract everything after "PING " (5 chars), or empty if too short
-            let ping_data = if trimmed.len() > 5 { &trimmed[5..] } else { "" };
+        // The command is read by token, never by searching the line: message
+        // text, a display name or a reply-parent tag can spell any command
+        // ("PRIVMSG", "USERSTATE"), and a deleted line's CLEARMSG carries its text.
+        let command = irc_command(trimmed).unwrap_or("");
+
+        // Handle PING - echo the server data after the command
+        if command == "PING" {
+            let ping_data = trimmed.split_once(' ').map_or("", |(_, rest)| rest);
             // Bound the wait for the lock, never an in-flight write: cancelling
             // `write_all` can leave a partial protocol line on a live socket. Missing
             // one PONG is recoverable; a torn line is not.
@@ -2908,10 +2928,9 @@ impl IrcService {
         let read_at_ms = chrono::Utc::now().timestamp_millis();
 
         // Parse and handle different message types
-        if trimmed.contains("PRIVMSG") {
-            // Regular chat message - forward as-is with shared chat detection
-            let enhanced_message = Self::enhance_message_with_shared_chat(trimmed).await;
-            let enhanced_message: &str = &enhanced_message;
+        if command == "PRIVMSG" {
+            // Regular chat message - forward as-is
+            let enhanced_message: &str = trimmed;
 
             // Debug: Log cheer/bits messages (raw IRC data)
             if enhanced_message.contains("bits=") {
@@ -3004,7 +3023,7 @@ impl IrcService {
                 let ch = extract_channel_from_irc_line(&text);
                 send_to_bridge(BridgeFrame::maybe_channel(ch.as_deref(), text), true).await;
             }
-        } else if trimmed.contains("USERNOTICE") {
+        } else if command == "USERNOTICE" {
             // Subscription, resub, gift sub, etc.
             // The viewer's own sub, or a gift to them, shows in every chat menu at once.
             if let Some((room, subscriber)) = crate::services::channel_relationship::sub_notice(trimmed) {
@@ -3098,7 +3117,7 @@ impl IrcService {
                 )
                 .await;
             }
-        } else if trimmed.contains("ROOMSTATE") {
+        } else if command == "ROOMSTATE" {
             // Room state updates (slow mode, sub-only, etc.)
             debug!("[IRC Chat] Room state update: {}", trimmed);
 
@@ -3123,9 +3142,8 @@ impl IrcService {
             send_to_bridge(BridgeFrame::maybe_channel(channel_name.as_deref(), room_state_str).as_state(), false).await;
 
             // Check for shared chat information. Spawned: this is a Helix HTTP
-            // round-trip (pure cache refresh — enhance_message reads the cache
-            // on later PRIVMSGs) and ROOMSTATE fires on every setting change,
-            // so it must never sit on the read loop.
+            // round-trip (it warms the partner rooms' names) and ROOMSTATE
+            // fires on every setting change, so it must never sit on the read loop.
             if let Some(room_id) = Self::extract_tag_value(trimmed, "room-id") {
                 // IRC names the room's id: the source a failed or slow Helix
                 // lookup waits for, and the check on an id saved for the login.
@@ -3139,7 +3157,7 @@ impl IrcService {
                     Self::check_shared_chat_status(&room_id).await;
                 });
             }
-        } else if trimmed.contains("USERSTATE") {
+        } else if command == "USERSTATE" || command == "GLOBALUSERSTATE" {
             // User state in channel (mod status, badges, etc.)
             // USERSTATE is sent when joining a channel AND after sending a message
             // It contains the user's badges which we need for optimistic message display
@@ -3216,7 +3234,7 @@ impl IrcService {
                 // TODO: Fetch emotes from user's subscribed sets
                 // This would require additional API calls to get emotes from each set
             }
-        } else if trimmed.contains("CLEARMSG") {
+        } else if command == "CLEARMSG" {
             // Single message deleted by mod
             // Format: @login=<user>;room-id=<room>;target-msg-id=<msg-id>;tmi-sent-ts=<ts> :tmi.twitch.tv CLEARMSG #<channel> :<message>
             debug!("[IRC Chat] Message deleted: {}", trimmed);
@@ -3230,7 +3248,7 @@ impl IrcService {
                 // Send deletion event to frontend, tagged with channel for routing
                 send_to_bridge(BridgeFrame::maybe_channel(clear.channel.as_deref(), clear.frame().to_string()), false).await;
             }
-        } else if trimmed.contains("CLEARCHAT") {
+        } else if command == "CLEARCHAT" {
             // User timed out/banned (clear all their messages) or chat cleared
             // Format: @ban-duration=<sec>;room-id=<room>;target-user-id=<id>;tmi-sent-ts=<ts> :tmi.twitch.tv CLEARCHAT #<channel> :<user>
             // Or for full chat clear: :tmi.twitch.tv CLEARCHAT #<channel>
@@ -3254,7 +3272,7 @@ impl IrcService {
                 crate::services::mention_inbox::on_clearchat(ch, target);
             }
             send_to_bridge(BridgeFrame::maybe_channel(clear.channel.as_deref(), clear.frame().to_string()), false).await;
-        } else if trimmed.contains("NOTICE") {
+        } else if command == "NOTICE" {
             // System notices — forward to frontend for user-facing handling.
             // Info, not debug: a refused send shows only in chat otherwise.
             info!("[IRC Chat] Notice: {}", trimmed);
@@ -3268,7 +3286,7 @@ impl IrcService {
                 crate::services::chat_burst::note_notice(&ch, id);
                 // The main account's refusals hold its rules there; the engine
                 // reads a timeout's seconds from the notice text.
-                let text = trimmed.rfind(" :").map_or("", |i| &trimmed[i + 2..]);
+                let text = line_trailing(trimmed).unwrap_or("");
                 crate::services::account_automations::on_notice(&ch, id, text);
                 // A send refused because of a warning locks the box behind
                 // its Acknowledge button.
@@ -3289,10 +3307,8 @@ impl IrcService {
                 }
             }
 
-            // Extract the human-readable notice text after the last " :"
-            let notice_text = trimmed
-                .rfind(" :")
-                .map(|idx| trimmed[idx + 2..].trim().to_string());
+            // The human-readable notice text: the trailing param after the command
+            let notice_text = line_trailing(trimmed).map(|t| t.trim().to_string());
 
             let notice_event = serde_json::json!({
                 "type": "NOTICE",
@@ -3315,41 +3331,9 @@ impl IrcService {
         Ok(())
     }
 
-    async fn enhance_message_with_shared_chat(message: &str) -> std::borrow::Cow<'_, str> {
-        // No shared-chat session known anywhere: borrow the line untouched
-        // (this ran an unconditional String copy per PRIVMSG before).
-        if !SHARED_CHAT_ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
-            return std::borrow::Cow::Borrowed(message);
-        }
-        // Extract room-id from the message to determine source channel
-        if let Some(room_id) = Self::extract_tag_value(message, "room-id") {
-            // Check if this room is part of a shared chat session
-            let shared_rooms = get_shared_chat_rooms().lock().await;
-
-            // If this room has shared chat partners
-            if let Some(_partners) = shared_rooms.get(&room_id) {
-                // Add shared-chat-room tag to indicate which room the message is from
-                if let Some(_user_login) = Self::extract_user_login_from_message(message) {
-                    // Try to determine which partner room this user is from
-                    // This would require additional API calls to check user's subscription status
-                    // For now, we'll just mark it as shared chat
-
-                    let mut enhanced = message.to_string();
-
-                    // Insert shared-chat-room tag
-                    if let Some(tag_end) = enhanced.find(" :") {
-                        let shared_tag = format!("shared-chat-room={};", room_id);
-                        enhanced.insert_str(tag_end - 1, &shared_tag);
-                    }
-
-                    return std::borrow::Cow::Owned(enhanced);
-                }
-            }
-        }
-
-        std::borrow::Cow::Borrowed(message)
-    }
-
+    /// Warms the names and avatars of a shared chat session's partner rooms,
+    /// ahead of their first row. Rows name their own source room
+    /// (`source-room-id`), so nothing here rewrites a line.
     async fn check_shared_chat_status(room_id: &str) {
         // Check if this broadcaster is in a shared chat session
         match TwitchService::get_token().await {
@@ -3376,8 +3360,6 @@ impl IrcService {
                                         if let Some(participants) =
                                             session.get("participants").and_then(|p| p.as_array())
                                         {
-                                            let mut shared_rooms =
-                                                get_shared_chat_rooms().lock().await;
                                             let partner_ids: Vec<String> = participants
                                                 .iter()
                                                 .filter_map(|p| {
@@ -3387,16 +3369,7 @@ impl IrcService {
                                                 .map(|s| s.to_string())
                                                 .collect();
 
-                                            // Store all participants as shared chat partners
-                                            for id in &partner_ids {
-                                                shared_rooms
-                                                    .insert(id.clone(), partner_ids.clone());
-                                            }
                                             if !partner_ids.is_empty() {
-                                                SHARED_CHAT_ACTIVE.store(
-                                                    true,
-                                                    std::sync::atomic::Ordering::Relaxed,
-                                                );
                                                 // Who each partner is, ahead of their first row.
                                                 crate::services::shared_chat_source::warm(
                                                     partner_ids.iter().filter(|id| id.as_str() != room_id).cloned().collect(),
@@ -3549,19 +3522,6 @@ impl IrcService {
             }
         }
 
-        None
-    }
-
-    fn extract_user_login_from_message(message: &str) -> Option<String> {
-        // Extract from the prefix: :username!username@username.tmi.twitch.tv
-        let parts: Vec<&str> = message.split(' ').collect();
-        if parts.len() > 1 {
-            let prefix = parts[1];
-            if prefix.starts_with(':') && prefix.contains('!') {
-                let username = prefix[1..].split('!').next()?;
-                return Some(username.to_string());
-            }
-        }
         None
     }
 
@@ -5309,8 +5269,9 @@ impl IrcService {
 
         // Content - check for ACTION message (/me command)
         let mut is_action = false;
-        let content = if let Some(idx) = raw.find("PRIVMSG") {
-            let rest = &raw[idx..];
+        // From the command on, found by token: a reply-parent tag or a display
+        // name spelling "PRIVMSG" must not move where the text starts.
+        let content = if let Some(rest) = line_from_command(raw) {
             let mut result_msg = "".to_string();
 
             // Support both standard IRC format " :" and optimized IVR format (space after channel)
@@ -5651,8 +5612,7 @@ impl IrcService {
 
         // Content - extract optional user message after USERNOTICE
         // Format: :tmi.twitch.tv USERNOTICE #channel :optional message
-        let content = if let Some(idx) = raw.find("USERNOTICE") {
-            let rest = &raw[idx..];
+        let content = if let Some(rest) = line_from_command(raw) {
             // Support both standard IRC format " :" and optimized IVR format (space after channel)
             if let Some(colon) = rest.find(" :") {
                 rest[colon + 2..].trim_end().to_string()
@@ -6163,17 +6123,10 @@ impl IrcService {
         let held: HashSet<String> = std::mem::take(&mut *get_current_channels().lock().await);
         tracker_clear().await;
 
-        // Clear shared chat rooms
-        get_shared_chat_rooms().lock().await.clear();
-        SHARED_CHAT_ACTIVE.store(false, std::sync::atomic::Ordering::Relaxed);
-
         // Clear all per-channel caches
         Self::keep_emote_tables_for(&held).await;
         if let Ok(mut g) = get_channel_cheermotes().write() { g.clear(); }
-        get_user_badges_cache().lock().await.clear();
-        get_room_state_cache().lock().await.clear();
-        crate::services::channel_rewards::forget_all_rooms();
-        get_pending_messages().lock().await.clear();
+        Self::reset_session_caches().await;
         get_channel_consumers().lock().await.clear();
         ensured_clear_all();
         crate::services::account_automations::on_claims_reset();
@@ -6228,19 +6181,26 @@ impl IrcService {
         *get_irc_writer().lock().await = None;
         let held: HashSet<String> = std::mem::take(&mut *get_current_channels().lock().await);
         tracker_clear().await;
-        get_shared_chat_rooms().lock().await.clear();
-        SHARED_CHAT_ACTIVE.store(false, std::sync::atomic::Ordering::Relaxed);
         Self::keep_emote_tables_for(&held).await;
         if let Ok(mut g) = get_channel_cheermotes().write() { g.clear(); }
-        get_user_badges_cache().lock().await.clear();
-        get_room_state_cache().lock().await.clear();
-        crate::services::channel_rewards::forget_all_rooms();
-        get_pending_messages().lock().await.clear();
+        Self::reset_session_caches().await;
         get_channel_consumers().lock().await.clear();
         ensured_clear_all();
         crate::services::account_automations::on_claims_reset();
         crate::services::seventv_eventapi::clear_all().await;
         crate::services::eventsub_moderation::clear_all().await;
+    }
+
+    /// The caches one IRC session fills about the signed-in account and its
+    /// rooms, cleared together by start, stop and the IRC-only stop. One list,
+    /// so a cache added later is not forgotten on one path: the user colour was,
+    /// and an account switch replayed the old account's colour on the echo.
+    async fn reset_session_caches() {
+        get_user_badges_cache().lock().await.clear();
+        get_user_color_cache().lock().await.clear();
+        get_room_state_cache().lock().await.clear();
+        crate::services::channel_rewards::forget_all_rooms();
+        get_pending_messages().lock().await.clear();
     }
 
     /// Bring up (or reuse) the local WebSocket bridge that streams parsed chat
@@ -8860,3 +8820,66 @@ mod engine_wiring_tests {
 #[cfg(test)]
 #[path = "irc_service_smiley_tests.rs"]
 mod smiley_ordering_tests;
+
+#[cfg(test)]
+mod command_by_token_tests {
+    use super::*;
+
+    // A CLEARMSG carries the deleted text, which can spell any command.
+    const CLEARMSG_SAYING_PRIVMSG: &str = "@login=troll;room-id=1;target-msg-id=m1;tmi-sent-ts=1000 :tmi.twitch.tv CLEARMSG #chan :PRIVMSG USERSTATE lol :)";
+
+    #[test]
+    fn a_deleted_line_naming_a_command_is_still_a_delete() {
+        assert_eq!(irc_command(CLEARMSG_SAYING_PRIVMSG), Some("CLEARMSG"));
+        let clear = IrcService::parse_clearmsg(CLEARMSG_SAYING_PRIVMSG).expect("parses");
+        assert_eq!(clear.target_msg_id, "m1");
+        // The whole text, not what follows its last " :".
+        assert_eq!(clear.text.as_deref(), Some("PRIVMSG USERSTATE lol :)"));
+    }
+
+    #[test]
+    fn a_full_clear_names_no_user_and_a_bad_length_is_no_timeout() {
+        let full = IrcService::parse_clearchat("@room-id=1;tmi-sent-ts=1000 :tmi.twitch.tv CLEARCHAT #chan");
+        assert_eq!(full.target_user, None);
+        assert_eq!(full.channel.as_deref(), Some("chan"));
+        let timed = IrcService::parse_clearchat(
+            "@ban-duration=600;room-id=1;target-user-id=9;tmi-sent-ts=1000 :tmi.twitch.tv CLEARCHAT #chan :gus",
+        );
+        assert_eq!(timed.target_user.as_deref(), Some("gus"));
+        assert_eq!(timed.ban_duration_secs, Some(600));
+        let odd = IrcService::parse_clearchat(
+            "@ban-duration=soon;room-id=1;target-user-id=9 :tmi.twitch.tv CLEARCHAT #chan :gus",
+        );
+        assert_eq!(odd.ban_duration_secs, None);
+    }
+
+    #[test]
+    fn a_reply_to_a_line_saying_privmsg_keeps_its_own_text() {
+        let line = r"@badges=;color=;display-name=Gus;emotes=;id=r1;reply-parent-msg-body=PRIVMSG\sis\sa\sword;reply-parent-msg-id=p1;reply-parent-user-login=kay;room-id=1;tmi-sent-ts=1000;user-id=9 :gus!gus@gus.tmi.twitch.tv PRIVMSG #chan :@kay it really is";
+        assert_eq!(irc_command(line), Some("PRIVMSG"));
+        let msg = IrcService::parse_privmsg(line).expect("parses");
+        assert!(msg.content.ends_with("it really is"), "content was {:?}", msg.content);
+        assert!(!msg.content.contains("tmi.twitch.tv"), "content was {:?}", msg.content);
+    }
+
+    #[test]
+    fn a_ping_is_read_by_token() {
+        assert_eq!(irc_command("PING :tmi.twitch.tv"), Some("PING"));
+        assert_eq!(irc_command("PINGé :x"), Some("PINGé"));
+        assert_eq!(line_from_command(":tmi.twitch.tv USERNOTICE #chan :hi"), Some("USERNOTICE #chan :hi"));
+    }
+
+    #[test]
+    fn a_busy_channel_cannot_push_another_channels_frames_out() {
+        let mut pending = Vec::new();
+        hold_in(&mut pending, BridgeFrame::maybe_channel(Some("quiet"), "q1"));
+        for i in 0..(PENDING_PER_CHANNEL + 50) {
+            hold_in(&mut pending, BridgeFrame::maybe_channel(Some("busy"), format!("b{i}")));
+        }
+        assert!(pending.iter().any(|f| &*f.text == "q1"), "the quiet channel's frame survives");
+        let busy: Vec<&BridgeFrame> = pending.iter().filter(|f| f.channel.as_deref() == Some("busy")).collect();
+        assert_eq!(busy.len(), PENDING_PER_CHANNEL);
+        // The busy channel lost its own oldest, in order.
+        assert_eq!(&*busy[0].text, "b50");
+    }
+}

@@ -1432,7 +1432,7 @@ const Home = () => {
     }, [categoryScreenKey]);
 
     // Fetch tag-filtered streams server-side whenever the selected tags change.
-    const selectedTagsKey = selectedCategoryTags.map(t => t.toLowerCase()).sort().join('');
+    const selectedTagsKey = selectedCategoryTags.map(t => t.toLowerCase()).sort().join('\u0001');
     // Every change of picks, to none included, starts a new generation, so a
     // page still on its way for older picks never lands.
     useEffect(() => {

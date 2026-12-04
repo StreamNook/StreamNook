@@ -43,12 +43,14 @@ export interface UseTwitchChatReturn {
   // `userInfo` is optional only so this shares a call signature with the
   // provider send path (which needs no Twitch identity). The Twitch send below
   // still requires it and bails without it, so no caller behavior changes.
+  // Resolves `false` when nothing went out (no channel, no identity, the room
+  // not connected), so the composer keeps the text instead of losing it.
   sendMessage: (
     messageText: string,
     userInfo?: SendUserInfo,
     replyParentMsgId?: string,
     senderAccount?: SendAsAccount | null,
-  ) => Promise<void>;
+  ) => Promise<boolean | void>;
   isConnected: boolean;
   error: string | null;
   setPaused: (paused: boolean) => void;
@@ -157,15 +159,17 @@ export const useTwitchChat = (): UseTwitchChatReturn => {
       const channel = owner.current();
       if (!channel) {
         Logger.warn('[useTwitchChat] sendMessage called with no active channel');
-        return;
+        return false;
       }
       // A Twitch send needs the sender identity for the optimistic echo, so a
       // missing one is a caller bug rather than something to paper over.
       if (!userInfo) {
         Logger.warn('[useTwitchChat] sendMessage called without user info');
-        return;
+        return false;
       }
-      await sendChannelMessage(channel, messageText, userInfo, replyParentMsgId, senderAccount);
+      // `null` = refused before sending (empty text, room not connected).
+      const outcome = await sendChannelMessage(channel, messageText, userInfo, replyParentMsgId, senderAccount);
+      return outcome !== null;
     },
     [owner],
   );

@@ -14,10 +14,14 @@
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 /// How many actions a channel keeps.
 const PER_CHANNEL: usize = 100;
+
+/// Tells apart entries with no message id that share a millisecond.
+static ENTRY_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LogEntry {
@@ -200,7 +204,13 @@ pub fn entry_from(event: &Value, at_ms: i64) -> Option<LogEntry> {
         None
     };
     Some(LogEntry {
-        id: format!("{channel}-{at_ms}-{action}-{}", target_id.as_deref().unwrap_or("")),
+        // Unique per entry: a nuke deletes several of one chatter's lines in the
+        // same millisecond, and a keyed list would keep only one of them.
+        id: format!(
+            "{channel}-{at_ms}-{action}-{}-{}",
+            target_id.as_deref().unwrap_or(""),
+            message_id.as_deref().map_or_else(|| ENTRY_SEQ.fetch_add(1, Ordering::Relaxed).to_string(), str::to_string),
+        ),
         channel,
         moderator_id: s(event, "moderator_user_id").map(str::to_string),
         expires_at_ms,
@@ -229,8 +239,11 @@ pub fn record(entry: LogEntry) -> LogEntry {
 }
 
 /// A `channel.moderate` event arrived: keep it and tell the shells.
-pub fn on_moderate_event(event: &Value) {
-    let Some(entry) = entry_from(event, now_ms()) else { return };
+/// `sent_at_ms` is the notification's own `message_timestamp`: on Twitch's
+/// clock like a timeout's `expires_at`, so the length reads true however late
+/// the frame arrived or however far the local clock is off.
+pub fn on_moderate_event(event: &Value, sent_at_ms: Option<i64>) {
+    let Some(entry) = entry_from(event, sent_at_ms.unwrap_or_else(now_ms)) else { return };
     let entry = record(entry);
     if let Some(app) = crate::services::providers::app_handle() {
         use tauri::Emitter;

@@ -75,6 +75,9 @@ pub struct HistoryStats {
 
 static RINGS: OnceLock<Mutex<HashMap<String, VecDeque<HistEntry>>>> = OnceLock::new();
 static CAP: AtomicUsize = AtomicUsize::new(1000);
+/// How many of a ring's newest entries the duplicate check reads: more than a
+/// rejoin backfill (recent-messages sends up to 800) can overlap.
+const DEDUPE_WINDOW: usize = 1000;
 
 fn rings() -> &'static Mutex<HashMap<String, VecDeque<HistEntry>>> {
     RINGS.get_or_init(|| Mutex::new(HashMap::new()))
@@ -162,8 +165,11 @@ impl ChatHistory {
             }
         };
         // One entry per message id: a backfill that overlaps what already
-        // arrived live (a rejoin, a reconnect) must not list it twice.
-        if ring.iter().rev().any(|e| e.id == entry.id) {
+        // arrived live (a rejoin, a reconnect) must not list it twice. An
+        // overlap is always among the newest rows, so only those are scanned:
+        // this runs per live message under the lock search also takes, and a
+        // ring holds up to 5000.
+        if ring.iter().rev().take(DEDUPE_WINDOW).any(|e| e.id == entry.id) {
             return;
         }
         if ring.len() >= cap {

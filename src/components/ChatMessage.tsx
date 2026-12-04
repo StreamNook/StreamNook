@@ -2767,7 +2767,17 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                   className="w-7 h-7 object-contain"
                   decoding="async"
                   referrerPolicy="no-referrer"
-                  onError={(e) => { e.currentTarget.src = bitsAnimUrl; }}
+                  onError={(e) => {
+                    // Fall back to the plain bits image once; if that fails
+                    // too, hide it rather than swap sources forever.
+                    const img = e.currentTarget;
+                    if (img.dataset.fellBack) {
+                      img.style.display = 'none';
+                      return;
+                    }
+                    img.dataset.fellBack = '1';
+                    img.src = bitsAnimUrl;
+                  }}
                 />
               </Tooltip>
             ) : (

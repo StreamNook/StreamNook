@@ -81,9 +81,18 @@ export function ReasonPicker({ anchor, title, reasons, onPick, onClose }: Reason
 
   // Keyboard first: the digits work at once; with nothing saved the field
   // is the only choice, so it takes the focus.
+  // On close the focus goes back where it was (the chat box, usually), unless
+  // the viewer already put it somewhere else.
   useEffect(() => {
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const root = rootRef.current;
     if (reasons.length === 0) fieldRef.current?.focus({ preventScroll: true });
-    else rootRef.current?.focus({ preventScroll: true });
+    else root?.focus({ preventScroll: true });
+    return () => {
+      const now = document.activeElement;
+      const lost = !now || now === document.body || (root !== null && root.contains(now));
+      if (lost && before?.isConnected) before.focus({ preventScroll: true });
+    };
     // Once, on open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -134,7 +143,8 @@ export function ReasonPicker({ anchor, title, reasons, onPick, onClose }: Reason
       </div>
 
       {reasons.map((reason, i) => (
-        <Tooltip key={reason} content={reason}>
+        // Two saved reasons can read the same, so the key carries the place too.
+        <Tooltip key={`${i}:${reason}`} content={reason}>
           <button
             type="button"
             onClick={() => onPick(reason)}

@@ -784,12 +784,69 @@ const ChatMessageList = memo(function ChatMessageList({
   // scrollbar. Deliberate: a press is not wheel inertia, so the host's settle
   // windows never drop it (a set flag with no pause would leave the list not
   // following, with no Chat Paused to resume from).
+  // A drag that selects text upward scrolls the list without a wheel or a
+  // scrollbar press: while a mouse button is down over the rows, a scroll up
+  // pauses like a wheel notch does (pauseOnSelectDrag), so the selection is
+  // not torn away. It is read as distance from the bottom, which rows trimmed
+  // off the top (the history cap) never change.
+  const selectDragRef = useRef<{ fromBottom: number } | null>(null);
   const handleScrollbarPress = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button === 0 && e.target !== e.currentTarget) {
+      const el = e.currentTarget;
+      selectDragRef.current = { fromBottom: el.scrollHeight - el.clientHeight - el.scrollTop };
+    }
     if (e.pointerType === 'touch' || e.button !== 0 || e.target !== e.currentTarget) return;
     const unseen = endFreezeForScroll();
     userPausesRef.current += 1;
     onPauseIntent?.(unseen > 0 ? { deliberate: true, unseen } : { deliberate: true });
     userScrolledUpRef.current = true;
+  }, [onPauseIntent, endFreezeForScroll]);
+
+  // The keyboard scrolls the list too once it has focus (it is focusable, see
+  // the scroller below): PageUp, Home and ArrowUp read back like a wheel notch
+  // up, so chat pauses before the scroll instead of the re-pin pulling the
+  // view straight back down. End (or Ctrl+End) goes back to live.
+  const handleScrollKey = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget || e.altKey || e.metaKey) return;
+    if (e.key === 'PageUp' || e.key === 'Home' || e.key === 'ArrowUp') {
+      const unseen = endFreezeForScroll();
+      userScrolledUpRef.current = true;
+      userPausesRef.current += 1;
+      onPauseIntent?.(unseen > 0 ? { deliberate: true, unseen } : { deliberate: true });
+    } else if (e.key === 'End') {
+      userScrolledUpRef.current = false;
+      if (onResumeIntent) {
+        e.preventDefault();
+        onResumeIntent();
+      }
+    }
+  }, [onPauseIntent, onResumeIntent, endFreezeForScroll]);
+
+  // The select drag (handleScrollbarPress records its start) ends with the button.
+  useEffect(() => {
+    const end = () => {
+      selectDragRef.current = null;
+    };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    return () => {
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+  }, []);
+  const pauseOnSelectDrag = useCallback((el: HTMLDivElement) => {
+    const drag = selectDragRef.current;
+    if (!drag || userScrolledUpRef.current) return;
+    const fromBottom = el.scrollHeight - el.clientHeight - el.scrollTop;
+    if (fromBottom > drag.fromBottom + 2) {
+      selectDragRef.current = null;
+      const unseen = endFreezeForScroll();
+      userScrolledUpRef.current = true;
+      userPausesRef.current += 1;
+      onPauseIntent?.(unseen > 0 ? { deliberate: true, unseen } : { deliberate: true });
+    } else {
+      drag.fromBottom = fromBottom;
+    }
   }, [onPauseIntent, endFreezeForScroll]);
 
   // Handle touch scrolling - track direction via Y position change
@@ -1201,7 +1258,8 @@ const ChatMessageList = memo(function ChatMessageList({
   // Handle scroll events - this updates wasAtBottomRef for the NEXT message arrival
   const handleScroll = useCallback(() => {
     if (!containerRef.current) return;
-    
+    if (!isScrollingProgrammatically.current) pauseOnSelectDrag(containerRef.current);
+
     const { scrollTop, scrollHeight, clientHeight } = containerRef.current;
     const distanceToBottom = scrollHeight - clientHeight - scrollTop;
     
@@ -1234,7 +1292,7 @@ const ChatMessageList = memo(function ChatMessageList({
     // A hover pause's joined view draws live again once a scroll leaves it at
     // the bottom.
     settleJoinRef.current('scroll');
-  }, [onScroll]);
+  }, [onScroll, pauseOnSelectDrag]);
 
   // Scroll to bottom (for the Resume button + auto-resume). Smooth by default:
   // a brisk eased glide back to the live bottom rather than an abrupt snap.
@@ -1539,6 +1597,14 @@ const ChatMessageList = memo(function ChatMessageList({
         // in styles/mobile.css): pinned to the newest line it moves every message.
         className={`h-full overflow-y-auto overflow-x-hidden scrollbar-thin${isPaused ? '' : ' sn-chat-live'}`}
         data-line-show={lineActive ? lineShow : undefined}
+        // A screen reader finds the chat as a log it can browse, without new
+        // lines read aloud as they come (a busy room would never stop talking),
+        // and the keyboard can scroll it once focused.
+        role="log"
+        aria-label="Chat"
+        aria-live="off"
+        tabIndex={0}
+        onKeyDown={handleScrollKey}
         onScroll={handleScroll}
         onPointerDown={handleScrollbarPress}
         onWheel={handleWheel}
