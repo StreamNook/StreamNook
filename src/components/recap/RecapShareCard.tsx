@@ -35,8 +35,13 @@ export interface RecapShareCardProps {
 }
 
 export function RecapShareCard({ story, actions, emoteGranted, onMediaError }: RecapShareCardProps) {
-  const image: ShareImage = story.share.twitch_images.length > 0 ? 'twitch' : 'ours';
-  const preview = story.share.twitch_images[0]?.url ?? null;
+  const twitchUrl = story.share.twitch_images[0]?.url ?? null;
+  // The URL of Twitch's image that failed to load here. While it is the one on
+  // offer, the summary shows and a share sends our picture, so a press never
+  // fetches an image this window could not load (a refreshed URL tries again).
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const preview = twitchUrl !== null && twitchUrl !== failedUrl ? twitchUrl : null;
+  const image: ShareImage = preview !== null ? 'twitch' : 'ours';
   const [states, setStates] = useState<Partial<Record<ShareAction, ButtonState>>>({});
   const timers = useRef(new Map<ShareAction, ReturnType<typeof setTimeout>>());
 
@@ -81,7 +86,15 @@ export function RecapShareCard({ story, actions, emoteGranted, onMediaError }: R
       </h2>
       <div className="flex min-h-0 flex-1 items-center justify-center">
         {preview ? (
-          <SharePreview key={preview} url={preview} story={story} onError={onMediaError} />
+          <SharePreview
+            key={preview}
+            url={preview}
+            story={story}
+            onError={() => {
+              setFailedUrl(preview);
+              onMediaError();
+            }}
+          />
         ) : (
           <SummaryPoster story={story} />
         )}
@@ -132,20 +145,15 @@ function ShareButton({
   );
 }
 
-/** Twitch's own share image; if it fails, the summary takes its place. */
+/** Twitch's own share image; the card swaps in the summary if it fails. */
 function SharePreview({ url, story, onError }: { url: string; story: RecapStory; onError: () => void }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) return <SummaryPoster story={story} />;
   return (
     <img
       src={url}
       alt={`${story.name}'s ${story.year} Twitch Recap`}
       draggable={false}
       className="max-h-full max-w-full rounded-xl object-contain"
-      onError={() => {
-        setFailed(true);
-        onError();
-      }}
+      onError={onError}
     />
   );
 }

@@ -688,6 +688,22 @@ describe('the share card (D17)', () => {
     expect(shareAsks()[0].args).toEqual({ year: 2026, image: 'twitch', action: 'save' });
   });
 
+  it("shares our picture once Twitch's image failed to load here, as the summary on screen says", async () => {
+    const twitch_images = [{ card_id: 'summary', locale: 'en-US', url: 'https://static-cdn/recap-summary.png' }];
+    await open(2026, ready(2026, { share: { twitch_images, link: 'https://www.twitch.tv/annual-recap', emote: 'available' } }));
+    next();
+    next();
+    next();
+    const img = card().querySelector('img')!;
+    act(() => {
+      img.dispatchEvent(new Event('error'));
+    });
+    expect(card().querySelector('img[src="https://static-cdn/recap-summary.png"]')).toBeNull();
+    act(() => button('Save image').click());
+    expect(shareAsks()[0].args).toEqual({ year: 2026, image: 'ours', action: 'save' });
+  });
+  // Catches: the summary replaced a failed Twitch image while the share still sent `image: 'twitch'`.
+
   it('shows the emote line once granted: from the event for this year only, or from the answer', async () => {
     await open();
     next();
