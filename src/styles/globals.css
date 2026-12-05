@@ -5888,6 +5888,24 @@ html[data-sn-low-power] .update-pill {
   box-shadow: 0 0 13px rgba(132, 255, 87, 0.32);
 }
 
+/* The Recap story's foil sheen (RecapCards `Sheen`): one pass across the foil
+   when its card arrives, on its own layer by transform only. Gone in the cheap
+   look, with motion off and under reduced motion (the foil stays). */
+.recap-sheen {
+  transform: translateX(-120%);
+  animation: recap-sheen 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes recap-sheen {
+  to { transform: translateX(240%); }
+}
+html[data-sn-low-power] .recap-sheen,
+html[data-motion="off"] .recap-sheen {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .recap-sheen { display: none; }
+}
+
 /* The badge already carries this shadow statically, so only the pulse stops. */
 html[data-watching] .drops-progress-inline,
 html[data-sn-low-power] .drops-progress-inline,

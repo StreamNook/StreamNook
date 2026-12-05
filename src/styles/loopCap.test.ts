@@ -132,6 +132,10 @@ const CSS_ROWS: Record<string, Row> = {
     d: 'instant-ok',
     why: 'one light band crossing the hype train card on a level-up; it starts and ends off the card',
   },
+  'styles/globals.css|.recap-sheen': {
+    d: 'instant-ok',
+    why: "one light band crossing a Recap card's foil when the card arrives; it starts and ends off the foil",
+  },
   'styles/globals.css|.animate-hype-marquee': { d: 'cue', cover: '.animate-hype-marquee' },
   'styles/globals.css|.animate-fly-up-fade': { d: 'instant-ok' },
   'styles/globals.css|.animate-multinook-suck-up': { d: 'instant-ok' },

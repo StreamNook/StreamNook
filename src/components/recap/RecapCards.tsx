@@ -9,8 +9,9 @@
 // behind the whole column), its art, its marks and its big numbers. The
 // shells set the stage's text colors (`RECAP_STAGE_TEXT` in recapStoryLogic). Every card fills the
 // 9:16 column with what it shows (the orbit, the spotlight, the fanned covers,
-// the count, the bars), its leading number counts up, and its parts rise in
-// one after another.
+// the count, the dot stacks), its leading number counts up, and its parts rise
+// in one after another. Over that sits the texture of "How you watch" (see
+// Texture below).
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { AnimatePresence, animate, motion, useReducedMotion } from 'framer-motion';
@@ -18,6 +19,7 @@ import { Play } from 'lucide-react';
 import { TwitchGlyph } from '../ui/TwitchGlyph';
 import { Tooltip } from '../ui/Tooltip';
 import { ACCENT_BUTTON } from '../ui/glazeButtons';
+import { useLowPower } from '../../utils/lowPower';
 import { isWindowHidden, onWindowVisibility } from '../../utils/windowVisibility';
 import type {
   RecapCard,
@@ -33,8 +35,183 @@ import type {
   StreamNookRecap,
 } from '../../types/recap';
 import streamnookLogo from '../../assets/streamnook-logo-128.webp';
+import recapGrain from '../../assets/recap-grain.png';
 import { computePaintStyle } from '../../services/paintStyle';
 import { cardOf, decorEmote, recapStateButton, TWITCH_PURPLE, type RecapStateCopy } from './recapStoryLogic';
+
+// ---- Texture (the look of "How you watch") ----------------------------------
+// Grain, a light veil, halftone and holo foil, drawn so nothing repaints per
+// frame: the grain is one baked 128 px tile repeated (no feTurbulence), the
+// veil glows with stacked soft strokes (no blur filter), the halftone is a
+// static SVG of dots, and the foil's sheen is its own layer moved by transform
+// (`.recap-sheen` in globals.css, which rests it in the cheap look and with
+// motion off). Performance mode and Battery Saver keep the static pieces and
+// drop most of the veil's specks.
+
+/** Monospace microtype: small uppercase captions and facts. */
+const MONO = "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace";
+function Micro({ children, className = '', size = 11, style }: { children: ReactNode; className?: string; size?: number; style?: CSSProperties }) {
+  return (
+    <span className={`uppercase tabular-nums ${className}`} style={{ fontFamily: MONO, fontSize: size, letterSpacing: '0.1em', lineHeight: 1.35, ...style }}>
+      {children}
+    </span>
+  );
+}
+
+// The veil's shape, the same every time: its ribbon's points, the ribbon and
+// its strands as paths, and its specks (the first 40 in the cheap look).
+const W = 400;
+const H = 170;
+const VEIL_PTS = Array.from({ length: 9 }, (_, i) => {
+  const t = i / 8;
+  return [t * W, H * (0.74 - 0.44 * Math.pow(t, 1.15)) + Math.sin(t * 7.5) * 8] as const;
+});
+function veilPath(dy: number, k = 0): string {
+  const p = VEIL_PTS.map(([x, y], i) => [x, y + dy + Math.sin(i * 1.3 + k) * k * 3] as const);
+  let d = `M${p[0][0]},${p[0][1]}`;
+  for (let i = 0; i < p.length - 1; i++) {
+    const [x0, y0] = p[Math.max(i - 1, 0)];
+    const [x1, y1] = p[i];
+    const [x2, y2] = p[i + 1];
+    const [x3, y3] = p[Math.min(i + 2, p.length - 1)];
+    d += ` C${x1 + (x2 - x0) / 6},${y1 + (y2 - y0) / 6} ${x2 - (x3 - x1) / 6},${y2 - (y3 - y1) / 6} ${x2},${y2}`;
+  }
+  return d;
+}
+const VEIL_MAIN = veilPath(0);
+const VEIL_STRANDS = [-7, 6, 13].map((dy, k) => veilPath(dy, k + 1));
+const VEIL_SPECKS = (() => {
+  let s = 3;
+  const r = () => ((s = (s * 9301 + 49297) % 233280), s / 233280);
+  return Array.from({ length: 150 }, () => {
+    const t = r();
+    const i = Math.min(7, Math.floor(t * 8));
+    const f = t * 8 - i;
+    const y = VEIL_PTS[i][1] * (1 - f) + VEIL_PTS[i + 1][1] * f;
+    return { x: t * W, y: y + (r() - 0.38) * 56, rr: 0.45 + r() * 1.25, o: 0.2 + r() * 0.75 };
+  });
+})();
+
+/** The light veil: a ribbon of light in the page's colors rising across the
+ *  column, glowing without a blur filter (stacked soft strokes and radial
+ *  blooms), with specks of light along it. Static; the caller softens its top
+ *  and bottom and lays grain over it. */
+function Veil({ a, b }: Colors) {
+  const id = useId();
+  const low = useLowPower();
+  const main = VEIL_MAIN;
+  const specks = low ? VEIL_SPECKS.slice(0, 40) : VEIL_SPECKS;
+  return (
+    <svg aria-hidden viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" className="h-full w-full">
+      <defs>
+        <linearGradient id={`${id}l`} x1="0" x2="1">
+          <stop offset="0" stopColor="#38E1FF" />
+          <stop offset="0.42" stopColor={a} />
+          <stop offset="0.72" stopColor={b} />
+          <stop offset="1" stopColor="#FFD86B" />
+        </linearGradient>
+        <linearGradient id={`${id}f`} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor={a} stopOpacity="0.55" />
+          <stop offset="0.6" stopColor={a} stopOpacity="0.1" />
+          <stop offset="1" stopColor={a} stopOpacity="0" />
+        </linearGradient>
+        {/* The veil's bloom: soft light without a blur filter. */}
+        <radialGradient id={`${id}g`}>
+          <stop offset="0" stopColor={b} stopOpacity="0.4" />
+          <stop offset="0.5" stopColor={a} stopOpacity="0.16" />
+          <stop offset="1" stopColor={a} stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`${id}c`}>
+          <stop offset="0" stopColor="#38E1FF" stopOpacity="0.28" />
+          <stop offset="1" stopColor="#38E1FF" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <ellipse cx={W * 0.66} cy={H * 0.46} rx={W * 0.46} ry={H * 0.42} fill={`url(#${id}g)`} />
+      <ellipse cx={W * 0.12} cy={H * 0.74} rx={W * 0.3} ry={H * 0.3} fill={`url(#${id}c)`} />
+      <path d={`${main} L${W},${H} L0,${H} Z`} fill={`url(#${id}f)`} />
+      {/* The glow, as wide faint strokes instead of a blur. */}
+      {[44, 28, 16, 8].map((w, i) => (
+        <path key={w} d={main} fill="none" stroke={`url(#${id}l)`} strokeWidth={w} strokeLinecap="round" opacity={[0.07, 0.1, 0.14, 0.22][i]} />
+      ))}
+      {VEIL_STRANDS.map((d, k) => (
+        <path key={k} d={d} fill="none" stroke={`url(#${id}l)`} strokeWidth={0.7} opacity={0.32 - k * 0.07} />
+      ))}
+      <path d={main} fill="none" stroke={`url(#${id}l)`} strokeWidth={2.2} strokeLinecap="round" />
+      <path d={main} fill="none" stroke="white" strokeWidth={0.7} strokeLinecap="round" opacity={0.55} />
+      {specks.map((p, i) => (
+        <circle key={i} cx={p.x} cy={p.y} r={p.rr} fill="white" opacity={p.o} />
+      ))}
+    </svg>
+  );
+}
+
+/** Film grain over a field or a band: one baked 128 px tile of white and
+ *  black specks at low alpha (`recap-grain.png`), repeated, normal blending. */
+function Grain({ opacity = 1 }: { opacity?: number }) {
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute inset-0"
+      style={{ backgroundImage: `url(${recapGrain})`, backgroundSize: '128px 128px', opacity }}
+    />
+  );
+}
+
+/** A halftone screen: a grid of dots whose size follows `weight(x, y)` (0 to
+ *  1 across the box). Static SVG. */
+function Halftone({
+  cols,
+  rows,
+  weight,
+  color,
+  max = 0.46,
+  className = 'absolute inset-0 h-full w-full',
+  opacity = 1,
+}: {
+  cols: number;
+  rows: number;
+  weight: (x: number, y: number) => number;
+  color: string;
+  max?: number;
+  className?: string;
+  opacity?: number;
+}) {
+  const dots: ReactNode[] = [];
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const w = Math.max(0, Math.min(1, weight((x + 0.5) / cols, (y + 0.5) / rows)));
+      if (w < 0.06) continue;
+      dots.push(<circle key={`${x}-${y}`} cx={x + 0.5 + (y % 2 ? 0.5 : 0)} cy={y + 0.5} r={max * w} />);
+    }
+  }
+  return (
+    <svg aria-hidden className={`pointer-events-none ${className}`} viewBox={`0 0 ${cols} ${rows}`} preserveAspectRatio="xMidYMid slice" fill={color} opacity={opacity}>
+      {dots}
+    </svg>
+  );
+}
+
+/** Holo foil: the stops a foil ring and a foil edge are painted with, the
+ *  page's two colors between the foil's own. */
+const foil = (a: string, b: string) => `conic-gradient(from 200deg, ${a}, #6bd5ff, #c9ff6b, #ffd86b, ${b}, #ff6bd6, ${a})`;
+
+/** The foil's sheen: a soft white band that crosses its box once when the
+ *  card arrives. Its own layer, moved by transform only; globals.css hides it
+ *  in the cheap look and with motion off. */
+function Sheen({ delay = 0.5 }: { delay?: number }) {
+  return (
+    <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
+      {/* glass-exempt: a band of light crossing the foil, not a surface. */}
+      <span
+        className="recap-sheen absolute inset-y-[-20%] left-0 w-[60%]"
+        style={{
+          background: 'linear-gradient(105deg, transparent 20%, rgba(255,255,255,0.10) 38%, rgba(255,255,255,0.42) 50%, rgba(255,255,255,0.10) 62%, transparent 80%)',
+          animationDelay: `${delay}s`,
+        }}
+      />
+    </span>
+  );
+}
 
 // ---- Colors and the field -------------------------------------------------
 
@@ -92,6 +269,7 @@ export function RecapField({ kind }: { kind: RecapPageKind | null }) {
         transition={{ duration: 0.4, ease: 'easeOut' }}
       >
         <FieldArt page={page} a={a} b={b} />
+        <Grain opacity={0.7} />
       </motion.div>
     </AnimatePresence>
   );
@@ -428,6 +606,23 @@ function Ringed({ url, a, b, className }: { url: string | null; a: string; b: st
   );
 }
 
+/** A picture in a holo foil ring (holo.spot): the page's colors between the
+ *  foil's own, and the sheen crossing the picture. */
+function FoilRinged({ url, a, b, className }: { url: string | null; a: string; b: string; className: string }) {
+  return (
+    <span className={`block shrink-0 rounded-full p-[4.5%] ${className}`} style={{ background: foil(a, b) }}>
+      <span className="relative block h-full w-full rounded-full p-[3%]" style={{ background: STAGE }}>
+        <span className="relative block h-full w-full overflow-hidden rounded-full">
+          <Picture url={url} className="block h-full w-full rounded-full" />
+          {/* The foil's film over the picture: faint, so the face stays the face. */}
+          <span aria-hidden className="absolute inset-0 rounded-full opacity-[0.14]" style={{ background: foil(a, b) }} />
+          <Sheen />
+        </span>
+      </span>
+    </span>
+  );
+}
+
 /** A raised group on the stage. */
 const TILE = 'glaze-inset rounded-2xl bg-white/[0.07]';
 
@@ -714,14 +909,26 @@ function HoursMathCard({ math, story, a, b }: { math: RecapHoursMath; story: Rec
               <div
                 key={l.key}
                 data-recap-math={l.key}
-                className={`glaze-inset flex min-w-0 flex-col gap-2 rounded-3xl p-4 ${math.lines.length % 2 === 1 && i === math.lines.length - 1 ? 'col-span-2' : ''}`}
+                className={`glaze-inset relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-3xl p-4 ${math.lines.length % 2 === 1 && i === math.lines.length - 1 ? 'col-span-2' : ''}`}
                 style={{ background: `linear-gradient(155deg, ${mix(i % 2 ? b : a, 24)}, ${mix(i % 2 ? a : b, 6)})` }}
               >
-                <Mark kind={MATH_MARKS[l.key] ?? 'star'} a={a} b={b} size={28} />
-                <span className="truncate text-[clamp(34px,12cqw,54px)] font-black leading-none tracking-tight tabular-nums text-textPrimary">
-                  <CountUp text={l.value_text} />
+                {/* A halftone corner in the tile's color, top right, clear of
+                    the mark, the number and the label. */}
+                <Halftone
+                  cols={14}
+                  rows={10}
+                  color={i % 2 ? a : b}
+                  max={0.42}
+                  opacity={0.5}
+                  weight={(x, y) => (x - y - 0.2) * 1.6}
+                />
+                <span className="relative flex flex-col gap-2">
+                  <Mark kind={MATH_MARKS[l.key] ?? 'star'} a={a} b={b} size={28} />
+                  <span className="truncate text-[clamp(34px,12cqw,54px)] font-black leading-none tracking-tight tabular-nums text-textPrimary">
+                    <CountUp text={l.value_text} />
+                  </span>
+                  <Micro className="line-clamp-2 text-textSecondary">{l.label}</Micro>
                 </span>
-                <span className="line-clamp-2 text-sm font-semibold text-textSecondary">{l.label}</span>
               </div>
             ))}
           </Rise>
@@ -753,8 +960,8 @@ export function StreamNookMark({ size }: { size: number | string }) {
 function AllTime({ a, b }: Colors) {
   return (
     <span
-      className="rounded-full px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.18em]"
-      style={{ background: `linear-gradient(90deg, ${a}, ${b})`, color: STAGE }}
+      className="shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.1em]"
+      style={{ background: `linear-gradient(90deg, ${a}, ${b})`, color: STAGE, fontFamily: MONO }}
     >
       All time
     </span>
@@ -778,9 +985,9 @@ function StreamNookHoursCard({ sn, story, a, b }: { sn: StreamNookRecap; story: 
         <div className="flex max-w-full flex-col items-center">
           <p className="max-w-full truncate text-xl font-black text-textPrimary">{story.name}</p>
           {sn.member_text && (
-            <p className="mt-1 text-sm font-extrabold uppercase tracking-[0.2em]" style={{ color: a }}>
+            <Micro size={12} className="mt-1 block font-bold" style={{ color: a }}>
               {sn.member_text}
-            </p>
+            </Micro>
           )}
         </div>
       </Rise>
@@ -955,20 +1162,24 @@ function CollectionCard({ col, story, a, b }: { col: RecapCollection; story: Rec
               ))}
             </ol>
             {tw.rarest && (
+              // The rarest pull is a foil card: a foil edge, the sheen across it.
+              <div className="relative rounded-2xl p-[1.5px]" style={{ background: foil(a, b) }}>
               <div
-                className="glaze-inset flex min-w-0 items-center gap-3 rounded-2xl p-2.5"
-                style={{ background: `linear-gradient(120deg, ${mix(a, 30)}, ${mix(b, 12)})` }}
+                className="relative flex min-w-0 items-center gap-3 overflow-hidden rounded-[14.5px] p-2.5"
+                style={{ background: `linear-gradient(120deg, ${mix(a, 30, STAGE)}, ${mix(b, 12, STAGE)})` }}
               >
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl p-1.5" style={{ background: STAGE }}>
+                <Sheen delay={0.9} />
+                <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl p-1.5" style={{ background: STAGE }}>
                   <img src={tw.rarest.badge.image_url} alt="" aria-hidden draggable={false} className="h-full w-full object-contain" />
                 </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-extrabold uppercase tracking-[0.18em]" style={{ color: a }}>
+                <div className="relative min-w-0 flex-1">
+                  <Micro className="block font-bold" style={{ color: a }}>
                     Rarest pull
-                  </p>
+                  </Micro>
                   <p className="truncate text-base font-black leading-tight text-textPrimary">{tw.rarest.badge.name}</p>
                   <p className="truncate text-xs font-semibold text-textSecondary">{tw.rarest.line}</p>
                 </div>
+              </div>
               </div>
             )}
           </Rise>
@@ -1061,7 +1272,7 @@ function MemesCard({ memes, a, b }: { memes: RecapMemes } & Colors) {
         <Decor emote={memes.verdict_emote} className="mb-1 h-[clamp(52px,17cqw,76px)]" turn={6} step={2} />
       </Rise>
       <Rise step={2} className="flex flex-col gap-2">
-        <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-textSecondary">Chat's top emotes on 7TV</p>
+        <Micro className="text-textSecondary">Chat's top emotes on 7TV</Micro>
         <ol className="grid grid-cols-6 gap-1.5" aria-label="Chat's top emotes, the ones you sent first">
           {memes.wall.map((m, i) => {
             const lit = m.count_text !== null;
@@ -1095,9 +1306,9 @@ function MemesCard({ memes, a, b }: { memes: RecapMemes } & Colors) {
       </Rise>
       {memes.trending.length > 0 && (
         <Rise step={3} className={`${TILE} flex min-w-0 flex-col gap-2 px-3.5 py-3`}>
-          <p className="text-xs font-extrabold uppercase tracking-[0.18em]" style={{ color: a }}>
+          <Micro className="font-bold" style={{ color: a }}>
             Trending this week
-          </p>
+          </Micro>
           <div className="flex min-w-0 items-center justify-between gap-2 overflow-hidden">
             {memes.trending.slice(0, 7).map((e) => (
               <Tooltip key={e.id} content={e.text}>
@@ -1164,6 +1375,19 @@ function IntroCard({ card, story, a, b, hint }: { card: CardOf<'intro'>; story: 
         </h2>
       </Rise>
       <Rise step={1} className="relative mx-auto mt-[13cqw] aspect-square w-[62%]">
+        {/* The veil: the column's full width, under the orbit's lower half,
+            soft at its top and bottom. */}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute left-1/2 top-[6%] h-[100%] w-[100cqw] -translate-x-1/2"
+          style={{
+            maskImage: 'linear-gradient(180deg, transparent, black 22%, black 74%, transparent)',
+            WebkitMaskImage: 'linear-gradient(180deg, transparent, black 22%, black 74%, transparent)',
+          }}
+        >
+          <Veil a={a} b={b} />
+          <Grain />
+        </span>
         <svg aria-hidden className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100">
           <circle cx={50} cy={50} r={50} fill="none" stroke="white" strokeOpacity={0.14} strokeWidth={0.5} strokeDasharray="1.5 2.5" />
         </svg>
@@ -1183,13 +1407,19 @@ function IntroCard({ card, story, a, b, hint }: { card: CardOf<'intro'>; story: 
       </Rise>
       <Rise step={2} className="mt-5 flex min-w-0 flex-col items-center text-center">
         <p className="max-w-full truncate text-xl font-black text-textPrimary">{story.name}</p>
-        <p className="max-w-full truncate text-sm text-textSecondary">@{story.login}</p>
+        <Micro className="mt-1 max-w-full truncate text-textSecondary">
+          @{story.login} · {story.year}
+        </Micro>
       </Rise>
       <Rise step={3} className="mt-auto flex flex-col items-center pt-4 text-center">
         <Hero text={card.hours_text} a={a} b={b} size="text-[clamp(76px,27cqw,136px)]" />
         {card.days_text && <p className="mt-1.5 text-base text-textSecondary">{card.days_text}</p>}
       </Rise>
-      {hint && <p className="mt-4 text-center text-xs text-textSecondary">{hint}</p>}
+      {hint && (
+        <Micro size={10} className="mt-4 text-center text-textSecondary opacity-80">
+          {hint}
+        </Micro>
+      )}
     </div>
   );
 }
@@ -1206,11 +1436,29 @@ function ChannelsCard({ card, a, b }: { card: CardOf<'channels'> } & Colors) {
       </Rise>
       {top && (
         <Rise step={1} className="flex flex-1 flex-col items-center justify-center gap-4">
-          <Ringed url={top.avatar_url} a={a} b={b} className="aspect-square w-[46%]" />
+          <span className="relative aspect-square w-[46%]">
+            {/* The spotlight's pool: a halftone halo, densest at the ring. */}
+            <Halftone
+              cols={30}
+              rows={30}
+              color={a}
+              max={0.42}
+              opacity={0.75}
+              className="absolute left-1/2 top-1/2 h-[178%] w-[178%] -translate-x-1/2 -translate-y-1/2"
+              // Lit from above: full over the ring's top half, gone before
+              // the name under it.
+              weight={(x, y) => {
+                const d = Math.hypot(x - 0.5, y - 0.5) * 2;
+                const ring = d < 0.58 ? 0 : 1.15 - (d - 0.58) * 2.6;
+                return ring * Math.min(1, Math.max(0, (0.78 - y) * 3.2));
+              }}
+            />
+            <FoilRinged url={top.avatar_url} a={a} b={b} className="absolute inset-0" />
+          </span>
           <div className="flex max-w-full flex-col items-center text-center">
-            <p className="text-xs font-extrabold uppercase tracking-[0.22em]" style={{ color: b }}>
+            <Micro className="font-bold" style={{ color: b }}>
               Number one
-            </p>
+            </Micro>
             <p className="max-w-full truncate text-[clamp(30px,10cqw,46px)] font-black leading-tight tracking-tight text-textPrimary">
               {top.name}
             </p>
@@ -1230,9 +1478,13 @@ function ChannelsCard({ card, a, b }: { card: CardOf<'channels'> } & Colors) {
                   {i + 2}
                 </span>
                 <Picture url={c.avatar_url} className="h-10 w-10 shrink-0 rounded-full" />
-                <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 flex-1 flex-col">
                   <p className="truncate text-sm font-bold text-textPrimary">{c.name}</p>
-                  {c.line && <p className="truncate text-xs tabular-nums text-textSecondary">{c.line}</p>}
+                  {c.line && (
+                    <Micro size={10} className="truncate text-textSecondary">
+                      {c.line}
+                    </Micro>
+                  )}
                 </div>
               </li>
             ))}
@@ -1265,6 +1517,19 @@ function CategoriesCard({ card, a, b }: { card: CardOf<'categories'> } & Colors)
       </Rise>
       <div className="flex flex-1 flex-col justify-center gap-5">
       <div className="relative flex items-center justify-center" style={{ height: '58cqw' }}>
+        {/* The hand is dealt over a halftone floor that thins upward and to
+            the sides. */}
+        <Halftone
+          cols={36}
+          rows={20}
+          color={b}
+          max={0.44}
+          opacity={0.55}
+          className="absolute left-1/2 top-[38%] h-[62%] w-[100cqw] -translate-x-1/2"
+          // A floor line under the hand: densest just under the covers'
+          // feet, gone by the box's foot (the name sits below it).
+          weight={(x, y) => (1 - Math.abs(y - 0.62) * 3.4) * (1.15 - Math.abs(x - 0.5) * 1.5)}
+        />
         {[...shown.keys()].reverse().map((i) => {
           const c = shown[i];
           const [x, turn, scale] = FAN[i];
@@ -1305,9 +1570,9 @@ function CategoriesCard({ card, a, b }: { card: CardOf<'categories'> } & Colors)
           <ol start={2} className="grid grid-cols-2 gap-x-4 gap-y-1.5">
             {rest.map((c, i) => (
               <li key={c.name} className="flex min-w-0 items-baseline gap-2 text-sm">
-                <span className="font-black tabular-nums" style={{ color: b }}>
-                  {i + 2}
-                </span>
+                <Micro className="font-bold" style={{ color: b }}>
+                  {String(i + 2).padStart(2, '0')}
+                </Micro>
                 <span className="truncate font-semibold text-textPrimary">{c.name}</span>
               </li>
             ))}
@@ -1329,7 +1594,15 @@ function ChatCard({ card, story, a, b }: { card: CardOf<'chat'>; story: RecapSto
         </CardTitle>
       </Rise>
       <Rise step={1} className="flex flex-1 flex-col justify-center">
-        <Hero text={card.messages_text} a={a} b={b} size="text-[clamp(84px,30cqw,150px)]" align="start" />
+        {/* Five digits and up step down a size so the count never runs past
+            the column (on dev, "14,208" is cut off at the right edge). */}
+        <Hero
+          text={card.messages_text}
+          a={a}
+          b={b}
+          size={splitLead(card.messages_text).lead.length > 5 ? 'text-[clamp(64px,21cqw,112px)]' : 'text-[clamp(84px,30cqw,150px)]'}
+          align="start"
+        />
         <p className="mt-2 text-lg text-textSecondary">sent in chat in {story.year}</p>
       </Rise>
       {card.emotes.length > 0 && (
@@ -1342,11 +1615,15 @@ function ChatCard({ card, story, a, b }: { card: CardOf<'chat'>; story: RecapSto
             {card.emotes.map((e, i) => (
               <li
                 key={e.id}
-                className={`${TILE} flex min-w-0 flex-1 flex-col items-center justify-end gap-2 px-1.5 pb-2.5 pt-3`}
+                className={`${TILE} relative flex min-w-0 flex-1 flex-col items-center justify-end gap-2 overflow-hidden px-1.5 pb-2.5 pt-3`}
                 style={i === 0 ? { background: `linear-gradient(180deg, ${mix(a, 30)}, ${mix(b, 10)})` } : undefined}
               >
-                <EmoteImage key={e.image_url} emote={e} box={i === 0 ? 'h-14' : 'h-10'} />
-                <span className="max-w-full truncate text-xs font-semibold tabular-nums text-textSecondary">{e.count_text}</span>
+                <span className="relative flex flex-col items-center gap-2">
+                  <EmoteImage key={e.image_url} emote={e} box={i === 0 ? 'h-14' : 'h-10'} />
+                  <Micro size={10} className="max-w-full truncate text-textSecondary">
+                    {e.count_text}
+                  </Micro>
+                </span>
               </li>
             ))}
           </ol>
@@ -1428,33 +1705,58 @@ function YearsCard({ card, story, a, b }: { card: CardOf<'years'>; story: RecapS
           {card.title}
         </CardTitle>
       </Rise>
+      {/* Every year as a stack of halftone dots (grainrad), this one lit in
+          the page's colors from its foot up. */}
       <ol className="flex min-h-[220px] flex-1 items-stretch justify-center gap-3 pt-2">
         {card.bars.map((bar, i) => {
           const now = bar.year === story.year;
-          const pct = Math.max(5, Math.min(100, bar.fraction * 100));
+          const ROWS = 16;
+          const lit = Math.max(1, Math.round(Math.min(1, bar.fraction) * ROWS));
           const { lead, rest } = splitLead(bar.hours_text);
           return (
             <li key={bar.year} className="flex min-w-0 max-w-[104px] flex-1 flex-col items-center gap-2">
-              <div className="flex w-full flex-1 flex-col items-center justify-end gap-2">
-                <span className="flex flex-col items-center leading-none">
-                  <span className={`font-black tabular-nums tracking-tight ${now ? 'text-[clamp(22px,7cqw,32px)] text-textPrimary' : 'text-lg text-textSecondary'}`}>
-                    {lead}
+              <motion.div
+                className="relative w-full flex-1 pt-[clamp(48px,15cqw,64px)]"
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, ease: EASE, delay: 0.15 + i * 0.08 }}
+              >
+                <div className="relative h-full w-full">
+                  <svg aria-hidden viewBox={`0 0 3 ${ROWS}`} preserveAspectRatio="xMidYMax meet" className="absolute inset-0 h-full w-full">
+                    {Array.from({ length: lit }, (_, k) =>
+                      [0, 1, 2].map((c) => {
+                        const t = k / Math.max(1, ROWS - 1);
+                        return (
+                          <circle
+                            key={`${k}-${c}`}
+                            cx={c + 0.5}
+                            cy={ROWS - k - 0.5}
+                            r={now ? 0.44 : 0.3}
+                            fill={now ? `color-mix(in srgb, ${b} ${Math.round(t * 100)}%, ${a})` : 'rgba(255,255,255,0.34)'}
+                          />
+                        );
+                      }),
+                    )}
+                  </svg>
+                  {/* The hours ride the top of their stack. */}
+                  <span
+                    className="absolute inset-x-0 flex flex-col items-center leading-none"
+                    style={{ bottom: `calc(${(lit / ROWS) * 100}% + 8px)` }}
+                  >
+                    <span className={`font-black tabular-nums tracking-tight ${now ? 'text-[clamp(22px,7cqw,32px)] text-textPrimary' : 'text-lg text-textSecondary'}`}>
+                      {lead}
+                    </span>
+                    {rest && (
+                      <Micro size={9.5} className="mt-1 truncate text-textSecondary">
+                        {rest}
+                      </Micro>
+                    )}
                   </span>
-                  {rest && <span className="mt-0.5 truncate text-xs text-textSecondary">{rest}</span>}
-                </span>
-                <motion.div
-                  className={`w-full origin-bottom rounded-2xl ${now ? '' : 'glaze-inset bg-white/[0.1]'}`}
-                  style={{
-                    height: `${pct}%`,
-                    background: now ? `linear-gradient(180deg, ${a}, ${b})` : undefined,
-                    boxShadow: now ? 'inset 0 1px 0 rgba(255,255,255,0.35), inset 0 0 24px rgba(255,255,255,0.12)' : undefined,
-                  }}
-                  initial={{ scaleY: 0 }}
-                  animate={{ scaleY: 1 }}
-                  transition={{ duration: 0.6, ease: EASE, delay: 0.15 + i * 0.08 }}
-                />
-              </div>
-              <span className={`text-base font-black tabular-nums ${now ? 'text-textPrimary' : 'text-textSecondary'}`}>{bar.year}</span>
+                </div>
+              </motion.div>
+              <Micro size={13} className={`font-bold ${now ? 'text-textPrimary' : 'text-textSecondary'}`}>
+                {bar.year}
+              </Micro>
             </li>
           );
         })}
