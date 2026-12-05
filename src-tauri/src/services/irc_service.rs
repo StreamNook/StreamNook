@@ -2968,10 +2968,25 @@ impl IrcService {
 
                 // Receiving a channel message proves its JOIN landed — the
                 // strongest, cheapest ack signal for the tracker.
-                confirm_join_if_pending(
-                    chat_msg.channel.trim_start_matches('#').to_lowercase().as_str(),
-                )
-                .await;
+                let ch_key = chat_msg.channel.trim_start_matches('#').to_lowercase();
+                confirm_join_if_pending(ch_key.as_str()).await;
+
+                // Learn the connected account's authoritative channel badges from
+                // their own PRIVMSG echoes (SN-762): Twitch USERSTATE often sends
+                // `moderator/1` for a Lead Moderator whereas PRIVMSG carries the
+                // real `lead_moderator/1` badge.
+                if let Some((own_login, own_id)) = ChatRules::own_identity() {
+                    let is_own = (!own_id.is_empty() && own_id == chat_msg.user_id)
+                        || (!own_login.is_empty() && own_login.eq_ignore_ascii_case(&chat_msg.username));
+                    if is_own {
+                        if let Some(raw_badges) = Self::extract_tag_value(enhanced_message, "badges") {
+                            let ordered = crate::models::chat_layout::order_twitch_badge_tag(&raw_badges);
+                            if !ordered.is_empty() {
+                                get_user_badges_cache().lock().await.insert(ch_key.clone(), ordered);
+                            }
+                        }
+                    }
+                }
 
                 // Rule engine: ignores, highlights, mentions, saved filters,
                 // history ring. One snapshot read, stamps onto metadata. An
@@ -3168,7 +3183,13 @@ impl IrcService {
             // Extract badges from USERSTATE and cache them per channel
             if let Some(badges) = Self::extract_tag_value(trimmed, "badges") {
                 // In chat order, so rows built or repainted from it match everyone else's.
-                let badges = crate::models::chat_layout::order_twitch_badge_tag(&badges);
+                let ordered = crate::models::chat_layout::order_twitch_badge_tag(&badges);
+                let badges = if let Some(ref ch) = channel_name {
+                    let existing = get_user_badges_cache().lock().await.get(ch).cloned();
+                    merge_own_userstate_badges(existing.as_deref(), &ordered)
+                } else {
+                    ordered
+                };
                 debug!(
                     "[IRC Chat] Caching user badges from USERSTATE for {:?}: {}",
                     channel_name, badges
@@ -6676,6 +6697,33 @@ fn redemption_message(r: &RedemptionRow, segments: Vec<MessageSegment>, timestam
     msg
 }
 
+/// Merge a newly arrived `USERSTATE` badge tag with the cached badges for that
+/// channel. Twitch `USERSTATE` frequently reports `moderator/1` for a Lead
+/// Moderator whereas `PRIVMSG` reports `lead_moderator/1` (SN-762). If the
+/// cache already knows `lead_moderator/<v>` and `USERSTATE` still says the user
+/// is a `moderator/<v>` (without `lead_moderator/`), preserve the Lead
+/// Moderator badge; if `USERSTATE` drops `moderator/` altogether (unmodded),
+/// accept the downgrade.
+fn merge_own_userstate_badges(existing: Option<&str>, incoming_userstate: &str) -> String {
+    let Some(lead_token) = existing
+        .and_then(|e| e.split(',').find(|tok| tok.starts_with("lead_moderator/")))
+    else {
+        return incoming_userstate.to_string();
+    };
+    if incoming_userstate.split(',').any(|tok| tok.starts_with("lead_moderator/")) {
+        return incoming_userstate.to_string();
+    }
+    let has_mod = incoming_userstate.split(',').any(|tok| tok.starts_with("moderator/"));
+    if !has_mod {
+        return incoming_userstate.to_string();
+    }
+    let merged: Vec<&str> = incoming_userstate
+        .split(',')
+        .map(|tok| if tok.starts_with("moderator/") { lead_token } else { tok })
+        .collect();
+    crate::models::chat_layout::order_twitch_badge_tag(&merged.join(","))
+}
+
 /// The badges a sent row carries: the channel's USERSTATE badges from the
 /// connection's cache when the sender is the connected account and the cache
 /// has them, else whatever the page passed.
@@ -8874,5 +8922,32 @@ mod command_by_token_tests {
         assert_eq!(busy.len(), PENDING_PER_CHANNEL);
         // The busy channel lost its own oldest, in order.
         assert_eq!(&*busy[0].text, "b50");
+    }
+
+    #[test]
+    fn userstate_moderator_does_not_downgrade_cached_lead_moderator() {
+        assert_eq!(
+            merge_own_userstate_badges(
+                Some("lead_moderator/1,subscriber/12"),
+                "moderator/1,subscriber/12,turbo/1",
+            ),
+            "lead_moderator/1,subscriber/12,turbo/1"
+        );
+        // Unmodded in USERSTATE: do not keep lead_moderator.
+        assert_eq!(
+            merge_own_userstate_badges(
+                Some("lead_moderator/1,subscriber/12"),
+                "subscriber/12",
+            ),
+            "subscriber/12"
+        );
+        // Regular mod stays regular mod.
+        assert_eq!(
+            merge_own_userstate_badges(
+                Some("moderator/1,subscriber/12"),
+                "moderator/1,subscriber/12",
+            ),
+            "moderator/1,subscriber/12"
+        );
     }
 }
