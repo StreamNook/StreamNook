@@ -20,7 +20,7 @@ import { armThaw, touchPauseIntent } from './chat/chatHold';
 import { lineButtons, type LineButton } from './chat/modLine';
 import { bindLineStrips, bindLineWheel, useLineArt, useLineButtons } from './chat/lineArt';
 import { collectMarks, FALLBACK_MARK_KINDS } from './chat/scrollbarMarkLayout';
-import { spacerScrollTop, supportsOverflowAnchor } from './chat/stackSpacer';
+import { spacerScrollTop } from './chat/stackSpacer';
 import { IS_MAC, IS_MOBILE } from '../utils/platform';
 import { releaseRowImagesOnUnmount } from '../utils/releaseImages';
 import { stripesFor, type StripeRow } from '../utils/chatStripes';
@@ -502,25 +502,47 @@ const ChatMessageList = memo(function ChatMessageList({
   const lastUnseenRef = useRef(0);
   const settleJoinRef = useRef<(origin: 'start' | 'scroll' | 'landing') => void>(() => {});
   const containerRef = useRef<HTMLDivElement>(null);
-  // A browser without overflow anchoring (WebKit) would show the rows jump by
-  // the spacer's change; the same layout pass moves the scroll by it.
+  // Last committed scrollTop, updated on every scroll and programmatic write so
+  // shrinking topSpace (e.g. closing a pinned message while paused near the
+  // bottom) still knows the pre-clamp scrollTop and keeps rows dead still.
+  const lastScrollTopRef = useRef<number | null>(null);
+  const isAdjustingSpacerRef = useRef(false);
+  const spacerAdjustRafRef = useRef<number | null>(null);
+  // Changing `paddingTop` on `contentRef` suppresses Chromium CSS scroll
+  // anchoring (W3C CSS Scroll Anchoring §2.2), and WebKit has none. Compensate
+  // synchronously in the same layout pass on every engine so opening/closing a
+  // pinned message never moves a single chat row (SN-789).
   const spacerRef = useRef(topSpace);
   useLayoutEffect(() => {
     const prev = spacerRef.current;
     spacerRef.current = topSpace;
     const el = containerRef.current;
     if (!el || prev === topSpace) return;
-    // A live list stays on its newest rows; a list read higher up moves by the change.
+    const isLive = !isPausedRef.current && !userScrolledUpRef.current && wasAtBottomRef.current;
     const next = spacerScrollTop({
       prev,
       next: topSpace,
-      scrollTop: el.scrollTop,
+      scrollTop: lastScrollTopRef.current ?? el.scrollTop,
       scrollHeight: el.scrollHeight,
       clientHeight: el.clientHeight,
-      anchorSupported: supportsOverflowAnchor(),
+      isLive,
     });
-    if (next !== el.scrollTop) el.scrollTop = next;
+    if (next !== el.scrollTop) {
+      isAdjustingSpacerRef.current = true;
+      el.scrollTop = next;
+      lastScrollTopRef.current = el.scrollTop;
+      if (spacerAdjustRafRef.current !== null) cancelAnimationFrame(spacerAdjustRafRef.current);
+      spacerAdjustRafRef.current = requestAnimationFrame(() => {
+        spacerAdjustRafRef.current = null;
+        isAdjustingSpacerRef.current = false;
+      });
+    } else {
+      lastScrollTopRef.current = el.scrollTop;
+    }
   }, [topSpace]);
+  useEffect(() => () => {
+    if (spacerAdjustRafRef.current !== null) cancelAnimationFrame(spacerAdjustRafRef.current);
+  }, []);
   // Inner messages-wrapper div. We observe its size with a ResizeObserver so
   // that any height change (badge/emote/cosmetic images settling in after a
   // new message's first paint, content-visibility resolving to a slightly
@@ -530,6 +552,29 @@ const ChatMessageList = memo(function ChatMessageList({
   // when async content finished sizing.
   const contentRef = useRef<HTMLDivElement>(null);
   const isScrollingProgrammatically = useRef(false);
+  const autoScrollTimerRef = useRef<number | null>(null);
+  const autoScrollClearTimerRef = useRef<number | null>(null);
+  const channelLoadTimerRef = useRef<number | null>(null);
+  const resizeClearTimerRef = useRef<number | null>(null);
+  const cancelAutoScrollTimers = useCallback(() => {
+    if (autoScrollTimerRef.current !== null) {
+      window.clearTimeout(autoScrollTimerRef.current);
+      autoScrollTimerRef.current = null;
+    }
+    if (autoScrollClearTimerRef.current !== null) {
+      window.clearTimeout(autoScrollClearTimerRef.current);
+      autoScrollClearTimerRef.current = null;
+    }
+    if (channelLoadTimerRef.current !== null) {
+      window.clearTimeout(channelLoadTimerRef.current);
+      channelLoadTimerRef.current = null;
+    }
+    if (resizeClearTimerRef.current !== null) {
+      window.clearTimeout(resizeClearTimerRef.current);
+      resizeClearTimerRef.current = null;
+    }
+  }, []);
+  useEffect(() => cancelAutoScrollTimers, [cancelAutoScrollTimers]);
   const wasAtBottomRef = useRef(true); // Track if we were at bottom BEFORE new messages
   const prevMessageCountRef = useRef(0); // Track previous message count for channel switch detection
   // Resume-glide animation state (see scrollToBottom). While a glide is in
@@ -766,9 +811,11 @@ const ChatMessageList = memo(function ChatMessageList({
   const handleWheel = useCallback((e: React.WheelEvent) => {
     if (e.deltaY < 0) {
       const unseen = endFreezeForScroll();
-      // Scrolling UP (away from bottom). Setting the ref here also halts every
-      // programmatic re-pin below on the very next frame, so the snap-back
-      // cannot yank the view back down before React commits the paused state.
+      // Scrolling UP (away from bottom). Cancel any pending auto-scroll timers
+      // and release the programmatic guard immediately so stale re-pins can
+      // never swallow this scroll or yank chat back down (SN-789).
+      cancelAutoScrollTimers();
+      isScrollingProgrammatically.current = false;
       userScrolledUpRef.current = true;
       userPausesRef.current += 1;
       onPauseIntent?.(unseen > 0 ? { unseen } : undefined);
@@ -776,7 +823,7 @@ const ChatMessageList = memo(function ChatMessageList({
       // Scrolling DOWN (toward bottom) - clear the flag
       userScrolledUpRef.current = false;
     }
-  }, [onPauseIntent, endFreezeForScroll]);
+  }, [onPauseIntent, endFreezeForScroll, cancelAutoScrollTimers]);
 
   // Grabbing the scrollbar is a scroll-up like a wheel notch up: the list
   // stops following at once and chat pauses, so a message arriving mid-drag
@@ -797,11 +844,13 @@ const ChatMessageList = memo(function ChatMessageList({
       selectDragRef.current = { fromBottom: el.scrollHeight - el.clientHeight - el.scrollTop };
     }
     if (e.pointerType === 'touch' || e.button !== 0 || e.target !== e.currentTarget) return;
+    cancelAutoScrollTimers();
+    isScrollingProgrammatically.current = false;
     const unseen = endFreezeForScroll();
     userPausesRef.current += 1;
     onPauseIntent?.(unseen > 0 ? { deliberate: true, unseen } : { deliberate: true });
     userScrolledUpRef.current = true;
-  }, [onPauseIntent, endFreezeForScroll]);
+  }, [onPauseIntent, endFreezeForScroll, cancelAutoScrollTimers]);
 
   // The keyboard scrolls the list too once it has focus (it is focusable, see
   // the scroller below): PageUp, Home and ArrowUp read back like a wheel notch
@@ -987,11 +1036,19 @@ const ChatMessageList = memo(function ChatMessageList({
       cancelAnimationFrame(frame);
       window.clearTimeout(after);
       frame = 0;
+      if (dimmed) {
+        delete dimmed.dataset.rowsMoving;
+        dimmed = null;
+      }
+      seen = new Map();
+      seenRow = null;
+      seenSpot = null;
     };
     // Rows may have moved unseen while the list was not drawn, so a start
-    // counts as a move.
+    // counts as a move. Run only while a pointer is actually over the chat list
+    // so AFK moderators never burn 60 fps of forced DOM layout reads (SN-789).
     const startLoop = () => {
-      if (frame || document.hidden) return;
+      if (frame || document.hidden || spot === null) return;
       movedAt = performance.now();
       seen = new Map();
       seenRow = null;
@@ -1000,18 +1057,20 @@ const ChatMessageList = memo(function ChatMessageList({
     };
     const onVisibility = () => {
       if (document.hidden) stopLoop();
-      else startLoop();
+      else if (spot !== null) startLoop();
     };
 
     const onMove = (e: PointerEvent) => {
       spot = { x: e.clientX, y: e.clientY };
       if (e.pointerType === 'touch') return;
+      startLoop();
       setOpen(e.target instanceof Element ? e.target.closest('.chat-message-row') : null);
     };
     const onLeave = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
       spot = null;
       setOpen(null);
+      stopLoop();
     };
 
     // The reason picker's pause: the count of the viewer's own pauses when it
@@ -1108,7 +1167,6 @@ const ChatMessageList = memo(function ChatMessageList({
     el.addEventListener('click', onTap);
     el.addEventListener(PICKER_EVENT, onPicker);
     document.addEventListener('visibilitychange', onVisibility);
-    startLoop();
     return () => {
       stopLoop();
       window.clearTimeout(resumeLater);
@@ -1164,9 +1222,12 @@ const ChatMessageList = memo(function ChatMessageList({
       if (!wasAtBottomRef.current) return;
       isScrollingProgrammatically.current = true;
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
+      lastScrollTopRef.current = containerRef.current.scrollTop;
       // Brief lock so the synthetic scroll event the browser emits doesn't
       // get interpreted as a "user scrolled away" event.
-      setTimeout(() => {
+      if (resizeClearTimerRef.current !== null) window.clearTimeout(resizeClearTimerRef.current);
+      resizeClearTimerRef.current = window.setTimeout(() => {
+        resizeClearTimerRef.current = null;
         isScrollingProgrammatically.current = false;
       }, 60);
     });
@@ -1217,14 +1278,18 @@ const ChatMessageList = memo(function ChatMessageList({
     }
 
     // NOT PAUSED: Always scroll to bottom, now (before paint), then once more
-    // after content-visibility resolves for anything further up.
+    // after content-visibility resolves for anything further up. Cancel any
+    // earlier pending timers so rapid bursts never stack overlapping unlocks.
+    cancelAutoScrollTimers();
     isScrollingProgrammatically.current = true;
     containerRef.current.scrollTop = containerRef.current.scrollHeight;
+    lastScrollTopRef.current = containerRef.current.scrollTop;
     wasAtBottomRef.current = true;
 
     // Second scroll: short delay to catch content-visibility final height calculation
     // This fixes the issue where new messages appear partially behind the input box
-    setTimeout(() => {
+    autoScrollTimerRef.current = window.setTimeout(() => {
+      autoScrollTimerRef.current = null;
       if (!containerRef.current || isPaused) return;
       if (!isChannelLoad && userScrolledUpRef.current) return;
       if (isResumeAnimatingRef.current) return;
@@ -1233,35 +1298,47 @@ const ChatMessageList = memo(function ChatMessageList({
       if (hoverFrozenRef.current || joinedRef.current) return;
       isScrollingProgrammatically.current = true;
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
+      lastScrollTopRef.current = containerRef.current.scrollTop;
       wasAtBottomRef.current = true;
       
       // Extend lock to 150ms to swallow any layout-shift scroll events
-      setTimeout(() => {
+      if (autoScrollClearTimerRef.current !== null) window.clearTimeout(autoScrollClearTimerRef.current);
+      autoScrollClearTimerRef.current = window.setTimeout(() => {
+        autoScrollClearTimerRef.current = null;
         isScrollingProgrammatically.current = false;
       }, 150);
     }, 50);
     
     // For channel loads, do a third scroll after longer delay
     if (isChannelLoad) {
-      setTimeout(() => {
+      channelLoadTimerRef.current = window.setTimeout(() => {
+        channelLoadTimerRef.current = null;
         // A hover pause holds or settles the view itself.
         if (containerRef.current && !hoverFrozenRef.current && !joinedRef.current) {
           isScrollingProgrammatically.current = true;
           containerRef.current.scrollTop = containerRef.current.scrollHeight;
-          setTimeout(() => {
+          lastScrollTopRef.current = containerRef.current.scrollTop;
+          if (autoScrollClearTimerRef.current !== null) window.clearTimeout(autoScrollClearTimerRef.current);
+          autoScrollClearTimerRef.current = window.setTimeout(() => {
+            autoScrollClearTimerRef.current = null;
             isScrollingProgrammatically.current = false;
           }, 150);
         }
       }, 150);
     }
-  }, [lastMessageId, isPaused, messages.length]); // Track lastMessageId to handle buffer trimming updates
+  }, [lastMessageId, isPaused, messages.length, cancelAutoScrollTimers]); // Track lastMessageId to handle buffer trimming updates
 
   // Handle scroll events - this updates wasAtBottomRef for the NEXT message arrival
   const handleScroll = useCallback(() => {
     if (!containerRef.current) return;
+    if (isAdjustingSpacerRef.current) {
+      lastScrollTopRef.current = containerRef.current.scrollTop;
+      return;
+    }
     if (!isScrollingProgrammatically.current) pauseOnSelectDrag(containerRef.current);
 
     const { scrollTop, scrollHeight, clientHeight } = containerRef.current;
+    lastScrollTopRef.current = scrollTop;
     const distanceToBottom = scrollHeight - clientHeight - scrollTop;
     
     // Update "was at bottom" state (used by the NEXT render's auto-scroll check)

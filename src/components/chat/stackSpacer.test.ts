@@ -63,17 +63,18 @@ describe('a browser without overflow anchoring', () => {
     expect(spacerScrollTop(live)).toBe(2400);
     const reading = { ...live, scrollTop: 1000 };
     expect(spacerScrollTop(reading)).toBe(1140);
-    // Shrinking works the same way, and an anchoring browser is left alone.
+    // Shrinking works the same way, and an explicit isLive=false keeps a paused list near the
+    // bottom anchored to its pre-change row instead of snapping to the live bottom.
     expect(spacerScrollTop({ ...reading, prev: 180, next: 40 })).toBe(860);
+    expect(spacerScrollTop({ prev: 220, next: 44, scrollTop: 2370, scrollHeight: 2824, clientHeight: 600, isLive: false })).toBe(2194);
     expect(spacerScrollTop({ ...live, anchorSupported: true })).toBe(live.scrollTop);
   });
 
-  it('the list applies it in a layout effect on the spacer, and asks the browser which it is', () => {
+  it('the list applies spacer compensation unconditionally on both Chromium and WebKit (paddingTop suppresses CSS scroll anchoring)', () => {
     const list = read('src/components/ChatMessageList.tsx');
-    expect(list).toContain('anchorSupported: supportsOverflowAnchor()');
     expect(list).toContain('spacerScrollTop({');
+    expect(list).not.toContain('anchorSupported: supportsOverflowAnchor()');
     expect(list).toMatch(/useLayoutEffect\(\(\) => \{\s*const prev = spacerRef\.current;/);
-    expect(read('src/components/chat/stackSpacer.ts')).toContain("CSS.supports('overflow-anchor', 'auto')");
   });
 });
 

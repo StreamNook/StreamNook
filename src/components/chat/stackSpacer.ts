@@ -32,10 +32,12 @@ export function stackSpacer(c: TopChrome): number {
 
 /**
  * How far to move `scrollTop` in the same layout pass the spacer changed in.
- * A browser with overflow anchoring keeps the rows in place by itself (Chromium);
- * one without (WebKit) would show them jump by the spacer's change.
+ * Changing `paddingTop` on the flex container suppresses CSS scroll anchoring
+ * in Chromium (CSS Scroll Anchoring §2.2) and WebKit has no overflow anchoring
+ * at all, so the list must always adjust `scrollTop` explicitly unless a caller
+ * explicitly opts out via `anchorSupported: true`.
  */
-export function spacerScrollDelta(prev: number, next: number, anchorSupported: boolean): number {
+export function spacerScrollDelta(prev: number, next: number, anchorSupported = false): number {
   if (anchorSupported) return 0;
   return next - prev;
 }
@@ -45,10 +47,13 @@ export const LIVE_BOTTOM_PX = 100;
 
 /**
  * Where `scrollTop` goes in the layout pass the spacer changed in. It reads the layout AFTER
- * the change (`scrollHeight` already holds `next`). A browser with overflow anchoring keeps the
- * rows by itself. One without moves the scroll by the change, except for a list that was
- * following live chat (within `LIVE_BOTTOM_PX` of the bottom before the change): that one stays
- * on the bottom, since adding the change to a live list knocks it off its newest rows.
+ * the change (`scrollHeight` already holds `next`).
+ * - A live list (`isLive === true`, or within `LIVE_BOTTOM_PX` of the bottom before the change
+ *   when `isLive` is not explicitly false) stays pinned to `bottom` so opening/closing a pinned
+ *   card never detaches live chat.
+ * - A paused/scrolled-up list moves by `next - prev` from its pre-change `scrollTop` (clamped
+ *   to `[0, bottom]`), keeping every visible message frozen at the exact same pixel on screen
+ *   even when `scrollHeight` shrank and the browser clamped `el.scrollTop`.
  */
 export function spacerScrollTop(o: {
   prev: number;
@@ -56,14 +61,18 @@ export function spacerScrollTop(o: {
   scrollTop: number;
   scrollHeight: number;
   clientHeight: number;
-  anchorSupported: boolean;
+  anchorSupported?: boolean;
+  isLive?: boolean;
 }): number {
-  const delta = spacerScrollDelta(o.prev, o.next, o.anchorSupported);
+  const delta = spacerScrollDelta(o.prev, o.next, o.anchorSupported ?? false);
   if (delta === 0) return o.scrollTop;
   const bottom = Math.max(0, o.scrollHeight - o.clientHeight);
-  const distanceBefore = bottom - (o.next - o.prev) - o.scrollTop;
-  if (distanceBefore < LIVE_BOTTOM_PX) return bottom;
-  return o.scrollTop + delta;
+  if (o.isLive === true) return bottom;
+  if (o.isLive === undefined) {
+    const distanceBefore = bottom - delta - o.scrollTop;
+    if (distanceBefore < LIVE_BOTTOM_PX) return bottom;
+  }
+  return Math.max(0, Math.min(bottom, o.scrollTop + delta));
 }
 
 /** Whether this browser anchors scroll to the rows when content above grows. */
