@@ -31,7 +31,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
-import { IS_MOBILE } from '../../utils/platform';
+import { IMG_DECODING, IS_MOBILE } from '../../utils/platform';
 import { Tooltip } from '../ui/Tooltip';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 import { MobileSheet } from '../../mobile/ui/MobileSheet';
@@ -600,7 +600,7 @@ function Picture({ item, onBroken, className }: { item: UploadedImage; onBroken:
       src={src}
       alt=""
       loading="lazy"
-      decoding="async"
+      decoding={IMG_DECODING}
       referrerPolicy="no-referrer"
       className={`${className} ${item.expired ? 'opacity-50' : ''}`}
       onError={() => (at + 1 < sources.length ? setAt(at + 1) : onBroken())}

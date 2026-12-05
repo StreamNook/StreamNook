@@ -8,6 +8,7 @@ import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { usePerformanceQuiet } from '../../utils/lowPower';
 import { getAppleEmojiUrl, vendorEmojiUrl } from '../../services/emojiService';
 import { Tooltip } from '../ui/Tooltip';
+import { IMG_DECODING } from '../../utils/platform';
 
 /**
  * The emoji menu for a stream title. Twitch titles take Unicode emoji, never
@@ -137,7 +138,7 @@ export function TitleEmojiPicker({ anchorRef, recent, recentHeading, onPick, onC
           alt={emoji}
           draggable={false}
           loading="lazy"
-          decoding="async"
+          decoding={IMG_DECODING}
           className="h-[26px] w-[26px] object-contain"
           onError={(e) => {
             const t = e.currentTarget;

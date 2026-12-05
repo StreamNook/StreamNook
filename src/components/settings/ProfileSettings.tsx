@@ -9,6 +9,7 @@ import { isDevAtmosphere } from '../../services/devAtmospheres';
 import { MajorCologneChrome } from '../MajorCologneChrome';
 import { getPreviewEmotes, type PreviewEmote } from '../../utils/previewChat';
 import { openBadgesWithPaintInMain, openBadgesOnStreamNookInMain } from '../../utils/openBadgesInMain';
+import { IMG_DECODING } from '../../utils/platform';
 import streamNookLogo from '../../assets/streamnook-logo-128.webp';
 import { User, Link, Unlink, Image as ImageIcon, Film, Heart, Check, ExternalLink, Lock, ArrowUpRight, Ban } from 'lucide-react';
 import {
@@ -1862,7 +1863,7 @@ const ProfileSettings = () => {
                     src={getCachedBadgeUrl(`twitch-${badge.id}/${badge.version}`) ?? badge.image_url}
                     alt={badge.title}
                     loading="lazy"
-                    decoding="async"
+                    decoding={IMG_DECODING}
                     className="w-8 h-8"
                   />
                   {badge.is_selected && <CheckChip tone="accent" />}

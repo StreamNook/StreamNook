@@ -11,6 +11,7 @@ import {
   subscribeStreamnookArt,
 } from '../../services/streamnookArt';
 import { pickSharp } from './sharpPick';
+import { IMG_DECODING } from '../../utils/platform';
 
 /** Disk copies that failed to load this session, by `failedKey` of the `src`
  *  tried. A copy in here is never drawn again, so an error can never loop. */
@@ -95,7 +96,7 @@ export function SharpBadgeImg({ src, art, cssPx, alt, className, loading, decodi
       alt={alt}
       className={className}
       loading={loading}
-      decoding={decoding}
+      decoding={decoding === 'async' ? IMG_DECODING : decoding}
       draggable={draggable}
       onLoad={ask}
       onError={onError}

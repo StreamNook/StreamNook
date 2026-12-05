@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, stagger } from 'framer-motion';
-import { IS_MOBILE } from '../../utils/platform';
+import { IMG_DECODING, IS_MOBILE } from '../../utils/platform';
 import { markBadgeArtFailed } from '../../utils/badgeArtFailures';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { chatHold } from '../../utils/hoverPause';
@@ -112,7 +112,7 @@ function PeekFace({ peeks, count }: { peeks: readonly PeekArt[]; count: number }
           aria-hidden="true"
           className="sn-badge-fold-peek"
           loading="lazy"
-          decoding="async"
+          decoding={IMG_DECODING}
           onError={(e) => {
             const el = e.currentTarget;
             if (p.remote && p.remote !== p.url && !el.dataset.remote) {

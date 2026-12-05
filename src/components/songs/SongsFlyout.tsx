@@ -23,6 +23,7 @@ import { useAppStore } from '../../stores/AppStore';
 import { subscribeTheme, themeVersion } from '../../themes';
 import { readSurface, rowTint } from '../../utils/coverTint';
 import { Logger } from '../../utils/logger';
+import { IMG_DECODING } from '../../utils/platform';
 import { fetchSongPage, onSongHistoryChanged, openSongs, type SongRow } from '../../utils/songHistory';
 import { cancelListening, getListening, subscribeListening, type Listening } from '../../utils/songListening';
 import { heardAgo } from '../../utils/songWords';
@@ -65,7 +66,7 @@ function RecentCover({ src, fallback }: { src: string | null; fallback?: string 
       width={48}
       height={48}
       loading="lazy"
-      decoding="async"
+      decoding={IMG_DECODING}
       onError={() => setStep((s) => (s === 0 && fallback ? 1 : 2))}
       className="h-12 w-12 shrink-0 rounded-lg bg-glass-hover object-cover"
     />

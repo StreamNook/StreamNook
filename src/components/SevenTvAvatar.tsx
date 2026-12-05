@@ -8,6 +8,7 @@ import {
   type ImgHTMLAttributes,
 } from 'react';
 import { useAppStore } from '../stores/AppStore';
+import { IMG_DECODING, IS_MAC } from '../utils/platform';
 import {
   isAnimatedPicture,
   isPictureRendition,
@@ -67,13 +68,24 @@ function decodeRendition(url: string): Promise<void> {
     held.delete(url);
   } else {
     img = new Image();
-    img.decoding = 'async';
+    img.decoding = IMG_DECODING;
     img.src = url;
   }
   held.set(url, img);
   if (held.size > HELD_MAX) {
     const oldest = held.keys().next().value;
     if (oldest !== undefined) held.delete(oldest);
+  }
+  // On macOS WebKit, calling img.decode() requests an asynchronous
+  // ImageFrameWorkQueue decode (1 GCD thread per animated avatar); waiting for
+  // load instead avoids spawning decoder queues while still preventing a blank swap.
+  if (IS_MAC) {
+    if (img.complete) return Promise.resolve();
+    const target = img;
+    return new Promise<void>((resolve, reject) => {
+      target.addEventListener('load', () => resolve(), { once: true });
+      target.addEventListener('error', () => reject(new Error('image load failed')), { once: true });
+    });
   }
   return img.decode();
 }
@@ -190,7 +202,7 @@ export const SevenTvAvatar = forwardRef<HTMLImageElement, SevenTvAvatarProps>(fu
   return (
     <img
       ref={setRefs}
-      decoding="async"
+      decoding={IMG_DECODING}
       {...img}
       src={shown || undefined}
       data-seventv-picture={showsSevenTv ? '' : undefined}

@@ -6,6 +6,7 @@ import { Tooltip, type TooltipChildProps } from './ui/Tooltip';
 import { parseMessage, type LinkCardShape, type MessageSegment } from '../services/twitchChat';
 import { queueEmoteForDisplayCaching, getCachedEmoteUrl, getEmoteLookup, inlineEmoteTier, rememberRowEmoteFile, sevenTvTierUrl, EmoteSet } from '../services/emoteService';
 import { isDiskCopyUrl } from '../utils/cacheFileUrl';
+import { IMG_DECODING } from '../utils/platform';
 import { getCachedEmojiUrl, parseEmojisSync } from '../services/emojiService';
 import { calculateHalfPadding } from '../utils/chatLayoutUtils';
 import { cheerBody, cheerTier, cheerUnit, leadCheerIndex } from '../utils/cheerRow';
@@ -1737,9 +1738,10 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         srcSet,
         alt: segment.content,
         loading: 'lazy',
-        // Off-thread decode. Without this every emote in a busy chat decodes
-        // synchronously at paint, on the same main thread hls.js appends from.
-        decoding: 'async',
+        // Off-thread decode on Chromium/mobile; macOS WebKit uses 'sync'
+        // because decoding="async" on animated images leaks one GCD
+        // ImageFrameWorkQueue thread per emote and exhausts the 512-thread cap.
+        decoding: IMG_DECODING,
         className: `inline-block w-auto cursor-pointer ${inGrid ? '' : 'align-middle'} hover:scale-110 transition-transform ${isOverlay ? 'z-10 drop-shadow-[0_0_2px_rgba(0,0,0,0.5)] hover:drop-shadow-[0_0_4px_color-mix(in_srgb,var(--color-warning)_80%,transparent)]' : ''}`,
         style: {
           ...gridStyle,
@@ -2027,7 +2029,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           className={`inline h-5 w-5 ${inGrid ? '' : 'align-middle'} ${marginClass}`}
           style={gridStyle}
           loading="lazy"
-          decoding="async"
+          decoding={IMG_DECODING}
           onError={(e) => {
             const t = e.currentTarget;
             // emoji-datasource-apple names some older text-default symbols
@@ -2069,7 +2071,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               alt={segment.content}
               className="inline-block h-7 w-auto align-middle"
               loading="lazy"
-              decoding="async"
+              decoding={IMG_DECODING}
               referrerPolicy="no-referrer"
               onError={(e) => {
                 e.currentTarget.style.display = 'none';
@@ -2119,7 +2121,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
             src={segment.gifUrl}
             alt={label}
             loading="lazy"
-            decoding="async"
+            decoding={IMG_DECODING}
             referrerPolicy="no-referrer"
             // text-top: the GIF's top sits on the name's line, so the name
             // stays on the first line instead of dropping to the GIF's middle
@@ -2979,7 +2981,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                   src={leadCheermote.cheermoteUrl}
                   alt={leadCheermote.content}
                   className="w-7 h-7 object-contain"
-                  decoding="async"
+                  decoding={IMG_DECODING}
                   referrerPolicy="no-referrer"
                   onError={(e) => {
                     // Fall back to the plain bits image once; if that fails
@@ -3000,7 +3002,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                 src={bitsAnimUrl}
                 alt=""
                 className="w-7 h-7 object-contain"
-                decoding="async"
+                decoding={IMG_DECODING}
                 referrerPolicy="no-referrer"
                 onError={(e) => { e.currentTarget.style.display = 'none'; }}
               />

@@ -9,6 +9,7 @@ import type { PaletteItem } from '../../utils/commandPaletteSources';
 import { formatLiveFor, formatShortCount } from '../../utils/streamStats';
 import { SevenTvAvatar } from '../SevenTvAvatar';
 import { TwitchVerifiedMark } from '../ui/TwitchGlyph';
+import { IMG_DECODING } from '../../utils/platform';
 
 /** Twitch's live preview for a channel at 2x the row's 96x54 box. `stamp`
  *  changes once per opening, so each search shows a fresh frame while
@@ -155,7 +156,7 @@ function LivePreview({ login, stamp, active }: { login: string; stamp: number; a
         src={channelPreviewUrl(login, stamp)}
         alt=""
         loading="lazy"
-        decoding="async"
+        decoding={IMG_DECODING}
         draggable={false}
         onLoad={(e) => {
           e.currentTarget.dataset.loaded = 'true';

@@ -57,7 +57,7 @@ import {
   type SurfaceKind,
 } from '../../utils/coverTint';
 import { Logger } from '../../utils/logger';
-import { IS_MOBILE } from '../../utils/platform';
+import { IMG_DECODING, IS_MOBILE } from '../../utils/platform';
 import {
   clearSongHistory,
   detailChange,
@@ -214,7 +214,7 @@ function SongArt({
         width={px}
         height={px}
         loading="lazy"
-        decoding="async"
+        decoding={IMG_DECODING}
         onLoad={() => setLoaded(true)}
         onError={() => {
           setLoaded(false);
@@ -250,7 +250,7 @@ function ChannelFace({ src, name, px }: { src?: string | null; name: string; px:
         width={px}
         height={px}
         loading="lazy"
-        decoding="async"
+        decoding={IMG_DECODING}
         onLoad={() => setLoaded(true)}
         onError={() => setFailed(true)}
         className={`absolute inset-0 h-full w-full rounded-full object-cover transition-opacity duration-150 ${loaded ? 'opacity-100' : 'opacity-0'}`}

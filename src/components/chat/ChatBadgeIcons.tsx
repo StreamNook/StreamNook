@@ -8,7 +8,7 @@ import { getBadgeImageUrl, getBadgeFallbackUrls } from '../../services/seventvSe
 import { isStreamNookBadgeOff } from '../../services/supabaseService';
 import { openBadgeInfo } from '../../stores/badgeSpotlightStore';
 import { sevenTvBadgeRef, thirdPartyBadgeRef, twitchRowBadgeRef } from '../../utils/badgeSpotlight';
-import { IS_MOBILE } from '../../utils/platform';
+import { IMG_DECODING, IS_MOBILE } from '../../utils/platform';
 import { useStillChat } from '../../utils/lowPower';
 import { CHANNEL_SPECIFIC_TWITCH_BADGES, badgeTierId, type BadgeOrderRank } from '../../utils/badgeOrder';
 import { queueBadgeForCaching, getCachedBadgeUrl } from '../../services/badgeImageCacheService';
@@ -185,7 +185,7 @@ export function ChatBadgeIcons({
         alt={info.title}
         className="sn-chat-badge block"
         loading="lazy"
-        decoding="async"
+        decoding={IMG_DECODING}
         onError={(e) => {
           // A disk copy that went missing: show Twitch's own image instead.
           const remote = info.image_url_4x || info.image_url_1x;
@@ -281,7 +281,7 @@ export function ChatBadgeIcons({
           alt={badge.title}
           className="sn-chat-badge block object-contain"
           loading="lazy"
-          decoding="async"
+          decoding={IMG_DECODING}
           onError={(e) => {
             e.currentTarget.style.display = 'none';
             markBadgeArtFailed(url);

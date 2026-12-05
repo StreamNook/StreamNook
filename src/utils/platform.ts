@@ -27,6 +27,23 @@ export const IS_ANDROID = /android/i.test(ua);
 export const IS_MAC = !IS_MOBILE && /Macintosh|Mac OS X/.test(ua);
 
 /**
+ * Default `<img decoding="...">` hint for this platform.
+ *
+ * On macOS WebKit (`WKWebView`), `decoding="async"` on animated images (AVIF,
+ * WebP, GIF) spawns one persistent `org.webkit.ImageDecoder`
+ * (`WebCore::ImageFrameWorkQueue`) serial GCD queue per decoded image in the
+ * `MemoryCache`. In a fast chat (300 to 800 msgs/min) that exhausts macOS's
+ * 512-thread `libdispatch` workqueue cap (`MAX_PTHREAD_WORKQ_THREADS`) within
+ * minutes, starving WebKit's `IPC::Connection` reply queues and deadlocking the
+ * WebContent main thread (`[PageHang]`). Verified live on macOS 27.2.1 (WebKit
+ * 22625.2.8.11.9): 520 animated images with `decoding="async"` spawned 512
+ * `ImageDecoder` threads and hung JS; `decoding="sync"` spawned 0 (8 threads).
+ *
+ * Windows (WebView2), Linux (CEF), and mobile keep `'async'`.
+ */
+export const IMG_DECODING: 'sync' | 'async' = IS_MAC ? 'sync' : 'async';
+
+/**
  * The desktop Linux engine, WebKitGTK. It re-walks the whole compositing layer
  * tree on every frame any animation runs, which Chromium (Windows) and WebKit
  * on macOS do far more cheaply, so a few always-on effects are held back there

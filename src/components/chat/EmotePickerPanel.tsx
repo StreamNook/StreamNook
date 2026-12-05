@@ -65,7 +65,7 @@ import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
 import { MOD_PREFIX, staticModifierStyle } from '../../utils/emoteModifiers';
 import { PROVIDERS } from '../../types/providers';
-import { IS_MOBILE } from '../../utils/platform';
+import { IMG_DECODING, IS_MOBILE } from '../../utils/platform';
 import { SearchField } from '../../mobile/ui/SearchField';
 import { CommandBrowser, type CommandBrowserProps } from './CommandMenu';
 import ImageUploadSection from './ImageUploadSection';
@@ -359,7 +359,7 @@ const EmoteGridItem = memo(
               srcSet={is7tv && !emote.localUrl && !showStill ? `https://cdn.7tv.app/emote/${emote.id}/1x.avif 1x, https://cdn.7tv.app/emote/${emote.id}/2x.avif 2x` : undefined}
               alt={emote.name}
               loading="lazy"
-              decoding="async"
+              decoding={IMG_DECODING}
               referrerPolicy="no-referrer"
               className={`max-h-8 w-auto max-w-full object-contain ${
                 isModifier
@@ -1428,7 +1428,7 @@ export function EmotePickerPanel({
                           src={gif.preview_url}
                           alt={gif.title || 'GIF'}
                           loading="lazy"
-                          decoding="async"
+                          decoding={IMG_DECODING}
                           referrerPolicy="no-referrer"
                           className="h-full w-full object-cover"
                         />
@@ -1562,7 +1562,7 @@ export function EmotePickerPanel({
                                     src={liveSrc}
                                     alt={emote.name}
                                     loading="lazy"
-                                    decoding="async"
+                                    decoding={IMG_DECODING}
                                     referrerPolicy="no-referrer"
                                     crossOrigin="anonymous"
                                     className="w-8 h-8 object-contain"

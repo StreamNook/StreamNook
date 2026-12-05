@@ -6,7 +6,7 @@ import { isWindowHidden, onWindowVisibility } from './windowVisibility';
 import { coveredByOverlay } from './coverage';
 import { pausedFrameAlreadyRead } from './mediaGlowPaused';
 import { Logger } from './logger';
-import { IS_LINUX, IS_MAC } from './platform';
+import { IMG_DECODING, IS_LINUX, IS_MAC } from './platform';
 import {
   ATTACK_MS,
   CALM_ATTACK_MS,
@@ -90,7 +90,7 @@ export async function sampleImageGlow(url: string, target: HTMLElement): Promise
   try {
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.decoding = 'async';
+    img.decoding = IMG_DECODING;
     img.src = url;
     await img.decode();
     if (!img.naturalWidth) return;

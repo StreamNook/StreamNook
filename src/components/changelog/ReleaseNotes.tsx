@@ -1,4 +1,5 @@
 import { useState, type MouseEvent, type ReactNode } from 'react';
+import { IMG_DECODING } from '../../utils/platform';
 import {
   Bug,
   CircleArrowUp,
@@ -140,7 +141,7 @@ const ReleaseImage = ({ url, alt, eager }: { url: string; alt: string; eager: bo
         // The lead image is the first thing on screen; lazy loading it only
         // delays the one picture everyone sees.
         loading={eager ? 'eager' : 'lazy'}
-        decoding="async"
+        decoding={IMG_DECODING}
         onLoad={() => setLoaded(true)}
         onError={() => setFailed(true)}
       />

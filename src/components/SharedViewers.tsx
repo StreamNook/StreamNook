@@ -9,6 +9,7 @@ import { collabLabel, groupWord, isTogether, type ChannelGroup } from '../utils/
 import { collabMissingFromGrid, watchCollabInMultiNook } from '../utils/collabMultiNook';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from './ui/glazeButtons';
 import { SevenTvAvatar } from './SevenTvAvatar';
+import { IMG_DECODING } from '../utils/platform';
 
 // Twitch's Shared Viewership, presented as its own thing rather than folded
 // into the viewer count: the others' faces and "Together" beside the channel's
@@ -34,7 +35,7 @@ function Avatar({ member, size }: { member: Collaborator; size: number }) {
       src={member.avatar_url}
       alt=""
       draggable={false}
-      decoding="async"
+      decoding={IMG_DECODING}
       loading="lazy"
       className="shrink-0 rounded-full object-cover"
       style={{ width: size, height: size }}
