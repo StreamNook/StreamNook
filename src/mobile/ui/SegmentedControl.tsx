@@ -16,10 +16,12 @@ export interface Segment<T extends string> {
 
 /** A segment's unread count: the red-tinted capsule on every theme (a count in
  *  the theme's colour gets overlooked), after the label, never a corner dot. */
-function segmentCount(count: number | undefined) {
+function segmentCount(count: number | undefined, compact: boolean) {
   if (!count) return null;
   return (
-    <span className="sn-unread-capsule ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-[5px] align-[1px] text-[10px] leading-none tabular-nums">
+    <span
+      className={`sn-unread-capsule ${compact ? 'ml-1 px-1' : 'ml-1.5 px-[5px]'} inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full align-[1px] text-[10px] leading-none tabular-nums`}
+    >
       {count > 99 ? '99+' : count}
     </span>
   );
@@ -44,8 +46,13 @@ export function SegmentedControl<T extends string>({
 }) {
   // One pill per control: two controls on screen must never trade pills.
   const pillId = useId();
+  const hasCounts = fill && segments.some((s) => !!s.count);
   return (
-    <div role="radiogroup" aria-label={label} className="sn-segment-track flex items-center gap-1 p-1">
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className={`sn-segment-track flex max-w-full items-center overflow-hidden p-1 ${fill ? 'w-full gap-0.5' : 'gap-1'}`}
+    >
       {segments.map((s) => {
         const on = s.value === value;
         return (
@@ -56,7 +63,7 @@ export function SegmentedControl<T extends string>({
             onClick={() => {
               if (!on) onChange(s.value);
             }}
-            className={`relative rounded-full py-1.5 ${fill ? 'flex-auto px-1.5' : 'px-3.5'}`}
+            className={`relative rounded-full py-1.5 ${fill ? 'min-w-0 flex-auto px-1' : 'px-3.5'}`}
           >
             {on && (
               <motion.span
@@ -71,11 +78,13 @@ export function SegmentedControl<T extends string>({
                 whichever weight it shows, and the track never shifts. A label
                 is one line always. */}
             <span
-              className={`relative z-10 grid whitespace-nowrap ${fill ? 'text-[min(14px,3.6vw)]' : 'text-sm'}`}
+              className={`relative z-10 grid whitespace-nowrap ${
+                fill ? (hasCounts ? 'text-[min(13.5px,3.35vw)]' : 'text-[min(14px,3.6vw)]') : 'text-sm'
+              }`}
             >
               <span aria-hidden className="invisible col-start-1 row-start-1 font-semibold">
                 {s.label}
-                {segmentCount(s.count)}
+                {segmentCount(s.count, fill)}
               </span>
               <span
                 className={`col-start-1 row-start-1 text-center transition-colors ${
@@ -83,7 +92,7 @@ export function SegmentedControl<T extends string>({
                 }`}
               >
                 {s.label}
-                {segmentCount(s.count)}
+                {segmentCount(s.count, fill)}
               </span>
             </span>
           </button>

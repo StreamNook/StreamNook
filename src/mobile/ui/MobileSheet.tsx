@@ -19,6 +19,10 @@ export interface MobileSheetProps {
    *  a page pushed on its list steps back to the list). Defaults to onClose. */
   onBack?: () => void;
   title?: string;
+  /** Quiet actions aligned to the trailing edge of the title row (for example,
+   *  the inbox sheet's mark-all-read and settings buttons, keeping the segment
+   *  track below full width). */
+  titleRight?: React.ReactNode;
   children: React.ReactNode;
   /** Max sheet height as a viewport fraction. Default 0.72. */
   maxHeightFraction?: number;
@@ -61,6 +65,7 @@ const SETTLE = { type: 'spring', stiffness: 560, damping: 42, mass: 0.7 } as con
 const SheetSurface: React.FC<Omit<MobileSheetProps, 'open'>> = ({
   onClose,
   title,
+  titleRight,
   children,
   maxHeightFraction = 0.72,
   fill = false,
@@ -188,8 +193,22 @@ const SheetSurface: React.FC<Omit<MobileSheetProps, 'open'>> = ({
                 or video's title) keeps the content's gutter, centered, two lines
                 at most. */}
             {title && (
-              <div className="mt-2 line-clamp-2 max-w-full px-4 text-center text-[16px] font-semibold leading-5 text-textPrimary">
-                {title}
+              <div className="relative mt-2 flex min-h-[28px] w-full items-center justify-center px-4">
+                <div
+                  className={`line-clamp-2 max-w-full text-center text-[16px] font-semibold leading-5 text-textPrimary ${
+                    titleRight ? 'px-16' : ''
+                  }`}
+                >
+                  {title}
+                </div>
+                {titleRight && (
+                  <div
+                    className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center"
+                    onPointerDown={(e) => e.stopPropagation()}
+                  >
+                    {titleRight}
+                  </div>
+                )}
               </div>
             )}
           </div>

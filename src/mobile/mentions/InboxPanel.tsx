@@ -297,6 +297,7 @@ export const InboxPanel: React.FC<{
   onClose: () => void;
 }> = ({ variant, onClose }) => {
   const revision = useMentionsStore((s) => s.revision);
+  const storeUnread = useMentionsStore((s) => s.unreadTotal);
   const muted = useAppStore((s) => s.settings.mentions?.muted_channels);
   const status = useWhispersStore((s) => s.status);
   const [filter, setFilter] = useState<InboxFilterId>('all');
@@ -355,17 +356,27 @@ export const InboxPanel: React.FC<{
           ids.forEach((id) => seen.current.add(id));
         }
       },
-      { root, threshold: 0.6 },
+      { root, threshold: 0.25 },
     );
     root.querySelectorAll('[data-inbox-ids]').forEach((el) => observer.observe(el));
     return () => observer.disconnect();
   }, [rows]);
   useEffect(() => {
     const ids = seen.current;
-    return () => {
+    const flushSeen = () => {
+      if (ids.size === 0) return;
       const shown = [...ids];
-      Logger.debug('[Inbox] closing, marking seen', shown.length);
+      ids.clear();
+      Logger.debug('[Inbox] marking seen', shown.length);
       markInboxSeen(shown);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushSeen();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      flushSeen();
     };
   }, []);
 
@@ -428,7 +439,9 @@ export const InboxPanel: React.FC<{
     active: true,
   });
   const mixed = new Set(mentionItems(list).map((r) => roomProvider(r.entry.room))).size > 1;
-  const unread = view?.unread_total ?? 0;
+  // Prefer the fresh All-chip unread count from the view over the 50 ms coalesced
+  // snapshot so tapping Mark all read clears the header state immediately.
+  const unread = view?.chips?.find((c) => c.id === 'all')?.unread ?? storeUnread;
   const chips = chipsOf(view);
   const heldMention = held?.kind === 'mention' ? held : null;
   const heldWhisper = held?.kind === 'whisper' ? held : null;
@@ -527,27 +540,16 @@ export const InboxPanel: React.FC<{
         </div>
       )}
       {/* The categories as the app's segmented control, each with its unread
-          count in its label (no corner dot). */}
-      <div className="shrink-0 flex items-center gap-1 px-3 pb-2">
-        <div className="flex-1 min-w-0">
-          <SegmentedControl<InboxFilterId>
-            label="Show"
-            fill
-            value={filter}
-            onChange={pick}
-            segments={chips.map((c) => ({ value: c.id, label: CHIP_LABEL[c.id] ?? c.id, count: c.unread }))}
-          />
-        </div>
-        {variant === 'sheet' && unread > 0 && (
-          <button
-            onClick={() => void markAllInboxRead()}
-            className="shrink-0 w-9 h-9 flex items-center justify-center text-textMuted active:text-textPrimary"
-            aria-label={`Mark all read, ${unread} new`}
-          >
-            <CheckCheck size={18} strokeWidth={2.1} />
-          </button>
-        )}
-        {variant === 'sheet' && <span className="-mr-1.5 flex">{notificationSettings}</span>}
+          count in its label (no corner dot). Sheet actions live beside the
+          sheet's "Inbox" title so the control always gets the full width. */}
+      <div className="shrink-0 px-3 pb-2">
+        <SegmentedControl<InboxFilterId>
+          label="Show"
+          fill
+          value={filter}
+          onChange={pick}
+          segments={chips.map((c) => ({ value: c.id, label: CHIP_LABEL[c.id] ?? c.id, count: c.unread }))}
+        />
       </div>
       {/* The screen pulls down to sync whispers now; a sheet does not, since
           pulling a sheet down puts it away. */}

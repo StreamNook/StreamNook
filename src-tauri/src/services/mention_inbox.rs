@@ -21,7 +21,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
@@ -1733,12 +1733,21 @@ struct State {
 }
 
 static STATE: OnceLock<Mutex<Option<State>>> = OnceLock::new();
+/// Serializes disk writes (always acquired outside `STATE`) so a concurrent
+/// 5 s flush and an explicit `flush_now` never collide on the temp file or
+/// overwrite a newer read/clear with an older snapshot.
+static WRITE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 static CONFIG: OnceLock<RwLock<Config>> = OnceLock::new();
 static UNREAD: OnceLock<tokio::sync::watch::Sender<Arc<HashMap<String, u32>>>> = OnceLock::new();
 static FLUSH_TASK_STARTED: AtomicBool = AtomicBool::new(false);
 
 fn state() -> &'static Mutex<Option<State>> {
     STATE.get_or_init(|| Mutex::new(None))
+}
+
+fn write_lock() -> &'static Mutex<()> {
+    WRITE_LOCK.get_or_init(|| Mutex::new(()))
 }
 
 fn config() -> Config {
@@ -1851,8 +1860,10 @@ fn now_ms() -> i64 {
 }
 
 fn file_path(owner: &str) -> Option<PathBuf> {
-    let app = crate::services::providers::app_handle()?;
-    let dir = app.path().app_data_dir().ok()?.join(DIR);
+    let base = crate::services::providers::app_handle()
+        .and_then(|app| app.path().app_data_dir().ok())
+        .or_else(crate::services::app_paths::mobile_base)?;
+    let dir = base.join(DIR);
     if !dir.exists() {
         std::fs::create_dir_all(&dir).ok()?;
     }
@@ -1862,8 +1873,20 @@ fn file_path(owner: &str) -> Option<PathBuf> {
 
 fn load(owner: &str) -> Inbox {
     let file = file_path(owner)
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|s| serde_json::from_str::<InboxFile>(&s).ok())
+        .and_then(|p| match std::fs::read_to_string(&p) {
+            Ok(s) => match serde_json::from_str::<InboxFile>(&s) {
+                Ok(parsed) => Some(parsed),
+                Err(e) => {
+                    log::warn!("[MentionInbox] failed to parse {}: {e}", p.display());
+                    None
+                }
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => {
+                log::warn!("[MentionInbox] failed to read {}: {e}", p.display());
+                None
+            }
+        })
         .unwrap_or_default();
     Inbox::from_file(file, now_ms())
 }
@@ -1871,9 +1894,13 @@ fn load(owner: &str) -> Inbox {
 fn write(owner: &str, file: &InboxFile) -> Result<(), String> {
     let path = file_path(owner).ok_or("no mentions folder")?;
     let body = serde_json::to_string(file).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("json.tmp");
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_extension(format!("json.{seq}.tmp"));
     std::fs::write(&tmp, body).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    std::fs::rename(&tmp, &path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        e.to_string()
+    })
 }
 
 /// The Twitch owner of the inbox: the signed-in Twitch account, known from
@@ -1999,14 +2026,15 @@ fn provider_id_may_be_held(id: &str) -> bool {
 }
 
 fn with_inbox_level<R>(owner: String, sources: Vec<String>, f: impl FnOnce(&mut Inbox) -> (R, Change)) -> Option<R> {
-    let (out, dirty, counts, fresh, settled) = {
+    let (out, dirty, counts, fresh, settled, deferred_writes) = {
         let mut guard = state().lock().ok()?;
         let mut loaded = false;
+        let mut deferred_writes: Vec<(String, InboxFile, Vec<String>)> = Vec::new();
         if guard.as_ref().map(|s| s.owner != owner).unwrap_or(true) {
             let mut visible = HashSet::new();
             if let Some(old) = guard.take() {
                 if old.dirty || old.clock_dirty {
-                    let _ = write(&old.owner, &old.inbox.to_file());
+                    deferred_writes.push((old.owner, old.inbox.to_file(), Vec::new()));
                 }
                 visible = old.inbox.visible;
             }
@@ -2026,14 +2054,7 @@ fn with_inbox_level<R>(owner: String, sources: Vec<String>, f: impl FnOnce(&mut 
                 adopted = true;
                 // The new home is written before any source is emptied, so a
                 // crash in between leaves a copy (refiling it adds nothing twice).
-                match write(&st.owner, &st.inbox.to_file()) {
-                    Ok(()) => {
-                        for k in &held {
-                            let _ = write(k, &InboxFile { version: 2, ..Default::default() });
-                        }
-                    }
-                    Err(_) => st.dirty = true,
-                }
+                deferred_writes.push((st.owner.clone(), st.inbox.to_file(), held));
             }
             st.merged.extend(pending);
         }
@@ -2054,8 +2075,30 @@ fn with_inbox_level<R>(owner: String, sources: Vec<String>, f: impl FnOnce(&mut 
         // Only the phones keep system notifications in step, so only they hear it.
         let settled = (counts.is_some() && cfg!(any(target_os = "android", target_os = "ios")))
             .then(|| st.inbox.settled(now_ms()));
-        (out, st.dirty, counts, loaded || adopted, settled)
+        (out, st.dirty, counts, loaded || adopted, settled, deferred_writes)
     };
+    if !deferred_writes.is_empty() {
+        let _w = write_lock().lock().unwrap_or_else(|p| p.into_inner());
+        for (target, file, clear_sources) in deferred_writes {
+            match write(&target, &file) {
+                Ok(()) => {
+                    for k in &clear_sources {
+                        let _ = write(k, &InboxFile { version: 2, ..Default::default() });
+                    }
+                }
+                Err(e) => {
+                    log::warn!("[MentionInbox] deferred write failed for {target}: {e}");
+                    if !clear_sources.is_empty() {
+                        if let Ok(mut g) = state().lock() {
+                            if let Some(st) = g.as_mut().filter(|s| s.owner == target) {
+                                st.dirty = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     if dirty {
         ensure_flush_task();
     }
@@ -2110,7 +2153,10 @@ pub fn flush_now() -> Result<(), String> {
 
 /// Write what changed. `include_clock` also writes a change that is only pin
 /// clock time (the periodic flusher leaves those for the next stop event).
+/// Serialized under `WRITE_LOCK` from snapshot capture through atomic rename so
+/// an older periodic snapshot can never overwrite a newer `flush_now` write.
 fn flush(include_clock: bool) -> Result<(), String> {
+    let _write_guard = write_lock().lock().unwrap_or_else(|p| p.into_inner());
     let snapshot = {
         let Ok(mut guard) = state().lock() else { return Ok(()) };
         match guard.as_mut() {
@@ -2125,9 +2171,10 @@ fn flush(include_clock: bool) -> Result<(), String> {
         }
     };
     match snapshot {
-        Some((owner, file)) => write(&owner, &file).inspect_err(|_| {
+        Some((owner, file)) => write(&owner, &file).inspect_err(|e| {
+            log::warn!("[MentionInbox] flush failed for {owner}: {e}");
             if let Ok(mut g) = state().lock() {
-                if let Some(st) = g.as_mut() {
+                if let Some(st) = g.as_mut().filter(|s| s.owner == owner) {
                     st.dirty = true;
                 }
             }
@@ -2384,29 +2431,52 @@ pub fn clear() {
 /// notification or an arrival card, and the account's cursor moved to `next`
 /// (forward only), in one go, so a page is at most one inbox update. Muted
 /// chats are left out. Answers how many were new; None when nobody is signed
-/// in to Twitch. A cursor that moved with nothing new is written with the next
-/// change: losing it costs only a pull that refiles nothing.
+/// in to Twitch. A cursor or share-state move with nothing new still marks
+/// the file dirty so the cursor persists across restarts.
 pub fn merge_remote(remote: Vec<MentionEntry>, next: i64) -> Option<usize> {
     let cfg = config();
     let remote: Vec<MentionEntry> = remote.into_iter().filter(|e| !cfg.muted.contains(&e.room)).collect();
-    with_twitch_inbox(|inbox| {
+    with_twitch_inbox_level(|inbox| {
+        let prev_cursor = inbox.remote_cursor_ms;
+        let prev_shared = inbox.shared.len();
+        let prev_read_shared = inbox.read_shared.len();
         let filed = inbox.merge_remote(remote, now_ms());
         if next > inbox.remote_cursor_ms {
             inbox.remote_cursor_ms = next;
         }
-        (filed, filed > 0)
+        let level = if filed > 0 {
+            Change::Full
+        } else if inbox.remote_cursor_ms != prev_cursor
+            || inbox.shared.len() != prev_shared
+            || inbox.read_shared.len() != prev_read_shared
+        {
+            Change::Dirty
+        } else {
+            Change::None
+        };
+        (filed, level)
     })
 }
 
 /// Reads and clears another device made (from a pull), applied without being
-/// sent back.
+/// sent back. Remote tombstones and read markers are still marked dirty even
+/// when the entry was not held locally so a later pull never re-files it.
 pub fn apply_remote_state(read: &[String], cleared: &[String]) {
     if read.is_empty() && cleared.is_empty() {
         return;
     }
-    let changed = with_twitch_inbox(|inbox| {
+    let changed = with_twitch_inbox_level(|inbox| {
+        let prev_tombstones = inbox.tombstones.len();
+        let prev_read_shared = inbox.read_shared.len();
         let changed = inbox.apply_remote_state(read, cleared);
-        (changed, changed)
+        let level = if changed {
+            Change::Full
+        } else if inbox.tombstones.len() != prev_tombstones || inbox.read_shared.len() != prev_read_shared {
+            Change::Dirty
+        } else {
+            Change::None
+        };
+        (changed, level)
     })
     .unwrap_or(false);
     if changed && !cleared.is_empty() {

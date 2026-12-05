@@ -119,19 +119,25 @@ pub async fn get_inbox_view(
 #[tauri::command]
 pub async fn mark_mentions_read(ids: Option<Vec<String>>) {
     mention_inbox::mark_read(ids);
-    let _ = tokio::task::spawn_blocking(mention_inbox::flush_now).await;
+    if let Ok(Err(e)) = tokio::task::spawn_blocking(mention_inbox::flush_now).await {
+        log::warn!("[MentionInbox] mark_mentions_read flush failed: {e}");
+    }
 }
 
 #[tauri::command]
 pub async fn remove_mention(id: String) {
     mention_inbox::remove(&id);
-    let _ = tokio::task::spawn_blocking(mention_inbox::flush_now).await;
+    if let Ok(Err(e)) = tokio::task::spawn_blocking(mention_inbox::flush_now).await {
+        log::warn!("[MentionInbox] remove_mention flush failed: {e}");
+    }
 }
 
 #[tauri::command]
 pub async fn clear_mention_inbox() {
     mention_inbox::clear();
-    let _ = tokio::task::spawn_blocking(mention_inbox::flush_now).await;
+    if let Ok(Err(e)) = tokio::task::spawn_blocking(mention_inbox::flush_now).await {
+        log::warn!("[MentionInbox] clear_mention_inbox flush failed: {e}");
+    }
 }
 
 /// DEPRECATED (v1 of the pins): replaced by `dismiss_mention_pins`
@@ -162,7 +168,7 @@ pub async fn open_mention(id: String) -> Option<MentionEntry> {
     }
     // A pull already running is waited for (its page may hold this very
     // mention), but a tap never hangs on a slow network.
-    match tokio::time::timeout(std::time::Duration::from_secs(15), crate::services::mention_watch::client::pull()).await {
+    let opened = match tokio::time::timeout(std::time::Duration::from_secs(15), crate::services::mention_watch::client::pull()).await {
         Ok(Ok(_)) => mention_inbox::open(&id),
         Ok(Err(e)) => {
             log::warn!("[MentionWatch] pull for an opened mention failed: {e}");
@@ -172,7 +178,13 @@ pub async fn open_mention(id: String) -> Option<MentionEntry> {
             log::warn!("[MentionWatch] pull for an opened mention timed out");
             mention_inbox::open(&id)
         }
+    };
+    if opened.is_some() {
+        if let Ok(Err(e)) = tokio::task::spawn_blocking(mention_inbox::flush_now).await {
+            log::warn!("[MentionInbox] open_mention flush failed: {e}");
+        }
     }
+    opened
 }
 
 /// Pulls what the mention server found while the app was away into the
