@@ -3313,7 +3313,7 @@ pub fn run() {
             services::chat_send_limiter::chat_send_budget,
             services::chat_send_limiter::chat_send_paced,
             services::chat_warning::acknowledge_chat_warning,
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "android"))]
             services::chat_restriction::get_chat_restriction,
             services::mod_history::get_chatter_mod_history,
             services::chatter_card::get_chatter_card_tools,

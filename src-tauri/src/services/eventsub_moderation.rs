@@ -579,7 +579,7 @@ fn handle_text(txt: &str, app_handle: &AppHandle, seen: &mut SeenMessages) -> Op
                         .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
                         .map(|t| t.timestamp_millis());
                     crate::services::room_mod_log::on_moderate_event(event, sent_at_ms);
-                    #[cfg(desktop)]
+                    #[cfg(any(desktop, target_os = "android"))]
                     crate::services::chat_restriction::on_moderate(event, v.pointer("/metadata/message_timestamp").and_then(Value::as_str));
                     // An approve, deny or unban settles a pending unban request.
                     crate::services::unban_requests::on_moderate(event);

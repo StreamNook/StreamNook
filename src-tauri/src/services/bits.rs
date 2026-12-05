@@ -544,7 +544,7 @@ pub async fn check_for(
     match session {
         None => list.push("Sign in to Twitch again to cheer.".to_string()),
         Some((web_id, _)) => {
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "android"))]
             if let Some(reason) = crate::services::chat_restriction::refusal(key, &web_id) {
                 list.push(reason.to_string());
             }

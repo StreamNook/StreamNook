@@ -34,6 +34,7 @@ import { ChatTabStrip } from './ChatTabStrip';
 import { AddChatSheet } from './AddChatSheet';
 import { useChatTabsStore } from './chatTabsStore';
 import { useChatWatchdog } from './useChatWatchdog';
+import { useChatRestriction } from '../../hooks/useChatRestriction';
 import { isModeratorFrom, pinMessage } from './modActions';
 import { ChatFanOut, type FanAction, type FanTarget } from './ChatFanOut';
 import { hapticCommit } from '../ui/haptics';
@@ -279,6 +280,10 @@ export const MobileChatPane: React.FC<{
   // The room's chat modes in Rust's words (services/room_modes.rs), shown in
   // the composer while the setting is on.
   const showRoomModes = useAppStore((s) => s.settings.chat_input?.show_room_modes ?? true);
+  const restriction = useChatRestriction(
+    isTwitchRoom && !noSend && !paused ? activeTab?.login : null,
+    currentUser?.user_id,
+  );
   const roomModes =
     showRoomModes && roomState?.modes && roomState.modes.modes.length > 0 ? roomState.modes : null;
   // Whether you can send here is Rust's call (your badges and your own follow
@@ -291,19 +296,21 @@ export const MobileChatPane: React.FC<{
       reason: view?.reason ?? null,
       view: view && view.modes.length > 0 ? view : null,
       warning: view?.warning ?? null,
+      restriction,
     };
-  }, [roomState]);
+  }, [roomState, restriction]);
   // What the reply rule reads of this room's composer (replySwipe.ts `canReplyTo`): a swipe that
   // ticks where no reply can be typed would be a lie.
   const kickConnected = usePlatformAccountStore((s) => s.kick.connected);
+  const readOnlyComposer = noSend || !!restriction;
   const composer = useMemo<ComposerState>(
     () => ({
-      readOnly: noSend,
+      readOnly: readOnlyComposer,
       blocked: gating.blocked,
       warning: !!gating.warning,
       kickSignedOut: activeProvider === 'kick' && !kickConnected,
     }),
-    [noSend, gating.blocked, gating.warning, activeProvider, kickConnected],
+    [readOnlyComposer, gating.blocked, gating.warning, activeProvider, kickConnected],
   );
   // The room's own platform threads replies (YouTube and TikTok send a reply as a plain line).
   // Never on the lower third's inert rows (SN-40).
