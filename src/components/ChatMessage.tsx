@@ -153,7 +153,7 @@ const wrapWithEmoteEffects = (
   flags: number,
   key: string,
   pullBack: boolean,
-): React.ReactNode => {
+): React.ReactElement => {
   let out = node;
   const transforms: string[] = [];
   for (const [bit, value] of MODIFIER_TRANSFORMS) {
@@ -1759,7 +1759,12 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         },
         onContextMenu: (e) => {
           e.preventDefault();
-          if (onEmoteRightClick) onEmoteRightClick(segment.content);
+          if (onEmoteRightClick) {
+            const copyName = stack && stack.length > 1
+              ? stack.map((s) => s.content).join(' ')
+              : segment.content;
+            onEmoteRightClick(copyName);
+          }
         },
         onError: (e) => {
           const t = e.currentTarget;
@@ -1843,6 +1848,26 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           placeholderStyle={{ ...gridStyle, ...(inGrid ? {} : EMOTE_SIDE_MARGINS) }}
         />
       );
+
+      // When this emote is part of a multi-member visual stack (base + zero-width
+      // overlay(s)), renderGroup wraps the whole stack in one combined Tooltip
+      // so hovering shows every emote in the combo instead of only the top layer.
+      if (inGrid && (stack?.length ?? 0) > 1) {
+        return (
+          <RetryingEmoteImg
+            key={key}
+            imgProps={imgProps}
+            kind={mods?.wideX ? 'wide' : mods?.growX ? 'growX' : 'plain'}
+            baseHeight={giant ? GIANT_EMOTE_HEIGHT : INLINE_EMOTE_HEIGHT}
+            retryId={is7TVEmote ? segment.emoteId : undefined}
+            name={segment.content}
+            tier={emoteTier}
+            wantStatic={wantStatic}
+            quiet={isOverlay}
+            placeholderStyle={gridStyle}
+          />
+        );
+      }
 
       // Big-preview tooltip mirroring the emote-picker's hover card. Compact
       // mode short-circuits to just the name (for users who find the
@@ -1960,7 +1985,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     if (segment.type === 'emoji' && (segment.emojiUrl || segment.content)) {
       const emojiStyle = chatDesign?.emoji_style ?? 'apple';
       if (emojiStyle === 'system') {
-        return <span key={key} className={marginClass}>{segment.content}</span>;
+        return <span key={key} className={marginClass} style={gridStyle}>{segment.content}</span>;
       }
       // Apple keeps the Rust-baked url and the on-disk cache; the other sets
       // are drawn straight from their CDN by codepoint.
@@ -1968,35 +1993,42 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         emojiStyle === 'apple' && segment.emojiUrl
           ? getCachedEmojiUrl(segment.content, segment.emojiUrl)
           : (vendorEmojiUrl(segment.content, emojiStyle) ?? segment.emojiUrl ?? '');
+      const emojiImg = (
+        <img
+          key={inGrid && (stack?.length ?? 0) > 1 ? key : undefined}
+          src={emojiSrc}
+          alt={segment.content}
+          className={`inline h-5 w-5 ${inGrid ? '' : 'align-middle'} ${marginClass}`}
+          style={gridStyle}
+          loading="lazy"
+          decoding="async"
+          onError={(e) => {
+            const t = e.currentTarget;
+            // emoji-datasource-apple names some older text-default symbols
+            // (clock, dove, heart, umbrella, etc.) WITH the -fe0f variation
+            // selector in the filename, which our codepoint strips. Retry
+            // once with it appended before giving up, so the real image loads
+            // instead of leaving a blank.
+            if (!t.dataset.fe0f && t.src.endsWith('.png') && !t.src.includes('-fe0f')) {
+              t.dataset.fe0f = '1';
+              t.src = t.src.replace(/\.png$/, '-fe0f.png');
+              return;
+            }
+            // Truly unavailable: hide the broken image and drop in the native
+            // emoji glyph so the slot is never blank.
+            t.style.display = 'none';
+            if (t.nextSibling?.textContent !== segment.content) {
+              t.insertAdjacentText('afterend', segment.content);
+            }
+          }}
+        />
+      );
+      if (inGrid && (stack?.length ?? 0) > 1) {
+        return emojiImg;
+      }
       return (
         <Tooltip key={key} content={segment.content} side="top" delay={EMOTE_TOOLTIP_DELAY_MS}>
-          <img
-            src={emojiSrc}
-            alt={segment.content}
-            className={`inline h-5 w-5 ${inGrid ? '' : 'align-middle'} ${marginClass}`}
-            style={gridStyle}
-            loading="lazy"
-            decoding="async"
-            onError={(e) => {
-              const t = e.currentTarget;
-              // emoji-datasource-apple names some older text-default symbols
-              // (clock, dove, heart, umbrella, etc.) WITH the -fe0f variation
-              // selector in the filename, which our codepoint strips. Retry
-              // once with it appended before giving up, so the real image loads
-              // instead of leaving a blank.
-              if (!t.dataset.fe0f && t.src.endsWith('.png') && !t.src.includes('-fe0f')) {
-                t.dataset.fe0f = '1';
-                t.src = t.src.replace(/\.png$/, '-fe0f.png');
-                return;
-              }
-              // Truly unavailable: hide the broken image and drop in the native
-              // emoji glyph so the slot is never blank.
-              t.style.display = 'none';
-              if (t.nextSibling?.textContent !== segment.content) {
-                t.insertAdjacentText('afterend', segment.content);
-              }
-            }}
-          />
+          {emojiImg}
         </Tooltip>
       );
     }
@@ -2270,9 +2302,10 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       const stackMembers = group.filter(
         (seg, i) => !(i > 0 && memberContributes(seg) && ((seg.modifierFlags ?? 0) & MOD_HIDDEN) !== 0),
       );
+      const hasComboTooltip = stackMembers.length > 1;
       const gridSpan = (
         <span
-          key={effectBits ? undefined : `group-${index}`}
+          key={effectBits || hasComboTooltip ? undefined : `group-${index}`}
           className={`inline-grid items-center justify-items-center ${effectBits ? '' : 'align-middle'}`}
           style={effectBits ? undefined : EMOTE_SIDE_MARGINS}
         >
@@ -2301,7 +2334,152 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           })}
         </span>
       );
-      const drawn = effectBits ? wrapWithEmoteEffects(gridSpan, effectBits, `group-${index}`, index > 0) : gridSpan;
+      const baseDrawn = effectBits ? wrapWithEmoteEffects(gridSpan, effectBits, hasComboTooltip ? `group-fx-${index}` : `group-${index}`, index > 0) : gridSpan;
+      let drawn: React.ReactNode = baseDrawn;
+      if (hasComboTooltip) {
+        const isCompactTooltip = !!chatDesign?.compact_emote_tooltips;
+        const hoverPreviewSize = chatDesign?.emote_hover_size ?? 96;
+        const emojiStyle = chatDesign?.emoji_style ?? 'apple';
+        const comboTooltipContent: React.ReactNode | string = isCompactTooltip
+          ? stackMembers.map((s) => s.content).join(' + ')
+          : (() => {
+              const memberMeta = stackMembers.map((seg) => {
+                if (seg.type === 'emoji') {
+                  const emojiSrc =
+                    emojiStyle === 'system'
+                      ? ''
+                      : emojiStyle === 'apple' && seg.emojiUrl
+                        ? getCachedEmojiUrl(seg.content, seg.emojiUrl)
+                        : (vendorEmojiUrl(seg.content, emojiStyle) ?? seg.emojiUrl ?? '');
+                  return { seg, is7TV: false, provider: undefined, cachedPreviewUrl: undefined, previewUrl: emojiSrc, inlineUrl: emojiSrc };
+                }
+                const emoteUrl = seg.emoteUrl ||
+                  (seg.emoteId ? `https://static-cdn.jtvnw.net/emoticons/v2/${seg.emoteId}/default/dark/2.0` : '');
+                const source = emoteRef(emoteUrl, seg.emoteId);
+                const is7TV = source === '7tv';
+                const cachedPreviewUrl = is7TV && seg.emoteId ? getCachedEmoteUrl(seg.emoteId, '7tv', '4x') : undefined;
+                const previewUrl = cachedPreviewUrl ?? (is7TV && seg.emoteId ? `https://cdn.7tv.app/emote/${seg.emoteId}/4x.avif` : emoteUrl);
+                return { seg, is7TV, provider: source ?? undefined, cachedPreviewUrl, previewUrl, inlineUrl: emoteUrl };
+              });
+              const anyCreditable = memberMeta.some((m) => m.seg.type === 'emote' && canCredit(m.is7TV ? '7tv' : (m.provider ?? '')));
+              const baseMeta = memberMeta[0];
+              const previewStack = (
+                <span className="inline-grid items-center justify-items-center">
+                  {memberMeta.map((m, mi) =>
+                    m.seg.type === 'emoji' && emojiStyle === 'system' ? (
+                      <span
+                        key={mi}
+                        style={{ gridArea: '1/1', fontSize: `${Math.round(hoverPreviewSize * 0.72)}px`, lineHeight: 1 }}
+                      >
+                        {m.seg.content}
+                      </span>
+                    ) : (
+                      <img
+                        key={mi}
+                        src={m.previewUrl}
+                        alt={m.seg.content}
+                        className="w-auto object-contain drop-shadow-md"
+                        style={{ gridArea: '1/1', height: hoverPreviewSize, maxWidth: hoverPreviewSize * 2 }}
+                        referrerPolicy="no-referrer"
+                        onLoad={() => {
+                          if (!m.cachedPreviewUrl && m.is7TV && m.seg.emoteId) {
+                            queueEmoteForDisplayCaching(m.seg.emoteId, '7tv', m.previewUrl, '4x');
+                          }
+                        }}
+                        onError={(e) => {
+                          const t = e.currentTarget;
+                          if (m.is7TV && m.seg.emoteId) {
+                            const ladder = ['4x', '3x', '2x', '1x'].flatMap((s) => [
+                              `https://cdn.7tv.app/emote/${m.seg.emoteId}/${s}.avif`,
+                              `https://cdn.7tv.app/emote/${m.seg.emoteId}/${s}.webp`,
+                            ]);
+                            let step = Number(t.dataset.fb || '0');
+                            while (step < ladder.length && ladder[step] === t.src) step++;
+                            if (step < ladder.length) {
+                              t.dataset.fb = String(step + 1);
+                              t.src = ladder[step];
+                              return;
+                            }
+                            if (m.inlineUrl && t.src !== m.inlineUrl) t.src = m.inlineUrl;
+                          }
+                        }}
+                      />
+                    ),
+                  )}
+                </span>
+              );
+              return (
+                <div className="flex flex-col items-center gap-1.5 py-0.5 max-w-[260px]">
+                  {effectBits ? wrapWithEmoteEffects(previewStack, effectBits, `combo-preview-${index}`, false) : previewStack}
+                  <div className="text-center flex flex-col items-center gap-0.5">
+                    <span className="font-bold text-[13px] leading-tight flex flex-wrap items-center justify-center gap-x-1">
+                      {stackMembers.map((s, si) => (
+                        <span key={si} className="inline-flex items-center gap-1">
+                          {si > 0 && <span className="font-normal text-white/45">+</span>}
+                          <span>{s.content}</span>
+                        </span>
+                      ))}
+                    </span>
+                    {baseMeta.seg.type === 'emote' && (
+                      <EmoteCreditLine
+                        provider={baseMeta.provider ?? ''}
+                        id={baseMeta.seg.emoteId}
+                        name={baseMeta.seg.content ?? ''}
+                        channelLogin={creditRoom?.login}
+                        channelId={creditRoom?.id}
+                      />
+                    )}
+                    <div className="mt-1 pt-1.5 border-t border-white/10 w-full flex justify-center">
+                      <div className="inline-flex flex-col items-start gap-1">
+                        {memberMeta.map((m, mi) => (
+                          <span key={mi} className="inline-flex items-center gap-1.5 text-[11px] leading-tight text-white/80">
+                            {m.inlineUrl && (
+                              <img
+                                src={m.inlineUrl}
+                                alt=""
+                                className="h-4 w-5 object-contain flex-shrink-0"
+                                referrerPolicy="no-referrer"
+                              />
+                            )}
+                            <span>{m.seg.content}</span>
+                            {m.seg.modifierFlags != null ? (
+                              <span className="text-[9px] font-bold tracking-wider uppercase text-warning mix-blend-screen">
+                                Modifier
+                              </span>
+                            ) : m.seg.isZeroWidth ? (
+                              <span className="text-[9px] font-bold tracking-wider uppercase text-warning mix-blend-screen">
+                                Zero-Width
+                              </span>
+                            ) : null}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    {modifierNames.length > 0 && (
+                      <span className="flex flex-wrap justify-center gap-1 mt-0.5">
+                        {modifierNames.map((n) => (
+                          <span
+                            key={n}
+                            className="text-[9px] font-bold tracking-wider uppercase text-warning mix-blend-screen drop-shadow-sm"
+                          >
+                            {n}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                    <span className="text-[10px] text-white/50 mt-0.5">
+                      {anyCreditable ? 'Click for details · Right-click to copy' : 'Right-click to copy'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })();
+        drawn = (
+          <Tooltip key={`group-${index}`} content={comboTooltipContent} side="top" delay={EMOTE_TOOLTIP_DELAY_MS} requirePointerMove>
+            {baseDrawn}
+          </Tooltip>
+        );
+      }
       const word = giant ? null : wordFor(group[0]);
       return word ? withEmoteWord(emoteWords, drawn, word, `word-${index}`) : drawn;
     }
@@ -3763,19 +3941,58 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               <span className="font-semibold"><bdi>{getDisplayedName(overrideKey(parsed.replyInfo.parentUserId, parsed.provider ?? 'twitch'), parsed.replyInfo.parentShownName || parsed.replyInfo.parentDisplayName, userOverrides)}</bdi></span>
               <span className="truncate flex-1">
                 <bdi>{replyPreviewSegments
-                  ? replyPreviewSegments.map((seg, i) =>
-                      (seg.type === 'emote' || seg.type === 'emoji') && (seg.emoteUrl || seg.emojiUrl) ? (
+                  ? groupSegments(replyPreviewSegments).map((item, i) => {
+                      if (Array.isArray(item)) {
+                        const aggFlags = item
+                          .slice(1)
+                          .reduce((acc, seg) => (memberContributes(seg) ? acc | (seg.modifierFlags ?? 0) : acc), 0);
+                        const effectBits = aggFlags & ~MOD_NON_EFFECT_BITS;
+                        const gridSpan = (
+                          <span
+                            key={effectBits ? undefined : `rp-g-${i}`}
+                            className={`inline-grid items-center justify-items-center ${effectBits ? '' : 'align-middle mx-px'}`}
+                          >
+                            {item.map((seg, innerIndex) => {
+                              const hiddenModifier =
+                                innerIndex > 0 &&
+                                memberContributes(seg) &&
+                                ((seg.modifierFlags ?? 0) & MOD_HIDDEN) !== 0;
+                              if (hiddenModifier) return null;
+                              if ((seg.type === 'emote' || seg.type === 'emoji') && (seg.emoteUrl || seg.emojiUrl)) {
+                                return (
+                                  <img
+                                    key={`rp-${i}-${innerIndex}`}
+                                    src={seg.emoteUrl || seg.emojiUrl}
+                                    alt={seg.content}
+                                    className="inline-block"
+                                    style={{ height: '1.35em', gridArea: '1/1' }}
+                                  />
+                                );
+                              }
+                              return (
+                                <span key={`rp-${i}-${innerIndex}`} style={{ gridArea: '1/1' }}>
+                                  {seg.content}
+                                </span>
+                              );
+                            })}
+                          </span>
+                        );
+                        return effectBits
+                          ? wrapWithEmoteEffects(gridSpan, effectBits, `rp-g-${i}`, i > 0)
+                          : gridSpan;
+                      }
+                      return (item.type === 'emote' || item.type === 'emoji') && (item.emoteUrl || item.emojiUrl) ? (
                         <img
                           key={`rp-${i}`}
-                          src={seg.emoteUrl || seg.emojiUrl}
-                          alt={seg.content}
+                          src={item.emoteUrl || item.emojiUrl}
+                          alt={item.content}
                           className="inline-block align-middle mx-px"
                           style={{ height: '1.35em' }}
                         />
                       ) : (
-                        seg.content
-                      ),
-                    )
+                        item.content
+                      );
+                    })
                   : parsed.replyInfo.parentMsgBody}</bdi>
               </span>
             </div>

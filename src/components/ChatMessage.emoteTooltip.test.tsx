@@ -83,4 +83,18 @@ describe('chat emotes carry their hover preview', () => {
     expect(tag).toBeDefined();
     expect(tag).toMatch(/aria-(label|description)="catJAM"/);
   });
+
+  it('a combined zero-width emote stack carries all member names on one Tooltip (SN-771)', () => {
+    const html = render([
+      { type: 'emote', content: 'RARARA', emote_id: '60ae958e229664e8667aea38', emote_url: 'https://cdn.7tv.app/emote/60ae958e229664e8667aea38/2x.avif' },
+      { type: 'text', content: ' ' },
+      { type: 'emote', content: 'SPEED', emote_id: '60ae9b3b229664e866803d39', emote_url: 'https://cdn.7tv.app/emote/60ae9b3b229664e866803d39/2x.avif', is_zero_width: true },
+      { type: 'text', content: ' ' },
+      { type: 'emote', content: 'FIRE', emote_id: '60ae9b3b229664e866803d40', emote_url: 'https://cdn.7tv.app/emote/60ae9b3b229664e866803d40/2x.avif', is_zero_width: true },
+    ]);
+    const grid = html.match(/<span[^>]*inline-grid[^>]*>/)?.[0];
+    expect(grid).toBeDefined();
+    expect(grid).toMatch(/aria-(label|description)="RARARA \+ SPEED \+ FIRE"/);
+    expect(imgTag(html, 'FIRE')).not.toMatch(/aria-(label|description)=/);
+  });
 });

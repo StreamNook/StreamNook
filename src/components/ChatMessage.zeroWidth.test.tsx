@@ -100,4 +100,31 @@ describe('stacked emotes keep the base size', () => {
     const grid = render([base, space, overlay]).match(/<span[^>]*inline-grid[^>]*>/)?.[0];
     expect(grid).toContain('var(--sn-emote-margin, 0.125rem)');
   });
+
+  it('a reply preview stacks zero-width emotes on their base in an inline-grid (SN-772)', () => {
+    const initial = useAppStore.getInitialState() as unknown as { settings: Record<string, unknown> };
+    initial.settings.chat_design = { link_previews: false };
+    const message = {
+      ...row([{ type: 'text', content: 'lol' }]),
+      metadata: {
+        is_action: false,
+        is_mentioned: false,
+        is_first_message: false,
+        is_from_shared_chat: false,
+        shown_name: 'Viewer',
+        reply_info: {
+          parent_msg_id: 'parent-1',
+          parent_user_id: '2',
+          parent_user_login: 'robits',
+          parent_display_name: 'Robits',
+          parent_msg_body: 'BaseEmote RainTime',
+          parent_segments: [base, space, overlay],
+        },
+      },
+    };
+    const html = renderToStaticMarkup(createElement(ChatMessage, { message: message as never }));
+    expect(html).toContain('inline-grid');
+    expect(imgTag(html, 'BaseEmote')).toContain('grid-area:1/1');
+    expect(imgTag(html, 'RainTime')).toContain('grid-area:1/1');
+  });
 });
