@@ -13,6 +13,7 @@ import { openNotificationSettings } from '../nativeBridge';
 import { setSettingsFields } from '../../utils/settingsFields';
 import { Logger } from '../../utils/logger';
 import type { AlertType } from '../alertTypes';
+import { useT } from '../../i18n';
 
 interface Props {
   types: AlertType[];
@@ -21,9 +22,9 @@ interface Props {
 }
 
 const AWAY_TITLE = "Mentions while you're away";
-const AWAY_DETAIL = "StreamNook's server watches chat in channels you follow for your name and replies, and keeps your mentions and highlights the same on all your devices. Kept 7 days.";
 
 const NotificationsStep: React.FC<Props> = ({ types, choices, onChoose }) => {
+  const t = useT();
   const [delivery, setDelivery] = useState<NotifyDelivery | null>(null);
   const awayOn = useAppStore((s) => s.settings.mentions?.away_alerts === true);
   // Bumped after a prompt, and read again on return from Android's settings.
@@ -107,8 +108,12 @@ const NotificationsStep: React.FC<Props> = ({ types, choices, onChoose }) => {
                 })}
               </GroupIcon>
               <span className="flex-1 min-w-0">
-                <span className="block text-[15px] leading-6 text-textPrimary">{type.title}</span>
-                <span className="block text-[13px] leading-[18px] text-textSecondary text-pretty">{type.detail}</span>
+                <span className="block text-[15px] leading-6 text-textPrimary">
+                  {t.or(`alert-type-${type.id}-title`, type.title)}
+                </span>
+                <span className="block text-[13px] leading-[18px] text-textSecondary text-pretty">
+                  {t.or(`alert-type-${type.id}-detail`, type.detail)}
+                </span>
               </span>
               <span
                 aria-hidden="true"
@@ -143,8 +148,10 @@ const NotificationsStep: React.FC<Props> = ({ types, choices, onChoose }) => {
               })}
             </GroupIcon>
             <span className="flex-1 min-w-0">
-              <span className="block text-[15px] leading-6 text-textPrimary">{AWAY_TITLE}</span>
-              <span className="block text-[13px] leading-[18px] text-textSecondary text-pretty">{AWAY_DETAIL}</span>
+              <span className="block text-[15px] leading-6 text-textPrimary">{t('setup-notif-away-title')}</span>
+              <span className="block text-[13px] leading-[18px] text-textSecondary text-pretty">
+                {t('setup-notif-away-detail')}
+              </span>
             </span>
             <span
               aria-hidden="true"
@@ -166,8 +173,7 @@ const NotificationsStep: React.FC<Props> = ({ types, choices, onChoose }) => {
         className={`mt-4 flex flex-col items-center gap-3 text-center ${refused ? '' : 'invisible'}`}
       >
         <p className="px-2 text-sm text-textSecondary text-balance">
-          Notifications are turned off for StreamNook in Android settings, so these alerts will not arrive until you
-          allow them there.
+          {t('setup-notif-android-refused')}
         </p>
         <button
           type="button"
@@ -175,7 +181,7 @@ const NotificationsStep: React.FC<Props> = ({ types, choices, onChoose }) => {
           onClick={openNotificationSettings}
           className="glass-button sn-touch relative px-5 text-[13.5px] font-medium text-textPrimary flex items-center justify-center gap-1.5 after:absolute after:-inset-y-3 after:inset-x-0"
         >
-          Open Android settings
+          {t('setup-notif-open-android')}
           <ArrowSquareOut size={14} />
         </button>
       </div>

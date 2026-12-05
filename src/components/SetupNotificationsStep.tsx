@@ -14,15 +14,16 @@ import { setSettingsFields } from '../utils/settingsFields';
 import { openSystemNotifySettings, useSystemNotifyPermission } from '../utils/systemNotifyPermission';
 import { IS_MAC } from '../utils/platform';
 import { Logger } from '../utils/logger';
+import { useT } from '../i18n';
 
 // "Both" is just the two booleans on together; each choice maps onto the
 // use_dynamic_island / use_toast pair the rest of the app already reads.
 type NotifMode = 'island' | 'toast' | 'both';
 
-const MODES: { id: NotifMode; icon: typeof PanelTop; label: string; desc: string }[] = [
-    { id: 'island', icon: PanelTop, label: 'Dynamic Island', desc: 'Top of the window' },
-    { id: 'toast', icon: MessageSquare, label: 'Toasts', desc: 'In a corner you pick' },
-    { id: 'both', icon: Layers, label: 'Both', desc: 'Island and toast' },
+const MODES: { id: NotifMode; icon: typeof PanelTop; labelKey: string; descKey: string }[] = [
+    { id: 'island', icon: PanelTop, labelKey: 'setup-notif-mode-island', descKey: 'setup-notif-mode-island-desc' },
+    { id: 'toast', icon: MessageSquare, labelKey: 'setup-notif-mode-toast', descKey: 'setup-notif-mode-toast-desc' },
+    { id: 'both', icon: Layers, labelKey: 'setup-notif-mode-both', descKey: 'setup-notif-mode-both-desc' },
 ];
 
 interface Props {
@@ -32,6 +33,7 @@ interface Props {
 }
 
 const SetupNotificationsStep = ({ types, choices, onChoose }: Props) => {
+    const t = useT();
     const { permission, ask } = useSystemNotifyPermission();
     const live = useAppStore((s) => s.settings.live_notifications);
     const islandOn = live?.use_dynamic_island ?? true;
@@ -72,19 +74,21 @@ const SetupNotificationsStep = ({ types, choices, onChoose }: Props) => {
             <div className="rounded-xl border border-borderSubtle divide-y divide-borderSubtle">
                 {types.map((type) => {
                     const on = choices[type.id] === true;
+                    const alertTitle = t.or(`alert-type-${type.id}-title`, type.title);
+                    const alertDetail = t.or(`alert-type-${type.id}-detail`, type.detail);
                     return (
                         <label key={type.id} className="flex cursor-pointer items-center gap-4 px-4 py-3 [@media(max-height:700px)]:py-2">
                             <span className="min-w-0 flex-1">
-                                <span className="block text-sm font-semibold text-textPrimary">{type.title}</span>
-                                <span className="block text-xs text-textSecondary">{type.detail}</span>
+                                <span className="block text-sm font-semibold text-textPrimary">{alertTitle}</span>
+                                <span className="block text-xs text-textSecondary">{alertDetail}</span>
                             </span>
-                            <Toggle enabled={on} onChange={() => void choose(type, !on)} ariaLabel={type.title} />
+                            <Toggle enabled={on} onChange={() => void choose(type, !on)} ariaLabel={alertTitle} />
                         </label>
                     );
                 })}
             </div>
 
-            <p className="mt-6 mb-2 pl-[17px] text-xs font-medium text-textSecondary [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:mb-1.5">Show them in</p>
+            <p className="mt-6 mb-2 pl-[17px] text-xs font-medium text-textSecondary [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:mb-1.5">{t('setup-notif-show-in')}</p>
             <div className="grid grid-cols-3 gap-2">
                 {MODES.map((opt) => {
                     const Icon = opt.icon;
@@ -98,8 +102,8 @@ const SetupNotificationsStep = ({ types, choices, onChoose }: Props) => {
                             className={`relative flex flex-col items-start gap-1.5 rounded-xl border px-4 py-3 text-left [@media(max-height:700px)]:gap-0.5 [@media(max-height:700px)]:py-2 transition-all duration-200 ${active ? 'border-accent bg-accent/10' : 'border-borderSubtle hover:border-borderLight'}`}
                         >
                             <Icon size={18} className={active ? 'text-accent' : 'text-textSecondary'} />
-                            <span className="text-sm font-semibold text-textPrimary">{opt.label}</span>
-                            <span className="text-xs leading-snug text-textSecondary">{opt.desc}</span>
+                            <span className="text-sm font-semibold text-textPrimary">{t(opt.labelKey)}</span>
+                            <span className="text-xs leading-snug text-textSecondary">{t(opt.descKey)}</span>
                             {active && (
                                 <Check size={14} strokeWidth={3} className="absolute right-4 top-3.5 text-accent" />
                             )}
@@ -121,8 +125,7 @@ const SetupNotificationsStep = ({ types, choices, onChoose }: Props) => {
                     className={`absolute inset-x-0 top-full mt-5 flex items-center gap-3 rounded-lg border border-warning/30 bg-glass-raised/95 py-2.5 pl-4 pr-3 text-left [@media(max-height:700px)]:static [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:py-2 ${refused ? '' : 'invisible'}`}
                 >
                     <p className="text-[12px] leading-relaxed text-textSecondary [@media(max-height:700px)]:leading-snug">
-                        Notifications are turned off for StreamNook in macOS settings, so these alerts will not reach you
-                        outside StreamNook until you allow them there.
+                        {t('setup-notif-macos-refused')}
                     </p>
                     <button
                         type="button"
@@ -130,7 +133,7 @@ const SetupNotificationsStep = ({ types, choices, onChoose }: Props) => {
                         onClick={openSystemNotifySettings}
                         className="glass-button flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium text-textPrimary"
                     >
-                        Open macOS settings
+                        {t('setup-notif-open-macos')}
                         <ExternalLink size={12} />
                     </button>
                 </div>

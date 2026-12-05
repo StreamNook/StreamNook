@@ -16,7 +16,9 @@ import {
     X,
 } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
-import { IS_LINUX, IS_MOBILE } from '../utils/platform';
+import { IS_LINUX, IS_MAC, IS_MOBILE } from '../utils/platform';
+import { useT } from '../i18n';
+import { LanguagePicker } from './ui/LanguagePicker';
 import { listen } from '@tauri-apps/api/event';
 import { useAppStore } from '../stores/AppStore';
 import streamnookLogo from '../assets/streamnook-logo-256.webp';
@@ -151,6 +153,7 @@ const SWIPE_LOOP: Transition = {
 };
 
 const SwipeHint = () => {
+    const t = useT();
     // Someone who turned Motion down still has to be able to learn the gesture,
     // and this hint is nothing but motion. Under `reduced` or `off` the app-wide
     // MotionScope sets framer's reducedMotion to 'always', which snaps keyframed
@@ -160,7 +163,7 @@ const SwipeHint = () => {
     if (motionMode !== 'full') {
         return (
             <div className="text-center text-xs text-textSecondary">
-                Swipe sideways to move between pages
+                {t('setup-swipe-hint')}
             </div>
         );
     }
@@ -205,6 +208,7 @@ interface StepStatus {
 }
 
 const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
+    const t = useT();
     const [currentStep, setCurrentStep] = useState(0);
     const [isExtracting, setIsExtracting] = useState(false);
     const [isAuthenticating, setIsAuthenticating] = useState(false);
@@ -256,7 +260,7 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
         try {
             await invoke('extract_bundled_components');
             setStatus(prev => ({ ...prev, componentsInstalled: true }));
-            addToast('Setup complete!', 'success');
+            addToast(t('setup-toast-complete'), 'success');
             setCurrentStep(2);
         } catch (e) {
             Logger.error('Failed to extract components:', e);
@@ -266,7 +270,7 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
         } finally {
             setIsExtracting(false);
         }
-    }, [settings, updateSettings, addToast]);
+    }, [settings, updateSettings, addToast, t]);
 
     // The initial bundled-component check fires once per wizard open.
     // Kept off the isAuthenticated dep on purpose: re-running checkComponentsInstalled
@@ -321,7 +325,7 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                 unlistenRefs.current = [];
             });
             const unlistenError = await listen('twitch-login-error', (event) => {
-                setError(`Login failed: ${event.payload}`);
+                setError(t('setup-login-failed', { error: String(event.payload) }));
                 setIsAuthenticating(false);
                 unlistenRefs.current.forEach(fn => fn());
                 unlistenRefs.current = [];
@@ -348,10 +352,10 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
             unlistenRefs.current = refs;
         } catch (e) {
             Logger.error('Failed to start login:', e);
-            setError(`Failed to start login: ${e}`);
+            setError(t('setup-login-start-failed', { error: String(e) }));
             setIsAuthenticating(false);
         }
-    }, [loginToTwitch, checkAuthStatus]);
+    }, [loginToTwitch, checkAuthStatus, t]);
 
     const handleCompleteSetup = useCallback(async () => {
         try {
@@ -392,9 +396,9 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
             onClose();
         } catch (e) {
             Logger.error('Failed to save settings:', e);
-            addToast('Failed to save settings', 'error');
+            addToast(t('setup-toast-save-failed'), 'error');
         }
-    }, [settings, updateSettings, onClose, addToast]);
+    }, [settings, updateSettings, onClose, addToast, t]);
 
     // ── Theme step ──────────────────────────────────────────────────────────
     const currentThemeId = settings.theme || DEFAULT_THEME_ID;
@@ -421,10 +425,10 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
     }, []);
 
     const sidebarOptions: { id: SidebarMode; icon: typeof Columns; label: string; desc: string }[] = [
-        { id: 'expanded', icon: Columns, label: 'Expanded', desc: 'Full list with names, games, and viewers.' },
-        { id: 'compact', icon: Eye, label: 'Compact', desc: 'Just avatars, expanding on hover.' },
-        { id: 'hidden', icon: EyeOff, label: 'Hidden', desc: 'Tucked away until you reach the left edge.' },
-        { id: 'disabled', icon: X, label: 'Off', desc: 'No sidebar at all.' },
+        { id: 'expanded', icon: Columns, label: t('setup-sidebar-expanded'), desc: t('setup-sidebar-expanded-desc') },
+        { id: 'compact', icon: Eye, label: t('setup-sidebar-compact'), desc: t('setup-sidebar-compact-desc') },
+        { id: 'hidden', icon: EyeOff, label: t('setup-sidebar-hidden'), desc: t('setup-sidebar-hidden-desc') },
+        { id: 'disabled', icon: X, label: t('setup-sidebar-off'), desc: t('setup-sidebar-off-desc') },
     ];
 
     // ── Notifications step ─────────────────────────────────────────────────
@@ -478,40 +482,30 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
     } | null = (() => {
         switch (currentStep) {
             case 0:
-                return { label: 'Get started', onClick: () => setCurrentStep(1) };
+                return { label: t('setup-cta-get-started'), onClick: () => setCurrentStep(1) };
             case 1:
                 return null;
             case 2:
-                // Signing in IS this step, so the primary action performs it
-                // rather than skipping past it.
-                //
-                // Continuing without an account used to be allowed, and the end
-                // of that road was the problem: you reach "You're all set", tap
-                // Start watching, and the app immediately asks you to sign in.
-                // Setup declared itself finished and the app disagreed a second
-                // later. Making this the sign-in, and holding the forward swipe
-                // until it lands, means the wizard cannot promise something it
-                // has not got.
                 if (IS_MOBILE && !status.mainAuthenticated) {
                     return {
-                        label: isAuthenticating ? 'Waiting for sign-in' : 'Sign in with Twitch',
+                        label: isAuthenticating ? t('setup-waiting-sign-in') : t('setup-sign-in-twitch'),
                         onClick: handleMainLogin,
                         disabled: isAuthenticating,
                         variant: 'twitch',
                     };
                 }
-                return { label: 'Continue', onClick: () => setCurrentStep(nextStep(currentStep)) };
+                return { label: t('setup-cta-continue'), onClick: () => setCurrentStep(nextStep(currentStep)) };
             case 4:
             case 5:
-                return { label: 'Continue', onClick: () => setCurrentStep(nextStep(currentStep)) };
+                return { label: t('setup-cta-continue'), onClick: () => setCurrentStep(nextStep(currentStep)) };
             case 6:
                 // The step is a choice: nothing chosen reads as Skip.
                 return {
-                    label: setupAlerts?.length && !anyAlertChosen ? 'Skip' : 'Continue',
+                    label: setupAlerts?.length && !anyAlertChosen ? t('setup-cta-skip') : t('setup-cta-continue'),
                     onClick: () => setCurrentStep(nextStep(currentStep)),
                 };
             case 7:
-                return { label: 'Start watching', onClick: handleCompleteSetup };
+                return { label: t('setup-cta-start-watching'), onClick: handleCompleteSetup };
             default:
                 return null;
         }
@@ -578,10 +572,10 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                             draggable={false}
                         />
                         <h1 className="text-5xl font-medium text-textPrimary tracking-tight leading-[1.05] mb-5">
-                            Welcome to<br />StreamNook
+                            {t('setup-welcome-title-top')}<br />{t('setup-welcome-title-brand')}
                         </h1>
                         <p className="text-textSecondary text-base max-w-md mb-8">
-                            Yeah yeah, another setup wizard. A few clicks and we'll get out of your way, promise.
+                            {t('setup-welcome-subtitle')}
                         </p>
                         {/* webp, not avif: animated AVIF flickers on each loop
                             restart in Android System WebView (the emote blinks
@@ -602,10 +596,10 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                         <>
                             <CheckCircle2 size={64} strokeWidth={1.4} className="text-success mb-10" />
                             <h1 className="text-4xl font-medium text-textPrimary tracking-tight mb-4">
-                                Components ready
+                                {t('setup-components-ready-title')}
                             </h1>
                             <p className="text-textSecondary text-base max-w-md">
-                                The ad blocker is in place. Moving on.
+                                {t('setup-components-ready-subtitle')}
                             </p>
                         </>
                     );
@@ -615,15 +609,15 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                     <>
                         <Loader2 size={56} strokeWidth={1.4} className="text-accent animate-spin mb-10" />
                         <h1 className="text-4xl font-medium text-textPrimary tracking-tight mb-4">
-                            Setting things up
+                            {t('setup-components-working-title')}
                         </h1>
                         <p className="text-textSecondary text-base max-w-md mb-8">
-                            Installing the ad blocker. This only takes a moment.
+                            {t('setup-components-working-subtitle')}
                         </p>
                         <div className="flex flex-col gap-2 w-full max-w-xs">
                             <div className="flex items-center gap-3 glass-panel rounded-lg px-4 py-2.5">
                                 <Loader2 size={14} className="text-accent animate-spin flex-shrink-0" />
-                                <span className="text-sm text-textSecondary">TTV LOL ad blocker</span>
+                                <span className="text-sm text-textSecondary">{t('setup-components-adblocker')}</span>
                             </div>
                         </div>
                     </>
@@ -649,12 +643,12 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                             <User size={56} strokeWidth={1.4} className="text-accent mb-10" />
                         )}
                         <h1 className="text-4xl font-medium text-textPrimary tracking-tight mb-4">
-                            {status.mainAuthenticated ? "You're signed in" : 'Connect your accounts'}
+                            {status.mainAuthenticated ? t('setup-accounts-signed-in-title') : t('setup-accounts-connect-title')}
                         </h1>
                         <p className="text-textSecondary text-base max-w-md mb-8">
                             {status.mainAuthenticated
-                                ? 'Your follows, chat, and channel actions are connected.'
-                                : 'Connect the platforms you watch on to see your follows, chat, and use channel features.'}
+                                ? t('setup-accounts-signed-in-subtitle')
+                                : t('setup-accounts-connect-subtitle')}
                         </p>
 
                         {error && (
@@ -679,12 +673,12 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                                 {isAuthenticating ? (
                                     <>
                                         <Loader2 size={17} className="animate-spin" />
-                                        Waiting for sign-in
+                                        {t('setup-waiting-sign-in')}
                                     </>
                                 ) : (
                                     <>
                                         <User size={17} />
-                                        Sign in with Twitch
+                                        {t('setup-sign-in-twitch')}
                                     </>
                                 )}
                             </button>
@@ -705,10 +699,10 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                     <>
                         <Palette size={56} strokeWidth={1.4} className="text-accent mb-8" />
                         <h1 className="text-4xl font-medium text-textPrimary tracking-tight mb-4">
-                            Pick your look
+                            {t('setup-theme-title')}
                         </h1>
                         <p className="text-textSecondary text-base max-w-md mb-8">
-                            Choose a theme to start with. Tap one to try it on. There are more options, fonts, and a theme builder in Settings later.
+                            {t('setup-theme-subtitle')}
                         </p>
                         {/* `touch-action: pan-y` is what makes the page swipeable
                             over the palettes.
@@ -754,10 +748,10 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                     <>
                         <PanelTop size={56} strokeWidth={1.4} className="text-accent mb-8" />
                         <h1 className="text-4xl font-medium text-textPrimary tracking-tight mb-4">
-                            Set up your sidebar
+                            {t('setup-sidebar-title')}
                         </h1>
                         <p className="text-textSecondary text-base max-w-md mb-8">
-                            This is where your followed channels live. Pick how much of it you want on screen.
+                            {t('setup-sidebar-subtitle')}
                         </p>
                         <div className="grid grid-cols-2 gap-3 w-full max-w-md">
                             {sidebarOptions.map((opt) => {
@@ -793,11 +787,10 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                     <>
                         <Bell size={56} strokeWidth={1.4} className={`text-accent mb-8 ${IS_MOBILE ? '' : '[@media(max-height:700px)]:mb-3 [@media(max-height:700px)]:h-9 [@media(max-height:700px)]:w-9'}`} />
                         <h1 className={`text-4xl font-medium text-textPrimary tracking-tight mb-4 ${IS_MOBILE ? '' : '[@media(max-height:700px)]:mb-2 [@media(max-height:700px)]:text-3xl'}`}>
-                            Notifications
+                            {t('setup-notifications-title')}
                         </h1>
                         <p className={`text-textSecondary text-base max-w-md mb-8 ${IS_MOBILE ? '' : '[@media(max-height:700px)]:mb-4 [@media(max-height:700px)]:text-sm'}`}>
-                            Choose what StreamNook alerts you about. You can change these any
-                            time in Settings.
+                            {t('setup-notifications-subtitle')}
                         </p>
                         {IS_MOBILE ? (
                             <Suspense fallback={null}>
@@ -840,10 +833,10 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                             />
                         </div>
                         <h1 className="text-5xl font-medium text-textPrimary tracking-tight leading-[1.05] mb-5">
-                            You're all set
+                            {t('setup-done-title')}
                         </h1>
                         <p className="text-textSecondary text-base max-w-md mb-10">
-                            StreamNook is ready. Pick a stream and dive in.
+                            {t('setup-done-subtitle')}
                         </p>
                         <div className="flex flex-col gap-1.5 w-full max-w-sm">
                             {rows.map((row) => (
@@ -860,17 +853,17 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                                     ) : row.pending ? (
                                         <Loader2 size={15} className="text-accent animate-spin" />
                                     ) : (
-                                        <span className="text-xs text-textMuted">skipped</span>
+                                        <span className="text-xs text-textMuted">{t('setup-done-skipped')}</span>
                                     )}
                                 </div>
                             ))}
                         </div>
                         {!IS_MOBILE && (
                         <div className="mt-6 flex items-center justify-center gap-1.5 text-sm text-textMuted">
-                            <span>Press</span>
+                            <span>{t('setup-done-shortcut-prefix')}</span>
                             <kbd className="sn-keycap sn-keycap--xs">Ctrl</kbd>
                             <kbd className="sn-keycap sn-keycap--xs">K</kbd>
-                            <span>anytime to search everything</span>
+                            <span>{t('setup-done-shortcut-suffix')}</span>
                         </div>
                         )}
                     </>
@@ -934,6 +927,25 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                 so it carries the window's own controls in the same corner. */}
             <WindowCaptionButtons className="absolute top-0 right-0 z-30" />
 
+            {/* Compact language picker in the free top corner per platform,
+                mounted outside the swipe container at z-30 above the Linux drag strip. */}
+            <div
+                className={
+                    IS_MOBILE
+                        ? 'absolute right-3 z-30'
+                        : IS_MAC
+                            ? 'absolute top-3 right-4 z-30'
+                            : 'absolute top-3 left-4 z-30'
+                }
+                style={IS_MOBILE ? { top: 'calc(0.5rem + var(--sn-safe-top))' } : undefined}
+            >
+                <LanguagePicker
+                    variant="compact"
+                    align={IS_MAC || IS_MOBILE ? 'right' : 'left'}
+                    closeSignal={currentStep}
+                />
+            </div>
+
             <div className="relative h-full w-full flex flex-col">
                 {/* Mobile back control. Pinned to the top-left the way onboarding
                     flows normally do, so it never competes with the primary action
@@ -941,12 +953,12 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                 {IS_MOBILE && canGoBack && (
                     <button
                         onClick={() => setCurrentStep(Math.max(0, prevStep(currentStep)))}
-                        aria-label="Back"
+                        aria-label={t('setup-cta-back')}
                         className="absolute left-2 z-20 flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-textSecondary"
                         style={{ top: 'calc(0.5rem + var(--sn-safe-top))' }}
                     >
                         <ChevronLeft size={18} />
-                        Back
+                        {t('setup-cta-back')}
                     </button>
                 )}
                 {/* px-8 py-16 is desktop breathing room. On a 360px-wide phone that
@@ -1040,7 +1052,7 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                                     key={idx}
                                     onClick={() => isPast && setCurrentStep(idx)}
                                     disabled={!isPast}
-                                    aria-label={`Step ${idx + 1}`}
+                                    aria-label={t('setup-step-aria', { step: idx + 1 })}
                                     aria-current={isActive ? 'step' : undefined}
                                     className={`h-2 rounded-full transition-all duration-300 ${isActive
                                         ? 'w-10 bg-accent shadow-[0_0_14px_rgba(151,177,185,0.55),0_0_4px_rgba(151,177,185,0.8)]'
@@ -1072,7 +1084,7 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                                 className="flex items-center gap-1 px-3 py-2 text-sm text-textSecondary hover:text-textPrimary transition-colors rounded-lg"
                             >
                                 <ChevronLeft size={15} />
-                                Back
+                                {t('setup-cta-back')}
                             </button>
                         )}
                         {primaryAction && (!IS_MOBILE || showPrimaryOnMobile) && primaryAction.variant === 'twitch' && (
