@@ -334,7 +334,10 @@ pub fn has_pending() -> bool {
 pub async fn check(app: &AppHandle) -> Result<Option<Update>, String> {
     // A failed check must not leave an older answer staged.
     *staged() = None;
-    let first_install = matches!(install_kind(), InstallKind::Portable { .. });
+    // A debug build (tauri dev, out of `target\debug`) looks portable too, but
+    // it is a dev copy: offering it the installer of its own version only put
+    // "8.9.5 is ready, you're on 8.9.5" in What's New.
+    let first_install = !cfg!(debug_assertions) && matches!(install_kind(), InstallKind::Portable { .. });
     let flush = app.clone();
     let mut builder = app.updater_builder().on_before_exit(move || {
         crate::commands::components::flush_stores_before_hard_exit(&flush);

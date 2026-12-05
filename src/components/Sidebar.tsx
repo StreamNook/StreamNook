@@ -1,8 +1,8 @@
 import { useEffect, useState, useRef, useCallback, useMemo, memo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore, ensureHomeSnapshotSync, announceSidebar, refreshDiscover } from '../stores/AppStore';
-import { ChevronLeft, ChevronRight, Users, Sparkles, Radio, Heart, Flame, Star } from 'lucide-react';
-import { Package } from 'phosphor-react';
+import { ChevronLeft, ChevronRight, Users, Sparkles, Heart, Flame, Star } from 'lucide-react';
+import { Package, UsersThree } from 'phosphor-react';
 import type { HypeTrainLookData, TwitchStream } from '../types';
 import { getSidebarSettings, type SidebarMode } from './settings/InterfaceSettings';
 import { providerLabel, type ProviderId } from '../types/providers';
@@ -27,7 +27,10 @@ import { useTitleBarAutoHide } from '../hooks/useTitleBarAutoHide';
 import { useVerticalHidesSidebar } from '../hooks/useVerticalLayout';
 
 import { Logger } from '../utils/logger';
-import { IS_LINUX, IS_WEBKITGTK } from '../utils/platform';
+import { IS_LINUX, IS_MOBILE, IS_WEBKITGTK } from '../utils/platform';
+import { getThemeByIdWithCustom } from '../themes';
+import { NookCanvas } from '../themes/nookmas/NookCanvas';
+import { useNookStageShownValue } from '../themes/nookmas/stage';
 import { formatViewerCount } from '../utils/streamStats';
 import { useTwitchSignInReason } from '../utils/twitchSignIn';
 // Width constants
@@ -172,7 +175,7 @@ const StreamItem = memo(({
     const [hovered, setHovered] = useState(false);
     return (
         <Tooltip
-            content={<StreamHoverCard stream={stream} hasDrops={hasDrops} collab={collab} />}
+            content={<StreamHoverCard stream={stream} hasDrops={hasDrops} collab={collab} rowSaysWho={showExpanded} />}
             containerClassName={STREAM_HOVER_CARD_CLASS}
             delay={300}
             side="right"
@@ -211,12 +214,20 @@ const StreamItem = memo(({
                         (e.target as HTMLImageElement).src = 'https://static-cdn.jtvnw.net/user-default-pictures-uv/75305d54-c7cc-40d1-bb9c-91c46bf27829-profile_image-70x70.png';
                     }}
                 />
-                {/* Live presence dot: static at rest (the sidebar only ever lists
-                    live channels, so a per-row pulse is redundant and, stacked
-                    across an expanded list, needless idle animation). Reuses the
-                    stream-card `pulse-dot` keyframes (transform-scale, GPU-cheap)
-                    and only animates on the hovered row via group-hover. */}
-                <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-live border-2 border-background group-hover:animate-[pulse-dot_2s_ease-in-out_infinite]" />
+                {/* Live presence dot: the stream cards' own `blend-live-dot`, the
+                    bare red dot with its soft glow, nothing behind it (a disc or a
+                    ring around it made it a different mark). Static, as on the
+                    cards. Its center sits ON the round picture's rim at the
+                    bottom-right 45° point, 1 - 1/√2 = 14.6% in from each side of
+                    the box, at any avatar size: at the box's corner it hung in the
+                    air outside the circle. Sized to the picture, 26% of it (8 to
+                    9px), not the chip's 6px, which read as a speck on an avatar;
+                    so its edge sits 14.6% - 13% = 1.6% in. */}
+                <span
+                    aria-hidden
+                    className="blend-live-dot blend-live-dot--led absolute"
+                    style={{ width: '26%', height: '26%', right: '1.6%', bottom: '1.6%' }}
+                />
                 {/* Which platform this channel is on — shown ONLY while the list
                     is mixed, and then on EVERY row including Twitch, since with
                     platforms mixed an unmarked row would be a guess rather than a
@@ -316,7 +327,7 @@ const StreamItem = memo(({
             {showExpanded && (
                 <div className={`flex flex-col items-end flex-shrink-0 ${ROW_REVEAL}`}>
                     <div className="flex h-5 items-center gap-1 text-xs text-textSecondary">
-                        <Radio size={10} className="text-live" />
+                        <UsersThree size={12} weight="bold" className="shrink-0 text-textMuted" aria-label="viewers" />
                         <span>{formatViewerCount(stream.viewer_count)}</span>
                     </div>
                     {showFavorite ? (
@@ -416,6 +427,10 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
     // Which platform the app is scoped to. Declared up here with the other
     // top-level state because the scroll effect below reads it.
     const activePlatform = useAppStore((s) => s.activePlatform);
+    const nookEffect = useAppStore(
+        (s) => getThemeByIdWithCustom(s.settings.theme ?? '', s.settings.custom_themes)?.effect === 'nookmas',
+    );
+    const nookStageShown = useNookStageShownValue();
     const [showRecommended, setShowRecommended] = useState(() => {
         const settings = getSidebarSettings();
         return settings.showRecommended;
@@ -1074,6 +1089,15 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                         WebkitBackdropFilter: blurReady ? 'blur(calc(24px * var(--glass-strength)))' : undefined,
                     }}
                 />
+                {!IS_MOBILE && nookEffect && sidebarMode === 'compact' && (
+                    <div
+                        aria-hidden
+                        className={`pointer-events-none absolute top-0 bottom-0 ${onRight ? 'right-0' : 'left-0'} z-[1] overflow-hidden`}
+                        style={{ width: COMPACT_WIDTH }}
+                    >
+                        <NookCanvas mode="rail" stageShown={nookStageShown} className="w-full h-full sn-nookmas-rail-canvas" />
+                    </div>
+                )}
 
                 {/* Resize handle - only show when expanded */}
                 {showExpanded && (

@@ -32,6 +32,27 @@ export function previewStamp(): number {
   return previewGeneration;
 }
 
+/**
+ * A card's preview URL at 640x360 with the stamp, which is what makes a
+ * refreshed list show refreshed previews. Twitch's preview CDN only: Kick's
+ * thumbnail endpoint (web.kick.com) answers 400 to any query it does not know,
+ * so a stamped Kick preview never drew (SN-755).
+ */
+export function stampedPreview(thumbnailUrl: string): string {
+  const base = thumbnailUrl.replace('{width}', '640').replace('{height}', '360');
+  if (!base || !isTwitchPreview(base)) return base;
+  return `${base}${base.includes('?') ? '&' : '?'}sn=${previewGeneration}`;
+}
+
+function isTwitchPreview(url: string): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return host === 'jtvnw.net' || host.endsWith('.jtvnw.net');
+  } catch {
+    return false;
+  }
+}
+
 /** New previews next paint. Every explicit list refresh calls this. */
 export function bumpPreviewStamp(): void {
   previewGeneration = Date.now();

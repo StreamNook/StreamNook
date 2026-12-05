@@ -14,6 +14,15 @@ import type { ProviderId } from '../../types/providers';
 
 const NO_BADGES: ResolvedTwitchBadge[] = [];
 const NO_THIRD_PARTY: ThirdPartyBadge[] = [];
+/** A line strip: one badge row tall, its clip 10px clear of it above, below and
+ *  on the right (see where it is used). */
+const LINE_STRIP_STYLE: CSSProperties = {
+  height: 'calc(1.4em * var(--sn-badge-scale, 1) + 20px)',
+  padding: '10px 10px 10px 0',
+  margin: '-10px -10px -10px 0',
+  rowGap: 12,
+  verticalAlign: 'middle',
+};
 
 interface PinnedChatterProps {
   provider: ProviderId;
@@ -98,9 +107,15 @@ export function PinnedChatter({
       {!isBar && variant !== 'name' && look.hasBadges && (
         <span
           className={`sn-badge-strip ${isLine ? 'min-w-0 shrink flex-wrap overflow-hidden' : ''} ${badgeClassName}`}
-          // A line strip is exactly one badge tall: badges that do not fit wrap
-          // into the clipped second row instead of being cut in half.
-          style={isLine ? { height: 'calc(1.4em * var(--sn-badge-scale, 1))', verticalAlign: 'middle' } : undefined}
+          // A line strip shows one badge row: badges that do not fit wrap into
+          // a clipped second row instead of being cut in half. The clip sits
+          // 10px outside that row (padding, cancelled by an equal negative
+          // margin, so the layout is unchanged), so the rarest fold pill's
+          // 10px glow shows whole instead of cut into a box; the 12px row gap
+          // keeps the wrapped row out of that margin. Not on the left, where a
+          // neighbor would lose clicks under the padding; the name on the
+          // right paints and hits above it.
+          style={isLine ? LINE_STRIP_STYLE : undefined}
           data-no-pin-toggle={isLine ? undefined : ''}
         >
           <ChatBadgeIcons

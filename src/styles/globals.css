@@ -98,6 +98,15 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  button, [role="button"] {
+    cursor: var(--sn-cursor-pointer, pointer);
+  }
+  :disabled {
+    cursor: var(--sn-cursor-default, default);
+  }
+}
+
 /* Title-bar "Update available" pill. It wears the title bar glaze (the
    element also carries .chrome-glaze .chrome-glaze--control), lit green: the
    glaze takes its rim and tint from the accent, so a local accent turns the
@@ -480,7 +489,7 @@ body[data-window-blurred="true"] .glaze-inset::after {
    changes width and the live half never slides out from under the pointer. */
 .nav-flipper-btn:disabled {
   opacity: 0.35;
-  cursor: default;
+  cursor: var(--sn-cursor-default, default);
 }
 
 /* Title-bar icon clusters — related actions share one glazed pill, each icon
@@ -594,6 +603,103 @@ body[data-window-blurred="true"] .glaze-inset::after {
   padding: 0 9px;
   position: relative;
 }
+/* Search beside the standalone door (SN-758): a real field with the door's
+   height and padding, the magnifier, the text and, at rest, its key at the far
+   end. A fixed width, so typing never pushes the door sideways. Folded (a
+   narrow bar) it is the magnifier alone, the door's size at rest. Only while
+   the door stands alone: joined into Home's strip, the strip's own search is
+   right there and its slot is empty. */
+.sn-bar-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 9px;
+  color: var(--color-text-muted);
+  cursor: text;
+  transition: color 150ms ease;
+}
+.sn-bar-search--folded {
+  cursor: pointer;
+}
+.sn-bar-search:hover,
+.sn-bar-search:focus-visible {
+  color: var(--color-text-secondary);
+}
+/* Typing in it: lit like a pressed control, the magnifier in the accent. */
+.sn-bar-search.is-focused {
+  --glaze-lift: 7%;
+  --glaze-ring: 17%;
+  --glaze-inner: 10%;
+  --glaze-spec: 46%;
+  --glaze-spec-soft: 19%;
+}
+.sn-bar-search-glyph {
+  flex: none;
+  color: var(--color-text-secondary);
+  transition: color 150ms ease;
+}
+.sn-bar-search:hover .sn-bar-search-glyph,
+.sn-bar-search.is-focused .sn-bar-search-glyph {
+  color: var(--color-accent);
+}
+.sn-bar-search-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 152px;
+  white-space: nowrap;
+}
+.sn-bar-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  caret-color: var(--color-accent);
+}
+.sn-bar-search-input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+.sn-bar-search:hover .sn-bar-search-input::placeholder {
+  color: var(--color-text-secondary);
+}
+/* A channel result's live preview fades in when it arrives instead of
+   popping over the empty box (SN-758). Opacity only: no layout moves. */
+.sn-channel-preview img {
+  opacity: 0;
+  transition: opacity 250ms ease;
+}
+.sn-channel-preview img[data-loaded='true'] {
+  opacity: 1;
+}
+/* A light key chip in the bar's own ink: the app's dark keycap is too heavy
+   for chrome that sits on every theme. */
+.sn-bar-search-key {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-primary) 12%, transparent);
+}
+#sn-island-slot:empty + .sn-bar-search {
+  display: none;
+}
 /* Joined into the nav strip. A 34px control inside a `py-1` pill would make the
    whole strip taller than its own tabs, so inline it sizes to the tabs instead:
    this is a member of the strip, not a pill parked next to one. */
@@ -683,25 +789,122 @@ html[data-theme-tone="light"] .sn-notif-trigger .sn-notif-face > svg {
 .sn-notif-head {
   height: 42px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-  cursor: pointer;
+  cursor: var(--sn-cursor-pointer, pointer);
+}
+/* With the tabs under it the header and tabs are one band: the rule moves
+   below the tabs, between the controls and the list. */
+.sn-notif-head:has(+ .sn-notif-tabs) {
+  border-bottom-color: transparent;
 }
 
-/* The unread count. Accent on black text rather than a tinted pill: it is the
-   one number in the panel and it should read at a glance from the trigger's
-   width away. */
+/* The tabs (Rust's inbox chips: All, Mentions, Highlights, Whispers). 38px with
+   its rule (TAB_ROW_HEIGHT in DynamicIsland). One segmented track across the
+   panel, each tab an equal share with its label centered, so the row reads as
+   one control instead of words piled on the left. The picked tab is tinted
+   glass, the rest quiet text; each unread count is a small red badge on its
+   label's corner. */
+.sn-notif-tabs {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 38px;
+  /* 14px: the track's edge on the rows' and day headers' edge. */
+  padding: 0 14px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  cursor: default;
+}
+.sn-notif-tabs-track {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 2px;
+  height: 30px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.sn-notif-tab {
+  position: relative;
+  display: inline-flex;
+  /* Equal fixed slots: a count appearing or growing never widens its tab or
+     pushes the others along (Brandon 2026-12-04). */
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  white-space: nowrap;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.55);
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.sn-notif-tab:hover {
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.05);
+}
+.sn-notif-tab.is-on {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.sn-notif-tab-label {
+  position: relative;
+}
+/* A tab's unread count rides its label's top-right corner, out of the layout,
+   so the label stays centered with or without it. The same red-tinted capsule
+   as the header's, its tint mixed into the panel's near-black rather than over
+   nothing, so the label's last letter never shows through the badge's edge. */
+.sn-notif-tab-count {
+  position: absolute;
+  left: calc(100% - 3px);
+  top: -8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-unread) 30%, #121214);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  /* The red rim inside, and a hairline of the panel outside so it reads as
+     sitting on the tab. */
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--color-unread) 60%, transparent),
+    0 0 0 1.5px rgba(16, 16, 18, 0.96);
+  pointer-events: none;
+}
+
+/* The unread count: the closed trigger's capsule, glass tinted the unread red
+   with a red rim, never the theme accent (a count in the theme's own colour
+   reads as decoration and gets overlooked). Brandon 2026-12-04 picked it over
+   a solid red pill. The panel is always dark, so the numerals are white. */
 .sn-notif-count {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-width: 17px;
   height: 17px;
-  padding: 0 5px;
+  padding: 0 6px;
   border-radius: 999px;
-  background: var(--color-accent);
-  color: #000;
-  font-size: 10px;
-  font-weight: 700;
+  background: color-mix(in srgb, var(--color-unread) 24%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-unread) 55%, transparent);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Header actions. Quiet until pointed at, because these are destructive-ish and
@@ -725,9 +928,11 @@ html[data-theme-tone="light"] .sn-notif-trigger .sn-notif-face > svg {
 }
 /* Clear all earns a colour only on hover: it is the one thing here you cannot
    undo, and that is worth saying at the moment of the reach rather than always. */
+/* A rich red, not a light rose (Brandon 2026-12-04): the glyph a step lighter
+   than the fill red so it holds its contrast on the dark panel. */
 .sn-notif-action--danger:hover {
-  color: #fb7185;
-  background: color-mix(in srgb, #fb7185 12%, transparent);
+  color: #ef4444;
+  background: color-mix(in srgb, var(--color-unread) 18%, transparent);
 }
 
 /* A row, sitting directly on the panel.
@@ -742,7 +947,7 @@ html[data-theme-tone="light"] .sn-notif-trigger .sn-notif-face > svg {
   align-items: center;
   gap: 11px;
   padding: 9px 14px;
-  cursor: pointer;
+  cursor: var(--sn-cursor-pointer, pointer);
   transition: background-color 0.15s ease;
 }
 .sn-notif-row + .sn-notif-row {
@@ -843,6 +1048,49 @@ html[data-theme-tone="light"] .sn-notif-trigger .sn-notif-face > svg {
   line-height: 1;
   color: var(--color-text-secondary);
 }
+/* The unread count on the closed trigger, where the quiet "+N" sits, so what
+   is new reads before the panel is opened: a capsule of glass tinted the
+   unread red with a red rim, the numerals in the bar's own ink. Brandon
+   2026-12-04 picked it over a solid red disc with white numerals ("too
+   gaudy") and bare red numerals. */
+.sn-notif-trigger .sn-notif-trigger-count {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 7px;
+  height: 17px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-unread) 24%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-unread) 55%, transparent);
+  color: var(--color-text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+/* On a light bar the tint is lighter and the numerals a deep red, which holds
+   its contrast on the pale capsule. */
+html[data-theme-tone="light"] .sn-notif-trigger .sn-notif-trigger-count {
+  background: color-mix(in srgb, var(--color-unread) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-unread) 45%, transparent);
+  color: #991b1b;
+}
+
+/* The same red-tinted capsule for every other unread count (the phones' inbox
+   rows and categories, the Whispers window): its look only, each place keeps
+   its own size. Brandon 2026-12-04: the capsule over a solid red pill, which
+   read as gaudy. */
+.sn-unread-capsule {
+  background: color-mix(in srgb, var(--color-unread) 24%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-unread) 55%, transparent);
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+html[data-theme-tone="light"] .sn-unread-capsule {
+  background: color-mix(in srgb, var(--color-unread) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-unread) 45%, transparent);
+  color: #991b1b;
+}
 
 /* The glaze's pseudo-element layers position against this element, so it has to
    be a containing block — but only when nothing else has already made it one.
@@ -894,6 +1142,17 @@ html[data-theme-tone="light"] .sn-notif-trigger .sn-notif-face > svg {
   background-image: linear-gradient(
     color-mix(in srgb, var(--color-accent) 34%, transparent),
     color-mix(in srgb, var(--color-accent) 34%, transparent)
+  );
+}
+/* The same glass tinted unread red, for a control that carries an unread
+   count (the phones' inbox while something is new): red on every theme,
+   because a count in the theme's colour gets overlooked. */
+.chrome-glaze--unread {
+  --glaze-ring: 24%;
+  --glaze-inner: 14%;
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--color-unread) 42%, transparent),
+    color-mix(in srgb, var(--color-unread) 42%, transparent)
   );
 }
 
@@ -1080,7 +1339,7 @@ html[data-theme-tone="light"] .sn-notif-trigger .sn-notif-face > svg {
   padding: 0;
   font: inherit;
   color: inherit;
-  cursor: pointer;
+  cursor: var(--sn-cursor-pointer, pointer);
   transition: color 120ms ease;
 }
 .chat-header-stat--button:hover,
@@ -1330,7 +1589,7 @@ html[data-theme-tone="light"] .sn-notif-trigger .sn-notif-face > svg {
     inset 0 1px 3px rgba(0, 0, 0, 0.45),
     inset 0 0 0 1px rgba(255, 255, 255, 0.06),
     0 1px 0 rgba(255, 255, 255, 0.04);
-  cursor: text;
+  cursor: var(--sn-cursor-text, text);
   transition: box-shadow 0.18s ease;
 }
 .blend-field:focus-within {
@@ -1368,7 +1627,7 @@ html[data-theme-tone="light"] .sn-notif-trigger .sn-notif-face > svg {
 }
 .blend-link-btn:disabled {
   opacity: 0.35;
-  cursor: default;
+  cursor: var(--sn-cursor-default, default);
 }
 
 /* One fixed height for every state, so typing never makes the bar jump. */
@@ -1401,6 +1660,15 @@ html[data-theme-tone="light"] .sn-notif-trigger .sn-notif-face > svg {
   border-radius: 50%;
   background-color: var(--color-live);
   box-shadow: 0 0 4px color-mix(in srgb, var(--color-live) 70%, transparent);
+}
+
+/* The same dot at avatar size (the sidebar's live mark, ~9px): the chip's dot
+   scaled whole, glow included. What makes the chip's dot read as a lit LED is
+   its glow reaching about two thirds of its own width (4px on 6px); keeping
+   that 4px on a 9px dot left a flat red sticker. Flat fill, no gloss, no
+   ring: a specular made it a bead and a ring made it a different mark. */
+.blend-live-dot--led {
+  box-shadow: 0 0 6px 0.5px color-mix(in srgb, var(--color-live) 75%, transparent);
 }
 
 .blend-chip {
@@ -1509,7 +1777,7 @@ html[data-theme-tone="light"] .sn-notif-trigger .sn-notif-face > svg {
 .blend-sources {
   gap: 0;
   padding: 0 1px;
-  cursor: pointer;
+  cursor: var(--sn-cursor-pointer, pointer);
   transition: background-color 150ms ease;
 }
 .blend-sources:hover,
@@ -1671,9 +1939,11 @@ html[data-motion="off"] .sn-bulb-rainbow stop {
   color: var(--color-text-primary);
   background: rgba(255, 255, 255, 0.08);
 }
+/* A rich red, not a pinkish rose (Brandon 2026-12-04), the same red as the
+   unread counts. */
 .titlebar-window-btn-close:hover {
   color: #ffffff;
-  background: #e11d48;
+  background: var(--color-unread);
 }
 
 /* Caption buttons, at the platform's geometry rather than the app's.
@@ -1703,7 +1973,7 @@ html[data-motion="off"] .sn-bulb-rainbow stop {
 }
 .titlebar-window-controls .titlebar-window-btn-close:active {
   color: #ffffff;
-  background: #be123c;
+  background: #b91c1c;
 }
 
 /* Floating glass modal — frosted translucent surface whose blur is local to the
@@ -1832,6 +2102,10 @@ html[data-motion="off"] .sn-bulb-rainbow stop {
   --color-success: #22c55e;
   --color-warning: #eab308;
   --color-error: #ef4444;
+  /* Unread counts on every theme. Themes never set it (they do set error), so a
+     count stays red wherever it is: a count in the theme's colours gets
+     overlooked (Brandon 2026-12-04). */
+  --color-unread: #dc2626;
   --color-info: #6b9dff;
 
   /* LIVE indicator red. Pinned here and intentionally NOT remapped by
@@ -2139,7 +2413,7 @@ html[data-sn-perf] .sn-deck-card {
   line-height: 1;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  cursor: default;
+  cursor: var(--sn-cursor-default, default);
 }
 .sn-room-chip-more {
   opacity: 0.7;
@@ -2791,6 +3065,49 @@ body {
   /* Hover grows the card off a shared baseline instead of swelling about its
      own middle, so a row of them stays visually seated on one line. */
   transform-origin: bottom center;
+}
+
+/* A live card's picture in its 6px frame (the card's `p-1.5`): corners that
+   follow the card's, so the picture fills the card with all four corners round
+   instead of sitting small in a wide border. The phone's card does the same in
+   8px (`.sn-card-thumb`).
+
+   It is a layer over its frame (the frame holds the size, the text below and
+   the chips), and hovering the card grows it out into the frame: to the
+   card's top and sides, taking the card's own corners. The picture itself
+   grows, so nothing is cropped (a zoom inside a fixed box only cut its edges),
+   and nothing else moves: the frame keeps its size, so the text and the grid
+   stay put, and the chips sit on the frame. Moving its edges re-lays out only
+   this one out-of-flow box, on the one card under the pointer. */
+.media-card-preview {
+  --media-card-frame: 6px;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: calc(var(--media-card-radius) - var(--media-card-frame));
+  corner-shape: var(--media-card-corner);
+  transition:
+    top 0.24s cubic-bezier(0.2, 0.9, 0.25, 1),
+    left 0.24s cubic-bezier(0.2, 0.9, 0.25, 1),
+    right 0.24s cubic-bezier(0.2, 0.9, 0.25, 1),
+    border-radius 0.24s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+/* Out over the frame AND the card's 1px border (`.glass-panel` draws a
+   transparent one, and the card's fill shows through it), to the card's outer
+   edge, where its radius is measured. Stopping at the frame left a 1px rim of
+   card around the grown picture. */
+.media-card:hover .media-card-preview {
+  top: calc(-1 * (var(--media-card-frame) + 1px));
+  left: calc(-1 * (var(--media-card-frame) + 1px));
+  right: calc(-1 * (var(--media-card-frame) + 1px));
+  border-radius: var(--media-card-radius);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .media-card-preview {
+    transition: none;
+  }
 }
 
 /* Hover is the only time a card shows its stream's colour, and then it is the
@@ -3765,7 +4082,7 @@ html[data-motion="reduced"] .sub-progress-fill {
   /* No outline: no badge in the row has one, so a ring read as a button. */
   background: color-mix(in srgb, currentColor 12%, transparent);
   transition: background-color 150ms ease, color 150ms ease;
-  cursor: pointer;
+  cursor: var(--sn-cursor-pointer, pointer);
 }
 .sn-badge-fold-chip:hover,
 .sn-badge-fold-chip[aria-expanded='true'] {
@@ -4118,7 +4435,7 @@ html[data-motion="reduced"] .sub-progress-fill {
 [data-line-aim] .chat-message-row[data-rows-moving] [data-mod-act] {
   opacity: 0.28;
   filter: grayscale(1);
-  cursor: default;
+  cursor: var(--sn-cursor-default, default);
   transition: none;
 }
 [data-line-aim] .chat-message-row[data-rows-moving] [data-mod-act] {
@@ -5571,6 +5888,7 @@ body[data-player-covered="true"] .video-player-container[data-immersive="true"] 
 
 /* Control buttons */
 .video-player-container .plyr__control {
+  cursor: var(--sn-cursor-pointer, pointer);
   transition: all 0.2s ease;
 }
 
@@ -5739,7 +6057,7 @@ body[data-player-covered="true"] .video-player-container[data-immersive="true"] 
   direction: rtl;
   width: 24px;
   height: 132px;
-  cursor: pointer;
+  cursor: var(--sn-cursor-pointer, pointer);
 }
 
 /* Audio Boost control-bar toggle: when active, light it up as an accent chip
@@ -6959,7 +7277,7 @@ html[data-sn-still-chat] [class*="sn-bttv-anim-"] {
   margin-right: 0.45em;
   vertical-align: calc(0.38em - var(--sn-line-h) / 2);
   background: var(--sn-line-art) 0 0 / var(--sn-line-w) var(--sn-line-bh) no-repeat;
-  cursor: pointer;
+  cursor: var(--sn-cursor-pointer, pointer);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -8160,49 +8478,26 @@ html[data-os="linux"] .sn-sidebar-list {
 }
 
 /* ============================================
-   Drops Hover Preview Card - Right Positioned
+   Drops hover card (title bar). The card itself is a glass-flyout; this is
+   only its reward strip.
    ============================================ */
 
-/* Preview card positioned to the right with top-left arrow */
-.drops-preview-card-right {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  width: 220px;
-  padding: 12px;
-  background: color-mix(in srgb, rgb(20 20 22) calc(95% + (1 - var(--glass-strength, 1)) * 5%), transparent);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid var(--color-border-light);
-  border-radius: 12px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4), 0 0 1px rgba(255, 255, 255, 0.1);
-  z-index: 9999;
-  animation: preview-slide-in-right 0.2s ease-out;
+/* The campaign's rewards: earned ones step back, the one being earned is lit
+   with an accent ring and a soft glow, the rest wait at a quieter level. */
+.drops-preview-tier {
+  display: block;
+  border-radius: 6px;
+  opacity: 0.7;
+  transition: opacity 200ms ease, box-shadow 200ms ease;
 }
-
-/* Arrow pointing up - positioned to top-left */
-.drops-preview-card-right::before {
-  content: "";
-  position: absolute;
-  top: -6px;
-  left: 12px;
-  width: 12px;
-  height: 12px;
-  background: color-mix(in srgb, rgb(20 20 22) calc(95% + (1 - var(--glass-strength, 1)) * 5%), transparent);
-  border-left: 1px solid var(--color-border-light);
-  border-top: 1px solid var(--color-border-light);
-  transform: rotate(45deg);
+.drops-preview-tier.is-claimed {
+  opacity: 0.35;
 }
-
-@keyframes preview-slide-in-right {
-  0% {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.drops-preview-tier.is-current {
+  opacity: 1;
+  box-shadow:
+    0 0 0 1.5px var(--color-accent-on-surface),
+    0 0 10px color-mix(in srgb, var(--color-accent-on-surface) 40%, transparent);
 }
 
 /* ============================================
@@ -8845,7 +9140,7 @@ html[data-motion="reduced"] .sn-ffz-anim-leave {
   position: relative;
   width: 100%;
   height: 20px;
-  cursor: pointer;
+  cursor: var(--sn-cursor-pointer, pointer);
   user-select: none;
   touch-action: none;
 }

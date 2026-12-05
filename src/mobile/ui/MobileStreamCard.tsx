@@ -9,7 +9,7 @@ import { Flame } from 'lucide-react';
 import { Package } from 'phosphor-react';
 import StreamTitleWithEmojis from '../../components/StreamTitleWithEmojis';
 import type { TwitchStream } from '../../types';
-import { previewStamp } from '../followRefresh';
+import { stampedPreview } from '../followRefresh';
 import { ProviderMark } from '../../components/ProviderLogo';
 import { isTwitchStream, streamProvider } from '../../utils/streamProvider';
 import { CardChip } from '../../components/ui/CardChip';
@@ -24,14 +24,7 @@ import { observeOffscreen } from '../../utils/offscreenPause';
 import { StreamCardTags, type CardTagFilter } from './StreamCardTags';
 import { NO_TAGS } from '../../utils/tagFilter';
 
-// The stamp is what makes a refreshed list show refreshed previews: Twitch's
-// preview URL is fixed per channel and the WebView caches it, so without a
-// changing query string a pull-to-refresh brought new titles over old frames.
-function thumbUrl(stream: TwitchStream): string {
-  const base = stream.thumbnail_url.replace('{width}', '640').replace('{height}', '360');
-  if (!base) return base;
-  return `${base}${base.includes('?') ? '&' : '?'}sn=${previewStamp()}`;
-}
+const thumbUrl = (stream: TwitchStream): string => stampedPreview(stream.thumbnail_url);
 
 export type { HypeTrainBadgeInfo };
 

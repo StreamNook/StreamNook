@@ -2,6 +2,8 @@ import { useState, type MouseEvent, type ReactNode } from 'react';
 import {
   Bug,
   CircleArrowUp,
+  Flag,
+  Heart,
   Info,
   Palette,
   Puzzle,
@@ -11,103 +13,89 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { Globe } from 'phosphor-react';
 import { parseInlineMarkdown } from '../../services/markdownService';
 import { appLinkTarget } from '../../utils/appLinks';
-import { AndroidMark, AppleMark, WindowsMark } from './PlatformMarks';
 import type {
   AppLink,
+  ChangelogCredit,
   ChangelogItem as Item,
   ChangelogNode as Node,
-  ChangelogPlatform,
   ChangelogSectionKind,
 } from '../../types';
 
 // Drawing only: Rust (`services::changelog`) fetched, parsed and grouped these
-// nodes, and chose each section's kind.
+// nodes, kept only this device's changes and chose each section's kind.
 
 type SectionNode = Extract<Node, { t: 'section' }>;
 
-const SECTION_ICONS: Record<ChangelogSectionKind, LucideIcon> = {
-  fixes: Bug,
-  performance: Zap,
-  maintenance: Wrench,
-  removed: Trash2,
-  plugins: Puzzle,
-  interface: Palette,
-  changes: CircleArrowUp,
-  features: Sparkles,
-  other: Info,
+// Each kind's glyph in its own color, on the glyph itself (no chip behind it),
+// so Features and Bug Fixes read apart at a glance.
+const SECTION_LOOK: Record<ChangelogSectionKind, { Icon: LucideIcon; color: string }> = {
+  features: { Icon: Sparkles, color: 'text-accent' },
+  fixes: { Icon: Bug, color: 'text-emerald-400' },
+  performance: { Icon: Zap, color: 'text-amber-400' },
+  maintenance: { Icon: Wrench, color: 'text-sky-400' },
+  removed: { Icon: Trash2, color: 'text-rose-400' },
+  plugins: { Icon: Puzzle, color: 'text-violet-400' },
+  interface: { Icon: Palette, color: 'text-pink-400' },
+  changes: { Icon: CircleArrowUp, color: 'text-sky-400' },
+  other: { Icon: Info, color: 'text-textSecondary' },
 };
 
 const sectionIcon = (kind: ChangelogSectionKind): ReactNode => {
-  const Icon = SECTION_ICONS[kind] ?? Info;
-  return <Icon size={14} className="text-accent shrink-0" />;
+  const { Icon, color } = SECTION_LOOK[kind] ?? SECTION_LOOK.other;
+  return <Icon size={15} className={`${color} shrink-0`} />;
 };
 
-// Each platform's official mark, sized by eye: the solid Windows panes read
-// larger than Apple's outline and the short Android head reads smaller, so each
-// gets the size that makes the three look even. macOS and iPhone share Apple's.
-type MarkSpec = { Mark: typeof AppleMark; size: number };
-const WINDOWS: MarkSpec = { Mark: WindowsMark, size: 12 };
-const APPLE: MarkSpec = { Mark: AppleMark, size: 14 };
-const ANDROID: MarkSpec = { Mark: AndroidMark, size: 16 };
-const PLATFORM_MARKS: Record<ChangelogPlatform, MarkSpec> = {
-  windows: WINDOWS,
-  macos: APPLE,
-  android: ANDROID,
-  iphone: APPLE,
-};
+const SectionLabel = ({ label, kind, count }: { label: string; kind: ChangelogSectionKind; count: number }) => (
+  <div className="mb-2.5 flex items-center gap-2 px-1">
+    {sectionIcon(kind)}
+    <span className="text-[14px] font-semibold text-textPrimary">{parseInlineMarkdown(label)}</span>
+    {count > 1 && <span className="text-[12px] tabular-nums text-textMuted">{count}</span>}
+  </div>
+);
 
-// A heading that names platforms: their marks, then its words. "Everywhere"
-// (no platforms) gets the globe. A mark two platforms share is drawn once.
-const PlatformHeading = ({ label, platforms }: { label: string; platforms: ChangelogPlatform[] }) => {
-  const marks = [...new Set(platforms.map((p) => PLATFORM_MARKS[p]))];
+// Who asked for a change or reported it, credited on their own line instead of
+// trailing the description: their names lead, the report ids stay quiet.
+const CreditChip = ({ credit }: { credit: ChangelogCredit }) => {
+  const requested = credit.kind === 'requested';
+  const ids = credit.people.map((p) => p.id).filter(Boolean).join(', ');
   return (
-    <div className="flex items-center gap-2 px-1 mt-2 -mb-3 text-[15px] font-semibold text-textPrimary">
-      <span className="flex items-center gap-1.5 text-textSecondary shrink-0" aria-hidden="true">
-        {marks.length > 0 ? (
-          marks.map(({ Mark, size }, i) => <Mark key={i} width={size} height={size} />)
-        ) : (
-          <Globe size={16} weight="fill" />
-        )}
+    <div className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full bg-textPrimary/[0.06] py-[3px] pl-2 pr-2.5 text-[11.5px] leading-4 text-textSecondary">
+      {requested ? (
+        <Heart size={11} className="shrink-0 text-rose-400" fill="currentColor" />
+      ) : (
+        <Flag size={11} className="shrink-0 text-amber-400" fill="currentColor" />
+      )}
+      <span className="truncate">
+        {requested ? 'Requested by ' : 'Reported by '}
+        {credit.people.map((p, i) => (
+          <span key={i}>
+            {i > 0 && (i === credit.people.length - 1 ? ' and ' : ', ')}
+            <span className="font-medium text-textPrimary">{p.name}</span>
+          </span>
+        ))}
       </span>
-      <span>{parseInlineMarkdown(label)}</span>
+      {ids && <span className="shrink-0 tabular-nums text-textMuted">{ids}</span>}
     </div>
   );
 };
 
-const SectionLabel = ({ label, kind }: { label: string; kind: ChangelogSectionKind }) => (
-  <div className="flex items-center gap-2 px-1 mb-2.5 text-[13px] font-semibold text-textSecondary">
-    {sectionIcon(kind)}
-    <span>{parseInlineMarkdown(label)}</span>
-  </div>
-);
-
+// A change: its headline in the primary ink, what it means under it a step
+// quieter, then who it is for.
 const Row = ({ item }: { item: Item }) => (
-  <div className="px-4 py-3">
-    {item.plain ? (
-      <div className="text-[13.5px] leading-relaxed text-textSecondary">
-        {parseInlineMarkdown(item.title)}
-      </div>
-    ) : (
-      <>
-        <div className="text-[14px] font-semibold text-textPrimary leading-snug">
-          {parseInlineMarkdown(item.title)}
-        </div>
-        {item.desc && (
-          <div className="mt-1 text-[13.5px] leading-relaxed text-textSecondary">
-            {parseInlineMarkdown(item.desc)}
-          </div>
-        )}
-      </>
+  <div className="px-4 py-3.5">
+    <div className="text-[14px] font-medium leading-snug text-textPrimary">{parseInlineMarkdown(item.title)}</div>
+    {item.desc && (
+      <div className="mt-1 text-[13px] leading-relaxed text-textSecondary">{parseInlineMarkdown(item.desc)}</div>
     )}
+    {item.credit && item.credit.people.length > 0 && <CreditChip credit={item.credit} />}
   </div>
 );
 
 const Section = ({ node }: { node: SectionNode }) => (
   <section>
-    {node.label && <SectionLabel label={node.label} kind={node.kind} />}
+    {node.label && <SectionLabel label={node.label} kind={node.kind} count={node.items.length} />}
     {node.intro.map((p, i) => (
       <p key={i} className="px-1 mb-2.5 text-[13.5px] leading-relaxed text-textSecondary">
         {parseInlineMarkdown(p)}
@@ -191,8 +179,6 @@ const renderNode = (node: Node, key: number): ReactNode => {
           {parseInlineMarkdown(node.desc)}
         </p>
       );
-    case 'platform':
-      return <PlatformHeading key={key} label={node.label} platforms={node.platforms} />;
     case 'section':
       return <Section key={key} node={node} />;
   }

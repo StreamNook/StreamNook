@@ -1,23 +1,26 @@
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
-import { Film, Play, Scissors, Sparkles, Upload, Users } from 'lucide-react';
+import { Film, Scissors, Sparkles, Upload } from 'lucide-react';
+import { UsersThree } from 'phosphor-react';
 import { TwitchVerifiedMark } from './ui/TwitchGlyph';
 import { VodProgressBar, VodRecordingBadge } from './VodCardMarks';
 import { VOD_FALLBACK_THUMB, type MediaKind } from '../utils/vodProgress';
 import { glowThumbProps } from '../utils/mediaGlow';
 import type { VodProgressSummary } from '../types';
 import { SevenTvAvatar } from './SevenTvAvatar';
-import { Tooltip } from './ui/Tooltip';
+import { CardChip } from './ui/CardChip';
+import { ClampedTitle } from './home/CardHovers';
 
 /**
  * The one card every clip and VOD in the app is drawn with: Home's Continue
  * Watching rail and category Clips / Videos grids, and a channel profile's
  * Clips / Videos tabs.
  *
- * Shape: an edge-to-edge 16:9 thumbnail carries everything that is ABOUT the
- * media (what kind it is, how long, how many watched, how far you got) on a
- * bottom scrim; the body below is only what it is called and who made it.
- * No dividers, no pills in the body, and the hover affordance is a centred
- * play disc plus a gentle zoom, so a card reads as one pressable object.
+ * Shape: built like the live stream cards (Brandon 2026-12-04, "more
+ * consistent"): a 16:9 picture in a 6px frame with concentric corners, its
+ * chips (what kind it is, views or time left, how long) at the same 6px inset,
+ * a watched track in the gap under it, and the text 10px from the card's edge.
+ * The body is only what it is called and who made it. The hover affordance is
+ * the live cards' own: the picture grows out to the card's edges.
  */
 
 export type { MediaKind };
@@ -101,80 +104,83 @@ export function MediaCard({
     }
   };
 
+  const statChip =
+    stat ??
+    (viewCount !== undefined && (
+      <>
+        <UsersThree size={12} weight="bold" className="shrink-0 opacity-80" aria-hidden />
+        {viewCount.toLocaleString()}
+      </>
+    ));
+
   return (
     <div
       role="button"
       tabIndex={0}
       aria-label={ariaLabel ?? title}
-      className={`glass-panel media-card group/card relative cursor-pointer overflow-hidden transition-all duration-200 hover:bg-glass-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent/60 ${className}`}
+      // Not overflow-hidden: the picture grows out over the 6px frame and the
+      // glass-panel's 1px border on hover, which a clip at the padding box
+      // would cut back to a 1px rim (the live cards' trap).
+      className={`glass-panel media-card group/card relative cursor-pointer p-1.5 transition-all duration-200 hover:bg-glass-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent/60 ${className}`}
       style={style}
       onClick={onClick}
       onKeyDown={onKeyDown}
       // Hovering anywhere on the card moves the channel's 7TV picture.
       data-avatar-hover=""
     >
-      <div className="relative aspect-video overflow-hidden bg-black/30">
-        <img
-          loading="lazy"
-          src={thumbnailUrl}
-          alt=""
-          // The card takes its colour from its own thumbnail. Same helper the
-          // hand-rolled live cards in Home use, so there is one path rather
-          // than two that can drift.
-          {...glowThumbProps(thumbnailUrl)}
-          onError={(e) => {
-            e.currentTarget.src = VOD_FALLBACK_THUMB;
-          }}
-          className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 ease-out group-hover/card:scale-[1.04]"
-        />
-
-        {/* Scrim: keeps the stat row legible over any thumbnail and gives the
-            progress bar a dark edge to sit on instead of a random frame. */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
-
-        {/* What kind of media this is. One quiet pill, top-left, so a grid
-            that mixes highlights into past broadcasts stays scannable. */}
-        <div className="glass-badge pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
-          <Icon size={10} strokeWidth={2.5} />
-          {label}
+      {/* The frame holds the size and the chips; the picture is its own layer
+          (`.media-card-preview`), which grows out to the card's edges on
+          hover, as on the live stream cards. */}
+      <div className="relative mb-2 aspect-video">
+        <div className="media-card-preview bg-black/30">
+          <img
+            loading="lazy"
+            src={thumbnailUrl}
+            alt=""
+            // The card takes its colour from its own thumbnail. Same helper the
+            // hand-rolled live cards in Home use, so there is one path rather
+            // than two that can drift.
+            {...glowThumbProps(thumbnailUrl)}
+            onError={(e) => {
+              e.currentTarget.src = VOD_FALLBACK_THUMB;
+            }}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
         </div>
+
+        {/* What kind of media this is, top-left, so a grid that mixes
+            highlights into past broadcasts stays scannable. */}
+        <CardChip kind="neutral" className="pointer-events-none absolute left-1.5 top-1.5">
+          <Icon size={10} strokeWidth={2.5} aria-hidden />
+          {label}
+        </CardChip>
 
         {status === 'recording' ? <VodRecordingBadge status={status} /> : topRight}
 
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <span className="glass-button flex h-11 w-11 items-center justify-center rounded-full text-white opacity-0 scale-90 group-hover/card:opacity-100 group-hover/card:scale-100 group-focus-visible/card:opacity-100 group-focus-visible/card:scale-100">
-            <Play size={18} fill="currentColor" className="ml-0.5" />
-          </span>
-        </div>
-
-        <div className="pointer-events-none absolute inset-x-0 bottom-[3px] flex items-end justify-between gap-3 px-2.5 pb-2 text-[11px] leading-none tabular-nums text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.6)]">
-          <span className="flex items-center gap-1 font-medium">
-            {stat ??
-              (viewCount !== undefined && (
-                <>
-                  <Users size={11} className="opacity-80" />
-                  {viewCount.toLocaleString()}
-                </>
-              ))}
-          </span>
-          {durationLabel && <span className="text-white/65">{durationLabel}</span>}
-        </div>
+        {statChip && (
+          <CardChip kind="neutral" className="pointer-events-none absolute bottom-1.5 left-1.5 tabular-nums">
+            {statChip}
+          </CardChip>
+        )}
+        {durationLabel && (
+          <CardChip kind="neutral" className="pointer-events-none absolute bottom-1.5 right-1.5 tabular-nums">
+            {durationLabel}
+          </CardChip>
+        )}
 
         <VodProgressBar progress={progress} lengthSeconds={lengthSeconds} />
       </div>
 
-      <div className="px-3 pt-2.5 pb-3">
+      {/* 10px from the card's edge (6px frame + 4px), the live cards' text. */}
+      <div className="mt-1 px-1 pb-1 space-y-0.5 min-w-0">
         {/* One line, always: the title is the least stable thing on the card,
-            and letting it wrap is what used to push the category off. The
-            full title is a hover away. */}
-        <Tooltip content={title} delay={500}>
-          <h3
-            className="truncate text-[13px] font-medium leading-5 text-textPrimary transition-colors group-hover/card:text-accent"
-          >
-            {title}
-          </h3>
-        </Tooltip>
-        <div className="mt-1 flex items-center gap-1.5 text-[12px] text-textSecondary">
+            and letting it wrap is what used to push the category off. When the
+            line cuts it, hovering shows the whole title. */}
+        <ClampedTitle
+          title={title}
+          className="text-textPrimary font-medium text-sm line-clamp-1 min-h-5 transition-colors group-hover/card:text-accent"
+        />
+        <div className="flex items-center gap-1.5 text-xs text-textSecondary">
           {channel.avatarUrl && (
             <SevenTvAvatar
               cosmeticsId={channel.sevenTvId}
@@ -192,7 +198,7 @@ export function MediaCard({
           {channel.partner && <TwitchVerifiedMark size={12} className="text-[#9146FF]" />}
           {trailing && <span className="ml-auto shrink-0 tabular-nums text-textMuted">{trailing}</span>}
         </div>
-        <p className="mt-0.5 min-h-4 truncate text-[11px] leading-4 text-textSecondary/70">
+        <p className="min-h-4 truncate text-xs leading-4 text-textMuted">
           {[category, note].filter(Boolean).join(' \u00b7 ')}
         </p>
       </div>

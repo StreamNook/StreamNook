@@ -1,4 +1,4 @@
-import { X, ExternalLink, ChevronDown, Github, Heart, Check, Download, AlertCircle, RefreshCw } from 'lucide-react';
+import { X, ExternalLink, ChevronDown, Github, Heart, Check, Download, AlertCircle, RefreshCw, Sparkles, Bug } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from './ui/glazeButtons';
 import { invoke } from '@tauri-apps/api/core';
@@ -6,6 +6,7 @@ import type { Changelog, ChangelogRelease } from '../types';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ReleaseNotes } from './changelog/ReleaseNotes';
 import { useUpdateCheck } from './changelog/useUpdateCheck';
+import { releaseStats } from './changelog/releaseStats';
 import { Logger } from '../utils/logger';
 import { followAppLink } from '../utils/appLinks';
 
@@ -153,8 +154,15 @@ const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
   const hasSwitcher = !!releases && releases.length > 1;
 
   const publishedAt = formatShortDate(currentRelease?.published_at ?? null);
+  const stats = releaseStats(notes);
   const update = useUpdateCheck();
-  const pending = update.pending;
+  // An offer of the version already running (a copy left from the old 7z
+  // download moving to the installer) is not news: the update prompt handles
+  // that move, so What's New shows only real new versions.
+  const pending =
+    update.pending && normalizeTag(update.pending.latest) !== normalizeTag(update.pending.current)
+      ? update.pending
+      : null;
   const pendingInList =
     !!pending && !!releases?.some((r) => r.version === normalizeTag(pending.latest));
 
@@ -255,6 +263,36 @@ const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
               {publishedAt && <span> · {publishedAt}</span>}
             </div>
           )}
+          {/* The release at a glance: each count wears its section's glyph. */}
+          {(stats.added > 0 || stats.fixed > 0) && (
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[12.5px] text-textSecondary">
+              {stats.added > 0 && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Sparkles size={13} className="text-accent" />
+                  <span>
+                    <span className="font-semibold tabular-nums text-textPrimary">{stats.added}</span> new
+                  </span>
+                </span>
+              )}
+              {stats.fixed > 0 && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Bug size={13} className="text-emerald-400" />
+                  <span>
+                    <span className="font-semibold tabular-nums text-textPrimary">{stats.fixed}</span>{' '}
+                    {stats.fixed === 1 ? 'fix' : 'fixes'}
+                  </span>
+                </span>
+              )}
+              {stats.people > 0 && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Heart size={12} className="text-rose-400" fill="currentColor" />
+                  <span>
+                    shaped by <span className="font-semibold tabular-nums text-textPrimary">{stats.people}</span> of you
+                  </span>
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Update. Only drawn when there is something to act on: a new version
@@ -324,11 +362,12 @@ const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
         {/* Body */}
         <div
           ref={bodyRef}
-          className="flex-1 overflow-y-auto custom-scrollbar px-7 pt-2 pb-8"
-          // Notes fade out under the header instead of being cut by a hard edge.
+          className="flex-1 overflow-y-auto custom-scrollbar px-7 pt-3 pb-8"
+          // Notes fade out at both edges instead of being cut by a hard line.
           style={{
-            maskImage: 'linear-gradient(to bottom, transparent, #000 14px)',
-            WebkitMaskImage: 'linear-gradient(to bottom, transparent, #000 14px)',
+            maskImage: 'linear-gradient(to bottom, transparent, #000 22px, #000 calc(100% - 22px), transparent)',
+            WebkitMaskImage:
+              'linear-gradient(to bottom, transparent, #000 22px, #000 calc(100% - 22px), transparent)',
           }}
         >
           {isLoading && !notes ? (

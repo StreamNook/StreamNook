@@ -2977,14 +2977,16 @@
     "mentions.away_alerts"
    ],
    "nested": false,
-   "detail": "StreamNook's server watches chat in channels you follow for your name and replies, and keeps matches for 7 days.",
+   "detail": "StreamNook's server watches chat in channels you follow for your name and replies, and keeps your mentions and highlights the same on all your devices. Kept 7 days.",
    "logo": null,
    "aliases": [
     "away",
     "closed app",
     "offline mentions",
     "mention push",
-    "other chats"
+    "other chats",
+    "sync",
+    "every device"
    ]
   },
   {

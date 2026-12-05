@@ -58,7 +58,7 @@ use commands::{
     seventv_cosmetics_fetch::*, smiley_style::*, sn_cosmetics::*, song_id::*, spellcheck::*, streamnook_api::*, streaming::*, subscriptions::*,
     text_segments::*, twitch::*,
     universal_cache::*,
-    user_profile::*, vod_progress::*, watch_session::*, watch_streak::*, whispers::*, mention_inbox::*, mention_pins::*, window_state::*,
+    user_profile::*, vod_progress::*, watch_session::*, watch_streak::*, whispers::*, mention_inbox::*, island_history::*, mention_pins::*, window_state::*,
 };
 // Desktop-only feature modules, excluded from the phone app (watch/earn/chat
 // only): MultiNook tiling, Discord RPC, and profile-card screen capture.
@@ -1204,6 +1204,10 @@ pub fn run() {
                 services::performance_mode::note_window_destroyed(webview.label());
                 // A new page shows no whisper conversation until it says so.
                 services::whisper_claims::clear_label(webview.label());
+            }
+            #[cfg(desktop)]
+            if payload.event() == tauri::webview::PageLoadEvent::Finished {
+                services::window_visibility::forget(webview.label());
             }
             if webview.label() == "main" && payload.event() == tauri::webview::PageLoadEvent::Started {
                 // What the old page declared to Discord presence goes with it.
@@ -2896,6 +2900,9 @@ pub fn run() {
             // Mentions inbox
             get_mention_inbox,
             get_inbox_view,
+            // The notification centre's own history
+            get_island_history,
+            edit_island_history,
             mark_mentions_read,
             remove_mention,
             clear_mention_inbox,
@@ -2946,6 +2953,7 @@ pub fn run() {
             sn_registry_snapshot,
             sn_refresh_registries,
             sn_atmospheres,
+            sn_badge_progress,
             get_profile_prefs,
             get_accolades,
             is_stripe_subscriber,
@@ -3093,6 +3101,9 @@ pub fn run() {
             set_streamnook_identity,
             // A member's profile card, computed by streamnook.app (first paint).
             get_profile_snapshot,
+            // "How you watch" (own and public member analytics).
+            commands::watch_stats::watch_stats_own,
+            commands::watch_stats::watch_stats_public,
             // Authenticated writes to StreamNook's own API. One command, path-allowlisted.
             streamnook_api_post,
             // The member's own membership status line (paid or gifted).

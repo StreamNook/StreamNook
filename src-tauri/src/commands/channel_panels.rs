@@ -478,10 +478,52 @@ pub struct ChannelAboutData {
 // TAURI COMMAND
 // ============================================================================
 
-/// Fetch channel about data (panels, social links, description) via GQL
-/// Uses inline query — no persisted query hash required
+/// Fetch channel about data (panels, social links, description) via GQL.
+/// Uses an inline query, no persisted query hash required. An answer is reused
+/// for five minutes per channel: the Home card's hover profile asks for it, and
+/// the profile window or About panel opened right after reads the same answer
+/// instead of asking Twitch again. A failure is never kept.
 #[tauri::command]
 pub async fn get_channel_about_data(channel_login: String) -> Result<ChannelAboutData, String> {
+    let login = channel_login.trim().to_lowercase();
+    if let Some(data) = about_cached(&login) {
+        return Ok(data);
+    }
+    let data = fetch_channel_about_data(&login).await?;
+    about_store(&login, &data);
+    Ok(data)
+}
+
+struct AboutEntry {
+    /// The same two clocks as `SimilarEntry`, for the same reasons.
+    at: std::time::Instant,
+    wall: std::time::SystemTime,
+    data: ChannelAboutData,
+}
+
+static ABOUT_CACHE: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, AboutEntry>>> =
+    std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+
+fn about_cached(login: &str) -> Option<ChannelAboutData> {
+    let cache = ABOUT_CACHE.lock().ok()?;
+    let entry = cache.get(login)?;
+    similar_fresh(entry.at.elapsed(), entry.wall.elapsed().ok()).then(|| entry.data.clone())
+}
+
+fn about_store(login: &str, data: &ChannelAboutData) {
+    let Ok(mut cache) = ABOUT_CACHE.lock() else { return };
+    cache.retain(|_, e| similar_fresh(e.at.elapsed(), e.wall.elapsed().ok()));
+    while cache.len() >= SIMILAR_CACHE_MAX {
+        let Some(oldest) = cache.iter().min_by_key(|(_, e)| e.at).map(|(k, _)| k.clone()) else { break };
+        cache.remove(&oldest);
+    }
+    cache.insert(
+        login.to_string(),
+        AboutEntry { at: std::time::Instant::now(), wall: std::time::SystemTime::now(), data: data.clone() },
+    );
+}
+
+async fn fetch_channel_about_data(channel_login: &str) -> Result<ChannelAboutData, String> {
     debug!(
         "[ChannelPanels] Fetching about data for channel: {}",
         channel_login
@@ -665,7 +707,7 @@ pub struct SimilarChannel {
     pub thumbnail_url: Option<String>,
 }
 
-/// How long one channel's "Viewers also watch" answer is reused.
+/// How long one channel's "Viewers also watch" answer (and its About answer) is reused.
 const SIMILAR_TTL: std::time::Duration = std::time::Duration::from_secs(300);
 /// The most channels whose answer is kept.
 const SIMILAR_CACHE_MAX: usize = 64;

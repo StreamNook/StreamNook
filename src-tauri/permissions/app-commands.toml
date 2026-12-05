@@ -621,6 +621,8 @@ allow = [
   "whisper_status",
   "get_mention_inbox",
   "get_inbox_view",
+  "get_island_history",
+  "edit_island_history",
   "mark_mentions_read",
   "remove_mention",
   "clear_mention_inbox",
@@ -665,6 +667,7 @@ allow = [
   "sn_registry_snapshot",
   "sn_refresh_registries",
   "sn_atmospheres",
+  "sn_badge_progress",
   "get_profile_prefs",
   "get_accolades",
   "is_stripe_subscriber",
@@ -890,4 +893,6 @@ allow = [
   "resolve_unban_request",
   "save_stream_screenshot",
   "get_background_state",
+  "watch_stats_own",
+  "watch_stats_public",
 ]

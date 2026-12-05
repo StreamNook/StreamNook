@@ -81,6 +81,7 @@ mention-arrived
 mention-inbox-changed
 mention-notify
 mention-pins-changed
+mention-settled
 mirrored-notification
 mirrored-notification-activate
 multi-nook://meta

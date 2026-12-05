@@ -4,8 +4,8 @@ import { useAppStore, ensureHomeSnapshotSync, announceHome, clipSourceOf, HomeTa
 import { IS_LINUX, IS_MOBILE } from '../utils/platform';
 import { createPortal } from 'react-dom';
 import { glowThumbProps } from '../utils/mediaGlow';
-import { Search, Heart, X, Pickaxe, LayoutGrid, Flame, ArrowUpRight, Undo2, Users, User, Loader2, Clock, Play, Check, Plus, Compass, List, MessageSquare, Tag as TagIcon } from 'lucide-react';
-import { Package, ShareNetwork, UsersThree } from 'phosphor-react';
+import { Search, Heart, X, Pickaxe, LayoutGrid, Flame, ArrowUpRight, Undo2, Users, User, Loader2, Clock, Play, Check, Plus, Compass, List, MessageSquare, Tag as TagIcon, Snowflake } from 'lucide-react';
+import { Package, ShareNetwork } from 'phosphor-react';
 import { MediaCard } from './MediaCard';
 import ContinueWatchingRow from './ContinueWatchingRow';
 import { formatCardDate, mediaKindOfVideo, videoDurationLabel, vodThumbUrl, VOD_FALLBACK_THUMB } from '../utils/vodProgress';
@@ -18,10 +18,10 @@ import { PlatformStackPicker } from './PlatformStackPicker';
 import { currentSuggestOff, suggestOn } from '../utils/suggestPlatforms';
 import type { TwitchStream, TwitchCategory, CategoryInfo, TwitchClip, TwitchVideo } from '../types';
 import LoadingWidget from './LoadingWidget';
-import StreamTitleWithEmojis from './StreamTitleWithEmojis';
 import { StreamTileTags } from './StreamTileTags';
 import { useContextMenuStore } from '../stores/contextMenuStore';
 import { Tooltip } from './ui/Tooltip';
+import { CategoryHover, ClampedTitle, StreamerHover } from './home/CardHovers';
 import { ProviderLogo } from './ProviderLogo';
 import { usePlatformAccountStore } from '../stores/platformAccountStore';
 import { PlatformLoginButton } from './PlatformLoginButton';
@@ -43,6 +43,8 @@ import { lastLiveLabel } from '../utils/lastLive';
 import { streamMiddleClickHandlers } from '../utils/openInMultiNook';
 import { isPortraitGrid, thumbFitFor } from '../utils/thumbFit';
 import { makeKey } from '../utils/providerKey';
+import { toggleNookPeek, useNookPeekMode } from '../themes/nookmas/peek';
+import { useNookStageShownValue } from '../themes/nookmas/stage';
 
 import { GlassSelect } from './ui/GlassSelect';
 import { CategorySearchBox } from './ui/CategorySearchBox';
@@ -2129,10 +2131,10 @@ const Home = () => {
                                         const streamDropsCampaign = stream.game_name ? dropsGameNames.get(stream.game_name.toLowerCase()) : undefined;
                                         const hasDrops = !!streamDropsCampaign;
                                         const fit = thumbFitFor(streamProvider(stream), portraitGrid);
-                                        // A portrait card is about two thirds as wide as a landscape
-                                        // one, so the landscape card's 10px frame read as a heavy
-                                        // border around a 9:16 preview. 6px is the same share of the
-                                        // card, and the text still lines up with the preview's edge.
+                                        // Every card frames its preview in 6px, so the picture fills
+                                        // the card with all four corners round. A portrait card is
+                                        // about two thirds as wide as a landscape one, so its text
+                                        // stays at that 6px; a landscape card's sits 4px further in.
                                         const portraitCard = fit === 'portrait';
                                         return (() => {
                                             const isQueued = isInMultiNook(stream.user_login, streamProvider(stream));
@@ -2173,7 +2175,7 @@ const Home = () => {
                                                     // the epoch remount hands it back.
                                                     layoutId={bootCards ? undefined : `card-${streamKey(stream)}`}
                                                     data-avatar-key={streamKey(stream)}
-                                                    className={`${portraitCard ? 'p-1.5' : 'p-2.5'} transition-all duration-200 group relative ${
+                                                    className={`p-1.5 transition-all duration-200 group relative ${
                                                         isQueued && !isSuckingUp
                                                             ? 'ghost-card rounded-lg cursor-default'
                                                             : isQueued && isSuckingUp
@@ -2188,7 +2190,7 @@ const Home = () => {
                                                         /* Ghost state — recall button + label */
                                                         <>
                                                             <div className="invisible">
-                                                                <div className={`relative mb-2 overflow-hidden rounded ${fit === 'portrait' ? 'aspect-[9/16]' : 'aspect-video'}`} />
+                                                                <div className={`relative mb-2 ${fit === 'portrait' ? 'aspect-[9/16]' : 'aspect-video'}`} />
                                                                 <div className="flex items-end justify-between mt-1">
                                                                     <div className="space-y-0.5 flex-1 min-w-0 pr-2 pb-1">
                                                                         <div className="h-4" />
@@ -2222,46 +2224,45 @@ const Home = () => {
                                                         /* Normal content, suck-up, or materialize animation */
                                                         <div className={isSuckingUp ? 'animate-multinook-suck-up' : isMaterializing ? 'animate-multinook-materialize' : undefined}>
                                                             {!isSuckingUp && <QuickAddButton stream={stream} />}
-                                                            {/* Inner radius follows the tighter portrait frame so the
-                                                                preview's corners stay concentric with the card's. */}
-                                                            <div className={`relative mb-2 overflow-hidden ${portraitCard ? 'rounded-md' : 'rounded'}`}>
-                                                                {fit === 'pillar' ? (
-                                                                    // A portrait picture in a landscape well: shown whole,
-                                                                    // over a blurred copy of itself so the sides are the
-                                                                    // stream's own colour rather than dead bars. Painted,
-                                                                    // not sampled, so it needs no cross-origin read.
-                                                                    <div className="relative w-full aspect-video overflow-hidden bg-black/40">
-                                                                        <img
-                                                                            loading="lazy"
-                                                                            src={getThumbnailUrl(stream.thumbnail_url)}
-                                                                            alt=""
-                                                                            aria-hidden="true"
-                                                                            className="absolute inset-0 w-full h-full object-cover scale-125 blur-xl opacity-60"
-                                                                        />
+                                                            {/* A thin frame with corners that follow the card's. The
+                                                                frame holds the layout and the chips; the picture is its
+                                                                own layer, which grows into the frame on hover. */}
+                                                            <div className={`relative mb-2 ${fit === 'portrait' ? 'aspect-[9/16]' : 'aspect-video'}`}>
+                                                                <div className={`media-card-preview${fit === 'pillar' ? ' bg-black/40' : ''}`}>
+                                                                    {fit === 'pillar' ? (
+                                                                        // A portrait picture in a landscape well: shown whole,
+                                                                        // over a blurred copy of itself so the sides are the
+                                                                        // stream's own colour rather than dead bars. Painted,
+                                                                        // not sampled, so it needs no cross-origin read.
+                                                                        <>
+                                                                            <img
+                                                                                loading="lazy"
+                                                                                src={getThumbnailUrl(stream.thumbnail_url)}
+                                                                                alt=""
+                                                                                aria-hidden="true"
+                                                                                className="absolute inset-0 w-full h-full object-cover scale-125 blur-xl opacity-60"
+                                                                            />
+                                                                            <img
+                                                                                loading="lazy"
+                                                                                src={getThumbnailUrl(stream.thumbnail_url)}
+                                                                                alt={stream.title}
+                                                                                className="relative w-full h-full object-contain"
+                                                                            />
+                                                                        </>
+                                                                    ) : (
                                                                         <img
                                                                             loading="lazy"
                                                                             src={getThumbnailUrl(stream.thumbnail_url)}
                                                                             alt={stream.title}
-                                                                            className="relative w-full h-full object-contain group-hover:scale-[1.03] transition-transform duration-200"
+                                                                            {...glowThumbProps(getThumbnailUrl(stream.thumbnail_url))}
+                                                                            className="w-full h-full object-cover"
                                                                         />
-                                                                    </div>
-                                                                ) : (
-                                                                    <img
-                                                                        loading="lazy"
-                                                                        src={getThumbnailUrl(stream.thumbnail_url)}
-                                                                        alt={stream.title}
-                                                                        {...glowThumbProps(getThumbnailUrl(stream.thumbnail_url))}
-                                                                        // A 9:16 well moves further for the same scale, so it
-                                                                        // lifts less on hover; the landscape card is unchanged.
-                                                                        className={
-                                                                            fit === 'portrait'
-                                                                                ? 'w-full aspect-[9/16] object-cover group-hover:scale-[1.03] transition-transform duration-200'
-                                                                                : 'w-full aspect-video object-cover group-hover:scale-105 transition-transform duration-200'
-                                                                        }
-                                                                    />
-                                                                )}
+                                                                    )}
+                                                                </div>
+                                                                {/* No LIVE chip: every stream in these grids is live, so
+                                                                    live is said once, by the red dot in the viewers chip,
+                                                                    as on the phones. */}
                                                                 <div className="absolute top-1.5 left-1.5 flex items-center gap-1">
-                                                                    <CardChip kind="live">LIVE</CardChip>
                                                                     {hasDrops && (
                                                                         <CardChip kind="drops">
                                                                             <Package size={10} />
@@ -2273,8 +2274,12 @@ const Home = () => {
                                                                     )}
                                                                 </div>
                                                                 <div className="absolute bottom-1.5 left-1.5 flex items-center gap-1">
-                                                                    <CardChip kind="neutral">
-                                                                        <UsersThree size={12} weight="bold" className="shrink-0 opacity-80" aria-label="viewers" />
+                                                                    <CardChip
+                                                                        kind="neutral"
+                                                                        className="tabular-nums"
+                                                                        aria-label={`Live, ${stream.viewer_count.toLocaleString()} viewers`}
+                                                                    >
+                                                                        <span className="blend-live-dot" aria-hidden />
                                                                         {stream.viewer_count.toLocaleString()}
                                                                     </CardChip>
                                                                 </div>
@@ -2296,21 +2301,23 @@ const Home = () => {
                                                                 invisible until hover, but as a column beside all three
                                                                 lines they reserved their width on every one, so names were
                                                                 cut off next to empty space. */}
-                                                            <div className="mt-1">
+                                                            <div className={`mt-1 ${portraitCard ? '' : 'px-1'}`}>
                                                                 <div className="space-y-0.5 min-w-0 pb-1">
                                                                     {/* min-h keeps an untitled room's line, so its channel
                                                                         sits level with its neighbours'. */}
-                                                                    <h3 className="text-textPrimary font-medium text-sm line-clamp-1 min-h-5 group-hover:text-accent transition-colors">
-                                                                        <StreamTitleWithEmojis title={stream.title} />
-                                                                    </h3>
+                                                                    <ClampedTitle
+                                                                        title={stream.title}
+                                                                        className="text-textPrimary font-medium text-sm line-clamp-1 min-h-5 group-hover:text-accent transition-colors"
+                                                                    />
                                                                     {/* The name, and while the channel streams with others, "+2" beside
                                                                         it: the credit reads as part of the name, and it opens who they
                                                                         are, each one playable, and the whole group into MultiNook. */}
                                                                     <div className="flex items-center gap-1.5 min-w-0">
-                                                                    <button 
-                                                                        onClick={(e) => { 
-                                                                            e.stopPropagation(); 
-                                                                            useAppStore.getState().setProfileModalUser(stream); 
+                                                                    <StreamerHover stream={stream} avatar={stream.profile_image_url || cardAvatars[streamKey(stream)]}>
+                                                                    <button
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            useAppStore.getState().setProfileModalUser(stream);
                                                                         }}
                                                                         className="flex items-center gap-1 text-textSecondary text-xs hover:text-textPrimary hover:bg-glass-hover px-1.5 py-0.5 -mx-1.5 -my-0.5 rounded transition-all cursor-pointer text-left focus:outline-none w-max max-w-full min-w-0"
                                                                     >
@@ -2339,6 +2346,7 @@ const Home = () => {
                                                                             </svg>
                                                                         )}
                                                                     </button>
+                                                                    </StreamerHover>
                                                                     {(() => {
                                                                         const collab = groupFor(collaborations, sharedChats, stream);
                                                                         return collab && (
@@ -2372,7 +2380,7 @@ const Home = () => {
                                                                     <div className="flex items-center gap-2 w-full min-h-4">
                                                                         <div className="flex flex-1 min-w-0 items-center">
                                                                             {stream.game_name && (
-                                                                            <Tooltip content={stream.game_name} side="bottom">
+                                                                            <CategoryHover stream={stream}>
                                                                                 {/* A link only where the platform has a category
                                                                                     to open; TikTok's is a label, and a hover that
                                                                                     leads nowhere is a dead control. */}
@@ -2405,7 +2413,7 @@ const Home = () => {
                                                                                         card. One signal per card. */}
                                                                                 </button>
                                                                                 )}
-                                                                            </Tooltip>
+                                                                            </CategoryHover>
                                                                             )}
                                                                         </div>
                                                                         {/* -my-1: the 24px buttons center on this 16px line
@@ -2938,6 +2946,8 @@ const Home = () => {
     // drill-down hides the nav, and a fixed inset there would leave a gap with
     // nothing in it.
     const showTopNav = !(activeTab === 'category' && selectedCategory);
+    const nookStageShown = useNookStageShownValue();
+    const nookPeekMode = useNookPeekMode();
 
     return (
         // `relative` so the nav below can position against Home rather than
@@ -3167,6 +3177,26 @@ const Home = () => {
                                 <Search size={16} />
                             </button>
                             </Tooltip>
+                            {nookStageShown && (
+                                <Tooltip content={nookPeekMode === 'manual' ? 'Return to streams' : 'Enjoy the scene'} side="top">
+                                <button
+                                    data-nook-peek-toggle=""
+                                    aria-label={nookPeekMode === 'manual' ? 'Return to streams' : 'Enjoy the scene'}
+                                    aria-pressed={nookPeekMode === 'manual'}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleNookPeek();
+                                    }}
+                                    className={`p-1.5 rounded-lg transition-all ${
+                                        nookPeekMode === 'manual'
+                                            ? 'text-accent bg-accent/15'
+                                            : 'text-textSecondary hover:text-textPrimary'
+                                    }`}
+                                >
+                                    <Snowflake size={16} />
+                                </button>
+                                </Tooltip>
+                            )}
                         </div>
                         </LayoutGroup>
 
@@ -3950,7 +3980,7 @@ const Home = () => {
                                                         transition={{ type: "spring", stiffness: 350, damping: 25 }}
                                                         key={stream.id}
                                                         data-avatar-key={streamKey(stream)}
-                                                        className={`p-2.5 transition-all duration-200 group relative ${
+                                                        className={`p-1.5 transition-all duration-200 group relative ${
                                                             isQueued && !isSuckingUp
                                                                 ? 'ghost-card rounded-lg cursor-default'
                                                                 : isQueued && isSuckingUp
@@ -3966,7 +3996,7 @@ const Home = () => {
                                                             /* Ghost state — recall button + label */
                                                             <>
                                                                 <div className="invisible">
-                                                                    <div className="relative mb-2 overflow-hidden rounded aspect-video" />
+                                                                    <div className="relative mb-2 aspect-video" />
                                                                     <div className="space-y-0.5">
                                                                         <div className="h-4" />
                                                                         <div className="h-3" />
@@ -3997,16 +4027,19 @@ const Home = () => {
                                                             /* Normal content, suck-up, or materialize animation */
                                                             <div className={isSuckingUp ? 'animate-multinook-suck-up' : isMaterializing ? 'animate-multinook-materialize' : undefined}>
                                                                 {!isSuckingUp && <QuickAddButton stream={stream} />}
-                                                                <div className="relative mb-2 overflow-hidden rounded">
-                                                                    <img
-                                                                        loading="lazy"
-                                                                        src={getThumbnailUrl(stream.thumbnail_url)}
-                                                                        alt={stream.title}
-                                                                        {...glowThumbProps(getThumbnailUrl(stream.thumbnail_url))}
-                                                                        className="w-full aspect-video object-cover group-hover:scale-105 transition-transform duration-200"
-                                                                    />
+                                                                {/* Framed in 6px, like the main grid's card. */}
+                                                                <div className="relative mb-2 aspect-video">
+                                                                    <div className="media-card-preview">
+                                                                        <img
+                                                                            loading="lazy"
+                                                                            src={getThumbnailUrl(stream.thumbnail_url)}
+                                                                            alt={stream.title}
+                                                                            {...glowThumbProps(getThumbnailUrl(stream.thumbnail_url))}
+                                                                            className="w-full h-full object-cover"
+                                                                        />
+                                                                    </div>
+                                                                    {/* No LIVE chip: live is the dot in the viewers chip. */}
                                                                     <div className="absolute top-1.5 left-1.5 flex items-center gap-1">
-                                                                        <CardChip kind="live">LIVE</CardChip>
                                                                         {hasDrops && (
                                                                             <CardChip kind="drops">
                                                                                 <Package size={10} />
@@ -4017,8 +4050,12 @@ const Home = () => {
                                                                             <HypeTrainChip info={activeHypeTrainChannels.get(stream.user_id)!} />
                                                                         )}
                                                                     </div>
-                                                                    <CardChip kind="neutral" className="absolute bottom-1.5 left-1.5">
-                                                                        <UsersThree size={12} weight="bold" className="shrink-0 opacity-80" aria-label="viewers" />
+                                                                    <CardChip
+                                                                        kind="neutral"
+                                                                        className="absolute bottom-1.5 left-1.5 tabular-nums"
+                                                                        aria-label={`Live, ${stream.viewer_count.toLocaleString()} viewers`}
+                                                                    >
+                                                                        <span className="blend-live-dot" aria-hidden />
                                                                         {stream.viewer_count.toLocaleString()}
                                                                     </CardChip>
                                                                     {watchStreaks[stream.user_id] > 0 && (
@@ -4032,12 +4069,17 @@ const Home = () => {
                                                                         </div>
                                                                     )}
                                                                 </div>
-                                                                <div className="space-y-0.5">
-                                                                    <h3 className="text-textPrimary font-medium text-[13px] leading-tight line-clamp-1 group-hover:text-accent transition-colors">
-                                                                        <StreamTitleWithEmojis title={stream.title} />
-                                                                    </h3>
+                                                                {/* 4px in from the 6px frame: the text keeps its old 10px from
+                                                                    the card's edge. */}
+                                                                <div className="space-y-0.5 px-1 pb-1">
+                                                                    <ClampedTitle
+                                                                        title={stream.title}
+                                                                        className="text-textPrimary font-medium text-[13px] leading-tight line-clamp-1 group-hover:text-accent transition-colors"
+                                                                    />
                                                                     <div className="flex items-center justify-between">
                                                                         <div className="flex items-center gap-1 min-w-0">
+                                                                            <StreamerHover stream={stream} avatar={stream.profile_image_url || cardAvatars[streamKey(stream)]}>
+                                                                            <span className="flex items-center gap-1 min-w-0">
                                                                             {(stream.profile_image_url || cardAvatars[streamKey(stream)]) && (
                                                                                 <SevenTvAvatar
                                                                                     cosmeticsId={sevenTvIdForStream(stream)}
@@ -4051,12 +4093,14 @@ const Home = () => {
                                                                                     className="w-4 h-4 rounded-full object-cover flex-shrink-0 ring-1 ring-borderSubtle"
                                                                                 />
                                                                             )}
-                                                                            <p className="text-textSecondary text-[11px] font-medium truncate">{stream.user_name}</p>
+                                                                            <span className="text-textSecondary text-[11px] font-medium truncate">{stream.user_name}</span>
                                                                             {stream.broadcaster_type === 'partner' && (
                                                                                 <svg className="w-3 h-3 flex-shrink-0" viewBox="0 0 16 16" fill="#9146FF">
                                                                                     <path fillRule="evenodd" d="M12.5 3.5 8 2 3.5 3.5 2 8l1.5 4.5L8 14l4.5-1.5L14 8l-1.5-4.5ZM7 11l4.5-4.5L10 5 7 8 5.5 6.5 4 8l3 3Z" clipRule="evenodd"></path>
                                                                                 </svg>
                                                                             )}
+                                                                            </span>
+                                                                            </StreamerHover>
                                                                             {(() => {
                                                                                 const collab = groupFor(collaborations, sharedChats, stream);
                                                                                 return collab && (

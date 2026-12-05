@@ -1309,7 +1309,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
               when it sits here, or on the chat menu when a narrow bar folded
               the tray into it. Not while the end is Send or the keyboard's. */}
           {(endMode === 'tray' ? !inboxOpenHere : endMode === 'menu' && trayFolded) && inboxUnread > 0 && (
-            <span className="sn-inbox-badge absolute -top-1 -left-1 min-w-[17px] h-[17px] px-[5px] rounded-full text-[10.5px] font-bold leading-[17px] text-center tabular-nums pointer-events-none">
+            <span className="sn-inbox-badge absolute -top-1 -left-1 min-w-[17px] h-[17px] px-[5px] rounded-full text-[10.5px] font-semibold leading-[17px] text-center tabular-nums pointer-events-none">
               {fitCount(inboxUnread)}
             </span>
           )}

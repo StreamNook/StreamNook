@@ -593,16 +593,30 @@ html[data-motion='reduced'] .sn-mobile .sn-turn-video {
 .sn-inbox-arrival {
   box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.3);
 }
-/* The tray's count: the accent inked with the page, ringed with the bar so it
-   sits cleanly on the glass rim. */
+/* The tray's count: the red-tinted capsule (unread red on every theme, a count
+   in the theme's colour gets overlooked), its tint mixed into the page so the
+   glyph under its corner never shows through, ringed with the bar so it sits
+   cleanly on the glass rim. */
 .sn-inbox-badge {
-  background: var(--color-accent);
-  color: var(--color-background);
-  color: oklch(from var(--color-accent) clamp(0, (0.66 - l) * 999, 1) 0 0);
-  box-shadow: 0 0 0 2px var(--color-background);
+  background: color-mix(in srgb, var(--color-unread) 30%, var(--color-background));
+  color: var(--color-text-primary);
+  font-weight: 600;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--color-unread) 60%, transparent),
+    0 0 0 2px var(--color-background);
 }
-.sn-inbox-badge--plain {
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.55);
+html[data-theme-tone="light"] .sn-inbox-badge {
+  background: color-mix(in srgb, var(--color-unread) 14%, var(--color-background));
+  color: #991b1b;
+}
+/* Over video: on the dark glass whatever the theme. */
+.sn-inbox-badge--plain,
+html[data-theme-tone="light"] .sn-inbox-badge--plain {
+  background: color-mix(in srgb, var(--color-unread) 34%, #111);
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--color-unread) 60%, transparent),
+    0 0 0 2px rgba(0, 0, 0, 0.55);
 }
 /* The kind's mark on a face's corner. */
 .sn-inbox-kind {

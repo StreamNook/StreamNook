@@ -168,11 +168,18 @@ export function StackCard({
     const ro = new ResizeObserver(() => {
       // Capped, the box is shorter than its content: the content is what it measures.
       // A body scrolled inside a card held to a height: its hidden rows count too.
-      const hidden = Array.from(el.querySelectorAll<HTMLElement>('[data-fade-scroll]')).reduce(
-        (a, f) => a + Math.max(0, f.scrollHeight - f.clientHeight),
-        0,
-      );
-      const h = Math.round(Math.max(el.getBoundingClientRect().height + hidden, scrollOpen ? el.scrollHeight + hidden : 0));
+      // Only in the open form: a strip has no scrolled body, and the one there while
+      // a strip is measured is the open card's exit shrinking it, whose every row
+      // reads as hidden. Counted, the strip came out taller than the open card and
+      // Rust drew every later open as a strip, so the card never opened again (SN-503).
+      const open = form === 'open';
+      const hidden = open
+        ? Array.from(el.querySelectorAll<HTMLElement>('[data-fade-scroll]')).reduce(
+            (a, f) => a + Math.max(0, f.scrollHeight - f.clientHeight),
+            0,
+          )
+        : 0;
+      const h = Math.round(Math.max(el.getBoundingClientRect().height + hidden, open && scrollOpen ? el.scrollHeight + hidden : 0));
       if (h > 0) measure(kind, form, h);
     });
     ro.observe(el);

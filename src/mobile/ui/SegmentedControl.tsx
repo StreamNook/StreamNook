@@ -14,10 +14,15 @@ export interface Segment<T extends string> {
   count?: number;
 }
 
-/** A segment's count, a step quieter than its label and never a corner dot. */
+/** A segment's unread count: the red-tinted capsule on every theme (a count in
+ *  the theme's colour gets overlooked), after the label, never a corner dot. */
 function segmentCount(count: number | undefined) {
   if (!count) return null;
-  return <span className="ml-1 text-[0.85em] font-medium tabular-nums opacity-75">{count > 99 ? '99+' : count}</span>;
+  return (
+    <span className="sn-unread-capsule ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-[5px] align-[1px] text-[10px] leading-none tabular-nums">
+      {count > 99 ? '99+' : count}
+    </span>
+  );
 }
 
 export function SegmentedControl<T extends string>({

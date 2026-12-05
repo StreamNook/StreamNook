@@ -15,7 +15,7 @@ vi.mock('../../stores/AppStore', () => ({
 vi.mock('./ChannelHold', () => ({ useChannelHold: () => ({ handlers: {}, sheet: null, consumeHeld: () => false }) }));
 vi.mock('../../services/sevenTvPictures', () => ({ sevenTvIdForStream: () => null }));
 vi.mock('../../utils/offscreenPause', () => ({ observeOffscreen: () => undefined }));
-vi.mock('../followRefresh', () => ({ previewStamp: () => 1 }));
+vi.mock('../followRefresh', () => ({ stampedPreview: (url: string) => url }));
 vi.mock('../../components/SharedViewers', () => ({ TogetherTag: () => null }));
 vi.mock('../../components/StreamTitleWithEmojis', () => ({ default: ({ title }: { title: string }) => title }));
 vi.mock('../../components/ProviderLogo', () => ({ ProviderMark: () => null }));

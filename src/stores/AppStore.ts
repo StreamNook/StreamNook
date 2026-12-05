@@ -498,6 +498,12 @@ export interface AppState {
     badgeRevision: number;
   } | null;
   isCommandPaletteOpen: boolean;
+  /** When the palette last opened: its channel previews load fresh once per
+   *  opening (SN-758). */
+  commandPaletteOpenedAt: number;
+  /** The text the palette opens with: the title bar's search hands over what
+   *  was typed there ("More results"); '' otherwise. */
+  commandPaletteSeed: string;
   updateInfo: { current_version: string; latest_version: string; releases_behind?: number | null } | null;
   showLiveStreamsOverlay: boolean;
   showMarketplaceOverlay: boolean;
@@ -762,7 +768,7 @@ export interface AppState {
   updateProfilePreview: (
     partial: { hiddenSections?: string[]; profileTheme?: string; bumpBadges?: boolean },
   ) => void;
-  openCommandPalette: () => void;
+  openCommandPalette: (seed?: string) => void;
   closeCommandPalette: () => void;
   toggleCommandPalette: () => void;
   setUpdateInfo: (info: { current_version: string; latest_version: string; releases_behind?: number | null } | null) => void;
@@ -2009,6 +2015,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   profileViewerUserId: null,
   profileViewerPreview: null,
   isCommandPaletteOpen: false,
+  commandPaletteOpenedAt: 0,
+  commandPaletteSeed: '',
   updateInfo: null,
   showLiveStreamsOverlay: false,
   showMarketplaceOverlay: false,
@@ -3872,15 +3880,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       },
     });
   },
-  openCommandPalette: () => {
-    if (!get().isCommandPaletteOpen) trackActivity('Opened Command Palette');
-    set({ isCommandPaletteOpen: true });
+  openCommandPalette: (seed?: string) => {
+    if (get().isCommandPaletteOpen) return;
+    trackActivity('Opened Command Palette');
+    set({ isCommandPaletteOpen: true, commandPaletteOpenedAt: Date.now(), commandPaletteSeed: seed ?? '' });
   },
   closeCommandPalette: () => set({ isCommandPaletteOpen: false }),
   toggleCommandPalette: () => {
     const isOpen = get().isCommandPaletteOpen;
     if (!isOpen) trackActivity('Opened Command Palette');
-    set({ isCommandPaletteOpen: !isOpen });
+    set(isOpen ? { isCommandPaletteOpen: false } : { isCommandPaletteOpen: true, commandPaletteOpenedAt: Date.now(), commandPaletteSeed: '' });
   },
   setUpdateInfo: (info) => set({ updateInfo: info }),
   setShowLiveStreamsOverlay: (show: boolean) => {
@@ -4352,6 +4361,9 @@ export const useAppStore = create<AppState>((set, get) => ({
             avatarUrl: userInfo.profile_image_url,
             avatarSevenTvId: userInfo.id,
             notice: 'welcome_back',
+            // A greeting, not news: it leaves no entry in the notification
+            // centre's history (Brandon 2026-12-04).
+            skipIsland: true,
           }),
         );
       }
@@ -4687,8 +4699,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   openRecapStory: (year) => {
     // Leave compact view the way a category link does: the window is smaller there.
     if (get().isTheaterMode) get().toggleTheaterMode();
+    // The story draws over Home and closes whenever a layer covers Home, so a
+    // press from Settings > Profile opened and closed it in the same moment.
+    // Put the layers away and bring Home forward first, as a category link does.
+    get().closeLayersOverHome();
     trackActivity(`Opened Recap ${year}`);
-    set({ recapStory: { year } });
+    set({ recapStory: { year }, isHomeActive: true });
   },
   closeRecapStory: () => set({ recapStory: null, recapAudioHeld: false }),
   setRecapAudioHeld: (held) => {

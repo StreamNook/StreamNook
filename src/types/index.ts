@@ -218,6 +218,28 @@ export interface CurrentDropInfo {
   game_name: string;
   /** Extra progress wording, e.g. "Day 2 of 3 · 12/20 min today" for multi-day drops. */
   detail?: string;
+  /** The game's box art, sized; absent when unknown or the campaign has no category. */
+  box_art?: string;
+  /** What the reward is, when known. */
+  reward_kind?: DropRewardKind;
+  /** "3d left" as Rust words it; absent when unknown (then `ends_at` is used). */
+  ends_label?: string;
+  /** When the campaign ends (ISO), for a source that sends no label. */
+  ends_at?: string;
+  /** The campaign's watch-time rewards in order, for the hover card's reward strip. */
+  tiers?: DropTierPreview[];
+}
+
+export type DropRewardKind = 'badge' | 'emote' | 'item';
+
+/** One watch-time reward of the campaign under way, as the hover card draws it. */
+export interface DropTierPreview {
+  id: string;
+  name: string;
+  /** '' when the source has none yet (the card fills it from the Drops model). */
+  image: string;
+  required_minutes: number;
+  claimed: boolean;
 }
 
 export interface DropsDeviceCodeInfo {
@@ -2209,23 +2231,29 @@ export type ChangelogSectionKind =
   | 'features'
   | 'other';
 
-/** Mirrors `services::changelog::Platform`: a platform drawn as its logo. */
-export type ChangelogPlatform = 'windows' | 'macos' | 'android' | 'iphone';
-
 export interface ChangelogItem {
+  /** The change's headline: a bold title, or a plain bullet's first sentence. */
   title: string;
   desc: string;
-  /** A bullet with no bold title: the whole line is the change. */
+  /** A one-sentence bullet with no bold title: the whole line is the change. */
   plain: boolean;
+  /** Who asked for it or reported it, taken off the end of the bullet in Rust. */
+  credit?: ChangelogCredit | null;
 }
 
-/** Mirrors `services::changelog::NoteNode`, parsed in Rust. */
+/** Mirrors `services::changelog::Credit`. */
+export interface ChangelogCredit {
+  kind: 'requested' | 'reported';
+  people: { name: string; id: string | null }[];
+}
+
+/** Mirrors `services::changelog::NoteNode`, parsed in Rust. Rust keeps only
+ *  the changes for this device and drops the platform headings, so none
+ *  arrive here. */
 export type ChangelogNode =
   | { t: 'hero'; title: string; desc: string }
   | { t: 'image'; url: string; alt: string }
   | { t: 'note'; desc: string }
-  /** A heading naming platforms; an empty list is every platform. */
-  | { t: 'platform'; label: string; platforms: ChangelogPlatform[] }
   | {
       t: 'section';
       label: string | null;
