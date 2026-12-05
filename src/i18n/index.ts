@@ -1,6 +1,4 @@
 import { useSyncExternalStore } from 'react';
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
 import { FluentBundle, FluentResource, type FluentVariable } from '@fluent/bundle';
 import enUsFtl from '../../src-tauri/crates/sn-i18n/locales/en-US.ftl?raw';
 
@@ -101,7 +99,6 @@ function makeInitialSnapshot(): LocaleSnapshot {
 let currentRevision = -1;
 let snapshot: LocaleSnapshot = makeInitialSnapshot();
 const listeners = new Set<() => void>();
-let installPromise: Promise<void> | null = null;
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
@@ -118,7 +115,7 @@ function getServerSnapshot(): LocaleSnapshot {
   return snapshot;
 }
 
-function applyPayload(payload: LocaleBundlePayload | null | undefined): boolean {
+export function applyLocalePayload(payload: LocaleBundlePayload | null | undefined): boolean {
   if (!payload || typeof payload.revision !== 'number') return false;
   if (payload.revision <= currentRevision) return false;
   currentRevision = payload.revision;
@@ -142,32 +139,6 @@ function applyPayload(payload: LocaleBundlePayload | null | undefined): boolean 
     listener();
   }
   return true;
-}
-
-/**
- * Hydrate active locale from Rust and subscribe to live locale broadcasts.
- * Attaches the event listener before invoking `get_locale_bundle` so a change
- * arriving during boot is never lost; strict `revision > currentRevision` drops
- * stale invoke replies and duplicate payloads. Safe under React.StrictMode.
- */
-export function installI18n(): Promise<void> {
-  if (installPromise) return installPromise;
-  installPromise = (async () => {
-    try {
-      await listen<LocaleBundlePayload>(APP_LOCALE_CHANGED_EVENT, (event) => {
-        applyPayload(event.payload);
-      });
-    } catch {
-      // Non-Tauri or unit-test environment: stay on embedded en-US bundle.
-    }
-    try {
-      const initial = await invoke<LocaleBundlePayload>('get_locale_bundle');
-      applyPayload(initial);
-    } catch {
-      // Non-Tauri or unit-test environment: stay on embedded en-US bundle.
-    }
-  })();
-  return installPromise;
 }
 
 export function getLocaleSnapshot(): LocaleSnapshot {
@@ -200,13 +171,12 @@ export function tOr(id: string, fallback: string, args?: TranslateArgs): string 
 
 /** Test-only helper to push a locale payload without Tauri IPC. */
 export function __applyLocaleForTests(payload: LocaleBundlePayload): boolean {
-  return applyPayload(payload);
+  return applyLocalePayload(payload);
 }
 
-/** Test-only helper to restore synchronous en-US defaults and reset install state. */
+/** Test-only helper to restore synchronous en-US defaults. */
 export function __resetI18nForTests(): void {
   currentRevision = -1;
-  installPromise = null;
   snapshot = makeInitialSnapshot();
   if (typeof document !== 'undefined') {
     document.documentElement.lang = 'en-US';

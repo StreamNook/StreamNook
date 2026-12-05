@@ -8,7 +8,7 @@ import { TooltipManager } from './components/ui/TooltipManager';
 // Side-effect import: starts the settings IPC now, before the lazy route
 // imports below, so it overlaps chunk loading.
 import './bootPreload';
-import { installI18n } from './i18n';
+import { installI18n } from './i18n/tauriBridge';
 import { awaitCacheFileServer, waitsForCacheFileServer } from './utils/cacheFileUrl';
 
 // Route components are lazy so each window only downloads/parses the code it
