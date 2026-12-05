@@ -1,0 +1,12 @@
+[package]
+name = "sn-i18n"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "UI-agnostic Fluent localization engine and catalogs for StreamNook"
+
+[dependencies]
+fluent-bundle = "0.16"
+fluent-syntax = "0.12"
+serde = { version = "1", features = ["derive"] }
+unic-langid = "0.9"
