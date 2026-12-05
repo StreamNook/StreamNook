@@ -1,29 +1,47 @@
 # StreamNook canonical English (en-US) localization catalog
+#
+# Translator guidelines:
+# - Never translate words 1:1 out of context. Match how Twitch, Kick, and
+#   streaming communities naturally phrase concepts in your language.
+# - Read the `#` context comments above ambiguous keys (e.g., "Offline chat"
+#   means chatting in a channel whose streamer is offline, not a network outage;
+#   "Input" under Chat means the chat text composer, not audio input).
+# - Keep short UI controls (tabs, buttons, narrow composer labels) concise so
+#   they fit without wrapping or clipping.
 
-# Language picker
+# Language picker (top corner of onboarding, Interface/Theme settings, Command Palette)
 lang-picker-aria = Change language
 lang-picker-tooltip = App language
+# Dropdown option that tracks the operating system's language automatically.
 lang-follow-device = Follow device language ({ $language })
 lang-follow-device-short = Follow device language
 
 # Desktop system tray and background mode
+# Background mode ("Missing badges") farms Twitch global badges via Drops while closed.
 tray-show = Show StreamNook
 tray-open-multichat = Open MultiChat
+# Lets clicks pass to or interact with floating transparent chat overlay windows.
 tray-overlay-clickable = Make chat overlays clickable
 tray-automations-resume = Resume automations
 tray-automations-pause = Pause automations
+# Presence toggle for chat automations (e.g., away auto-replies).
 tray-automations-back = I'm back
 tray-automations-away = Set away
 tray-quit = Quit StreamNook
+# Status line while waiting for a badge campaign to start in the background.
 tray-bg-waiting = Waiting for missing badges
+# Status line while actively watching/collecting a badge drop for N of M minutes.
 tray-bg-collecting = Collecting { $name }, { $cur } of { $req } min
+# Status line when background badge collection is paused by the user.
 tray-bg-paused = Missing badges paused
 tray-bg-signed-out = Sign in to Drops to collect badges
 tray-bg-consent = { $provider } needs your OK to use Twitch
 tray-bg-update-ready = Update ready
 tray-bg-open = Open StreamNook
 tray-tooltip-status = StreamNook: { $status }
+# System notification shown the first time the window closes into the tray for badge farming.
 tray-told-notice = StreamNook keeps collecting missing badges in the tray. Quit from the tray icon to stop.
+# System notification shown when background badge collection finishes/stops and the app exits.
 tray-closing-notice = Missing badges stopped, so StreamNook is closing.
 tray-action-open = Open
 
@@ -91,6 +109,8 @@ alert-type-live-title = Live channels
 alert-type-live-detail = When a channel you follow goes live
 alert-type-favorite_live-title = Favorite channels live
 alert-type-favorite_live-detail = When a channel you favorited goes live
+# Alert when a favorited streamer switches the game or category they are streaming
+# (NOT a favorited category itself changing).
 alert-type-favorite_category-title = Favorite category changes
 alert-type-favorite_category-detail = When a live favorite switches to another category
 alert-type-mentions-title = Mentions and replies
@@ -113,10 +133,13 @@ alert-type-updates-title = App updates
 alert-type-updates-detail = When a new StreamNook version is out
 
 # Navigation and Titlebar
+# Mobile bottom bar tab for followed live channels.
 nav-tab-following = Following
+# Mobile bottom bar tab for browsing/discovering streams and categories.
 nav-tab-browse = Browse
 nav-tab-chats = Chats
 nav-tab-rewards = Rewards
+# Mobile bottom bar tab opening the user's profile and Settings hub (use "Profile"/"My Page" where literal "You" sounds unnatural).
 nav-tab-you = You
 nav-sidebar-favorites = Favorites
 nav-sidebar-followed = Followed
@@ -132,6 +155,7 @@ nav-multinook = MultiNook
 
 # Home and Browse
 home-tab-following = Following
+# Main tab to discover recommended/popular live streams (use natural streaming-app idiom, not scientific "discovery").
 home-tab-discover = Discover
 home-tab-categories = Categories
 home-tab-results = Results
@@ -147,10 +171,15 @@ home-tags-on-streams = Tags on these streams
 home-streams-tagged = Streams tagged
 
 # Core Chat chrome
+# Chat socket lost connection to the server.
 chat-status-disconnected = Disconnected
+# Chat room of an active live broadcast.
 chat-status-stream = Stream chat
+# Chat room of a channel whose streamer is currently offline (NOT a network disconnect).
 chat-status-offline = Offline chat
+# Multi-platform merged chat room.
 chat-status-combined = Combined chat
+# Twitch Shared Chat (two or more streamers sharing a live chat).
 chat-status-shared = Shared stream chat
 chat-paused = Chat Paused
 chat-resume = Resume
@@ -179,16 +208,20 @@ settings-back = Back
 settings-loading = Loading...
 settings-group-watching = Watching
 settings-group-chat = Chat
+# Settings group for streamer and power-user tools (moderation, overlays, automations, shortcuts).
 settings-group-creator = Creator & Power
 settings-group-app = App & Data
 settings-page-player = Player
+# Ad-blocking / ad-free stream relay settings.
 settings-page-ad-free = Ad-free
 settings-page-interface = Interface
 settings-page-theme = Theme
 settings-page-chat = Chat
 settings-page-chat-layout = Layout
 settings-page-chat-events = Events
+# Highlighted chat messages and keyword rules (not VOD highlight clips).
 settings-page-chat-highlights = Highlights
+# Chat text composer / typing bar settings (NOT audio or controller input).
 settings-page-chat-input = Input
 settings-page-moderation = Moderation
 settings-page-notifications = Notifications
@@ -207,7 +240,9 @@ settings-page-profile = Profile
 settings-mobile-desc-player = Video quality, latency, and behavior
 settings-mobile-desc-ad-free = How streams are served and which relays are used
 settings-mobile-desc-chat = Chat design and behavior
+# "user card" = profile popup card opened when tapping a chatter's username.
 settings-mobile-desc-moderation = Swipe to moderate and user card buttons
+# "glass" = frosted-glass translucency / blur effect on surfaces.
 settings-mobile-desc-theme = Color theme, language, glass, and fonts
 settings-mobile-desc-notifications = System alerts for live channels and drops
 settings-mobile-desc-automations = Rules that reply, alert and moderate for you
@@ -224,6 +259,7 @@ settings-section-hidden-channels = Hidden channels
 settings-section-sidebar = Sidebar
 settings-section-discover = Discover
 settings-section-performance-mode = Performance mode
+# UI animation intensity and reduced-motion accessibility setting.
 settings-section-motion = Motion
 settings-section-window = Window
 settings-section-compact-view = Compact View

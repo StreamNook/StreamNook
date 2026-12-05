@@ -1627,11 +1627,11 @@ mod tests {
         let ja = sn_i18n::Translator::new(sn_i18n::LocaleId::Ja);
         assert_eq!(
             tray_line_in(&working, "Autopilot", &fr),
-            "Collecte de Drop, 7 sur 15 min"
+            "Récupération de Drop, 7 sur 15 min"
         );
         assert_eq!(
             tray_line_in(&json!({ "paused": true }), "Autopilot", &ja),
-            "未獲得バッジは一時停止中"
+            "バッジ収集を一時停止中"
         );
     }
 
