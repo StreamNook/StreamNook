@@ -63,6 +63,13 @@ const ROWS: Array<{
     defaultColor: '#ef4444',
     defaultEnabled: false,
   },
+  {
+    key: 'followed_users',
+    label: 'Followed users',
+    hint: 'Highlight messages from streamers and channels you follow when they chat.',
+    defaultColor: '#34d399',
+    defaultEnabled: false,
+  },
 ];
 
 const BuiltInHighlightsSettings = () => {

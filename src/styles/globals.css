@@ -6592,6 +6592,17 @@ html[data-sn-still-chat] [class*="sn-bttv-anim-"] {
   z-index: var(--sn-z-player-fs) !important;
 }
 
+/* Full screen chat "Keep beside video" (SN-764): shift the fullscreen video
+   container aside so chat sits next to the picture instead of covering it. */
+html[data-fs-chat-push="right"] .video-player-container .plyr--fullscreen-fallback {
+  right: var(--fs-chat-width, 340px) !important;
+  width: calc(100% - var(--fs-chat-width, 340px)) !important;
+}
+html[data-fs-chat-push="left"] .video-player-container .plyr--fullscreen-fallback {
+  left: var(--fs-chat-width, 340px) !important;
+  width: calc(100% - var(--fs-chat-width, 340px)) !important;
+}
+
 .video-player-container:has(.plyr--fullscreen-fallback) {
   transform: none !important;
   /* The box that holds a full-screen player must not be a stacking context.
@@ -9350,6 +9361,9 @@ html[data-motion="reduced"] .sn-ffz-anim-leave {
   width: var(--fs-chat-width, 340px) !important;
   z-index: var(--sn-z-player-fs-chat) !important;
   background: transparent !important;
+}
+.chat-fullscreen-overlay[data-fs-push="true"] {
+  bottom: 0 !important;
 }
 .chat-fullscreen-overlay::before {
   content: '';

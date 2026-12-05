@@ -562,7 +562,8 @@ import { isThemeDark } from '../themes';
 
 import { Logger } from '../utils/logger';
 import { moderateWithToast, type ModRequest } from '../services/moderation';
-import { ArrowBendUpLeft, Copy, PushPin, PushPinSlash } from 'phosphor-react';
+import { ArrowBendUpLeft, ChatTeardropText, Copy, PushPin, PushPinSlash } from 'phosphor-react';
+import type { ReplyClickContext } from '../utils/chatTriageHelpers';
 import { ModSlider } from './chat/ModSlider';
 import { HoverModButtons } from './chat/HoverModButtons';
 import { ModLineButtons } from './chat/ModLineButtons';
@@ -601,7 +602,7 @@ interface ChatMessageProps {
      *  caller is unchanged. Without it the card would look a Kick id up on Helix. */
     provider?: ProviderId,
   ) => void;
-  onReplyClick?: (parentMsgId: string) => void;
+  onReplyClick?: (parentMsgId: string, context?: ReplyClickContext) => void;
   isHighlighted?: boolean;
   moderationContext?: { type: 'timeout' | 'ban' | 'deleted'; duration?: number; by?: string; reason?: string } | null; // Moderation context from CLEARMSG/CLEARCHAT, named by EventSub for moderators
   onEmoteRightClick?: (emoteName: string) => void;
@@ -863,6 +864,25 @@ const PINNED_CLAMP_STYLE: React.CSSProperties = {
 // Stable empty reference for the third-party badge read below, so the zustand
 // selector returns the same array identity for every non-member chatter (a
 // fresh [] each render would re-render every row on any store change).
+let cachedFollowedLiveRef: readonly { user_login: string }[] | null = null;
+let cachedFollowedOfflineRef: readonly { user_login: string }[] | null = null;
+let cachedFollowedSet = new Set<string>();
+function getFollowedLoginSet(): Set<string> {
+  const { followedStreams, offlineFollowedChannels } = useAppStore.getState();
+  if (followedStreams !== cachedFollowedLiveRef || offlineFollowedChannels !== cachedFollowedOfflineRef) {
+    cachedFollowedLiveRef = followedStreams;
+    cachedFollowedOfflineRef = offlineFollowedChannels;
+    const next = new Set<string>();
+    for (const s of followedStreams) {
+      if (s.user_login) next.add(s.user_login.toLowerCase());
+    }
+    for (const s of offlineFollowedChannels) {
+      if (s.user_login) next.add(s.user_login.toLowerCase());
+    }
+    cachedFollowedSet = next;
+  }
+  return cachedFollowedSet;
+}
 const EMPTY_THIRD_PARTY: ThirdPartyBadgeType[] = [];
 // A gift recipient's row shows their 7TV badge only.
 const NO_RECIPIENT_TWITCH_BADGES: ResolvedTwitchBadge[] = [];
@@ -2757,6 +2777,16 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     builtInEventColor = builtInHighlights?.self_message?.color ?? '#facc15';
     builtInEventLabel = 'You';
   }
+  // Highlight messages from channels/users the viewer follows (SN-764).
+  // Evaluated after Rust-stamped built-ins so raid/first-time/returning still win
+  // while working identically on live Rust-stamped and fallback rows.
+  if (!builtInEventColor && !isOwnMessage && (builtInHighlights?.followed_users?.enabled ?? false)) {
+    const senderLogin = parsed.username?.toLowerCase();
+    if (senderLogin && getFollowedLoginSet().has(senderLogin)) {
+      builtInEventColor = builtInHighlights?.followed_users?.color ?? '#34d399';
+      builtInEventLabel = 'Followed';
+    }
+  }
   // /announce rows: Twitch sends msg-id=announcement with a colour name. Tint
   // the row in that colour and label it, like the web client's banner.
   if (!builtInEventColor && (msgId === 'announcement' || sourceMsgId === 'announcement')) {
@@ -3929,7 +3959,16 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
             // phone's row gestures leave alone (the repo's convention, see the
             // mod-drag handles below and StyledChatName); inert on desktop.
             data-no-drag="true"
-            onClick={() => onReplyClick?.(parsed.replyInfo!.parentMsgId)}
+            onClick={() =>
+              onReplyClick?.(parsed.replyInfo!.parentMsgId, {
+                threadParentMsgId: parsed.tags.get('reply-thread-parent-msg-id') || undefined,
+                parentDisplayName:
+                  parsed.replyInfo!.parentShownName || parsed.replyInfo!.parentDisplayName,
+                parentMsgBody: parsed.replyInfo!.parentMsgBody,
+                parentUserId: parsed.replyInfo!.parentUserId || undefined,
+                clickedMsgId: parsed.tags.get('id') || undefined,
+              })
+            }
           >
             <div
               className="flex items-center gap-1.5 text-textSecondary"
@@ -4344,10 +4383,27 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
             </Tooltip>
           )}
           {onMessageCopy && (
-            <Tooltip content="Copy message" side="top" requirePointerMove>
+            <Tooltip content="Copy to chatbox (keeps clipboard)" side="top" requirePointerMove>
               <button
-                aria-label="Copy message"
+                aria-label="Copy to chatbox"
                 onClick={(e) => { e.preventDefault(); onMessageCopy(parsed.content); }}
+                className="p-1 rounded-md text-textSecondary hover:text-textPrimary hover:bg-surface-hover transition-colors"
+              >
+                <ChatTeardropText size={14} weight="bold" />
+              </button>
+            </Tooltip>
+          )}
+          {onMessageCopy && (
+            <Tooltip content="Copy to clipboard" side="top" requirePointerMove>
+              <button
+                aria-label="Copy to clipboard"
+                onClick={(e) => {
+                  e.preventDefault();
+                  void navigator.clipboard?.writeText(parsed.content).then(
+                    () => useAppStore.getState().addToast('Copied message to clipboard', 'info'),
+                    () => useAppStore.getState().addToast('Could not access clipboard', 'error'),
+                  );
+                }}
                 className="p-1 rounded-md text-textSecondary hover:text-textPrimary hover:bg-surface-hover transition-colors"
               >
                 <Copy size={14} weight="bold" />

@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useLayoutEffect, useCallback, useMemo, useState, memo, cloneElement, type ReactElement } from 'react';
 import ChatMessage from './ChatMessage';
+import type { ReplyClickContext } from '../utils/chatTriageHelpers';
 import HeldMessageRow from './chat/HeldMessageRow';
 import { isHiddenEvent } from '../utils/chatEvents';
 import { observeOffscreen } from '../utils/offscreenPause';
@@ -336,7 +337,7 @@ interface ChatMessageListProps {
     badges: Array<{ key: string; info: Record<string, unknown> }>,
     event: React.MouseEvent
   ) => void;
-  onReplyClick: (parentMsgId: string) => void;
+  onReplyClick: (parentMsgId: string, context?: ReplyClickContext) => void;
   onMessageCopy?: (content: string) => void;
   onEmoteRightClick: (emoteName: string) => void;
   /** The phone's emote sheet (ChatMessage `onEmoteOpen`). Must keep one identity: rows ignore a

@@ -1251,6 +1251,25 @@ const ChatSettings = ({
           />
         </SettingsRow>
         <SettingsRow
+          title="Keep beside video"
+          onReset={resetFor(['fullscreen_chat.push_video', false])}
+          description="Shifts the video aside so full screen chat sits next to the stream instead of covering it. You can also drag the inner edge of full screen chat to resize it."
+          control={
+            <Toggle
+              enabled={settings.fullscreen_chat?.push_video ?? false}
+              onChange={() =>
+                updateSettings({
+                  ...settings,
+                  fullscreen_chat: {
+                    ...settings.fullscreen_chat,
+                    push_video: !(settings.fullscreen_chat?.push_video ?? false),
+                  },
+                })
+              }
+            />
+          }
+        />
+        <SettingsRow
           title="Auto-hide"
           onReset={resetFor(['fullscreen_chat.auto_hide', false])}
           description="Chat fades out with the player controls and comes back when you move the mouse. Off, it stays up until you put it away."
@@ -3155,6 +3174,32 @@ const ChatSettings = ({
             />
           }
         />
+        {!IS_MOBILE && (
+          <SettingsRow
+            title="Match chat font size"
+            onReset={resetFor(['chat_input.match_chat_font_size', false])}
+            description="Scales the message box text to match your chat font size instead of staying at 14px."
+            control={
+              <Toggle
+                enabled={settings.chat_input?.match_chat_font_size ?? false}
+                onChange={() => setInput({ match_chat_font_size: !(settings.chat_input?.match_chat_font_size ?? false) })}
+              />
+            }
+          />
+        )}
+        {!IS_MOBILE && (
+          <SettingsRow
+            title="Emote preview in message box"
+            onReset={resetFor(['chat_input.show_emote_preview', true])}
+            description="Shows recognized emotes in a compact strip above the message box as you type so you can confirm they matched before sending."
+            control={
+              <Toggle
+                enabled={settings.chat_input?.show_emote_preview ?? true}
+                onChange={() => setInput({ show_emote_preview: !(settings.chat_input?.show_emote_preview ?? true) })}
+              />
+            }
+          />
+        )}
         <SettingsRow
           title="Hide emote button"
           onReset={resetFor(['chat_input.hide_emote_button', false])}
@@ -3273,7 +3318,7 @@ const ChatSettings = ({
           help={
             IS_MOBILE
               ? 'Only after a colon: a plain word gets no suggestions. Start it with a colon, like :lul, to see matching emotes, or with @ to see chatters.'
-              : 'Style: Carousel puts the best match straight into your message, and each Tab after that swaps in the next one (Shift+Tab goes back; on an empty spot it starts with your favorites and this channel\'s emotes). List opens every emote you can use with where it comes from; Tab or the arrows move, Enter inserts, Esc closes. Matching: Starts With needs the emote to begin with what you typed, Contains matches anywhere in the name. The : list always looks inside names, so :love finds vulpLove.'
+              : 'Style: Carousel puts the best match straight into your message, and each Tab after that swaps in the next one (Shift+Tab goes back; on an empty spot it starts with your favorites and this channel\'s emotes). List opens every emote you can use with where it comes from; arrows move, Tab or Enter inserts, Esc closes. Matching: Starts With needs the emote to begin with what you typed, Contains matches anywhere in the name. The : list and Suggest while typing always look anywhere inside names, so peepo finds widepeepoHappy.'
           }
           control={
             <Toggle
@@ -3357,6 +3402,23 @@ const ChatSettings = ({
                 onChange={() =>
                   setInput({
                     emote_colon_search_enabled: !(settings.chat_input?.emote_colon_search_enabled ?? true),
+                  })
+                }
+              />
+            }
+          />
+        )}
+        {!IS_MOBILE && (
+          <SettingsRow
+            title="Suggest while typing"
+            onReset={resetFor(['chat_input.emote_suggest_on_type', false])}
+            description="Shows matching emotes as soon as you type 3+ letters of an emote name (start or middle), without needing : first. Press Tab to complete."
+            control={
+              <Toggle
+                enabled={settings.chat_input?.emote_suggest_on_type ?? false}
+                onChange={() =>
+                  setInput({
+                    emote_suggest_on_type: !(settings.chat_input?.emote_suggest_on_type ?? false),
                   })
                 }
               />

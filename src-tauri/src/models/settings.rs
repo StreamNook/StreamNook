@@ -1727,6 +1727,17 @@ pub struct ChatInputSettings {
     /// Image uploads: the emote menu's Images section, paste upload, and the
     /// host both send to (`services::image_upload`).
     pub image_uploader: ImageUploaderSettings,
+    /// Scale the chat input box font size to match `chat_design.font_size` (SN-764).
+    #[serde(default)]
+    pub match_chat_font_size: bool,
+    /// Show a compact live preview strip of recognized emotes typed in the
+    /// chat input box for instant visual confirmation (SN-764).
+    #[serde(default = "default_true")]
+    pub show_emote_preview: bool,
+    /// Open matching emote suggestions automatically while typing plain words
+    /// (3+ characters) on desktop, without requiring a leading `:` (SN-764).
+    #[serde(default)]
+    pub emote_suggest_on_type: bool,
     /// The composer keys this struct does not name (placeholder, buttons,
     /// spellcheck, tab completion, ...), kept verbatim.
     #[serde(flatten)]
@@ -1741,6 +1752,9 @@ impl Default for ChatInputSettings {
             room_modes_prompt_adopted: true,
             inbox_button_side: "left".into(),
             image_uploader: ImageUploaderSettings::default(),
+            match_chat_font_size: false,
+            show_emote_preview: true,
+            emote_suggest_on_type: false,
             extra: HashMap::new(),
         }
     }

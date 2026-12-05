@@ -634,6 +634,8 @@ export interface BuiltInHighlightSettings {
   self_message?: BuiltInHighlightRule;
   // USERNOTICE msg-id=raid (the raid announcement row itself).
   raider?: BuiltInHighlightRule;
+  // Messages from channels/streamers the viewer follows (SN-764).
+  followed_users?: BuiltInHighlightRule;
 }
 
 // Per-user customization. nickname and color are independent: either can be set
@@ -1295,6 +1297,13 @@ export interface ChatInputSettings {
   emote_tab_style?: 'carousel' | 'list';
   // Typing ":" plus a letter opens the emote list. Defaults to on.
   emote_colon_search_enabled?: boolean;
+  // Desktop: show matching emotes automatically while typing plain words (3+ chars),
+  // without needing a leading ":" first (SN-764). Defaults to off.
+  emote_suggest_on_type?: boolean;
+  // Scale the chat input box text to match `chat_design.font_size` (SN-764). Defaults to off.
+  match_chat_font_size?: boolean;
+  // Show a compact preview of recognized emotes typed in the chat input box (SN-764). Defaults to on.
+  show_emote_preview?: boolean;
   // Underline misspelled words in the composer and offer corrections on
   // right-click. Replaces the webview's own spell check, which flags every
   // emote name and every login because it has never seen Twitch chat.
@@ -1821,6 +1830,9 @@ export interface FullscreenChatSettings {
   auto_hide?: boolean;
   // Which edge; 'auto' follows chat_placement (bottom docks to the right).
   side?: 'auto' | 'left' | 'right';
+  // Desktop: shift the fullscreen video aside so chat sits next to it instead
+  // of overlaying the picture (SN-764). Default false.
+  push_video?: boolean;
   // Phone only. In landscape the chat toggle either floats chat over the video
   // (sharing opacity, width and side with the desktop overlay) or gives it a
   // column beside the picture. Default 'overlay'.

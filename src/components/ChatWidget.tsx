@@ -39,7 +39,13 @@ import { historyKey as chatterHistoryKey } from '../utils/chatterIdentity';
 import { streamProvider } from '../utils/streamProvider';
 import type { ProviderId } from '../types/providers';
 import { useT } from '../i18n';
-import { CaretDown, ChatCircle, Chats, Funnel, Lightning, PaperPlaneTilt, PushPin, ShieldCheck, Timer, UsersThree } from 'phosphor-react';
+import { CaretDown, ChatCircle, Chats, Funnel, Lightning, PaperPlaneTilt, PushPin, ShieldCheck, Timer, UsersThree, X } from 'phosphor-react';
+import {
+  collectReplyThread,
+  extractComposerEmotes,
+  type ReplyClickContext,
+  type ReplyThreadView,
+} from '../utils/chatTriageHelpers';
 import { COMPOSER_STRIP, COMPOSER_STRIP_STYLE } from './ui/glazeButtons';
 import { ChatDockPanel, ChatDockSwitcher, ChatDockTabs } from './chat/ChatDock';
 import { useDockSwitcherFloor } from '../hooks/useChatDock';
@@ -331,7 +337,7 @@ interface ChatMessagesPanelProps {
   onResumeIntent: () => void;
   onScroll: (distanceToBottom: number, isUserScroll: boolean) => void;
   onUsernameClick: React.ComponentProps<typeof ChatMessageList>['onUsernameClick'];
-  onReplyClick: (parentMsgId: string) => void;
+  onReplyClick: (parentMsgId: string, context?: ReplyClickContext) => void;
   onMessageCopy?: (content: string) => void;
   onEmoteRightClick: (emoteName: string) => void;
   onUsernameRightClick: (messageId: string, username: string) => void;
@@ -1692,10 +1698,10 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // Tab (+1) / Shift+Tab (-1) presses that landed meanwhile, applied on arrival.
   const tabLookupRef = useRef<{ value: string; cursor: number; steps: number } | null>(null);
 
-  // The emote list, opened by ":" plus two letters or by Tab. `anchor` is where
-  // the text it replaces starts (the colon, or where Tab was pressed).
+  // The emote list, opened by ":" plus two letters, plain-word typing, or Tab.
+  // `anchor` is where the text it replaces starts (the colon, word start, or Tab).
   interface EmoteListState {
-    source: 'colon' | 'tab';
+    source: 'colon' | 'tab' | 'type';
     anchor: number;
     /** What was typed since the anchor, as last asked for. */
     query: string;
@@ -1705,8 +1711,11 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     /** A reply for `query` has not arrived yet. */
     pending: boolean;
     selected: number;
+    /** True once the user moved selection with arrows (used by plain-word type suggest). */
+    navigated?: boolean;
   }
   const [emoteList, setEmoteList] = useState<EmoteListState | null>(null);
+  const [replyThread, setReplyThread] = useState<ReplyThreadView | null>(null);
   const [emoteListSeq] = useState(createRequestSeq);
   const emoteListId = useId();
 
@@ -1755,23 +1764,23 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
    * flickers; a reply to an older keystroke is dropped.
    */
   const openEmoteList = useCallback(
-    (source: 'colon' | 'tab', anchor: number, query: string) => {
+    (source: 'colon' | 'tab' | 'type', anchor: number, query: string) => {
       const n = emoteListSeq.next();
       setEmoteList((prev) =>
         prev && prev.anchor === anchor
-          ? { ...prev, source, query, pending: true }
-          : { source, anchor, query, rows: [], total: 0, ready: true, pending: true, selected: 0 },
+          ? { ...prev, source, query, pending: true, navigated: false }
+          : { source, anchor, query, rows: [], total: 0, ready: true, pending: true, selected: 0, navigated: false },
       );
       // The colon list is the emote fill menu the phones' strip shares.
       const ask =
         source === 'colon'
           ? matchEmoteFill(emoteMatchTarget, `:${query}`)
-          : matchEmotes(emoteMatchTarget, query, 'search', { limit: query ? 150 : 200 });
+          : matchEmotes(emoteMatchTarget, query, 'search', { limit: source === 'type' ? 80 : query ? 150 : 200 });
       void ask.then((res) => {
         if (!emoteListSeq.isCurrent(n)) return;
         setEmoteList((prev) =>
           prev && prev.anchor === anchor
-            ? { ...prev, rows: res.rows, total: res.total, ready: res.ready, pending: false, selected: 0 }
+            ? { ...prev, rows: res.rows, total: res.total, ready: res.ready, pending: false, selected: 0, navigated: false }
             : prev,
         );
       });
@@ -2255,6 +2264,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     // parent (or shared its resub) into the new one.
     if (prev !== null) {
       setReplyingTo(null);
+      setReplyThread(null);
       setIsResubMode(false);
       setIsWatchStreakMode(false);
       setHistoryIndex(-1);
@@ -3311,13 +3321,23 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     return true;
   }, [getMessageId, setChatPaused, chatContainerEl]);
 
-  const handleReplyClick = useCallback((parentMsgId: string) => {
+  const handleReplyClick = useCallback((parentMsgId: string, context?: ReplyClickContext) => {
     Logger.debug('[ChatWidget] handleReplyClick called for parentMsgId:', parentMsgId);
+
+    const thread = collectReplyThread(messagesRef.current, parentMsgId, context);
+    if (thread.shouldOpenDrawer) {
+      setReplyThread(thread);
+      if (thread.root.inHistory) {
+        scrollToMessage(thread.root.id, { highlight: true, align: 'center' });
+      }
+      return;
+    }
 
     const success = scrollToMessage(parentMsgId, { highlight: true, align: 'center' });
 
     if (!success) {
-      useAppStore.getState().addToast('Original message is no longer in chat history', 'info');
+      // Fallback: open the thread viewer with the reconstructed parent instead of a dead toast.
+      setReplyThread(thread);
     }
   }, [scrollToMessage]);
 
@@ -4063,21 +4083,35 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
       if (emoteList.rows.length > 0) {
         const move = (delta: number) =>
           setEmoteList((prev) =>
-            prev ? { ...prev, selected: wrapIndex(prev.selected, delta, prev.rows.length) } : prev,
+            prev
+              ? { ...prev, selected: wrapIndex(prev.selected, delta, prev.rows.length), navigated: true }
+              : prev,
           );
-        // Tab and the arrows walk the list; Enter inserts the highlighted row.
+        // Arrows (and Shift+Tab) walk the list; Tab inserts the highlighted row
+        // immediately (SN-764: single Tab to complete, matching @ and / menus).
+        // Enter inserts for explicit : / Tab lists or after arrowing in type-suggest.
         const plain = !e.ctrlKey && !e.altKey && !e.metaKey;
         if (e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey && plain)) {
           e.preventDefault();
           move(-1);
           return;
         }
-        if (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey && plain)) {
+        if (e.key === 'ArrowDown') {
           e.preventDefault();
           move(1);
           return;
         }
-        if (e.key === 'Enter' && !e.shiftKey && plain) {
+        if (e.key === 'Tab' && !e.shiftKey && plain) {
+          e.preventDefault();
+          insertEmoteFromList(emoteList.rows[emoteList.selected] ?? emoteList.rows[0]);
+          return;
+        }
+        if (
+          e.key === 'Enter' &&
+          !e.shiftKey &&
+          plain &&
+          (emoteList.source !== 'type' || emoteList.navigated)
+        ) {
           e.preventDefault();
           insertEmoteFromList(emoteList.rows[emoteList.selected] ?? emoteList.rows[0]);
           return;
@@ -4289,7 +4323,17 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     }
   };
 
-  // Auto-resize textarea whenever messageInput changes
+  // Auto-resize textarea whenever messageInput or matched chat font size changes
+  const matchChatFontSize = !IS_MOBILE && (settings.chat_input?.match_chat_font_size ?? false);
+  const composerFontSizePx = matchChatFontSize
+    ? Math.max(11, Math.min(28, settings.chat_design?.font_size ?? 14))
+    : undefined;
+  const showComposerEmotePreview = !IS_MOBILE && (settings.chat_input?.show_emote_preview ?? true);
+  const composerEmotes = useMemo(
+    () => (showComposerEmotePreview ? extractComposerEmotes(messageInput, emotes) : []),
+    [showComposerEmotePreview, messageInput, emotes],
+  );
+
   useEffect(() => {
     const textarea = inputRef.current;
     if (!textarea) return;
@@ -4302,13 +4346,13 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     // a line per word.
     const placeholder = textarea.value ? '' : textarea.placeholder;
     if (placeholder) textarea.placeholder = '';
-    const maxHeight = 120; // ~5 lines max
+    const maxHeight = Math.max(120, (composerFontSizePx ?? 14) * 6); // ~5-6 lines max
     const newHeight = Math.min(textarea.scrollHeight, maxHeight);
     if (placeholder) textarea.placeholder = placeholder;
     textarea.style.height = `${newHeight}px`;
     // Enable scrolling only if we hit max height
     textarea.style.overflow = newHeight >= maxHeight ? 'auto' : 'hidden';
-  }, [messageInput]);
+  }, [messageInput, composerFontSizePx]);
 
   // Handle input changes and detect @ mentions
   // The composer's insert-at-caret, for uploads that finish after a render.
@@ -4419,7 +4463,8 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
 
     setMessageInput(value);
 
-    // Emote list: follow the word it was opened on, or open on a colon.
+    // Emote list: follow the word it was opened on, open on a colon, or
+    // (when enabled on desktop) suggest emotes while typing plain words (SN-764).
     const caret = e.target.selectionStart ?? value.length;
     if (emoteList?.source === 'tab') {
       const typed = value.slice(emoteList.anchor, caret);
@@ -4428,8 +4473,18 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     } else {
       const colonOn = settings.chat_input?.emote_colon_search_enabled ?? true;
       const trigger = colonOn ? emoteSearchTrigger(value, caret) : null;
-      if (trigger) openEmoteList('colon', trigger.anchor, trigger.query);
-      else if (emoteList) closeEmoteList();
+      if (trigger) {
+        openEmoteList('colon', trigger.anchor, trigger.query);
+      } else if (!IS_MOBILE && (settings.chat_input?.emote_suggest_on_type ?? false) && !value.startsWith('/')) {
+        const { start, text: typed } = wordBeforeCaret(value, caret);
+        if (typed.length >= 3 && /^[\p{L}\p{N}_]+$/u.test(typed)) {
+          openEmoteList('type', start, typed);
+        } else if (emoteList) {
+          closeEmoteList();
+        }
+      } else if (emoteList) {
+        closeEmoteList();
+      }
     }
 
     // Check for Command Autocomplete (slash commands)
@@ -4545,7 +4600,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     setShowMentionAutocomplete(false);
     setMentionQuery('');
     setMentionStartPosition(null);
-  }, [mentionMatches, isModerator, isBroadcaster, manages, settings.chat_commands?.user_commands, settings.reminders?.reminders, settings.chat_input?.emote_colon_search_enabled, emoteTabState, emoteList, openEmoteList, closeEmoteList]);
+  }, [mentionMatches, isModerator, isBroadcaster, manages, settings.chat_commands?.user_commands, settings.reminders?.reminders, settings.chat_input?.emote_colon_search_enabled, settings.chat_input?.emote_suggest_on_type, emoteTabState, emoteList, openEmoteList, closeEmoteList]);
 
   // The blur's delayed popup hides, cancelled when the box is focused again.
   const blurHideTimersRef = useRef<number[]>([]);
@@ -4933,7 +4988,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   }, [provider]);
 
   const handleMessageCopy = useCallback((content: string) => {
-    setMessageInput(content + ' ');
+    setMessageInput((prev) => (prev.trim() ? `${prev.trimEnd()} ${content} ` : `${content} `));
     inputRef.current?.focus({ preventScroll: true });
   }, []);
 
@@ -6142,6 +6197,68 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                   </span>
                 </div>
               )}
+              {replyThread && (
+                <div className="mb-2 rounded-lg border border-borderSubtle bg-glass-raised/95 backdrop-blur-md shadow-sm overflow-hidden">
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-b border-borderSubtle/70 bg-surface-hover/40">
+                    <span className="text-[11px] font-semibold text-textSecondary">
+                      Reply thread · {1 + replyThread.replies.length} {replyThread.replies.length === 0 ? 'message' : 'messages'}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = replyThread.replies[replyThread.replies.length - 1] ?? replyThread.root;
+                          handleUsernameRightClick(target.id, target.username);
+                          setReplyThread(null);
+                        }}
+                        className="px-1.5 py-0.5 text-[11px] font-medium rounded bg-accent/15 text-accent hover:bg-accent/25 transition-colors"
+                      >
+                        Reply
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReplyThread(null)}
+                        aria-label="Close reply thread"
+                        className="p-0.5 rounded text-textSecondary hover:text-textPrimary hover:bg-surface-hover transition-colors"
+                      >
+                        <X size={13} weight="bold" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="max-h-48 overflow-y-auto scrollbar-thin divide-y divide-borderSubtle/40">
+                    <div
+                      onClick={() => {
+                        if (replyThread.root.inHistory) {
+                          scrollToMessage(replyThread.root.id, { highlight: true, align: 'center' });
+                        }
+                      }}
+                      className={`px-2.5 py-1.5 text-xs ${replyThread.root.inHistory ? 'cursor-pointer hover:bg-surface-hover/50' : ''}`}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold" style={{ color: replyThread.root.color }}>
+                          {replyThread.root.displayName}
+                        </span>
+                        {!replyThread.root.inHistory && (
+                          <span className="text-[10px] text-textMuted">(scrolled out)</span>
+                        )}
+                      </div>
+                      <p className="text-textPrimary/90 break-words leading-snug mt-0.5">{replyThread.root.content}</p>
+                    </div>
+                    {replyThread.replies.map((entry) => (
+                      <div
+                        key={entry.id}
+                        onClick={() => scrollToMessage(entry.id, { highlight: true, align: 'center' })}
+                        className="px-2.5 py-1.5 pl-4 text-xs cursor-pointer hover:bg-surface-hover/50 transition-colors"
+                      >
+                        <span className="font-semibold mr-1.5" style={{ color: entry.color }}>
+                          {entry.displayName}
+                        </span>
+                        <span className="text-textPrimary/90 break-words leading-snug">{entry.content}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               {replyingTo && !isResubMode && !isWatchStreakMode && (
                 <ReplyContextCard
                   username={replyingTo.username}
@@ -6149,6 +6266,23 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                   source={replyingTo.source}
                   onCancel={cancelReply}
                 />
+              )}
+              {composerEmotes.length > 0 && !composerHidden && (
+                <div
+                  aria-label="Typed emotes preview"
+                  className="mb-1.5 flex items-center gap-1.5 flex-wrap px-2 py-1 rounded-lg border border-borderSubtle/60 bg-glass-raised/85"
+                >
+                  {composerEmotes.map(({ emote, key }) => (
+                    <Tooltip key={key} content={emote.name} side="top">
+                      <img
+                        src={emote.localUrl || emote.url}
+                        alt={emote.name}
+                        className="h-5 w-auto max-w-[44px] object-contain"
+                        loading="lazy"
+                      />
+                    </Tooltip>
+                  ))}
+                </div>
               )}
 
               {/* VOD chat source toggle. Uses the app's standard segmented control
@@ -6252,6 +6386,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                       paddingTop: '9px',
                       paddingLeft: `calc(${composerPaddingLeft} + 1px)`,
                       paddingRight: 'calc(var(--sn-room-pad, 12px) + 1px)',
+                      ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
                     }}
                     buttonRef={emoteButtonRef}
                     onClick={() => {
@@ -6334,6 +6469,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                         paddingRight: 'var(--sn-room-pad, 12px)',
                         color: 'var(--color-text-primary)',
                         wordSpacing: '0.4em',
+                        ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
                       }}
                     >
                       {remindOverlay!.map((s, i) =>
@@ -6389,13 +6525,18 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                     data-placeholder-narrow={visiblePlaceholderNarrow}
                     data-hint-layer={hintGate.layer ? '' : undefined}
                     // glass-exempt: the input is clear on purpose; the highlight layer under it carries the surface.
-                    {...composerInputLook({
-                      remindOverlay: remindOverlayActive,
-                      watchStreak: isWatchStreakMode,
-                      commandValid: commandState.isValid,
-                      isCommand: commandState.isCommand,
-                      paddingLeft: composerPaddingLeft,
-                    })}
+                    {...(() => {
+                      const inputLook = composerInputLook({
+                        remindOverlay: remindOverlayActive,
+                        watchStreak: isWatchStreakMode,
+                        commandValid: commandState.isValid,
+                        isCommand: commandState.isCommand,
+                        paddingLeft: composerPaddingLeft,
+                      });
+                      return composerFontSizePx
+                        ? { ...inputLook, style: { ...inputLook.style, fontSize: `${composerFontSizePx}px` } }
+                        : inputLook;
+                    })()}
                     rows={1}
                     disabled={isInputDisabled}
                     onBlur={(e) => {
@@ -6439,6 +6580,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                         paddingBottom: '8px',
                         paddingLeft: composerPaddingLeft,
                         paddingRight: 'var(--sn-room-pad, 12px)',
+                        ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
                       }}
                     />
                   )}
