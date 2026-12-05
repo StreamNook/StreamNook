@@ -170,6 +170,10 @@ export function installI18n(): Promise<void> {
   return installPromise;
 }
 
+export function getLocaleSnapshot(): LocaleSnapshot {
+  return snapshot;
+}
+
 export function useLocale(): LocaleSnapshot {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

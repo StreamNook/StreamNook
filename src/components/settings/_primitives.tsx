@@ -14,6 +14,7 @@ import {
 } from '../../mobile/ui/GroupedList';
 import { useGroupRowFrame } from '../../mobile/ui/groupSurface';
 import { phoneSettingGlyph } from './phoneGlyphs';
+import { useT } from '../../i18n';
 
 /** The section a phone row sits in, so a short row name that repeats across
  *  sections ("Style", "Spacing") finds its own glyph. */
@@ -86,7 +87,7 @@ const PhoneSettingsSection = ({
       <GroupLabel
         as="h3"
         className={`px-4 ${accessory ? '' : 'pb-2'} ${logo || count !== undefined ? 'flex items-center gap-1.5' : ''}`}
-        aria-label={shownLabel ? label : undefined}
+        aria-label={logo && shownLabel ? label : undefined}
       >
         {logo}
         {shownLabel ?? label}
@@ -130,7 +131,7 @@ const DesktopSettingsSection = ({
       <div className={actions ? 'flex min-h-8 items-center justify-between gap-3' : undefined}>
         <h3
           className={`text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary ${logo || icon || count !== undefined ? 'flex items-center gap-1.5' : ''}`}
-          aria-label={shownLabel ? label : undefined}
+          aria-label={logo && shownLabel ? label : undefined}
         >
           {icon && (
             <span className="-ml-px mr-0.5 inline-flex text-accent-on-surface" aria-hidden>
@@ -159,23 +160,29 @@ const DesktopSettingsSection = ({
 
 /** The arrow beside a changed setting's title that puts its default back.
  *  Shared by SettingsRow and the nested SubControl lines. */
-export const ResetArrow = ({ onReset }: { onReset: () => void }) => (
-  <Tooltip content="Reset to default">
-    <button
-      type="button"
-      onClick={onReset}
-      aria-label="Reset to default"
-      // Touch has no hover tooltip and needs a bigger target than the glyph.
-      className={`inline-flex align-middle text-textMuted hover:text-textPrimary transition-colors ${IS_MOBILE ? '-my-1.5 p-1.5' : 'ml-1.5'}`}
-    >
-      {/* A step up on the phone, beside its 15px row names. */}
-      <RotateCcw size={IS_MOBILE ? 13 : 11} />
-    </button>
-  </Tooltip>
-);
+export const ResetArrow = ({ onReset }: { onReset: () => void }) => {
+  const t = useT();
+  const label = t('settings-reset-default');
+  return (
+    <Tooltip content={label}>
+      <button
+        type="button"
+        onClick={onReset}
+        aria-label={label}
+        // Touch has no hover tooltip and needs a bigger target than the glyph.
+        className={`inline-flex align-middle text-textMuted hover:text-textPrimary transition-colors ${IS_MOBILE ? '-my-1.5 p-1.5' : 'ml-1.5'}`}
+      >
+        {/* A step up on the phone, beside its 15px row names. */}
+        <RotateCcw size={IS_MOBILE ? 13 : 11} />
+      </button>
+    </Tooltip>
+  );
+};
 
 interface SettingsRowProps {
   title: ReactNode;
+  /** Localized display title when different from the canonical search key `title`. */
+  shownTitle?: ReactNode;
   /** A brand mark leading the title, for a row about one service. Kept apart
    *  from `title` so the title stays the plain string search lands on. */
   logo?: ReactNode;
@@ -208,6 +215,7 @@ export const SettingsRow = (props: SettingsRowProps) =>
  *  glyph so the hairlines start where the text does. */
 const PhoneSettingsRow = ({
   title,
+  shownTitle,
   logo,
   titleBadge,
   description,
@@ -218,6 +226,7 @@ const PhoneSettingsRow = ({
   onReset,
   icon,
 }: SettingsRowProps) => {
+  const t = useT();
   const section = useContext(SectionNameContext);
   const frame = useGroupRowFrame();
   // Touch has no hover, so a tap opens the explanation in place, under the
@@ -241,8 +250,9 @@ const PhoneSettingsRow = ({
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(grid);
+    if (controlRef.current) ro.observe(controlRef.current);
     return () => ro.disconnect();
-  }, [hasControl]);
+  }, [hasControl, controlUnder, shownTitle]);
   const controlBeside = hasControl && !controlUnder;
   return (
     <div
@@ -271,13 +281,13 @@ const PhoneSettingsRow = ({
               {logo}
             </span>
           )}
-          {title}
+          {shownTitle ?? title}
           {titleBadge && <span className="ml-1.5 align-middle">{titleBadge}</span>}
           {help && (
             <button
               type="button"
               aria-expanded={helpOpen}
-              aria-label="More about this setting"
+              aria-label={t('settings-more-info')}
               onClick={() => setHelpOpen((v) => !v)}
               className={`ml-1.5 inline-flex align-middle transition-colors ${helpOpen ? 'text-accent' : 'text-textMuted'}`}
             >
@@ -308,6 +318,7 @@ const PhoneSettingsRow = ({
 
 const DesktopSettingsRow = ({
   title,
+  shownTitle,
   logo,
   titleBadge,
   description,
@@ -317,6 +328,7 @@ const DesktopSettingsRow = ({
   disabled = false,
   onReset,
 }: SettingsRowProps) => {
+  const t = useT();
   // Touch has no hover, so the shared Tooltip renders nothing on the phone
   // and the help glyph was decoration. A tap opens the explanation in place,
   // under the description, and a second tap closes it.
@@ -340,13 +352,13 @@ const DesktopSettingsRow = ({
               {logo}
             </span>
           )}
-          {title}
+          {shownTitle ?? title}
           {titleBadge && <span className="ml-1.5 align-middle">{titleBadge}</span>}
           {help && IS_MOBILE ? (
             <button
               type="button"
               aria-expanded={helpOpen}
-              aria-label="More about this setting"
+              aria-label={t('settings-more-info')}
               onClick={() => setHelpOpen((v) => !v)}
               className={`ml-1.5 inline-flex align-middle transition-colors ${helpOpen ? 'text-accent' : 'text-textMuted'}`}
             >
@@ -356,7 +368,7 @@ const DesktopSettingsRow = ({
             <Tooltip content={<span className="block max-w-[34ch] text-left leading-relaxed">{help}</span>}>
               <span
                 tabIndex={0}
-                aria-label="More about this setting"
+                aria-label={t('settings-more-info')}
                 className="ml-1.5 inline-flex align-middle text-textMuted hover:text-textSecondary transition-colors cursor-help"
               >
                 <CircleHelp size={12} />

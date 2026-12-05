@@ -11,6 +11,8 @@ import { Toggle } from '../ui/Toggle';
 import { IS_LINUX, IS_MOBILE } from '../../utils/platform';
 import ThemeCreator from './ThemeCreator';
 import ThemeColorPicker from '../ThemeColorPicker';
+import { LanguagePicker } from '../ui/LanguagePicker';
+import { useT } from '../../i18n';
 import type { CustomTheme } from '../../types';
 
 const getCategoryIcon = (categoryId: string) => {
@@ -223,6 +225,7 @@ const DesktopThemeCard = ({ theme, isSelected, onSelect, isCustom, onEdit }: The
 };
 
 const ThemeSettings = () => {
+    const t = useT();
     const { settings, updateSettings } = useAppStore();
     const resetFor = useSettingReset();
     const currentThemeId = settings.theme || 'winters-glass';
@@ -647,7 +650,22 @@ const ThemeSettings = () => {
     if (IS_MOBILE) {
         return (
             <div className="space-y-6">
-                <SettingsSection label="Theme">
+                <SettingsSection
+                    id="settings-section-language"
+                    label="Language"
+                    shownLabel={t('settings-section-language')}
+                    description={t('settings-section-language-desc')}
+                >
+                    <SettingsRow
+                        title="App language"
+                        shownTitle={t('settings-app-language-title')}
+                        onReset={resetFor('app_language')}
+                        description={t('settings-app-language-desc')}
+                        control={<LanguagePicker variant="select" />}
+                    />
+                </SettingsSection>
+
+                <SettingsSection label="Theme" shownLabel={t('settings-page-theme')}>
                     <SettingsRow
                         title="Theme"
                         description={currentTheme?.name}

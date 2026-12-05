@@ -2690,6 +2690,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   // === Interface ===
   {
     tab: 'Interface',
+    section: 'Language',
+    sectionId: 'settings-section-language',
+    title: 'App language',
+    description: 'Choose the language used across StreamNook interface and menus. language langue idioma sprache português 言語 locale'
+  },
+  {
+    tab: 'Interface',
     section: 'Sidebar',
     sectionId: 'settings-section-sidebar',
     title: 'Sidebar',

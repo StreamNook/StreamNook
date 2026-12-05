@@ -23,6 +23,22 @@ import { DrillInScreen } from '../ui/DrillInScreen';
 import { findSettingRow, flashSettingRow } from '../../components/settings/settingsNavigation';
 import { setPhoneSettingGlyphs } from '../../components/settings/phoneGlyphs';
 import { settingIcon } from './settingsIcons';
+import { useT } from '../../i18n';
+
+export const MOBILE_SETTINGS_I18N_KEY: Record<string, string> = {
+  Player: 'player',
+  'Ad-free': 'ad-free',
+  Chat: 'chat',
+  Moderation: 'moderation',
+  Theme: 'theme',
+  Notifications: 'notifications',
+  Automations: 'automations',
+  Cache: 'cache',
+  Support: 'support',
+  'Changed settings': 'changed',
+  Backup: 'backup',
+  "What's New": 'whats-new',
+};
 
 // The shared settings rows lead with a glyph on the phone; the table they read
 // it from is handed over here, with the phone shell, before any page draws.
@@ -121,6 +137,7 @@ function findSection(root: HTMLElement, name: string): HTMLElement | null {
 }
 
 export const SettingsScreen: React.FC = () => {
+  const t = useT();
   const settingsView = useMobileNavStore((s) => s.settingsView);
   const closeSettings = useMobileNavStore((s) => s.closeSettings);
   const settingsTarget = useMobileNavStore((s) => s.settingsTarget);
@@ -176,6 +193,8 @@ export const SettingsScreen: React.FC = () => {
   }, [settingsTarget, settingsView, clearSettingsTarget]);
 
   const Panel = lastView ? PANELS[lastView] : null;
+  const viewKey = lastView ? MOBILE_SETTINGS_I18N_KEY[lastView] : undefined;
+  const viewTitle = lastView && viewKey ? t.or(`settings-page-${viewKey}`, lastView) : lastView;
   return (
     <DrillInScreen
       open={!!settingsView}
@@ -187,13 +206,13 @@ export const SettingsScreen: React.FC = () => {
         <button
           onClick={closeSettings}
           className="sn-touch flex items-center justify-center text-textSecondary"
-          aria-label="Back"
+          aria-label={t('settings-back')}
         >
           <ArrowLeft size={22} />
         </button>
         {/* A drill-in title, 17/700 as the iPhone sets it, a step under the
             tabs' large title. */}
-        <h1 className="text-[17px] font-bold leading-[22px] text-textPrimary">{lastView}</h1>
+        <h1 className="text-[17px] font-bold leading-[22px] text-textPrimary">{viewTitle}</h1>
       </div>
       {/* layoutScroll: the Badge order list measures its rows against this scroller. */}
       <motion.div
@@ -203,7 +222,7 @@ export const SettingsScreen: React.FC = () => {
         style={{ paddingBottom: 'calc(var(--sn-safe-b, 0px) + 16px)' }}
       >
         {Panel ? (
-          <Suspense fallback={<div className="py-10 text-center text-sm text-textMuted">Loading…</div>}>
+          <Suspense fallback={<div className="py-10 text-center text-sm text-textMuted">{t('settings-loading')}</div>}>
             <Panel />
           </Suspense>
         ) : (

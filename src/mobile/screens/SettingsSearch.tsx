@@ -11,10 +11,11 @@ import { SearchField } from '../ui/SearchField';
 import { GROUP_ICON, GROUP_ICON_STROKE, GroupCard, GroupIcon, GroupRow } from '../ui/GroupedList';
 import { useGroupRowFrame } from '../ui/groupSurface';
 import EmoteProviderLogo, { type EmoteProviderId } from '../../components/chat/EmoteProviderLogo';
-import { SETTINGS_ROWS } from './SettingsScreen';
+import { MOBILE_SETTINGS_I18N_KEY, SETTINGS_ROWS } from './SettingsScreen';
 import { settingIcon } from './settingsIcons';
 import { catalogRowKey, knownRows, openCatalogRow, rowPlace, type CatalogRow } from './settingsCatalog';
 import { Logger } from '../../utils/logger';
+import { useT } from '../../i18n';
 
 const EMOTE_LOGOS: readonly string[] = ['7tv', 'ffz', 'bttv'];
 
@@ -126,6 +127,7 @@ const useSettingsSearchStore = create<{
 const SEARCH_DEBOUNCE_MS = 120;
 
 export const SettingsDirectory: React.FC = () => {
+  const t = useT();
   const openSettings = useMobileNavStore((s) => s.openSettings);
   const query = useSettingsSearchStore((s) => s.query);
   const setQuery = useSettingsSearchStore((s) => s.setQuery);
@@ -199,8 +201,8 @@ export const SettingsDirectory: React.FC = () => {
             window.setTimeout(raiseField, 150);
           }}
           onBlur={() => setFocused(false)}
-          placeholder="Search settings"
-          aria-label="Search settings"
+          placeholder={t('settings-search-placeholder')}
+          aria-label={t('settings-search-placeholder')}
         />
       </div>
 
@@ -209,29 +211,34 @@ export const SettingsDirectory: React.FC = () => {
       <div className="px-4" style={searching ? { minHeight: '100dvh' } : undefined}>
         {!trimmed ? (
           <GroupCard>
-            {SETTINGS_ROWS.map(({ id, label, icon, description }) => (
-              <GroupRow
-                key={id}
-                onClick={() => openSettings(id)}
-                icon={createElement(icon, {
-                  size: GROUP_ICON,
-                  strokeWidth: GROUP_ICON_STROKE,
-                  className: 'text-textSecondary',
-                })}
-                detail={<FittedLine text={description} className="" />}
-                trailing={
-                  <span className="flex h-6 shrink-0 items-center self-start">
-                    <ChevronRight size={16} className="text-textMuted" />
-                  </span>
-                }
-              >
-                {label}
-              </GroupRow>
-            ))}
+            {SETTINGS_ROWS.map(({ id, label, icon, description }) => {
+              const key = MOBILE_SETTINGS_I18N_KEY[id];
+              const shownLabel = key ? t.or(`settings-page-${key}`, label) : label;
+              const shownDescription = key ? t.or(`settings-mobile-desc-${key}`, description) : description;
+              return (
+                <GroupRow
+                  key={id}
+                  onClick={() => openSettings(id)}
+                  icon={createElement(icon, {
+                    size: GROUP_ICON,
+                    strokeWidth: GROUP_ICON_STROKE,
+                    className: 'text-textSecondary',
+                  })}
+                  detail={<FittedLine text={shownDescription} className="" />}
+                  trailing={
+                    <span className="flex h-6 shrink-0 items-center self-start">
+                      <ChevronRight size={16} className="text-textMuted" />
+                    </span>
+                  }
+                >
+                  {shownLabel}
+                </GroupRow>
+              );
+            })}
           </GroupCard>
         ) : shown === null ? null : shown.length === 0 && answered ? (
           <p className="px-6 py-6 text-center text-[14px] font-medium text-textSecondary">
-            No setting matches &ldquo;{trimmed}&rdquo;.
+            {t('settings-search-empty', { query: trimmed })}
           </p>
         ) : (
           <GroupCard>

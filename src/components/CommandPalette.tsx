@@ -44,6 +44,7 @@ import {
 import { orderSections } from '../utils/paletteRank';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { ChannelResultRow } from './search/ChannelResultRow';
+import { useLocale } from '../i18n';
 
 // Render order — empty-state-only sections (Now Playing / Jump To / Tips) come
 // right after Recent so the resting-state composition is: what you did last,
@@ -180,6 +181,7 @@ export default function CommandPalette() {
   const snippetFavoritesVersion = useSnippetStore((s) => s.favoriteIds);
   const snippetAliasesVersion = useSnippetStore((s) => s.aliases);
   const snippetCustomVersion = useSnippetStore((s) => s.customSnippets);
+  const { locale } = useLocale();
 
   // Latest query for the debounced searches to compare against when they
   // resolve. Synced in an effect (not during render) so the ref is never read
@@ -295,7 +297,7 @@ export default function CommandPalette() {
     const queryLower = query.trim().toLowerCase();
     const followed = getFollowedItems();
     const chatters = getRecentChatterItems();
-    const staticItems = getStaticItems();
+    const staticItems = getStaticItems(locale);
 
     if (!queryLower) {
       // Empty-state: a structured "what should I do?" composition rather than
@@ -427,6 +429,7 @@ export default function CommandPalette() {
     snippetFavoritesVersion,
     snippetAliasesVersion,
     snippetCustomVersion,
+    locale,
   ]);
 
   // Eagerly warm the current stream's about cache so its social-link rows
@@ -821,7 +824,7 @@ function groupAndOrder(items: PaletteItem[]): RenderSection[] {
     // pre-curated lists; capping them at 6 would silently drop items the
     // composer expected to be visible.
     const cap =
-      section === 'Snippets'
+      section === 'Snippets' || section === 'Quick Actions'
         ? 10
         : section === 'Jump To' || section === 'Now Playing' || section === 'Tips'
           ? 12

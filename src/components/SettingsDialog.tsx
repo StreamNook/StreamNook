@@ -47,12 +47,33 @@ import { features } from '../features';
 import { Tooltip } from './ui/Tooltip';
 import { requestChangelog } from '../utils/changelogEvents';
 import { SevenTvAvatar } from './SevenTvAvatar';
+import { useT } from '../i18n';
+
+const SETTINGS_PAGE_KEY: Record<SettingsPageId, string> = {
+  Profile: 'settings-page-profile',
+  Player: 'settings-page-player',
+  Interface: 'settings-page-interface',
+  Theme: 'settings-page-theme',
+  'Chat:Layout': 'settings-page-chat-layout',
+  'Chat:Events': 'settings-page-chat-events',
+  'Chat:Highlights': 'settings-page-chat-highlights',
+  'Chat:Input': 'settings-page-chat-input',
+  Moderation: 'settings-page-moderation',
+  Overlay: 'settings-page-overlay',
+  Automations: 'settings-page-automations',
+  Notifications: 'settings-page-notifications',
+  Shortcuts: 'settings-page-shortcuts',
+  Integrations: 'settings-page-integrations',
+  Storage: 'settings-page-storage',
+  Support: 'settings-page-support',
+};
 
 // Canonical bevel recipes live in globals.css as --bevel-tile / --bevel-hero.
 const TILE_BEVEL = 'var(--bevel-tile)';
 const HERO_BEVEL = 'var(--bevel-hero)';
 
 const SettingsDialog = () => {
+  const t = useT();
   // Actions without a subscription (stable for the store's lifetime); state
   // through a shallow-compared selector so unrelated store writes (toasts,
   // viewer counts) stop re-rendering the dialog.
@@ -454,15 +475,15 @@ const SettingsDialog = () => {
                           }}
                           className="rounded-md px-2 py-1 text-[11px] font-medium text-red-400 transition-colors hover:bg-red-500/10"
                         >
-                          Sign out
+                          {t('settings-sign-out')}
                         </button>
                       </div>
                     ) : (
-                      <Tooltip content="Sign out" side="bottom">
+                      <Tooltip content={t('settings-sign-out')} side="bottom">
                         <button
                           type="button"
                           onClick={() => setSignOutConfirm(true)}
-                          aria-label="Sign out"
+                          aria-label={t('settings-sign-out')}
                           className="flex-shrink-0 rounded-md p-1.5 text-textMuted transition-colors hover:bg-red-500/10 hover:text-red-400"
                         >
                           <LogOut size={15} />
@@ -484,7 +505,7 @@ const SettingsDialog = () => {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search settings"
+                    placeholder={t('settings-search-placeholder')}
                     className="w-full rounded-md border border-textPrimary/[0.10] bg-textPrimary/[0.04] py-1.5 pl-7 pr-7 text-[12px] text-textPrimary placeholder:text-textMuted focus:border-textPrimary/[0.20] focus:bg-textPrimary/[0.06] focus:outline-none"
                   />
                   {searching && (
@@ -514,7 +535,7 @@ const SettingsDialog = () => {
                   <div key={group.id} className="pt-3.5 first:pt-1">
                     <div className="px-2 pb-1.5">
                       <span className="text-[10.5px] font-semibold uppercase tracking-[0.11em] text-textMuted/80">
-                        {group.label}
+                        {t.or(`settings-group-${group.id}`, group.label)}
                       </span>
                     </div>
                     <div className="space-y-0.5">
@@ -545,7 +566,9 @@ const SettingsDialog = () => {
                             >
                               <Icon size={14} strokeWidth={2.25} className="text-textPrimary" />
                             </span>
-                            <span className="truncate text-[13px] font-medium">{page.label}</span>
+                            <span className="truncate text-[13px] font-medium">
+                              {t.or(SETTINGS_PAGE_KEY[page.id], page.label)}
+                            </span>
                           </button>
                         );
                       })}
@@ -568,7 +591,7 @@ const SettingsDialog = () => {
                           >
                             <ScrollText size={14} strokeWidth={2.25} className="text-textPrimary" />
                           </span>
-                          <span className="truncate text-[13px] font-medium">Changelog</span>
+                          <span className="truncate text-[13px] font-medium">{t('settings-changelog')}</span>
                         </button>
                       )}
                     </div>
@@ -597,7 +620,7 @@ const SettingsDialog = () => {
                     data-sn-touch
                   >
                     <ChevronLeft size={18} />
-                    Settings
+                    {t('nav-settings')}
                   </button>
                 )}
                 <Tooltip content="Close" delay={200} side="bottom">
@@ -632,9 +655,11 @@ const SettingsDialog = () => {
                     ) : (
                       <>
                         {activeMeta.parentLabel && (
-                          <span className="font-normal text-textMuted">{activeMeta.parentLabel} / </span>
+                          <span className="font-normal text-textMuted">
+                            {activeMeta.parentLabel === 'Chat' ? t('settings-page-chat') : activeMeta.parentLabel} /{' '}
+                          </span>
                         )}
-                        {activeMeta.label}
+                        {t.or(SETTINGS_PAGE_KEY[activeMeta.id], activeMeta.label)}
                       </>
                     )}
                   </h2>

@@ -200,6 +200,7 @@ const SubControlGroup = createContext<{
  *  share the line (a wrapping set of chips). */
 export function SubControl({
   title,
+  shownTitle,
   description,
   control,
   disabled = false,
@@ -208,6 +209,8 @@ export function SubControl({
   tone,
 }: {
   title: string;
+  /** Localized display title when different from the canonical search key `title`. */
+  shownTitle?: ReactNode;
   /** One plain sentence under the name, saying what the line does. */
   description?: string;
   control: ReactNode;
@@ -222,7 +225,7 @@ export function SubControl({
   const name = (
     // A step under its row's name, as every nested line on both phones.
     <div className="min-w-0 text-[12.5px] font-medium text-textPrimary">
-      <span className={disabled ? 'opacity-50' : ''}>{title}</span>
+      <span className={disabled ? 'opacity-50' : ''}>{shownTitle ?? title}</span>
       {onReset && <ResetArrow onReset={onReset} />}
       {description && <SubDescription tone={tone}>{description}</SubDescription>}
     </div>
@@ -239,6 +242,7 @@ export function SubControl({
     return (
       <PhoneSubControl
         title={title}
+        shownTitle={shownTitle}
         description={description}
         control={control}
         disabled={disabled}
@@ -278,6 +282,7 @@ function SubDescription({ tone, children }: { tone?: 'warning'; children: ReactN
  *  the name and remembered, so the layout cannot flip back and forth. */
 function PhoneSubControl({
   title,
+  shownTitle,
   description,
   control,
   disabled,
@@ -285,6 +290,7 @@ function PhoneSubControl({
   tone,
 }: {
   title: string;
+  shownTitle?: ReactNode;
   description?: string;
   control: ReactNode;
   disabled: boolean;
@@ -324,7 +330,7 @@ function PhoneSubControl({
     const ro = new ResizeObserver(fit);
     ro.observe(row);
     return () => ro.disconnect();
-  }, [isSegmented]);
+  }, [isSegmented, title, shownTitle]);
   const kind: SubControlKind | null = isSlider ? 'slider' : isSegmented ? 'segmented' : null;
   useLayoutEffect(() => {
     if (!report || !kind) return;
@@ -347,7 +353,7 @@ function PhoneSubControl({
     >
       <div ref={rowRef} className={stack ? 'space-y-2' : 'flex items-center gap-4'}>
         <div ref={nameRef} className="w-fit shrink-0 whitespace-nowrap text-[12.5px] font-medium text-textPrimary">
-          <span className={disabled ? 'opacity-50' : ''}>{title}</span>
+          <span className={disabled ? 'opacity-50' : ''}>{shownTitle ?? title}</span>
           {onReset && <ResetArrow onReset={onReset} />}
         </div>
         <div className={`${stack ? 'flex w-full' : 'flex min-w-0 flex-1 justify-end'} ${disabled ? 'opacity-60 [&_[role=switch]]:!bg-textPrimary/25' : ''}`}>

@@ -217,6 +217,7 @@ const BY_TITLE: Record<string, LucideIcon> = {
   'Listen time': Ear,
   Retries: Repeat,
   'Your songs': ListMusic,
+  'App language': Globe,
   Languages: Languages,
 
   // Chat

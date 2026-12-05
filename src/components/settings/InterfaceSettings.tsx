@@ -16,6 +16,8 @@ import { useAppStore } from '../../stores/AppStore';
 import { IS_MAC, IS_MOBILE } from '../../utils/platform';
 import type { MotionMode, CloseToTrayMode, HiddenRealms, PerformanceMode } from '../../types';
 import { useSettingReset } from './settingReset';
+import { LanguagePicker } from '../ui/LanguagePicker';
+import { useT } from '../../i18n';
 
 export type SidebarMode = 'expanded' | 'compact' | 'hidden' | 'disabled';
 
@@ -82,6 +84,7 @@ const MOTION_MODE_OPTIONS: { value: MotionMode; label: string; hint: string; Ico
 ];
 
 const InterfaceSettings = () => {
+    const t = useT();
     const { settings, updateSettings } = useAppStore();
     const resetFor = useSettingReset();
     const hiddenDefaults = realmsOf(settings.hidden_channel_defaults ?? {});
@@ -206,8 +209,24 @@ const InterfaceSettings = () => {
     return (
         <div className="space-y-8">
             <SettingsSection
+                id="settings-section-language"
+                label="Language"
+                shownLabel={t('settings-section-language')}
+                description={t('settings-section-language-desc')}
+            >
+                <SettingsRow
+                    title="App language"
+                    shownTitle={t('settings-app-language-title')}
+                    onReset={resetFor('app_language')}
+                    description={t('settings-app-language-desc')}
+                    control={<LanguagePicker variant="select" />}
+                />
+            </SettingsSection>
+
+            <SettingsSection
                 id="settings-section-hidden-channels"
                 label="Hidden channels"
+                shownLabel={t('settings-section-hidden-channels')}
                 description="A channel you hide never shows in Discover, categories or Recommended. Right-click any stream and pick Hide channel."
             >
                 <SettingsRow
@@ -333,6 +352,7 @@ const InterfaceSettings = () => {
             <SettingsSection
                 id="settings-section-sidebar"
                 label="Sidebar"
+                shownLabel={t('settings-section-sidebar')}
                 description="How much of the streams list stays on screen while you watch."
             >
                 <SettingsRow
@@ -390,6 +410,7 @@ const InterfaceSettings = () => {
             <SettingsSection
                 id="settings-section-discover"
                 label="Discover"
+                shownLabel={t('settings-section-discover')}
                 description="What the Discover tab and the sidebar's Recommended section show."
             >
                 <SettingsRow
@@ -406,7 +427,8 @@ const InterfaceSettings = () => {
 
                 <SettingsRow
                     title="Languages"
-                    description="Streams in Discover and Kick browse. Your device language until you pick some."
+                    shownTitle={t('settings-discover-languages-title')}
+                    description={t('settings-discover-languages-desc')}
                     onReset={resetFor(['discovery_languages', []]) && (() => void applyDiscoveryLanguages([]))}
                     control={
                         <GlassMultiSelect
@@ -424,6 +446,7 @@ const InterfaceSettings = () => {
                 <SettingsSection
                     id="settings-section-performance-mode"
                     label="Performance mode"
+                    shownLabel={t('settings-section-performance-mode')}
                     description="A lighter look that saves your CPU and graphics card while StreamNook plays next to a game. The stream itself never changes."
                 >
                     <SettingsRow
@@ -461,6 +484,7 @@ const InterfaceSettings = () => {
             <SettingsSection
                 id="settings-section-motion"
                 label="Animations"
+                shownLabel={t('settings-section-motion')}
                 description="How much the interface moves, from full animation to instant."
             >
                 <SettingsRow
@@ -495,6 +519,7 @@ const InterfaceSettings = () => {
             <SettingsSection
                 id="settings-section-window"
                 label="Window"
+                shownLabel={t('settings-section-window')}
                 description="What the close button does, how settings open, and what Theater mode hides."
             >
                 <SettingsRow

@@ -93,7 +93,12 @@ export default function SectionNav({ containerRef, tabKey, hidden = false, minSe
     pinnedRef.current = null;
     discover();
     const mo = new MutationObserver(() => discover());
-    mo.observe(root, { childList: true, subtree: true });
+    mo.observe(root, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-settings-nav-label', 'data-settings-section'],
+    });
     return () => mo.disconnect();
   }, [containerRef, tabKey, discover]);
 

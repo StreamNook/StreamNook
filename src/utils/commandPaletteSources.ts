@@ -48,6 +48,36 @@ import { clearAllRecentSearches } from './searchHistory';
 import type { TagSuggestions } from './tagFilter';
 import { getPlayerControls } from '../keybindings/playerControls';
 import { getBindableCommand } from '../keybindings/commands';
+import { getLocaleSnapshot, t } from '../i18n';
+import { setAppLanguage } from '../i18n/setAppLanguage';
+
+const LANGUAGE_KEYWORDS = 'language langue idioma sprache português 言語 locale';
+
+function buildLanguageQuickActions(): PaletteItem[] {
+  const { available, detected } = getLocaleSnapshot();
+  const detectedName = available.find((l) => l.code === detected)?.native_name ?? detected;
+  const items: PaletteItem[] = [
+    {
+      id: 'qa.language.auto',
+      section: 'Quick Actions',
+      title: t('settings-palette-change-language', { language: t('lang-follow-device-short') }),
+      subtitle: t('lang-follow-device', { language: detectedName }),
+      keywords: `${LANGUAGE_KEYWORDS} auto default system device ${detected} ${detectedName}`,
+      run: () => void setAppLanguage(null),
+    },
+  ];
+  for (const loc of available) {
+    items.push({
+      id: `qa.language.${loc.code}`,
+      section: 'Quick Actions',
+      title: t('settings-palette-change-language', { language: loc.native_name }),
+      subtitle: t('settings-palette-app-language'),
+      keywords: `${LANGUAGE_KEYWORDS} ${loc.code} ${loc.short_code} ${loc.native_name}`,
+      run: () => void setAppLanguage(loc.code),
+    });
+  }
+  return items;
+}
 
 // Lazy-import multichatWindow to match the dynamic-import pattern other
 // consumers (ChatWidget, StreamContextMenu, commandHandler, multichatTrayBridge)
@@ -460,6 +490,7 @@ function buildQuickActions(): PaletteItem[] {
         return useAppStore.getState().startStream(top.user_login, top);
       },
     },
+    ...buildLanguageQuickActions(),
   );
 
   // ---- Stream-context actions
@@ -1052,7 +1083,8 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Overlay', section: 'Behavior', keywords: 'overlay behavior direction bottom top entrance animation fade slide drift rise pop stamp max messages cap direction new messages lifetime restore on reload recent chat mod commands' },
 
   // Interface
-  { tab: 'Interface', keywords: 'interface sidebar motion animations settings window compact view chrome layout' },
+  { tab: 'Interface', keywords: 'interface sidebar motion animations settings window compact view chrome layout language locale' },
+  { tab: 'Interface', section: 'Language', sectionId: 'settings-section-language', label: 'App language', keywords: 'language langue idioma sprache português 言語 locale interface' },
   { tab: 'Interface', section: 'Sidebar', sectionId: 'settings-section-sidebar', keywords: 'sidebar nav navigation rail style how the sidebar appears display mode expanded compact hidden disabled hover expand expand on hover recommended show recommended streams' },
   { tab: 'Interface', section: 'Discover', sectionId: 'settings-section-discover', label: 'Languages', keywords: 'discover feed recommended streams languages language filter broadcast english french german spanish region locale' },
   { tab: 'Interface', section: 'Discover', sectionId: 'settings-section-discover', label: 'Personalized recommendations', keywords: 'discover feed personalized recommendations anonymous privacy tracking account tailored opt in' },
@@ -1241,7 +1273,7 @@ function buildOwnChannelItems(): PaletteItem[] {
   ];
 }
 
-export function getStaticItems(): PaletteItem[] {
+export function getStaticItems(_locale?: string): PaletteItem[] {
   // Static-but-dynamic: quick actions + settings catalog are truly static,
   // sleep-timer subtitles are recomputed for live countdown text, snippets
   // are pulled fresh so the snippet store's favorites/custom/aliases changes

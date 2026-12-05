@@ -2677,6 +2677,27 @@
   },
   {
    "page": "theme",
+   "section": "Language",
+   "title": "App language",
+   "paths": [
+    "app_language"
+   ],
+   "nested": false,
+   "detail": "Choose the language used across StreamNook's interface and menus.",
+   "logo": null,
+   "aliases": [
+    "language",
+    "langue",
+    "idioma",
+    "sprache",
+    "português",
+    "言語",
+    "locale"
+   ],
+   "hidden_on_ios": true
+  },
+  {
+   "page": "theme",
    "section": "Theme",
    "title": "Glassiness",
    "paths": [
