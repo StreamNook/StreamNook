@@ -78,7 +78,7 @@ it('keeps a draft visible and explains subscriber-only chat when a timeout expir
     expect(send.getAttribute('aria-describedby')).toBe(box.getAttribute('aria-describedby'));
     expect(outline().getAttribute('d')).toBe(plane);
     expect(outline().getAttribute('fill')).toBe('none');
-    expect(getComputedStyle(outline()).color).toBe('#b34b52');
+    expect(getComputedStyle(outline()).color).not.toBe(normalInk);
     expect(getComputedStyle(outline()).fill).toBe(normalFill);
     expect(getComputedStyle(send).backgroundColor).toBe(normalSurface);
     expect(getComputedStyle(send).backgroundImage).toBe(normalBackgroundImage);

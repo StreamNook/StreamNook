@@ -2294,7 +2294,7 @@ html[data-motion="off"] .sn-bulb-rainbow stop {
 }
 /* Tint the Send glyph while a moderator's restriction is active. */
 button[data-chat-restricted]:disabled > svg {
-  color: #b34b52;
+  color: var(--color-error, #b34b52);
 }
 /* The placeholder stays on one line, cut with an ellipsis, at any width. */
 .sn-composer-input::placeholder {

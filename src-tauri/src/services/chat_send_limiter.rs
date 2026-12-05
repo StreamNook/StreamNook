@@ -1410,7 +1410,6 @@ pub fn reset_account() {
     *limiter() = Limiter::default();
     alt_limiters().clear();
     crate::services::chat_warning::reset_account();
-    #[cfg(any(desktop, target_os = "android"))]
     crate::services::chat_restriction::reset_account();
 }
 

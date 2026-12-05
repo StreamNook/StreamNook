@@ -917,6 +917,12 @@ const MobileChatInputImpl: React.FC<Props> = ({
           </button>
         </div>
       )}
+      {notice && (
+        <p id={detailsId} className="px-3 pt-1.5 text-xs tabular-nums text-warning">
+          {notice.message}
+          <TimeoutDetails notice={notice} />
+        </p>
+      )}
       {replyTo && (
         <div className="flex items-center gap-1.5 px-3 pt-1.5 text-[12.5px] text-textSecondary">
           <span className="truncate">
@@ -1026,9 +1032,9 @@ const MobileChatInputImpl: React.FC<Props> = ({
             <div className="relative flex-1 min-w-0 flex items-center">
             <textarea
               ref={inputRef}
-              value={restriction ?? text}
+              value={text}
               aria-label={restriction ? 'Chat unavailable' : undefined}
-              aria-describedby={detailsDescription ? detailsId : undefined}
+              aria-describedby={notice ? detailsId : undefined}
               onChange={(e) => setText(e.target.value)}
               // Its own hide-keyboard button takes the menu's slot while typing.
               data-keyboard-hide="own"
@@ -1057,7 +1063,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
                 const el = e.currentTarget;
                 replaceInputRange(el, el.selectionStart, el.selectionEnd, pasted.replace(/\s*[\r\n]+\s*/g, ' '));
               }}
-              placeholder={placeholder}
+              placeholder={restriction ? '' : placeholder}
               data-hint-layer={hintGate.layer ? '' : undefined}
               // Typing is switched off, not just discouraged, when the badges prove
               // the send would be rejected. The placeholder says why, in the
@@ -1334,20 +1340,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
           )}
         </button>
 
-        {/* Keep the menu and inbox available while Send is locked. */}
-        {restriction && (
-          <button
-            type="button"
-            disabled
-            data-chat-restricted=""
-            aria-label="Send"
-            aria-description={detailsDescription ? `${restriction}. ${detailsDescription}` : restriction}
-            className="chrome-glaze chrome-glaze--control order-3 flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-          >
-            {sendGlyph}
-          </button>
-        )}
-
         {/* While the message cheers: what Send will spend, live, and a way
             to take the cheer out. Send is the yes. */}
         {isTwitch && !restriction && (
@@ -1355,12 +1347,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
         )}
 
       </div>
-
-      {detailsDescription && notice && (
-        <div id={detailsId} className="px-3 pt-1 text-xs">
-          <TimeoutDetails notice={notice} />
-        </div>
-      )}
 
       {/* The emote menu in the keyboard's place, at its height, and never
           shorter than one you can browse. */}

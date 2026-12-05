@@ -45,14 +45,11 @@ it('holds the draft during a timeout, isolates the other room and sends only aft
 
     await renderRoom('alpha', { message: 'Timed out for 12s', timedOutBy: 'AlphaMod' });
     expect(field().disabled).toBe(true);
-    expect(field().value).toBe('Timed out for 12s');
-    const lockedSend = host.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!;
-    expect(lockedSend.disabled).toBe(true);
-    expect(lockedSend.hasAttribute('data-chat-restricted')).toBe(true);
-    expect(lockedSend.getAttribute('aria-description')).toBe('Timed out for 12s. Timed out by AlphaMod');
+    expect(field().value).toBe('my draft');
+    expect(host.querySelector('button[aria-label="Send"]')).toBeNull();
     const details = document.getElementById(field().getAttribute('aria-describedby')!)!;
-    expect(details.textContent).toBe('Timed out by AlphaMod');
-    expect(lockedSend.querySelector('svg[stroke="currentColor"] path')?.getAttribute('d')).toBe(plane);
+    expect(details.textContent).toContain('Timed out for 12s');
+    expect(details.textContent).toContain('Timed out by AlphaMod');
     expect(host.querySelector<HTMLButtonElement>('button[aria-label="Chat options"]')?.disabled).toBe(false);
     await act(async () => { field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
 
@@ -63,7 +60,7 @@ it('holds the draft during a timeout, isolates the other room and sends only aft
     expect(host.textContent).not.toContain('AlphaMod');
     await renderRoom('alpha', null);
     expect(field().value).toBe('my draft');
-    expect(host.querySelector('button[data-chat-restricted]')).toBeNull();
+    expect(host.querySelector<HTMLButtonElement>('button[aria-label="Send"] svg[stroke="currentColor"] path')?.getAttribute('d')).toBe(plane);
     expect(send).not.toHaveBeenCalled();
     await act(async () => { host.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click(); });
     expect(send).toHaveBeenCalledOnce();

@@ -2318,19 +2318,14 @@ impl TwitchService {
         message: &str,
         reply_parent_msg_id: Option<&str>,
     ) -> Result<(Option<String>, bool, Option<String>)> {
-        #[cfg(target_os = "ios")]
-        let _ = channel;
         // Older callers can supply just the broadcaster ID. A room learned
         // from IRC is the same destination as an explicitly named channel.
-        #[cfg(any(desktop, target_os = "android"))]
         let inferred = if channel.is_none() {
             crate::services::chat_send_limiter::channels_with_room_id(broadcaster_id)
         } else {
             Vec::new()
         };
-        #[cfg(any(desktop, target_os = "android"))]
         let rooms = channel.into_iter().chain(inferred.iter().map(String::as_str));
-        #[cfg(any(desktop, target_os = "android"))]
         if let Some(reason) = rooms.clone().find_map(|ch| crate::services::chat_restriction::refusal(ch, sender_id)) {
             return Ok((None, false, Some(reason.to_string())));
         }
@@ -2386,7 +2381,6 @@ impl TwitchService {
         // The chat only shows the reason until it scrolls away, so a refusal
         // keeps Twitch's code and wording here.
         if !is_sent {
-            #[cfg(any(desktop, target_os = "android"))]
             if let Some(reason) = data.and_then(|d| d.get("drop_reason")) {
                 for room in rooms {
                     crate::services::chat_restriction::on_refusal(

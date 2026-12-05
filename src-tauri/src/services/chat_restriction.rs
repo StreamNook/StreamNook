@@ -75,7 +75,7 @@ struct Store {
     /// when the event lifts a restriction we hadn't seen yet.
     checks: HashMap<Key, u64>,
     checked: HashMap<Key, Instant>,
-    ban_join_attempts: HashMap<Key, Instant>,
+    ban_join_attempts: HashMap<Key, (Instant, u32)>,
     main_membership: HashMap<Key, MainMembership>,
     next: u64,
 }
@@ -144,14 +144,29 @@ impl Store {
     }
 
     #[cfg(any(target_os = "android", test))]
+    fn ban_probe_cooldown(attempts: u32) -> Duration {
+        const SCHEDULE_SECS: [u64; 5] = [25, 60, 120, 300, 600];
+        let idx = (attempts.saturating_sub(1) as usize).min(SCHEDULE_SECS.len() - 1);
+        Duration::from_secs(SCHEDULE_SECS[idx])
+    }
+
+    #[cfg(any(target_os = "android", test))]
     fn begin_ban_join(&mut self, key: &Key, check: u64, now: Instant) -> bool {
         if self.checks.get(key) != Some(&check)
             || !self.active.get(key).is_some_and(ChatRestriction::permanent)
-            || self.ban_join_attempts.get(key).is_some_and(|previous| now.duration_since(*previous) < Duration::from_secs(25))
         {
             return false;
         }
-        self.ban_join_attempts.insert(key.clone(), now);
+        let next_attempts = match self.ban_join_attempts.get(key) {
+            Some(&(previous, count)) => {
+                if now.duration_since(previous) < Self::ban_probe_cooldown(count) {
+                    return false;
+                }
+                count.saturating_add(1)
+            }
+            None => 1,
+        };
+        self.ban_join_attempts.insert(key.clone(), (now, next_attempts));
         true
     }
 
@@ -759,8 +774,15 @@ mod tests {
         let next = s.begin(&room, true).unwrap();
         assert!(!s.begin_ban_join(&room, next, now + Duration::from_secs(1)));
         assert!(s.begin_ban_join(&room, next, now + Duration::from_secs(30)));
+        // Second consecutive probe backs off to 60s, third to 120s, capped at 600s.
+        let third = s.begin(&room, true).unwrap();
+        assert!(!s.begin_ban_join(&room, third, now + Duration::from_secs(30 + 30)));
+        assert!(s.begin_ban_join(&room, third, now + Duration::from_secs(30 + 60)));
+        assert_eq!(Store::ban_probe_cooldown(3), Duration::from_secs(120));
+        assert_eq!(Store::ban_probe_cooldown(4), Duration::from_secs(300));
+        assert_eq!(Store::ban_probe_cooldown(9), Duration::from_secs(600));
         s.reset_account();
-        assert!(!s.finish(&room, next, Some(None), false));
+        assert!(!s.finish(&room, third, Some(None), false));
     }
 
     #[test]

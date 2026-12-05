@@ -340,7 +340,6 @@ async fn confirm_join(key: &str) {
         record_lifecycle(&format!("JOIN #{} confirmed", key));
         // A reward that asks for text reaches chat with only its id.
         crate::services::channel_rewards::note_chat_joined(key);
-        #[cfg(any(desktop, target_os = "android"))]
         crate::services::chat_restriction::on_join(key);
         // Other viewers' redemptions reach this room even with no stream playing.
         crate::services::chat_room_redemptions::nudge();
@@ -2952,7 +2951,6 @@ impl IrcService {
             let room = extract_channel_from_irc_line(&enhanced_message);
             let table_generation = room.as_deref().map_or(0, crate::services::emote_restamp::generation);
             if let Some(mut chat_msg) = Self::parse_live_privmsg(&enhanced_message, read_at_ms) {
-                #[cfg(any(desktop, target_os = "android"))]
                 if !chat_msg.metadata.is_from_shared_chat {
                     crate::services::chat_restriction::on_live_message(&chat_msg.channel, &chat_msg.user_id, &chat_msg.timestamp);
                 }
@@ -3290,7 +3288,6 @@ impl IrcService {
                 // A timeout or ban of one of your accounts holds it there.
                 let seconds = clear.ban_duration_secs.map(|s| i64::try_from(s).unwrap_or(i64::MAX));
                 crate::services::account_automations::on_clearchat(ch, clear.target_user_id.as_deref(), seconds);
-                #[cfg(any(desktop, target_os = "android"))]
                 {
                     // A deletion mirrored from a partner's shared chat does not
                     // restrict the chatter in the room where we saw the copy.
@@ -3323,7 +3320,6 @@ impl IrcService {
                 // reads a timeout's seconds from the notice text.
                 let text = line_trailing(trimmed).unwrap_or("");
                 crate::services::account_automations::on_notice(&ch, id, text);
-                #[cfg(any(desktop, target_os = "android"))]
                 if matches!(id, "msg_timedout" | "msg_banned") {
                     if let Some((_, viewer)) = ChatRules::own_identity() {
                         crate::services::chat_restriction::on_refusal(&ch, &viewer, id, text);
@@ -3732,7 +3728,6 @@ impl IrcService {
             }
         };
 
-        #[cfg(any(desktop, target_os = "android"))]
         if let Some((_, account_id)) = get_own_identity().lock().await.as_ref() {
             if let Some(reason) = crate::services::chat_restriction::refusal(&channel, account_id) {
                 return Err(anyhow::anyhow!(reason));
