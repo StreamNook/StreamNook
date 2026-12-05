@@ -38,6 +38,7 @@ import {
     streamCategoryTarget,
 } from '../utils/streamCategory';
 import { copyCategoryShareLink } from '../utils/shareLink';
+import { useT } from '../i18n';
 import { resolveLinkedCategory, useLinkedCategory } from '../utils/linkedCategory';
 import { lastLiveLabel } from '../utils/lastLive';
 import { streamMiddleClickHandlers } from '../utils/openInMultiNook';
@@ -208,6 +209,7 @@ const SEARCH_PILLS: ReadonlyArray<{ mode: SearchMode; label: string }> = [
 ];
 
 const Home = () => {
+    const t = useT();
     // Actions without a subscription (stable for the store's lifetime); state
     // through one shallow-compared selector below, so unrelated store writes
     // (toasts, viewer-count updates, hype-train ticks on other surfaces) no
@@ -3092,9 +3094,9 @@ const Home = () => {
                             {/* Kept while Twitch is owed a new sign-in, so looking for
                                 your follows finds the wall that says why they went. */}
                             {(isAuthenticated || twitchSignInReason) && (
-                                <Tooltip content="Following" delay={200} disabled={!navIcons}>
+                                <Tooltip content={t('home-tab-following')} delay={200} disabled={!navIcons}>
                                 <button
-                                    aria-label={navIcons ? 'Following' : undefined}
+                                    aria-label={navIcons ? t('home-tab-following') : undefined}
                                     onClick={() => { useAppStore.getState().forgetTagForward(); setActiveTab('following'); setIsSearchExpanded(false); }}
                                     className={`group relative ${tabPad} py-1 text-sm font-medium rounded-lg transition-colors duration-300 whitespace-nowrap ${activeTab === 'following'
                                         ? 'text-textPrimary'
@@ -3104,23 +3106,12 @@ const Home = () => {
                                     {activeTab === 'following' && (
                                         <motion.div
                                             layoutId="homeTabHighlight"
-                                            // The selected tab is the darker pill set into the
-                                            // strip's glaze: a plain shade, unlit, so only the
-                                            // strip carries the light.
-                                            //
-                                            // A capsule, not `rounded-lg`: a capsule gliding
-                                            // between tabs reads far better than a rounded
-                                            // rectangle sliding. All four tabs share one
-                                            // `layoutId`, so they must stay identical.
                                             className="absolute inset-0 glaze-selected"
                                             transition={{ type: "spring", stiffness: 350, damping: 30 }}
                                         />
                                     )}
                                     <span className={`relative z-10 flex items-center transition-all duration-300 ${activeTab !== 'following' ? 'group-hover:drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]' : ''}`}>
-                                        {navIcons ? <Users size={16} className="my-0.5" /> : 'Following'}
-                                        {/* Counts what this tab will actually show, which
-                                            changes with the platform — the Twitch number
-                                            beside a Kick list was just wrong. */}
+                                        {navIcons ? <Users size={16} className="my-0.5" /> : t('home-tab-following')}
                                         {navDensity === 0 && followingCount > 0 && (
                                             <span className="ml-1.5 text-xs opacity-80">
                                                 {followingCount}
@@ -3130,9 +3121,9 @@ const Home = () => {
                                 </button>
                                 </Tooltip>
                             )}
-                            <Tooltip content="Discover" delay={200} disabled={!navIcons}>
+                            <Tooltip content={t('home-tab-discover')} delay={200} disabled={!navIcons}>
                             <button
-                                aria-label={navIcons ? 'Discover' : undefined}
+                                aria-label={navIcons ? t('home-tab-discover') : undefined}
                                 onClick={() => { useAppStore.getState().forgetTagForward(); setActiveTab('recommended'); setIsSearchExpanded(false); }}
                                 className={`group relative ${tabPad} py-1 text-sm font-medium rounded-lg transition-colors duration-300 whitespace-nowrap ${activeTab === 'recommended'
                                     ? 'text-textPrimary'
@@ -3142,19 +3133,17 @@ const Home = () => {
                                 {activeTab === 'recommended' && (
                                     <motion.div
                                         layoutId="homeTabHighlight"
-                                        // Same darker pill as the Following tab; all four share
-                                        // one `layoutId`, so they cannot diverge.
                                         className="absolute inset-0 glaze-selected"
                                         transition={{ type: "spring", stiffness: 350, damping: 30 }}
                                     />
                                 )}
-                                <span className={`relative z-10 inline-block transition-all duration-300 ${activeTab !== 'recommended' ? 'group-hover:drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]' : ''}`}>{navIcons ? <Compass size={16} className="my-0.5" /> : 'Discover'}</span>
+                                <span className={`relative z-10 inline-block transition-all duration-300 ${activeTab !== 'recommended' ? 'group-hover:drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]' : ''}`}>{navIcons ? <Compass size={16} className="my-0.5" /> : t('home-tab-discover')}</span>
                             </button>
                             </Tooltip>
                             {showsCategoriesTab && (
-                            <Tooltip content="Categories" delay={200} disabled={!navIcons}>
+                            <Tooltip content={t('home-tab-categories')} delay={200} disabled={!navIcons}>
                             <button
-                                aria-label={navIcons ? 'Categories' : undefined}
+                                aria-label={navIcons ? t('home-tab-categories') : undefined}
                                 onClick={handleBrowseClick}
                                 className={`group relative ${tabPad} py-1 text-sm font-medium rounded-lg transition-colors duration-300 whitespace-nowrap ${activeTab === 'browse'
                                     ? 'text-textPrimary'
@@ -3164,20 +3153,18 @@ const Home = () => {
                                 {activeTab === 'browse' && (
                                     <motion.div
                                         layoutId="homeTabHighlight"
-                                        // Same darker pill as the Following tab; all four share
-                                        // one `layoutId`, so they cannot diverge.
                                         className="absolute inset-0 glaze-selected"
                                         transition={{ type: "spring", stiffness: 350, damping: 30 }}
                                     />
                                 )}
-                                <span className={`relative z-10 inline-block transition-all duration-300 ${activeTab !== 'browse' ? 'group-hover:drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]' : ''}`}>{navIcons ? <LayoutGrid size={16} className="my-0.5" /> : 'Categories'}</span>
+                                <span className={`relative z-10 inline-block transition-all duration-300 ${activeTab !== 'browse' ? 'group-hover:drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]' : ''}`}>{navIcons ? <LayoutGrid size={16} className="my-0.5" /> : t('home-tab-categories')}</span>
                             </button>
                             </Tooltip>
                             )}
                             {(searchResults.length > 0 || categorySearchResults.length > 0) && (
-                                <Tooltip content="Results" delay={200} disabled={!navIcons}>
+                                <Tooltip content={t('home-tab-results')} delay={200} disabled={!navIcons}>
                                 <button
-                                    aria-label={navIcons ? 'Results' : undefined}
+                                    aria-label={navIcons ? t('home-tab-results') : undefined}
                                     onClick={() => { useAppStore.getState().forgetTagForward(); setActiveTab('search'); }}
                                     className={`group relative ${tabPad} py-1 text-sm font-medium rounded-lg transition-colors duration-300 whitespace-nowrap ${activeTab === 'search'
                                         ? 'text-textPrimary'
@@ -3187,14 +3174,12 @@ const Home = () => {
                                     {activeTab === 'search' && (
                                         <motion.div
                                             layoutId="homeTabHighlight"
-                                            // Same darker pill as the Following tab; all four share
-                                            // one `layoutId`, so they cannot diverge.
                                             className="absolute inset-0 glaze-selected"
                                             transition={{ type: "spring", stiffness: 350, damping: 30 }}
                                         />
                                     )}
                                     <span className={`relative z-10 flex items-center transition-all duration-300 ${activeTab !== 'search' ? 'group-hover:drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]' : ''}`}>
-                                        {navIcons ? <List size={16} className="my-0.5" /> : 'Results'}
+                                        {navIcons ? <List size={16} className="my-0.5" /> : t('home-tab-results')}
                                         <span className="ml-1 text-xs opacity-80">{searchMode === 'categories' ? categorySearchResults.length : searchResults.length}</span>
                                     </span>
                                 </button>

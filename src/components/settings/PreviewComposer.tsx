@@ -19,6 +19,7 @@ import { SpellcheckUnderlay } from '../chat/SpellcheckUnderlay';
 import { useSpellcheck } from '../../hooks/useSpellcheck';
 import { matchEmotes, rowsToTabCandidates, type EmoteMatchRow } from '../../services/emoteMatch';
 import type { RoomModeView } from '../../stores/chatConnectionStore';
+import { useT } from '../../i18n';
 
 /** A channel's points as the wallet shows them (a made-up balance). */
 const SAMPLE_POINTS: WalletPoints = { balance: 128_450, name: null, iconUrl: null, loading: false, lastGain: null };
@@ -45,6 +46,7 @@ export function PreviewComposer({
   /** Bumps when the chat's emotes have loaded, so Tab asks again. */
   emotesReady: number;
 }) {
+  const t = useT();
   const prefs = useAppStore((s) => s.settings.chat_input);
   const dropsOn = useAppStore((s) => s.settings.chat_design?.show_drops_in_chat ?? true);
   const look = composerLook(prefs, {
@@ -56,7 +58,7 @@ export function PreviewComposer({
     subOnlyBlocked: false,
     inputDisabled: false,
     roomModes,
-  });
+  }, t);
   const typed = TYPED[section] ?? '';
   const paddingLeft = composerPaddingLeft(false, look.showEmoteButton);
   const field = composerInputLook({ remindOverlay: false, watchStreak: false, commandValid: false, isCommand: false, paddingLeft });

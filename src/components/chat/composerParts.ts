@@ -6,6 +6,7 @@
 import type { CSSProperties } from 'react';
 import type { ChatInputSettings } from '../../types';
 import type { RoomModeView } from '../../stores/chatConnectionStore';
+import { t as defaultT, type TranslateFn } from '../../i18n';
 
 /** What the composer's situation is, beyond your settings. */
 export interface ComposerSituation {
@@ -42,34 +43,38 @@ export interface ComposerLook {
 }
 
 /** Your Chat Input settings applied to the composer's situation. */
-export function composerLook(prefs: ChatInputSettings | undefined, s: ComposerSituation): ComposerLook {
+export function composerLook(
+  prefs: ChatInputSettings | undefined,
+  s: ComposerSituation,
+  translate: TranslateFn = defaultT,
+): ComposerLook {
   const roomModes = (prefs?.show_room_modes ?? true) && s.roomModes && s.roomModes.modes.length > 0 ? s.roomModes : null;
   const roomModesAsPrompt = prefs?.room_modes_style !== 'chip';
   const roomModePrompt = roomModesAsPrompt ? (roomModes?.prompt ?? null) : null;
   const roomModePromptShort = roomModesAsPrompt ? (roomModes?.prompt_short ?? null) : null;
   const full = !s.canSend
     ? s.provider === 'kick'
-      ? 'Connect your Kick account to send'
+      ? translate('chat-connect-kick')
       : s.provider === 'youtube'
-      ? 'Connect your YouTube account to send'
-      : 'Connect your TikTok account to send'
+      ? translate('chat-connect-youtube')
+      : translate('chat-connect-tiktok')
     : s.signInOwed
-    ? 'Sign in again to chat'
+    ? translate('chat-signin-again')
     : s.watchStreak
-    ? 'Add a message to your watch streak'
+    ? translate('chat-watch-streak')
     : s.resub
-    ? 'Add a message to your resub'
-    : roomModePrompt ?? (s.subOnlyBlocked ? 'Subscriber-Only Mode' : 'Send a message');
+    ? translate('chat-resub')
+    : roomModePrompt ?? (s.subOnlyBlocked ? translate('chat-sub-only') : translate('chat-send-placeholder'));
   // The same prompt in a word or two for a narrow composer row, where the
   // full one is cut mid-word: Chromium draws no ellipsis on a textarea
   // placeholder. utils/composerNarrow.ts swaps between the two.
   const narrow = !s.canSend
-    ? 'Sign in'
+    ? translate('chat-connect-narrow')
     : s.signInOwed
-    ? 'Sign in'
+    ? translate('chat-connect-narrow')
     : s.watchStreak || s.resub
-    ? 'Message'
-    : roomModePromptShort ?? (s.subOnlyBlocked ? 'Sub-only' : 'Message');
+    ? translate('chat-send-narrow')
+    : roomModePromptShort ?? (s.subOnlyBlocked ? translate('chat-sub-only-narrow') : translate('chat-send-narrow'));
   // The placeholder keeps its text whenever it is saying something the user
   // can act on (connect your account, sub-only, a room mode), so hiding it
   // only ever drops the idle "Send a message" prompt.

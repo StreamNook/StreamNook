@@ -38,6 +38,7 @@ import { MobileEmoteCarousel } from './MobileEmoteCarousel';
 import { getWordRange, insertAtCaret, replaceInputRange, type EmoteTabCandidate } from '../../utils/chatInputWord';
 import { matchEmoteFill, rowsToTabCandidates, createRequestSeq } from '../../services/emoteMatch';
 import { ComposerMenuSheet } from './ComposerMenuSheet';
+import { useT } from '../../i18n';
 import { closeInboxSheet, setComposerBusy, toggleInboxSheet, useMentionsStore, type InboxSurface } from '../mentions/mentionInbox';
 import { fitCount } from '../../utils/fitNumber';
 import { InboxTray } from '../mentions/InboxTray';
@@ -194,6 +195,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
   trailingSlot = 0,
   fold,
 }) => {
+  const t = useT();
   const folded = !!fold && !fold.open;
   const currentUser = useAppStore((s) => s.currentUser);
   const chatInput = useAppStore((s) => s.settings.chat_input);
@@ -690,7 +692,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
     ? [gating.warning.prompt]
     : shareArmed
     ? // The armed share rides the next send: the field says what it is for.
-      [`Add a message to your ${shareArmed === 'watch' ? 'watch streak' : 'resub'}`]
+      [shareArmed === 'watch' ? t('chat-watch-streak') : t('chat-resub')]
     : gating.blocked
     ? [gating.reason ?? 'Chat restricted']
     : slowWait > 0
@@ -699,7 +701,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
         ? []
         : roomModes?.prompt
           ? [roomModes.prompt, roomModes.prompt_short ?? roomModes.prompt]
-          : ['Send a message'];
+          : [t('chat-send-placeholder')];
   const placeholder = pickFittingText(placeholderWordings, fieldBox.width - 2, (t) => measureText(t, fieldBox.font));
   // The teaching placeholder, desktop's (chat/ComposerDeck): while the plain
   // prompt shows and the box is empty, some chats say "Search a GIF" instead

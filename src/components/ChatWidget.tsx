@@ -38,6 +38,7 @@ import { BlendSourcesButton } from './chat/BlendSourcesButton';
 import { historyKey as chatterHistoryKey } from '../utils/chatterIdentity';
 import { streamProvider } from '../utils/streamProvider';
 import type { ProviderId } from '../types/providers';
+import { useT } from '../i18n';
 import { CaretDown, ChatCircle, Chats, Funnel, Lightning, PaperPlaneTilt, PushPin, ShieldCheck, Timer, UsersThree } from 'phosphor-react';
 import { COMPOSER_STRIP, COMPOSER_STRIP_STYLE } from './ui/glazeButtons';
 import { ChatDockPanel, ChatDockSwitcher, ChatDockTabs } from './chat/ChatDock';
@@ -731,6 +732,7 @@ const PausedNewCount = ({ sliceKeys, isPaused, carried }: { sliceKeys: string; i
 };
 
 const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp, onFilterIdChange, surfaceId: surfaceIdProp }: ChatWidgetProps = {}) => {
+  const t = useT();
   // Single source of truth for the source platform. Twitch (the default) runs the
   // entire native path below unchanged; a non-twitch provider reads the shared
   // `provider:channel` slice and every Twitch-only effect early-returns on it.
@@ -2000,7 +2002,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     subOnlyBlocked: isSubOnly && !canBypassSubOnly,
     inputDisabled: isInputDisabled,
     roomModes: roomState?.modes ?? null,
-  });
+  }, t);
   const { showEmoteButton, showPointsBalance, pointsBalanceInline, walletGains } = look;
   // The box's text cheers (Rust's live check): Send becomes the cheer.
   const composerCheer = useCheerDraft(isTwitch ? (channelOverride?.user_login ?? currentStream?.user_login) : null, messageInput);
@@ -5461,16 +5463,16 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                       className={`chat-header-title min-w-0 truncate whitespace-nowrap ${isSharedChat && !sharedChatGroup ? 'iridescent-title' : ''}`}
                     >
                       {!isConnected
-                        ? 'Disconnected'
+                        ? t('chat-status-disconnected')
                         : channelOverride && !isMainSurface
-                          ? channelOverride.user_name || channelOverride.user_login || 'Stream chat'
+                          ? channelOverride.user_name || channelOverride.user_login || t('chat-status-stream')
                           : isSharedChat && !sharedChatGroup
-                            ? 'Shared stream chat'
+                            ? t('chat-status-shared')
                             : currentMediaType === 'offline_chat'
-                              ? 'Offline chat'
+                              ? t('chat-status-offline')
                               : blendActive
-                                ? 'Combined chat'
-                                : 'Stream chat'}
+                                ? t('chat-status-combined')
+                                : t('chat-status-stream')}
                     </motion.p>
                   )}
                 </AnimatePresence>
@@ -5888,7 +5890,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                 <div className="sn-chat-paused absolute bottom-3 left-1/2 transform -translate-x-1/2 z-50 pointer-events-auto">
                   <button onMouseDown={(e) => e.preventDefault()} onClick={handleResume} className="flex items-center gap-2 whitespace-nowrap px-4 py-2 chrome-glaze chrome-glaze--control chrome-glaze--frosted text-white text-sm font-medium shadow-lg">
                     <CaretDown size={16} weight="bold" aria-hidden />
-                    <span>Chat Paused<PausedNewCount sliceKeys={pausedCountKeys} isPaused={isPaused} carried={pauseCarry} /></span>
+                    <span>{t('chat-paused')}<PausedNewCount sliceKeys={pausedCountKeys} isPaused={isPaused} carried={pauseCarry} /></span>
                     <CaretDown size={16} weight="bold" aria-hidden />
                   </button>
                 </div>

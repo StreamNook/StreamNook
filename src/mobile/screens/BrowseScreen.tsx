@@ -18,7 +18,7 @@ import type { TwitchCategory, TwitchStream } from '../../types';
 import { bumpPreviewStamp } from '../followRefresh';
 import { isTwitchStream, streamKey } from '../../utils/streamProvider';
 import { KICK_PLATFORM, PlatformMenu, TWITCH_PLATFORM } from '../ui/PlatformMenu';
-import { SegmentedControl, type Segment } from '../ui/SegmentedControl';
+import { SegmentedControl } from '../ui/SegmentedControl';
 import { ScreenHeader } from '../ui/ScreenHeader';
 import { TitleCapsule, ViewMenu } from '../ui/TitleControls';
 import { InboxTitleButton } from '../mentions/InboxTitleButton';
@@ -27,7 +27,7 @@ import { EmptyNote } from '../ui/EmptyNote';
 import type { ProviderCategory } from '../../types/providers';
 import { KickBrowseBody } from './KickBrowseBody';
 import { BrowseTagsBody } from './BrowseTagsBody';
-import { TAG_COPY } from '../../utils/streamTags';
+import { useT } from '../../i18n';
 
 type BrowseMode = 'live' | 'categories' | 'tags';
 type BrowsePlatform = 'twitch' | 'kick';
@@ -51,13 +51,6 @@ function writePlatform(p: BrowsePlatform): void {
 /** Stable empty list, so Kick mode hands the hype-train hook nothing to look up. */
 const NO_STREAMS: TwitchStream[] = [];
 
-const MODE_SEGMENTS: Segment<BrowseMode>[] = [
-  { value: 'live', label: 'Live' },
-  { value: 'categories', label: 'Categories' },
-];
-/** Tags are Twitch's: the Kick platform shows Live and Categories only. */
-const TWITCH_MODE_SEGMENTS: Segment<BrowseMode>[] = [...MODE_SEGMENTS, { value: 'tags', label: 'Tags' }];
-
 // One page of categories. Twitch orders games only roughly by viewers, so the
 // backend sums each game's viewers and sorts the page on that, which is also
 // why a page costs a request per game and is worth keeping to a sensible size.
@@ -74,6 +67,7 @@ let topCategoriesCache: {
 } | null = null;
 
 export const BrowseScreen: React.FC = () => {
+  const t = useT();
   const recommendedStreams = useAppStore((s) => s.recommendedStreams);
   const loadRecommendedStreams = useAppStore((s) => s.loadRecommendedStreams);
   const startStream = useAppStore((s) => s.startStream);
@@ -309,7 +303,7 @@ export const BrowseScreen: React.FC = () => {
             search and any Kick category. The view toggle joins it in the
             title row while the live list shows, so the mode row below holds
             one control and never changes height. */}
-        <ScreenHeader title="Browse">
+        <ScreenHeader title={t('nav-tab-browse')}>
           <TitleCapsule>
             <PlatformMenu options={[TWITCH_PLATFORM, KICK_PLATFORM]} value={platform} onChange={switchPlatform} />
           </TitleCapsule>
@@ -326,7 +320,7 @@ export const BrowseScreen: React.FC = () => {
             }}
             placeholder={
               mode === 'tags'
-                ? TAG_COPY.searchTags
+                ? t('home-search-tags')
                 : mode === 'live'
                   ? platform === 'kick'
                     ? 'Search Kick channels'
@@ -337,7 +331,18 @@ export const BrowseScreen: React.FC = () => {
           <div className="flex">
             <SegmentedControl
               label="Show"
-              segments={platform === 'twitch' ? TWITCH_MODE_SEGMENTS : MODE_SEGMENTS}
+              segments={
+                platform === 'twitch'
+                  ? [
+                      { value: 'live', label: 'Live' },
+                      { value: 'categories', label: t('home-tab-categories') },
+                      { value: 'tags', label: t('home-tab-tags') },
+                    ]
+                  : [
+                      { value: 'live', label: 'Live' },
+                      { value: 'categories', label: t('home-tab-categories') },
+                    ]
+              }
               value={mode}
               onChange={setMode}
             />

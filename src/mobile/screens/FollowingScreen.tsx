@@ -17,6 +17,7 @@ import { PROVIDERS } from '../../types/providers';
 import { ALL_PLATFORMS, KICK_PLATFORM, PlatformMenu, TWITCH_PLATFORM } from '../ui/PlatformMenu';
 import { EmptyNote } from '../ui/EmptyNote';
 import { ScreenHeader } from '../ui/ScreenHeader';
+import { useT } from '../../i18n';
 import { TitleCapsule, ViewMenu } from '../ui/TitleControls';
 import { InboxTitleButton } from '../mentions/InboxTitleButton';
 import { GlassHeart } from '../ui/menuIcons';
@@ -57,6 +58,7 @@ export function writeStreamView(mode: StreamViewMode): void {
 }
 
 export const FollowingScreen: React.FC = () => {
+  const t = useT();
   const followedStreams = useAppStore((s) => s.followedStreams);
   // Live favorites, then every other live follow, merged and ranked in Rust.
   const following = useAppStore((s) => s.following);
@@ -148,7 +150,7 @@ export const FollowingScreen: React.FC = () => {
     <div className="flex-1 min-h-0 flex flex-col">
       {/* The filter only exists once you follow someone on Kick, and sits in
           the title row so it spends no row of its own. */}
-      <ScreenHeader title="Following">
+      <ScreenHeader title={t('nav-tab-following')}>
         {hasKick && (
           <TitleCapsule>
             <PlatformMenu
