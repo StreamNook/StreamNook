@@ -56,6 +56,16 @@ describe('statusFromView', () => {
     expect(statusFromView(withLead, NOW).status?.current_channel?.display_name).toBe('shroud');
   });
 
+  it('gives the hover card the campaign end and its watch-time rewards', () => {
+    const drop = statusFromView(withLead, NOW).status?.current_drop;
+    expect(drop?.ends_label).toBe('3d left');
+    expect(drop?.box_art).toBeUndefined();
+    expect(drop?.tiers).toEqual([
+      { id: 'a', name: 'Hoodie', image: 'img-b', required_minutes: 60, claimed: true },
+      { id: 'b', name: 'Hoodie', image: 'img-b', required_minutes: 120, claimed: false },
+    ]);
+  });
+
   it('reads a place with everything earned as complete', () => {
     const shown = statusFromView({ ...base, complete: true, campaigns: withLead.campaigns }, NOW);
     expect(shown).toMatchObject({ active: false, complete: true });

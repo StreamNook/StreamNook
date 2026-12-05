@@ -1,5 +1,5 @@
 import { Window } from '@tauri-apps/api/window';
-import { Settings, Proportions, MessageCircle, Download, Check, Pin, PinOff, Lightbulb } from 'lucide-react';
+import { Settings, Proportions, Download, Check, Pin, PinOff, Lightbulb } from 'lucide-react';
 import { DropsPreviewCard } from './titlebar/DropsPreviewCard';
 import { Minus, X, CornersOut, CornersIn, ArrowsOut, ArrowsIn, Medal, Package, PuzzlePiece } from 'phosphor-react';
 import { IS_MAC, MAC_TRAFFIC_LIGHT_INSET_PX } from '../utils/platform';
@@ -13,6 +13,7 @@ import PlatformSwitcher from './PlatformSwitcher';
 import NavFlipper from './NavFlipper';
 import { MultiNookToggle, MultiChatButton } from './titlebar/WindowActions';
 import AccountStack from './titlebar/AccountStack';
+import TitleBarSearch from './titlebar/TitleBarSearch';
 import AboutWidget from './AboutWidget';
 import UpdateOverlay, { type UpdatePhase } from './UpdateOverlay';
 import CompactStreamStats from './CompactStreamStats';
@@ -33,6 +34,7 @@ import { AutomationPulse, type AutomationTone } from './ui/AutomationPulse';
 import PluginTitleBarButtons from '../plugins-ui/PluginTitleBarButtons';
 import { usePluginUpdates } from '../stores/pluginUpdatesStore';
 import { useTitleBarAutoHide, useTitleBarLifted } from '../hooks/useTitleBarAutoHide';
+import { useTitleBarReadoutFit } from '../hooks/useTitleBarReadoutFit';
 import { exitPlayerFullscreen, exitPlayerFullscreenForBarAction } from '../utils/windowFullscreen';
 import { opensPageOverPlayer, pointerAtTopEdge, titleBarTuckMode, titleBarTucked } from '../utils/titleBarTuck';
 
@@ -58,7 +60,7 @@ const TitleBar = () => {
   // subscribing; state goes through a shallow-compared selector. This was a
   // whole-store subscription, so the title bar re-rendered on every unrelated
   // store tick.
-  const { openSettings, setShowDropsOverlay, setShowMarketplaceOverlay, setShowBadgesOverlay, setShowWhispersOverlay, toggleTheaterMode, toggleWindowFullscreen, toggleKeepOnTop } = useAppStore.getState();
+  const { openSettings, setShowDropsOverlay, setShowMarketplaceOverlay, setShowBadgesOverlay, toggleTheaterMode, toggleWindowFullscreen, toggleKeepOnTop } = useAppStore.getState();
   const { dropProgressActive, dropProgressComplete, dropsDoneKey, dropsOpen, isTheaterMode, streamUrl, currentMediaType, settings, updateInfo } = useAppStore(
     useShallow((s) => ({
       dropProgressActive: s.dropProgressActive,
@@ -535,6 +537,11 @@ const TitleBar = () => {
   // dialog included), which keeps it under that page as usual.
   const lifted = useTitleBarLifted(showAbout || updatePhase !== 'idle');
   const barRef = useRef<HTMLDivElement>(null);
+  // Compact View's viewers and uptime, while a live stream plays. They give
+  // way in a narrow window so the notification door keeps its room (SN-757).
+  const showCompactStats = isTheaterMode && !!streamUrl && streamUrl !== 'offline' && currentMediaType === 'live';
+  // The search field folds to its magnifier after those (SN-758).
+  const { readoutsHidden: compactStatsSqueezed, searchFolded } = useTitleBarReadoutFit(barRef);
   const [barRevealed, setBarRevealed] = useState(false);
   const tuckTimerRef = useRef<number | null>(null);
   const cancelTuck = useCallback(() => {
@@ -796,13 +803,21 @@ const TitleBar = () => {
             it can lift above the Settings blur overlay; only its door sits
             here, and the surface grows out of that door rightward over the nav
             and collapses back into it. */}
-        <div className="pointer-events-none col-start-2 row-start-1 flex items-center gap-2">
+        <div data-titlebar-centre className="pointer-events-none col-start-2 row-start-1 flex items-center gap-2">
           {/* Only one of the two is ever filled. With Home's strip in the bar
               the Island door joins the strip (its inline slot) and this one
               stays empty; with no strip the door stands alone here. So each slot
               drops out of layout while empty, and whichever is filled is what
               gets centred, with no stray gap beside it. */}
           <div id="sn-island-slot" className="pointer-events-auto flex items-center empty:hidden" />
+          {/* Search beside the standalone door (SN-758): while watching there
+              was no way to look up another channel without knowing Ctrl+K.
+              A real field: type and channels drop down under it. In a narrow
+              bar it folds to the magnifier, which opens the palette. Home's
+              strip has its own search, so this one follows the door:
+              globals.css hides it while the door's slot is empty, which needs
+              it to stay the slot's next sibling. */}
+          <TitleBarSearch folded={searchFolded} />
           <div id="sn-nav-slot" className="pointer-events-auto flex items-center empty:hidden" />
         </div>
 
@@ -912,28 +927,39 @@ const TitleBar = () => {
             })()}
 
             {/* Hover Preview Card - portalled to body, positioned under the drops button */}
-            {showDropsPreview && dropProgressActive && dropProgress?.current_drop && createPortal(
-              // The card says "Click for all drops" (SN-286), so a click on any of it
-              // opens them, as the button under it does.
-              <div
-                className="drops-preview-card-right cursor-pointer"
-                style={{ position: 'fixed', top: previewPos.top, left: previewPos.left, zIndex: 'var(--sn-z-titlebar-menu)' }}
-                onMouseEnter={() => {
-                  if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
-                }}
-                onMouseLeave={handleDropsMouseLeave}
-                onClick={() => {
-                  if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
-                  setShowDropsPreview(false);
-                  setShowDropsOverlay(true);
-                }}
-              >
-                <DropsPreviewCard
-                  drop={dropProgress.current_drop}
-                  channelName={dropProgress.current_channel?.display_name}
-                  percent={progressPercent}
-                />
-              </div>,
+            {createPortal(
+              <AnimatePresence>
+                {showDropsPreview && dropProgressActive && dropProgress?.current_drop && (
+                  // The card says "All drops" (SN-286), so a click on any of it
+                  // opens them, as the button under it does. The glaze flyout,
+                  // like the platform switcher's menu: the same material, the
+                  // same spring, so every title bar menu is one family.
+                  <motion.div
+                    key="drops-preview"
+                    className="glass-flyout group w-[268px] cursor-pointer !p-3"
+                    style={{ position: 'fixed', top: previewPos.top, left: previewPos.left, zIndex: 'var(--sn-z-titlebar-menu)', transformOrigin: 'top left' }}
+                    initial={{ opacity: 0, scale: 0.96, y: -5 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.97, y: -4, transition: { duration: 0.12, ease: 'easeIn' } }}
+                    transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.9, opacity: { duration: 0.15, ease: 'easeOut' } }}
+                    onMouseEnter={() => {
+                      if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
+                    }}
+                    onMouseLeave={handleDropsMouseLeave}
+                    onClick={() => {
+                      if (previewTimeoutRef.current) clearTimeout(previewTimeoutRef.current);
+                      setShowDropsPreview(false);
+                      setShowDropsOverlay(true);
+                    }}
+                  >
+                    <DropsPreviewCard
+                      drop={dropProgress.current_drop}
+                      channelName={dropProgress.current_channel?.display_name}
+                      percent={progressPercent}
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>,
               document.body
             )}
           </div>
@@ -1019,9 +1045,12 @@ const TitleBar = () => {
               island is fixed to the center of the bar and would sit on top of
               them on the smaller presets. Outside the icon-group pill too: that
               pill's bevel means "pressable", and these are readouts. Dropped
-              below 700px so a tiny custom preset does not overflow the bar. */}
-          {isTheaterMode && streamUrl && streamUrl !== 'offline' && currentMediaType === 'live' && (
-            <div className="hidden min-[700px]:flex items-center gap-3 ml-1">
+              whenever the bar is too narrow to keep the notification door's
+              room in the centre (SN-757: a half-screen window put the door
+              under the right cluster). A readout can give way; a control
+              cannot. */}
+          {showCompactStats && (
+            <div data-titlebar-readout className={`${compactStatsSqueezed ? 'hidden' : 'flex'} items-center gap-3 ml-1`}>
               <CompactStreamStats />
             </div>
           )}
@@ -1074,15 +1103,8 @@ const TitleBar = () => {
 
           {/* Grouped action icons */}
           <div className="chrome-glaze titlebar-icon-group">
-          {/* Whispers Button */}
-          <Tooltip content="Whispers" delay={200}>
-            <button
-              onClick={() => setShowWhispersOverlay(true)}
-              className="titlebar-icon-btn relative"
-            >
-              <MessageCircle size={17} />
-            </button>
-          </Tooltip>
+          {/* Whispers have no button here: they are a tab of the notification
+              centre, which also opens the Whispers window. */}
 
           {/* Who you are signed in as, on every platform; hover lists them. */}
           <AccountStack />

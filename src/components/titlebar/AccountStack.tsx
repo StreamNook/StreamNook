@@ -39,18 +39,24 @@ const accountSevenTvId = (a: RosterAccount | undefined): string | null =>
 
 const FLYOUT_WIDTH = 252;
 
-/** The connected platforms' marks, stepped like the "All platforms" deck in
- *  the platform switcher so the two read as one family. */
+/** The connected platforms' marks in one row on the picture's center line,
+ *  each overlapping the last a little. The "All platforms" deck's cards and
+ *  glyph size, but not its diagonal: stepped down beside a round face it read
+ *  as a lopsided clump with a hole above its last mark, and the gap after it
+ *  looked three times the gap before it (Brandon 2026-12-04: "the spacing is
+ *  weird"). The row keeps a fixed span, so a fourth platform tightens the step
+ *  rather than widening the button. */
 function ConnectedDeck({ accounts }: { accounts: RosterAccount[] }) {
-  const size = 16;
-  const { card, glyph, dx, dy, spread, height } = deckGeometry(size, accounts.length);
+  const { card, glyph } = deckGeometry(16, accounts.length);
+  const n = accounts.length;
+  const step = n > 1 ? Math.min(ROW_STEP, Math.floor((card * ROW_SPAN - card) / (n - 1))) : 0;
   return (
-    <span className="relative block flex-shrink-0" style={{ width: spread, height }} aria-hidden>
+    <span className="relative block flex-shrink-0" style={{ width: card + step * (n - 1), height: card }} aria-hidden>
       {accounts.map((a, i) => (
         <span
           key={a.id}
-          className="absolute flex items-center justify-center"
-          style={{ left: dx * i, top: dy * i, width: card, height: card, zIndex: i + 1 }}
+          className="absolute top-0 flex items-center justify-center"
+          style={{ left: step * i, width: card, height: card, zIndex: i + 1 }}
         >
           <ProviderMark provider={a.id as 'twitch'} size={glyph} />
         </span>
@@ -58,6 +64,10 @@ function ConnectedDeck({ accounts }: { accounts: RosterAccount[] }) {
     </span>
   );
 }
+
+/** The row's step between marks, and its widest span in cards. */
+const ROW_STEP = 11;
+const ROW_SPAN = 2.6;
 
 function StatusDot({ tone }: { tone: 'ok' | 'warn' }) {
   return (
@@ -206,7 +216,7 @@ export default function AccountStack() {
         aria-label={tooltip}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="titlebar-icon-btn relative gap-1.5"
+        className="titlebar-icon-btn relative gap-[7px]"
       >
         {/* The attention dot rides the picture's corner, clear of the marks. */}
         <span className="relative flex">

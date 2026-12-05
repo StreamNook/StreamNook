@@ -34,6 +34,8 @@ interface ProviderStatusValue {
     drop_name?: string | null;
     current_minutes?: number | null;
     required_minutes?: number | null;
+    /** When the campaign ends (ISO). */
+    ends_at?: string | null;
     // Every reward tier's minutes for the current campaign, so the Drops panel's
     // per-tier bars + "next: X in Ym" can update live off provider pushes (not
     // just the single current drop the title bar uses).
@@ -181,6 +183,20 @@ export default function DropProgressController() {
                               required_minutes: v.required_minutes ?? 0,
                               current_minutes: v.current_minutes ?? 0,
                               game_name: v.game_name,
+                              ends_at: v.ends_at ?? undefined,
+                              // The provider sends no pictures; the hover card
+                              // fills them from the app's Drops model.
+                              tiers: Array.isArray(v.drops)
+                                  ? v.drops
+                                        .filter((d) => !!d?.drop_id && (d.required_minutes ?? 0) > 0)
+                                        .map((d) => ({
+                                            id: d.drop_id as string,
+                                            name: d.name ?? '',
+                                            image: '',
+                                            required_minutes: d.required_minutes ?? 0,
+                                            claimed: !!d.is_claimed,
+                                        }))
+                                  : undefined,
                           }
                         : null;
 

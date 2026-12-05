@@ -1,8 +1,22 @@
-// The title bar drops button's hover card: the reward chat's drops lip and
-// drawer would show, drawn the same way: its picture, its name, the game and
-// channel, an inset track with the percentage, and the minutes.
-import type { CurrentDropInfo } from '../../types';
+// The title bar drops button's hover card: what you are earning, drawn as the
+// thing itself. The reward's own picture (a badge fitted on its tile, an item
+// filling it), what kind of reward it is and the game, then the progress with
+// the time still to go, the campaign's rewards as a strip with the one being
+// earned lit, and when the campaign ends. Sources send what they have; the
+// rest comes from the app's last Drops page model (dropPreview.ts).
+import { useEffect, useMemo, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { CaretRight } from 'phosphor-react';
+import type { CurrentDropInfo, DropsOverview } from '../../types';
 import { DropArt } from '../chat/DropArt';
+import {
+  REWARD_KIND_LABEL,
+  currentTierIndex,
+  endsIn,
+  enrichDropPreview,
+  minutesToGo,
+  overviewHas,
+} from './dropPreview';
 
 interface Props {
   drop: CurrentDropInfo;
@@ -10,29 +24,143 @@ interface Props {
   percent: number;
 }
 
-export function DropsPreviewCard({ drop, channelName, percent }: Props) {
+// One copy for every hover: the model is an in-memory read in Rust, but it is
+// the whole Drops page, so it is read once and again only when it is old or
+// does not hold the campaign shown (a campaign newer than the model).
+let held: { at: number; overview: DropsOverview | null } | null = null;
+const STALE_MS = 5 * 60_000;
+const MISSING_RETRY_MS = 30_000;
+
+function useDropsModel(campaignId: string): DropsOverview | null {
+  const [overview, setOverview] = useState<DropsOverview | null>(held?.overview ?? null);
+  useEffect(() => {
+    const age = held ? Date.now() - held.at : Infinity;
+    const missing = !overviewHas(held?.overview, campaignId);
+    if (age < STALE_MS && !(missing && age >= MISSING_RETRY_MS)) return;
+    let live = true;
+    invoke<DropsOverview | null>('get_cached_drops_overview')
+      .then((o) => {
+        held = { at: Date.now(), overview: o ?? held?.overview ?? null };
+        if (live) setOverview(held.overview);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [campaignId]);
+  return overview;
+}
+
+const MAX_TIERS = 6;
+
+export function DropsPreviewCard({ drop: sent, channelName, percent }: Props) {
+  const overview = useDropsModel(sent.campaign_id);
+  const drop = useMemo(() => enrichDropPreview(sent, overview), [sent, overview]);
+  // The card lives for one hover, so the time it opened is close enough.
+  const [openedAt] = useState(() => Date.now());
+
+  const name = drop.drop_name || drop.campaign_name || '…';
+  const showGame = !!drop.game_name && drop.game_name.trim().toLowerCase() !== name.trim().toLowerCase();
+  const kind = drop.reward_kind ? REWARD_KIND_LABEL[drop.reward_kind] : undefined;
+  const toGo = minutesToGo(drop.current_minutes, drop.required_minutes);
+  const ends = drop.ends_label || endsIn(drop.ends_at, openedAt);
+
+  const tiers = drop.tiers ?? [];
+  const current = currentTierIndex(drop);
+  // Keep the lit tier in view when there are more than fit.
+  const start = tiers.length <= MAX_TIERS ? 0 : Math.min(Math.max(0, current - 2), tiers.length - MAX_TIERS);
+  const shownTiers = tiers.slice(start, start + MAX_TIERS);
+
   return (
     <>
-      <div className="flex min-w-0 items-center gap-2.5">
-        <DropArt image={drop.drop_image ?? ''} size={36} radius={8} />
+      <div className="flex min-w-0 items-center gap-3">
+        <RewardTile image={drop.drop_image} kind={drop.reward_kind} fallback={drop.box_art} />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[12.5px] font-medium leading-4 text-textPrimary">{drop.drop_name || '…'}</div>
-          <div className="mt-0.5 truncate text-[11px] leading-[14px] text-textSecondary">
-            {[drop.game_name, channelName].filter(Boolean).join(' · ')}
-          </div>
+          <div className="truncate text-[13px] font-semibold leading-[17px] text-textPrimary">{name}</div>
+          {(kind || showGame) && (
+            <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] leading-[14px] text-textSecondary">
+              {kind && (
+                <span className="shrink-0 rounded-[5px] bg-textPrimary/[0.08] px-1.5 py-[1px] text-[10px] font-medium leading-[13px] text-textPrimary/85">
+                  {kind}
+                </span>
+              )}
+              {showGame && drop.box_art && (
+                <img src={drop.box_art} alt="" draggable={false} className="h-[14px] w-[10.5px] shrink-0 rounded-[2px] object-cover" />
+              )}
+              {showGame && <span className="truncate">{drop.game_name}</span>}
+            </div>
+          )}
+          {channelName && (
+            <div className="mt-1 truncate text-[11px] leading-[14px] text-textSecondary/75">Watching {channelName}</div>
+          )}
         </div>
       </div>
-      <div className="mt-3 flex items-center gap-2.5">
-        <span aria-hidden className="block h-[3px] min-w-0 flex-1 overflow-hidden rounded-full bg-textPrimary/[0.10]">
+
+      <div className="glaze-inset mt-3 rounded-[10px] bg-textPrimary/[0.04] px-2.5 pb-2.5 pt-2">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-[11px] tabular-nums text-textSecondary">
+            <span className="font-medium text-textPrimary">{drop.current_minutes}</span> / {drop.required_minutes} min
+          </span>
+          <span className="text-[13px] font-semibold tabular-nums leading-4 text-textPrimary">{percent}%</span>
+        </div>
+        <span aria-hidden className="mt-1.5 block h-[4px] overflow-hidden rounded-full bg-textPrimary/[0.10]">
           <span className="drops-bar-fill block h-full rounded-full" style={{ width: `${percent}%` }} />
         </span>
-        <span className="shrink-0 text-[12px] font-semibold tabular-nums text-textPrimary">{percent}%</span>
+        {(toGo || drop.detail) && (
+          <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2 text-[11px] leading-[14px] text-textSecondary">
+            <span className="truncate">{drop.detail || ''}</span>
+            {toGo && <span className="shrink-0 tabular-nums">{toGo}</span>}
+          </div>
+        )}
+
+        {tiers.length > 1 && (
+          <div className="mt-2.5 flex items-center gap-2 border-t border-textPrimary/[0.08] pt-2.5">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {shownTiers.map((t, i) => {
+                const lit = start + i === current;
+                return (
+                  <span
+                    key={t.id}
+                    aria-label={t.name}
+                    className={`drops-preview-tier${lit ? ' is-current' : t.claimed ? ' is-claimed' : ''}`}
+                  >
+                    <DropArt image={t.image} size={24} radius={6} />
+                  </span>
+                );
+              })}
+            </div>
+            <span className="ml-auto shrink-0 text-[11px] tabular-nums text-textSecondary">
+              {current >= 0 ? `${current + 1} of ${tiers.length}` : `${tiers.length} rewards`}
+            </span>
+          </div>
+        )}
       </div>
-      <div className="mt-1 text-[11px] tabular-nums text-textSecondary">
-        {drop.current_minutes} of {drop.required_minutes} min watched
+
+      <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] leading-[14px] text-textSecondary">
+        <span className="truncate tabular-nums">{ends ?? ''}</span>
+        <span className="flex shrink-0 items-center gap-0.5 transition-colors duration-150 group-hover:text-textPrimary">
+          All drops
+          <CaretRight size={11} weight="bold" />
+        </span>
       </div>
-      {drop.detail && <div className="mt-0.5 truncate text-[11px] text-textSecondary">{drop.detail}</div>}
-      <div className="mt-2.5 border-t border-white/[0.07] pt-2 text-[11px] text-textSecondary">Click for all drops</div>
     </>
   );
+}
+
+/** The reward's picture. A badge or emote sits inside its tile at a size that
+ *  keeps it crisp; an item's art fills it. With no picture, the game's box art
+ *  stands in, then the gift glyph. */
+function RewardTile({ image, kind, fallback }: { image?: string; kind?: string; fallback?: string }) {
+  if (image && (kind === 'badge' || kind === 'emote')) {
+    return (
+      <span className="drops-art flex h-12 w-12 shrink-0 items-center justify-center rounded-[11px]">
+        <img src={image} alt="" draggable={false} className="h-9 w-9 object-contain" />
+      </span>
+    );
+  }
+  if (image) return <DropArt image={image} size={48} radius={11} />;
+  if (fallback) {
+    return <img src={fallback} alt="" draggable={false} className="drops-art h-12 w-12 shrink-0 rounded-[11px] object-cover" />;
+  }
+  return <DropArt image="" size={48} radius={11} />;
 }

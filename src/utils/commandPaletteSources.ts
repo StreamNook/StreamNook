@@ -114,6 +114,56 @@ export interface PaletteItem {
   /** Current keyboard shortcut (display form, e.g. "Ctrl+Shift+D"), shown as a
    *  trailing chip. Populated for rows whose id matches a bindable command. */
   shortcut?: string;
+  /** A Twitch channel (a followed or searched one): drawn as a channel row,
+   *  with its live picture, title and stats (SN-758). */
+  channel?: PaletteChannel;
+}
+
+/** What a channel row shows beyond its name and picture. */
+export interface PaletteChannel {
+  login: string;
+  live: boolean;
+  /** 0 when unknown or offline. */
+  viewers: number;
+  /** The live game, or the last one streamed when offline. */
+  game: string;
+  /** The live title, or the last one when offline. */
+  streamTitle: string;
+  /** When the live stream started (ISO); '' offline. */
+  startedAt: string;
+  verified: boolean;
+}
+
+/**
+ * One row per thing. A channel can come from both the followed list and the
+ * Twitch search (summit1g showed twice, SN-758): channel rows share a key by
+ * Twitch user id, and the first in `pool` wins, so the followed row (listed
+ * first) stays. The old check keyed only the search row by name and the
+ * followed row by its id, so the two never met. Chatter rows are not channel
+ * rows (they whisper), so they are kept apart.
+ */
+export function dedupePaletteItems(pool: readonly PaletteItem[]): PaletteItem[] {
+  const seen = new Set<string>();
+  const unique: PaletteItem[] = [];
+  for (const item of pool) {
+    const key = item.channel && item.twitchUserId ? `channel:${item.twitchUserId}` : item.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(item);
+  }
+  return unique;
+}
+
+function channelOf(stream: TwitchStream, live: boolean): PaletteChannel {
+  return {
+    login: stream.user_login,
+    live,
+    viewers: live && typeof stream.viewer_count === 'number' ? stream.viewer_count : 0,
+    game: stream.game_name || '',
+    streamTitle: (stream.title || '').trim(),
+    startedAt: live ? stream.started_at || '' : '',
+    verified: stream.broadcaster_type === 'partner',
+  };
 }
 
 // ---------- Clipboard helper ------------------------------------------------
@@ -1240,6 +1290,8 @@ function streamToItem(stream: TwitchStream): PaletteItem {
     keywords: `${stream.user_login} ${stream.user_name} ${stream.game_name ?? ''}`.toLowerCase(),
     exactNames: [stream.user_login, stream.user_name],
     twitchUserId: stream.user_id || undefined,
+    // Followed streams are the live ones.
+    channel: channelOf(stream, true),
     run: () => useAppStore.getState().startStream(stream.user_login, stream),
   };
 }
@@ -1338,6 +1390,7 @@ export async function searchTwitchChannels(query: string): Promise<PaletteItem[]
         keywords: `${stream.user_login} ${stream.user_name} ${stream.game_name ?? ''}`.toLowerCase(),
         exactNames: [stream.user_login, stream.user_name],
         twitchUserId: stream.user_id || undefined,
+        channel: channelOf(stream, live),
         // An offline channel opens its offline room, as it does from Home and
         // the sidebar; starting a stream there waits out playback retries for
         // a channel with nothing to play. The room still switches to the

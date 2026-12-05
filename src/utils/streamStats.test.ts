@@ -6,7 +6,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 
-import { formatShortCount, formatViewerCount, formatUptimeClock, pickLiveStartedAt } from './streamStats.ts';
+import { formatLiveFor, formatShortCount, formatViewerCount, formatUptimeClock, pickLiveStartedAt } from './streamStats.ts';
 
 const NOW = Date.parse('2026-08-20T12:00:00.000Z');
 const startedAgo = (ms: number) => new Date(NOW - ms).toISOString();
@@ -14,6 +14,21 @@ const startedAgo = (ms: number) => new Date(NOW - ms).toISOString();
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
+
+test('live-for reads minutes, then hours and minutes, dropping a zero rest', () => {
+  assert.equal(formatLiveFor(startedAgo(20 * SECOND), NOW), '1m');
+  assert.equal(formatLiveFor(startedAgo(41 * MINUTE + 30 * SECOND), NOW), '41m');
+  assert.equal(formatLiveFor(startedAgo(HOUR), NOW), '1h');
+  assert.equal(formatLiveFor(startedAgo(2 * HOUR + 13 * MINUTE), NOW), '2h 13m');
+  assert.equal(formatLiveFor(startedAgo(31 * HOUR + 5 * MINUTE), NOW), '31h 5m');
+});
+
+test('live-for is empty with no start, a bad one, or one in the future', () => {
+  assert.equal(formatLiveFor('', NOW), '');
+  assert.equal(formatLiveFor(undefined, NOW), '');
+  assert.equal(formatLiveFor('not a date', NOW), '');
+  assert.equal(formatLiveFor(new Date(NOW + MINUTE).toISOString(), NOW), '');
+});
 
 test('switches to H:MM:SS exactly at the first hour', () => {
   assert.equal(formatUptimeClock(startedAgo(59 * MINUTE + 59 * SECOND), NOW), '59:59');

@@ -57,6 +57,17 @@ export function statusFromView(view: WatchDrops, now: string, displayName?: stri
           current_minutes: tier?.current_minutes ?? 0,
           game_name: campaign?.game_name || view.game_name,
           detail: tier?.detail ?? undefined,
+          box_art: campaign?.box_art || undefined,
+          ends_label: campaign?.ends || undefined,
+          tiers: campaign?.drops
+            .filter((d) => d.required_minutes > 0)
+            .map((d) => ({
+              id: d.id,
+              name: d.name,
+              image: d.image,
+              required_minutes: d.required_minutes,
+              claimed: d.claimed,
+            })),
         },
         eligible_channels: [],
         last_update: now,

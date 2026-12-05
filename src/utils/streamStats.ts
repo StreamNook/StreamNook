@@ -34,6 +34,21 @@ export function pickLiveStartedAt(
 }
 
 /**
+ * How long a stream has been live, for a row that does not tick: "41m",
+ * "2h 13m", "3h" on the hour. '' with no usable start (or one in the future).
+ */
+export function formatLiveFor(startedAt: string | null | undefined, now: number = Date.now()): string {
+    if (!startedAt) return '';
+    const start = Date.parse(startedAt);
+    if (!Number.isFinite(start) || start > now) return '';
+    const minutes = Math.floor((now - start) / 60_000);
+    if (minutes < 60) return `${Math.max(1, minutes)}m`;
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return rest ? `${hours}h ${rest}m` : `${hours}h`;
+}
+
+/**
  * A ticking stream clock: "H:MM:SS" once past the first hour, "M:SS" before it.
  * Returns '' when there is no usable start time, and clamps a start time in the
  * future to "0:00" rather than counting backwards on a skewed clock.

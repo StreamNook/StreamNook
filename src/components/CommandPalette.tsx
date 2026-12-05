@@ -37,11 +37,13 @@ import {
   pushRecentCommand,
   enrichStreamerDescription,
   getCachedDescription,
+  dedupePaletteItems,
   type PaletteItem,
   type PaletteSection,
 } from '../utils/commandPaletteSources';
 import { orderSections } from '../utils/paletteRank';
 import { SevenTvAvatar } from './SevenTvAvatar';
+import { ChannelResultRow } from './search/ChannelResultRow';
 
 // Render order — empty-state-only sections (Now Playing / Jump To / Tips) come
 // right after Recent so the resting-state composition is: what you did last,
@@ -143,6 +145,10 @@ function resultsFor(queryKey: string, results: SearchResults): PaletteItem[] {
 export default function CommandPalette() {
   const isOpen = useAppStore((s) => s.isCommandPaletteOpen);
   const closeCommandPalette = useAppStore((s) => s.closeCommandPalette);
+  // Set by the store each time the palette opens (SN-758): the preview
+  // pictures' freshness stamp, and the text the title bar's search handed over.
+  const openedAt = useAppStore((s) => s.commandPaletteOpenedAt);
+  const seed = useAppStore((s) => s.commandPaletteSeed);
 
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -222,7 +228,7 @@ export default function CommandPalette() {
   if (isOpen !== wasOpen) {
     setWasOpen(isOpen);
     if (isOpen) {
-      setQuery('');
+      setQuery(seed);
       setActiveIndex(0);
     }
   }
@@ -399,18 +405,9 @@ export default function CommandPalette() {
       ...tagResults,
     ];
 
-    // De-duplicate by id — followed-channel rows and Twitch search rows can
-    // both surface the same broadcaster; prefer the followed entry.
-    const seen = new Set<string>();
-    const unique: PaletteItem[] = [];
-    for (const item of pool) {
-      const dedupeKey = item.section === 'Streamers' && followed.some((f) => f.title.toLowerCase() === item.title.toLowerCase())
-        ? `__dup_${item.title.toLowerCase()}`
-        : item.id;
-      if (seen.has(dedupeKey)) continue;
-      seen.add(dedupeKey);
-      unique.push(item);
-    }
+    // One row per thing: a followed channel the search also found keeps its
+    // followed row only.
+    const unique = dedupePaletteItems(pool);
 
     const scored: PaletteItem[] = [];
     for (const item of unique) {
@@ -602,6 +599,7 @@ export default function CommandPalette() {
                   <SectionBlock
                     key={sec.section}
                     section={sec}
+                    stamp={openedAt}
                     activeIndex={activeIndex}
                     onActivate={(idx) => setActiveIndex(idx)}
                     onPick={(idx) => executeRow(flatRows[idx])}
@@ -646,12 +644,14 @@ function EmptyMessage({ query }: { query: string }) {
 
 interface SectionBlockProps {
   section: RenderSection;
+  /** When the palette opened, for the channel rows' live previews. */
+  stamp: number;
   activeIndex: number;
   onActivate: (idx: number) => void;
   onPick: (idx: number) => void;
 }
 
-function SectionBlock({ section, activeIndex, onActivate, onPick }: SectionBlockProps) {
+function SectionBlock({ section, stamp, activeIndex, onActivate, onPick }: SectionBlockProps) {
   const headerLabel = section.headerOverride ?? section.section;
   // Tips rows get a softer, italicized treatment — they're discoverability
   // hints, not normal commands; the visual difference signals "try this" vs
@@ -674,6 +674,22 @@ function SectionBlock({ section, activeIndex, onActivate, onPick }: SectionBlock
         // Snippet preview gets line-clamp-4 for multi-paragraph copypastas;
         // streamer bios stay tighter at 3 lines.
         const detailsClamp = row.item.section === 'Snippets' ? 'line-clamp-4' : 'line-clamp-3';
+        // Channels (followed and searched) get the rich channel row: live
+        // ring, title, stats and the live preview (SN-758).
+        if (row.item.channel) {
+          return (
+            <ChannelResultRow
+              key={row.item.id}
+              item={row.item}
+              active={isActive}
+              details={details}
+              stamp={stamp}
+              rowIndex={row.globalIndex}
+              onHover={() => onActivate(row.globalIndex)}
+              onPick={() => onPick(row.globalIndex)}
+            />
+          );
+        }
         return (
           <button
             key={row.item.id}

@@ -6,7 +6,7 @@ lazy_static::lazy_static! { static ref HTTP_CLIENT: reqwest::Client = crate::ser
 use crate::models::drops::*;
 use crate::models::settings::AppState;
 use crate::services::drops_auth_service::{DropsAuthService, DropsDeviceCodeInfo};
-use log::{debug, error};
+use log::{debug, error, warn};
 use crate::rt::AppHandle;
 use tauri::{Emitter, Manager, State};
 
@@ -621,9 +621,23 @@ pub async fn refresh_followed_channel_points(
         }
     }
 
-    let token = DropsAuthService::get_token()
-        .await
-        .map_err(|e| format!("Failed to get token: {}", e))?;
+    // The same credentials a chat's own balance read tries, in the same order:
+    // the Drops token under its Android client, then the twitch.tv session under
+    // the web client. With the session only, the board still covers every
+    // followed channel instead of just the chats opened since start-up.
+    let mut credentials: Vec<(&str, String)> = Vec::new();
+    if let Ok(token) = DropsAuthService::get_token().await {
+        credentials.push((env!("TWITCH_ANDROID_CLIENT_ID"), token));
+    }
+    let session = tokio::time::timeout(std::time::Duration::from_secs(2), state.twitch_auth.get_token()).await;
+    if let Ok(Ok(token)) = session {
+        if !token.is_empty() {
+            credentials.push((crate::services::auth_proxy::TWITCH_WEB_CLIENT_ID, token));
+        }
+    }
+    if credentials.is_empty() {
+        return Err("Not signed in to Twitch".to_string());
+    }
 
     // Drain the full followed list (live or offline): (login, channel_id).
     let mut channels: Vec<(String, String)> = Vec::new();
@@ -652,12 +666,22 @@ pub async fn refresh_followed_channel_points(
     let mut found: Vec<(String, String, i32)> = Vec::new(); // (channel_id, login, balance)
     for chunk in channels.chunks(crate::services::twitch_limits::GQL_MAX_BATCHED_OPERATIONS) {
         let logins: Vec<String> = chunk.iter().map(|(login, _)| login.clone()).collect();
-        let balances = match points_balances_batch(&token, &logins).await {
-            Ok(b) => b,
-            Err(e) => {
-                error!("[ChannelPoints] balance batch of {} channels: {}", chunk.len(), e);
-                continue;
+        // A batch that was refused, or where not one channel was answered (a
+        // dead token answers `{"data":{}}`), goes to the next credential.
+        let mut answered = None;
+        for (client_id, token) in &credentials {
+            match points_balances_batch_as(client_id, token, &logins).await {
+                Ok(b) if b.iter().any(|(_, balance)| balance.is_some()) => {
+                    answered = Some(b);
+                    break;
+                }
+                Ok(_) => warn!("[ChannelPoints] balance batch of {} channels: nothing answered", chunk.len()),
+                Err(e) => warn!("[ChannelPoints] balance batch of {} channels: {}", chunk.len(), e),
             }
+        }
+        let Some(balances) = answered else {
+            error!("[ChannelPoints] balance batch of {} channels failed with every sign-in", chunk.len());
+            continue;
         };
         for ((login, balance), (_, channel_id)) in balances.into_iter().zip(chunk) {
             if let Some(bal) = balance.filter(|b| *b > 0) {
@@ -1505,6 +1529,13 @@ pub(crate) fn points_batch_balances(answer: &serde_json::Value, expected: usize)
             if item.get("errors").is_some() {
                 return None;
             }
+            // An answer that names neither field (`{"data":{}}`) was not
+            // answered at all: a refused token or a refused connection reads
+            // like that, and must not pass for "no points here".
+            let data = item.get("data")?;
+            if data.get("community").is_none() && data.get("channel").is_none() {
+                return None;
+            }
             let balance = ["/data/community/channel", "/data/channel"]
                 .iter()
                 .find_map(|base| item.pointer(&format!("{base}/self/communityPoints/balance")))
@@ -1519,9 +1550,19 @@ pub(crate) fn points_batch_balances(answer: &serde_json::Value, expected: usize)
 /// client it was issued to, as the rewards menu reads it. A refused or unreadable
 /// batch is an error; an operation that failed on its own is `None`.
 pub(crate) async fn points_balances_batch(token: &str, logins: &[String]) -> Result<Vec<(String, Option<u64>)>, String> {
+    points_balances_batch_as(env!("TWITCH_ANDROID_CLIENT_ID"), token, logins).await
+}
+
+/// `points_balances_batch` under any client id with a token issued to it (the
+/// twitch.tv session goes with the web client id).
+async fn points_balances_batch_as(
+    client_id: &str,
+    token: &str,
+    logins: &[String],
+) -> Result<Vec<(String, Option<u64>)>, String> {
     let resp = HTTP_CLIENT
         .post("https://gql.twitch.tv/gql")
-        .header("Client-Id", env!("TWITCH_ANDROID_CLIENT_ID"))
+        .header("Client-Id", client_id)
         .header("Authorization", format!("OAuth {token}"))
         .header("X-Device-Id", crate::services::twitch_service::gql_device_id())
         .json(&points_batch_body(logins))
@@ -2799,10 +2840,12 @@ mod tests {
             { "data": { "community": { "channel": null } } },
             { "data": { "community": { "channel": { "self": null } } } },
             item(serde_json::json!(-3)),
+            { "data": {} },
+            { "data": { "community": null } },
         ]);
         assert_eq!(
-            points_batch_balances(&answer, 5),
-            Ok(vec![Some(1200), None, Some(0), Some(0), Some(0)])
+            points_batch_balances(&answer, 7),
+            Ok(vec![Some(1200), None, Some(0), Some(0), Some(0), None, Some(0)])
         );
         assert!(points_batch_balances(&answer, 4).is_err(), "a length that does not match is not mapped");
         assert!(points_batch_balances(&serde_json::json!({ "error": "Bad Request" }), 1).is_err());

@@ -6,7 +6,7 @@ import Plyr from 'plyr';
 // Plyr's CSS ships once, layered, via globals.css (@import ... layer(vendor));
 // a second unlayered copy here would beat the app's control-bar overrides.
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, RefreshCcw, LayoutGrid, Shield, ShieldCheck, ShieldAlert, Clapperboard, Share2, Check, VolumeX, SkipForward } from 'lucide-react';
+import { Loader2, RefreshCcw, LayoutGrid, Shield, ShieldCheck, ShieldAlert, Clapperboard, Share2, Check, VolumeX, SkipForward, ListVideo } from 'lucide-react';
 import { Heart, HeartBreak, ArrowLeft, CaretRight, X as XIcon } from 'phosphor-react';
 import { mainChatRoom, useAppStore, type AutoReloadReason } from '../stores/AppStore';
 import { streamProvider } from '../utils/streamProvider';
@@ -38,6 +38,8 @@ import { exactSeekPointer, injectPlyrControl } from '../utils/plyrControls';
 import { attachFineScrub } from '../utils/plyrFineScrub';
 import { pickStoryboardVariant, storyboardToPlyrThumbnails, type PlyrThumbnailSet } from '../utils/storyboard';
 import { useCurrentChapter } from '../hooks/useCurrentChapter';
+import { usePlayerHeaderFit } from '../hooks/usePlayerHeaderFit';
+import { headerTitleInsets } from '../utils/playerHeaderFit';
 import VodChapterMarks from './VodChapterMarks';
 import VodChaptersMenu from './VodChaptersMenu';
 import { Tooltip } from './ui/Tooltip';
@@ -3241,6 +3243,10 @@ const VideoPlayer = () => {
   const chapters = isVodTimeline ? (vodPlayback.chapters ?? NO_CHAPTERS) : NO_CHAPTERS;
   const hasChapters = chapters.length >= 2;
   const currentChapter = useCurrentChapter(videoRef, chapters);
+  // The top-right action row, as an element: it mounts with the hover overlay
+  // and the fit's observer follows it (SN-757).
+  const [headerRowEl, setHeaderRowEl] = useState<HTMLDivElement | null>(null);
+  const headerFit = usePlayerHeaderFit(headerRowEl);
   // The same pick the Plyr constructor makes, so "has a preview" here is
   // exactly whether Plyr was given frames. O(variants), no expansion.
   const hasPreview = isVodTimeline && !!vodPlayback.storyboard && pickStoryboardVariant(vodPlayback.storyboard) !== null;
@@ -3536,6 +3542,13 @@ const VideoPlayer = () => {
         ? currentStream.started_at ? `• ${fmtDate(currentStream.started_at)}` : null
         : `• ${currentStream.viewer_count?.toLocaleString() || 0} Views • ${fmtDate(currentStream.started_at)}`;
 
+  // A narrow player (half a screen, a portrait monitor) fits its top row by
+  // stages: labels, then icon-only buttons, then the title below the row
+  // (SN-757). The title always keeps clear of the row instead of running
+  // under it.
+  const headerCompact = headerFit.density > 0;
+  const headerInsets = headerTitleInsets(headerFit.density, headerFit.row);
+
   return (
     <div
       ref={containerRef}
@@ -3694,7 +3707,16 @@ const VideoPlayer = () => {
           >
           {/* Gradient scrim for text legibility over bright video */}
           <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/20 to-transparent" />
-          <div className="relative px-4 pt-3 pb-6 flex items-start gap-2">
+          {/* Kept clear of the action row on the right: beside it while the
+              title has room, below it when it does not (SN-757). */}
+          <div
+            className="relative px-4 pt-3 pb-6 flex items-start gap-2"
+            style={
+              headerInsets.right || headerInsets.top
+                ? { paddingRight: 16 + headerInsets.right, paddingTop: 12 + headerInsets.top }
+                : undefined
+            }
+          >
             {/* Back Arrow or Home Button (Only visible when Home is not active) */}
             {!isHomeActive && (
               currentMediaType === 'offline_chat' && streamUrl !== 'offline' ? (
@@ -3953,7 +3975,10 @@ const VideoPlayer = () => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.3, ease: 'easeInOut' }}
-            className="subscribe-overlay absolute top-3 right-3 z-50 flex items-center gap-2"
+            // One line, never wrapped or squeezed: each button keeps its own
+            // size and the row gives way by going icon-only instead (SN-757).
+            ref={setHeaderRowEl}
+            className="subscribe-overlay absolute top-3 right-3 z-50 flex items-center gap-2 whitespace-nowrap [&>*]:shrink-0"
           >
           {/* Live alerts, left of Follow so its arrival never moves Follow.
               It rides the Follow overlay option. */}
@@ -4027,11 +4052,18 @@ const VideoPlayer = () => {
                   : `${terms.paid} ${currentStream.user_name}`} side="bottom">
           <button
             onClick={handleSubscribeClick}
-            className="flex items-center gap-2 px-4 py-2 chrome-glaze chrome-glaze--control chrome-glaze--frosted text-white text-sm font-semibold"
+            aria-label={isSubscribed ? terms.paidGift : hasSubHistory ? terms.paidAgain : terms.paid}
+            // Icon-only it is the badge in a square, the size of the icon
+            // buttons beside it (6 + 20 + 6 = 32 px); the tooltip names it.
+            className={`flex items-center justify-center chrome-glaze chrome-glaze--control chrome-glaze--frosted text-white text-sm font-semibold ${
+              headerCompact ? 'p-1.5 aspect-square' : 'gap-2 px-4 py-2'
+            }`}
           >
-            <span>
-              {isSubscribed ? terms.paidGift : hasSubHistory ? terms.paidAgain : terms.paid}
-            </span>
+            {!headerCompact && (
+              <span>
+                {isSubscribed ? terms.paidGift : hasSubHistory ? terms.paidAgain : terms.paid}
+              </span>
+            )}
             {subscriberBadgeUrl ? (
               <img 
                 src={subscriberBadgeUrl} 
@@ -4056,7 +4088,10 @@ const VideoPlayer = () => {
             <DonateButton
               campaign={charity}
               onClick={() => void handleDonateClick()}
-              className="flex items-center gap-2 px-4 py-2 chrome-glaze chrome-glaze--control chrome-glaze--frosted text-white text-sm font-semibold"
+              className={`flex items-center justify-center chrome-glaze chrome-glaze--control chrome-glaze--frosted text-white text-sm font-semibold ${
+                headerCompact ? 'p-1.5 aspect-square' : 'gap-2 px-4 py-2'
+              }`}
+              iconOnly={headerCompact}
             />
           )}
 
@@ -4104,16 +4139,29 @@ const VideoPlayer = () => {
           )}
 
           {/* Clips & VODs — opens this streamer's clip/VOD library. Text label,
-              no icon (the label speaks for itself, so no tooltip either).
+              no icon (the label speaks for itself, so no tooltip either), until
+              a narrow player makes it an icon button, which then needs one.
               Twitch-only: the library is Helix clips + videos, so a provider
               channel id would query an unrelated Twitch broadcaster. */}
           {overlayButtonOn('clipsvods') && isTwitchStream && currentStream && currentStream.user_id && (
-            <button
-              onClick={() => openStreamerMedia(currentStream)}
-              className="flex items-center justify-center px-3 py-2 chrome-glaze chrome-glaze--control chrome-glaze--frosted text-sm font-semibold text-white hover:text-accent"
-            >
-              Clips &amp; VODs
-            </button>
+            headerCompact ? (
+              <Tooltip content="Clips & VODs" side="bottom">
+              <button
+                onClick={() => openStreamerMedia(currentStream)}
+                aria-label="Clips & VODs"
+                className="flex items-center justify-center p-2 aspect-square chrome-glaze chrome-glaze--control chrome-glaze--frosted"
+              >
+                <ListVideo className="w-4 h-4 text-white hover:text-accent transition-colors duration-200" />
+              </button>
+              </Tooltip>
+            ) : (
+              <button
+                onClick={() => openStreamerMedia(currentStream)}
+                className="flex items-center justify-center px-3 py-2 chrome-glaze chrome-glaze--control chrome-glaze--frosted text-sm font-semibold text-white hover:text-accent"
+              >
+                Clips &amp; VODs
+              </button>
+            )
           )}
 
           {/* Add to MultiNook Button — pulls this stream into the multi-view grid.
