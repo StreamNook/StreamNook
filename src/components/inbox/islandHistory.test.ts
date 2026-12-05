@@ -7,7 +7,6 @@ import {
   dropRows,
   foldedLine,
   itemFromRow,
-  keepCachedNotification,
   mentionRowIds,
   mergeIslandHistory,
   oldestRowTime,
@@ -97,13 +96,6 @@ describe('the island history', () => {
     expect(all.some(rowUnread)).toBe(false);
     expect(all[0].kind === 'mention' && all[0].folded.every((f) => f.read)).toBe(true);
     expect(dropRows(rows, ['m1']).map((r) => r.row_id)).toEqual(['w:99999999']);
-  });
-
-  it('drops expired and whisper entries from the cache at start', () => {
-    const week = 7 * 24 * 60 * 60 * 1000;
-    expect(keepCachedNotification(note('a', 'live', 1000), 2000, week)).toBe(true);
-    expect(keepCachedNotification(note('b', 'whisper', 1000), 2000, week)).toBe(false);
-    expect(keepCachedNotification(note('c', 'live', 0), week + 1, week)).toBe(false);
   });
 
   it("words a fold like the phones'", () => {

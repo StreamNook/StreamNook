@@ -42,7 +42,7 @@ export const InboxTray: React.FC<{
       </span>
       {!open && unread > 0 && (
         <span
-          className={`sn-inbox-badge absolute -top-1 ${side === 'right' ? '-left-1' : '-right-1'} min-w-[17px] h-[17px] px-[5px] rounded-full text-[10.5px] font-bold leading-[17px] text-center tabular-nums pointer-events-none ${
+          className={`sn-inbox-badge absolute -top-1 ${side === 'right' ? '-left-1' : '-right-1'} min-w-[17px] h-[17px] px-[5px] rounded-full text-[10.5px] font-semibold leading-[17px] text-center tabular-nums pointer-events-none ${
             plain ? 'sn-inbox-badge--plain' : ''
           }`}
         >

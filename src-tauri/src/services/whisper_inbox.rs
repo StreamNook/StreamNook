@@ -455,6 +455,14 @@ fn unread_keys(idx: &AccountIndex) -> Vec<String> {
     idx.conversations.iter().filter(|c| c.unread_count > 0).map(|c| c.key.clone()).collect()
 }
 
+/// The signed-in account's conversations with something unread, for a shell
+/// that keeps whisper notifications in step (Android): every other one was
+/// read, so its notification leaves the shade. None with no account.
+pub fn unread_conversation_keys() -> Option<Vec<String>> {
+    let scope = current()?;
+    whisper_store::read_index(&scope, |idx| unread_keys(idx)).ok()
+}
+
 /// Read every conversation with something unread.
 pub fn mark_all_read() -> Result<(), String> {
     let Some(scope) = current() else { return Ok(()) };

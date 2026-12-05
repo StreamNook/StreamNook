@@ -21,7 +21,7 @@ interface Props {
 }
 
 const AWAY_TITLE = "Mentions while you're away";
-const AWAY_DETAIL = "StreamNook's server watches chat in channels you follow for your name and replies, and keeps matches for 7 days.";
+const AWAY_DETAIL = "StreamNook's server watches chat in channels you follow for your name and replies, and keeps your mentions and highlights the same on all your devices. Kept 7 days.";
 
 const NotificationsStep: React.FC<Props> = ({ types, choices, onChoose }) => {
   const [delivery, setDelivery] = useState<NotifyDelivery | null>(null);

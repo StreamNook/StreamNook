@@ -2,7 +2,7 @@ import { Fragment, useState, useEffect, useEffectEvent, useLayoutEffect, useRef,
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Archive, Bell, BellOff, Radio, MessageCircle, User, Download, Award, Check, CheckCheck, Info, CheckCircle2, AlertTriangle, XCircle, AtSign, Reply, Highlighter } from 'lucide-react';
-import { X, SpeakerSlash, Trash, PuzzlePiece, Package, Gift, Sparkle } from 'phosphor-react';
+import { X, SpeakerSlash, Trash, PuzzlePiece, Package, Gift, Sparkle, ChatsCircle, GearSix } from 'phosphor-react';
 import { listen, emit } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore, type SettingsTab } from '../stores/AppStore';
@@ -21,12 +21,13 @@ import {
 } from '../utils/noticeReport';
 import { MENTION_NOTIFY_EVENT, toggleMentionChatMuted, useInboxCounts } from '../stores/mentionInboxStore';
 import { useInboxView } from './inbox/useInboxView';
+import { useIslandHistory } from './inbox/useIslandHistory';
+import { CHIP_LABEL, emptyWords } from '../mobile/mentions/inboxText';
 import { mentionRowIdsOf, useInboxFocus } from './inbox/useInboxFocus';
 import { useMentionFocus } from '../stores/mentionFocusStore';
 import {
     dropRows,
     foldedLine,
-    keepCachedNotification,
     mentionRowIds,
     mergeIslandHistory,
     readRows,
@@ -66,6 +67,7 @@ import { islandSurfaceGeometry } from '../utils/islandGeometry';
 import type { ProviderId } from '../types/providers';
 import type {
     DynamicIslandNotification,
+    InboxFilterId,
     LiveNotificationData,
     AlertChannel,
     WhisperNotificationData,
@@ -83,9 +85,9 @@ import type {
     WhisperUpdatePayload,
 } from '../types';
 
-const MAX_NOTIFICATIONS = 20;
-const CACHE_KEY = 'streamnook_notifications';
-const CACHE_EXPIRY_DAYS = 7;
+const NO_NOTIFICATIONS: DynamicIslandNotification[] = [];
+// Rows drawn per page of the open history (see `visibleItems`).
+const ROWS_PER_PAGE = 40;
 // How long a "Test" button dummy notification lingers in the notification
 // center before it auto-removes, so previews don't pile up with real ones.
 // Kept >= the live preview hold (8s) so the entry outlasts its own preview.
@@ -95,6 +97,10 @@ const MAX_MIRRORED_ACTIONS = 12;
 // The open panel with nothing in it: the header (42) and the empty state
 // (its ring, line and padding).
 const EMPTY_PANEL_HEIGHT = 42 + 190;
+// The tab row under the header (All, Mentions, Highlights, Whispers).
+const TAB_ROW_HEIGHT = 38;
+// A day header in the history (`.sn-notif-group`: 11px + 4px padding and its line).
+const DAY_HEADER_HEIGHT = 30;
 
 const MENTION_KIND_WORDS: Record<MentionKind, string> = {
     mention: 'mentioned you',
@@ -317,40 +323,6 @@ const reportOpened = (seq: number) => {
     trackNoticeWork(invoke('notice_opened', { seq }).catch(() => {}));
 };
 
-// Cache helpers
-const loadCachedNotifications = (): DynamicIslandNotification[] => {
-    try {
-        const cached = localStorage.getItem(CACHE_KEY);
-        if (!cached) return [];
-
-        const { notifications } = JSON.parse(cached);
-        const expiryTime = CACHE_EXPIRY_DAYS * 24 * 60 * 60 * 1000;
-
-        // Filter out notifications older than expiry time, and the old whisper
-        // entries: a whisper conversation is an inbox row now. The save effect
-        // writes the filtered list back on the first render.
-        const now = Date.now();
-        const validNotifications = notifications.filter(
-            (n: DynamicIslandNotification) => keepCachedNotification(n, now, expiryTime)
-        );
-
-        return validNotifications.slice(0, MAX_NOTIFICATIONS);
-    } catch {
-        return [];
-    }
-};
-
-const saveCachedNotifications = (notifications: DynamicIslandNotification[]) => {
-    try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify({
-            notifications: notifications.slice(0, MAX_NOTIFICATIONS),
-            timestamp: Date.now(),
-        }));
-    } catch (error) {
-        Logger.warn('Failed to cache notifications:', error);
-    }
-};
-
 // The one-line text shown in the collapsed preview pill. Centralized so the
 // width-measuring code sizes the pill to exactly what gets rendered.
 const getPreviewText = (n: IslandItem): string => {
@@ -503,7 +475,9 @@ const renderPreviewIcon = (n: IslandItem): React.ReactNode => {
 
 const DynamicIsland = () => {
     const [isExpanded, setIsExpanded] = useState(false);
-    const [notifications, setNotifications] = useState<DynamicIslandNotification[]>(() => loadCachedNotifications());
+    // The island's own entries, as Rust keeps them (200, a month); every change
+    // goes through `editHistory` and the list comes back from Rust.
+    const { notifications, edit: editHistory } = useIslandHistory();
     const [latestNotification, setLatestNotification] = useState<IslandItem | null>(null);
     const [showPreview, setShowPreview] = useState(false);
     const [windowSize, setWindowSize] = useState({ width: window.innerWidth, height: window.innerHeight });
@@ -674,18 +648,17 @@ const DynamicIsland = () => {
     // checkForUpdates), so the toggle configured nothing, and the row is gone.
     // The install action people actually needed lives in the changelog popup.
 
-    // Save notifications to cache whenever they change
-    useEffect(() => {
-        saveCachedNotifications(notifications);
-    }, [notifications]);
-
     // The inbox in the island: Rust's view for this surface, newest first, a
     // page at a time. Mentions and replies from chats that were not on screen
     // (one in the chat you were reading is not news; MultiChat's list still
     // keeps it), folded like the phones', and whisper conversations at their
     // newest message. Rust owns the rows, their read state and the counts; the
     // history draws the loaded pages and sends what the viewer does.
-    const inbox = useInboxView('island', !IS_MOBILE);
+    // The tab the history is narrowed to (Rust's chips: All, Mentions,
+    // Highlights, Whispers). Whispers live here rather than behind a title bar
+    // button of their own; All also lists the island's own entries.
+    const [inboxFilter, setInboxFilter] = useState<InboxFilterId>('all');
+    const inbox = useInboxView('island', !IS_MOBILE, inboxFilter);
     const inboxCounts = useInboxCounts();
     const islandUnread = inboxCounts?.island ?? 0;
     const mutedRooms = settings.mentions?.muted_channels;
@@ -780,23 +753,26 @@ const DynamicIsland = () => {
     const getExpandedDimensions = () => {
         const { width, height } = windowSize;
 
-        // Base dimensions
-        let expandedWidth = 360;
-        let maxHeight = 480;
+        // Base dimensions. Tall enough to read an evening back at a glance:
+        // at half the window it showed five rows and everything else was a
+        // scroll you had to know to make (Brandon 2026-12-04: "i feel like i
+        // miss everything because its so small").
+        let expandedWidth = 380;
+        let maxHeight = Math.min(640, height * 0.72);
         let itemHeight = 80;
 
         // Scale up for larger screens
         if (width >= 1920) {
             expandedWidth = Math.min(480, width * 0.25);
-            maxHeight = Math.min(600, height * 0.6);
+            maxHeight = Math.min(860, height * 0.8);
             itemHeight = 90;
         } else if (width >= 1440) {
-            expandedWidth = Math.min(420, width * 0.28);
-            maxHeight = Math.min(540, height * 0.55);
+            expandedWidth = Math.min(440, width * 0.28);
+            maxHeight = Math.min(760, height * 0.78);
             itemHeight = 85;
         } else if (width >= 1280) {
-            expandedWidth = Math.min(380, width * 0.3);
-            maxHeight = Math.min(500, height * 0.5);
+            expandedWidth = Math.min(400, width * 0.3);
+            maxHeight = Math.min(700, height * 0.75);
             itemHeight = 82;
         }
 
@@ -915,12 +891,9 @@ const DynamicIsland = () => {
 
     // Add notification
     const addNotification = useCallback((notification: DynamicIslandNotification) => {
-        setNotifications(prev => {
-            const newNotifications = [notification, ...prev].slice(0, MAX_NOTIFICATIONS);
-            return newNotifications;
-        });
+        editHistory({ op: 'push', entry: notification });
         showPreviewOf(notification);
-    }, [showPreviewOf]);
+    }, [showPreviewOf, editHistory]);
 
     // A mention Rust decided to announce now. Its gate already checked the
     // setting, streamer mode, the per-chat cooldown, the message's age and
@@ -1057,7 +1030,7 @@ const DynamicIsland = () => {
                         } as LiveNotificationData,
                     });
                     setTimeout(() => {
-                        setNotifications(prev => prev.filter(n => n.id !== testId));
+                        editHistory({ op: 'remove', id: testId });
                     }, TEST_NOTIFICATION_TTL_MS);
                 }
 
@@ -1071,23 +1044,18 @@ const DynamicIsland = () => {
             if (useDynamicIsland) {
                 if (data.merge_into) {
                     // Same person, another platform. One row, two marks.
-                    const mergeId = data.merge_into;
-                    setNotifications(prev => prev.map(n =>
-                        n.id === mergeId
-                            ? {
-                                ...n,
-                                // Unread again: something new happened on it.
-                                read: false,
-                                // Rust sends every merged platform's channel, so
-                                // "Turn off alerts" mutes them all.
-                                data: {
-                                    ...(n.data as LiveNotificationData),
-                                    providers: data.providers,
-                                    channels: data.channels ?? (n.data as LiveNotificationData).channels,
-                                },
-                            }
-                            : n,
-                    ));
+                    editHistory({
+                        op: 'patch',
+                        id: data.merge_into,
+                        patch: {
+                            // Unread again: something new happened on it.
+                            read: false,
+                            // Rust sends every merged platform's channel, so
+                            // "Turn off alerts" mutes them all. Without them the
+                            // row keeps its own (an absent field is not sent).
+                            data: { providers: data.providers, channels: data.channels },
+                        },
+                    });
                 } else {
                     addNotification({
                         id: data.notification_id,
@@ -1141,7 +1109,7 @@ const DynamicIsland = () => {
         return () => {
             unlisten.then((fn) => fn());
         };
-    }, [addNotification, notificationsEnabled, useDynamicIsland, useToast, addToast, startStream, soundEnabled, playNotificationSound, mirrorNotification]);
+    }, [addNotification, editHistory, notificationsEnabled, useDynamicIsland, useToast, addToast, startStream, soundEnabled, playNotificationSound, mirrorNotification]);
 
     // A live favorite switched category. Rust (live_announce.rs) already
     // dropped it when its switch is off, the channel is muted or hidden, or it
@@ -1885,9 +1853,7 @@ const DynamicIsland = () => {
     // Handle notification click
     const handleNotificationClick = async (notification: DynamicIslandNotification) => {
         // Mark as read
-        setNotifications(prev =>
-            prev.map(n => n.id === notification.id ? { ...n, read: true } : n)
-        );
+        if (!notification.read) editHistory({ op: 'patch', id: notification.id, patch: { read: true } });
 
         if (notification.type === 'live') {
             const data = notification.data as LiveNotificationData;
@@ -1895,7 +1861,7 @@ const DynamicIsland = () => {
             // Dummy "Test" entry — the mock login is a real channel, so clicking
             // it must not open a stream. Just dismiss the preview.
             if (data.is_test) {
-                setNotifications(prev => prev.filter(n => n.id !== notification.id));
+                editHistory({ op: 'remove', id: notification.id });
                 return;
             }
 
@@ -1907,17 +1873,7 @@ const DynamicIsland = () => {
                 setIsExpanded(false);
             } else {
                 // Update notification to show offline
-                setNotifications(prev =>
-                    prev.map(n => {
-                        if (n.id === notification.id && n.type === 'live') {
-                            return {
-                                ...n,
-                                data: { ...(n.data as LiveNotificationData), is_live: false },
-                            };
-                        }
-                        return n;
-                    })
-                );
+                editHistory({ op: 'patch', id: notification.id, patch: { data: { is_live: false } } });
             }
         } else if (notification.type === 'whisper') {
             const data = notification.data as WhisperNotificationData;
@@ -1974,14 +1930,14 @@ const DynamicIsland = () => {
     // Clear notification
     const clearNotification = (id: string, e: React.MouseEvent) => {
         e.stopPropagation();
-        setNotifications(prev => prev.filter(n => n.id !== id));
+        editHistory({ op: 'remove', id });
     };
 
     // Clear all: the island's own entries, the mentions, and the whispers shown
     // here. The whispers stay in the Whispers window and on the phones; only the
     // island and MultiChat stop listing them.
     const clearAllNotifications = () => {
-        setNotifications([]);
+        if (notifications.length > 0) editHistory({ op: 'clear' });
         if (inbox.rows.length > 0 || islandUnread > 0) {
             inbox.patch(() => []);
             invoke('clear_mention_inbox')
@@ -1994,16 +1950,12 @@ const DynamicIsland = () => {
     // Mark single notification as read
     const markAsRead = (id: string, e: React.MouseEvent) => {
         e.stopPropagation();
-        setNotifications(prev =>
-            prev.map(n => n.id === id ? { ...n, read: true } : n)
-        );
+        editHistory({ op: 'patch', id, patch: { read: true } });
     };
 
     // Mark all read: the island's own, every mention, every whisper conversation.
     const markAllAsRead = () => {
-        setNotifications(prev =>
-            prev.map(n => ({ ...n, read: true }))
-        );
+        if (notifications.some((n) => !n.read)) editHistory({ op: 'read_all' });
         if (islandUnread > 0 || inbox.rows.some(rowUnread)) {
             inbox.patch((rows) => readRows(rows, null));
             invoke('mark_mentions_read', {})
@@ -2017,18 +1969,29 @@ const DynamicIsland = () => {
     // mention and whisper the island lists, loaded or not).
     const unreadCount = notifications.filter(n => !n.read).length + islandUnread;
 
-    // One history, newest first (see mergeIslandHistory).
+    // One history, newest first (see mergeIslandHistory). The island's own
+    // entries are on the All tab only.
     const items = useMemo<IslandItem[]>(
-        () => mergeIslandHistory(notifications, inbox.rows, inbox.hasMore),
-        [notifications, inbox.rows, inbox.hasMore],
+        () => mergeIslandHistory(inboxFilter === 'all' ? notifications : NO_NOTIFICATIONS, inbox.rows, inbox.hasMore),
+        [inboxFilter, notifications, inbox.rows, inbox.hasMore],
     );
+    // Rows are drawn a page at a time as the list scrolls, like the inbox's
+    // own pages: a month of history is up to 200 entries of the island's own,
+    // and each row is an animated element. Back to one page whenever the panel
+    // opens again or the tab changes (derived, so nothing resets in an effect).
+    const pageKey = `${isExpanded}:${inboxFilter}`;
+    const [pages, setPages] = useState({ key: pageKey, count: 1 });
+    const pageCount = pages.key === pageKey ? pages.count : 1;
     // A pinned mention from another chat opens this history at its entry
     // (SN-284): expanded, scrolled to the row and highlighting it.
     const historyRef = useRef<HTMLDivElement>(null);
     const mentionFocus = useMentionFocus();
     const mentionFocusNonce = mentionFocus?.nonce;
     useEffect(() => {
-        if (mentionFocusNonce !== undefined && !IS_MOBILE) setIsExpanded(true);
+        if (mentionFocusNonce === undefined || IS_MOBILE) return;
+        setIsExpanded(true);
+        // A mention is on the All and Mentions tabs, never Whispers.
+        setInboxFilter((f) => (f === 'whispers' ? 'all' : f));
     }, [mentionFocusNonce]);
     const focusedMentionRow = useInboxFocus({
         rows: inbox.rows,
@@ -2042,6 +2005,29 @@ const DynamicIsland = () => {
         const row = focusedMentionRow === null ? null : inbox.rows.find((r) => r.row_id === focusedMentionRow);
         return row ? new Set(mentionRowIdsOf(row)) : null;
     }, [focusedMentionRow, inbox.rows]);
+    // The rows drawn: the pages scrolled to, and always as far as a mention
+    // being opened from elsewhere, which may sit past them.
+    const focusAt = focusedMentionRow === null
+        ? -1
+        : items.findIndex((it) => it.type === 'mention' && it.rowId === focusedMentionRow);
+    const pagedCount = pageCount * ROWS_PER_PAGE;
+    const visibleCount = Math.max(pagedCount, focusAt + 1);
+    const visibleItems = items.length > visibleCount ? items.slice(0, visibleCount) : items;
+    const showMoreRows = () => {
+        if (visibleCount < items.length) setPages({ key: pageKey, count: pageCount + 1 });
+    };
+    // That mention was not drawn when the focus looked for it, so it comes on
+    // screen here once it is.
+    const focusWasPastPages = focusAt >= pagedCount;
+    useEffect(() => {
+        if (!focusWasPastPages || focusedMentionRow === null) return;
+        const frame = requestAnimationFrame(() => {
+            historyRef.current
+                ?.querySelector<HTMLElement>(`[data-mention-ids~="${CSS.escape(focusedMentionRow)}"]`)
+                ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [focusWasPastPages, focusedMentionRow]);
     // A platform mark beside the chat only where mentions from more than one
     // platform share the list.
     const mentionPlatformsMix = useMemo(
@@ -2062,7 +2048,11 @@ const DynamicIsland = () => {
         const yesterday = new Date(now);
         yesterday.setDate(now.getDate() - 1);
         if (sameDay(d, yesterday)) return 'Yesterday';
-        return 'Earlier';
+        // A month is kept now, so "Earlier" would be most of the list: the
+        // week by its day names, then the date.
+        const weekAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+        if (d >= weekAgo) return d.toLocaleDateString('en-US', { weekday: 'long' });
+        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     };
 
     const formatTimeAgo = (timestamp: number) => {
@@ -2156,7 +2146,16 @@ const DynamicIsland = () => {
     });
 
     const shown = items.slice(0, 3);
-    const hasSeveralDays = new Set(items.map((n) => groupLabel(n.timestamp))).size > 1;
+    const dayCount = new Set(visibleItems.map((n) => groupLabel(n.timestamp))).size;
+    const hasSeveralDays = dayCount > 1;
+    // Each day header's height, so a short list with headers fits without a
+    // scroll (the rows' own estimate has no room for them).
+    const dayHeadersHeight = hasSeveralDays ? dayCount * DAY_HEADER_HEIGHT : 0;
+    // The tabs, once Rust has said which there are.
+    const showTabs = inbox.chips.length > 1;
+    // The header's bulk actions speak for the whole history, so they live on
+    // the All tab; a narrower tab keeps each row's own.
+    const onAllTab = inboxFilter === 'all';
     const overflow = items.length - shown.length;
 
     return (
@@ -2164,7 +2163,9 @@ const DynamicIsland = () => {
             {slot && createPortal(
                 /* The door, not the surface. It stays put and stays small; the
                    surface above grows out of it and collapses back into it. */
-                <Tooltip content="Notifications" side="bottom">
+                // Off while the panel is open: the panel covers the door, so the
+                // pointer never "leaves" it and the label sat over the tabs.
+                <Tooltip content="Notifications" side="bottom" disabled={isExpanded}>
                     <button
                         ref={triggerRef}
                         type="button"
@@ -2186,7 +2187,12 @@ const DynamicIsland = () => {
                         }
                     >
                         {shown.length === 0 ? (
-                            <Bell size={15} className="text-textSecondary" />
+                            <>
+                                <Bell size={15} className="text-textSecondary" />
+                                {unreadCount > 0 && (
+                                    <span className="sn-notif-trigger-count">{unreadCount > 99 ? '99+' : unreadCount}</span>
+                                )}
+                            </>
                         ) : (
                             <>
                                 {shown.map((n, i) => (
@@ -2208,7 +2214,14 @@ const DynamicIsland = () => {
                                         {renderPreviewIcon(n)}
                                     </span>
                                 ))}
-                                {overflow > 0 && <span className="sn-notif-more">+{overflow}</span>}
+                                {/* Something unread: its count, in red, before the panel
+                                    is ever opened. Nothing unread: the quiet "+N" of
+                                    what else is in the history. */}
+                                {unreadCount > 0 ? (
+                                    <span className="sn-notif-trigger-count">{unreadCount > 99 ? '99+' : unreadCount}</span>
+                                ) : (
+                                    overflow > 0 && <span className="sn-notif-more">+{overflow}</span>
+                                )}
                             </>
                         )}
                     </button>
@@ -2302,7 +2315,12 @@ const DynamicIsland = () => {
                         height: isExpanded
                             // Empty, it still has to fit the empty state under
                             // the header, or the panel opens as a bare header.
-                            ? Math.min(maxHeight, surfaceMaxHeight ?? Infinity, items.length > 0 ? 64 + items.length * itemHeight : EMPTY_PANEL_HEIGHT)
+                            ? Math.min(
+                                maxHeight,
+                                surfaceMaxHeight ?? Infinity,
+                                (showTabs ? TAB_ROW_HEIGHT : 0)
+                                    + (visibleItems.length > 0 ? 64 + dayHeadersHeight + visibleItems.length * itemHeight : EMPTY_PANEL_HEIGHT),
+                            )
                             : (anchor?.height ?? 28),
                     }}
                     // One spring, both directions. The collapse was never the
@@ -2437,7 +2455,42 @@ const DynamicIsland = () => {
 
                                     <span className="flex-1" />
 
-                                    {unreadCount > 0 && (
+                                    {/* The Whispers window, for a conversation
+                                        not in the list yet or the full thread.
+                                        Its title bar button is gone: whispers
+                                        are read here, on the Whispers tab. */}
+                                    <Tooltip content="Open Whispers" side="bottom">
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setIsExpanded(false);
+                                                useAppStore.getState().setShowWhispersOverlay(true);
+                                            }}
+                                            className="sn-notif-action"
+                                            aria-label="Open Whispers"
+                                        >
+                                            <ChatsCircle size={16} />
+                                        </button>
+                                    </Tooltip>
+                                    {/* Too many notifications of a kind you do
+                                        not want: one step to the switches that
+                                        turn each kind on or off. */}
+                                    <Tooltip content="Notification settings" side="bottom">
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setIsExpanded(false);
+                                                useAppStore.getState().openSettings('Notifications');
+                                            }}
+                                            className="sn-notif-action"
+                                            aria-label="Notification settings"
+                                        >
+                                            <GearSix size={16} />
+                                        </button>
+                                    </Tooltip>
+                                    {onAllTab && unreadCount > 0 && (
                                         <Tooltip content="Mark all read" side="bottom">
                                             <button
                                                 type="button"
@@ -2455,7 +2508,7 @@ const DynamicIsland = () => {
                                             </button>
                                         </Tooltip>
                                     )}
-                                    {items.length > 0 && (
+                                    {onAllTab && items.length > 0 && (
                                         <Tooltip content="Clear all" side="bottom">
                                             <button
                                                 type="button"
@@ -2473,6 +2526,46 @@ const DynamicIsland = () => {
                                     )}
                                 </div>
 
+                                {/* The tabs: Rust's chips, each with its unread
+                                    count. The picked one is tinted glass. */}
+                                {showTabs && (
+                                    <div
+                                        role="tablist"
+                                        aria-label="Show"
+                                        className="sn-notif-tabs"
+                                        onClick={(e) => e.stopPropagation()}
+                                    >
+                                        <div className="sn-notif-tabs-track">
+                                        {inbox.chips.map((chip) => {
+                                            const on = chip.id === inboxFilter;
+                                            return (
+                                                <button
+                                                    key={chip.id}
+                                                    type="button"
+                                                    role="tab"
+                                                    aria-selected={on}
+                                                    onClick={() => {
+                                                        setInboxFilter(chip.id);
+                                                        historyRef.current?.scrollTo({ top: 0 });
+                                                    }}
+                                                    className={`sn-notif-tab${on ? ' is-on' : ''}`}
+                                                    data-keeps-player-fullscreen
+                                                >
+                                                    <span className="sn-notif-tab-label">
+                                                        {CHIP_LABEL[chip.id] ?? chip.id}
+                                                        {/* All's count is the header's: the header
+                                                            also counts the island's own entries. */}
+                                                        {chip.id !== 'all' && chip.unread > 0 && (
+                                                            <span className="sn-notif-tab-count">{chip.unread > 99 ? '99+' : chip.unread}</span>
+                                                        )}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
+                                        </div>
+                                    </div>
+                                )}
+
                                 {/* Notifications List */}
                                 <div
                                     ref={historyRef}
@@ -2482,21 +2575,26 @@ const DynamicIsland = () => {
                                     className="flex-1 overflow-y-auto scrollbar-thin [mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)]"
                                     onScroll={(e) => {
                                         const el = e.currentTarget;
-                                        if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) inbox.loadOlder();
+                                        if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) {
+                                            showMoreRows();
+                                            void inbox.loadOlder();
+                                        }
                                     }}
                                 >
                                     {items.length === 0 ? (
                                         <div className="flex flex-col items-center justify-center gap-3 py-14">
                                             <span className="sn-notif-empty-ring">
-                                                <Bell size={20} className="text-textSecondary" />
+                                                {inboxFilter === 'whispers'
+                                                    ? <ChatsCircle size={20} className="text-textSecondary" />
+                                                    : <Bell size={20} className="text-textSecondary" />}
                                             </span>
                                             <span className="text-[13px] font-medium text-textSecondary">
-                                                Nothing to catch up on
+                                                {onAllTab ? 'Nothing to catch up on' : emptyWords(inboxFilter).text.replace(/\.$/, '')}
                                             </span>
                                         </div>
                                     ) : (
                                         <div className="pb-4">
-                                            {items.map((notification, i) => {
+                                            {visibleItems.map((notification, i) => {
                                             // A single "Today" over a list that is
                                             // entirely today is a label telling you
                                             // nothing, so headers only appear once
@@ -2504,7 +2602,7 @@ const DynamicIsland = () => {
                                             // apart.
                                             const label = groupLabel(notification.timestamp);
                                             const showHeader = hasSeveralDays
-                                                && (i === 0 || groupLabel(items[i - 1].timestamp) !== label);
+                                                && (i === 0 || groupLabel(visibleItems[i - 1].timestamp) !== label);
                                             const open = () => {
                                                 if (notification.type === 'mention') openMention(notification.data);
                                                 else if (notification.type === 'whisper_row') openWhisperRow(notification.data);

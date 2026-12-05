@@ -11,8 +11,9 @@
 import { mentionRowIdsOf, useInboxFocus } from '../../components/inbox/useInboxFocus';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Archive, ArrowLeft, BellSlash, Bell, Check, Trash } from 'phosphor-react';
-import { CheckCheck, ChevronDown } from 'lucide-react';
+import { CheckCheck, ChevronDown, Settings } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
+import { useMobileNavStore } from '../navStore';
 import { MobileSheet } from '../ui/MobileSheet';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { EmptyNote } from '../ui/EmptyNote';
@@ -215,12 +216,10 @@ const WhisperFace: React.FC<{ m: WhisperRowMeta; size: number }> = ({ m, size })
   );
 };
 
-/** The accent count on a whisper row: no corner marks, "99+" past 99. */
+/** The unread count on a whisper row, the red-tinted capsule on every theme (a
+ *  count in the theme's colour gets overlooked): no corner marks, "99+" past 99. */
 const UnreadCapsule: React.FC<{ count: number }> = ({ count }) => (
-  <span
-    className="shrink-0 min-w-[22px] h-[22px] px-[7px] rounded-full text-[12px] font-bold leading-[22px] text-center tabular-nums"
-    style={{ background: 'var(--color-accent)', color: 'color-mix(in srgb, var(--color-accent) 14%, black)' }}
-  >
+  <span className="sn-unread-capsule shrink-0 min-w-[22px] h-[22px] px-[7px] rounded-full text-[12px] leading-[22px] text-center tabular-nums">
     {count > 99 ? '99+' : count}
   </span>
 );
@@ -229,7 +228,7 @@ const UnreadCapsule: React.FC<{ count: number }> = ({ count }) => (
  *  person's face (live ring while streaming), their name in its paint or color
  *  (no badges: a run of them pushed the name out of the line; the
  *  conversation's header shows them), the time, what was said last ("You: " for yours), and the
- *  unread count as an accent capsule. Roomy (52 px face) on the Whispers chip;
+ *  unread count as a red capsule. Roomy (52 px face) on the Whispers chip;
  *  in All it keeps the mention rows' 32 px column so the timeline lines up. */
 const WhisperRow: React.FC<{ row: InboxWhisperItem; now: number; roomy: boolean; onHold: (row: InboxItem) => void }> = React.memo(
   ({ row, now, roomy, onHold }) => {
@@ -479,10 +478,28 @@ export const InboxPanel: React.FC<{
     </>
   );
 
+  // Too many notifications of a kind you do not want: one step to the switches
+  // that turn each kind on or off. The inbox goes first, since Settings draws
+  // under the inbox screen.
+  const notificationSettings = (
+    <button
+      onClick={() => {
+        closeInboxSheet();
+        const nav = useMobileNavStore.getState();
+        nav.setMentionsOpen(false);
+        nav.openSettings('Notifications');
+      }}
+      className="shrink-0 w-9 h-9 flex items-center justify-center text-textMuted active:text-textPrimary"
+      aria-label="Notification settings"
+    >
+      <Settings size={18} strokeWidth={2.1} />
+    </button>
+  );
+
   return (
     <div className="flex flex-col min-h-0 flex-1 h-full">
-      {/* The screen's header: back, the title and count, mark all read. The
-          sheet's grabber and title are MobileSheet's. */}
+      {/* The screen's header: back, the title and count, mark all read, the
+          notification settings. The sheet's grabber and title are MobileSheet's. */}
       {variant === 'screen' && (
         <div className="shrink-0 flex items-center h-10 pr-[2.5px] pl-1">
           <button
@@ -506,6 +523,7 @@ export const InboxPanel: React.FC<{
               <CheckCheck size={18} strokeWidth={2.1} />
             </button>
           )}
+          {notificationSettings}
         </div>
       )}
       {/* The categories as the app's segmented control, each with its unread
@@ -523,12 +541,13 @@ export const InboxPanel: React.FC<{
         {variant === 'sheet' && unread > 0 && (
           <button
             onClick={() => void markAllInboxRead()}
-            className="shrink-0 -mr-1.5 w-9 h-9 flex items-center justify-center text-textMuted active:text-textPrimary"
+            className="shrink-0 w-9 h-9 flex items-center justify-center text-textMuted active:text-textPrimary"
             aria-label={`Mark all read, ${unread} new`}
           >
             <CheckCheck size={18} strokeWidth={2.1} />
           </button>
         )}
+        {variant === 'sheet' && <span className="-mr-1.5 flex">{notificationSettings}</span>}
       </div>
       {/* The screen pulls down to sync whispers now; a sheet does not, since
           pulling a sheet down puts it away. */}

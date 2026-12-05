@@ -154,7 +154,7 @@ const MentionsSection: React.FC = () => {
           (services/mention_watch.rs). */}
       <SettingsRow
         title="Mentions while you're away"
-        description="StreamNook's server watches chat in channels you follow for your name and replies, and keeps matches for 7 days."
+        description="StreamNook's server watches chat in channels you follow for your name and replies, and keeps your mentions and highlights the same on all your devices. Kept 7 days."
         onReset={resetFor('mentions.away_alerts')}
         control={
           <Toggle

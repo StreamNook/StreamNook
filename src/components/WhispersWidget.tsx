@@ -114,13 +114,11 @@ function Face({ row, size }: { row: WhisperRowMeta; size: 46 | 48 }) {
     );
 }
 
-/** The accent count on a row: no corner marks, "99+" past 99. */
+/** The unread count on a row, the red-tinted capsule on every theme (a count in
+ *  the theme's colour gets overlooked): no corner marks, "99+" past 99. */
 function UnreadCapsule({ count }: { count: number }) {
     return (
-        <span
-            className="min-w-[20px] h-5 px-1.5 rounded-full text-[11.5px] font-bold leading-5 text-center tabular-nums shrink-0"
-            style={{ background: 'var(--color-accent)', color: 'color-mix(in srgb, var(--color-accent) 14%, black)' }}
-        >
+        <span className="sn-unread-capsule min-w-[20px] h-5 px-1.5 rounded-full text-[11.5px] leading-5 text-center tabular-nums shrink-0">
             {count > 99 ? '99+' : count}
         </span>
     );

@@ -114,19 +114,24 @@ pub async fn get_inbox_view(
 }
 
 /// Mark these entries read, or all of them when `ids` is absent.
+/// Saved at once, like the other inbox edits below: a phone may end the app
+/// right after, and a read lost there comes back as new on the next launch.
 #[tauri::command]
 pub async fn mark_mentions_read(ids: Option<Vec<String>>) {
     mention_inbox::mark_read(ids);
+    let _ = tokio::task::spawn_blocking(mention_inbox::flush_now).await;
 }
 
 #[tauri::command]
 pub async fn remove_mention(id: String) {
     mention_inbox::remove(&id);
+    let _ = tokio::task::spawn_blocking(mention_inbox::flush_now).await;
 }
 
 #[tauri::command]
 pub async fn clear_mention_inbox() {
     mention_inbox::clear();
+    let _ = tokio::task::spawn_blocking(mention_inbox::flush_now).await;
 }
 
 /// DEPRECATED (v1 of the pins): replaced by `dismiss_mention_pins`

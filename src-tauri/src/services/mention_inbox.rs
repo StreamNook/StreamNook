@@ -55,6 +55,26 @@ pub const NOTIFY_EVENT: &str = "mention-notify";
 /// inbox card over the message bar. Payload `{entry, avatar}`. Not sent for
 /// replay, nor while streamer mode is on.
 pub const ARRIVED_EVENT: &str = "mention-arrived";
+/// The inbox changed, for a shell that keeps system notifications (the phones):
+/// which ids are still unread and which this inbox knows at all (held or
+/// cleared). A notification whose messages are all known and none unread was
+/// read or cleared here, so it leaves the shade, and a later mention in that
+/// chat starts a fresh notification instead of bringing the read ones back.
+/// Payload `Settled`.
+pub const SETTLED_EVENT: &str = "mention-settled";
+
+/// The `mention-settled` payload.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+pub struct Settled {
+    pub unread: Vec<String>,
+    pub known: Vec<String>,
+}
+
+/// Cleared ids a `Settled` names, newest first: older ones have long left the
+/// shade (a chat's notification keeps its last few messages).
+const SETTLED_TOMBSTONES: usize = 300;
+/// Entries a `Settled` names: those said within this long.
+const SETTLED_AGE_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
 /// The `mention-arrived` payload.
 #[derive(Serialize, Clone, Debug)]
@@ -343,7 +363,36 @@ struct InboxFile {
     /// the inbox (the entries decode on their own).
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pin_rows: HashMap<String, Box<serde_json::value::RawValue>>,
+    /// One inbox on every device: the ids the mention server holds (handed
+    /// over from here, or pulled from it), so each entry goes over once.
+    #[serde(default, skip_serializing_if = "HashSet::is_empty")]
+    shared: HashSet<String>,
+    /// The ids whose read the server already knows.
+    #[serde(default, skip_serializing_if = "HashSet::is_empty")]
+    read_shared: HashSet<String>,
+    /// Ids removed or cleared here that the server has not been told about.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    cleared_out: Vec<String>,
 }
+
+/// What one share call hands the mention server.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ShareBatch {
+    pub entries: Vec<MentionEntry>,
+    pub read: Vec<String>,
+    pub cleared: Vec<String>,
+}
+
+impl ShareBatch {
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty() && self.read.is_empty() && self.cleared.is_empty()
+    }
+}
+
+/// Entries one share call carries (the server's batch cap).
+pub const SHARE_ENTRIES: usize = 50;
+/// Read or cleared ids one share call carries, each list (the server's cap).
+pub const SHARE_IDS: usize = 500;
 
 /// One owner's inbox in memory. Pure apart from the clock it is handed, so the
 /// rules are unit-tested here without files or an app.
@@ -359,19 +408,18 @@ pub struct Inbox {
     remote_pins_armed_ms: i64,
     /// See `InboxFile::pin_rows`.
     pin_rows: HashMap<String, Box<serde_json::value::RawValue>>,
+    /// See `InboxFile::shared`.
+    shared: HashSet<String>,
+    /// See `InboxFile::read_shared`.
+    read_shared: HashSet<String>,
+    /// See `InboxFile::cleared_out`.
+    cleared_out: Vec<String>,
 }
 
 impl Inbox {
     fn from_entries(mut entries: Vec<MentionEntry>, now_ms: i64) -> Self {
         entries.sort_by_key(|e| e.at_ms);
-        let mut inbox = Inbox {
-            entries,
-            visible: HashSet::new(),
-            tombstones: Vec::new(),
-            remote_cursor_ms: 0,
-            remote_pins_armed_ms: 0,
-            pin_rows: HashMap::new(),
-        };
+        let mut inbox = Inbox { entries, ..Default::default() };
         inbox.prune(now_ms);
         inbox
     }
@@ -382,11 +430,16 @@ impl Inbox {
         inbox.remote_cursor_ms = file.remote_cursor_ms;
         inbox.remote_pins_armed_ms = file.remote_pins_armed_ms;
         inbox.pin_rows = file.pin_rows;
+        inbox.shared = file.shared;
+        inbox.read_shared = file.read_shared;
+        inbox.cleared_out = file.cleared_out;
         inbox.drop_orphan_pin_rows();
         inbox
     }
 
     fn to_file(&self) -> InboxFile {
+        // Only ids still in the inbox are worth remembering as shared.
+        let held: HashSet<&str> = self.entries.iter().map(|e| e.id.as_str()).collect();
         InboxFile {
             version: 2,
             entries: self.entries.clone(),
@@ -394,7 +447,97 @@ impl Inbox {
             remote_cursor_ms: self.remote_cursor_ms,
             remote_pins_armed_ms: self.remote_pins_armed_ms,
             pin_rows: self.pin_rows.clone(),
+            shared: self.shared.iter().filter(|id| held.contains(id.as_str())).cloned().collect(),
+            read_shared: self.read_shared.iter().filter(|id| held.contains(id.as_str())).cloned().collect(),
+            cleared_out: self.cleared_out.clone(),
         }
+    }
+
+    // -----------------------------------------------------------------------
+    // One inbox on every device: what goes to the mention server, and what
+    // comes back from it. The server's copy is what the other devices pull.
+    // -----------------------------------------------------------------------
+
+    /// See `SETTLED_EVENT`: the unread ids, and every id this inbox knows from
+    /// the last week (held) or its newest clears.
+    pub fn settled(&self, now_ms: i64) -> Settled {
+        let recent = self.entries.iter().filter(|e| now_ms - e.at_ms <= SETTLED_AGE_MS);
+        let unread = recent.clone().filter(|e| !e.read && !e.removed).map(|e| e.id.clone()).collect();
+        let known = recent
+            .map(|e| e.id.clone())
+            .chain(self.tombstones.iter().rev().take(SETTLED_TOMBSTONES).cloned())
+            .collect();
+        Settled { unread, known }
+    }
+
+    /// What to hand the server next: entries it does not hold yet (oldest
+    /// first; not one a moderator deleted), reads it does not know about, and
+    /// ids removed or cleared here.
+    pub fn share_batch(&self) -> ShareBatch {
+        let entries: Vec<MentionEntry> = self
+            .entries
+            .iter()
+            .filter(|e| !e.removed && !self.shared.contains(&e.id))
+            .take(SHARE_ENTRIES)
+            .cloned()
+            .collect();
+        let read: Vec<String> = self
+            .entries
+            .iter()
+            .filter(|e| e.read && self.shared.contains(&e.id) && !self.read_shared.contains(&e.id))
+            .map(|e| e.id.clone())
+            .take(SHARE_IDS)
+            .collect();
+        let cleared: Vec<String> = self.cleared_out.iter().take(SHARE_IDS).cloned().collect();
+        ShareBatch { entries, read, cleared }
+    }
+
+    /// The server took `batch`. Answers true when anything is left to send.
+    pub fn share_done(&mut self, batch: &ShareBatch) -> bool {
+        for e in &batch.entries {
+            self.shared.insert(e.id.clone());
+            if e.read {
+                self.read_shared.insert(e.id.clone());
+            }
+        }
+        self.read_shared.extend(batch.read.iter().cloned());
+        self.cleared_out.retain(|id| !batch.cleared.contains(id));
+        !self.share_batch().is_empty()
+    }
+
+    /// The server holds these ids (pulled from it, or refused as already
+    /// here): they never go over again. `read` among them are read there.
+    fn note_held(&mut self, ids: impl IntoIterator<Item = String>) {
+        self.shared.extend(ids);
+    }
+
+    /// Reads and clears another device made, from a pull. Neither is sent
+    /// back. True when anything changed.
+    pub fn apply_remote_state(&mut self, read: &[String], cleared: &[String]) -> bool {
+        let mut changed = false;
+        for e in self.entries.iter_mut().filter(|e| !e.read && read.contains(&e.id)) {
+            e.read = true;
+            changed = true;
+        }
+        self.read_shared.extend(read.iter().cloned());
+        for id in cleared {
+            let before = self.entries.len();
+            self.entries.retain(|e| e.id != *id);
+            if self.entries.len() != before {
+                self.pin_rows.remove(id);
+                changed = true;
+            }
+            // Kept so a later pull or backfill never files it again, but not
+            // queued: the server is where it came from.
+            if !self.tombstones.iter().any(|t| t == id) {
+                self.tombstones.push(id.clone());
+            }
+        }
+        if self.tombstones.len() > MAX_TOMBSTONES {
+            let extra = self.tombstones.len() - MAX_TOMBSTONES;
+            self.tombstones.drain(..extra);
+        }
+        changed
     }
 
     /// Snapshots whose entry is gone (pruned, removed, cleared) or whose pin
@@ -585,9 +728,22 @@ impl Inbox {
         let removed = self.entries.len() != before;
         if removed {
             self.tombstone(id);
+            self.queue_cleared(id);
             self.pin_rows.remove(id);
         }
         removed
+    }
+
+    /// Tell the other devices this id was removed or cleared here.
+    fn queue_cleared(&mut self, id: &str) {
+        if self.cleared_out.iter().any(|c| c == id) {
+            return;
+        }
+        self.cleared_out.push(id.to_string());
+        if self.cleared_out.len() > MAX_TOMBSTONES {
+            let extra = self.cleared_out.len() - MAX_TOMBSTONES;
+            self.cleared_out.drain(..extra);
+        }
     }
 
     pub fn mark_removed(&mut self, id: &str) -> bool {
@@ -606,16 +762,31 @@ impl Inbox {
         let ids: Vec<String> = self.entries.drain(..).map(|e| e.id).collect();
         for id in ids {
             self.tombstone(&id);
+            self.queue_cleared(&id);
         }
         self.pin_rows.clear();
         had
     }
 
-    /// Mentions the mention server found, filed like a backfill (read when
-    /// their chat is on screen). Answers how many were new: one this app
-    /// caught itself, or removed before, is skipped.
+    /// Mentions the mention server found, or another device handed over,
+    /// filed like a backfill (read when their chat is on screen, or when read
+    /// there). Answers how many were new: one this app caught itself, or
+    /// removed before, is skipped. Every one of them is held by the server, so
+    /// none goes back over.
     pub fn merge_remote(&mut self, remote: Vec<MentionEntry>, now_ms: i64) -> usize {
-        remote.into_iter().filter(|e| self.file(e.clone(), now_ms)).count()
+        let mut filed = 0;
+        for e in remote {
+            let id = e.id.clone();
+            let read = e.read;
+            if self.file(e, now_ms) {
+                filed += 1;
+            }
+            if read {
+                self.read_shared.insert(id.clone());
+            }
+            self.note_held([id]);
+        }
+        filed
     }
 
     pub fn get(&self, id: &str) -> Option<&MentionEntry> {
@@ -1828,7 +1999,7 @@ fn provider_id_may_be_held(id: &str) -> bool {
 }
 
 fn with_inbox_level<R>(owner: String, sources: Vec<String>, f: impl FnOnce(&mut Inbox) -> (R, Change)) -> Option<R> {
-    let (out, dirty, counts, fresh) = {
+    let (out, dirty, counts, fresh, settled) = {
         let mut guard = state().lock().ok()?;
         let mut loaded = false;
         if guard.as_ref().map(|s| s.owner != owner).unwrap_or(true) {
@@ -1880,10 +2051,18 @@ fn with_inbox_level<R>(owner: String, sources: Vec<String>, f: impl FnOnce(&mut 
         // the old account's, and a list read before the account was known
         // (empty) reads again.
         let counts = (changed || loaded || adopted).then(|| (st.inbox.unread_by_room(), st.inbox.unread_total()));
-        (out, st.dirty, counts, loaded || adopted)
+        // Only the phones keep system notifications in step, so only they hear it.
+        let settled = (counts.is_some() && cfg!(any(target_os = "android", target_os = "ios")))
+            .then(|| st.inbox.settled(now_ms()));
+        (out, st.dirty, counts, loaded || adopted, settled)
     };
     if dirty {
         ensure_flush_task();
+    }
+    if counts.is_some() {
+        // Something to hand the other devices, maybe: the share waits a few
+        // seconds for a run of changes and sends nothing when nothing is new.
+        crate::services::mention_watch::client::share_soon();
     }
     if fresh {
         // A newly loaded inbox may hold pins no surface heard of yet; the
@@ -1894,6 +2073,9 @@ fn with_inbox_level<R>(owner: String, sources: Vec<String>, f: impl FnOnce(&mut 
         unread_tx().send_replace(Arc::new(by_room));
         if let Some(app) = crate::services::providers::app_handle() {
             let _ = app.emit(CHANGED_EVENT, serde_json::json!({ "unread_total": total }));
+            if let Some(settled) = &settled {
+                let _ = app.emit(SETTLED_EVENT, settled);
+            }
         }
         crate::services::inbox_counts::wake();
     }
@@ -2216,6 +2398,45 @@ pub fn merge_remote(remote: Vec<MentionEntry>, next: i64) -> Option<usize> {
     })
 }
 
+/// Reads and clears another device made (from a pull), applied without being
+/// sent back.
+pub fn apply_remote_state(read: &[String], cleared: &[String]) {
+    if read.is_empty() && cleared.is_empty() {
+        return;
+    }
+    let changed = with_twitch_inbox(|inbox| {
+        let changed = inbox.apply_remote_state(read, cleared);
+        (changed, changed)
+    })
+    .unwrap_or(false);
+    if changed && !cleared.is_empty() {
+        // A cleared entry may have been pinned: every stack drops it.
+        crate::services::mention_pins::on_pins_ended();
+    }
+}
+
+/// What the signed-in Twitch account's inbox has to hand the mention server
+/// next, with the account it was read for (a share answers for that one only).
+pub fn share_batch() -> Option<(String, ShareBatch)> {
+    let owner = twitch_owner()?;
+    let batch = with_twitch_inbox(|inbox| (inbox.share_batch(), false))?;
+    Some((owner, batch))
+}
+
+/// The server took `batch` for `owner`. True when more is waiting. Nothing is
+/// marked when the account changed in between: the new one sends its own.
+pub fn share_done(owner: &str, batch: &ShareBatch) -> bool {
+    if twitch_owner().as_deref() != Some(owner) {
+        return false;
+    }
+    with_twitch_inbox_level(|inbox| (inbox.share_done(batch), Change::Dirty)).unwrap_or(false)
+}
+
+fn with_twitch_inbox_level<R>(f: impl FnOnce(&mut Inbox) -> (R, Change)) -> Option<R> {
+    let owner = twitch_owner()?;
+    with_inbox_level(owner, ChatRules::platform_owners(), f)
+}
+
 /// How far the signed-in account has pulled from the mention server.
 pub fn remote_cursor() -> Option<i64> {
     with_twitch_inbox(|inbox| (inbox.remote_cursor_ms, false))
@@ -2224,9 +2445,15 @@ pub fn remote_cursor() -> Option<i64> {
 /// Whether this app already holds the message (it caught it itself), or its
 /// chat is on screen now: a push for it would only repeat what is in front of
 /// the viewer. False when no Twitch account is signed in in this process.
+/// A mention removed or cleared here counts too: a late push for it must not
+/// bring it back as new.
 pub fn caught_here(id: &str, room: &str) -> bool {
     let room = room.to_lowercase();
-    with_twitch_inbox(|inbox| (inbox.get(id).is_some() || inbox.visible.contains(&room), false)).unwrap_or(false)
+    with_twitch_inbox(|inbox| {
+        let known = inbox.get(id).is_some() || inbox.tombstones.iter().any(|t| t == id);
+        (known || inbox.visible.contains(&room), false)
+    })
+    .unwrap_or(false)
 }
 
 /// Opening an entry marks it read, dismisses its pins, and returns it.
@@ -2465,6 +2692,85 @@ mod tests {
     }
 
     const NOW: i64 = 1_800_000_000_000;
+
+    #[test]
+    fn what_is_caught_read_and_cleared_here_goes_to_the_other_devices_once() {
+        let mut inbox = Inbox::default();
+        let mut word = entry("h1", "bigstreamer", NOW);
+        word.kind = MentionKind::Word;
+        assert!(inbox.file(word, NOW));
+        assert!(inbox.file(entry("m1", "bigstreamer", NOW + 1), NOW));
+
+        let first = inbox.share_batch();
+        assert_eq!(first.entries.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), vec!["h1", "m1"]);
+        assert!(first.read.is_empty() && first.cleared.is_empty());
+        assert!(!inbox.share_done(&first), "nothing left once the server took it");
+        assert!(inbox.share_batch().is_empty(), "an entry goes over once");
+
+        // A read here, then a removal, each go over once.
+        assert!(inbox.mark_read(Some(&["h1".to_string()])));
+        let read = inbox.share_batch();
+        assert_eq!(read.read, vec!["h1"]);
+        inbox.share_done(&read);
+        assert!(inbox.share_batch().is_empty());
+        assert!(inbox.remove("m1"));
+        let cleared = inbox.share_batch();
+        assert_eq!(cleared.cleared, vec!["m1"]);
+        inbox.share_done(&cleared);
+        assert!(inbox.share_batch().is_empty());
+
+        // Clear all queues every id it took away: the read h1 still on the
+        // list as well as the new m2.
+        assert!(inbox.file(entry("m2", "bigstreamer", NOW + 2), NOW));
+        assert!(inbox.clear());
+        let mut cleared = inbox.share_batch().cleared;
+        cleared.sort();
+        assert_eq!(cleared, vec!["h1", "m2"]);
+    }
+
+    #[test]
+    fn what_came_from_the_server_never_goes_back() {
+        let mut inbox = Inbox::default();
+        let mut mine = entry("mine", "bigstreamer", NOW);
+        mine.read = false;
+        assert!(inbox.file(mine, NOW));
+        let mut theirs = entry("theirs", "bigstreamer", NOW + 1);
+        theirs.read = true;
+        // The server's copy of one this app caught too counts as held.
+        assert_eq!(inbox.merge_remote(vec![theirs, entry("mine", "bigstreamer", NOW)], NOW), 1);
+        let batch = inbox.share_batch();
+        assert!(batch.entries.is_empty() && batch.read.is_empty(), "{batch:?}");
+        assert!(inbox.get("theirs").unwrap().read, "read on the device that caught it");
+
+        // Another device read one and cleared the other: applied, not echoed.
+        assert!(inbox.apply_remote_state(&["mine".into()], &["theirs".into()]));
+        assert!(inbox.get("mine").unwrap().read);
+        assert!(inbox.get("theirs").is_none());
+        assert!(inbox.share_batch().is_empty());
+        // And a later pull or backfill never files the cleared one again.
+        assert!(!inbox.file(entry("theirs", "bigstreamer", NOW + 1), NOW));
+        assert!(!inbox.apply_remote_state(&["mine".into()], &["theirs".into()]), "a repeat changes nothing");
+    }
+
+    #[test]
+    fn the_shared_marks_survive_a_restart_and_forget_entries_that_are_gone() {
+        let mut inbox = Inbox::default();
+        assert!(inbox.file(entry("a", "x", NOW), NOW));
+        assert!(inbox.file(entry("b", "x", NOW + 1), NOW));
+        let batch = inbox.share_batch();
+        inbox.share_done(&batch);
+        assert!(inbox.remove("b"));
+        let file = inbox.to_file();
+        assert_eq!(file.shared, HashSet::from(["a".to_string()]));
+        assert_eq!(file.cleared_out, vec!["b"]);
+        let back = Inbox::from_file(serde_json::from_str(&serde_json::to_string(&file).unwrap()).unwrap(), NOW);
+        let next = back.share_batch();
+        assert!(next.entries.is_empty());
+        assert_eq!(next.cleared, vec!["b"]);
+        // A file from before sharing reads, and shares everything it holds.
+        let old: InboxFile = serde_json::from_str(r#"{"version":2,"entries":[],"tombstones":["t"]}"#).unwrap();
+        assert!(old.shared.is_empty() && old.cleared_out.is_empty());
+    }
 
     #[test]
     fn a_gift_in_a_chat_on_screen_stays_unread_and_reaches_the_island() {

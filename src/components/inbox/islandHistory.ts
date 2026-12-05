@@ -118,8 +118,3 @@ export function readRows(rows: InboxItem[], rowIds: string[] | null): InboxItem[
 /** These rows gone, at once, while Rust confirms. */
 export const dropRows = (rows: InboxItem[], rowIds: string[]): InboxItem[] =>
   rows.filter((row) => !rowIds.includes(row.row_id));
-
-/** Whether a cached island notification is kept at start: not expired, and
- *  not an old whisper entry (whisper conversations are inbox rows now). */
-export const keepCachedNotification = (n: DynamicIslandNotification, nowMs: number, expiryMs: number): boolean =>
-  n.type !== 'whisper' && nowMs - n.timestamp < expiryMs;

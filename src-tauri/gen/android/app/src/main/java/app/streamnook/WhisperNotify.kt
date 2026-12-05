@@ -44,7 +44,17 @@ object WhisperNotifier {
     val avatar: String,
     val text: String,
     val atMs: Long,
+    /**
+     * The conversation's unread messages as the core counts them, this one
+     * included; 0 when unknown (a reply's update). At 1 nothing earlier is
+     * still unread, so the notification starts fresh rather than bringing back
+     * lines already read in the app.
+     */
+    val unread: Int = 0,
   )
+
+  /** The conversation key a notification is for, so a read one can be found. */
+  private const val EXTRA_KEY = "sn_whisper_key"
 
   @Synchronized
   private fun claim(id: String): Boolean {
@@ -77,7 +87,10 @@ object WhisperNotifier {
     try {
       val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       NotifyChannels.ensure(nm)
-      val style = existingStyle(nm, item.key) ?: NotificationCompat.MessagingStyle(me())
+      // Earlier lines stay only while they are still unread in the app: the
+      // core counts this one too, so 1 means everything before it was read.
+      val style = (if (item.unread > 1) existingStyle(nm, item.key) else null)
+        ?: NotificationCompat.MessagingStyle(me())
       style.setConversationTitle(null)
       style.setGroupConversation(false)
       style.addMessage(NotificationCompat.MessagingStyle.Message(item.text, item.atMs, sender(item)))
@@ -128,6 +141,32 @@ object WhisperNotifier {
       nm.notify(notifId(item.key), build(context, item, style, alert = false))
     } catch (e: Exception) {
       Log.w(NotifyRenderer.TAG, "whisper notification update failed", e)
+    }
+  }
+
+  /**
+   * The core's whispers changed: a conversation read in the app (or on another
+   * device, or by Mark all read) leaves the shade. `readKeys` names ones just
+   * read; `unreadKeys`, when given, is every conversation still unread, and
+   * any other one goes.
+   */
+  fun settle(context: Context, readKeys: Set<String>?, unreadKeys: Set<String>?) {
+    try {
+      val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      // By id as well: one posted before the key rode along has no key.
+      val readIds = readKeys.orEmpty().map { notifId(it) }.toSet()
+      var left = 0
+      for (sbn in nm.activeNotifications) {
+        val n = sbn.notification
+        if (n.group != GROUP || (n.flags and android.app.Notification.FLAG_GROUP_SUMMARY) != 0) continue
+        val key = n.extras?.getString(EXTRA_KEY)
+        val read = sbn.id in readIds ||
+          (key != null && (readKeys?.contains(key) == true || (unreadKeys != null && key !in unreadKeys)))
+        if (read) nm.cancel(sbn.id) else left++
+      }
+      if (left == 0) nm.cancel(GROUP.hashCode())
+    } catch (e: Exception) {
+      Log.w(NotifyRenderer.TAG, "whisper notification settle failed", e)
     }
   }
 
@@ -195,6 +234,7 @@ object WhisperNotifier {
       .setGroup(GROUP)
       .setContentIntent(openIntent(context, item))
       .addAction(action)
+      .addExtras(android.os.Bundle().apply { putString(EXTRA_KEY, item.key) })
       .build()
   }
 

@@ -15,7 +15,7 @@ import {
   WHISPER_UPDATED_EVENT,
   acceptInboxCounts,
 } from '../../stores/mentionInboxStore';
-import type { InboxItem, InboxSurface, InboxViewPayload } from '../../types';
+import type { InboxFilterId, InboxItem, InboxSurface, InboxViewPayload } from '../../types';
 
 export const INBOX_PAGE = 20;
 /** `get_inbox_view` caps a page here. */
@@ -40,7 +40,11 @@ export interface InboxViewState {
   loadOlder: () => Promise<boolean>;
   /** Show the viewer's change at once; the next read from Rust replaces it. */
   patch: (fn: (rows: InboxItem[]) => InboxItem[]) => void;
+  /** Rust's chips for this inbox, in order, with their unread counts. */
+  chips: InboxViewPayload['chips'];
 }
+
+const NO_CHIPS: InboxViewPayload['chips'] = [];
 
 function seedCounts(view: InboxViewPayload): void {
   // The view carries Rust's whole published snapshot, so every count (the
@@ -48,10 +52,11 @@ function seedCounts(view: InboxViewPayload): void {
   acceptInboxCounts(view.counts);
 }
 
-export function useInboxView(surface: InboxSurface, enabled: boolean): InboxViewState {
+export function useInboxView(surface: InboxSurface, enabled: boolean, filter: InboxFilterId = 'all'): InboxViewState {
   const [rows, setRows] = useState<InboxItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [chips, setChips] = useState<InboxViewPayload['chips']>(NO_CHIPS);
   const cursor = useRef<string | null>(null);
   const loadedCount = useRef(INBOX_PAGE);
   const loadingOlder = useRef(false);
@@ -72,7 +77,7 @@ export function useInboxView(surface: InboxSurface, enabled: boolean): InboxView
     let timer: ReturnType<typeof setTimeout> | null = null;
     const reload = () => {
       invoke<InboxViewPayload>('get_inbox_view', {
-        filter: 'all',
+        filter,
         surface,
         limit: Math.min(loadedCount.current, INBOX_PAGE_MAX),
       })
@@ -80,6 +85,7 @@ export function useInboxView(surface: InboxSurface, enabled: boolean): InboxView
           if (!alive) return;
           setRows(view.rows);
           setHasMore(view.has_more);
+          setChips(view.chips ?? NO_CHIPS);
           cursor.current = view.cursor;
           setLoaded(true);
           seedCounts(view);
@@ -93,6 +99,8 @@ export function useInboxView(surface: InboxSurface, enabled: boolean): InboxView
       if (timer) clearTimeout(timer);
       timer = setTimeout(reload, RELOAD_DELAY_MS);
     };
+    // Another chip starts from its first page.
+    loadedCount.current = INBOX_PAGE;
     reload();
     const unlistens = RELOAD_EVENTS.map((name) => listen(name, schedule));
     return () => {
@@ -102,14 +110,14 @@ export function useInboxView(surface: InboxSurface, enabled: boolean): InboxView
         void u.then((fn) => fn());
       });
     };
-  }, [enabled, surface]);
+  }, [enabled, surface, filter]);
 
   const loadOlder = useCallback((): Promise<boolean> => {
     if (!enabled || !hasMore || !cursor.current) return Promise.resolve(false);
     // One already coming: the list changes when it lands.
     if (loadingOlder.current) return Promise.resolve(true);
     loadingOlder.current = true;
-    return invoke<InboxViewPayload>('get_inbox_view', { filter: 'all', surface, cursor: cursor.current, limit: INBOX_PAGE })
+    return invoke<InboxViewPayload>('get_inbox_view', { filter, surface, cursor: cursor.current, limit: INBOX_PAGE })
       .then((view) => {
         const known = new Set(rowsRef.current.map((r) => r.row_id));
         const added = view.rows.filter((r) => !known.has(r.row_id));
@@ -129,9 +137,9 @@ export function useInboxView(surface: InboxSurface, enabled: boolean): InboxView
       .finally(() => {
         loadingOlder.current = false;
       });
-  }, [enabled, hasMore, surface]);
+  }, [enabled, hasMore, surface, filter]);
 
   const patch = useCallback((fn: (rows: InboxItem[]) => InboxItem[]) => setRows(fn), []);
 
-  return { rows, hasMore, loaded, loadOlder, patch };
+  return { rows, hasMore, loaded, loadOlder, patch, chips };
 }

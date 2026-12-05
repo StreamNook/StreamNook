@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Typeface
+import android.os.Bundle
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.StyleSpan
@@ -22,6 +23,7 @@ import app.tauri.plugin.Plugin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -89,15 +91,53 @@ class MentionNotifyPlugin(private val activity: Activity) : Plugin(activity) {
       avatar = if (meta.isNull("profile_image_url")) "" else meta.optString("profile_image_url", ""),
       text = message.optString("message", ""),
       atMs = message.optLong("timestamp", System.currentTimeMillis()),
+      unread = meta.optInt("unread_count", 0),
     )
     val context = activity.applicationContext
     Thread { WhisperNotifier.post(context, item) }.start()
+  }
+
+  /**
+   * The core's mention inbox changed (mention_inbox::SETTLED_EVENT): `unread`
+   * ids and every id it `known`s. A chat whose messages were all read or
+   * cleared leaves the shade.
+   */
+  @Command
+  fun settle(invoke: Invoke) {
+    val a = invoke.getArgs()
+    val unread = a.optJSONArray("unread").stringSet()
+    val known = a.optJSONArray("known").stringSet()
+    invoke.resolve()
+    val context = activity.applicationContext
+    Thread { MentionNotifier.settle(context, unread, known) }.start()
+  }
+
+  /** Whisper conversations read in the app: `read_keys`, or every one not in `unread_keys`. */
+  @Command
+  fun settleWhispers(invoke: Invoke) {
+    val a = invoke.getArgs()
+    val read = if (a.has("read_keys")) a.optJSONArray("read_keys").stringSet() else null
+    val unread = if (a.has("unread_keys")) a.optJSONArray("unread_keys").stringSet() else null
+    invoke.resolve()
+    val context = activity.applicationContext
+    Thread { WhisperNotifier.settle(context, read, unread) }.start()
   }
 }
 
 /** A string field, "" when absent or JSON null (optString turns null into "null"). */
 private fun JSONObject?.str(key: String): String =
   if (this == null || isNull(key)) "" else optString(key, "")
+
+/** A JSON list of strings as a set; empty when absent. */
+private fun JSONArray?.stringSet(): Set<String> {
+  if (this == null) return emptySet()
+  val out = HashSet<String>(length())
+  for (i in 0 until length()) {
+    val s = optString(i, "")
+    if (s.isNotEmpty()) out.add(s)
+  }
+  return out
+}
 
 /**
  * The mention notification itself: one conversation per chat in messaging
@@ -112,6 +152,13 @@ object MentionNotifier {
   /** Message ids already posted, so a message seen twice is posted once. */
   private val recent = ArrayDeque<String>()
   private const val RECENT_MAX = 200
+  /** The mention id of each line of a chat's notification, oldest first. */
+  private const val EXTRA_IDS = "sn_mention_ids"
+  /**
+   * Ids the core says were read or cleared, from its last `settle`; null
+   * until one arrives this process. Their lines never come back.
+   */
+  @Volatile private var done: Set<String>? = null
 
   data class Item(
     val id: String,
@@ -194,18 +241,36 @@ object MentionNotifier {
     face?.let { senderBuilder.setIcon(IconCompat.createWithBitmap(NotifyFaces.circle(it))) }
     val sender = senderBuilder.build()
     // Older messages come back out of the active notification as they were
-    // posted, faces and italics included.
+    // posted, faces and italics included, but only the ones still unread in
+    // the app: a line read or cleared there never returns. A notification
+    // that does not say which message each line is (posted before the ids
+    // rode along) starts fresh.
     val existing = nm.activeNotifications.firstOrNull { it.id == notifId }?.notification
-    val style = existing?.let { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it) }
-      ?: NotificationCompat.MessagingStyle(me)
+    val oldIds = existing?.extras?.getStringArrayList(EXTRA_IDS)
+    val oldStyle = existing?.let { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it) }
+    val style = NotificationCompat.MessagingStyle(me)
+    val ids = ArrayList<String>()
+    if (oldStyle != null && oldIds != null && oldIds.size == oldStyle.messages.size) {
+      val settled = done.orEmpty()
+      oldStyle.messages.forEachIndexed { i, msg ->
+        if (oldIds[i] !in settled && oldIds[i] != m.id) {
+          style.addMessage(msg)
+          ids.add(oldIds[i])
+        }
+      }
+    }
     val title = m.chatTitle.ifEmpty { m.channel.ifEmpty { m.room } }
     style.setConversationTitle(title)
     // Kept on: besides naming the chat above the messages, a group
     // conversation is what lets the channel's picture show on the right.
     style.setGroupConversation(true)
     style.addMessage(NotificationCompat.MessagingStyle.Message(messageText(m), m.atMs, sender))
+    ids.add(m.id)
     val messages = style.messages
-    while (messages.size > KEEP) messages.removeAt(0)
+    while (messages.size > KEEP) {
+      messages.removeAt(0)
+      ids.removeAt(0)
+    }
 
     val intent = Intent(context, MainActivity::class.java).apply {
       flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -229,10 +294,46 @@ object MentionNotifier {
       .setOnlyAlertOnce(false)
       .setGroup(GROUP)
       .setContentIntent(pending)
+      .addExtras(Bundle().apply { putStringArrayList(EXTRA_IDS, ids) })
     art?.let { builder.setLargeIcon(it) }
     nm.notify(notifId, builder.build())
 
     summary(context, nm, notifId, title, m.text)
+  }
+
+  /**
+   * The core's inbox changed. A chat whose every line is known to the core
+   * and none still unread was read or cleared in the app (or on another
+   * device), so it leaves the shade; with no chat left, so does the summary.
+   * A line the core does not know yet (a push it has not pulled) keeps its
+   * notification.
+   */
+  fun settle(context: Context, unread: Set<String>, known: Set<String>) {
+    val settled = known - unread
+    done = settled
+    try {
+      val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      synchronized(this) {
+        var left = 0
+        var cancelled = false
+        for (sbn in nm.activeNotifications) {
+          val n = sbn.notification
+          if (n.group != GROUP || (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) continue
+          val ids = n.extras?.getStringArrayList(EXTRA_IDS)
+          // One posted before the ids rode along goes once nothing is unread.
+          val read = if (ids.isNullOrEmpty()) unread.isEmpty() && known.isNotEmpty() else ids.all { it in settled }
+          if (read) {
+            nm.cancel(sbn.id)
+            cancelled = true
+          } else {
+            left++
+          }
+        }
+        if (cancelled && left == 0) nm.cancel(GROUP.hashCode())
+      }
+    } catch (e: Exception) {
+      Log.w(NotifyRenderer.TAG, "mention notification settle failed", e)
+    }
   }
 
   /**

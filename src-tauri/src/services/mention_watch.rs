@@ -166,6 +166,51 @@ pub struct RemoteMention {
     /// The watcher has no gap covering this mention: it may pin (slice B).
     #[serde(default)]
     pub tracked: bool,
+    /// What another device handed over carries these too (`/mentions/share`).
+    #[serde(default)]
+    pub channel_login: String,
+    #[serde(default)]
+    pub open_key: String,
+    #[serde(default)]
+    pub watch_url: String,
+    /// Read on the device that caught it.
+    #[serde(default)]
+    pub read: bool,
+    #[serde(default)]
+    pub parts: Vec<crate::services::mention_inbox::MentionPart>,
+}
+
+/// The `/mentions/share` body for one batch: each entry as the server keeps
+/// it, and the read and cleared ids. The sender's color is the one chat sent,
+/// so every device runs its own readability pass on it.
+pub fn share_body(batch: &crate::services::mention_inbox::ShareBatch) -> Value {
+    let entries: Vec<Value> = batch
+        .entries
+        .iter()
+        .map(|e| {
+            json!({
+                "id": e.id,
+                "platform": e.platform,
+                "room": e.room,
+                "channel_login": e.channel_login,
+                "open_key": e.open_key,
+                "watch_url": e.watch_url,
+                "channel_id": e.channel_id,
+                "kind": e.kind,
+                "sender_id": e.sender_id,
+                "sender_login": e.sender_login,
+                "sender_name": e.sender_name,
+                "color": e.raw_color.clone().or_else(|| e.sender_color.clone()).unwrap_or_default(),
+                "text": e.text,
+                "reply_parent_id": e.reply_parent_id,
+                "reply_parent_text": e.reply_parent_text,
+                "at_ms": e.at_ms,
+                "read": e.read,
+                "parts": e.parts,
+            })
+        })
+        .collect();
+    json!({ "entries": entries, "read": batch.read, "cleared": batch.cleared })
 }
 
 /// What a remote mention carries for pinning, beside the entry itself.
@@ -192,28 +237,51 @@ impl RemoteMention {
         RemoteExtra { tracked: self.tracked, raw }
     }
 
-    /// The inbox entry, or None for anything the inbox cannot hold (another
-    /// platform, an unknown kind, no id).
+    /// The inbox entry, or None for anything the inbox cannot hold (a platform
+    /// it does not know, an unknown kind, no id).
     pub fn into_entry(self) -> Option<MentionEntry> {
         let platform = if self.platform.is_empty() { "twitch".to_string() } else { self.platform.to_lowercase() };
-        if platform != "twitch" || self.id.is_empty() {
+        if !matches!(platform.as_str(), "twitch" | "kick" | "youtube") || self.id.is_empty() {
             return None;
         }
         let kind = match self.kind.as_str() {
             "mention" => MentionKind::Mention,
             "reply" => MentionKind::Reply,
+            // Highlight phrases and gifts come only from another device.
+            "word" => MentionKind::Word,
+            "gift" => MentionKind::Gift,
             _ => return None,
         };
-        let room = self.room.trim().trim_start_matches('#').to_lowercase();
-        if room.is_empty() {
+        // A Twitch room is the bare login; another platform's is
+        // `provider:slug`, as the device that caught it keyed it.
+        let room = match platform.as_str() {
+            "twitch" => self.room.trim().trim_start_matches('#').to_lowercase(),
+            _ => self.room.trim().to_string(),
+        };
+        if room.is_empty() || (platform != "twitch" && !room.to_lowercase().starts_with(&format!("{platform}:"))) {
             return None;
         }
+        let channel_login = match platform.as_str() {
+            "twitch" => room.clone(),
+            _ if !self.channel_login.trim().is_empty() => self.channel_login.trim().to_string(),
+            _ => room[platform.len() + 1..].to_string(),
+        };
+        let open_key = if self.open_key.trim().is_empty() {
+            crate::services::mention_inbox::open_key(&platform, &channel_login)
+        } else {
+            self.open_key.trim().to_string()
+        };
+        let watch_url = if self.watch_url.starts_with("https://") {
+            self.watch_url.clone()
+        } else {
+            crate::services::providers::watch_urls::watch_url(&platform, &channel_login)
+        };
         let color = (!self.color.is_empty()).then_some(self.color.as_str());
         Some(MentionEntry {
             id: self.id,
-            watch_url: crate::services::providers::watch_urls::watch_url("twitch", &room),
-            open_key: room.clone(),
-            channel_login: room.clone(),
+            watch_url,
+            open_key,
+            channel_login,
             room,
             platform,
             channel_id: self.channel_id.filter(|c| !c.is_empty()),
@@ -222,7 +290,9 @@ impl RemoteMention {
             sender_login: self.sender_login.to_lowercase(),
             sender_color: Some(crate::services::chat_row_view::readable_color(color)),
             text: self.text.chars().take(MAX_TEXT).collect(),
-            parts: Vec::new(),
+            // The emotes as the device that caught it drew them (the watcher
+            // sends none: its rows show the text).
+            parts: self.parts,
             kind,
             reply_parent_id: self.reply_parent_id.filter(|p| !p.is_empty()),
             reply_parent_text: match kind {
@@ -232,7 +302,8 @@ impl RemoteMention {
                 _ => None,
             },
             at_ms: self.at_ms,
-            read: false,
+            // Read on the device that caught it stays read here.
+            read: self.read,
             removed: false,
             seen_live: false,
             // Pulled from the server: said while away, so it never pins.
@@ -269,6 +340,12 @@ pub struct Pending {
     /// Mentions whose tracking the server confirmed lost (slice B): their pins end.
     #[serde(default)]
     pub untracked: Vec<String>,
+    /// Entries another device read (v=2): read here too.
+    #[serde(default)]
+    pub read: Vec<String>,
+    /// Entries another device removed or cleared (v=2): they go here too.
+    #[serde(default)]
+    pub cleared: Vec<String>,
 }
 
 /// A mention the server found that may start pinning here.
@@ -510,6 +587,8 @@ pub mod client {
                     if let Err(e) = pull().await {
                         log::warn!("[MentionWatch] pull failed: {e}");
                     }
+                    // Opted in (again): what this device holds goes over.
+                    share_soon();
                 }
                 Err(e) => log::warn!("[MentionWatch] opt-in failed: {e}"),
             }
@@ -669,7 +748,9 @@ pub mod client {
         let mut reenrolled = false;
         let mut candidates: Vec<RemoteCandidate> = Vec::new();
         for _ in 0..MAX_PAGES {
-            let resp = request(reqwest::Method::GET, &format!("/mentions/pending?since={cursor}"), None).await?;
+            // v=2: what the account's other devices handed over too, with
+            // their reads and clears.
+            let resp = request(reqwest::Method::GET, &format!("/mentions/pending?since={cursor}&v=2"), None).await?;
             let receive_ms = chrono::Utc::now().timestamp_millis();
             let date_ms = date_ms(&resp, receive_ms);
             // A half of an emoji the watcher cut through is not a reason to
@@ -692,6 +773,8 @@ pub mod client {
                 crate::services::mention_inbox::arm_remote_pins();
             }
             filed += crate::services::mention_inbox::merge_remote(page.mentions(), page.next).unwrap_or(0) as u32;
+            // Another device read or cleared these: the same here.
+            crate::services::mention_inbox::apply_remote_state(&page.read, &page.cleared);
             // What a moderator deleted leaves the inbox, and its pin with it;
             // a gap the server confirmed ends the pins it covered.
             for id in &page.removed {
@@ -744,6 +827,62 @@ pub mod client {
                 }
             }
         });
+    }
+
+    /// How long a run of inbox changes settles before one share call.
+    const SHARE_DEBOUNCE: Duration = Duration::from_secs(4);
+    /// Share calls one run of changes makes at most (50 entries each), so a
+    /// first share of a full inbox goes in one go and a fault never spins.
+    const SHARE_ROUNDS: usize = 12;
+    static SHARE_GENERATION: AtomicU64 = AtomicU64::new(0);
+    static SHARE_GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    /// The inbox changed: hand the account's other devices what is new here
+    /// (entries caught here, reads, removals and clears) once things settle.
+    /// Only with Mentions while you're away on, which is what lets the server
+    /// hold the account's mentions at all.
+    pub fn share_soon() {
+        if !inputs().away_alerts || tokio::runtime::Handle::try_current().is_err() {
+            return;
+        }
+        let generation = SHARE_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(SHARE_DEBOUNCE).await;
+            if SHARE_GENERATION.load(Ordering::SeqCst) != generation {
+                return;
+            }
+            if let Err(e) = share().await {
+                log::debug!("[MentionWatch] share failed: {e}");
+            }
+        });
+    }
+
+    async fn share() -> Result<(), String> {
+        let _gate = SHARE_GATE.lock().await;
+        for _ in 0..SHARE_ROUNDS {
+            if !inputs().away_alerts {
+                return Ok(());
+            }
+            let Some((owner, batch)) = crate::services::mention_inbox::share_batch() else { return Ok(()) };
+            if batch.is_empty() {
+                return Ok(());
+            }
+            let answer = post("/mentions/share", &share_body(&batch)).await?;
+            if answer.get("enrolled").and_then(Value::as_bool) == Some(false) {
+                // Kept for the next try: the next pull opts back in.
+                return Ok(());
+            }
+            log::debug!(
+                "[MentionWatch] shared {} entries, {} reads, {} clears",
+                batch.entries.len(),
+                batch.read.len(),
+                batch.cleared.len()
+            );
+            if !crate::services::mention_inbox::share_done(&owner, &batch) {
+                return Ok(());
+            }
+        }
+        Ok(())
     }
 
     /// A push arrived while this app runs: pull it (and anything else) in.
@@ -841,8 +980,10 @@ mod tests {
                     "kind": "reply", "sender_id": "777", "sender_login": "Viewer", "sender_name": "Viewer",
                     "color": "#FF0000", "text": "thanks @alice", "reply_parent_id": "p9", "at_ms": 1792424183000i64
                 },
+                // A Kick room must be keyed `kick:slug`, and a kind must be one the inbox knows.
                 { "id": "a2", "platform": "kick", "room": "x", "kind": "mention", "sender_id": "1", "sender_login": "y", "text": "", "at_ms": 1 },
-                { "id": "a3", "platform": "twitch", "room": "x", "kind": "word", "sender_id": "1", "sender_login": "y", "text": "", "at_ms": 1 },
+                { "id": "a3", "platform": "twitch", "room": "x", "kind": "shout", "sender_id": "1", "sender_login": "y", "text": "", "at_ms": 1 },
+                { "id": "a4", "platform": "tiktok", "room": "tiktok:x", "kind": "mention", "sender_id": "1", "sender_login": "y", "text": "", "at_ms": 1 },
                 { "broken": true }
             ]
         })
@@ -861,6 +1002,97 @@ mod tests {
         assert_eq!(e.sender_login, "viewer");
         assert!(!e.read && !e.removed && e.parts.is_empty());
         assert!(e.watch_url.contains("bigstreamer"));
+    }
+
+    #[test]
+    fn what_another_device_handed_over_files_with_its_kind_room_read_and_emotes() {
+        let page: Pending = serde_json::from_value(json!({
+            "enrolled": true, "next": 5, "more": false,
+            "read": ["w1", "h1"], "cleared": ["gone"],
+            "entries": [
+                {
+                    "id": "h1", "platform": "twitch", "room": "bigstreamer", "channel_login": "bigstreamer",
+                    "open_key": "bigstreamer", "watch_url": "https://www.twitch.tv/bigstreamer", "channel_id": "500",
+                    "kind": "word", "sender_id": "777", "sender_login": "viewer", "sender_name": "Viewer", "color": "#FF0000",
+                    "text": "that pog play", "reply_parent_id": null, "reply_parent_text": null, "at_ms": 10, "read": true,
+                    "parts": [{ "type": "text", "text": "that " }, { "type": "emote", "name": "pog", "url": "https://cdn/pog.webp" }],
+                    "shared": true
+                },
+                {
+                    "id": "k1", "platform": "kick", "room": "kick:someslug", "channel_login": "SomeSlug",
+                    "open_key": "kick:SomeSlug", "watch_url": "https://kick.com/someslug", "channel_id": null,
+                    "kind": "gift", "sender_id": "9", "sender_login": "gifter", "sender_name": "Gifter", "color": "",
+                    "text": "gifted you a sub", "at_ms": 11, "read": false, "parts": [], "shared": true
+                }
+            ]
+        }))
+        .unwrap();
+        assert_eq!(page.read, vec!["w1", "h1"]);
+        assert_eq!(page.cleared, vec!["gone"]);
+        let mentions = page.mentions();
+        assert_eq!(mentions.len(), 2);
+        let h = &mentions[0];
+        assert_eq!(h.kind, MentionKind::Word);
+        assert!(h.read, "read on the device that caught it stays read");
+        assert_eq!(h.parts.len(), 2);
+        assert_eq!(h.raw_color.as_deref(), Some("#FF0000"));
+        let k = &mentions[1];
+        assert_eq!((k.platform.as_str(), k.room.as_str()), ("kick", "kick:someslug"));
+        assert_eq!((k.channel_login.as_str(), k.open_key.as_str()), ("SomeSlug", "kick:SomeSlug"));
+        assert_eq!(k.watch_url, "https://kick.com/someslug");
+        assert_eq!(k.kind, MentionKind::Gift);
+        assert!(k.channel_id.is_none());
+    }
+
+    #[test]
+    fn the_share_body_is_the_servers_contract() {
+        use crate::services::mention_inbox::{MentionPart, ShareBatch};
+        let entry = RemoteMention {
+            id: "h1".into(),
+            platform: "twitch".into(),
+            room: "bigstreamer".into(),
+            channel_id: Some("500".into()),
+            kind: "word".into(),
+            sender_id: "777".into(),
+            sender_login: "viewer".into(),
+            sender_name: "Viewer".into(),
+            color: "#FF0000".into(),
+            text: "that pog play".into(),
+            reply_parent_id: None,
+            reply_parent_text: None,
+            at_ms: 10,
+            body_raw: None,
+            tags_raw: None,
+            action: false,
+            tracked: false,
+            channel_login: String::new(),
+            open_key: String::new(),
+            watch_url: String::new(),
+            read: true,
+            parts: vec![MentionPart::Emote { name: "pog".into(), url: "https://cdn/pog.webp".into() }],
+        }
+        .into_entry()
+        .unwrap();
+        let body = share_body(&ShareBatch { entries: vec![entry], read: vec!["w1".into()], cleared: vec!["gone".into()] });
+        assert_eq!(body["read"], json!(["w1"]));
+        assert_eq!(body["cleared"], json!(["gone"]));
+        let e = &body["entries"][0];
+        // Exactly the fields the Worker's readShared takes.
+        let mut keys: Vec<&str> = e.as_object().unwrap().keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            vec![
+                "at_ms", "channel_id", "channel_login", "color", "id", "kind", "open_key", "parts", "platform", "read",
+                "reply_parent_id", "reply_parent_text", "room", "sender_id", "sender_login", "sender_name", "text",
+                "watch_url"
+            ]
+        );
+        assert_eq!(e["kind"], "word");
+        assert_eq!(e["color"], "#FF0000", "the color chat sent, not this device's readable one");
+        assert_eq!(e["read"], true);
+        assert_eq!(e["parts"], json!([{ "type": "emote", "name": "pog", "url": "https://cdn/pog.webp" }]));
+        assert!(e["watch_url"].as_str().unwrap().starts_with("https://"));
     }
 
     #[test]
