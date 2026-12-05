@@ -6422,7 +6422,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                       modRoomEligible
                         ? {
                             eligible: true,
-                            active: activeView === 'modroom',
+                            active: false,
                             unread: modRoomUnread,
                             mentions: modRoomMentions,
                             onOpen: () => setActiveView('modroom'),
