@@ -8,6 +8,7 @@ import { TooltipManager } from './components/ui/TooltipManager';
 // Side-effect import: starts the settings IPC now, before the lazy route
 // imports below, so it overlaps chunk loading.
 import './bootPreload';
+import { installI18n } from './i18n';
 import { awaitCacheFileServer, waitsForCacheFileServer } from './utils/cacheFileUrl';
 
 // Route components are lazy so each window only downloads/parses the code it
@@ -229,9 +230,9 @@ const paint = () => root.render(
   </React.StrictMode>,
 );
 // Android learns the cached-art server first, so no row starts on the asset
-// protocol and switches. A desktop window learns whether Performance mode is
-// on first (at most 300 ms), so a window opening in Always paints its first
-// frame cheap; the phones never install it.
-if (waitsForCacheFileServer()) void awaitCacheFileServer().finally(paint);
-else if (!IS_MOBILE) void paintAfter(installPerformanceMode(), 300).then(paint);
-else paint();
+// protocol and switches. Every window also hydrates active localization before
+// first paint (at most 300 ms); desktop waits on Performance mode in parallel.
+const i18nReady = paintAfter(installI18n(), 300);
+if (waitsForCacheFileServer()) void Promise.all([awaitCacheFileServer(), i18nReady]).finally(paint);
+else if (!IS_MOBILE) void Promise.all([paintAfter(installPerformanceMode(), 300), i18nReady]).then(paint);
+else void i18nReady.then(paint);

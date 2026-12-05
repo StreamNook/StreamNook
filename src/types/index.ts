@@ -1946,6 +1946,7 @@ export interface Settings {
   theme?: string; // Theme ID (e.g., 'winters-glass', 'dracula', 'nord')
   font?: string; // Interface font id (see FONT_OPTIONS in themes). Default 'satoshi'.
   font_custom?: string; // Typed family name used when font === 'custom'. Ignored otherwise.
+  app_language?: string | null; // UI language override (BCP-47 code). null/absent follows device language.
   error_reporting_enabled?: boolean; // Local diagnostic log verbosity; nothing is sent off-device (default: true)
   setup_complete?: boolean; // Whether the first-time setup wizard has been completed
   first_run_look_adopted?: boolean; // Backend-owned: set once the install moved onto the first-run chat look

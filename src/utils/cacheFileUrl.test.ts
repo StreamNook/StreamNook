@@ -178,13 +178,14 @@ describe('cacheFileUrl', () => {
     expect(src).toContain('void probeLost(probe, ANDROID ? 3 : 1, 700, ping)');
   });
 
-  it('Android windows learn the server before their first paint; desktop waits at most 300 ms for Performance mode', () => {
+  it('Android windows learn the server before their first paint; every window hydrates i18n within 300 ms', () => {
     const main = readFileSync('src/main.tsx', 'utf8').replace(/\r\n/g, '\n');
     expect(main).toContain('const paint = () => root.render(');
     expect(main).toContain(
-      'if (waitsForCacheFileServer()) void awaitCacheFileServer().finally(paint);\n' +
-        'else if (!IS_MOBILE) void paintAfter(installPerformanceMode(), 300).then(paint);\n' +
-        'else paint();',
+      'const i18nReady = paintAfter(installI18n(), 300);\n' +
+        'if (waitsForCacheFileServer()) void Promise.all([awaitCacheFileServer(), i18nReady]).finally(paint);\n' +
+        'else if (!IS_MOBILE) void Promise.all([paintAfter(installPerformanceMode(), 300), i18nReady]).then(paint);\n' +
+        'else void i18nReady.then(paint);',
     );
     expect(main.match(/root\.render\(/g)).toHaveLength(1);
   });
