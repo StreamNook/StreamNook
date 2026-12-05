@@ -189,7 +189,23 @@ struct Directory {
     /// Unix seconds of the last failed fetch since the last success, for
     /// `MAX_AGE_SECS`.
     failed_at: Option<u64>,
+    /// Consecutive failures since the last success, for retry backoff so a
+    /// persistently timing-out provider (e.g. hidden TikTok WebView on macOS)
+    /// does not spawn a new window every minute forever.
+    consecutive_failures: u32,
     in_flight: bool,
+}
+
+/// Minimum wait between fetch starts given `consecutive_failures`.
+/// Keeps the first two retries at `RETRY_FLOOR_SECS` (transient hiccups), then
+/// backs off to 5 min -> 15 min -> 30 min.
+fn retry_floor_secs(consecutive_failures: u32) -> u64 {
+    match consecutive_failures {
+        0..=2 => RETRY_FLOOR_SECS,
+        3 => 300,
+        4 => 900,
+        _ => 1800,
+    }
 }
 
 impl Directory {
@@ -237,9 +253,10 @@ impl UnifiedDiscover {
     pub fn begin_fetch(&mut self, provider: &str, now: u64, max_age: u64) -> bool {
         let dir = self.directories.entry(provider.to_string()).or_default();
         let fresh = dir.fetched_at.is_some_and(|t| now.saturating_sub(t) < max_age);
+        let floor = retry_floor_secs(dir.consecutive_failures);
         let too_soon = dir
             .started_at
-            .is_some_and(|t| now.saturating_sub(t) < RETRY_FLOOR_SECS);
+            .is_some_and(|t| now.saturating_sub(t) < floor);
         if dir.in_flight || fresh || too_soon {
             return false;
         }
@@ -259,8 +276,12 @@ impl UnifiedDiscover {
                 dir.rows = rows;
                 dir.fetched_at = Some(now);
                 dir.failed_at = None;
+                dir.consecutive_failures = 0;
             }
-            None => dir.failed_at = Some(now),
+            None => {
+                dir.failed_at = Some(now);
+                dir.consecutive_failures = dir.consecutive_failures.saturating_add(1);
+            }
         }
     }
 
@@ -617,6 +638,36 @@ mod tests {
         assert!(!d.begin_fetch("kick", t + MOUNT_STALE_SECS - 1, MOUNT_STALE_SECS));
         assert!(!d.begin_fetch("kick", t + PERIOD_SECS - 1, PERIOD_SECS));
         assert!(d.begin_fetch("kick", t + MOUNT_STALE_SECS, MOUNT_STALE_SECS));
+    }
+
+    #[test]
+    fn repeated_failures_back_off_and_reset_on_success() {
+        let mut d = UnifiedDiscover::default();
+        let mut t = T0;
+        // Failures 1 and 2 keep the 30s floor.
+        for _ in 0..2 {
+            assert!(d.begin_fetch("tiktok", t, MOUNT_STALE_SECS));
+            d.finish_fetch("tiktok", None, t + 1);
+            assert!(!d.begin_fetch("tiktok", t + RETRY_FLOOR_SECS - 1, MOUNT_STALE_SECS));
+            t += RETRY_FLOOR_SECS;
+        }
+        // Failure 3 backs off to 300s (5 min).
+        assert!(d.begin_fetch("tiktok", t, MOUNT_STALE_SECS));
+        d.finish_fetch("tiktok", None, t + 1);
+        assert!(!d.begin_fetch("tiktok", t + 299, MOUNT_STALE_SECS));
+        t += 300;
+        // Failure 4 backs off to 900s (15 min).
+        assert!(d.begin_fetch("tiktok", t, MOUNT_STALE_SECS));
+        d.finish_fetch("tiktok", None, t + 1);
+        assert!(!d.begin_fetch("tiktok", t + 899, MOUNT_STALE_SECS));
+        t += 900;
+        // Success resets the backoff.
+        assert!(d.begin_fetch("tiktok", t, MOUNT_STALE_SECS));
+        d.finish_fetch("tiktok", Some(Vec::new()), t + 1);
+        t += MOUNT_STALE_SECS;
+        assert!(d.begin_fetch("tiktok", t, MOUNT_STALE_SECS));
+        d.finish_fetch("tiktok", None, t + 1);
+        assert!(d.begin_fetch("tiktok", t + RETRY_FLOOR_SECS, MOUNT_STALE_SECS));
     }
 
     #[test]

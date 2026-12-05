@@ -159,6 +159,18 @@ fn cache_summary(app: &AppHandle) -> String {
 /// Walk the snapshot from `self_pid` down and classify every descendant.
 /// Pure, so it is unit-tested without Win32.
 pub fn build_tree(self_pid: u32, entries: &[Entry], kinds: &HashMap<u32, Kind>) -> Vec<(Entry, Kind)> {
+    build_tree_with_extras(self_pid, entries, kinds, &[])
+}
+
+/// Like `build_tree`, plus `extra_roots` owned by this app that the OS spawns
+/// under `launchd` (`PPID = 1`) rather than as direct children — on macOS,
+/// `WKWebView`'s `WebContent`, `GPU`, and `Networking` XPC processes.
+pub fn build_tree_with_extras(
+    self_pid: u32,
+    entries: &[Entry],
+    kinds: &HashMap<u32, Kind>,
+    extra_roots: &[u32],
+) -> Vec<(Entry, Kind)> {
     let mut members: HashMap<u32, Kind> = HashMap::new();
     let mut ordered: Vec<(Entry, Kind)> = Vec::new();
     if let Some(me) = entries.iter().find(|e| e.pid == self_pid) {
@@ -166,6 +178,16 @@ pub fn build_tree(self_pid: u32, entries: &[Entry], kinds: &HashMap<u32, Kind>) 
         ordered.push((me.clone(), Kind::Rust));
     } else {
         return ordered;
+    }
+    for &root_pid in extra_roots {
+        if root_pid == self_pid || members.contains_key(&root_pid) {
+            continue;
+        }
+        if let Some(e) = entries.iter().find(|e| e.pid == root_pid) {
+            let kind = classify(e, self_pid, kinds);
+            members.insert(e.pid, kind);
+            ordered.push((e.clone(), kind));
+        }
     }
     // Children can appear before their parents in a snapshot, so iterate until
     // a pass adds nothing. The tree is a dozen processes; this is cheap.
@@ -413,6 +435,7 @@ mod imp {
     ///
     /// Returns `None` for a process this does not recognise, leaving
     /// `build_tree` to fall back to its own Plugin/Other reasoning.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     fn kind_from_name(name: &str) -> Option<Kind> {
         // `ps` reports these as bare bundle executables, lowercased by
         // `platform::process`.
@@ -450,6 +473,7 @@ mod imp {
     /// parent: a child of the sandboxed zygote is a renderer, a child of the
     /// unsandboxed one (`--no-zygote-sandbox`) is the GPU process. A zygote
     /// itself (parent is the browser) is a webview process of no other kind.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     fn kind_from_cmdline(own: &str, parent: Option<&str>) -> Option<Kind> {
         fn type_of(cmdline: &str) -> Option<&str> {
             cmdline.split('\0').find_map(|arg| arg.strip_prefix("--type="))
@@ -470,31 +494,60 @@ mod imp {
         })
     }
 
-    pub fn webview_kinds(_app: &AppHandle) -> HashMap<u32, Kind> {
-        let procs = crate::platform::process::tree();
-        let cmdlines: HashMap<u32, String> = if cfg!(target_os = "linux") {
+    pub fn webview_kinds(app: &AppHandle) -> HashMap<u32, Kind> {
+        #[cfg(target_os = "macos")]
+        {
+            // On macOS, WebKit spawns WebContent/GPU/Networking as launchd XPC
+            // services (PPID = 1), so query only the PIDs our own WKWebViews
+            // report rather than scraping every Safari/system WebKit process.
+            let mut out = HashMap::new();
+            let deadline = std::time::Instant::now() + KIND_QUERY_TIMEOUT;
+            for win in app.webview_windows().into_values() {
+                let Some(rem) = deadline.checked_duration_since(std::time::Instant::now()) else {
+                    break;
+                };
+                if let Some(pids) = crate::platform::webkit_pids::pids_for_window(&win, rem) {
+                    if let Some(p) = pids.web_content {
+                        out.insert(p, Kind::Renderer);
+                    }
+                    if let Some(p) = pids.gpu {
+                        out.insert(p, Kind::Gpu);
+                    }
+                    if let Some(p) = pids.networking {
+                        out.insert(p, Kind::Utility);
+                    }
+                }
+            }
+            out
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = app;
+            let procs = crate::platform::process::tree();
+            let cmdlines: HashMap<u32, String> = if cfg!(target_os = "linux") {
+                procs
+                    .iter()
+                    .filter_map(|p| {
+                        std::fs::read_to_string(format!("/proc/{}/cmdline", p.pid))
+                            .ok()
+                            .map(|c| (p.pid, c))
+                    })
+                    .collect()
+            } else {
+                HashMap::new()
+            };
             procs
-                .iter()
+                .into_iter()
                 .filter_map(|p| {
-                    std::fs::read_to_string(format!("/proc/{}/cmdline", p.pid))
-                        .ok()
-                        .map(|c| (p.pid, c))
+                    kind_from_name(&p.name)
+                        .or_else(|| {
+                            let own = cmdlines.get(&p.pid)?;
+                            kind_from_cmdline(own, cmdlines.get(&p.parent).map(String::as_str))
+                        })
+                        .map(|k| (p.pid, k))
                 })
                 .collect()
-        } else {
-            HashMap::new()
-        };
-        procs
-            .into_iter()
-            .filter_map(|p| {
-                kind_from_name(&p.name)
-                    .or_else(|| {
-                        let own = cmdlines.get(&p.pid)?;
-                        kind_from_cmdline(own, cmdlines.get(&p.parent).map(String::as_str))
-                    })
-                    .map(|k| (p.pid, k))
-            })
-            .collect()
+        }
     }
 
     pub fn sample_tree(kinds: &HashMap<u32, Kind>) -> Option<Vec<ProcRow>> {
@@ -515,8 +568,13 @@ mod imp {
             })
             .collect();
 
+        let extra_roots: Vec<u32> = if cfg!(target_os = "macos") {
+            kinds.keys().copied().collect()
+        } else {
+            Vec::new()
+        };
         let rss = rss_by_pid();
-        let rows = build_tree(self_pid, &entries, kinds)
+        let rows = build_tree_with_extras(self_pid, &entries, kinds, &extra_roots)
             .into_iter()
             .map(|(e, kind)| {
                 let ws_mb = rss.get(&e.pid).copied().unwrap_or(0) / 1024;
@@ -719,6 +777,25 @@ mod tests {
         assert_eq!(me.pid, std::process::id());
         let line = format_line(&rows);
         assert!(line.starts_with("tree ws="), "{line}");
+    }
+
+    #[test]
+    fn extra_roots_include_launchd_owned_webkit_helpers_without_sweeping_others() {
+        let entries = vec![
+            e(100, 1, "streamnook"),
+            e(200, 1, "com.apple.webkit.webcontent"),
+            e(201, 1, "com.apple.webkit.gpu"),
+            e(999, 1, "com.apple.webkit.webcontent"), // another app (e.g. Safari)
+        ];
+        let kinds: HashMap<u32, Kind> =
+            [(200, Kind::Renderer), (201, Kind::Gpu)].into_iter().collect();
+        let tree = build_tree_with_extras(100, &entries, &kinds, &[200, 201]);
+        let by_pid: HashMap<u32, Kind> = tree.iter().map(|(e, k)| (e.pid, *k)).collect();
+        assert_eq!(by_pid.len(), 3);
+        assert_eq!(by_pid[&100], Kind::Rust);
+        assert_eq!(by_pid[&200], Kind::Renderer);
+        assert_eq!(by_pid[&201], Kind::Gpu);
+        assert!(!by_pid.contains_key(&999));
     }
 
     #[test]

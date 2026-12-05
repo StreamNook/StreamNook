@@ -43,6 +43,8 @@ pub mod responsiveness;
 pub mod shell_cookies;
 pub mod webview_store;
 pub mod webview_url;
+#[cfg(desktop)]
+pub mod webkit_pids;
 /// The app's windows are built with Apple's Writing Tools off (macOS 27's
 /// "Write with Siri" button covered the chat box's buttons).
 #[cfg(desktop)]
