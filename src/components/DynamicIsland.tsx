@@ -1,7 +1,7 @@
 import { Fragment, useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Archive, Bell, BellOff, Radio, MessageCircle, User, Download, Award, Check, CheckCheck, Info, CheckCircle2, AlertTriangle, XCircle, AtSign, Reply, Highlighter } from 'lucide-react';
+import { Archive, Bell, BellOff, Radio, MessageCircle, User, Download, Award, Check, CheckCheck, Info, CheckCircle2, AlertTriangle, XCircle, AtSign, Reply, Highlighter, RefreshCw } from 'lucide-react';
 import { X, SpeakerSlash, Trash, PuzzlePiece, Package, Gift, Sparkle, ChatsCircle, GearSix } from 'phosphor-react';
 import { listen, emit } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
@@ -43,6 +43,7 @@ import { WhisperParts } from './whispers/WhisperParts';
 import { isProviderId } from '../types/providers';
 import { Logger } from '../utils/logger';
 import { LiveAlertIslandAction } from './LiveAlertIslandAction';
+import { useWatchStreaks, WatchStreaksList } from './WatchStreaksPanel';
 import { formatBadgeDateInfo } from '../utils/badgeWindow';
 import { windowStatusAt, type WindowRun } from '../services/badgeStanding';
 import { lastUpdateStatus, type BundleUpdateStatus } from '../services/updateStatus';
@@ -658,7 +659,9 @@ const DynamicIsland = () => {
     // Highlights, Whispers). Whispers live here rather than behind a title bar
     // button of their own; All also lists the island's own entries.
     const [inboxFilter, setInboxFilter] = useState<InboxFilterId>('all');
+    const [streaksTabActive, setStreaksTabActive] = useState(false);
     const inbox = useInboxView('island', !IS_MOBILE, inboxFilter);
+    const watchStreaks = useWatchStreaks(!IS_MOBILE);
     const inboxCounts = useInboxCounts();
     const islandUnread = inboxCounts?.island ?? 0;
     const mutedRooms = settings.mentions?.muted_channels;
@@ -669,6 +672,10 @@ const DynamicIsland = () => {
     useEffect(() => {
         if (!isExpanded) return;
         invoke('inbox_opened').catch((e) => Logger.debug('[DynamicIsland] inbox_opened failed:', e));
+        if (streaksTabActive) {
+            void watchStreaks.refresh();
+        }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isExpanded]);
 
     // Opening a mention: Rust marks it read, its chat opens and scrolls to it.
@@ -1990,7 +1997,8 @@ const DynamicIsland = () => {
     useEffect(() => {
         if (mentionFocusNonce === undefined || IS_MOBILE) return;
         setIsExpanded(true);
-        // A mention is on the All and Mentions tabs, never Whispers.
+        // A mention is on the All and Mentions tabs, never Whispers or Streaks.
+        setStreaksTabActive(false);
         setInboxFilter((f) => (f === 'whispers' ? 'all' : f));
     }, [mentionFocusNonce]);
     const focusedMentionRow = useInboxFocus({
@@ -2152,10 +2160,10 @@ const DynamicIsland = () => {
     // scroll (the rows' own estimate has no room for them).
     const dayHeadersHeight = hasSeveralDays ? dayCount * DAY_HEADER_HEIGHT : 0;
     // The tabs, once Rust has said which there are.
-    const showTabs = inbox.chips.length > 1;
+    const showTabs = inbox.chips.length > 1 || watchStreaks.isAuthenticated;
     // The header's bulk actions speak for the whole history, so they live on
     // the All tab; a narrower tab keeps each row's own.
-    const onAllTab = inboxFilter === 'all';
+    const onAllTab = !streaksTabActive && inboxFilter === 'all';
     const overflow = items.length - shown.length;
 
     return (
@@ -2319,7 +2327,11 @@ const DynamicIsland = () => {
                                 maxHeight,
                                 surfaceMaxHeight ?? Infinity,
                                 (showTabs ? TAB_ROW_HEIGHT : 0)
-                                    + (visibleItems.length > 0 ? 64 + dayHeadersHeight + visibleItems.length * itemHeight : EMPTY_PANEL_HEIGHT),
+                                    + (streaksTabActive
+                                        ? (watchStreaks.rows.length > 0
+                                            ? 64 + watchStreaks.rows.length * 60 + (watchStreaks.claimError ? 42 : 0)
+                                            : EMPTY_PANEL_HEIGHT)
+                                        : (visibleItems.length > 0 ? 64 + dayHeadersHeight + visibleItems.length * itemHeight : EMPTY_PANEL_HEIGHT)),
                             )
                             : (anchor?.height ?? 28),
                     }}
@@ -2455,6 +2467,23 @@ const DynamicIsland = () => {
 
                                     <span className="flex-1" />
 
+                                    {streaksTabActive && (
+                                        <Tooltip content="Refresh watch streaks" side="bottom">
+                                            <button
+                                                type="button"
+                                                disabled={watchStreaks.loading}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    void watchStreaks.refresh();
+                                                }}
+                                                className="sn-notif-action disabled:opacity-40"
+                                                aria-label="Refresh watch streaks"
+                                                data-keeps-player-fullscreen
+                                            >
+                                                <RefreshCw size={14} className={watchStreaks.loading ? 'animate-spin' : ''} />
+                                            </button>
+                                        </Tooltip>
+                                    )}
                                     {/* The Whispers window, for a conversation
                                         not in the list yet or the full thread.
                                         Its title bar button is gone: whispers
@@ -2537,7 +2566,7 @@ const DynamicIsland = () => {
                                     >
                                         <div className="sn-notif-tabs-track">
                                         {inbox.chips.map((chip) => {
-                                            const on = chip.id === inboxFilter;
+                                            const on = !streaksTabActive && chip.id === inboxFilter;
                                             return (
                                                 <button
                                                     key={chip.id}
@@ -2545,6 +2574,7 @@ const DynamicIsland = () => {
                                                     role="tab"
                                                     aria-selected={on}
                                                     onClick={() => {
+                                                        setStreaksTabActive(false);
                                                         setInboxFilter(chip.id);
                                                         historyRef.current?.scrollTo({ top: 0 });
                                                     }}
@@ -2562,6 +2592,29 @@ const DynamicIsland = () => {
                                                 </button>
                                             );
                                         })}
+                                        {watchStreaks.isAuthenticated && (
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={streaksTabActive}
+                                                onClick={() => {
+                                                    setStreaksTabActive(true);
+                                                    void watchStreaks.refresh();
+                                                    historyRef.current?.scrollTo({ top: 0 });
+                                                }}
+                                                className={`sn-notif-tab${streaksTabActive ? ' is-on' : ''}`}
+                                                data-keeps-player-fullscreen
+                                            >
+                                                <span className="sn-notif-tab-label">
+                                                    Streaks
+                                                    {watchStreaks.claimableCount > 0 && (
+                                                        <span className="sn-notif-tab-count sn-notif-tab-count--amber">
+                                                            {watchStreaks.claimableCount > 99 ? '99+' : watchStreaks.claimableCount}
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            </button>
+                                        )}
                                         </div>
                                     </div>
                                 )}
@@ -2581,7 +2634,15 @@ const DynamicIsland = () => {
                                         }
                                     }}
                                 >
-                                    {items.length === 0 ? (
+                                    {streaksTabActive ? (
+                                        <WatchStreaksList
+                                            state={watchStreaks}
+                                            onSelectStream={(stream) => {
+                                                setIsExpanded(false);
+                                                void useAppStore.getState().startStream(stream.user_login, stream);
+                                            }}
+                                        />
+                                    ) : items.length === 0 ? (
                                         <div className="flex flex-col items-center justify-center gap-3 py-14">
                                             <span className="sn-notif-empty-ring">
                                                 {inboxFilter === 'whispers'

@@ -1,7 +1,6 @@
 import { Window } from '@tauri-apps/api/window';
 import { Settings, Proportions, Download, Check, Pin, PinOff, Lightbulb } from 'lucide-react';
 import { DropsPreviewCard } from './titlebar/DropsPreviewCard';
-import { WatchStreaksButton } from './titlebar/WatchStreaksButton';
 import { Minus, X, CornersOut, CornersIn, ArrowsOut, ArrowsIn, Medal, Package, PuzzlePiece } from 'phosphor-react';
 import { IS_MAC, MAC_TRAFFIC_LIGHT_INSET_PX } from '../utils/platform';
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
@@ -39,6 +38,7 @@ import { useTitleBarAutoHide, useTitleBarLifted } from '../hooks/useTitleBarAuto
 import { useTitleBarReadoutFit } from '../hooks/useTitleBarReadoutFit';
 import { exitPlayerFullscreen, exitPlayerFullscreenForBarAction } from '../utils/windowFullscreen';
 import { opensPageOverPlayer, pointerAtTopEdge, titleBarTuckMode, titleBarTucked } from '../utils/titleBarTuck';
+import { prefetchOverlay } from '../utils/menuPrefetch';
 
 /** Maps a bundle-update-progress payload to a 0–100 fill. The download stage
  *  carries a real byte percentage ("Downloading 47%"); the quick post-download
@@ -902,6 +902,8 @@ const TitleBar = () => {
               return (
                 <Tooltip content={title} delay={200} disabled={previewShown}>
                   <button
+                    onMouseEnter={() => prefetchOverlay('drops')}
+                    onFocus={() => prefetchOverlay('drops')}
                     onClick={() => setShowDropsOverlay(true)}
                     className={`titlebar-icon-btn ${showProgressBadge ? 'gap-1' : ''}`}
                   >
@@ -971,9 +973,6 @@ const TitleBar = () => {
             )}
           </div>
 
-          {/* Watch Streaks Button — shows active & claimable watch streaks for live followed channels (SN-769) */}
-          <WatchStreaksButton />
-
           {/* Marketplace Button — opens the plugin store. Badged when installed
               plugins have updates available, so users know without opening it. */}
           <Tooltip
@@ -985,6 +984,8 @@ const TitleBar = () => {
             delay={200}
           >
             <button
+              onMouseEnter={() => prefetchOverlay('marketplace')}
+              onFocus={() => prefetchOverlay('marketplace')}
               onClick={() => setShowMarketplaceOverlay(true)}
               className="titlebar-icon-btn relative"
             >
@@ -1006,6 +1007,8 @@ const TitleBar = () => {
           {/* Badges Button — dynamic badge icon that cycles on unhover */}
           <Tooltip content="Global Cosmetics" delay={200}>
             <button
+              onMouseEnter={() => prefetchOverlay('badges')}
+              onFocus={() => prefetchOverlay('badges')}
               onClick={() => setShowBadgesOverlay(true)}
               onMouseLeave={cycleBadgeIcon}
               className="titlebar-icon-btn"
@@ -1042,6 +1045,14 @@ const TitleBar = () => {
           {/* Settings */}
           <Tooltip content={t('nav-settings')} delay={200}>
             <button
+              onMouseEnter={() => {
+                prefetchOverlay('settings');
+                prefetchOverlay('settingsPlayer');
+              }}
+              onFocus={() => {
+                prefetchOverlay('settings');
+                prefetchOverlay('settingsPlayer');
+              }}
               onClick={() => openSettings()}
               className="titlebar-icon-btn settings-gear-btn"
             >
