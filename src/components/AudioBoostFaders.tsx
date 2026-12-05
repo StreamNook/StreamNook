@@ -52,8 +52,8 @@ export const Fader = ({
   hint?: string;
   onChange: (v: number) => void;
 }) => (
-  <div className="flex flex-col items-center gap-2">
-    <span className="text-[12px] font-semibold text-textPrimary tabular-nums">{display}</span>
+  <div className="flex w-14 flex-shrink-0 flex-col items-center gap-2">
+    <span className="whitespace-nowrap text-center text-[12px] font-semibold text-textPrimary tabular-nums">{display}</span>
     <input
       type="range"
       min={min}
@@ -96,7 +96,7 @@ export const AudioBoostControls = ({
     </div>
     {note && <p className="-mt-1 mb-3 text-[11px] text-textSecondary">{note}</p>}
     <div className={boost.enabled ? '' : 'opacity-50 pointer-events-none'}>
-      <div className="flex flex-wrap items-end justify-center gap-x-5 gap-y-4">
+      <div className="flex flex-wrap items-end justify-center gap-x-3.5 gap-y-4">
         {audioBoostFaderDefs(boost).map((d) => (
           <Fader
             key={d.key}
