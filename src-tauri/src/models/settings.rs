@@ -1173,6 +1173,10 @@ pub struct AutoSwitchSettings {
     // setting was dropped on every save.
     #[serde(default)]
     pub stay_in_offline_chat: bool,
+    /// Ordered Twitch logins preferred when `mode == FollowedStreams` (SN-760).
+    /// The first live channel in this list wins; falls back to highest viewers.
+    #[serde(default)]
+    pub priority_channels: Vec<String>,
 }
 
 impl Default for AutoSwitchSettings {
@@ -1183,6 +1187,7 @@ impl Default for AutoSwitchSettings {
             show_notification: true,
             auto_redirect_on_raid: true, // Enabled by default
             stay_in_offline_chat: false,
+            priority_channels: Vec::new(),
         }
     }
 }

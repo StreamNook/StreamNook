@@ -1038,10 +1038,26 @@ fn notice(show: bool, message: String, error: bool) -> Option<Notice> {
     show.then_some(Notice { message, error })
 }
 
-/// The auto-switch target from the candidate list: the busiest stream that is
-/// not the one that just ended.
-fn pick_target(mut streams: Vec<TwitchStream>, ended_login: &str, sort_by_viewers: bool) -> Option<TwitchStream> {
+/// The auto-switch target from the candidate list: when `priority_channels`
+/// names live channels (case-insensitive login match), the first live one in
+/// priority order wins (SN-760); otherwise the busiest stream that is not the
+/// one that just ended.
+fn pick_target(
+    mut streams: Vec<TwitchStream>,
+    ended_login: &str,
+    sort_by_viewers: bool,
+    priority_channels: &[String],
+) -> Option<TwitchStream> {
     streams.retain(|s| !s.user_login.eq_ignore_ascii_case(ended_login));
+    for wanted in priority_channels {
+        let wanted = wanted.trim();
+        if wanted.is_empty() {
+            continue;
+        }
+        if let Some(pos) = streams.iter().position(|s| s.user_login.eq_ignore_ascii_case(wanted)) {
+            return Some(streams.swap_remove(pos));
+        }
+    }
     if sort_by_viewers {
         streams.sort_by(|a, b| b.viewer_count.cmp(&a.viewer_count));
     }
@@ -1187,7 +1203,7 @@ async fn decide_offline(
                         .await
                 }
             };
-            match pick_target(found.map(|(s, _)| s).unwrap_or_default(), login, false) {
+            match pick_target(found.map(|(s, _)| s).unwrap_or_default(), login, false, &[]) {
                 Some(stream) => stream,
                 None => {
                     return OfflineDecision::Stop {
@@ -1201,7 +1217,7 @@ async fn decide_offline(
             }
         }
         AutoSwitchMode::FollowedStreams => match TwitchService::get_followed_streams(state).await {
-            Ok(followed) => match pick_target(followed, login, true) {
+            Ok(followed) => match pick_target(followed, login, true, &auto.priority_channels) {
                 Some(stream) => stream,
                 None => {
                     return OfflineDecision::Stop {
@@ -1432,21 +1448,51 @@ mod tests {
 
     #[test]
     fn the_ended_stream_is_never_the_target() {
-        let picked = pick_target(vec![stream("Ended", 900), stream("next", 10)], "ended", false);
+        let picked = pick_target(vec![stream("Ended", 900), stream("next", 10)], "ended", false, &[]);
         assert_eq!(picked.map(|s| s.user_login), Some("next".to_string()));
-        assert!(pick_target(vec![stream("ended", 5)], "ended", false).is_none());
+        assert!(pick_target(vec![stream("ended", 5)], "ended", false, &[]).is_none());
     }
 
     #[test]
     fn followed_candidates_go_to_the_busiest() {
-        let picked = pick_target(vec![stream("a", 10), stream("b", 300), stream("c", 40)], "x", true);
+        let picked = pick_target(vec![stream("a", 10), stream("b", 300), stream("c", 40)], "x", true, &[]);
         assert_eq!(picked.map(|s| s.user_login), Some("b".to_string()));
+    }
+
+    #[test]
+    fn followed_priority_channels_beat_viewer_count_and_fall_back_when_offline() {
+        let priority = vec!["offline_fav".into(), "A".into(), "c".into()];
+        let picked = pick_target(
+            vec![stream("a", 10), stream("b", 5000), stream("c", 40)],
+            "x",
+            true,
+            &priority,
+        );
+        assert_eq!(picked.map(|s| s.user_login), Some("a".to_string()));
+
+        // Ended stream is never re-picked even if listed first in priority.
+        let picked_after_ended = pick_target(
+            vec![stream("a", 10), stream("b", 5000), stream("c", 40)],
+            "a",
+            true,
+            &priority,
+        );
+        assert_eq!(picked_after_ended.map(|s| s.user_login), Some("c".to_string()));
+
+        // When none of the prioritized channels are live, falls back to highest viewers.
+        let fallback = pick_target(
+            vec![stream("b", 5000), stream("d", 100)],
+            "x",
+            true,
+            &["offline_fav".into()],
+        );
+        assert_eq!(fallback.map(|s| s.user_login), Some("b".to_string()));
     }
 
     #[test]
     fn category_candidates_keep_the_api_order() {
         // Helix already returns a category's streams busiest first.
-        let picked = pick_target(vec![stream("first", 10), stream("second", 300)], "x", false);
+        let picked = pick_target(vec![stream("first", 10), stream("second", 300)], "x", false, &[]);
         assert_eq!(picked.map(|s| s.user_login), Some("first".to_string()));
     }
 

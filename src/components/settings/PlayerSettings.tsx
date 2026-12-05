@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
 import { settingsOnceLoaded } from '../../utils/settingsOnceLoaded';
 import { restartApp } from '../../utils/restartApp';
 import { Dropdown } from '../ui/Dropdown';
@@ -128,6 +129,9 @@ const PlayerSettings = () => {
   const autoSwitchNotification = autoSwitch?.show_notification ?? true;
   const autoSwitchRaid = autoSwitch?.auto_redirect_on_raid ?? true;
   const autoSwitchOfflineChat = autoSwitch?.stay_in_offline_chat ?? false;
+  const autoSwitchPriority = autoSwitch?.priority_channels ?? [];
+  const [priorityDraft, setPriorityDraft] = useState('');
+  const followedStreams = useAppStore((s) => s.followedStreams);
   const videoPlayer = settings.video_player;
 
   // Patch a few top-level video_player fields at once.
@@ -197,9 +201,34 @@ const PlayerSettings = () => {
         show_notification: autoSwitchNotification,
         auto_redirect_on_raid: autoSwitchRaid,
         stay_in_offline_chat: autoSwitchOfflineChat,
+        priority_channels: autoSwitchPriority,
         ...patch,
       },
     });
+  };
+
+  const addPriorityChannel = (raw: string) => {
+    const clean = raw.trim().replace(/^@/, '').toLowerCase();
+    if (!clean) return;
+    if (autoSwitchPriority.some((c) => c.toLowerCase() === clean)) {
+      setPriorityDraft('');
+      return;
+    }
+    setAutoSwitch({ priority_channels: [...autoSwitchPriority, clean] });
+    setPriorityDraft('');
+  };
+
+  const movePriorityChannel = (index: number, delta: -1 | 1) => {
+    const nextIdx = index + delta;
+    if (nextIdx < 0 || nextIdx >= autoSwitchPriority.length) return;
+    const next = [...autoSwitchPriority];
+    const [moved] = next.splice(index, 1);
+    next.splice(nextIdx, 0, moved);
+    setAutoSwitch({ priority_channels: next });
+  };
+
+  const removePriorityChannel = (index: number) => {
+    setAutoSwitch({ priority_channels: autoSwitchPriority.filter((_, i) => i !== index) });
   };
 
   // Undefined = all buttons shown (default). Toggling one switches to an explicit
@@ -286,6 +315,106 @@ const PlayerSettings = () => {
                   />
                 }
               />
+              {autoSwitchMode === 'followed_streams' && (
+                <div className="pt-2 border-t border-borderSubtle space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-medium text-textPrimary">Priority order</div>
+                      <div className="text-[11px] text-textMuted">
+                        Switch to the first live channel in this list before falling back to highest viewers.
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={priorityDraft}
+                      onChange={(e) => setPriorityDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addPriorityChannel(priorityDraft);
+                        }
+                      }}
+                      placeholder="Add Twitch username..."
+                      aria-label="Add auto-switch priority channel"
+                      className="flex-1 min-w-0 rounded-lg border border-borderSubtle bg-glass/60 px-2.5 py-1.5 text-xs text-textPrimary placeholder:text-textMuted focus:border-accent/60 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => addPriorityChannel(priorityDraft)}
+                      disabled={!priorityDraft.trim()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-borderSubtle bg-glass px-2.5 py-1.5 text-xs font-medium text-textPrimary hover:bg-glass-hover disabled:opacity-40 transition-colors"
+                    >
+                      <Plus size={12} />
+                      Add
+                    </button>
+                  </div>
+                  {followedStreams.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {followedStreams
+                        .filter((s) => !autoSwitchPriority.some((c) => c.toLowerCase() === s.user_login.toLowerCase()))
+                        .slice(0, 6)
+                        .map((s) => (
+                          <button
+                            key={s.user_login}
+                            type="button"
+                            onClick={() => addPriorityChannel(s.user_login)}
+                            className="inline-flex items-center gap-1 rounded-full border border-borderSubtle bg-glass/40 px-2 py-0.5 text-[11px] text-textSecondary hover:bg-glass hover:text-textPrimary transition-colors"
+                          >
+                            <Plus size={10} />
+                            {s.user_name || s.user_login}
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                  {autoSwitchPriority.length > 0 && (
+                    <ol className="space-y-1">
+                      {autoSwitchPriority.map((ch, i) => (
+                        <li
+                          key={ch}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-borderSubtle bg-glass/40 px-2.5 py-1.5 text-xs"
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className="w-4 text-center text-[10px] font-semibold tabular-nums text-textMuted">
+                              {i + 1}
+                            </span>
+                            <span className="truncate font-medium text-textPrimary">{ch}</span>
+                          </span>
+                          <span className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => movePriorityChannel(i, -1)}
+                              disabled={i === 0}
+                              aria-label={`Move ${ch} up`}
+                              className="p-1 rounded text-textMuted hover:bg-glass hover:text-textPrimary disabled:opacity-30 transition-colors"
+                            >
+                              <ArrowUp size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => movePriorityChannel(i, 1)}
+                              disabled={i === autoSwitchPriority.length - 1}
+                              aria-label={`Move ${ch} down`}
+                              className="p-1 rounded text-textMuted hover:bg-glass hover:text-textPrimary disabled:opacity-30 transition-colors"
+                            >
+                              <ArrowDown size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removePriorityChannel(i)}
+                              aria-label={`Remove ${ch}`}
+                              className="p-1 rounded text-textMuted hover:bg-glass hover:text-red-400 transition-colors"
+                            >
+                              <X size={12} />
+                            </button>
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              )}
             </SubControls>
           )}
         </SettingsRow>

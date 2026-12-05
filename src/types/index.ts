@@ -1441,6 +1441,7 @@ export interface AutoSwitchSettings {
   show_notification: boolean;   // Show toast when auto-switching
   auto_redirect_on_raid?: boolean; // Automatically follow raids to the target channel
   stay_in_offline_chat?: boolean;  // Do not auto-switch if stream goes offline, instead fallback to offline chat mode
+  priority_channels?: string[];    // Ordered Twitch logins preferred when mode === 'followed_streams' (SN-760)
 }
 
 // Compact View Presets
