@@ -6,20 +6,21 @@ const root = resolve(__dirname, '..', '..', '..');
 const read = (rel: string) => readFileSync(resolve(root, rel), 'utf8');
 
 describe('desktop watch section placement', () => {
-  it('places OwnWatchSection right after LinkedAccountsSection in ProfileSettings, never inside ProfileOverview', () => {
+  it('unifies WatchSection into ProfileOverview at the top of Overview, ahead of LinkedAccountsSection', () => {
     const settings = read('src/components/settings/ProfileSettings.tsx');
     const overview = read('src/components/settings/ProfileOverview.tsx');
-    expect(overview).not.toContain('WatchSection');
-    expect(overview).not.toContain('useWatchSection');
+    expect(overview).toContain('<WatchSection');
+    expect(overview).toContain('useWatchSection');
 
     const overviewIdx = settings.indexOf("profileTab === 'overview'");
+    const profileOverviewIdx = settings.indexOf('<ProfileOverview', overviewIdx);
     const linkedIdx = settings.indexOf('<LinkedAccountsSection />', overviewIdx);
-    const ownIdx = settings.indexOf('<OwnWatchSection', overviewIdx);
     const customizeIdx = settings.indexOf("profileTab === 'customize'", overviewIdx);
     expect(overviewIdx).toBeGreaterThan(-1);
-    expect(linkedIdx).toBeGreaterThan(-1);
-    expect(ownIdx).toBeGreaterThan(linkedIdx);
-    expect(ownIdx).toBeLessThan(customizeIdx);
+    expect(profileOverviewIdx).toBeGreaterThan(overviewIdx);
+    expect(linkedIdx).toBeGreaterThan(profileOverviewIdx);
+    expect(linkedIdx).toBeLessThan(customizeIdx);
+    expect(settings).not.toContain('<OwnWatchSection');
   });
 
   it('places CardWatchSection as the last child of profile-body in UserProfileCard', () => {

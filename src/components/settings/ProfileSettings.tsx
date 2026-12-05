@@ -81,7 +81,6 @@ import { invoke } from '@tauri-apps/api/core';
 import { Logger } from '../../utils/logger';
 import LinkedAccountsSection from './LinkedAccountsSection';
 import ProfileOverview from './ProfileOverview';
-import { OwnWatchSection } from '../profile/OwnWatchSection';
 import { RecapProfileSeason } from '../recap/RecapShelf';
 import { useBadgeProgress } from '../../services/badgeProgress';
 import { BadgeProgressBar, BadgeProgressLines } from '../badge/BadgeProgressBar';
@@ -1538,6 +1537,7 @@ const ProfileSettings = () => {
             seventvPaintCount={allSeventvPaints.length}
             seventvBadgeCount={seventvBadges.length}
             ownedCosmeticsCount={ownedCosmetics.length}
+            hiddenSections={hiddenSecs}
           />
 
           {/* Accounts belong on the tab Profile actually opens on. This panel
@@ -1546,7 +1546,6 @@ const ProfileSettings = () => {
               cosmetics screen. It is identity, not decoration, and it is now the
               one place Twitch, Kick and YouTube are all managed. */}
           <LinkedAccountsSection />
-          <OwnWatchSection expectedId={currentUser.user_id} hiddenSections={hiddenSecs} />
         </>
       )}
 

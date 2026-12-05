@@ -44,6 +44,10 @@ import TopEmotesSection from './TopEmotesSection';
 import { RecapProfileYears } from '../recap/RecapShelf';
 import { ProfileAccentContext, ProfileCompactContext } from './profileAccentContext';
 import { isStatHidden, type ProfileStatKey } from '../../services/profileVisibility';
+import { useFlat, useLowPower } from '../../utils/lowPower';
+import { WatchSection } from '../profile/watch/WatchSection';
+import { useWatchSection } from '../profile/watch/useWatchSection';
+import '../profile/watch/WatchSection.css';
 
 interface ProfileOverviewProps {
   userId: string;
@@ -144,31 +148,31 @@ const StatTile = ({
   const [valueEl, setValueEl] = useState<HTMLDivElement | null>(null);
   useEffect(() => (valueEl ? fitHeaderDensity(valueEl, 1, 0) : undefined), [valueEl]);
   const inner = (
-    // glass-tile = display depth (top-lit material + layering), NOT a button.
+    // glaze-inset = recessed display tile matching WatchSection's visual system.
     <div
-      className={`glass-tile h-full ${compact ? 'p-2.5' : 'p-4'}`}
+      className={`glaze-inset rounded-[10px] h-full ${compact ? 'p-2.5' : 'px-3.5 py-3'}`}
       style={accentRgb ? { borderColor: `rgba(${accentRgb}, 0.16)` } : undefined}
     >
-      <div className={`flex items-center gap-1.5 ${compact ? 'mb-1' : 'mb-2'}`}>
+      <div className={`flex items-center gap-1.5 ${compact ? 'mb-1' : 'mb-1.5'}`}>
         <span className="flex flex-shrink-0 items-center justify-center" style={color ? { color } : undefined}>
-          {glyph ?? (Icon ? <Icon size={compact ? 15 : 17} strokeWidth={2.25} /> : null)}
+          {glyph ?? (Icon ? <Icon size={compact ? 14 : 15} strokeWidth={2.25} /> : null)}
         </span>
-        <span className={`font-medium uppercase tracking-[0.14em] text-textMuted ${compact ? 'text-[10px]' : 'text-[11px]'}`}>
+        <span className={`font-mono font-medium uppercase tracking-[0.08em] text-textMuted ${compact ? 'text-[9.5px]' : 'text-[10.5px]'}`}>
           {label}
         </span>
       </div>
       {value !== undefined ? (
-        <div className={`truncate font-bold tabular-nums text-textPrimary ${compact ? 'text-base' : 'text-2xl'}`}>{display}</div>
+        <div className={`truncate font-extrabold tracking-[-0.02em] tabular-nums text-textPrimary ${compact ? 'text-base' : 'text-[22px] leading-tight'}`}>{display}</div>
       ) : (
         <div
           ref={setValueEl}
-          className={`sn-stat-value truncate font-bold tabular-nums text-textPrimary ${compact ? 'text-base' : 'text-2xl'}`}
+          className={`sn-stat-value truncate font-extrabold tracking-[-0.02em] tabular-nums text-textPrimary ${compact ? 'text-base' : 'text-[22px] leading-tight'}`}
         >
           <span className="sn-stat-full">{display}</span>
           <span className="sn-stat-short">{formatShortCount(animated)}</span>
         </div>
       )}
-      {caption && <div className={`leading-snug text-textSecondary ${compact ? 'mt-0.5 text-[10px]' : 'mt-1 text-[11px]'}`}>{caption}</div>}
+      {caption && <div className={`font-mono uppercase tracking-[0.05em] leading-snug text-textSecondary ${compact ? 'mt-0.5 text-[9.5px]' : 'mt-1 text-[10.5px]'}`}>{caption}</div>}
     </div>
   );
   return (
@@ -458,6 +462,16 @@ const ProfileOverview = ({
 
   const accentRgb = useContext(ProfileAccentContext);
   const compact = useContext(ProfileCompactContext);
+  const flat = useFlat();
+  const lowPower = useLowPower();
+  const cheap = flat || lowPower;
+  const { answer: ownWatchAnswer } = useWatchSection({
+    mode: 'owner',
+    expectedId: userId,
+    active: isOwnProfile && !compact,
+  });
+  const showUnifiedWatch = isOwnProfile && !compact && ownWatchAnswer?.state === 'shown';
+  const hasWatchChannels = showUnifiedWatch && Boolean(ownWatchAnswer.view.channels?.length);
   // A member can hide stats from their PUBLIC profile, one by one; honored only
   // when viewing someone else (the self settings view always shows everything).
   const statHidden = (key: ProfileStatKey) => !isOwnProfile && isStatHidden(hiddenSections, key);
@@ -473,9 +487,9 @@ const ProfileOverview = ({
       statHidden('member_rank')
     );
   const sectionStyle = accentRgb ? { borderColor: `rgba(${accentRgb}, 0.3)` } : undefined;
-  const sectionPad = compact ? 'p-3.5' : 'p-4';
-  const gridGap = compact ? 'gap-2' : 'gap-3';
-  const headMb = compact ? 'mb-2.5' : 'mb-4';
+  const cardCls = compact ? 'chrome-glaze sn-watch-card !p-3.5' : 'chrome-glaze sn-watch-card';
+  const gridGap = compact ? 'gap-2' : 'gap-2.5';
+  const headMb = compact ? 'mb-3' : 'mb-3.5';
   // Contextual section label: your own profile says "Your", another member's
   // says e.g. "Tyler's".
   const twitchLabel = isOwnProfile ? 'Your Twitch' : `${possessive(displayName ?? login)} Twitch`;
@@ -485,41 +499,56 @@ const ProfileOverview = ({
 
   // Each section is computed once, then arranged differently per layout:
   // compact (public/preview) is a wide landscape grid; full (Settings) is the
-  // original vertical stack. Sections keep their own hide guards.
+  // unified bento stack. Sections keep their own hide guards.
 
-  // Hours-watched roast hero. The whole card is a re-roll button (pressable).
-  const heroEl = statHidden('hours') ? null : (
+  // Unified Hours + Watch Analytics lead on own Settings Overview; fallback
+  // Hours hero card uses the same chrome-glaze visual language when watch slots
+  // are still loading or empty (and on compact/public member cards).
+  const heroEl = showUnifiedWatch ? (
+    <WatchSection
+      answer={ownWatchAnswer}
+      mode="owner"
+      skin="app"
+      cheap={cheap}
+      hoursPublic={!isStatHidden(hiddenSections, 'hours')}
+      hero={{
+        totalHours: animatedHours,
+        roast: !statHidden('roast_line') ? (roast?.text ?? null) : null,
+        onRerollRoast: rerollRoast,
+      }}
+    />
+  ) : statHidden('hours') ? null : (
     <motion.button
       type="button"
       onClick={compact ? undefined : rerollRoast}
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, ease: 'easeOut' }}
-      className={`w-full rounded-xl glass-panel text-left transition-colors ${
-        compact ? 'h-full cursor-default p-4' : 'group p-6 hover:bg-white/[0.02]'
+      className={`w-full text-left transition-colors ${cardCls} ${
+        compact ? 'h-full cursor-default' : 'group hover:brightness-[1.03]'
       }`}
       style={sectionStyle}
     >
-      <div className={`flex items-center gap-2 ${compact ? 'mb-2' : 'mb-3'}`}>
-        <Clock size={16} strokeWidth={2.25} style={{ color: ICON_COLOR.amber }} />
-        <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-textMuted">
+      <div className={`flex items-center gap-2 ${compact ? 'mb-2' : 'mb-2.5'}`}>
+        <Clock size={15} strokeWidth={2.3} style={{ color: 'var(--color-highlight-yellow, #eab308)' }} />
+        <span className="text-[15px] font-semibold text-textPrimary leading-tight">
           Hours watched
         </span>
       </div>
       <div className="flex items-baseline gap-2">
-        <span className={`font-bold tabular-nums text-textPrimary ${compact ? 'text-4xl' : 'text-5xl'}`}>
+        <span className={`font-extrabold tracking-[-0.03em] tabular-nums text-textPrimary leading-none ${compact ? 'text-4xl' : 'text-[44px]'}`}>
           {animatedHours.toLocaleString()}
         </span>
-        <span className="text-sm text-textMuted">hrs</span>
+        <span className="text-sm font-semibold text-textMuted">hrs</span>
       </div>
       {roast && !statHidden('roast_line') && (
         <div className={`flex items-start justify-between gap-3 ${compact ? 'mt-2' : 'mt-3'}`}>
-          <p className={`leading-relaxed text-textSecondary ${compact ? 'text-[12px]' : 'text-[15px]'}`}>
+          <p className={`leading-relaxed text-textSecondary ${compact ? 'text-[12px]' : 'text-[14px]'}`}>
             {roast.text}
           </p>
           {!compact && (
-            <span className="mt-0.5 inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] font-medium text-textMuted opacity-0 transition-opacity group-hover:opacity-100">
-              <Dices size={12} /> Tap for another
+            <span className="mt-0.5 inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.08em] text-textMuted opacity-0 transition-opacity group-hover:opacity-100">
+              <Dices size={12} /> tap for another
             </span>
           )}
         </div>
@@ -528,10 +557,20 @@ const ProfileOverview = ({
   );
 
   const twitchEl = !twitchShown ? null : (
-    <div className={`settings-card ${sectionPad}`} style={sectionStyle}>
-      <h4 className={`${headMb} flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary`}>
-        <TwitchGlyph size={14} className="text-[#9146FF]" /> {twitchLabel}
-      </h4>
+    <div className={cardCls} style={sectionStyle}>
+      <div className={`${headMb} flex items-start gap-2.5`}>
+        <span className="mt-0.5 inline-flex flex-shrink-0">
+          <TwitchGlyph size={16} className="text-[#9146FF]" />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <h4 className="text-[15px] font-semibold leading-tight text-textPrimary">
+            {twitchLabel}
+          </h4>
+          <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-textMuted">
+            {isOwnProfile && !compact ? 'account & recap' : 'twitch account'}
+          </span>
+        </div>
+      </div>
       <motion.div
         variants={containerV}
         initial="hidden"
@@ -558,11 +597,11 @@ const ProfileOverview = ({
           <StatTile
             glyph={
               accountType === 'Partner' || accountType === 'Twitch Staff' ? (
-                <TwitchVerifiedMark size={17} className="text-[#9146FF]" />
+                <TwitchVerifiedMark size={16} className="text-[#9146FF]" />
               ) : accountType === 'Affiliate' ? (
-                <TwitchGlyph size={16} className="text-[#9146FF]" />
+                <TwitchGlyph size={15} className="text-[#9146FF]" />
               ) : (
-                <Award size={17} strokeWidth={2.25} style={{ color: ICON_COLOR.violet }} />
+                <Award size={16} strokeWidth={2.25} style={{ color: ICON_COLOR.violet }} />
               )
             }
             label="Account type"
@@ -577,10 +616,20 @@ const ProfileOverview = ({
   );
 
   const lifetimeEl = !lifetimeShown ? null : (
-    <div className={`settings-card ${sectionPad}`} style={sectionStyle}>
-      <h4 className={`${headMb} flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary`}>
-        <Tv size={14} className="text-textMuted" /> Lifetime in StreamNook
-      </h4>
+    <div className={cardCls} style={sectionStyle}>
+      <div className={`${headMb} flex items-start gap-2.5`}>
+        <span className="mt-0.5 inline-flex flex-shrink-0" style={{ color: 'var(--color-highlight-blue, #6aa9ff)' }}>
+          <Tv size={16} strokeWidth={2.3} />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <h4 className="text-[15px] font-semibold leading-tight text-textPrimary">
+            Lifetime in StreamNook
+          </h4>
+          <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-textMuted">
+            all-time activity
+          </span>
+        </div>
+      </div>
       <motion.div
         variants={containerV}
         initial="hidden"
@@ -628,7 +677,7 @@ const ProfileOverview = ({
             color={ICON_COLOR.rose}
           />
         )}
-        {favoriteChannel && !statHidden('favorite_channel') && (
+        {favoriteChannel && !statHidden('favorite_channel') && !hasWatchChannels && (
           <StatTile
             icon={Heart}
             label="Favorite channel"
@@ -667,15 +716,19 @@ const ProfileOverview = ({
 
   // Accolades - collectible medallions. A big wall, so it anchors the bottom.
   const accoladesEl = statHidden('accolades') || !wall ? null : (
-    <div className={`settings-card ${sectionPad}`} style={sectionStyle}>
-      <div className={`flex items-center gap-1.5 ${compact ? 'mb-2.5' : 'mb-5'}`}>
-        <Trophy size={14} className="text-textMuted" />
-        <h4 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary">
-          Accolades
-        </h4>
-        <span className="ml-auto text-[11px] tabular-nums text-textMuted">
-          {wall.earned} / {wall.total} unlocked
+    <div className={cardCls} style={sectionStyle}>
+      <div className={`flex items-start gap-2.5 ${compact ? 'mb-3' : 'mb-4'}`}>
+        <span className="mt-0.5 inline-flex flex-shrink-0" style={{ color: 'var(--color-highlight-yellow, #eab308)' }}>
+          <Trophy size={16} strokeWidth={2.3} />
         </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <h4 className="text-[15px] font-semibold leading-tight text-textPrimary">
+            Accolades
+          </h4>
+          <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] tabular-nums text-textMuted">
+            {wall.earned} / {wall.total} unlocked
+          </span>
+        </div>
       </div>
       <motion.div
         variants={containerV}
@@ -691,14 +744,14 @@ const ProfileOverview = ({
         <button
           type="button"
           onClick={() => setShowAllAccolades((v) => !v)}
-          className="mt-3 w-full text-[11px] font-medium text-textMuted transition-colors hover:text-textPrimary"
+          className="mt-3 w-full font-mono text-[10.5px] uppercase tracking-[0.08em] text-textMuted transition-colors hover:text-textPrimary"
         >
           {showAllAccolades ? 'Show fewer' : `Show all ${wall.total} (${lockedCount} locked)`}
         </button>
       )}
-      <div className={`${compact ? 'mt-3' : 'mt-5'} h-1.5 overflow-hidden rounded-full bg-white/[0.06]`}>
+      <div className={`glaze-inset ${compact ? 'mt-3' : 'mt-4'} h-2 overflow-hidden rounded-full`}>
         <div
-          className="h-full rounded-full bg-accent/70 transition-[width] duration-700 ease-out"
+          className="h-full rounded-full bg-accent/75 transition-[width] duration-700 ease-out"
           style={{ width: `${Math.round((wall.earned / Math.max(1, wall.total)) * 100)}%` }}
         />
       </div>
@@ -730,16 +783,16 @@ const ProfileOverview = ({
     );
   }
 
-  // Full (Settings self-view): the original vertical stack.
+  // Full (Settings self-view): unified 12px bento rhythm matching WatchSection.
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {heroEl}
       {twitchEl}
       {lifetimeEl}
-      {membershipEl}
-      {subsEl}
       {emotesEl}
       {accoladesEl}
+      {membershipEl}
+      {subsEl}
     </div>
   );
 };

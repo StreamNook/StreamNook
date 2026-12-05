@@ -21,6 +21,15 @@ import './WatchSection.css';
 
 export type WatchSkin = 'app' | 'mobile' | 'site';
 
+export interface WatchHeroProps {
+  /** Total lifetime hours (tracked + Twitch Recap), unifying the profile hero. */
+  totalHours: number;
+  /** Optional roast line shown beneath the hero hours figure. */
+  roast?: string | null;
+  /** Optional click handler to cycle to another roast line. */
+  onRerollRoast?: () => void;
+}
+
 export interface WatchSectionProps {
   answer: WatchAnswer;
   mode: 'owner' | 'public';
@@ -33,6 +42,8 @@ export interface WatchSectionProps {
   head?: 'full' | 'lockLineOnly';
   /** Whether hours are public on the member's profile (controls the owner lock line). */
   hoursPublic?: boolean;
+  /** When supplied (desktop own Overview), unifies the profile's Hours Watched hero into the top card. */
+  hero?: WatchHeroProps;
 }
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
@@ -502,27 +513,33 @@ function HoursCard({
   name,
   skin,
   cheap,
+  hero,
 }: {
   view: PublicWatchView;
   mode: 'owner' | 'public';
   name?: string;
   skin: WatchSkin;
   cheap: boolean;
+  hero?: WatchHeroProps;
 }) {
   const mobile = skin === 'mobile';
   const bandH = mobile ? 120 : 150;
   const bandW = mobile ? 334 : skin === 'site' ? 1016 : 676;
   const tracked = view.hours.tracked;
+  const displayHours = hero ? Math.max(hero.totalHours, tracked) : tracked;
+  const recapDelta = hero ? Math.max(0, hero.totalHours - tracked) : 0;
   const refYear = view.since.slice(0, 4);
   const utcTag = view.utc ? ' · UTC' : '';
   const bandOwnerLabel = mode === 'owner' ? 'Your day, 06:00 to 06:00' : `${name ? `${possessive(name)} day` : 'Their day'}, 06:00 to 06:00`;
 
   const equivalents: Array<[string, string]> = [
-    ['Days nonstop', formatCount(Math.floor(tracked / 24))],
-    ['Movies', formatCount(Math.floor(tracked / 2))],
-    ['Work weeks', formatCount(Math.floor(tracked / 40))],
-    ['Flights to Tokyo', formatCount(Math.floor(tracked / 14))],
+    ['Days nonstop', formatCount(Math.floor(displayHours / 24))],
+    ['Movies', formatCount(Math.floor(displayHours / 2))],
+    ['Work weeks', formatCount(Math.floor(displayHours / 40))],
+    ['Flights to Tokyo', formatCount(Math.floor(displayHours / 14))],
   ];
+
+  const hasPlatforms = Boolean(view.platforms && view.platforms.length > 0);
 
   return (
     <Card skin={skin}>
@@ -543,34 +560,97 @@ function HoursCard({
         <div className="sn-watch-hours-main" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Clock size={15} strokeWidth={2.3} color="var(--sn-watch-yellow)" />
-            <span style={{ fontSize: 15, fontWeight: 650, color: 'var(--sn-watch-t1)' }}>Tracked hours</span>
+            <span style={{ fontSize: 15, fontWeight: 650, color: 'var(--sn-watch-t1)' }}>
+              {hero ? 'Hours watched' : 'Tracked hours'}
+            </span>
           </div>
-          <Mono style={{ color: 'var(--sn-watch-t2)' }}>
-            {tracked.toLocaleString('en-US')} h tracked since {formatDay(view.since, refYear)}
-            {utcTag}
-          </Mono>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 6 }}>
-            {equivalents.map(([k, v]) => (
-              <Spec key={k} k={k} v={v} />
-            ))}
-          </div>
+          {hero ? (
+            <>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 2 }}>
+                <span
+                  style={{
+                    fontSize: 44,
+                    fontWeight: 800,
+                    letterSpacing: '-0.03em',
+                    color: 'var(--sn-watch-t1)',
+                    lineHeight: 1,
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {displayHours.toLocaleString('en-US')}
+                </span>
+                <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--sn-watch-t3)' }}>hrs</span>
+              </div>
+              <Mono style={{ color: 'var(--sn-watch-t2)', marginTop: 2 }}>
+                {tracked.toLocaleString('en-US')} tracked since {formatDay(view.since, refYear)}
+                {recapDelta > 0 ? ` · ${recapDelta.toLocaleString('en-US')} from Twitch Recap` : utcTag}
+              </Mono>
+              {hero.roast && (
+                hero.onRerollRoast ? (
+                  <button
+                    type="button"
+                    onClick={hero.onRerollRoast}
+                    className="group"
+                    style={{
+                      marginTop: 8,
+                      padding: 0,
+                      border: 0,
+                      background: 'transparent',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    <span style={{ fontSize: 14, lineHeight: 1.45, color: 'var(--sn-watch-t2)' }}>{hero.roast}</span>
+                    <Mono style={{ color: 'var(--sn-watch-t3)', fontSize: 10 }}>tap for another</Mono>
+                  </button>
+                ) : (
+                  <span style={{ marginTop: 8, fontSize: 14, lineHeight: 1.45, color: 'var(--sn-watch-t2)' }}>
+                    {hero.roast}
+                  </span>
+                )
+              )}
+            </>
+          ) : (
+            <>
+              <Mono style={{ color: 'var(--sn-watch-t2)' }}>
+                {tracked.toLocaleString('en-US')} h tracked since {formatDay(view.since, refYear)}
+                {utcTag}
+              </Mono>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 6 }}>
+                {equivalents.map(([k, v]) => (
+                  <Spec key={k} k={k} v={v} />
+                ))}
+              </div>
+            </>
+          )}
         </div>
-        {view.platforms && view.platforms.length > 0 && (
+        {(hasPlatforms || hero) && (
           <div className="sn-watch-hours-side">
-            {view.platforms.map((p) => {
-              const meta = PLATFORM_META[p.key];
-              return (
-                <FillRow
-                  key={p.key}
-                  skin={skin}
-                  lead={<ProviderIcon provider={p.key as ProviderId} size="16" />}
-                  label={meta.name}
-                  value={`${p.hours.toLocaleString('en-US')} h  ${String(p.share).padStart(2, ' ')}%`}
-                  frac={p.share / 100}
-                  color={meta.color}
-                />
-              );
-            })}
+            {hasPlatforms &&
+              view.platforms!.map((p) => {
+                const meta = PLATFORM_META[p.key];
+                return (
+                  <FillRow
+                    key={p.key}
+                    skin={skin}
+                    lead={<ProviderIcon provider={p.key as ProviderId} size="16" />}
+                    label={meta.name}
+                    value={`${p.hours.toLocaleString('en-US')} h  ${String(p.share).padStart(2, ' ')}%`}
+                    frac={p.share / 100}
+                    color={meta.color}
+                  />
+                );
+              })}
+            {hero && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: hasPlatforms ? 8 : 0 }}>
+                {equivalents.map(([k, v]) => (
+                  <Spec key={k} k={k} v={v} />
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -871,6 +951,7 @@ export function WatchSection({
   cheap = false,
   head = 'full',
   hoursPublic = true,
+  hero,
 }: WatchSectionProps) {
   if (answer.state !== 'shown') return null;
   const view = answer.view;
@@ -899,7 +980,7 @@ export function WatchSection({
         </div>
       </div>
 
-      <HoursCard view={view} mode={mode} name={name} skin={skin} cheap={cheap} />
+      <HoursCard view={view} mode={mode} name={name} skin={skin} cheap={cheap} hero={hero} />
 
       {mode === 'public' ? (
         <div className="sn-watch-grid-3">

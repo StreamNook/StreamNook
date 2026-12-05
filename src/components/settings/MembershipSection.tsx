@@ -95,14 +95,21 @@ const MembershipSection = ({ userId }: { userId: string }) => {
   const pill = copy ? null : STATUS_PILL[pillKey] ?? null;
 
   return (
-    <div className="glass-panel rounded-xl p-5">
-      <div className="mb-4 flex items-center gap-1.5">
-        <Crown size={14} className="text-textMuted" />
-        <h4 className="text-sm font-semibold uppercase tracking-wide text-textPrimary">
-          StreamNook Membership
-        </h4>
+    <div className="chrome-glaze sn-watch-card">
+      <div className="mb-3.5 flex items-start gap-2.5">
+        <span className="mt-0.5 inline-flex flex-shrink-0" style={{ color: 'var(--color-highlight-yellow, #eab308)' }}>
+          <Crown size={16} strokeWidth={2.3} />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <h4 className="text-[15px] font-semibold leading-tight text-textPrimary">
+            StreamNook membership
+          </h4>
+          <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-textMuted">
+            supporter status &amp; tenure
+          </span>
+        </div>
         {pill && (
-          <span className={`ml-auto rounded px-1.5 py-0.5 text-[10px] font-semibold ${pill.className}`}>
+          <span className={`ml-auto rounded px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em] font-semibold ${pill.className}`}>
             {pill.label}
           </span>
         )}

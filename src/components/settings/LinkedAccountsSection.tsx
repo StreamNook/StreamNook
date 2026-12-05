@@ -112,9 +112,19 @@ export default function LinkedAccountsSection() {
     // The id is a deep-link target: the title bar's platform switcher sends you
     // straight here when you pick a platform you have not connected yet, via
     // openSettings('Profile', 'settings-section-accounts').
-    <div id="settings-section-accounts" className="glass-panel rounded-xl p-4 space-y-4">
-      <div className="flex items-center justify-between">
-        <h4 className="text-sm font-semibold text-textPrimary uppercase tracking-wide">Accounts</h4>
+    <div id="settings-section-accounts" className="chrome-glaze sn-watch-card space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-2.5 min-w-0">
+          <span className="mt-0.5 inline-flex flex-shrink-0" style={{ color: 'var(--color-highlight-blue, #6aa9ff)' }}>
+            <User size={16} strokeWidth={2.3} />
+          </span>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h4 className="text-[15px] font-semibold leading-tight text-textPrimary">Accounts</h4>
+            <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-textMuted">
+              watching, chat &amp; linked platforms
+            </span>
+          </div>
+        </div>
         <button
           onClick={handleAdd}
           disabled={adding}

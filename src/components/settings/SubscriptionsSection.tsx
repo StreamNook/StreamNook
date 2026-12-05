@@ -156,17 +156,19 @@ const SubscriptionsSection = ({ login }: { login: string }) => {
     .sort((x, y) => (y.months || 0) - (x.months || 0));
 
   return (
-    <div className="glass-panel rounded-xl p-5">
-      <div className="mb-4 flex items-center gap-1.5">
-        <Star size={14} className="text-textMuted" />
-        <h4 className="text-sm font-semibold uppercase tracking-wide text-textPrimary">
-          Subscriptions
-        </h4>
-        {!loading && (
-          <span className="ml-auto text-[11px] tabular-nums text-textMuted">
-            {rows.length} channels
+    <div className="chrome-glaze sn-watch-card">
+      <div className="mb-3.5 flex items-start gap-2.5">
+        <span className="mt-0.5 inline-flex flex-shrink-0" style={{ color: 'var(--color-highlight-purple, #9146ff)' }}>
+          <Star size={16} strokeWidth={2.3} />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <h4 className="text-[15px] font-semibold leading-tight text-textPrimary">
+            Subscriptions
+          </h4>
+          <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] tabular-nums text-textMuted">
+            {!loading ? `${rows.length} channels` : 'twitch subscriptions'}
           </span>
-        )}
+        </div>
       </div>
 
       {loading ? (
@@ -176,18 +178,18 @@ const SubscriptionsSection = ({ login }: { login: string }) => {
       ) : (
         <>
           {/* Spend headline */}
-          <div className="glass-tile mb-4 p-4">
+          <div className="glaze-inset rounded-[10px] mb-3.5 p-3.5">
             <div className="mb-1 flex items-center gap-2">
-              <DollarSign size={17} strokeWidth={2.25} style={{ color: '#8fd4b4' }} />
-              <span className="text-[11px] font-medium uppercase tracking-[0.1em] text-textMuted">
+              <DollarSign size={15} strokeWidth={2.25} style={{ color: '#8fd4b4' }} />
+              <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-textMuted">
                 Poured into Twitch
               </span>
             </div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-3xl font-bold tabular-nums text-textPrimary">
+            <div className="flex items-baseline gap-2">
+              <span className="text-3xl font-extrabold tracking-[-0.02em] tabular-nums text-textPrimary">
                 ${Math.round(spend).toLocaleString()}
               </span>
-              <span className="text-xs text-textMuted">
+              <span className="font-mono text-[10.5px] uppercase tracking-[0.06em] text-textMuted">
                 estimated across {totalMonths.toLocaleString()} months
               </span>
             </div>

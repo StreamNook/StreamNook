@@ -27,19 +27,23 @@ const TopEmotesSection = ({ userId }: { userId: string }) => {
 
   return (
     <div
-      className={`glass-panel rounded-xl ${compact ? 'p-4' : 'p-5'}`}
+      className={compact ? 'chrome-glaze sn-watch-card !p-3.5' : 'chrome-glaze sn-watch-card'}
       style={accentRgb ? { borderColor: `rgba(${accentRgb}, 0.3)` } : undefined}
     >
-      <div className={`flex items-center gap-1.5 ${compact ? 'mb-3' : 'mb-4'}`}>
-        <Smile size={14} className="text-textMuted" />
-        <h4 className="text-sm font-semibold uppercase tracking-wide text-textPrimary">
-          Top Emotes
-        </h4>
-        {summary && summary.uniqueCount > 0 && (
-          <span className="ml-auto text-[11px] tabular-nums text-textMuted">
-            {summary.uniqueCount.toLocaleString()} emotes · {summary.totalCount.toLocaleString()} used
+      <div className={`flex items-start gap-2.5 ${compact ? 'mb-3' : 'mb-3.5'}`}>
+        <span className="mt-0.5 inline-flex flex-shrink-0" style={{ color: 'var(--color-highlight-orange, #fb923c)' }}>
+          <Smile size={16} strokeWidth={2.3} />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <h4 className="text-[15px] font-semibold leading-tight text-textPrimary">
+            Top emotes
+          </h4>
+          <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] tabular-nums text-textMuted">
+            {summary && summary.uniqueCount > 0
+              ? `${summary.uniqueCount.toLocaleString()} emotes · ${summary.totalCount.toLocaleString()} used`
+              : 'most used in chat'}
           </span>
-        )}
+        </div>
       </div>
 
       {summary === null ? null : summary.top.length === 0 ? (
@@ -51,7 +55,7 @@ const TopEmotesSection = ({ userId }: { userId: string }) => {
           variants={containerV}
           initial="hidden"
           animate="show"
-          className={`grid grid-cols-4 sm:grid-cols-6 ${compact ? 'gap-2' : 'gap-3'}`}
+          className={`grid grid-cols-4 sm:grid-cols-6 ${compact ? 'gap-2' : 'gap-2.5'}`}
         >
           {summary.top.map((e, i) => (
             <Tooltip
@@ -61,8 +65,8 @@ const TopEmotesSection = ({ userId }: { userId: string }) => {
             >
               <motion.div
                 variants={itemV}
-                className={`glass-tile flex flex-col items-center gap-1 p-2 ${
-                  i === 0 ? 'border-accent/30 bg-accent/[0.06]' : ''
+                className={`glaze-inset rounded-[10px] flex flex-col items-center gap-1.5 p-2.5 ${
+                  i === 0 ? 'ring-1 ring-accent/35' : ''
                 }`}
               >
                 <div className="flex h-10 items-center justify-center">
@@ -77,7 +81,7 @@ const TopEmotesSection = ({ userId }: { userId: string }) => {
                     <span className="truncate text-[10px] text-textMuted">{e.emote_name}</span>
                   )}
                 </div>
-                <span className="text-[11px] font-semibold tabular-nums text-textPrimary">
+                <span className="font-mono text-[11px] font-semibold tabular-nums text-textPrimary">
                   {e.count.toLocaleString()}
                 </span>
               </motion.div>
