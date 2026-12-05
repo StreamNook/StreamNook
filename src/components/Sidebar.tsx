@@ -250,18 +250,32 @@ const StreamItem = memo(({
                         </div>
                     </Tooltip>
                 )}
-                {/* Drops indicator on avatar - only show in compact mode */}
+                {/* Drops indicator on avatar - only show in compact mode.
+                    A compact dark/surface squircle cutout with a filled accent
+                    cube reads cleanly at 1x on every theme and stays visually
+                    distinct from the round red live dot below it. */}
                 {hasDrops && !showExpanded && (
-                    <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-accent flex items-center justify-center border border-background">
-                        <Package size={10} className="text-white" />
+                    <div
+                        aria-hidden
+                        className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-[5px] flex items-center justify-center text-accent-on-surface"
+                        style={{
+                            backgroundColor: 'color-mix(in srgb, var(--color-accent) 18%, var(--color-background))',
+                            boxShadow:
+                                '0 0 0 2px var(--color-background), inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 52%, transparent)',
+                        }}
+                    >
+                        <Package size={11} weight="fill" />
                     </div>
                 )}
                 {/* Hype Train indicator on avatar - only show in compact mode when no drops */}
                 {hypeTrainStatus && !showExpanded && !hasDrops && (
                     <Tooltip content={hypeMark(hypeTrainStatus).words} delay={100} side="right">
                         <div
-                            className="absolute -top-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center border border-background"
-                            style={{ backgroundColor: hypeMark(hypeTrainStatus).color }}
+                            className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center"
+                            style={{
+                                backgroundColor: hypeMark(hypeTrainStatus).color,
+                                boxShadow: '0 0 0 2px var(--color-background)',
+                            }}
                         >
                             <svg className="w-2.5 h-2.5 text-white" viewBox="0 0 15 13" fill="none">
                                 <path fillRule="evenodd" clipRule="evenodd" d="M4.10001 0.549988H2.40001V4.79999H0.700012V10.75H1.55001C1.55001 11.6889 2.31113 12.45 3.25001 12.45C4.1889 12.45 4.95001 11.6889 4.95001 10.75H5.80001C5.80001 11.6889 6.56113 12.45 7.50001 12.45C8.4389 12.45 9.20001 11.6889 9.20001 10.75H10.05C10.05 11.6889 10.8111 12.45 11.75 12.45C12.6889 12.45 13.45 11.6889 13.45 10.75H14.3V0.549988H6.65001V2.24999H7.50001V4.79999H4.10001V0.549988ZM12.6 9.04999V6.49999H2.40001V9.04999H12.6ZM9.20001 4.79999H12.6V2.24999H9.20001V4.79999Z" fill="currentColor" />
@@ -304,7 +318,7 @@ const StreamItem = memo(({
                         {hasDrops && (
                             <Tooltip content="Drops enabled" delay={100} side="top">
                                 <span>
-                                    <Package size={10} className="text-accent flex-shrink-0" />
+                                    <Package size={11} weight="fill" className="text-accent-on-surface flex-shrink-0" />
                                 </span>
                             </Tooltip>
                         )}
