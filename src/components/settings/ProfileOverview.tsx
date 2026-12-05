@@ -41,6 +41,7 @@ import { pickHoursRoast, type PickedRoast } from '../../utils/hoursWatchedRoasts
 import SubscriptionsSection from './SubscriptionsSection';
 import MembershipSection from './MembershipSection';
 import TopEmotesSection from './TopEmotesSection';
+import { RecapProfileYears } from '../recap/RecapShelf';
 import { ProfileAccentContext, ProfileCompactContext } from './profileAccentContext';
 import { isStatHidden, type ProfileStatKey } from '../../services/profileVisibility';
 
@@ -570,6 +571,8 @@ const ProfileOverview = ({
         </div>
         )}
       </motion.div>
+      {/* Your Twitch Recap years, on your own profile in Settings only. */}
+      {isOwnProfile && !compact && <RecapProfileYears />}
     </div>
   );
 

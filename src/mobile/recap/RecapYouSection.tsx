@@ -1,42 +1,41 @@
-// The You tab's Twitch Recap section: every year as a cover, any day of the
-// year (the Following card only shows in its season). A cover opens the story
-// as the same full-screen cover sheet the Following card uses, with the same
-// close rules. With no Recap years, nothing shows.
-import React, { useCallback, useRef, useState } from 'react';
-import { RecapShelf } from '../../components/recap/RecapShelf';
-import { useRecapShelf } from '../../components/recap/useRecapShelf';
-import { MobileSheet } from '../ui/MobileSheet';
-import { RecapPhoneStory } from './RecapPhoneStory';
-import { useRecapStoryCloseRules } from './useRecapStoryCloseRules';
+// The You tab's Twitch Recap: while the newest year is news (Rust's `fresh`,
+// 1 December to 15 January) a card in its colors under your own card; any day,
+// a "Twitch Recap" row in the Your Twitch list that opens the newest year (the
+// story's year chips reach the rest). Both open the story through
+// `useRecapYou`'s sheet. With no Recap years, neither shows.
+import React from 'react';
+import { ChevronRight } from 'lucide-react';
+import { RecapSeasonCard, RecapYearMark } from '../../components/recap/RecapShelf';
+import type { RecapShelfYear } from '../../types/recap';
 
-export const RecapYouSection: React.FC = () => {
-  const years = useRecapShelf();
-  const [story, setStory] = useState<{ year: number; seq: number } | null>(null);
-  const opens = useRef(0);
-  const closeStory = useCallback(() => setStory(null), []);
-  useRecapStoryCloseRules(story !== null, closeStory);
-
-  if (years.length === 0 && story === null) return null;
+/** The newest year's card under your own card, only while it is news. */
+export const RecapYouSeason: React.FC<{ years: readonly RecapShelfYear[]; onOpen: (year: number) => void }> = ({ years, onOpen }) => {
+  const newest = years[0];
+  if (!newest?.fresh) return null;
   return (
-    <>
-      {years.length > 0 && (
-        <>
-          <div className="text-[12px] font-semibold text-textMuted uppercase tracking-wide px-4 mb-1">Twitch Recap</div>
-          <div className="mb-4">
-            <RecapShelf
-              bleed
-              years={years}
-              onOpen={(year) => {
-                opens.current += 1;
-                setStory({ year, seq: opens.current });
-              }}
-            />
-          </div>
-        </>
-      )}
-      <MobileSheet open={story !== null} cover onClose={closeStory}>
-        {story && <RecapPhoneStory key={story.seq} initialYear={story.year} onClose={closeStory} />}
-      </MobileSheet>
-    </>
+    <div data-recap-you-season="" className="px-4 mb-4">
+      <RecapSeasonCard entry={newest} onOpen={onOpen} size="phone" />
+    </div>
+  );
+};
+
+/** The Your Twitch list's Recap row: the years as its line, opening the newest. */
+export const RecapYouRow: React.FC<{ years: readonly RecapShelfYear[]; onOpen: (year: number) => void }> = ({ years, onOpen }) => {
+  const newest = years[0];
+  if (!newest) return null;
+  return (
+    <button
+      type="button"
+      data-recap-you-row=""
+      onClick={() => onOpen(newest.year)}
+      className="w-full flex items-center gap-3 px-3.5 py-3 text-left active:bg-surface-active"
+    >
+      <RecapYearMark year={newest.year} size={20} round={false} />
+      <span className="flex-1 min-w-0">
+        <span className="block text-[15px] font-medium text-textPrimary">Twitch Recap</span>
+        <span className="block text-[12.5px] text-textMuted truncate">{years.map((y) => y.year).join(', ')}</span>
+      </span>
+      <ChevronRight size={16} className="text-textMuted shrink-0" />
+    </button>
   );
 };

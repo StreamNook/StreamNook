@@ -248,6 +248,9 @@ export interface RecapShelfYear {
   year: number;
   /** Rust's words: "862 hours watched". */
   hours_text: string;
+  /** The newest year, in its season (1 December to 15 January): the profile
+   *  and the You tab lead with it. */
+  fresh: boolean;
 }
 
 export interface ShareOutcome {

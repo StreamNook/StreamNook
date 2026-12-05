@@ -14,7 +14,8 @@ import { checkForAndroidUpdate, openAndroidUpdate, type AndroidUpdate } from '..
 import { OwnIdentityCard, SignedOutIdentityCard } from '../profile/OwnIdentityHeader';
 import { SettingsDirectory } from './SettingsSearch';
 import { AccountsCard } from '../profile/AccountsCard';
-import { RecapYouSection } from '../recap/RecapYouSection';
+import { RecapYouRow, RecapYouSeason } from '../recap/RecapYouSection';
+import { useRecapYou } from '../recap/useRecapYou';
 
 const START_TABS: Segment<MobileTab>[] = [
   { value: 'following', label: 'Following' },
@@ -35,6 +36,8 @@ export const YouScreen: React.FC = () => {
   const startTab = usePhonePrefs((s) => s.startTab);
   const setStartTab = usePhonePrefs((s) => s.setStartTab);
   const addToast = useAppStore((s) => s.addToast);
+  // Your Twitch Recap years (empty while signed out) and the story's sheet.
+  const recap = useRecapYou();
 
   // Checked once when this tab mounts rather than at boot: a sideloaded app has
   // no store to notify anyone, but an update prompt is also not worth delaying
@@ -66,6 +69,9 @@ export const YouScreen: React.FC = () => {
           <SignedOutIdentityCard waiting={isAuthenticated} />
         )}
       </div>
+
+      {/* Twitch's new Recap year, under your card while it is news. */}
+      <RecapYouSeason years={recap.years} onOpen={recap.open} />
 
       {/* Only rendered when there is genuinely a newer build. Sideloaded apps
           get no store notification, so without this nobody ever learns an
@@ -143,12 +149,12 @@ export const YouScreen: React.FC = () => {
         <AccountsCard />
       </div>
 
-      {/* The clips you made, under their own heading after Accounts as on the
-          iPhone. Clips are made on a Twitch account, so the section waits for one. */}
+      {/* Your Twitch: the clips you made and your Twitch Recap years, after
+          Accounts. Both need a Twitch account, so the section waits for one. */}
       {currentUser?.user_id && (
         <>
           <div className="text-[12px] font-semibold text-textMuted uppercase tracking-wide px-4 mb-1">
-            Clips
+            Your Twitch
           </div>
           <div className="px-4 mb-4">
             <div className="glass-panel w-full overflow-hidden">
@@ -163,13 +169,17 @@ export const YouScreen: React.FC = () => {
                 </span>
                 <ChevronRight size={16} className="text-textMuted shrink-0" />
               </button>
+              {recap.years.length > 0 && (
+                <>
+                  <div className="ml-[46px] border-t border-borderSubtle" />
+                  <RecapYouRow years={recap.years} onOpen={recap.open} />
+                </>
+              )}
             </div>
           </div>
         </>
       )}
-
-      {/* Every year of the viewer's Twitch Recap, any day of the year. */}
-      {currentUser?.user_id && <RecapYouSection />}
+      {recap.sheet}
 
       {/* Where the app lands on open. Following is the right default for most
           people, but someone who lives in Browse or checks drops first should

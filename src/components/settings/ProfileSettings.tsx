@@ -81,7 +81,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { Logger } from '../../utils/logger';
 import LinkedAccountsSection from './LinkedAccountsSection';
 import ProfileOverview from './ProfileOverview';
-import { RecapProfileSection } from '../recap/RecapShelf';
+import { RecapProfileSeason } from '../recap/RecapShelf';
 import { ProfileChatPreview } from './profile/ProfileChatPreview';
 import { BADGE_GRID, CardTitle, CosmeticSearch, CustomizeGroup, PAINT_GRID, SubTitle } from './profile/CustomizeParts';
 import { matchesCosmetic } from './profile/cosmeticSearch';
@@ -1508,8 +1508,9 @@ const ProfileSettings = () => {
               Show live preview
             </button>
           </div>
-          {/* Every year of your Twitch Recap, any day of the year. */}
-          <RecapProfileSection />
+          {/* Your newest Twitch Recap while it is news (1 December to 15
+              January); the years live in Your Twitch below. */}
+          <RecapProfileSeason />
           <ProfileOverview
             userId={currentUser.user_id}
             login={currentUser.login || currentUser.username || ''}

@@ -581,9 +581,7 @@ fn card_for(entry: &AccountRecap, today: NaiveDate) -> Option<RecapHomeCard> {
         .iter()
         .rev()
         .find(|(y, r)| STORY_YEARS.contains(*y) && r.hours > 0)?;
-    let opens = NaiveDate::from_ymd_opt(year, 12, 1)?;
-    let closes = NaiveDate::from_ymd_opt(year + 1, 1, 15)?;
-    if today < opens || today > closes || entry.dismissed.contains(&year) {
+    if !in_season(year, today) || entry.dismissed.contains(&year) {
         return None;
     }
     Some(RecapHomeCard {
@@ -592,36 +590,50 @@ fn card_for(entry: &AccountRecap, today: NaiveDate) -> Option<RecapHomeCard> {
     })
 }
 
+/// A year's Recap season on `today` (local): 1 December of the year to 15
+/// January of the next, when Twitch's new Recap is news.
+fn in_season(year: i32, today: NaiveDate) -> bool {
+    match (NaiveDate::from_ymd_opt(year, 12, 1), NaiveDate::from_ymd_opt(year + 1, 1, 15)) {
+        (Some(opens), Some(closes)) => today >= opens && today <= closes,
+        _ => false,
+    }
+}
+
 /// One year on the Recap shelf (your own profile on desktop, the phone's You
 /// tab): a year the story can open, any day of the year.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct RecapShelfYear {
     pub year: i32,
     pub hours_text: String,
+    /// The newest year, in its season: the profile and the You tab lead with
+    /// it. A closed Home card does not change this.
+    pub fresh: bool,
 }
 
-/// Every year of `entry` the story can draw, newest first. Unlike the Home
-/// card this has no season and ignores a closed card: the shelf is where a
-/// viewer looks back.
-fn shelf_of(entry: Option<&AccountRecap>) -> Vec<RecapShelfYear> {
+/// Every year of `entry` the story can draw, newest first, on `today`. The
+/// shelf ignores a closed Home card: it is where a viewer looks back.
+fn shelf_of(entry: Option<&AccountRecap>, today: NaiveDate) -> Vec<RecapShelfYear> {
     entry
         .map(|a| {
             a.years
                 .iter()
                 .rev()
                 .filter(|(y, r)| STORY_YEARS.contains(*y) && r.hours > 0)
-                .map(|(y, r)| RecapShelfYear {
+                .enumerate()
+                .map(|(i, (y, r))| RecapShelfYear {
                     year: *y,
                     hours_text: format!("{} watched", hours_words(r.hours)),
+                    fresh: i == 0 && in_season(*y, today),
                 })
                 .collect()
         })
         .unwrap_or_default()
 }
 
-/// The Recap shelf for `account_id`. Empty when the cache cannot be read.
+/// The Recap shelf for `account_id` today. Empty when the cache cannot be read.
 pub(crate) fn shelf(account_id: &str) -> Vec<RecapShelfYear> {
-    read_copy(|c| shelf_of(c.get(account_id))).unwrap_or_else(|e| {
+    let today = chrono::Local::now().date_naive();
+    read_copy(|c| shelf_of(c.get(account_id), today)).unwrap_or_else(|e| {
         debug!("[TwitchRecap] {e}");
         Vec::new()
     })
@@ -1187,16 +1199,34 @@ mod tests {
     fn the_shelf_holds_every_story_year_all_year() {
         let mut a = entry(&[(2022, 50), (2023, 1551), (2024, 0), (2025, 862), (2027, 5)], 0);
         a.dismissed = vec![2025];
-        let shelf = shelf_of(Some(&a));
+        let shelf = shelf_of(Some(&a), date(2026, 6, 1));
         assert_eq!(
             shelf,
             vec![
-                RecapShelfYear { year: 2025, hours_text: "862 hours watched".into() },
-                RecapShelfYear { year: 2023, hours_text: "1,551 hours watched".into() },
+                RecapShelfYear { year: 2025, hours_text: "862 hours watched".into(), fresh: false },
+                RecapShelfYear { year: 2023, hours_text: "1,551 hours watched".into(), fresh: false },
             ],
             "newest first; no year without hours or that the story cannot draw; a closed card stays on the shelf"
         );
-        assert!(shelf_of(None).is_empty(), "an account with no Recap has an empty shelf");
+        assert!(shelf_of(None, date(2026, 6, 1)).is_empty(), "an account with no Recap has an empty shelf");
+    }
+
+    /// New behavior: only the newest year is fresh, and only in its season
+    /// (1 December to 15 January), closed Home card or not.
+    #[test]
+    fn the_newest_year_is_fresh_only_in_its_season() {
+        let mut a = entry(&[(2025, 900), (2026, 812)], 0);
+        a.dismissed = vec![2026];
+        let fresh = |today| shelf_of(Some(&a), today).iter().map(|y| (y.year, y.fresh)).collect::<Vec<_>>();
+        assert_eq!(fresh(date(2026, 11, 30)), vec![(2026, false), (2025, false)]);
+        assert_eq!(fresh(date(2026, 12, 1)), vec![(2026, true), (2025, false)], "a closed Home card leaves the profile's lead");
+        assert_eq!(fresh(date(2027, 1, 15)), vec![(2026, true), (2025, false)]);
+        assert_eq!(fresh(date(2027, 1, 16)), vec![(2026, false), (2025, false)]);
+        let last_year = entry(&[(2025, 900)], 0);
+        assert!(
+            !shelf_of(Some(&last_year), date(2026, 12, 3))[0].fresh,
+            "before Twitch has this December's year, last year's is not news"
+        );
     }
 
     #[test]
