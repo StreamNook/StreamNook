@@ -112,7 +112,13 @@ pub fn kill_web_content(
                 let _: () = msg_send![wk, _killWebContentProcess];
                 Ok(pid)
             } else if let Some(p) = pid {
-                let rc = libc::kill(p as libc::pid_t, libc::SIGKILL);
+                // `libc` is not a macOS dependency in Cargo.toml; declare POSIX
+                // `kill` directly from libSystem (`SIGKILL == 9` on Darwin).
+                extern "C" {
+                    fn kill(pid: i32, sig: i32) -> i32;
+                }
+                const SIGKILL: i32 = 9;
+                let rc = kill(p as i32, SIGKILL);
                 if rc == 0 {
                     Ok(Some(p))
                 } else {
