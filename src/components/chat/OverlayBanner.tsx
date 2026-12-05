@@ -59,6 +59,8 @@ interface OverlayBannerProps {
   stripLine?: ReactNode;
   /** Place in the stack (a flex `order`). */
   order?: number;
+  /** Fixed footer rendered below the scrollable body, outside its scroll fade. */
+  footer?: ReactNode;
   /** Body, rendered only while expanded. */
   children?: ReactNode;
 }
@@ -73,6 +75,7 @@ export function OverlayBanner({
   onToggleExpanded,
   stripLine,
   order,
+  footer,
   children,
 }: OverlayBannerProps) {
   // A leaving card cannot be tapped while it fades.
@@ -129,20 +132,23 @@ export function OverlayBanner({
         {!isExpanded && stripLine}
 
         {isExpanded && (
-          // In a capped stack the body scrolls under the head; its bottom edge
-          // fades so a cut-off row reads as more below, not as the end. Every
-          // body ends on at least the fade's height of padding, so a body that
-          // fits loses nothing to it.
-          <div className="min-h-0 overflow-y-auto overscroll-contain [mask-image:linear-gradient(to_bottom,#000_calc(100%-12px),transparent)]">
-            {/* The padding sits outside the clamp: inside it, a third line
-                showed through the padding under the ellipsis. */}
-            <div className="px-3 pb-2.5">
-              <p className="text-[14px] font-semibold leading-[18px] text-textPrimary line-clamp-2 break-words">
-                {title}
-              </p>
+          <>
+            {/* In a capped stack the body scrolls under the head; its bottom edge
+                fades so a cut-off row reads as more below, not as the end. Every
+                body ends on at least the fade's height of padding, so a body that
+                fits loses nothing to it. */}
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-thin [mask-image:linear-gradient(to_bottom,#000_calc(100%-12px),transparent)]">
+              {/* The padding sits outside the clamp: inside it, a third line
+                  showed through the padding under the ellipsis. */}
+              <div className="px-3 pb-2.5">
+                <p className="text-[14px] font-semibold leading-[18px] text-textPrimary line-clamp-2 break-words">
+                  {title}
+                </p>
+              </div>
+              {children}
             </div>
-            {children}
-          </div>
+            {footer && <div className="shrink-0 border-t border-borderSubtle/60">{footer}</div>}
+          </>
         )}
       </div>
     </motion.div>
