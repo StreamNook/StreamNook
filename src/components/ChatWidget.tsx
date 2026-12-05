@@ -40,7 +40,7 @@ import { historyKey as chatterHistoryKey } from '../utils/chatterIdentity';
 import { streamProvider } from '../utils/streamProvider';
 import type { ProviderId } from '../types/providers';
 import { useT } from '../i18n';
-import { CaretDown, ChatCircle, Chats, Funnel, Lightning, PaperPlaneTilt, PushPin, ShieldCheck, Timer, UsersThree, X } from 'phosphor-react';
+import { CaretDown, ChatCircle, Chats, Funnel, Lightning, PaperPlaneTilt, PushPin, Timer, UsersThree, X } from 'phosphor-react';
 import {
   collectReplyThread,
   extractComposerEmotes,
@@ -5663,52 +5663,24 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                   </Tooltip>
                 )}
                 <div className="chat-header-actions flex items-center gap-2 ml-auto shrink-0">
-                  {/* Compact Chat / Mod Room toggle: the active pill slides between
-                      the two with a spring (magnetic). Shown for moderators, using
-                      the optimistic eligibility so it appears instantly on revisit. */}
-                  {modRoomEligible && currentStream && (
+                  {/* Mod Room now lives in Tools > Moderation (SN-789) so the
+                      Chat header stays clean; while inside Mod Room (where the
+                      composer/Tools button is hidden), show a one-click Back to
+                      Chat button beside the Encrypted badge. */}
+                  {activeView === 'modroom' && currentStream && (
                     <div className="chrome-glaze chrome-glaze--flat chat-header-capsule pointer-events-auto order-last">
-                      {(
-                        [
-                          { key: 'chat', label: 'Chat', Icon: ChatCircle, active: activeView !== 'modroom' },
-                          { key: 'modroom', label: 'Mods', Icon: ShieldCheck, active: activeView === 'modroom' },
-                        ] as const
-                      ).map((seg) => (
-                        <button
-                          key={seg.key}
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setActiveView(seg.key);
-                          }}
-                          aria-label={seg.label}
-                          aria-pressed={seg.active}
-                          className={`chat-header-pill chat-header-seg transition-colors ${seg.active ? 'text-textPrimary' : 'text-textSecondary hover:text-textPrimary'}`}
-                        >
-                          {/* The narrowest header swaps the words for icons. */}
-                          <seg.Icon size={13} weight={seg.active ? 'fill' : 'regular'} className="chat-header-seg-icon relative z-10" aria-hidden />
-                          {seg.active && (
-                            <motion.span
-                              layoutId="modroom-toggle-pill"
-                              className="absolute inset-0 rounded-full bg-white/[0.13]"
-                              style={{ boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.09)' }}
-                              transition={{ type: 'spring', stiffness: 480, damping: 28 }}
-                            />
-                          )}
-                          <span className="chat-header-seg-label relative z-10">{seg.label}</span>
-                          {/* Unread chip: mentions turn it red so a ping is
-                              visible from the Chat view without opening the room. */}
-                          {seg.key === 'modroom' && !seg.active && modRoomUnread > 0 && (
-                            <span
-                              className={`relative z-10 ml-1 inline-flex min-w-[15px] items-center justify-center rounded-full px-1 text-[9px] font-bold leading-[15px] ${
-                                modRoomMentions > 0 ? 'bg-red-500/85 text-white' : 'bg-accent/25 text-accent'
-                              }`}
-                            >
-                              {modRoomUnread > 9 ? '9+' : modRoomUnread}
-                            </span>
-                          )}
-                        </button>
-                      ))}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveView('chat');
+                        }}
+                        aria-label="Back to chat"
+                        className="chat-header-pill chat-header-seg text-textPrimary hover:text-white transition-colors"
+                      >
+                        <ChatCircle size={13} weight="fill" className="relative z-10" aria-hidden />
+                        <span className="relative z-10">Chat</span>
+                      </button>
                     </div>
                   )}
                   {/* In the mod room: the premium encrypted badge takes the place of
@@ -5773,15 +5745,21 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                       </Tooltip>
                     </div>
                   )}
-                  {/* The live numbers read as one object: viewers and uptime in a
-                      single capsule, split by a hairline. */}
-                  {((viewerCount !== null && !streamerModeActive) || liveStartedAt) && (
+                  {/* The live numbers read as one object. In the main watch
+                      window the player bar now shows live uptime permanently
+                      (SN-789), so keep uptime in the chat header only for
+                      playerless panes (MultiChat, popout chat, Compact View). */}
+                  {(() => {
+                    const showHeaderUptime = Boolean(liveStartedAt) && (!isMainSurface || Boolean(channelOverride));
+                    const showHeaderViewers = viewerCount !== null && !streamerModeActive;
+                    if (!showHeaderViewers && !showHeaderUptime) return null;
+                    return (
                     <div
                       className={`chrome-glaze chrome-glaze--flat chat-header-stats ${
-                        viewerCount !== null && !streamerModeActive ? '' : 'chat-header-stats--uptime-only'
+                        showHeaderViewers ? '' : 'chat-header-stats--uptime-only'
                       }`}
                     >
-                      {viewerCount !== null && !streamerModeActive && (
+                      {showHeaderViewers && (
                         isTwitch && currentStream ? (
                           // The count opens the viewers list, as on twitch.tv.
                           <Tooltip content={activeView === 'viewers' ? 'Back to chat' : 'See who is watching'} side="bottom">
@@ -5808,10 +5786,10 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                           </Tooltip>
                         )
                       )}
-                      {viewerCount !== null && !streamerModeActive && liveStartedAt && (
+                      {showHeaderViewers && showHeaderUptime && (
                         <span className="chat-header-rule" aria-hidden />
                       )}
-                      {liveStartedAt && (
+                      {showHeaderUptime && (
                         <Tooltip content="Live for" side="bottom">
                           <span className="chat-header-stat chat-header-uptime cursor-default pointer-events-auto">
                             <Timer size={13} weight="bold" />
@@ -5821,7 +5799,8 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                         </Tooltip>
                       )}
                     </div>
-                  )}
+                    );
+                  })()}
                   {hasHeaderActions && (
                     <div className="chrome-glaze chrome-glaze--flat chat-header-cluster pointer-events-auto">
                   {/* Viewers list, grouped by role: the full roster where the
@@ -6423,7 +6402,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                     shows only when something applies here. currentStream is
                     synthesized from channelOverride in a MultiChat pane, so the
                     ids are this pane's channel, not the main window's. */}
-                {currentStream && toolSections.any && (
+                {currentStream && (toolSections.any || modRoomEligible) && (
                   <ChannelToolsMenu
                     broadcasterId={currentStream.user_id}
                     channelLogin={currentStream.user_login}
@@ -6439,6 +6418,17 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                     onOpenWindow={(page) => openManagerWindow(page)}
                     onOpenChange={setToolsMenuOpen}
                     drops={dropsTool}
+                    modRoom={
+                      modRoomEligible
+                        ? {
+                            eligible: true,
+                            active: activeView === 'modroom',
+                            unread: modRoomUnread,
+                            mentions: modRoomMentions,
+                            onOpen: () => setActiveView('modroom'),
+                          }
+                        : undefined
+                    }
                     roomState={roomState}
                   />
                 )}

@@ -6109,6 +6109,15 @@ html[data-fs-chat-available] .video-player-container .plyr--fullscreen-fallback 
 .video-player-container .plyr__time {
   color: var(--color-text-primary);
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* At the live edge .plyr__time--current is [hidden]: suppress Plyr's "/"
+   separator before the live uptime so it reads "11:04:38  LIVE" at the edge
+   and "10:54:16 / 11:04:38  LIVE" whenever scrubbed behind live (SN-789). */
+.video-player-container .plyr__time--current[hidden] + .sn-live-uptime::before {
+  content: none;
+  margin-right: 0;
 }
 
 /* LIVE button (VideoPlayer injects it after the time readout). Red = at the

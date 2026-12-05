@@ -24,6 +24,7 @@ import {
   PaperPlaneTilt,
   PencilSimple,
   Shield,
+  ShieldCheck,
   TelevisionSimple,
   Trophy,
   Wrench,
@@ -87,6 +88,14 @@ interface ChannelToolsMenuProps {
   onOpenChange?: (open: boolean) => void;
   /** Null when no drops campaign can be collected here. */
   drops: DropsTool | null;
+  /** Encrypted Mod Room entry moved into Tools > Moderation (SN-789). */
+  modRoom?: {
+    eligible: boolean;
+    active: boolean;
+    unread: number;
+    mentions: number;
+    onOpen: () => void;
+  };
   roomState: {
     followersOnly: number;
     slow: number;
@@ -121,6 +130,7 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
   onOpenWindow,
   onOpenChange,
   drops,
+  modRoom,
   roomState,
 }) => {
   const storeVersion = useManagerStore();
@@ -178,11 +188,19 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
 
   const inUse = isOpen || pollBuilderOpen;
   const collecting = !!drops?.collecting;
-  // Quiet on purpose: the wrench looks the same, only its words count them.
+  const modRoomUnread = modRoom && !modRoom.active ? modRoom.unread : 0;
+  const modRoomMentions = modRoom && !modRoom.active ? modRoom.mentions : 0;
+  // Quiet on purpose: unban count stays in words; mod room unread shows as a badge.
   const unbanWords = unbanRows.length > 0 ? countLabel(unbanRows.length) : null;
-  const tooltip = [collecting ? `Tools (collecting drops for ${drops?.gameName})` : 'Tools', unbanWords]
+  const modRoomWords = modRoomUnread > 0 ? `${modRoomUnread} unread in Mod room` : null;
+  const tooltip = [
+    collecting ? `Tools (collecting drops for ${drops?.gameName})` : 'Tools',
+    modRoomWords,
+    unbanWords,
+  ]
     .filter(Boolean)
     .join(' · ');
+  const ariaParts = [modRoomWords, unbanWords].filter(Boolean).join(', ');
 
   const dropsKey = toolKey(broadcasterId, 'drops');
   const dropsEntry = readTool(storeVersion, dropsKey);
@@ -199,7 +217,7 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
             if (isOpen) close();
             else setIsOpen(true);
           }}
-          aria-label={unbanWords ? `Channel tools, ${unbanWords}` : 'Channel tools'}
+          aria-label={ariaParts ? `Channel tools, ${ariaParts}` : 'Channel tools'}
           aria-expanded={isOpen}
           // Where focus goes back to when the Manage channel window closes.
           data-sn-tools-button={channelLogin.toLowerCase()}
@@ -208,9 +226,19 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
           }`}
         >
           <Wrench size={18} weight={inUse ? 'fill' : 'regular'} />
-          {/* Drops are being collected: the one thing in here worth seeing
-              without opening it. */}
-          {collecting && <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-success" aria-hidden />}
+          {/* Unread Mod Room badge takes priority; otherwise show drops dot when collecting. */}
+          {modRoomUnread > 0 ? (
+            <span
+              className={`absolute -top-0.5 -right-0.5 inline-flex min-w-[15px] items-center justify-center rounded-full px-1 text-[9px] font-bold leading-[15px] tabular-nums shadow-sm ${
+                modRoomMentions > 0 ? 'bg-red-500/90 text-white' : 'bg-accent text-white'
+              }`}
+              aria-hidden
+            >
+              {modRoomUnread > 9 ? '9+' : modRoomUnread}
+            </span>
+          ) : (
+            collecting && <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-success" aria-hidden />
+          )}
         </button>
       </Tooltip>
 
@@ -346,7 +374,7 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
                     </GroupCard>
                   ))}
 
-                {canModerate && (
+                {canModerate ? (
                   <ModerationGroup
                     layout="menu"
                     channelId={broadcasterId}
@@ -354,7 +382,45 @@ const ChannelToolsMenu: React.FC<ChannelToolsMenuProps> = ({
                     unbanCount={unbanRows.length}
                     onOpen={setPage}
                     onAnnounce={canAnnounce ? () => openPanel('announce') : undefined}
+                    modRoom={
+                      modRoom?.eligible
+                        ? {
+                            unread: modRoom.unread,
+                            mentions: modRoom.mentions,
+                            onOpen: () => {
+                              close();
+                              modRoom.onOpen();
+                            },
+                          }
+                        : undefined
+                    }
                   />
+                ) : (
+                  modRoom?.eligible && (
+                    <GroupCard title="Moderation" layout="menu">
+                      <MenuRow
+                        layout="menu"
+                        icon={<ShieldCheck size={16} />}
+                        label="Mod room"
+                        detail="Encrypted mod chat"
+                        trailing={
+                          modRoom.unread > 0 ? (
+                            <span
+                              className={`inline-flex min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold leading-[18px] tabular-nums ${
+                                modRoom.mentions > 0 ? 'bg-red-500/85 text-white' : 'bg-accent/25 text-accent'
+                              }`}
+                            >
+                              {modRoom.unread > 9 ? '9+' : modRoom.unread}
+                            </span>
+                          ) : undefined
+                        }
+                        onClick={() => {
+                          close();
+                          modRoom.onOpen();
+                        }}
+                      />
+                    </GroupCard>
+                  )
                 )}
 
                 {canModerate && (

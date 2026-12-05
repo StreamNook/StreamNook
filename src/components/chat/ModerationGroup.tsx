@@ -3,7 +3,7 @@
 // chat, which asks in place. Shared by the Tools menu and the Manage channel
 // window's Moderation page. Every result shows on its row; nothing toasts.
 import { useEffect, useState } from 'react';
-import { Eraser, Lightning, Megaphone, Prohibit, PushPinSlash, SignIn } from 'phosphor-react';
+import { Eraser, Lightning, Megaphone, Prohibit, PushPinSlash, ShieldCheck, SignIn } from 'phosphor-react';
 import { invoke } from '@tauri-apps/api/core';
 import { usePinStore } from '../../stores/pinStore';
 import { readTool, runTool, toolKey, useManagerStore } from './managerStore';
@@ -18,6 +18,7 @@ export function ModerationGroup({
   unbanCount,
   onOpen,
   onAnnounce,
+  modRoom,
   hideTitle = false,
 }: {
   /** The window's Moderation page already says what this is. */
@@ -30,6 +31,8 @@ export function ModerationGroup({
   onOpen: (page: 'blocked' | 'unban') => void;
   /** Open the Announce panel (the menu); the window has its own page. */
   onAnnounce?: () => void;
+  /** Open the encrypted Mod Room chat view (Tools menu only, SN-789). */
+  modRoom?: { unread: number; mentions: number; onOpen: () => void };
 }) {
   const v = useManagerStore();
   const [nukes, setNukes] = useState(0);
@@ -57,6 +60,26 @@ export function ModerationGroup({
 
   return (
     <GroupCard title="Moderation" layout={layout} hideTitle={hideTitle}>
+      {modRoom && (
+        <MenuRow
+          layout={layout}
+          icon={<ShieldCheck size={16} />}
+          label="Mod room"
+          detail="Encrypted mod chat"
+          trailing={
+            modRoom.unread > 0 ? (
+              <span
+                className={`inline-flex min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold leading-[18px] tabular-nums ${
+                  modRoom.mentions > 0 ? 'bg-red-500/85 text-white' : 'bg-accent/25 text-accent'
+                }`}
+              >
+                {modRoom.unread > 9 ? '9+' : modRoom.unread}
+              </span>
+            ) : undefined
+          }
+          onClick={modRoom.onOpen}
+        />
+      )}
       {onAnnounce && <MenuRow layout={layout} icon={<Megaphone size={16} />} label="Announce" onClick={onAnnounce} />}
       {unbanCount > 0 && (
         <MenuRow

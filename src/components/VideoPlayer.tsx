@@ -524,6 +524,33 @@ const VideoPlayer = () => {
     });
   }, [playerReady, isLiveStream]);
 
+  // Live uptime node injected into Plyr's control bar right before the LIVE
+  // button so full stream uptime stays visible at all times (SN-789).
+  const liveUptimeNodeRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!playerReady || !isLiveStream || liveRewind) return;
+    const container = containerRef.current;
+    if (!container) return;
+    const controls = container.querySelector<HTMLElement>('.plyr__controls');
+    if (!controls) return;
+    controls.querySelector('[data-streamnook-uptime]')?.remove();
+    const span = document.createElement('span');
+    span.className = 'plyr__time sn-live-uptime';
+    span.setAttribute('data-streamnook-uptime', '');
+    span.setAttribute('aria-label', 'Stream uptime');
+    span.hidden = true;
+    const currentNode = controls.querySelector(':scope > .plyr__time--current');
+    const liveBtn = controls.querySelector('[data-streamnook-live]');
+    if (currentNode) currentNode.insertAdjacentElement('afterend', span);
+    else if (liveBtn) liveBtn.insertAdjacentElement('beforebegin', span);
+    else controls.appendChild(span);
+    liveUptimeNodeRef.current = span;
+    return () => {
+      if (liveUptimeNodeRef.current === span) liveUptimeNodeRef.current = null;
+      span.remove();
+    };
+  }, [playerReady, isLiveStream, liveRewind]);
+
   // Rewound: the rAF loop is off (Plyr runs the recording as a VOD), so the
   // button is told directly.
   useEffect(() => {
@@ -948,31 +975,36 @@ const VideoPlayer = () => {
       if (now - liveTextComputedAtRef.current >= 200) {
         liveTextComputedAtRef.current = now;
         let nextText: string | null = null;
+        let nextUptimeText = '';
         const nextAtLive = !liveEdgeRef.current.isBehind(video);
+        const formatClock = (secs: number) => {
+          const clamped = Math.max(0, secs);
+          const h = Math.floor(clamped / 3600);
+          const m = Math.floor((clamped % 3600) / 60);
+          const s = clamped % 60;
+          return h > 0
+            ? `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
+            : `${m}:${s.toString().padStart(2, '0')}`;
+        };
+        const raw = currentStream?.started_at;
+        let totalUptimeSecs: number | null = null;
+        if (raw) {
+          if (liveStartedAtRef.current?.raw !== raw) {
+            liveStartedAtRef.current = { raw, ms: Date.parse(raw) };
+          }
+          const startedMs = liveStartedAtRef.current.ms;
+          if (Number.isFinite(startedMs)) {
+            totalUptimeSecs = Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
+            nextUptimeText = formatClock(totalUptimeSecs);
+          }
+        }
         if (!nextAtLive) {
           const behindSeconds = Math.floor(liveEdgeRef.current.behind(video));
           // Position in the broadcast's elapsed timeline (uptime minus how far
           // behind the edge the playhead sits), like a VOD timestamp for the
           // point being watched. started_at parse is memoized on the string.
-          const raw = currentStream?.started_at;
-          if (raw) {
-            if (liveStartedAtRef.current?.raw !== raw) {
-              liveStartedAtRef.current = { raw, ms: Date.parse(raw) };
-            }
-            const startedMs = liveStartedAtRef.current.ms;
-            if (Number.isFinite(startedMs)) {
-              const elapsed = Math.max(
-                0,
-                Math.floor((Date.now() - startedMs) / 1000) - behindSeconds,
-              );
-              const h = Math.floor(elapsed / 3600);
-              const m = Math.floor((elapsed % 3600) / 60);
-              const s = elapsed % 60;
-              nextText =
-                h > 0
-                  ? `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
-                  : `${m}:${s.toString().padStart(2, '0')}`;
-            }
+          if (totalUptimeSecs !== null) {
+            nextText = formatClock(totalUptimeSecs - behindSeconds);
           }
           if (nextText === null) {
             // No usable start time: fall back to the behind-the-edge delta.
@@ -994,6 +1026,18 @@ const VideoPlayer = () => {
         // Plyr never touches `hidden` or the button, so both are written
         // here at 4 Hz; liveReadoutRepair only restores the text.
         if (currentTimeDisplay.hidden !== nextAtLive) currentTimeDisplay.hidden = nextAtLive;
+        let uptimeNode = liveUptimeNodeRef.current;
+        if (!uptimeNode || !uptimeNode.isConnected) {
+          uptimeNode = container.querySelector<HTMLElement>('[data-streamnook-uptime]');
+          liveUptimeNodeRef.current = uptimeNode;
+        }
+        if (uptimeNode) {
+          const hideUptime = nextUptimeText.length === 0;
+          if (uptimeNode.hidden !== hideUptime) uptimeNode.hidden = hideUptime;
+          if (!hideUptime && uptimeNode.textContent !== nextUptimeText) {
+            uptimeNode.textContent = nextUptimeText;
+          }
+        }
         const btn = liveBtnNodeRef.current;
         if (btn && btn.isConnected) paintLiveButton(btn, nextState);
       }
