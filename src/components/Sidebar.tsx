@@ -1092,10 +1092,13 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                 {!IS_MOBILE && nookEffect && sidebarMode === 'compact' && (
                     <div
                         aria-hidden
-                        className={`pointer-events-none absolute top-0 bottom-0 ${onRight ? 'right-0' : 'left-0'} z-[1] overflow-hidden`}
-                        style={{ width: COMPACT_WIDTH }}
+                        className={`pointer-events-none absolute top-0 bottom-0 ${onRight ? 'right-0' : 'left-0'} z-[1] overflow-hidden transition-opacity duration-200 ease-out`}
+                        style={{
+                            width: COMPACT_WIDTH,
+                            opacity: showExpanded ? 0 : 1,
+                        }}
                     >
-                        <NookCanvas mode="rail" stageShown={nookStageShown} className="w-full h-full sn-nookmas-rail-canvas" />
+                        <NookCanvas mode="rail" stageShown={nookStageShown && !showExpanded} className="w-full h-full sn-nookmas-rail-canvas" />
                     </div>
                 )}
 
