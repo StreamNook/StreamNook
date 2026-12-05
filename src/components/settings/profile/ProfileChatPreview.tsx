@@ -3,9 +3,9 @@
 // look being hovered in Customize (or the one you wear). It reads the hovered
 // look from its own small store, so the pointer crossing the picker rows
 // repaints this line alone.
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useFreshIds } from '../../../hooks/useFreshIds';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, Pencil, RotateCcw } from 'lucide-react';
 import { AtmosphereBackground } from '../../AtmosphereBackground';
 import { ChatBadgeIcons, type ResolvedTwitchBadge, type SevenTvBadgeLike } from '../../chat/ChatBadgeIcons';
 import { useBadgeOrder } from '../../../hooks/useBadgeOrder';
@@ -14,7 +14,7 @@ import { computePaintStyle } from '../../../services/seventvService';
 import { paintSwapStyle } from '../../../services/paintStyle';
 import { getAtmosphere, type Atmosphere } from '../../../services/atmospheres';
 import type { ThirdPartyBadge } from '../../../services/badgeService';
-import { previewEmoteUrl, rollPreviewChat, type PreviewEmote } from '../../../utils/previewChat';
+import { previewEmoteUrl, rollPreviewChat, tokenizePreviewText, type PreviewEmote } from '../../../utils/previewChat';
 import { badgeFoldLimit } from '../../../utils/badgeFold';
 import { useAppStore } from '../../../stores/AppStore';
 import { features } from '../../../features';
@@ -40,6 +40,16 @@ interface Props {
   displayName: string;
   paint: SevenTVPaint | null;
   emotes: PreviewEmote[];
+}
+
+const CUSTOM_PREVIEW_KEY = 'streamnook_profile_chat_preview_text';
+
+function loadCustomPreviewText(): string {
+  try {
+    return localStorage.getItem(CUSTOM_PREVIEW_KEY) ?? '';
+  } catch {
+    return '';
+  }
 }
 
 export function ProfileChatPreview({
@@ -116,22 +126,88 @@ export function ProfileChatPreview({
   // A fresh sample line each time the previewed look changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const line = useMemo(() => rollPreviewChat(emotes), [activeId, emotes]);
+  const [customText, setCustomText] = useState<string>(loadCustomPreviewText);
+  const [editing, setEditing] = useState(false);
+  const customTrimmed = customText.trim();
+  const customTokens = useMemo(
+    () => (customTrimmed ? tokenizePreviewText(customTrimmed, emotes) : []),
+    [customTrimmed, emotes],
+  );
+
+  const updateCustomText = (next: string) => {
+    setCustomText(next);
+    try {
+      if (next.trim()) localStorage.setItem(CUSTOM_PREVIEW_KEY, next);
+      else localStorage.removeItem(CUSTOM_PREVIEW_KEY);
+    } catch {
+      // Ignore storage quota or private-mode failures.
+    }
+  };
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2 px-1">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-textMuted">Chat preview</span>
-        {locked && (
-          <button
-            type="button"
-            onClick={() => onGetSupport(lockTier)}
-            className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/15 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-200/90 transition-colors hover:bg-amber-400/25"
-          >
-            Get {lockTier === 'supporter' ? 'Supporter' : 'Subscriber'}
-            <ExternalLink size={9} className="opacity-70" />
-          </button>
-        )}
+      <div className="flex items-center justify-between gap-2 max-w-[402px] px-1">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-textMuted">Chat preview</span>
+          {locked && (
+            <button
+              type="button"
+              onClick={() => onGetSupport(lockTier)}
+              className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/15 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-200/90 transition-colors hover:bg-amber-400/25"
+            >
+              Get {lockTier === 'supporter' ? 'Supporter' : 'Subscriber'}
+              <ExternalLink size={9} className="opacity-70" />
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-1">
+          {customTrimmed && (
+            <Tooltip content="Reset to random sample messages" side="top">
+              <button
+                type="button"
+                onClick={() => {
+                  updateCustomText('');
+                  setEditing(false);
+                }}
+                aria-label="Reset chat preview text"
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-textMuted hover:bg-glass hover:text-textPrimary transition-colors"
+              >
+                <RotateCcw size={10} />
+                Reset
+              </button>
+            </Tooltip>
+          )}
+          <Tooltip content={editing ? 'Hide custom text input' : 'Customize preview message'} side="top">
+            <button
+              type="button"
+              onClick={() => setEditing((v) => !v)}
+              aria-expanded={editing}
+              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+                editing || customTrimmed
+                  ? 'bg-accent/15 text-accent'
+                  : 'text-textMuted hover:bg-glass hover:text-textPrimary'
+              }`}
+            >
+              <Pencil size={10} />
+              Custom
+            </button>
+          </Tooltip>
+        </div>
       </div>
+
+      {editing && (
+        <div className="max-w-[402px]">
+          <input
+            type="text"
+            value={customText}
+            onChange={(e) => updateCustomText(e.target.value)}
+            maxLength={240}
+            placeholder="Type a custom preview message (7TV global emotes work too)..."
+            aria-label="Custom chat preview message"
+            className="w-full rounded-lg border border-borderSubtle bg-glass/60 px-2.5 py-1.5 text-xs text-textPrimary placeholder:text-textMuted focus:border-accent/60 focus:outline-none"
+          />
+        </div>
+      )}
 
       {/* Real chat sizes, capped at a real chat column (~402px). Inline flow so
           a long message wraps to the left edge like a real row; the min height
@@ -170,19 +246,40 @@ export function ProfileChatPreview({
           </span>
           <span className="align-middle text-textSecondary">
             {' '}
-            {line.text}
-            {line.emotes.map((e, i) => (
-              <Tooltip key={`${e.id}-${i}`} content={e.name}>
-                <img
-                  src={previewEmoteUrl(e.id)}
-                  alt={e.name}
-                  className="mx-0.5 inline-block h-6 w-auto align-middle object-contain"
-                  onError={(ev) => {
-                    (ev.currentTarget as HTMLImageElement).style.display = 'none';
-                  }}
-                />
-              </Tooltip>
-            ))}
+            {customTrimmed
+              ? customTokens.map((tok, i) =>
+                  tok.kind === 'text' ? (
+                    <span key={i}>{tok.value}</span>
+                  ) : (
+                    <Tooltip key={`${tok.emote.id}-${i}`} content={tok.emote.name}>
+                      <img
+                        src={previewEmoteUrl(tok.emote.id)}
+                        alt={tok.emote.name}
+                        className="mx-0.5 inline-block h-6 w-auto align-middle object-contain"
+                        onError={(ev) => {
+                          (ev.currentTarget as HTMLImageElement).style.display = 'none';
+                        }}
+                      />
+                    </Tooltip>
+                  ),
+                )
+              : (
+                <>
+                  {line.text}
+                  {line.emotes.map((e, i) => (
+                    <Tooltip key={`${e.id}-${i}`} content={e.name}>
+                      <img
+                        src={previewEmoteUrl(e.id)}
+                        alt={e.name}
+                        className="mx-0.5 inline-block h-6 w-auto align-middle object-contain"
+                        onError={(ev) => {
+                          (ev.currentTarget as HTMLImageElement).style.display = 'none';
+                        }}
+                      />
+                    </Tooltip>
+                  ))}
+                </>
+              )}
           </span>
         </div>
       </div>

@@ -57,6 +57,40 @@ export const getPreviewEmotes = async (): Promise<PreviewEmote[]> => {
 
 export const previewEmoteUrl = (id: string) => `https://cdn.7tv.app/emote/${id}/1x.webp`;
 
+export type PreviewToken =
+  | { kind: 'text'; value: string }
+  | { kind: 'emote'; emote: PreviewEmote };
+
+/** Splits a user-typed preview line into plain text runs and matching 7TV
+ *  global emotes (exact word match, case-sensitive like real chat). */
+export const tokenizePreviewText = (
+  raw: string,
+  emotes: readonly PreviewEmote[],
+): PreviewToken[] => {
+  if (!raw) return [];
+  const byName = new Map<string, PreviewEmote>();
+  for (const e of emotes) {
+    if (!byName.has(e.name)) byName.set(e.name, e);
+  }
+  const tokens: PreviewToken[] = [];
+  const parts = raw.split(/(\s+)/);
+  let buf = '';
+  for (const part of parts) {
+    const emote = byName.get(part);
+    if (emote) {
+      if (buf) {
+        tokens.push({ kind: 'text', value: buf });
+        buf = '';
+      }
+      tokens.push({ kind: 'emote', emote });
+    } else {
+      buf += part;
+    }
+  }
+  if (buf) tokens.push({ kind: 'text', value: buf });
+  return tokens;
+};
+
 // Pick a random sample line + 0-2 random emotes (appended, like end-of-message
 // emotes in real chat).
 export const rollPreviewChat = (
