@@ -1410,6 +1410,8 @@ pub fn reset_account() {
     *limiter() = Limiter::default();
     alt_limiters().clear();
     crate::services::chat_warning::reset_account();
+    #[cfg(desktop)]
+    crate::services::chat_restriction::reset_account();
 }
 
 /// Wait for a send slot in `channel` (bare login). Errors carry the refusal in

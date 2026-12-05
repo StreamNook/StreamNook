@@ -2018,6 +2018,10 @@ html[data-motion="off"] .sn-bulb-rainbow stop {
 .sn-composer-row[data-narrow] .sn-composer-points-count {
   display: none;
 }
+/* Tint the Send glyph while a moderator's restriction is active. */
+button[data-chat-restricted]:disabled > svg {
+  color: #b34b52;
+}
 /* The placeholder stays on one line, cut with an ellipsis, at any width. */
 .sn-composer-input::placeholder {
   white-space: nowrap;

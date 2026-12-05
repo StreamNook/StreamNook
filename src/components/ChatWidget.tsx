@@ -17,6 +17,7 @@ import { registerChatSearchController } from '../keybindings/chatSearchControlle
 import { Dropdown, type DropdownOption } from './ui/Dropdown';
 
 import { useTwitchChat, type ModerationContext } from '../hooks/useTwitchChat';
+import { useChatRestriction } from '../hooks/useChatRestriction';
 import { useChannelEmotes, ensureChannelEmotes, getChannelEmotes, emoteCacheKey, refreshChannelEmotes, useChannelChat, useChannelChatMeta, useChatConnectionStore, setChannelPaused, sliceLookupKey, injectSystemMessage, systemSourceFor, ensureChannelHistory } from '../stores/chatConnectionStore';
 import { useSpellcheck } from '../hooks/useSpellcheck';
 import { warmSpellcheck } from '../utils/spellcheck';
@@ -88,6 +89,7 @@ import { WalletFace, WalletMenu, type WalletPoints } from './chat/ChannelWallet'
 import { walletHasAny } from '../utils/wallet';
 import ChannelToolsMenu, { type DropsTool } from './chat/ChannelToolsMenu';
 import { CheerBar } from './chat/CheerBar';
+import { TimeoutDetails } from './chat/TimeoutDetails';
 import { useCheerDraft } from '../stores/cheerPromptStore';
 import { channelToolSections } from '../utils/channelTools';
 import ResubNotificationBanner, { ResubNotification } from './ResubNotificationBanner';
@@ -1212,6 +1214,9 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // Multi-account "send as" picker. Only shown when 2+ accounts are linked, so a
   // single-account user sees no change. Load the registry once on mount.
   const linkedAccountCount = useSendAccountStore((s) => s.accounts.length);
+  const secondarySender = useSendAccountStore((s) =>
+    s.accounts.find((account) => account.user_id === s.sendAsId && !account.is_primary),
+  );
   const showSendAsPicker = linkedAccountCount >= 2;
   useEffect(() => {
     useSendAccountStore.getState().loadAccounts();
@@ -1920,6 +1925,19 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // VOD chat replay is historical — you can't post into the past, so the
   // composer is read-only until the viewer toggles to live chat.
   const isReplayReadOnly = isVodReplay && chatMode === 'replay';
+  const twitchRoom = isTwitch && !isReplayReadOnly ? currentStream?.user_login : null;
+  const primaryRestriction = useChatRestriction(twitchRoom, currentUser?.user_id);
+  // Companion replies use the primary account in the source room. Ordinary
+  // messages use the account in Send As. A timeout belongs to that exact pair.
+  const replySource = replyingTo?.source;
+  const otherSendRoom = replySource
+    ? (replySource.provider === 'twitch' ? replySource.channel : null)
+    : secondarySender ? twitchRoom : null;
+  const otherRestriction = useChatRestriction(otherSendRoom, replySource ? currentUser?.user_id : secondarySender?.user_id);
+  const chatRestriction = (replySource || secondarySender) && !isWatchStreakMode && !isResubMode
+    ? otherRestriction
+    : primaryRestriction;
+  const restrictionNoticeId = useId();
   const canSendHere =
     !isReplayReadOnly &&
     (isTwitch ||
@@ -1931,8 +1949,10 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // snapshot that goes stale), and locking out a real subscriber is worse than
   // letting the platform refuse the message, which is now surfaced with its
   // reason. The mode still shows in the message box.
-  const isInputDisabled =
-    !canSendHere || !isConnected || (isTwitch && isSubOnly && !canBypassSubOnly) || twitchSignInOwed;
+  const composerRestriction = chatRestriction?.message ?? (isTwitch && isSubOnly && !canBypassSubOnly
+    ? roomState?.modes?.reason ?? 'Only subscribers can chat.'
+    : null);
+  const isInputDisabled = !!composerRestriction || !canSendHere || !isConnected || twitchSignInOwed;
   // A chat nothing can be sent to (a VOD's recorded chat, a platform with no
   // send path) shows no composer at all, as on both phones: nothing explains
   // what it cannot do. A platform whose account is only not connected yet
@@ -1959,8 +1979,8 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   const { showEmoteButton, showPointsBalance, pointsBalanceInline, walletGains } = look;
   // The box's text cheers (Rust's live check): Send becomes the cheer.
   const composerCheer = useCheerDraft(isTwitch ? (channelOverride?.user_login ?? currentStream?.user_login) : null, messageInput);
-  const visiblePlaceholder = look.placeholder;
-  const visiblePlaceholderNarrow = look.placeholderNarrow;
+  const visiblePlaceholder = composerRestriction ? '' : look.placeholder;
+  const visiblePlaceholderNarrow = composerRestriction ? '' : look.placeholderNarrow;
   // The teaching placeholder (chat/ComposerDeck) rests on the plain prompt
   // once the box has held anything, however it got there (typed, picked,
   // Tab, history), until you leave the composer: an active chatter never sees
@@ -1971,7 +1991,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   if (engagedNow !== hintEngaged) setHintEngaged(engagedNow);
   const lowPower = useLowPower();
   // The menu's GIFs section shows on the same answer (Rust caches it).
-  const gifsOffered = useGifsOffered(isTwitch, currentStream?.user_id);
+  const gifsOffered = useGifsOffered(isTwitch && !primaryRestriction, currentStream?.user_id);
   const emoteOnlyRoom = !!roomState?.modes?.modes.some((m) => m.kind === 'emote_only');
   // A render that changes the prompt writes the full one onto the field; put
   // the short one back while the row is narrow (the row's width observer
@@ -3687,6 +3707,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   };
 
   const handleSendMessage = async (opts?: { keepInput?: boolean }) => {
+    if (composerRestriction) return;
     // A chat line that went out to this room starts its slow-mode wait. A
     // command, a failed send or a reply sent to another platform's room
     // leaves the wait alone.
@@ -3902,14 +3923,9 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
         // returned a strictly inferior subset (no tenure, no mod/VIP/etc), so
         // it's intentionally gone.
         // If a linked secondary account is selected in the picker, send as it.
-        const sendState = useSendAccountStore.getState();
-        const chosen = sendState.sendAsId
-          ? sendState.accounts.find((a) => a.user_id === sendState.sendAsId)
+        const senderAccount = secondarySender
+          ? { userId: secondarySender.user_id, login: secondarySender.login, displayName: secondarySender.display_name }
           : undefined;
-        const senderAccount =
-          chosen && !chosen.is_primary
-            ? { userId: chosen.user_id, login: chosen.login, displayName: chosen.display_name }
-            : undefined;
 
         if (replyTarget) {
           // Replying to a row from one of the streamer's other platforms. It
@@ -5768,7 +5784,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                   for whatever the main player happened to be on — a different
                   channel, and on Kick a different platform entirely. */}
               <EmotePickerPanel
-                open={showEmotePicker}
+                open={showEmotePicker && !chatRestriction}
                 onClose={() => setShowEmotePicker(false)}
                 ignoreRef={emoteButtonRef}
                 emotes={emotes}
@@ -5778,6 +5794,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                 channelId={channelOverride?.user_id ?? currentStream?.user_id}
                 channelLogin={channelOverride?.user_login ?? currentStream?.user_login}
                 isLoadingEmotes={isLoadingEmotes}
+                gifs={!primaryRestriction}
                 onInsert={insertEmote}
                 images={provider !== 'tiktok'}
                 onPopOut={
@@ -5821,7 +5838,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
 
               {/* While the message cheers: what Send will spend, live, and a
                   way to take the cheer out. Send is the yes. */}
-              {isTwitch && (
+              {isTwitch && !primaryRestriction && (
                 <CheerBar
                   channelLogin={channelOverride?.user_login ?? currentStream?.user_login}
                   channelId={channelOverride?.user_id ?? currentStream?.user_id}
@@ -6004,6 +6021,12 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
 
               {/* In a narrow chat column the tools compress in place so the
                   field keeps a usable width (utils/composerNarrow.ts). */}
+              {!composerHidden && composerRestriction && (
+                <p id={restrictionNoticeId} className="mb-1.5 text-xs tabular-nums text-warning">
+                  {composerRestriction}
+                  {chatRestriction && <TimeoutDetails notice={chatRestriction} />}
+                </p>
+              )}
               {!composerHidden && (
               <div
                 ref={trackComposerWidth}
@@ -6069,7 +6092,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                   {/* The emote button (the deck), inset left inside the input,
                       and the empty box's teaching hints over the field. */}
                   <ComposerDeck
-                    showButton={showEmoteButton}
+                    showButton={showEmoteButton && !chatRestriction}
                     open={showEmotePicker}
                     room={emoteMatchTarget.channel ? { provider, channel: emoteMatchTarget.channel } : null}
                     smiley={smiley.currentSmiley}
@@ -6185,6 +6208,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                     value={messageInput}
                     onChange={handleInputChange}
                     onKeyDown={handleKeyPress}
+                    aria-describedby={composerRestriction ? restrictionNoticeId : undefined}
                     aria-autocomplete="list"
                     aria-expanded={!!emoteList && emoteList.rows.length > 0}
                     aria-controls={emoteList ? emoteListId : undefined}
@@ -6278,6 +6302,8 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                 >
                 <button
                   onClick={() => handleSendMessage()}
+                  data-chat-restricted={chatRestriction ? '' : undefined}
+                  aria-describedby={chatRestriction ? restrictionNoticeId : undefined}
                   aria-label={composerCheer ? `Cheer ${composerCheer.total.toLocaleString()} bits` : undefined}
                   disabled={(!messageInput.trim() && !isWatchStreakMode && !isResubMode) || isInputDisabled || (!!composerCheer && composerCheer.problems.length > 0)} 
                   className={sendButtonClass(isWatchStreakMode)}
@@ -6285,11 +6311,11 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                   {/* While a slow-mode wait runs, the seconds left stand in for
                       the arrow, in the same 36px button. fitSeconds keeps it to
                       three characters, which the button always fits. */}
-                  {slowRemaining > 0 && !isWatchStreakMode ? (
+                  {!chatRestriction && slowRemaining > 0 && !isWatchStreakMode ? (
                     <span className="sn-send-count text-[13px] font-semibold tabular-nums leading-none text-textPrimary" aria-label={`Send again in ${slowRemaining} seconds`}>
                       {fitSeconds(slowRemaining)}
                     </span>
-                  ) : composerCheer?.icon_url && !isWatchStreakMode ? (
+                  ) : !chatRestriction && composerCheer?.icon_url && !isWatchStreakMode ? (
                     // The message cheers: Send spends, so it wears the gem.
                     <img src={composerCheer.icon_url} alt="" className="h-5 w-5 object-contain" />
                   ) : (
