@@ -4,7 +4,7 @@ import { useAppStore, ensureHomeSnapshotSync, announceSidebar, refreshDiscover }
 import { ChevronLeft, ChevronRight, Users, Sparkles, Heart, Flame, Star } from 'lucide-react';
 import { Package, UsersThree } from 'phosphor-react';
 import type { HypeTrainLookData, TwitchStream } from '../types';
-import { getSidebarSettings, type SidebarMode } from './settings/InterfaceSettings';
+import { getSidebarSettings, saveSidebarSettings, type SidebarMode } from './settings/InterfaceSettings';
 import { providerLabel, type ProviderId } from '../types/providers';
 
 import { useContextMenuStore } from '../stores/contextMenuStore';
@@ -1130,12 +1130,44 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                             <span className="text-sm font-semibold text-textPrimary">Streams</span>
                         )}
                         {sidebarMode === 'compact' && !expandOnHover && (
-                            <Tooltip content={isManuallyExpanded ? 'Collapse sidebar' : 'Expand sidebar'} delay={200} side="right">
+                            <Tooltip content={isManuallyExpanded ? 'Collapse sidebar' : 'Expand sidebar'} delay={200} side={onRight ? 'left' : 'right'}>
                                 <button
                                     onClick={() => setIsManuallyExpanded(!isManuallyExpanded)}
                                     className="p-1.5 rounded hover:bg-surface-hover text-textSecondary hover:text-textPrimary transition-all"
                                 >
-                                    {isManuallyExpanded ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+                                    {isManuallyExpanded
+                                        ? (onRight ? <ChevronRight size={16} /> : <ChevronLeft size={16} />)
+                                        : (onRight ? <ChevronLeft size={16} /> : <ChevronRight size={16} />)}
+                                </button>
+                            </Tooltip>
+                        )}
+                        {sidebarMode === 'expanded' && (
+                            <Tooltip content="Hide sidebar (hover edge to reopen)" delay={200} side={onRight ? 'left' : 'right'}>
+                                <button
+                                    type="button"
+                                    aria-label="Hide sidebar"
+                                    onClick={() => {
+                                        saveSidebarSettings('hidden', expandOnHover, showRecommended);
+                                        setIsHovered(false);
+                                        setIsEdgeHovered(false);
+                                    }}
+                                    className="p-1.5 rounded hover:bg-surface-hover text-textSecondary hover:text-textPrimary transition-all"
+                                >
+                                    {onRight ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+                                </button>
+                            </Tooltip>
+                        )}
+                        {sidebarMode === 'hidden' && chosenSidebarMode === 'hidden' && showExpanded && (
+                            <Tooltip content="Pin sidebar open" delay={200} side={onRight ? 'left' : 'right'}>
+                                <button
+                                    type="button"
+                                    aria-label="Pin sidebar open"
+                                    onClick={() => {
+                                        saveSidebarSettings('expanded', expandOnHover, showRecommended);
+                                    }}
+                                    className="p-1.5 rounded hover:bg-surface-hover text-textSecondary hover:text-textPrimary transition-all"
+                                >
+                                    {onRight ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
                                 </button>
                             </Tooltip>
                         )}
