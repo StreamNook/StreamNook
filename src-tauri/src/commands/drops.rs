@@ -664,14 +664,21 @@ pub async fn refresh_followed_channel_points(
     // Collect off-lock so the network walk never stalls chat/automation, which also
     // hold the drops service mutex.
     let mut found: Vec<(String, String, i32)> = Vec::new(); // (channel_id, login, balance)
+    let mut preferred_cred = 0usize;
+    let mut answered_batches = 0usize;
     for chunk in channels.chunks(crate::services::twitch_limits::GQL_MAX_BATCHED_OPERATIONS) {
         let logins: Vec<String> = chunk.iter().map(|(login, _)| login.clone()).collect();
         // A batch that was refused, or where not one channel was answered (a
-        // dead token answers `{"data":{}}`), goes to the next credential.
+        // dead token answers `{"data":{}}` or public channels with `self: null`),
+        // goes to the next credential. Remember whichever credential worked so
+        // later chunks do not burn requests on a dead first token.
         let mut answered = None;
-        for (client_id, token) in &credentials {
+        for offset in 0..credentials.len() {
+            let idx = (preferred_cred + offset) % credentials.len();
+            let (client_id, token) = &credentials[idx];
             match points_balances_batch_as(client_id, token, &logins).await {
                 Ok(b) if b.iter().any(|(_, balance)| balance.is_some()) => {
+                    preferred_cred = idx;
                     answered = Some(b);
                     break;
                 }
@@ -683,6 +690,7 @@ pub async fn refresh_followed_channel_points(
             error!("[ChannelPoints] balance batch of {} channels failed with every sign-in", chunk.len());
             continue;
         };
+        answered_batches += 1;
         for ((login, balance), (_, channel_id)) in balances.into_iter().zip(chunk) {
             if let Some(bal) = balance.filter(|b| *b > 0) {
                 found.push((channel_id.clone(), login, bal.min(i32::MAX as u64) as i32));
@@ -699,8 +707,10 @@ pub async fn refresh_followed_channel_points(
         }
     }
 
-    if let Ok(mut g) = LAST_BALANCES_REFRESH.lock() {
-        *g = Some(std::time::Instant::now());
+    if channels.is_empty() || answered_batches > 0 {
+        if let Ok(mut g) = LAST_BALANCES_REFRESH.lock() {
+            *g = Some(std::time::Instant::now());
+        }
     }
 
     let drops_service = state.drops_service.lock().await;
@@ -1488,10 +1498,15 @@ async fn points_gql(client_id: &str, token: &str, body: &serde_json::Value) -> O
         return None;
     }
     let answer: serde_json::Value = resp.json().await.ok()?;
-    let has_channel = ["/data/community/channel", "/data/channel"]
+    // `ChannelPointsContext` is a public query, so an expired/revoked OAuth token
+    // still gets HTTP 200 with the public channel object and `"self": null`.
+    // Require a non-null `self` object so `points_context` falls back to the
+    // web session token (and only then to `gql_public_read`) instead of keeping
+    // an anonymous answer with no balance.
+    let has_viewer = ["/data/community/channel", "/data/channel"]
         .iter()
-        .any(|p| answer.pointer(p).is_some_and(|c| !c.is_null()));
-    has_channel.then_some(answer)
+        .any(|p| answer.pointer(&format!("{p}/self")).is_some_and(|s| s.is_object()));
+    has_viewer.then_some(answer)
 }
 
 /// One request's worth of `ChannelPointsContext` operations (the persisted query
@@ -1545,6 +1560,30 @@ pub(crate) fn points_batch_balances(answer: &serde_json::Value, expected: usize)
         .collect())
 }
 
+/// Whether a `ChannelPointsContext` batch answer carried an authenticated viewer.
+/// `ChannelPointsContext` is public, so a stale/revoked OAuth token still gets
+/// HTTP 200 with public channel objects and `"self": null` on every entry. If at
+/// least one channel resolved but NOT ONE had a `self` object, the token was
+/// unauthenticated and callers must try the next credential.
+pub(crate) fn points_batch_has_viewer(answer: &serde_json::Value) -> bool {
+    let Some(items) = answer.as_array() else {
+        return false;
+    };
+    let mut any_channel = false;
+    let mut any_self = false;
+    for item in items {
+        for base in ["/data/community/channel", "/data/channel"] {
+            if let Some(ch) = item.pointer(base).filter(|c| c.is_object()) {
+                any_channel = true;
+                if ch.get("self").is_some_and(|s| s.is_object()) {
+                    any_self = true;
+                }
+            }
+        }
+    }
+    !any_channel || any_self
+}
+
 /// The viewer's channel points in each of `logins` (one batch, at most
 /// `GQL_MAX_BATCHED_OPERATIONS`), read with the Drops token under the Android
 /// client it was issued to, as the rewards menu reads it. A refused or unreadable
@@ -1576,6 +1615,9 @@ async fn points_balances_batch_as(
         return Err(format!("the batch was refused: HTTP {status}: {answer}"));
     }
     let balances = points_batch_balances(&answer, logins.len())?;
+    if !points_batch_has_viewer(&answer) {
+        return Err("the batch answered without a signed-in viewer (self was null for every channel)".to_string());
+    }
     Ok(logins.iter().cloned().zip(balances).collect())
 }
 
@@ -2849,5 +2891,26 @@ mod tests {
         );
         assert!(points_batch_balances(&answer, 4).is_err(), "a length that does not match is not mapped");
         assert!(points_batch_balances(&serde_json::json!({ "error": "Bad Request" }), 1).is_err());
+    }
+
+    #[test]
+    fn points_batch_has_viewer_rejects_unauthenticated_self_null_batches() {
+        let anon = serde_json::json!([
+            { "data": { "community": { "channel": { "self": null } } } },
+            { "data": { "community": { "channel": { "self": null } } } },
+        ]);
+        assert!(!points_batch_has_viewer(&anon), "every channel had self: null -> dead/unauthenticated token");
+
+        let mixed = serde_json::json!([
+            { "data": { "community": { "channel": { "self": null } } } },
+            { "data": { "community": { "channel": { "self": { "communityPoints": { "balance": 0 } } } } } },
+        ]);
+        assert!(points_batch_has_viewer(&mixed), "at least one channel carried a self object -> authenticated");
+
+        let all_gone = serde_json::json!([
+            { "data": { "community": null } },
+            { "data": { "community": { "channel": null } } },
+        ]);
+        assert!(points_batch_has_viewer(&all_gone), "no live channel objects to judge auth on");
     }
 }
