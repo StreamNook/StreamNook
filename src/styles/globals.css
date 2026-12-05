@@ -827,15 +827,15 @@ html[data-theme-tone="light"] .sn-notif-trigger .sn-notif-face > svg {
 .sn-notif-tab {
   position: relative;
   display: inline-flex;
-  /* Equal fixed slots: a count appearing or growing never widens its tab or
-     pushes the others along (Brandon 2026-12-04). */
-  flex: 1 1 0;
+  /* Proportional slots so 5 tabs (All, Mentions, Highlights, Whispers, Streaks)
+     keep every label legible down to PANEL_MIN_WIDTH (320px) without clipping. */
+  flex: 1 1 auto;
   min-width: 0;
   align-items: center;
   justify-content: center;
   gap: 5px;
   height: 26px;
-  padding: 0 5px;
+  padding: 0 6px;
   white-space: nowrap;
   border-radius: 999px;
   font-size: 11.5px;

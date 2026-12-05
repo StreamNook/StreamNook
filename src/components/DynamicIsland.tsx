@@ -2160,7 +2160,7 @@ const DynamicIsland = () => {
     // scroll (the rows' own estimate has no room for them).
     const dayHeadersHeight = hasSeveralDays ? dayCount * DAY_HEADER_HEIGHT : 0;
     // The tabs, once Rust has said which there are.
-    const showTabs = inbox.chips.length > 1 || watchStreaks.isAuthenticated;
+    const showTabs = inbox.chips.length > 1;
     // The header's bulk actions speak for the whole history, so they live on
     // the All tab; a narrower tab keeps each row's own.
     const onAllTab = !streaksTabActive && inboxFilter === 'all';
@@ -2592,7 +2592,7 @@ const DynamicIsland = () => {
                                                 </button>
                                             );
                                         })}
-                                        {watchStreaks.isAuthenticated && (
+                                        {!IS_MOBILE && watchStreaks.isAuthenticated && (
                                             <button
                                                 type="button"
                                                 role="tab"

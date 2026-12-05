@@ -635,7 +635,7 @@ export const SegmentedSelect = <T extends string>({
       ref={trackRef}
       onMouseLeave={onPreview ? () => onPreview(null) : undefined}
       onBlur={onPreview ? () => onPreview(null) : undefined}
-      className={`${fullWidth ? 'flex w-full' : 'inline-flex'} relative gap-0.5 p-0.5 rounded-lg`}
+      className={`${fullWidth ? 'flex w-full' : 'inline-flex max-w-full'} relative gap-0.5 p-0.5 rounded-lg overflow-hidden`}
       style={{
         background: 'rgba(151,177,185,0.06)',
         boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.32), inset 0 0 0 1px rgba(151,177,185,0.12)',
@@ -669,7 +669,7 @@ export const SegmentedSelect = <T extends string>({
             onClick={() => onChange(opt.value)}
             onMouseEnter={onPreview ? () => onPreview(opt.value) : undefined}
             onFocus={onPreview ? () => onPreview(opt.value) : undefined}
-            className={`${fullWidth ? 'flex-1 px-2' : 'px-3'} relative z-[1] whitespace-nowrap py-1 text-[13px] font-medium rounded-md transition-colors ${
+            className={`${fullWidth ? 'flex-1 px-2' : 'px-3'} relative z-[1] min-w-0 truncate whitespace-nowrap py-1 text-[13px] font-medium rounded-md transition-colors ${
               isActive ? 'text-textPrimary' : 'text-textMuted hover:text-textSecondary'
             }`}
           >
