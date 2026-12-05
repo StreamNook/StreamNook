@@ -41,6 +41,7 @@ chat-identity-update-result
 chat-mention-ping
 chat-overlay-click-through
 chat-rebuilt
+chat-restriction-changed
 chat-tabs
 clip-session://changed
 discord-presence://changed
