@@ -103,11 +103,13 @@ function ContinueWatchingCard({ item }: { item: ContinueWatchingItem }) {
   const playMedia = useAppStore((s) => s.playMedia);
   const dismiss = useAppStore((s) => s.dismissContinueWatching);
   const setProfileModalUser = useAppStore((s) => s.setProfileModalUser);
+  const openStreamerMedia = useAppStore((s) => s.openStreamerMedia);
 
   const open = () => {
     setProfileModalUser(null);
     void playMedia('video', `https://www.twitch.tv/videos/${item.video_id}`, {
       id: item.video_id,
+      user_id: item.channel_id,
       // `user_login` is load-bearing: it binds the channel for VOD chat replay.
       user_login: item.channel_login,
       user_name: item.channel_name,
@@ -115,6 +117,24 @@ function ContinueWatchingCard({ item }: { item: ContinueWatchingItem }) {
       thumbnail_url: item.thumbnail_url,
     });
   };
+
+  const openChannel = item.channel_id || item.channel_login
+    ? () => {
+        openStreamerMedia({
+          id: '',
+          user_id: item.channel_id ?? '',
+          user_login: item.channel_login,
+          user_name: item.channel_name,
+          game_name: item.game_name ?? '',
+          title: '',
+          viewer_count: 0,
+          started_at: '',
+          thumbnail_url: '',
+          profile_image_url: item.profile_image_url || undefined,
+          broadcaster_type: item.partner ? 'partner' : undefined,
+        });
+      }
+    : undefined;
 
   const progress = {
     position_secs: item.position_secs,
@@ -140,6 +160,7 @@ function ContinueWatchingCard({ item }: { item: ContinueWatchingItem }) {
         sevenTvId: sevenTvIdForStream({ user_id: item.channel_id }),
         partner: item.partner,
       }}
+      onChannelClick={openChannel}
       category={item.game_name || undefined}
       topRight={
         <button

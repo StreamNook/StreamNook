@@ -2511,6 +2511,9 @@ const Home = () => {
     // roster of hundreds of follows is indistinguishable from doing nothing).
     const renderOfflineCard = (user: TwitchStream) => {
                                                 const lastOnline = offlineLastBroadcasts[user.id];
+                                                const offlineFavoriteRef = favoriteRefOf(user);
+                                                const offlineFavoriteId = favoriteKeyOf(offlineFavoriteRef);
+                                                const offlineIsFavorite = isFavoriteNow(offlineFavoriteRef);
                                                 return (
                                                     <div
                                                         // Composite key: this list now mixes platforms, and a bare
@@ -2519,7 +2522,19 @@ const Home = () => {
                                                         // Tags this card for the visibility observer that drives
                                                         // avatar resolution.
                                                         data-avatar-key={streamKey(user)}
-                                                        className="relative group w-[180px] sm:w-[200px] rounded-xl overflow-hidden glass-panel border border-borderSubtle hover:border-white/20 transition-all shadow-sm"
+                                                        className={`relative group w-[180px] sm:w-[200px] rounded-xl overflow-hidden glass-panel border transition-all shadow-sm ${
+                                                            offlineIsFavorite
+                                                                ? 'border-highlight-pink/35 hover:border-highlight-pink/60'
+                                                                : 'border-borderSubtle hover:border-white/20'
+                                                        }`}
+                                                        style={
+                                                            offlineIsFavorite
+                                                                ? {
+                                                                      backgroundImage:
+                                                                          'linear-gradient(135deg, color-mix(in srgb, var(--color-highlight-pink) 10%, transparent), transparent 65%)',
+                                                                  }
+                                                                : undefined
+                                                        }
                                                     >
                                                         {/* Base Card Content */}
                                                         <div className="w-full flex items-center gap-3 px-3 py-2">
@@ -2576,28 +2591,21 @@ const Home = () => {
                                                             result, or one already in this roster) is exactly the kind
                                                             you want to be told about when it comes back. Sits above the
                                                             hover overlay so it stays clickable. */}
-                                                        {(() => {
-                                                            const offlineFavoriteRef = favoriteRefOf(user);
-                                                            const offlineFavoriteId = favoriteKeyOf(offlineFavoriteRef);
-                                                            const offlineIsFavorite = isFavoriteNow(offlineFavoriteRef);
-                                                            return (
-                                                                <Tooltip content={offlineIsFavorite ? 'Remove from favorites' : 'Add to favorites'} side="top">
-                                                                    <button
-                                                                        onClick={(e) => { void handleFavoriteClick(e, user); }}
-                                                                        // glass-exempt: an icon button over the card art, with no surface of its own.
-                                                                        className="absolute top-1 right-1 z-20 p-1 flex items-center justify-center bg-transparent transition-transform duration-300 hover:scale-110 active:scale-95"
-                                                                    >
-                                                                        <Heart
-                                                                            size={14}
-                                                                            fill={offlineIsFavorite ? "url(#glass-heart-fill)" : "none"}
-                                                                            stroke={offlineIsFavorite ? "url(#glass-heart-stroke)" : "currentColor"}
-                                                                            strokeWidth={offlineIsFavorite ? 1.5 : 2}
-                                                                            className={`transition-all duration-300 ${offlineIsFavorite ? 'drop-shadow-[0_4px_8px_color-mix(in_srgb,var(--color-highlight-pink)_50%,transparent)]' : 'text-textSecondary hover:text-textPrimary opacity-0 group-hover:opacity-100'} ${offlineFavoriteId && animatingHearts.has(offlineFavoriteId) ? 'animate-heart-break' : ''}`}
-                                                                        />
-                                                                    </button>
-                                                                </Tooltip>
-                                                            );
-                                                        })()}
+                                                        <Tooltip content={offlineIsFavorite ? 'Remove from favorites' : 'Add to favorites'} side="top">
+                                                            <button
+                                                                onClick={(e) => { void handleFavoriteClick(e, user); }}
+                                                                // glass-exempt: an icon button over the card art, with no surface of its own.
+                                                                className="absolute top-1 right-1 z-20 p-1 flex items-center justify-center bg-transparent transition-transform duration-300 hover:scale-110 active:scale-95"
+                                                            >
+                                                                <Heart
+                                                                    size={14}
+                                                                    fill={offlineIsFavorite ? "url(#glass-heart-fill)" : "none"}
+                                                                    stroke={offlineIsFavorite ? "url(#glass-heart-stroke)" : "currentColor"}
+                                                                    strokeWidth={offlineIsFavorite ? 1.5 : 2}
+                                                                    className={`transition-all duration-300 ${offlineIsFavorite ? 'drop-shadow-[0_4px_8px_color-mix(in_srgb,var(--color-highlight-pink)_50%,transparent)]' : 'text-textSecondary hover:text-textPrimary opacity-0 group-hover:opacity-100'} ${offlineFavoriteId && animatingHearts.has(offlineFavoriteId) ? 'animate-heart-break' : ''}`}
+                                                                />
+                                                            </button>
+                                                        </Tooltip>
 
                                                         {/* Action Overlay (Optimized - No blur on hidden elements).
                                                             Twitch only: the offline room and the profile modal are
@@ -2878,6 +2886,21 @@ const Home = () => {
         }, 1100);
     };
 
+    const openCardChannel = (userId: string, userLogin: string, userName: string, gameName?: string) => {
+        if (!userId && !userLogin) return;
+        useAppStore.getState().openStreamerMedia({
+            id: '',
+            user_id: userId,
+            user_login: userLogin || userName.toLowerCase(),
+            user_name: userName,
+            game_name: gameName ?? '',
+            title: '',
+            viewer_count: 0,
+            started_at: '',
+            thumbnail_url: '',
+        });
+    };
+
     const renderClipCard = (clip: TwitchClip) => (
         <MediaCard
             key={clip.id}
@@ -2887,6 +2910,11 @@ const Home = () => {
             durationLabel={`${clip.duration.toFixed(1)}s`}
             viewCount={clip.view_count}
             channel={{ name: clip.broadcaster_name }}
+            onChannelClick={
+                clip.broadcaster_id || clip.broadcaster_login
+                    ? () => openCardChannel(clip.broadcaster_id, clip.broadcaster_login ?? clip.broadcaster_name.toLowerCase(), clip.broadcaster_name, clip.game_name || selectedCategory?.name)
+                    : undefined
+            }
             trailing={formatCardDate(clip.created_at)}
             category={clip.game_name || selectedCategory?.name}
             note={`Clipped by ${clip.creator_name}`}
@@ -2910,6 +2938,11 @@ const Home = () => {
             lengthSeconds={video.length_seconds}
             status={video.status}
             channel={{ name: video.user_name }}
+            onChannelClick={
+                video.user_id || video.user_login
+                    ? () => openCardChannel(video.user_id, video.user_login, video.user_name, video.game_name || selectedCategory?.name)
+                    : undefined
+            }
             trailing={formatCardDate(video.created_at)}
             category={video.game_name || selectedCategory?.name}
             className={isOverlayMode ? '!bg-black/40 !border-white/5' : ''}
@@ -4599,6 +4632,11 @@ const Home = () => {
                                         </div>
                                         <div className="flex flex-wrap gap-3 px-2 pb-6 relative z-0 mt-2">
                                             {[...offlineChannels].sort((a, b) => {
+                                                // Pin favorited offline streamers to the top of Offline Channels (SN-767),
+                                                // then sort by most recently live within each group.
+                                                const favA = isFavoriteNow(favoriteRefOf(a)) ? 1 : 0;
+                                                const favB = isFavoriteNow(favoriteRefOf(b)) ? 1 : 0;
+                                                if (favA !== favB) return favB - favA;
                                                 const timeA = offlineLastBroadcasts[a.id] ? new Date(offlineLastBroadcasts[a.id]!).getTime() : 0;
                                                 const timeB = offlineLastBroadcasts[b.id] ? new Date(offlineLastBroadcasts[b.id]!).getTime() : 0;
                                                 return timeB - timeA;

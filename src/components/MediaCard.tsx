@@ -62,6 +62,8 @@ export interface MediaCardProps {
   /** Top-right of the thumbnail: a reaction count, a dismiss button. */
   topRight?: ReactNode;
   channel: MediaCardChannel;
+  /** Optional click handler on the channel avatar/name to open their profile (SN-766). */
+  onChannelClick?: () => void;
   /** Right end of the channel row, typically the date. */
   trailing?: ReactNode;
   /** Category the media was made in. Always has a line reserved, so a grid
@@ -88,6 +90,7 @@ export function MediaCard({
   status,
   topRight,
   channel,
+  onChannelClick,
   trailing,
   category,
   note,
@@ -181,21 +184,53 @@ export function MediaCard({
           className="text-textPrimary font-medium text-sm line-clamp-1 min-h-5 transition-colors group-hover/card:text-accent"
         />
         <div className="flex items-center gap-1.5 text-xs text-textSecondary">
-          {channel.avatarUrl && (
-            <SevenTvAvatar
-              cosmeticsId={channel.sevenTvId}
-              px={16}
-              motion="hover"
-              hoverScope="[data-avatar-hover]"
-              loading="lazy"
-              src={channel.avatarUrl}
-              alt=""
-              className="h-4 w-4 shrink-0 rounded-full object-cover ring-1 ring-borderSubtle"
-            />
+          {onChannelClick ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onChannelClick();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+              }}
+              className="group/chan inline-flex min-w-0 items-center gap-1.5 text-left text-textSecondary hover:text-accent transition-colors focus-visible:outline-none focus-visible:underline cursor-pointer"
+            >
+              {channel.avatarUrl && (
+                <SevenTvAvatar
+                  cosmeticsId={channel.sevenTvId}
+                  px={16}
+                  motion="hover"
+                  hoverScope="[data-avatar-hover]"
+                  loading="lazy"
+                  src={channel.avatarUrl}
+                  alt=""
+                  className="h-4 w-4 shrink-0 rounded-full object-cover ring-1 ring-borderSubtle"
+                />
+              )}
+              {/* min-w-0 is load-bearing for `truncate` inside a flex row. */}
+              <span className="min-w-0 truncate group-hover/chan:underline">{channel.name}</span>
+              {channel.partner && <TwitchVerifiedMark size={12} className="shrink-0 text-[#9146FF]" />}
+            </button>
+          ) : (
+            <>
+              {channel.avatarUrl && (
+                <SevenTvAvatar
+                  cosmeticsId={channel.sevenTvId}
+                  px={16}
+                  motion="hover"
+                  hoverScope="[data-avatar-hover]"
+                  loading="lazy"
+                  src={channel.avatarUrl}
+                  alt=""
+                  className="h-4 w-4 shrink-0 rounded-full object-cover ring-1 ring-borderSubtle"
+                />
+              )}
+              {/* min-w-0 is load-bearing for `truncate` inside a flex row. */}
+              <span className="min-w-0 truncate">{channel.name}</span>
+              {channel.partner && <TwitchVerifiedMark size={12} className="text-[#9146FF]" />}
+            </>
           )}
-          {/* min-w-0 is load-bearing for `truncate` inside a flex row. */}
-          <span className="min-w-0 truncate">{channel.name}</span>
-          {channel.partner && <TwitchVerifiedMark size={12} className="text-[#9146FF]" />}
           {trailing && <span className="ml-auto shrink-0 tabular-nums text-textMuted">{trailing}</span>}
         </div>
         <p className="min-h-4 truncate text-xs leading-4 text-textMuted">
