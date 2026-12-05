@@ -76,7 +76,7 @@ import {
 } from '../../utils/shareProfile';
 import { clearCosmeticsMemoryCache, applyLocalCosmeticSelection } from '../../services/cosmeticsCache';
 import { buildBttvProBadge, resolveBttvProUrl, withBttvPro } from '../../services/bttvProBadge';
-import { toggleLoadoutBadge, wearCategory, wearCategoryOfKey } from '../../utils/chatterBadges';
+import { onePerCategory, toggleLoadoutBadge, wearCategory, wearCategoryOfKey } from '../../utils/chatterBadges';
 import { invoke } from '@tauri-apps/api/core';
 import { Logger } from '../../utils/logger';
 import LinkedAccountsSection from './LinkedAccountsSection';
@@ -468,10 +468,13 @@ const ProfileSettings = () => {
     const key = `twitch:${imageId}`;
     if (loadout.badges.includes(key)) return; // already in sync
     const nextBadges = [key, ...loadout.badges.filter((k) => !k.startsWith('twitch:'))];
-    setLoadout({ customized: true, badges: nextBadges });
-    void setIdentity(currentUser.user_id, nextBadges, null, true);
+    // Preserve `loadout.customized` so mirroring the Twitch badge never flips
+    // an un-curated member into customized mode (which would hide all of their
+    // third-party badges in chat).
+    setLoadout({ customized: loadout.customized, badges: nextBadges });
+    void setIdentity(currentUser.user_id, nextBadges, null, loadout.customized);
     updateProfilePreview({ bumpBadges: true }); // re-resolve the preview's badge row
-  }, [loadoutLoaded, chatIdentityBadges, loadout.badges, currentUser?.user_id]);
+  }, [loadoutLoaded, chatIdentityBadges, loadout.badges, loadout.customized, currentUser?.user_id]);
 
   // Load the "use my 7TV paint as my profile theme" preference + premium status
   // (the paint theme is a premium / supporter feature).
@@ -973,14 +976,12 @@ const ProfileSettings = () => {
   const selected7TVBadge = seventvBadges.find((b: any) => b.selected);
 
   // ── Third-party loadout (the cross-client "what shows in chat" selection) ──
-  // Opt-in: a third-party badge appears in the card + chat ONLY when explicitly
-  // selected. This matches the baseline (third-party badges aren't shown in chat
-  // by default) and keeps partial editors — like the website, which only resolves
-  // some providers — safe: each editor adds/removes only its own keys and
-  // preserves every other key already in the loadout.
+  // Show-all by default (`customized === false`): an un-curated member wears
+  // every third-party badge their chat apps give them (one per category,
+  // excluding owned-only and opt-in BTTV Pro), matching non-members in chat.
+  // Once they toggle any badge, we materialize their effective selection and
+  // save with `customized: true` so their exact choices win.
   const tpKey = (b: { provider: string; id: string }) => `${b.provider}:${b.id}`;
-  const isThirdPartyShown = (b: { provider: string; id: string }) =>
-    loadout.badges.includes(tpKey(b));
   // The full toggleable set = the server-resolved third-party badges PLUS your
   // own BTTV Pro (resolved client-side; absent for non-Pro users), in the fixed
   // provider order chat draws. It drives both the preview here and the picker
@@ -989,6 +990,19 @@ const ProfileSettings = () => {
   const allThirdParty: any[] = selfBttvProBadge
     ? withBttvPro(thirdPartyBadges as any[], selfBttvProBadge)
     : thirdPartyBadges;
+  const effectiveLoadoutBadges: string[] = loadout.customized
+    ? loadout.badges
+    : [
+        ...loadout.badges.filter((k) => k.startsWith('twitch:')),
+        ...onePerCategory(
+          allThirdParty.filter((b: any) => {
+            const cat = (b.category ?? '').toLowerCase();
+            return cat !== 'limerino-owned' && cat !== 'moltorino-owned' && tpKey(b) !== 'BTTV:bttv-pro';
+          }),
+        ).map(tpKey),
+      ];
+  const isThirdPartyShown = (b: { provider: string; id: string }) =>
+    effectiveLoadoutBadges.includes(tpKey(b));
   const shownThirdParty = allThirdParty.filter((b) => isThirdPartyShown(b));
   // The card's cosmetic you just picked plays its swap (same ids as the chat
   // line in ProfileChatPreview); the rest hold still.
@@ -1023,7 +1037,7 @@ const ProfileSettings = () => {
     // staff), so choosing one switches off the other badge of its category.
     const categoryOf = new Map(allThirdParty.map((x) => [tpKey(x), wearCategory(x)]));
     const nextBadges = toggleLoadoutBadge(
-      loadout.badges,
+      effectiveLoadoutBadges,
       tpKey(b),
       (k) => categoryOf.get(k) ?? wearCategoryOfKey(k),
     );
