@@ -4192,9 +4192,10 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                 {/* No hover tooltip: a right click anywhere on the message
                     replies, as the row's Reply button says (SN-264). */}
                 <span
-                    style={{ ...(actionTextStyle === usernameStyle ? null : usernameStyle), fontWeight: 700 }}
-                    // Whole or ellipsized, never split mid-word (as StyledChatName).
-                    className="cursor-pointer hover:underline inline-block max-w-full whitespace-nowrap [overflow:clip] text-ellipsis align-baseline"
+                    // Keep overflow visible on the outer inline-flex so macOS WebKit
+                    // aligns to the text baseline instead of the bottom margin edge
+                    // (matching StyledChatName).
+                    className="group/chatname cursor-pointer inline-flex items-baseline max-w-full align-baseline"
                     onClick={(e) => {
                       const userId = clickUserId;
                       const displayName = parsed.displayName || parsed.tags.get('display-name') || parsed.username;
@@ -4218,16 +4219,23 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                       }
                     }}
                   >
-                    {renderedName}
+                    <span
+                      style={{ ...(actionTextStyle === usernameStyle ? null : usernameStyle), fontWeight: 700 }}
+                      className="min-w-0 whitespace-nowrap [overflow:clip] text-ellipsis group-hover/chatname:underline"
+                    >
+                      {renderedName}
+                    </span>
                     {broadcasterType === 'partner' && (
-                      <svg
-                        className="w-3.5 h-3.5 inline-block flex-shrink-0 ml-1"
-                        viewBox="0 0 16 16"
-                        fill="#9146FF"
-                        style={{ verticalAlign: 'middle' }}
-                      >
-                        <path fillRule="evenodd" d="M12.5 3.5 8 2 3.5 3.5 2 8l1.5 4.5L8 14l4.5-1.5L14 8l-1.5-4.5ZM7 11l4.5-4.5L10 5 7 8 5.5 6.5 4 8l3 3Z" clipRule="evenodd"></path>
-                      </svg>
+                      <span className="inline-flex shrink-0 self-center">
+                        <svg
+                          className="w-3.5 h-3.5 inline-block flex-shrink-0 ml-1"
+                          viewBox="0 0 16 16"
+                          fill="#9146FF"
+                          style={{ verticalAlign: 'middle' }}
+                        >
+                          <path fillRule="evenodd" d="M12.5 3.5 8 2 3.5 3.5 2 8l1.5 4.5L8 14l4.5-1.5L14 8l-1.5-4.5ZM7 11l4.5-4.5L10 5 7 8 5.5 6.5 4 8l3 3Z" clipRule="evenodd"></path>
+                        </svg>
+                      </span>
                     )}
                 </span>
                 {' '}{replyMentionNode}{giantPluck ? giantPluck.inline : renderContent(contentWithEmotes)}

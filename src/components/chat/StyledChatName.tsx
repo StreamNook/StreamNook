@@ -61,39 +61,46 @@ export function StyledChatName({
 
   const nameSpan = (
     <span
-      style={{
-        ...nameTextStyle,
-        fontWeight: 700,
-        // Chip uses backgroundColor (not the `background` shorthand) so it never
-        // clobbers a 7TV paint's gradient; the inset bevel is glow-free.
-        ...(isChip
+      style={
+        isChip
           ? {
               padding: '0.05em 0.45em',
               borderRadius: '0.5em',
               backgroundColor: `color-mix(in srgb, ${accentColor} 16%, transparent)`,
               boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${accentColor} 34%, transparent)`,
             }
-          : {}),
-      }}
-      // inline-block, not inline-flex: a flex container with centered items
-      // gets a synthesized baseline, floating the name above the message text.
-      //
-      // A name never breaks mid-word: in a narrow chat (the phones' 140 px side
-      // chat) a name split across lines read as two broken words. One that does
-      // not fit beside the badges starts the next line whole, and one wider than
-      // the whole line ends in an ellipsis (`max-w-full`). `overflow: clip`, not
-      // hidden: it lets the ellipsis show while keeping the box on the text's
-      // baseline (hidden would move it to the box's bottom edge).
-      className={`inline-block max-w-full whitespace-nowrap [overflow:clip] text-ellipsis align-baseline ${interactive ? 'cursor-pointer' : ''} ${interactive && !isChip ? 'hover:underline' : ''}`}
+          : undefined
+      }
+      // inline-flex (items-baseline, overflow: visible on the outer box) with
+      // overflow: clip on the inner text span: WebKit treats inline-block with
+      // any non-visible overflow (including `overflow: clip`) as bottom-edge
+      // baseline, floating every macOS username ~6 px above the colon, badges,
+      // and message text. Keeping overflow visible on the outer inline-flex
+      // anchors it to the text's real baseline in both WebKit and Chromium
+      // while the inner flex child still prevents mid-word breaks and shows an
+      // ellipsis in narrow chats (such as the phones' 140 px side chat).
+      className={`group/chatname inline-flex items-baseline max-w-full align-baseline ${interactive ? 'cursor-pointer' : ''}`}
       onClick={onClick}
       onContextMenu={onContextMenu}
       data-no-drag="true"
     >
-      {nameStyle === 'brackets' && <span style={{ color: accentColor }}>[</span>}
-      {/* A bidi island: right-to-left letters or an RLO in a name stay inside it. */}
-      <bdi>{name}</bdi>
-      {badge}
-      {nameStyle === 'brackets' && <span style={{ color: accentColor }}>]</span>}
+      {nameStyle === 'brackets' && (
+        <span className="shrink-0" style={{ color: accentColor, fontWeight: 700 }}>[</span>
+      )}
+      <span
+        style={{
+          ...nameTextStyle,
+          fontWeight: 700,
+        }}
+        className={`min-w-0 whitespace-nowrap [overflow:clip] text-ellipsis ${interactive && !isChip ? 'group-hover/chatname:underline' : ''}`}
+      >
+        {/* A bidi island: right-to-left letters or an RLO in a name stay inside it. */}
+        <bdi>{name}</bdi>
+      </span>
+      {badge && <span className="inline-flex shrink-0 self-center">{badge}</span>}
+      {nameStyle === 'brackets' && (
+        <span className="shrink-0" style={{ color: accentColor, fontWeight: 700 }}>]</span>
+      )}
     </span>
   );
 
