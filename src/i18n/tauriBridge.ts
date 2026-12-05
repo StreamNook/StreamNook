@@ -1,8 +1,21 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { APP_LOCALE_CHANGED_EVENT, applyLocalePayload, type LocaleBundlePayload } from './index';
+import { setPrimitiveTranslator } from '../components/settings/_primitives';
+import {
+  APP_LOCALE_CHANGED_EVENT,
+  applyLocalePayload,
+  getLocaleSnapshot,
+  subscribeLocale,
+  type LocaleBundlePayload,
+} from './index';
 
 let installPromise: Promise<void> | null = null;
+
+function wirePrimitiveTranslator(): void {
+  setPrimitiveTranslator(subscribeLocale, () => getLocaleSnapshot().t.or);
+}
+
+wirePrimitiveTranslator();
 
 /**
  * Hydrate active locale from Rust and subscribe to live locale broadcasts.
@@ -11,6 +24,7 @@ let installPromise: Promise<void> | null = null;
  * stale invoke replies and duplicate payloads. Safe under React.StrictMode.
  */
 export function installI18n(): Promise<void> {
+  wirePrimitiveTranslator();
   if (installPromise) return installPromise;
   installPromise = (async () => {
     try {

@@ -51,7 +51,15 @@ import { getBindableCommand } from '../keybindings/commands';
 import { getLocaleSnapshot, t } from '../i18n';
 import { setAppLanguage } from '../i18n/setAppLanguage';
 
-const LANGUAGE_KEYWORDS = 'language langue idioma sprache português 言語 locale';
+const LANGUAGE_KEYWORDS = 'language langue idioma sprache português portugues 言語 locale';
+const LOCALE_ALIASES: Record<string, string> = {
+  'en-US': 'english',
+  fr: 'french francais',
+  es: 'spanish espanol',
+  de: 'german deutsch',
+  'pt-BR': 'portuguese portugues brazil brasil',
+  ja: 'japanese nihongo',
+};
 
 function buildLanguageQuickActions(): PaletteItem[] {
   const { available, detected } = getLocaleSnapshot();
@@ -62,7 +70,7 @@ function buildLanguageQuickActions(): PaletteItem[] {
       section: 'Quick Actions',
       title: t('settings-palette-change-language', { language: t('lang-follow-device-short') }),
       subtitle: t('lang-follow-device', { language: detectedName }),
-      keywords: `${LANGUAGE_KEYWORDS} auto default system device ${detected} ${detectedName}`,
+      keywords: `${LANGUAGE_KEYWORDS} auto default system device ${detected} ${detectedName} ${LOCALE_ALIASES[detected] ?? ''}`.toLowerCase(),
       run: () => void setAppLanguage(null),
     },
   ];
@@ -72,7 +80,7 @@ function buildLanguageQuickActions(): PaletteItem[] {
       section: 'Quick Actions',
       title: t('settings-palette-change-language', { language: loc.native_name }),
       subtitle: t('settings-palette-app-language'),
-      keywords: `${LANGUAGE_KEYWORDS} ${loc.code} ${loc.short_code} ${loc.native_name}`,
+      keywords: `${LANGUAGE_KEYWORDS} ${loc.code} ${loc.short_code} ${loc.native_name} ${LOCALE_ALIASES[loc.code] ?? ''}`.toLowerCase(),
       run: () => void setAppLanguage(loc.code),
     });
   }
@@ -1273,7 +1281,7 @@ function buildOwnChannelItems(): PaletteItem[] {
   ];
 }
 
-export function getStaticItems(_locale?: string): PaletteItem[] {
+export function getStaticItems(_localeRevision?: number): PaletteItem[] {
   // Static-but-dynamic: quick actions + settings catalog are truly static,
   // sleep-timer subtitles are recomputed for live countdown text, snippets
   // are pulled fresh so the snippet store's favorites/custom/aliases changes

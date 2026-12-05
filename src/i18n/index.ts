@@ -141,6 +141,10 @@ export function applyLocalePayload(payload: LocaleBundlePayload | null | undefin
   return true;
 }
 
+export function subscribeLocale(listener: () => void): () => void {
+  return subscribe(listener);
+}
+
 export function getLocaleSnapshot(): LocaleSnapshot {
   return snapshot;
 }

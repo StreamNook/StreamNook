@@ -118,4 +118,32 @@ describe('Command Palette language quick actions', () => {
       expect(text).toContain(nativeName);
     }
   });
+
+  it('matches English names and lowercase BCP-47 tags cleanly', async () => {
+    const cases: [string, string][] = [
+      ['japanese', '日本語'],
+      ['german', 'Deutsch'],
+      ['spanish', 'Español'],
+      ['french', 'Français'],
+      ['portuguese', 'Português (Brasil)'],
+      ['pt-br', 'Português (Brasil)'],
+    ];
+
+    for (const [query, expectedNative] of cases) {
+      useAppStore.setState({ isCommandPaletteOpen: false, commandPaletteSeed: '' });
+      await act(async () => {
+        root.render(React.createElement(CommandPalette));
+      });
+      await act(async () => {
+        useAppStore.setState({
+          isCommandPaletteOpen: true,
+          commandPaletteOpenedAt: Date.now(),
+          commandPaletteSeed: query,
+        });
+      });
+
+      const text = host.textContent ?? '';
+      expect(text, `query "${query}" should surface ${expectedNative}`).toContain(expectedNative);
+    }
+  });
 });

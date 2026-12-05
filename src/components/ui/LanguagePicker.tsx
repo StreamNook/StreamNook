@@ -17,6 +17,7 @@ interface MenuPosition {
   top: number;
   left: number;
   minWidth: number;
+  maxHeight: number;
   openUp: boolean;
 }
 
@@ -69,11 +70,13 @@ export const LanguagePicker = ({
     const spaceBelow = vh - rect.bottom - MENU_GAP - VIEWPORT_MARGIN;
     const spaceAbove = rect.top - MENU_GAP - VIEWPORT_MARGIN;
     const openUp = spaceBelow < measuredHeight && spaceAbove > spaceBelow;
+    const maxHeight = Math.min(320, Math.max(120, Math.floor(openUp ? spaceAbove : spaceBelow)));
+    const effectiveHeight = Math.min(measuredHeight, maxHeight);
     const top = openUp
-      ? Math.max(VIEWPORT_MARGIN, rect.top - MENU_GAP - Math.min(measuredHeight, spaceAbove))
+      ? Math.max(VIEWPORT_MARGIN, rect.top - MENU_GAP - effectiveHeight)
       : Math.min(vh - VIEWPORT_MARGIN - 40, rect.bottom + MENU_GAP);
 
-    setPos({ top, left, minWidth: Math.max(rect.width, 200), openUp });
+    setPos({ top, left, minWidth: Math.max(rect.width, 200), maxHeight, openUp });
   }, [align]);
 
   useLayoutEffect(() => {
@@ -169,6 +172,7 @@ export const LanguagePicker = ({
               top: pos?.top ?? 0,
               left: pos?.left ?? 0,
               minWidth: pos?.minWidth ?? 200,
+              maxHeight: pos?.maxHeight,
               visibility: pos ? 'visible' : 'hidden',
             }}
             className="glass-flyout z-[9999] max-w-[calc(100vw-2rem)] max-h-[min(320px,calc(100vh-2rem))] overflow-y-auto rounded-xl p-1.5"
@@ -190,7 +194,7 @@ export const LanguagePicker = ({
               </button>
               <div className="my-1 h-px bg-borderSubtle" />
               {available.map((item) => {
-                const selected = requested === item.code;
+                const selected = requested !== null && locale === item.code;
                 return (
                   <button
                     key={item.code}

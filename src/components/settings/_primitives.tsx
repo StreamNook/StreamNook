@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, createElement, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { CircleHelp, RotateCcw, type LucideIcon } from 'lucide-react';
 import { Tooltip } from '../ui/Tooltip';
 import { Toggle } from '../ui/Toggle';
@@ -14,7 +14,30 @@ import {
 } from '../../mobile/ui/GroupedList';
 import { useGroupRowFrame } from '../../mobile/ui/groupSurface';
 import { phoneSettingGlyph } from './phoneGlyphs';
-import { useT } from '../../i18n';
+
+type PrimitiveTranslateFn = (id: string, fallback: string) => string;
+const DEFAULT_TRANSLATE: PrimitiveTranslateFn = (_id, fallback) => fallback;
+const NOOP_SUBSCRIBE = () => () => {};
+let primitiveSubscribe: (listener: () => void) => () => void = NOOP_SUBSCRIBE;
+let primitiveGetTranslate: () => PrimitiveTranslateFn = () => DEFAULT_TRANSLATE;
+
+/** Registers the app's live localization store without importing app-only
+ *  modules into `_primitives.tsx`, which is synced verbatim to `streamnook.app`. */
+export function setPrimitiveTranslator(
+  subscribe: (listener: () => void) => () => void,
+  getTranslate: () => PrimitiveTranslateFn,
+): void {
+  primitiveSubscribe = subscribe;
+  primitiveGetTranslate = getTranslate;
+}
+
+function usePrimitiveT(): PrimitiveTranslateFn {
+  return useSyncExternalStore(
+    (listener) => primitiveSubscribe(listener),
+    () => primitiveGetTranslate(),
+    () => primitiveGetTranslate(),
+  );
+}
 
 /** The section a phone row sits in, so a short row name that repeats across
  *  sections ("Style", "Spacing") finds its own glyph. */
@@ -161,8 +184,8 @@ const DesktopSettingsSection = ({
 /** The arrow beside a changed setting's title that puts its default back.
  *  Shared by SettingsRow and the nested SubControl lines. */
 export const ResetArrow = ({ onReset }: { onReset: () => void }) => {
-  const t = useT();
-  const label = t('settings-reset-default');
+  const pt = usePrimitiveT();
+  const label = pt('settings-reset-default', 'Reset to default');
   return (
     <Tooltip content={label}>
       <button
@@ -226,7 +249,7 @@ const PhoneSettingsRow = ({
   onReset,
   icon,
 }: SettingsRowProps) => {
-  const t = useT();
+  const pt = usePrimitiveT();
   const section = useContext(SectionNameContext);
   const frame = useGroupRowFrame();
   // Touch has no hover, so a tap opens the explanation in place, under the
@@ -287,7 +310,7 @@ const PhoneSettingsRow = ({
             <button
               type="button"
               aria-expanded={helpOpen}
-              aria-label={t('settings-more-info')}
+              aria-label={pt('settings-more-info', 'More about this setting')}
               onClick={() => setHelpOpen((v) => !v)}
               className={`ml-1.5 inline-flex align-middle transition-colors ${helpOpen ? 'text-accent' : 'text-textMuted'}`}
             >
@@ -328,7 +351,7 @@ const DesktopSettingsRow = ({
   disabled = false,
   onReset,
 }: SettingsRowProps) => {
-  const t = useT();
+  const pt = usePrimitiveT();
   // Touch has no hover, so the shared Tooltip renders nothing on the phone
   // and the help glyph was decoration. A tap opens the explanation in place,
   // under the description, and a second tap closes it.
@@ -358,7 +381,7 @@ const DesktopSettingsRow = ({
             <button
               type="button"
               aria-expanded={helpOpen}
-              aria-label={t('settings-more-info')}
+              aria-label={pt('settings-more-info', 'More about this setting')}
               onClick={() => setHelpOpen((v) => !v)}
               className={`ml-1.5 inline-flex align-middle transition-colors ${helpOpen ? 'text-accent' : 'text-textMuted'}`}
             >
@@ -368,7 +391,7 @@ const DesktopSettingsRow = ({
             <Tooltip content={<span className="block max-w-[34ch] text-left leading-relaxed">{help}</span>}>
               <span
                 tabIndex={0}
-                aria-label={t('settings-more-info')}
+                aria-label={pt('settings-more-info', 'More about this setting')}
                 className="ml-1.5 inline-flex align-middle text-textMuted hover:text-textSecondary transition-colors cursor-help"
               >
                 <CircleHelp size={12} />

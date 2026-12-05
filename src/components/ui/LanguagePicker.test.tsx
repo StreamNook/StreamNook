@@ -160,4 +160,52 @@ describe('LanguagePicker', () => {
       root.unmount();
     });
   });
+
+  it('clamps menu maxHeight to available space on short viewports and marks non-canonical requested tags', () => {
+    const origInnerHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 360 });
+    try {
+      __applyLocaleForTests({
+        revision: 1,
+        locale: 'fr',
+        requested: 'fr-FR',
+        detected: 'en-US',
+        available: DEFAULT_AVAILABLE_LOCALES,
+        ftl: '',
+      });
+
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const root = createRoot(container);
+
+      act(() => {
+        root.render(<LanguagePicker variant="select" />);
+      });
+
+      const trigger = container.querySelector('button')!;
+      trigger.getBoundingClientRect = () =>
+        ({ top: 100, bottom: 140, left: 20, right: 200, width: 180, height: 40, x: 20, y: 100, toJSON: () => {} }) as DOMRect;
+
+      act(() => {
+        trigger.click();
+      });
+
+      const listbox = document.body.querySelector('[role="listbox"]') as HTMLElement | null;
+      expect(listbox).not.toBeNull();
+      // spaceBelow = 360 - 140 - 6 - 8 = 206px -> maxHeight must clamp to 206px so overflow-y-auto scrolls.
+      expect(listbox?.style.maxHeight).toBe('206px');
+
+      const frOption = Array.from(listbox!.querySelectorAll('[role="option"]')).find((el) =>
+        el.textContent?.includes('Français'),
+      );
+      expect(frOption?.getAttribute('aria-selected')).toBe('true');
+
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerHeight });
+    }
+  });
 });
