@@ -48,17 +48,16 @@ function ChatSnowCorner() {
           <div className="sn-nook-chat-snow sn-nook-chat-snow--near" />
         </>
       )}
-      {/* Frosted snowbank hugging the bottom edge at any message height. */}
+      {/* Soft frosted snow haze hugging the bottom edge (no hard top line). */}
       <div
         style={{
           position: 'absolute',
           left: 0,
           right: 0,
           bottom: 0,
-          height: 8,
+          height: 12,
           background:
-            'linear-gradient(to bottom, rgba(255, 252, 250, 0.24) 0%, rgba(28, 30, 40, 0.52) 45%, rgba(12, 12, 16, 0.82) 100%)',
-          borderTop: '1px solid rgba(255, 250, 248, 0.30)',
+            'linear-gradient(to top, rgba(226, 238, 255, 0.14) 0%, rgba(226, 238, 255, 0.04) 55%, rgba(226, 238, 255, 0) 100%)',
         }}
       />
       {/* Soft warm glow behind the candy cane. */}
