@@ -331,8 +331,15 @@ pub fn automations_restore_reminder(app: AppHandle, id: String) -> Result<(), St
 }
 
 #[tauri::command]
-pub fn automations_status() -> Result<engine::StatusSnapshot, String> {
-    engine::engine().map(|e| e.status()).ok_or_else(|| STARTING.to_string())
+pub async fn automations_status() -> Result<engine::StatusSnapshot, String> {
+    // Run off the main thread: `status()` queries `platform_accounts()`, which may
+    // wait on OS keychain hydration (e.g. macOS Keychain permission prompt at launch).
+    let Some(engine) = engine::engine() else {
+        return Err(STARTING.to_string());
+    };
+    tauri::async_runtime::spawn_blocking(move || engine.status())
+        .await
+        .map_err(|e| format!("Automations status task failed: {e}"))
 }
 
 #[tauri::command]

@@ -1076,35 +1076,40 @@ impl Engine {
         // Read before the engine's locks are taken (the settings lock is never held under them).
         let (group, _) = self.local.settings();
         let reminders = self.local.reminders();
-        let guards = lock(&self.guards);
-        let counts = lock(&self.counts);
-        let log = lock(&self.log);
-        let mut rules: Vec<(usize, RuleStatus)> = compiled
-            .rules
-            .iter()
-            .map(|cr| {
-                let id = cr.rule.id.clone();
-                let held = cr
-                    .held
-                    .clone()
-                    .or_else(|| self.own_held_for(&id))
-                    .or_else(|| guards.rate_held_until(&id, now).map(|_| guards::RATE_HELD.to_string()));
-                let status = RuleStatus {
-                    name: cr.rule.name.clone(),
-                    enabled: cr.rule.enabled,
-                    live: cr.rule.live,
-                    readable: true,
-                    rule: Some(cr.rule.clone()),
-                    summary: cr.summary.clone(),
-                    count: counts.count(&id),
-                    last_fire_ms: counts.rule(&id).map(|r| r.last_fire_ms).filter(|ms| *ms > 0),
-                    held,
-                    last_outcome: log.last_for_rule(&id).map(|e| e.text.clone()),
-                    id,
-                };
-                (cr.position, status)
-            })
-            .collect();
+        // Drop guards/counts/log before calling `platform_accounts()` (which may hydrate
+        // credentials from the OS keychain) so a keychain prompt never stalls `on_chat`
+        // or other readers waiting on `self.guards`.
+        let mut rules: Vec<(usize, RuleStatus)> = {
+            let guards = lock(&self.guards);
+            let counts = lock(&self.counts);
+            let log = lock(&self.log);
+            compiled
+                .rules
+                .iter()
+                .map(|cr| {
+                    let id = cr.rule.id.clone();
+                    let held = cr
+                        .held
+                        .clone()
+                        .or_else(|| self.own_held_for(&id))
+                        .or_else(|| guards.rate_held_until(&id, now).map(|_| guards::RATE_HELD.to_string()));
+                    let status = RuleStatus {
+                        name: cr.rule.name.clone(),
+                        enabled: cr.rule.enabled,
+                        live: cr.rule.live,
+                        readable: true,
+                        rule: Some(cr.rule.clone()),
+                        summary: cr.summary.clone(),
+                        count: counts.count(&id),
+                        last_fire_ms: counts.rule(&id).map(|r| r.last_fire_ms).filter(|ms| *ms > 0),
+                        held,
+                        last_outcome: log.last_for_rule(&id).map(|e| e.text.clone()),
+                        id,
+                    };
+                    (cr.position, status)
+                })
+                .collect()
+        };
         for u in &compiled.unreadable {
             rules.push((
                 u.position,
