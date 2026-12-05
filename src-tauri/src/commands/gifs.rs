@@ -310,7 +310,7 @@ pub async fn send_gif_message(
     if channel_id.is_empty() || gif_id.is_empty() || gif_url.is_empty() {
         return Err("missing channel or GIF".to_string());
     }
-    #[cfg(desktop)]
+    #[cfg(any(desktop, target_os = "android"))]
     if let Some(viewer) = crate::services::chat_restriction::current_account_id() {
         for room in crate::services::chat_send_limiter::channels_with_room_id(&channel_id) {
             if let Some(reason) = crate::services::chat_restriction::refusal(&room, &viewer) {

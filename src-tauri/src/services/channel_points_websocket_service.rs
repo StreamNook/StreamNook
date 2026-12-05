@@ -657,7 +657,7 @@ impl ChannelPointsWebSocketService {
                                 // Every connection carries the user topics, so
                                 // a warning can arrive more than once; applying
                                 // it again changes nothing.
-                                #[cfg(desktop)]
+                                #[cfg(any(desktop, target_os = "android"))]
                                 if let Some(viewer) = channel_id.as_deref() {
                                     crate::services::chat_restriction::on_pubsub(&message_data, viewer);
                                 }

@@ -12,6 +12,9 @@ use tauri::Emitter;
 
 use crate::services::{account_store::AccountStore, chat_rules::ChatRules, providers::key::normalize_channel};
 
+#[cfg(any(target_os = "android", test))]
+mod ban_probe;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ChatRestriction {
     /// The deadline on the device's clock, for both the composer and send guard.
@@ -34,6 +37,10 @@ pub struct ChatRestriction {
 }
 
 impl ChatRestriction {
+    fn permanent(&self) -> bool {
+        self.expires_at_ms.is_none() && !self.duration_unknown
+    }
+
     fn timeout_from_refusal(&self) -> bool {
         self.server_expires_at_ms.is_none() && (self.duration_unknown || self.expires_at_ms.is_some())
     }
@@ -47,6 +54,12 @@ impl ChatRestriction {
 }
 
 type Key = (String, String); // channel login, viewer id
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MainMembership {
+    Joined,
+    Rejoin(u64),
+}
 
 fn key(channel: &str, account_id: &str) -> Key {
     (
@@ -62,6 +75,8 @@ struct Store {
     /// when the event lifts a restriction we hadn't seen yet.
     checks: HashMap<Key, u64>,
     checked: HashMap<Key, Instant>,
+    ban_join_attempts: HashMap<Key, Instant>,
+    main_membership: HashMap<Key, MainMembership>,
     next: u64,
 }
 
@@ -70,6 +85,8 @@ impl Store {
         self.active.clear();
         self.checks.clear();
         self.checked.clear();
+        self.ban_join_attempts.clear();
+        self.main_membership.clear();
         // Keep next monotonic so a departing account's read cannot complete a new check.
     }
 
@@ -87,14 +104,55 @@ impl Store {
 
     fn set(&mut self, key: &Key, value: Option<ChatRestriction>) -> bool {
         self.checks.remove(key);
+        if !value.as_ref().is_some_and(ChatRestriction::permanent) {
+            self.ban_join_attempts.remove(key);
+        }
         match value {
             Some(new) if self.active.get(key) == Some(&new) => false,
             Some(new) => {
+                self.main_membership.remove(key);
                 self.active.insert(key.clone(), new);
                 true
             }
-            None => self.active.remove(key).is_some(),
+            None => {
+                let Some(previous) = self.active.remove(key) else { return false };
+                if cfg!(any(target_os = "android", test)) && previous.permanent()
+                    && self.main_membership.remove(key) != Some(MainMembership::Joined)
+                {
+                    self.next += 1;
+                    self.main_membership.insert(key.clone(), MainMembership::Rejoin(self.next));
+                }
+                true
+            }
         }
+    }
+
+    #[cfg(any(target_os = "android", test))]
+    fn joined_main_room(&mut self, key: &Key) {
+        if self.active.get(key).is_some_and(ChatRestriction::permanent) {
+            self.main_membership.insert(key.clone(), MainMembership::Joined);
+        } else {
+            self.main_membership.remove(key);
+        }
+    }
+
+    #[cfg(any(target_os = "android", test))]
+    fn take_rejoin(&mut self, key: &Key, ticket: u64) -> bool {
+        if self.main_membership.get(key) != Some(&MainMembership::Rejoin(ticket)) { return false; }
+        self.main_membership.remove(key);
+        true
+    }
+
+    #[cfg(any(target_os = "android", test))]
+    fn begin_ban_join(&mut self, key: &Key, check: u64, now: Instant) -> bool {
+        if self.checks.get(key) != Some(&check)
+            || !self.active.get(key).is_some_and(ChatRestriction::permanent)
+            || self.ban_join_attempts.get(key).is_some_and(|previous| now.duration_since(*previous) < Duration::from_secs(25))
+        {
+            return false;
+        }
+        self.ban_join_attempts.insert(key.clone(), now);
+        true
     }
 
     fn finish(&mut self, key: &Key, check: u64, result: Option<Option<ChatRestriction>>, after_refusal: bool) -> bool {
@@ -166,6 +224,20 @@ fn notify(key: &Key) {
             "chat-restriction-changed",
             json!({ "channel": key.0, "account_id": key.1 }),
         );
+        #[cfg(any(target_os = "android", test))]
+        if let Some(MainMembership::Rejoin(ticket)) = with_store(|s| s.main_membership.get(key).copied()) {
+            let key = key.clone();
+            let generation = crate::services::twitch_service::TwitchService::account_generation();
+            tauri::async_runtime::spawn(async move {
+                crate::services::irc_service::IrcService::rejoin_after_ban(&key.0, || {
+                    let wanted = generation == crate::services::twitch_service::TwitchService::account_generation()
+                        && ChatRules::own_identity().is_some_and(|(_, id)| id == key.1)
+                        && current_account_id().as_ref() == Some(&key.1);
+                    with_store(|s| s.take_rejoin(&key, ticket)) && wanted
+                }).await;
+                with_store(|s| s.take_rejoin(&key, ticket));
+            });
+        }
     }
 }
 
@@ -183,6 +255,22 @@ pub fn current_account_id() -> Option<String> {
 
 pub fn reset_account() {
     with_store(Store::reset_account);
+}
+
+/// Leaving the room (or closing the socket) retires a membership check, even
+/// if the reader already delivered the reply to its waiting task.
+#[cfg(target_os = "android")]
+pub(crate) fn cancel_ban_joins(channel: Option<&str>) {
+    with_store(|s| {
+        s.main_membership.retain(|key, _| channel.is_some_and(|room| room != key.0));
+        for (key, restriction) in &s.active {
+            if restriction.permanent() && channel.is_none_or(|room| room == key.0) {
+                s.ban_join_attempts.remove(key);
+                s.checks.remove(key);
+                s.checked.remove(key);
+            }
+        }
+    });
 }
 
 pub fn active(channel: &str, account_id: &str) -> Option<ChatRestriction> {
@@ -213,7 +301,7 @@ pub fn get_chat_restriction(
     };
     let room = key(&channel, &id);
     if recheck == Some(true) && !id.is_empty() && crate::services::member_link::is_valid_login(&room.0) {
-        refresh(room, false);
+        refresh(room, Refresh::Composer);
     }
     active(&channel, &id)
 }
@@ -273,6 +361,12 @@ pub fn on_live_message(channel: &str, account_id: &str, timestamp: &str) {
     }
     let Ok(at) = timestamp.parse::<i64>() else { return };
     let key = key(channel, account_id);
+    #[cfg(target_os = "android")]
+    with_store(|s| {
+        if s.active.get(&key).is_some_and(|r| at > r.since_ms) {
+            s.joined_main_room(&key);
+        }
+    });
     lift(&key, at);
 }
 
@@ -350,7 +444,7 @@ pub fn on_refusal(channel: &str, account_id: &str, code: &str, message: &str) {
                 notify(&key);
             }
             if changed || seconds.is_none() {
-                refresh(key, true);
+                refresh(key, Refresh::Refusal);
             }
         }
         _ => {}
@@ -512,12 +606,47 @@ async fn query(key: &Key) -> Option<Option<ChatRestriction>> {
     Some(result)
 }
 
-fn refresh(key: Key, after_refusal: bool) {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Refresh { Composer, Refusal, Event }
+
+#[cfg(any(target_os = "android", test))]
+async fn check_android_ban(key: &Key, check: u64) -> bool {
+    use crate::services::{irc_service::IrcService, twitch_service::TwitchService};
+    // One short-lived connection at a time across every open window and room.
+    static LAST_PROBE: tokio::sync::Mutex<Option<Instant>> = tokio::sync::Mutex::const_new(None);
+    let Some((login, viewer)) = ChatRules::own_identity() else { return false };
+    if viewer != key.1 || !crate::services::member_link::is_valid_login(&login)
+        || !with_store(|s| s.begin_ban_join(key, check, Instant::now()))
+    { return false; }
+    let attempt = async {
+        let mut last = LAST_PROBE.lock().await;
+        if let Some(previous) = *last {
+            tokio::time::sleep_until((previous + Duration::from_secs(2)).into()).await;
+        }
+        if !IrcService::is_joined(&key.0).await || current_account_id().as_ref() != Some(&viewer)
+            || !with_store(|s| s.checks.get(key) == Some(&check))
+        { return false; }
+        let Ok((token, generation)) = TwitchService::get_token_with_generation().await else { return false };
+        *last = Some(Instant::now());
+        ban_probe::admitted(&key.0, &login, &viewer, &token).await
+            && IrcService::is_joined(&key.0).await
+            && generation == TwitchService::account_generation()
+            && current_account_id().as_ref() == Some(&viewer)
+    };
+    tokio::time::timeout(Duration::from_secs(20), attempt).await.unwrap_or(false)
+}
+
+fn refresh(key: Key, source: Refresh) {
+    let after_refusal = source == Refresh::Refusal;
     let Some(check) = with_store(|s| s.begin(&key, after_refusal)) else {
         return;
     };
     tauri::async_runtime::spawn(async move {
         let result = query(&key).await;
+        #[cfg(any(target_os = "android", test))]
+        let result = if result.is_none() && source == Refresh::Composer && check_android_ban(&key, check).await {
+            Some(None)
+        } else { result };
         if with_store(|s| s.finish(&key, check, result, after_refusal)) {
             notify(&key);
             lookup_timeout_details(&key);
@@ -527,7 +656,10 @@ fn refresh(key: Key, after_refusal: bool) {
 
 pub fn on_join(channel: &str) {
     if let Some((_, id)) = ChatRules::own_identity() {
-        refresh(key(channel, &id), false);
+        let room = key(channel, &id);
+        #[cfg(target_os = "android")]
+        with_store(|s| s.joined_main_room(&room));
+        refresh(room, Refresh::Event);
     }
 }
 
@@ -545,7 +677,16 @@ pub fn on_pubsub(message: &Value, account_id: &str) {
             let key = key(&channel, account_id);
             match data["action"].as_str() {
                 Some("unban" | "untimeout") => update(&key, None),
-                Some("ban" | "timeout") => refresh(key, false),
+                Some("ban" | "timeout") => {
+                    // A newly issued action supersedes an in-flight membership check.
+                    #[cfg(target_os = "android")]
+                    with_store(|s| {
+                        s.main_membership.remove(&key);
+                        s.checks.remove(&key);
+                        s.checked.remove(&key);
+                    });
+                    refresh(key, Refresh::Event);
+                }
                 _ => {}
             }
         }
@@ -588,6 +729,63 @@ mod tests {
             reason: None,
             timed_out_by: None,
         }
+    }
+
+    #[test]
+    fn a_ban_join_requires_the_same_permanent_ban_and_is_paced_across_refusals() {
+        let room = key("room", "viewer");
+        let mut s = Store::default();
+        let now = Instant::now();
+        let mut ban = timeout(1000, 5000);
+        let check = s.begin(&room, true).unwrap();
+        assert!(!s.begin_ban_join(&room, check, now));
+        s.set(&room, Some(ban.clone()));
+        let check = s.begin(&room, true).unwrap();
+        assert!(!s.begin_ban_join(&room, check, now));
+        ban.expires_at_ms = None;
+        ban.server_expires_at_ms = None;
+        ban.duration_unknown = true;
+        s.set(&room, Some(ban.clone()));
+        let check = s.begin(&room, true).unwrap();
+        assert!(!s.begin_ban_join(&room, check, now));
+        ban.duration_unknown = false;
+        s.set(&room, Some(ban.clone()));
+        let check = s.begin(&room, true).unwrap();
+        assert!(s.begin_ban_join(&room, check, now));
+        ban.since_ms += 1;
+        s.set(&room, Some(ban.clone()));
+        assert!(!s.finish(&room, check, Some(None), false));
+        assert_eq!(s.get(&room, 1001), Some(ban));
+        let next = s.begin(&room, true).unwrap();
+        assert!(!s.begin_ban_join(&room, next, now + Duration::from_secs(1)));
+        assert!(s.begin_ban_join(&room, next, now + Duration::from_secs(30)));
+        s.reset_account();
+        assert!(!s.finish(&room, next, Some(None), false));
+    }
+
+    #[test]
+    fn ban_join_restores_main_membership_once_only_for_a_current_permanent_lift() {
+        let mut s = Store::default();
+        let room = key("room", "viewer");
+        s.set(&room, Some(timeout(1, 9000)));
+        s.set(&room, None);
+        assert!(s.main_membership.is_empty());
+        let ban = ChatRestriction { expires_at_ms: None, server_expires_at_ms: None, ..timeout(2, 9000) };
+        s.set(&room, Some(ban.clone()));
+        s.joined_main_room(&room);
+        s.set(&room, None);
+        assert!(s.main_membership.is_empty());
+        s.set(&room, Some(ban.clone()));
+        let lookup = s.begin(&room, true).unwrap();
+        assert!(s.finish(&room, lookup, Some(None), false));
+        let Some(MainMembership::Rejoin(first)) = s.main_membership.get(&room).copied() else { panic!() };
+        s.set(&room, Some(ban));
+        assert!(!s.take_rejoin(&room, first), "a new ban disarms the earlier lift");
+        s.set(&room, None);
+        let Some(MainMembership::Rejoin(second)) = s.main_membership.get(&room).copied() else { panic!() };
+        assert!(!s.take_rejoin(&room, first));
+        assert!(s.take_rejoin(&room, second));
+        assert!(!s.take_rejoin(&room, second));
     }
 
     #[test]

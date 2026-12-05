@@ -518,7 +518,7 @@ fn handle_text(txt: &str, app_handle: &AppHandle, seen: &mut SeenMessages) -> Op
                     let _ = app_handle.emit("eventsub://channel-moderate", event);
                     // The phones' Moderation sheet reads the room's log from Rust.
                     crate::services::room_mod_log::on_moderate_event(event);
-                    #[cfg(desktop)]
+                    #[cfg(any(desktop, target_os = "android"))]
                     crate::services::chat_restriction::on_moderate(event, v.pointer("/metadata/message_timestamp").and_then(Value::as_str));
                     // An approve, deny or unban settles a pending unban request.
                     crate::services::unban_requests::on_moderate(event);

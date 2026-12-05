@@ -316,6 +316,13 @@ fn connect_one(transport: IrcTransport, ep: &Endpoints) -> ConnectFuture {
     }
 }
 
+/// An independent socket for a single authenticated room check. It follows
+/// the transport preference without changing the main session's health state.
+#[cfg(any(target_os = "android", test))]
+pub(crate) async fn connect_ban_probe() -> anyhow::Result<(IrcReader, IrcWriter)> {
+    connect_one(preferred_transport(), &Endpoints::twitch()).await
+}
+
 /// TLS over an open TCP connection, with the same TLS stack and trust the
 /// WebSocket uses on this platform: the OS's own (schannel, Security.framework,
 /// OpenSSL) on desktop, so a corporate or antivirus CA the system trusts works

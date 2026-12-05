@@ -69,7 +69,7 @@ pub mod shared_chat_emotes;
 pub mod history_cosmetics;
 pub mod command_catalog;
 pub mod chat_send_limiter;
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "android"))]
 pub mod chat_restriction;
 pub mod recent_emotes;
 pub mod image_upload;

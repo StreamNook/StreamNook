@@ -185,7 +185,7 @@ where
 /// explicit `data[0].is_sent` decides Sent or Refused. The flag is true for a
 /// refusal Twitch gave in a 2xx body with its own reason.
 async fn read_engine_answer(response: reqwest::Response, channel: &str, sender_id: &str) -> (SendOutcome, bool) {
-    #[cfg(mobile)]
+    #[cfg(target_os = "ios")]
     let _ = (channel, sender_id);
     let status = response.status();
     // A 5xx or a 3xx (never followed) may have posted: Unknown, the claim stays.
@@ -214,7 +214,7 @@ async fn read_engine_answer(response: reqwest::Response, channel: &str, sender_i
             (SendOutcome::Sent { message_id }, false)
         }
         Some(false) => {
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "android"))]
             if let Some(drop) = json.pointer("/data/0/drop_reason") {
                 crate::services::chat_restriction::on_refusal(
                     channel, sender_id, drop["code"].as_str().unwrap_or_default(), drop["message"].as_str().unwrap_or_default(),
@@ -251,7 +251,7 @@ pub(crate) async fn send_helix_only_via(
         chat_send_limiter::cancel_booking(ticket);
         return SendOutcome::Refused("Sign in to Twitch to send messages".into());
     }
-    #[cfg(desktop)]
+    #[cfg(any(desktop, target_os = "android"))]
     if let Some(reason) = crate::services::chat_restriction::refusal(login, send_as) {
         chat_send_limiter::cancel_booking(ticket);
         return SendOutcome::Refused(reason.to_string());
@@ -915,7 +915,7 @@ mod send_outcome_tests {
         assert!(!is_unauthorized("Your message is identical to the previous one"));
     }
 
-    #[cfg(desktop)]
+    #[cfg(any(desktop, target_os = "android"))]
     #[tokio::test]
     async fn a_twitch_timeout_prevents_the_next_post_from_leaving() {
         let channel = "chat-restriction-test";
