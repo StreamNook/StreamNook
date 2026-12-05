@@ -1,6 +1,7 @@
 import { Window } from '@tauri-apps/api/window';
 import { Settings, Proportions, Download, Check, Pin, PinOff, Lightbulb } from 'lucide-react';
 import { DropsPreviewCard } from './titlebar/DropsPreviewCard';
+import { WatchStreaksButton } from './titlebar/WatchStreaksButton';
 import { Minus, X, CornersOut, CornersIn, ArrowsOut, ArrowsIn, Medal, Package, PuzzlePiece } from 'phosphor-react';
 import { IS_MAC, MAC_TRAFFIC_LIGHT_INSET_PX } from '../utils/platform';
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
@@ -542,8 +543,9 @@ const TitleBar = () => {
   // Compact View's viewers and uptime, while a live stream plays. They give
   // way in a narrow window so the notification door keeps its room (SN-757).
   const showCompactStats = isTheaterMode && !!streamUrl && streamUrl !== 'offline' && currentMediaType === 'live';
-  // The search field folds to its magnifier after those (SN-758).
-  const { readoutsHidden: compactStatsSqueezed, searchFolded } = useTitleBarReadoutFit(barRef);
+  // The search field folds to its magnifier after those (SN-758); on miniplayer
+  // widths secondary chrome and centre yield so a bare drag strip stays grabbable (SN-768).
+  const { readoutsHidden: compactStatsSqueezed, searchFolded, secondaryChromeHidden, centreHidden } = useTitleBarReadoutFit(barRef);
   const [barRevealed, setBarRevealed] = useState(false);
   const tuckTimerRef = useRef<number | null>(null);
   const cancelTuck = useCallback(() => {
@@ -805,7 +807,7 @@ const TitleBar = () => {
             it can lift above the Settings blur overlay; only its door sits
             here, and the surface grows out of that door rightward over the nav
             and collapses back into it. */}
-        <div data-titlebar-centre className="pointer-events-none col-start-2 row-start-1 flex items-center gap-2">
+        <div data-titlebar-centre className={`pointer-events-none col-start-2 row-start-1 ${centreHidden ? 'hidden' : 'flex'} items-center gap-2`}>
           {/* Only one of the two is ever filled. With Home's strip in the bar
               the Island door joins the strip (its inline slot) and this one
               stays empty; with no strip the door stands alone here. So each slot
@@ -833,6 +835,9 @@ const TitleBar = () => {
               the full-screen button vacates there. */}
           {!IS_MAC && <PenroseLogo onClick={() => setShowAbout(true)} />}
 
+          {/* Secondary left pills yield on narrow/miniplayer windows so the bar
+              always keeps a bare drag strip (SN-768). */}
+          <div data-titlebar-secondary className={`${secondaryChromeHidden ? 'hidden' : 'flex'} items-center gap-2.5`}>
           {/* Which platform the app is in. Lives here because the title bar is
               the only chrome mounted in every view: a quiet mark-and-name
               readout beside the logo that opens the switcher on hover. */}
@@ -966,6 +971,9 @@ const TitleBar = () => {
             )}
           </div>
 
+          {/* Watch Streaks Button — shows active & claimable watch streaks for live followed channels (SN-769) */}
+          <WatchStreaksButton />
+
           {/* Marketplace Button — opens the plugin store. Badged when installed
               plugins have updates available, so users know without opening it. */}
           <Tooltip
@@ -1041,6 +1049,7 @@ const TitleBar = () => {
             </button>
           </Tooltip>
           </div>
+          </div>
 
           {/* Compact View stats. Lives at the end of the LEFT cluster, not next
               to the Compact View button on the right, because the notification
@@ -1109,7 +1118,9 @@ const TitleBar = () => {
               centre, which also opens the Whispers window. */}
 
           {/* Who you are signed in as, on every platform; hover lists them. */}
-          <AccountStack />
+          <div data-titlebar-account className={centreHidden ? 'hidden' : 'flex items-center'}>
+            <AccountStack />
+          </div>
 
           {/* Compact View Button - only show when stream is playing */}
           {streamUrl && (

@@ -39,6 +39,7 @@ import { attachFineScrub } from '../utils/plyrFineScrub';
 import { pickStoryboardVariant, storyboardToPlyrThumbnails, type PlyrThumbnailSet } from '../utils/storyboard';
 import { useCurrentChapter } from '../hooks/useCurrentChapter';
 import { usePlayerHeaderFit } from '../hooks/usePlayerHeaderFit';
+import { useTitleBarAutoHide } from '../hooks/useTitleBarAutoHide';
 import { headerTitleInsets } from '../utils/playerHeaderFit';
 import VodChapterMarks from './VodChapterMarks';
 import VodChaptersMenu from './VodChaptersMenu';
@@ -3548,6 +3549,10 @@ const VideoPlayer = () => {
   // under it.
   const headerCompact = headerFit.density > 0;
   const headerInsets = headerTitleInsets(headerFit.density, headerFit.row);
+  // When the title bar tucks and drops down over the video, keep the stream
+  // title overlay clear of its 40px strip so the two never fight for drags or clicks (SN-768).
+  const titleBarAutoHides = useTitleBarAutoHide();
+  const overlayTopPad = (titleBarAutoHides ? 40 : 12) + headerInsets.top;
 
   return (
     <div
@@ -3555,7 +3560,7 @@ const VideoPlayer = () => {
       className="w-full h-full flex items-center justify-center video-player-container group"
       data-immersive={immersive ? 'true' : undefined}
       style={{
-        minHeight: '300px',
+        minHeight: 0,
         position: 'relative',
         ...letterboxStyle,
       }}
@@ -3712,8 +3717,8 @@ const VideoPlayer = () => {
           <div
             className="relative px-4 pt-3 pb-6 flex items-start gap-2"
             style={
-              headerInsets.right || headerInsets.top
-                ? { paddingRight: 16 + headerInsets.right, paddingTop: 12 + headerInsets.top }
+              headerInsets.right || overlayTopPad !== 12
+                ? { paddingRight: 16 + headerInsets.right, paddingTop: overlayTopPad }
                 : undefined
             }
           >

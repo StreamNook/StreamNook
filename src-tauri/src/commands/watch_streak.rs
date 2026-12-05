@@ -43,6 +43,12 @@ pub struct WatchStreakSummary {
     pub streak_count: i32,
     /// Share status: CAN_SHARE, SHARED, CAN_NOT_SHARE, etc.
     pub share_status: String,
+    /// Milestone ID used by `share_watch_streak` when `share_status == "CAN_SHARE"`
+    #[serde(default)]
+    pub milestone_id: String,
+    /// Channel points bonus granted when sharing the milestone
+    #[serde(default)]
+    pub copo_bonus: i32,
 }
 
 // ============================================================================
@@ -475,6 +481,8 @@ pub async fn get_watch_streaks_batch(
                         WatchStreakSummary {
                             streak_count: streak_val,
                             share_status: m.inner_milestone.share_status,
+                            milestone_id: m.inner_milestone.id,
+                            copo_bonus: m.watch_streak_copo_bonus,
                         },
                     );
                 }

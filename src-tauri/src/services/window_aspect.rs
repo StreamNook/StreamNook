@@ -64,8 +64,8 @@ static EXTRA_H: AtomicU32 = AtomicU32::new(0);
 /// constraint runs after the sizing loop has already enforced the minimum via
 /// `WM_GETMINMAXINFO`, so it has to re-apply it or a derived axis could push
 /// the window under it.
-const MIN_LOGICAL_W: f64 = 800.0;
-const MIN_LOGICAL_H: f64 = 600.0;
+const MIN_LOGICAL_W: f64 = 320.0;
+const MIN_LOGICAL_H: f64 = 180.0;
 
 /// Floor on the video box itself, in logical pixels. Covers the degenerate case
 /// where the chrome alone is wider than the minimum window (a very wide chat

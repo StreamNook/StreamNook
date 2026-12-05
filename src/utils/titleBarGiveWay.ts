@@ -1,14 +1,21 @@
 // What the title bar gives up, in order, when a narrow window squeezes its
-// centre (SN-757, SN-758). The bar is a `1fr auto 1fr` grid whose centre
-// track may shrink to nothing, so a left cluster widened by Compact View's
-// readouts used to squeeze the centre to zero and the notification door
-// spilled out of it, under the right cluster. Controls never give way; these
-// do, one step at a time:
+// centre or eats into its draggable grab area (SN-757, SN-758, SN-768). The
+// bar is a `1fr auto 1fr` grid whose centre track may shrink to nothing, so a
+// left cluster widened by Compact View's readouts used to squeeze the centre to
+// zero, and a miniplayer-sized window left zero bare space to drag the window.
+// Pieces give way one step at a time while preserving a minimum drag strip:
 //
 // 1: Compact View's viewers and uptime hide (a readout, nothing to press).
 // 2: the search field folds to its magnifier (still one press away).
+// 3: secondary left-side pills (platform switcher, nav flipper, left action
+//    group) hide so narrow/mini windows always keep an open drag region.
+// 4: the centre track and account stack hide on tiny miniplayer widths, leaving
+//    the logo, a wide bare drag strip, and Compact View / pin / window controls.
 
-export const TITLE_BAR_GIVE_WAY_STEPS = 2;
+export const TITLE_BAR_GIVE_WAY_STEPS = 4;
+
+/** Minimum bare draggable strip reserved in the title bar at every width (SN-768). */
+export const MIN_DRAG_CLEARANCE_PX = 48;
 
 // Slack on the way back, so a width on the boundary does not flip a step on
 // and off on every resize tick.

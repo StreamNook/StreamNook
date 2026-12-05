@@ -22,7 +22,17 @@ describe('nextTitleBarGiveWay', () => {
   });
 
   it('never goes past the last step', () => {
-    expect(nextTitleBarGiveWay(2, -50, NEED, [READOUTS, LABEL])).toBe(2);
+    expect(nextTitleBarGiveWay(4, -50, NEED, [READOUTS, LABEL, 280, 120])).toBe(4);
+    expect(nextTitleBarGiveWay(2, -50, NEED, [READOUTS, LABEL], 2)).toBe(2);
+  });
+
+  it('hides secondary chrome then centre/account on miniplayer widths to preserve drag clearance (SN-768)', () => {
+    const SECONDARY = 280;
+    const CENTRE = 120;
+    expect(nextTitleBarGiveWay(2, NEED - 10, NEED, [READOUTS, LABEL])).toBe(3);
+    expect(nextTitleBarGiveWay(3, NEED - 10, NEED, [READOUTS, LABEL, SECONDARY])).toBe(4);
+    expect(nextTitleBarGiveWay(4, NEED + CENTRE + 8, NEED, [READOUTS, LABEL, SECONDARY, CENTRE])).toBe(3);
+    expect(nextTitleBarGiveWay(3, NEED + SECONDARY + 8, NEED, [READOUTS, LABEL, SECONDARY, CENTRE])).toBe(2);
   });
 
   it('unfolds the search before bringing the readouts back', () => {
