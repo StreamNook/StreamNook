@@ -123,7 +123,6 @@ describe('SetupWizard i18n', () => {
               setting: 'live_notifications.show_live_notifications',
               channel: 'live-channels',
               setup: true,
-              platforms: ['desktop'],
             },
             {
               id: 'future_untranslated_alert',
@@ -132,7 +131,6 @@ describe('SetupWizard i18n', () => {
               setting: 'live_notifications.future',
               channel: 'future',
               setup: true,
-              platforms: ['desktop'],
             },
           ],
           choices: {},

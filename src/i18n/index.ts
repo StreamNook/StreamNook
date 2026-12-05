@@ -165,9 +165,12 @@ export function hasMessage(id: string): boolean {
   return Boolean(snapshot.activeBundle.getMessage(id)?.value || enUsBundle.getMessage(id)?.value);
 }
 
-export function t(id: string, args?: TranslateArgs): string {
-  return snapshot.t(id, args);
-}
+export const t: TranslateFn = Object.assign(
+  (id: string, args?: TranslateArgs): string => snapshot.t(id, args),
+  {
+    or: (id: string, fallback: string, args?: TranslateArgs): string => snapshot.t.or(id, fallback, args),
+  },
+);
 
 export function tOr(id: string, fallback: string, args?: TranslateArgs): string {
   return snapshot.t.or(id, fallback, args);
