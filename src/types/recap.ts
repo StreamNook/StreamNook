@@ -75,6 +75,8 @@ export interface StreamNookFavorite {
   login: string;
   /** "312 hours". */
   hours_text: string;
+  /** Resolved directly by Rust so it still shows when the channel is outside Twitch's annual top five. */
+  avatar_url?: string | null;
 }
 
 /** StreamNook's own part of the story (Rust `recap_streamnook::StreamNookRecap`):

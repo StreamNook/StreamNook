@@ -390,7 +390,8 @@ async fn with_streamnook(
     model: share_image::ShareCardModel,
     kind: PictureKind,
 ) -> Result<share_image::ShareCardModel, String> {
-    if !recap_streamnook::rides_on(year, &cached.story.years) {
+    let years = crate::services::twitch_recap::cached_years(account);
+    if !recap_streamnook::rides_on(year, &years) {
         return Err(NO_STREAMNOOK.to_string());
     }
     let (part, collection, memes) = tokio::join!(

@@ -107,6 +107,17 @@ pub(crate) struct ShareChannel {
     pub line: Option<String>,
 }
 
+/// StreamNook's most-watched channel, with its own profile picture URL so it
+/// renders even when the channel is not in Twitch's annual top five.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ShareFavorite {
+    pub name: String,
+    pub login: String,
+    /// "312 hours".
+    pub hours_text: String,
+    pub avatar_url: Option<String>,
+}
+
 /// StreamNook's part of a picture, in the story's words.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ShareStreamNook {
@@ -115,8 +126,7 @@ pub(crate) struct ShareStreamNook {
     pub member_text: Option<String>,
     /// (value, label), zeros already left out.
     pub stats: Vec<(String, String)>,
-    /// (name, login, "312 hours").
-    pub favorite: Option<(String, String, String)>,
+    pub favorite: Option<ShareFavorite>,
     pub emotes: Vec<ShareEmote>,
 }
 
@@ -131,10 +141,12 @@ impl ShareStreamNook {
                 .iter()
                 .map(|s| (s.value_text.clone(), s.label.clone()))
                 .collect(),
-            favorite: sn
-                .favorite
-                .as_ref()
-                .map(|f| (f.name.clone(), f.login.clone(), f.hours_text.clone())),
+            favorite: sn.favorite.as_ref().map(|f| ShareFavorite {
+                name: f.name.clone(),
+                login: f.login.clone(),
+                hours_text: f.hours_text.clone(),
+                avatar_url: f.avatar_url.clone(),
+            }),
             emotes: sn
                 .emotes
                 .iter()
@@ -333,14 +345,15 @@ impl ShareCardModel {
     }
 
     /// Every image the picture draws, in a fixed order: the avatar, each
-    /// channel's avatar, the category art, the emote, StreamNook's emotes,
-    /// the haul's badges, the meme strip.
+    /// channel's avatar, the category art, the emote, StreamNook's favorite
+    /// channel avatar, StreamNook's emotes, the haul's badges, the meme strip.
     pub(crate) fn image_urls(&self) -> Vec<Option<String>> {
         let mut urls = vec![self.avatar_url.clone()];
         urls.extend(self.channels.iter().map(|c| c.avatar_url.clone()));
         urls.push(self.category.as_ref().and_then(|c| c.art_url.clone()));
         urls.push(self.emote.as_ref().map(|e| e.image_url.clone()));
         if let Some(sn) = &self.sn {
+            urls.push(sn.favorite.as_ref().and_then(|f| f.avatar_url.clone()));
             urls.extend(sn.emotes.iter().map(|e| Some(e.image_url.clone())));
         }
         if let Some(haul) = &self.haul {
@@ -438,6 +451,7 @@ pub(crate) struct Images {
     channels: Vec<Option<RgbaImage>>,
     art: Option<RgbaImage>,
     emote: Option<RgbaImage>,
+    sn_favorite: Option<RgbaImage>,
     sn_emotes: Vec<Option<RgbaImage>>,
     badges: Vec<Option<RgbaImage>>,
     memes: Vec<Option<RgbaImage>>,
@@ -470,6 +484,11 @@ impl Images {
             .collect();
         let art = next().map(|i| fill(&i, ART_W, ART_H));
         let emote = next().map(|i| contain(&i, EMOTE));
+        let sn_favorite = if model.sn.is_some() {
+            next().map(|i| fill(&i, ROW_AVATAR, ROW_AVATAR))
+        } else {
+            None
+        };
         let sn_emotes = model
             .sn
             .as_ref()
@@ -490,6 +509,7 @@ impl Images {
             channels,
             art,
             emote,
+            sn_favorite,
             sn_emotes,
             badges,
             memes,
@@ -1152,11 +1172,13 @@ fn stat_tiles(c: &mut Canvas, stats: &[(String, String)], top: i32, tint_of: [u8
         let y = top + row * (h as i32 + 20);
         glass(&mut c.img, x, y, w as u32, h, tint_of);
         let room = (w - 64) as f32;
-        let value = c.fit(value, TILE_VALUE, room);
-        c.text(&value, TILE_VALUE, x + 32, y + h as i32 / 2 - 58);
+        let val_style = c.fit_size(value, &[TILE_VALUE.size, 56.0, 48.0, 40.0], TILE_VALUE.weight, TILE_VALUE.color, room);
+        let value = c.fit(value, val_style, room);
+        let val_y = y + h as i32 / 2 - 54 + ((TILE_VALUE.size - val_style.size) * BASELINE * 0.5).round() as i32;
+        c.text(&value, val_style, x + 32, val_y);
         let small = c.fit_size(label, &[30.0, 27.0, 24.0], 600, SOFT, room);
         let label = c.fit(label, small, room);
-        c.text(&label, small, x + 32, y + h as i32 / 2 + 26);
+        c.text(&label, small, x + 32, y + h as i32 / 2 + 22);
         bottom = y + h as i32;
     }
     bottom
@@ -1316,22 +1338,23 @@ impl Panel {
                 }
             }
             Panel::Favorite => {
-                let Some((name, login, hours)) = m.sn.as_ref().and_then(|sn| sn.favorite.clone()) else {
+                let Some(fav) = m.sn.as_ref().and_then(|sn| sn.favorite.as_ref()) else {
                     return;
                 };
                 glass(&mut c.img, LEFT, y, INNER_W as u32, h, SN_B);
-                let pic = m
-                    .channels
-                    .iter()
-                    .position(|ch| ch.login.eq_ignore_ascii_case(&login))
-                    .and_then(|i| im.channels.get(i))
-                    .and_then(Option::as_ref);
+                let pic = im.sn_favorite.as_ref().or_else(|| {
+                    m.channels
+                        .iter()
+                        .position(|ch| ch.login.eq_ignore_ascii_case(&fav.login))
+                        .and_then(|i| im.channels.get(i))
+                        .and_then(Option::as_ref)
+                });
                 ringed(&mut c.img, pic, LEFT + 28 + 53, y + 70, 84, 5.0, SN_A, SN_B);
                 let tx = LEFT + 158;
                 kicker(c, "MOST WATCHED ON STREAMNOOK", tx, y + 28, SN_A);
-                let hours_w = c.measure(&hours, HOURS_SIDE).width.ceil() as i32;
-                c.text_right(&hours, HOURS_SIDE, RIGHT - 32, y + 72);
-                let shown = c.shown_name(&name, &login, LINE_BIG);
+                let hours_w = c.measure(&fav.hours_text, HOURS_SIDE).width.ceil() as i32;
+                c.text_right(&fav.hours_text, HOURS_SIDE, RIGHT - 32, y + 72);
+                let shown = c.shown_name(&fav.name, &fav.login, LINE_BIG);
                 let shown = c.fit(&shown, LINE_BIG, (RIGHT - 32 - hours_w - 24 - tx) as f32);
                 c.text(&shown, LINE_BIG, tx, y + 68);
             }
@@ -1505,10 +1528,11 @@ fn draw_streamnook(c: &mut Canvas, m: &ShareCardModel, im: &Images) {
     stage(&mut c.img, a, b);
     sn_mark(&mut c.img, LEFT, 85, 52);
     c.text("StreamNook", TITLE, LEFT + 68, 84);
-    c.pill_left_of(&format!("Recap {}", m.year), PILL, RIGHT, 84, a);
+    // StreamNook's counters are all-time, never scoped to one Recap year.
+    c.pill_left_of("ALL TIME", PILL, RIGHT, 84, a);
 
     let sub = sn.member_text.clone().or_else(|| c.login_line(m));
-    let y = who(c, im.avatar.as_ref(), m, sub.as_deref(), 172, 180, a, b);
+    let y = who(c, im.avatar.as_ref(), m, sub.as_deref(), 160, 180, a, b);
     let y = hero(c, &sn.hours_text, &sn.hours_label, y + 4, &[190.0, 160.0, 130.0, 110.0], a, b);
 
     let mut stats = sn.stats.clone();
@@ -1516,10 +1540,22 @@ fn draw_streamnook(c: &mut Canvas, m: &ShareCardModel, im: &Images) {
         stats.push(supporter);
     }
     stats.truncate(4);
-    let y = stat_tiles(c, &stats, y + 16, a, 2, 130);
+    let y = stat_tiles(c, &stats, y + 14, a, 2, 124);
 
-    place_panels(c, m, im, &[Panel::Haul, Panel::Memes, Panel::Favorite, Panel::Emotes], y + 40);
+    place_panels(c, m, im, &[Panel::Favorite, Panel::Haul, Panel::Memes, Panel::Emotes], y + 24);
     footer(c, "streamnook.app");
+}
+
+/// Clarifies a StreamNook all-time stat label when it sits beside Twitch's
+/// annual stats on the `Both` card.
+fn both_streamnook_stat_label(label: &str) -> String {
+    match label {
+        "streams watched" => "StreamNook streams".to_string(),
+        "stream watched" => "StreamNook stream".to_string(),
+        "messages sent" => "StreamNook messages".to_string(),
+        "message sent" => "StreamNook message".to_string(),
+        other => other.to_string(),
+    }
 }
 
 /// The two together: Twitch's year and StreamNook's hours side by side, the
@@ -1557,11 +1593,13 @@ fn draw_both(c: &mut Canvas, m: &ShareCardModel, im: &Images) {
             format!("{} sent", words(m.messages, "message", "messages")),
         ));
     }
-    stats.extend(sn.stats.first().cloned());
+    if let Some((val, label)) = sn.stats.first() {
+        stats.push((val.clone(), both_streamnook_stat_label(label)));
+    }
     let mut y = stat_tiles(c, &stats, top + HERO_TILE + 28, TW_B, 3, 130) + 40;
 
     if !m.channels.is_empty() {
-        kicker(c, "TOP CHANNELS", LEFT, y, TW_B);
+        kicker(c, &format!("TOP ON TWITCH IN {}", m.year), LEFT, y, TW_B);
         y = channel_row(c, &m.channels, &im.channels, 1, y + 40, 5, 88, TW_A, SN_A);
     }
 
@@ -1956,7 +1994,12 @@ mod tests {
                     ("4,210".into(), "messages sent".into()),
                     ("88,000".into(), "channel points collected".into()),
                 ],
-                favorite: Some(("Fav".into(), "fav".into(), "312 hours".into())),
+                favorite: Some(ShareFavorite {
+                    name: "Fav".into(),
+                    login: "fav".into(),
+                    hours_text: "312 hours".into(),
+                    avatar_url: Some("https://static-cdn.jtvnw.net/fav.png".into()),
+                }),
                 emotes: (0..5)
                     .map(|i| ShareEmote {
                         code: format!("E{i}"),
@@ -1999,7 +2042,7 @@ mod tests {
     fn the_streamnook_and_both_pictures_keep_inside_their_margins_and_above_the_footer() {
         for kind in [PictureKind::StreamNook, PictureKind::Both] {
             let model = streamnook_model(kind);
-            assert_eq!(model.image_urls().len(), 1 + 5 + 2 + 5 + HAUL_BADGES + MEME_STRIP);
+            assert_eq!(model.image_urls().len(), 1 + 5 + 2 + 1 + 5 + HAUL_BADGES + MEME_STRIP);
             let img = drawn(&model);
             assert_eq!((img.width(), img.height()), (WIDTH, HEIGHT));
             let bright = (1040..WIDTH)
@@ -2008,6 +2051,42 @@ mod tests {
                 .count();
             assert_eq!(bright, 0, "{kind:?}: nothing past the right margin");
         }
+    }
+
+    #[test]
+    fn streamnook_favorite_draws_its_own_avatar_when_not_in_twitch_top_five() {
+        let mut m = streamnook_model(PictureKind::StreamNook);
+        m.channels[2].login = "someone_else".into();
+        m.sn.as_mut().unwrap().favorite = Some(ShareFavorite {
+            name: "TheBurntPeanut".into(),
+            login: "theburntpeanut".into(),
+            hours_text: "224 hours".into(),
+            avatar_url: Some("https://static-cdn.jtvnw.net/peanut.png".into()),
+        });
+        let green = encode_png(&RgbaImage::from_pixel(120, 120, Rgba([20, 220, 60, 255]))).unwrap();
+        let mut fetched = vec![None; m.image_urls().len()];
+        // Index of sn_favorite: 1 (avatar) + 5 (channels) + 1 (category) + 1 (emote) = 8.
+        fetched[8] = Some(green);
+        let images = Images::decode(&m, fetched);
+        assert!(images.sn_favorite.is_some());
+        let img = draw_card(&m, &images, renderer_db(false));
+        // Panel::Favorite is the first panel on StreamNook; its ringed avatar is centered at x = LEFT + 28 + 53 = 153.
+        let green_pixels = (1000..1400)
+            .filter(|&y| {
+                let p = img.get_pixel((LEFT + 28 + 53) as u32, y).0;
+                p[1] > 180 && p[0] < 80
+            })
+            .count();
+        assert!(green_pixels > 40, "favorite avatar drawn from sn_favorite ({green_pixels} px)");
+    }
+
+    #[test]
+    fn stat_tiles_shrink_long_numbers_instead_of_truncating_digits() {
+        let mut c = inter_only();
+        let room = 232.0;
+        let fitted_style = c.fit_size("451,280", &[TILE_VALUE.size, 56.0, 48.0, 40.0], TILE_VALUE.weight, TILE_VALUE.color, room);
+        assert_eq!(c.fit("451,280", fitted_style, room), "451,280");
+        assert_eq!(both_streamnook_stat_label("streams watched"), "StreamNook streams");
     }
 
     #[test]

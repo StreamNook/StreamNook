@@ -28,6 +28,8 @@ use crate::services::twitch_recap_story::{RecapEmote, RecapStat};
 const KEEP: Duration = Duration::from_secs(10 * 60);
 /// The longest the story waits for the facts.
 const READ_DEADLINE: Duration = Duration::from_secs(4);
+/// The longest the story waits to look up the favorite channel's avatar.
+const AVATAR_DEADLINE: Duration = Duration::from_secs(2);
 /// Emotes the card and the picture show.
 const EMOTES: usize = 5;
 
@@ -37,6 +39,10 @@ pub struct StreamNookFavorite {
     pub login: String,
     /// "312 hours".
     pub hours_text: String,
+    /// The channel's Twitch profile picture, resolved directly so it still
+    /// shows when the channel is not in Twitch's annual top five.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar_url: Option<String>,
 }
 
 /// StreamNook's part of the story, all words ready to show.
@@ -122,6 +128,7 @@ pub(crate) fn build(f: &MemberFacts, rand: &mut dyn FnMut() -> f64) -> Option<St
                 name: text(r, "channel_name").unwrap_or_else(|| login.clone()),
                 login,
                 hours_text: counted(minutes / 60, "hour", "hours"),
+                avatar_url: None,
             })
         });
 
@@ -207,9 +214,43 @@ pub(crate) async fn for_member(member_id: &str, login: &str) -> Option<StreamNoo
         }
         _ => return None,
     };
-    let recap = build(&facts, &mut || rand::random::<f64>());
+    let mut recap = build(&facts, &mut || rand::random::<f64>());
+    if let Some(fav) = recap.as_mut().and_then(|r| r.favorite.as_mut()) {
+        fav.avatar_url = favorite_avatar(&fav.login).await;
+    }
     remember(member_id, recap.clone());
     recap
+}
+
+/// Resolves a Twitch channel's profile image URL by login: Helix first, then
+/// IVR's public user lookup if Helix is unavailable. Bounded by `AVATAR_DEADLINE`.
+async fn favorite_avatar(login: &str) -> Option<String> {
+    let login = login.trim();
+    if login.is_empty() {
+        return None;
+    }
+    let key = login.to_lowercase();
+    let owned = login.to_string();
+    tokio::time::timeout(AVATAR_DEADLINE, async move {
+        if let Ok(users) = crate::services::twitch_service::TwitchService::users_by_logins(&[owned.clone()]).await {
+            if let Some((_, _, Some(url))) = users.get(&key) {
+                if url.starts_with("https://") {
+                    return Some(url.clone());
+                }
+            }
+        }
+        if let Ok(user) = crate::services::ivr::user(&owned).await {
+            if let Some(url) = user.get("logo").and_then(Value::as_str) {
+                if url.starts_with("https://") {
+                    return Some(url.to_string());
+                }
+            }
+        }
+        None
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 fn remember(member_id: &str, recap: Option<StreamNookRecap>) {

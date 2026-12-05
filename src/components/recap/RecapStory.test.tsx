@@ -996,4 +996,37 @@ describe('the haul and the meme wall', () => {
     next();
     expect(zone.scrollTop).toBe(0);
   });
+
+  it('StreamNook stats card shows All time chip, uses favorite.avatar_url outside Twitch top 5, and scales 7-char stat values without truncating', async () => {
+    const richStreamnook = {
+      ...streamnook,
+      stats: [
+        { key: 'streams', value_text: '5,409', label: 'streams watched' },
+        { key: 'points', value_text: '451,280', label: 'channel points collected for you' },
+      ],
+      favorite: {
+        name: 'TheBurntPeanut',
+        login: 'theburntpeanut',
+        hours_text: '224 hours',
+        avatar_url: 'https://static-cdn.jtvnw.net/peanut.png',
+      },
+    };
+    await open(2025, ready(2025, { streamnook: richStreamnook }));
+    goTo('streamnook_stats');
+
+    expect(card().textContent).toContain('All time');
+    expect(card().textContent).toContain('Most watched on StreamNook');
+    expect(card().querySelector('img[src="https://static-cdn.jtvnw.net/peanut.png"]')).not.toBeNull();
+
+    const pointsTile = card().querySelector('[data-streamnook-stat="points"]')!;
+    const pointsNum = pointsTile.querySelector('span')!;
+    expect(pointsNum.textContent).toContain('451,280');
+    expect(pointsNum.className).not.toContain('truncate');
+    expect(pointsNum.className).toContain('6.6cqw');
+
+    goTo('share');
+    expect(card().querySelector('[data-share-pick="twitch"]')?.textContent).toContain('2025');
+    expect(card().querySelector('[data-share-pick="streamnook"]')?.textContent).toContain('All time');
+    expect(card().querySelector('[data-share-pick="both"]')?.textContent).toContain('Side by side');
+  });
 });

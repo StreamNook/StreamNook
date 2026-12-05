@@ -114,6 +114,7 @@ export function RecapShareCard({ story, actions, emoteGranted, onMediaError }: R
               <PictureChoice
                 key={p}
                 pick={p}
+                year={story.year}
                 on={p === pick}
                 onPick={setPicked}
                 src={of === 'twitch' ? twitchShown : ours[of]?.kind === 'ready' ? ours[of].url : null}
@@ -153,6 +154,12 @@ const PICK_LABELS: Record<SharePick, string> = {
   both: 'Both',
 };
 
+function pickScope(pick: SharePick, year: number): string {
+  if (pick === 'twitch') return String(year);
+  if (pick === 'streamnook') return 'All time';
+  return 'Side by side';
+}
+
 /** Each pick's own color, for its tinted glass when chosen. */
 const PICK_TINT: Record<SharePick, string> = {
   twitch: TWITCH_PURPLE,
@@ -178,6 +185,7 @@ function PickMark({ pick, size = 14 }: { pick: SharePick; size?: number }) {
  *  glass; the others are a little quieter until hovered. */
 function PictureChoice({
   pick,
+  year,
   on,
   onPick,
   src,
@@ -185,6 +193,7 @@ function PictureChoice({
   onError,
 }: {
   pick: SharePick;
+  year: number;
   on: boolean;
   onPick: (pick: SharePick) => void;
   src: string | null;
@@ -230,10 +239,15 @@ function PictureChoice({
         )}
       </span>
       {/* Scales with the story's column, so "StreamNook" stays whole on a
-          narrow phone. */}
-      <span className="flex min-w-0 items-center justify-center gap-1 text-[min(12.5px,3.2cqw)] font-semibold">
-        <PickMark pick={pick} />
-        <span className="truncate">{PICK_LABELS[pick]}</span>
+          narrow phone, with its time-scope line right underneath. */}
+      <span className="flex min-w-0 flex-col items-center leading-tight">
+        <span className="flex max-w-full min-w-0 items-center justify-center gap-1 text-[min(12.5px,3.2cqw)] font-semibold">
+          <PickMark pick={pick} />
+          <span className="truncate">{PICK_LABELS[pick]}</span>
+        </span>
+        <span className="max-w-full truncate text-[10px] font-medium text-textSecondary">
+          {pickScope(pick, year)}
+        </span>
       </span>
     </button>
   );

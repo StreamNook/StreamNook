@@ -887,6 +887,33 @@ function Jab({ text, emote, a, b, step }: { text: string; emote: RecapEmote | nu
 
 const MATH_MARKS: Record<string, MarkKind> = { days: 'days', movies: 'clip', seasons: 'tv', flights: 'plane', weeks: 'work' };
 
+/** Steps a 2-column stat tile's font size down for long numbers (6-9 chars like
+ *  "451,280" or "9,999,999") so CountUp never overflows or clips digits on narrow
+ *  phone viewports. */
+function statValueSize(text: string, wide: boolean): string {
+  if (wide) return 'text-[clamp(30px,10cqw,44px)]';
+  if (text.length >= 8) return 'text-[clamp(17px,5.4cqw,28px)]';
+  if (text.length === 7) return 'text-[clamp(20px,6.6cqw,34px)]';
+  if (text.length === 6) return 'text-[clamp(24px,7.8cqw,38px)]';
+  return 'text-[clamp(28px,9.6cqw,44px)]';
+}
+
+function mathValueSize(text: string, wide: boolean): string {
+  if (wide) return 'text-[clamp(34px,12cqw,54px)]';
+  if (text.length >= 7) return 'text-[clamp(20px,6.6cqw,34px)]';
+  if (text.length === 6) return 'text-[clamp(24px,8cqw,40px)]';
+  if (text.length === 5) return 'text-[clamp(28px,9.5cqw,46px)]';
+  return 'text-[clamp(34px,12cqw,54px)]';
+}
+
+function communityValueSize(text: string, wide: boolean, roomy: boolean): string {
+  if (!roomy) return statValueSize(text, wide);
+  if (wide) return 'text-[clamp(48px,17cqw,84px)]';
+  if (text.length >= 6) return 'text-[clamp(22px,7.4cqw,40px)]';
+  if (text.length >= 4) return 'text-[clamp(32px,11cqw,56px)]';
+  return 'text-[clamp(48px,17cqw,84px)]';
+}
+
 /** The year's hours in other words: days, movies, seasons, flights, and a
  *  line about them with Pepe pointing and laughing. */
 function HoursMathCard({ math, story, a, b }: { math: RecapHoursMath; story: RecapStory } & Colors) {
@@ -905,32 +932,35 @@ function HoursMathCard({ math, story, a, b }: { math: RecapHoursMath; story: Rec
         </Rise>
         {math.lines.length > 0 && (
           <Rise step={2} className="grid grid-cols-2 gap-2.5">
-            {math.lines.map((l, i) => (
-              <div
-                key={l.key}
-                data-recap-math={l.key}
-                className={`glaze-inset relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-3xl p-4 ${math.lines.length % 2 === 1 && i === math.lines.length - 1 ? 'col-span-2' : ''}`}
-                style={{ background: `linear-gradient(155deg, ${mix(i % 2 ? b : a, 24)}, ${mix(i % 2 ? a : b, 6)})` }}
-              >
-                {/* A halftone corner in the tile's color, top right, clear of
-                    the mark, the number and the label. */}
-                <Halftone
-                  cols={14}
-                  rows={10}
-                  color={i % 2 ? a : b}
-                  max={0.42}
-                  opacity={0.5}
-                  weight={(x, y) => (x - y - 0.2) * 1.6}
-                />
-                <span className="relative flex flex-col gap-2">
-                  <Mark kind={MATH_MARKS[l.key] ?? 'star'} a={a} b={b} size={28} />
-                  <span className="truncate text-[clamp(34px,12cqw,54px)] font-black leading-none tracking-tight tabular-nums text-textPrimary">
-                    <CountUp text={l.value_text} />
+            {math.lines.map((l, i) => {
+              const wide = math.lines.length % 2 === 1 && i === math.lines.length - 1;
+              return (
+                <div
+                  key={l.key}
+                  data-recap-math={l.key}
+                  className={`glaze-inset relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-3xl p-4 ${wide ? 'col-span-2' : ''}`}
+                  style={{ background: `linear-gradient(155deg, ${mix(i % 2 ? b : a, 24)}, ${mix(i % 2 ? a : b, 6)})` }}
+                >
+                  {/* A halftone corner in the tile's color, top right, clear of
+                      the mark, the number and the label. */}
+                  <Halftone
+                    cols={14}
+                    rows={10}
+                    color={i % 2 ? a : b}
+                    max={0.42}
+                    opacity={0.5}
+                    weight={(x, y) => (x - y - 0.2) * 1.6}
+                  />
+                  <span className="relative flex min-w-0 flex-col gap-2">
+                    <Mark kind={MATH_MARKS[l.key] ?? 'star'} a={a} b={b} size={28} />
+                    <span className={`whitespace-nowrap font-black leading-none tracking-tight tabular-nums text-textPrimary ${mathValueSize(l.value_text, wide)}`}>
+                      <CountUp text={l.value_text} />
+                    </span>
+                    <Micro className="line-clamp-2 text-textSecondary">{l.label}</Micro>
                   </span>
-                  <Micro className="line-clamp-2 text-textSecondary">{l.label}</Micro>
-                </span>
-              </div>
-            ))}
+                </div>
+              );
+            })}
           </Rise>
         )}
       </div>
@@ -992,7 +1022,12 @@ function StreamNookHoursCard({ sn, story, a, b }: { sn: StreamNookRecap; story: 
         </div>
       </Rise>
       <Rise step={2} className="my-auto flex flex-col items-center pt-4 text-center">
-        <Hero text={sn.hours_text} a={a} b={b} size="text-[clamp(76px,27cqw,136px)]" />
+        <Hero
+          text={sn.hours_text}
+          a={a}
+          b={b}
+          size={splitLead(sn.hours_text).lead.length > 5 ? 'text-[clamp(60px,20cqw,112px)]' : 'text-[clamp(76px,27cqw,136px)]'}
+        />
         <p className="mt-1.5 text-lg font-semibold text-textSecondary">{sn.hours_label}</p>
       </Rise>
       {sn.roast && <Jab text={sn.roast} emote={decorEmote(story, 'KEKW')} a={a} b={b} step={3} />}
@@ -1004,10 +1039,13 @@ function StreamNookHoursCard({ sn, story, a, b }: { sn: StreamNookRecap; story: 
  *  most, and your emotes. */
 function StreamNookStatsCard({ sn, story, a, b }: { sn: StreamNookRecap; story: RecapStory } & Colors) {
   const odd = sn.stats.length % 2 === 1;
-  // The channel's picture when Twitch's own cards carry it; else its initial.
+  // Prefer the avatar Rust resolved directly for the favorite channel, falling
+  // back to Twitch's annual top-five channels card, then its initial.
   const favoriteLogin = sn.favorite?.login.toLowerCase();
   const favoriteAvatar =
-    cardOf(story, 'channels')?.channels.find((c) => c.login.toLowerCase() === favoriteLogin)?.avatar_url ?? null;
+    sn.favorite?.avatar_url ??
+    cardOf(story, 'channels')?.channels.find((c) => c.login.toLowerCase() === favoriteLogin)?.avatar_url ??
+    null;
   return (
     <div data-streamnook-page="stats" className="flex flex-1 flex-col gap-4">
       <Rise step={0} className="flex items-center justify-between gap-3">
@@ -1015,23 +1053,27 @@ function StreamNookStatsCard({ sn, story, a, b }: { sn: StreamNookRecap; story: 
           <StreamNookMark size="1.05em" />
           <span className="min-w-0">What StreamNook counted</span>
         </h2>
+        <AllTime a={a} b={b} />
       </Rise>
       <div className="flex flex-1 flex-col justify-center gap-4">
       {sn.stats.length > 0 && (
         <Rise step={1} className="grid grid-cols-2 gap-2.5">
-          {sn.stats.map((s, i) => (
-            <div
-              key={s.key}
-              data-streamnook-stat={s.key}
-              className={`glaze-inset flex min-w-0 flex-col gap-1 rounded-3xl p-4 ${odd && i === sn.stats.length - 1 ? 'col-span-2' : ''}`}
-              style={{ background: `linear-gradient(155deg, ${mix(i % 2 ? b : a, 26)}, ${mix(i % 2 ? a : b, 7)})` }}
-            >
-              <span className="truncate text-[clamp(30px,10cqw,44px)] font-black leading-none tracking-tight tabular-nums text-textPrimary">
-                <CountUp text={s.value_text} />
-              </span>
-              <span className="line-clamp-2 text-sm font-semibold text-textSecondary">{s.label}</span>
-            </div>
-          ))}
+          {sn.stats.map((s, i) => {
+            const wide = odd && i === sn.stats.length - 1;
+            return (
+              <div
+                key={s.key}
+                data-streamnook-stat={s.key}
+                className={`glaze-inset flex min-w-0 flex-col gap-1 rounded-3xl p-4 ${wide ? 'col-span-2' : ''}`}
+                style={{ background: `linear-gradient(155deg, ${mix(i % 2 ? b : a, 26)}, ${mix(i % 2 ? a : b, 7)})` }}
+              >
+                <span className={`whitespace-nowrap font-black leading-none tracking-tight tabular-nums text-textPrimary ${statValueSize(s.value_text, wide)}`}>
+                  <CountUp text={s.value_text} />
+                </span>
+                <span className="line-clamp-2 text-sm font-semibold text-textSecondary">{s.label}</span>
+              </div>
+            );
+          })}
         </Rise>
       )}
       {sn.favorite && (
@@ -1048,8 +1090,8 @@ function StreamNookStatsCard({ sn, story, a, b }: { sn: StreamNookRecap; story: 
             </span>
           )}
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-extrabold uppercase tracking-[0.18em]" style={{ color: a }}>
-              Most watched
+            <p className="text-xs font-extrabold uppercase tracking-[0.14em]" style={{ color: a }}>
+              Most watched on StreamNook
             </p>
             <p className="truncate text-lg font-black text-textPrimary">{sn.favorite.name}</p>
           </div>
@@ -1415,7 +1457,12 @@ function IntroCard({ card, story, a, b, hint }: { card: CardOf<'intro'>; story: 
         </Micro>
       </Rise>
       <Rise step={3} className="mt-auto flex flex-col items-center pt-4 text-center">
-        <Hero text={card.hours_text} a={a} b={b} size="text-[clamp(76px,27cqw,136px)]" />
+        <Hero
+          text={card.hours_text}
+          a={a}
+          b={b}
+          size={splitLead(card.hours_text).lead.length > 5 ? 'text-[clamp(60px,20cqw,112px)]' : 'text-[clamp(76px,27cqw,136px)]'}
+        />
         {card.days_text && <p className="mt-1.5 text-base text-textSecondary">{card.days_text}</p>}
       </Rise>
       {hint && (
@@ -1679,7 +1726,7 @@ function CommunityCard({
                 <Mark kind={STAT_MARKS[s.key] ?? 'star'} a={a} b={b} size={roomy ? 40 : 32} />
                 <div className="flex min-w-0 flex-col gap-1">
                   <span
-                    className={`truncate font-black leading-none tracking-tight tabular-nums text-textPrimary ${roomy ? 'text-[clamp(48px,17cqw,84px)]' : 'text-[clamp(32px,10cqw,46px)]'}`}
+                    className={`whitespace-nowrap font-black leading-none tracking-tight tabular-nums text-textPrimary ${communityValueSize(s.value_text, wide, roomy)}`}
                   >
                     <CountUp text={s.value_text} />
                   </span>
