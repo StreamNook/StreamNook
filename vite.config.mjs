@@ -79,7 +79,24 @@ export default defineConfig({
     // the default derives the websocket URL from `location`, which is the phone.
     hmr: devHost ? { protocol: 'ws', host: devHost, port: devPort + 1 } : undefined,
     watch: {
-      ignored: ['**/src-tauri/**'],
+      ignored: (filePath) => {
+        const p = filePath.replace(/\\/g, '/');
+        const idx = p.indexOf('/src-tauri');
+        if (idx === -1) return false;
+        const rest = p.slice(idx + '/src-tauri'.length);
+        // Allow chokidar to descend only into Fluent locale catalogs so `.ftl?raw`
+        // edits invalidate Vite's cache without watching `src-tauri/target`.
+        if (
+          rest === '' ||
+          rest === '/crates' ||
+          rest === '/crates/sn-i18n' ||
+          rest === '/crates/sn-i18n/locales' ||
+          rest.startsWith('/crates/sn-i18n/locales/')
+        ) {
+          return false;
+        }
+        return true;
+      },
     },
   },
   build: {

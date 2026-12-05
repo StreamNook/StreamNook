@@ -51,7 +51,24 @@ function parseBundle(locale: string, source: string): FluentBundle {
   return bundle;
 }
 
-const enUsBundle = parseBundle('en-US', enUsFtl);
+let enUsBundle = parseBundle('en-US', enUsFtl);
+
+if (import.meta.hot) {
+  import.meta.hot.accept('../../src-tauri/crates/sn-i18n/locales/en-US.ftl?raw', (mod) => {
+    const nextRaw = typeof mod?.default === 'string' ? mod.default : null;
+    if (!nextRaw) return;
+    enUsBundle = parseBundle('en-US', nextRaw);
+    const nextActive = snapshot.locale === 'en-US' ? enUsBundle : snapshot.activeBundle;
+    snapshot = {
+      ...snapshot,
+      activeBundle: nextActive,
+      t: makeTranslateFn(nextActive),
+    };
+    for (const listener of listeners) {
+      listener();
+    }
+  });
+}
 
 function formatFromBundle(bundle: FluentBundle, id: string, args?: TranslateArgs): string | null {
   const msg = bundle.getMessage(id);

@@ -84,7 +84,8 @@ const MOTION_MODE_OPTIONS: { value: MotionMode; labelKey: string; hintKey: strin
 
 const InterfaceSettings = () => {
     const t = useT();
-    const { settings, updateSettings } = useAppStore();
+    const settings = useAppStore((s) => s.settings);
+    const { updateSettings } = useAppStore.getState();
     const resetFor = useSettingReset();
     const hiddenDefaults = realmsOf(settings.hidden_channel_defaults ?? {});
     const [sidebarMode, setSidebarMode] = useState<SidebarMode>('compact');
@@ -237,7 +238,7 @@ const InterfaceSettings = () => {
                             <SubControl
                                 key={key}
                                 title={label}
-                                shownTitle={t(labelKey)}
+                                shownTitle={t.or(labelKey, label)}
                                 control={
                                     <Toggle
                                         enabled={hiddenDefaults[key]}
@@ -257,8 +258,8 @@ const InterfaceSettings = () => {
                     title="Channels"
                     description={
                         (settings.hidden_channels?.length ?? 0) > 0
-                            ? t('settings-hidden-channels-list-desc')
-                            : t('settings-hidden-channels-empty')
+                            ? t.or('settings-hidden-channels-list-desc', 'Tap a chip to change where a channel is hidden, or Show to bring it back.')
+                            : t.or('settings-hidden-channels-empty', 'No hidden channels.')
                     }
                 >
                     {(settings.hidden_channels?.length ?? 0) > 0 && (

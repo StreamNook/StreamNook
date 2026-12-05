@@ -16,10 +16,27 @@ import { useGroupRowFrame } from '../../mobile/ui/groupSurface';
 import { phoneSettingGlyph } from './phoneGlyphs';
 
 type PrimitiveTranslateFn = (id: string, fallback: string) => string;
+type PrimitiveTranslatorBridge = {
+  subscribe: (listener: () => void) => () => void;
+  getTranslate: () => PrimitiveTranslateFn;
+};
 const DEFAULT_TRANSLATE: PrimitiveTranslateFn = (_id, fallback) => fallback;
 const NOOP_SUBSCRIBE = () => () => {};
-let primitiveSubscribe: (listener: () => void) => () => void = NOOP_SUBSCRIBE;
-let primitiveGetTranslate: () => PrimitiveTranslateFn = () => DEFAULT_TRANSLATE;
+// Persist the registered bridge across Vite HMR reloads of `_primitives.tsx`
+// without importing app-only modules (kept verbatim for `streamnook.app` sync).
+const PRIMITIVE_I18N_BRIDGE_KEY = Symbol.for('streamnook.settingsPrimitivesI18n');
+const globalBridgeHost = globalThis as unknown as Record<symbol, PrimitiveTranslatorBridge | undefined>;
+function getPrimitiveBridge(): PrimitiveTranslatorBridge {
+  let bridge = globalBridgeHost[PRIMITIVE_I18N_BRIDGE_KEY];
+  if (!bridge) {
+    bridge = {
+      subscribe: NOOP_SUBSCRIBE,
+      getTranslate: () => DEFAULT_TRANSLATE,
+    };
+    globalBridgeHost[PRIMITIVE_I18N_BRIDGE_KEY] = bridge;
+  }
+  return bridge;
+}
 
 /** Registers the app's live localization store without importing app-only
  *  modules into `_primitives.tsx`, which is synced verbatim to `streamnook.app`. */
@@ -27,15 +44,16 @@ export function setPrimitiveTranslator(
   subscribe: (listener: () => void) => () => void,
   getTranslate: () => PrimitiveTranslateFn,
 ): void {
-  primitiveSubscribe = subscribe;
-  primitiveGetTranslate = getTranslate;
+  const bridge = getPrimitiveBridge();
+  bridge.subscribe = subscribe;
+  bridge.getTranslate = getTranslate;
 }
 
 export function usePrimitiveT(): PrimitiveTranslateFn {
   return useSyncExternalStore(
-    (listener) => primitiveSubscribe(listener),
-    () => primitiveGetTranslate(),
-    () => primitiveGetTranslate(),
+    (listener) => getPrimitiveBridge().subscribe(listener),
+    () => getPrimitiveBridge().getTranslate(),
+    () => getPrimitiveBridge().getTranslate(),
   );
 }
 
