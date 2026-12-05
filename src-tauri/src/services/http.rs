@@ -23,10 +23,19 @@ use std::time::Duration;
 
 /// Default client for general-purpose API requests. 30s timeout protects
 /// against hung requests (default reqwest config has no timeout — a network
-/// stall used to hang forever).
+/// stall used to hang forever). Shorter idle pool timeout + TCP/HTTP2
+/// keep-alives evict sockets before edge proxies (Fastly/CloudFront) or home
+/// NATs silently half-close them, avoiding stale-connection failures on POSTs
+/// like Twitch Helix chat sends.
 static CLIENT_DEFAULT: LazyLock<Client> = LazyLock::new(|| {
     Client::builder()
         .timeout(Duration::from_secs(30))
+        .connect_timeout(Duration::from_secs(10))
+        .pool_idle_timeout(Duration::from_secs(25))
+        .tcp_keepalive(Duration::from_secs(15))
+        .http2_keep_alive_interval(Duration::from_secs(20))
+        .http2_keep_alive_timeout(Duration::from_secs(10))
+        .http2_keep_alive_while_idle(true)
         .build()
         .expect("Failed to build default HTTP client")
 });
