@@ -39,7 +39,7 @@ export function RecapYearMark({ year, size, round = true }: { year: number; size
       className={`flex shrink-0 items-center justify-center text-white ${round ? 'rounded-full' : 'rounded-md'}`}
       style={{ width: size, height: size, background: `linear-gradient(135deg, ${a}, ${b})` }}
     >
-      <TwitchGlyph size={Math.round(size * 0.52)} />
+      <TwitchGlyph size={Math.round(size * 0.52)} className="translate-y-[0.5px]" />
     </span>
   );
 }
@@ -135,7 +135,7 @@ export function RecapProfileYears() {
   if (years.length === 0) return null;
   return (
     <div data-recap-profile-years="" className="mt-4 flex flex-wrap items-center gap-2 border-t border-borderSubtle pt-3.5">
-      <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-textMuted">Recap</span>
+      <span className="mr-1 text-[11px] font-semibold uppercase leading-none tracking-[0.14em] text-textMuted">Recap</span>
       {years.map((y) => (
         <Tooltip key={y.year} content={y.hours_text} side="top">
           <button
@@ -143,10 +143,10 @@ export function RecapProfileYears() {
             data-recap-shelf-year={y.year}
             onClick={() => openRecapStory(y.year)}
             aria-label={`Open your ${y.year} Twitch Recap, ${y.hours_text}`}
-            className="inline-flex items-center gap-2 rounded-full bg-surface-hover py-1 pl-1 pr-3 text-[12px] font-semibold tabular-nums text-textPrimary transition-colors hover:bg-surface-active"
+            className="inline-flex h-7 items-center gap-1.5 rounded-full bg-surface-hover pl-1 pr-2.5 text-[12px] font-semibold leading-none tabular-nums text-textPrimary transition-colors hover:bg-surface-active"
           >
             <RecapYearMark year={y.year} size={20} />
-            {y.year}
+            <span className="leading-none">{y.year}</span>
           </button>
         </Tooltip>
       ))}

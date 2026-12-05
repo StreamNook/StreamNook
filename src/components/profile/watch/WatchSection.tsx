@@ -337,24 +337,41 @@ function spectrumColorAt(t: number): string {
   return '#e858c8';
 }
 
+function dayPartName(hour24: number): string {
+  if (hour24 >= 6 && hour24 < 12) return 'Morning';
+  if (hour24 >= 12 && hour24 < 18) return 'Afternoon';
+  if (hour24 >= 18 && hour24 < 23) return 'Evening';
+  return 'Late night';
+}
+
+function shiftIsoDay(iso: string, deltaDays: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!m) return iso;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + deltaDays));
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+}
+
 function Veil({
   curve,
   peakHour,
+  utc,
   w,
   h,
   cheap,
 }: {
   curve: number[];
   peakHour?: number;
+  utc?: boolean;
   w: number;
   h: number;
   cheap: boolean;
 }) {
-  const svgRef = useRef<SVGSVGElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const [measuredW, setMeasuredW] = useState<number | null>(null);
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   useEffect(() => {
-    const el = svgRef.current;
+    const el = wrapRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const sync = () => {
       const next = Math.round(el.getBoundingClientRect().width);
@@ -374,12 +391,14 @@ function Veil({
   const veilFadeId = `snv-vf-${rawId}`;
   const gridVId = `snv-gv-${rawId}`;
   const peakDropId = `snv-pd-${rawId}`;
+  const hoverDropId = `snv-hd-${rawId}`;
   const glowWideId = `snv-gw-${rawId}`;
   const glowMidId = `snv-gm-${rawId}`;
   const peakBloomId = `snv-pb-${rawId}`;
   const leftBloomId = `snv-lb-${rawId}`;
   const rightBloomId = `snv-rb-${rawId}`;
   const beaconHaloId = `snv-bh-${rawId}`;
+  const hoverHaloId = `snv-hh-${rawId}`;
 
   const day = [...curve.slice(6), ...curve.slice(0, 6)];
   // Gentle 3-point weighted smoothing preserves peaks/valleys while eliminating sharp SVG kinks.
@@ -420,140 +439,239 @@ function Veil({
   ];
   const hLines = [padTop + spanY * 0.25, padTop + spanY * 0.65];
 
+  const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width) return;
+    const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const idx = Math.round(frac * 23);
+    setHoverIdx((prev) => (prev === idx ? prev : idx));
+  };
+
+  const activeHover = hoverIdx !== null ? {
+    idx: hoverIdx,
+    hour24: (hoverIdx + 6) % 24,
+    nextHour24: (hoverIdx + 7) % 24,
+    value: Math.round(Math.max(0, Math.min(100, day[hoverIdx] ?? 0))),
+    x: main[hoverIdx][0],
+    dotX: Math.max(7, Math.min(viewW - 7, main[hoverIdx][0])),
+    y: main[hoverIdx][1],
+    color: spectrumColorAt(hoverIdx / 23),
+    isPeak: hoverIdx === peakIdx,
+  } : null;
+
+  // Position tooltip above the point, or cleanly below when the curve crest is near the top header.
+  const tipBelow = activeHover ? activeHover.y < 68 : false;
+  const tipHalfW = 78;
+  const tipLeft = activeHover ? Math.max(tipHalfW + 8, Math.min(viewW - tipHalfW - 8, activeHover.x)) : 0;
+  const tipTop = activeHover ? (tipBelow ? Math.min(h - 46, activeHover.y + 14) : Math.max(24, activeHover.y - 46)) : 0;
+
   return (
-    <svg
-      ref={svgRef}
-      width="100%"
-      height={h}
-      viewBox={`0 0 ${viewW} ${h}`}
-      preserveAspectRatio="none"
-      aria-hidden="true"
-      style={{ display: 'block' }}
+    <div
+      ref={wrapRef}
+      onPointerMove={onMove}
+      onPointerDown={onMove}
+      onPointerLeave={() => setHoverIdx(null)}
+      style={{ position: 'relative', width: '100%', height: h, cursor: 'crosshair', touchAction: 'pan-y' }}
     >
-      <defs>
-        <linearGradient id={bgId} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor="#07070c" />
-          <stop offset="100%" stopColor="#0c0b14" />
-        </linearGradient>
-        <linearGradient id={gradId} x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0%" stopColor="#38e8ff" />
-          <stop offset="30%" stopColor="#7c5cff" />
-          <stop offset="60%" stopColor="#e858c8" />
-          <stop offset="85%" stopColor="#ff8866" />
-          <stop offset="100%" stopColor="#ffd166" />
-        </linearGradient>
-        <linearGradient id={veilFadeId} x1="0" x2="0" y1={padTop} y2={h - 2} gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.40" />
-          <stop offset="52%" stopColor="#ffffff" stopOpacity="0.14" />
-          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-        </linearGradient>
-        <mask id={veilMaskId}>
-          <rect x="0" y="0" width={viewW} height={h} fill={`url(#${veilFadeId})`} />
-        </mask>
-        <linearGradient id={gridVId} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
-          <stop offset="28%" stopColor="#ffffff" stopOpacity="0.065" />
-          <stop offset="78%" stopColor="#ffffff" stopOpacity="0.045" />
-          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-        </linearGradient>
-        <linearGradient id={peakDropId} x1="0" x2="0" y1={peakY} y2={h - 14} gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.42" />
-          <stop offset="45%" stopColor={peakColor} stopOpacity="0.22" />
-          <stop offset="100%" stopColor={peakColor} stopOpacity="0" />
-        </linearGradient>
-        <radialGradient id={peakBloomId} cx={beaconX} cy={peakY} r={h * 1.45} gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor={peakColor} stopOpacity="0.28" />
-          <stop offset="42%" stopColor={peakColor} stopOpacity="0.09" />
-          <stop offset="100%" stopColor="#07070c" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id={leftBloomId} cx={viewW * 0.12} cy={h * 0.85} r={h * 1.15} gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.14" />
-          <stop offset="100%" stopColor="#07070c" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id={rightBloomId} cx={viewW * 0.9} cy={h * 0.82} r={h * 1.1} gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#fb923c" stopOpacity="0.12" />
-          <stop offset="100%" stopColor="#07070c" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id={beaconHaloId} cx={beaconX} cy={peakY} r="18" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.55" />
-          <stop offset="35%" stopColor={peakColor} stopOpacity="0.38" />
-          <stop offset="100%" stopColor={peakColor} stopOpacity="0" />
-        </radialGradient>
+      <svg
+        width="100%"
+        height={h}
+        viewBox={`0 0 ${viewW} ${h}`}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        style={{ display: 'block' }}
+      >
+        <defs>
+          <linearGradient id={bgId} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stopColor="#07070c" />
+            <stop offset="100%" stopColor="#0c0b14" />
+          </linearGradient>
+          <linearGradient id={gradId} x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0%" stopColor="#38e8ff" />
+            <stop offset="30%" stopColor="#7c5cff" />
+            <stop offset="60%" stopColor="#e858c8" />
+            <stop offset="85%" stopColor="#ff8866" />
+            <stop offset="100%" stopColor="#ffd166" />
+          </linearGradient>
+          <linearGradient id={veilFadeId} x1="0" x2="0" y1={padTop} y2={h - 2} gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.40" />
+            <stop offset="52%" stopColor="#ffffff" stopOpacity="0.14" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          </linearGradient>
+          <mask id={veilMaskId}>
+            <rect x="0" y="0" width={viewW} height={h} fill={`url(#${veilFadeId})`} />
+          </mask>
+          <linearGradient id={gridVId} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
+            <stop offset="28%" stopColor="#ffffff" stopOpacity="0.065" />
+            <stop offset="78%" stopColor="#ffffff" stopOpacity="0.045" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id={peakDropId} x1="0" x2="0" y1={peakY} y2={h - 14} gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.42" />
+            <stop offset="45%" stopColor={peakColor} stopOpacity="0.22" />
+            <stop offset="100%" stopColor={peakColor} stopOpacity="0" />
+          </linearGradient>
+          {activeHover && (
+            <>
+              <linearGradient id={hoverDropId} x1="0" x2="0" y1={activeHover.y} y2={h - 10} gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.65" />
+                <stop offset="45%" stopColor={activeHover.color} stopOpacity="0.34" />
+                <stop offset="100%" stopColor={activeHover.color} stopOpacity="0" />
+              </linearGradient>
+              <radialGradient id={hoverHaloId} cx={activeHover.dotX} cy={activeHover.y} r="20" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.65" />
+                <stop offset="35%" stopColor={activeHover.color} stopOpacity="0.48" />
+                <stop offset="100%" stopColor={activeHover.color} stopOpacity="0" />
+              </radialGradient>
+            </>
+          )}
+          <radialGradient id={peakBloomId} cx={beaconX} cy={peakY} r={h * 1.45} gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={peakColor} stopOpacity="0.28" />
+            <stop offset="42%" stopColor={peakColor} stopOpacity="0.09" />
+            <stop offset="100%" stopColor="#07070c" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id={leftBloomId} cx={viewW * 0.12} cy={h * 0.85} r={h * 1.15} gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.14" />
+            <stop offset="100%" stopColor="#07070c" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id={rightBloomId} cx={viewW * 0.9} cy={h * 0.82} r={h * 1.1} gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#fb923c" stopOpacity="0.12" />
+            <stop offset="100%" stopColor="#07070c" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id={beaconHaloId} cx={beaconX} cy={peakY} r="18" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.55" />
+            <stop offset="35%" stopColor={peakColor} stopOpacity="0.38" />
+            <stop offset="100%" stopColor={peakColor} stopOpacity="0" />
+          </radialGradient>
+          {!cheap && (
+            <>
+              <filter id={glowWideId} x="-15%" y="-80%" width="130%" height="260%">
+                <feGaussianBlur stdDeviation="13" />
+              </filter>
+              <filter id={glowMidId} x="-10%" y="-50%" width="120%" height="200%">
+                <feGaussianBlur stdDeviation="4" />
+              </filter>
+            </>
+          )}
+        </defs>
+
+        {/* Deep obsidian velvet canvas */}
+        <rect x="0" y="0" width={viewW} height={h} fill={`url(#${bgId})`} />
+
+        {/* Peak-anchored + atmospheric edge aurora blooms */}
+        <rect x="0" y="0" width={viewW} height={h} fill={`url(#${leftBloomId})`} />
+        <rect x="0" y="0" width={viewW} height={h} fill={`url(#${rightBloomId})`} />
+        <rect x="0" y="0" width={viewW} height={h} fill={`url(#${peakBloomId})`} />
+
+        {/* Subtle architectural contour & hour hairlines */}
+        {hLines.map((y, idx) => (
+          <line key={idx} x1="0" y1={y} x2={viewW} y2={y} stroke="#ffffff" strokeOpacity="0.028" strokeWidth="1" />
+        ))}
+        {ticks.map((tk) => (
+          <line
+            key={tk.label}
+            x1={tk.frac * viewW}
+            y1={22}
+            x2={tk.frac * viewW}
+            y2={h - 18}
+            stroke={`url(#${gridVId})`}
+            strokeWidth="1"
+          />
+        ))}
+
+        {/* Spectrum-tinted silky area veil beneath the curve */}
+        <path d={areaD} fill={`url(#${gradId})`} mask={`url(#${veilMaskId})`} />
+
+        {/* True smooth feathered OLED aurora glow (static SVG filter; skipped in cheap mode) */}
         {!cheap && (
           <>
-            <filter id={glowWideId} x="-15%" y="-80%" width="130%" height="260%">
-              <feGaussianBlur stdDeviation="13" />
-            </filter>
-            <filter id={glowMidId} x="-10%" y="-50%" width="120%" height="200%">
-              <feGaussianBlur stdDeviation="4" />
-            </filter>
+            <path d={mainD} fill="none" stroke={`url(#${gradId})`} strokeWidth="14" opacity="0.46" filter={`url(#${glowWideId})`} strokeLinecap="round" />
+            <path d={mainD} fill="none" stroke={`url(#${gradId})`} strokeWidth="4.5" opacity="0.68" filter={`url(#${glowMidId})`} strokeLinecap="round" />
           </>
         )}
-      </defs>
 
-      {/* Deep obsidian velvet canvas */}
-      <rect x="0" y="0" width={viewW} height={h} fill={`url(#${bgId})`} />
-
-      {/* Peak-anchored + atmospheric edge aurora blooms */}
-      <rect x="0" y="0" width={viewW} height={h} fill={`url(#${leftBloomId})`} />
-      <rect x="0" y="0" width={viewW} height={h} fill={`url(#${rightBloomId})`} />
-      <rect x="0" y="0" width={viewW} height={h} fill={`url(#${peakBloomId})`} />
-
-      {/* Subtle architectural contour & hour hairlines */}
-      {hLines.map((y, idx) => (
-        <line key={idx} x1="0" y1={y} x2={viewW} y2={y} stroke="#ffffff" strokeOpacity="0.028" strokeWidth="1" />
-      ))}
-      {ticks.map((tk) => (
+        {/* Telemetry drop-line from the resting peak crest */}
         <line
-          key={tk.label}
-          x1={tk.frac * viewW}
-          y1={22}
-          x2={tk.frac * viewW}
-          y2={h - 18}
-          stroke={`url(#${gridVId})`}
+          x1={beaconX}
+          y1={peakY}
+          x2={beaconX}
+          y2={h - 14}
+          stroke={`url(#${peakDropId})`}
           strokeWidth="1"
+          opacity={activeHover && !activeHover.isPeak ? 0.35 : 1}
         />
-      ))}
 
-      {/* Spectrum-tinted silky area veil beneath the curve */}
-      <path d={areaD} fill={`url(#${gradId})`} mask={`url(#${veilMaskId})`} />
+        {/* Crisp fiber-optic spectrum spine + specular white highlight */}
+        <path d={mainD} fill="none" stroke={`url(#${gradId})`} strokeWidth="1.9" opacity="0.98" strokeLinecap="round" />
+        <path d={mainD} fill="none" stroke="#ffffff" strokeWidth="0.75" opacity="0.56" strokeLinecap="round" />
 
-      {/* True smooth feathered OLED aurora glow (static SVG filter; skipped in cheap mode) */}
-      {!cheap && (
-        <>
-          <path d={mainD} fill="none" stroke={`url(#${gradId})`} strokeWidth="14" opacity="0.46" filter={`url(#${glowWideId})`} strokeLinecap="round" />
-          <path d={mainD} fill="none" stroke={`url(#${gradId})`} strokeWidth="4.5" opacity="0.68" filter={`url(#${glowMidId})`} strokeLinecap="round" />
-        </>
-      )}
+        {/* Resting peak beacon (softens slightly while scrubbing another hour) */}
+        <g opacity={activeHover && !activeHover.isPeak ? 0.38 : 1}>
+          <circle cx={beaconX} cy={peakY} r="18" fill={`url(#${beaconHaloId})`} />
+          <circle cx={beaconX} cy={peakY} r="5.5" fill="none" stroke="#ffffff" strokeOpacity="0.32" strokeWidth="1" />
+          <circle cx={beaconX} cy={peakY} r="2.5" fill="#ffffff" opacity="0.96" />
+        </g>
 
-      {/* Telemetry drop-line from the peak crest to the floor */}
-      <line x1={beaconX} y1={peakY} x2={beaconX} y2={h - 14} stroke={`url(#${peakDropId})`} strokeWidth="1" />
+        {/* Interactive hover crosshair & glowing curve orb */}
+        {activeHover && (
+          <g>
+            <line x1={activeHover.dotX} y1={activeHover.y} x2={activeHover.dotX} y2={h - 10} stroke={`url(#${hoverDropId})`} strokeWidth="1.2" />
+            <circle cx={activeHover.dotX} cy={activeHover.y} r="20" fill={`url(#${hoverHaloId})`} />
+            <circle cx={activeHover.dotX} cy={activeHover.y} r="6.5" fill="none" stroke={activeHover.color} strokeOpacity="0.85" strokeWidth="1.25" />
+            <circle cx={activeHover.dotX} cy={activeHover.y} r="3" fill="#ffffff" opacity="0.98" />
+          </g>
+        )}
 
-      {/* Crisp fiber-optic spectrum spine + specular white highlight */}
-      <path d={mainD} fill="none" stroke={`url(#${gradId})`} strokeWidth="1.9" opacity="0.98" strokeLinecap="round" />
-      <path d={mainD} fill="none" stroke="#ffffff" strokeWidth="0.75" opacity="0.56" strokeLinecap="round" />
+        {/* Quiet bottom hour reference ticks */}
+        {ticks.map((tk) => (
+          <text
+            key={tk.label}
+            x={tk.frac * viewW}
+            y={h - 7}
+            textAnchor="middle"
+            fontFamily="var(--sn-watch-mono)"
+            fontSize="8.5"
+            letterSpacing="0.8"
+            fill="rgba(240,236,255,0.28)"
+          >
+            {tk.label}
+          </text>
+        ))}
+      </svg>
 
-      {/* Precision peak beacon */}
-      <circle cx={beaconX} cy={peakY} r="18" fill={`url(#${beaconHaloId})`} />
-      <circle cx={beaconX} cy={peakY} r="5.5" fill="none" stroke="#ffffff" strokeOpacity="0.32" strokeWidth="1" />
-      <circle cx={beaconX} cy={peakY} r="2.5" fill="#ffffff" opacity="0.96" />
-
-      {/* Quiet bottom hour reference ticks */}
-      {ticks.map((tk) => (
-        <text
-          key={tk.label}
-          x={tk.frac * viewW}
-          y={h - 7}
-          textAnchor="middle"
-          fontFamily="var(--sn-watch-mono)"
-          fontSize="8.5"
-          letterSpacing="0.8"
-          fill="rgba(240,236,255,0.28)"
+      {activeHover && (
+        <div
+          className="sn-watch-veil-tip"
+          style={{
+            left: tipLeft,
+            top: tipTop,
+          }}
         >
-          {tk.label}
-        </text>
-      ))}
-    </svg>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: 999,
+                flexShrink: 0,
+                background: activeHover.color,
+                boxShadow: `0 0 8px ${activeHover.color}`,
+              }}
+            />
+            <span className="sn-watch-veil-tip-time">
+              {pad2(activeHover.hour24)}:00 - {pad2(activeHover.nextHour24)}:00{utc ? ' UTC' : ''}
+            </span>
+            {activeHover.isPeak && <span className="sn-watch-veil-tip-peak">PEAK</span>}
+          </div>
+          <span className="sn-watch-veil-tip-sub">
+            {dayPartName(activeHover.hour24)} · {activeHover.value > 0 ? `${activeHover.value}% of peak` : 'quiet'}
+          </span>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -578,8 +696,9 @@ function ArtBand({ h, cheap, children }: { h: number; cheap: boolean; children: 
 }
 
 function RhythmDial({ rhythm, size }: { rhythm: WatchRhythm; size: number }) {
+  const [hoverHour, setHoverHour] = useState<number | null>(null);
   const c = size / 2;
-  const dots: { x: number; y: number; r: number; on: boolean }[] = [];
+  const dots: { x: number; y: number; r: number; on: boolean; hour: number; lit: boolean }[] = [];
   rhythm.curve.forEach((v, h) => {
     const ang = ((h * 15 - 90) * Math.PI) / 180;
     for (let k = 0; k < 8; k++) {
@@ -590,15 +709,87 @@ function RhythmDial({ rhythm, size }: { rhythm: WatchRhythm; size: number }) {
         y: c + rr * Math.sin(ang),
         r: lit ? 2.6 - k * 0.12 : 1,
         on: lit && v >= 60,
+        hour: h,
+        lit,
       });
     }
   });
+
+  const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const dx = e.clientX - (rect.left + rect.width / 2);
+    const dy = e.clientY - (rect.top + rect.height / 2);
+    const dist = Math.hypot(dx, dy);
+    if (dist < rect.width * 0.14 || dist > rect.width * 0.5) {
+      setHoverHour(null);
+      return;
+    }
+    const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 90 + 360) % 360;
+    const h = Math.round(deg / 15) % 24;
+    setHoverHour((prev) => (prev === h ? prev : h));
+  };
+
+  const hoveredVal = hoverHour !== null ? Math.round(rhythm.curve[hoverHour] ?? 0) : null;
+
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Watching by hour of the day" style={{ flex: '0 0 auto' }}>
-      {dots.map((d, i) => (
-        <circle key={i} cx={d.x} cy={d.y} r={d.r} fill={d.on ? 'var(--sn-watch-blue)' : ink(30)} />
-      ))}
-      <Moon x={c - 9} y={c - 9} width={18} height={18} color="var(--sn-watch-yellow)" strokeWidth={2.2} />
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      role="img"
+      aria-label="Watching by hour of the day"
+      onPointerMove={onMove}
+      onPointerLeave={() => setHoverHour(null)}
+      style={{ flex: '0 0 auto', cursor: 'pointer' }}
+    >
+      {dots.map((d, i) => {
+        const isHoverSpoke = hoverHour === d.hour;
+        const fill = isHoverSpoke
+          ? d.lit
+            ? 'var(--sn-watch-yellow)'
+            : ink(42)
+          : d.on
+            ? 'var(--sn-watch-blue)'
+            : ink(30);
+        const opacity = hoverHour !== null && !isHoverSpoke ? 0.42 : 1;
+        return (
+          <circle
+            key={i}
+            cx={d.x}
+            cy={d.y}
+            r={isHoverSpoke && d.lit ? d.r + 0.55 : d.r}
+            fill={fill}
+            opacity={opacity}
+          />
+        );
+      })}
+      {hoverHour !== null ? (
+        <g>
+          <text
+            x={c}
+            y={c - 1}
+            textAnchor="middle"
+            fontFamily="var(--sn-watch-mono)"
+            fontSize="11"
+            fontWeight="700"
+            fill="var(--sn-watch-t1)"
+          >
+            {pad2(hoverHour)}:00
+          </text>
+          <text
+            x={c}
+            y={c + 12}
+            textAnchor="middle"
+            fontFamily="var(--sn-watch-mono)"
+            fontSize="9.5"
+            fill="var(--sn-watch-yellow)"
+          >
+            {hoveredVal}%
+          </text>
+        </g>
+      ) : (
+        <Moon x={c - 9} y={c - 9} width={18} height={18} color="var(--sn-watch-yellow)" strokeWidth={2.2} />
+      )}
       <text x={c} y={9} textAnchor="middle" fontFamily="var(--sn-watch-mono)" fontSize="9" fill="var(--sn-watch-t3)">00</text>
       <text x={size - 2} y={c + 3} textAnchor="end" fontFamily="var(--sn-watch-mono)" fontSize="9" fill="var(--sn-watch-t3)">06</text>
       <text x={c} y={size - 2} textAnchor="middle" fontFamily="var(--sn-watch-mono)" fontSize="9" fill="var(--sn-watch-t3)">12</text>
@@ -607,25 +798,51 @@ function RhythmDial({ rhythm, size }: { rhythm: WatchRhythm; size: number }) {
   );
 }
 
-function WeekDots({ week, w }: { week: number[]; w: number }) {
+function WeekDots({
+  week,
+  w,
+  hoverDay,
+  onHoverDay,
+}: {
+  week: number[];
+  w: number;
+  hoverDay: number | null;
+  onHoverDay: (day: number | null) => void;
+}) {
   const rows = 9;
   const colW = w / 7;
   const max = Math.max(...week, 1);
   const topIdx = week.indexOf(Math.max(...week));
+  const svgH = rows * 12 + 18;
   return (
-    <svg width="100%" height={rows * 12 + 18} viewBox={`0 0 ${w} ${rows * 12 + 18}`} role="img" aria-label="Watching by day of the week">
+    <svg
+      width="100%"
+      height={svgH}
+      viewBox={`0 0 ${w} ${svgH}`}
+      role="img"
+      aria-label="Watching by day of the week"
+      onPointerLeave={() => onHoverDay(null)}
+      style={{ cursor: 'pointer' }}
+    >
       {week.map((v, d) => {
         const lit = Math.round((v / max) * rows);
         const top = d === topIdx && v > 0;
-        return Array.from({ length: rows }, (_, k) => (
-          <circle
-            key={`${d}-${k}`}
-            cx={colW * d + colW / 2}
-            cy={rows * 12 - k * 12}
-            r={k < lit ? (top ? 4.4 : 3.6) : 1.1}
-            fill={k < lit ? (top ? 'var(--sn-watch-orange)' : ink(42)) : ink(16)}
-          />
-        ));
+        const hovered = hoverDay === d;
+        const dimmed = hoverDay !== null && !hovered;
+        return (
+          <g key={d} onPointerEnter={() => onHoverDay(d)} opacity={dimmed ? 0.36 : 1}>
+            <rect x={colW * d} y={0} width={colW} height={svgH} fill="transparent" />
+            {Array.from({ length: rows }, (_, k) => (
+              <circle
+                key={`${d}-${k}`}
+                cx={colW * d + colW / 2}
+                cy={rows * 12 - k * 12}
+                r={k < lit ? (hovered ? 4.7 : top ? 4.4 : 3.6) : 1.1}
+                fill={k < lit ? (hovered || top ? 'var(--sn-watch-orange)' : ink(42)) : ink(16)}
+              />
+            ))}
+          </g>
+        );
       })}
       {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((l, d) => (
         <text
@@ -635,7 +852,8 @@ function WeekDots({ week, w }: { week: number[]; w: number }) {
           textAnchor="middle"
           fontFamily="var(--sn-watch-mono)"
           fontSize="10"
-          fill={d === topIdx ? 'var(--sn-watch-orange)' : 'var(--sn-watch-t3)'}
+          fill={hoverDay === d || (hoverDay === null && d === topIdx) ? 'var(--sn-watch-orange)' : 'var(--sn-watch-t3)'}
+          style={{ pointerEvents: 'none' }}
         >
           {l}
         </text>
@@ -644,24 +862,52 @@ function WeekDots({ week, w }: { week: number[]; w: number }) {
   );
 }
 
-function StreakDots({ grid, currentDays, w }: { grid: number[]; currentDays: number; w: number }) {
+function StreakDots({
+  grid,
+  currentDays,
+  w,
+  hoverIdx,
+  onHoverIdx,
+}: {
+  grid: number[];
+  currentDays: number;
+  w: number;
+  hoverIdx: number | null;
+  onHoverIdx: (idx: number | null) => void;
+}) {
   const cell = w / 16;
   const activeStart = Math.max(0, grid.length - currentDays);
   return (
-    <svg width="100%" height={cell * 7} viewBox={`0 0 ${w} ${cell * 7}`} role="img" aria-label="Days with a stream, last sixteen weeks">
+    <svg
+      width="100%"
+      height={cell * 7}
+      viewBox={`0 0 ${w} ${cell * 7}`}
+      role="img"
+      aria-label="Days with a stream, last sixteen weeks"
+      onPointerLeave={() => onHoverIdx(null)}
+      style={{ cursor: 'pointer' }}
+    >
       {grid.map((level, i) => {
         const col = Math.floor(i / 7);
         const row = i % 7;
         const now = currentDays > 0 && i >= activeStart && level > 0;
         const frac = level / 3;
+        const cx = col * cell + cell / 2;
+        const cy = row * cell + cell / 2;
+        const hovered = hoverIdx === i;
         return (
-          <circle
-            key={i}
-            cx={col * cell + cell / 2}
-            cy={row * cell + cell / 2}
-            r={level === 0 ? 1 : 1.5 + frac * (cell * 0.3)}
-            fill={now ? 'var(--sn-watch-orange)' : level === 0 ? ink(16) : tint('var(--sn-watch-orange)', 35 + frac * 45)}
-          />
+          <g key={i} onPointerEnter={() => onHoverIdx(i)}>
+            <rect x={col * cell} y={row * cell} width={cell} height={cell} fill="transparent" />
+            {hovered && (
+              <circle cx={cx} cy={cy} r={cell * 0.46} fill="none" stroke="var(--sn-watch-orange)" strokeOpacity="0.85" strokeWidth="1.2" />
+            )}
+            <circle
+              cx={cx}
+              cy={cy}
+              r={level === 0 ? (hovered ? 2 : 1) : 1.5 + frac * (cell * 0.3) + (hovered ? 0.6 : 0)}
+              fill={now ? 'var(--sn-watch-orange)' : level === 0 ? ink(hovered ? 42 : 16) : tint('var(--sn-watch-orange)', 35 + frac * 45)}
+            />
+          </g>
         );
       })}
     </svg>
@@ -709,8 +955,8 @@ function HoursCard({
       {view.rhythm?.curve && (
         <div style={{ marginBottom: 16 }}>
           <ArtBand h={bandH} cheap={cheap}>
-            <Veil curve={view.rhythm.curve} peakHour={view.rhythm.peak} w={bandW} h={bandH} cheap={cheap} />
-            <div style={{ position: 'absolute', left: 14, top: 11, right: 14, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <Veil curve={view.rhythm.curve} peakHour={view.rhythm.peak} utc={view.utc} w={bandW} h={bandH} cheap={cheap} />
+            <div style={{ position: 'absolute', left: 14, top: 11, right: 14, display: 'flex', justifyContent: 'space-between', gap: 8, pointerEvents: 'none' }}>
               <Mono style={{ color: 'rgba(240,236,255,0.58)', fontSize: 9.5 }}>{bandOwnerLabel}</Mono>
               <Mono style={{ color: 'rgba(240,236,255,0.74)', fontSize: 9.5 }}>
                 peak {pad2(view.rhythm.peak)}:00{utcTag}
@@ -865,6 +1111,7 @@ function RhythmCard({ view, mode, skin }: { view: PublicWatchView; mode: 'owner'
 }
 
 function WeekCard({ view, mode, skin }: { view: PublicWatchView; mode: 'owner' | 'public'; skin: WatchSkin }) {
+  const [hoverDay, setHoverDay] = useState<number | null>(null);
   const week = view.week;
   if (!week) return null;
   const order = week.map((v, i) => ({ v, i })).sort((a, b) => b.v - a.v || a.i - b.i);
@@ -877,11 +1124,13 @@ function WeekCard({ view, mode, skin }: { view: PublicWatchView; mode: 'owner' |
     <Card skin={skin} style={{ display: 'flex', flexDirection: 'column' }}>
       <Head mark={<CalendarDays size={16} strokeWidth={2.3} color="var(--sn-watch-orange)" />} title={mode === 'owner' ? 'Your week' : 'Week'} fact="share of watching by day" />
       <span style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--sn-watch-t1)', lineHeight: 1.1 }}>{headline}</span>
-      <Mono style={{ marginTop: 4, color: 'var(--sn-watch-t2)' }}>
-        {DAY_SHORT[top.i]} {top.v}% · {DAY_SHORT[second.i]} {second.v}%
+      <Mono style={{ marginTop: 4, color: hoverDay !== null ? 'var(--sn-watch-orange)' : 'var(--sn-watch-t2)' }}>
+        {hoverDay !== null
+          ? `${DAY_FULL[hoverDay]} · ${week[hoverDay]}%${hoverDay === top.i ? ' · top day' : ' of watching'}`
+          : `${DAY_SHORT[top.i]} ${top.v}% · ${DAY_SHORT[second.i]} ${second.v}%`}
       </Mono>
       <div style={{ marginTop: 'auto', paddingTop: 12 }}>
-        <WeekDots week={week} w={skin === 'mobile' ? 340 : 320} />
+        <WeekDots week={week} w={skin === 'mobile' ? 340 : 320} hoverDay={hoverDay} onHoverDay={setHoverDay} />
       </div>
       {mode === 'public' && view.longest && (
         <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -980,9 +1229,25 @@ function ChannelsCard({ view, mode, skin }: { view: PublicWatchView; mode: 'owne
 }
 
 function StreakCard({ view, skin }: { view: WatchStatsView; skin: WatchSkin }) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const longest = view.longest;
   const current = view.current;
   const refYear = view.today.slice(0, 4);
+  const currentDays = current?.days ?? 0;
+  const activeStart = Math.max(0, view.grid.length - currentDays);
+  const levelCopy = ['quiet day', 'light session', 'solid session', 'heavy session'] as const;
+
+  let streakSub = longest
+    ? `longest · ${formatDay(longest.from, refYear).toLowerCase()} to ${formatDay(longest.to, refYear).toLowerCase()}`
+    : 'no streak yet';
+  if (hoverIdx !== null && hoverIdx >= 0 && hoverIdx < view.grid.length) {
+    const daysAgo = view.grid.length - 1 - hoverIdx;
+    const dayLabel = daysAgo === 0 ? 'today' : formatDay(shiftIsoDay(view.today, -daysAgo), refYear).toLowerCase();
+    const level = Math.max(0, Math.min(3, view.grid[hoverIdx] ?? 0));
+    const inStreak = currentDays > 0 && hoverIdx >= activeStart && level > 0;
+    streakSub = `${dayLabel} · ${levelCopy[level]}${inStreak ? ' · in streak' : ''}`;
+  }
+
   return (
     <Card skin={skin} style={{ display: 'flex', flexDirection: 'column' }}>
       <Head mark={<Flame size={16} strokeWidth={2.3} color="var(--sn-watch-orange)" />} title="Streaks" fact="days in a row with a stream" lock />
@@ -992,11 +1257,11 @@ function StreakCard({ view, skin }: { view: WatchStatsView; skin: WatchSkin }) {
         </span>
         <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--sn-watch-t3)' }}>{longest?.days === 1 ? 'day' : 'days'}</span>
       </div>
-      <Mono style={{ marginTop: 4 }}>
-        {longest ? `longest · ${formatDay(longest.from, refYear).toLowerCase()} to ${formatDay(longest.to, refYear).toLowerCase()}` : 'no streak yet'}
+      <Mono style={{ marginTop: 4, color: hoverIdx !== null ? 'var(--sn-watch-orange)' : undefined }}>
+        {streakSub}
       </Mono>
       <div style={{ marginTop: 14 }}>
-        <StreakDots grid={view.grid} currentDays={current?.days ?? 0} w={232} />
+        <StreakDots grid={view.grid} currentDays={currentDays} w={232} hoverIdx={hoverIdx} onHoverIdx={setHoverIdx} />
       </div>
       <div style={{ display: 'flex', alignItems: 'center', marginTop: 10, gap: 6 }}>
         <Lock size={12} strokeWidth={2.4} color="var(--sn-watch-t3)" aria-label="Only you see this" />
