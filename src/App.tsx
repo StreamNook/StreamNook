@@ -27,6 +27,7 @@ import { useCommandPaletteHotkey } from './hooks/useCommandPaletteHotkey';
 import { usePlatformSessionCheck } from './hooks/usePlatformSessionCheck';
 import { usePlatformAccountSync } from './hooks/usePlatformAccountSync';
 import { useRewardGrantedToast } from './hooks/useRewardGrantedToast';
+import { useNookmasAutoApply } from './themes/themeUnlocks';
 import { useChatDockHold, useDockView } from './hooks/useChatDock';
 import { chatKey } from './stores/chatDockStore';
 import ChatDockPane from './components/chat/ChatDockPane';
@@ -223,6 +224,8 @@ function App() {
   usePlatformAccountSync();
   // Main window only: one listener, or each new reward is announced twice.
   useRewardGrantedToast();
+  // Main window only: one-time December 2026 switch to ASCII Eve with "Switch back".
+  useNookmasAutoApply();
   // The chat dock: loads the docked chats from Rust and keeps them joined.
   useChatDockHold();
   // Plays the mention sound when Rust says a live message mentioned you.

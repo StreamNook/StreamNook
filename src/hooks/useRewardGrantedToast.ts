@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useAppStore } from '../stores/AppStore';
+import { didAnnounceNookmasThisSession, NOOKMAS_ACCOLADE_ID } from '../themes/themeUnlocks';
 
 /**
  * Says so when Rust's reward claims (services/member_rewards.rs) grant the
@@ -14,6 +15,18 @@ import { useAppStore } from '../stores/AppStore';
 export function useRewardGrantedToast(): void {
   useEffect(() => {
     const unlisten = listen<{ reward_id: string; title: string | null }>('reward-granted', (event) => {
+      if (event.payload.reward_id === NOOKMAS_ACCOLADE_ID) {
+        if (didAnnounceNookmasThisSession()) return;
+        useAppStore
+          .getState()
+          .addToast(
+            'NookMas 2026 unlocked: ASCII Eve theme (Settings > Themes) and Snowfall atmosphere (Settings > Profile).',
+            'success',
+            undefined,
+            { alwaysShow: true },
+          );
+        return;
+      }
       useAppStore
         .getState()
         .addToast(

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useAppStore } from '../stores/AppStore';
 import { getAccolades } from '../services/supabaseService';
+import { settingsOnceLoaded } from '../utils/settingsOnceLoaded';
 import type { Theme } from './index';
 
 export const NOOKMAS_ACCOLADE_ID = 'nookmas_2026';
@@ -25,6 +26,83 @@ export const THEME_UNLOCKS: Readonly<Record<string, ThemeUnlockRule>> = {
 };
 
 const STORAGE_KEY = 'sn-theme-unlock-accolades';
+const AUTO_APPLY_KEY = 'sn-nookmas-2026-auto-applied';
+const PREV_THEME_KEY = 'sn-nookmas-2026-prev-theme';
+
+let announcedNookmasThisSession = false;
+
+/** True when `useNookmasAutoApply` already announced ASCII Eve this session,
+ *  so `useRewardGrantedToast` does not stack a second NookMas toast on top. */
+export function didAnnounceNookmasThisSession(): boolean {
+  return announcedNookmasThisSession;
+}
+
+/** Pure decision for the one-time December 2026 auto-apply of ASCII Eve. */
+export function shouldAutoApplyNookmas(
+  activeThemeId: string | null | undefined,
+  alreadyApplied: boolean,
+  nowMs: number = Date.now(),
+): boolean {
+  if (alreadyApplied) return false;
+  if (activeThemeId === 'nookmas') return false;
+  const rule = THEME_UNLOCKS.nookmas;
+  return nowMs >= rule.windowStartMs && nowMs <= rule.windowEndMs;
+}
+
+/** Main-window-only one-time seasonal auto-apply: on the first launch in
+ *  December 2026 after settings load, switches to ASCII Eve once, remembers
+ *  the user's prior theme, and offers a one-click "Switch back" toast. */
+export function useNookmasAutoApply(): void {
+  useEffect(() => {
+    let cancelled = false;
+    void settingsOnceLoaded().then((loaded) => {
+      if (cancelled || !loaded) return;
+      let alreadyApplied = false;
+      try {
+        alreadyApplied = localStorage.getItem(AUTO_APPLY_KEY) === '1';
+      } catch {
+        return;
+      }
+      if (!shouldAutoApplyNookmas(loaded.theme, alreadyApplied)) {
+        // Still mark applied when already wearing ASCII Eve in December so a
+        // later switch away is never overridden.
+        if (!alreadyApplied && loaded.theme === 'nookmas') {
+          try {
+            localStorage.setItem(AUTO_APPLY_KEY, '1');
+          } catch {
+            // ignore
+          }
+        }
+        return;
+      }
+      const prevTheme = loaded.theme || 'winters-glass';
+      try {
+        localStorage.setItem(AUTO_APPLY_KEY, '1');
+        localStorage.setItem(PREV_THEME_KEY, prevTheme);
+      } catch {
+        return;
+      }
+      announcedNookmasThisSession = true;
+      const store = useAppStore.getState();
+      void store.updateSettings({ ...store.settings, theme: 'nookmas' });
+      store.addToast(
+        'Happy NookMas! Switched to the limited ASCII Eve theme (yours to keep forever, plus Snowfall in Profile > Customize).',
+        'success',
+        {
+          label: 'Switch back',
+          onClick: () => {
+            const latest = useAppStore.getState();
+            void latest.updateSettings({ ...latest.settings, theme: prevTheme });
+          },
+        },
+        { alwaysShow: true },
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+}
 
 function readCachedAccolades(): Set<string> {
   try {
