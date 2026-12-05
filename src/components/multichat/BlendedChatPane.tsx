@@ -9,12 +9,12 @@
 // checkbox picker grouped by provider: tick a whole provider or individual
 // channels, then one send fans out to every ticked channel.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import ChatMessageList from '../ChatMessageList';
 import { ProviderLogo } from '../ProviderLogo';
 import { useChatConnectionStore } from '../../stores/chatConnectionStore';
 import { useChatUserStore } from '../../stores/chatUserStore';
-import { parseKey, sliceLookupKey } from '../../utils/providerKey';
+import { parseKey, sliceLookupKey, twitchRoomLogin } from '../../utils/providerKey';
 import { invoke } from '@tauri-apps/api/core';
 import { DesktopPins } from '../mentions/DesktopPins';
 import type { PinRoomRef } from '../../utils/pinSurfaces';
@@ -25,6 +25,8 @@ import { PROVIDERS, PROVIDER_IDS, type ProviderId } from '../../types/providers'
 import { parseMessage, type BackendChatMessage } from '../../services/twitchChat';
 import { sendToSource, sourceKeyOf, sourceProviderOf } from '../../utils/sendToSource';
 import { useBlendedChatSource } from '../../hooks/useBlendedChatSource';
+import { useChatRestrictions } from '../../hooks/useChatRestriction';
+import { useAppStore } from '../../stores/AppStore';
 import { initializeBadgeCache } from '../../services/twitchBadges';
 import { usePlatformAccountStore } from '../../stores/platformAccountStore';
 import { ChatOverlayStack } from '../chat/ChatOverlayStack';
@@ -37,6 +39,7 @@ import { Tooltip } from '../ui/Tooltip';
 import { isImeComposing } from '../../utils/imeComposing';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { CheerBar } from '../chat/CheerBar';
+import { TimeoutDetails } from '../chat/TimeoutDetails';
 import { ReplyContextCard } from '../chat/ReplyContextCard';
 import { CaretDown, PaperPlaneTilt } from 'phosphor-react';
 import { useCheerPromptStore } from '../../stores/cheerPromptStore';
@@ -379,19 +382,30 @@ export function BlendedChatPane({
 
   const isOn = useCallback((c: BlendedChannel) => !deselected.has(sourceKey(c)), [deselected]);
   const selected = useMemo(() => channels.filter(isOn), [channels, isOn]);
+  const accountId = useAppStore((s) => s.currentUser?.user_id);
+  const twitchRooms = useMemo(
+    () => readOnly ? [] : channels.filter((c) => provOf(c) === 'twitch').map((c) => c.channel),
+    [channels, readOnly],
+  );
+  const restrictions = useChatRestrictions(twitchRooms, accountId);
+  const restrictionFor = useCallback(
+    (c: BlendedChannel) => provOf(c) === 'twitch' ? restrictions.get(twitchRoomLogin(c.channel)) : undefined,
+    [restrictions],
+  );
+  const restrictionNoticeId = useId();
 
-  // Whether we can actually post to a source: Twitch always; Kick, YouTube and
+  // Whether we can actually post to a source: Twitch unless restricted; Kick, YouTube and
   // TikTok once their account is connected; read-only providers never.
   const canSendTo = useCallback(
     (c: BlendedChannel) => {
       const p = provOf(c);
-      if (p === 'twitch') return true;
+      if (p === 'twitch') return !restrictionFor(c);
       if (p === 'kick') return kickConnected;
       if (p === 'youtube') return youtubeConnected;
       if (p === 'tiktok') return tiktokConnected;
       return false;
     },
-    [kickConnected, youtubeConnected, tiktokConnected],
+    [kickConnected, youtubeConnected, tiktokConnected, restrictionFor],
   );
   // The per-source picker badge: 'login' (connect to send), 'readonly' (no send
   // path at all), or null (good to go).
@@ -407,6 +421,8 @@ export function BlendedChatPane({
     [kickConnected, youtubeConnected, tiktokConnected],
   );
   const sendableSelected = useMemo(() => selected.filter(canSendTo), [selected, canSendTo]);
+  const restrictedTargets = (replyingTo ? [replyingTo.channel] : selected).filter((c) => restrictionFor(c));
+  const inputRestricted = restrictedTargets.length > 0 && (!!replyingTo || sendableSelected.length === 0);
 
   // Providers present, in canonical order, each with its channels.
   const groups = useMemo(() => {
@@ -540,7 +556,7 @@ export function BlendedChatPane({
   // A cheer held for one of this pane's Twitch chats shows its card here.
   const heldCheer = useCheerPromptStore((s) => s.status?.check.channel);
   const cheerChannel = heldCheer && selected.some(
-    (c) => provOf(c) === 'twitch' && c.channel.toLowerCase().replace(/^#/, '') === heldCheer,
+    (c) => provOf(c) === 'twitch' && !restrictionFor(c) && twitchRoomLogin(c.channel) === heldCheer,
   )
     ? heldCheer
     : undefined;
@@ -715,6 +731,19 @@ export function BlendedChatPane({
             onCancel={() => setReplyingTo(null)}
           />
         )}
+        {restrictedTargets.length > 0 && (
+          <div id={restrictionNoticeId} className="mb-1.5 text-xs tabular-nums text-warning">
+            {restrictedTargets.map((c) => {
+              const notice = restrictionFor(c)!;
+              return (
+                <p key={sourceKey(c)}>
+                  {c.channelName} · {notice.message}
+                  <TimeoutDetails notice={notice} />
+                </p>
+              );
+            })}
+          </div>
+        )}
         <div className="relative flex items-center gap-2">
           {/* Target picker: themed, grouped-by-provider, multi-select. */}
           <div ref={pickerRef} onPointerDownCapture={markInsidePicker} className="relative shrink-0">
@@ -806,6 +835,8 @@ export function BlendedChatPane({
           <input
             ref={inputRef}
             value={text}
+            disabled={inputRestricted}
+            aria-describedby={restrictedTargets.length ? restrictionNoticeId : undefined}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (isImeComposing(e)) return;
@@ -818,7 +849,7 @@ export function BlendedChatPane({
               }
             }}
             placeholder={
-              replyingTo
+              inputRestricted ? '' : replyingTo
                 ? canSendTo(replyingTo.channel)
                   ? `Reply to ${replyingTo.username}…`
                   : `Log in to reply on ${PROVIDERS[provOf(replyingTo.channel)]?.label ?? provOf(replyingTo.channel)}…`
@@ -836,6 +867,8 @@ export function BlendedChatPane({
             <button
               type="button"
               onClick={handleSend}
+              data-chat-restricted={inputRestricted ? '' : undefined}
+              aria-describedby={inputRestricted ? restrictionNoticeId : undefined}
               disabled={
                 !text.trim() ||
                 (replyingTo ? !canSendTo(replyingTo.channel) : sendableSelected.length === 0)

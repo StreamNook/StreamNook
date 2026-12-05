@@ -2289,6 +2289,7 @@ impl TwitchService {
     /// request but dropped the message (e.g. AutoMod), with `drop_reason` set.
     /// Requires the `user:write:chat` scope; callers fall back to IRC on error.
     pub async fn send_chat_message_helix(
+        channel: &str,
         broadcaster_id: &str,
         sender_id: &str,
         message: &str,
@@ -2297,6 +2298,7 @@ impl TwitchService {
         let token = Self::get_token().await?;
         Self::send_chat_message_helix_with_token(
             &token,
+            Some(channel),
             broadcaster_id,
             sender_id,
             message,
@@ -2310,11 +2312,28 @@ impl TwitchService {
     /// token plus its own user id as `sender_id`.
     pub async fn send_chat_message_helix_with_token(
         token: &str,
+        channel: Option<&str>,
         broadcaster_id: &str,
         sender_id: &str,
         message: &str,
         reply_parent_msg_id: Option<&str>,
     ) -> Result<(Option<String>, bool, Option<String>)> {
+        #[cfg(target_os = "ios")]
+        let _ = channel;
+        // Older callers can supply just the broadcaster ID. A room learned
+        // from IRC is the same destination as an explicitly named channel.
+        #[cfg(any(desktop, target_os = "android"))]
+        let inferred = if channel.is_none() {
+            crate::services::chat_send_limiter::channels_with_room_id(broadcaster_id)
+        } else {
+            Vec::new()
+        };
+        #[cfg(any(desktop, target_os = "android"))]
+        let rooms = channel.into_iter().chain(inferred.iter().map(String::as_str));
+        #[cfg(any(desktop, target_os = "android"))]
+        if let Some(reason) = rooms.clone().find_map(|ch| crate::services::chat_restriction::refusal(ch, sender_id)) {
+            return Ok((None, false, Some(reason.to_string())));
+        }
         let client = crate::services::http::client().clone();
 
         let mut body = serde_json::json!({
@@ -2367,6 +2386,17 @@ impl TwitchService {
         // The chat only shows the reason until it scrolls away, so a refusal
         // keeps Twitch's code and wording here.
         if !is_sent {
+            #[cfg(any(desktop, target_os = "android"))]
+            if let Some(reason) = data.and_then(|d| d.get("drop_reason")) {
+                for room in rooms {
+                    crate::services::chat_restriction::on_refusal(
+                        room,
+                        sender_id,
+                        reason["code"].as_str().unwrap_or_default(),
+                        reason["message"].as_str().unwrap_or_default(),
+                    );
+                }
+            }
             log::warn!(
                 "[Chat] Twitch refused a message to {}: {}",
                 broadcaster_id,
