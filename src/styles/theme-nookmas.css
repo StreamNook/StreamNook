@@ -68,10 +68,16 @@ html[data-theme-effect="nookmas"] .sn-notif-tabs {
   cursor: var(--sn-cursor-default);
 }
 
-/* See-through stream cards and offline channel cards on stage (always, ignoring Glassiness 0%). */
+/* Smoked dark winter-glass backing on stage cards so titles, streamer names, and
+   categories stay crisp over the animated ASCII scene without per-card backdrop-filter
+   (SN-789: transparent cards made stream info hard to read over bright ASCII glyphs). */
 html[data-sn-nookmas-stage] .sn-nookmas-stage :is(.media-card, .glass-panel[data-avatar-key], .glass-panel[data-avatar-hover]) {
-  background-color: transparent;
+  background-color: rgba(10, 10, 15, 0.78);
   background-image: none;
+}
+
+html[data-sn-nookmas-stage] .sn-nookmas-stage :is(.media-card, .glass-panel[data-avatar-key], .glass-panel[data-avatar-hover]):hover {
+  background-color: rgba(16, 16, 24, 0.86);
 }
 
 html[data-sn-nookmas-stage] .sn-nookmas-stage :is(.glass-panel[data-avatar-key], .glass-panel[data-avatar-hover]) {

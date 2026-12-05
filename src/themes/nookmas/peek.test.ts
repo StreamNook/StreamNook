@@ -3,8 +3,6 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  IDLE_PEEK_MS,
-  IDLE_WAKE_MOVE_PX,
   exitNookPeek,
   getNookPeekMode,
   resetNookPeekForTests,
@@ -45,7 +43,7 @@ function mountController(initial: NookPeekControllerInputs) {
   };
 }
 
-describe('NookMas scene peek and idle screensaver', () => {
+describe('NookMas scene peek (manual-only)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     resetNookPeekForTests();
@@ -56,7 +54,7 @@ describe('NookMas scene peek and idle screensaver', () => {
     vi.useRealTimers();
   });
 
-  it('starts in Enjoy-the-scene mode on stage entry, then supports idle screensaver and wake', () => {
+  it('starts off on stage entry and never auto-hides streams after idling', () => {
     const h = mountController({
       stageShown: true,
       covered: false,
@@ -65,149 +63,17 @@ describe('NookMas scene peek and idle screensaver', () => {
       lowPower: false,
     });
 
-    // Enjoy the scene is on by default when entering the NookMas stage.
-    expect(h.mode).toBe('manual');
-
-    // Dismissing returns to browsing streams.
-    act(() => exitNookPeek());
     expect(h.mode).toBe('off');
 
     act(() => {
-      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 100, clientY: 100 }));
-      vi.advanceTimersByTime(IDLE_PEEK_MS - 1);
-    });
-    expect(h.mode).toBe('off');
-
-    act(() => {
-      vi.advanceTimersByTime(1);
-    });
-    expect(h.mode).toBe('idle');
-
-    // Tiny jitter below threshold does not wake idle screensaver.
-    act(() => {
-      window.dispatchEvent(
-        new PointerEvent('pointermove', { clientX: 100 + IDLE_WAKE_MOVE_PX - 2, clientY: 100 }),
-      );
-    });
-    expect(h.mode).toBe('idle');
-
-    // Deliberate movement wakes immediately.
-    act(() => {
-      window.dispatchEvent(
-        new PointerEvent('pointermove', { clientX: 100 + IDLE_WAKE_MOVE_PX + 5, clientY: 100 }),
-      );
+      vi.advanceTimersByTime(600_000);
     });
     expect(h.mode).toBe('off');
 
     h.unmount();
   });
 
-  it('defers default peek until Settings closes on theme switch, but does not re-peek after closing an overlay while browsing', () => {
-    // Switching to NookMas while Settings is open (covered: true).
-    const h = mountController({
-      stageShown: false,
-      covered: true,
-      hidden: false,
-      away: false,
-      lowPower: false,
-    });
-    expect(h.mode).toBe('off');
-
-    h.render({
-      stageShown: true,
-      covered: true,
-      hidden: false,
-      away: false,
-      lowPower: false,
-    });
-    expect(h.mode).toBe('off');
-
-    // Closing Settings greets with the scene.
-    h.render({
-      stageShown: true,
-      covered: false,
-      hidden: false,
-      away: false,
-      lowPower: false,
-    });
-    expect(h.mode).toBe('manual');
-
-    // Dismiss to browse streams, then open and close a modal: stays on streams.
-    act(() => exitNookPeek());
-    expect(h.mode).toBe('off');
-
-    h.render({
-      stageShown: true,
-      covered: true,
-      hidden: false,
-      away: false,
-      lowPower: false,
-    });
-    h.render({
-      stageShown: true,
-      covered: false,
-      hidden: false,
-      away: false,
-      lowPower: false,
-    });
-    expect(h.mode).toBe('off');
-
-    h.unmount();
-  });
-
-  it('does not auto-idle when an input is focused or in lowPower, and resets when covered', () => {
-    const input = document.createElement('input');
-    document.body.appendChild(input);
-    input.focus();
-
-    const h = mountController({
-      stageShown: true,
-      covered: false,
-      hidden: false,
-      away: false,
-      lowPower: false,
-    });
-    act(() => exitNookPeek());
-
-    act(() => {
-      vi.advanceTimersByTime(IDLE_PEEK_MS * 2);
-    });
-    expect(h.mode).toBe('off');
-
-    input.blur();
-    input.remove();
-
-    act(() => {
-      vi.advanceTimersByTime(IDLE_PEEK_MS);
-    });
-    expect(h.mode).toBe('idle');
-
-    h.render({
-      stageShown: true,
-      covered: true,
-      hidden: false,
-      away: false,
-      lowPower: false,
-    });
-    expect(h.mode).toBe('off');
-    expect(getNookPeekMode()).toBe('off');
-
-    h.render({
-      stageShown: true,
-      covered: false,
-      hidden: false,
-      away: false,
-      lowPower: true,
-    });
-    act(() => {
-      vi.advanceTimersByTime(IDLE_PEEK_MS * 2);
-    });
-    expect(h.mode).toBe('off');
-
-    h.unmount();
-  });
-
-  it('keeps manual peek alive across pointer moves and exits on Escape, wheel, nav click, toggle, or click', () => {
+  it('keeps manual peek alive across pointer moves and exits on Escape, wheel, nav click, toggle, cover, or explicit exit', () => {
     const h = mountController({
       stageShown: true,
       covered: false,
@@ -216,6 +82,9 @@ describe('NookMas scene peek and idle screensaver', () => {
       lowPower: true,
     });
 
+    expect(h.mode).toBe('off');
+
+    act(() => toggleNookPeek());
     expect(h.mode).toBe('manual');
 
     // Moving cursor around does not cancel manual peek.
@@ -244,28 +113,52 @@ describe('NookMas scene peek and idle screensaver', () => {
     act(() => exitNookPeek());
     expect(h.mode).toBe('off');
 
+    // Covering the stage (e.g. opening Settings) resets manual peek.
+    act(() => toggleNookPeek());
+    expect(h.mode).toBe('manual');
+    h.render({
+      stageShown: true,
+      covered: true,
+      hidden: false,
+      away: false,
+      lowPower: false,
+    });
+    expect(h.mode).toBe('off');
+    expect(getNookPeekMode()).toBe('off');
+
+    // Uncovering stays off (never re-peeks unexpectedly).
+    h.render({
+      stageShown: true,
+      covered: false,
+      hidden: false,
+      away: false,
+      lowPower: false,
+    });
+    expect(h.mode).toBe('off');
+
     // Clicking another control inside the nav strip exits manual peek, while the toggle itself does not race.
     const strip = document.createElement('div');
     strip.setAttribute('data-nav-strip', '');
     const tabBtn = document.createElement('button');
     const toggleBtn = document.createElement('button');
     toggleBtn.setAttribute('data-nook-peek-toggle', '');
-    strip.appendChild(tabBtn);
-    strip.appendChild(toggleBtn);
+    strip.append(tabBtn, toggleBtn);
     document.body.appendChild(strip);
 
     act(() => toggleNookPeek());
     expect(h.mode).toBe('manual');
+
     act(() => {
       toggleBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     });
     expect(h.mode).toBe('manual');
+
     act(() => {
       tabBtn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     });
     expect(h.mode).toBe('off');
-    strip.remove();
 
+    strip.remove();
     h.unmount();
   });
 });

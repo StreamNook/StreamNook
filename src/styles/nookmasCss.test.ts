@@ -80,7 +80,7 @@ describe('NookMas CSS scoping and cursor pins', () => {
         'html[data-sn-nookmas-stage] .sn-nookmas-stage :is(.media-card, .glass-panel[data-avatar-key], .glass-panel[data-avatar-hover])',
     );
     expect(cardPaintRule).toBeDefined();
-    expect(cardPaintRule!.body).toContain('background-color: transparent');
+    expect(cardPaintRule!.body).toContain('background-color: rgba(10, 10, 15, 0.78)');
     expect(cardPaintRule!.body).toContain('background-image: none');
     expect(cardPaintRule!.body).not.toContain('box-shadow');
 
