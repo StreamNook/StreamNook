@@ -475,7 +475,7 @@ function ClipModalInner({
     }
     void (async () => {
       try {
-        await invoke('send_chat_message', {
+        const result = await invoke<{ is_sent: boolean; drop_reason: string | null }>('send_chat_message', {
           message: url,
           replyParentMsgId: null,
           targetChannel: target.login,
@@ -483,7 +483,8 @@ function ClipModalInner({
           senderId: currentUser?.user_id || null,
           senderAccountId: null,
         });
-        addToast('Clip posted to chat', 'success');
+        if (result.is_sent) addToast('Clip posted to chat', 'success');
+        else addToast(result.drop_reason || 'Could not post to chat', 'warning');
       } catch (err) {
         Logger.error('[ClipModal] send to chat failed:', err);
         addToast('Could not post to chat', 'error');

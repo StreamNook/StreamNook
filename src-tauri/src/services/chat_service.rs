@@ -184,7 +184,9 @@ where
 /// Twitch's answer to an automation's send, read without defaults: only an
 /// explicit `data[0].is_sent` decides Sent or Refused. The flag is true for a
 /// refusal Twitch gave in a 2xx body with its own reason.
-async fn read_engine_answer(response: reqwest::Response) -> (SendOutcome, bool) {
+async fn read_engine_answer(response: reqwest::Response, channel: &str, sender_id: &str) -> (SendOutcome, bool) {
+    #[cfg(mobile)]
+    let _ = (channel, sender_id);
     let status = response.status();
     // A 5xx or a 3xx (never followed) may have posted: Unknown, the claim stays.
     if status.is_server_error() || status.is_redirection() {
@@ -212,6 +214,12 @@ async fn read_engine_answer(response: reqwest::Response) -> (SendOutcome, bool) 
             (SendOutcome::Sent { message_id }, false)
         }
         Some(false) => {
+            #[cfg(desktop)]
+            if let Some(drop) = json.pointer("/data/0/drop_reason") {
+                crate::services::chat_restriction::on_refusal(
+                    channel, sender_id, drop["code"].as_str().unwrap_or_default(), drop["message"].as_str().unwrap_or_default(),
+                );
+            }
             let reason = json
                 .pointer("/data/0/drop_reason/message")
                 .or_else(|| json.pointer("/data/0/drop_reason/code"))
@@ -243,6 +251,11 @@ pub(crate) async fn send_helix_only_via(
         chat_send_limiter::cancel_booking(ticket);
         return SendOutcome::Refused("Sign in to Twitch to send messages".into());
     }
+    #[cfg(desktop)]
+    if let Some(reason) = crate::services::chat_restriction::refusal(login, send_as) {
+        chat_send_limiter::cancel_booking(ticket);
+        return SendOutcome::Refused(reason.to_string());
+    }
     let mut body = serde_json::json!({ "broadcaster_id": room_id, "sender_id": send_as, "message": text });
     if let Some(parent) = parent.filter(|id| !id.starts_with("local-")) {
         body["reply_parent_message_id"] = serde_json::Value::String(parent.to_string());
@@ -256,7 +269,7 @@ pub(crate) async fn send_helix_only_via(
     let (outcome, twitch_reason) = match request.send().await {
         Err(e) if e.is_connect() || e.is_builder() => (SendOutcome::Refused(format!("Couldn't reach Twitch ({e})")), false),
         Err(_) => (SendOutcome::Unknown, false),
-        Ok(response) => read_engine_answer(response).await,
+        Ok(response) => read_engine_answer(response, login, send_as).await,
     };
     match &outcome {
         SendOutcome::Refused(reason) => {
@@ -354,6 +367,7 @@ impl ChatService {
 
             let result = TwitchService::send_chat_message_helix_with_token(
                 &token,
+                target_channel,
                 bid,
                 sid,
                 message,
@@ -399,7 +413,7 @@ impl ChatService {
         if !is_command {
             if let (Some(bid), Some(sid)) = (broadcaster_id, sender_id) {
                 let attempt = try_primary_helix(TwitchService::get_token, |token| async move {
-                    TwitchService::send_chat_message_helix_with_token(&token, bid, sid, message, reply_parent_msg_id).await
+                    TwitchService::send_chat_message_helix_with_token(&token, target_channel, bid, sid, message, reply_parent_msg_id).await
                 })
                 .await;
                 match attempt {
@@ -899,6 +913,23 @@ mod send_outcome_tests {
         assert!(matches!(&out, SendOutcome::Refused(reason) if is_unauthorized(reason)), "{out:?}");
         assert_eq!(entries, (0, 0));
         assert!(!is_unauthorized("Your message is identical to the previous one"));
+    }
+
+    #[cfg(desktop)]
+    #[tokio::test]
+    async fn a_twitch_timeout_prevents_the_next_post_from_leaving() {
+        let channel = "chat-restriction-test";
+        let account = "chat-restriction-sender";
+        let client = quick();
+        let rejection = http("200 OK", r#"{"data":[{"is_sent":false,"drop_reason":{"code":"msg_timedout","message":"Timed out for 60 more seconds."}}]}"#);
+        let first_url = fake_helix(rejection).await;
+        let (next_url, requests) = fake_redirect().await;
+        for (url, reason) in [(&first_url, "Timed out for 60 more seconds."), (&next_url, "You are timed out in this chat")] {
+            let (_, mut ticket) = acquire_within_on(LimiterKey::Alt(account.into()), channel, "hello", MAX_WAIT).unwrap();
+            let outcome = send_helix_only_via(&client, url, &mut ticket, "test", "hello", None, channel, "42", account).await;
+            assert_eq!(outcome, SendOutcome::Refused(reason.into()));
+        }
+        assert!(requests.lock().unwrap().is_empty());
     }
 
     #[tokio::test]

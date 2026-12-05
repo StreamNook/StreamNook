@@ -18,6 +18,11 @@ export function normalizeChannel(provider: ProviderId, channel: string): string 
   return CASE_SENSITIVE.includes(provider) ? c : c.toLowerCase();
 }
 
+/** Twitch IRC prefixes a room login with '#'. */
+export function twitchRoomLogin(channel: string): string {
+  return normalizeChannel('twitch', channel).replace(/^#/, '');
+}
+
 export function makeKey(provider: ProviderId, channel: string): string {
   return `${provider}:${normalizeChannel(provider, channel)}`;
 }
