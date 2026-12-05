@@ -37,6 +37,7 @@ pub fn frontend_owned_defaults() -> Value {
         "chat_overlay_order": "prediction-first",
         "show_channel_point_redemptions": true,
         "collapse_gift_subs": true,
+        "expand_gift_sub_recipients": true,
         "clip_chat_replay": true,
         "auto_claim_points_watching": true,
         "oled_accent": "#a064ff",

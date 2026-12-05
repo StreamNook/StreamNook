@@ -739,6 +739,23 @@
   },
   {
    "page": "chat",
+   "section": "Chat Events",
+   "title": "Show all recipients",
+   "paths": [
+    "expand_gift_sub_recipients"
+   ],
+   "nested": true,
+   "logo": null,
+   "detail": "Lists every gifted viewer in the batch card by default. Turn off to show the first 8 with a '+N more' button.",
+   "aliases": [
+    "gift sub recipients",
+    "expand gift subs",
+    "gift bomb names"
+   ],
+   "hidden_on_ios": true
+  },
+  {
+   "page": "chat",
    "section": "Chat Behavior",
    "title": "Clip chat replay",
    "paths": [

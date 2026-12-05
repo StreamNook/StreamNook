@@ -34,7 +34,12 @@ import { openExternal } from '../utils/openExternal';
 import { useChatUserStore } from '../stores/chatUserStore';
 import { useShallow } from 'zustand/react/shallow';
 import { boundedSet } from '../utils/boundedMap';
-import { useGiftBombRecipients } from '../stores/giftBombStore';
+import {
+  DEFAULT_GIFT_RECIPIENT_CAP,
+  isSelfGiftRecipient,
+  selectVisibleGiftRecipients,
+  useGiftBombRecipients,
+} from '../stores/giftBombStore';
 import { useMessageRepeat } from '../stores/messageRepeatStore';
 import { ChannelPointsIcon } from './ChannelPointsIcon';
 import { useUserColor } from '../services/userColorCache';
@@ -1062,6 +1067,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   const giftOriginId =
     parsed.tags.get('msg-param-origin-id') || parsed.tags.get('msg-param-community-gift-id') || undefined;
   const { expected: giftExpected, recipients: giftRecipients } = useGiftBombRecipients(giftOriginId);
+  const expandGiftSubRecipients = useAppStore((s) => s.settings.expand_gift_sub_recipients ?? true);
   const [giftRecipientsExpanded, setGiftRecipientsExpanded] = useState(false);
 
   // Repeat run: how many copies of this message the ingest path folded into it.
@@ -3520,30 +3526,60 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               {sharedCardFaceEl}
               {parseSystemMessageWithClickableNames(displayMessage)}
             </p>
-            {(subMsgId === 'submysterygift' || subMsgId === 'anonsubmysterygift') && giftRecipients.length > 0 && (
-              <div className="text-textSecondary text-xs mt-1 leading-relaxed break-words">
-                <span className="mr-1">
-                  {giftExpected
-                    ? `${giftRecipients.length} of ${giftExpected} gifted to`
-                    : `Gifted to`}
-                </span>
-                {(giftRecipientsExpanded ? giftRecipients : giftRecipients.slice(0, 8)).map((r, i, arr) => (
-                  <span key={r.userId}>
-                    <UsernameWithCosmetics username={r.userName} userIdProp={r.userId} displayName={r.displayName} userOverrides={userOverrides} paintShadowMode={paintShadowMode} onUsernameClick={onUsernameClick} rank={badgeRank} />
-                    {i < arr.length - 1 ? <span>, </span> : null}
+            {(subMsgId === 'submysterygift' || subMsgId === 'anonsubmysterygift') && giftRecipients.length > 0 && (() => {
+              const showAllRecipients = expandGiftSubRecipients || giftRecipientsExpanded;
+              const { visible, hiddenCount } = selectVisibleGiftRecipients(giftRecipients, {
+                showAll: showAllRecipients,
+                cap: DEFAULT_GIFT_RECIPIENT_CAP,
+                viewer: currentUser,
+              });
+              return (
+                <div className="text-textSecondary text-xs mt-1 leading-relaxed break-words">
+                  <span className="mr-1">
+                    {giftExpected
+                      ? `${giftRecipients.length} of ${giftExpected} gifted to`
+                      : `Gifted to`}
                   </span>
-                ))}
-                {!giftRecipientsExpanded && giftRecipients.length > 8 && (
-                  <button
-                    type="button"
-                    onClick={() => setGiftRecipientsExpanded(true)}
-                    className="ml-1 text-accent hover:underline cursor-pointer"
-                  >
-                    +{giftRecipients.length - 8} more
-                  </button>
-                )}
-              </div>
-            )}
+                  {visible.map((r, i, arr) => {
+                    const isSelf = isSelfGiftRecipient(r, currentUser);
+                    return (
+                      <span key={r.userId}>
+                        {isSelf ? (
+                          <span
+                            data-gift-recipient-self=""
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded-md bg-accent/20 ring-1 ring-inset ring-accent/55 font-semibold align-baseline"
+                          >
+                            <UsernameWithCosmetics username={r.userName} userIdProp={r.userId} displayName={r.displayName} userOverrides={userOverrides} paintShadowMode={paintShadowMode} onUsernameClick={onUsernameClick} rank={badgeRank} />
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-accent-on-surface">You</span>
+                          </span>
+                        ) : (
+                          <UsernameWithCosmetics username={r.userName} userIdProp={r.userId} displayName={r.displayName} userOverrides={userOverrides} paintShadowMode={paintShadowMode} onUsernameClick={onUsernameClick} rank={badgeRank} />
+                        )}
+                        {i < arr.length - 1 ? <span>, </span> : null}
+                      </span>
+                    );
+                  })}
+                  {hiddenCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setGiftRecipientsExpanded(true)}
+                      className="ml-1 text-accent-on-surface hover:underline cursor-pointer"
+                    >
+                      +{hiddenCount} more
+                    </button>
+                  )}
+                  {!expandGiftSubRecipients && giftRecipientsExpanded && giftRecipients.length > DEFAULT_GIFT_RECIPIENT_CAP && (
+                    <button
+                      type="button"
+                      onClick={() => setGiftRecipientsExpanded(false)}
+                      className="ml-1.5 text-textMuted hover:text-textPrimary hover:underline cursor-pointer"
+                    >
+                      Show less
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
             {parsed.content && (
               <p className="text-textSecondary mt-1 leading-relaxed break-words">
                 {renderContent(contentWithEmotes)}

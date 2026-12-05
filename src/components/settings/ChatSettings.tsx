@@ -1003,7 +1003,7 @@ const ChatSettings = ({
 
       <SettingsRow
         title="Gift sub batches"
-        onReset={resetFor(['collapse_gift_subs', true])}
+        onReset={resetFor(['collapse_gift_subs', true], ['expand_gift_sub_recipients', true])}
         description="One 'gifting N subs' row with the recipients attached when someone gifts a batch, instead of a row per gift."
         help="Turn this off to see every gift as its own row."
         control={
@@ -1014,7 +1014,28 @@ const ChatSettings = ({
             }
           />
         }
-      />
+      >
+        {(settings.collapse_gift_subs ?? true) && (
+          <SubControls>
+            <SubControl
+              title="Show all recipients"
+              description="List every gifted viewer by default. Turn off to cap at 8 with a '+N more' button. Your own name is always highlighted."
+              onReset={resetFor(['expand_gift_sub_recipients', true])}
+              control={
+                <Toggle
+                  enabled={settings.expand_gift_sub_recipients ?? true}
+                  onChange={() =>
+                    updateSettings({
+                      ...settings,
+                      expand_gift_sub_recipients: !(settings.expand_gift_sub_recipients ?? true),
+                    })
+                  }
+                />
+              }
+            />
+          </SubControls>
+        )}
+      </SettingsRow>
 
       <SettingsRow
         title="Redemptions"

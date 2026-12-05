@@ -1985,6 +1985,7 @@ export interface Settings {
   chat_overlay_order?: ChatOverlayOrder;
   show_channel_point_redemptions?: boolean; // Show no-input channel-point redemptions as chat rows (default on)
   collapse_gift_subs?: boolean; // Collapse mass gift-sub bombs into one announcement row with recipients (default on)
+  expand_gift_sub_recipients?: boolean; // Show every gifted recipient name in a collapsed gift-sub batch by default (default on)
   // How event rows (subs, gifts, bits, milestones) look and read. Frontend
   // managed; rides the Rust settings catch-all.
   chat_events?: ChatEventSettings;

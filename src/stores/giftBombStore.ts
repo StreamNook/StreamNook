@@ -82,3 +82,58 @@ export const useGiftBombStore = create<GiftBombState>((set, get) => ({
 export function useGiftBombRecipients(originId?: string): { expected?: number; recipients: GiftRecipient[] } {
   return useGiftBombStore((s) => (originId ? s.byOrigin.get(originId) ?? EMPTY_RESULT : EMPTY_RESULT));
 }
+
+export interface GiftRecipientViewer {
+  user_id?: string | null;
+  username?: string | null;
+}
+
+/** True when this gift recipient is the currently signed-in viewer. */
+export function isSelfGiftRecipient(
+  recipient: GiftRecipient,
+  viewer?: GiftRecipientViewer | null,
+): boolean {
+  if (!viewer) return false;
+  if (viewer.user_id && recipient.userId && recipient.userId === viewer.user_id) {
+    return true;
+  }
+  if (viewer.username && recipient.userName) {
+    return recipient.userName.toLowerCase() === viewer.username.toLowerCase();
+  }
+  return false;
+}
+
+export const DEFAULT_GIFT_RECIPIENT_CAP = 8;
+
+/**
+ * Pick which recipients of a collapsed gift-sub batch are rendered inline.
+ * When `showAll` is false and the list exceeds `cap`, the signed-in viewer is
+ * still kept visible (replacing the final capped slot if needed) so you never
+ * miss receiving a gift sub behind "+N more".
+ */
+export function selectVisibleGiftRecipients(
+  recipients: GiftRecipient[],
+  options: {
+    showAll: boolean;
+    cap?: number;
+    viewer?: GiftRecipientViewer | null;
+  },
+): { visible: GiftRecipient[]; hiddenCount: number; selfReceived: boolean } {
+  const cap = Math.max(1, options.cap ?? DEFAULT_GIFT_RECIPIENT_CAP);
+  const selfIndex = recipients.findIndex((r) => isSelfGiftRecipient(r, options.viewer));
+  const selfReceived = selfIndex !== -1;
+
+  if (options.showAll || recipients.length <= cap) {
+    return { visible: recipients, hiddenCount: 0, selfReceived };
+  }
+
+  let visible = recipients.slice(0, cap);
+  if (selfIndex >= cap) {
+    visible = [...recipients.slice(0, cap - 1), recipients[selfIndex]];
+  }
+  return {
+    visible,
+    hiddenCount: Math.max(0, recipients.length - visible.length),
+    selfReceived,
+  };
+}

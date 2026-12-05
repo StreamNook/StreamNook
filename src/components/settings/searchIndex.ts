@@ -654,6 +654,14 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   },
   {
     tab: 'Chat',
+    section: 'Chat Events',
+    sectionId: 'settings-section-chat-events',
+    title: 'Show all recipients',
+    parent: 'Gift sub batches',
+    description: "Lists every gifted viewer in a collapsed gift-sub batch by default, instead of hiding names behind '+N more'. Your own name is always highlighted."
+  },
+  {
+    tab: 'Chat',
     section: 'Chat Behavior',
     title: 'Clip chat replay',
     description: 'Shows the chat that was live while a clip was recorded, beside the clip. Previously "Chat replay on clips".'
