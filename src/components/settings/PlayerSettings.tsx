@@ -324,11 +324,11 @@ const PlayerSettings = () => {
 
       <SettingsSection
         id="settings-section-streaming"
-        label="Streaming"
+        label="Connection & Codecs"
         description="How StreamNook fetches the stream from Twitch, and how patient it is when a channel is slow to start."
       >
         <SettingsRow
-          title="AV1 & h265"
+          title="Video codecs"
           onReset={thenRun(resetFor(['streamlink.enhanced_codecs', true]), (n) =>
             reportCodecPreference(n.streamlink?.enhanced_codecs ?? true),
           )}
@@ -997,7 +997,7 @@ const PlayerSettings = () => {
             is a plain box so the rows keep the card's own padding maths. */}
         <div className={AUDIO_GRAPH_SUPPORTED ? '' : 'opacity-50 pointer-events-none'}>
         <SettingsRow
-          title="Leveling"
+          title="Volume leveling"
           onReset={resetFor(['video_player.audio_boost.enabled', DEFAULT_AUDIO_BOOST.enabled])}
           description="Evens out the stream's loudness and lifts it, on top of the normal volume slider."
           help="The audio runs through a compressor and then a boost stage. Boost is how much louder the stream gets after compression; 100% is no extra boost. Compressor shapes exactly how it responds; hover a label for what each control does. The defaults give a clean, balanced lift."

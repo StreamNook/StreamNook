@@ -91,7 +91,7 @@ const BuiltInHighlightsSettings = () => {
 
   return (
     <SettingsSection
-      label="Event Highlights"
+      label="Chatter Highlights"
       description="Highlight messages from certain kinds of chatters. Works alongside your phrase highlights and never changes the mention or reply flash."
     >
       {ROWS.map((row) => {
@@ -149,7 +149,7 @@ const BuiltInHighlightsSettings = () => {
                     />
                   )}
                   <SubControl
-                    title="Glint"
+                    title="Arrival effect"
                     onReset={resetFor([`${path}.animation`, 'none'])}
                     control={
                       <Dropdown<'none' | 'sheen' | 'pulse' | 'chase'>

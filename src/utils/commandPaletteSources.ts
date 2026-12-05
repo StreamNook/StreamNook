@@ -25,6 +25,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { helixGet } from '../services/helix';
 import { useAppStore, clipSourceOf, type SettingsTab } from '../stores/AppStore';
 import { sectionIdFromLabel } from '../components/settings/sectionId';
+import { settingsPaletteSubtitle } from '../components/settings/settingsTree';
 import { useChatUserStore } from '../stores/chatUserStore';
 import { useFollowsStore } from '../stores/followsStore';
 import { favoriteRefOf, isFavoriteNow, setFavoriteChannel } from './favoriteDoor';
@@ -941,7 +942,7 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Player', section: 'Player Buttons', keywords: 'player buttons overlay buttons follow subscribe clip identify song songs your songs share clips vods multinook refresh close hide show customize which buttons top right' },
   { tab: 'Player', section: 'Mouse Controls', sectionId: 'settings-section-mouse-controls', keywords: 'mouse controls scroll volume step scroll for about middle-click mute wheel scroll volume louder quieter middle click mute unmute middle-click opens multinook middle click open in multinook multi view stream card sidebar one handed scroll wheel button volume step notch channel about reveal shift scroll down' },
   { tab: 'Player', section: 'Auto-Switch', sectionId: 'settings-section-auto-switch', keywords: 'auto switch stream switching destination notice follow raids stay in chat move to another stream when this one ends where to go next tell me when it switches fallback offline next stream raid redirect followed category notification stay offline chat' },
-  { tab: 'Player', section: 'Streaming', sectionId: 'settings-section-streaming', keywords: 'streaming start timeout retry delay keep trying pause between attempts codecs h265 hevc av1 h264 connection timeout auto retry delay resolve' },
+  { tab: 'Player', section: 'Connection & Codecs', sectionId: 'settings-section-streaming', keywords: 'connection codecs streaming start timeout retry delay keep trying pause between attempts codecs h265 hevc av1 h264 connection timeout auto retry delay resolve' },
   { tab: 'Player', section: 'Playback', sectionId: 'settings-section-video-player', keywords: 'playback video player autoplay play as soon as a stream opens start quality start muted start volume starting volume resume vods continue watching' },
   { tab: 'Player', section: 'Latency & Buffering', sectionId: 'settings-section-latency', keywords: 'latency buffering target latency how close to live live edge gap delay low latency buffer ahead stutter' },
   { tab: 'Player', section: 'Picture', keywords: 'picture 16:9 window aspect ratio lock keep the window cinema mode letterbox bars black color match theme floating pillarbox ambient glow glow with the stream backdrop hide title bar while watching auto-hide top bar hover toolbar edge to edge distraction free' },
@@ -956,22 +957,26 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
 
   // Chat
   { tab: 'Chat', keywords: 'chat placement design fonts dividers timestamps mentions emotes logging channel points highlights commands reminders' },
+  { tab: 'Chat', label: 'Chat · Appearance & Layout', sectionId: sectionIdFromLabel('Chat Placement'), keywords: 'chat appearance layout design placement message layout names badges nicknames emotes links user cards' },
+  { tab: 'Chat', label: 'Chat · Events & Cards', sectionId: 'settings-section-chat-events', keywords: 'chat events cards subs resubs watch streaks raids polls predictions hype train fundraisers pinned messages channel points drops youtube' },
+  { tab: 'Chat', label: 'Chat · Highlights & Filters', sectionId: sectionIdFromLabel('Mentions & Replies'), keywords: 'chat highlights filters mentions replies chatter highlights phrases usernames badges custom sounds hidden messages bots repeated spam' },
+  { tab: 'Chat', label: 'Chat · Input & Tools', sectionId: sectionIdFromLabel('Chat Input'), keywords: 'chat input tools composer tab completion image uploads behavior clip chat replay combined chat custom commands reminders spam pyramid logging' },
   { tab: 'Chat', section: 'Chat Placement', keywords: 'chat placement position where chat sits right left bottom hidden hover reveal reveal on hover slide out' },
   { tab: 'Chat', section: 'Full Screen Chat', keywords: 'full screen chat fullscreen chat button c key bring up chat over full screen video overlay auto-hide hide with the player controls background opacity see-through width side translucent column' },
   { tab: 'Chat', section: 'Channel Points', keywords: 'channel points bonus chests auto-claim bonus chests auto claim bonus chest reward collect points' },
   { tab: 'Chat', section: 'YouTube Chat', sectionId: 'settings-section-youtube-chat', label: 'YouTube chat feed', keywords: 'youtube chat feed which chat to read view live chat top chat filtered firehose every message flooding flood too fast too many messages slow down readable quality filter' },
   { tab: 'Chat', section: 'YouTube Chat', sectionId: 'settings-section-youtube-chat', label: 'Super Chat currency', keywords: 'youtube super chat superchat super sticker currency amount money donation dollars euros convert local original' },
-  { tab: 'Chat', section: 'Chat Events', sectionId: 'settings-section-chat-events', keywords: 'chat events live activity style outline color glint loop cheers wording platforms how event rows look event glint keep the glint going bits cheers event wording events by platform show hide toggle turn off in chat' },
+  { tab: 'Chat', section: 'Chat Events', sectionId: 'settings-section-chat-events', keywords: 'chat events live activity style outline color glint loop cheers wording shown events platforms watch streak watch streaks resub resubs sub subs gift raid milestone unhighlight plain row how event rows look event glint keep the glint going bits cheers event wording events by platform show hide toggle turn off in chat' },
   { tab: 'Chat', section: 'Polls & Predictions', label: 'Polls', keywords: 'polls poll vote voting live poll collapsed polls start collapsed overlay chat event show hide toggle turn off' },
   { tab: 'Chat', section: 'Polls & Predictions', label: 'Predictions', keywords: 'predictions prediction bet outcome channel points overlay chat event show hide toggle turn off' },
   { tab: 'Chat', section: 'Polls & Predictions', label: 'Poll and prediction order', keywords: 'top card when both are running poll prediction both at once same time overlap stack order priority which on top first card overlay position' },
   { tab: 'Chat', section: 'Chat Events', sectionId: 'settings-section-chat-events', label: 'Channel point redemptions', keywords: 'redemptions channel point redemptions redeem reward no input chat row show hide toggle turn off' },
   { tab: 'Chat', section: 'Chat Events', sectionId: 'settings-section-chat-events', label: 'Gift sub batches', keywords: 'gift sub batches collapse gift-sub floods gift subs gifted collapse flood mystery bomb community batch spam one liner recipients sub gift show hide toggle turn off' },
-  { tab: 'Chat', section: 'Chat Events', sectionId: 'settings-section-chat-events', label: 'Clip chat replay', keywords: 'clip chat replay chat replay on clips historical past chat vod comments beside clip player show hide toggle' },
+  { tab: 'Chat', section: 'Chat Behavior', label: 'Clip chat replay', keywords: 'clip chat replay chat replay on clips historical past chat vod comments beside clip player show hide toggle' },
   { tab: 'Chat', section: 'Chat Logging', keywords: 'chat logging save logs save chat logs text files folder log folder channels only log these channels per channel timestamps events events and moderation record history' },
-  { tab: 'Chat', section: 'Message Layout', keywords: 'message layout chat design font text size weight spacing message spacing dividers lines between messages striped rows striped message rows timestamps show timestamps clock seconds include seconds 24 hour message animation chat animation entrance new message arrives instant fade slide rise motion history opacity backfill' },
+  { tab: 'Chat', section: 'Message Layout', keywords: 'message layout chat design font text size weight spacing message spacing dividers lines between messages striped rows striped message rows timestamps show timestamps clock seconds include seconds 24 hour message animation chat animation entrance new message arrives instant fade slide rise motion older messages fade history opacity backfill' },
   { tab: 'Chat', section: 'Pinned Messages', keywords: 'pinned message pin pins collapsed pins start collapsed style collapsed pin style collapse expand bar hide banner top of chat' },
-  { tab: 'Chat', section: 'Names & Badges', keywords: 'names badges name style separator name separator prefix color colon dot arrow pipe dash chip readable colors keep name colors readable badges show badges badge size add-on third party badges services badge services profile pictures avatars @ prefix at sign before names 7tv paints cosmetics paint shadows drop shadows' },
+  { tab: 'Chat', section: 'Names & Badges', keywords: 'names badges name style separator name separator prefix color colon dot arrow pipe dash chip readable colors keep name colors readable badges show badges badge size collapse badges badges before +n fold badges badge overflow add-on third party badges services badge services profile pictures avatars @ prefix at sign before names 7tv paints cosmetics paint shadows drop shadows' },
   { tab: 'Chat', section: 'Mentions & Replies', keywords: 'mentions replies mention sound volume replies to you @name style weight italic shape color highlight mention color flash flash when you are mentioned 7tv paint paint @mentions inline thread color reply thread color context how replies show their parent' },
   { tab: 'Chat', section: 'Links', keywords: 'links link previews preview load card url unfurl embed style how links show trusted sites sources short links shorten links color link color underline domains clean' },
   { tab: 'Chat', section: 'Emotes', keywords: 'emotes emote size hover size compact compact emote tooltips preview spacing inline scale 7tv personal emotes emoji style animation animate emotes gifs show gifs in chat 7tv notices update notices' },
@@ -982,19 +987,19 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Chat', section: 'Chat Input', label: 'Hide placeholder', keywords: 'hide the placeholder text hide placeholder prompt send a message empty input box composer text grey ghost hint clean minimal' },
   { tab: 'Chat', section: 'Chat Input', label: 'Hide emote button', keywords: 'hide the emote button hide emote emoji button smiley face icon input box composer picker clean minimal remove insert menu gifs commands command button slash button' },
   { tab: 'Chat', section: 'Chat Input', label: 'Points balance', keywords: 'points balance hide the points balance hide channel points balance number counter button input box composer clean minimal remove' },
-  { tab: 'Chat', section: 'Tab Completion', sectionId: 'settings-section-emote-tab-completion', keywords: 'tab completion emote tab completion emotes style what tab opens matching how names match colon list chatter names autocomplete carousel kappa cycle shift starts contains match include chat users list search colon find browse global twitch' },
+  { tab: 'Chat', section: 'Autocomplete', sectionId: 'settings-section-emote-tab-completion', keywords: 'autocomplete tab completion emote tab completion emotes style what tab opens matching how names match colon emotes colon emote menu colon list chatter names autocomplete carousel kappa cycle shift starts contains match include chat users list search colon find browse global twitch' },
   { tab: 'Chat', section: 'Chat Behavior', keywords: 'chat behavior render style deleted messages removed timed out banned strikethrough dimmed italic reason tag keep hidden preview hide shared chat shared chat messages smooth resume smooth scroll on resume scrollback message buffer how many messages kept' },
   { tab: 'Chat', section: 'Polls & Predictions', label: 'Start a poll or prediction', keywords: 'poll prediction create start new make run builder composer outcomes choices duration channel points vote bet broadcaster streamer tools button chart' },
   { tab: 'Chat', section: 'Combined Chat', sectionId: 'settings-section-combined-chat', keywords: 'combined combine chat across platforms multi platform multiplatform cross platform merged unified blend blended youtube kick twitch tiktok together one feed multistream multistreamer same streamer link linked channels merged feed suggestions suggest links platform marks mark where a message came from platforms platforms to include platform badge source' },
   { tab: 'Chat', section: 'Hidden Messages', sectionId: 'settings-section-chat-filters', keywords: 'hidden messages hidden users and bots known bots everywhere per channel bot commands hide commands patterns command patterns ignored phrases hide hidden users bots filter block blocklist mute ignore streamelements nightbot moobot fossabot bot spam gamble flood chat filters per channel everywhere global unhide' },
-  { tab: 'Chat', section: 'Repeated Messages', sectionId: 'settings-section-repeated-messages', keywords: 'repeated messages mode when a message repeats repeat counter duplicate copypasta spam wave combo collapse fold group x2 x3 x12 count same message emote flood dedupe condense' },
+  { tab: 'Chat', section: 'Repeated Messages', sectionId: 'settings-section-repeated-messages', keywords: 'repeated messages collapse repeats mode when a message repeats repeat counter duplicate copypasta spam wave combo collapse fold group x2 x3 x12 count same message emote flood dedupe condense' },
   { tab: 'Chat', section: 'Repeated Messages', sectionId: 'settings-section-repeated-messages', label: 'Repeat counter color and threshold', keywords: 'repeat counter colour color minimum threshold window seconds match how closely they must match sensitivity exact nearly identical mod and vip exemption mods vips streamer exempt moderated channels moderator' },
   { tab: 'Chat', section: 'User Cards', sectionId: 'settings-section-user-cards', keywords: 'user card profile popup click username messages first open on their messages chat history first badges stats view default landing' },
   { tab: 'Chat', section: 'User Cards', sectionId: 'settings-section-user-cards', label: 'User card details', keywords: 'user card fields rows details show hide join date joined twitch account age followage following since follow count follows channels chatters chatter count past subscriber last live relative dates relative time how long ago 7tv profile link banned suspended' },
   { tab: 'Chat', section: 'Names & Badges', label: '7TV paint shadows', keywords: '7tv cosmetics paint shadows paint drop shadows username paints shadow readability' },
   { tab: 'Chat', section: 'Highlight Appearance', keywords: 'highlight appearance style display style opacity tint opacity title flash flash window title unfocused look' },
   { tab: 'Chat', section: 'Highlight Phrases', keywords: 'highlights phrases keywords alerts words names patterns flash match' },
-  { tab: 'Chat', section: 'Event Highlights', keywords: 'event highlights built-in event highlights first-time chatters style first-time look ring fill glint loop returning your own messages raid announcements auto highlight' },
+  { tab: 'Chat', section: 'Chatter Highlights', keywords: 'chatter highlights event highlights built-in event highlights first-time chatters style first-time look ring fill glint loop returning your own messages raid announcements auto highlight' },
   { tab: 'Chat', section: 'Username Highlights', keywords: 'username highlights highlight user login by name case-insensitive' },
   { tab: 'Chat', section: 'Badge Highlights', keywords: 'badge highlights highlight by badge moderator vip subscriber name version' },
   { tab: 'Chat', section: 'Custom Commands', keywords: 'custom commands slash macros expansions auto-fill' },
@@ -1003,7 +1008,7 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
 
   // Moderation
   { tab: 'Moderation', keywords: 'moderation mod ban timeout delete chat actions logs nuke purge mass visibility highlights' },
-  { tab: 'Moderation', section: 'Reasons', sectionId: 'settings-section-mod-reasons', label: 'Ban and nuke reasons', keywords: 'reason reasons ban timeout nuke saved preset prefill default text why mod view record note' },
+  { tab: 'Moderation', section: 'Mod Reasons', sectionId: 'settings-section-mod-reasons', label: 'Ban and nuke reasons', keywords: 'mod reasons reason reasons ban timeout nuke saved preset prefill default text why mod view record note' },
   { tab: 'Moderation', section: 'Moderation Actions', keywords: 'moderation actions method how you act on a message action style mod drag moderate grab hover buttons ban timeout delete whisper profile pin pinned message slider mod slider swipe slide to timeout steps length slider style preview rail capsule message edge line buttons inline mod buttons one click moderation' },
   { tab: 'Moderation', section: 'Mod Rooms', keywords: 'mod rooms room private encrypted team chat consent connect disconnect connected account moderator backchannel' },
   { tab: 'Moderation', section: 'Mod Logs', keywords: 'mod logs log panel show the mod log beside chat panel recent moderation actions timeouts bans deletions sidebar' },
@@ -1017,7 +1022,7 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Overlay', section: 'Text', keywords: 'overlay font family size line height message spacing typography text justify align alignment left center centre right bold italic strikethrough weight light slant crossed out text size spacing alignment weight italic strikethrough color shadow emoji style font size message spacing text alignment text weight' },
   { tab: 'Overlay', section: 'Text', label: 'Alignment', keywords: 'overlay justify align alignment text left center centre right middle position messages alignment text alignment' },
   { tab: 'Overlay', section: 'Text', label: 'Text style', keywords: 'overlay bold italic strikethrough font weight light regular medium semibold slant crossed out line through message text style weight text weight' },
-  { tab: 'Overlay', section: 'Emotes & Badges', keywords: 'overlay emote size badges show hide scale third-party 7tv ffz chatterino paints streamnook member badge atmosphere cosmetics disable gifs chat gifs personal emotes add-on badges third-party badges services badge providers' },
+  { tab: 'Overlay', section: 'Emotes & Badges', keywords: 'overlay emote size badges show hide scale collapse badges badges before +n fold badges badge overflow third-party 7tv ffz chatterino paints streamnook member badge atmosphere cosmetics disable gifs chat gifs personal emotes add-on badges third-party badges services badge providers' },
   { tab: 'Overlay', section: 'Emotes & Badges', label: 'Giant emote placement', keywords: 'overlay giant emote placement gigantify power up align left center right inline below next to username colon position big emote placement' },
   { tab: 'Overlay', section: 'Text', keywords: 'overlay appearance text color shadow legibility timestamps transparent solid background opacity scene size blur spread strength outline stroke drop shadow contrast readable text color shadow text shadow shadow color shadow size shadow strength' },
   { tab: 'Overlay', section: 'Chatters', label: 'Profile pictures', keywords: 'overlay profile pictures avatars pfp youtube tiktok chatter photo show hide toggle' },
@@ -1032,7 +1037,7 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Overlay', section: 'Chatters', label: 'First-time highlight animation', keywords: 'overlay first time chatter animate animation sheen pulse chase sweep shimmer border flash spark highlight one shot repeat loop every 5 seconds loop repeat the animation' },
   { tab: 'Overlay', section: 'Events', label: 'Event style', keywords: 'overlay event style plain outline streamnook ring tint gradient wash subs gifts raids design look' },
   { tab: 'Overlay', section: 'Events', label: 'Cheers', keywords: 'overlay bits cheer message event card display inline promote subs style gem tier cheers bits messages' },
-  { tab: 'Overlay', section: 'Events', label: 'Event platforms', keywords: 'overlay show hide events per source per platform twitch youtube tiktok kick filter subs gifts raids bits cheer follows milestones announcements event type toggle platforms show events' },
+  { tab: 'Overlay', section: 'Events', label: 'Shown events', keywords: 'overlay shown events show hide events per source per platform twitch youtube tiktok kick filter subs resubs watch streaks gifts raids bits cheer follows milestones announcements event type toggle platforms show events' },
   { tab: 'Overlay', section: 'Events', label: 'Outline fill', keywords: 'overlay event outline fill tint background transparent color matched ring fill the outline' },
   { tab: 'Overlay', section: 'Chatters', label: 'First-time color', keywords: 'overlay first time chatter highlight color custom accent pink purple recolor tint highlight color' },
   { tab: 'Overlay', section: 'Messages', label: 'Bubbles', keywords: 'overlay message bubbles bubble pill speech messenger shape corner radius background rounded color opacity chat box bubbles message bubbles shape bubble shape bubble color bubble opacity' },
@@ -1052,7 +1057,7 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Interface', section: 'Discover', sectionId: 'settings-section-discover', label: 'Languages', keywords: 'discover feed recommended streams languages language filter broadcast english french german spanish region locale' },
   { tab: 'Interface', section: 'Discover', sectionId: 'settings-section-discover', label: 'Personalized recommendations', keywords: 'discover feed personalized recommendations anonymous privacy tracking account tailored opt in' },
   { tab: 'Interface', section: 'Performance mode', sectionId: 'settings-section-performance-mode', keywords: 'performance mode lighter look game mode gaming low end pc fps frame drops cpu gpu lag stutter in the background always off freeze emotes still emotes blur glow battery' },
-  { tab: 'Interface', section: 'Motion', sectionId: 'settings-section-motion', keywords: 'motion amount how much the interface animates animations reduce motion accessibility performance disable transitions full reduced off snappy' },
+  { tab: 'Interface', section: 'Animations', sectionId: 'settings-section-motion', keywords: 'animations animation level motion amount how much the interface animates reduce motion accessibility performance disable transitions full reduced off snappy' },
   { tab: 'Interface', section: 'Window', sectionId: 'settings-section-window', label: 'Close button', keywords: 'close button closing the window what the close button does minimize to tray system tray close to tray quit exit x button background keep running notification area popouts' },
   { tab: 'Interface', section: 'Window', sectionId: 'settings-section-window', label: 'Theater mode', keywords: 'theater mode theatre full screen show only the stream and chat fullscreen f11 hide title bar top bar sidebar only stream and chat immersive borderless chromeless' },
   { tab: 'Interface', section: 'Compact View', sectionId: 'settings-section-compact', label: 'Keep on top', keywords: 'keep on top in compact view always on top pin keep window above float stay in front overlay floating player behind browser buried sinks disappears compact view mini player picture in picture alternative' },
@@ -1083,29 +1088,29 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Automations', section: 'Activity', keywords: 'activity log history acted test skipped today earlier clear try a message sample sender event preview' },
   { tab: 'Automations', section: 'Limits', keywords: 'limits pace messages a minute other channels gap chat notes whisper people a day device name' },
 
-  // Cache
-  { tab: 'Cache', keywords: 'cache disk cache load emotes and badges from disk refresh after refresh stored data clear storage expiry emote badge size maintenance prefetch' },
-  { tab: 'Cache', section: 'Emote Prefetch', keywords: 'emote prefetch preload warm cache download all follows scan instant menu' },
+  // Cache (under Storage & Backup)
+  { tab: 'Cache', keywords: 'storage backup cache disk cache load emotes and badges from disk refresh after refresh stored data clear storage expiry emote badge size maintenance prefetch' },
+  { tab: 'Cache', section: 'Preload Emotes', keywords: 'storage backup preload emotes emote prefetch warm cache download all follows scan instant menu' },
 
-  // Command Palette
-  { tab: 'Command Palette', keywords: 'command palette ctrl k guide wiki snippets favorites alias manager docs' },
-  { tab: 'Command Palette', section: 'Snippet Manager', sectionId: 'settings-section-snippets', keywords: 'snippets manager copypasta favorites aliases custom add star' },
-  { tab: 'Command Palette', section: 'Keyboard Shortcuts', sectionId: 'settings-section-keyboard', keywords: 'keyboard shortcuts hotkeys ctrl k arrow keys enter esc home end' },
-  { tab: 'Command Palette', section: 'Palette Sections', keywords: 'palette sections what lives in the palette guide overview sections quick actions current stream share categories snippets' },
+  // Command Palette (under Shortcuts)
+  { tab: 'Command Palette', keywords: 'shortcuts command palette ctrl k guide wiki snippets favorites alias manager docs' },
+  { tab: 'Command Palette', section: 'Snippet Manager', sectionId: 'settings-section-snippets', keywords: 'shortcuts snippets manager copypasta favorites aliases custom add star' },
+  { tab: 'Command Palette', section: 'Keyboard Shortcuts', sectionId: 'settings-section-keyboard', keywords: 'shortcuts palette shortcuts keyboard shortcuts hotkeys ctrl k arrow keys enter esc home end' },
+  { tab: 'Command Palette', section: 'Palette Sections', keywords: 'shortcuts palette sections what lives in the palette guide overview sections quick actions current stream share categories snippets' },
 
-  // Keybindings
-  { tab: 'Keybindings', keywords: 'keybindings keyboard shortcuts hotkeys binds combos rebind customize reset chord' },
-  { tab: 'Keybindings', section: 'Application', keywords: 'application app-wide shortcuts everywhere global hotkeys' },
-  { tab: 'Keybindings', section: 'Navigation', keywords: 'navigation jump surfaces shortcuts hotkeys' },
-  { tab: 'Keybindings', section: 'Player', keywords: 'player shortcuts play pause mute fullscreen volume hotkeys while playing' },
-  { tab: 'Keybindings', section: 'Moderation', keywords: 'moderation shortcuts focus message j k act ban timeout hotkeys' },
-  { tab: 'Keybindings', section: 'Chat', keywords: 'chat shortcuts compose field hotkeys' },
-  { tab: 'Keybindings', section: 'Multi-view', keywords: 'multi-view multichat windows shortcuts hotkeys' },
+  // Keybindings (under Shortcuts)
+  { tab: 'Keybindings', keywords: 'shortcuts keybindings keyboard shortcuts hotkeys binds combos rebind customize reset chord' },
+  { tab: 'Keybindings', section: 'Application', keywords: 'shortcuts application app-wide shortcuts everywhere global hotkeys' },
+  { tab: 'Keybindings', section: 'Navigation', keywords: 'shortcuts navigation jump surfaces shortcuts hotkeys' },
+  { tab: 'Keybindings', section: 'Player', keywords: 'shortcuts player shortcuts play pause mute fullscreen volume hotkeys while playing' },
+  { tab: 'Keybindings', section: 'Moderation', keywords: 'shortcuts moderation shortcuts focus message j k act ban timeout hotkeys' },
+  { tab: 'Keybindings', section: 'Chat', keywords: 'shortcuts chat shortcuts compose field hotkeys' },
+  { tab: 'Keybindings', section: 'Multi-view', keywords: 'shortcuts multi-view multichat windows shortcuts hotkeys' },
 
-  // Backup
-  { tab: 'Backup', keywords: 'backup restore export import settings file save preferences move new pc reinstall' },
-  { tab: 'Backup', section: 'Backup & Restore', keywords: 'backup and restore save a backup restore from a backup backup restore export import settings file save load preferences' },
-  { tab: 'Backup', section: 'Settings File', keywords: 'settings file where your settings file lives folder open settings.json location on disk' },
+  // Backup (under Storage & Backup)
+  { tab: 'Backup', keywords: 'storage backup restore export import settings file save preferences move new pc reinstall' },
+  { tab: 'Backup', section: 'Backup & Restore', keywords: 'storage backup and restore save a backup restore from a backup backup restore export import settings file save load preferences' },
+  { tab: 'Backup', section: 'Settings File', keywords: 'storage backup settings file where your settings file lives folder open settings.json location on disk' },
 
   // Support
   { tab: 'Support', keywords: 'support help community discord join invite feature request updates' },
@@ -1120,7 +1125,7 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
 function buildSettingsItems(): PaletteItem[] {
   return SETTINGS_CATALOG.map((entry) => {
     const title = entry.label ?? (entry.section ? entry.section : entry.tab);
-    const subtitle = entry.section ? `Settings · ${entry.tab}` : 'Settings';
+    const subtitle = settingsPaletteSubtitle(entry.tab, entry.section, entry.sectionId);
     return {
       id: `settings.${entry.tab}.${entry.section ?? '_overview'}${entry.label ? `.${entry.label}` : ''}`,
       section: 'Settings',

@@ -197,18 +197,18 @@ describe('drafts settle by write number', () => {
   });
 
   // Fails if a reset shows the stale draft, or numbers below the writes before it.
-  it('Scrollback drags on one stream and its reset arrow writes the default with the next number', async () => {
+  it('Message history drags on one stream and its reset arrow writes the default with the next number', async () => {
     setRender({ message_buffer_cap: 300 });
     mount();
-    const slider = row('Scrollback')!.querySelector('input[type="range"]') as HTMLInputElement;
+    const slider = row('Message history')!.querySelector('input[type="range"]') as HTMLInputElement;
     setRange(slider, '500');
     expect(writes.at(-1)?.changes).toEqual({ 'chat_render.message_buffer_cap': 500 });
-    expect(row('Scrollback')!.getAttribute('data-setting-row')).toBe('Scrollback: 500 messages');
-    const reset = row('Scrollback')!.querySelector('button[aria-label="Reset to default"]') as HTMLButtonElement;
+    expect(row('Message history')!.getAttribute('data-setting-row')).toBe('Message history: 500 messages');
+    const reset = row('Message history')!.querySelector('button[aria-label="Reset to default"]') as HTMLButtonElement;
     click(reset);
     expect(writes.at(-1)?.changes).toEqual({ 'chat_render.message_buffer_cap': 100 });
     expect(writes.at(-1)!.order!.n).toBe(writes.at(-2)!.order!.n + 1);
-    expect(row('Scrollback')!.getAttribute('data-setting-row')).toBe('Scrollback: 100 messages');
+    expect(row('Message history')!.getAttribute('data-setting-row')).toBe('Message history: 100 messages');
   });
 
   // Fails if the copy does not say a hover thaw glides too.

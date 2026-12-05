@@ -38,6 +38,7 @@ interface SectionNavProps {
 interface Entry {
   id: string;
   label: string;
+  displayLabel: string;
 }
 
 /** The element whose scrolling moves `el`, or null for the window. */
@@ -56,8 +57,10 @@ export default function SectionNav({ containerRef, tabKey, hidden = false, minSe
   const [spiedId, setActiveId] = useState<string | null>(null);
   const tabs = onSelect != null;
   const activeId = tabs ? (selectedId ?? entries[0]?.id ?? null) : spiedId;
-  // Tell a preview beside the settings which section is being read.
-  const activeLabel = entries.find((e) => e.id === activeId)?.label ?? null;
+  // Tell a preview beside the settings which section is being read. Fall back
+  // to the first discovered entry while a tab switch updates `spiedId`, so a
+  // mounted preview (LiveChatPreview) never flashes through null/conversation.
+  const activeLabel = (entries.find((e) => e.id === activeId) ?? entries[0])?.label ?? null;
   useEffect(() => {
     if (hidden) return;
     setSectionInView(activeLabel);
@@ -73,10 +76,12 @@ export default function SectionNav({ containerRef, tabKey, hidden = false, minSe
     const found: Entry[] = [];
     root.querySelectorAll<HTMLElement>('section[data-settings-section]').forEach((el) => {
       const label = el.dataset.settingsSection || '';
-      if (el.id && label) found.push({ id: el.id, label });
+      const displayLabel = el.dataset.settingsNavLabel || label;
+      if (el.id && label) found.push({ id: el.id, label, displayLabel });
     });
     setEntries((prev) =>
-      prev.length === found.length && prev.every((p, i) => p.id === found[i].id && p.label === found[i].label)
+      prev.length === found.length &&
+      prev.every((p, i) => p.id === found[i].id && p.label === found[i].label && p.displayLabel === found[i].displayLabel)
         ? prev
         : found,
     );
@@ -85,6 +90,7 @@ export default function SectionNav({ containerRef, tabKey, hidden = false, minSe
   useEffect(() => {
     const root = containerRef.current;
     if (!root) return;
+    pinnedRef.current = null;
     discover();
     const mo = new MutationObserver(() => discover());
     mo.observe(root, { childList: true, subtree: true });
@@ -127,8 +133,8 @@ export default function SectionNav({ containerRef, tabKey, hidden = false, minSe
         else break;
       }
       const atBottom = scroller
-        ? scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2
-        : window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+        ? scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2
+        : window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
       if (atBottom) current = entries[entries.length - 1].id;
       setActiveId(current);
     };
@@ -201,7 +207,7 @@ export default function SectionNav({ containerRef, tabKey, hidden = false, minSe
                   />
                 )}
                 {/* Tabs have room for the whole name, so it never needs repeating. */}
-                <Tooltip content={e.label} disabled={tabs}>
+                <Tooltip content={e.displayLabel} disabled={tabs}>
                   <button
                     type="button"
                     onClick={() => jump(e.id)}
@@ -214,7 +220,7 @@ export default function SectionNav({ containerRef, tabKey, hidden = false, minSe
                       active ? 'translate-x-0.5 font-medium text-textPrimary' : 'text-textMuted hover:text-textSecondary'
                     }`}
                   >
-                    {e.label}
+                    {e.displayLabel}
                   </button>
                 </Tooltip>
               </li>

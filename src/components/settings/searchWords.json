@@ -51,6 +51,27 @@
     ["battery", "power saving", "energy"],
     ["performance", "fps", "stutter", "smooth", "smoothness"],
     ["moderation", "moderator", "mod tools", "ban", "timeout"],
-    ["translate", "translation", "language"]
+    ["translate", "translation", "language"],
+    ["watch streak", "watch streaks", "streak", "streaks", "milestone", "milestones"],
+    ["sub", "subs", "resub", "resubs", "re sub", "re subs", "subscription", "subscriptions", "gift sub", "gift subs"],
+    ["backup", "export", "import", "restore"],
+    ["highlight", "unhighlight"],
+    ["collapse", "collapsed", "fold", "folded", "condense", "minimize", "minimise", "overflow"],
+    ["add on", "addon", "third party", "3rd party"],
+    ["glint", "shimmer", "sheen", "sparkle", "shine"],
+    ["scrollback", "history", "backlog", "buffer", "message limit"],
+    ["wording", "template", "custom text", "phrasing"],
+    ["swipe", "slide", "gesture", "quick mod"],
+    ["codec", "codecs", "av1", "h265", "hevc", "h264"],
+    ["leveling", "normalize", "loudness", "compressor", "volume boost", "gain"],
+    ["prefetch", "preload", "pre download", "warm cache"],
+    ["lifetime", "expire", "auto clear", "disappear"],
+    ["link", "links", "url", "hyperlink"],
+    ["copy", "copied", "clipboard"],
+    ["raid", "raids", "raider", "host"],
+    ["poll", "polls", "vote", "voting"],
+    ["prediction", "predictions", "bet", "betting", "gamba"],
+    ["cheer", "cheers", "bits", "cheermote"],
+    ["whisper", "whispers", "dm", "dms", "direct message"]
   ]
 }

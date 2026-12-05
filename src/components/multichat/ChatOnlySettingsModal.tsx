@@ -341,7 +341,7 @@ export default function ChatOnlySettingsModal({
               {/* layoutScroll: the Badge order list measures its rows against this scroller. */}
               <motion.div layoutScroll ref={contentRef} className="scrollbar-thin flex-1 overflow-y-auto px-4 pb-6 sm:px-6">
                 {searching ? (
-                  <SettingsSearchResults query={query} results={results} onSelect={handleResultSelect} />
+                  <SettingsSearchResults query={query} results={results} onSelect={handleResultSelect} scoped />
                 ) : (
                   <>
                     {tab === 'chat' && <ChatSettings hidePlacement />}

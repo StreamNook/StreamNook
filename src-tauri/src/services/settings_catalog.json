@@ -70,8 +70,8 @@
   },
   {
    "page": "player",
-   "section": "Streaming",
-   "title": "AV1 & h265",
+   "section": "Connection & Codecs",
+   "title": "Video codecs",
    "paths": [
     "streamlink.enhanced_codecs"
    ],
@@ -79,6 +79,7 @@
    "logo": null,
    "detail": "Asks Twitch for AV1 and h265 (HEVC) versions of the stream alongside h264, which some channels offer at better quality for the same bandwidth.",
    "aliases": [
+    "av1 & h265",
     "codec",
     "hevc",
     "av1",
@@ -88,7 +89,7 @@
   },
   {
    "page": "player",
-   "section": "Streaming",
+   "section": "Connection & Codecs",
    "title": "Start timeout",
    "paths": [
     "streamlink.stream_timeout"
@@ -103,7 +104,7 @@
   },
   {
    "page": "player",
-   "section": "Streaming",
+   "section": "Connection & Codecs",
    "title": "Retry delay",
    "paths": [
     "streamlink.retry_streams"
@@ -738,7 +739,7 @@
   },
   {
    "page": "chat",
-   "section": "Chat Events",
+   "section": "Chat Behavior",
    "title": "Clip chat replay",
    "paths": [
     "clip_chat_replay"
@@ -752,7 +753,7 @@
   {
    "page": "chat",
    "section": "Chat Events",
-   "title": "Style",
+   "title": "Event style",
    "paths": [
     "chat_events.event_style"
    ],
@@ -760,7 +761,14 @@
    "logo": null,
    "detail": "Subs, gifts, bits and milestones as tinted cards, as a plain row with a ring, or as a plain row.",
    "aliases": [
-    "look"
+    "style",
+    "look",
+    "highlighting",
+    "unhighlight",
+    "plain row",
+    "subs",
+    "resubs",
+    "watch streaks"
    ],
    "hidden_on_ios": true
   },
@@ -780,14 +788,18 @@
   {
    "page": "chat",
    "section": "Chat Events",
-   "title": "Glint",
+   "title": "Arrival effect",
    "paths": [
     "chat_events.event_animation"
    ],
    "nested": false,
    "logo": null,
    "detail": "A short highlight when an event row lands: a sheen across it, a pulse, or a spark that runs around the edge.",
-   "aliases": [],
+   "aliases": [
+    "glint",
+    "shimmer",
+    "sheen"
+   ],
    "hidden_on_ios": true
   },
   {
@@ -819,27 +831,41 @@
   {
    "page": "chat",
    "section": "Chat Events",
-   "title": "Wording",
+   "title": "Event text",
    "paths": [
     "chat_events.event_templates"
    ],
    "nested": false,
    "logo": null,
    "detail": "Your own sentence for each kind of event. Tokens in braces fill in from the event; if one is missing, the platform's wording is used.",
-   "aliases": [],
+   "aliases": [
+    "wording",
+    "template",
+    "custom text"
+   ],
    "hidden_on_ios": true
   },
   {
    "page": "chat",
    "section": "Chat Events",
-   "title": "Platforms",
+   "title": "Shown events",
    "paths": [
     "chat_events.hidden_provider_events"
    ],
    "nested": false,
    "logo": null,
-   "detail": "Turn event kinds off per platform.",
-   "aliases": []
+   "detail": "Choose which events show in chat per platform: subs, resubs, gifts, bits, cheers, raids, and watch streaks.",
+   "aliases": [
+    "platforms",
+    "watch streak",
+    "watch streaks",
+    "resub",
+    "resubs",
+    "subs",
+    "hide subs",
+    "hide events",
+    "milestones"
+   ]
   },
   {
    "page": "chat",
@@ -990,14 +1016,18 @@
   {
    "page": "chat",
    "section": "Message Layout",
-   "title": "History opacity",
+   "title": "Older messages",
    "paths": [
     "chat_design.backfill_opacity"
    ],
    "nested": false,
    "logo": null,
-   "detail": "Dim the scrollback that loads when you join a chat, so live messages stand out.",
-   "aliases": []
+   "detail": "Dim the older messages that load when you join a chat, so live messages stand out.",
+   "aliases": [
+    "history opacity",
+    "scrollback opacity",
+    "dim old messages"
+   ]
   },
   {
    "page": "chat",
@@ -1171,14 +1201,16 @@
   {
    "page": "chat",
    "section": "Names & Badges",
-   "title": "Badges before +N",
+   "title": "Collapse badges",
    "paths": [
     "chat_design.badge_fold_limit"
    ],
    "nested": false,
    "logo": null,
-   "detail": "Add-on badges past this many fold into a +N you can hover (tap on phones) to see. Twitch's own badges always show.",
+   "detail": "Collapse add-on badges past this limit into a +N pill you can hover (tap on phones) to see. Twitch's own badges always show.",
    "aliases": [
+    "badges before +n",
+    "collapse badges",
     "badge limit",
     "fold badges",
     "plus n",
@@ -1509,14 +1541,17 @@
   {
    "page": "chat",
    "section": "Mentions & Replies",
-   "title": "Context",
+   "title": "Reply preview",
    "paths": [
     "chat_design.reply_style"
    ],
    "nested": false,
    "logo": null,
    "detail": "How a reply shows the message it answers: a context line above it, an @name at the start, or nothing.",
-   "aliases": []
+   "aliases": [
+    "context",
+    "reply style"
+   ]
   },
   {
    "page": "chat",
@@ -1898,7 +1933,7 @@
   },
   {
    "page": "chat",
-   "section": "Tab Completion",
+   "section": "Autocomplete",
    "title": "Emotes",
    "paths": [
     "chat_input.emote_tab_complete_enabled"
@@ -1910,7 +1945,7 @@
   },
   {
    "page": "chat",
-   "section": "Tab Completion",
+   "section": "Autocomplete",
    "title": "Only after a colon",
    "paths": [
     "chat_input.emote_suggest_colon_only"
@@ -1926,7 +1961,7 @@
   },
   {
    "page": "chat",
-   "section": "Tab Completion",
+   "section": "Autocomplete",
    "title": "Chatter names",
    "paths": [
     "chat_input.emote_tab_complete_include_chatters"
@@ -1938,7 +1973,7 @@
   },
   {
    "page": "chat",
-   "section": "Tab Completion",
+   "section": "Autocomplete",
    "title": "Matching",
    "paths": [
     "chat_input.emote_tab_complete_match_mode"
@@ -2062,7 +2097,7 @@
   {
    "page": "chat",
    "section": "Chat Behavior",
-   "title": "Scrollback",
+   "title": "Message history",
    "paths": [
     "chat_render.message_buffer_cap"
    ],
@@ -2070,6 +2105,7 @@
    "logo": null,
    "detail": "How many messages each chat keeps to scroll back through. Phones stop at 300: more than that costs memory and smoothness with nothing extra to see.",
    "aliases": [
+    "scrollback",
     "history",
     "buffer",
     "message limit"
@@ -2092,14 +2128,15 @@
   {
    "page": "chat",
    "section": "Repeated Messages",
-   "title": "Mode",
+   "title": "Collapse repeats",
    "paths": [
     "message_repeat.mode"
    ],
    "nested": false,
    "logo": null,
-   "detail": "",
+   "detail": "Collapse or number runs of identical messages so copypasta waves stay compact.",
    "aliases": [
+    "mode",
     "repeated",
     "spam",
     "duplicate messages",
@@ -2269,7 +2306,7 @@
   {
    "page": "chat",
    "section": "Links",
-   "title": "Style",
+   "title": "Link previews",
    "paths": [
     "chat_design.link_previews",
     "chat_design.link_preview_keep_link"
@@ -2278,6 +2315,7 @@
    "logo": null,
    "detail": "Off keeps links as plain text, Card + Link adds a preview card under the link, and Clean shows only the card.",
    "aliases": [
+    "style",
     "look"
    ]
   },
@@ -2349,7 +2387,7 @@
   {
    "page": "chat",
    "section": "Hidden Messages",
-   "title": "Everywhere",
+   "title": "Hidden everywhere",
    "paths": [
     "chat_filters.hidden_users"
    ],
@@ -2357,6 +2395,7 @@
    "logo": null,
    "detail": "Messages from these names never appear, on any platform. Add someone here, or from their user card in chat.",
    "aliases": [
+    "everywhere",
     "hide user",
     "block user",
     "ignore user"
@@ -2365,14 +2404,16 @@
   {
    "page": "chat",
    "section": "Hidden Messages",
-   "title": "Per channel",
+   "title": "Hidden per channel",
    "paths": [
     "chat_filters.per_channel"
    ],
    "nested": false,
    "logo": null,
    "detail": "Added from user cards while watching. Removing a name shows their messages again in that channel.",
-   "aliases": []
+   "aliases": [
+    "per channel"
+   ]
   },
   {
    "page": "chat",
@@ -2460,7 +2501,7 @@
   },
   {
    "page": "cache",
-   "section": "Emote Prefetch",
+   "section": "Preload Emotes",
    "title": "Followed channels",
    "paths": [],
    "nested": false,
@@ -3095,7 +3136,7 @@
   },
   {
    "page": "chat",
-   "section": "Event Highlights",
+   "section": "Chatter Highlights",
    "title": "First-time chatters",
    "paths": [
     "chat_highlights.built_in.first_time_chatter"
@@ -3105,12 +3146,13 @@
    "logo": null,
    "aliases": [
     "first message",
-    "new chatter"
+    "new chatter",
+    "event highlights"
    ]
   },
   {
    "page": "chat",
-   "section": "Event Highlights",
+   "section": "Chatter Highlights",
    "title": "Returning chatters",
    "paths": [
     "chat_highlights.built_in.returning_chatter"
@@ -3118,11 +3160,13 @@
    "nested": false,
    "detail": "Highlight users coming back after a long absence.",
    "logo": null,
-   "aliases": []
+   "aliases": [
+    "event highlights"
+   ]
   },
   {
    "page": "chat",
-   "section": "Event Highlights",
+   "section": "Chatter Highlights",
    "title": "Your own messages",
    "paths": [
     "chat_highlights.built_in.self_message"
@@ -3130,11 +3174,13 @@
    "nested": false,
    "detail": "Tint your own outgoing messages so they are easy to spot in fast chats.",
    "logo": null,
-   "aliases": []
+   "aliases": [
+    "event highlights"
+   ]
   },
   {
    "page": "chat",
-   "section": "Event Highlights",
+   "section": "Chatter Highlights",
    "title": "Raid announcements",
    "paths": [
     "chat_highlights.built_in.raider"
@@ -3142,7 +3188,9 @@
    "nested": false,
    "detail": "Highlight the raid notice row when a raid lands.",
    "logo": null,
-   "aliases": []
+   "aliases": [
+    "event highlights"
+   ]
   },
   {
    "page": "chat",

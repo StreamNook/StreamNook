@@ -53,7 +53,7 @@ interface PreviewChat {
 /** Which part of the message box a section shows off. */
 const COMPOSER_OF: Record<string, string> = {
   'Chat Input': 'input',
-  'Tab Completion': 'tab',
+  Autocomplete: 'tab',
   Drops: 'drops',
 };
 
@@ -65,7 +65,7 @@ const SCENE_OF: Record<string, Scene> = {
   'Polls & Predictions': 'polls',
   'Pinned Messages': 'pinned',
   'Chat Events': 'events',
-  'Event Highlights': 'events',
+  'Chatter Highlights': 'events',
   'Channel Points': 'events',
   'Names & Badges': 'names',
   Nicknames: 'names',

@@ -427,7 +427,7 @@ const InterfaceSettings = () => {
                     description="A lighter look that saves your CPU and graphics card while StreamNook plays next to a game. The stream itself never changes."
                 >
                     <SettingsRow
-                        title="Mode"
+                        title="Activation"
                         onReset={resetFor(['performance_mode', 'off'])}
                         description={performanceDescription}
                         help="The lighter look turns off the frosted-glass blur and the glow around the player, holds looping effects still, and shows menus and new chat lines at once instead of animating them in. Loading spinners keep spinning, and the stream is never touched."
@@ -460,11 +460,11 @@ const InterfaceSettings = () => {
 
             <SettingsSection
                 id="settings-section-motion"
-                label="Motion"
+                label="Animations"
                 description="How much the interface moves, from full animation to instant."
             >
                 <SettingsRow
-                    title="Amount"
+                    title="Animation level"
                     onReset={resetFor(['motion_mode', 'full'])}
                     description={motionDescription}
                     help="Off is the best choice on a low-end PC, since the frosted-glass blur is expensive to animate."

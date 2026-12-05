@@ -75,7 +75,12 @@ const PhoneSettingsSection = ({
 }: SettingsSectionProps) => {
   const accessory = accessoryProp ?? actions;
   return (
-  <section id={id ?? sectionIdFromLabel(label)} data-settings-section={label} className={className}>
+  <section
+    id={id ?? sectionIdFromLabel(label)}
+    data-settings-section={label}
+    data-settings-nav-label={shownLabel}
+    className={className}
+  >
     {/* An accessory sits on the heading's line, centered on it. */}
     <div className={accessory ? 'flex items-center justify-between gap-3 pr-2' : undefined}>
       <GroupLabel
@@ -115,7 +120,12 @@ const DesktopSettingsSection = ({
   glaze = false,
   icon,
 }: SettingsSectionProps) => (
-  <section id={id ?? sectionIdFromLabel(label)} data-settings-section={label} className={className}>
+  <section
+    id={id ?? sectionIdFromLabel(label)}
+    data-settings-section={label}
+    data-settings-nav-label={shownLabel}
+    className={className}
+  >
     <div className="px-1 pb-2.5">
       <div className={actions ? 'flex min-h-8 items-center justify-between gap-3' : undefined}>
         <h3

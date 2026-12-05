@@ -482,6 +482,9 @@ export interface AppState {
   // Title of a settings row to land on when the dialog opens (a link in the
   // update notes). Consumed by SettingsDialog, cleared on close.
   settingsInitialRow: string | null;
+  // Monotonic counter bumped on every openSettings(...) call so SettingsDialog
+  // handles repeat deep links and same-page top-resets once per request.
+  settingsNavSeq: number;
   // Twitch user_id of the member whose public StreamNook profile is open in
   // the draggable viewer overlay, or null when closed.
   profileViewerUserId: string | null;
@@ -2012,6 +2015,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   settingsInitialTab: null,
   settingsInitialSection: null,
   settingsInitialRow: null,
+  settingsNavSeq: 0,
   profileViewerUserId: null,
   profileViewerPreview: null,
   isCommandPaletteOpen: false,
@@ -3841,16 +3845,17 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   openSettings: (initialTab?: SettingsTab, initialSection?: string, initialRow?: string) => {
     trackActivity('Opened Settings' + (initialTab ? ` (${initialTab})` : ''));
-    set({
+    set((state) => ({
       isSettingsOpen: true,
       settingsInitialTab: initialTab || null,
       settingsInitialSection: initialSection || null,
       settingsInitialRow: initialRow || null,
+      settingsNavSeq: state.settingsNavSeq + 1,
       // A deep-link into Settings (e.g. a plugin card pointing at the tab where
       // its real panel lives) must land visibly, so close the Marketplace
       // overlay that would otherwise stay on top covering the dialog.
       showMarketplaceOverlay: false,
-    });
+    }));
   },
   closeSettings: () => {
     trackActivity('Closed Settings');

@@ -92,7 +92,7 @@ const HighlightAppearanceSettings = ({ livePreview = false }: { livePreview?: bo
   return (
     <SettingsSection
       label="Highlight Appearance"
-      description="Applies to every highlight type below: phrases, usernames, badges, and events."
+      description="Applies to every highlight type below: phrases, usernames, badges, and chatter types."
     >
       <SettingsRow
         title="Style"

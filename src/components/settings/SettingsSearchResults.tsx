@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { ChevronRight, SearchX } from 'lucide-react';
 import { searchSettings, type SettingsIndexEntry } from './searchIndex';
+import { settingsBreadcrumbParts, settingsSearchGroup } from './settingsTree';
 import { useSettingNeedsVersion } from '../../utils/settingNeeds';
 
 interface SettingsSearchResultsProps {
@@ -9,6 +10,8 @@ interface SettingsSearchResultsProps {
   /** Precomputed results. When omitted, the full settings index is searched.
    *  A scoped surface (e.g. MultiChat) passes its own merged result set. */
   results?: SettingsIndexEntry[];
+  /** Scoped surfaces (e.g. MultiChat) keep flat Tab › Section breadcrumbs. */
+  scoped?: boolean;
 }
 
 const Highlight = ({ text, query }: { text: string; query: string }) => {
@@ -43,6 +46,7 @@ const SettingsSearchResults = ({
   query,
   onSelect,
   results: provided,
+  scoped = false,
 }: SettingsSearchResultsProps) => {
   const needsVersion = useSettingNeedsVersion();
   const results = useMemo(() => {
@@ -51,6 +55,27 @@ const SettingsSearchResults = ({
     void needsVersion;
     return provided ?? searchSettings(query);
   }, [provided, query, needsVersion]);
+
+  // Group full-Settings search hits by their tree destination (preserving
+  // relevance order: the best-matching destination rises to the top), so broad
+  // queries like "badges" separate Chat from Stream Overlay and Notifications
+  // cleanly instead of dumping 15 mixed rows in one list.
+  const grouped = useMemo(() => {
+    if (scoped) return null;
+    const order: { key: string; label: string; items: { entry: SettingsIndexEntry; localCrumbs: string[] }[] }[] = [];
+    const byKey = new Map<string, (typeof order)[number]>();
+    for (const entry of results) {
+      const info = settingsSearchGroup(entry);
+      let bucket = byKey.get(info.key);
+      if (!bucket) {
+        bucket = { key: info.key, label: info.label, items: [] };
+        byKey.set(info.key, bucket);
+        order.push(bucket);
+      }
+      bucket.items.push({ entry, localCrumbs: info.localCrumbs });
+    }
+    return order;
+  }, [results, scoped]);
 
   if (results.length === 0) {
     return (
@@ -64,42 +89,76 @@ const SettingsSearchResults = ({
     );
   }
 
+  const renderRow = (entry: SettingsIndexEntry, crumbs: string[], key: string) => (
+    <button
+      key={key}
+      type="button"
+      onClick={() => onSelect(entry)}
+      className="settings-row group flex w-full items-center gap-3 px-4 py-3 text-left"
+    >
+      <div className="min-w-0 flex-1">
+        <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px] uppercase tracking-[0.08em] text-textMuted">
+          {crumbs.map((part, idx) => (
+            <span key={`${part}-${idx}`} className="inline-flex items-center gap-1.5">
+              {idx > 0 && <ChevronRight size={11} className="opacity-60" />}
+              <span>{part}</span>
+            </span>
+          ))}
+        </div>
+        <div className="text-[13px] font-medium text-textPrimary">
+          <Highlight text={entry.title} query={query} />
+        </div>
+        {entry.description && (
+          <p className="mt-0.5 text-[12px] leading-relaxed text-textSecondary line-clamp-2">
+            <Highlight text={entry.description} query={query} />
+          </p>
+        )}
+      </div>
+      <ChevronRight
+        size={14}
+        className="flex-shrink-0 text-textMuted opacity-0 transition-opacity group-hover:opacity-100"
+      />
+    </button>
+  );
+
+  if (!grouped) {
+    return (
+      <div className="settings-card">
+        {results.map((entry, i) =>
+          renderRow(
+            entry,
+            settingsBreadcrumbParts(entry, { scoped: true }),
+            `${entry.tab}-${entry.section}-${entry.parent ?? ''}-${entry.title}-${i}`,
+          ),
+        )}
+      </div>
+    );
+  }
+
   return (
-    // One card, one row per result: the row hairlines separate results, so the
-    // list reads as one group instead of a stack of boxes.
-    <div className="settings-card">
-      {results.map((entry, i) => (
-        <button
-          key={`${entry.tab}-${entry.section}-${entry.parent ?? ''}-${entry.title}-${i}`}
-          onClick={() => onSelect(entry)}
-          className="settings-row group flex w-full items-center gap-3 px-4 py-3 text-left"
-        >
-          <div className="min-w-0 flex-1">
-            <div className="mb-1 flex items-center gap-1.5 text-[11px] uppercase tracking-[0.08em] text-textMuted">
-              <span>{entry.tab}</span>
-              <ChevronRight size={11} className="opacity-60" />
-              <span>{entry.section}</span>
-              {entry.parent && (
-                <>
-                  <ChevronRight size={11} className="opacity-60" />
-                  <span>{entry.parent}</span>
-                </>
-              )}
-            </div>
-            <div className="text-[13px] font-medium text-textPrimary">
-              <Highlight text={entry.title} query={query} />
-            </div>
-            {entry.description && (
-              <p className="mt-0.5 text-[12px] leading-relaxed text-textSecondary line-clamp-2">
-                <Highlight text={entry.description} query={query} />
-              </p>
+    <div className="space-y-6">
+      {grouped.map((group) => (
+        <div key={group.key} className="space-y-2">
+          <div className="flex items-center gap-2 px-1">
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-textMuted">
+              {group.label}
+            </h3>
+            {group.items.length > 1 && (
+              <span className="rounded-full bg-textPrimary/[0.07] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-textMuted">
+                {group.items.length}
+              </span>
             )}
           </div>
-          <ChevronRight
-            size={14}
-            className="flex-shrink-0 text-textMuted opacity-0 transition-opacity group-hover:opacity-100"
-          />
-        </button>
+          <div className="settings-card">
+            {group.items.map(({ entry, localCrumbs }, i) =>
+              renderRow(
+                entry,
+                localCrumbs,
+                `${group.key}-${entry.section}-${entry.parent ?? ''}-${entry.title}-${i}`,
+              ),
+            )}
+          </div>
+        </div>
       ))}
     </div>
   );

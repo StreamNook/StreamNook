@@ -284,28 +284,28 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
 
   {
     tab: 'Player',
-    section: 'Streaming',
+    section: 'Connection & Codecs',
     sectionId: 'settings-section-streaming',
-    title: 'Streaming',
-    description: 'Codec preferences and stream resolve timing: connection timeout and auto-retry delay.'
+    title: 'Connection & Codecs',
+    description: 'Codec preferences and stream resolve timing: connection timeout and auto-retry delay. Previously "Streaming".'
   },
   {
     tab: 'Player',
-    section: 'Streaming',
+    section: 'Connection & Codecs',
     sectionId: 'settings-section-streaming',
-    title: 'AV1 & h265',
-    description: 'Asks Twitch for AV1 and h265 (HEVC) versions of the stream alongside h264, which some channels offer at better quality for the same bandwidth. Previously "Allow AV1 and h265 streams".'
+    title: 'Video codecs',
+    description: 'Asks Twitch for AV1 and h265 (HEVC) versions of the stream alongside h264, which some channels offer at better quality for the same bandwidth. Previously "AV1 & h265" and "Allow AV1 and h265 streams".'
   },
   {
     tab: 'Player',
-    section: 'Streaming',
+    section: 'Connection & Codecs',
     sectionId: 'settings-section-streaming',
     title: 'Start timeout',
     description: 'How long StreamNook keeps trying to open a stream before giving up, which helps when a channel has only just gone live. Previously "Keep trying for a set time".'
   },
   {
     tab: 'Player',
-    section: 'Streaming',
+    section: 'Connection & Codecs',
     sectionId: 'settings-section-streaming',
     title: 'Retry delay',
     description: 'How long to wait between attempts while a stream has not started yet (0 means a single attempt). Previously "Pause between attempts".'
@@ -402,15 +402,15 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Player',
     section: 'Audio Boost',
     sectionId: 'settings-section-audio-boost',
-    title: 'Leveling',
-    description: "Evens out the stream's loudness and lifts it, on top of the normal volume slider. Previously \"Turn on Audio Boost\"."
+    title: 'Volume leveling',
+    description: "Evens out the stream's loudness and lifts it, on top of the normal volume slider. Previously \"Leveling\" and \"Turn on Audio Boost\"."
   },
   {
     tab: 'Player',
     section: 'Audio Boost',
     sectionId: 'settings-section-audio-boost',
     title: 'Boost',
-    parent: 'Leveling',
+    parent: 'Volume leveling',
     description: 'How much louder to make the stream after compression (volume boost / gain).'
   },
   {
@@ -418,7 +418,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Audio Boost',
     sectionId: 'settings-section-audio-boost',
     title: 'Compressor',
-    parent: 'Leveling',
+    parent: 'Volume leveling',
     description: 'Threshold, ratio, knee, attack and release controls for the audio compressor. Previously "Advanced Compressor Controls".'
   },
   {
@@ -654,8 +654,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   },
   {
     tab: 'Chat',
-    section: 'Chat Events',
-    sectionId: 'settings-section-chat-events',
+    section: 'Chat Behavior',
     title: 'Clip chat replay',
     description: 'Shows the chat that was live while a clip was recorded, beside the clip. Previously "Chat replay on clips".'
   },
@@ -890,8 +889,8 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Chat',
     section: 'Links',
-    title: 'Style',
-    description: 'Off keeps links as plain text, Card + Link adds a preview card under the link, and Clean shows only the card. Previously "How links show".'
+    title: 'Link previews',
+    description: 'Off keeps links as plain text, Card + Link adds a preview card under the link, and Clean shows only the card. Previously "Style" and "How links show".'
   },
   {
     tab: 'Chat',
@@ -903,7 +902,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Chat',
     section: 'Links',
     title: 'Trusted sites',
-    parent: 'Style',
+    parent: 'Link previews',
     description: 'Links from trusted sites expand into a preview on their own; every other link shows a Load preview button instead.'
   },
   {
@@ -1001,21 +1000,21 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   },
   {
     tab: 'Chat',
-    section: 'Tab Completion',
+    section: 'Autocomplete',
     sectionId: 'settings-section-emote-tab-completion',
-    title: 'Tab Completion',
-    description: 'Tab cycles forward through matching emotes in the chat input, Shift+Tab cycles back. Autocomplete. Previously "Emote Tab Completion".'
+    title: 'Autocomplete',
+    description: 'Tab cycles forward through matching emotes in the chat input, Shift+Tab cycles back. Previously "Tab Completion" and "Emote Tab Completion".'
   },
   {
     tab: 'Chat',
-    section: 'Tab Completion',
+    section: 'Autocomplete',
     sectionId: 'settings-section-emote-tab-completion',
     title: 'Emotes',
     description: 'Press Tab to complete the emote you are typing, in a carousel or a list. Previously "Complete emote names with Tab".'
   },
   {
     tab: 'Chat',
-    section: 'Tab Completion',
+    section: 'Autocomplete',
     sectionId: 'settings-section-emote-tab-completion',
     title: 'Style',
     parent: 'Emotes',
@@ -1023,14 +1022,14 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   },
   {
     tab: 'Chat',
-    section: 'Tab Completion',
+    section: 'Autocomplete',
     sectionId: 'settings-section-emote-tab-completion',
-    title: 'Colon list',
-    description: 'Type a colon and a letter to see every emote you can use and where it comes from. Previously "Show the emote list when you type :".'
+    title: 'Colon emotes',
+    description: 'Type : and a letter to open the emote menu and see where each emote comes from. Previously "Colon list" and "Show the emote list when you type :".'
   },
   {
     tab: 'Chat',
-    section: 'Tab Completion',
+    section: 'Autocomplete',
     sectionId: 'settings-section-emote-tab-completion',
     title: 'Matching',
     parent: 'Emotes',
@@ -1038,7 +1037,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   },
   {
     tab: 'Chat',
-    section: 'Tab Completion',
+    section: 'Autocomplete',
     sectionId: 'settings-section-emote-tab-completion',
     title: 'Chatter names',
     description: 'Also cycles through the names of people currently in chat. Previously "Complete chatter names too".'
@@ -1128,15 +1127,15 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Chat',
     section: 'Hidden Messages',
     sectionId: 'settings-section-chat-filters',
-    title: 'Everywhere',
-    description: 'Users whose messages never appear in your chat, on any platform. Add names here or from a user card in chat. Previously "Hidden everywhere".'
+    title: 'Hidden everywhere',
+    description: 'Users whose messages never appear in your chat, on any platform. Add names here or from a user card in chat. Previously "Everywhere".'
   },
   {
     tab: 'Chat',
     section: 'Hidden Messages',
     sectionId: 'settings-section-chat-filters',
-    title: 'Per channel',
-    description: 'Users hidden only in a single channel, added from their user card while watching. Remove a name to see their messages again. Previously "Hidden in one channel".'
+    title: 'Hidden per channel',
+    description: 'Users hidden only in a single channel, added from their user card while watching. Remove a name to see their messages again. Previously "Per channel" and "Hidden in one channel".'
   },
   {
     tab: 'Chat',
@@ -1163,15 +1162,15 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Chat',
     section: 'Repeated Messages',
     sectionId: 'settings-section-repeated-messages',
-    title: 'Mode',
-    description: 'Fold a run of the same message into one row with a count like x12, just number them in place, or leave repeats alone. Helps when a copypasta wave or one emote floods chat. Previously "When a message repeats".'
+    title: 'Collapse repeats',
+    description: 'Collapse or fold a run of the same message into one row with a count like x12, just number them in place, or leave repeats alone. Helps when a copypasta wave or one emote floods chat. Previously "Mode" and "When a message repeats".'
   },
   {
     tab: 'Chat',
     section: 'Repeated Messages',
     sectionId: 'settings-section-repeated-messages',
     title: 'Match',
-    parent: 'Mode',
+    parent: 'Collapse repeats',
     description: 'Whether nearly-identical messages count as repeats, ignoring capitals, extra spaces and trailing punctuation, or only exactly identical ones. Previously "How closely they must match".'
   },
   {
@@ -1179,7 +1178,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Repeated Messages',
     sectionId: 'settings-section-repeated-messages',
     title: 'Minimum',
-    parent: 'Mode',
+    parent: 'Collapse repeats',
     description: 'How many copies before the counter shows, how long copies keep joining the same run, and what colour the counter is. Previously "Repeat counter threshold, window and colour".'
   },
   {
@@ -1187,7 +1186,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Repeated Messages',
     sectionId: 'settings-section-repeated-messages',
     title: 'Mod & VIP exemption',
-    parent: 'Mode',
+    parent: 'Collapse repeats',
     description: 'Keep messages from the broadcaster, moderators and VIPs on their own rows, and optionally show everything in channels you moderate so nothing you might need to action is hidden. Previously "Never fold mods, VIPs or the streamer".'
   },
   {
@@ -1219,8 +1218,8 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Chat',
     section: 'Chat Behavior',
-    title: 'Scrollback',
-    description: 'How many messages each chat keeps on screen to scroll back through; more history uses more memory. Previously "Message buffer".'
+    title: 'Message history',
+    description: 'How many messages each chat keeps on screen to scroll back through; more history uses more memory. Previously "Scrollback" and "Message buffer".'
   },
   {
     tab: 'Chat',
@@ -1293,31 +1292,31 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   },
   {
     tab: 'Chat',
-    section: 'Event Highlights',
-    title: 'Event Highlights',
-    description: 'Auto-highlight messages from event types: first-time chatters, returning chatters, your own messages, and raid announcements. Previously "Built-in Event Highlights".'
+    section: 'Chatter Highlights',
+    title: 'Chatter Highlights',
+    description: 'Auto-highlight messages from certain kinds of chatters: first-time chatters, returning chatters, your own messages, and raid announcements. Previously "Event Highlights" and "Built-in Event Highlights".'
   },
   {
     tab: 'Chat',
-    section: 'Event Highlights',
+    section: 'Chatter Highlights',
     title: 'First-time chatters',
     description: "Highlight a chatter's very first message in the channel."
   },
   {
     tab: 'Chat',
-    section: 'Event Highlights',
+    section: 'Chatter Highlights',
     title: 'Returning chatters',
     description: 'Highlight the first message from a returning chatter.'
   },
   {
     tab: 'Chat',
-    section: 'Event Highlights',
+    section: 'Chatter Highlights',
     title: 'Your own messages',
     description: 'Highlight messages you send.'
   },
   {
     tab: 'Chat',
-    section: 'Event Highlights',
+    section: 'Chatter Highlights',
     title: 'Raid announcements',
     description: 'Highlight raid announcement messages.'
   },
@@ -1375,8 +1374,8 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Chat',
     section: 'Message Layout',
-    title: 'History opacity',
-    description: 'Dim the scrollback loaded on join so live messages stand out.'
+    title: 'Older messages',
+    description: 'Dim the older messages (scrollback) loaded when you join a chat so live messages stand out. Previously "History opacity".'
   },
   {
     tab: 'Chat',
@@ -1518,31 +1517,31 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Chat',
     section: 'Chat Events',
     sectionId: 'settings-section-chat-events',
-    title: 'Style',
-    description: 'How subs, gifts, bits and milestones look: tinted cards, a plain row with a ring (outline), or a plain row. How event rows look, event style.'
+    title: 'Event style',
+    description: 'How subs, resubs, gifts, bits, and watch streaks look: tinted cards, a plain row with a ring (outline), or a plain row without highlighting. Unhighlight subs, plain event rows. Previously "Style".'
   },
   {
     tab: 'Chat',
     section: 'Chat Events',
     sectionId: 'settings-section-chat-events',
     title: 'Outline color',
-    parent: 'Style',
+    parent: 'Event style',
     description: 'The ring color for outlined event rows. Leave it on the default to follow the theme accent.'
   },
   {
     tab: 'Chat',
     section: 'Chat Events',
     sectionId: 'settings-section-chat-events',
-    title: 'Glint',
-    description: 'A short highlight when an event row lands: a sheen, a pulse, or a spark around the edge. Event glint, shimmer, animation.'
+    title: 'Arrival effect',
+    description: 'A short highlight when an event row lands: a sheen, a pulse, or a spark around the edge. Event glint, shimmer, animation. Previously "Glint".'
   },
   {
     tab: 'Chat',
     section: 'Chat Events',
     sectionId: 'settings-section-chat-events',
     title: 'Loop',
-    parent: 'Glint',
-    description: 'Keep the event glint going instead of playing it once. Keep the glint going, repeat, loop animation.'
+    parent: 'Arrival effect',
+    description: 'Keep the event arrival effect going instead of playing it once. Keep the glint going, repeat, loop animation.'
   },
   {
     tab: 'Chat',
@@ -1555,15 +1554,15 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Chat',
     section: 'Chat Events',
     sectionId: 'settings-section-chat-events',
-    title: 'Wording',
-    description: 'Your own sentence for each kind of event, with tokens like {username} and {months}. Event wording, custom text, template.'
+    title: 'Event text',
+    description: 'Your own sentence for each kind of event, with tokens like {username} and {months}. Custom event text, template. Previously "Wording".'
   },
   {
     tab: 'Chat',
     section: 'Chat Events',
     sectionId: 'settings-section-chat-events',
-    title: 'Platforms',
-    description: 'Turn event kinds off per platform: Twitch, YouTube, Kick, TikTok. Events by platform, hide subs, hide gifts.'
+    title: 'Shown events',
+    description: 'Choose which events show in chat per platform (Twitch, YouTube, Kick, TikTok): subs, resubs, gifts, bits, cheers, raids, and watch streaks. Hide subs, hide watch streaks, hide resubs. Previously "Platforms".'
   },
   {
     tab: 'Chat',
@@ -1623,8 +1622,8 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Chat',
     section: 'Mentions & Replies',
-    title: 'Context',
-    description: 'How a reply shows the message it answers: a context line above it, an @name at the start, or nothing. How replies show their parent, reply style, replying to.'
+    title: 'Reply preview',
+    description: 'How a reply shows the message it answers: a context line above it, an @name at the start, or nothing. How replies show their parent, reply style, replying to. Previously "Context".'
   },
   {
     tab: 'Chat',
@@ -1723,7 +1722,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Repeated Messages',
     sectionId: 'settings-section-repeated-messages',
     title: 'Window',
-    parent: 'Mode',
+    parent: 'Collapse repeats',
     description: 'How long copies keep joining the same run before the next one starts fresh. Group copies sent within, seconds.'
   },
   {
@@ -1731,7 +1730,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Repeated Messages',
     sectionId: 'settings-section-repeated-messages',
     title: 'Counter color',
-    parent: 'Mode',
+    parent: 'Collapse repeats',
     description: 'The color of the little x12 counter next to a folded message. Counter colour.'
   },
   {
@@ -1739,7 +1738,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Repeated Messages',
     sectionId: 'settings-section-repeated-messages',
     title: 'Moderated channels',
-    parent: 'Mode',
+    parent: 'Collapse repeats',
     description: "Turns folding off wherever you're a mod, so a hidden copy is never a message you needed to action. Show everything in channels you moderate."
   },
   {
@@ -1760,8 +1759,8 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Chat',
     section: 'User Cards',
     sectionId: 'settings-section-user-cards',
-    title: 'Chatters',
-    description: "Show how many people are in this person's own chat right now. Chatter count."
+    title: 'Viewer count',
+    description: "Show how many people are in this person's own chat right now. Chatter count, live viewers. Previously \"Chatters\"."
   },
   {
     tab: 'Chat',
@@ -1812,8 +1811,8 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Chat',
     section: 'Names & Badges',
-    title: 'Badges before +N',
-    description: "Add-on badges past this many fold into a +N you can hover (tap on phones) to see. Twitch's own badges always show."
+    title: 'Collapse badges',
+    description: "Collapse add-on badges past this limit into a +N pill you can hover (tap on phones) to see. Badge limit, fold badges, badge overflow. Twitch's own badges always show. Previously \"Badges before +N\"."
   },
   {
     tab: 'Chat',
@@ -1855,28 +1854,28 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   },
   {
     tab: 'Chat',
-    section: 'Event Highlights',
+    section: 'Chatter Highlights',
     title: 'Style',
     parent: 'First-time chatters',
     description: "A tinted wash with a bar down the left, or a ring around a first-time chatter's message. First-time look."
   },
   {
     tab: 'Chat',
-    section: 'Event Highlights',
+    section: 'Chatter Highlights',
     title: 'Ring fill',
     parent: 'First-time chatters',
     description: 'A faint color-matched fill inside the first-time ring. Fill inside the ring.'
   },
   {
     tab: 'Chat',
-    section: 'Event Highlights',
-    title: 'Glint',
+    section: 'Chatter Highlights',
+    title: 'Arrival effect',
     parent: 'First-time chatters',
-    description: 'A short highlight as a first-time message lands: a sheen, a pulse, or a spark around the edge. First-time glint.'
+    description: 'A short highlight as a first-time message lands: a sheen, a pulse, or a spark around the edge. First-time glint. Previously "Glint".'
   },
   {
     tab: 'Chat',
-    section: 'Event Highlights',
+    section: 'Chatter Highlights',
     title: 'Loop',
     parent: 'First-time chatters',
     description: 'Keep the first-time glint going instead of playing it once. Keep the glint going.'
@@ -1919,14 +1918,14 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   },
   {
     tab: 'Moderation',
-    section: 'Reasons',
+    section: 'Mod Reasons',
     sectionId: 'settings-section-mod-reasons',
     title: '/nuke reason',
     description: 'The reason written against every ban and timeout that /nuke issues, shown in the channel mod view. Defaults to "/nuke". Previously "Reason for /nuke".'
   },
   {
     tab: 'Moderation',
-    section: 'Reasons',
+    section: 'Mod Reasons',
     sectionId: 'settings-section-mod-reasons',
     title: 'Saved reasons',
     description: 'Your list of ban and timeout reasons, offered when you moderate from a user card or a message. The first one is prefilled for you.'
@@ -1952,42 +1951,42 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Moderation',
     section: 'Moderation Actions',
-    title: 'Message edge',
-    description: 'What sits at the left edge of a message you can act on. Slider: drag it right through Delete, timeouts from short to long, then Ban, and let go to apply. Line buttons: Delete, timeouts and Ban as small buttons on every line, one click each. Off: nothing. No ban or timeout on your own messages, the owner\'s, or other mods\'. Also called mod slider, swipe to moderate, drag to moderate, grab handle, inline mod buttons, one-click moderation. Previously "Slider", "Tiles" and "Method: Drag".'
+    title: 'Quick mod',
+    description: 'What sits at the left edge of a message you can act on. Slider: drag it right through Delete, timeouts from short to long, then Ban, and let go to apply. Line buttons: Delete, timeouts and Ban as small buttons on every line, one click each. Off: nothing. No ban or timeout on your own messages, the owner\'s, or other mods\'. Also called mod slider, swipe to moderate, drag to moderate, grab handle, inline mod buttons, one-click moderation. Previously "Message edge", "Slider", "Tiles" and "Method: Drag".'
   },
   {
     tab: 'Moderation',
     section: 'Moderation Actions',
     title: 'Show',
-    parent: 'Message edge',
+    parent: 'Quick mod',
     description: 'When the line buttons show: On hover puts them on the line under your pointer only, pushing its text over; Always keeps them on every line. Scroll over a timeout button to walk its length through your slider Steps. Also called hover line buttons.'
   },
   {
     tab: 'Moderation',
     section: 'Moderation Actions',
     title: 'Buttons',
-    parent: 'Message edge',
+    parent: 'Quick mod',
     description: 'Which line buttons each message gets: turn Delete and Ban on or off and pick the timeout lengths, or type your own (45m, 1h30m, 2d). They run from mildest to harshest, left to right.'
   },
   {
     tab: 'Moderation',
     section: 'Moderation Actions',
     title: 'Style',
-    parent: 'Message edge',
+    parent: 'Quick mod',
     description: 'How the slider looks while you drag. Preview: the message stays put, struck through in the color of the step, with a chip naming the step. Rail: every step laid out on a bar over the message. Capsule: the message slides aside for a capsule that names the step. Also called slider look or slider design.'
   },
   {
     tab: 'Moderation',
     section: 'Moderation Actions',
     title: 'Length',
-    parent: 'Message edge',
+    parent: 'Quick mod',
     description: 'How far you drag for each step, the same at every chat width: Short is closest together, Long is easiest to land on exactly. A narrow chat squeezes them to fit. Also called slider distance or spacing.'
   },
   {
     tab: 'Moderation',
     section: 'Moderation Actions',
     title: 'Steps',
-    parent: 'Message edge',
+    parent: 'Quick mod',
     description: 'Which steps the slider offers: turn Delete and Ban on or off and pick the timeout lengths, or type your own (45m, 1h30m, 2d). They always run from mildest to harshest.'
   },
   {
@@ -2393,8 +2392,8 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Overlay',
     section: 'Emotes & Badges',
-    title: 'Badges before +N',
-    description: "Add-on badges past this many fold into a +N on the overlay. Twitch's own badges always show."
+    title: 'Collapse badges',
+    description: "Collapse add-on badges past this limit into a +N pill on the overlay. Badge limit, fold badges, badge overflow. Twitch's own badges always show. Previously \"Badges before +N\"."
   },
   {
     tab: 'Overlay',
@@ -2554,8 +2553,8 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Overlay',
     section: 'Behavior',
-    title: 'Lifetime',
-    description: 'Takes a message off the overlay once it has been up this long, so a quiet stream never shows stale chat. Expire, auto clear, hide after inactivity. Previously "Remove messages after".'
+    title: 'Auto-clear',
+    description: 'Takes a message off the overlay once it has been up this long, so a quiet stream never shows stale chat. Expire, hide after inactivity. Previously "Lifetime" and "Remove messages after".'
   },
   {
     tab: 'Overlay',
@@ -2639,48 +2638,48 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Overlay',
     section: 'Events',
-    title: 'Style',
-    description: 'How subs, gifts, raids, and other events look on the overlay: Plain per-platform tint, Outline thin ring in the platform color, or the StreamNook signature gradient wash. Previously "Event style".'
+    title: 'Event style',
+    description: 'How subs, gifts, raids, and other events look on the overlay: Plain per-platform tint, Outline thin ring in the platform color, or the StreamNook signature gradient wash. Previously "Style".'
   },
   {
     tab: 'Overlay',
     section: 'Events',
     title: 'Outline color',
-    parent: 'Style',
+    parent: 'Event style',
     description: "One fixed ring color for Outline-style events on the overlay, or the default where each event uses its platform's color."
   },
   {
     tab: 'Overlay',
     section: 'Events',
     title: 'Fill',
-    parent: 'Style',
+    parent: 'Event style',
     description: 'Nearly transparent color-matched tint inside the Outline event ring on the overlay. Fill, background tint. Previously "Fill the outline".'
   },
   {
     tab: 'Overlay',
     section: 'Events',
     title: 'Animation',
-    parent: 'Style',
+    parent: 'Event style',
     description: 'Border accent when an Outline-style event lands on the overlay: Sheen (glint sweep), Pulse (border breathes), or Chase (spark orbits the ring). Plays once, or repeats every 5 seconds with the repeat toggle. Animation, sweep, shimmer, border flash, loop.'
   },
   {
     tab: 'Overlay',
     section: 'Events',
     title: 'Loop',
-    parent: 'Style',
+    parent: 'Event style',
     description: 'Keep the event outline animation going while the event is on screen. Previously "Repeat the animation".'
   },
   {
     tab: 'Overlay',
     section: 'Events',
-    title: 'Wording',
-    description: 'Write your own wording for subs, gifts, raids, bits, milestones, follows and announcements on the overlay, using {username}, {months}, {streak}, {tier}, {recipient}, {count}, {bits} and {viewers} tokens. Custom message, event template, resub message, welcome message. Previously "Custom event text".'
+    title: 'Event text',
+    description: 'Write your own wording for subs, gifts, raids, bits, milestones, follows and announcements on the overlay, using {username}, {months}, {streak}, {tier}, {recipient}, {count}, {bits} and {viewers} tokens. Custom message, event template, resub message, welcome message. Previously "Wording" and "Custom event text".'
   },
   {
     tab: 'Overlay',
     section: 'Events',
-    title: 'Platforms',
-    description: 'Per-source event filter: choose which event types each platform shows on the overlay, separately for Twitch, YouTube, TikTok, and Kick. Hide subs, gifts, raids, bits, follows, milestones, or announcements per platform. Previously "Show events".'
+    title: 'Shown events',
+    description: 'Per-source event filter: choose which event types each platform shows on the overlay, separately for Twitch, YouTube, TikTok, and Kick. Hide subs, gifts, raids, bits, follows, watch streaks, milestones, or announcements per platform. Previously "Platforms" and "Show events".'
   },
   {
     tab: 'Overlay',
@@ -2750,23 +2749,23 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Interface',
     section: 'Performance mode',
     sectionId: 'settings-section-performance-mode',
-    title: 'Mode',
-    description: 'A lighter look for when a game runs next to StreamNook: no frosted blur, no player glow, no looping effects, and menus that open at once. Off, In the background (once another app has been in front for 10 seconds) or Always. Game mode, low-end PC, fps, frame drops, CPU, GPU, lag, stutter, battery.'
+    title: 'Activation',
+    description: 'A lighter look for when a game runs next to StreamNook: no frosted blur, no player glow, no looping effects, and menus that open at once. Off, In the background (once another app has been in front for 10 seconds) or Always. Game mode, low-end PC, fps, frame drops, CPU, GPU, lag, stutter, battery. Previously "Mode".'
   },
   {
     tab: 'Interface',
     section: 'Performance mode',
     sectionId: 'settings-section-performance-mode',
     title: 'Freeze emotes',
-    parent: 'Mode',
+    parent: 'Activation',
     description: 'While Performance mode is on, animated emotes, 7TV paints, animated badges and profile pictures hold their first frame, and chat GIFs show as a button you click to play. Still emotes, stop emote animations.'
   },
   {
     tab: 'Interface',
-    section: 'Motion',
+    section: 'Animations',
     sectionId: 'settings-section-motion',
-    title: 'Amount',
-    description: 'Full plays every animation, Reduced keeps quick fades only, Off makes everything instant. Previously "How much the interface animates".'
+    title: 'Animation level',
+    description: 'Full plays every animation, Reduced keeps quick fades only, Off makes everything instant. Reduce motion. Previously "Motion", "Amount", and "How much the interface animates".'
   },
   {
     tab: 'Interface',
@@ -3235,13 +3234,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   },
   {
     tab: 'Cache',
-    section: 'Emote Prefetch',
-    title: 'Emote Prefetch',
-    description: 'Download every emote from all the channels you follow so the emote menu opens instantly. Dedupes shared emotes and skips anything already cached. Preload, warm cache, scan follows.'
+    section: 'Preload Emotes',
+    title: 'Preload Emotes',
+    description: 'Download every emote from all the channels you follow so the emote menu opens instantly. Dedupes shared emotes and skips anything already cached. Prefetch, warm cache, scan follows. Previously "Emote Prefetch".'
   },
   {
     tab: 'Cache',
-    section: 'Emote Prefetch',
+    section: 'Preload Emotes',
     title: 'Followed channels',
     description: 'Scan your follows to see how many emotes are missing and how much space they need, then download them in the background while you do something else. Previously "Download emotes for every channel you follow".'
   },

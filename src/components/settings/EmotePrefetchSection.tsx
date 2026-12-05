@@ -82,7 +82,7 @@ const EmotePrefetchSection = () => {
 
   return (
     <SettingsSection
-      label="Emote Prefetch"
+      label="Preload Emotes"
       description="Download every emote from the channels you follow ahead of time, so the emote menu opens instantly in any of their chats."
     >
       <SettingsRow

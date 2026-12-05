@@ -26,11 +26,11 @@ const SNIPPET_CATEGORIES: Snippet['category'][] = [
   'Chat Commands',
 ];
 
-export default function CommandPaletteSettings() {
+export default function CommandPaletteSettings({ embedded = false }: { embedded?: boolean } = {}) {
   return (
-    <div className="space-y-8">
-      <Hero />
-      <KeyboardShortcuts />
+    <div id="settings-section-command-palette" className="space-y-8">
+      <Hero embedded={embedded} />
+      <KeyboardShortcuts embedded={embedded} />
       <SectionsWalkthrough />
       <SnippetManager />
     </div>
@@ -39,35 +39,55 @@ export default function CommandPaletteSettings() {
 
 // ---------- Hero ------------------------------------------------------------
 
-function Hero() {
+function Hero({ embedded }: { embedded: boolean }) {
   const openCommandPalette = useAppStore((s) => s.openCommandPalette);
   const closeSettings = useAppStore((s) => s.closeSettings);
   return (
-    <div className="rounded-xl border border-white/5 bg-gradient-to-br from-white/[0.04] to-white/[0.01] p-5">
-      <p className="text-sm text-textSecondary leading-relaxed">
-        Press <Kbd>Ctrl</Kbd> + <Kbd>K</Kbd> anywhere in StreamNook (main app or any MultiChat popout) to bring
-        up a quick-search panel. Jump to settings, find streamers, copy a copypasta, and 30+ other actions
-        from one keystroke.
-      </p>
-      <button
-        type="button"
-        onClick={() => {
-          closeSettings();
-          setTimeout(() => openCommandPalette(), 60);
-        }}
-        className="mt-4 inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-accent-hover"
-      >
-        Try it now <Kbd className="bg-background/30 border-background/50 text-background">Ctrl+K</Kbd>
-      </button>
+    <div className="space-y-3">
+      {embedded && (
+        <div>
+          <h3 className="text-[14px] font-semibold text-textPrimary">Command Palette</h3>
+          <p className="mt-0.5 text-[12px] text-textMuted">
+            The Ctrl+K quick-search panel, its sections, and your snippet library.
+          </p>
+        </div>
+      )}
+      <div className="rounded-xl border border-white/5 bg-gradient-to-br from-white/[0.04] to-white/[0.01] p-5">
+        <p className="text-sm text-textSecondary leading-relaxed">
+          Press <Kbd>Ctrl</Kbd> + <Kbd>K</Kbd> anywhere in StreamNook (main app or any MultiChat popout) to bring
+          up a quick-search panel. Jump to settings, find streamers, copy a copypasta, and 30+ other actions
+          from one keystroke.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            closeSettings();
+            setTimeout(() => openCommandPalette(), 60);
+          }}
+          className="mt-4 inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-accent-hover"
+        >
+          Try it now{' '}
+          <kbd
+            className="rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold"
+            style={{ background: 'rgba(0, 0, 0, 0.16)', color: 'inherit' }}
+          >
+            Ctrl+K
+          </kbd>
+        </button>
+      </div>
     </div>
   );
 }
 
 // ---------- Keyboard shortcuts ---------------------------------------------
 
-function KeyboardShortcuts() {
+function KeyboardShortcuts({ embedded }: { embedded: boolean }) {
   return (
-    <SettingsSection id="settings-section-keyboard" label="Keyboard Shortcuts">
+    <SettingsSection
+      id="settings-section-keyboard"
+      label="Keyboard Shortcuts"
+      shownLabel={embedded ? 'Palette Shortcuts' : undefined}
+    >
       <ShortcutRow chord={['Ctrl', 'K']} desc="Open or close the command palette (also Cmd+K on macOS)" />
       <ShortcutRow chord={['↑']} desc="Move selection up" />
       <ShortcutRow chord={['↓']} desc="Move selection down" />

@@ -2246,7 +2246,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
           <SettingsRow onReset={resetFor('badgeScale')} title="Badge size" disabled={!style.showBadges && style.showThirdPartyBadges === false}>
             <Slider value={style.badgeScale} min={OVERLAY_LIMITS.badgeScale.min} max={OVERLAY_LIMITS.badgeScale.max} step={0.05} onChange={(v) => set('badgeScale', v)} format={(v) => `${v.toFixed(2)}x`} />
           </SettingsRow>
-          <SettingsRow onReset={resetFor('badgeLimit')} title="Badges before +N" description="Add-on badges past this many fold into a +N on the overlay. Twitch's own badges always show.">
+          <SettingsRow onReset={resetFor('badgeLimit')} title="Collapse badges" description="Collapse add-on badges past this limit into a +N pill on the overlay. Twitch's own badges always show.">
             <SegmentedSelect
               value={String(style.badgeLimit ?? DEFAULT_OVERLAY_STYLE.badgeLimit)}
               onChange={(v) => set('badgeLimit', Number(v))}
@@ -2368,7 +2368,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
         </SettingsSection>
 
         <SettingsSection className={tabPane('Behavior')} label="Behavior" description="How chat flows: where new messages land, how long they stay, and what happens on reload.">
-          <SettingsRow onReset={resetFor('maxMessageAgeSec')} title="Lifetime" description="Removes a message from the overlay once it has been up this long, so a quiet stream never shows stale chat.">
+          <SettingsRow onReset={resetFor('maxMessageAgeSec')} title="Auto-clear" description="Removes a message from the overlay once it has been up this long, so a quiet stream never shows stale chat.">
             <Slider value={style.maxMessageAgeSec} min={OVERLAY_LIMITS.maxMessageAgeSec.min} max={OVERLAY_LIMITS.maxMessageAgeSec.max} step={5} onChange={(v) => set('maxMessageAgeSec', Math.round(v))} format={(v) => (v === 0 ? 'Never' : `${v}s`)} />
           </SettingsRow>
           <SettingsRow onReset={resetFor('restoreOnReload')} title="Restore on reload" description="Bring back the last chat messages when the OBS source reloads." help="Off clears the overlay when you reopen OBS or start a stream. A reload in the middle of a stream (a refresh or scene switch within 2 minutes) still keeps the last messages." control={<Toggle enabled={style.restoreOnReload} onChange={() => set('restoreOnReload', !style.restoreOnReload)} />} />
@@ -2428,7 +2428,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
             <SegmentedSelect value={style.cheerDisplay ?? 'message'} onChange={(v) => set('cheerDisplay', v)} options={CHEER_DISPLAYS} />
           </SettingsRow>
           <SettingsRow onReset={resetFor('seventvEmoteChanges')} title={<span className="inline-flex items-center gap-1.5"><SevenTVLogo className="h-[11px] w-auto text-[#29b6f6]" /> Emote changes</span>} description="Show when an emote is added to, removed from or renamed in your 7TV set." help="Each change shows who made it and the emote, styled like your other events." control={<Toggle enabled={style.seventvEmoteChanges !== false} onChange={() => set('seventvEmoteChanges', style.seventvEmoteChanges === false)} />} />
-          <SettingsRow onReset={resetFor('eventStyle')} title="Style" description="A subtle tint, a thin platform-colored ring, or the StreamNook gradient wash." help="Every style shows the sender's badges and paint name.">
+          <SettingsRow onReset={resetFor('eventStyle')} title="Event style" description="A subtle tint, a thin platform-colored ring, or the StreamNook gradient wash." help="Every style shows the sender's badges and paint name.">
             <SegmentedSelect
               value={style.eventStyle}
               onChange={(v) => set('eventStyle', v)}
@@ -2468,7 +2468,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
           </SettingsSubGroup>
           )}
           <SettingsRow
-            title="Wording"
+            title="Event text"
             onReset={resetFor('eventTemplates')}
             description="Custom event text: your own wording for each event, with tokens for the details." help="Leave one blank to keep what the platform sends. Click a token to drop it in at the cursor, or open the full list to see everything you can reference."
           >
@@ -2491,7 +2491,7 @@ const OverlayEditor = ({ sectionTabs }: { sectionTabs: boolean }) => {
             ))}
           </SettingsSubGroup>
           <SettingsRow
-            title="Platforms"
+            title="Shown events"
             description="Which events show, set per platform. Each platform filters on its own."
             help={sourceProviders.length
               ? "Turn a type off and that platform's version of it never reaches the overlay. The other platforms are untouched."

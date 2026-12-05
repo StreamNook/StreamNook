@@ -14,6 +14,9 @@
     { "query": "hard to read emotes", "literals": ["hard to read", "emotes"], "alike": ["emote", "readability"] },
     { "query": "make the chat bigger", "literals": ["chat", "bigger"], "alike": ["size", "scale"] },
     { "query": "turn off animations", "literals": ["animations"], "alike": ["animation", "motion"] },
+    { "query": "disable watch streak", "literals": ["watch streak"], "alike": ["streak", "milestone"] },
+    { "query": "hide resubs", "literals": ["hide", "resubs"], "alike": ["remove", "sub", "subscription"] },
+    { "query": "collapse badges", "literals": ["collapse", "badges"], "alike": ["fold", "badge"] },
     { "query": "the a", "literals": ["the", "a"], "alike": [] }
   ],
   "finds": [
@@ -27,6 +30,10 @@
     { "query": "captions under emotes", "title": "Emote words", "top": 3 },
     { "query": "hard to read emotes", "title": "Emote words", "top": 3 },
     { "query": "donate", "title": "Fundraiser card", "top": 3 },
-    { "query": "charity", "title": "Fundraiser card", "top": 3 }
+    { "query": "charity", "title": "Fundraiser card", "top": 3 },
+    { "query": "disable watch streak", "title": "Shown events", "top": 3 },
+    { "query": "hide resubs", "title": "Shown events", "top": 3 },
+    { "query": "stop highlighting subs", "title": "Event style", "top": 5 },
+    { "query": "collapse badges", "title": "Collapse badges", "top": 3 }
   ]
 }
