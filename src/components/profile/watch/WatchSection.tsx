@@ -2,7 +2,7 @@
 // streamnook.app/src/overlay/watch/WatchSection.tsx. Reads only the WatchAnswer
 // contract and uses only React, ProviderIcon, lucide-react, and CSS tokens.
 
-import { useId, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { CalendarDays, Clock, Flame, Lock, Moon, Sprout, TrendingUp, Tv } from 'lucide-react';
 import { ProviderIcon } from '../../overlay/ProviderIcon';
 import type { ProviderId } from '../../../types/providers';
@@ -247,14 +247,17 @@ function Spec({ k, v }: { k: string; v: string }) {
   );
 }
 
-function Face({ channel, size }: { channel: WatchChannelRow & { avatar?: string }; size: number }) {
-  if (channel.avatar) {
+function Face({ channel, size }: { channel: WatchChannelRow; size: number }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (channel.avatar && failedUrl !== channel.avatar) {
     return (
       <img
         src={channel.avatar}
         alt=""
         width={size}
         height={size}
+        loading="lazy"
+        onError={() => setFailedUrl(channel.avatar ?? null)}
         style={{ width: size, height: size, borderRadius: 999, flex: '0 0 auto', objectFit: 'cover' }}
         draggable={false}
       />

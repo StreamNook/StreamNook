@@ -73,6 +73,8 @@ pub struct WatchChannelRow {
     pub name: String,
     pub hours: u64,
     pub share: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

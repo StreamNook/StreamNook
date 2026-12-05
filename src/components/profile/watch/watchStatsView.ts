@@ -31,6 +31,8 @@ export interface WatchChannelRow {
   hours: number;
   /** Percent of all tracked time, 0-100. */
   share: number;
+  /** Twitch profile picture URL (`https://static-cdn.jtvnw.net/...`), when resolved. */
+  avatar?: string;
 }
 
 export interface WatchRhythm {
