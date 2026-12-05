@@ -27,6 +27,7 @@ export function MemberProfileBackdrop({ view }: { view: MemberProfileView }) {
           atm={effectiveTheme!.atmosphere!}
           variant="profile"
           blur={!!effectiveTheme!.atmosphere!.image}
+          live
         />
       ) : tierAura ? (
         <motion.div

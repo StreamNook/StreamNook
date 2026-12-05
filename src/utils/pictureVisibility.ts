@@ -124,11 +124,18 @@ function isCovered(el: Element): boolean {
 }
 
 function settle(el: Element, entry: Watched): void {
+  const drawn = entry.onScreen && isDrawn(el);
+  const firstOpacityHidden = entry.inView === null && entry.onScreen && !drawn;
   const inView = pictureInView({
     onScreen: entry.onScreen,
-    drawn: entry.onScreen && isDrawn(el),
+    drawn,
     covered: entry.onScreen && isCovered(el),
   });
+  if (firstOpacityHidden) {
+    // Framer Motion fades (`initial={{ opacity: 0 }}`) run via JS rAF and fire
+    // no `transitionend`, so re-check once after typical entrance fades finish.
+    setTimeout(markAll, 300);
+  }
   if (inView === entry.inView) return;
   entry.inView = inView;
   entry.notify(inView);

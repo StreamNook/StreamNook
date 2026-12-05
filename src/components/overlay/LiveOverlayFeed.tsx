@@ -31,6 +31,7 @@ import { getBadgeImageUrl } from '../../services/seventvService';
 import { resolveCosmeticAsset } from '../cosmeticAssets';
 import { getAtmosphere } from '../../services/atmospheres';
 import type { Atmosphere } from '../../services/atmospheres';
+import { getNookChatStill, requestStill, subscribeNookStill } from '../../themes/nookmas/client';
 import type { BackendChatMessage } from '../../services/twitchChat';
 import type { ProviderId } from '../../types/providers';
 import { OverlayChat } from './OverlayChat';
@@ -55,6 +56,17 @@ const toOverlayAtmosphere = (atm: Atmosphere | null | undefined): OverlayAtmosph
     chatRim: atm.chatRim,
   };
 };
+
+export const fillNookStillAtmospheres = (
+  rows: ReadonlyArray<{ message: OverlayMessage; atm: Atmosphere | null | undefined }>,
+  stillUrl: string | null,
+): OverlayMessage[] =>
+  rows.map(({ message, atm }) => {
+    if (!message.atmosphere || atm?.kind !== 'nookmas-scene' || message.atmosphere.image || !stillUrl) {
+      return message;
+    }
+    return { ...message, atmosphere: { ...message.atmosphere, image: stillUrl } };
+  });
 
 export interface LiveSource { provider: ProviderId; channel: string; }
 
@@ -167,6 +179,7 @@ export const LiveOverlayFeed = ({ sources, style, superSample = 1 }: { sources: 
   // Members' StreamNook badges resolve from the cosmetics registry, which can
   // land after the rows it decorates; a quiet chat would keep the default mark.
   const cosmeticsVersion = useSyncExternalStore(subscribeCosmeticsVersion, getCosmeticsVersion, getCosmeticsVersion);
+  const nookStill = useSyncExternalStore(subscribeNookStill, getNookChatStill, getNookChatStill);
   // Each channel's FFZ moderator and VIP art, read from Rust while the overlay
   // shows custom role art (by room id; null = the room has none).
   const customRoleArt = style.ffzCustomRoleBadges === true;
@@ -264,7 +277,7 @@ export const LiveOverlayFeed = ({ sources, style, superSample = 1 }: { sources: 
     }
   }, [revision, valid, customRoleArt]);
 
-  const overlayMessages = useMemo<OverlayMessage[]>(() => {
+  const { overlayMessages, needsNookStill } = useMemo(() => {
     void revision;
     void cosmeticsVersion;
     void badgeRoomsLoaded;
@@ -304,17 +317,31 @@ export const LiveOverlayFeed = ({ sources, style, superSample = 1 }: { sources: 
       }
     }
     rows.sort((a, b) => a.seq - b.seq);
-    const out: OverlayMessage[] = [];
+    const out: Array<{ message: OverlayMessage; atm: Atmosphere | null | undefined }> = [];
+    let needsStill = false;
     for (const r of rows) {
       if (isSystemRow(r.m)) {
         const row = systemRowForOverlay(r.m, r.provider);
-        if (row) out.push(row);
+        if (row) out.push({ message: row, atm: null });
         continue;
       }
-      out.push(adapt(r.m, usersMap, roleArtFor, r.roomId));
+      const message = adapt(r.m, usersMap, roleArtFor, r.roomId);
+      const provider = r.m.provider ?? 'twitch';
+      const cosmeticsKey = r.m.user_id ? (provider === 'twitch' ? r.m.user_id : `${provider}:${r.m.user_id}`) : undefined;
+      const user = cosmeticsKey ? usersMap.get(cosmeticsKey) : undefined;
+      const atm = user?.atmosphereId && !user.themeHiddenInChat ? getAtmosphere(user.atmosphereId) : null;
+      if (atm?.kind === 'nookmas-scene' && !atm.image) needsStill = true;
+      out.push({ message, atm });
     }
-    return out;
-  }, [revision, valid, usersMap, cosmeticsVersion, customRoleArt, roleArt, badgeRoomsLoaded]);
+    return {
+      overlayMessages: fillNookStillAtmospheres(out, nookStill),
+      needsNookStill: needsStill,
+    };
+  }, [revision, valid, usersMap, cosmeticsVersion, customRoleArt, roleArt, badgeRoomsLoaded, nookStill]);
+
+  useEffect(() => {
+    if (needsNookStill) requestStill('chat');
+  }, [needsNookStill]);
 
   const anyConnected = valid.some((s) => useChatConnectionStore.getState().channels.get(sliceKeyFor(s.provider, s.channel))?.isConnected);
   const status = valid.length === 0

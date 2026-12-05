@@ -2,6 +2,9 @@ import type { Atmosphere } from '../services/atmospheres';
 import { MajorCologneChrome } from './MajorCologneChrome';
 import { parseCologneTheme } from '../services/cologneEvent';
 import { AtmosphereChatWash } from './overlay/AtmosphereChatWash';
+import { NookCanvas } from '../themes/nookmas/NookCanvas';
+import { NookStillAtmosphere } from '../themes/nookmas/NookStillAtmosphere';
+import { IS_MOBILE } from '../utils/platform';
 
 // Renders a StreamNook Atmosphere. The motion is pure CSS (the `.sn-aurora-*`
 // classes in globals.css), so it runs on the compositor off the main thread and
@@ -21,6 +24,7 @@ export const AtmosphereBackground = ({
   atm,
   variant,
   blur = false,
+  live = false,
 }: {
   atm: Atmosphere;
   variant: 'profile' | 'chat';
@@ -29,6 +33,7 @@ export const AtmosphereBackground = ({
   // sharp, but the small badge-hover card wants it. (Chat rows always blur,
   // since text sits directly on the wash.)
   blur?: boolean;
+  live?: boolean;
 }) => {
   // The 'cologne-chrome' render kind is custom chrome (animated glass texture +
   // coin + frame) drawn from the def's R2 asset URLs, not a gradient, so render it
@@ -50,6 +55,19 @@ export const AtmosphereBackground = ({
       />
     );
   }
+  if (atm.kind === 'nookmas-scene') {
+    if (live && !IS_MOBILE && variant === 'profile') {
+      return (
+        <div
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+          style={{ backgroundColor: atm.baseColor }}
+        >
+          <NookCanvas mode="atmosphere" stageShown={true} className="w-full h-full" />
+        </div>
+      );
+    }
+    return <NookStillAtmosphere atm={atm} variant={variant} blur={blur} />;
+  }
   if (variant === 'chat') {
     return <AtmosphereChatWash atm={atm} />;
   }
@@ -62,7 +80,7 @@ export const AtmosphereBackground = ({
     const blurScale = blur ? ' scale(1.12)' : '';
     return (
       <div
-        className="pointer-events-none absolute -inset-10 overflow-hidden"
+        className={`pointer-events-none absolute ${blur ? '-inset-10' : 'inset-0'} overflow-hidden`}
         style={{ backgroundColor: atm.baseColor }}
       >
         {atm.imageProfilePortrait ? (

@@ -1,8 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { MotionConfig } from 'framer-motion';
-import { useAppStore } from '../stores/AppStore';
-import type { MotionMode } from '../types';
-import { useBatteryLowPower } from '../utils/lowPower';
+import { useMotionMode } from '../themes/nookmas/useMotionMode';
 
 /**
  * Applies the user's Motion preference (Interface > Motion) across the whole
@@ -19,14 +17,7 @@ import { useBatteryLowPower } from '../utils/lowPower';
  * immediately without a reload.
  */
 export function MotionScope({ children }: { children: ReactNode }) {
-  const chosen: MotionMode = useAppStore((s) => s.settings.motion_mode) ?? 'full';
-  // Battery Saver (phone only, utils/lowPower) steps Full down to Reduced: the
-  // decorative loops stop, quick fades stay. The setting itself is untouched.
-  // Desktop Performance mode does not: swapping these rules on every focus
-  // change would replay open entrances, so it finishes CSS animations at once
-  // instead (globals.css `html[data-sn-perf]`).
-  const lowPower = useBatteryLowPower();
-  const mode: MotionMode = lowPower && chosen === 'full' ? 'reduced' : chosen;
+  const mode = useMotionMode();
 
   useEffect(() => {
     document.documentElement.dataset.motion = mode;

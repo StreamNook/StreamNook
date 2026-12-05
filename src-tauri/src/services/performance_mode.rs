@@ -152,6 +152,16 @@ impl Inputs {
         self.away_since == Some(t0)
     }
 
+    /// How long StreamNook has been out of front, or `None` while in front,
+    /// unknown, or holding one of its own dialogs open.
+    fn away_for(&self, now: Instant) -> Option<Duration> {
+        if self.in_front == Some(false) && !self.dialog_open() {
+            self.away_since.map(|t| now.saturating_duration_since(t))
+        } else {
+            None
+        }
+    }
+
     fn open_dialog(&mut self, label: &str) {
         *self.dialogs.entry(label.to_string()).or_insert(0) += 1;
     }
@@ -326,6 +336,21 @@ pub fn refresh(settings: &Settings) {
     publish();
     if background {
         tauri::async_runtime::spawn(async { poll() });
+    }
+}
+
+/// How long StreamNook has been out of front (`None` while in front, unknown,
+/// or holding one of its own dialogs open).
+pub fn away_for(now: Instant) -> Option<Duration> {
+    inputs().away_for(now)
+}
+
+/// Ask the OS who is in front right now without `poll()`'s mode/pins gate, so
+/// a stale "not in front" left by a missed hook heals before resting the scene.
+pub fn recheck_front() {
+    let gen = inputs().bump();
+    if let Some(app) = APP.get() {
+        ask(app, gen);
     }
 }
 
@@ -923,5 +948,18 @@ mod tests {
             src.contains("linux_windowing: tauri_runtime_cef::LinuxWindowing::X11"),
             "the Linux in-front check reads X11 window properties"
         );
+    }
+
+    #[test]
+    fn away_for_tracks_absence_and_clears_on_front() {
+        let t0 = Instant::now();
+        let mut i = Inputs::new();
+        assert_eq!(i.away_for(t0), None);
+        let g1 = i.bump();
+        i.answer(g1, false, t0);
+        assert_eq!(i.away_for(at(t0, 130.0)), Some(Duration::from_secs(130)));
+        let g2 = i.bump();
+        i.answer(g2, true, at(t0, 140.0));
+        assert_eq!(i.away_for(at(t0, 150.0)), None);
     }
 }

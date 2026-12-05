@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <g transform="translate(1 1.4)" fill="#000" fill-opacity="0.28">
+    <rect x="8.4" y="1" width="5.4" height="15" rx="2.7"/>
+    <rect x="8.4" y="11.6" width="16.4" height="12.4" rx="4"/>
+    <ellipse cx="7" cy="18.4" rx="2.6" ry="4.2" transform="rotate(-32 7 18.4)"/>
+    <rect x="7" y="22.6" width="18.6" height="7.4" rx="3.7"/>
+  </g>
+  <g fill="#2a070d" stroke="#2a070d" stroke-width="2.6" stroke-linejoin="round">
+    <rect x="8.4" y="1" width="5.4" height="15" rx="2.7"/>
+    <rect x="8.4" y="11.6" width="16.4" height="12.4" rx="4"/>
+    <circle cx="15.9" cy="12.9" r="2.3"/>
+    <circle cx="19.5" cy="13.6" r="2.3"/>
+    <circle cx="22.7" cy="14.6" r="2.1"/>
+    <ellipse cx="7" cy="18.4" rx="2.6" ry="4.2" transform="rotate(-32 7 18.4)"/>
+    <rect x="7" y="22.6" width="18.6" height="7.4" rx="3.7"/>
+  </g>
+  <g fill="#d9232f">
+    <rect x="8.4" y="1" width="5.4" height="15" rx="2.7"/>
+    <rect x="8.4" y="11.6" width="16.4" height="12.4" rx="4"/>
+    <circle cx="15.9" cy="12.9" r="2.3"/>
+    <circle cx="19.5" cy="13.6" r="2.3"/>
+    <circle cx="22.7" cy="14.6" r="2.1"/>
+    <ellipse cx="7" cy="18.4" rx="2.6" ry="4.2" transform="rotate(-32 7 18.4)"/>
+  </g>
+  <path d="M17.7 12.4 L17.7 16.2 M21.2 13.4 L21.2 16.8" stroke="#8e101b" stroke-width="1.1" stroke-linecap="round"/>
+  <path d="M13.8 11.6 L13.8 16" stroke="#8e101b" stroke-width="1.1" stroke-linecap="round"/>
+  <path d="M8.6 19.6 Q10.6 21.2 13 20.4" fill="none" stroke="#8e101b" stroke-width="1.1" stroke-linecap="round"/>
+  <rect x="9.6" y="2.6" width="1.4" height="9" rx="0.7" fill="#ff8088"/>
+  <rect x="7" y="22.6" width="18.6" height="7.4" rx="3.7" fill="#fff7f1"/>
+  <path d="M7.9 27.4 Q16.3 29.6 24.7 27.4" fill="none" stroke="#c9d6e6" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="10.4" cy="24.6" r="0.8" fill="#ffffff"/>
+  <circle cx="15.3" cy="24.2" r="0.8" fill="#ffffff"/>
+  <circle cx="20.4" cy="24.6" r="0.8" fill="#ffffff"/>
+</svg>

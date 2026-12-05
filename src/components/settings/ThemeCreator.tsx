@@ -13,6 +13,7 @@ import {
   OLED_THEME_ID,
   getOledTheme,
 } from '../../themes';
+import { filterUnlockedThemes, useEarnedThemeAccolades } from '../../themes/themeUnlocks';
 import type { CustomTheme, CustomThemePalette, CustomThemeColor } from '../../types';
 
 interface ThemeCreatorProps {
@@ -126,6 +127,8 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
 
   const [themeName, setThemeName] = useState(editingTheme?.name || '');
   const [baseThemeId, setBaseThemeId] = useState('winters-glass');
+  const earnedThemeAccolades = useEarnedThemeAccolades();
+  const baseThemes = filterUnlockedThemes(themes, earnedThemeAccolades, settings.theme);
   const [palette, setPalette] = useState<CustomThemePalette>(getInitialPalette);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['core', 'accent']));
   const [hasChanges, setHasChanges] = useState(false);
@@ -293,7 +296,7 @@ const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorP
               onChange={handleBaseThemeChange}
               className="flex-1"
               ariaLabel="Base theme"
-              options={themes.map((theme) => ({ value: theme.id, label: theme.name }))}
+              options={baseThemes.map((theme) => ({ value: theme.id, label: theme.name }))}
             />
             <Tooltip content="Reset to base theme" side="top">
             <button

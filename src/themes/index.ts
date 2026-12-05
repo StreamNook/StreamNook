@@ -67,9 +67,9 @@ export interface Theme {
     category: 'signature' | 'universal' | 'modern' | 'classic' | 'cozy';
     palette: ThemePalette;
     /** A light treatment that goes beyond the palette. applyTheme writes it to
-     *  `data-theme-effect` on <html>, and styles/theme-prism.css keys off it.
+     *  `data-theme-effect` on <html>, and styles/theme-*.css key off it.
      *  Palette-only themes leave it unset. */
-    effect?: 'prism';
+    effect?: 'prism' | 'nookmas';
 }
 
 // ============================================
@@ -441,12 +441,13 @@ let lastGlassStrength = 1;
 // Performance mode draws the Glassiness 0% look instead of the capped glass:
 // the large panels (Settings' liquid glass is a 35% tint) get their legibility
 // from the blur, and at the cap the page behind still showed through sharp.
+export type FlatSource = 'performance' | 'nookmas';
 let viewerGlassBlur = true;
-let performanceFlat = false;
+const flatSources = new Set<FlatSource>();
 let glassBlurEnabled = true;
 const BLUR_OFF_MAX_STRENGTH: number = builtIn.glassBlurOffMaxStrength;
 const effectiveGlassStrength = (): number => {
-    if (performanceFlat) return 0;
+    if (flatSources.size > 0) return 0;
     return glassBlurEnabled ? lastGlassStrength : Math.min(lastGlassStrength, BLUR_OFF_MAX_STRENGTH);
 };
 
@@ -740,7 +741,7 @@ export const DEFAULT_GLASS_BLUR = true;
 // backdrop-filter in globals.css, and repaints the surfaces at the capped
 // strength so the glass stays readable without frost.
 const applyEffectiveGlassBlur = (): void => {
-    const enabled = viewerGlassBlur && !performanceFlat;
+    const enabled = viewerGlassBlur && flatSources.size === 0;
     document.documentElement.setAttribute('data-blur', enabled ? 'on' : 'off');
     // Blur starts on, and stays on everywhere but Linux: repaint only on a change
     // (applyGlassStrength bumps the version then).
@@ -759,19 +760,27 @@ export const applyGlassBlur = (enabled: boolean): void => {
     applyEffectiveGlassBlur();
 };
 
+// Named flat-glass sources (desktop Performance mode, live NookMas stage):
+// while any source is on, every surface drops backdrop blur and renders solid
+// without touching the viewer's own Glassiness slider or Blur switch.
+export const setFlatSource = (source: FlatSource, on: boolean): void => {
+    const wasFlat = flatSources.size > 0;
+    if (on) flatSources.add(source);
+    else flatSources.delete(source);
+    const isFlat = flatSources.size > 0;
+    if (wasFlat === isFlat) return;
+    const blurBefore = glassBlurEnabled;
+    applyEffectiveGlassBlur();
+    // The strength moves with the flat state even when the blur was already off
+    // (the viewer's own Blur switch), and applyEffectiveGlassBlur repaints it
+    // only when the blur itself changed.
+    if (glassBlurEnabled === blurBefore) applyGlassStrength(lastGlassStrength * 100);
+};
+
 // Desktop Performance mode (utils/performanceMode): no backdrop blur and solid
 // surfaces while it is active, the viewer's own choice back after. A repeat is
 // free.
-export const setPerformanceFlat = (on: boolean): void => {
-    if (performanceFlat === on) return;
-    performanceFlat = on;
-    const blurBefore = glassBlurEnabled;
-    applyEffectiveGlassBlur();
-    // The strength moves with the mode even when the blur was already off (the
-    // viewer's own Blur switch), and applyEffectiveGlassBlur repaints it only
-    // when the blur itself changed.
-    if (glassBlurEnabled === blurBefore) applyGlassStrength(lastGlassStrength * 100);
-};
+export const setPerformanceFlat = (on: boolean): void => setFlatSource('performance', on);
 
 // ─── App font ───────────────────────────────────────────────────────────────
 // User-selectable interface font, chosen in Theme > Font. Like glassiness, it's

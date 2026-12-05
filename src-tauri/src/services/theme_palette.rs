@@ -547,7 +547,7 @@ mod tests {
 
     #[test]
     fn the_built_in_list_loads() {
-        assert_eq!(built_in_themes().len(), 22);
+        assert_eq!(built_in_themes().len(), 23);
         assert_eq!(categories().as_array().map(Vec::len), Some(5));
         assert_eq!(resolve("nope", &[], None).id, DEFAULT_THEME_ID);
     }

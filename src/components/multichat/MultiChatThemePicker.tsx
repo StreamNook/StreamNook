@@ -9,6 +9,7 @@ import {
   OLED_THEME_ID,
   DEFAULT_THEME_ID,
 } from '../../themes';
+import { filterUnlockedThemes, useEarnedThemeAccolades } from '../../themes/themeUnlocks';
 
 // A condensed theme picker for the MultiChat settings — a compact swatch grid of
 // the built-in themes (+ any custom ones), no accent/glass/font sub-controls. Theme
@@ -19,6 +20,8 @@ export default function MultiChatThemePicker() {
   const updateSettings = useAppStore((s) => s.updateSettings);
   const currentThemeId = settings.theme || DEFAULT_THEME_ID;
   const customThemes = settings.custom_themes || [];
+  const earnedThemeAccolades = useEarnedThemeAccolades();
+  const availableThemes = filterUnlockedThemes(themes, earnedThemeAccolades, currentThemeId);
 
   const select = (id: string) => {
     const theme =
@@ -30,7 +33,7 @@ export default function MultiChatThemePicker() {
 
   const cards = [
     ...customThemes.map((c) => ({ id: c.id, name: c.name, palette: customThemeToTheme(c).palette })),
-    ...themes.map((t) => ({ id: t.id, name: t.name, palette: t.palette })),
+    ...availableThemes.map((t) => ({ id: t.id, name: t.name, palette: t.palette })),
   ];
 
   return (

@@ -14,6 +14,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { notifyMemberIdentityChanged, isStreamNookUser, subscribeAtmospheresVersion, subscribeStreamNookRegistryVersion, type MemberTheme } from '../services/supabaseService';
 import { getAtmosphere } from '../services/atmospheres';
+import { isDevAtmosphere } from '../services/devAtmospheres';
 import { parseCologneTheme, type CologneCosmetics } from '../services/cologneEvent';
 import {
   getResolvedIdentity,
@@ -502,12 +503,13 @@ export function registerOwnAtmospheres(userIds: string[]): void {
 }
 
 /** Rust's answer for a member, onto one chat key (or every key they occupy). */
-function applyMemberTheme(theme: MemberTheme, chatKey?: string) {
+export function applyMemberTheme(theme: MemberTheme, chatKey?: string) {
   const memberId = theme.memberId;
   chatThemeHiddenCache.set(memberId, theme.hiddenInChat);
+  const atmId = theme.atmosphereId ?? (isDevAtmosphere(theme.theme) ? (theme.theme ?? null) : null);
   for (const key of chatKey ? [chatKey] : chatTargetsFor(memberId)) {
     pendingChatThemeHidden.set(key, theme.hiddenInChat);
-    pushAtmosphere(memberId, key, theme.atmosphereId ?? null);
+    pushAtmosphere(memberId, key, atmId);
     pushCologne(memberId, key, theme.cologne ?? null);
   }
   lastResolvedAt.set(memberId, Date.now());

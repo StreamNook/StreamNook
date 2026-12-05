@@ -599,7 +599,7 @@ export function paintAudioBoostButton(btn: Element | null, on: boolean): void {
     btn.setAttribute('aria-pressed', 'false');
     btn.setAttribute('aria-disabled', 'true');
     (btn as HTMLElement).style.opacity = '0.4';
-    (btn as HTMLElement).style.cursor = 'default';
+    (btn as HTMLElement).style.cursor = 'var(--sn-cursor-default, default)';
     if (tip) tip.textContent = 'Audio Boost: unavailable on macOS';
     return;
   }

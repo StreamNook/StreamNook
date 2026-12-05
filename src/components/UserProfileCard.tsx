@@ -73,6 +73,8 @@ import { openBadgeSpotlight } from '../stores/badgeSpotlightStore';
 import { thirdPartyBadgeRef } from '../utils/badgeSpotlight';
 import { armedFor, moderateWithToast } from '../services/moderation';
 import { TwitchCardModerate } from './profile/TwitchCardModerate';
+import { CardWatchSection } from './profile/CardWatchSection';
+import { initialProfileCardPosition } from './profile/cardPlacement';
 import { ARMED_DANGER_CLASS, useConfirmPress } from '../hooks/useConfirmPress';
 
 // messageHistory arrives from two sources:
@@ -1365,13 +1367,8 @@ const UserProfileCard = ({
     // too-small overhangs the cursor on the right. Tailwind JIT requires the
     // literal in the class string so we can't extract a shared constant — keep
     // both in lockstep manually.
-    const cardWidth = isMemberCard ? MEMBER_CARD_WIDTH : PROFILE_CARD_WIDTH, padding = 10, gap = 10;
-    const estimatedHeight = showMessages || isMemberCard ? 700 : 400;
-    let x = position.x - cardWidth - gap, y = position.y;
-    if (x < padding) x = position.x + gap;
-    if (y + estimatedHeight > window.innerHeight - padding) y = window.innerHeight - estimatedHeight - padding;
-    y = Math.max(padding, y);
-    setCardPosition({ x, y });
+    const cardWidth = isMemberCard ? MEMBER_CARD_WIDTH : PROFILE_CARD_WIDTH;
+    setCardPosition(initialProfileCardPosition(position, cardWidth, { height: window.innerHeight }, showMessages, isMemberCard));
   }, [position, showMessages, isMemberCard]);
 
   // The guess above is only a first place. A card's real height runs well past
@@ -1433,7 +1430,7 @@ const UserProfileCard = ({
   const cardStyle = useMemo(() => ({
     left: `${cardPosition.x}px`,
     top: `${cardPosition.y}px`,
-    cursor: isDragging ? 'grabbing' : 'default'
+    cursor: isDragging ? 'grabbing' : 'var(--sn-cursor-default, default)'
   }), [cardPosition, isDragging]);
 
   const isStandaloneWindow = window.location.hash.startsWith('#/profile');
@@ -2171,8 +2168,18 @@ const UserProfileCard = ({
         <div
           // glass-exempt: the atmosphere card body; an atmosphere keeps its own glass.
           ref={scrollBodyRef}
-          className={`relative z-[1] flex-1 overflow-y-auto min-h-0 scrollbar-thin ${isMemberCard && memberView.hasAtmosphere ? 'bg-[rgba(10,10,14,0.58)] backdrop-blur-[44px]' : ''}`}
-          style={isMemberCard && memberView.hasAtmosphere ? ({ '--glass-strength': '0.45' } as React.CSSProperties) : undefined}
+          className={`relative z-[1] flex-1 overflow-y-auto min-h-0 scrollbar-thin ${
+            isMemberCard && memberView.effectiveTheme?.atmosphere?.kind === 'nookmas-scene'
+              ? 'bg-[rgba(9,9,13,0.32)] sn-nookmas-profile-body'
+              : isMemberCard && memberView.hasAtmosphere
+                ? 'bg-[rgba(10,10,14,0.58)] backdrop-blur-[44px]'
+                : ''
+          }`}
+          style={
+            isMemberCard && memberView.hasAtmosphere && memberView.effectiveTheme?.atmosphere?.kind !== 'nookmas-scene'
+              ? ({ '--glass-strength': '0.45' } as React.CSSProperties)
+              : undefined
+          }
           onScroll={(e) => {
             const el = e.currentTarget;
             // Re-pin only when parked within a line or two of the bottom, so
@@ -2180,7 +2187,12 @@ const UserProfileCard = ({
             stickBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
           }}
         >
-          <motion.div className="px-4 pb-4 space-y-4" style={{ paddingTop: isMemberCard ? 14 : prefersReducedMotion ? 48 : bodyPadTop }}>
+          <motion.div
+            className={`px-4 space-y-4 ${
+              isMemberCard && memberView.effectiveTheme?.atmosphere?.kind === 'nookmas-scene' ? 'pb-40' : 'pb-4'
+            }`}
+            style={{ paddingTop: isMemberCard ? 14 : prefersReducedMotion ? 48 : bodyPadTop }}
+          >
             {/* Takeover animation. When showMessages flips true, the profile
                 body (identity + stats + badges + actions) slides UP and out and
                 the messages view slides in — a "curtain reveal" feel.
@@ -2814,6 +2826,13 @@ const UserProfileCard = ({
                 }
               />
             )}
+
+            <CardWatchSection
+              isMemberCard={isMemberCard}
+              cardMemberId={cardMemberId}
+              profilePreview={profilePreview}
+              displayName={displayName}
+            />
 
                   </motion.div>
                 )}

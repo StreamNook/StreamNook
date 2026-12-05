@@ -69,7 +69,7 @@ describe('mod buttons act only on still rows', () => {
 
   it('the dimmed look rests on the moving row', () => {
     const css = read('styles/globals.css');
-    expect(css).toMatch(/\[data-line-aim\] \.chat-message-row\[data-rows-moving\] :is\(\[data-row-dock\] button, \.sn-mod-line\),\s*\[data-line-aim\] \.chat-message-row\[data-rows-moving\] \[data-mod-act\] \{\s*opacity: 0\.28;\s*filter: grayscale\(1\);\s*cursor: default;\s*transition: none;/);
+    expect(css).toMatch(/\[data-line-aim\] \.chat-message-row\[data-rows-moving\] :is\(\[data-row-dock\] button, \.sn-mod-line\),\s*\[data-line-aim\] \.chat-message-row\[data-rows-moving\] \[data-mod-act\] \{\s*opacity: 0\.28;\s*filter: grayscale\(1\);\s*cursor: var\(--sn-cursor-default, default\);\s*transition: none;/);
     // A held message's filled Allow and Deny would read as missing at 0.28.
     expect(css).toMatch(/\[data-line-aim\] \.chat-message-row\[data-rows-moving\] \[data-mod-act\] \{\s*opacity: 0\.45;\s*\}/);
   });

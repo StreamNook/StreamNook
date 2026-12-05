@@ -29,6 +29,7 @@ import {
     DEFAULT_THEME_ID,
     type Theme,
 } from '../themes';
+import { filterUnlockedThemes, useEarnedThemeAccolades } from '../themes/themeUnlocks';
 import { getSidebarSettings, saveSidebarSettings, type SidebarMode } from './settings/InterfaceSettings';
 import { TwitchGlyph } from './ui/TwitchGlyph';
 import { TwitchSignInButton } from './ui/TwitchSignInButton';
@@ -397,6 +398,8 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
 
     // ── Theme step ──────────────────────────────────────────────────────────
     const currentThemeId = settings.theme || DEFAULT_THEME_ID;
+    const earnedThemeAccolades = useEarnedThemeAccolades();
+    const availableThemes = filterUnlockedThemes(themes, earnedThemeAccolades, currentThemeId);
     const handleSelectTheme = useCallback((themeId: string) => {
         // OLED resolves through its chosen accent like it does in Theme settings;
         // every other theme is a static entry.
@@ -730,7 +733,7 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
                                 card, which truncated most theme names and packed
                                 the swatches together. Two gives them room. */}
                             <div className={`grid gap-3 ${IS_MOBILE ? 'grid-cols-2' : 'grid-cols-3'}`}>
-                                {themes.map((t) => {
+                                {availableThemes.map((t) => {
                                     const display = t.id === OLED_THEME_ID ? getOledTheme(settings.oled_accent) : t;
                                     return (
                                         <WizardThemeCard

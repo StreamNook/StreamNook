@@ -23,10 +23,15 @@ describe('cheap-draw readers', () => {
     expect(src).not.toMatch(/\buseLowPower\b/);
   });
 
-  it('MotionScope steps Motion down from Battery Saver only', () => {
-    const src = read('src/components/MotionScope.tsx');
+  it('useMotionMode steps Motion down from Battery Saver only', () => {
+    const src = read('src/themes/nookmas/useMotionMode.ts');
     expect(src).toMatch(/\buseBatteryLowPower\(\)/);
     expect(src).not.toMatch(/\buseLowPower\b/);
+  });
+
+  it('MotionScope delegates to useMotionMode', () => {
+    const src = read('src/components/MotionScope.tsx');
+    expect(src).toMatch(/\buseMotionMode\(\)/);
   });
 
   it('ChatMessage passes still to both chat-row pictures', () => {

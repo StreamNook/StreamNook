@@ -94,6 +94,11 @@ module.exports = {
       screens: {
         '3xl': '1920px',
       },
+      cursor: {
+        pointer: 'var(--sn-cursor-pointer, pointer)',
+        default: 'var(--sn-cursor-default, default)',
+        text: 'var(--sn-cursor-text, text)',
+      },
       // Theme-aware colors using CSS variables. `live` is the LIVE indicator
       // red, pinned in globals.css and deliberately not themed.
       colors: {

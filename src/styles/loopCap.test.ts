@@ -51,6 +51,7 @@ const BTTV = '[class*="sn-bttv-anim-"]';
 // file and selector list.
 const CSS_ROWS: Record<string, Row> = {
   'components/MajorCologneChrome.css|.cologne-wash': { d: 'rest', cover: '.cologne-wash' },
+  'components/profile/watch/WatchSection.css|.sn-watch-root': { d: 'instant-ok' },
   'components/chat/listeningStrip.css|.sn-listen-dots > i': { d: 'keeps', cover: '.sn-listen-dots > i' },
   'components/chat/hoverPauseChip.css|.sn-hover-chip': { d: 'instant-ok' },
   'mobile/mobile.css|.sn-atm-breathe-1': { d: 'rest', cover: '.sn-atm-breathe-1' },
@@ -202,7 +203,6 @@ const CSS_ROWS: Record<string, Row> = {
   'styles/globals.css|.automation-progress-bar': { d: 'rests-ok' },
   'styles/globals.css|.mining-card-border::after': { d: 'rests-ok' },
   'styles/globals.css|.drops-progress-inline': { d: 'rest', cover: '.drops-progress-inline' },
-  'styles/globals.css|.drops-preview-card-right': { d: 'instant-ok' },
   'styles/globals.css|.animate-panel-slide-down': { d: 'instant-ok' },
   'styles/globals.css|.animate-panel-slide-up': { d: 'instant-ok' },
   'styles/globals.css|.sn-ethereal-text': { d: 'rests-ok' },
@@ -230,6 +230,8 @@ const CSS_ROWS: Record<string, Row> = {
   'styles/globals.css|html[data-motion] div.offline-bounce-y': { d: 'keeps', cover: '.offline-bounce-y' },
   'styles/globals.css|.sn-tbt-bar': { d: 'rest', cover: '.sn-tbt-bar' },
   'styles/globals.css|.sn-tbt-pointer': { d: 'rest', cover: '.sn-tbt-pointer' },
+  'styles/theme-nookmas.css|.sn-nook-chat-snow--far': { d: 'rests-ok' },
+  'styles/theme-nookmas.css|.sn-nook-chat-snow--near': { d: 'rests-ok' },
 };
 
 // tailwind.config.js `theme.extend.animation`.
@@ -270,10 +272,9 @@ const PULSE_LOADER_FILES = new Set([
 ]);
 
 // Arbitrary `animate-[...]` classes, by file.
-const ARBITRARY_ANIMATE: Record<string, Decision> = {
-  // The live dot pulses on hover; it rests as a still dot.
-  'components/Sidebar.tsx': 'rests-ok',
-};
+// None today: the sidebar's live dot, the last one, became the stream cards'
+// still dot (2026-12-04).
+const ARBITRARY_ANIMATE: Record<string, Decision> = {};
 
 // Inline styles and injected <style> strings that loop forever, by file.
 const INLINE_LOOPS: Record<string, Decision> = {

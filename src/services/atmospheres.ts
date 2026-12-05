@@ -65,11 +65,9 @@ export interface Atmosphere {
   // Absent is treated as 'subscriber' by the gate, for safety.
   unlock?: { kind: 'subscriber' } | { kind: 'accolade'; accoladeId: string };
   // Custom render kind. Absent = the standard gradient / image backdrop described
-  // above. 'cologne-chrome' = the CS2 Major Cologne decoration (animated glass
-  // wash + optional coin watermark + optional nine-slice gold frame), drawn by
-  // MajorCologneChrome from the chrome* URLs below instead of `layers` / `image`.
-  // One system extended for a richer render type, not a second system.
-  kind?: 'cologne-chrome';
+  // above. 'cologne-chrome' = the CS2 Major Cologne decoration; 'nookmas-scene' =
+  // Snowfall (live Worker canvas on desktop profile panel, still elsewhere).
+  kind?: 'cologne-chrome' | 'nookmas-scene';
   // R2 asset URLs for the 'cologne-chrome' kind (ignored by other kinds): the
   // seamless glass tile that scrolls, the medallion watermark, and the nine-slice
   // border. The coin / frame only paint when the viewer's add-on flags (parsed off
@@ -104,6 +102,7 @@ export const listAtmospheres = (): Atmosphere[] => listAtmosphereEntries();
 const PUBLIC_ATMOSPHERE_UNLOCKS: Record<string, string> = {
   semiquincentennial_2026: 'Semiquincentennial',
   cs2_major_cologne_2026: 'CS2 Major Cologne',
+  nookmas_2026: 'NookMas 2026',
 };
 
 export interface AtmosphereUnlock {

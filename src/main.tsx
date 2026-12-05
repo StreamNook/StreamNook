@@ -47,6 +47,8 @@ import './styles/globals.css';
 // Light treatment for the Prism theme. Separate from globals.css so the effect
 // is one self-contained sheet, and loaded after it so its selectors win.
 import './styles/theme-prism.css';
+// Winter aurora night and December cursors for the NookMas theme.
+import './styles/theme-nookmas.css';
 // Mobile layout layer. Every rule is scoped behind html[data-mobile="true"],
 // which is set just below, so importing it on desktop is inert.
 import './styles/mobile.css';

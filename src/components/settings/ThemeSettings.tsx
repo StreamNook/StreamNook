@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useAppStore } from '../../stores/AppStore';
 import { themes, themeCategories, getThemeById, applyTheme, customThemeToTheme, getThemeByIdWithCustom, applyGlassStrength, DEFAULT_GLASS_TRANSPARENCY, DEFAULT_GLASS_BLUR, applyFont, FONT_OPTIONS, DEFAULT_FONT_ID, CUSTOM_FONT_ID, SUGGESTED_FONTS, customFontStack, sanitizeFontFamily, loadSuggestionPreviews, Theme, OLED_THEME_ID, DEFAULT_OLED_ACCENT, OLED_ACCENT_PRESETS, getOledTheme, getCustomFontStatus, subscribeCustomFontStatus } from '../../themes';
+import { filterUnlockedThemes, useEarnedThemeAccolades } from '../../themes/themeUnlocks';
 import { ResetArrow, SettingsRow, SettingsSection } from './_primitives';
 import { thenRun, useSettingReset } from './settingReset';
 import { GroupFooter } from '../../mobile/ui/GroupedList';
@@ -226,6 +227,8 @@ const ThemeSettings = () => {
     const resetFor = useSettingReset();
     const currentThemeId = settings.theme || 'winters-glass';
     const customThemes = settings.custom_themes || [];
+    const earnedThemeAccolades = useEarnedThemeAccolades();
+    const availableThemes = filterUnlockedThemes(themes, earnedThemeAccolades, currentThemeId);
     
     const [isCreating, setIsCreating] = useState(false);
     const [editingTheme, setEditingTheme] = useState<CustomTheme | undefined>(undefined);
@@ -695,7 +698,7 @@ const ThemeSettings = () => {
                 )}
 
                 {themeCategories.map((category) => {
-                    const categoryThemes = themes.filter((t) => t.category === category.id);
+                    const categoryThemes = availableThemes.filter((t) => t.category === category.id);
                     if (categoryThemes.length === 0) return null;
                     return (
                         <SettingsSection key={category.id} label={category.name} description={category.description}>
@@ -811,7 +814,7 @@ const ThemeSettings = () => {
 
             {/* Theme Categories */}
             {themeCategories.map((category) => {
-                const categoryThemes = themes.filter((t) => t.category === category.id);
+                const categoryThemes = availableThemes.filter((t) => t.category === category.id);
                 if (categoryThemes.length === 0) return null;
 
                 return (

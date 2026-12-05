@@ -339,7 +339,7 @@ pub(crate) fn atmosphere_from_row(row: &Value) -> Option<Atmosphere> {
     let chat_blur = row.get("chat_blur").and_then(Value::as_f64).filter(|b| *b > 0.0).map(|b| b as f32);
     let chat_rim = text(row, "chat_rim");
     let motion = if text(row, "motion").as_deref() == Some("drift") { "drift" } else { "aurora" }.to_string();
-    let kind = text(row, "kind").filter(|k| k == "cologne-chrome");
+    let kind = text(row, "kind").filter(|k| k == "cologne-chrome" || k == "nookmas-scene");
     let unlock = match (text(row, "unlock_kind").as_deref(), text(row, "unlock_accolade_id")) {
         (Some("accolade"), Some(accolade_id)) => Unlock::Accolade { accolade_id },
         _ => Unlock::Subscriber,
@@ -943,5 +943,24 @@ mod tests {
         assert_eq!(ids.version, version());
         let wire = serde_json::to_value(&ids).unwrap();
         assert_eq!(wire, json!({ "version": version(), "members_loaded": true, "members": ["1", "2", "3"] }));
+    }
+
+    #[test]
+    fn atmosphere_kind_keeps_cologne_and_nookmas_scene_only() {
+        let row = |kind: &str| {
+            serde_json::json!({
+                "id": "k",
+                "name": "K",
+                "accent": "255, 255, 255",
+                "swatch": "#000",
+                "base_color": "#000",
+                "motion": "aurora",
+                "chat_edge": "none",
+                "kind": kind
+            })
+        };
+        assert_eq!(atmosphere_from_row(&row("nookmas-scene")).and_then(|a| a.look.kind).as_deref(), Some("nookmas-scene"));
+        assert_eq!(atmosphere_from_row(&row("cologne-chrome")).and_then(|a| a.look.kind).as_deref(), Some("cologne-chrome"));
+        assert_eq!(atmosphere_from_row(&row("other")).and_then(|a| a.look.kind), None);
     }
 }

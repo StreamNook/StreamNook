@@ -13,7 +13,8 @@ const HIGHLIGHT_KEYS = ['pink', 'purple', 'blue', 'cyan', 'green', 'yellow', 'or
 
 describe('built-in themes', () => {
   it('lists every theme once, in a known category', () => {
-    expect(themes).toHaveLength(22);
+    expect(themes).toHaveLength(23);
+    expect(themes.find((t) => t.id === 'nookmas')?.effect).toBe('nookmas');
     expect(new Set(themes.map((t) => t.id)).size).toBe(themes.length);
     const categories = new Set(themeCategories.map((c) => c.id));
     for (const theme of themes) expect(categories.has(theme.category)).toBe(true);

@@ -1,0 +1,191 @@
+/* NookMas: December cursor variables (every window wearing the theme) and
+   stage-scoped see-through card / halo / mask rules (desktop main Home). */
+
+html[data-theme-effect="nookmas"] {
+  --sn-cursor-default: url('../assets/nookmas/candy-arrow.svg') 3 2, default;
+  --sn-cursor-pointer: url('../assets/nookmas/mitten-hand.svg') 11 1, pointer;
+  --sn-cursor-text: url('../assets/nookmas/icicle-beam.svg') 16 16, text;
+  cursor: var(--sn-cursor-default);
+}
+
+/* Zero-specificity (:where) element rules so utility classes (.cursor-*),
+   :disabled, and inline styles still win. */
+:where(html[data-theme-effect="nookmas"]) :where(
+  input:not([type]):not(:disabled),
+  input[type="text"]:not(:disabled),
+  input[type="search"]:not(:disabled),
+  input[type="url"]:not(:disabled),
+  input[type="email"]:not(:disabled),
+  input[type="password"]:not(:disabled),
+  input[type="number"]:not(:disabled),
+  input[type="tel"]:not(:disabled),
+  textarea:not(:disabled),
+  [contenteditable]:not([contenteditable="false"])
+) {
+  cursor: var(--sn-cursor-text);
+}
+
+:where(html[data-theme-effect="nookmas"]) :where(
+  a:any-link,
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  input[type="color"]:not(:disabled),
+  input[type="file"]:not(:disabled),
+  input[type="button"]:not(:disabled),
+  input[type="submit"]:not(:disabled),
+  input[type="reset"]:not(:disabled)
+) {
+  cursor: var(--sn-cursor-pointer);
+}
+
+:where(html[data-theme-effect="nookmas"]) :where(label, input[type="range"]) {
+  cursor: var(--sn-cursor-default);
+}
+
+/* Override Plyr controls/sliders, range shadow parts, and literal cursor rules
+   so custom cursors never drop back to the OS cursor inside the player or header. */
+html[data-theme-effect="nookmas"] :is(
+  .plyr__control,
+  .plyr__ads,
+  .plyr__progress input[type="range"],
+  .plyr__volume input[type="range"],
+  .sn-bar-search--folded
+) {
+  cursor: var(--sn-cursor-pointer);
+}
+
+html[data-theme-effect="nookmas"] input[type="range"]::-webkit-slider-thumb,
+html[data-theme-effect="nookmas"] input[type="range"]::-webkit-slider-runnable-track {
+  cursor: inherit;
+}
+
+html[data-theme-effect="nookmas"] .sn-bar-search {
+  cursor: var(--sn-cursor-text);
+}
+
+html[data-theme-effect="nookmas"] .sn-notif-tabs {
+  cursor: var(--sn-cursor-default);
+}
+
+/* See-through stream cards and offline channel cards on stage (always, ignoring Glassiness 0%). */
+html[data-sn-nookmas-stage] .sn-nookmas-stage :is(.media-card, .glass-panel[data-avatar-key], .glass-panel[data-avatar-hover]) {
+  background-color: transparent;
+  background-image: none;
+}
+
+html[data-sn-nookmas-stage] .sn-nookmas-stage :is(.glass-panel[data-avatar-key], .glass-panel[data-avatar-hover]) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-sn-nookmas-stage] .sn-nookmas-stage .media-card {
+  border-color: rgba(255, 250, 248, 0.22);
+}
+
+/* Dark halo behind stage text so titles read cleanly over the aurora and snow. */
+html[data-sn-nookmas-stage] .sn-nookmas-stage {
+  text-shadow:
+    0 0 3px rgba(8, 8, 12, 0.95),
+    0 0 8px rgba(8, 8, 12, 0.9),
+    0 0 14px rgba(8, 8, 12, 0.72);
+}
+
+/* UA sheet resets text-shadow on form controls; inherit the stage halo before exceptions. */
+html[data-sn-nookmas-stage] :where(.sn-nookmas-stage) :is(button, input, select, textarea) {
+  text-shadow: inherit;
+}
+
+/* Inherited text-shadow paints background-clip:text black; drop-shadow instead. */
+html[data-sn-nookmas-stage] .sn-nookmas-stage :is(.bg-clip-text, .shimmer-text, .iridescent-title, .hype-train-words-lead) {
+  text-shadow: none;
+  filter: drop-shadow(0 0 4px rgba(8, 8, 12, 0.95));
+}
+
+html[data-sn-nookmas-stage] .sn-nookmas-stage :is(.card-chip, .media-card-preview *, .media-card .glass-button) {
+  text-shadow: none;
+}
+
+/* Compact sidebar rail top fade. */
+html[data-theme-effect="nookmas"] .sn-nookmas-rail-canvas {
+  -webkit-mask-image: linear-gradient(transparent, #000 40px);
+  mask-image: linear-gradient(transparent, #000 40px);
+}
+
+/* Breathing room for the aurora sky (top) and cabin/mountains (bottom), plus
+   smooth fade when idling or peeking at the full NookMas scene. */
+html[data-sn-nookmas-stage] .sn-nookmas-stage [data-home-scroll] {
+  padding-top: 7.5rem;
+  padding-bottom: 16rem;
+  transition: opacity 0.2s ease-out;
+}
+
+html[data-sn-nookmas-stage] .sn-nookmas-stage[data-nookmas-peek] [data-home-scroll] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.65s ease-in-out;
+}
+
+/* Snowfall chat atmosphere: two seamless GPU-composited snowfall layers
+   (works regardless of the viewer's own app theme; pauses in low power or reduced motion). */
+@keyframes sn-nook-snow-far {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 120px, 0);
+  }
+}
+
+@keyframes sn-nook-snow-near {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(80px, 160px, 0);
+  }
+}
+
+.sn-nook-chat-snow {
+  position: absolute;
+  pointer-events: none;
+  will-change: transform;
+  background-repeat: repeat;
+}
+
+.sn-nook-chat-snow--far {
+  top: -120px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-size: 120px 120px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cg font-family='Consolas,monospace' font-size='11' fill='%23f8fafc'%3E%3Ctext x='16' y='24' fill-opacity='0.34'%3E.%3C/text%3E%3Ctext x='56' y='12' fill-opacity='0.28'%3E%C2%B7%3C/text%3E%3Ctext x='96' y='36' fill-opacity='0.38'%3E.%3C/text%3E%3Ctext x='32' y='72' fill-opacity='0.32'%3E%C2%B7%3C/text%3E%3Ctext x='80' y='84' fill-opacity='0.36'%3E.%3C/text%3E%3Ctext x='104' y='108' fill-opacity='0.30'%3E.%3C/text%3E%3Ctext x='8' y='108' fill-opacity='0.32'%3E%C2%B7%3C/text%3E%3C/g%3E%3C/svg%3E");
+  animation: sn-nook-snow-far 7.5s steps(10, end) infinite;
+}
+
+.sn-nook-chat-snow--near {
+  top: -160px;
+  left: -80px;
+  right: 0;
+  bottom: 0;
+  background-size: 80px 160px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='160'%3E%3Cg font-family='Consolas,monospace' font-size='13' fill='%23ffffff'%3E%3Ctext x='8' y='32' fill-opacity='0.62'%3E*%3C/text%3E%3Ctext x='48' y='48' fill-opacity='0.52'%3E%C2%B7%3C/text%3E%3Ctext x='24' y='96' fill-opacity='0.58'%3E+%3C/text%3E%3Ctext x='64' y='112' fill-opacity='0.66'%3E*%3C/text%3E%3Ctext x='16' y='144' fill-opacity='0.50'%3E%C2%B7%3C/text%3E%3C/g%3E%3C/svg%3E");
+  animation: sn-nook-snow-near 5.5s steps(10, end) infinite;
+}
+
+html[data-sn-low-power] .sn-nook-chat-snow,
+html[data-motion="reduced"] .sn-nook-chat-snow,
+html[data-motion="off"] .sn-nook-chat-snow {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sn-nook-chat-snow {
+    animation: none;
+  }
+}
+
+/* Crisp text readability over the unblurred live Snowfall profile backdrop. */
+.sn-nookmas-profile-body {
+  filter: drop-shadow(0 1px 2px rgba(6, 6, 10, 0.65));
+}

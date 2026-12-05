@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <defs>
+    <clipPath id="a">
+      <path d="M3 2 L3 24.5 L8.6 19.4 L12.4 28 L16.2 26.4 L12.5 18 L20 18 Z"/>
+    </clipPath>
+  </defs>
+  <path d="M3 2 L3 24.5 L8.6 19.4 L12.4 28 L16.2 26.4 L12.5 18 L20 18 Z" transform="translate(1 1.4)" fill="#000" fill-opacity="0.28"/>
+  <path d="M3 2 L3 24.5 L8.6 19.4 L12.4 28 L16.2 26.4 L12.5 18 L20 18 Z" fill="#fff7f1"/>
+  <g clip-path="url(#a)" fill="#e01530">
+    <polygon points="1,0 4.2,0 -35.8,40 -39,40"/>
+    <polygon points="7.4,0 10.6,0 -29.4,40 -32.6,40"/>
+    <polygon points="13.8,0 17,0 -23,40 -26.2,40"/>
+    <polygon points="20.2,0 23.4,0 -16.6,40 -19.8,40"/>
+    <polygon points="26.6,0 29.8,0 -10.2,40 -13.4,40"/>
+    <polygon points="33,0 36.2,0 -3.8,40 -7,40"/>
+    <polygon points="39.4,0 42.6,0 2.6,40 -0.6,40"/>
+    <polygon points="45.8,0 49,0 9,40 5.8,40"/>
+    <polygon points="52.2,0 55.4,0 15.4,40 12.2,40"/>
+  </g>
+  <path d="M4.6 5.6 L4.6 10.5" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.1" stroke-linecap="round"/>
+  <path d="M3 2 L3 24.5 L8.6 19.4 L12.4 28 L16.2 26.4 L12.5 18 L20 18 Z" fill="none" stroke="#1d0a10" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

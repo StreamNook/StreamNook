@@ -78,7 +78,9 @@ export function MemberProfileHero({
         className="pointer-events-none absolute inset-0 z-[1]"
         style={{
           background:
-            'linear-gradient(180deg, rgba(10,10,14,0.30) 0%, rgba(10,10,14,0.55) 55%, rgba(10,10,14,0.82) 100%)',
+            effectiveTheme?.atmosphere?.kind === 'nookmas-scene'
+              ? 'linear-gradient(180deg, rgba(9,9,13,0.18) 0%, rgba(9,9,13,0.30) 60%, rgba(9,9,13,0.40) 100%)'
+              : 'linear-gradient(180deg, rgba(10,10,14,0.30) 0%, rgba(10,10,14,0.55) 55%, rgba(10,10,14,0.82) 100%)',
         }}
       />
       {/* 7TV paint accent (supporter tier): a subtle blurred wash of the

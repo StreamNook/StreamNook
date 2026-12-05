@@ -12,15 +12,24 @@
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 
 let rustHidden = false;
+let rustAway = false;
 let initialised = false;
 
-function applyHidden(next: boolean) {
-  if (rustHidden === next) return;
-  rustHidden = next;
+function applyVisibility(hidden: boolean, away: boolean) {
+  const hiddenChanged = rustHidden !== hidden;
+  const awayChanged = rustAway !== away;
+  if (!hiddenChanged && !awayChanged) return;
+  if (hiddenChanged) rustHidden = hidden;
+  if (awayChanged) rustAway = away;
   try {
-    if (next) document.documentElement.dataset.snHidden = 'true';
-    else delete document.documentElement.dataset.snHidden;
-    window.dispatchEvent(new Event('sn-visibility'));
+    if (hiddenChanged) {
+      if (hidden) document.documentElement.dataset.snHidden = 'true';
+      else delete document.documentElement.dataset.snHidden;
+      window.dispatchEvent(new Event('sn-visibility'));
+    }
+    if (awayChanged) {
+      window.dispatchEvent(new Event('sn-nookmas-visibility'));
+    }
   } catch {
     /* non-DOM context */
   }
@@ -34,8 +43,8 @@ export function initWindowVisibility(): void {
   // `listen` would take every other window's minimize for this one's.
   void Promise.resolve()
     .then(() =>
-      getCurrentWebviewWindow().listen<{ hidden: boolean }>('window-visibility', (event) => {
-        applyHidden(!!event.payload?.hidden);
+      getCurrentWebviewWindow().listen<{ hidden: boolean; away?: boolean }>('window-visibility', (event) => {
+        applyVisibility(!!event.payload?.hidden, !!event.payload?.away);
       }),
     )
     .catch(() => {
@@ -48,6 +57,20 @@ export function initWindowVisibility(): void {
 export function isWindowHidden(): boolean {
   if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return true;
   return rustHidden;
+}
+
+/** True when StreamNook has been out of front for 2 min or idle for 10 min. */
+export function isWindowAway(): boolean {
+  return rustAway;
+}
+
+/** Subscribe to away changes from Rust's window-visibility event. */
+export function onWindowAway(cb: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener('sn-nookmas-visibility', cb);
+  return () => {
+    window.removeEventListener('sn-nookmas-visibility', cb);
+  };
 }
 
 /** Subscribe to visibility changes from either source. Returns the unsubscribe. */
