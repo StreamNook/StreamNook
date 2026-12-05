@@ -509,7 +509,9 @@ pub async fn get_changed_settings(
 /// The daily settings copies kept on this device, newest first.
 #[tauri::command]
 pub async fn list_settings_backups() -> Result<Vec<crate::services::settings_backups::BackupInfo>, String> {
-    Ok(crate::services::settings_backups::list())
+    tokio::task::spawn_blocking(crate::services::settings_backups::list)
+        .await
+        .map_err(|e| format!("settings backups task failed: {e}"))
 }
 
 /// Put one day's copy back (every portable setting; accounts stay signed in).

@@ -2924,8 +2924,10 @@ https://a/sq/1417
 // channel is fetched at most once per session, and a channel with no avatar is
 // remembered as such so it is never retried in a loop.
 
-/// Session cache. `None` means "asked, and there is nothing", which must be
-/// remembered or every render would re-ask for the same missing avatar.
+/// Session cache (bounded so multi-hour YouTube browsing stays flat).
+/// `None` means "asked, and there is nothing", which must be remembered or
+/// every render would re-ask for the same missing avatar.
+const YOUTUBE_AVATARS_MAX: usize = 2000;
 static AVATARS: Lazy<tokio::sync::Mutex<std::collections::HashMap<String, Option<String>>>> =
     Lazy::new(|| tokio::sync::Mutex::new(std::collections::HashMap::new()));
 
@@ -2978,6 +2980,11 @@ pub async fn channel_avatars(channel_ids: &[String]) -> std::collections::HashMa
                 out.insert(id.clone(), u.clone());
             }
             // Store the miss too, so a channel without an avatar is asked once.
+            if cache.len() >= YOUTUBE_AVATARS_MAX && !cache.contains_key(&id) {
+                if let Some(evict) = cache.keys().next().cloned() {
+                    cache.remove(&evict);
+                }
+            }
             cache.insert(id, url);
         }
     }

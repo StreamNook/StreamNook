@@ -205,8 +205,13 @@ function store(id: string, entry: Entry): void {
   answers.delete(id);
   answers.set(id, entry);
   if (answers.size > MEMO_MAX) {
-    const oldest = answers.keys().next().value;
-    if (oldest !== undefined && !listeners.has(oldest)) answers.delete(oldest);
+    // Walk past pinned keys that still have active listeners; checking only the
+    // single oldest key stalls eviction permanently whenever a mounted avatar
+    // (e.g. own profile or broadcaster) sits at the front of the map.
+    for (const key of answers.keys()) {
+      if (answers.size <= MEMO_MAX) break;
+      if (!listeners.has(key)) answers.delete(key);
+    }
   }
   if (before?.picture?.id !== entry.picture?.id) {
     listeners.get(id)?.forEach((notify) => notify());

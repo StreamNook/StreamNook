@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::Cursor;
 use std::path::PathBuf;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+use tokio::sync::RwLock;
 
 use super::manifest::{PluginManifest, Tier};
 use super::registry::{self, GrantedCaps, InstalledPlugin, SourceEntry};
@@ -190,13 +193,76 @@ async fn http_get_text(url: &str, cap: usize) -> Result<String> {
     String::from_utf8(bytes).map_err(|_| anyhow!("{url} is not valid UTF-8"))
 }
 
+const BROWSE_INDEX_CACHE_TTL: Duration = Duration::from_secs(120);
+const BROWSE_INDEX_CACHE_MAX: usize = 16;
+const README_CACHE_TTL: Duration = Duration::from_secs(600);
+const README_CACHE_MAX: usize = 12;
+
+static BROWSE_INDEX_CACHE: OnceLock<RwLock<HashMap<(String, String), (Instant, IndexDoc)>>> =
+    OnceLock::new();
+static README_CACHE: OnceLock<RwLock<HashMap<String, (Instant, String)>>> = OnceLock::new();
+
+fn prune_and_cap<K: Eq + std::hash::Hash + Clone, V>(
+    map: &mut HashMap<K, (Instant, V)>,
+    ttl: Duration,
+    max_entries: usize,
+) {
+    map.retain(|_, (fetched_at, _)| fetched_at.elapsed() < ttl);
+    while map.len() >= max_entries {
+        if let Some(oldest_key) = map
+            .iter()
+            .min_by_key(|(_, (fetched_at, _))| *fetched_at)
+            .map(|(k, _)| k.clone())
+        {
+            map.remove(&oldest_key);
+        } else {
+            break;
+        }
+    }
+}
+
 /// Fetches marketplace README markdown for the detail page (1 MiB cap,
-/// https only). Presentation only; rendered client side as plain markdown.
+/// https only), with a bounded 10-minute in-memory cache so reopening details is instant.
+/// Presentation only; rendered client side as plain markdown.
 pub async fn fetch_readme(url: &str) -> Result<String> {
     if !url.starts_with("https://") {
         bail!("readme_url must be an https URL");
     }
-    http_get_text(url, 1024 * 1024).await
+    let cache = README_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
+    {
+        let guard = cache.read().await;
+        if let Some((fetched_at, text)) = guard.get(url) {
+            if fetched_at.elapsed() < README_CACHE_TTL {
+                return Ok(text.clone());
+            }
+        }
+    }
+    let text = http_get_text(url, 1024 * 1024).await?;
+    let mut guard = cache.write().await;
+    prune_and_cap(&mut guard, README_CACHE_TTL, README_CACHE_MAX);
+    guard.insert(url.to_string(), (Instant::now(), text.clone()));
+    Ok(text)
+}
+
+/// Fetches and verifies a marketplace index with a bounded short in-memory browse cache.
+/// Install/probe paths still call `fetch_index` directly so signatures are
+/// always freshly verified before executing or trusting a plugin.
+pub async fn fetch_index_cached(url: &str, pinned_operator_key: &str) -> Result<IndexDoc> {
+    let key = (url.to_string(), pinned_operator_key.to_string());
+    let cache = BROWSE_INDEX_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
+    {
+        let guard = cache.read().await;
+        if let Some((fetched_at, doc)) = guard.get(&key) {
+            if fetched_at.elapsed() < BROWSE_INDEX_CACHE_TTL {
+                return Ok(doc.clone());
+            }
+        }
+    }
+    let (doc, _) = fetch_index(url, Some(pinned_operator_key)).await?;
+    let mut guard = cache.write().await;
+    prune_and_cap(&mut guard, BROWSE_INDEX_CACHE_TTL, BROWSE_INDEX_CACHE_MAX);
+    guard.insert(key, (Instant::now(), doc.clone()));
+    Ok(doc)
 }
 
 /// Fetches and verifies an index document. With `pinned_operator_key` set,
@@ -207,8 +273,11 @@ pub async fn fetch_index(
     url: &str,
     pinned_operator_key: Option<&str>,
 ) -> Result<(IndexDoc, String)> {
-    let body = http_get_bytes(url, MAX_INDEX_BYTES).await?;
-    let signature = http_get_text(&format!("{url}.minisig"), 64 * 1024).await?;
+    let sig_url = format!("{url}.minisig");
+    let (body, signature) = tokio::try_join!(
+        http_get_bytes(url, MAX_INDEX_BYTES),
+        http_get_text(&sig_url, 64 * 1024),
+    )?;
     let doc: IndexDoc =
         serde_json::from_slice(&body).map_err(|e| anyhow!("index parse error: {e}"))?;
     if doc.format != 1 {

@@ -12,7 +12,8 @@ import { useT } from '../../i18n';
  *  settings state (Keep on top), drawn as a card above the size presets. */
 const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
   const t = useT();
-  const { settings, updateSettings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
+  const { updateSettings } = useAppStore.getState();
   const resetPreset = useSettingReset()(['compact_view.selectedPresetId', DEFAULT_COMPACT_PRESET_ID]);
   
   // Get current settings with defaults

@@ -9,7 +9,8 @@ import { useSettingReset } from './settingReset';
 
 import { Logger } from '../../utils/logger';
 const CacheSettings = () => {
-  const { settings, updateSettings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
+  const { updateSettings } = useAppStore.getState();
   const resetFor = useSettingReset();
   /** What the cache currently holds, shown under the buttons. Null until asked. */
   const [cacheInfo, setCacheInfo] = useState<string | null>(null);

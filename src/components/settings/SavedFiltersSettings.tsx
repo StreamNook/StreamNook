@@ -35,7 +35,8 @@ interface Validation {
 }
 
 const SavedFiltersSettings = () => {
-  const { settings, updateSettings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
+  const { updateSettings } = useAppStore.getState();
   const filters = settings.chat_query?.filters ?? [];
 
   const write = (next: SavedChatFilter[]) => {

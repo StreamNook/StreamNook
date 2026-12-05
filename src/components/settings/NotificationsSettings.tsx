@@ -181,7 +181,8 @@ const TryButton = ({ onClick }: { onClick: () => void }) => {
 
 const NotificationsSettings = () => {
   const t = useT();
-  const { settings, updateSettings, addToast } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
+  const { updateSettings, addToast } = useAppStore.getState();
   const resetFor = useSettingReset();
   const alertTypes = useAlertTypes();
   const noticeTypes = useNoticeTypes();

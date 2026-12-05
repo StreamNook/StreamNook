@@ -72,32 +72,60 @@ function campaignHasMineableDrop(c: DropCampaign): boolean {
     );
 }
 
+// Module-level SWR cache so reopening Drops paints the last overview on frame 1
+// without flashing the sign-in wall while get_cached_drops_overview resolves.
+const dropsCenterCache: {
+    userId: string | null;
+    overview: DropsOverview | null;
+    isAuthenticated: boolean;
+    dropsSettings: DropsSettings | null;
+    externalDropsProviderId: string | null;
+} = {
+    userId: null,
+    overview: null,
+    isAuthenticated: false,
+    dropsSettings: null,
+    externalDropsProviderId: null,
+};
+
 export default function DropsCenter() {
+    const activeUserId = useAppStore((s) => s.currentUser?.user_id ?? null);
+    const cacheHit = dropsCenterCache.userId === activeUserId && dropsCenterCache.overview !== null;
+    const seededOverview = cacheHit ? dropsCenterCache.overview : null;
+
     // Data State
-    const [unifiedGames, setUnifiedGames] = useState<UnifiedGame[]>([]);
-    const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
-    const [completedDrops, setCompletedDrops] = useState<CompletedDrop[]>([]);
-    const [statistics, setStatistics] = useState<DropsStatistics | null>(null);
-    const [progress, setProgress] = useState<DropProgress[]>([]);
-    const [earnedBadgeTitles, setEarnedBadgeTitles] = useState<Set<string>>(new Set());
+    const [unifiedGames, setUnifiedGames] = useState<UnifiedGame[]>(() => seededOverview?.games ?? []);
+    const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>(() => seededOverview?.inventory_items ?? []);
+    const [completedDrops, setCompletedDrops] = useState<CompletedDrop[]>(() => seededOverview?.completed_drops ?? []);
+    const [statistics, setStatistics] = useState<DropsStatistics | null>(() => seededOverview?.statistics ?? null);
+    const [progress, setProgress] = useState<DropProgress[]>(() =>
+        seededOverview ? overlayWatchTiers(seededOverview.progress, getWatchDrops()?.view) : [],
+    );
+    const [earnedBadgeTitles, setEarnedBadgeTitles] = useState<Set<string>>(
+        () => new Set(seededOverview?.earned_badge_titles ?? []),
+    );
     // Earned badge titles plus Twitch's global badge catalog. Used to tell a global
     // badge reward (e.g. "YOU GOT THIS") apart from an in-game item, since both can carry
     // a null distribution_type and the same generic quests asset URL.
-    const [knownBadgeTitles, setKnownBadgeTitles] = useState<Set<string>>(new Set());
-    const [lockedDrops, setLockedDrops] = useState<Record<string, string>>({});
-    const [isLoading, setIsLoading] = useState(true);
+    const [knownBadgeTitles, setKnownBadgeTitles] = useState<Set<string>>(
+        () => new Set(seededOverview?.known_badge_titles ?? []),
+    );
+    const [lockedDrops, setLockedDrops] = useState<Record<string, string>>(() => seededOverview?.locked_drops ?? {});
+    const [isLoading, setIsLoading] = useState(() => !cacheHit);
     const [, setError] = useState<string | null>(null);
 
     // Auth State
-    const [isAuthenticated, setIsAuthenticated] = useState(false);
+    const [isAuthenticated, setIsAuthenticated] = useState(() => (cacheHit ? dropsCenterCache.isAuthenticated : false));
     const [isAuthenticating, setIsAuthenticating] = useState(false);
 
     // Automation State
-    const [dropProgress, setDropProgress] = useState<DropProgressStatus | null>(null);
+    const [dropProgress, setDropProgress] = useState<DropProgressStatus | null>(() => useAppStore.getState().liveDropProgress);
     // Id of a plugin that provides drops automation, or null. When set, the
     // cockpit's collect controls drive the plugin through the general hooks
     // instead of the built-in automation. Core never names the plugin.
-    const [externalDropsProviderId, setExternalDropsProviderId] = useState<string | null>(null);
+    const [externalDropsProviderId, setExternalDropsProviderId] = useState<string | null>(
+        () => dropsCenterCache.externalDropsProviderId,
+    );
 
     // UI State
     const [activeTab, setActiveTab] = useState<Tab>('games');
@@ -121,7 +149,8 @@ export default function DropsCenter() {
     const [showCompletedGames, setShowCompletedGames] = useState(false);
     const [selectedGame, setSelectedGame] = useState<UnifiedGame | null>(null);
     const [, setIsLoadingGameDetail] = useState(false);
-    const { addToast, setShowDropsOverlay, dropsSearchTerm, setDropsSearchTerm, loginToTwitch } = useAppStore();
+    const { addToast, setShowDropsOverlay, setDropsSearchTerm, loginToTwitch } = useAppStore.getState();
+    const dropsSearchTerm = useAppStore((s) => s.dropsSearchTerm);
     const twitchSignedIn = useAppStore((s) => s.isAuthenticated);
     
 
@@ -129,8 +158,8 @@ export default function DropsCenter() {
     // Channel Picker State
 
     // Settings State
-    const [dropsSettings, setDropsSettings] = useState<DropsSettings | null>(null);
-    const [modelFavorites, setModelFavorites] = useState<string[]>([]);
+    const [dropsSettings, setDropsSettings] = useState<DropsSettings | null>(() => dropsCenterCache.dropsSettings);
+    const [modelFavorites, setModelFavorites] = useState<string[]>(() => seededOverview?.favorite_games ?? []);
 
     // Ref for the games container to scroll to top when automation starts
     const gamesContainerRef = useRef<HTMLDivElement>(null);
@@ -235,6 +264,9 @@ export default function DropsCenter() {
     // Take the Drops model Rust built (services/drops_overview.rs). The open
     // detail panel holds a snapshot of one game, so it is re-picked by id.
     const applyOverview = (overview: DropsOverview) => {
+        dropsCenterCache.userId = useAppStore.getState().currentUser?.user_id ?? null;
+        dropsCenterCache.overview = overview;
+        dropsCenterCache.isAuthenticated = true;
         // The overview's per-drop counters zero a claimed tier; the campaign
         // earning here takes the model's clock, the numbers the badge shows.
         setProgress(overlayWatchTiers(overview.progress, getWatchDrops()?.view));
@@ -254,6 +286,10 @@ export default function DropsCenter() {
         try {
             const authenticated = await invoke<boolean>('is_drops_authenticated');
             setIsAuthenticated(authenticated);
+            if (!authenticated) {
+                dropsCenterCache.overview = null;
+                dropsCenterCache.isAuthenticated = false;
+            }
             return authenticated;
         } catch (err) {
             Logger.error('Failed to check drops authentication:', err);
@@ -312,6 +348,7 @@ export default function DropsCenter() {
         const refreshProvider = async () => {
             try {
                 const id = await invoke<string | null>('plugins_provides', { feature: 'drops.automation' });
+                dropsCenterCache.externalDropsProviderId = id ?? null;
                 if (!disposed) setExternalDropsProviderId(id ?? null);
             } catch { /* plugin host unavailable */ }
         };
@@ -590,7 +627,10 @@ export default function DropsCenter() {
             // Settings only order the grid (favourites), so they never hold
             // the page up.
             invoke<DropsSettings>('get_drops_settings')
-                .then(setDropsSettings)
+                .then((s) => {
+                    dropsCenterCache.dropsSettings = s;
+                    setDropsSettings(s);
+                })
                 .catch((e) => Logger.error(e));
 
             // The last model Rust built for this Drops sign-in draws at once;

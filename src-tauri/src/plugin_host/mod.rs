@@ -491,9 +491,7 @@ impl PluginHost {
                 source: p.source.clone(),
                 granted: p.granted.clone(),
                 credential_consent: p.credential_consent.clone(),
-                has_panel: registry::panel_schema_path(&p.id)
-                    .map(|path| path.exists())
-                    .unwrap_or(false),
+                has_panel: registry::panel_schema_exists(&p.id),
             })
             .collect()
     }
@@ -575,7 +573,7 @@ impl PluginHost {
                 .map(|s| s.operator_pubkey.clone())
                 .ok_or_else(|| anyhow!("source not found; add it first"))?
         };
-        let (doc, _) = install::fetch_index(url, Some(&pinned)).await?;
+        let doc = install::fetch_index_cached(url, &pinned).await?;
         // Filter the LISTING, not just the install step. A plugin with no build
         // for this platform is not "available but broken" - it is not
         // available, and showing it only to fail at the final click is worse

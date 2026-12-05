@@ -52,7 +52,8 @@ const EDGE_DESCRIPTION: Record<ModEdge, string> = {
 const ModerationSettings = () => {
   // The page grows like Chat's to make room for the pinned preview.
   useRequestSettingsWide(!IS_MOBILE);
-  const { settings, updateSettings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
+  const { updateSettings } = useAppStore.getState();
   const mod = settings.moderation ?? {};
   const confirmBans = mod.confirm_bans ?? false;
   const resetFor = useSettingReset();

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   Maximize2,
   Minimize2,
@@ -22,7 +23,7 @@ import { Logger } from '../../utils/logger';
 import { LiveAlertMenuRow } from '../LiveAlertMenuRow';
 
 const ROW =
-  'flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium text-textSecondary transition-all hover:bg-white/[0.06] hover:text-white';
+  'flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-white';
 
 /**
  * Right-click menu for one MultiNook tile.
@@ -38,7 +39,15 @@ const ROW =
  * `promoteSlotToSolo`: the picture does not stop, because the relay already
  * serving this tile is handed straight to the solo player.
  */
+/** Thin shell so closed MultiNookTileMenu holds zero multiNookStore / AppStore subscriptions. */
 export const MultiNookTileMenu: React.FC = () => {
+  const isTileOpen = useContextMenuStore((s) => s.isOpen && s.menuType === 'multinook-tile');
+  if (!isTileOpen) return null;
+  return <MultiNookTileMenuOpen />;
+};
+
+const MultiNookTileMenuOpen: React.FC = () => {
+  const { closeMenu, toggleFollow } = useContextMenuStore.getState();
   const {
     isOpen,
     x,
@@ -48,9 +57,18 @@ export const MultiNookTileMenu: React.FC = () => {
     menuType,
     isFollowing,
     isCheckingFollow,
-    closeMenu,
-    toggleFollow,
-  } = useContextMenuStore();
+  } = useContextMenuStore(
+    useShallow((s) => ({
+      isOpen: s.isOpen,
+      x: s.x,
+      y: s.y,
+      stream: s.stream,
+      slotId: s.slotId,
+      menuType: s.menuType,
+      isFollowing: s.isFollowing,
+      isCheckingFollow: s.isCheckingFollow,
+    })),
+  );
 
   const slots = usemultiNookStore((s) => s.slots);
   const maximizedSlotId = usemultiNookStore((s) => s.maximizedSlotId);

@@ -153,10 +153,15 @@ function PanelHost() {
   );
 }
 
+let cachedMyClips: MyClip[] | null = null;
+
 /** Rust's list into `set`; a failed read keeps what shows (or shows none). */
 function readClips(set: (f: (before: MyClip[] | null) => MyClip[] | null) => void): Promise<void> {
   return invoke<MyClip[]>('my_clips_list').then(
-    (list) => set(() => list),
+    (list) => {
+      cachedMyClips = list;
+      set(() => list);
+    },
     (e: unknown) => {
       Logger.warn('[MyClips] could not read Your clips:', e);
       set((before) => before ?? []);
@@ -167,8 +172,9 @@ function readClips(set: (f: (before: MyClip[] | null) => MyClip[] | null) => voi
 const clipsCount = (n: number) => (n === 1 ? '1 clip' : `${n} clips`);
 
 function MyClipsPanel({ onClose }: { onClose: () => void }) {
-  // null until the first answer, so "No clips yet" never flashes before it.
-  const [clips, setClips] = useState<MyClip[] | null>(null);
+  // Seed from last read so reopening paints immediately while refreshing quietly;
+  // null on the very first open so "No clips yet" never flashes before it.
+  const [clips, setClips] = useState<MyClip[] | null>(() => cachedMyClips);
   const load = useCallback(() => readClips(setClips), []);
 
   useEffect(() => {

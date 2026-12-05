@@ -78,6 +78,8 @@ const SECTIONS: { role: RoleKey; label: string; icon: LucideIcon }[] = [
   { role: 'viewers', label: 'Viewers', icon: Users },
 ];
 
+const CHATTERS_CACHE_MAX = 8;
+const CHATTERS_CACHE_TTL_MS = 2 * 60_000;
 const chattersCache = new Map<string, { data: ChannelChatters; ts: number }>();
 
 type LoadState =
@@ -90,7 +92,18 @@ type LoadState =
 // refresh/retry handlers without tripping the no-setState-in-effect lint.
 async function fetchChatters(broadcasterId: string, channelLogin: string): Promise<ChannelChatters> {
   const data = await invoke<ChannelChatters>('get_channel_chatters', { broadcasterId, channelLogin });
-  chattersCache.set(channelLogin.toLowerCase(), { data, ts: Date.now() });
+  const key = channelLogin.toLowerCase();
+  const now = Date.now();
+  chattersCache.delete(key);
+  for (const [k, v] of chattersCache) {
+    if (now - v.ts > CHATTERS_CACHE_TTL_MS) chattersCache.delete(k);
+  }
+  while (chattersCache.size >= CHATTERS_CACHE_MAX) {
+    const oldest = chattersCache.keys().next().value;
+    if (oldest === undefined) break;
+    chattersCache.delete(oldest);
+  }
+  chattersCache.set(key, { data, ts: now });
   return data;
 }
 

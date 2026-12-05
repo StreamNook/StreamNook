@@ -14,8 +14,9 @@ import { useAppStore } from '../../stores/AppStore';
 import { registerSongsSurface } from '../../utils/songHistory';
 import ErrorBoundary from '../ErrorBoundary';
 import { songLayerOpen } from '../../utils/songLinks';
+import { overlayLoaders } from '../../utils/menuPrefetch';
 
-const SongsPanel = lazy(() => import('./SongsPanel'));
+const SongsPanel = lazy(overlayLoaders.songsPanel);
 
 /** What Tab can reach inside the dialog: shown, enabled controls. */
 function tabStops(root: HTMLElement): HTMLElement[] {

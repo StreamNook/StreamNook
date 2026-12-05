@@ -74,6 +74,9 @@ pub struct HistoryStats {
 }
 
 static RINGS: OnceLock<Mutex<HashMap<String, VecDeque<HistEntry>>>> = OnceLock::new();
+/// Hard cap on distinct channels held in memory so channel hopping (including
+/// non-Twitch platforms that don't call `clear_channel`) stays bounded.
+const MAX_RING_CHANNELS: usize = 32;
 static CAP: AtomicUsize = AtomicUsize::new(1000);
 /// How many of a ring's newest entries the duplicate check reads: more than a
 /// rejoin backfill (recent-messages sends up to 800) can overlap.
@@ -151,6 +154,19 @@ impl ChatHistory {
         };
         let cap = Self::cap();
         let Ok(mut map) = rings().lock() else { return };
+        if !map.contains_key(&facts.channel_key) && map.len() >= MAX_RING_CHANNELS {
+            // Evict the least-recently-active channel ring (smallest newest ts_ms).
+            if let Some(evict_key) = map
+                .iter()
+                .min_by_key(|(_, dq)| dq.back().map(|e| e.ts_ms).unwrap_or(0))
+                .map(|(k, _)| k.clone())
+            {
+                map.remove(&evict_key);
+                if let Ok(mut rooms) = room_keys().lock() {
+                    rooms.retain(|_, v| v != &evict_key);
+                }
+            }
+        }
         let ring = match map.entry(facts.channel_key.clone()) {
             std::collections::hash_map::Entry::Occupied(o) => o.into_mut(),
             std::collections::hash_map::Entry::Vacant(v) => {
@@ -276,11 +292,17 @@ impl ChatHistory {
         if let Ok(mut map) = rings().lock() {
             map.remove(&key);
         }
+        if let Ok(mut rooms) = room_keys().lock() {
+            rooms.retain(|_, v| v != &key);
+        }
     }
 
     pub fn clear_all() {
         if let Ok(mut map) = rings().lock() {
             map.clear();
+        }
+        if let Ok(mut rooms) = room_keys().lock() {
+            rooms.clear();
         }
     }
 

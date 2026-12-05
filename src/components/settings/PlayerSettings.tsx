@@ -111,7 +111,8 @@ const FillPreview = ({ on }: { on: boolean }) => {
 };
 
 const PlayerSettings = () => {
-  const { settings, updateSettings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
+  const { updateSettings } = useAppStore.getState();
   const resetFor = useSettingReset();
   const zoomToFill = useZoomToFill();
 

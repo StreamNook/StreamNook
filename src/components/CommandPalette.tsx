@@ -146,6 +146,15 @@ function resultsFor(queryKey: string, results: SearchResults): PaletteItem[] {
 
 export default function CommandPalette() {
   const isOpen = useAppStore((s) => s.isCommandPaletteOpen);
+  return (
+    <AnimatePresence>
+      {isOpen && <CommandPaletteDialog />}
+    </AnimatePresence>
+  );
+}
+
+function CommandPaletteDialog() {
+  const isOpen = true;
   const closeCommandPalette = useAppStore((s) => s.closeCommandPalette);
   // Set by the store each time the palette opens (SN-758): the preview
   // pictures' freshness stamp, and the text the title bar's search handed over.
@@ -293,8 +302,10 @@ export default function CommandPalette() {
     };
   }, [query, isOpen]);
 
-  // Build the flat, ranked result set.
+  // Build the flat, ranked result set. Skip all work while the palette is
+  // closed so chat-user / stream updates never churn sections invisibly.
   const sections = useMemo<RenderSection[]>(() => {
+    if (!isOpen) return [];
     const queryLower = query.trim().toLowerCase();
     const followed = getFollowedItems();
     const chatters = getRecentChatterItems();
@@ -431,6 +442,7 @@ export default function CommandPalette() {
     snippetAliasesVersion,
     snippetCustomVersion,
     localeRevision,
+    isOpen,
   ]);
 
   // Eagerly warm the current stream's about cache so its social-link rows
@@ -539,8 +551,6 @@ export default function CommandPalette() {
   const placeholder = t('palette-placeholder');
 
   return (
-    <AnimatePresence>
-      {isOpen && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -629,8 +639,6 @@ export default function CommandPalette() {
             </div>
           </motion.div>
         </motion.div>
-      )}
-    </AnimatePresence>
   );
 }
 

@@ -62,13 +62,50 @@ fn in_use(slug: &str) -> bool {
     in_use_set().lock().map(|s| s.contains(slug)).unwrap_or(false)
 }
 
-/// The channel's chat was left: its retries stop and its held rows go.
+/// Keep at most this many recently visited idle Kick channels in memory so
+/// channel hopping stays bounded without losing instant re-entry.
+const MAX_IDLE_KICK_EMOTE_ROOMS: usize = 12;
+
+/// The channel's chat was left: its retries stop, its held rows go, and idle
+/// rooms beyond the cap are evicted from memory.
 pub fn release(slug: &str) {
     let slug = slug.to_lowercase();
-    if let Ok(mut s) = in_use_set().lock() {
-        s.remove(&slug);
-    }
+    let active: HashSet<String> = match in_use_set().lock() {
+        Ok(mut s) => {
+            s.remove(&slug);
+            s.clone()
+        }
+        Err(_) => HashSet::new(),
+    };
     HELD.drop_key(&slug);
+
+    if let Ok(mut s) = store().lock() {
+        let mut idle: Vec<(String, Instant)> = s
+            .iter()
+            .filter(|(k, _)| !active.contains(*k))
+            .map(|(k, v)| (k.clone(), v.fetched_at))
+            .collect();
+        if idle.len() > MAX_IDLE_KICK_EMOTE_ROOMS {
+            idle.sort_by_key(|(_, ts)| *ts);
+            let drop_count = idle.len() - MAX_IDLE_KICK_EMOTE_ROOMS;
+            for (k, _) in idle.into_iter().take(drop_count) {
+                s.remove(&k);
+            }
+        }
+    }
+    if let Ok(mut n) = native_store().lock() {
+        if n.len() > MAX_IDLE_KICK_EMOTE_ROOMS + active.len() {
+            let idle_keys: Vec<String> = n
+                .keys()
+                .filter(|k| !active.contains(*k))
+                .cloned()
+                .collect();
+            let drop_count = idle_keys.len().saturating_sub(MAX_IDLE_KICK_EMOTE_ROOMS);
+            for k in idle_keys.into_iter().take(drop_count) {
+                n.remove(&k);
+            }
+        }
+    }
 }
 
 /// Keeps a published row for a re-bake when its channel's 7TV table is not

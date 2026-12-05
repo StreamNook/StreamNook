@@ -417,6 +417,11 @@ pub async fn channel_avatars(slugs: &[String]) -> HashMap<String, String> {
             .filter(|s| !s.is_empty())?
             .to_string();
         if let Ok(mut c) = avatar_cache().lock() {
+            if c.len() >= KICK_AVATARS_MAX && !c.contains_key(&slug_lc) {
+                if let Some(evict) = c.keys().next().cloned() {
+                    c.remove(&evict);
+                }
+            }
             c.insert(slug_lc, pic.clone());
         }
         Some((slug, pic))
@@ -427,8 +432,8 @@ pub async fn channel_avatars(slugs: &[String]) -> HashMap<String, String> {
     pairs.into_iter().flatten().collect()
 }
 
-/// Resolved channel avatars by slug. Permanent urls, so this never expires
-/// within a session.
+/// Resolved channel avatars by slug, bounded so multi-hour browsing stays flat.
+const KICK_AVATARS_MAX: usize = 2000;
 static KICK_AVATARS: OnceLock<std::sync::Mutex<HashMap<String, String>>> = OnceLock::new();
 
 fn avatar_cache() -> &'static std::sync::Mutex<HashMap<String, String>> {

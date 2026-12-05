@@ -15,7 +15,8 @@ const DEFAULT_DELAY_MS = 1000;
 const formatDelay = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(ms % 1000 === 0 ? 0 : 2)} s` : `${ms} ms`);
 
 const ChatBurstSettings = () => {
-  const { settings, updateSettings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
+  const { updateSettings } = useAppStore.getState();
   const resetFor = useSettingReset();
   const prefs = settings.chat_burst;
   const delay = prefs?.delay_ms ?? DEFAULT_DELAY_MS;

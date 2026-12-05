@@ -82,23 +82,45 @@ fn in_use(key: &str) -> bool {
     in_use_map().lock().map(|m| m.get(key).is_some_and(|ids| !ids.is_empty())).unwrap_or(false)
 }
 
+/// Keep at most this many recently visited idle YouTube channels in memory so
+/// channel hopping stays bounded without losing instant re-entry.
+const MAX_IDLE_YT_EMOTE_ROOMS: usize = 12;
+
 /// The chat opened as `identifier` was left: a channel no chat shows any more
-/// stops its retries and lets its held rows go.
+/// stops its retries, lets its held rows go, and evicts idle rooms past the cap.
 pub fn release(identifier: &str) {
     let identifier = identifier.to_lowercase();
     let mut gone = Vec::new();
-    if let Ok(mut m) = in_use_map().lock() {
-        m.retain(|key, ids| {
-            ids.remove(&identifier);
-            if ids.is_empty() {
-                gone.push(key.clone());
-                return false;
-            }
-            true
-        });
-    }
+    let active: HashSet<String> = match in_use_map().lock() {
+        Ok(mut m) => {
+            m.retain(|key, ids| {
+                ids.remove(&identifier);
+                if ids.is_empty() {
+                    gone.push(key.clone());
+                    return false;
+                }
+                true
+            });
+            m.keys().cloned().collect()
+        }
+        Err(_) => HashSet::new(),
+    };
     for key in gone {
         HELD.drop_key(&key);
+    }
+    if let Ok(mut s) = store().lock() {
+        let mut idle: Vec<(String, Instant)> = s
+            .iter()
+            .filter(|(k, _)| !active.contains(*k))
+            .map(|(k, v)| (k.clone(), v.fetched_at))
+            .collect();
+        if idle.len() > MAX_IDLE_YT_EMOTE_ROOMS {
+            idle.sort_by_key(|(_, ts)| *ts);
+            let drop_count = idle.len() - MAX_IDLE_YT_EMOTE_ROOMS;
+            for (k, _) in idle.into_iter().take(drop_count) {
+                s.remove(&k);
+            }
+        }
     }
 }
 

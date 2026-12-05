@@ -113,56 +113,56 @@ const FAVORITES_GRAIN_MASK =
   'linear-gradient(to bottom, transparent 0%, white 38%, white 62%, transparent 100%)';
 
 const QuickAddButton = ({ stream }: { stream: TwitchStream }) => {
-    const { addSlot, slots, triggerAddAnimation } = usemultiNookStore();
-    const [rotation, setRotation] = useState(0); 
+    const rowKey = makeKey(streamProvider(stream), stream.user_login);
+    // Subscribe only to whether this tile is already in MultiNook; avoids
+    // re-rendering every card on unrelated MultiNook state changes.
+    const alreadyInMultiNook = usemultiNookStore((s) =>
+        s.slots.some((slot) => makeKey(slot.provider ?? 'twitch', slot.channelLogin) === rowKey),
+    );
+    const { addSlot, triggerAddAnimation } = usemultiNookStore.getState();
+    const [rotation, setRotation] = useState(0);
+    const [cardHovered, setCardHovered] = useState(false);
     const buttonRef = useRef<HTMLButtonElement>(null);
 
-    // Compute the dynamic rotation pointing toward the return button
-    const handleHover = () => {
+    // Compute the dynamic rotation ONLY when the user hovers the card, instead
+    // of calling getBoundingClientRect() on mount and binding a window.resize
+    // listener per stream card.
+    const computeAngle = useCallback(() => {
         if (!buttonRef.current) return;
         const targetBtn = document.getElementById('multinook-return-button');
-        if (targetBtn) {
-            const targetRect = targetBtn.getBoundingClientRect();
-            const sourceRect = buttonRef.current.getBoundingClientRect();
-            
-            const targetX = targetRect.left + (targetRect.width / 2);
-            const targetY = targetRect.top + (targetRect.height / 2);
-            const sourceX = sourceRect.left + (sourceRect.width / 2);
-            const sourceY = sourceRect.top + (sourceRect.height / 2);
-            
-            const angle = Math.atan2(targetY - sourceY, targetX - sourceX) * (180 / Math.PI);
-            // ArrowUpRight points initially to top right (-45 Cartesian). Offset sets it naturally.
-            setRotation(angle + 45);
-        }
-    };
+        if (!targetBtn) return;
+        const targetRect = targetBtn.getBoundingClientRect();
+        const sourceRect = buttonRef.current.getBoundingClientRect();
+        const targetX = targetRect.left + (targetRect.width / 2);
+        const targetY = targetRect.top + (targetRect.height / 2);
+        const sourceX = sourceRect.left + (sourceRect.width / 2);
+        const sourceY = sourceRect.top + (sourceRect.height / 2);
+        const angle = Math.atan2(targetY - sourceY, targetX - sourceX) * (180 / Math.PI);
+        setRotation(angle + 45);
+    }, []);
 
     useEffect(() => {
-        handleHover(); // Initial calculation
-
-        // Attach a listener to the parent card so angle calculates perfectly when the card is hovered
         const groupAncestor = buttonRef.current?.closest('.group');
-        if (groupAncestor) {
-            groupAncestor.addEventListener('mouseenter', handleHover);
-            return () => groupAncestor.removeEventListener('mouseenter', handleHover);
-        }
-    }, []);
+        if (!groupAncestor) return;
+        const onEnter = () => {
+            setCardHovered(true);
+            computeAngle();
+        };
+        const onLeave = () => setCardHovered(false);
+        groupAncestor.addEventListener('mouseenter', onEnter);
+        groupAncestor.addEventListener('mouseleave', onLeave);
+        return () => {
+            groupAncestor.removeEventListener('mouseenter', onEnter);
+            groupAncestor.removeEventListener('mouseleave', onLeave);
+        };
+    }, [computeAngle]);
 
-    // Also update on resize to ensure arrow points perfectly in different window dimensions
-    useEffect(() => {
-        const resizeListener = () => handleHover();
-        window.addEventListener('resize', resizeListener);
-        return () => window.removeEventListener('resize', resizeListener);
-    }, []);
-
-    // Composite compare: a Twitch tile of this name must not hide the add button
-    // on the Kick row of the same name, and vice versa.
-    const rowKey = makeKey(streamProvider(stream), stream.user_login);
-    if (slots.some((s) => makeKey(s.provider ?? 'twitch', s.channelLogin) === rowKey)) return null;
+    if (alreadyInMultiNook) return null;
 
     return (
         <div 
             className="absolute -top-2.5 -right-2.5 z-20 opacity-0 group-hover:opacity-100 transition-all duration-300 scale-90 group-hover:scale-100 group-hover:-translate-y-1 group-hover:translate-x-1"
-            onMouseEnter={handleHover}    
+            onMouseEnter={computeAngle}    
         >
             <Tooltip content="Add to MultiNook" side="top">
                 <button
@@ -172,17 +172,9 @@ const QuickAddButton = ({ stream }: { stream: TwitchStream }) => {
                         triggerAddAnimation(e.clientX, e.clientY, stream.user_login, streamProvider(stream));
                         addSlot(stream.user_login, streamProvider(stream));
                     }}
-                    // The chrome glaze rather than a plain glass button: this
-                    // floats over a thumbnail, which is exactly the varied
-                    // backdrop the material is built to sit on. `--control`
-                    // because it is a lone button, so the whole surface answers
-                    // the pointer instead of staying inert like a cluster.
-                    //
-                    // No `!rounded-full` needed: the glaze is already a 9999px
-                    // capsule, and `aspect-square` makes that a circle. The drop
-                    // shadow stays, since it is what lifts the button off the
-                    // picture; the glaze only lights its own edge.
-                    className="flex items-center justify-center chrome-glaze chrome-glaze--control chrome-glaze--frosted aspect-square !p-1.5 text-white shadow-[0_4px_10px_rgba(0,0,0,0.5)]"
+                    // Only apply the frosted backdrop-filter while hovered so
+                    // 40-100+ idle cards don't each allocate a hidden blur layer.
+                    className={`flex items-center justify-center chrome-glaze chrome-glaze--control ${cardHovered ? 'chrome-glaze--frosted' : ''} aspect-square !p-1.5 text-white shadow-[0_4px_10px_rgba(0,0,0,0.5)]`}
                 >
                     <ArrowUpRight 
                         size={14} 
@@ -263,6 +255,7 @@ const Home = () => {
         videosSort,
         videosPeriod,
         mediaSearchQuery,
+        favoriteVersion,
     } = useAppStore(
         useShallow((s) => ({
             followedStreams: s.followedStreams,
@@ -836,7 +829,11 @@ const Home = () => {
         return () => window.removeEventListener('resize', update);
     }, [isSearchExpanded, historyOpen]);
 
+    const topGamesFetchingRef = useRef(false);
+
     const loadTopGames = async (background = false) => {
+        if (topGamesFetchingRef.current) return;
+        topGamesFetchingRef.current = true;
         if (!background) {
             setIsLoadingGames(true);
         }
@@ -859,6 +856,7 @@ const Home = () => {
                 setCachedTopGames([], null, false);
             }
         } finally {
+            topGamesFetchingRef.current = false;
             if (!background) {
                 setIsLoadingGames(false);
             }
@@ -2524,7 +2522,9 @@ const Home = () => {
                                                         // Tags this card for the visibility observer that drives
                                                         // avatar resolution.
                                                         data-avatar-key={streamKey(user)}
-                                                        className={`relative group w-[180px] sm:w-[200px] rounded-xl overflow-hidden glass-panel border transition-all shadow-sm ${
+                                                        // Drop per-card backdrop-filter (matches .media-card) so 50-300+ offline
+                                                        // cards don't each allocate a GPU compositor blur layer.
+                                                        className={`relative group w-[180px] sm:w-[200px] rounded-xl overflow-hidden glass-panel !backdrop-blur-none border transition-colors shadow-sm ${
                                                             offlineIsFavorite
                                                                 ? 'border-highlight-pink/35 hover:border-highlight-pink/60'
                                                                 : 'border-borderSubtle hover:border-white/20'
@@ -2691,6 +2691,21 @@ const Home = () => {
     // platforms that aren't live, and favourites live nowhere, each channel
     // once. Built in Rust (`following.offline`); this view keeps its platform.
     const offlineChannels = useMemo(() => following.offline.filter(inScope), [following, inScope]);
+    const sortedOfflineChannels = useMemo(() => {
+        void favoriteVersion;
+        // Precompute timestamps once instead of calling new Date() O(N log N) times per render.
+        const tsById = new Map<string, number>();
+        for (const u of offlineChannels) {
+            const iso = offlineLastBroadcasts[u.id];
+            tsById.set(u.id, iso ? Date.parse(iso) || 0 : 0);
+        }
+        return [...offlineChannels].sort((a, b) => {
+            const favA = isFavoriteNow(favoriteRefOf(a)) ? 1 : 0;
+            const favB = isFavoriteNow(favoriteRefOf(b)) ? 1 : 0;
+            if (favA !== favB) return favB - favA;
+            return (tsById.get(b.id) ?? 0) - (tsById.get(a.id) ?? 0);
+        });
+    }, [offlineChannels, offlineLastBroadcasts, favoriteVersion]);
 
     // Rows the Favourites section will draw. Load-bearing in the empty-state test
     // further down, not just for rendering: favourites are SUBTRACTED from
@@ -4616,16 +4631,7 @@ const Home = () => {
                                             </h3>
                                         </div>
                                         <div className="flex flex-wrap gap-3 px-2 pb-6 relative z-0 mt-2">
-                                            {[...offlineChannels].sort((a, b) => {
-                                                // Pin favorited offline streamers to the top of Offline Channels (SN-767),
-                                                // then sort by most recently live within each group.
-                                                const favA = isFavoriteNow(favoriteRefOf(a)) ? 1 : 0;
-                                                const favB = isFavoriteNow(favoriteRefOf(b)) ? 1 : 0;
-                                                if (favA !== favB) return favB - favA;
-                                                const timeA = offlineLastBroadcasts[a.id] ? new Date(offlineLastBroadcasts[a.id]!).getTime() : 0;
-                                                const timeB = offlineLastBroadcasts[b.id] ? new Date(offlineLastBroadcasts[b.id]!).getTime() : 0;
-                                                return timeB - timeA;
-                                            }).map(renderOfflineCard)}
+                                            {sortedOfflineChannels.map(renderOfflineCard)}
                                             {isLoadingOfflineChannels && (
                                                 <div className="flex items-center justify-center p-2 w-[180px] sm:w-[200px]">
                                                     <Loader2 size={16} className="animate-spin text-accent" />
@@ -4650,7 +4656,7 @@ const Home = () => {
                                                     key={user.id}
                                                     onClick={() => setProfileModalUser(user)}
                                                     data-avatar-hover=""
-                                                    className="flex items-center gap-3 px-3 py-2 rounded-xl glass-panel hover:bg-white/[0.05] border border-borderSubtle hover:border-accent/40 transition-all text-left shadow-sm group w-[180px] sm:w-[200px]"
+                                                    className="flex items-center gap-3 px-3 py-2 rounded-xl glass-panel !backdrop-blur-none hover:bg-white/[0.05] border border-borderSubtle hover:border-accent/40 transition-colors text-left shadow-sm group w-[180px] sm:w-[200px]"
                                                 >
                                                     <div className="w-10 h-10 rounded-full bg-glass flex items-center justify-center overflow-hidden ring-1 ring-borderSubtle group-hover:ring-accent/40 flex-shrink-0">
                                                         {user.thumbnail_url ? (

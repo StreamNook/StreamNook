@@ -698,9 +698,11 @@ export function EmotePickerPanel({
     return () => { cancelled = true; };
   }, [open, isTwitch, channelId, gifsSection]);
 
-  // Trending on open, debounced search as you type.
+  // Trending on open, debounced search as you type. Gated on `open` so a closed
+  // picker never fires background GIF fetches, and skips refetching identical query results.
   useEffect(() => {
-    if (selectedProvider !== 'gifs' || !channelId || !gifStatus?.can_use) return;
+    if (!open || selectedProvider !== 'gifs' || !channelId || !gifStatus?.can_use) return;
+    if (gifResults?.key === gifQueryKey && gifAttempt === 0) return;
     let cancelled = false;
     const t = setTimeout(() => {
       void searchGifs(channelId, searchQuery)
@@ -712,7 +714,7 @@ export function EmotePickerPanel({
         });
     }, searchQuery ? 250 : 0);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [selectedProvider, searchQuery, channelId, gifQueryKey, gifStatus?.can_use, gifAttempt]);
+  }, [open, selectedProvider, searchQuery, channelId, gifQueryKey, gifStatus?.can_use, gifAttempt, gifResults?.key]);
   const gifLoadFailed = gifFailedKey === gifQueryKey;
   const retryGifs = () => {
     setGifFailedKey(null);
@@ -967,7 +969,9 @@ export function EmotePickerPanel({
     [],
   );
 
-  if (!mounted) return null;
+  // Unmount once the close animation finishes so closed chat panes release all
+  // IntersectionObservers, ResizeObservers, and decoded emote/GIF DOM nodes.
+  if (!mounted || (!open && fullyClosed)) return null;
 
   // Each source's tab wears ITS OWN brand color when active, rather than one
   // green for all of them. Green happens to read as Kick, which made the YouTube

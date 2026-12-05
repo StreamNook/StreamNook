@@ -35,16 +35,20 @@ const ActionButton = ({
   </button>
 );
 
+let cachedSettingsDir: string | null = null;
+
 const BackupSettings = () => {
-  const [dir, setDir] = useState<string>('');
+  const [dir, setDir] = useState<string>(() => cachedSettingsDir ?? '');
   const [busy, setBusy] = useState<Busy>(null);
 
   useEffect(() => {
+    if (cachedSettingsDir !== null) return;
     let cancelled = false;
     (async () => {
       try {
         const { invoke } = await import('@tauri-apps/api/core');
         const resolved = await invoke<string>('get_settings_dir');
+        cachedSettingsDir = resolved;
         if (!cancelled) setDir(resolved);
       } catch (e) {
         Logger.error('Failed to resolve settings folder:', e);

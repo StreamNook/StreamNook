@@ -4,7 +4,7 @@
 // (`openEmoteSets`) or contextually from the moderator menu (pre-selected to a
 // channel by Twitch id). Self-contained like DropsOverlay: reads its own store
 // flag.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -37,6 +37,7 @@ export default function EmoteSetsOverlay() {
   const [channels, setChannels] = useState<EditableChannel[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const hasLoadedOnceRef = useRef(false);
 
   const close = useCallback(() => setShow(false), [setShow]);
 
@@ -46,18 +47,22 @@ export default function EmoteSetsOverlay() {
   );
 
   const load = useCallback(
-    async (preferTwitchId?: string | null) => {
-      setLoading(true);
+    async (preferTwitchId?: string | null, forceRefresh = false) => {
+      // Only show the blocking spinner when we have no channels on screen yet;
+      // repeat opens render the last channel list immediately and refresh quietly.
+      if (!hasLoadedOnceRef.current) setLoading(true);
       setLoadError(null);
       try {
         const status = (await invoke('get_seventv_auth_status')) as { is_authenticated: boolean };
         if (!status?.is_authenticated) {
+          hasLoadedOnceRef.current = false;
           setConnected(false);
           setChannels([]);
           return;
         }
         setConnected(true);
-        const list = await getEditableChannels(undefined, true);
+        const list = await getEditableChannels(undefined, forceRefresh || hasLoadedOnceRef.current);
+        hasLoadedOnceRef.current = true;
         setChannels(list);
         // Pick the contextual channel, else keep the current selection, else self.
         setSelectedId((prev) => {
@@ -71,6 +76,7 @@ export default function EmoteSetsOverlay() {
         });
       } catch (e) {
         if (e instanceof SevenTVSessionExpired) {
+          hasLoadedOnceRef.current = false;
           setConnected(false);
         } else {
           setLoadError(e instanceof Error ? e.message : String(e));
@@ -82,10 +88,10 @@ export default function EmoteSetsOverlay() {
     [],
   );
 
-  // Load on open; clear when closed so a reopen is always fresh.
+  // Load on open; reuse the cached channel list for instant paint and refresh quietly.
   useEffect(() => {
     if (!showEmoteSetsOverlay) return;
-    load(initialTwitchId);
+    load(initialTwitchId, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showEmoteSetsOverlay]);
 

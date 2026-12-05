@@ -19,7 +19,8 @@ import streamnookLogo from '../../assets/streamnook-logo-128.webp';
 const DiscordStatusEditor = lazy(() => import('./discord/DiscordStatusEditor'));
 
 const IntegrationsSettings = () => {
-  const { settings, updateSettings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
+  const { updateSettings } = useAppStore.getState();
   const resetFor = useSettingReset();
   const resetDiscord = resetFor('discord_rpc_enabled');
   // Plugins contribute their own integration panels here, the same way a drops

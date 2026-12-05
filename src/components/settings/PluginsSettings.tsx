@@ -148,16 +148,34 @@ const Reveal = ({ open, children }: { open: boolean; children: React.ReactNode }
 
 const Hairline = () => <div className="mx-3 my-1 h-px bg-white/[0.06]" />;
 
+// Module-level SWR cache so reopening Marketplace paints installed plugins and
+// the catalog immediately while refreshing sources in parallel in the background.
+const marketplaceCache: {
+  plugins: PluginInfo[];
+  sources: SourceInfo[];
+  catalog: { entry: IndexEntry; source: SourceInfo }[];
+  otherPlatformOnly: number;
+  sourcesReached: number;
+  platformKey: string;
+} = {
+  plugins: [],
+  sources: [],
+  catalog: [],
+  otherPlatformOnly: 0,
+  sourcesReached: 0,
+  platformKey: '',
+};
+
 const PluginsSettings = () => {
   const addToast = useAppStore((s) => s.addToast);
   // Settings panels contributed by loaded ui plugins (the in-process
   // equivalent of a process plugin's host-rendered panel).
   const uiSettingsPanels = usePluginUiRegistry((s) => s.settingsPanels);
-  const [plugins, setPlugins] = useState<PluginInfo[]>([]);
-  const [sources, setSources] = useState<SourceInfo[]>([]);
+  const [plugins, setPlugins] = useState<PluginInfo[]>(() => marketplaceCache.plugins);
+  const [sources, setSources] = useState<SourceInfo[]>(() => marketplaceCache.sources);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState<string | null>(null);
-  const [catalog, setCatalog] = useState<{ entry: IndexEntry; source: SourceInfo }[]>([]);
+  const [catalog, setCatalog] = useState<{ entry: IndexEntry; source: SourceInfo }[]>(() => marketplaceCache.catalog);
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<'discover' | 'installed' | 'sources'>('discover');
   const [detail, setDetail] = useState<{ entry: IndexEntry; source: SourceInfo } | null>(null);
@@ -180,6 +198,8 @@ const PluginsSettings = () => {
         invoke<PluginInfo[]>('plugins_list'),
         invoke<SourceInfo[]>('plugins_sources'),
       ]);
+      marketplaceCache.plugins = pluginList;
+      marketplaceCache.sources = sourceList;
       setPlugins(pluginList);
       setSources(sourceList);
     } catch (err) {
@@ -213,9 +233,9 @@ const PluginsSettings = () => {
   // How many catalogue entries exist but are not built for this platform, how
   // many sources answered at all, and the os-arch the filter used. Together
   // these decide which empty state the Discover tab shows.
-  const [otherPlatformOnly, setOtherPlatformOnly] = useState(0);
-  const [sourcesReached, setSourcesReached] = useState(0);
-  const [platformKey, setPlatformKey] = useState('');
+  const [otherPlatformOnly, setOtherPlatformOnly] = useState(() => marketplaceCache.otherPlatformOnly);
+  const [sourcesReached, setSourcesReached] = useState(() => marketplaceCache.sourcesReached);
+  const [platformKey, setPlatformKey] = useState(() => marketplaceCache.platformKey);
   useEffect(() => {
     const id = window.setInterval(() => setCatalogTick((t) => t + 1), 60_000);
     return () => window.clearInterval(id);
@@ -223,11 +243,21 @@ const PluginsSettings = () => {
 
   // Aggregate every source's listings into one searchable catalog, so the
   // store shows all approved plugins up front (official source first, so it
-  // wins when the same plugin id appears in more than one source).
+  // wins when the same plugin id appears in more than one source). Fetch all
+  // sources in parallel, then merge in official-first order.
   useEffect(() => {
+    if (sources.length === 0) return;
     let cancelled = false;
     (async () => {
       const ordered = [...sources].sort((a, b) => Number(b.official) - Number(a.official));
+      const settled = await Promise.allSettled(
+        ordered.map((source) =>
+          invoke<SourceListing>('plugins_browse_source', { url: source.url }).then((listing) => ({
+            source,
+            listing,
+          })),
+        ),
+      );
       const combined: { entry: IndexEntry; source: SourceInfo }[] = [];
       const seen = new Set<string>();
       // Plugins that exist but have no build for this platform. Counted so the
@@ -236,22 +266,23 @@ const PluginsSettings = () => {
       let elsewhere = 0;
       let reached = 0;
       let platform = '';
-      for (const source of ordered) {
-        try {
-          const listing = await invoke<SourceListing>('plugins_browse_source', { url: source.url });
-          reached += 1;
-          elsewhere += listing.unavailableHere;
-          platform = listing.platform || platform;
-          for (const entry of listing.entries) {
-            if (seen.has(entry.id)) continue;
-            seen.add(entry.id);
-            combined.push({ entry, source });
-          }
-        } catch {
-          /* an unreachable source just contributes nothing */
+      for (const result of settled) {
+        if (result.status !== 'fulfilled') continue;
+        const { source, listing } = result.value;
+        reached += 1;
+        elsewhere += listing.unavailableHere;
+        platform = listing.platform || platform;
+        for (const entry of listing.entries) {
+          if (seen.has(entry.id)) continue;
+          seen.add(entry.id);
+          combined.push({ entry, source });
         }
       }
       if (!cancelled) {
+        marketplaceCache.catalog = combined;
+        marketplaceCache.otherPlatformOnly = elsewhere;
+        marketplaceCache.sourcesReached = reached;
+        marketplaceCache.platformKey = platform;
         setCatalog(combined);
         setOtherPlatformOnly(elsewhere);
         setSourcesReached(reached);

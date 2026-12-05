@@ -54,22 +54,34 @@ pub async fn load_badges_from_cache(
 
 #[command]
 pub async fn clear_cache() -> Result<(), String> {
-    clear_all_cache().map_err(|e| e.to_string())
+    tokio::task::spawn_blocking(clear_all_cache)
+        .await
+        .map_err(|e| format!("cache task failed: {e}"))?
+        .map_err(|e| e.to_string())
 }
 
 #[command]
 pub async fn get_cache_statistics() -> Result<CacheStats, String> {
-    get_cache_stats().map_err(|e| e.to_string())
+    tokio::task::spawn_blocking(get_cache_stats)
+        .await
+        .map_err(|e| format!("cache task failed: {e}"))?
+        .map_err(|e| e.to_string())
 }
 
 #[command]
 pub async fn save_favorite_emotes_cache(data: String) -> Result<(), String> {
-    save_favorite_emotes(&data).map_err(|e| e.to_string())
+    tokio::task::spawn_blocking(move || save_favorite_emotes(&data))
+        .await
+        .map_err(|e| format!("cache task failed: {e}"))?
+        .map_err(|e| e.to_string())
 }
 
 #[command]
 pub async fn load_favorite_emotes_cache() -> Result<Option<String>, String> {
-    load_favorite_emotes().map_err(|e| e.to_string())
+    tokio::task::spawn_blocking(load_favorite_emotes)
+        .await
+        .map_err(|e| format!("cache task failed: {e}"))?
+        .map_err(|e| e.to_string())
 }
 
 #[command]

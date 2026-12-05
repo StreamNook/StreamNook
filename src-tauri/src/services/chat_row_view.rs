@@ -17,7 +17,7 @@ use crate::models::settings::Settings;
 use crate::services::badge_order::{BadgeRank, PLATFORM_TIER};
 use lru::LruCache;
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -360,10 +360,13 @@ pub struct BadgeArt {
     pub title: String,
 }
 
+const MAX_BADGE_ROOMS: usize = 32;
+
 #[derive(Default)]
 struct BadgeIndex {
     global: HashMap<String, BadgeArt>,
     rooms: HashMap<String, HashMap<String, BadgeArt>>,
+    room_order: VecDeque<String>,
 }
 
 static TWITCH_BADGES: RwLock<Option<BadgeIndex>> = RwLock::new(None);
@@ -401,7 +404,18 @@ pub fn note_twitch_badge_art<'a>(room_id: Option<&str>, items: impl IntoIterator
         let index = guard.get_or_insert_with(BadgeIndex::default);
         match room_id {
             Some(room) if !room.is_empty() => {
-                index.rooms.insert(room.to_string(), map);
+                let key = room.to_string();
+                if !index.rooms.contains_key(&key) {
+                    while index.rooms.len() >= MAX_BADGE_ROOMS {
+                        if let Some(evict) = index.room_order.pop_front() {
+                            index.rooms.remove(&evict);
+                        } else {
+                            break;
+                        }
+                    }
+                    index.room_order.push_back(key.clone());
+                }
+                index.rooms.insert(key, map);
             }
             _ => index.global = map,
         }

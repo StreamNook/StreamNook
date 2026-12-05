@@ -88,11 +88,30 @@ export default function SectionNav({ containerRef, tabKey, hidden = false, minSe
   }, [containerRef]);
 
   useEffect(() => {
+    if (hidden) return;
     const root = containerRef.current;
     if (!root) return;
     pinnedRef.current = null;
     discover();
-    const mo = new MutationObserver(() => discover());
+    const touchesSections = (records: MutationRecord[]): boolean => {
+      for (const rec of records) {
+        if (rec.type === 'attributes') return true;
+        for (const list of [rec.addedNodes, rec.removedNodes]) {
+          for (let i = 0; i < list.length; i++) {
+            const node = list[i];
+            if (node.nodeType !== 1) continue;
+            const el = node as Element;
+            if (el.matches('section[data-settings-section]') || el.querySelector('section[data-settings-section]')) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    };
+    const mo = new MutationObserver((records) => {
+      if (touchesSections(records)) discover();
+    });
     mo.observe(root, {
       childList: true,
       subtree: true,
@@ -100,7 +119,7 @@ export default function SectionNav({ containerRef, tabKey, hidden = false, minSe
       attributeFilter: ['data-settings-nav-label', 'data-settings-section'],
     });
     return () => mo.disconnect();
-  }, [containerRef, tabKey, discover]);
+  }, [containerRef, tabKey, discover, hidden]);
 
   /** The line a section has to pass to count as the one being read: the top
    *  of the scroll port, or the bottom of a pinned header inside it. The
@@ -118,7 +137,7 @@ export default function SectionNav({ containerRef, tabKey, hidden = false, minSe
 
   useEffect(() => {
     const root = containerRef.current;
-    if (!root || entries.length === 0 || tabs) return;
+    if (hidden || !root || entries.length === 0 || tabs) return;
     const scroller = scrollerOf(root);
     const target: HTMLElement | Window = scroller ?? window;
     const measure = () => {
@@ -153,7 +172,7 @@ export default function SectionNav({ containerRef, tabKey, hidden = false, minSe
       target.removeEventListener('scroll', onScroll);
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
-  }, [containerRef, entries, tabKey, readingLine, tabs]);
+  }, [containerRef, entries, tabKey, readingLine, tabs, hidden]);
 
   const jump = useCallback((id: string) => {
     const root = containerRef.current;

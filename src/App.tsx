@@ -104,14 +104,15 @@ import { startGpuRecoveryWatch } from './utils/gpuRecovery';
 import { features } from './features';
 import { installDiscordPresenceFeed } from './stores/discordPresenceFeed';
 import { ensureCacheFileServer } from './utils/cacheFileUrl';
+import { overlayLoaders } from './utils/menuPrefetch';
 
 // Heavy overlays load on first open instead of riding the boot bundle. Each
 // always-mounted one is gated behind an "ever opened" latch in the component
 // body; overlays App already mounts conditionally just gain a Suspense wrapper.
 const VideoPlayer = lazy(() => import('./components/VideoPlayer'));
-const SettingsDialog = lazy(() => import('./components/SettingsDialog'));
-const OwnProfilePreview = lazy(() => import('./components/profile/OwnProfilePreview'));
-const CommandPalette = lazy(() => import('./components/CommandPalette'));
+const SettingsDialog = lazy(overlayLoaders.settings);
+const OwnProfilePreview = lazy(overlayLoaders.ownProfile);
+const CommandPalette = lazy(overlayLoaders.commandPalette);
 const MultiNookView = lazy(() =>
   import('./components/multi-nook/MultiNookView').then((m) => ({ default: m.MultiNookView })),
 );
@@ -119,10 +120,10 @@ const MultiNookChatSwitcher = lazy(() => import('./components/multi-nook/MultiNo
 const SearchProfileModal = lazy(() =>
   import('./components/SearchProfileModal').then((m) => ({ default: m.SearchProfileModal })),
 );
-const DropsOverlay = lazy(() => import('./components/DropsOverlay'));
-const MarketplaceOverlay = lazy(() => import('./components/MarketplaceOverlay'));
-const EmoteSetsOverlay = lazy(() => import('./components/EmoteSetsOverlay'));
-const ChangelogOverlay = lazy(() => import('./components/ChangelogOverlay'));
+const DropsOverlay = lazy(overlayLoaders.drops);
+const MarketplaceOverlay = lazy(overlayLoaders.marketplace);
+const EmoteSetsOverlay = lazy(overlayLoaders.emoteSets);
+const ChangelogOverlay = lazy(overlayLoaders.changelog);
 const SetupWizard = lazy(() => import('./components/SetupWizard'));
 const ClipModal = lazy(() => import('./components/ClipModal'));
 const ClipEditor = lazy(() => import('./components/ClipEditor'));
@@ -282,6 +283,7 @@ function App() {
     void follows.refreshLive();
     let unlistenLive: (() => void) | undefined;
     let unlistenFavorites: (() => void) | undefined;
+    let unlistenOffline: (() => void) | undefined;
     let cancelled = false;
     // The stream we are WATCHING ended, reported the moment the backend learns
     // it rather than on the liveness poll's schedule. That poll needs two 60s
@@ -300,6 +302,7 @@ function App() {
       },
     ).then((u) => {
       if (cancelled) u();
+      else unlistenOffline = u;
     });
     void listen<{ provider: ProviderId; streams: ProviderStreamRow[] }>(
       'provider-live-update',
@@ -338,6 +341,7 @@ function App() {
 
     return () => {
       cancelled = true;
+      unlistenOffline?.();
       unlistenLive?.();
       unlistenFollows?.();
       unlistenFavorites?.();
@@ -2108,6 +2112,7 @@ function App() {
 
   // Warm the lazy VideoPlayer chunk once boot has settled, so the first stream
   // start doesn't pay the chunk-load latency on top of stream resolution.
+  // Overlay menus prefetch on hover/focus only so unused menus hold zero RAM.
   useEffect(() => afterBoot(5000, () => {
     void import('./components/VideoPlayer');
   }), []);

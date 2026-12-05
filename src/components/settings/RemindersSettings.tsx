@@ -150,7 +150,8 @@ const RepeatStepper: React.FC<{ value: number; onChange: (v: number) => void }> 
 };
 
 const RemindersSettings = () => {
-  const { settings, loadSettings, addToast } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
+  const { loadSettings, addToast } = useAppStore.getState();
   const currentStream = useAppStore((s) => s.currentStream);
   const openSettings = useAppStore((s) => s.openSettings);
   const [showDocs, setShowDocs] = useState(false);

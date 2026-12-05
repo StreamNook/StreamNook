@@ -73,7 +73,8 @@ const ROWS: Array<{
 ];
 
 const BuiltInHighlightsSettings = () => {
-  const { settings, updateSettings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
+  const { updateSettings } = useAppStore.getState();
   const builtIn = settings.chat_highlights?.built_in ?? {};
   const resetFor = useSettingReset();
 

@@ -44,15 +44,13 @@ const SIDEBAR_CLOSE_DELAY = 150; // milliseconds delay before closing in hidden 
 const SIDEBAR_EXPAND_MS = 200; // width-animation duration for compact / expand-on-hover
 const SIDEBAR_BLUR_SETTLE_DELAY = SIDEBAR_EXPAND_MS + 40; // fade the glass in just after the expand settles
 const SIDEBAR_WIDTH_STORAGE_KEY = 'sidebar-expanded-width';
-// Row and avatar transitions. On Linux only colours animate, under either
-// engine: WebKitGTK re-lays out every row on every frame of a layout
-// transition, and the embedded Chromium there spends ~120 ms of its first frame
-// restyling every row's transitions when the panel expands (541 layout
-// transitions plus one fade-in per revealed block, per open). Windows and macOS
-// keep the full transition and the fade-in.
-const ROW_TRANSITION = IS_LINUX ? 'transition-colors duration-200' : 'transition-all duration-200';
-const AVATAR_TRANSITION = IS_LINUX ? '' : 'transition-all duration-200';
+// Row and avatar transitions. Only colours animate on every platform:
+// transitioning layout properties (gap, avatar width/height) re-lays out every
+// row on every frame of a sidebar expand (~541 layout transitions per open).
+const ROW_TRANSITION = 'transition-colors duration-200';
+const AVATAR_TRANSITION = '';
 const ROW_REVEAL = IS_LINUX ? '' : 'animate-fade-in';
+const SIDEBAR_CLOSE_REFRESH_COOLDOWN_MS = 30_000;
 /** One empty list, so "nothing for this scope yet" keeps a stable identity. */
 const NO_STREAMS: TwitchStream[] = [];
 
@@ -577,6 +575,9 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
     const prevSidebarVisibleRef = useRef(false);
 
     // Background Sync & Layout Shift Prevention
+    // Cooldown so accidental hover-in/hover-out cycles don't hammer stream refreshes.
+    const lastCloseRefreshRef = useRef(0);
+
     // Instead of fetching on OPEN (which causes a 500ms delay followed by an instant layout jump
     // as stream arrays reshuffle), we fetch on CLOSE and via a slow background interval.
     useEffect(() => {
@@ -589,8 +590,11 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
         // cursor. The periodic background sync keeps expanded mode fresh instead.
         if (sidebarMode === 'expanded') return;
 
-        // Refresh on falling edge (sidebar just closed)
+        // Refresh on falling edge (sidebar just closed), throttled by cooldown
         if (!isSidebarVisible && wasVisible) {
+            const now = Date.now();
+            if (now - lastCloseRefreshRef.current < SIDEBAR_CLOSE_REFRESH_COOLDOWN_MS) return;
+            lastCloseRefreshRef.current = now;
             Logger.debug('[Sidebar] Refreshing streams on sidebar close (Layout Shift Prevention)');
             if (isAuthenticated) {
                 loadFollowedStreams();
@@ -620,7 +624,7 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
             }
         };
 
-        scrollContainer.addEventListener('scroll', handleScroll);
+        scrollContainer.addEventListener('scroll', handleScroll, { passive: true });
         return () => scrollContainer.removeEventListener('scroll', handleScroll);
     }, [showRecommended, hasMoreRecommended, isLoadingMore, loadMoreRecommendedStreams, activePlatform]);
 
@@ -893,6 +897,17 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
         [providerFollows],
     );
 
+    const onTwitch = activePlatform === 'twitch';
+    const onAll = activePlatform === 'all';
+    const favoriteStreams = useMemo(
+        () => (onAll ? following.favorites : following.favorites.filter((s) => streamProvider(s) === activePlatform)),
+        [following.favorites, onAll, activePlatform],
+    );
+    const followedNonFavoriteStreams = useMemo(
+        () => (onAll ? following.live : following.live.filter((s) => streamProvider(s) === activePlatform)),
+        [following.live, onAll, activePlatform],
+    );
+
     // If sidebar is completely disabled, render nothing
     if (sidebarMode === 'disabled') {
         return null;
@@ -905,15 +920,6 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
     // The sidebar answers "who can I watch" for the platform the app is scoped
     // to. On `all` it merges everything, sorted by viewers rather than grouped
     // by service; on a platform it becomes that platform's sidebar entirely.
-    const onTwitch = activePlatform === 'twitch';
-    const onAll = activePlatform === 'all';
-    // Built in Rust across every platform (services/unified_following.rs): live
-    // favourites from all three places a live row comes from, and the other live
-    // follows ranked by viewers, each channel once by its favourite id. The
-    // sidebar keeps the platform it is scoped to.
-    const inScope = (s: TwitchStream) => onAll || streamProvider(s) === activePlatform;
-    const favoriteStreams = following.favorites.filter(inScope);
-    const followedNonFavoriteStreams = following.live.filter(inScope);
 
     // Second section: Twitch has real personalized recommendations; the other
     // platforms don't, so on its own a platform shows its viewer-ranked

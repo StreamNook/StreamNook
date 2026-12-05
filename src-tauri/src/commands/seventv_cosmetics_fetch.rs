@@ -3,8 +3,23 @@
 
 use log::debug;
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+use tokio::sync::RwLock;
 
 const SEVENTV_GQL_URL: &str = "https://7tv.io/v4/gql";
+const CATALOG_CACHE_TTL: Duration = Duration::from_secs(600);
+
+type TimedCache<T> = OnceLock<RwLock<Option<(Instant, Vec<T>)>>>;
+
+static BADGES_CACHE: TimedCache<SevenTVGlobalBadge> = OnceLock::new();
+static PAINTS_CACHE: TimedCache<SevenTVGlobalPaint> = OnceLock::new();
+static PAINT_USAGE_CACHE: TimedCache<SevenTVPaintUsage> = OnceLock::new();
+
+static BADGES_REFRESHING: AtomicBool = AtomicBool::new(false);
+static PAINTS_REFRESHING: AtomicBool = AtomicBool::new(false);
+static PAINT_USAGE_REFRESHING: AtomicBool = AtomicBool::new(false);
 
 // ============================================================================
 // DATA MODELS - Badges
@@ -194,9 +209,7 @@ async fn execute_gql_query(query: &str) -> Result<serde_json::Value, String> {
 // TAURI COMMANDS
 // ============================================================================
 
-/// Fetch all 7TV global badges
-#[tauri::command]
-pub async fn get_all_seventv_badges() -> Result<Vec<SevenTVGlobalBadge>, String> {
+async fn fetch_seventv_badges_live() -> Result<Vec<SevenTVGlobalBadge>, String> {
     debug!("[7TV] Fetching all badges...");
 
     let json = execute_gql_query(ALL_BADGES_QUERY).await?;
@@ -217,9 +230,44 @@ pub async fn get_all_seventv_badges() -> Result<Vec<SevenTVGlobalBadge>, String>
     Ok(badges)
 }
 
-/// Fetch all 7TV global paints
+/// Fetch all 7TV global badges (with 10-minute in-memory SWR cache)
 #[tauri::command]
-pub async fn get_all_seventv_paints() -> Result<Vec<SevenTVGlobalPaint>, String> {
+pub async fn get_all_seventv_badges() -> Result<Vec<SevenTVGlobalBadge>, String> {
+    let cache = BADGES_CACHE.get_or_init(|| RwLock::new(None));
+    {
+        let guard = cache.read().await;
+        if let Some((fetched_at, items)) = guard.as_ref() {
+            if fetched_at.elapsed() < CATALOG_CACHE_TTL {
+                return Ok(items.clone());
+            }
+            // Stale-while-revalidate: serve the last good catalog immediately and refresh in background.
+            let stale = items.clone();
+            if BADGES_REFRESHING
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed)
+                .is_ok()
+            {
+                tokio::spawn(async {
+                    if let Ok(fresh) = fetch_seventv_badges_live().await {
+                        if !fresh.is_empty() {
+                            let c = BADGES_CACHE.get_or_init(|| RwLock::new(None));
+                            *c.write().await = Some((Instant::now(), fresh));
+                        }
+                    }
+                    BADGES_REFRESHING.store(false, Ordering::Release);
+                });
+            }
+            return Ok(stale);
+        }
+    }
+
+    let badges = fetch_seventv_badges_live().await?;
+    if !badges.is_empty() {
+        *cache.write().await = Some((Instant::now(), badges.clone()));
+    }
+    Ok(badges)
+}
+
+async fn fetch_seventv_paints_live() -> Result<Vec<SevenTVGlobalPaint>, String> {
     debug!("[7TV] Fetching all paints...");
 
     let json = execute_gql_query(ALL_PAINTS_QUERY).await?;
@@ -237,6 +285,42 @@ pub async fn get_all_seventv_paints() -> Result<Vec<SevenTVGlobalPaint>, String>
         .unwrap_or_default();
 
     debug!("[7TV] Fetched {} paints", paints.len());
+    Ok(paints)
+}
+
+/// Fetch all 7TV global paints (with 10-minute in-memory SWR cache)
+#[tauri::command]
+pub async fn get_all_seventv_paints() -> Result<Vec<SevenTVGlobalPaint>, String> {
+    let cache = PAINTS_CACHE.get_or_init(|| RwLock::new(None));
+    {
+        let guard = cache.read().await;
+        if let Some((fetched_at, items)) = guard.as_ref() {
+            if fetched_at.elapsed() < CATALOG_CACHE_TTL {
+                return Ok(items.clone());
+            }
+            let stale = items.clone();
+            if PAINTS_REFRESHING
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed)
+                .is_ok()
+            {
+                tokio::spawn(async {
+                    if let Ok(fresh) = fetch_seventv_paints_live().await {
+                        if !fresh.is_empty() {
+                            let c = PAINTS_CACHE.get_or_init(|| RwLock::new(None));
+                            *c.write().await = Some((Instant::now(), fresh));
+                        }
+                    }
+                    PAINTS_REFRESHING.store(false, Ordering::Release);
+                });
+            }
+            return Ok(stale);
+        }
+    }
+
+    let paints = fetch_seventv_paints_live().await?;
+    if !paints.is_empty() {
+        *cache.write().await = Some((Instant::now(), paints.clone()));
+    }
     Ok(paints)
 }
 
@@ -258,13 +342,7 @@ pub struct SevenTVPaintUsage {
 
 const PAINT_USAGE_URL: &str = "https://api.potat.app/paints";
 
-/// Fetch global paint usage counts.
-///
-/// Only paints the source has observed are returned (a subset of all 7TV
-/// paints); paints with no entry have no known usage and are sorted last by the
-/// UI. A failure here is non-fatal — the paints tab still works without it.
-#[tauri::command]
-pub async fn get_seventv_paint_usage() -> Result<Vec<SevenTVPaintUsage>, String> {
+async fn fetch_seventv_paint_usage_live() -> Result<Vec<SevenTVPaintUsage>, String> {
     debug!("[7TV] Fetching paint usage counts...");
 
     let client = crate::services::http::client().clone();
@@ -306,5 +384,45 @@ pub async fn get_seventv_paint_usage() -> Result<Vec<SevenTVPaintUsage>, String>
         .unwrap_or_default();
 
     debug!("[7TV] Fetched usage for {} paints", usage.len());
+    Ok(usage)
+}
+
+/// Fetch global paint usage counts (with 10-minute in-memory SWR cache).
+///
+/// Only paints the source has observed are returned (a subset of all 7TV
+/// paints); paints with no entry have no known usage and are sorted last by the
+/// UI. A failure here is non-fatal — the paints tab still works without it.
+#[tauri::command]
+pub async fn get_seventv_paint_usage() -> Result<Vec<SevenTVPaintUsage>, String> {
+    let cache = PAINT_USAGE_CACHE.get_or_init(|| RwLock::new(None));
+    {
+        let guard = cache.read().await;
+        if let Some((fetched_at, items)) = guard.as_ref() {
+            if fetched_at.elapsed() < CATALOG_CACHE_TTL {
+                return Ok(items.clone());
+            }
+            let stale = items.clone();
+            if PAINT_USAGE_REFRESHING
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Relaxed)
+                .is_ok()
+            {
+                tokio::spawn(async {
+                    if let Ok(fresh) = fetch_seventv_paint_usage_live().await {
+                        if !fresh.is_empty() {
+                            let c = PAINT_USAGE_CACHE.get_or_init(|| RwLock::new(None));
+                            *c.write().await = Some((Instant::now(), fresh));
+                        }
+                    }
+                    PAINT_USAGE_REFRESHING.store(false, Ordering::Release);
+                });
+            }
+            return Ok(stale);
+        }
+    }
+
+    let usage = fetch_seventv_paint_usage_live().await?;
+    if !usage.is_empty() {
+        *cache.write().await = Some((Instant::now(), usage.clone()));
+    }
     Ok(usage)
 }

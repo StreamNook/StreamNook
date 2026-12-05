@@ -288,7 +288,8 @@ async function exportLogs(to: 'downloads' | 'share') {
 }
 
 const DiagnosticLoggingSection = () => {
-    const { settings, updateSettings } = useAppStore();
+    const settings = useAppStore((s) => s.settings);
+    const { updateSettings } = useAppStore.getState();
     // Absent means ON, matching how AppStore reads it (`!== false`), so an
     // existing install is not silently switched off by adding this control.
     const enabled = settings.error_reporting_enabled !== false;

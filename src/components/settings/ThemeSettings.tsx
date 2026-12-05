@@ -226,7 +226,8 @@ const DesktopThemeCard = ({ theme, isSelected, onSelect, isCustom, onEdit }: The
 
 const ThemeSettings = () => {
     const t = useT();
-    const { settings, updateSettings } = useAppStore();
+    const settings = useAppStore((s) => s.settings);
+    const { updateSettings } = useAppStore.getState();
     const resetFor = useSettingReset();
     const currentThemeId = settings.theme || 'winters-glass';
     const customThemes = settings.custom_themes || [];

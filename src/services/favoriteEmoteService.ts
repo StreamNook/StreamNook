@@ -11,9 +11,13 @@ export interface FavoriteEmote extends Emote {
 let favoriteEmotesCache: FavoriteEmote[] | null = null;
 
 /**
- * Load favorite emotes from cache
+ * Load favorite emotes from cache (reusing the in-memory copy once hydrated;
+ * addFavoriteEmote and removeFavoriteEmote keep it in sync).
  */
-export async function loadFavoriteEmotes(): Promise<FavoriteEmote[]> {
+export async function loadFavoriteEmotes(forceRefresh = false): Promise<FavoriteEmote[]> {
+  if (!forceRefresh && favoriteEmotesCache !== null) {
+    return favoriteEmotesCache;
+  }
   try {
     const cached = await invoke<string | null>('load_favorite_emotes_cache');
     

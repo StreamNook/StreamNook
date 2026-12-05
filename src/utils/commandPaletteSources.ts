@@ -1567,15 +1567,15 @@ export async function searchStreamTags(query: string): Promise<PaletteItem[]> {
  *  data changes infrequently and re-fetching on every palette open would be
  *  wasteful. Stores the WHOLE payload, not just description, because the
  *  social-link rows for the current stream also pull from here. */
+const ABOUT_CACHE_MAX = 48;
+const ABOUT_FETCHED_MAX = 128;
 const aboutCache = new Map<string, ChannelAboutData>();
 /** Negative cache: ids we've asked about and got nothing useful back from.
  *  Distinguishes "asked, returned empty" from "not yet asked". */
 const aboutFetched = new Set<string>();
 
 /** Lazy-fetch the streamer's about-data the first time it's requested for a
- *  given user_id; cached forever after. Returns the description specifically
- *  so existing callers (the active-row enrichment in CommandPalette.tsx) keep
- *  working with the same shape. */
+ *  given user_id; bounded LRU so channel hopping never grows unboundedly. */
 export async function enrichStreamerDescription(userId: string, login: string): Promise<string | null> {
   await ensureAboutFetched(userId, login);
   return aboutCache.get(userId)?.description?.trim() || null;
@@ -1583,10 +1583,22 @@ export async function enrichStreamerDescription(userId: string, login: string): 
 
 async function ensureAboutFetched(userId: string, login: string): Promise<void> {
   if (aboutCache.has(userId) || aboutFetched.has(userId)) return;
+  if (aboutFetched.size >= ABOUT_FETCHED_MAX) {
+    const oldest = aboutFetched.values().next().value;
+    if (oldest !== undefined) aboutFetched.delete(oldest);
+  }
   aboutFetched.add(userId);
   try {
     const payload = (await invoke('get_channel_about_data', { channelLogin: login })) as ChannelAboutData;
-    if (payload) aboutCache.set(userId, payload);
+    if (payload) {
+      aboutCache.delete(userId);
+      while (aboutCache.size >= ABOUT_CACHE_MAX) {
+        const oldest = aboutCache.keys().next().value;
+        if (oldest === undefined) break;
+        aboutCache.delete(oldest);
+      }
+      aboutCache.set(userId, payload);
+    }
   } catch (err) {
     Logger.warn('[CommandPalette] get_channel_about_data failed:', err);
   }

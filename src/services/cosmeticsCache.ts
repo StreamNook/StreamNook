@@ -73,7 +73,24 @@ export class LruMap<K, V> {
 // NOT get this mark — they ride the normal LRU indefinitely, since they're
 // stable answers that don't need to be re-asked.
 const HARD_FAIL_RETRY_MS = 30_000;
+const HARD_FAIL_MAX_ENTRIES = 2000;
 const hardFailTimestamps = new Map<string, number>();
+
+function pruneHardFailMarks(now: number): void {
+  if (hardFailTimestamps.size < HARD_FAIL_MAX_ENTRIES) return;
+  for (const [id, ts] of hardFailTimestamps) {
+    if (now - ts > HARD_FAIL_RETRY_MS) {
+      hardFailTimestamps.delete(id);
+      staleUsers.delete(id);
+    }
+  }
+  while (hardFailTimestamps.size >= HARD_FAIL_MAX_ENTRIES) {
+    const oldest = hardFailTimestamps.keys().next().value;
+    if (oldest === undefined) break;
+    hardFailTimestamps.delete(oldest);
+    staleUsers.delete(oldest);
+  }
+}
 
 const isHardFailExpired = (userId: string): boolean => {
   const t = hardFailTimestamps.get(userId);
@@ -122,7 +139,10 @@ function publishCosmetics(userId: string, cosmetics: CachedCosmetics, hardFail =
   // this distinction, every non-7TV user in chat would re-trigger fetches
   // every 30s from any caller that wasn't deduped by addUser's short-circuit.
   if (hardFail) {
-    hardFailTimestamps.set(userId, Date.now());
+    const now = Date.now();
+    pruneHardFailMarks(now);
+    hardFailTimestamps.delete(userId);
+    hardFailTimestamps.set(userId, now);
     if (stale) staleUsers.add(userId);
     else staleUsers.delete(userId);
   } else {

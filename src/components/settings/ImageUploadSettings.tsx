@@ -20,7 +20,8 @@ const DEFAULT_HOST_ID = 'nuuls';
 const NUULS_URL = 'https://i.nuuls.com/upload';
 
 const ImageUploadSettings = () => {
-  const { settings, updateSettings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
+  const { updateSettings } = useAppStore.getState();
   const resetFor = useSettingReset();
   const up = settings.chat_input?.image_uploader ?? {};
   const pasteOn = up.enabled ?? false;

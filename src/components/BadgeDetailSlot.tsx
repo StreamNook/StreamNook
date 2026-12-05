@@ -2,9 +2,10 @@ import { lazy, Suspense } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { useBadgeSpotlightStore } from '../stores/badgeSpotlightStore';
 import type { BadgeVersion } from '../utils/badgeLinkOpen';
+import { overlayLoaders } from '../utils/menuPrefetch';
 
-const BadgesOverlay = lazy(() => import('./BadgesOverlay'));
-const BadgeDetailOverlay = lazy(() => import('./BadgeDetailOverlay'));
+const BadgesOverlay = lazy(overlayLoaders.badges);
+const BadgeDetailOverlay = lazy(overlayLoaders.badgeDetail);
 
 /**
  * What App's badge slot shows: a badge detail, or the placeholder a badge link opened at once and

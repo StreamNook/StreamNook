@@ -114,7 +114,7 @@ const COLOR_SECTIONS: ColorSection[] = [
 ];
 
 const ThemeCreator = ({ editingTheme, onClose, onSave, onDelete }: ThemeCreatorProps) => {
-  const { settings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
   
   // Initialize palette
   const getInitialPalette = (): CustomThemePalette => {

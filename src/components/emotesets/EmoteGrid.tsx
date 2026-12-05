@@ -25,13 +25,28 @@ interface Props {
   onOpenDetail: (e: SetEmote) => void;
 }
 
+const EMOTE_GRID_CACHE_MAX = 24;
+const emoteGridCache = new Map<string, { emotes: SetEmote[]; pageCount: number; totalCount: number }>();
+
+function setCachedEmoteGrid(
+  key: string,
+  entry: { emotes: SetEmote[]; pageCount: number; totalCount: number },
+): void {
+  emoteGridCache.set(key, entry);
+  if (emoteGridCache.size > EMOTE_GRID_CACHE_MAX) {
+    const oldest = emoteGridCache.keys().next().value;
+    if (oldest !== undefined) emoteGridCache.delete(oldest);
+  }
+}
+
 export default function EmoteGrid({ setId, canManage, reloadKey, onCountChange, onOpenDetail }: Props) {
   const addToast = useAppStore((s) => s.addToast);
-  const [emotes, setEmotes] = useState<SetEmote[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCache = emoteGridCache.get(`${setId}:1:`);
+  const [emotes, setEmotes] = useState<SetEmote[]>(() => initialCache?.emotes ?? []);
+  const [loading, setLoading] = useState(() => !initialCache);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  const [pageCount, setPageCount] = useState(1);
+  const [pageCount, setPageCount] = useState(() => initialCache?.pageCount ?? 1);
   const [query, setQuery] = useState('');
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [activeQuery, setActiveQuery] = useState('');
@@ -41,20 +56,35 @@ export default function EmoteGrid({ setId, canManage, reloadKey, onCountChange, 
 
   const load = useCallback(async () => {
     const myReq = ++reqIdRef.current;
-    setLoading(true);
+    const cacheKey = `${setId}:${page}:${activeQuery}`;
+    const cached = emoteGridCache.get(cacheKey);
+    if (cached) {
+      setEmotes(cached.emotes);
+      setPageCount(cached.pageCount);
+      onCountChange(cached.totalCount);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       const res = await getSetEmotes(setId, page, PER_PAGE, activeQuery || undefined);
       if (myReq !== reqIdRef.current) return;
+      const nextPageCount = Math.max(1, res.pageCount);
+      setCachedEmoteGrid(cacheKey, {
+        emotes: res.emotes,
+        pageCount: nextPageCount,
+        totalCount: res.totalCount,
+      });
       setEmotes(res.emotes);
-      setPageCount(Math.max(1, res.pageCount));
+      setPageCount(nextPageCount);
       onCountChange(res.totalCount);
     } catch (e) {
       if (myReq !== reqIdRef.current) return;
       if (e instanceof SevenTVSessionExpired) {
         addToast('Your 7TV session expired. Reconnect your 7TV account.', 'error');
       }
-      setError(e instanceof Error ? e.message : String(e));
+      if (!cached) setError(e instanceof Error ? e.message : String(e));
     } finally {
       if (myReq === reqIdRef.current) setLoading(false);
     }

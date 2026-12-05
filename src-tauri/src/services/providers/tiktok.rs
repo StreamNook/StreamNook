@@ -897,6 +897,8 @@ fn color_for(user_id: &str) -> String {
 }
 
 static LIKE_GATE: OnceLock<std::sync::Mutex<HashMap<String, Instant>>> = OnceLock::new();
+const LIKE_GATE_PRUNE_AT: usize = 2048;
+const LIKE_GATE_MAX: usize = 4096;
 
 /// True at most once per `LIKE_THROTTLE_MS` per (channel, user).
 fn like_allowed(channel_key: &str, user_id: i64) -> bool {
@@ -911,6 +913,12 @@ fn like_allowed(channel_key: &str, user_id: i64) -> bool {
     if let Some(last) = gate.get(&key) {
         if now.duration_since(*last).as_millis() < LIKE_THROTTLE_MS {
             return false;
+        }
+    }
+    if gate.len() >= LIKE_GATE_PRUNE_AT {
+        gate.retain(|_, ts| now.duration_since(*ts).as_millis() < LIKE_THROTTLE_MS);
+        if gate.len() >= LIKE_GATE_MAX {
+            gate.clear();
         }
     }
     gate.insert(key, now);

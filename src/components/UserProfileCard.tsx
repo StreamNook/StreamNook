@@ -1649,6 +1649,74 @@ const UserProfileCard = ({
     } as const;
   }, [twitchProfile?.banner_image_url, twitchProfile?.offline_image_url, kickProfile?.banner_url, youtubeProfile?.banner_url, color]);
 
+  type TimelineEntry = { ts: number; content: string; id?: string };
+
+  // Memoized unified message timeline so dragging/hovering/scrolling the card
+  // never re-normalizes, O(N^2)-dedupes, and re-sorts chat history on every frame.
+  const timelineEntries = useMemo(() => {
+    const readTag = (msg: any, key: string): string | undefined => {
+      const tags = msg?.tags;
+      if (!tags) return undefined;
+      if (tags instanceof Map) return tags.get(key);
+      if (typeof tags === 'object') return tags[key];
+      return undefined;
+    };
+    const sessionTimestamp = (msg: any): number | null => {
+      if (typeof msg?.timestamp === 'string') {
+        const n = parseInt(msg.timestamp, 10);
+        if (Number.isFinite(n)) return n;
+      }
+      const raw = readTag(msg, 'tmi-sent-ts');
+      const n = raw ? parseInt(raw, 10) : NaN;
+      return Number.isFinite(n) ? n : null;
+    };
+    const historicalTs = (iso: string): number | null => {
+      const n = Date.parse(iso);
+      return Number.isFinite(n) ? n : null;
+    };
+
+    const rawEntries: TimelineEntry[] = [];
+    for (const m of historicalMessages) {
+      const ts = historicalTs(m.timestamp);
+      if (ts !== null) rawEntries.push({ ts, content: m.content, id: m.id });
+    }
+    for (const m of messageHistory) {
+      const ts = sessionTimestamp(m) ?? Date.now();
+      const id = (m as any).id ?? readTag(m, 'id');
+      rawEntries.push({ ts, content: m.content, id });
+    }
+    for (const m of liveMessages) {
+      const ts = sessionTimestamp(m) ?? Date.now();
+      const id = (m as any).id ?? readTag(m, 'id');
+      rawEntries.push({ ts, content: m.content, id });
+    }
+
+    const seenIds = new Set<string>();
+    // Index timestamps by content so the fallback dedupe is O(1) amortized instead of O(N^2).
+    const seenByContent = new Map<string, number[]>();
+    const entries: TimelineEntry[] = [];
+    for (const e of rawEntries) {
+      if (e.id) {
+        if (seenIds.has(e.id)) continue;
+        seenIds.add(e.id);
+      } else {
+        const timestamps = seenByContent.get(e.content);
+        if (timestamps && timestamps.some((ts) => Math.abs(ts - e.ts) <= 2000)) {
+          continue;
+        }
+      }
+      let bucket = seenByContent.get(e.content);
+      if (!bucket) {
+        bucket = [];
+        seenByContent.set(e.content, bucket);
+      }
+      bucket.push(e.ts);
+      entries.push(e);
+    }
+    entries.sort((a, b) => a.ts - b.ts);
+    return entries;
+  }, [historicalMessages, messageHistory, liveMessages]);
+
   const handleWhisper = useCallback(async () => {
     const user = {
       id: userId,
@@ -2213,81 +2281,7 @@ const UserProfileCard = ({
                     className="-mx-2"
                   >
                     {(() => {
-                      // Unified message timeline. Historical (Twitch GQL +
-                      // Justlog + Robotty, merged in Rust) AND in-session
-                      // sources normalize to { ts, content, id }, dedupe by
-                      // Twitch IRC message UUID across BOTH layers, then
-                      // sort + group by day. Same timeline shape 7TV's
-                      // extension uses.
-                      const readTag = (msg: any, key: string): string | undefined => {
-                        const tags = msg?.tags;
-                        if (!tags) return undefined;
-                        if (tags instanceof Map) return tags.get(key);
-                        if (typeof tags === 'object') return tags[key];
-                        return undefined;
-                      };
-                      const sessionTimestamp = (msg: any): number | null => {
-                        // Rust UserMessageSummary path: top-level unix-ms string.
-                        if (typeof msg?.timestamp === 'string') {
-                          const n = parseInt(msg.timestamp, 10);
-                          if (Number.isFinite(n)) return n;
-                        }
-                        // Frontend ParsedMessage path: from IRC tags.
-                        const raw = readTag(msg, 'tmi-sent-ts');
-                        const n = raw ? parseInt(raw, 10) : NaN;
-                        return Number.isFinite(n) ? n : null;
-                      };
-                      const historicalTs = (iso: string): number | null => {
-                        const n = Date.parse(iso);
-                        return Number.isFinite(n) ? n : null;
-                      };
-
-                      type TimelineEntry = { ts: number; content: string; id?: string };
-                      const rawEntries: TimelineEntry[] = [];
-                      for (const m of historicalMessages) {
-                        const ts = historicalTs(m.timestamp);
-                        if (ts !== null) rawEntries.push({ ts, content: m.content, id: m.id });
-                      }
-                      for (const m of messageHistory) {
-                        const ts = sessionTimestamp(m) ?? Date.now();
-                        // IRC `id` tag is the Twitch message UUID. Prefer the
-                        // top-level field (UserMessageSummary path) and fall
-                        // back to the tags map (ParsedMessage path). Same id
-                        // each historical source carries, so it's the right
-                        // cross-layer dedupe key.
-                        const id = (m as any).id ?? readTag(m, 'id');
-                        rawEntries.push({ ts, content: m.content, id });
-                      }
-                      // Live messages polled while the card is open. Same
-                      // unix-ms shape as messageHistory; the id dedupe below
-                      // collapses overlap with the initial snapshot.
-                      for (const m of liveMessages) {
-                        const ts = sessionTimestamp(m) ?? Date.now();
-                        const id = (m as any).id ?? readTag(m, 'id');
-                        rawEntries.push({ ts, content: m.content, id });
-                      }
-
-                      // Dedupe by id when present; fall back to
-                      // (content, ts within 2s) for the rare case a source
-                      // didn't carry an id. The in-session buffer for a busy
-                      // chatter can easily overlap with Robotty's last-100
-                      // or MessageBufferChatHistory's ~30; without this pass
-                      // the same message appears twice in the popup.
-                      const seenIds = new Set<string>();
-                      const entries: TimelineEntry[] = [];
-                      for (const e of rawEntries) {
-                        if (e.id) {
-                          if (seenIds.has(e.id)) continue;
-                          seenIds.add(e.id);
-                        } else {
-                          const dup = entries.find(
-                            (x) => x.content === e.content && Math.abs(x.ts - e.ts) <= 2000,
-                          );
-                          if (dup) continue;
-                        }
-                        entries.push(e);
-                      }
-                      entries.sort((a, b) => a.ts - b.ts);
+                      const entries = timelineEntries;
 
                       if (entries.length === 0 && !historicalLoading && !deepLoading) {
                         // Say WHY the panel is empty. Twitch serves its own

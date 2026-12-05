@@ -192,10 +192,10 @@ const WhispersWidget = ({ isOpen, onClose }: WhispersWidgetProps) => {
     useEffect(() => { pageRef.current = page; }, [page]);
     useEffect(() => { activeRef.current = activeKey; }, [activeKey]);
 
-    // Spell check for the composer. No channel here, so there is no emote set
-    // to consult: only the custom dictionary and the chatter list apply.
+    // Spell check for the composer. Gated on isOpen so closed whispers never
+    // run spellcheck passes or subscribe to dictionary work.
     const spellUnderlayRef = useRef<HTMLDivElement>(null);
-    const spellRanges = useSpellcheck(message, { enabled: spellcheckEnabled, emoteKey: null });
+    const spellRanges = useSpellcheck(message, { enabled: isOpen && spellcheckEnabled, emoteKey: null });
 
     const showStatus = useCallback((words: string | null) => {
         if (statusTimer.current) clearTimeout(statusTimer.current);

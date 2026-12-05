@@ -16,20 +16,25 @@ interface SettingsSearchResultsProps {
   scoped?: boolean;
 }
 
-const Highlight = ({ text, query }: { text: string; query: string }) => {
-  if (!query.trim()) return <>{text}</>;
+function buildHighlightPattern(query: string): RegExp | null {
+  if (!query.trim()) return null;
   const tokens = query
     .toLowerCase()
     .split(/\s+/)
     .filter(Boolean)
     .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  if (tokens.length === 0) return <>{text}</>;
-  const pattern = new RegExp(`(${tokens.join('|')})`, 'gi');
+  if (tokens.length === 0) return null;
+  return new RegExp(`(${tokens.join('|')})`, 'gi');
+}
+
+const Highlight = ({ text, pattern }: { text: string; pattern: RegExp | null }) => {
+  if (!pattern) return <>{text}</>;
   const parts = text.split(pattern);
+  // Splitting on a single capturing group alternates non-match (even) and match (odd).
   return (
     <>
       {parts.map((part, i) =>
-        pattern.test(part) ? (
+        i % 2 === 1 ? (
           <mark
             key={i}
             className="bg-accent/20 text-textPrimary rounded px-0.5"
@@ -52,6 +57,7 @@ const SettingsSearchResults = ({
 }: SettingsSearchResultsProps) => {
   const t = useT();
   const needsVersion = useSettingNeedsVersion();
+  const highlightPattern = useMemo(() => buildHighlightPattern(query), [query]);
   const results = useMemo(() => {
     // The search drops an entry whose need is unmet, so a need that flips has
     // to run it again.
@@ -125,11 +131,11 @@ const SettingsSearchResults = ({
           ))}
         </div>
         <div className="text-[13px] font-medium text-textPrimary">
-          <Highlight text={localizedTitle} query={query} />
+          <Highlight text={localizedTitle} pattern={highlightPattern} />
         </div>
         {localizedDesc && (
           <p className="mt-0.5 text-[12px] leading-relaxed text-textSecondary line-clamp-2">
-            <Highlight text={localizedDesc} query={query} />
+            <Highlight text={localizedDesc} pattern={highlightPattern} />
           </p>
         )}
       </div>

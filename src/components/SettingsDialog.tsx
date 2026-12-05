@@ -15,22 +15,28 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useScrimClose } from './settings/scrimClose';
 // Panels are lazy: exactly one renders at a time, so the whole settings tree
 // (the heaviest source directory in the app) stays out of the dialog's chunk
-// and each tab loads on first visit. The tab bar itself stays instant.
+// and each tab loads on first visit (or prefetches on hover/idle while open).
 import { lazy, Suspense } from 'react';
-const InterfaceSettings = lazy(() => import('./settings/InterfaceSettings'));
-const PlayerSettings = lazy(() => import('./settings/PlayerSettings'));
-const ChatSettings = lazy(() => import('./settings/ChatSettings'));
-const ModerationSettings = lazy(() => import('./settings/ModerationSettings'));
-const OverlaySettings = lazy(() => import('./settings/OverlaySettings'));
-const ThemeSettings = lazy(() => import('./settings/ThemeSettings'));
-const IntegrationsSettings = lazy(() => import('./settings/IntegrationsSettings'));
-const NotificationsSettings = lazy(() => import('./settings/NotificationsSettings'));
-const AutomationsSettings = lazy(() => import('./settings/AutomationsSettings'));
-const SupportSettings = lazy(() => import('./settings/SupportSettings'));
-const ShortcutsSettings = lazy(() => import('./settings/ShortcutsSettings'));
-const StorageSettings = lazy(() => import('./settings/StorageSettings'));
-const ProfileSettings = lazy(() => import('./settings/ProfileSettings'));
-const SettingsSearchResults = lazy(() => import('./settings/SettingsSearchResults'));
+import {
+  prefetchOverlay,
+  prefetchSettingsPage,
+  prefetchSettingsSearch,
+  settingsPanelLoaders,
+} from '../utils/menuPrefetch';
+const InterfaceSettings = lazy(settingsPanelLoaders.Interface);
+const PlayerSettings = lazy(settingsPanelLoaders.Player);
+const ChatSettings = lazy(settingsPanelLoaders.Chat);
+const ModerationSettings = lazy(settingsPanelLoaders.Moderation);
+const OverlaySettings = lazy(settingsPanelLoaders.Overlay);
+const ThemeSettings = lazy(settingsPanelLoaders.Theme);
+const IntegrationsSettings = lazy(settingsPanelLoaders.Integrations);
+const NotificationsSettings = lazy(settingsPanelLoaders.Notifications);
+const AutomationsSettings = lazy(settingsPanelLoaders.Automations);
+const SupportSettings = lazy(settingsPanelLoaders.Support);
+const ShortcutsSettings = lazy(settingsPanelLoaders.Shortcuts);
+const StorageSettings = lazy(settingsPanelLoaders.Storage);
+const ProfileSettings = lazy(settingsPanelLoaders.Profile);
+const SettingsSearchResults = lazy(settingsPanelLoaders.Search);
 import type { SettingsIndexEntry } from './settings/searchIndex';
 import { findSettingTarget, flashSettingRow, revealHiddenTarget } from './settings/settingsNavigation';
 import {
@@ -388,6 +394,8 @@ const SettingsDialog = () => {
                 <div className="glaze-inset glaze-chip flex items-center gap-1 bg-white/[0.10] p-1.5">
                   <button
                     type="button"
+                    onMouseEnter={() => prefetchSettingsPage('Profile')}
+                    onFocus={() => prefetchSettingsPage('Profile')}
                     onClick={() => {
                       selectPage('Profile');
                       if (IS_MOBILE) setMobileDrilledIn(true);
@@ -504,6 +512,7 @@ const SettingsDialog = () => {
                     ref={searchInputRef}
                     type="text"
                     value={searchQuery}
+                    onFocus={() => prefetchSettingsSearch()}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={t('settings-search-placeholder')}
                     className="w-full rounded-md border border-textPrimary/[0.10] bg-textPrimary/[0.04] py-1.5 pl-7 pr-7 text-[12px] text-textPrimary placeholder:text-textMuted focus:border-textPrimary/[0.20] focus:bg-textPrimary/[0.06] focus:outline-none"
@@ -546,6 +555,8 @@ const SettingsDialog = () => {
                           <button
                             key={page.id}
                             type="button"
+                            onMouseEnter={() => prefetchSettingsPage(page.id)}
+                            onFocus={() => prefetchSettingsPage(page.id)}
                             onClick={() => {
                               selectPage(page.id);
                               if (IS_MOBILE) setMobileDrilledIn(true);
@@ -578,6 +589,8 @@ const SettingsDialog = () => {
                       {group.id === 'app' && (
                         <button
                           type="button"
+                          onMouseEnter={() => prefetchOverlay('changelog')}
+                          onFocus={() => prefetchOverlay('changelog')}
                           onClick={() => requestChangelog()}
                           className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-textSecondary transition-colors hover:bg-textPrimary/[0.05] hover:text-textPrimary"
                         >

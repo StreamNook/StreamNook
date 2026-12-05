@@ -198,6 +198,14 @@ pub fn panel_schema_path(plugin_id: &str) -> Result<PathBuf> {
     Ok(plugin_state_dir(plugin_id)?.join("panel.json"))
 }
 
+/// Read-only check for whether a plugin has a persisted panel schema, avoiding
+/// `create_dir_all` calls when listing installed plugins.
+pub fn panel_schema_exists(plugin_id: &str) -> bool {
+    cache_service::get_app_data_dir()
+        .map(|d| d.join("plugins").join(plugin_id).join("panel.json").exists())
+        .unwrap_or(false)
+}
+
 pub fn panel_values_path(plugin_id: &str) -> Result<PathBuf> {
     Ok(plugin_state_dir(plugin_id)?.join("panel_values.json"))
 }

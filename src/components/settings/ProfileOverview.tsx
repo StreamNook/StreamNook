@@ -289,6 +289,45 @@ const describeAccountAge = (createdAt: string | null) => {
 const possessive = (name: string): string =>
   /s$/i.test(name) ? `${name}'` : `${name}'s`;
 
+interface OverviewCacheEntry {
+  stats: UserStats | null;
+  followers: number | null;
+  createdAt: string | null;
+  roles: { isAffiliate: boolean; isPartner: boolean; isStaff: boolean } | null;
+  dropsClaimed: number | null;
+  earnedAccolades: string[];
+  pointsHeld: number | null;
+  pointsChannels: number;
+  topPointsChannel: string | null;
+  favoriteChannel: ChannelWatch | null;
+  fetchedAt: number;
+}
+
+const OVERVIEW_CACHE_TTL_MS = 60_000;
+const OVERVIEW_CACHE_MAX = 16;
+const overviewCache = new Map<string, OverviewCacheEntry>();
+
+function patchOverviewCache(key: string, patch: Partial<OverviewCacheEntry>): void {
+  const existing = overviewCache.get(key) ?? {
+    stats: null,
+    followers: null,
+    createdAt: null,
+    roles: null,
+    dropsClaimed: null,
+    earnedAccolades: [],
+    pointsHeld: null,
+    pointsChannels: 0,
+    topPointsChannel: null,
+    favoriteChannel: null,
+    fetchedAt: 0,
+  };
+  overviewCache.set(key, { ...existing, ...patch });
+  if (overviewCache.size > OVERVIEW_CACHE_MAX) {
+    const oldest = overviewCache.keys().next().value;
+    if (oldest !== undefined) overviewCache.delete(oldest);
+  }
+}
+
 const ProfileOverview = ({
   userId,
   login,
@@ -301,18 +340,20 @@ const ProfileOverview = ({
   hiddenSections = [],
   displayName,
 }: ProfileOverviewProps) => {
-  const [stats, setStats] = useState<UserStats | null>(null);
-  const [followers, setFollowers] = useState<number | null>(null);
-  const [createdAt, setCreatedAt] = useState<string | null>(null);
-  const [roles, setRoles] = useState<{ isAffiliate: boolean; isPartner: boolean; isStaff: boolean } | null>(null);
-  const [dropsClaimed, setDropsClaimed] = useState<number | null>(null);
-  const [earnedAccolades, setEarnedAccolades] = useState<Set<string>>(new Set());
+  const cacheKey = `${userId}:${isOwnProfile ? 'own' : 'pub'}`;
+  const seeded = overviewCache.get(cacheKey);
+  const [stats, setStats] = useState<UserStats | null>(() => seeded?.stats ?? null);
+  const [followers, setFollowers] = useState<number | null>(() => seeded?.followers ?? null);
+  const [createdAt, setCreatedAt] = useState<string | null>(() => seeded?.createdAt ?? null);
+  const [roles, setRoles] = useState<{ isAffiliate: boolean; isPartner: boolean; isStaff: boolean } | null>(() => seeded?.roles ?? null);
+  const [dropsClaimed, setDropsClaimed] = useState<number | null>(() => seeded?.dropsClaimed ?? null);
+  const [earnedAccolades, setEarnedAccolades] = useState<Set<string>>(() => new Set(seeded?.earnedAccolades ?? []));
   // Real channel-points holdings: the summed current balance across every
   // channel StreamNook has tracked for you (not the auto-collected counter).
-  const [pointsHeld, setPointsHeld] = useState<number | null>(null);
-  const [pointsChannels, setPointsChannels] = useState<number>(0);
-  const [topPointsChannel, setTopPointsChannel] = useState<string | null>(null);
-  const [favoriteChannel, setFavoriteChannel] = useState<ChannelWatch | null>(null);
+  const [pointsHeld, setPointsHeld] = useState<number | null>(() => seeded?.pointsHeld ?? null);
+  const [pointsChannels, setPointsChannels] = useState<number>(() => seeded?.pointsChannels ?? 0);
+  const [topPointsChannel, setTopPointsChannel] = useState<string | null>(() => seeded?.topPointsChannel ?? null);
+  const [favoriteChannel, setFavoriteChannel] = useState<ChannelWatch | null>(() => seeded?.favoriteChannel ?? null);
   const [roast, setRoast] = useState<PickedRoast | null>(null);
   const [showAllAccolades, setShowAllAccolades] = useState(false);
 
@@ -338,21 +379,48 @@ const ProfileOverview = ({
     setRoast(picked);
   }, [stats]);
 
+  const [prevCacheKey, setPrevCacheKey] = useState(cacheKey);
+  if (prevCacheKey !== cacheKey) {
+    setPrevCacheKey(cacheKey);
+    const next = overviewCache.get(cacheKey);
+    setStats(next?.stats ?? null);
+    setFollowers(next?.followers ?? null);
+    setCreatedAt(next?.createdAt ?? null);
+    setRoles(next?.roles ?? null);
+    setDropsClaimed(next?.dropsClaimed ?? null);
+    setEarnedAccolades(new Set(next?.earnedAccolades ?? []));
+    setPointsHeld(next?.pointsHeld ?? null);
+    setPointsChannels(next?.pointsChannels ?? 0);
+    setTopPointsChannel(next?.topPointsChannel ?? null);
+    setFavoriteChannel(next?.favoriteChannel ?? null);
+  }
+
   useEffect(() => {
     let alive = true;
+    const cached = overviewCache.get(cacheKey);
+    if (cached && Date.now() - cached.fetchedAt < OVERVIEW_CACHE_TTL_MS) {
+      return () => { alive = false; };
+    }
+    patchOverviewCache(cacheKey, { fetchedAt: Date.now() });
 
     getUserStats(userId)
       .then((s) => {
-        if (alive) setStats(s ?? ({ user_id: userId, channel_points_collected: 0, hours_watched: 0, messages_sent: 0, streams_watched: 0, updated_at: '' } as UserStats));
+        const resolved = s ?? ({ user_id: userId, channel_points_collected: 0, hours_watched: 0, messages_sent: 0, streams_watched: 0, updated_at: '' } as UserStats);
+        patchOverviewCache(cacheKey, { stats: resolved });
+        if (alive) setStats(resolved);
       })
       .catch((e) => Logger.error('[ProfileOverview] stats:', e));
 
     getFavoriteChannel(userId)
-      .then((c) => { if (alive) setFavoriteChannel(c); })
+      .then((c) => {
+        patchOverviewCache(cacheKey, { favoriteChannel: c });
+        if (alive) setFavoriteChannel(c);
+      })
       .catch(() => {});
 
     getAccolades(userId)
       .then((ids) => {
+        patchOverviewCache(cacheKey, { earnedAccolades: ids });
         if (!alive) return;
         setEarnedAccolades(new Set(ids));
       })
@@ -360,14 +428,17 @@ const ProfileOverview = ({
 
     invoke<IvrUserSummary | null>('get_ivr_user_summary', { login })
       .then((u) => {
-        if (!alive || !u) return;
-        setFollowers(u.followers);
-        setCreatedAt(u.created_at);
-        setRoles({
+        if (!u) return;
+        const nextRoles = {
           isAffiliate: u.is_affiliate,
           isPartner: u.is_partner,
           isStaff: u.is_staff,
-        });
+        };
+        patchOverviewCache(cacheKey, { followers: u.followers, createdAt: u.created_at, roles: nextRoles });
+        if (!alive) return;
+        setFollowers(u.followers);
+        setCreatedAt(u.created_at);
+        setRoles(nextRoles);
       })
       .catch((e) => Logger.error('[ProfileOverview] ivr:', e));
 
@@ -376,27 +447,31 @@ const ProfileOverview = ({
     if (isOwnProfile) {
       invoke<InventoryResponse>('get_drops_inventory')
         .then((inv) => {
-          if (!alive) return;
           // Drops claimed = total awards across the account's permanent
           // earned-drops inventory (a drop can be awarded more than once), the
           // same count the Drops center shows. completed_drops.length undercounts
           // it by collapsing repeats into one.
           const completed = inv?.completed_drops ?? [];
-          setDropsClaimed(completed.reduce((sum, d) => sum + (d.total_count || 1), 0));
+          const total = completed.reduce((sum, d) => sum + (d.total_count || 1), 0);
+          patchOverviewCache(cacheKey, { dropsClaimed: total });
+          if (alive) setDropsClaimed(total);
         })
         .catch(() => { if (alive) setDropsClaimed(null); });
 
       const applyBalances = (balances: ChannelPointsBalance[]) => {
-        if (!alive) return;
         const list = Array.isArray(balances) ? balances : [];
-        setPointsHeld(list.reduce((sum, b) => sum + (b.balance || 0), 0));
-        setPointsChannels(list.length);
+        const held = list.reduce((sum, b) => sum + (b.balance || 0), 0);
         // Most-points channel ~ where you've banked the most channel points.
         const top = list.reduce<ChannelPointsBalance | null>(
           (best, b) => (b.balance > (best?.balance ?? -1) ? b : best),
           null,
         );
-        setTopPointsChannel(top?.channel_name ?? null);
+        const topName = top?.channel_name ?? null;
+        patchOverviewCache(cacheKey, { pointsHeld: held, pointsChannels: list.length, topPointsChannel: topName });
+        if (!alive) return;
+        setPointsHeld(held);
+        setPointsChannels(list.length);
+        setTopPointsChannel(topName);
       };
       // Pull every followed channel's balance so held-points (and the Point
       // Hoarder/Tycoon accolades) reflect the whole account, not just channels
@@ -411,7 +486,7 @@ const ProfileOverview = ({
     }
 
     return () => { alive = false; };
-  }, [userId, login]);
+  }, [cacheKey, userId, login, isOwnProfile]);
 
   const age = useMemo(() => describeAccountAge(createdAt), [createdAt]);
   const tier = streamNookUserNumber !== null ? getTier(streamNookUserNumber) : null;

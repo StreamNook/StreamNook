@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { streamProvider } from '../utils/streamProvider';
 import { favoriteIdOf } from '../utils/favorites';
 import { favoriteRefOf, isFavoriteNow, setFavoriteChannel } from '../utils/favoriteDoor';
@@ -16,14 +17,41 @@ import { gridRefusal } from '../types/providers';
 import { LiveAlertMenuRow } from './LiveAlertMenuRow';
 import { useT } from '../i18n';
 
+/** Thin shell so closed StreamContextMenu holds zero AppStore / multiNookStore subscriptions. */
 export const StreamContextMenu: React.FC = () => {
+    const isOpen = useContextMenuStore((s) => s.isOpen);
+    if (!isOpen) return null;
+    return <StreamContextMenuOpen />;
+};
+
+const StreamContextMenuOpen: React.FC = () => {
     const t = useT();
-    const { isOpen, x, y, stream, inputElement, selectionText, menuType, spellStatus, spell, isFollowing, isCheckingFollow, closeMenu, toggleFollow } = useContextMenuStore();
-    // The whole store, so the Favorite row's label (read during render below)
-    // follows every change it reads.
-    const { setProfileModalUser } = useAppStore();
-    const hiddenChannels = useAppStore((s) => s.settings.hidden_channels);
-    const { addSlot, slots } = usemultiNookStore();
+    const { closeMenu, toggleFollow } = useContextMenuStore.getState();
+    const { isOpen, x, y, stream, inputElement, selectionText, menuType, spellStatus, spell, isFollowing, isCheckingFollow } = useContextMenuStore(
+        useShallow((s) => ({
+            isOpen: s.isOpen,
+            x: s.x,
+            y: s.y,
+            stream: s.stream,
+            inputElement: s.inputElement,
+            selectionText: s.selectionText,
+            menuType: s.menuType,
+            spellStatus: s.spellStatus,
+            spell: s.spell,
+            isFollowing: s.isFollowing,
+            isCheckingFollow: s.isCheckingFollow,
+        })),
+    );
+    const { setProfileModalUser } = useAppStore.getState();
+    // Subscribe only to favorite/hidden slices that drive menu labels while open.
+    const { hiddenChannels } = useAppStore(
+        useShallow((s) => ({
+            hiddenChannels: s.settings.hidden_channels,
+            favoriteStreamers: s.settings.favorite_streamers,
+        })),
+    );
+    const { addSlot } = usemultiNookStore.getState();
+    const slots = usemultiNookStore((s) => s.slots);
     
     const menuRef = useRef<HTMLDivElement>(null);
     const [copied, setCopied] = useState(false);

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useShallow } from 'zustand/react/shallow';
 import { LayoutGrid, MessagesSquare, Undo2 } from 'lucide-react';
 
 import { useAppStore } from '../../stores/AppStore';
@@ -126,7 +127,15 @@ const ReverseFlyingDot = ({ startX, startY, targetX, targetY }: { startX: number
 };
 
 export const MultiNookToggle = () => {
-    const { isMultiNookActive, toggleMultiNook, slots, flyingAnimation, recallAnimation } = usemultiNookStore();
+    const { toggleMultiNook } = usemultiNookStore.getState();
+    const { isMultiNookActive, slots, flyingAnimation, recallAnimation } = usemultiNookStore(
+        useShallow((s) => ({
+            isMultiNookActive: s.isMultiNookActive,
+            slots: s.slots,
+            flyingAnimation: s.flyingAnimation,
+            recallAnimation: s.recallAnimation,
+        })),
+    );
     // Action only, stable for the store's lifetime: no subscription needed.
     const { toggleHome } = useAppStore.getState();
     const [animateBadge, setAnimateBadge] = useState(false);

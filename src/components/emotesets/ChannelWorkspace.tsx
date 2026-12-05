@@ -28,8 +28,21 @@ interface Props {
 
 type SetsFetch = { list: ChannelSet[] } | { error: unknown };
 
+const CHANNEL_SETS_CACHE_MAX = 16;
+const channelSetsCache = new Map<string, ChannelSet[]>();
+
+function setCachedChannelSets(key: string, list: ChannelSet[]): void {
+  channelSetsCache.set(key, list);
+  if (channelSetsCache.size > CHANNEL_SETS_CACHE_MAX) {
+    const oldest = channelSetsCache.keys().next().value;
+    if (oldest !== undefined) channelSetsCache.delete(oldest);
+  }
+}
+
 export default function ChannelWorkspace({ channel, initialTab, onChannelsChanged }: Props) {
   const addToast = useAppStore((s) => s.addToast);
+  const channelKey = `${channel.seventvUserId}:${channel.isSelf ? 1 : 0}`;
+  const seededSets = channelSetsCache.get(channelKey) ?? null;
 
   const canManageEmotes = channel.perms.manageEmotes;
   const canManageEditors = channel.perms.manageEditors;
@@ -37,8 +50,11 @@ export default function ChannelWorkspace({ channel, initialTab, onChannelsChange
   const [tab, setTab] = useState<WorkspaceTab>(
     initialTab === 'editors' && !canManageEditors ? 'emotes' : initialTab,
   );
-  const [sets, setSets] = useState<ChannelSet[] | null>(null);
-  const [workingSetId, setWorkingSetId] = useState<string | null>(null);
+  const [sets, setSets] = useState<ChannelSet[] | null>(() => seededSets);
+  const [workingSetId, setWorkingSetId] = useState<string | null>(() => {
+    if (!seededSets) return null;
+    return seededSets.find((s) => s.isActive)?.id ?? seededSets[0]?.id ?? null;
+  });
   const [setsError, setSetsError] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -61,6 +77,7 @@ export default function ChannelWorkspace({ channel, initialTab, onChannelsChange
   const applySets = useCallback((result: SetsFetch) => {
     if ('list' in result) {
       const list = result.list;
+      setCachedChannelSets(channelKey, list);
       setSets(list);
       setWorkingSetId((prev) => {
         if (prev && list.some((s) => s.id === prev)) return prev;
@@ -75,17 +92,16 @@ export default function ChannelWorkspace({ channel, initialTab, onChannelsChange
     }
     setSetsError(e instanceof Error ? e.message : String(e));
     setSets([]);
-  }, [addToast]);
+  }, [addToast, channelKey]);
 
-  // A different channel is a fresh workspace: clear the set list during
-  // render (adjust-state-on-prop-change) so the previous channel's sets never
-  // paint while the new ones load.
-  const channelKey = `${channel.seventvUserId}:${channel.isSelf ? 1 : 0}`;
+  // A different channel is a fresh workspace: seed from cache when available,
+  // else clear during render so the previous channel's sets never paint.
   const [loadedChannelKey, setLoadedChannelKey] = useState(channelKey);
   if (channelKey !== loadedChannelKey) {
     setLoadedChannelKey(channelKey);
-    setSets(null);
-    setWorkingSetId(null);
+    const cached = channelSetsCache.get(channelKey) ?? null;
+    setSets(cached);
+    setWorkingSetId(cached ? (cached.find((s) => s.isActive)?.id ?? cached[0]?.id ?? null) : null);
     setEmoteCount(null);
     setSetsError(null);
   }

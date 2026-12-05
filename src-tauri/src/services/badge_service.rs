@@ -2757,74 +2757,58 @@ impl BadgeService {
 
         drop(cache); // Release lock during network calls
 
-        // Fetch FFZ badges
-        let ffz_result = self
-            .http_client
-            .get("https://api.frankerfacez.com/v1/badges/ids")
-            .send()
-            .await;
-
-        let ffz_badges = if let Ok(response) = ffz_result {
-            if response.status().is_success() {
-                response.json::<FFZBadgesResponse>().await.ok()
-            } else {
-                None
+        // Fetch all third-party badge feeds concurrently so one slow host never
+        // stalls the remaining providers.
+        let ffz_fut = async {
+            match self
+                .http_client
+                .get("https://api.frankerfacez.com/v1/badges/ids")
+                .send()
+                .await
+            {
+                Ok(r) if r.status().is_success() => r.json::<FFZBadgesResponse>().await.ok(),
+                _ => None,
             }
-        } else {
-            None
         };
 
-        // Fetch BetterTTV badges (bare array; one entry per user).
-        let bttv_result = self
-            .http_client
-            .get("https://api.betterttv.net/3/cached/badges")
-            .send()
-            .await;
-        let bttv_badges = if let Ok(response) = bttv_result {
-            if response.status().is_success() {
-                response.json::<Vec<BttvBadge>>().await.ok()
-            } else {
-                None
+        let bttv_fut = async {
+            match self
+                .http_client
+                .get("https://api.betterttv.net/3/cached/badges")
+                .send()
+                .await
+            {
+                Ok(r) if r.status().is_success() => r.json::<Vec<BttvBadge>>().await.ok(),
+                _ => None,
             }
-        } else {
-            None
         };
 
-        // Fetch Chatterino badges
-        let chatterino_result = self
-            .http_client
-            .get("https://api.chatterino.com/badges")
-            .send()
-            .await;
-
-        let chatterino_badges = if let Ok(response) = chatterino_result {
-            if response.status().is_success() {
-                response.json::<ChatterinoBadgesResponse>().await.ok()
-            } else {
-                None
+        let chatterino_fut = async {
+            match self
+                .http_client
+                .get("https://api.chatterino.com/badges")
+                .send()
+                .await
+            {
+                Ok(r) if r.status().is_success() => r.json::<ChatterinoBadgesResponse>().await.ok(),
+                _ => None,
             }
-        } else {
-            None
         };
 
-        // Fetch Homies badges (try both endpoints)
-        let homies1_result = self
-            .http_client
-            .get("https://itzalex.github.io/badges")
-            .send()
-            .await;
-
-        let homies2_result = self
-            .http_client
-            .get("https://itzalex.github.io/badges2")
-            .send()
-            .await;
-
-        let homies_badges = Self::merge_homies_responses(homies1_result, homies2_result).await;
+        let homies_fut = async {
+            let (homies1_result, homies2_result) = tokio::join!(
+                self.http_client.get("https://itzalex.github.io/badges").send(),
+                self.http_client.get("https://itzalex.github.io/badges2").send(),
+            );
+            Self::merge_homies_responses(homies1_result, homies2_result).await
+        };
 
         // Homies custom badges (one entry per holder, 4 MB), on their own clock.
         // Indexed here, before the cache lock is taken again.
-        let homies_custom = if homies_custom_due {
+        let homies_custom_fut = async {
+            if !homies_custom_due {
+                return None;
+            }
             match self.http_client.get(HOMIES_CUSTOM_BADGES_URL).send().await {
                 Ok(response) if response.status().is_success() => response
                     .json::<HomiesCustomBadgesResponse>()
@@ -2841,57 +2825,46 @@ impl BadgeService {
                     None
                 }
             }
-        } else {
-            None
         };
 
-        // Fetch Chatsen badges (bare array; relies on the client's browser User-Agent
+        // Chatsen badges (bare array; relies on the client's browser User-Agent
         // to avoid the 403 the endpoint returns for programmatic UAs).
-        let chatsen_result = self
-            .http_client
-            .get("https://api.chatsen.app/account/badges")
-            .send()
-            .await;
-        let chatsen_badges = if let Ok(response) = chatsen_result {
-            if response.status().is_success() {
-                response.json::<Vec<ChatsenBadge>>().await.ok()
-            } else {
-                None
+        let chatsen_fut = async {
+            match self
+                .http_client
+                .get("https://api.chatsen.app/account/badges")
+                .send()
+                .await
+            {
+                Ok(r) if r.status().is_success() => r.json::<Vec<ChatsenBadge>>().await.ok(),
+                _ => None,
             }
-        } else {
-            None
         };
 
-        // Fetch Chatty (tduva) badges (bare array).
-        let chatty_result = self
-            .http_client
-            .get("https://tduva.com/res/badges")
-            .send()
-            .await;
-        let chatty_badges = if let Ok(response) = chatty_result {
-            if response.status().is_success() {
-                response.json::<Vec<ChattyBadge>>().await.ok()
-            } else {
-                None
+        // Chatty (tduva) badges (bare array).
+        let chatty_fut = async {
+            match self
+                .http_client
+                .get("https://tduva.com/res/badges")
+                .send()
+                .await
+            {
+                Ok(r) if r.status().is_success() => r.json::<Vec<ChattyBadge>>().await.ok(),
+                _ => None,
             }
-        } else {
-            None
         };
 
-        // Fetch DankChat (flex3r) badges (bare array).
-        let dankchat_result = self
-            .http_client
-            .get("https://flxrs.com/api/badges")
-            .send()
-            .await;
-        let dankchat_badges = if let Ok(response) = dankchat_result {
-            if response.status().is_success() {
-                response.json::<Vec<DankChatBadge>>().await.ok()
-            } else {
-                None
+        // DankChat (flex3r) badges (bare array).
+        let dankchat_fut = async {
+            match self
+                .http_client
+                .get("https://flxrs.com/api/badges")
+                .send()
+                .await
+            {
+                Ok(r) if r.status().is_success() => r.json::<Vec<DankChatBadge>>().await.ok(),
+                _ => None,
             }
-        } else {
-            None
         };
 
         // Moltorino, Limerino, JilChat and bChat are hobby APIs run by one
@@ -2936,8 +2909,34 @@ impl BadgeService {
             }
             fetch_etag_feed(&self.http_client, BCHAT_BADGES_URL, &user_agent, bchat_etag.as_deref()).await
         };
-        let (moltorino_fetch, limerino_fetch, jilchat_fetch, bchat_fetch) =
-            tokio::join!(moltorino_fut, limerino_fut, jilchat_fut, bchat_fut);
+
+        let (
+            ffz_badges,
+            bttv_badges,
+            chatterino_badges,
+            homies_badges,
+            homies_custom,
+            chatsen_badges,
+            chatty_badges,
+            dankchat_badges,
+            moltorino_fetch,
+            limerino_fetch,
+            jilchat_fetch,
+            bchat_fetch,
+        ) = tokio::join!(
+            ffz_fut,
+            bttv_fut,
+            chatterino_fut,
+            homies_fut,
+            homies_custom_fut,
+            chatsen_fut,
+            chatty_fut,
+            dankchat_fut,
+            moltorino_fut,
+            limerino_fut,
+            jilchat_fut,
+            bchat_fut,
+        );
 
         // Update cache. A provider that failed this round (network, 5xx, a
         // body that no longer parses) keeps its LAST GOOD list instead of being

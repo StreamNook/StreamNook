@@ -151,6 +151,42 @@ interface BadgesOverlayProps {
   initialTarget?: { tab: string; query?: string } | null;
 }
 
+// Module-level SWR cache so reopening Badges (or hitting Back from BadgeDetailOverlay)
+// paints all tabs and counts on frame 1 without flashing spinners or re-fetching
+// every catalog from scratch.
+const BADGES_CACHE_TTL_MS = 5 * 60_000;
+const badgesOverlayCache: {
+  badgesWithMetadata: BadgeWithMetadata[];
+  cacheAge: number | null;
+  badgesFetchedAt: number;
+  seventvBadges: SevenTVGlobalBadge[];
+  seventvBadgesFetchedAt: number;
+  seventvPaints: SevenTVGlobalPaint[];
+  seventvPaintsFetchedAt: number;
+  paintUsage: Map<string, number>;
+  paintUsageFetchedAt: number;
+  chatClientBadges: ChatClientBadge[];
+  chatClientViewerId: string | null;
+  chatClientFetchedAt: number;
+  discoveredProBadges: string[];
+  discoveredProFetchedAt: number;
+} = {
+  badgesWithMetadata: [],
+  cacheAge: null,
+  badgesFetchedAt: 0,
+  seventvBadges: [],
+  seventvBadgesFetchedAt: 0,
+  seventvPaints: [],
+  seventvPaintsFetchedAt: 0,
+  paintUsage: new Map(),
+  paintUsageFetchedAt: 0,
+  chatClientBadges: [],
+  chatClientViewerId: null,
+  chatClientFetchedAt: 0,
+  discoveredProBadges: [],
+  discoveredProFetchedAt: 0,
+};
+
 const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, initialStreamNook, initialTarget }: BadgesOverlayProps) => {
   // Shallow-compared selector so unrelated store writes (toasts, viewer
   // counts) stop re-rendering the overlay.
@@ -166,23 +202,23 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   const [activeTab, setActiveTab] = useState<AttainableTab>('twitch-badges');
   const [snTab, setSnTab] = useState<StreamNookTab>('badges');
   
-  // Twitch badges state
-  const [badgesWithMetadata, setBadgesWithMetadata] = useState<BadgeWithMetadata[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Twitch badges state (seeded from SWR cache for instant frame-1 paint)
+  const [badgesWithMetadata, setBadgesWithMetadata] = useState<BadgeWithMetadata[]>(() => badgesOverlayCache.badgesWithMetadata);
+  const [loading, setLoading] = useState(() => badgesOverlayCache.badgesWithMetadata.length === 0);
   // Set once the grid has badges to show. A reload after that (the collection
   // refresh that runs on every open ends in `badge-standing-changed`) swaps the
   // data in place instead of blanking the grid back to the spinner.
-  const badgesShownRef = useRef(false);
+  const badgesShownRef = useRef(badgesOverlayCache.badgesWithMetadata.length > 0);
   const [loadingMetadata, setLoadingMetadata] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SortOption>('date-newest');
-  const [cacheAge, setCacheAge] = useState<number | null>(null);
+  const [cacheAge, setCacheAge] = useState<number | null>(() => badgesOverlayCache.cacheAge);
   const [newBadgesCount, setNewBadgesCount] = useState(0);
   
   // 7TV state
-  const [seventvBadges, setSeventvBadges] = useState<SevenTVGlobalBadge[]>([]);
-  const [seventvPaints, setSeventvPaints] = useState<SevenTVGlobalPaint[]>([]);
+  const [seventvBadges, setSeventvBadges] = useState<SevenTVGlobalBadge[]>(() => badgesOverlayCache.seventvBadges);
+  const [seventvPaints, setSeventvPaints] = useState<SevenTVGlobalPaint[]>(() => badgesOverlayCache.seventvPaints);
   const [loadingSeventvBadges, setLoadingSeventvBadges] = useState(false);
   const [loadingSeventvPaints, setLoadingSeventvPaints] = useState(false);
   const [seventvBadgesError, setSeventvBadgesError] = useState<string | null>(null);
@@ -199,7 +235,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   // exposes no usage data, so this comes from a separate stats source and only
   // covers paints it has observed; paints absent from the map have unknown usage
   // and are ordered last by the most/least-used sorts.
-  const [paintUsage, setPaintUsage] = useState<Map<string, number>>(new Map());
+  const [paintUsage, setPaintUsage] = useState<Map<string, number>>(() => badgesOverlayCache.paintUsage);
   
   // Selected 7TV item for detail view
   const [selectedSeventvBadge, setSelectedSeventvBadge] = useState<SevenTVGlobalBadge | null>(null);
@@ -265,7 +301,11 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   const [loadingUser7TVCosmetics, setLoadingUser7TVCosmetics] = useState(false);
 
   // Chat-client (third-party) badge gallery state
-  const [chatClientBadges, setChatClientBadges] = useState<ChatClientBadge[]>([]);
+  const [chatClientBadges, setChatClientBadges] = useState<ChatClientBadge[]>(() =>
+    badgesOverlayCache.chatClientViewerId === (currentUser?.user_id ?? null)
+      ? badgesOverlayCache.chatClientBadges
+      : [],
+  );
   const [loadingChatClientBadges, setLoadingChatClientBadges] = useState(false);
   const [chatClientBadgesError, setChatClientBadgesError] = useState<string | null>(null);
   // The signed-in user's own BetterTTV Pro loyalty badge (if any), shown as an
@@ -274,7 +314,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   const [myBttvProBadge, setMyBttvProBadge] = useState<{ url: string; started_at: string | null; glow: boolean } | null>(null);
   // Every distinct BTTV Pro badge image discovered across all users (persisted
   // server-side). Rendered as tiles in the BetterTTV tab regardless of ownership.
-  const [discoveredProBadges, setDiscoveredProBadges] = useState<string[]>([]);
+  const [discoveredProBadges, setDiscoveredProBadges] = useState<string[]>(() => badgesOverlayCache.discoveredProBadges);
 
   // Load all data on mount (eager load for tab counts)
   useEffect(() => {
@@ -420,12 +460,23 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     return () => { cancelled = true; };
   }, [currentUser?.user_id]);
 
-  // Pull the growing set of discovered BTTV Pro badges. Refetched on tab change
-  // so designs encountered while browsing profiles show up next time the tab opens.
+  // Pull the growing set of discovered BTTV Pro badges on mount or when the
+  // BetterTTV tab is opened (not on unrelated tab switches).
   useEffect(() => {
+    if (
+      activeTab !== 'bttv' &&
+      badgesOverlayCache.discoveredProFetchedAt > 0 &&
+      Date.now() - badgesOverlayCache.discoveredProFetchedAt < BADGES_CACHE_TTL_MS
+    ) {
+      return;
+    }
     let cancelled = false;
     invoke<string[]>('get_discovered_bttv_pro_badges')
-      .then((urls) => { if (!cancelled) setDiscoveredProBadges(urls); })
+      .then((urls) => {
+        badgesOverlayCache.discoveredProBadges = urls;
+        badgesOverlayCache.discoveredProFetchedAt = Date.now();
+        if (!cancelled) setDiscoveredProBadges(urls);
+      })
       .catch((err) => Logger.debug('[Attainables] discovered BTTV Pro fetch failed:', err));
     return () => { cancelled = true; };
   }, [activeTab]);
@@ -482,39 +533,53 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     }
   };
 
-  // Load 7TV badges when tab is activated
+  // Load 7TV badges when tab is activated (or warm SWR cache on mount)
   const loadSeventvBadges = async () => {
-    if (seventvBadges.length > 0 || loadingSeventvBadges) return; // Already loaded or loading
+    const fresh =
+      badgesOverlayCache.seventvBadges.length > 0 &&
+      Date.now() - badgesOverlayCache.seventvBadgesFetchedAt < BADGES_CACHE_TTL_MS;
+    if (fresh || loadingSeventvBadges) return;
     
-    setLoadingSeventvBadges(true);
+    if (seventvBadges.length === 0) setLoadingSeventvBadges(true);
     setSeventvBadgesError(null);
     try {
       Logger.debug('[Attainables] Fetching 7TV badges...');
       const badges = await invoke<SevenTVGlobalBadge[]>('get_all_seventv_badges');
+      badgesOverlayCache.seventvBadges = badges;
+      badgesOverlayCache.seventvBadgesFetchedAt = Date.now();
       setSeventvBadges(badges);
       Logger.debug(`[Attainables] Loaded ${badges.length} 7TV badges`);
     } catch (err) {
       Logger.error('[Attainables] Failed to load 7TV badges:', err);
-      setSeventvBadgesError('Failed to load 7TV badges');
+      if (badgesOverlayCache.seventvBadges.length === 0) {
+        setSeventvBadgesError('Failed to load 7TV badges');
+      }
     } finally {
       setLoadingSeventvBadges(false);
     }
   };
 
-  // Load 7TV paints when tab is activated
+  // Load 7TV paints when tab is activated (or warm SWR cache on mount)
   const loadSeventvPaints = async () => {
-    if (seventvPaints.length > 0 || loadingSeventvPaints) return; // Already loaded or loading
+    const fresh =
+      badgesOverlayCache.seventvPaints.length > 0 &&
+      Date.now() - badgesOverlayCache.seventvPaintsFetchedAt < BADGES_CACHE_TTL_MS;
+    if (fresh || loadingSeventvPaints) return;
     
-    setLoadingSeventvPaints(true);
+    if (seventvPaints.length === 0) setLoadingSeventvPaints(true);
     setSeventvPaintsError(null);
     try {
       Logger.debug('[Attainables] Fetching 7TV paints...');
       const paints = await invoke<SevenTVGlobalPaint[]>('get_all_seventv_paints');
+      badgesOverlayCache.seventvPaints = paints;
+      badgesOverlayCache.seventvPaintsFetchedAt = Date.now();
       setSeventvPaints(paints);
       Logger.debug(`[Attainables] Loaded ${paints.length} 7TV paints`);
     } catch (err) {
       Logger.error('[Attainables] Failed to load 7TV paints:', err);
-      setSeventvPaintsError('Failed to load 7TV paints');
+      if (badgesOverlayCache.seventvPaints.length === 0) {
+        setSeventvPaintsError('Failed to load 7TV paints');
+      }
     } finally {
       setLoadingSeventvPaints(false);
     }
@@ -524,11 +589,16 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   // used. Best-effort: if it fails the tab still works, the usage sorts just
   // fall back to ordering everything as unknown.
   const loadSeventvPaintUsage = async () => {
-    if (paintUsage.size > 0) return; // Already loaded
+    const fresh =
+      badgesOverlayCache.paintUsage.size > 0 &&
+      Date.now() - badgesOverlayCache.paintUsageFetchedAt < BADGES_CACHE_TTL_MS;
+    if (fresh) return;
     try {
       const usage = await invoke<{ id: string; user_count: number }[]>('get_seventv_paint_usage');
       const map = new Map<string, number>();
       usage.forEach(u => map.set(u.id, u.user_count));
+      badgesOverlayCache.paintUsage = map;
+      badgesOverlayCache.paintUsageFetchedAt = Date.now();
       setPaintUsage(map);
       Logger.debug(`[Attainables] Loaded usage counts for ${map.size} paints`);
     } catch (err) {
@@ -538,20 +608,30 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
 
   // Load chat-client (third-party) badges when tab is activated
   const loadChatClientBadges = async () => {
-    if (chatClientBadges.length > 0 || loadingChatClientBadges) return;
+    const viewerId = currentUser?.user_id ?? null;
+    const fresh =
+      badgesOverlayCache.chatClientBadges.length > 0 &&
+      badgesOverlayCache.chatClientViewerId === viewerId &&
+      Date.now() - badgesOverlayCache.chatClientFetchedAt < BADGES_CACHE_TTL_MS;
+    if (fresh || loadingChatClientBadges) return;
 
-    setLoadingChatClientBadges(true);
+    if (chatClientBadges.length === 0) setLoadingChatClientBadges(true);
     setChatClientBadgesError(null);
     try {
       Logger.debug('[Attainables] Fetching chat-client badges...');
       const badges = await invoke<ChatClientBadge[]>('get_all_third_party_badges', {
-        viewerUserId: currentUser?.user_id ?? null,
+        viewerUserId: viewerId,
       });
+      badgesOverlayCache.chatClientBadges = badges;
+      badgesOverlayCache.chatClientViewerId = viewerId;
+      badgesOverlayCache.chatClientFetchedAt = Date.now();
       setChatClientBadges(badges);
       Logger.debug(`[Attainables] Loaded ${badges.length} chat-client badges`);
     } catch (err) {
       Logger.error('[Attainables] Failed to load chat-client badges:', err);
-      setChatClientBadgesError('Failed to load chat-client badges');
+      if (badgesOverlayCache.chatClientBadges.length === 0) {
+        setChatClientBadgesError('Failed to load chat-client badges');
+      }
     } finally {
       setLoadingChatClientBadges(false);
     }
@@ -872,13 +952,20 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
       if (!badgesShownRef.current) setLoading(true);
       setError(null);
 
-      // Try to load from cache first
+      // Parallelize cached badge list, cache age, and batch metadata reads in one round-trip.
       Logger.debug('[BadgesOverlay] Checking for cached badges...');
-      const cachedBadges = await invoke<{ data: BadgeSet[] } | null>('get_cached_global_badges');
-
-      // Also check cache age
-      const age = await invoke<number | null>('get_badge_cache_age');
+      const [cachedBadges, age, allBadgeCache] = await Promise.all([
+        invoke<{ data: BadgeSet[] } | null>('get_cached_global_badges'),
+        invoke<number | null>('get_badge_cache_age'),
+        invoke<Record<string, { data: any; position?: number }>>('get_all_universal_cached_items', {
+          cacheType: 'badge',
+        }).catch((err) => {
+          Logger.error('[BadgesOverlay] Failed to batch load cache:', err);
+          return null;
+        }),
+      ]);
       setCacheAge(age);
+      badgesOverlayCache.cacheAge = age;
 
       if (cachedBadges && cachedBadges.data && cachedBadges.data.length > 0) {
         Logger.debug('[BadgesOverlay] Found cached badges, loading immediately');
@@ -888,40 +975,33 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
           set.versions.map(version => ({ ...version, set_id: set.set_id } as BadgeWithMetadata))
         );
 
-        // Pre-load ALL badge metadata from cache in ONE call (fast batch lookup)
         let badgesWithPreloadedMetadata: BadgeWithMetadata[] = flattened;
-        try {
-          const allBadgeCache = await invoke<Record<string, { data: any; position?: number }>>('get_all_universal_cached_items', {
-            cacheType: 'badge',
+        if (allBadgeCache && Object.keys(allBadgeCache).length > 0) {
+          Logger.debug(`[BadgesOverlay] Loaded ${Object.keys(allBadgeCache).length} cached badge entries in single call`);
+          badgesWithPreloadedMetadata = flattened.map(badge => {
+            const cacheKey = `metadata:${badge.set_id}-v${badge.id}`;
+            const cached = allBadgeCache[cacheKey];
+            if (cached) {
+              return {
+                ...badge,
+                badgebase_info: {
+                  ...cached.data,
+                  position: cached.position
+                }
+              };
+            }
+            return badge;
           });
-
-          if (allBadgeCache && Object.keys(allBadgeCache).length > 0) {
-            Logger.debug(`[BadgesOverlay] Loaded ${Object.keys(allBadgeCache).length} cached badge entries in single call`);
-            badgesWithPreloadedMetadata = flattened.map(badge => {
-              const cacheKey = `metadata:${badge.set_id}-v${badge.id}`;
-              const cached = allBadgeCache[cacheKey];
-              if (cached) {
-                return {
-                  ...badge,
-                  badgebase_info: {
-                    ...cached.data,
-                    position: cached.position
-                  }
-                };
-              }
-              return badge;
-            });
-          }
-        } catch (err) {
-          Logger.error('[BadgesOverlay] Failed to batch load cache:', err);
         }
 
+        badgesOverlayCache.badgesWithMetadata = badgesWithPreloadedMetadata;
+        badgesOverlayCache.badgesFetchedAt = Date.now();
         setBadgesWithMetadata(badgesWithPreloadedMetadata);
         badgesShownRef.current = true;
         setLoading(false);
 
-        // Fetch any missing metadata in the background
-        fetchAllBadgeMetadata(badgesWithPreloadedMetadata);
+        // Fetch any missing metadata in the background, reusing the batch cache we just loaded.
+        fetchAllBadgeMetadata(badgesWithPreloadedMetadata, false, allBadgeCache);
 
         // Check for badges missing metadata (new badges that need BadgeBase data)
         checkAndFetchMissingMetadata();
@@ -941,11 +1021,13 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
         set.versions.map(version => ({ ...version, set_id: set.set_id } as BadgeWithMetadata))
       );
 
+      badgesOverlayCache.badgesWithMetadata = flattened;
+      badgesOverlayCache.badgesFetchedAt = Date.now();
       setBadgesWithMetadata(flattened);
       badgesShownRef.current = true;
 
       // Fetch metadata for all badges in the background
-      fetchAllBadgeMetadata(flattened);
+      fetchAllBadgeMetadata(flattened, false, allBadgeCache);
     } catch (err) {
       Logger.error('Failed to load badges:', err);
       // A failed background reload keeps the badges already on screen.
@@ -1047,7 +1129,11 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     }
   };
 
-  const fetchAllBadgeMetadata = async (badgeList: BadgeWithMetadata[], forceRefresh: boolean = false) => {
+  const fetchAllBadgeMetadata = async (
+    badgeList: BadgeWithMetadata[],
+    forceRefresh: boolean = false,
+    preloadedCache?: Record<string, { data: any; position?: number }> | null,
+  ) => {
     setLoadingMetadata(true);
 
     // First, load ALL badge cache in ONE call (fast batch lookup)
@@ -1061,9 +1147,11 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     } else {
       Logger.debug('[BadgesOverlay] Batch loading all badge cache...');
       try {
-        const allBadgeCache = await invoke<Record<string, { data: any; position?: number }>>('get_all_universal_cached_items', {
-          cacheType: 'badge',
-        });
+        const allBadgeCache =
+          preloadedCache ??
+          (await invoke<Record<string, { data: any; position?: number }>>('get_all_universal_cached_items', {
+            cacheType: 'badge',
+          }));
 
         // Map badges to their cache entries
         for (const badge of badgeList) {
@@ -1086,12 +1174,13 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
         uncachedBadges.push(...badgeList);
       }
 
-      // Update UI with cached data immediately
-      if (Object.keys(metadataCache).length > 0) {
+      // Update UI with cached data immediately (skip redundant re-set when preloadedCache already hydrated it)
+      if (!preloadedCache && Object.keys(metadataCache).length > 0) {
         const updatedBadges = badgeList.map(badge => ({
           ...badge,
           badgebase_info: metadataCache[`${badge.set_id}/${badge.id}`]
         }));
+        badgesOverlayCache.badgesWithMetadata = updatedBadges;
         setBadgesWithMetadata(updatedBadges);
       }
     }

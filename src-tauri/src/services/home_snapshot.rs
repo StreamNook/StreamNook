@@ -1469,7 +1469,13 @@ async fn refresh_drops(inner: &Inner) {
     let Some(state) = app_state(&inner.app) else { return };
     let (campaigns, active_game_names) = {
         let drops = state.drops_service.lock().await;
-        let campaigns = match drops.get_all_active_campaigns_cached().await {
+        // Fetch campaigns and inventory concurrently so the lock is held for
+        // one round-trip instead of two sequential GQL requests.
+        let (campaigns_res, inv_res) = tokio::join!(
+            drops.get_all_active_campaigns_cached(),
+            drops.fetch_inventory(),
+        );
+        let campaigns = match campaigns_res {
             Ok(c) => c,
             Err(e) => {
                 debug!("[HomeSnapshot] drop campaigns: {e}");
@@ -1479,7 +1485,7 @@ async fn refresh_drops(inner: &Inner) {
         // The inventory names the campaigns the account is actively in; the
         // Sidebar indicator keyed on those. Best effort: an inventory failure
         // keeps the campaign list and an empty active set.
-        let mut names: Vec<String> = match drops.fetch_inventory().await {
+        let mut names: Vec<String> = match inv_res {
             Ok(inv) => inv
                 .items
                 .iter()

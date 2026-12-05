@@ -520,7 +520,8 @@ const ChatSettings = ({
   const show = (subpage: ChatSubpage) => !page || page === subpage;
   const livePreview = !IS_MOBILE && !hidePlacement;
   useRequestSettingsWide(livePreview);
-  const { settings, updateSettings } = useAppStore();
+  const settings = useAppStore((s) => s.settings);
+  const { updateSettings } = useAppStore.getState();
   const resetFor = useSettingReset();
   // The account's smiley set lives on Twitch, not in Settings: no reset arrow,
   // and the row is drawn only when Rust has the account's set (the view).

@@ -1,43 +1,46 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { parseEmojisProxied, EmojiSegment } from '../services/emojiService';
+
+// Plain printable ASCII with no :shortcode: cannot contain Unicode emojis or
+// emoji shortcodes; skip async parsing and the follow-up state update entirely.
+const MAY_CONTAIN_EMOJI = /[^\x20-\x7E]|:[a-z0-9_+-]+:/i;
 
 /**
  * Renders a stream title with Apple-style emoji images inline.
  * Shared between Home stream cards and VideoPlayer overlay.
  */
-const StreamTitleWithEmojis = ({ title }: { title: string }) => {
-    const [segments, setSegments] = useState<EmojiSegment[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
+const StreamTitleWithEmojis = memo(({ title }: { title: string }) => {
+    const needsParse = MAY_CONTAIN_EMOJI.test(title);
+    const [parsed, setParsed] = useState<{ title: string; segments: EmojiSegment[] } | null>(null);
 
     useEffect(() => {
+        if (!needsParse) return;
         let mounted = true;
 
         parseEmojisProxied(title)
             .then((result) => {
                 if (mounted) {
-                    setSegments(result);
-                    setIsLoading(false);
+                    setParsed({ title, segments: result });
                 }
             })
             .catch(() => {
                 if (mounted) {
-                    setSegments([{ type: 'text', content: title }]);
-                    setIsLoading(false);
+                    setParsed({ title, segments: [{ type: 'text', content: title }] });
                 }
             });
 
         return () => {
             mounted = false;
         };
-    }, [title]);
+    }, [title, needsParse]);
 
-    if (isLoading) {
+    if (!needsParse || !parsed || parsed.title !== title) {
         return <>{title}</>;
     }
 
     return (
         <>
-            {segments.map((segment, idx) =>
+            {parsed.segments.map((segment, idx) =>
                 segment.type === 'emoji' && segment.emojiUrl && segment.emojiUrl.startsWith('data:') ? (
                     <img
                         key={idx}
@@ -46,6 +49,7 @@ const StreamTitleWithEmojis = ({ title }: { title: string }) => {
                         className="inline-block w-4 h-4 object-contain align-text-bottom mx-px"
                         style={{ verticalAlign: '-3px' }}
                         loading="lazy"
+                        decoding="async"
                     />
                 ) : (
                     <span key={idx}>{segment.content}</span>
@@ -53,6 +57,6 @@ const StreamTitleWithEmojis = ({ title }: { title: string }) => {
             )}
         </>
     );
-};
+});
 
 export default StreamTitleWithEmojis;
