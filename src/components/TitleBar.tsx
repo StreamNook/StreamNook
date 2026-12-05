@@ -14,6 +14,7 @@ import NavFlipper from './NavFlipper';
 import { MultiNookToggle, MultiChatButton } from './titlebar/WindowActions';
 import AccountStack from './titlebar/AccountStack';
 import TitleBarSearch from './titlebar/TitleBarSearch';
+import { useT } from '../i18n';
 import AboutWidget from './AboutWidget';
 import UpdateOverlay, { type UpdatePhase } from './UpdateOverlay';
 import CompactStreamStats from './CompactStreamStats';
@@ -56,6 +57,7 @@ const getUpdateStageProgress = (stage: string | null): number => {
 };
 
 const TitleBar = () => {
+  const t = useT();
   // Actions are stable for the store's lifetime, so take them without
   // subscribing; state goes through a shallow-compared selector. This was a
   // whole-store subscription, so the title bar re-rendered on every unrelated
@@ -1030,7 +1032,7 @@ const TitleBar = () => {
 
 
           {/* Settings */}
-          <Tooltip content="Settings" delay={200}>
+          <Tooltip content={t('nav-settings')} delay={200}>
             <button
               onClick={() => openSettings()}
               className="titlebar-icon-btn settings-gear-btn"

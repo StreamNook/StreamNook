@@ -23,6 +23,7 @@ import { streamProvider, streamKey } from '../utils/streamProvider';
 import { streamMiddleClickHandlers } from '../utils/openInMultiNook';
 import { useStreamAvatars } from '../hooks/useStreamAvatars';
 import { useStreamOnlyFullscreen } from '../hooks/useStreamOnlyFullscreen';
+import { useT } from '../i18n';
 import { useTitleBarAutoHide } from '../hooks/useTitleBarAutoHide';
 import { useVerticalHidesSidebar } from '../hooks/useVerticalLayout';
 
@@ -357,6 +358,7 @@ const StreamItem = memo(({
 });
 
 const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
+    const t = useT();
     // Mirror the sidebar to the right edge (used when chat is docked left with
     // reveal-on-hover, so the left edge belongs to the chat and the two don't fight
     // over the same hover zone).
@@ -907,7 +909,7 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
     // Followed sections above already list, matched by channel so a YouTube
     // broadcast is caught against its channel's follow.
     const secondSection = {
-        label: onAll || onTwitch ? 'Recommended' : 'Top live',
+        label: onAll || onTwitch ? t('nav-sidebar-recommended') : t('home-live-now'),
         streams: secondSectionStreams,
     };
 
@@ -1202,7 +1204,7 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                         >
                             <SectionHeader
                                 icon={Heart}
-                                label="Favorites"
+                                label={t('nav-sidebar-favorites')}
                                 count={favoriteStreams.length}
                                 showExpanded={showExpanded}
                                 iconNode={
@@ -1224,7 +1226,7 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                     {/* Followed Streams Section — live follows that aren't favorited. */}
                     {hasFollowed && (
                         <div className="mb-2">
-                            <SectionHeader icon={Users} label="Followed" count={followedNonFavoriteStreams.length} showExpanded={showExpanded} />
+                            <SectionHeader icon={Users} label={t('nav-sidebar-followed')} count={followedNonFavoriteStreams.length} showExpanded={showExpanded} />
                             <div className="space-y-0.5">
                                 {followedNonFavoriteStreams.map(stream => renderStreamItem(stream, true))}
                             </div>

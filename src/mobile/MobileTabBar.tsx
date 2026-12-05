@@ -12,6 +12,7 @@ import { useMobileNavStore, type MobileTab } from './navStore';
 import { usePicksStore } from './profile/picksStore';
 import { KeyboardDismiss } from './ui/KeyboardDismiss';
 import { useChatTabsStore } from './chat/chatTabsStore';
+import { useT } from '../i18n';
 
 const TABS: { id: MobileTab; label: string; Icon: typeof Heart }[] = [
   { id: 'following', label: 'Following', Icon: Heart },
@@ -118,6 +119,7 @@ export const MobileTabBar: React.FC<{
    *  screen, whose composer sits right above the bar and would fade into it. */
   floor?: boolean;
 }> = ({ hidden = false, floor = true }) => {
+  const t = useT();
   const activeTab = useMobileNavStore((s) => s.activeTab);
   const setTab = useMobileNavStore((s) => s.setTab);
   // Unread mentions across your chats, counted by Rust.
@@ -148,21 +150,16 @@ export const MobileTabBar: React.FC<{
         <div className="flex" style={{ height: 'var(--sn-tabbar-h, 56px)' }}>
           {TABS.map(({ id, label, Icon }) => {
             const active = id === activeTab;
+            const shownLabel = t.or(`nav-tab-${id}`, label);
             return (
               <button
                 key={id}
                 onClick={() => setTab(id)}
-                // The chosen tab reads strongest: primary text, a filled icon
-                // and a semibold label in the dark pill. The others are
-                // secondary text, which holds its contrast over the floor under
-                // the bar. The accent read dimmer than the white tabs beside it
-                // (Winters Glass's accent is a soft gray-blue), so the chosen
-                // tab looked like the one switched off.
                 className={`sn-touch flex-1 flex items-center justify-center transition-colors ${
                   active ? 'text-textPrimary' : 'text-textSecondary'
                 }`}
                 aria-current={active ? 'page' : undefined}
-                aria-label={id === 'chats' && mentions > 0 ? `${label}, ${mentions} unread mentions` : label}
+                aria-label={id === 'chats' && mentions > 0 ? `${shownLabel}, ${mentions}` : shownLabel}
               >
                 {/* Icons only (Brandon: with five tabs, "Following" spilled out
                     of the selection's fill). The name stays the button's
