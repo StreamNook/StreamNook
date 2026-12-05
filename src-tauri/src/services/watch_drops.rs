@@ -521,8 +521,10 @@ pub fn gate_open(place: &Place, list: &[DropCampaign], second: &[DropCampaign]) 
     if (place.channel_id.is_empty() && place.login.is_empty()) || (place.game_id.is_empty() && place.game_name.is_empty()) {
         return false;
     }
+    let now = Utc::now();
     list.iter()
         .chain(second)
+        .filter(|c| c.end_at > now)
         .any(|c| counts_here(c, place) || c.lists_channel(&place.channel_id, &place.login))
 }
 
@@ -872,7 +874,8 @@ pub fn build(i: &Inputs) -> WatchDrops {
         }
     }
     for c in i.list {
-        if c.earnable_on(&p.channel_id, &p.login)
+        if c.end_at.timestamp_millis() > i.now_ms
+            && c.earnable_on(&p.channel_id, &p.login)
             && c.counts_in(&p.game_id, &p.game_name)
             && seen.insert(c.id.clone())
         {
@@ -882,6 +885,7 @@ pub fn build(i: &Inputs) -> WatchDrops {
     struct Built<'a> {
         c: &'a DropCampaign,
         started: bool,
+        expired: bool,
         rows: Vec<Row<'a>>,
         clock: i32,
         link: Option<String>,
@@ -906,13 +910,26 @@ pub fn build(i: &Inputs) -> WatchDrops {
             // badge campaign also reports no linked account, but has no link
             // to follow, so it never asks for one.
             let needs_link = !c.is_account_connected && link.is_some();
-            let (rows, clock) = rows(c, started, link.is_some(), needs_link, i, &owned);
+            let (mut rows, clock) = rows(c, started, link.is_some(), needs_link, i, &owned);
+            let expired = c.end_at.timestamp_millis() <= i.now_ms;
+            if expired {
+                // Twitch's Inventory keeps expired campaigns around (often for
+                // the claim grace window, or stale in-progress rows). Watching
+                // can never add minutes after end_at, so drop any expired
+                // campaign with nothing claimable/actionable left, and strip
+                // dead unfinished tiers from the rest.
+                if !rows.iter().any(|r| r.ready || r.pending || r.connect) {
+                    return None;
+                }
+                rows.retain(|r| r.owned || r.ready || r.pending || r.connect);
+            }
             if rows.is_empty() {
                 return None;
             }
             Some(Built {
                 c,
                 started,
+                expired,
                 rows,
                 clock,
                 link,
@@ -947,7 +964,7 @@ pub fn build(i: &Inputs) -> WatchDrops {
     let candidates: Vec<((usize, usize), (u8, i32))> = built
         .iter()
         .enumerate()
-        .filter(|(_, b)| b.started)
+        .filter(|(_, b)| b.started && !b.expired)
         .flat_map(|(bi, b)| {
             b.rows
                 .iter()
@@ -978,6 +995,7 @@ pub fn build(i: &Inputs) -> WatchDrops {
     // "+N" counts only what watching still earns, like the lead.
     let still_earning: u32 = built
         .iter()
+        .filter(|b| !b.expired)
         .map(|b| b.rows.iter().filter(|r| earning(r)).count() as u32)
         .sum();
     view.more = still_earning.saturating_sub(view.lead.is_some() as u32);
@@ -3274,5 +3292,68 @@ mod tests {
                 "watched"
             ]
         );
+    }
+
+    /// Rainy 2026-12-04: an expired drop campaign still returned by Twitch's
+    /// Inventory (at 74% watched) kept showing on the chat drops lip even
+    /// though watching can no longer earn minutes on it.
+    #[test]
+    fn an_expired_campaign_never_leads_or_shows_unfinished_progress_in_chat() {
+        let place = golden::place();
+        let past = Utc::now() - chrono::Duration::hours(2);
+        let wrap_inv = |c: &DropCampaign| -> InventoryResponse {
+            let item: crate::models::drops::InventoryItem = serde_json::from_value(json!({
+                "campaign": serde_json::to_value(c).unwrap(),
+                "status": "Expired",
+                "progress_percentage": 0.0,
+                "total_drops": c.time_based_drops.len(),
+                "claimed_drops": 0,
+                "drops_in_progress": 1,
+            }))
+            .unwrap();
+            InventoryResponse {
+                items: vec![item],
+                total_campaigns: 1,
+                active_campaigns: 0,
+                upcoming_campaigns: 0,
+                expired_campaigns: 1,
+                completed_drops: vec![],
+            }
+        };
+
+        // Unfinished expired campaign in Inventory -> hidden completely.
+        let mut expired = golden::campaign(
+            &json!({ "id": "exp1", "game": "Rust", "tiers": [{ "id": "d1", "name": "100 Units GF1", "need": 240, "have": 177 }] }),
+            true,
+        );
+        expired.end_at = past;
+        let inv = wrap_inv(&expired);
+        assert!(!gate_open(&place, &[expired.clone()], &[]), "expired campaign never opens the gate");
+        let view = build(&Inputs::bare(&place, &[expired], Some(&inv), now_ms()));
+        assert!(view.lead.is_none(), "expired campaign must never lead on the chat bar");
+        assert!(view.campaigns.is_empty(), "expired campaign with no claimable drop is omitted");
+        assert_eq!(view.more, 0);
+
+        // Expired campaign with one ready-to-claim drop and one unfinished drop ->
+        // never leads, strips the dead unfinished tier, keeps the claimable drop.
+        let mut expired_claimable = golden::campaign(
+            &json!({
+                "id": "exp2",
+                "game": "Rust",
+                "tiers": [
+                    { "id": "d_ready", "name": "Claimable", "need": 60, "have": 60, "instance": "inst-1" },
+                    { "id": "d_dead", "name": "Unfinished", "need": 240, "have": 177 }
+                ]
+            }),
+            true,
+        );
+        expired_claimable.end_at = past;
+        let inv2 = wrap_inv(&expired_claimable);
+        let view2 = build(&Inputs::bare(&place, &[], Some(&inv2), now_ms()));
+        assert!(view2.lead.is_none(), "expired campaign still never leads");
+        assert_eq!(view2.more, 0);
+        assert_eq!(view2.campaigns.len(), 1);
+        assert_eq!(view2.campaigns[0].drops.len(), 1);
+        assert_eq!(view2.campaigns[0].drops[0].id, "d_ready");
     }
 }
