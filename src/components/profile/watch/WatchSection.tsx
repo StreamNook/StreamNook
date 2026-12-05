@@ -2,7 +2,7 @@
 // streamnook.app/src/overlay/watch/WatchSection.tsx. Reads only the WatchAnswer
 // contract and uses only React, ProviderIcon, lucide-react, and CSS tokens.
 
-import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { CalendarDays, Clock, Flame, Lock, Moon, Sprout, TrendingUp, Tv } from 'lucide-react';
 import { ProviderIcon } from '../../overlay/ProviderIcon';
 import type { ProviderId } from '../../../types/providers';
@@ -314,82 +314,245 @@ function smoothPath(pts: [number, number][]): string {
   return d;
 }
 
+function spectrumColorAt(t: number): string {
+  const clamped = Math.max(0, Math.min(1, t));
+  const stops: Array<[number, [number, number, number]]> = [
+    [0.0, [56, 232, 255]],
+    [0.3, [124, 92, 255]],
+    [0.6, [232, 88, 200]],
+    [0.85, [255, 136, 102]],
+    [1.0, [255, 209, 102]],
+  ];
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [t0, c0] = stops[i];
+    const [t1, c1] = stops[i + 1];
+    if (clamped >= t0 && clamped <= t1) {
+      const f = (clamped - t0) / (t1 - t0);
+      const r = Math.round(c0[0] + (c1[0] - c0[0]) * f);
+      const g = Math.round(c0[1] + (c1[1] - c0[1]) * f);
+      const b = Math.round(c0[2] + (c1[2] - c0[2]) * f);
+      return `rgb(${r},${g},${b})`;
+    }
+  }
+  return '#e858c8';
+}
+
 function Veil({
   curve,
-  platforms,
+  peakHour,
   w,
   h,
   cheap,
 }: {
   curve: number[];
-  platforms?: PublicWatchView['platforms'];
+  peakHour?: number;
   w: number;
   h: number;
   cheap: boolean;
 }) {
-  const rawId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const gradId = `snv-g-${rawId}`;
-  const fillId = `snv-f-${rawId}`;
-  const mixId = `snv-m-${rawId}`;
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [measuredW, setMeasuredW] = useState<number | null>(null);
 
-  const day = [...curve.slice(6), ...curve.slice(0, 6)];
-  const layer = (k: number) =>
-    day.map((v, i): [number, number] => [
-      (i / 23) * w,
-      h * 0.86 - (v / 100) * h * 0.62 + Math.sin(i * 0.7 + k) * k * 3.5 - k * 2,
-    ]);
-  const main = layer(0);
-
-  let seed = curve.reduce((a, b, i) => (a + b * (i + 3)) % 233280, 17);
-  const rand = () => ((seed = (seed * 9301 + 49297) % 233280), seed / 233280);
-  const dots = Array.from({ length: cheap ? 48 : 110 }, () => {
-    const t = rand() * 23;
-    const i = Math.floor(t);
-    const f = t - i;
-    const y = main[i][1] * (1 - f) + main[Math.min(i + 1, 23)][1] * f;
-    return { x: (t / 23) * w, y: y + (rand() - 0.35) * 40, r: 0.6 + rand() * 1.2, o: 0.22 + rand() * 0.65 };
-  });
-
-  const stops = (platforms ?? []).reduce<{ at: number; color: string }[]>((acc, p) => {
-    const start = acc.length ? acc[acc.length - 1].at : 0;
-    const color = PLATFORM_META[p.key]?.color ?? '#9146FF';
-    return [...acc, { at: start + p.share / 2, color }, { at: start + p.share, color }];
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const sync = () => {
+      const next = Math.round(el.getBoundingClientRect().width);
+      if (next >= 200) setMeasuredW((prev) => (prev === next ? prev : next));
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
 
+  const viewW = measuredW ?? w;
+  const rawId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const bgId = `snv-bg-${rawId}`;
+  const gradId = `snv-g-${rawId}`;
+  const veilMaskId = `snv-vm-${rawId}`;
+  const veilFadeId = `snv-vf-${rawId}`;
+  const gridVId = `snv-gv-${rawId}`;
+  const peakDropId = `snv-pd-${rawId}`;
+  const glowWideId = `snv-gw-${rawId}`;
+  const glowMidId = `snv-gm-${rawId}`;
+  const peakBloomId = `snv-pb-${rawId}`;
+  const leftBloomId = `snv-lb-${rawId}`;
+  const rightBloomId = `snv-rb-${rawId}`;
+  const beaconHaloId = `snv-bh-${rawId}`;
+
+  const day = [...curve.slice(6), ...curve.slice(0, 6)];
+  // Gentle 3-point weighted smoothing preserves peaks/valleys while eliminating sharp SVG kinks.
+  const smoothDay = day.map((v, i) => {
+    const prev = day[Math.max(0, i - 1)];
+    const next = day[Math.min(day.length - 1, i + 1)];
+    return prev * 0.18 + v * 0.64 + next * 0.18;
+  });
+
+  const padTop = h <= 125 ? 32 : 40;
+  const padBottom = h <= 125 ? 22 : 26;
+  const spanY = Math.max(24, h - padTop - padBottom);
+
+  const main: [number, number][] = smoothDay.map((v, i) => [
+    (i / 23) * viewW,
+    padTop + (1 - Math.max(0, Math.min(100, v)) / 100) * spanY,
+  ]);
+
+  // Lock the beacon & ambient bloom onto the exact peak hour shown in the header.
+  let peakIdx = 0;
+  if (typeof peakHour === 'number' && Number.isFinite(peakHour)) {
+    peakIdx = ((Math.round(peakHour) - 6) % 24 + 24) % 24;
+  } else {
+    for (let i = 1; i < day.length; i++) {
+      if (day[i] > day[peakIdx]) peakIdx = i;
+    }
+  }
+  const [rawPeakX, peakY] = main[Math.min(peakIdx, main.length - 1)];
+  const beaconX = Math.max(8, Math.min(viewW - 8, rawPeakX));
+  const peakColor = spectrumColorAt(peakIdx / 23);
+
   const mainD = smoothPath(main);
+  const areaD = `${mainD} L${viewW},${h} L0,${h} Z`;
+  const ticks = [
+    { frac: 6 / 23, label: '12:00' },
+    { frac: 12 / 23, label: '18:00' },
+    { frac: 18 / 23, label: '00:00' },
+  ];
+  const hLines = [padTop + spanY * 0.25, padTop + spanY * 0.65];
+
   return (
-    <svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true" style={{ display: 'block' }}>
+    <svg
+      ref={svgRef}
+      width="100%"
+      height={h}
+      viewBox={`0 0 ${viewW} ${h}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      style={{ display: 'block' }}
+    >
       <defs>
-        <linearGradient id={gradId} x1="0" x2="1">
-          <stop offset="0" stopColor="var(--sn-watch-cyan)" />
-          <stop offset="0.45" stopColor="#9146FF" />
-          <stop offset="0.7" stopColor="var(--sn-watch-pink)" />
-          <stop offset="1" stopColor="var(--sn-watch-yellow)" />
+        <linearGradient id={bgId} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor="#07070c" />
+          <stop offset="100%" stopColor="#0c0b14" />
         </linearGradient>
-        <linearGradient id={fillId} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor="#9146FF" stopOpacity="0.34" />
-          <stop offset="1" stopColor="#9146FF" stopOpacity="0" />
+        <linearGradient id={gradId} x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0%" stopColor="#38e8ff" />
+          <stop offset="30%" stopColor="#7c5cff" />
+          <stop offset="60%" stopColor="#e858c8" />
+          <stop offset="85%" stopColor="#ff8866" />
+          <stop offset="100%" stopColor="#ffd166" />
         </linearGradient>
-        {stops.length > 0 && (
-          <linearGradient id={mixId} x1="0" x2="1">
-            {stops.map((s, i) => (
-              <stop key={i} offset={`${s.at}%`} stopColor={s.color} />
-            ))}
-          </linearGradient>
+        <linearGradient id={veilFadeId} x1="0" x2="0" y1={padTop} y2={h - 2} gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.40" />
+          <stop offset="52%" stopColor="#ffffff" stopOpacity="0.14" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        </linearGradient>
+        <mask id={veilMaskId}>
+          <rect x="0" y="0" width={viewW} height={h} fill={`url(#${veilFadeId})`} />
+        </mask>
+        <linearGradient id={gridVId} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0" />
+          <stop offset="28%" stopColor="#ffffff" stopOpacity="0.065" />
+          <stop offset="78%" stopColor="#ffffff" stopOpacity="0.045" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id={peakDropId} x1="0" x2="0" y1={peakY} y2={h - 14} gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.42" />
+          <stop offset="45%" stopColor={peakColor} stopOpacity="0.22" />
+          <stop offset="100%" stopColor={peakColor} stopOpacity="0" />
+        </linearGradient>
+        <radialGradient id={peakBloomId} cx={beaconX} cy={peakY} r={h * 1.45} gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={peakColor} stopOpacity="0.28" />
+          <stop offset="42%" stopColor={peakColor} stopOpacity="0.09" />
+          <stop offset="100%" stopColor="#07070c" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={leftBloomId} cx={viewW * 0.12} cy={h * 0.85} r={h * 1.15} gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.14" />
+          <stop offset="100%" stopColor="#07070c" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={rightBloomId} cx={viewW * 0.9} cy={h * 0.82} r={h * 1.1} gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fb923c" stopOpacity="0.12" />
+          <stop offset="100%" stopColor="#07070c" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={beaconHaloId} cx={beaconX} cy={peakY} r="18" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.55" />
+          <stop offset="35%" stopColor={peakColor} stopOpacity="0.38" />
+          <stop offset="100%" stopColor={peakColor} stopOpacity="0" />
+        </radialGradient>
+        {!cheap && (
+          <>
+            <filter id={glowWideId} x="-15%" y="-80%" width="130%" height="260%">
+              <feGaussianBlur stdDeviation="13" />
+            </filter>
+            <filter id={glowMidId} x="-10%" y="-50%" width="120%" height="200%">
+              <feGaussianBlur stdDeviation="4" />
+            </filter>
+          </>
         )}
       </defs>
-      <path d={`${mainD} L${w},${h} L0,${h} Z`} fill={`url(#${fillId})`} />
-      {/* Static translucent halo layers instead of expensive SVG blur filters. */}
-      <path d={mainD} fill="none" stroke={`url(#${gradId})`} strokeWidth="34" opacity="0.14" strokeLinecap="round" />
-      <path d={mainD} fill="none" stroke={`url(#${gradId})`} strokeWidth="14" opacity="0.26" strokeLinecap="round" />
-      {[2, 1].map((k) => (
-        <path key={k} d={smoothPath(layer(k))} fill="none" stroke={`url(#${gradId})`} strokeWidth="1" opacity={0.18 + 0.08 * (2 - k)} />
+
+      {/* Deep obsidian velvet canvas */}
+      <rect x="0" y="0" width={viewW} height={h} fill={`url(#${bgId})`} />
+
+      {/* Peak-anchored + atmospheric edge aurora blooms */}
+      <rect x="0" y="0" width={viewW} height={h} fill={`url(#${leftBloomId})`} />
+      <rect x="0" y="0" width={viewW} height={h} fill={`url(#${rightBloomId})`} />
+      <rect x="0" y="0" width={viewW} height={h} fill={`url(#${peakBloomId})`} />
+
+      {/* Subtle architectural contour & hour hairlines */}
+      {hLines.map((y, idx) => (
+        <line key={idx} x1="0" y1={y} x2={viewW} y2={y} stroke="#ffffff" strokeOpacity="0.028" strokeWidth="1" />
       ))}
-      <path d={mainD} fill="none" stroke={`url(#${gradId})`} strokeWidth="2.2" opacity="0.95" />
-      {dots.map((d, i) => (
-        <circle key={i} cx={d.x} cy={d.y} r={d.r} fill="#ffffff" opacity={d.o} />
+      {ticks.map((tk) => (
+        <line
+          key={tk.label}
+          x1={tk.frac * viewW}
+          y1={22}
+          x2={tk.frac * viewW}
+          y2={h - 18}
+          stroke={`url(#${gridVId})`}
+          strokeWidth="1"
+        />
       ))}
-      {stops.length > 0 && <rect x="0" y={h - 3} width={w} height="3" fill={`url(#${mixId})`} opacity="0.9" />}
+
+      {/* Spectrum-tinted silky area veil beneath the curve */}
+      <path d={areaD} fill={`url(#${gradId})`} mask={`url(#${veilMaskId})`} />
+
+      {/* True smooth feathered OLED aurora glow (static SVG filter; skipped in cheap mode) */}
+      {!cheap && (
+        <>
+          <path d={mainD} fill="none" stroke={`url(#${gradId})`} strokeWidth="14" opacity="0.46" filter={`url(#${glowWideId})`} strokeLinecap="round" />
+          <path d={mainD} fill="none" stroke={`url(#${gradId})`} strokeWidth="4.5" opacity="0.68" filter={`url(#${glowMidId})`} strokeLinecap="round" />
+        </>
+      )}
+
+      {/* Telemetry drop-line from the peak crest to the floor */}
+      <line x1={beaconX} y1={peakY} x2={beaconX} y2={h - 14} stroke={`url(#${peakDropId})`} strokeWidth="1" />
+
+      {/* Crisp fiber-optic spectrum spine + specular white highlight */}
+      <path d={mainD} fill="none" stroke={`url(#${gradId})`} strokeWidth="1.9" opacity="0.98" strokeLinecap="round" />
+      <path d={mainD} fill="none" stroke="#ffffff" strokeWidth="0.75" opacity="0.56" strokeLinecap="round" />
+
+      {/* Precision peak beacon */}
+      <circle cx={beaconX} cy={peakY} r="18" fill={`url(#${beaconHaloId})`} />
+      <circle cx={beaconX} cy={peakY} r="5.5" fill="none" stroke="#ffffff" strokeOpacity="0.32" strokeWidth="1" />
+      <circle cx={beaconX} cy={peakY} r="2.5" fill="#ffffff" opacity="0.96" />
+
+      {/* Quiet bottom hour reference ticks */}
+      {ticks.map((tk) => (
+        <text
+          key={tk.label}
+          x={tk.frac * viewW}
+          y={h - 7}
+          textAnchor="middle"
+          fontFamily="var(--sn-watch-mono)"
+          fontSize="8.5"
+          letterSpacing="0.8"
+          fill="rgba(240,236,255,0.28)"
+        >
+          {tk.label}
+        </text>
+      ))}
     </svg>
   );
 }
@@ -546,10 +709,10 @@ function HoursCard({
       {view.rhythm?.curve && (
         <div style={{ marginBottom: 16 }}>
           <ArtBand h={bandH} cheap={cheap}>
-            <Veil curve={view.rhythm.curve} platforms={view.platforms} w={bandW} h={bandH} cheap={cheap} />
-            <div style={{ position: 'absolute', left: 12, top: 10, right: 12, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-              <Mono style={{ color: 'rgba(240,236,255,0.68)', fontSize: 9.5 }}>{bandOwnerLabel}</Mono>
-              <Mono style={{ color: 'rgba(240,236,255,0.68)', fontSize: 9.5 }}>
+            <Veil curve={view.rhythm.curve} peakHour={view.rhythm.peak} w={bandW} h={bandH} cheap={cheap} />
+            <div style={{ position: 'absolute', left: 14, top: 11, right: 14, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+              <Mono style={{ color: 'rgba(240,236,255,0.58)', fontSize: 9.5 }}>{bandOwnerLabel}</Mono>
+              <Mono style={{ color: 'rgba(240,236,255,0.74)', fontSize: 9.5 }}>
                 peak {pad2(view.rhythm.peak)}:00{utcTag}
               </Mono>
             </div>

@@ -64,15 +64,18 @@
   position: relative;
   border-radius: 14px;
   overflow: hidden;
-  background: radial-gradient(120% 140% at 50% 120%, #1a1030, #07060c 70%);
+  background: #07070c;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
 }
 
-/* 128px SVG noise tile, omitted in cheap mode. */
+/* Subtle 128px tactile film grain, omitted in cheap mode. */
 .sn-watch-grain {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0.14;
+  opacity: 0.045;
   background-repeat: repeat;
   background-size: 128px 128px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -90,23 +93,14 @@
     inset: -40%;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 200ms ease-out;
+    transition: opacity 220ms ease-out;
     will-change: transform;
     transform: translate3d(var(--sn-sx, 14%), var(--sn-sy, -10%), 0);
-    background:
-      radial-gradient(45% 55% at 50% 50%, rgba(255, 255, 255, 0.22), transparent 65%),
-      linear-gradient(
-        115deg,
-        transparent 28%,
-        rgba(255, 90, 200, 0.16) 42%,
-        rgba(90, 220, 255, 0.16) 50%,
-        rgba(255, 230, 90, 0.16) 58%,
-        transparent 72%
-      );
+    background: radial-gradient(42% 52% at 50% 50%, rgba(255, 255, 255, 0.09), transparent 68%);
   }
 
   .sn-watch-band:hover .sn-watch-band-sheen {
-    opacity: 0.9;
+    opacity: 1;
   }
 }
 
