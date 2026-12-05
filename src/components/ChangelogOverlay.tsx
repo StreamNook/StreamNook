@@ -9,6 +9,7 @@ import { useUpdateCheck } from './changelog/useUpdateCheck';
 import { releaseStats } from './changelog/releaseStats';
 import { Logger } from '../utils/logger';
 import { followAppLink } from '../utils/appLinks';
+import { useT } from '../i18n';
 
 // Compare versions ignoring a leading "v" (tags and props mix both forms).
 const normalizeTag = (t: string) => t.replace(/^v/i, '').trim();
@@ -62,10 +63,12 @@ const DiscordIcon = ({ size = 14 }: { size?: number }) => (
 // someone who just read about a change is most likely to have something to say.
 const communityLink = `${GLAZE_PILL} inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px]`;
 
-const SignOff = () => (
+const SignOff = () => {
+  const t = useT();
+  return (
   <div className="flex flex-col items-center text-center pt-2">
     <p className="text-[13px] text-textSecondary leading-snug">
-      Run into a bug or have an idea? Reach out and let us know.
+      {t('changelog-signoff-prompt')}
     </p>
     <div className="flex justify-center gap-2 mt-3">
       <button type="button" onClick={() => openExternal(GITHUB_ISSUE_URL)} className={communityLink}>
@@ -78,13 +81,15 @@ const SignOff = () => (
       </button>
     </div>
     <p className="flex items-center justify-center gap-1 mt-4 text-[11px] text-textMuted italic leading-snug">
-      May your points always claim, your streams never buffer, and your drops always finish.
+      {t('changelog-signoff-wish')}
       <Heart size={11} className="inline-block text-accent shrink-0" fill="currentColor" />
     </p>
   </div>
-);
+  );
+};
 
 const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
+  const t = useT();
   // Rust fetches, caches and parses every recent release (falling back to the
   // cache, then to this version's CHANGELOG.md section), so switching versions
   // is instant and nothing here parses anything.
@@ -186,7 +191,7 @@ const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
       >
         <button
           onClick={onClose}
-          aria-label="Close"
+          aria-label={t('common-close')}
           className="absolute top-3.5 right-3.5 z-10 p-1.5 text-textMuted hover:text-textPrimary hover:bg-white/[0.06] rounded-full transition-colors duration-150"
         >
           <X size={16} />
@@ -195,7 +200,7 @@ const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
         {/* Header. The version is the subtitle and doubles as the switcher, so
             what you are reading and the way to read another are one control. */}
         <div className="flex flex-col items-center px-10 pt-8 pb-5">
-          <h2 className="text-[24px] font-bold text-textPrimary tracking-tight">What's New</h2>
+          <h2 className="text-[24px] font-bold text-textPrimary tracking-tight">{t('settings-page-whats-new')}</h2>
           {hasSwitcher ? (
             <div className="relative mt-1.5" ref={switcherRef}>
               <button

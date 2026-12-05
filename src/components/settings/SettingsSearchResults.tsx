@@ -3,6 +3,8 @@ import { ChevronRight, SearchX } from 'lucide-react';
 import { searchSettings, type SettingsIndexEntry } from './searchIndex';
 import { settingsBreadcrumbParts, settingsSearchGroup } from './settingsTree';
 import { useSettingNeedsVersion } from '../../utils/settingNeeds';
+import { useT } from '../../i18n';
+import { slugifyKey } from './_primitives';
 
 interface SettingsSearchResultsProps {
   query: string;
@@ -48,6 +50,7 @@ const SettingsSearchResults = ({
   results: provided,
   scoped = false,
 }: SettingsSearchResultsProps) => {
+  const t = useT();
   const needsVersion = useSettingNeedsVersion();
   const results = useMemo(() => {
     // The search drops an entry whose need is unmet, so a need that flips has
@@ -81,15 +84,31 @@ const SettingsSearchResults = ({
     return (
       <div className="flex flex-col items-center justify-center py-16 text-center">
         <SearchX size={32} className="text-textMuted mb-3" strokeWidth={1.5} />
-        <p className="text-sm text-textPrimary">No matches for "{query}"</p>
+        <p className="text-sm text-textPrimary">{t('settings-search-empty', { query })}</p>
         <p className="mt-1 text-[12px] text-textMuted">
-          Try fewer or different words.
+          {t('settings-search-empty-hint')}
         </p>
       </div>
     );
   }
 
-  const renderRow = (entry: SettingsIndexEntry, crumbs: string[], key: string) => (
+  const translateCrumb = (part: string) =>
+    t.or(`settings-section-${slugifyKey(part)}`, t.or(`settings-page-${slugifyKey(part)}`, part));
+
+  const renderRow = (entry: SettingsIndexEntry, crumbs: string[], key: string) => {
+    const secSlug = slugifyKey(entry.section);
+    const rowSlug = slugifyKey(entry.title);
+    const localizedTitle = t.or(
+      `settings-row-${secSlug}-${rowSlug}`,
+      t.or(`settings-row-${rowSlug}`, t.or(`settings-sub-${rowSlug}`, entry.title)),
+    );
+    const localizedDesc = entry.description
+      ? t.or(
+          `settings-row-${secSlug}-${rowSlug}-desc`,
+          t.or(`settings-row-${rowSlug}-desc`, t.or(`settings-sub-${rowSlug}-desc`, entry.description)),
+        )
+      : '';
+    return (
     <button
       key={key}
       type="button"
@@ -101,16 +120,16 @@ const SettingsSearchResults = ({
           {crumbs.map((part, idx) => (
             <span key={`${part}-${idx}`} className="inline-flex items-center gap-1.5">
               {idx > 0 && <ChevronRight size={11} className="opacity-60" />}
-              <span>{part}</span>
+              <span>{translateCrumb(part)}</span>
             </span>
           ))}
         </div>
         <div className="text-[13px] font-medium text-textPrimary">
-          <Highlight text={entry.title} query={query} />
+          <Highlight text={localizedTitle} query={query} />
         </div>
-        {entry.description && (
+        {localizedDesc && (
           <p className="mt-0.5 text-[12px] leading-relaxed text-textSecondary line-clamp-2">
-            <Highlight text={entry.description} query={query} />
+            <Highlight text={localizedDesc} query={query} />
           </p>
         )}
       </div>
@@ -119,7 +138,8 @@ const SettingsSearchResults = ({
         className="flex-shrink-0 text-textMuted opacity-0 transition-opacity group-hover:opacity-100"
       />
     </button>
-  );
+    );
+  };
 
   if (!grouped) {
     return (
@@ -141,7 +161,7 @@ const SettingsSearchResults = ({
         <div key={group.key} className="space-y-2">
           <div className="flex items-center gap-2 px-1">
             <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-textMuted">
-              {group.label}
+              {group.label.split(' › ').map((part) => translateCrumb(part)).join(' › ')}
             </h3>
             {group.items.length > 1 && (
               <span className="rounded-full bg-textPrimary/[0.07] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-textMuted">

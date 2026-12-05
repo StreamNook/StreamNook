@@ -5160,8 +5160,8 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     headerMenuItems.push({
       key: 'dock',
       icon: <PushPin size={15} weight={thisChatDocked ? 'fill' : 'regular'} />,
-      label: thisChatDocked ? 'Close this docked chat' : 'Dock this chat',
-      detail: thisChatDocked ? 'Remove it from your chat list' : 'Keep it open when you switch streams',
+      label: thisChatDocked ? t('chat-menu-undock') : t('chat-menu-dock'),
+      detail: thisChatDocked ? t('chat-menu-undock-desc') : t('chat-menu-dock-desc'),
       active: thisChatDocked,
       onSelect: () => {
         if (thisChatDocked) {
@@ -5187,8 +5187,8 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     headerMenuItems.push({
       key: 'dock-list',
       icon: <Chats size={15} />,
-      label: dockChats.length > 0 ? 'Chat list' : 'Dock another chat',
-      detail: dockChats.length > 0 ? 'Switch between your open chats' : 'Keep other channels\' chats beside this stream',
+      label: dockChats.length > 0 ? t('chat-menu-dock-list') : t('chat-menu-dock-another'),
+      detail: dockChats.length > 0 ? t('chat-menu-dock-list-desc') : t('chat-menu-dock-another-desc'),
       onSelect: () => setDockPanelOpen(true),
     });
   }
@@ -5204,8 +5204,8 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
           <path d="M13 9v4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h4" />
         </svg>
       ),
-      label: popAll ? 'Pop out all chats' : 'Pop out chat',
-      detail: 'In a window of its own',
+      label: popAll ? t('chat-menu-popout-all') : t('ctx-popout-chat'),
+      detail: t('chat-menu-popout-desc'),
       onSelect: async () => {
         try {
           const { openMultiChatWindow } = await import('../utils/multichatWindow');
@@ -5251,8 +5251,8 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
           <path d="M6 14h7.5a.5.5 0 0 0 .5-.5V6" strokeDasharray="2 1.5" />
         </svg>
       ),
-      label: 'Float chat',
-      detail: 'See-through, over other apps (its own window, about 150 MB)',
+      label: t('chat-menu-float'),
+      detail: t('chat-menu-float-desc'),
       onSelect: async () => {
         try {
           const { openChatOverlayWindow } = await import('../utils/chatOverlayWindow');
@@ -5271,7 +5271,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   if (showLoadingScreen) {
     return (
       <div className="h-full bg-glass-raised/0 backdrop-blur-md flex items-center justify-center p-4">
-        <p className="text-textSecondary">Connecting to chat...</p>
+        <p className="text-textSecondary">{t('chat-connecting')}</p>
       </div>
     );
   }
@@ -5296,7 +5296,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
             className="pointer-events-none absolute inset-0 z-[60] flex items-center justify-center rounded-[inherit] shadow-[inset_0_0_0_2px_color-mix(in_srgb,var(--color-accent)_55%,transparent)]"
             aria-hidden
           >
-            <span className="glass-panel rounded-full px-4 py-2 text-[13px] font-medium text-textPrimary">Drop to upload</span>
+            <span className="glass-panel rounded-full px-4 py-2 text-[13px] font-medium text-textPrimary">{t('chat-drop-upload')}</span>
           </div>
         )}
         {isMainSurface && !isMultiNookActive && <ChatDockPanel top={paneTop} />}

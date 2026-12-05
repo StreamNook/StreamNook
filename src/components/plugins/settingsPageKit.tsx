@@ -25,7 +25,7 @@ import { motion } from 'framer-motion';
 import { Award, ChevronDown, Play, Plus, TriangleAlert, X } from 'lucide-react';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 import SectionNav from '../settings/SectionNav';
-import { ResetArrow, SegmentedSelect } from '../settings/_primitives';
+import { ResetArrow, SegmentedSelect, slugifyKey, usePrimitiveT, useRowName, useSectionName } from '../settings/_primitives';
 import { IS_MOBILE } from '../../utils/platform';
 import { Tooltip } from '../ui/Tooltip';
 import { progressPercent, readDisclosureOpen, writeDisclosureOpen } from './settingsKitPure';
@@ -222,12 +222,29 @@ export function SubControl({
   /** `'warning'` draws the description as a warning, with a small triangle. */
   tone?: 'warning';
 }) {
+  const pt = usePrimitiveT();
+  const section = useSectionName();
+  const parentRow = useRowName();
+  const subSlug = slugifyKey(title);
+  const rowSlug = parentRow ? slugifyKey(parentRow) : '';
+  const secSlug = section ? slugifyKey(section) : '';
+  const fallbackTitle = pt(`settings-sub-${subSlug}`, pt(`settings-row-${subSlug}`, title));
+  const rowScopedTitle = rowSlug ? pt(`settings-sub-${rowSlug}-${subSlug}`, fallbackTitle) : fallbackTitle;
+  const displayTitle =
+    shownTitle ?? (secSlug && rowSlug ? pt(`settings-sub-${secSlug}-${rowSlug}-${subSlug}`, rowScopedTitle) : rowScopedTitle);
+  const displayDescription = description
+    ? (() => {
+        const fb = pt(`settings-sub-${subSlug}-desc`, pt(`settings-row-${subSlug}-desc`, description));
+        const rs = rowSlug ? pt(`settings-sub-${rowSlug}-${subSlug}-desc`, fb) : fb;
+        return secSlug && rowSlug ? pt(`settings-sub-${secSlug}-${rowSlug}-${subSlug}-desc`, rs) : rs;
+      })()
+    : undefined;
   const name = (
     // A step under its row's name, as every nested line on both phones.
     <div className="min-w-0 text-[12.5px] font-medium text-textPrimary">
-      <span className={disabled ? 'opacity-50' : ''}>{shownTitle ?? title}</span>
+      <span className={disabled ? 'opacity-50' : ''}>{displayTitle}</span>
       {onReset && <ResetArrow onReset={onReset} />}
-      {description && <SubDescription tone={tone}>{description}</SubDescription>}
+      {displayDescription && <SubDescription tone={tone}>{displayDescription}</SubDescription>}
     </div>
   );
   if (stacked) {
@@ -242,8 +259,8 @@ export function SubControl({
     return (
       <PhoneSubControl
         title={title}
-        shownTitle={shownTitle}
-        description={description}
+        shownTitle={displayTitle}
+        description={displayDescription}
         control={control}
         disabled={disabled}
         onReset={onReset}

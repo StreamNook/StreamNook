@@ -8,6 +8,7 @@ import { useStackPresence, type StackCardControl } from './chat/chatTopStack';
 import { useDeadlineClock } from '../utils/deadlineClock';
 import { Logger } from '../utils/logger';
 import type { PollPush, PollView } from '../types';
+import { useT } from '../i18n';
 
 /**
  * The poll card. Rust (services/poll_view.rs) decides everything on it:
@@ -27,6 +28,7 @@ interface PollOverlayProps {
 }
 
 const PollOverlay = ({ channelId, stack, previewView }: PollOverlayProps) => {
+  const t = useT();
   const { addToast, currentStream } = useAppStore();
   // A preview follows no channel, so nothing below reaches Twitch.
   const currentChannelId = previewView ? undefined : channelId || currentStream?.user_id;
@@ -122,7 +124,7 @@ const PollOverlay = ({ channelId, stack, previewView }: PollOverlayProps) => {
     <OverlayBanner
       key="poll"
       icon={<BarChart3 className="w-4 h-4 text-accent-on-surface" />}
-      kind="Poll"
+      kind={t('chat-card-poll')}
       title={view.title}
       isExpanded={isExpanded}
       onToggleExpanded={toggle}

@@ -3,8 +3,10 @@ import { useAppStore } from '../stores/AppStore';
 import DropsCenter from './DropsCenter';
 import { Tooltip } from './ui/Tooltip';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useT } from '../i18n';
 
 export default function DropsOverlay() {
+  const t = useT();
   // Action without a subscription; only the visibility flag drives re-renders.
   const { setShowDropsOverlay } = useAppStore.getState();
   const showDropsOverlay = useAppStore((s) => s.showDropsOverlay);
@@ -37,9 +39,9 @@ export default function DropsOverlay() {
         <div className="flex items-center justify-between px-4 py-3 border-b border-borderSubtle">
           <h2 className="text-lg font-semibold text-textPrimary flex items-center gap-2">
             <Gift size={20} className="text-accent" />
-            Drops & Channel Points
+            {t('drops-overlay-title')}
           </h2>
-          <Tooltip content="Close" delay={200} side="left">
+          <Tooltip content={t('common-close')} delay={200} side="left">
             <button
               onClick={() => setShowDropsOverlay(false)}
               className="p-1.5 text-textSecondary hover:text-textPrimary hover:bg-glass rounded transition-all duration-200"

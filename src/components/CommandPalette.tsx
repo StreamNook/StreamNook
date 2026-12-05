@@ -44,7 +44,8 @@ import {
 import { orderSections } from '../utils/paletteRank';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { ChannelResultRow } from './search/ChannelResultRow';
-import { useLocale } from '../i18n';
+import { useLocale, useT } from '../i18n';
+import { slugifyKey } from './settings/_primitives';
 
 // Render order — empty-state-only sections (Now Playing / Jump To / Tips) come
 // right after Recent so the resting-state composition is: what you did last,
@@ -534,7 +535,8 @@ export default function CommandPalette() {
     }
   }
 
-  const placeholder = 'Search streamers, settings, snippets, actions...';
+  const t = useT();
+  const placeholder = t('palette-placeholder');
 
   return (
     <AnimatePresence>
@@ -615,13 +617,13 @@ export default function CommandPalette() {
             <div className="flex items-center justify-between gap-3 px-5 py-2.5 border-t border-white/[0.06] text-[10px] uppercase tracking-wider text-textMuted bg-white/[0.02]">
               <div className="flex items-center gap-3">
                 <HintChip icon={<ArrowUp size={10} />} label="" />
-                <HintChip icon={<ArrowDown size={10} />} label="Navigate" />
-                <HintChip icon={<CornerDownLeft size={10} />} label="Open" />
-                <HintChip icon={<span className="font-semibold">Esc</span>} label="Close" />
+                <HintChip icon={<ArrowDown size={10} />} label={t('palette-hint-navigate')} />
+                <HintChip icon={<CornerDownLeft size={10} />} label={t('palette-hint-open')} />
+                <HintChip icon={<span className="font-semibold">Esc</span>} label={t('common-close')} />
               </div>
               <div className="flex items-center gap-3">
                 {flatRows.length > 0 && (
-                  <span>{flatRows.length} result{flatRows.length === 1 ? '' : 's'}</span>
+                  <span>{t('palette-result-count', { count: flatRows.length })}</span>
                 )}
               </div>
             </div>
@@ -635,10 +637,11 @@ export default function CommandPalette() {
 // ---------- Empty message ---------------------------------------------------
 
 function EmptyMessage({ query }: { query: string }) {
+  const t = useT();
   return (
     <div className="px-6 py-10 text-center">
-      <div className="text-sm text-textSecondary">No matches for "{query.trim()}"</div>
-      <div className="mt-1 text-xs text-textMuted">Try a streamer name, setting, snippet, or quick action.</div>
+      <div className="text-sm text-textSecondary">{t('settings-search-empty', { query: query.trim() })}</div>
+      <div className="mt-1 text-xs text-textMuted">{t('palette-empty-hint')}</div>
     </div>
   );
 }
@@ -655,7 +658,8 @@ interface SectionBlockProps {
 }
 
 function SectionBlock({ section, stamp, activeIndex, onActivate, onPick }: SectionBlockProps) {
-  const headerLabel = section.headerOverride ?? section.section;
+  const t = useT();
+  const headerLabel = section.headerOverride ?? t.or(`palette-section-${slugifyKey(section.section)}`, section.section);
   // Tips rows get a softer, italicized treatment — they're discoverability
   // hints, not normal commands; the visual difference signals "try this" vs
   // "execute this".

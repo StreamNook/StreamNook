@@ -8,7 +8,6 @@ import { SettingsSection, SettingsRow, SegmentedSelect } from './_primitives';
 import { SubControl, SubControls } from '../plugins/settingsPageKit';
 import { GlassMultiSelect } from '../ui/GlassMultiSelect';
 import {
-    DEVICE_LANGUAGE_LABEL,
     DISCOVERY_LANGUAGE_OPTIONS,
     nextDiscoveryLanguages,
 } from '../../utils/discoveryLanguages';
@@ -44,10 +43,10 @@ export const saveSidebarSettings = (mode: SidebarMode, expandOnHover: boolean, s
 };
 
 /** The places a hidden channel can be hidden besides browsing, in Rust's words. */
-const HIDDEN_REALMS: { key: keyof HiddenRealms; label: string; short: string }[] = [
-    { key: 'chat', label: 'Their chat messages', short: 'Chat' },
-    { key: 'search', label: 'Search results', short: 'Search' },
-    { key: 'follows', label: 'Follows, favorites and live alerts', short: 'Follows' },
+const HIDDEN_REALMS: { key: keyof HiddenRealms; label: string; short: string; labelKey: string; shortKey: string }[] = [
+    { key: 'chat', label: 'Their chat messages', short: 'Chat', labelKey: 'settings-hidden-realm-chat', shortKey: 'settings-opt-chat' },
+    { key: 'search', label: 'Search results', short: 'Search', labelKey: 'settings-hidden-realm-search', shortKey: 'settings-opt-search' },
+    { key: 'follows', label: 'Follows, favorites and live alerts', short: 'Follows', labelKey: 'settings-hidden-realm-follows', shortKey: 'settings-opt-follows' },
 ];
 
 /** A saved entry's realms; a field Rust has not written yet reads as hidden. */
@@ -70,17 +69,17 @@ const Toggle = ({ enabled, onChange }: { enabled: boolean; onChange: () => void 
     </button>
 );
 
-const SIDEBAR_MODE_OPTIONS: { value: SidebarMode; label: string; hint: string; Icon: typeof Columns }[] = [
-    { value: 'expanded', label: 'Expanded', hint: 'Always show full sidebar', Icon: Columns },
-    { value: 'compact', label: 'Compact', hint: 'Show avatars only', Icon: Eye },
-    { value: 'hidden', label: 'Hidden', hint: 'Show on hover only', Icon: EyeOff },
-    { value: 'disabled', label: 'Disabled', hint: 'Completely hidden', Icon: X },
+const SIDEBAR_MODE_OPTIONS: { value: SidebarMode; labelKey: string; hintKey: string; Icon: typeof Columns }[] = [
+    { value: 'expanded', labelKey: 'settings-sidebar-expanded', hintKey: 'settings-sidebar-expanded-hint', Icon: Columns },
+    { value: 'compact', labelKey: 'settings-sidebar-compact', hintKey: 'settings-sidebar-compact-hint', Icon: Eye },
+    { value: 'hidden', labelKey: 'settings-sidebar-hidden', hintKey: 'settings-sidebar-hidden-hint', Icon: EyeOff },
+    { value: 'disabled', labelKey: 'settings-sidebar-disabled', hintKey: 'settings-sidebar-disabled-hint', Icon: X },
 ];
 
-const MOTION_MODE_OPTIONS: { value: MotionMode; label: string; hint: string; Icon: typeof Columns }[] = [
-    { value: 'full', label: 'Full', hint: 'All animations', Icon: Sparkles },
-    { value: 'reduced', label: 'Reduced', hint: 'Fades only', Icon: Gauge },
-    { value: 'off', label: 'Off', hint: 'Instant, snappy', Icon: Zap },
+const MOTION_MODE_OPTIONS: { value: MotionMode; labelKey: string; hintKey: string; Icon: typeof Columns }[] = [
+    { value: 'full', labelKey: 'settings-motion-full', hintKey: 'settings-motion-full-hint', Icon: Sparkles },
+    { value: 'reduced', labelKey: 'settings-motion-reduced', hintKey: 'settings-motion-reduced-hint', Icon: Gauge },
+    { value: 'off', labelKey: 'settings-motion-off', hintKey: 'settings-motion-off-hint', Icon: Zap },
 ];
 
 const InterfaceSettings = () => {
@@ -102,17 +101,14 @@ const InterfaceSettings = () => {
     // Full (default) animates everything; Reduced keeps fades but drops
     // movement; Off makes the UI instant and snappy (best on low-end PCs).
     const closeToTray: CloseToTrayMode = settings.close_to_tray ?? 'with-popouts';
-    // Missing badges keeps StreamNook in the tray on every setting but Always minimize,
-    // which already does, so only the other two say so.
-    const keepsForBadges = ' While Missing badges and Keep running when closed are on, closing keeps StreamNook in the tray.';
     const closeToTrayDescription = (() => {
         switch (closeToTray) {
             case 'always':
-                return 'Closing the window always leaves StreamNook running in the system tray. Quit it from the tray icon.';
+                return t('settings-close-tray-always-desc');
             case 'never':
-                return `Closing the window quits StreamNook, even while MultiChat popouts are open.${keepsForBadges}`;
+                return `${t('settings-close-tray-never-desc')} ${t('settings-close-tray-badges-note')}`;
             default:
-                return `Closing the window quits StreamNook, unless MultiChat popouts are still open, in which case it minimizes to the system tray so they keep working.${keepsForBadges}`;
+                return `${t('settings-close-tray-popouts-desc')} ${t('settings-close-tray-badges-note')}`;
         }
     })();
 
@@ -127,11 +123,11 @@ const InterfaceSettings = () => {
     const motionDescription = (() => {
         switch (motionMode) {
             case 'full':
-                return 'Every animation and transition plays normally.';
+                return t('settings-motion-full-desc');
             case 'reduced':
-                return 'Keeps quick fades but removes sliding, scaling, and bouncing, which is easier on the eyes and lighter on slower PCs.';
+                return t('settings-motion-reduced-desc');
             case 'off':
-                return 'Turns animations off for an instant, snappy feel, and loading spinners still spin.';
+                return t('settings-motion-off-desc');
         }
     })();
 
@@ -144,11 +140,11 @@ const InterfaceSettings = () => {
     const performanceDescription = (() => {
         switch (performanceMode) {
             case 'off':
-                return 'StreamNook always shows its full look.';
+                return t('settings-perf-off-desc');
             case 'background':
-                return 'Once another app, such as a game, has been in front for 10 seconds, StreamNook switches to the lighter look, and the full look comes back the moment you click StreamNook.';
+                return t('settings-perf-background-desc');
             case 'always':
-                return 'StreamNook always uses the lighter look, even while you are using it.';
+                return t('settings-perf-always-desc');
         }
     })();
 
@@ -196,13 +192,15 @@ const InterfaceSettings = () => {
     const modeDescription = (() => {
         switch (sidebarMode) {
             case 'expanded':
-                return 'The sidebar stays fully open, with streamer names, categories, and viewer counts always in view.';
+                return t('settings-sidebar-expanded-desc');
             case 'compact':
-                return `Only profile pictures show, ${expandOnHover ? 'and hovering reveals the full details' : 'and the arrow expands it when you need more'}.`;
+                return expandOnHover
+                    ? t('settings-sidebar-compact-hover-desc')
+                    : t('settings-sidebar-compact-arrow-desc');
             case 'hidden':
-                return 'The sidebar stays out of the way until you move your cursor to the left edge of the window, and it stays open while your cursor is over it.';
+                return t('settings-sidebar-hidden-desc');
             case 'disabled':
-                return 'The sidebar never appears, for the cleanest possible layout without the streams list.';
+                return t('settings-sidebar-disabled-desc');
         }
     })();
 
@@ -235,10 +233,11 @@ const InterfaceSettings = () => {
                     description="Where a channel you hide next is hidden too. Each channel below can be changed on its own."
                 >
                     <SubControls>
-                        {HIDDEN_REALMS.map(({ key, label }) => (
+                        {HIDDEN_REALMS.map(({ key, label, labelKey }) => (
                             <SubControl
                                 key={key}
                                 title={label}
+                                shownTitle={t(labelKey)}
                                 control={
                                     <Toggle
                                         enabled={hiddenDefaults[key]}
@@ -258,8 +257,8 @@ const InterfaceSettings = () => {
                     title="Channels"
                     description={
                         (settings.hidden_channels?.length ?? 0) > 0
-                            ? 'Show brings a channel back everywhere. Block also blocks a Twitch channel on Twitch, so it cannot chat with or whisper to you.'
-                            : 'No hidden channels.'
+                            ? t('settings-hidden-channels-list-desc')
+                            : t('settings-hidden-channels-empty')
                     }
                 >
                     {(settings.hidden_channels?.length ?? 0) > 0 && (
@@ -278,7 +277,7 @@ const InterfaceSettings = () => {
                                             {c.blocked && (
                                                 <span className="flex flex-shrink-0 items-center gap-1.5 text-xs text-textSecondary">
                                                     <span className="h-1.5 w-1.5 rounded-full bg-error" aria-hidden />
-                                                    Blocked on Twitch
+                                                    {t('settings-hidden-blocked-twitch')}
                                                 </span>
                                             )}
                                             {/* Platform marks only where platforms mix. */}
@@ -294,9 +293,9 @@ const InterfaceSettings = () => {
                                                         )
                                                     }
                                                     className="glass-button flex-shrink-0 px-2.5 py-1 text-xs text-textSecondary hover:text-textPrimary"
-                                                    aria-label={`${c.blocked ? 'Unblock' : 'Block'} ${c.display_name || c.channel} on Twitch`}
+                                                    aria-label={`${c.blocked ? t('settings-hidden-unblock') : t('settings-hidden-block')} ${c.display_name || c.channel}`}
                                                 >
-                                                    {c.blocked ? 'Unblock' : 'Block'}
+                                                    {c.blocked ? t('settings-hidden-unblock') : t('settings-hidden-block')}
                                                 </button>
                                             )}
                                             <button
@@ -313,14 +312,14 @@ const InterfaceSettings = () => {
                                                         );
                                                 }}
                                                 className="glass-button flex-shrink-0 px-2.5 py-1 text-xs text-textSecondary hover:text-textPrimary"
-                                                aria-label={`Show ${c.display_name || c.channel} again`}
+                                                aria-label={`${t('settings-hidden-show')} ${c.display_name || c.channel}`}
                                             >
-                                                Show
+                                                {t('settings-hidden-show')}
                                             </button>
                                         </div>
                                         {/* Where else it is hidden: tap to change this one channel. */}
                                         <div className="flex flex-wrap items-center gap-1 pl-[34px]">
-                                            {HIDDEN_REALMS.map(({ key, short }) => (
+                                            {HIDDEN_REALMS.map(({ key, short, shortKey }) => (
                                                 <button
                                                     key={key}
                                                     type="button"
@@ -337,7 +336,7 @@ const InterfaceSettings = () => {
                                                             : 'text-textMuted hover:text-textSecondary'
                                                     }`}
                                                 >
-                                                    {short}
+                                                    {t.or(shortKey, short)}
                                                 </button>
                                             ))}
                                         </div>
@@ -361,7 +360,7 @@ const InterfaceSettings = () => {
                     help="Hover expand (Compact only) opens the sidebar fully while your cursor is over it, and folds it back when you leave."
                 >
                     <div className="grid grid-cols-4 gap-2">
-                        {SIDEBAR_MODE_OPTIONS.map(({ value, label, hint, Icon }) => {
+                        {SIDEBAR_MODE_OPTIONS.map(({ value, labelKey, hintKey, Icon }) => {
                             const isActive = sidebarMode === value;
                             return (
                                 <button
@@ -374,8 +373,8 @@ const InterfaceSettings = () => {
                                         }`}
                                 >
                                     <Icon size={24} />
-                                    <span className="text-xs font-medium">{label}</span>
-                                    <span className="text-[10px] text-textSecondary text-center">{hint}</span>
+                                    <span className="text-xs font-medium">{t(labelKey)}</span>
+                                    <span className="text-[10px] text-textSecondary text-center">{t(hintKey)}</span>
                                 </button>
                             );
                         })}
@@ -434,8 +433,14 @@ const InterfaceSettings = () => {
                         <GlassMultiSelect
                             values={settings.discovery_languages ?? []}
                             onChange={(v) => void applyDiscoveryLanguages(v)}
-                            options={DISCOVERY_LANGUAGE_OPTIONS}
-                            emptyLabel={DEVICE_LANGUAGE_LABEL}
+                            options={DISCOVERY_LANGUAGE_OPTIONS.map((opt) =>
+                                opt.value === 'any'
+                                    ? { ...opt, label: t('settings-discover-any-language') }
+                                    : opt.value === 'other'
+                                        ? { ...opt, label: t('settings-discover-other-language') }
+                                        : opt
+                            )}
+                            emptyLabel={t('settings-discover-device-language')}
                         />
                     }
                 />
@@ -494,7 +499,7 @@ const InterfaceSettings = () => {
                     help="Off is the best choice on a low-end PC, since the frosted-glass blur is expensive to animate."
                 >
                     <div className="grid grid-cols-3 gap-2">
-                        {MOTION_MODE_OPTIONS.map(({ value, label, hint, Icon }) => {
+                        {MOTION_MODE_OPTIONS.map(({ value, labelKey, hintKey, Icon }) => {
                             const isActive = motionMode === value;
                             return (
                                 <button
@@ -507,8 +512,8 @@ const InterfaceSettings = () => {
                                         }`}
                                 >
                                     <Icon size={24} />
-                                    <span className="text-xs font-medium">{label}</span>
-                                    <span className="text-[10px] text-textSecondary text-center">{hint}</span>
+                                    <span className="text-xs font-medium">{t(labelKey)}</span>
+                                    <span className="text-[10px] text-textSecondary text-center">{t(hintKey)}</span>
                                 </button>
                             );
                         })}
@@ -554,7 +559,7 @@ const InterfaceSettings = () => {
                 <SettingsRow
                     title="Theater mode"
                     onReset={resetFor(['fullscreen_stream_only', true])}
-                    description={`Theater mode (${IS_MAC ? 'Ctrl+Cmd+F' : 'F11'}, or the title bar's full screen button) fills the screen with the app. With this on, only the stream and its docked chat show while you watch: the title bar and sidebar tuck away. Move your cursor to the top edge to bring the title bar back, or to the side edge for the sidebar.`}
+                    description={t('settings-row-theater-mode-desc', { key: IS_MAC ? 'Ctrl+Cmd+F' : 'F11' })}
                     help="Off, Theater mode keeps the title bar and sidebar on screen. Home keeps its title bar either way, since its tabs and search live there. This is not the player's own full screen (its button, F, or a double-click on the video), which shows only the video; bring chat up over that one with the chat button or C."
                     control={
                         <Toggle

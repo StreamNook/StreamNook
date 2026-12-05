@@ -31,7 +31,7 @@ export function setPrimitiveTranslator(
   primitiveGetTranslate = getTranslate;
 }
 
-function usePrimitiveT(): PrimitiveTranslateFn {
+export function usePrimitiveT(): PrimitiveTranslateFn {
   return useSyncExternalStore(
     (listener) => primitiveSubscribe(listener),
     () => primitiveGetTranslate(),
@@ -39,9 +39,27 @@ function usePrimitiveT(): PrimitiveTranslateFn {
   );
 }
 
-/** The section a phone row sits in, so a short row name that repeats across
- *  sections ("Style", "Spacing") finds its own glyph. */
+/** Convert a canonical English UI label into a stable Fluent key slug. */
+export function slugifyKey(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/** The section a row sits in, so a short row name that repeats across
+ *  sections ("Style", "Spacing") finds its own glyph and scoped translation. */
 const SectionNameContext = createContext<string | undefined>(undefined);
+const RowNameContext = createContext<string | undefined>(undefined);
+
+export function useSectionName(): string | undefined {
+  return useContext(SectionNameContext);
+}
+
+export function useRowName(): string | undefined {
+  return useContext(RowNameContext);
+}
 
 interface SettingsSectionProps {
   label: string;
@@ -97,12 +115,16 @@ const PhoneSettingsSection = ({
   count,
   actions,
 }: SettingsSectionProps) => {
+  const pt = usePrimitiveT();
+  const secSlug = slugifyKey(label);
+  const displayLabel = shownLabel ?? pt(`settings-section-${secSlug}`, label);
+  const displayDescription = description ? pt(`settings-section-${secSlug}-desc`, description) : undefined;
   const accessory = accessoryProp ?? actions;
   return (
   <section
     id={id ?? sectionIdFromLabel(label)}
     data-settings-section={label}
-    data-settings-nav-label={shownLabel}
+    data-settings-nav-label={displayLabel}
     className={className}
   >
     {/* An accessory sits on the heading's line, centered on it. */}
@@ -110,10 +132,10 @@ const PhoneSettingsSection = ({
       <GroupLabel
         as="h3"
         className={`px-4 ${accessory ? '' : 'pb-2'} ${logo || count !== undefined ? 'flex items-center gap-1.5' : ''}`}
-        aria-label={logo && shownLabel ? label : undefined}
+        aria-label={logo && displayLabel ? label : undefined}
       >
         {logo}
-        {shownLabel ?? label}
+        {displayLabel}
         {count !== undefined && <SectionCount count={count} />}
       </GroupLabel>
       {accessory}
@@ -122,7 +144,7 @@ const PhoneSettingsSection = ({
     <SectionNameContext.Provider value={label}>
       {bare ? <div className="space-y-3">{children}</div> : <GroupCard>{children}</GroupCard>}
     </SectionNameContext.Provider>
-    {description && <GroupFooter className="px-4 pt-2">{description}</GroupFooter>}
+    {displayDescription && <GroupFooter className="px-4 pt-2">{displayDescription}</GroupFooter>}
   </section>
   );
 };
@@ -143,18 +165,23 @@ const DesktopSettingsSection = ({
   actions,
   glaze = false,
   icon,
-}: SettingsSectionProps) => (
+}: SettingsSectionProps) => {
+  const pt = usePrimitiveT();
+  const secSlug = slugifyKey(label);
+  const displayLabel = shownLabel ?? pt(`settings-section-${secSlug}`, label);
+  const displayDescription = description ? pt(`settings-section-${secSlug}-desc`, description) : undefined;
+  return (
   <section
     id={id ?? sectionIdFromLabel(label)}
     data-settings-section={label}
-    data-settings-nav-label={shownLabel}
+    data-settings-nav-label={displayLabel}
     className={className}
   >
     <div className="px-1 pb-2.5">
       <div className={actions ? 'flex min-h-8 items-center justify-between gap-3' : undefined}>
         <h3
           className={`text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary ${logo || icon || count !== undefined ? 'flex items-center gap-1.5' : ''}`}
-          aria-label={logo && shownLabel ? label : undefined}
+          aria-label={logo && displayLabel ? label : undefined}
         >
           {icon && (
             <span className="-ml-px mr-0.5 inline-flex text-accent-on-surface" aria-hidden>
@@ -162,24 +189,27 @@ const DesktopSettingsSection = ({
             </span>
           )}
           {logo}
-          {shownLabel ?? label}
+          {displayLabel}
           {count !== undefined && <SectionCount count={count} />}
         </h3>
         {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
       </div>
-      {description && (
+      {displayDescription && (
         <p className="mt-1 text-[12px] leading-relaxed text-textMuted">
-          {description}
+          {displayDescription}
         </p>
       )}
     </div>
-    {bare ? (
-      <div className="space-y-3">{children}</div>
-    ) : (
-      <div className={glaze ? 'chrome-glaze settings-glaze px-4' : 'settings-card px-4'}>{children}</div>
-    )}
+    <SectionNameContext.Provider value={label}>
+      {bare ? (
+        <div className="space-y-3">{children}</div>
+      ) : (
+        <div className={glaze ? 'chrome-glaze settings-glaze px-4' : 'settings-card px-4'}>{children}</div>
+      )}
+    </SectionNameContext.Provider>
   </section>
-);
+  );
+};
 
 /** The arrow beside a changed setting's title that puts its default back.
  *  Shared by SettingsRow and the nested SubControl lines. */
@@ -252,6 +282,28 @@ const PhoneSettingsRow = ({
   const pt = usePrimitiveT();
   const section = useContext(SectionNameContext);
   const frame = useGroupRowFrame();
+  const titleStr = typeof title === 'string' ? title : null;
+  const secSlug = section ? slugifyKey(section) : '';
+  const rowSlug = titleStr ? slugifyKey(titleStr) : '';
+  const displayTitle =
+    shownTitle ??
+    (titleStr
+      ? secSlug
+        ? pt(`settings-row-${secSlug}-${rowSlug}`, pt(`settings-row-${rowSlug}`, titleStr))
+        : pt(`settings-row-${rowSlug}`, titleStr)
+      : title);
+  const displayDescription =
+    description && rowSlug
+      ? secSlug
+        ? pt(`settings-row-${secSlug}-${rowSlug}-desc`, pt(`settings-row-${rowSlug}-desc`, description))
+        : pt(`settings-row-${rowSlug}-desc`, description)
+      : description;
+  const displayHelp =
+    typeof help === 'string' && rowSlug
+      ? secSlug
+        ? pt(`settings-row-${secSlug}-${rowSlug}-help`, pt(`settings-row-${rowSlug}-help`, help))
+        : pt(`settings-row-${rowSlug}-help`, help)
+      : help;
   // Touch has no hover, so a tap opens the explanation in place, under the
   // description, and a second tap closes it.
   const [helpOpen, setHelpOpen] = useState(false);
@@ -304,9 +356,9 @@ const PhoneSettingsRow = ({
               {logo}
             </span>
           )}
-          {shownTitle ?? title}
+          {displayTitle}
           {titleBadge && <span className="ml-1.5 align-middle">{titleBadge}</span>}
-          {help && (
+          {displayHelp && (
             <button
               type="button"
               aria-expanded={helpOpen}
@@ -324,16 +376,20 @@ const PhoneSettingsRow = ({
             <span ref={controlRef} className="inline-flex">{control}</span>
           </div>
         )}
-        {description && (
-          <p className="col-start-2 mt-0.5 text-[12px] leading-4 text-textSecondary">{description}</p>
+        {displayDescription && (
+          <p className="col-start-2 mt-0.5 text-[12px] leading-4 text-textSecondary">{displayDescription}</p>
         )}
-        {help && helpOpen && <p className="col-start-2 mt-1 text-[12px] leading-4 text-textMuted">{help}</p>}
+        {displayHelp && helpOpen && <p className="col-start-2 mt-1 text-[12px] leading-4 text-textMuted">{displayHelp}</p>}
         {hasControl && controlUnder && (
           <div className="col-start-2 mt-2 flex min-w-0 justify-end">
             <span ref={controlRef} className="inline-flex max-w-full flex-wrap justify-end gap-2">{control}</span>
           </div>
         )}
-        {children && <div className={`col-start-2 mt-3 ${controlBeside ? 'col-span-2' : ''}`}>{children}</div>}
+        {children && (
+          <div className={`col-start-2 mt-3 ${controlBeside ? 'col-span-2' : ''}`}>
+            <RowNameContext.Provider value={titleStr ?? undefined}>{children}</RowNameContext.Provider>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -352,6 +408,29 @@ const DesktopSettingsRow = ({
   onReset,
 }: SettingsRowProps) => {
   const pt = usePrimitiveT();
+  const section = useContext(SectionNameContext);
+  const titleStr = typeof title === 'string' ? title : null;
+  const secSlug = section ? slugifyKey(section) : '';
+  const rowSlug = titleStr ? slugifyKey(titleStr) : '';
+  const displayTitle =
+    shownTitle ??
+    (titleStr
+      ? secSlug
+        ? pt(`settings-row-${secSlug}-${rowSlug}`, pt(`settings-row-${rowSlug}`, titleStr))
+        : pt(`settings-row-${rowSlug}`, titleStr)
+      : title);
+  const displayDescription =
+    description && rowSlug
+      ? secSlug
+        ? pt(`settings-row-${secSlug}-${rowSlug}-desc`, pt(`settings-row-${rowSlug}-desc`, description))
+        : pt(`settings-row-${rowSlug}-desc`, description)
+      : description;
+  const displayHelp =
+    typeof help === 'string' && rowSlug
+      ? secSlug
+        ? pt(`settings-row-${secSlug}-${rowSlug}-help`, pt(`settings-row-${rowSlug}-help`, help))
+        : pt(`settings-row-${rowSlug}-help`, help)
+      : help;
   // Touch has no hover, so the shared Tooltip renders nothing on the phone
   // and the help glyph was decoration. A tap opens the explanation in place,
   // under the description, and a second tap closes it.
@@ -375,9 +454,9 @@ const DesktopSettingsRow = ({
               {logo}
             </span>
           )}
-          {shownTitle ?? title}
+          {displayTitle}
           {titleBadge && <span className="ml-1.5 align-middle">{titleBadge}</span>}
-          {help && IS_MOBILE ? (
+          {displayHelp && IS_MOBILE ? (
             <button
               type="button"
               aria-expanded={helpOpen}
@@ -387,8 +466,8 @@ const DesktopSettingsRow = ({
             >
               <CircleHelp size={12} />
             </button>
-          ) : help ? (
-            <Tooltip content={<span className="block max-w-[34ch] text-left leading-relaxed">{help}</span>}>
+          ) : displayHelp ? (
+            <Tooltip content={<span className="block max-w-[34ch] text-left leading-relaxed">{displayHelp}</span>}>
               <span
                 tabIndex={0}
                 aria-label={pt('settings-more-info', 'More about this setting')}
@@ -400,18 +479,22 @@ const DesktopSettingsRow = ({
           ) : null}
           {onReset && <ResetArrow onReset={onReset} />}
         </div>
-        {description && (
+        {displayDescription && (
           <p className="mt-0.5 text-[12px] leading-relaxed text-textSecondary">
-            {description}
+            {displayDescription}
           </p>
         )}
       </div>
       {control && <div className="flex-shrink-0">{control}</div>}
     </div>
-    {help && IS_MOBILE && helpOpen && (
-      <p className="mt-1 text-[12px] leading-relaxed text-textMuted">{help}</p>
+    {displayHelp && IS_MOBILE && helpOpen && (
+      <p className="mt-1 text-[12px] leading-relaxed text-textMuted">{displayHelp}</p>
     )}
-    {children && <div className="mt-3">{children}</div>}
+    {children && (
+      <div className="mt-3">
+        <RowNameContext.Provider value={titleStr ?? undefined}>{children}</RowNameContext.Provider>
+      </div>
+    )}
   </div>
   );
 };
@@ -455,6 +538,7 @@ export const SegmentedSelect = <T extends string>({
   fullWidth = false,
   onPreview,
 }: SegmentedSelectProps<T>) => {
+  const pt = usePrimitiveT();
   const trackRef = useRef<HTMLDivElement>(null);
   const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const measuredOnce = useRef(false);
@@ -466,8 +550,7 @@ export const SegmentedSelect = <T extends string>({
   });
 
   // Position the thumb over the active segment; re-measure on selection change,
-  // option change, and any reflow (font load, container resize). The very first
-  // placement is instant so it never slides in from the corner on mount.
+  // option change, locale switch, and any reflow (font load, container resize).
   useLayoutEffect(() => {
     const measure = () => {
       const el = btnRefs.current[value];
@@ -480,7 +563,7 @@ export const SegmentedSelect = <T extends string>({
     const ro = new ResizeObserver(measure);
     if (trackRef.current) ro.observe(trackRef.current);
     return () => ro.disconnect();
-  }, [value, options]);
+  }, [value, options, pt]);
 
   const reduceMotion =
     typeof window !== 'undefined' &&
@@ -529,7 +612,7 @@ export const SegmentedSelect = <T extends string>({
               isActive ? 'text-textPrimary' : 'text-textMuted hover:text-textSecondary'
             }`}
           >
-            {opt.label}
+            {pt(`settings-opt-${slugifyKey(opt.label)}`, opt.label)}
           </button>
         );
       })}
@@ -554,26 +637,30 @@ export function SwitchList({
   onToggle: (id: string) => void;
   disabled?: boolean;
 }) {
+  const pt = usePrimitiveT();
   return (
     // data-switch-list lets a host lay a long list across columns line by line.
     <div data-switch-list="" className={`flex w-full flex-col ${disabled ? 'pointer-events-none opacity-50' : ''}`}>
-      {items.map((item) => (
+      {items.map((item) => {
+        const displayLabel = pt(`settings-opt-${slugifyKey(item.label)}`, item.label);
+        return (
         <div
           key={item.id}
           className={`flex items-center justify-between gap-3 ${IS_MOBILE ? 'min-h-[44px]' : 'min-h-[34px]'} ${item.disabled && !disabled ? 'opacity-50' : ''}`}
         >
           <span className="flex min-w-0 items-center gap-2 text-[13px] text-textPrimary">
             {item.mark}
-            <span className="truncate">{item.label}</span>
+            <span className="truncate">{displayLabel}</span>
           </span>
           <Toggle
             enabled={isOn(item.id)}
             onChange={() => onToggle(item.id)}
-            ariaLabel={item.label}
+            ariaLabel={displayLabel}
             disabled={disabled || item.disabled}
           />
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

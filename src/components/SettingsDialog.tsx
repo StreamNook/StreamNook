@@ -441,12 +441,12 @@ const SettingsDialog = () => {
                       <div className="truncate text-[13px] font-medium text-textPrimary">
                         {isAuthenticated && currentUser
                           ? currentUser.display_name || currentUser.login
-                          : 'Not signed in'}
+                          : t('settings-not-signed-in')}
                       </div>
                       <div className="truncate text-[11px] text-textMuted">
                         {isAuthenticated && currentUser
                           ? `@${currentUser.login}`
-                          : 'Sign in with Twitch'}
+                          : t('setup-sign-in-twitch')}
                       </div>
                     </div>
                   </button>
@@ -464,7 +464,7 @@ const SettingsDialog = () => {
                           onClick={() => setSignOutConfirm(false)}
                           className="rounded-md px-2 py-1 text-[11px] text-textMuted transition-colors hover:bg-white/[0.05] hover:text-textPrimary"
                         >
-                          Cancel
+                          {t('common-cancel')}
                         </button>
                         <button
                           type="button"
@@ -523,7 +523,7 @@ const SettingsDialog = () => {
                 {!IS_MOBILE && (
                 <p className="mt-1.5 whitespace-nowrap px-0.5 text-[10.5px] leading-4 text-textMuted">
                   <kbd className="sn-keycap sn-keycap--xs">Ctrl</kbd>{' '}
-                  <kbd className="sn-keycap sn-keycap--xs">K</kbd> searches from anywhere
+                  <kbd className="sn-keycap sn-keycap--xs">K</kbd> {t('settings-search-hint')}
                 </p>
                 )}
               </div>
@@ -623,7 +623,7 @@ const SettingsDialog = () => {
                     {t('nav-settings')}
                   </button>
                 )}
-                <Tooltip content="Close" delay={200} side="bottom">
+                <Tooltip content={t('common-close')} delay={200} side="bottom">
                   <button
                     onClick={closeSettings}
                     className="rounded p-1.5 text-textMuted transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
@@ -651,7 +651,7 @@ const SettingsDialog = () => {
                 <div className="min-w-0">
                   <h2 className="text-[15px] font-semibold leading-tight text-textPrimary">
                     {searching ? (
-                      'Search'
+                      t('settings-search-title')
                     ) : (
                       <>
                         {activeMeta.parentLabel && (
@@ -664,7 +664,9 @@ const SettingsDialog = () => {
                     )}
                   </h2>
                   <p className="mt-0.5 truncate text-[11px] text-textMuted">
-                    {searching ? `Results for "${searchQuery}"` : activeMeta.description}
+                    {searching
+                      ? t('settings-search-results-for', { query: searchQuery })
+                      : t.or(`${SETTINGS_PAGE_KEY[activeMeta.id]}-desc`, activeMeta.description)}
                   </p>
                 </div>
                 {/* Portal target for tab-specific actions. Tabs that want

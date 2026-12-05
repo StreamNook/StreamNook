@@ -13,6 +13,7 @@ import { Logger } from '../utils/logger';
 import { ACCENT_BUTTON, ACCENT_FILL } from './ui/glazeButtons';
 import type { BetView, PredictionPush, PredictionView, PredictOutcome, ResultView } from '../types';
 import { Tooltip } from './ui/Tooltip';
+import { useT } from '../i18n';
 
 /**
  * The prediction card. Rust (services/predictions.rs) decides everything on
@@ -53,6 +54,7 @@ const RESULT_STYLES: Record<ResultView['tone'], string> = {
 };
 
 const PredictionOverlay = ({ channelId, channelLogin, stack, previewView, previewBet }: PredictionOverlayProps) => {
+  const t = useT();
   const { addToast, currentStream } = useAppStore();
   // A preview follows no channel, so nothing below reaches Twitch.
   const currentChannelId = previewView ? undefined : channelId || currentStream?.user_id;
@@ -238,7 +240,7 @@ const PredictionOverlay = ({ channelId, channelLogin, stack, previewView, previe
                 disabled={submitting}
                 className="flex-1 px-3 py-1.5 rounded text-xs font-semibold bg-background border border-border text-textPrimary hover:bg-backgroundSecondary transition-colors"
               >
-                Cancel
+                {t('common-cancel')}
               </button>
               <button
                 onClick={handlePredict}
@@ -246,7 +248,7 @@ const PredictionOverlay = ({ channelId, channelLogin, stack, previewView, previe
                 className={`${ACCENT_BUTTON} flex-1 h-8 px-3 !text-xs`}
                 style={ACCENT_FILL}
               >
-                {submitting ? '...' : 'Predict'}
+                {submitting ? '...' : t('chat-card-predict')}
               </button>
             </div>
           </div>
@@ -270,8 +272,8 @@ const PredictionOverlay = ({ channelId, channelLogin, stack, previewView, previe
                   if (bet) setAmountInput(String(bet.amount));
                 }}
                 className="w-16 px-2 py-1 glass-input text-textPrimary text-sm font-medium focus:outline-none"
-                placeholder="Amount"
-                aria-label="Amount"
+                placeholder={t('chat-card-amount')}
+                aria-label={t('chat-card-amount')}
               />
               <div className="flex gap-1">
                 {(bet?.presets ?? []).map((preset) => (
@@ -333,7 +335,7 @@ const PredictionOverlay = ({ channelId, channelLogin, stack, previewView, previe
     <OverlayBanner
       key="prediction"
       icon={<Trophy className="w-4 h-4 text-accent-on-surface" />}
-      kind="Prediction"
+      kind={t('chat-card-prediction')}
       title={view.title}
       isExpanded={isExpanded}
       onToggleExpanded={toggle}

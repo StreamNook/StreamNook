@@ -19,6 +19,7 @@ import { toggleMentionChatMuted } from '../../stores/mentionInboxStore';
 import { SettingsSection, SettingsRow } from './_primitives';
 import { SoundVolume } from './SoundControls';
 import { useSettingReset } from './settingReset';
+import { useT } from '../../i18n';
 import { InlineSlider, SubControl, SubControls } from '../plugins/settingsPageKit';
 import { useSoundOptions } from '../../hooks/useSoundOptions';
 import { playTestNotificationSound } from '../../utils/notificationSound';
@@ -103,7 +104,11 @@ const ToastPositionPicker = ({
   offset: number;
   onChange: (v: ToastPosition) => void;
 }) => {
-  const currentLabel = TOAST_ANCHORS.find((a) => a.value === value)?.label ?? '';
+  const t = useT();
+  const labelFor = (anchor: (typeof TOAST_ANCHORS)[number]) =>
+    t.or(`settings-opt-${anchor.value}`, anchor.label);
+  const currentAnchor = TOAST_ANCHORS.find((a) => a.value === value);
+  const currentLabel = currentAnchor ? labelFor(currentAnchor) : '';
   const travelFraction = Math.max(
     0,
     Math.min(1, (offset - EDGE_OFFSET_MIN) / (EDGE_OFFSET_MAX - EDGE_OFFSET_MIN)),
@@ -118,16 +123,17 @@ const ToastPositionPicker = ({
           </div>
           {TOAST_ANCHORS.map((anchor) => {
             const active = value === anchor.value;
+            const anchorLabel = labelFor(anchor);
             // Top anchors lift downward (away from the top edge), bottom anchors
             // lift upward; only the selected slot moves, mirroring edge spacing.
             const isTop = anchor.row === 1;
             const lift = travelFraction * PICKER_MAX_TRAVEL * (isTop ? 1 : -1);
             return (
-              <Tooltip key={anchor.value} content={anchor.label} side="top">
+              <Tooltip key={anchor.value} content={anchorLabel} side="top">
                 <button
                   type="button"
                   onClick={() => onChange(anchor.value)}
-                  aria-label={anchor.label}
+                  aria-label={anchorLabel}
                   aria-pressed={active}
                   style={{ gridColumn: anchor.col, gridRow: anchor.row }}
                   className={`group flex items-center justify-center rounded-md cursor-pointer transition-colors ${
@@ -153,24 +159,28 @@ const ToastPositionPicker = ({
       </div>
       <div className="text-[12px] text-textSecondary">
         <span className="font-medium text-textPrimary">{currentLabel}</span>
-        <span className="block text-[11px] text-textMuted mt-0.5">Click a spot to move toasts there</span>
+        <span className="block text-[11px] text-textMuted mt-0.5">{t('settings-notif-toast-picker-hint')}</span>
       </div>
     </div>
   );
 };
 
 // Shows a sample system notification ("Try one" lines).
-const TryButton = ({ onClick }: { onClick: () => void }) => (
-  <button
-    onClick={onClick}
-    className="glass-button flex items-center gap-2 px-3 py-1.5 rounded-lg text-textPrimary text-xs font-medium"
-  >
-    <Bell size={14} />
-    Send
-  </button>
-);
+const TryButton = ({ onClick }: { onClick: () => void }) => {
+  const t = useT();
+  return (
+    <button
+      onClick={onClick}
+      className="glass-button flex items-center gap-2 px-3 py-1.5 rounded-lg text-textPrimary text-xs font-medium"
+    >
+      <Bell size={14} />
+      {t('settings-notif-send')}
+    </button>
+  );
+};
 
 const NotificationsSettings = () => {
+  const t = useT();
   const { settings, updateSettings, addToast } = useAppStore();
   const resetFor = useSettingReset();
   const alertTypes = useAlertTypes();
@@ -348,8 +358,8 @@ const NotificationsSettings = () => {
           title="Notifications"
           onReset={resetFor(['live_notifications.enabled', true])}
           description={liveNotifications.enabled
-            ? 'StreamNook can alert you about the categories below.'
-            : 'All StreamNook notifications are off.'}
+            ? t('settings-notif-enabled-desc')
+            : t('settings-notif-disabled-desc')}
           control={
             <Toggle
               enabled={liveNotifications.enabled}
@@ -363,7 +373,7 @@ const NotificationsSettings = () => {
         <>
           <SettingsSection
             label="Display"
-            description={`Where notifications show up: in the Dynamic Island at the top of the window, as toast popups, and as ${SYSTEM_NAME} notifications while you are elsewhere.`}
+            description={t('settings-notif-display-desc', { system: SYSTEM_NAME })}
           >
             <SettingsRow
               title="Dynamic Island"
@@ -429,7 +439,7 @@ const NotificationsSettings = () => {
             <SettingsRow
               title="System notifications"
               onReset={resetFor(['live_notifications.use_native_notifications', false])}
-              description={`While you are in another app, or StreamNook is minimized or in the tray, notifications also show as ${SYSTEM_NAME} notifications.`}
+              description={t('settings-notif-system-desc', { system: SYSTEM_NAME })}
               help={IS_WINDOWS_DESKTOP
                 ? 'Clicking one, or its button, opens StreamNook on what it is about. They stay silent, since StreamNook already plays your sound. While this is on they take the place of the cards in MultiChat.'
                 : 'They stay silent, since StreamNook already plays your sound. While this is on they take the place of the cards in MultiChat.'}
@@ -486,8 +496,9 @@ const NotificationsSettings = () => {
                 <SettingsRow
                   key={type.id}
                   title={type.title}
+                  shownTitle={t.or(`alert-type-${type.id}-title`, type.title)}
                   onReset={resetFor(type.setting)}
-                  description={type.detail}
+                  description={t.or(`alert-type-${type.id}-detail`, type.detail)}
                   help={TYPE_HELP[type.id]}
                   control={
                     <Toggle

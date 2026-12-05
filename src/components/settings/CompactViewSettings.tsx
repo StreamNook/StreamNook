@@ -6,10 +6,12 @@ import { Tooltip } from '../ui/Tooltip';
 import { ResetArrow, SettingsSection } from './_primitives';
 import { useSettingReset } from './settingReset';
 import type { CompactViewPreset } from '../../types';
+import { useT } from '../../i18n';
 
 /** `children` are rows that belong to Compact View but live elsewhere in
  *  settings state (Keep on top), drawn as a card above the size presets. */
 const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
+  const t = useT();
   const { settings, updateSettings } = useAppStore();
   const resetPreset = useSettingReset()(['compact_view.selectedPresetId', DEFAULT_COMPACT_PRESET_ID]);
   
@@ -145,7 +147,7 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
       {children && <div className="settings-card px-4">{children}</div>}
       <div className="space-y-2">
         <label className="text-sm text-textPrimary font-medium">
-          Preset Sizes
+          {t('settings-compact-preset-sizes')}
           {resetPreset && <ResetArrow onReset={resetPreset} />}
         </label>
         <div className="grid grid-cols-2 gap-2">
@@ -178,7 +180,7 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
       {/* Custom Presets */}
       {compactViewSettings.customPresets && compactViewSettings.customPresets.length > 0 && (
         <div className="space-y-2">
-          <label className="text-sm text-textPrimary font-medium">Custom Presets</label>
+          <label className="text-sm text-textPrimary font-medium">{t('settings-compact-custom-presets')}</label>
           <div className="space-y-2">
             {compactViewSettings.customPresets.map((preset) => (
               <div key={preset.id}>
@@ -186,18 +188,18 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
                   // Editing mode
                   <div className="p-3 rounded-lg border border-accent bg-accent/5 space-y-3">
                     <div>
-                      <label className="text-xs text-textMuted mb-1 block">Name (optional)</label>
+                      <label className="text-xs text-textMuted mb-1 block">{t('settings-compact-name-optional')}</label>
                       <input
                         type="text"
                         value={customName}
                         onChange={(e) => setCustomName(e.target.value)}
-                        placeholder="Second monitor"
+                        placeholder={t('settings-compact-name-placeholder')}
                         className="w-full px-3 py-2 rounded-md bg-surface border border-borderSubtle text-sm text-textPrimary placeholder:text-textMuted focus:outline-none focus:border-accent"
                       />
                     </div>
                     <div className="flex gap-2">
                       <div className="flex-1">
-                        <label className="text-xs text-textMuted mb-1 block">Width</label>
+                        <label className="text-xs text-textMuted mb-1 block">{t('settings-compact-width')}</label>
                         <input
                           type="number"
                           value={customWidth}
@@ -208,7 +210,7 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
                         />
                       </div>
                       <div className="flex-1">
-                        <label className="text-xs text-textMuted mb-1 block">Height</label>
+                        <label className="text-xs text-textMuted mb-1 block">{t('settings-compact-height')}</label>
                         <input
                           type="number"
                           value={customHeight}
@@ -224,13 +226,13 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
                         onClick={cancelEditing}
                         className="px-3 py-1.5 rounded-md text-sm text-textSecondary hover:text-textPrimary hover:bg-glass transition-colors"
                       >
-                        Cancel
+                        {t('common-cancel')}
                       </button>
                       <button
                         onClick={() => handleUpdateCustomPreset(preset.id)}
                         className="px-3 py-1.5 rounded-md text-sm bg-accent text-white hover:bg-accent/90 transition-colors"
                       >
-                        Save
+                        {t('common-save')}
                       </button>
                     </div>
                   </div>
@@ -260,7 +262,7 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
                       <span className="text-xs text-textMuted">{preset.width} × {preset.height}</span>
                     </button>
                     <div className="flex gap-1">
-                      <Tooltip content="Edit preset" side="top">
+                      <Tooltip content={t('settings-compact-edit-preset')} side="top">
                       <button
                         onClick={() => startEditingPreset(preset)}
                         className="p-1.5 rounded-md text-textMuted hover:text-textPrimary hover:bg-glass transition-colors"
@@ -268,7 +270,7 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
                         <Pencil size={14} />
                       </button>
                       </Tooltip>
-                      <Tooltip content="Delete preset" side="top">
+                      <Tooltip content={t('settings-compact-delete-preset')} side="top">
                       <button
                         onClick={() => handleDeleteCustomPreset(preset.id)}
                         className="p-1.5 rounded-md text-textMuted hover:text-red-400 hover:bg-glass transition-colors"
@@ -289,18 +291,18 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
       {isAddingCustom ? (
         <div className="p-3 rounded-lg border border-accent bg-accent/5 space-y-3">
           <div>
-            <label className="text-xs text-textMuted mb-1 block">Name (optional)</label>
+            <label className="text-xs text-textMuted mb-1 block">{t('settings-compact-name-optional')}</label>
             <input
               type="text"
               value={customName}
               onChange={(e) => setCustomName(e.target.value)}
-              placeholder="Second monitor"
+              placeholder={t('settings-compact-name-placeholder')}
               className="w-full px-3 py-2 rounded-md bg-surface border border-borderSubtle text-sm text-textPrimary placeholder:text-textMuted focus:outline-none focus:border-accent"
             />
           </div>
           <div className="flex gap-2">
             <div className="flex-1">
-              <label className="text-xs text-textMuted mb-1 block">Width</label>
+              <label className="text-xs text-textMuted mb-1 block">{t('settings-compact-width')}</label>
               <input
                 type="number"
                 value={customWidth}
@@ -311,7 +313,7 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
               />
             </div>
             <div className="flex-1">
-              <label className="text-xs text-textMuted mb-1 block">Height</label>
+              <label className="text-xs text-textMuted mb-1 block">{t('settings-compact-height')}</label>
               <input
                 type="number"
                 value={customHeight}
@@ -327,13 +329,13 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
               onClick={cancelEditing}
               className="px-3 py-1.5 rounded-md text-sm text-textSecondary hover:text-textPrimary hover:bg-glass transition-colors"
             >
-              Cancel
+              {t('common-cancel')}
             </button>
             <button
               onClick={handleAddCustomPreset}
               className="px-3 py-1.5 rounded-md text-sm bg-accent text-white hover:bg-accent/90 transition-colors"
             >
-              Add Preset
+              {t('settings-compact-add-preset')}
             </button>
           </div>
         </div>
@@ -343,17 +345,17 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
           className="w-full p-3 rounded-lg border border-dashed border-borderSubtle hover:border-accent hover:bg-accent/5 transition-all flex items-center justify-center gap-2 text-sm text-textSecondary hover:text-accent"
         >
           <Plus size={16} />
-          Add Custom Preset
+          {t('settings-compact-add-custom')}
         </button>
       )}
 
       {/* Info text */}
       <div className="p-3 rounded-lg bg-surface/50 border border-borderSubtle space-y-1">
         <p className="text-xs text-textMuted">
-          Sizes are the whole window. StreamNook allows for the window borders on its own and keeps the video at 16:9.
+          {t('settings-compact-info-1')}
         </p>
         <p className="text-xs text-textMuted">
-          So a 1080px preset gives you a window 1080px wide, with the video a touch smaller to leave room for the borders.
+          {t('settings-compact-info-2')}
         </p>
       </div>
     </SettingsSection>
