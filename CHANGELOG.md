@@ -1,3 +1,24 @@
+## [8.9.7] - 2026-12-04
+
+### Everywhere
+
+#### Features
+- Your [profile](streamnook://open/profile) Overview now opens with the unified How you watch card and brings Your Twitch, Lifetime in StreamNook, Accolades, Top Emotes, Membership, Subscriptions, and Linked Accounts into the same card style.
+- Hovering or scrubbing the How you watch day-curve band, rhythm dial, week chart, and 16-week streak grid shows live hour ranges, day shares, and calendar dates.
+- The day-curve aurora band has been redrawn with a smoother peak-anchored glow, subtle hour markers, and a peak beacon.
+
+#### Bug Fixes
+- StreamNook members who have not customized their chat badge loadout now show all of their worn third-party badges (7TV, BTTV, FFZ, and Homies) in chat by default, and mirroring a Twitch global badge no longer hides third-party badges.
+- Channel avatars in How you watch load streamers' real Twitch profile pictures instead of falling back to monogram tiles.
+
+### Windows and macOS
+
+#### Features
+- ASCII Eve applies once automatically during December on update, with a toast and one-click Switch back button if you prefer your previous theme.
+
+#### Bug Fixes
+- Recap year pills under Your Twitch center their Twitch icon and year label evenly inside each pill.
+
 ## [8.9.6] - 2026-12-04
 
 ### Everywhere
