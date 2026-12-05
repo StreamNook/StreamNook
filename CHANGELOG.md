@@ -1,3 +1,54 @@
+## [8.9.6] - 2026-12-04
+
+### Everywhere
+
+#### Features
+- StreamNook Recap is here: open your year on Twitch alongside your StreamNook watch hours, member number, badge and paint haul, and top 7TV emotes, then share a Twitch, StreamNook, or combined card. In December and early January a Recap card leads your [profile](streamnook://open/profile) and Following view; the rest of the year your past years stay under Your Twitch.
+- How you watch shows your StreamNook watch hours, habits, and stats on your [profile](streamnook://open/profile) and on member cards, with privacy switches for each part. Requested by PieterVMB (SN-756).
+- Watch-to-earn StreamNook badges show live progress and time left on your profile and [Badges](streamnook://open/badges) view. Requested by PieterVMB (SN-756).
+- Hide your StreamNook badge with the None tile in the StreamNook badge picker (or click your worn badge again), so no surface draws a StreamNook mark beside your name. Requested by bakinto (SN-734).
+- Active charity fundraisers join the chat top stack as a one-line card with the charity, amount raised, and Donate button, stepping aside whenever a hype train, poll, prediction, drop, or pinned mention is up.
+- Snowfall, a December-only ASCII winter atmosphere with a live snowy village on desktop profiles and falling monospace snow in chat, unlocks for anyone who opens StreamNook in December and stays yours forever.
+
+#### Bug Fixes
+- Pinned chat cards reopen after collapsing to a strip instead of getting stuck folded. Reported by Vervaticus (SN-503).
+- Kick stream previews load on cards again after a list refresh. Reported by NoPro (SN-755).
+- The subscribe window closes itself once your sub goes through, including subs Twitch does not post in chat.
+- Year-less badge dates are read in the year Twitch added the badge, so old seasonal badges no longer show as earnable again next year.
+- The drops bar tracks channel-specific campaigns even while the streamer is in another category.
+- A clip, the clip editor, or the Recap thank-you video holds mute cleanly across the main player and MultiNook tiles without saving that temporary mute as your own setting.
+- Chat deletes, full clears, drafts, replies, and keyboard pause behave consistently across channel switches and failed sends.
+
+### Windows and macOS
+
+#### Features
+- ASCII Eve, a December-only Signature theme with an animated Christmas Eve ASCII village, falling snow, see-through Home stream cards, Enjoy the scene peek mode, and December cursors. Open StreamNook during December to unlock and keep it forever.
+- Search directly from the title bar to jump to followed channels or search Twitch live and offline, with a handoff to the full command palette for everything else. Requested by ypxle (SN-758).
+- The notification center keeps up to 200 entries across restarts for a month so busy evenings no longer push older go-lives and rewards out.
+- The Drops preview card in the title bar and stream hover cards show richer channel and drop details without extra Twitch requests.
+- Plugin Twitch logins (such as Autopilot) now have a Sign in again button in Settings > Plugins to recover if Drops auth stops working. Reported by eftar (SN-307).
+- What's New merges shared and platform notes into one clean Features and Bug Fixes list for your device.
+
+#### Bug Fixes
+- On narrow or portrait windows, the player's top action buttons compact cleanly and keep clear of the stream title. Reported by ypxle (SN-757).
+- On macOS, stream glow samples the channel's preview image instead of copying live video frames into a canvas, fixing watch-page freezes. Reported by FlasH_Sr (SN-604).
+- Each chat header in MultiChat and Compact View ticks its own "Live for" clock independently.
+- Channel points balances refresh across all followed channels even when signed in only with a Twitch web session.
+
+### Android and iPhone
+
+#### Features
+- Turn picture in the player bar rotates tall streams (such as TikTok or vertical Twitch streams) 90 degrees in landscape to fill the screen. Requested by Tritora (SN-745).
+
+### Android
+
+#### Features
+- Chat settings is now reachable straight from the watch screen's chat menu so you can tune overlays and landscape chat while watching. Requested by twisteeR (SN-302).
+- The inbox header has a shortcut straight to Notification settings.
+
+#### Bug Fixes
+- Reading or clearing mentions and whispers in the app (or on another device) dismisses their notifications from the Android shade so read messages do not reappear on the next alert.
+
 ## [8.9.5] - 2026-12-01
 
 ### Windows and macOS
