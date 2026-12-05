@@ -66,6 +66,65 @@ export function slugifyKey(raw: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
+const UTF8_ENCODER = new TextEncoder();
+
+/** Stable content-addressed Fluent key for dynamic/conditional English Settings
+ *  descriptions and help tooltips (mirrors `extract_phase2b.py`). */
+export function descKey(raw: string): string {
+  const normalized = raw.replace(/\s+/g, ' ').trim();
+  const words = slugifyKey(normalized).split('-').filter(Boolean).slice(0, 5);
+  const prefix = words.join('-') || 'text';
+  const bytes = UTF8_ENCODER.encode(normalized);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < bytes.length; i++) {
+    h ^= bytes[i];
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `settings-desc-${prefix}-${(h & 0xffff).toString(16).padStart(4, '0')}`;
+}
+
+/** Split slider/value row titles like `"Start volume: 80%"` into their base
+ *  translatable label (`"Start volume"`) and live value suffix (`": 80%"`). */
+function splitValueTitle(title: string): { base: string; suffix: string } {
+  const idx = title.indexOf(': ');
+  if (idx <= 0) return { base: title, suffix: '' };
+  return { base: title.slice(0, idx), suffix: title.slice(idx) };
+}
+
+function translateRowCopy(
+  pt: PrimitiveTranslateFn,
+  secSlug: string,
+  rowSlug: string,
+  suffix: 'desc' | 'help',
+  raw: string,
+): string {
+  const contentFallback = pt(descKey(raw), raw);
+  if (!rowSlug) return contentFallback;
+  const unscoped = pt(`settings-row-${rowSlug}-${suffix}`, contentFallback);
+  return secSlug ? pt(`settings-row-${secSlug}-${rowSlug}-${suffix}`, unscoped) : unscoped;
+}
+
+function translateRowTitle(
+  pt: PrimitiveTranslateFn,
+  secSlug: string,
+  titleStr: string,
+): { rowSlug: string; displayTitle: string } {
+  const { base, suffix } = splitValueTitle(titleStr);
+  const baseSlug = slugifyKey(base);
+  const fullSlug = suffix ? slugifyKey(titleStr) : baseSlug;
+  const resolve = (slug: string, fallback: string) =>
+    secSlug
+      ? pt(`settings-row-${secSlug}-${slug}`, pt(`settings-row-${slug}`, fallback))
+      : pt(`settings-row-${slug}`, fallback);
+  if (suffix) {
+    // Try full literal key first (in case a static title contains ": "), then prefix + live value.
+    const fullHit = resolve(fullSlug, '');
+    if (fullHit) return { rowSlug: fullSlug, displayTitle: fullHit };
+    return { rowSlug: baseSlug, displayTitle: `${resolve(baseSlug, base)}${suffix}` };
+  }
+  return { rowSlug: baseSlug, displayTitle: resolve(baseSlug, titleStr) };
+}
+
 /** The section a row sits in, so a short row name that repeats across
  *  sections ("Style", "Spacing") finds its own glyph and scoped translation. */
 const SectionNameContext = createContext<string | undefined>(undefined);
@@ -136,7 +195,9 @@ const PhoneSettingsSection = ({
   const pt = usePrimitiveT();
   const secSlug = slugifyKey(label);
   const displayLabel = shownLabel ?? pt(`settings-section-${secSlug}`, label);
-  const displayDescription = description ? pt(`settings-section-${secSlug}-desc`, description) : undefined;
+  const displayDescription = description
+    ? pt(`settings-section-${secSlug}-desc`, pt(descKey(description), description))
+    : undefined;
   const accessory = accessoryProp ?? actions;
   return (
   <section
@@ -187,7 +248,9 @@ const DesktopSettingsSection = ({
   const pt = usePrimitiveT();
   const secSlug = slugifyKey(label);
   const displayLabel = shownLabel ?? pt(`settings-section-${secSlug}`, label);
-  const displayDescription = description ? pt(`settings-section-${secSlug}-desc`, description) : undefined;
+  const displayDescription = description
+    ? pt(`settings-section-${secSlug}-desc`, pt(descKey(description), description))
+    : undefined;
   return (
   <section
     id={id ?? sectionIdFromLabel(label)}
@@ -302,25 +365,15 @@ const PhoneSettingsRow = ({
   const frame = useGroupRowFrame();
   const titleStr = typeof title === 'string' ? title : null;
   const secSlug = section ? slugifyKey(section) : '';
-  const rowSlug = titleStr ? slugifyKey(titleStr) : '';
-  const displayTitle =
-    shownTitle ??
-    (titleStr
-      ? secSlug
-        ? pt(`settings-row-${secSlug}-${rowSlug}`, pt(`settings-row-${rowSlug}`, titleStr))
-        : pt(`settings-row-${rowSlug}`, titleStr)
-      : title);
-  const displayDescription =
-    description && rowSlug
-      ? secSlug
-        ? pt(`settings-row-${secSlug}-${rowSlug}-desc`, pt(`settings-row-${rowSlug}-desc`, description))
-        : pt(`settings-row-${rowSlug}-desc`, description)
-      : description;
+  const resolvedTitle = titleStr ? translateRowTitle(pt, secSlug, titleStr) : null;
+  const rowSlug = resolvedTitle?.rowSlug ?? '';
+  const displayTitle = shownTitle ?? (resolvedTitle ? resolvedTitle.displayTitle : title);
+  const displayDescription = description
+    ? translateRowCopy(pt, secSlug, rowSlug, 'desc', description)
+    : description;
   const displayHelp =
-    typeof help === 'string' && rowSlug
-      ? secSlug
-        ? pt(`settings-row-${secSlug}-${rowSlug}-help`, pt(`settings-row-${rowSlug}-help`, help))
-        : pt(`settings-row-${rowSlug}-help`, help)
+    typeof help === 'string'
+      ? translateRowCopy(pt, secSlug, rowSlug, 'help', help)
       : help;
   // Touch has no hover, so a tap opens the explanation in place, under the
   // description, and a second tap closes it.
@@ -429,25 +482,15 @@ const DesktopSettingsRow = ({
   const section = useContext(SectionNameContext);
   const titleStr = typeof title === 'string' ? title : null;
   const secSlug = section ? slugifyKey(section) : '';
-  const rowSlug = titleStr ? slugifyKey(titleStr) : '';
-  const displayTitle =
-    shownTitle ??
-    (titleStr
-      ? secSlug
-        ? pt(`settings-row-${secSlug}-${rowSlug}`, pt(`settings-row-${rowSlug}`, titleStr))
-        : pt(`settings-row-${rowSlug}`, titleStr)
-      : title);
-  const displayDescription =
-    description && rowSlug
-      ? secSlug
-        ? pt(`settings-row-${secSlug}-${rowSlug}-desc`, pt(`settings-row-${rowSlug}-desc`, description))
-        : pt(`settings-row-${rowSlug}-desc`, description)
-      : description;
+  const resolvedTitle = titleStr ? translateRowTitle(pt, secSlug, titleStr) : null;
+  const rowSlug = resolvedTitle?.rowSlug ?? '';
+  const displayTitle = shownTitle ?? (resolvedTitle ? resolvedTitle.displayTitle : title);
+  const displayDescription = description
+    ? translateRowCopy(pt, secSlug, rowSlug, 'desc', description)
+    : description;
   const displayHelp =
-    typeof help === 'string' && rowSlug
-      ? secSlug
-        ? pt(`settings-row-${secSlug}-${rowSlug}-help`, pt(`settings-row-${rowSlug}-help`, help))
-        : pt(`settings-row-${rowSlug}-help`, help)
+    typeof help === 'string'
+      ? translateRowCopy(pt, secSlug, rowSlug, 'help', help)
       : help;
   // Touch has no hover, so the shared Tooltip renders nothing on the phone
   // and the help glyph was decoration. A tap opens the explanation in place,

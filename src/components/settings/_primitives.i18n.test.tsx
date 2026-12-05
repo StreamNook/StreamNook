@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  descKey,
   SegmentedSelect,
   SettingsRow,
   SettingsSection,
@@ -111,5 +112,33 @@ describe('Settings primitives auto-localization', () => {
 
     expect(section?.getAttribute('data-settings-nav-label')).toBe('Ventana');
     expect(host.textContent).toContain('Botón de cierre');
+  });
+
+  it('auto-translates slider value titles and dynamic descriptions via descKey fallback', async () => {
+    const dynDesc = 'Keeps the first one and counts the rest onto it.';
+    installFakeTranslator({
+      'settings-row-start-volume': 'Volume initial',
+      'settings-row-start-volume-desc': 'Le volume au lancement de chaque stream.',
+      [descKey(dynDesc)]: 'Garde le premier et compte les suivants dessus.',
+    });
+
+    await act(async () => {
+      root.render(
+        <SettingsSection label="Playback">
+          <SettingsRow
+            title="Start volume: 80%"
+            description="The volume every stream opens at before you adjust it."
+          />
+          <SettingsRow
+            title="Collapse repeats"
+            description={dynDesc}
+          />
+        </SettingsSection>,
+      );
+    });
+
+    expect(host.textContent).toContain('Volume initial: 80%');
+    expect(host.textContent).toContain('Le volume au lancement de chaque stream.');
+    expect(host.textContent).toContain('Garde le premier et compte les suivants dessus.');
   });
 });

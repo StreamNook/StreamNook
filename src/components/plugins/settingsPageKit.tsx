@@ -25,7 +25,7 @@ import { motion } from 'framer-motion';
 import { Award, ChevronDown, Play, Plus, TriangleAlert, X } from 'lucide-react';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 import SectionNav from '../settings/SectionNav';
-import { ResetArrow, SegmentedSelect, slugifyKey, usePrimitiveT, useRowName, useSectionName } from '../settings/_primitives';
+import { descKey, ResetArrow, SegmentedSelect, slugifyKey, usePrimitiveT, useRowName, useSectionName } from '../settings/_primitives';
 import { IS_MOBILE } from '../../utils/platform';
 import { Tooltip } from '../ui/Tooltip';
 import { progressPercent, readDisclosureOpen, writeDisclosureOpen } from './settingsKitPure';
@@ -234,7 +234,8 @@ export function SubControl({
     shownTitle ?? (secSlug && rowSlug ? pt(`settings-sub-${secSlug}-${rowSlug}-${subSlug}`, rowScopedTitle) : rowScopedTitle);
   const displayDescription = description
     ? (() => {
-        const fb = pt(`settings-sub-${subSlug}-desc`, pt(`settings-row-${subSlug}-desc`, description));
+        const contentFb = pt(descKey(description), description);
+        const fb = pt(`settings-sub-${subSlug}-desc`, pt(`settings-row-${subSlug}-desc`, contentFb));
         const rs = rowSlug ? pt(`settings-sub-${rowSlug}-${subSlug}-desc`, fb) : fb;
         return secSlug && rowSlug ? pt(`settings-sub-${secSlug}-${rowSlug}-${subSlug}-desc`, rs) : rs;
       })()
