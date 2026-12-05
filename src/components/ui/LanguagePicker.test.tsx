@@ -23,6 +23,8 @@ vi.mock('../../utils/settingsFields', () => ({
 import { DEFAULT_AVAILABLE_LOCALES, __applyLocaleForTests, __resetI18nForTests } from '../../i18n';
 import { LanguagePicker } from './LanguagePicker';
 
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 describe('LanguagePicker', () => {
   afterEach(() => {
     __resetI18nForTests();

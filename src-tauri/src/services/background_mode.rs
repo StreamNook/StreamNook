@@ -39,10 +39,6 @@ pub const STATE_EVENT: &str = "background-state-changed";
 
 const PROVIDER_FEATURE: &str = "drops.missing-badges";
 const PROVIDER_CONSENT_KIND: &str = "twitch.android";
-const WAITING_LINE: &str = "Waiting for missing badges";
-const CLOSING_NOTICE: &str = "Missing badges stopped, so StreamNook is closing.";
-const TOLD_NOTICE: &str =
-    "StreamNook keeps collecting missing badges in the tray. Quit from the tray icon to stop.";
 const LINE_CAP: usize = 64;
 const FALLBACK_DESTROY_AFTER: Duration = Duration::from_secs(5);
 const CLOSING_NOTICE_WAIT: Duration = Duration::from_secs(2);

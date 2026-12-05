@@ -217,12 +217,12 @@ settings-page-ad-free = Ad-free
 settings-page-interface = Interface
 settings-page-theme = Theme
 settings-page-chat = Chat
-settings-page-chat-layout = Layout
-settings-page-chat-events = Events
+settings-page-chat-layout = Appearance & Layout
+settings-page-chat-events = Events & Cards
 # Highlighted chat messages and keyword rules (not VOD highlight clips).
-settings-page-chat-highlights = Highlights
+settings-page-chat-highlights = Highlights & Filters
 # Chat text composer / typing bar settings (NOT audio or controller input).
-settings-page-chat-input = Input
+settings-page-chat-input = Input & Tools
 settings-page-moderation = Moderation
 settings-page-notifications = Notifications
 settings-page-automations = Automations
@@ -230,7 +230,7 @@ settings-page-shortcuts = Shortcuts
 settings-page-overlay = Stream Overlay
 settings-page-integrations = Integrations
 settings-page-plugins = Plugins
-settings-page-storage = Storage
+settings-page-storage = Storage & Backup
 settings-page-cache = Cache
 settings-page-backup = Backup
 settings-page-support = Support
@@ -260,7 +260,7 @@ settings-section-sidebar = Sidebar
 settings-section-discover = Discover
 settings-section-performance-mode = Performance mode
 # UI animation intensity and reduced-motion accessibility setting.
-settings-section-motion = Motion
+settings-section-motion = Animations
 settings-section-window = Window
 settings-section-compact-view = Compact View
 settings-discover-languages-title = Languages

@@ -21,10 +21,10 @@ Object.defineProperty(globalThis, 'localStorage', {
 });
 
 vi.mock('@tauri-apps/api/core', () => ({
-  invoke: vi.fn().mockResolvedValue(null),
+  invoke: vi.fn(() => Promise.resolve(null)),
 }));
 vi.mock('@tauri-apps/api/event', () => ({
-  listen: vi.fn().mockResolvedValue(() => {}),
+  listen: vi.fn(() => Promise.resolve(() => {})),
 }));
 vi.mock('framer-motion', () => ({
   AnimatePresence: ({ children }: { children: React.ReactNode }) => children,

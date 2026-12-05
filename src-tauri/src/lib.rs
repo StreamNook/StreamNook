@@ -304,7 +304,7 @@ pub(crate) fn show_main_window(app: &crate::rt::AppHandle) {
     let builder = crate::rt::WebviewWindowBuilder::new(app, "main", app_url)
         .title("StreamNook")
         .inner_size(1600.0, 1000.0)
-        .min_inner_size(800.0, 600.0)
+        .min_inner_size(320.0, 180.0)
         .center()
         .resizable(true)
         // Matches the config window's backgroundColor so the shell paints dark
@@ -784,7 +784,7 @@ pub(crate) fn automations_tray_labels_in(
 }
 
 /// The tray's two automation rows, worded for what a click does now (English default).
-#[cfg(desktop)]
+#[cfg(all(desktop, test))]
 fn automations_tray_labels(state: (models::automations::RunState, bool)) -> (String, String) {
     automations_tray_labels_in(state, &sn_i18n::Translator::new(sn_i18n::LocaleId::EnUs))
 }
