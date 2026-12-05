@@ -167,6 +167,32 @@ export const StreakBanners: React.FC<Props> = ({ channel, channelId, armedRef, o
     focusComposer();
   };
 
+  // Quietly re-check an unclaimed watch streak every 2 minutes so a milestone
+  // that expires or rolls over after a watch tick disappears on its own.
+  const streakMilestoneId = streak?.milestone_id ?? null;
+  const watchDismissed = isDismissed('watch');
+  useEffect(() => {
+    if (!room || !channelId || !streakMilestoneId || watchDismissed) return;
+    let cancelled = false;
+    const watchRoom = room;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      void invoke<WatchStreakMilestone | null>('get_watch_streak', { channelId })
+        .then((fresh) => {
+          if (cancelled) return;
+          setFound((prev) => (prev?.room === watchRoom ? { ...prev, streak: fresh ?? null } : prev));
+          if (!fresh) {
+            setStep((now) => (now?.room === watchRoom && now.what === 'watch' ? null : now));
+          }
+        })
+        .catch(() => {});
+    }, 2 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [room, channelId, streakMilestoneId, watchDismissed]);
+
   /** Sends the armed share with the composer's text; answers whether Twitch took it. */
   const send = useCallback(
     async (what: What, text: string): Promise<boolean> => {
@@ -200,6 +226,17 @@ export const StreakBanners: React.FC<Props> = ({ channel, channelId, armedRef, o
           clear(sharedRoom, what);
           setStep((now) => (now?.room === sharedRoom && now.what === what ? null : now));
         }, SHARED_HOLD_MS);
+      } else if (what === 'watch') {
+        // Re-check Twitch: if the milestone rolled over or expired, fold the
+        // stale banner away instead of leaving a dead Share button visible.
+        const fresh = await invoke<WatchStreakMilestone | null>('get_watch_streak', { channelId }).catch(() => streak);
+        if (!fresh) {
+          clear(sharedRoom, 'watch');
+          setStep((now) => (now?.room === sharedRoom && now.what === 'watch' ? null : now));
+        } else {
+          setFound((prev) => (prev?.room === sharedRoom ? { ...prev, streak: fresh } : prev));
+          setStep({ room: sharedRoom, what, kind: 'failed' });
+        }
       } else {
         setStep({ room: sharedRoom, what, kind: 'failed' });
       }

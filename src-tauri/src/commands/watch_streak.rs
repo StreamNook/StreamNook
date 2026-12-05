@@ -85,6 +85,8 @@ struct GqlWatchStreakMilestoneOuter {
     watch_streak_threshold: i32,
     #[serde(rename = "watchStreakCopoBonus")]
     watch_streak_copo_bonus: i32,
+    #[serde(flatten)]
+    extra: HashMap<String, serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -93,6 +95,8 @@ struct GqlWatchStreakMilestoneInner {
     value: String,
     #[serde(rename = "shareStatus")]
     share_status: String,
+    #[serde(flatten)]
+    extra: HashMap<String, serde_json::Value>,
 }
 
 // ============================================================================
@@ -262,6 +266,12 @@ pub async fn get_watch_streak(channel_id: String) -> Result<Option<WatchStreakMi
 
             // Only return if the user can actually share
             if m.inner_milestone.share_status == "CAN_SHARE" {
+                if !m.extra.is_empty() || !m.inner_milestone.extra.is_empty() {
+                    info!(
+                        "[WatchStreak] extra fields: channel={} outer={:?} inner={:?}",
+                        channel_id, m.extra, m.inner_milestone.extra
+                    );
+                }
                 Ok(Some(WatchStreakMilestone {
                     milestone_id: m.inner_milestone.id,
                     streak_count: streak_val,
@@ -302,48 +312,27 @@ fn share_outcome(response_text: &str) -> Result<bool, String> {
     Ok(payload.error.and_then(|e| e.code).is_none())
 }
 
-/// Share (send) the watch streak milestone to chat.
-/// Uses the ShareMilestone mutation (persisted hash) with the Android client, the client the
-/// drops token belongs to: the same pairing MakePrediction and the poll vote use, since Twitch
-/// holds web-client mutations to an integrity check this app cannot pass. Returns true only when
-/// Twitch confirms the share.
-#[tauri::command]
-pub async fn share_watch_streak(
-    channel_id: String,
-    milestone_id: String,
-    message: Option<String>,
+async fn post_share_milestone(
+    client: &reqwest::Client,
+    token: &str,
+    channel_id: &str,
+    milestone_id: &str,
+    message: Option<&str>,
 ) -> Result<bool, String> {
-    info!(
-        "[WatchStreak] share start: channel={} milestone={} with_message={}",
-        channel_id,
-        milestone_id,
-        message.as_deref().is_some_and(|m| !m.is_empty())
-    );
-
-    // Get auth token
-    let token = DropsAuthService::get_token()
-        .await
-        .map_err(|e| format!("Failed to get auth token: {}", e))?;
-
-    let client = crate::services::http::client().clone();
-
-    // Build the input object
     let mut input = serde_json::json!({
         "milestoneID": milestone_id,
         "channelID": channel_id
     });
 
-    // Add optional message body
     if let Some(msg) = message {
         if !msg.is_empty() {
             input
                 .as_object_mut()
                 .unwrap()
-                .insert("messageBody".to_string(), serde_json::Value::String(msg));
+                .insert("messageBody".to_string(), serde_json::Value::String(msg.to_string()));
         }
     }
 
-    // Build GQL request for ShareMilestone mutation
     let request_body = serde_json::json!({
         "operationName": "ShareMilestone",
         "variables": {
@@ -359,7 +348,7 @@ pub async fn share_watch_streak(
 
     let response = client
         .post("https://gql.twitch.tv/gql")
-        .headers(create_gql_headers(&token))
+        .headers(create_gql_headers(token))
         .json(&request_body)
         .send()
         .await
@@ -392,6 +381,59 @@ pub async fn share_watch_streak(
             Err(why)
         }
     }
+}
+
+/// Share (send) the watch streak milestone to chat.
+/// Uses the ShareMilestone mutation (persisted hash) with the Android client, the client the
+/// drops token belongs to: the same pairing MakePrediction and the poll vote use, since Twitch
+/// holds web-client mutations to an integrity check this app cannot pass. Returns true only when
+/// Twitch confirms the share.
+///
+/// If Twitch refuses or returns a service error (commonly a stale milestone ID after a watch
+/// heartbeat rolled the streak forward), re-queries `get_watch_streak` once: if a newer
+/// `CAN_SHARE` milestone ID is offered, retries automatically with the fresh ID.
+#[tauri::command]
+pub async fn share_watch_streak(
+    channel_id: String,
+    milestone_id: String,
+    message: Option<String>,
+) -> Result<bool, String> {
+    info!(
+        "[WatchStreak] share start: channel={} milestone={} with_message={}",
+        channel_id,
+        milestone_id,
+        message.as_deref().is_some_and(|m| !m.is_empty())
+    );
+
+    let token = DropsAuthService::get_token()
+        .await
+        .map_err(|e| format!("Failed to get auth token: {}", e))?;
+
+    let client = crate::services::http::client().clone();
+    let first = post_share_milestone(&client, &token, &channel_id, &milestone_id, message.as_deref()).await;
+    if matches!(first, Ok(true)) {
+        return first;
+    }
+
+    // Re-check once: if Twitch rolled the milestone over to a newer ID, retry with it.
+    if let Ok(Some(fresh)) = get_watch_streak(channel_id.clone()).await {
+        if fresh.milestone_id != milestone_id {
+            info!(
+                "[WatchStreak] milestone rotated ({} -> {}); retrying share on channel={}",
+                milestone_id, fresh.milestone_id, channel_id
+            );
+            return post_share_milestone(
+                &client,
+                &token,
+                &channel_id,
+                &fresh.milestone_id,
+                message.as_deref(),
+            )
+            .await;
+        }
+    }
+
+    first
 }
 
 /// Fetch watch streaks for multiple channels in a single batched GQL request.

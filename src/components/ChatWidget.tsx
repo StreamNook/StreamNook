@@ -2847,31 +2847,72 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     return onOwnSubSettled(currentStream?.user_login, () => void fetchResubNotification());
   }, [isTwitch, currentStream?.user_login, resubDismissed]);
 
-  // Fetch watch streak milestone when entering a new channel. Skipped in
-  // popout mode: popouts are chat-only and shouldn't be
-  // surfacing watch-streak prompts (they require actually watching the
-  // stream to consume).
+  // Fetch watch streak milestone when entering a live Twitch channel. Skipped in
+  // popout mode and on offline/VOD/clip views: Twitch only allows sharing a
+  // milestone on a live broadcast, and stale offers from a previous stream get
+  // rejected with `service error` once the new broadcast's watch heartbeat ticks.
   useEffect(() => {
-    const fetchWatchStreak = async () => {
-      if (channelOverride) return;
-      if (!currentStream?.user_id || watchStreakDismissed) return;
+    let cancelled = false;
+    const isLiveTwitch = isTwitch && currentMediaType === 'live' && !channelOverride && !!currentStream?.user_id;
+    if (!isLiveTwitch || watchStreakDismissed) {
+      if (!isLiveTwitch) {
+        setWatchStreak(null);
+        setIsWatchStreakMode(false);
+      }
+      return;
+    }
 
+    const channelId = currentStream.user_id;
+    const fetchWatchStreak = async () => {
       try {
         const milestone = await invoke<WatchStreakMilestone | null>('get_watch_streak', {
-          channelId: currentStream.user_id,
+          channelId,
         });
+        if (cancelled) return;
         setWatchStreak(milestone);
+        if (!milestone) setIsWatchStreakMode(false);
         if (milestone) {
           Logger.debug('[ChatWidget] Watch streak available:', milestone.streak_count, 'streams, bonus:', milestone.copo_bonus);
         }
       } catch (err) {
         Logger.warn('[ChatWidget] Failed to fetch watch streak:', err);
-        setWatchStreak(null);
+        if (!cancelled) setWatchStreak(null);
       }
     };
 
-    fetchWatchStreak();
-  }, [currentStream?.user_id, watchStreakDismissed, channelOverride]);
+    void fetchWatchStreak();
+    return () => {
+      cancelled = true;
+    };
+  }, [isTwitch, currentMediaType, currentStream?.user_id, watchStreakDismissed, channelOverride]);
+
+  // While an unclaimed watch-streak banner is visible on a live Twitch channel,
+  // quietly re-check every 2 minutes so a milestone that expires or rolls over
+  // after a watch-heartbeat tick disappears on its own instead of failing later.
+  useEffect(() => {
+    if (!watchStreak || watchStreakDismissed || !isTwitch || currentMediaType !== 'live' || channelOverride || !currentStream?.user_id) {
+      return;
+    }
+    let cancelled = false;
+    const channelId = currentStream.user_id;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      void invoke<WatchStreakMilestone | null>('get_watch_streak', { channelId })
+        .then((fresh) => {
+          if (cancelled) return;
+          setWatchStreak(fresh);
+          if (!fresh) {
+            setIsWatchStreakMode(false);
+            setStreakFeedback(null);
+          }
+        })
+        .catch(() => {});
+    }, 2 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [watchStreak?.milestone_id, watchStreakDismissed, isTwitch, currentMediaType, channelOverride, currentStream?.user_id]);
 
   // Fetch pinned chat messages for current channel. Pins change rarely; the
   // 5s cadence was over-aggressive. 30s + visibility-gating means a tray-
@@ -3906,10 +3947,27 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
 
       // Handle watch streak mode - send watch streak share
       if (isWatchStreakMode && watchStreak && currentStream?.user_id) {
+        const streakChannelId = currentStream.user_id;
         setIsWatchStreakMode(false);
+        const handleStreakFailure = async () => {
+          // Re-check Twitch right away: if the milestone rolled over or expired
+          // (no longer CAN_SHARE), hide the stale banner instead of leaving a
+          // broken Share button on screen.
+          const fresh = await invoke<WatchStreakMilestone | null>('get_watch_streak', {
+            channelId: streakChannelId,
+          }).catch(() => watchStreak);
+          if (!fresh) {
+            setWatchStreak(null);
+            setStreakFeedback(null);
+          } else {
+            setWatchStreak(fresh);
+            setStreakFeedback('failed');
+          }
+          setMessageInput(messageToSend);
+        };
         try {
           const success = await invoke<boolean>('share_watch_streak', {
-            channelId: currentStream.user_id,
+            channelId: streakChannelId,
             milestoneId: watchStreak.milestone_id,
             message: messageToSend || null,
           });
@@ -3922,13 +3980,11 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
               setStreakFeedback(null);
             }, SHARE_SHOWN_MS);
           } else {
-            setStreakFeedback('failed');
-            setMessageInput(messageToSend);
+            await handleStreakFailure();
           }
         } catch (err) {
           Logger.warn('[ChatWidget] Watch streak share did not go through:', err);
-          setStreakFeedback('failed');
-          setMessageInput(messageToSend);
+          await handleStreakFailure();
         }
         return;
       }

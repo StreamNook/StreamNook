@@ -144,14 +144,16 @@ export function useWatchStreaks(enabled: boolean): WatchStreaksState {
         });
       } else {
         setClaimError('Twitch did not accept that streak share right now.');
+        void refresh();
       }
     } catch (err) {
       Logger.warn('[WatchStreaks] Failed to share watch streak:', err);
       setClaimError(typeof err === 'string' ? err : 'Could not claim watch streak.');
+      void refresh();
     } finally {
       setClaimingId(null);
     }
-  }, [claimingId]);
+  }, [claimingId, refresh]);
 
   return {
     isAuthenticated,
