@@ -477,9 +477,8 @@ pub fn told_flag_should_save(delivered: Option<&str>, system_granted: bool) -> b
     }
 }
 
-/// Pure: the tray's one-line state from the provider's status. `provider_name`
-/// is the plugin's registry name (data), used in the consent line.
-pub fn tray_line(status: &Value, provider_name: &str) -> String {
+/// Pure: the tray's one-line state from the provider's status in a specific translator.
+pub fn tray_line_in(status: &Value, provider_name: &str, tr: &sn_i18n::Translator) -> String {
     let working = status
         .get("is_active")
         .and_then(Value::as_bool)
@@ -498,16 +497,31 @@ pub fn tray_line(status: &Value, provider_name: &str) -> String {
                 .get("required_minutes")
                 .and_then(Value::as_i64)
                 .unwrap_or(0);
-            format!("Collecting {name}, {cur} of {req} min")
+            tr.t_args(
+                "tray-bg-collecting",
+                &[
+                    ("name", sn_i18n::FluentValue::from(name)),
+                    ("cur", sn_i18n::FluentValue::from(cur)),
+                    ("req", sn_i18n::FluentValue::from(req)),
+                ],
+            )
         }
-        _ if status_is_paused(status) => "Missing badges paused".to_string(),
+        _ if status_is_paused(status) => tr.t("tray-bg-paused"),
         _ => match status.get("blocked").and_then(Value::as_str) {
-            Some("signed_out") => "Sign in to Drops to collect badges".to_string(),
-            Some("consent") => format!("{provider_name} needs your OK to use Twitch"),
-            _ => WAITING_LINE.to_string(),
+            Some("signed_out") => tr.t("tray-bg-signed-out"),
+            Some("consent") => tr.t_args(
+                "tray-bg-consent",
+                &[("provider", sn_i18n::FluentValue::from(provider_name))],
+            ),
+            _ => tr.t("tray-bg-waiting"),
         },
     };
     cap_line(&text)
+}
+
+/// Pure: the tray's one-line state from the provider's status (English default).
+pub fn tray_line(status: &Value, provider_name: &str) -> String {
+    tray_line_in(status, provider_name, &sn_i18n::Translator::new(sn_i18n::LocaleId::EnUs))
 }
 
 fn cap_line(text: &str) -> String {
@@ -717,7 +731,7 @@ async fn run_exit_steps(app: &AppHandle) -> bool {
                     id: "autopilot-closing".into(),
                     kind: "drops".into(),
                     title: "StreamNook".into(),
-                    body: CLOSING_NOTICE.into(),
+                    body: crate::services::i18n::t("tray-closing-notice"),
                     quote: None,
                     image_url: None,
                     round_image: false,
@@ -892,7 +906,7 @@ pub async fn deliver_plugin_notice(app: AppHandle, plugin_name: String, message:
         quote: None,
         image_url: None,
         round_image: false,
-        action_label: Some("Open".into()),
+        action_label: Some(crate::services::i18n::t("tray-action-open")),
         action: Some(NoticeAction::Drops),
         reply: None,
     };
@@ -926,7 +940,7 @@ async fn tell_inner(app: &AppHandle) {
         id: "autopilot-tray-told".into(),
         kind: "drops".into(),
         title: "StreamNook".into(),
-        body: TOLD_NOTICE.into(),
+        body: crate::services::i18n::t("tray-told-notice"),
         quote: None,
         image_url: None,
         round_image: false,
@@ -1001,40 +1015,66 @@ pub fn emit_state_changed(app: &AppHandle) {
 struct TrayView {
     kind: MenuKind,
     line: String,
+    locale: sn_i18n::LocaleId,
+    automations: (crate::models::automations::RunState, bool),
+}
+
+/// The normal desktop tray menu's item handles, kept for live locale & automation updates.
+pub struct NormalTrayItems {
+    pub show: MenuItem<Rt>,
+    pub open_multichat: MenuItem<Rt>,
+    pub overlay_clickable: MenuItem<Rt>,
+    pub automations_run: MenuItem<Rt>,
+    pub automations_away: MenuItem<Rt>,
+    pub quit: MenuItem<Rt>,
 }
 
 /// The tray's handles, managed once the tray is built.
 pub struct TrayParts {
     tray: TrayIcon<Rt>,
     normal: Menu<Rt>,
+    normal_items: NormalTrayItems,
     windowless: Menu<Rt>,
     windowless_update: Menu<Rt>,
+    windowless_open: [MenuItem<Rt>; 2],
+    windowless_quit: [MenuItem<Rt>; 2],
+    windowless_update_item: MenuItem<Rt>,
     status_items: [MenuItem<Rt>; 2],
     applied: Mutex<Option<TrayView>>,
 }
 
 /// Builds the two windowless menus, keeps every handle, and applies the first state.
-pub fn install_tray(app: &AppHandle, tray: TrayIcon<Rt>, normal: Menu<Rt>) -> tauri::Result<()> {
-    let build = |with_update: bool| -> tauri::Result<(Menu<Rt>, MenuItem<Rt>)> {
-        let status = MenuItem::with_id(app, "bg_status", WAITING_LINE, false, None::<&str>)?;
-        let update = MenuItem::with_id(app, "bg_update", "Update ready", false, None::<&str>)?;
+pub fn install_tray(
+    app: &AppHandle,
+    tray: TrayIcon<Rt>,
+    normal: Menu<Rt>,
+    normal_items: NormalTrayItems,
+) -> tauri::Result<()> {
+    let tr = crate::services::i18n::translator();
+    let build = |with_update: bool| -> tauri::Result<(Menu<Rt>, MenuItem<Rt>, MenuItem<Rt>, MenuItem<Rt>, MenuItem<Rt>)> {
+        let status = MenuItem::with_id(app, "bg_status", menu_text(&tr.t("tray-bg-waiting")), false, None::<&str>)?;
+        let update = MenuItem::with_id(app, "bg_update", menu_text(&tr.t("tray-bg-update-ready")), false, None::<&str>)?;
         let sep = PredefinedMenuItem::separator(app)?;
-        let open = MenuItem::with_id(app, "bg_open", "Open StreamNook", true, None::<&str>)?;
-        let quit = MenuItem::with_id(app, "bg_quit", "Quit StreamNook", true, None::<&str>)?;
+        let open = MenuItem::with_id(app, "bg_open", menu_text(&tr.t("tray-bg-open")), true, None::<&str>)?;
+        let quit = MenuItem::with_id(app, "bg_quit", menu_text(&tr.t("tray-quit")), true, None::<&str>)?;
         let menu = if with_update {
             Menu::with_items(app, &[&status, &update, &sep, &open, &quit])?
         } else {
             Menu::with_items(app, &[&status, &sep, &open, &quit])?
         };
-        Ok((menu, status))
+        Ok((menu, status, update, open, quit))
     };
-    let (windowless, status_a) = build(false)?;
-    let (windowless_update, status_b) = build(true)?;
+    let (windowless, status_a, _unused_update, open_a, quit_a) = build(false)?;
+    let (windowless_update, status_b, update_item, open_b, quit_b) = build(true)?;
     app.manage(TrayParts {
         tray,
         normal,
+        normal_items,
         windowless,
         windowless_update,
+        windowless_open: [open_a, open_b],
+        windowless_quit: [quit_a, quit_b],
+        windowless_update_item: update_item,
         status_items: [status_a, status_b],
         applied: Mutex::new(None),
     });
@@ -1048,7 +1088,7 @@ fn any_user_window_visible(app: &AppHandle) -> bool {
         .any(|(label, w)| app_exit::is_user_window(label) && w.is_visible().unwrap_or(false))
 }
 
-fn current_line() -> String {
+fn current_line_in(tr: &sn_i18n::Translator) -> String {
     let name = PROVIDER_NAME
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -1056,21 +1096,27 @@ fn current_line() -> String {
         .unwrap_or_else(|| "Autopilot".to_string());
     let status = LAST_STATUS.lock().unwrap_or_else(|e| e.into_inner());
     match status.as_ref() {
-        Some(value) => tray_line(value, &name),
-        None => tray_line(&Value::Null, &name),
+        Some(value) => tray_line_in(value, &name, tr),
+        None => tray_line_in(&Value::Null, &name, tr),
     }
 }
 
-fn desired_tray(app: &AppHandle) -> TrayView {
+fn desired_tray(app: &AppHandle, tr: &sn_i18n::Translator) -> TrayView {
     let booted = app_exit::main_revealed() || BACKGROUND_STARTED.load(Ordering::Acquire);
     let mode = tray_mode(any_user_window_visible(app), keep_alive_now(app), booted);
     let kind = tray_menu_kind(mode, crate::services::update_watch::update_ready());
     let line = if mode == TrayMode::Windowless {
-        current_line()
+        current_line_in(tr)
     } else {
         String::new()
     };
-    TrayView { kind, line }
+    let automations = crate::automations_state(app);
+    TrayView {
+        kind,
+        line,
+        locale: tr.locale(),
+        automations,
+    }
 }
 
 /// Posts one closure to the main thread, which reads the latest state and
@@ -1085,6 +1131,13 @@ pub fn refresh_tray(app: &AppHandle) {
     }
 }
 
+fn set_tray_item_text(item: &MenuItem<Rt>, text: &str, ok: &mut bool) {
+    if let Err(e) = item.set_text(menu_text(text)) {
+        log::warn!("[Background] tray item text not set: {e}");
+        *ok = false;
+    }
+}
+
 fn apply_tray(app: &AppHandle) {
     if SHUTDOWN.load(Ordering::Acquire) {
         return;
@@ -1092,7 +1145,8 @@ fn apply_tray(app: &AppHandle) {
     let Some(parts) = app.try_state::<TrayParts>() else {
         return;
     };
-    let want = desired_tray(app);
+    let tr = crate::services::i18n::translator();
+    let want = desired_tray(app, &tr);
     let applied = parts
         .applied
         .lock()
@@ -1101,6 +1155,8 @@ fn apply_tray(app: &AppHandle) {
     if applied.as_ref() == Some(&want) {
         return;
     }
+    let locale_changed = applied.as_ref().map(|a| a.locale) != Some(want.locale);
+    let automations_changed = applied.as_ref().map(|a| a.automations) != Some(want.automations);
     let mut ok = true;
     if applied.as_ref().map(|a| a.kind) != Some(want.kind) {
         let menu = match want.kind {
@@ -1113,22 +1169,51 @@ fn apply_tray(app: &AppHandle) {
             ok = false;
         }
     }
+    if ok && locale_changed {
+        set_tray_item_text(&parts.normal_items.show, &tr.t("tray-show"), &mut ok);
+        set_tray_item_text(&parts.normal_items.open_multichat, &tr.t("tray-open-multichat"), &mut ok);
+        set_tray_item_text(&parts.normal_items.overlay_clickable, &tr.t("tray-overlay-clickable"), &mut ok);
+        set_tray_item_text(&parts.normal_items.quit, &tr.t("tray-quit"), &mut ok);
+        let open_label = tr.t("tray-bg-open");
+        let quit_label = tr.t("tray-quit");
+        for item in &parts.windowless_open {
+            set_tray_item_text(item, &open_label, &mut ok);
+        }
+        for item in &parts.windowless_quit {
+            set_tray_item_text(item, &quit_label, &mut ok);
+        }
+        set_tray_item_text(&parts.windowless_update_item, &tr.t("tray-bg-update-ready"), &mut ok);
+        let bg_line = if want.kind == MenuKind::Normal {
+            current_line_in(&tr)
+        } else {
+            want.line.clone()
+        };
+        for item in &parts.status_items {
+            set_tray_item_text(item, &bg_line, &mut ok);
+        }
+    }
+    if ok && (locale_changed || automations_changed) {
+        let (run_label, away_label) = crate::automations_tray_labels_in(want.automations, &tr);
+        set_tray_item_text(&parts.normal_items.automations_run, &run_label, &mut ok);
+        set_tray_item_text(&parts.normal_items.automations_away, &away_label, &mut ok);
+    }
     if ok
+        && !locale_changed
         && want.kind != MenuKind::Normal
         && applied.as_ref().map(|a| a.line.as_str()) != Some(want.line.as_str())
     {
         for item in &parts.status_items {
-            if let Err(e) = item.set_text(menu_text(&want.line)) {
-                log::warn!("[Background] tray line not set: {e}");
-                ok = false;
-            }
+            set_tray_item_text(item, &want.line, &mut ok);
         }
     }
     if ok {
         let tooltip = if want.kind == MenuKind::Normal {
             "StreamNook".to_string()
         } else {
-            format!("StreamNook: {}", want.line)
+            tr.t_args(
+                "tray-tooltip-status",
+                &[("status", sn_i18n::FluentValue::from(want.line.as_str()))],
+            )
         };
         if let Err(e) = parts.tray.set_tooltip(Some(tooltip)) {
             log::debug!("[Background] tray tooltip not set: {e}");
@@ -1532,6 +1617,22 @@ mod tests {
             "Collecting Fish && Chips, 1 of 2 min"
         );
         assert_eq!(menu_text("plain"), "plain");
+    }
+
+    #[test]
+    fn tray_line_in_localizes_french_and_japanese_without_global_mutation() {
+        let working = json!({ "is_active": true, "drop_name": "Drop",
+            "current_minutes": 7, "required_minutes": 15 });
+        let fr = sn_i18n::Translator::new(sn_i18n::LocaleId::Fr);
+        let ja = sn_i18n::Translator::new(sn_i18n::LocaleId::Ja);
+        assert_eq!(
+            tray_line_in(&working, "Autopilot", &fr),
+            "Collecte de Drop, 7 sur 15 min"
+        );
+        assert_eq!(
+            tray_line_in(&json!({ "paused": true }), "Autopilot", &ja),
+            "未獲得バッジは一時停止中"
+        );
     }
 
     // 25

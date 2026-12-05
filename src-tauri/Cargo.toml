@@ -38,6 +38,8 @@ tauri-build = { version = "2.5.2", features = [] }
 [dependencies]
 # The mention rule, shared with the standalone mention watcher.
 sn-mention-rule = { path = "crates/sn-mention-rule" }
+# Fluent localization engine and embedded catalogs, UI-agnostic for desktop, mobile, and native Rust.
+sn-i18n = { path = "crates/sn-i18n" }
 # `tauri` itself is declared per target below: the runtime differs on Linux
 # (CEF) and the feature set that picks the runtime cannot be expressed in one
 # line. Every other dependency is runtime-agnostic and stays here. The

@@ -51,7 +51,7 @@ use commands::{
     accounts::*, activity_history::*, announcements::*, app::*, badge_metadata::*, badge_service::*,
     badges::*, bits::*, cache::*, channel_links::*, channel_panels::*, channel_state::*, chat::*, chat_identity::*, components::*,
     cosmetics_cache::*, diagnostic_logging::*, drops::*, emoji::*, emote_prefetch::*,
-    emotes::*, eventsub::*, ffz::*, gifs::*, helix::*, home_snapshot::*, shared_chat::*, fonts::*, hype_train::*, identity::*, justlog::*, layout::*,
+    emotes::*, eventsub::*, ffz::*, gifs::*, helix::*, home_snapshot::*, shared_chat::*, fonts::*, hype_train::*, i18n::*, identity::*, justlog::*, layout::*,
     link_preview::*, live_alerts::*, logs::*, media_glow::*, mod_log_storage::*, modroom::*, overlay_file::*, plugins::*,
     profile_cache::*, provider_browse::*,
     resub::*, session::*, settings::*, settings_fields::*, settings_lists::*, settings_extras::*, seventv::*, seventv_cosmetics::*,
@@ -457,6 +457,7 @@ mod utils;
 /// on a phone once its data folder resolves, since that first read falls back
 /// to the defaults there.
 fn apply_loaded_settings(settings: &Settings) {
+    services::i18n::refresh(settings);
     services::chat_rules::ChatRules::refresh(settings);
     services::streamer_mode::StreamerMode::refresh(settings);
     services::mention_ping::refresh(settings);
@@ -756,19 +757,36 @@ mod webview_args_tests {
 
 /// This device's run state and whether it is away, as saved.
 #[cfg(desktop)]
-fn automations_state(app: &crate::rt::AppHandle) -> (models::automations::RunState, bool) {
+pub(crate) fn automations_state(app: &crate::rt::AppHandle) -> (models::automations::RunState, bool) {
     app.try_state::<AppState>()
         .and_then(|s| s.settings.lock().ok().map(|g| (g.automations.run, g.automations.away.is_some())))
         .unwrap_or_default()
 }
 
-/// The tray's two automation rows, worded for what a click does now.
+/// The tray's two automation rows, worded for what a click does now, in a given translator.
 #[cfg(desktop)]
-fn automations_tray_labels((run, away): (models::automations::RunState, bool)) -> (&'static str, &'static str) {
+pub(crate) fn automations_tray_labels_in(
+    (run, away): (models::automations::RunState, bool),
+    tr: &sn_i18n::Translator,
+) -> (String, String) {
     (
-        if run == models::automations::RunState::Off { "Resume automations" } else { "Pause automations" },
-        if away { "I'm back" } else { "Set away" },
+        if run == models::automations::RunState::Off {
+            tr.t("tray-automations-resume")
+        } else {
+            tr.t("tray-automations-pause")
+        },
+        if away {
+            tr.t("tray-automations-back")
+        } else {
+            tr.t("tray-automations-away")
+        },
     )
+}
+
+/// The tray's two automation rows, worded for what a click does now (English default).
+#[cfg(desktop)]
+fn automations_tray_labels(state: (models::automations::RunState, bool)) -> (String, String) {
+    automations_tray_labels_in(state, &sn_i18n::Translator::new(sn_i18n::LocaleId::EnUs))
 }
 
 /// What "Pause" or "Resume" sets: Off when running, else what it last ran as
@@ -810,9 +828,24 @@ mod automations_tray_tests {
 
     #[test]
     fn the_rows_say_what_a_click_does() {
-        assert_eq!(automations_tray_labels((Off, false)), ("Resume automations", "Set away"));
-        assert_eq!(automations_tray_labels((On, true)), ("Pause automations", "I'm back"));
+        assert_eq!(
+            automations_tray_labels((Off, false)),
+            ("Resume automations".to_string(), "Set away".to_string())
+        );
+        assert_eq!(
+            automations_tray_labels((On, true)),
+            ("Pause automations".to_string(), "I'm back".to_string())
+        );
         assert_eq!(automations_tray_labels((Test, false)).0, "Pause automations");
+
+        let fr = sn_i18n::Translator::new(sn_i18n::LocaleId::Fr);
+        assert_eq!(
+            automations_tray_labels_in((Off, false), &fr),
+            (
+                "Reprendre les automatisations".to_string(),
+                "Passer en absent".to_string()
+            )
+        );
     }
 
     #[test]
@@ -1297,6 +1330,7 @@ pub fn run() {
                 }
             }
             let app_handle = app.handle().clone();
+            services::i18n::init(app_handle.clone());
             // Mobile: resolve the app-private data dir once, up front, so every
             // file-based token/cookie/cache/settings store writes to a writable
             // sandbox path. Desktop resolvers keep their existing platform paths
@@ -2000,11 +2034,18 @@ pub fn run() {
             // forward; right click opens a menu with Show / Open MultiChat / Quit.
             #[cfg(desktop)]
             {
-            let show_item = MenuItem::with_id(app, "show", "Show StreamNook", true, None::<&str>)?;
+            let tr = services::i18n::translator();
+            let show_item = MenuItem::with_id(
+                app,
+                "show",
+                services::background_mode::menu_text(&tr.t("tray-show")),
+                true,
+                None::<&str>,
+            )?;
             let open_multichat_item = MenuItem::with_id(
                 app,
                 "open_multichat",
-                "Open MultiChat",
+                services::background_mode::menu_text(&tr.t("tray-open-multichat")),
                 true,
                 None::<&str>,
             )?;
@@ -2013,19 +2054,38 @@ pub fn run() {
             let overlay_clickable_item = MenuItem::with_id(
                 app,
                 "overlay_clickable",
-                "Make chat overlays clickable",
+                services::background_mode::menu_text(&tr.t("tray-overlay-clickable")),
                 true,
                 None::<&str>,
             )?;
             // Automations: pause or resume the rules, set or clear this
             // device's away. The labels follow the state (see below).
-            let (run_label, away_label) = automations_tray_labels(
+            let (run_label, away_label) = automations_tray_labels_in(
                 app.state::<AppState>().settings.lock().map(|s| (s.automations.run, s.automations.away.is_some())).unwrap_or_default(),
+                &tr,
             );
-            let automations_run_item = MenuItem::with_id(app, "automations_run", run_label, true, None::<&str>)?;
-            let automations_away_item = MenuItem::with_id(app, "automations_away", away_label, true, None::<&str>)?;
+            let automations_run_item = MenuItem::with_id(
+                app,
+                "automations_run",
+                services::background_mode::menu_text(&run_label),
+                true,
+                None::<&str>,
+            )?;
+            let automations_away_item = MenuItem::with_id(
+                app,
+                "automations_away",
+                services::background_mode::menu_text(&away_label),
+                true,
+                None::<&str>,
+            )?;
             let sep = PredefinedMenuItem::separator(app)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Quit StreamNook", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(
+                app,
+                "quit",
+                services::background_mode::menu_text(&tr.t("tray-quit")),
+                true,
+                None::<&str>,
+            )?;
             let tray_menu = Menu::with_items(
                 app,
                 &[
@@ -2105,20 +2165,25 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
-            services::background_mode::install_tray(app.handle(), tray_icon, tray_menu)?;
-            // The rows' words follow the run state and away (each change emits
-            // the status event). Updated on a spawned task, never under an
-            // engine lock.
+            services::background_mode::install_tray(
+                app.handle(),
+                tray_icon,
+                tray_menu,
+                services::background_mode::NormalTrayItems {
+                    show: show_item,
+                    open_multichat: open_multichat_item,
+                    overlay_clickable: overlay_clickable_item,
+                    automations_run: automations_run_item,
+                    automations_away: automations_away_item,
+                    quit: quit_item,
+                },
+            )?;
+            // The rows' words follow the run state, away, and active locale;
+            // all updates serialize onto the main thread through refresh_tray.
             {
-                let (run_item, away_item) = (automations_run_item.clone(), automations_away_item.clone());
                 let label_app = app_handle.clone();
                 tauri::Listener::listen(&app_handle, "automations://status", move |_| {
-                    let (run_item, away_item, label_app) = (run_item.clone(), away_item.clone(), label_app.clone());
-                    tauri::async_runtime::spawn(async move {
-                        let (run_label, away_label) = automations_tray_labels(automations_state(&label_app));
-                        let _ = run_item.set_text(run_label);
-                        let _ = away_item.set_text(away_label);
-                    });
+                    services::background_mode::refresh_tray(&label_app);
                 });
             }
             }
@@ -3286,6 +3351,8 @@ pub fn run() {
             plugins_provides,
             plugins_report_stream_event,
             plugins_ui_bundle,
+            // Localization
+            get_locale_bundle,
         ])
         // Window-event handler. Two behaviors:
         //

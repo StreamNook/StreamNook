@@ -895,4 +895,5 @@ allow = [
   "get_background_state",
   "watch_stats_own",
   "watch_stats_public",
+  "get_locale_bundle",
 ]

@@ -1385,6 +1385,10 @@ pub struct Settings {
     /// Ignored for any other font id.
     #[serde(default)]
     pub font_custom: Option<String>,
+    /// UI language override (BCP-47 code such as "fr", "es", "de", "pt-BR", "ja",
+    /// "en-US"). None follows the device language via sys-locale.
+    #[serde(default, deserialize_with = "deserialize_app_language")]
+    pub app_language: Option<String>,
     /// Global glassiness, 0-100. Persisted so the slider survives restarts;
     /// None falls back to the default (100) on the frontend.
     #[serde(default)]
@@ -2206,6 +2210,7 @@ impl Default for Settings {
             theme: default_theme(),
             font: None,
             font_custom: None,
+            app_language: None,
             glass_transparency: None,
             glass_blur: default_glass_blur(),
             setup_complete: false, // New users need to complete setup
@@ -4024,6 +4029,58 @@ mod backup_persistence_tests {
             !slot.contains_key("provider"),
             "an absent provider must not be written back as null"
         );
+    }
+
+    #[test]
+    fn app_language_deserializes_leniently_and_serializes_null_by_default() {
+        let defaults = serde_json::to_value(Settings::default()).expect("serialize defaults");
+        assert!(
+            defaults.get("app_language").is_some_and(|v| v.is_null()),
+            "default app_language must serialize as null so backups restore Auto"
+        );
+
+        let mut without = defaults.clone();
+        without.as_object_mut().unwrap().remove("app_language");
+        let parsed: Settings = serde_json::from_value(without).expect("missing app_language loads");
+        assert_eq!(parsed.app_language, None);
+
+        for raw in [
+            serde_json::json!(null),
+            serde_json::json!(""),
+            serde_json::json!("   "),
+            serde_json::json!("auto"),
+            serde_json::json!("AUTO"),
+            serde_json::json!(123),
+            serde_json::json!(true),
+        ] {
+            let mut v = defaults.clone();
+            v["app_language"] = raw.clone();
+            let s: Settings = serde_json::from_value(v).expect("lenient load");
+            assert_eq!(s.app_language, None, "raw={raw:?} must collapse to None");
+        }
+
+        let mut fr = defaults;
+        fr["app_language"] = serde_json::json!(" fr ");
+        let s: Settings = serde_json::from_value(fr).expect("valid language loads");
+        assert_eq!(s.app_language.as_deref(), Some("fr"));
+    }
+}
+
+fn deserialize_app_language<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    match raw {
+        serde_json::Value::String(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto") {
+                Ok(None)
+            } else {
+                Ok(Some(trimmed.to_string()))
+            }
+        }
+        _ => Ok(None),
     }
 }
 

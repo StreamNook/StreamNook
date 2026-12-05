@@ -1035,6 +1035,7 @@ fn after_settings_change(saved: &Settings, favorites_changed: bool) {
     // Detailed logging, from whichever window saved it. Applied only when the
     // saved value changes, so a save of anything else never resets the level.
     crate::services::diagnostic_logger::apply_setting(settings.error_reporting_enabled);
+    crate::services::i18n::refresh(settings);
     // The low-latency engine's switch, so no shell has to call it after a save.
     crate::services::ll_origin::set_disabled(!settings.video_player.experimental_low_latency);
     crate::services::ll_origin::set_target_gap(settings.video_player.ll_target_latency);

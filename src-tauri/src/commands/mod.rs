@@ -44,6 +44,7 @@ pub mod home_snapshot;
 pub mod shared_chat;
 pub mod helix;
 pub mod hype_train;
+pub mod i18n;
 pub mod identity;
 pub mod justlog;
 pub mod layout;
