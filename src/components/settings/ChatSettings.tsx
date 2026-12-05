@@ -1330,8 +1330,8 @@ const ChatSettings = ({
                 onReset={resetFor(['fullscreen_chat.width', 340])}
                 control={
                   <InlineSlider
-                    value={Math.min(480, settings.fullscreen_chat?.width ?? 340)}
-                    min={240}
+                    value={Math.max(sideChatMin(IS_MOBILE), Math.min(480, settings.fullscreen_chat?.width ?? 340))}
+                    min={sideChatMin(IS_MOBILE)}
                     max={480}
                     step={20}
                     label="Landscape chat width"
