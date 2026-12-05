@@ -91,12 +91,21 @@ pub(crate) fn build_now(hours: i64) -> Option<HoursMath> {
 }
 
 /// The story's emotes, by 7TV id: (name, id).
-const DECOR: [(&str, &str); 5] = [
+/// The last seven are the haul card's, one per collector rank (7TV global
+/// emotes, each with a still PNG for the share pictures).
+const DECOR: [(&str, &str); 12] = [
     ("PepeLaugh", "01F010F9GR0007E4VV006YKSKN"),
     ("PepePoint", "01F6QR0RD8000EB9BSAR8T41SS"),
     ("KEKW", "01F61B1440000991F7SWQNMVX7"),
     ("OMEGALUL", "01F00Z3A9G0007E4VV006YKSK9"),
     ("ICANT", "01FA0PBXM8000AD7Y8T9ZMTFZ5"),
+    ("FeelsOkayMan", "01GGDZV0XG0001ENW3ENFENBF2"),
+    ("Stare", "01GG6EVR5R000B459ANBH4M6FV"),
+    ("peepoHappy", "01GCW60HF80003A7ECGBKF859Y"),
+    ("FeelsDankMan", "01GCVYQFF00002V2TK95VWTGZJ"),
+    ("EZ", "01GCVYNF0G000D8RDSXFWM2E0J"),
+    ("FeelsStrongMan", "01FM1BBX9R0004X8QJ9S80KVB7"),
+    ("BasedGod", "01GF45RANR000BJ4F8N4T65B56"),
 ];
 
 /// The emotes the story pokes fun with (its WebP).

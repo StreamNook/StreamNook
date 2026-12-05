@@ -19,7 +19,7 @@ import { addedLabelFor, latestOnly, type AddedMap } from './badge/badgeAddedOrde
 import { SharpBadgeImg } from './badge/SharpBadgeImg';
 
 import { Logger } from '../utils/logger';
-import { decodeHtmlEntities } from '../utils/badgeWindow';
+import { decodeHtmlEntities, proseRangeYear, yearlessFullMonthRange } from '../utils/badgeWindow';
 import {
   getBadgeEarnGuide,
   getBadgeStanding,
@@ -673,7 +673,13 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
       'September': 8, 'October': 9, 'November': 10, 'December': 11
     };
 
-    const currentYear = new Date().getFullYear();
+    // Year-less ranges take the year of the window Rust resolved; with none yet,
+    // they are shown without a year (built in 2000, a leap year, so "Feb 29"
+    // still reads as itself).
+    const rangeYear = proseRangeYear(windowRuns);
+    const dayFormat: Intl.DateTimeFormatOptions =
+      rangeYear == null ? { month: 'long', day: 'numeric' } : { year: 'numeric', month: 'long', day: 'numeric' };
+    const proseYear = rangeYear ?? 2000;
 
     // Check for "Month D, YYYY – Month D, YYYY" format (e.g., "December 6, 2025 – December 7, 2025")
     const fullDateRangeMatch = text.match(/(\w+)\s+(\d{1,2}),?\s+(\d{4})\s*[–-]\s*(\w+)\s+(\d{1,2}),?\s+(\d{4})/);
@@ -732,6 +738,27 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
       }
     }
 
+    // Year-less full month names: "December 2 – December 13", "February 27 to March 2".
+    const fullNameRange = yearlessFullMonthRange(text);
+    if (fullNameRange) {
+      const { startMonth, startDay, endMonth, endDay } = fullNameRange;
+      const endYear = endMonth < startMonth ? proseYear + 1 : proseYear;
+      const startDate = new Date(proseYear, startMonth, startDay, 0, 0, 0);
+      const endDate = new Date(endYear, endMonth, endDay, 23, 59, 59);
+      const chip =
+        'px-2 py-0.5 rounded font-medium inline-block ' +
+        (isAvailable ? CHIP_ACTIVE : isComingSoon ? CHIP_UPCOMING : 'bg-accent/20 text-accent');
+      return (
+        <>
+          {text.substring(0, fullNameRange.index)}
+          <span className={chip}>{startDate.toLocaleString(undefined, dayFormat)}</span>
+          {' – '}
+          <span className={chip}>{endDate.toLocaleString(undefined, dayFormat)}</span>
+          {text.substring(fullNameRange.index + fullNameRange.length)}
+        </>
+      );
+    }
+
     // Check for "Mon DD – Mon DD" format (e.g., "Dec 06 – Dec 07")
     const fullRangeMatch = text.match(/(\w{3})\s+(\d{1,2})\s*[–-]\s*(\w{3})\s+(\d{1,2})/);
     if (fullRangeMatch) {
@@ -743,20 +770,13 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
       if (Object.hasOwn(months, startMonthAbbrev) && Object.hasOwn(months, endMonthAbbrev)) {
         const startMonthNum = months[startMonthAbbrev];
         const endMonthNum = months[endMonthAbbrev];
-        const startDate = new Date(currentYear, startMonthNum, startDay, 0, 0, 0);
-        const endDate = new Date(currentYear, endMonthNum, endDay, 23, 59, 59);
+        // Dec to Jan means the end lands in the following year.
+        const endYear = endMonthNum < startMonthNum ? proseYear + 1 : proseYear;
+        const startDate = new Date(proseYear, startMonthNum, startDay, 0, 0, 0);
+        const endDate = new Date(endYear, endMonthNum, endDay, 23, 59, 59);
 
-        // Format the dates
-        const formattedStartDate = startDate.toLocaleString(undefined, {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric'
-        });
-        const formattedEndDate = endDate.toLocaleString(undefined, {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric'
-        });
+        const formattedStartDate = startDate.toLocaleString(undefined, dayFormat);
+        const formattedEndDate = endDate.toLocaleString(undefined, dayFormat);
 
         // Determine styling based on badge status
         let startClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
@@ -798,20 +818,11 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
 
       if (Object.hasOwn(months, monthAbbrev)) {
         const monthNum = months[monthAbbrev];
-        const startDate = new Date(currentYear, monthNum, startDay, 0, 0, 0);
-        const endDate = new Date(currentYear, monthNum, endDay, 23, 59, 59);
+        const startDate = new Date(proseYear, monthNum, startDay, 0, 0, 0);
+        const endDate = new Date(proseYear, monthNum, endDay, 23, 59, 59);
 
-        // Format the dates
-        const formattedStartDate = startDate.toLocaleString(undefined, {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric'
-        });
-        const formattedEndDate = endDate.toLocaleString(undefined, {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric'
-        });
+        const formattedStartDate = startDate.toLocaleString(undefined, dayFormat);
+        const formattedEndDate = endDate.toLocaleString(undefined, dayFormat);
 
         // Determine styling based on badge status
         let startClassName = 'px-2 py-0.5 rounded font-medium inline-block ';

@@ -121,22 +121,31 @@ enum SendError {
     Failed(String),
 }
 
-async fn send_once(app: &AppHandle) -> Result<(), SendError> {
-    let id = client_identity::current(app);
-    let last = crate::commands::components::update_check::last();
-
+fn build_heartbeat_body(
+    id: &client_identity::ClientIdentity,
+    last: Option<&crate::commands::components::update_check::Outcome>,
+    failures: u32,
+    api_route: &str,
+    time_zone: Option<&str>,
+) -> serde_json::Value {
     let mut body = json!({
         "app_version": id.app_version,
         "platform": id.platform,
         "arch": id.arch,
         "target": id.target,
         "channel": id.channel,
-        "report_failures": FAILURES.load(Ordering::Relaxed),
+        "report_failures": failures,
         // How this client reaches streamnook.app right now: "direct", or
         // "relay" on a network that drops the site's addresses. The server
         // trusts its own view when the request arrived through the relay.
-        "api_route": crate::services::sn_transport::route(crate::services::sn_transport::Host::Site).as_str(),
+        "api_route": api_route,
     });
+
+    if let Some(tz) = time_zone.map(str::trim).filter(|s| !s.is_empty()) {
+        body.as_object_mut()
+            .expect("json! built an object")
+            .insert("time_zone".into(), json!(tz));
+    }
 
     // Only sent once a check has completed this session. Absent means "no check
     // has run yet", which the server stores as-is: that is a different fact from
@@ -154,6 +163,15 @@ async fn send_once(app: &AppHandle) -> Result<(), SendError> {
         map.insert("update_offered_version".into(), json!(check.offered_version));
         map.insert("update_last_error".into(), json!(check.error));
     }
+    body
+}
+
+async fn send_once(app: &AppHandle) -> Result<(), SendError> {
+    let id = client_identity::current(app);
+    let last = crate::commands::components::update_check::last();
+    let api_route = crate::services::sn_transport::route(crate::services::sn_transport::Host::Site).as_str();
+    let tz = iana_time_zone::get_timezone().ok();
+    let body = build_heartbeat_body(&id, last.as_ref(), FAILURES.load(Ordering::Relaxed), api_route, tz.as_deref());
 
     match crate::commands::streamnook_api::post_json("/api/v1/user/sync", &body, None).await {
         Ok(resp) if resp.ok => {
@@ -193,5 +211,24 @@ mod tests {
         // the app for ten minutes is still counted.
         assert!(FIRST_DELAY < INTERVAL);
         assert!(FIRST_DELAY >= Duration::from_secs(30));
+    }
+
+    #[test]
+    fn heartbeat_carries_time_zone_when_known() {
+        let id = client_identity::ClientIdentity {
+            app_version: "8.9.6".into(),
+            platform: "windows".into(),
+            arch: "x86_64".into(),
+            target: "windows-x86_64".into(),
+            channel: "release".into(),
+        };
+        let with_tz = build_heartbeat_body(&id, None, 0, "direct", Some("America/Los_Angeles"));
+        assert_eq!(with_tz.get("time_zone").and_then(|v| v.as_str()), Some("America/Los_Angeles"));
+
+        let without_tz = build_heartbeat_body(&id, None, 0, "direct", None);
+        assert!(without_tz.get("time_zone").is_none());
+
+        let blank_tz = build_heartbeat_body(&id, None, 0, "direct", Some("   "));
+        assert!(blank_tz.get("time_zone").is_none());
     }
 }

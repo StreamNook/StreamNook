@@ -164,7 +164,9 @@ function PickMark({ pick, size = 14 }: { pick: SharePick; size?: number }) {
   if (pick === 'twitch') return <TwitchGlyph size={size} className="shrink-0 text-[#B18CFF]" />;
   if (pick === 'streamnook') return <StreamNookMark size={size + 1} />;
   return (
-    <span aria-hidden className="flex shrink-0 items-center -space-x-0.5">
+    // A real gap: overlapped, the triangle (its weight on its left side) ran
+    // into the Twitch glyph and the pair read as one smudge.
+    <span aria-hidden className="flex shrink-0 items-center gap-[3px]">
       <TwitchGlyph size={size - 1} className="shrink-0 text-[#B18CFF]" />
       <StreamNookMark size={size} />
     </span>

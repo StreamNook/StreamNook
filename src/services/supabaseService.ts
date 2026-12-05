@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 
 import { Logger } from '../utils/logger';
 import type { Atmosphere } from './atmospheres';
+import { VISIBILITY_CATALOG } from './profileVisibility';
 import { DEV_ATMOSPHERES } from './devAtmospheres';
 import {
     requestStreamnookArt,
@@ -950,7 +951,10 @@ export const setHiddenSections = async (userId: string, sections: string[]): Pro
     if (!userId) return;
     // Through the API first: the server writes the verified caller's row and
     // refreshes their public page at streamnook.app/u/<login>.
-    if ((await postToApi('/api/v1/profile/prefs', { hidden_sections: sections })).handled) return;
+    // `catalog` tells the server this build knows every key it may hide, so a
+    // save from an older app (no marker) cannot erase keys it never knew.
+    const body = { hidden_sections: sections, catalog: VISIBILITY_CATALOG };
+    if ((await postToApi('/api/v1/profile/prefs', body)).handled) return;
     if (!supabase) return;
     try {
         const { error } = await supabase.from('user_profile_prefs').upsert(

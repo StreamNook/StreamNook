@@ -666,7 +666,7 @@ pub async fn get(app: &crate::rt::AppHandle, sort: Sort, force: bool) -> BadgeWa
     };
     let now = chrono::Utc::now().timestamp_millis();
     let missing = missing_now(&standing, now);
-    let Some(catalogue) = catalogue else {
+    let Some(mut catalogue) = catalogue else {
         return BadgeWall {
             loading: true,
             tiles: Vec::new(),
@@ -676,6 +676,17 @@ pub async fn get(app: &crate::rt::AppHandle, sort: Sort, force: bool) -> BadgeWa
             next_change_ms: standing.next_change_ms,
         };
     };
+    // The badges the index marks gone (a misspelled twin Twitch still lists)
+    // are on no wall.
+    if !standing.hidden.is_empty() {
+        let hidden: HashSet<&str> = standing.hidden.iter().map(String::as_str).collect();
+        for set in &mut catalogue.data {
+            let set_id = set.set_id.clone();
+            set.versions
+                .retain(|v| !hidden.contains(crate::services::badge_index::index_key(&set_id, &v.id).as_str()));
+        }
+        catalogue.data.retain(|s| !s.versions.is_empty());
+    }
     let keys: Vec<String> = catalogue
         .data
         .iter()

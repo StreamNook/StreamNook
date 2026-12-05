@@ -42,6 +42,26 @@ import { RelicShowcase } from './RelicShowcase';
 import { FrameOverlay, PaintWash, SheetBackdrop } from './SheetBackdrop';
 import { accentBorder, auraFor, frameInsets, newOpenId, plateSlot, tzOffsetMin } from './profileSheetParts';
 import { useHoldStill } from './useHoldStill';
+import { useFlat, useLowPower } from '../../utils/lowPower';
+import { WatchSection } from '../../components/profile/watch/WatchSection';
+import { useWatchSection } from '../../components/profile/watch/useWatchSection';
+
+const SheetWatchSection: React.FC<{ userId: string; displayName: string; active: boolean }> = ({
+  userId,
+  displayName,
+  active,
+}) => {
+  const flat = useFlat();
+  const lowPower = useLowPower();
+  const cheap = flat || lowPower;
+  const { answer } = useWatchSection({ mode: 'public', userId, active });
+  if (!active || !answer || answer.state !== 'shown') return null;
+  return (
+    <div className="mt-5">
+      <WatchSection answer={answer} mode="public" name={displayName} skin="mobile" cheap={cheap} />
+    </div>
+  );
+};
 
 const AVATAR = 76;
 /** The rank column at its tallest (its top gap, number, hairline, name and a
@@ -587,6 +607,7 @@ const ProfileBody: React.FC<{
             </ul>
           )}
         </div>
+        <SheetWatchSection userId={userId} displayName={user.displayName} active={open} />
       </div>
     </MobileSheet>
   );

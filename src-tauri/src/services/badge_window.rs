@@ -1064,6 +1064,123 @@ mod tests {
         assert_eq!(month_num("Ma"), None);
     }
 
+    /// Sweep a real universal-cache manifest: every badge's metadata through
+    /// `resolve_added`, the call the gallery, the phone wall and the detail page
+    /// all read. Run by hand, never in the suite (it needs a cache file):
+    /// `SN_BADGE_SWEEP=<manifest.json> SN_BADGE_SWEEP_OUT=<report.tsv>
+    /// cargo test --no-default-features --lib sweep_badge_windows -- --ignored`.
+    /// Writes one row per badge worth a look, flagged:
+    /// OPEN / SOON (earnable or upcoming now), CURYEAR (year-less copy with no
+    /// added date, so read in the current year), FAR (window years from the
+    /// added year), YEARS (the copy names years the window does not use),
+    /// MISSED (the copy has a month and day but no window was read).
+    #[test]
+    #[ignore]
+    fn sweep_badge_windows() {
+        let Ok(path) = std::env::var("SN_BADGE_SWEEP") else { return };
+        let out = std::env::var("SN_BADGE_SWEEP_OUT").unwrap_or_else(|_| "badge_sweep.tsv".into());
+        let raw = std::fs::read_to_string(&path).expect("read manifest");
+        let manifest: serde_json::Value = serde_json::from_str(&raw).expect("parse manifest");
+        let entries = manifest["entries"].as_object().expect("entries");
+        let now = Utc::now().timestamp_millis();
+        let month_day = re(format!(r"(?i)\b(?:{})[a-z]*\.?\s+[0-9]{{1,2}}\b", ABBR_MONTHS.join("|")));
+        let ymd = |ms: Option<i64>| {
+            ms.and_then(|m| Local.timestamp_millis_opt(m).single())
+                .map(|d| d.format("%Y-%m-%d").to_string())
+                .unwrap_or_else(|| "-".into())
+        };
+        let mut rows = vec!["flags\tkey\tsource\twindow\tdate_added\tcopy".to_string()];
+        let (mut total, mut windowed) = (0, 0);
+        let mut counts: std::collections::BTreeMap<&str, usize> = Default::default();
+        let mut keys: Vec<&String> = entries.keys().filter(|k| k.starts_with("metadata:")).collect();
+        keys.sort();
+        for key in keys {
+            let data = &entries[key]["data"];
+            total += 1;
+            let more = data.get("more_info").and_then(|v| v.as_str());
+            let enrichment = data.get("enrichment").filter(|v| !v.is_null());
+            let added = data.get("date_added").and_then(|v| v.as_str());
+            let added_year = added.and_then(parse_date_added).map(|d| d.year());
+            let window = resolve_added(more, enrichment, added);
+            let copy = more.map(decode_html_entities).unwrap_or_default();
+            let mut flags: Vec<&str> = Vec::new();
+            // Apps up to 8.9.5 read year-less copy in the current year (`resolve`):
+            // flag what they show open or upcoming that is over by the added year.
+            let shipped = resolve(more, enrichment).map(|w| status_at(&w.runs, now));
+            let now_status = window.as_ref().map(|w| status_at(&w.runs, now));
+            if now_status != Some(WindowStatus::Available) && now_status != Some(WindowStatus::ComingSoon) {
+                match shipped {
+                    Some(WindowStatus::Available) => flags.push("SHIPPED_OPEN"),
+                    Some(WindowStatus::ComingSoon) => flags.push("SHIPPED_SOON"),
+                    _ => {}
+                }
+            }
+            if let Some(w) = &window {
+                windowed += 1;
+                match status_at(&w.runs, now) {
+                    WindowStatus::Available => flags.push("OPEN"),
+                    WindowStatus::ComingSoon => flags.push("SOON"),
+                    WindowStatus::Expired => {}
+                }
+                let run_years: Vec<i32> = w
+                    .runs
+                    .iter()
+                    .flat_map(|r| [r.start_ms, r.end_ms])
+                    .flatten()
+                    .filter_map(|m| Local.timestamp_millis_opt(m).single())
+                    .map(|d| d.year())
+                    .collect();
+                let copy_years: Vec<i32> = YEAR.captures_iter(&copy).filter_map(|c| c[1].parse().ok()).collect();
+                if w.source == WindowSource::Prose && added_year.is_none() && copy_years.is_empty() {
+                    flags.push("CURYEAR");
+                }
+                if let Some(ay) = added_year {
+                    if run_years.iter().any(|y| *y > ay + 1 || *y < ay - 1) {
+                        flags.push("FAR");
+                    }
+                }
+                if w.source != WindowSource::Campaign
+                    && !copy_years.is_empty()
+                    && !run_years.iter().all(|y| copy_years.contains(y) || copy_years.contains(&(y - 1)))
+                {
+                    flags.push("YEARS");
+                }
+            } else if month_day.is_match(&copy) {
+                flags.push("MISSED");
+            }
+            for f in &flags {
+                *counts.entry(f).or_default() += 1;
+            }
+            if flags.is_empty() {
+                continue;
+            }
+            let span = window
+                .as_ref()
+                .map(|w| {
+                    w.runs
+                        .iter()
+                        .map(|r| format!("{}..{}", ymd(r.start_ms), ymd(r.end_ms)))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .unwrap_or_else(|| "-".into());
+            let source = window.as_ref().map(|w| format!("{:?}", w.source)).unwrap_or_else(|| "-".into());
+            let snippet: String = copy.replace(['\n', '\r', '\t'], " ").chars().take(400).collect();
+            rows.push(format!(
+                "{}\t{}\t{}\t{}\t{}\t{}",
+                flags.join(","),
+                key.trim_start_matches("metadata:"),
+                source,
+                span,
+                added.unwrap_or("-"),
+                snippet
+            ));
+        }
+        rows.push(format!("# {total} badges, {windowed} with a window, flags {counts:?}"));
+        std::fs::write(&out, rows.join("\n")).expect("write report");
+        println!("{}", rows.last().unwrap());
+    }
+
     #[test]
     fn a_day_followed_by_another_month_is_not_a_same_month_range() {
         // "June 2 - 13 July 5": the second day must not be taken when a month and

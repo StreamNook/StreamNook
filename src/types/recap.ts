@@ -141,6 +141,9 @@ export interface RecapCollection {
   /** The collector rank: "Hoarder". */
   rank: string;
   rank_line: string;
+  /** The 7TV emote beside the title, by its story decor name ("EZ"). Older
+   *  answers have none. */
+  rank_emote?: string;
   twitch: {
     /** "12". */
     count_text: string;
@@ -216,7 +219,7 @@ export interface RecapStory {
   /** The badges and paints new in the year that are yours; any year. */
   collection?: RecapCollection | null;
   /** The emotes the story pokes fun with (PepeLaugh, PepePoint, KEKW,
-   *  OMEGALUL, ICANT), by name. */
+   *  OMEGALUL, ICANT) and the haul card's rank emotes, by name. */
   decor?: RecapEmote[];
 }
 

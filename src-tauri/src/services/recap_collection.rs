@@ -98,6 +98,9 @@ pub struct RecapCollection {
     pub rank: String,
     /// "You need a bigger shelf."
     pub rank_line: String,
+    /// The 7TV emote beside the card's title, by its story decor name ("EZ").
+    #[serde(default)]
+    pub rank_emote: String,
     pub twitch: Option<TwitchBadgesPart>,
     pub seventv: Option<SevenTvPart>,
     /// "4" "StreamNook accolades earned in 2025".
@@ -293,15 +296,36 @@ pub(crate) fn seventv_part(paints: &[Value], badges: &[Value], year: i32) -> Opt
     })
 }
 
-/// The collector rank for a year's haul: its name and its line.
-fn rank(haul: usize) -> (&'static str, &'static str) {
-    match haul {
-        0 => ("Minimalist", "Nothing new on the shelf. Very zen."),
-        1..=2 => ("Window shopper", "A little something for the shelf."),
-        3..=5 => ("Collector", "The shelf is filling up nicely."),
-        6..=11 => ("Hoarder", "You are going to need a bigger shelf."),
-        _ => ("Completionist", "At this point the badges collect you."),
-    }
+/// One collector rank: its name, its line, and the 7TV emote (by its
+/// `recap_hours_math::DECOR` name) the haul card wears beside the title.
+type Rank = (&'static str, &'static str, &'static str);
+
+/// The ranks by haul size. Each tier has a few names, so two members with the
+/// same haul (or one member's different years) are not all "Completionist".
+const RANKS: [(usize, [(&str, &str); 3], &str); 7] = [
+    (0, [("Minimalist", "Nothing new on the shelf. Very zen."), ("Monk", "You resisted every shiny thing."), ("Clean slate", "Not one new badge. Impressive restraint.")], "FeelsOkayMan"),
+    (1, [("Window shopper", "A little something for the shelf."), ("Casual browser", "Just looking, mostly."), ("Dabbler", "One here, one there.")], "Stare"),
+    (3, [("Collector", "The shelf is filling up nicely."), ("Curator", "A tasteful little collection."), ("Badge hunter", "You know a good drop when you see one.")], "peepoHappy"),
+    (6, [("Hoarder", "You are going to need a bigger shelf."), ("Magpie", "If it shines, it is yours."), ("Stockpiler", "Every event, every drop.")], "FeelsDankMan"),
+    (12, [("Completionist", "At this point the badges collect you."), ("Archivist", "Every drop, filed and labeled."), ("Trophy case", "The shelf gave up, so you built a case.")], "EZ"),
+    (25, [("Vault keeper", "This stopped being a shelf a while ago."), ("Museum curator", "Tickets are five dollars at the door."), ("Dragon", "Sleeping on a pile of badges.")], "FeelsStrongMan"),
+    (50, [("Living legend", "Twitch should name a badge after you."), ("Final boss", "There is nothing left to collect. Probably."), ("Hall of famer", "The collection has its own collection.")], "BasedGod"),
+];
+
+/// The collector rank for a year's haul. `seed` picks the name within the
+/// tier: the same member and year always get the same one.
+fn rank(haul: usize, seed: u64) -> Rank {
+    let (_, names, emote) = RANKS.iter().rev().find(|(from, _, _)| haul >= *from).unwrap_or(&RANKS[0]);
+    let (name, line) = names[(seed % names.len() as u64) as usize];
+    (name, line, emote)
+}
+
+/// A stable seed for a member's year (FNV-1a), so a rank never changes between
+/// opens, devices or app versions.
+fn rank_seed(user_id: &str, year: i32) -> u64 {
+    format!("{user_id}:{year}")
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
 }
 
 /// The page from its parts: None when no part has anything.
@@ -309,18 +333,20 @@ pub(crate) fn page(
     twitch: Option<TwitchBadgesPart>,
     seventv: Option<SevenTvPart>,
     accolades: Option<RecapStat>,
+    seed: u64,
 ) -> Option<RecapCollection> {
     let count = |text: Option<&String>| text.map_or(0, |t| t.replace(',', "").parse::<usize>().unwrap_or(0));
     let haul = count(twitch.as_ref().map(|t| &t.count_text)) + count(seventv.as_ref().map(|s| &s.count_text));
     if haul == 0 && accolades.is_none() {
         return None;
     }
-    let (name, line) = rank(haul);
+    let (name, line, emote) = rank(haul, seed);
     Some(RecapCollection {
         haul_text: member_profile::grouped(haul as u64),
         haul_label: if haul == 1 { "new piece in your collection".into() } else { "new in your collection".into() },
         rank: name.into(),
         rank_line: line.into(),
+        rank_emote: emote.into(),
         twitch,
         seventv,
         accolades,
@@ -398,7 +424,7 @@ pub(crate) async fn for_account(app: &crate::rt::AppHandle, user_id: &str, year:
     };
     let twitch_new = twitch.as_ref().map_or(0, |t| t.count);
     let standing = tokio::time::timeout(DEADLINE, read_standing(user_id, year, twitch_new)).await.ok().flatten();
-    let mut page = page(twitch, seventv, accolades);
+    let mut page = page(twitch, seventv, accolades, rank_seed(user_id, year));
     if let (Some(p), Some(answer)) = (page.as_mut(), standing.as_ref()) {
         p.standing = standing_words(answer, year);
         p.supporter = supporter_stat(answer.supporter_months);
@@ -511,18 +537,32 @@ mod tests {
     fn the_haul_adds_both_parts_and_earns_a_rank() {
         let tiles = vec![tile("a", true, ms(2025, 2), 0), tile("b", true, ms(2025, 9), 0)];
         let paints: Vec<Value> = (1..=5).map(|m| json!({ "id": ulid_at(ms(2025, m)), "name": "P" })).collect();
-        let page = page(twitch_part(&tiles, 2025), seventv_part(&paints, &[], 2025), None).expect("a page");
-        assert_eq!((page.haul_text.as_str(), page.rank.as_str()), ("7", "Hoarder"));
+        let page = page(twitch_part(&tiles, 2025), seventv_part(&paints, &[], 2025), None, 0).expect("a page");
+        assert_eq!((page.haul_text.as_str(), page.rank.as_str(), page.rank_emote.as_str()), ("7", "Hoarder", "FeelsDankMan"));
         // Accolades alone still make a page; nothing at all makes none.
         let only = page_of_accolades();
         assert_eq!((only.haul_text.as_str(), only.rank.as_str()), ("0", "Minimalist"));
-        assert_eq!(super::page(None, None, None), None);
-        assert_eq!(rank(1).0, "Window shopper");
-        assert_eq!(rank(12).0, "Completionist");
+        assert_eq!(super::page(None, None, None, 0), None);
+        assert_eq!(rank(1, 0).0, "Window shopper");
+        assert_eq!(rank(12, 0).0, "Completionist");
+        assert_eq!(rank(16, 1).0, "Archivist");
+        assert_eq!(rank(60, 2).0, "Hall of famer");
+    }
+
+    #[test]
+    fn a_rank_is_steady_for_a_member_and_year_and_varies_across_them() {
+        assert_eq!(rank_seed("123", 2024), rank_seed("123", 2024));
+        let names: std::collections::HashSet<&str> =
+            (2019..2027).map(|y| rank(16, rank_seed("123", y)).0).collect();
+        assert!(names.len() > 1, "one member's years get different names: {names:?}");
+        let decor = crate::services::recap_hours_math::decor();
+        for (_, _, emote) in RANKS {
+            assert!(decor.iter().any(|e| e.text == emote), "{emote} is in the story's decor");
+        }
     }
 
     fn page_of_accolades() -> RecapCollection {
-        super::page(None, None, accolades_stat(2, 2025)).expect("a page")
+        super::page(None, None, accolades_stat(2, 2025), 0).expect("a page")
     }
 
     #[test]

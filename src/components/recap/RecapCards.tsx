@@ -1088,33 +1088,34 @@ function CollectionCard({ col, story, a, b }: { col: RecapCollection; story: Rec
   const tw = col.twitch;
   const sv = col.seventv;
   return (
-    <div data-recap-page="collection" className="flex flex-1 flex-col gap-3.5">
+    <div data-recap-page="collection" className="flex flex-1 flex-col gap-3">
       <Rise step={0} className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <CardTitle kind="gem" a={a} b={b}>
             Your {story.year} haul
           </CardTitle>
         </div>
-        <Decor emote={decorEmote(story, 'ICANT')} className="h-[clamp(40px,12cqw,56px)]" turn={-8} step={1} />
+        {/* The rank's own emote ("EZ" for a big haul), not a laugh at it. */}
+        <Decor emote={decorEmote(story, col.rank_emote || 'EZ')} className="h-[clamp(36px,11cqw,52px)]" turn={-8} step={1} />
       </Rise>
       <Rise step={1} className="flex items-end gap-3">
         <p
-          className="bg-clip-text pb-[0.06em] text-[clamp(72px,24cqw,120px)] font-black leading-[0.86] tracking-[-0.045em] tabular-nums text-transparent"
+          className="bg-clip-text pb-[0.06em] text-[clamp(60px,20cqw,96px)] font-black leading-[0.86] tracking-[-0.045em] tabular-nums text-transparent"
           style={{ backgroundImage: `linear-gradient(100deg, #ffffff 18%, ${a} 62%, ${b})` }}
         >
           <CountUp text={col.haul_text} />
         </p>
-        <div className="mb-1.5 flex min-w-0 flex-col gap-1">
+        <div className="mb-1 flex min-w-0 flex-col gap-1">
           <p className="text-[clamp(14px,4.2cqw,17px)] font-bold leading-snug text-textSecondary">{col.haul_label}</p>
           <p
-            className="bg-clip-text text-[clamp(20px,6.4cqw,28px)] font-black uppercase leading-none tracking-tight text-transparent"
+            className="bg-clip-text text-[clamp(18px,5.8cqw,26px)] font-black uppercase leading-none tracking-tight text-transparent"
             style={{ backgroundImage: `linear-gradient(90deg, ${a}, ${b})` }}
           >
             {col.rank}
           </p>
         </div>
       </Rise>
-      <div className="flex flex-1 flex-col justify-center gap-3">
+      <div className="flex flex-1 flex-col justify-center gap-2.5">
         {col.standing && (
           <Rise step={2}>
             <div
@@ -1136,13 +1137,15 @@ function CollectionCard({ col, story, a, b }: { col: RecapCollection; story: Rec
           </Rise>
         )}
         {tw && (
-          <Rise step={2} className={`${TILE} flex min-w-0 flex-col gap-2.5 p-3.5`}>
-            <div className="flex min-w-0 items-center gap-2">
-              <span aria-hidden className="shrink-0" style={{ color: TWITCH_PURPLE }}>
-                <TwitchGlyph size={16} />
-              </span>
-              <p className="min-w-0 flex-1 truncate text-sm font-semibold text-textSecondary">
-                <span className="font-black tabular-nums text-textPrimary">{tw.count_text}</span> {tw.label}
+          <Rise step={2} className={`${TILE} flex min-w-0 flex-col gap-2 p-3`}>
+            <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+              <p className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-textSecondary">
+                <span aria-hidden className="shrink-0" style={{ color: TWITCH_PURPLE }}>
+                  <TwitchGlyph size={15} />
+                </span>
+                <span>
+                  <span className="font-black tabular-nums text-textPrimary">{tw.count_text}</span> {tw.label}
+                </span>
               </p>
               <span className="shrink-0 text-xs font-semibold tabular-nums text-textSecondary">{tw.total_text}</span>
             </div>
@@ -1185,9 +1188,9 @@ function CollectionCard({ col, story, a, b }: { col: RecapCollection; story: Rec
           </Rise>
         )}
         {sv && (
-          <Rise step={3} className={`${TILE} flex min-w-0 flex-col gap-2.5 p-3.5`}>
-            <div className="flex min-w-0 items-center gap-2">
-              <p className="min-w-0 flex-1 truncate text-sm font-semibold text-textSecondary">
+          <Rise step={3} className={`${TILE} flex min-w-0 flex-col gap-2 p-3`}>
+            <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+              <p className="text-[13px] font-semibold text-textSecondary">
                 <span className="font-black tabular-nums text-textPrimary">{sv.count_text}</span> {sv.label}
               </p>
               <span className="shrink-0 text-xs font-semibold tabular-nums text-textSecondary">{sv.split_text}</span>
@@ -1195,8 +1198,8 @@ function CollectionCard({ col, story, a, b }: { col: RecapCollection; story: Rec
             {sv.paints.length > 0 && (
               <ul className="flex flex-wrap gap-1.5" aria-label="New paints">
                 {sv.paints.map((paint) => (
-                  <li key={paint.id} className="max-w-full truncate rounded-full px-3 py-1.5" style={{ background: 'rgba(0,0,0,0.42)' }}>
-                    <span className="text-sm font-black" style={computePaintStyle(paint, '#ffffff', 'all')}>
+                  <li key={paint.id} className="max-w-full truncate rounded-full px-2.5 py-1" style={{ background: 'rgba(0,0,0,0.42)' }}>
+                    <span className="text-[13px] font-black leading-tight" style={computePaintStyle(paint, '#ffffff', 'all')}>
                       {paint.name || story.name}
                     </span>
                   </li>

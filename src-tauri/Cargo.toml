@@ -54,6 +54,8 @@ bytes = "1"
 futures = "0.3"
 # The device language, the default for Discover and browse; already in the lock.
 sys-locale = "0.3"
+# The device's IANA time zone name for the heartbeat ("How you watch").
+iana-time-zone = "0.1"
 futures-util = { version = "0.3.31", features = ["sink"] }
 rand = "0.10.2"
 url = "2.5.7"

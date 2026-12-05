@@ -139,6 +139,12 @@ pub struct BadgeStanding {
     /// The sharp art of every catalogue badge the index carries one for, keyed
     /// `set_id/version`. Built with `added`; empty without an index copy.
     pub art: HashMap<String, BadgeArt>,
+    /// Badges no gallery lists, as lowercased `<set>-v<version>` keys: the ones
+    /// the index marks gone, a misspelled twin Twitch still lists among them
+    /// ("RuneScape Sant Hat"). Already left out of everything this standing
+    /// lists; a surface that lists Twitch's catalogue itself drops these too.
+    /// Chat still draws them on a chatter who wears one.
+    pub hidden: Vec<String>,
     pub missing_now: Vec<MissingBadge>,
     /// The next instant any window opens or closes; ask again then.
     pub next_change_ms: Option<i64>,
@@ -481,7 +487,35 @@ impl BadgeMeta {
     }
 }
 
+/// The badges no gallery lists (`badge_index::gone_now`), read on the blocking
+/// pool. Empty when the read fails.
+pub(crate) async fn gone_keys() -> std::collections::HashSet<String> {
+    tokio::task::spawn_blocking(badge_index::gone_now).await.unwrap_or_default()
+}
+
+/// The catalogue without the badges the index marks gone. Pure.
+pub(crate) fn without_gone(
+    catalogue: Vec<CatalogueBadge>,
+    gone: &std::collections::HashSet<String>,
+) -> Vec<CatalogueBadge> {
+    if gone.is_empty() {
+        return catalogue;
+    }
+    catalogue
+        .into_iter()
+        .filter(|b| !gone.contains(&badge_index::index_key(&b.set_id, &b.version)))
+        .collect()
+}
+
+/// Twitch's global badges as every gallery lists them: without the ones the
+/// index marks gone (a misspelled twin Twitch still lists, "RuneScape Sant
+/// Hat"), so Penrose can take one off every gallery with no app update.
 pub(crate) async fn load_catalogue() -> Vec<CatalogueBadge> {
+    let all = load_twitch_catalogue().await;
+    without_gone(all, &gone_keys().await)
+}
+
+async fn load_twitch_catalogue() -> Vec<CatalogueBadge> {
     let response = match crate::commands::badges::get_cached_global_badges().await {
         Ok(Some(r)) if !r.data.is_empty() => Some(r),
         // Nothing cached yet (first run): fetch it once. This shares the
@@ -820,6 +854,7 @@ fn build_standing_with(
         // Built in its own task by `get_standing`, from the index copy.
         added: HashMap::new(),
         art: HashMap::new(),
+        hidden: Vec::new(),
         next_change_ms,
         earn_icons: earn_icons(catalogue),
         catch_up: catch_up(&missing_now),
@@ -1166,9 +1201,12 @@ pub async fn get_standing(app: &crate::rt::AppHandle, force: bool) -> BadgeStand
     .await;
 
     let (added, art) = added_or_empty(added_task.await);
+    let mut hidden: Vec<String> = gone_keys().await.into_iter().collect();
+    hidden.sort();
 
     match standing {
         Ok(mut s) => {
+            s.hidden = hidden;
             debug!(
                 "[BadgeStanding] {} windows, {} badges ordered, {} with sharp art, {} missing now, built in {} ms",
                 s.windows.len(),
@@ -1185,6 +1223,7 @@ pub async fn get_standing(app: &crate::rt::AppHandle, force: bool) -> BadgeStand
             warn!("[BadgeStanding] Building the standing failed: {}", e);
             // The dates and the art were built apart and are still good.
             let mut s = build_standing(fallback_login, None, refreshing, &[], &HashMap::new(), now);
+            s.hidden = hidden;
             s.added = added;
             s.art = art;
             s
@@ -1275,6 +1314,25 @@ mod tests {
             title: title.into(),
             image_url: format!("https://img/{set}/{version}"),
         }
+    }
+
+    #[test]
+    fn the_galleries_leave_out_what_the_index_marks_gone() {
+        let all = vec![
+            badge("runescape-sant-hat", "1", "RuneScape Sant Hat"),
+            badge("runescape-santa-hat", "1", "RuneScape Santa Hat"),
+            badge("H1Z1_1", "1", "H1Z1"),
+        ];
+        let gone: std::collections::HashSet<String> =
+            ["runescape-sant-hat-v1".to_string(), "h1z1_1-v1".to_string()].into();
+        let kept: Vec<String> = without_gone(all.clone(), &gone).iter().map(|b| b.key()).collect();
+        assert_eq!(kept, vec!["runescape-santa-hat/1".to_string()], "gone keys match lowercased");
+        assert_eq!(without_gone(all, &Default::default()).len(), 3);
+        // Every catalogue reader goes through the filter.
+        let src = include_str!("badge_standing.rs").replace("\r\n", "\n");
+        let body = &src[src.find("pub(crate) async fn load_catalogue()").unwrap()..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        assert!(body.contains("without_gone(all, &gone_keys().await)"));
     }
 
     fn window(start: i64, end: i64) -> BadgeMeta {

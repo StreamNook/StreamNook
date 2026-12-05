@@ -28,7 +28,11 @@ export type ProfileStatKey =
   | 'joined'
   | 'relics'
   | 'badge_collection'
-  | 'paints';
+  | 'paints'
+  | 'watch_platforms'
+  | 'watch_rhythm'
+  | 'watch_week'
+  | 'watch_streak';
 
 export interface ProfileVisibilityGroup {
   label: string;
@@ -61,7 +65,7 @@ export const PROFILE_VISIBILITY_GROUPS: ProfileVisibilityGroup[] = [
     items: [
       { key: 'messages', label: 'Messages sent' },
       { key: 'streams', label: 'Streams watched' },
-      { key: 'favorite_channel', label: 'Favorite channel' },
+      { key: 'favorite_channel', label: 'Top channels' },
       { key: 'subs_gifted', label: 'Subs gifted' },
       { key: 'cosmetics', label: 'Cosmetics count' },
       { key: 'member_rank', label: 'Member rank' },
@@ -80,6 +84,29 @@ export const PROFILE_VISIBILITY_GROUPS: ProfileVisibilityGroup[] = [
       { key: 'paints', label: '7TV paints' },
     ],
   },
+  {
+    label: 'How you watch',
+    sectionKey: null,
+    items: [
+      { key: 'watch_platforms', label: 'Hours by platform' },
+      { key: 'watch_rhythm', label: 'Your day and rhythm' },
+      { key: 'watch_week', label: 'Your week' },
+      { key: 'watch_streak', label: 'Longest streak' },
+    ],
+  },
+];
+
+/** The catalog this build knows. A save sends it, so the site can tell an older
+ *  client (which does not know the newer keys, and would drop them on save) from
+ *  one that chose to show them. Bump it with every key added below. */
+export const VISIBILITY_CATALOG = 2;
+
+/** Keys added in catalog 2. An older client's save keeps these as stored. */
+export const ADDED_IN_CATALOG_2: readonly ProfileStatKey[] = [
+  'watch_platforms',
+  'watch_rhythm',
+  'watch_week',
+  'watch_streak',
 ];
 
 const SECTION_OF = new Map<string, string>();
@@ -126,10 +153,13 @@ export function storedKeys(hidden: ReadonlySet<ProfileStatKey>): string[] {
   return [...out];
 }
 
-/** The stored list after one stat is switched. */
+/** The stored list after one stat is switched. Keys this build does not know (a
+ *  newer catalog's) are kept as stored, so switching one stat never shows a part
+ *  a newer app hid. */
 export function toggleStat(stored: readonly string[], stat: ProfileStatKey): string[] {
   const hidden = hiddenStats(stored);
   if (hidden.has(stat)) hidden.delete(stat);
   else hidden.add(stat);
-  return storedKeys(hidden);
+  const unknown = stored.filter((k) => !PROFILE_VISIBILITY_KEYS.has(k));
+  return [...new Set([...storedKeys(hidden), ...unknown])];
 }

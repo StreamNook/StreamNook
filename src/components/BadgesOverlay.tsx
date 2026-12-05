@@ -37,10 +37,19 @@ import betterttvLogo from '../assets/betterttv-logo.png';
 import { ChatClientsGallery } from './ChatClientsGallery';
 import { BreakableName } from './badge/BreakableName';
 import { SharpBadgeImg } from './badge/SharpBadgeImg';
+import { BadgeProgressBar, BadgeProgressLines } from './badge/BadgeProgressBar';
+import { useBadgeProgress } from '../services/badgeProgress';
 import { compareNewest, latestOnly, seedStanding } from './badge/badgeAddedOrder';
 import type { ChatClientBadge } from './ChatClientsGallery';
 
 import { Logger } from '../utils/logger';
+
+// The detail pop-ups' card. Solid: the gallery behind must never show through
+// it. `bg-secondary` is a 3% white wash in the default look, so the tiles read
+// straight through the card. The theme's raised surface over solid ink, as the
+// hover cards paint it (a custom theme may give that surface some alpha).
+const DETAIL_CARD_SKIN =
+  'bg-glass-ink [background-image:linear-gradient(var(--color-background-tertiary),var(--color-background-tertiary))] border border-white/10 rounded-xl shadow-2xl';
 // Tab navigation types
 type AttainableTab = 'twitch-badges' | '7tv-badges' | '7tv-paints' | 'streamnook' | 'bttv' | 'chat-clients';
 // Sub-tabs within the StreamNook section (its own badges vs its atmospheres).
@@ -345,6 +354,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   );
   const activeCosmeticSlug = currentUser?.user_id ? getActiveCosmeticSlug(currentUser.user_id) : null;
   const [selectedCosmetic, setSelectedCosmetic] = useState<CosmeticCatalogEntry | null>(null);
+  const badgeProgress = useBadgeProgress();
 
   // A StreamNook badge clicked in chat names the cosmetic it wears: open that
   // badge's card once the catalog holds it. Once per slug, so closing the card
@@ -833,10 +843,19 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     return !channelSpecificBadgeSets.has(badge.set_id);
   };
 
+  // The badges the index marks gone (a misspelled twin Twitch still lists,
+  // "RuneScape Sant Hat") are on no gallery; Rust names them in the standing.
+  const hiddenKeys = standing?.hidden;
+  const listedBadges = useMemo(() => {
+    if (!hiddenKeys?.length) return badgesWithMetadata;
+    const hidden = new Set(hiddenKeys);
+    return badgesWithMetadata.filter((b) => !hidden.has(`${b.set_id}-v${b.id}`.toLowerCase()));
+  }, [badgesWithMetadata, hiddenKeys]);
+
   // Filter badges to only include true global collectibles
   const globalCollectibleBadges = useMemo(() => {
-    return badgesWithMetadata.filter(isGlobalCollectibleBadge);
-  }, [badgesWithMetadata]);
+    return listedBadges.filter(isGlobalCollectibleBadge);
+  }, [listedBadges]);
 
   // Count collected global badges
   const collectedCount = useMemo(() => {
@@ -1144,11 +1163,11 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   // Newest First order the phone wall and the site share, so this only looks it up. While the
   // standing is still loading no badge has a place and they settle by key.
   const sortedBadges = useMemo(() => {
-    Logger.debug(`[BadgesOverlay] Sorting ${badgesWithMetadata.length} badges by ${sortBy}`);
+    Logger.debug(`[BadgesOverlay] Sorting ${listedBadges.length} badges by ${sortBy}`);
 
     const newest = (a: BadgeWithMetadata, b: BadgeWithMetadata) => compareNewest(orderStanding?.added, a, b);
 
-    return [...badgesWithMetadata].sort((a, b) => {
+    return [...listedBadges].sort((a, b) => {
       switch (sortBy) {
         case 'available': {
           // Available badges first, then by newest
@@ -1188,7 +1207,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
           return `${a.set_id}-${a.id}`.localeCompare(`${b.set_id}-${b.id}`);
       }
     });
-  }, [badgesWithMetadata, sortBy, orderStanding]);
+  }, [listedBadges, sortBy, orderStanding]);
 
   // Search filter for the Twitch tab (the search box previously did nothing
   // here). Also lets a profile badge click deep-link to a specific Twitch badge
@@ -1992,6 +2011,8 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                       if (!asset) return null;
                       const owned = ownedCosmeticSlugs.has(cosmetic.slug);
                       const isActive = activeCosmeticSlug === cosmetic.slug;
+                      // Watch-time badges show how far along you are (SN-756).
+                      const progress = owned ? undefined : badgeProgress.get(cosmetic.slug);
                       return (
                         <Tooltip
                           key={cosmetic.slug}
@@ -2000,6 +2021,11 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                               <div className="font-semibold">{cosmetic.name}{owned ? ' · Collected' : ''}</div>
                               {cosmetic.description && (
                                 <div className="text-[11px] text-textSecondary mt-0.5">{cosmetic.description}</div>
+                              )}
+                              {progress && (
+                                <div className="mt-1 text-[11px]">
+                                  <BadgeProgressLines progress={progress} />
+                                </div>
                               )}
                             </div>
                           }
@@ -2035,6 +2061,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                             }`}>
                               <BreakableName name={cosmetic.name} />
                             </span>
+                            {progress && <BadgeProgressBar progress={progress} className="absolute inset-x-5 bottom-1.5" />}
                           </button>
                         </Tooltip>
                       );
@@ -2216,7 +2243,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
           onClick={() => setSelectedSeventvBadge(null)}
         >
           <div 
-            className="bg-secondary border border-borderSubtle rounded-xl shadow-2xl p-6 max-w-md w-full mx-4"
+            className={`${DETAIL_CARD_SKIN} p-6 max-w-md w-full mx-4`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex justify-between items-start mb-4">
@@ -2275,7 +2302,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
           onClick={() => setSelectedSeventvPaint(null)}
         >
           <div 
-            className="bg-secondary border border-borderSubtle rounded-xl shadow-2xl p-6 max-w-md w-full mx-4"
+            className={`${DETAIL_CARD_SKIN} p-6 max-w-md w-full mx-4`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex justify-between items-start mb-4">
@@ -2362,6 +2389,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
           const cosmetic = selectedCosmetic;
           const asset = resolveCosmeticAsset(cosmetic);
           const owned = ownedCosmeticSlugs.has(cosmetic.slug);
+          const progress = badgeProgress.get(cosmetic.slug);
           const isActive = activeCosmeticSlug === cosmetic.slug;
           // The worn badge's button unequips it: no StreamNook badge at all, the
           // same as the None tile in Settings > Profile.
@@ -2402,7 +2430,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
               onClick={() => setSelectedCosmetic(null)}
             >
               <div
-                className="bg-secondary border border-borderSubtle rounded-xl shadow-2xl p-6 max-w-md w-full mx-4"
+                className={`${DETAIL_CARD_SKIN} p-6 max-w-md w-full mx-4`}
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="flex justify-between items-start mb-4">
@@ -2416,11 +2444,11 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 </div>
 
                 <div className="flex justify-center mb-6">
-                  <div className="w-32 h-32 flex items-center justify-center bg-transparent rounded-xl">
+                  <div className="w-40 h-40 flex items-center justify-center bg-transparent rounded-xl">
                     {asset ? (
-                      <CosmeticArt cosmetic={cosmetic} className="w-28 h-28 object-contain" />
+                      <CosmeticArt cosmetic={cosmetic} large className="w-36 h-36 object-contain" />
                     ) : (
-                      <div className="w-28 h-28 rounded bg-white/[0.04]" />
+                      <div className="w-36 h-36 rounded bg-white/[0.04]" />
                     )}
                   </div>
                 </div>
@@ -2437,6 +2465,17 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                     <div>
                       <span className="text-xs text-textSecondary uppercase tracking-wider">How to acquire</span>
                       <p className="text-textPrimary mt-1">{acquireLabel}</p>
+                    </div>
+                  )}
+
+                  {!owned && progress && (
+                    <div>
+                      <span className="text-xs text-textSecondary uppercase tracking-wider">Your progress</span>
+                      <BadgeProgressBar progress={progress} className="mt-2" />
+                      <p className="mt-1.5 flex items-baseline justify-between gap-3 text-sm tabular-nums">
+                        {progress.reachable && <span className="text-textPrimary">{progress.label}</span>}
+                        <span className="text-textSecondary">{progress.detail}</span>
+                      </p>
                     </div>
                   )}
 

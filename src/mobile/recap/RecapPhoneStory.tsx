@@ -9,7 +9,7 @@
 // Fold the story is a 9:16 column in the middle, and a tap beside it closes
 // the story, as a sheet's backdrop does. While the thank-you video plays, the
 // live stream is ducked (one phone, one speaker).
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { motion } from 'framer-motion';
@@ -76,6 +76,7 @@ export const RecapPhoneStory: React.FC<{ initialYear: number; onClose: () => voi
   const press = useRef<Press | null>(null);
   const swiped = useRef(false);
   const columnRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const duck = useRef<(() => void) | null>(null);
   const still = useHoldStill();
   const page = usePageState();
@@ -154,6 +155,10 @@ export const RecapPhoneStory: React.FC<{ initialYear: number; onClose: () => voi
   const card = story && at < storyCards.length ? storyCards[at] : null;
   const onShareCard = story !== null && at === storyCards.length;
   const kind = onShareCard ? 'share' : (card?.kind ?? answer?.state ?? 'loading');
+  const cardKey = `${year}:${story ? at : (answer?.state ?? 'loading')}`;
+  useLayoutEffect(() => {
+    if (stageRef.current) stageRef.current.scrollTop = 0;
+  }, [cardKey]);
   const emoteGranted = story !== null && (story.share.emote === 'granted' || granted.includes(story.year));
   const stateCopy = answer && answer.state !== 'ready' ? recapStateCopy(answer.state, year) : null;
 
@@ -281,6 +286,7 @@ export const RecapPhoneStory: React.FC<{ initialYear: number; onClose: () => voi
           </div>
         </header>
         <div
+          ref={stageRef}
           data-recap-stage=""
           className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain select-none"
           // Vertical pans scroll a tall card; sideways moves stay ours (swipes).
@@ -293,7 +299,7 @@ export const RecapPhoneStory: React.FC<{ initialYear: number; onClose: () => voi
           onClick={onStageClick}
         >
           <motion.div
-            key={`${year}:${story ? at : (answer?.state ?? 'loading')}`}
+            key={cardKey}
             data-recap-card={kind}
             className="flex min-h-full flex-col px-5 pb-5 pt-4"
             initial={{ opacity: 0 }}

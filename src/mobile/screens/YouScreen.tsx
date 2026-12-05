@@ -2,10 +2,10 @@
 // the card says whose tab this is, and its Edit profile row is the way in to
 // every picture, name and cosmetic), the accounts you are signed in with (each
 // with its own sign in / sign out), then settings sections inline.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowCircleDown, MusicNotes, Scissors, Tray } from 'phosphor-react';
 import { useMentionsStore } from '../mentions/mentionInbox';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Clock } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
 import { useMobileNavStore, type MobileTab } from '../navStore';
 import { usePhonePrefs } from '../phonePrefs';
@@ -16,6 +16,7 @@ import { SettingsDirectory } from './SettingsSearch';
 import { AccountsCard } from '../profile/AccountsCard';
 import { RecapYouRow, RecapYouSeason } from '../recap/RecapYouSection';
 import { useRecapYou } from '../recap/useRecapYou';
+import { WatchSheet, type WatchSheetState } from '../profile/WatchSheet';
 
 const START_TABS: Segment<MobileTab>[] = [
   { value: 'following', label: 'Following' },
@@ -38,6 +39,8 @@ export const YouScreen: React.FC = () => {
   const addToast = useAppStore((s) => s.addToast);
   // Your Twitch Recap years (empty while signed out) and the story's sheet.
   const recap = useRecapYou();
+  const [watch, setWatch] = useState<WatchSheetState | null>(null);
+  const watchOpens = useRef(0);
 
   // Checked once when this tab mounts rather than at boot: a sideloaded app has
   // no store to notify anyone, but an update prompt is also not worth delaying
@@ -177,9 +180,29 @@ export const YouScreen: React.FC = () => {
               )}
             </div>
           </div>
+          <div className="px-4 mb-4">
+            <div className="glass-panel w-full overflow-hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  watchOpens.current += 1;
+                  setWatch({ seq: watchOpens.current });
+                }}
+                className="w-full flex items-center gap-3 px-3.5 py-3 text-left active:bg-surface-active"
+              >
+                <Clock size={20} className="text-textSecondary shrink-0" />
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[15px] font-medium text-textPrimary">How you watch</span>
+                  <span className="block text-[12.5px] text-textMuted truncate">Your day, week and streaks</span>
+                </span>
+                <ChevronRight size={16} className="text-textMuted shrink-0" />
+              </button>
+            </div>
+          </div>
         </>
       )}
       {recap.sheet}
+      <WatchSheet watch={watch} expectedId={currentUser?.user_id} onClose={() => setWatch(null)} />
 
       {/* Where the app lands on open. Following is the right default for most
           people, but someone who lives in Browse or checks drops first should

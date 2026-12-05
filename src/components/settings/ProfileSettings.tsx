@@ -81,7 +81,10 @@ import { invoke } from '@tauri-apps/api/core';
 import { Logger } from '../../utils/logger';
 import LinkedAccountsSection from './LinkedAccountsSection';
 import ProfileOverview from './ProfileOverview';
+import { OwnWatchSection } from '../profile/OwnWatchSection';
 import { RecapProfileSeason } from '../recap/RecapShelf';
+import { useBadgeProgress } from '../../services/badgeProgress';
+import { BadgeProgressBar, BadgeProgressLines } from '../badge/BadgeProgressBar';
 import { ProfileChatPreview } from './profile/ProfileChatPreview';
 import { BADGE_GRID, CardTitle, CosmeticSearch, CustomizeGroup, PAINT_GRID, SubTitle } from './profile/CustomizeParts';
 import { matchesCosmetic } from './profile/cosmeticSearch';
@@ -213,9 +216,11 @@ const ProfileSettings = () => {
   const ownedBadges = ownedCosmetics.filter((c) => c.kind === 'badge');
   // Badges that exist but are not yours yet. Shown locked after your own, so
   // the whole collection is visible; staged/owner-only rows stay out of it.
-  const lockedBadges = cosmeticsCatalog.filter(
-    (c) => c.kind === 'badge' && c.is_active && !c.hidden && !ownedCosmeticSlugs.has(c.slug),
-  );
+  // A badge that can no longer be reached by watching in its window sinks last.
+  const badgeProgress = useBadgeProgress();
+  const lockedBadges = cosmeticsCatalog
+    .filter((c) => c.kind === 'badge' && c.is_active && !c.hidden && !ownedCosmeticSlugs.has(c.slug))
+    .sort((a, b) => Number(badgeProgress.get(a.slug)?.reachable === false) - Number(badgeProgress.get(b.slug)?.reachable === false));
   const activeCosmeticSlug = currentUser?.user_id
     ? getActiveCosmeticSlug(currentUser.user_id)
     : null;
@@ -1527,6 +1532,7 @@ const ProfileSettings = () => {
               cosmetics screen. It is identity, not decoration, and it is now the
               one place Twitch, Kick and YouTube are all managed. */}
           <LinkedAccountsSection />
+          <OwnWatchSection expectedId={currentUser.user_id} hiddenSections={hiddenSecs} />
         </>
       )}
 
@@ -1674,21 +1680,32 @@ const ProfileSettings = () => {
             {snLockedHits.map((cosmetic) => {
               const asset = resolveCosmeticAsset(cosmetic, { chatSize: true });
               if (!asset) return null;
-              const how = cosmetic.payment_type === 'Subscription'
-                ? 'Subscriber badge'
-                : cosmetic.payment_type === 'Donation'
-                  ? 'Supporter badge'
-                  : null;
+              // How it is earned: every catalog row's description says it
+              // ("Unlocked at 6 months of subscribing", "for 30 points of bug
+              // reports ..."); the payment type covers a row without one.
+              const how = cosmetic.description?.trim()
+                || (cosmetic.payment_type === 'Subscription'
+                  ? 'Comes with a StreamNook subscription.'
+                  : cosmetic.payment_type === 'Donation'
+                    ? 'Comes with a donation to StreamNook.'
+                    : 'Not earned yet.');
+              // A badge earned by watching shows how far along you are (SN-756).
+              const progress = badgeProgress.get(cosmetic.slug);
               return (
                 <Tooltip
                   key={cosmetic.slug}
                   content={
-                    <div className="text-center">
+                    <div className="max-w-[240px] text-center">
                       <div className="font-semibold">{cosmetic.name}</div>
-                      <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-amber-300/90">
-                        <Lock size={10} />
-                        {how ? `Locked. ${how}` : 'Locked'}
+                      <div className="mt-1 flex items-start justify-center gap-1 text-[11px] leading-snug text-amber-300/90">
+                        <Lock size={10} className="mt-[2px] shrink-0" aria-hidden />
+                        <span>{how}</span>
                       </div>
+                      {progress && (
+                        <div className="mt-1.5 text-[11px] leading-snug">
+                          <BadgeProgressLines progress={progress} />
+                        </div>
+                      )}
                     </div>
                   }
                   side="top"
@@ -1704,6 +1721,7 @@ const ProfileSettings = () => {
                       className="h-8 w-8 object-contain opacity-40 saturate-[0.35]"
                     />
                     <LockChip />
+                    {progress && <BadgeProgressBar progress={progress} className="absolute inset-x-2 bottom-[3px]" />}
                   </div>
                 </Tooltip>
               );
@@ -2073,7 +2091,7 @@ const ProfileSettings = () => {
                       ? openSupportFor('subscriber')
                       : selected
                         ? selectProfileTheme('tier', 'free')
-                        : selectProfileTheme(a.id, 'subscriber', a.unlock?.kind === 'accolade')
+                        : selectProfileTheme(a.id, 'subscriber', a.unlock?.kind === 'accolade' || isDevAtmosphere(a.id))
                 }
                 onMouseEnter={() => setHoveredTheme(a.id)}
                 onMouseLeave={() => setHoveredTheme(null)}

@@ -152,12 +152,16 @@ pub fn index_key(set_id: &str, version: &str) -> String {
 
 // ---- The index copy -----------------------------------------------------------
 
-/// What the app reads of one index entry. The entry's name, art, earn windows
-/// and removal time have no reader here.
+/// What the app reads of one index entry. The entry's name and earn windows
+/// have no reader here.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Entry {
     date: Option<Dated>,
     hr: Option<u32>,
+    /// The entry carries a valid removal time `g`: Twitch dropped the badge, or
+    /// Penrose retired it as a misspelled twin Twitch still lists ("RuneScape
+    /// Sant Hat"). Galleries leave it out; chat still draws it on a chatter.
+    gone: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -208,7 +212,8 @@ fn entry_of(value: &serde_json::Value) -> Entry {
         .get("hr")
         .and_then(|v| v.as_u64())
         .and_then(|n| u32::try_from(n).ok());
-    Entry { date, hr }
+    let gone = value.get("g").and_then(|v| v.as_i64()).is_some_and(in_range);
+    Entry { date, hr, gone }
 }
 
 /// A copy is valid when its envelope is: version 1, an in-range `at`, a
@@ -614,6 +619,16 @@ impl Snapshot {
     pub fn feed_dates(&self) -> &HashMap<String, Dated> {
         &self.feed
     }
+
+    /// True when the index marks the badge gone (a valid `g`). `key` is
+    /// `index_key`. Without an index copy nothing is gone.
+    pub fn is_gone(&self, key: &str) -> bool {
+        self.index
+            .as_ref()
+            .and_then(|copy| copy.entries.get(key))
+            .is_some_and(|entry| entry.gone)
+    }
+
 }
 
 #[cfg(test)]
@@ -647,6 +662,22 @@ fn snapshot_in(state: &mut State, files: &Files) -> Snapshot {
         index: state.index.clone(),
         feed,
     }
+}
+
+/// Every key the index copy marks gone, lowercased `index_key`s. Reads only the
+/// index copy (loading it from disk once), not the feed dates. Call it from the
+/// blocking pool. Empty without an index copy.
+pub fn gone_now() -> std::collections::HashSet<String> {
+    let Some(files) = app_files() else {
+        return Default::default();
+    };
+    let mut state = relock(&STATE);
+    load_index(&mut state, &files);
+    state
+        .index
+        .as_ref()
+        .map(|copy| copy.entries.iter().filter(|(_, e)| e.gone).map(|(k, _)| k.clone()).collect())
+        .unwrap_or_default()
 }
 
 /// The dates as they stand now. Does disk IO under the one lock: call it from
@@ -1207,6 +1238,22 @@ mod tests {
     fn an_index_entry_stays_copy() {
         fn copy_only<T: Copy>() {}
         copy_only::<Entry>();
+    }
+
+    // 2026-11-18: Twitch listed "RuneScape Sant Hat", then "RuneScape Santa Hat"
+    // with the same art. Penrose marks the typo gone in the index while Twitch
+    // still lists it, and every gallery leaves it out.
+    #[test]
+    fn an_entry_with_a_valid_removal_time_is_gone() {
+        let text = r#"{"v":1,"at":1763467200000,"count":1,"badges":{
+            "runescape-sant-hat-v1":{"s":"runescape-sant-hat","ver":"1","g":1763475960000},
+            "runescape-santa-hat-v1":{"s":"runescape-santa-hat","ver":"1"},
+            "bad-v1":{"s":"bad","ver":"1","g":5}}}"#;
+        let snap = Snapshot::for_test(Some(text), &[]);
+        assert!(snap.is_gone("runescape-sant-hat-v1"));
+        assert!(!snap.is_gone("runescape-santa-hat-v1"));
+        assert!(!snap.is_gone("bad-v1"), "an out-of-range g is no removal");
+        assert!(!Snapshot::for_test(None, &[]).is_gone("runescape-sant-hat-v1"), "no index, nothing gone");
     }
 
     #[test]

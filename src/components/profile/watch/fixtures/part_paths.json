@@ -1,0 +1,7 @@
+{
+  "watch_rhythm": ["rhythm"],
+  "watch_platforms": ["platforms"],
+  "watch_week": ["week"],
+  "watch_streak": ["longest"],
+  "favorite_channel": ["channels", "channelCount"]
+}

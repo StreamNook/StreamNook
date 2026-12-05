@@ -61,6 +61,16 @@ describe('profile_changed after a direct write', () => {
   });
 });
 
+describe('hidden-sections save', () => {
+  it('sends the visibility catalog so the site keeps keys an older app never knew', async () => {
+    state.invoked = [];
+    state.api = 'ok';
+    await (await load()).setHiddenSections('42', ['watch_week']);
+    const post = state.invoked.find(([command]) => command === 'streamnook_api_post');
+    expect(post?.[1]).toEqual({ path: '/api/v1/profile/prefs', body: { hidden_sections: ['watch_week'], catalog: 2 } });
+  });
+});
+
 describe('accolades are saved by Rust only', () => {
   it('the webview has no direct accolade writer or day claim left', async () => {
     const service = (await load()) as Record<string, unknown>;

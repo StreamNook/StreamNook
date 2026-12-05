@@ -402,7 +402,7 @@ const DataRecordedSection = () => (
         />
         <SettingsRow
             title="Missed mentions"
-            description="With Mentions while you're away on, StreamNook's server watches your followed channels' chat for messages that mention or reply to you, and holds each one until your app picks it up."
+            description="With Mentions while you're away on, StreamNook's server watches your followed channels' chat for messages that mention or reply to you, and holds each one until your app picks it up. Your apps also hand it the mentions and highlight matches they catch, and what you read or clear, so every device shows the same inbox. Your highlight phrases never leave the device."
             help="Each mention is kept 7 days. Turning it off deletes what the server holds for you at once."
         />
         <SettingsRow

@@ -30,6 +30,13 @@ pub async fn sn_atmospheres() -> Vec<Atmosphere> {
     registry::atmospheres()
 }
 
+/// The signed-in account's progress toward the badges earned by watching
+/// (SN-756): unearned only, reachable first. `fresh` skips the minute's copy.
+#[command]
+pub async fn sn_badge_progress(fresh: Option<bool>) -> Vec<crate::services::badge_progress::BadgeProgress> {
+    crate::services::badge_progress::for_signed_in(fresh.unwrap_or(false)).await
+}
+
 #[command]
 pub async fn get_profile_prefs(user_id: String) -> ProfilePrefs {
     themes::profile_prefs(&user_id).await

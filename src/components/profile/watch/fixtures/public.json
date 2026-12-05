@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "state": "shown",
+  "view": {
+    "since": "2026-10-10",
+    "utc": false,
+    "hours": { "tracked": 1031 },
+    "rhythm": {
+      "curve": [62, 48, 32, 18, 8, 4, 2, 2, 3, 4, 6, 8, 10, 12, 14, 16, 20, 26, 38, 52, 66, 80, 94, 100],
+      "peak": 23,
+      "persona": "night_owl",
+      "parts": [3, 14, 33, 50]
+    },
+    "platforms": [
+      { "key": "twitch", "hours": 887, "share": 86 },
+      { "key": "kick", "hours": 113, "share": 11 },
+      { "key": "youtube", "hours": 31, "share": 3 }
+    ],
+    "week": [9, 11, 10, 12, 15, 14, 29],
+    "longest": { "days": 23, "from": "2026-10-30", "to": "2026-11-21" },
+    "channels": [
+      { "login": "xqc", "name": "xQc", "hours": 312, "share": 30 },
+      { "login": "shroud", "name": "shroud", "hours": 188, "share": 18 },
+      { "login": "lirik", "name": "LIRIK", "hours": 141, "share": 14 }
+    ],
+    "channelCount": 43
+  }
+}

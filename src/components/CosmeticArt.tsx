@@ -14,6 +14,7 @@ type ArtCosmetic = Parameters<typeof resolveCosmeticAsset>[0];
 export function CosmeticArt({
   cosmetic,
   chatSize = false,
+  large = false,
   className,
   loading,
   ...rest
@@ -21,13 +22,17 @@ export function CosmeticArt({
   cosmetic: ArtCosmetic;
   /** The 64px variant where one exists, for renders at 64 CSS px or smaller. */
   chatSize?: boolean;
+  /** The large cut where one exists, for renders well above 64 CSS px. */
+  large?: boolean;
   /** Sizing classes, shared by the image and its placeholder. */
   className: string;
   loading?: 'lazy' | 'eager';
 } & Omit<HTMLAttributes<HTMLElement>, 'className'>) {
   useSyncExternalStore(subscribeStreamnookArt, getStreamnookArtVersion, getStreamnookArtVersion);
-  const src = resolveCosmeticAsset(cosmetic, { chatSize });
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  // A large cut that fails to load gives way to the usual art, not the mark.
+  const largeSrc = large ? resolveCosmeticAsset(cosmetic, { chatSize, large }) : null;
+  const src = largeSrc && failedSrc !== largeSrc ? largeSrc : resolveCosmeticAsset(cosmetic, { chatSize });
 
   if (!src || failedSrc === src) {
     return (

@@ -959,4 +959,41 @@ describe('the haul and the meme wall', () => {
     expect(card().querySelector('[data-recap-meme="dim"]')).not.toBeNull();
   });
   // Catches: a wall of names where pictures should be (the animated file is heavy and can fail).
+
+  it('allows tall cards to scroll instead of clipping, resets scroll on page change, and never truncates haul section titles', async () => {
+    const richCollection = {
+      ...collection,
+      standing: null,
+      seventv: {
+        count_text: '66',
+        label: 'new on 7TV',
+        split_text: '62 paints, 4 badges',
+        total_text: '120 paints and 12 badges in all',
+        paints: [
+          { id: 'p1', name: 'Salty Popcorn', data: { layers: [], shadows: [] } },
+          { id: 'p2', name: 'Red Topaz', data: { layers: [], shadows: [] } },
+        ],
+        badges: [{ id: 'sb1', name: '7TV Anniversary', image_url: 'https://cdn.7tv.app/badge/sb1.png' }],
+      },
+    };
+    await open(2026, ready(2026, { collection: richCollection, streamnook, memes }));
+    goTo('collection');
+
+    const zone = document.querySelector<HTMLElement>('[data-recap-zone]')!;
+    expect(zone.className).toContain('overflow-y-auto');
+    expect(zone.className).toContain('overscroll-contain');
+    expect(card().className).toContain('min-h-full');
+
+    const labels = [...card().querySelectorAll('p')].map((p) => ({ text: p.textContent ?? '', cls: p.className }));
+    const twitchHeader = labels.find((l) => l.text.includes('new Twitch badges'));
+    const seventvHeader = labels.find((l) => l.text.includes('new on 7TV'));
+    expect(twitchHeader).toBeDefined();
+    expect(twitchHeader?.cls).not.toContain('truncate');
+    expect(seventvHeader).toBeDefined();
+    expect(seventvHeader?.cls).not.toContain('truncate');
+
+    zone.scrollTop = 120;
+    next();
+    expect(zone.scrollTop).toBe(0);
+  });
 });

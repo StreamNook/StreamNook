@@ -64,6 +64,16 @@ describe('the story state', () => {
   });
   // Catches: today `recapStory` stays unset.
 
+  it('openRecapStory puts away the layers over Home and brings Home forward', () => {
+    const closeSettings = vi.fn(() => useAppStore.setState({ isSettingsOpen: false }));
+    useAppStore.setState({ isSettingsOpen: true, closeSettings, isHomeActive: false, isTheaterMode: false });
+    get().openRecapStory?.(2026);
+    expect(closeSettings).toHaveBeenCalledTimes(1);
+    expect(get().isHomeActive).toBe(true);
+    expect(get().recapStory).toEqual({ year: 2026 });
+  });
+  // Catches: from Settings > Profile the story opened under Settings and closed at once.
+
   it('closeRecapStory clears the story and the hold in one write (D22)', () => {
     useAppStore.setState({ recapStory: { year: 2026 }, recapAudioHeld: true });
     const writes: Array<[unknown, unknown]> = [];

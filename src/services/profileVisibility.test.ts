@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { hiddenStats, isStatHidden, PROFILE_VISIBILITY_KEYS, storedKeys, toggleStat } from './profileVisibility';
+import {
+  ADDED_IN_CATALOG_2,
+  hiddenStats,
+  isStatHidden,
+  PROFILE_VISIBILITY_KEYS,
+  storedKeys,
+  toggleStat,
+  VISIBILITY_CATALOG,
+} from './profileVisibility';
 
 describe('profile visibility', () => {
   it('reads an older section key as the whole section hidden', () => {
@@ -44,5 +52,20 @@ describe('profile visibility', () => {
     }
     expect(PROFILE_VISIBILITY_KEYS.has('channel_points')).toBe(false);
     expect(storedKeys(new Set())).toEqual([]);
+  });
+
+  it('keeps stored keys this build does not know when a stat is switched', () => {
+    const next = toggleStat(['watch_week', 'some_newer_key'], 'messages');
+    expect(next).toContain('some_newer_key');
+    expect(next).toContain('watch_week');
+    expect(isStatHidden(next, 'messages')).toBe(true);
+  });
+
+  it('catalog 2 adds the four watch keys, each in the catalog, none tied to an older section', () => {
+    expect(VISIBILITY_CATALOG).toBe(2);
+    for (const k of ADDED_IN_CATALOG_2) {
+      expect(PROFILE_VISIBILITY_KEYS.has(k)).toBe(true);
+      expect(isStatHidden(['roast', 'lifetime', 'twitch'], k)).toBe(false);
+    }
   });
 });

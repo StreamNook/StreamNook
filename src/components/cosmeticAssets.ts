@@ -51,9 +51,16 @@ export function resolveCosmeticAsset(
     | { slug: string; asset_path?: string | null; asset_manifest?: AssetManifest | null }
     | null
     | undefined,
-  opts: { reducedMotion?: boolean; chatSize?: boolean } = {},
+  opts: { reducedMotion?: boolean; chatSize?: boolean; large?: boolean } = {},
 ): string | null {
   if (!cosmetic) return null;
+  // The big renders (the badge detail card) take the manifest's `profile` art,
+  // a 256 px cut made from the badge's master, so a badge stays crisp at 144
+  // CSS px on a high-DPI screen. A badge without one keeps its usual art.
+  if (opts.large && !opts.reducedMotion) {
+    const profile = cosmetic.asset_manifest?.assets?.profile;
+    if (profile && /^https?:\/\//.test(profile)) return streamnookArtSrc(profile);
+  }
   const bundled = opts.chatSize
     ? COSMETIC_ASSET_CHAT_BY_SLUG[cosmetic.slug]
     : COSMETIC_ASSET_BY_SLUG[cosmetic.slug];

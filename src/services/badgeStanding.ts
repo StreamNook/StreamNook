@@ -88,6 +88,12 @@ export interface BadgeStanding {
   added: Record<string, AddedDate>;
   /** The sharp art of every catalogue badge the index carries one for, keyed `set_id/version`. */
   art: Record<string, BadgeArt>;
+  /**
+   * Badges no gallery lists, as lowercased `<set>-v<version>` keys: the index
+   * marks them gone (a misspelled twin Twitch still lists, "RuneScape Sant Hat").
+   * Absent from a standing an older core sent.
+   */
+  hidden?: string[];
   missing_now: MissingBadge[];
   next_change_ms: number | null;
   /** Twitch's own art for earn chips, by step kind (`subscribe`: the gift, `cheer`: the gem). */

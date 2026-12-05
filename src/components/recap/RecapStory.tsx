@@ -85,6 +85,7 @@ export default function RecapStory({ year, homeVisible, changelogOpen }: RecapSt
   const [pos, setPos] = useState<Pos>({ year, index: 0, dir: 1 });
   const [grantedYears, setGrantedYears] = useState<ReadonlySet<number>>(() => new Set());
   const rootRef = useRef<HTMLDivElement>(null);
+  const zoneRef = useRef<HTMLDivElement>(null);
   const askSeq = useRef(0);
   const refreshed = useRef(new Set<number>());
   const swipe = useRef<Swipe | null>(null);
@@ -136,6 +137,10 @@ export default function RecapStory({ year, homeVisible, changelogOpen }: RecapSt
   const fade = { duration: instant ? 0 : 0.2, ease: EASE };
   const cardKey = `${requested}:${story ? index : (shown?.state ?? 'loading')}`;
   const kind = onShareCard ? 'share' : (card?.kind ?? shown?.state ?? 'loading');
+
+  useLayoutEffect(() => {
+    if (zoneRef.current) zoneRef.current.scrollTop = 0;
+  }, [cardKey]);
 
   // ---- Actions ----
   const close = () => closeRecapStory();
@@ -312,8 +317,9 @@ export default function RecapStory({ year, homeVisible, changelogOpen }: RecapSt
           </div>
         </header>
         <div
+          ref={zoneRef}
           data-recap-zone=""
-          className="relative flex min-h-0 flex-1 flex-col select-none"
+          className="scrollbar-none relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain select-none"
           style={{ touchAction: 'pan-y' }}
           onPointerDown={onZoneDown}
           onPointerUp={onZoneUp}
@@ -325,7 +331,7 @@ export default function RecapStory({ year, homeVisible, changelogOpen }: RecapSt
           <motion.div
             key={cardKey}
             data-recap-card={kind}
-            className="flex min-h-0 flex-1 flex-col px-5 pb-5 pt-4"
+            className="flex min-h-full flex-col px-5 pb-5 pt-4"
             initial={{ opacity: 0, x: instant ? 0 : dir * 24 }}
             animate={{ opacity: 1, x: 0 }}
             transition={fade}

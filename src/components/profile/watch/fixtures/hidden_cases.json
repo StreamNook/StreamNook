@@ -1,0 +1,19 @@
+{
+  "about": "Stored hidden_sections lists applied to public.json. 'keys' is the top-level view keys that must remain, or \"none\" for {v:1,state:\"none\"}. Read by the site shaper, Rust filter_by_hidden and TS filterByHidden tests.",
+  "all": ["since", "utc", "hours", "rhythm", "platforms", "week", "longest", "channels", "channelCount"],
+  "cases": [
+    { "hidden": [], "keys": ["since", "utc", "hours", "rhythm", "platforms", "week", "longest", "channels", "channelCount"] },
+    { "hidden": ["hours"], "keys": "none" },
+    { "hidden": ["roast"], "keys": "none" },
+    { "hidden": ["watch_rhythm", "watch_platforms", "watch_week", "watch_streak", "favorite_channel"], "keys": "none" },
+    { "hidden": ["lifetime"], "keys": ["since", "utc", "hours", "rhythm", "platforms", "week", "longest"] },
+    { "hidden": ["roast_line", "roast"], "keys": ["since", "utc", "hours", "rhythm", "platforms", "week", "longest", "channels", "channelCount"] },
+    { "hidden": ["lifetime", "messages"], "keys": ["since", "utc", "hours", "rhythm", "platforms", "week", "longest", "channels", "channelCount"] },
+    { "hidden": ["watch_rhythm"], "keys": ["since", "utc", "hours", "platforms", "week", "longest", "channels", "channelCount"] },
+    { "hidden": ["watch_platforms"], "keys": ["since", "utc", "hours", "rhythm", "week", "longest", "channels", "channelCount"] },
+    { "hidden": ["watch_week"], "keys": ["since", "utc", "hours", "rhythm", "platforms", "longest", "channels", "channelCount"] },
+    { "hidden": ["watch_streak"], "keys": ["since", "utc", "hours", "rhythm", "platforms", "week", "channels", "channelCount"] },
+    { "hidden": ["favorite_channel"], "keys": ["since", "utc", "hours", "rhythm", "platforms", "week", "longest"] },
+    { "hidden": ["favorite_channel", "lifetime"], "keys": ["since", "utc", "hours", "rhythm", "platforms", "week", "longest"] }
+  ]
+}
