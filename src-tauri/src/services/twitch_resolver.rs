@@ -440,6 +440,9 @@ pub struct ResolvedLive {
     pub quality: String,
     /// Quality menu (variant names + best/worst), sorted highest-first.
     pub available: Vec<String>,
+    /// Actual resolution of the Source (`best`) rendition, e.g. `"1080p60"`, so
+    /// desktop's quality menu can render `"1080p60 (Source)"` instead of bare `"Source"`.
+    pub source_quality: Option<String>,
     /// Entitlement / proxy decision, for the UI ad-source badge.
     pub status: PlaybackStatus,
     /// The master playlist we parsed (kept for the agreement harness / debugging).
@@ -699,6 +702,27 @@ fn parse_resolution(inf_line: &str) -> (Option<u32>, Option<u32>) {
             (w, h)
         }
         None => (None, None),
+    }
+}
+
+/// The display resolution of the source rendition (e.g. `"1080p60"`), stripped
+/// of any trailing `" (source)"` tag so the UI can format `"1080p60 (Source)"`.
+pub fn source_quality_label(variants: &[Variant]) -> Option<String> {
+    let idx = source_index(variants)?;
+    let raw = variants.get(idx)?.name.trim();
+    let cleaned = if raw.len() > 9 && raw[raw.len() - 9..].eq_ignore_ascii_case(" (source)") {
+        raw[..raw.len() - 9].trim()
+    } else {
+        raw
+    };
+    if cleaned.is_empty()
+        || cleaned.eq_ignore_ascii_case("source")
+        || cleaned.eq_ignore_ascii_case("best")
+        || cleaned.eq_ignore_ascii_case("audio_only")
+    {
+        None
+    } else {
+        Some(cleaned.to_string())
     }
 }
 
@@ -1239,12 +1263,15 @@ fn build(
     }
     let (idx, label) = select_variant_for(&variants, quality, &channel)
         .ok_or_else(|| anyhow!("{}: no variant matched '{}'", channel, quality))?;
-    let available = quality_names(&menu_variants(&master, &channel));
+    let menu_vars = menu_variants(&master, &channel);
+    let available = quality_names(&menu_vars);
+    let source_quality = source_quality_label(&menu_vars).or_else(|| source_quality_label(&variants));
     let portrait = twitch_view::ladder_portrait(variants.iter().map(|v| (v.width, v.height)));
     Ok(ResolvedLive {
         url: variants[idx].url.clone(),
         quality: label,
         available,
+        source_quality,
         status,
         master,
         view,
@@ -1300,6 +1327,8 @@ pub struct ResolvedMedia {
     pub url: String,
     pub quality: String,
     pub available: Vec<String>,
+    /// Actual resolution of the Source (`best`) rendition for VODs (e.g. `"1080p60"`).
+    pub source_quality: Option<String>,
     /// Clip resolution only; None for a live stream or a VOD.
     pub clip_source: Option<ClipSource>,
     /// Clip resolution only (a VOD's comes from `fetch_vod_info`).
@@ -1507,6 +1536,7 @@ fn vod_media(vod_id: &str, master: &str, quality: &str, view: View) -> Result<Re
         url: variants[idx].url.clone(),
         quality: label,
         available: quality_names(&variants),
+        source_quality: source_quality_label(&variants),
         clip_source: None,
         category: None,
         view,
@@ -1661,6 +1691,7 @@ pub async fn resolve_clip(
         url: with_clip_token(&src, sig, token),
         quality: chosen,
         available,
+        source_quality: None,
         clip_source: Some(clip_source),
         category: media_category(clip.get("game")),
         view: View::Landscape,
@@ -3211,5 +3242,37 @@ mod media_category_tests {
     fn the_clip_document_asks_for_the_game() {
         let compact: String = CLIP_ACCESS_TOKEN_QUERY.split_whitespace().collect();
         assert!(compact.contains("game{idname}"), "{compact}");
+    }
+
+    #[test]
+    fn source_quality_label_returns_cleaned_resolution() {
+        let variant = |name: &str, group_id: &str, h: Option<u32>| Variant {
+            name: name.to_string(),
+            group_id: group_id.to_string(),
+            width: h.map(|y| y * 16 / 9),
+            height: h,
+            fps: Some(60.0),
+            codecs: None,
+            bandwidth: Some(6_000_000),
+            url: "https://example.com/p.m3u8".to_string(),
+        };
+        assert_eq!(
+            source_quality_label(&[
+                variant("1080p60 (source)", "chunked", Some(1080)),
+                variant("720p60", "720p60", Some(720)),
+            ]),
+            Some("1080p60".to_string())
+        );
+        assert_eq!(
+            source_quality_label(&[
+                variant("1440p60", "chunked", Some(1440)),
+                variant("720p60", "720p60", Some(720)),
+            ]),
+            Some("1440p60".to_string())
+        );
+        assert_eq!(
+            source_quality_label(&[variant("audio_only", "audio_only", None)]),
+            None
+        );
     }
 }

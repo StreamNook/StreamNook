@@ -54,12 +54,24 @@ export function qualitiesEquivalent(a: string, b: string): boolean {
 /**
  * How a quality reads in the player menus. "auto" follows the connection, so it
  * names the rendition it plays right now when Rust has said (`playback-adapt`).
- * On the phones "best" is their Auto; on the desktop it is the fixed source.
+ * On the phones "best" is their Auto; on the desktop it is the fixed source,
+ * naming the actual source resolution (e.g. `1080p60 (Source)`) when known.
  */
-export function qualityLabel(quality: string, autoPlaying?: string | null, mobile: boolean = IS_MOBILE): string {
+export function qualityLabel(
+  quality: string,
+  autoPlaying?: string | null,
+  mobile: boolean = IS_MOBILE,
+  sourceQuality?: string | null,
+): string {
   const q = quality.trim().toLowerCase();
   if (q === 'auto' || (q === 'best' && mobile)) return autoPlaying ? `Auto (${autoPlaying})` : 'Auto';
-  if (q === 'best' || q === 'source') return 'Source';
+  if (q === 'best' || q === 'source') {
+    const src = sourceQuality?.trim();
+    if (src && !/^(best|source)$/i.test(src)) {
+      return /\(source\)$/i.test(src) ? src : `${src} (Source)`;
+    }
+    return 'Source';
+  }
   if (q === 'audio_only' || q === 'audio-only' || q === 'audio') return 'Audio only';
   return quality.charAt(0).toUpperCase() + quality.slice(1);
 }

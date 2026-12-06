@@ -207,11 +207,12 @@ const VideoPlayer = () => {
   // is mounted for the whole session, and a bare `useAppStore()` re-rendered it
   // on every unrelated store tick (toasts, mod logs, drops polling).
   const { getAvailableQualities, changeStreamQuality, handleStreamOffline, reloadStreamAndChat, restartStream, exitStream, toggleHome, setHomeActiveTab, setHomeSelectedCategory, createClip, openStreamerMedia, leaveOfflineRoomVod, openStreamCategory } = useAppStore.getState();
-  const { streamUrl, settings, activeQuality, adSource, isAutoSwitching, currentStream, isRestartingStream, isHomeActive, streamOriginCategory, isAuthenticated, currentMediaType, originalMediaUrl, vodPlayback, liveRewind, liveRewindAvailable, liveRewindAnchor, liveLeftOffSecs } = useAppStore(
+  const { streamUrl, settings, activeQuality, sourceQuality, adSource, isAutoSwitching, currentStream, isRestartingStream, isHomeActive, streamOriginCategory, isAuthenticated, currentMediaType, originalMediaUrl, vodPlayback, liveRewind, liveRewindAvailable, liveRewindAnchor, liveLeftOffSecs } = useAppStore(
     useShallow((s) => ({
       streamUrl: s.streamUrl,
       settings: s.settings,
       activeQuality: s.activeQuality,
+      sourceQuality: s.sourceQuality,
       adSource: s.adSource,
       isAutoSwitching: s.isAutoSwitching,
       currentStream: s.currentStream,
@@ -803,7 +804,7 @@ const VideoPlayer = () => {
       }
 
       // Determine the display value - use the actual quality being streamed
-      const currentQualityDisplay = qualityLabel(displayedQuality, autoNow);
+      const currentQualityDisplay = qualityLabel(displayedQuality, autoNow, undefined, sourceQuality);
 
       // Create quality menu item in main settings
       const settingsHome = settingsMenu.querySelector('[role="menu"]');
@@ -851,7 +852,7 @@ const VideoPlayer = () => {
               role="menuitemradio"
               aria-checked="${quality.toLowerCase() === displayedQuality.toLowerCase() ? 'true' : 'false'}"
             >
-              <span>${qualityLabel(quality)}</span>
+              <span>${qualityLabel(quality, undefined, undefined, sourceQuality)}</span>
             </button>
           `).join('')}
         `;
@@ -889,7 +890,7 @@ const VideoPlayer = () => {
             // Update value in main menu (with capitalization)
             const qualityValueSpan = settingsHome.querySelector('[data-plyr="quality"] .plyr__menu__value');
             if (qualityValueSpan) {
-              qualityValueSpan.textContent = qualityLabel(selectedQuality);
+              qualityValueSpan.textContent = qualityLabel(selectedQuality, undefined, undefined, sourceQuality);
             }
 
             // Close menu
@@ -903,7 +904,7 @@ const VideoPlayer = () => {
       }
     };
     buildMenu();
-  }, [availableQualities, settings.quality, activeQuality, changeStreamQuality]);
+  }, [availableQualities, settings.quality, activeQuality, sourceQuality, changeStreamQuality]);
 
   // Update time display for live streams: "LIVE" at the edge, the broadcast's
   // elapsed time at the playhead when behind it.
@@ -3178,8 +3179,8 @@ const VideoPlayer = () => {
   useEffect(() => {
     const value = containerRef.current?.querySelector('[data-plyr="quality"] .plyr__menu__value');
     if (!value) return;
-    value.textContent = qualityLabel(autoQuality ? 'auto' : (activeQuality ?? settings.quality), autoQuality);
-  }, [autoQuality, activeQuality, settings.quality]);
+    value.textContent = qualityLabel(autoQuality ? 'auto' : (activeQuality ?? settings.quality), autoQuality, undefined, sourceQuality);
+  }, [autoQuality, activeQuality, settings.quality, sourceQuality]);
 
   // Inject a "Stats" toggle into the Plyr settings (gear) menu, alongside Quality
   // and Speed, so the latency panel is opened from there (not a floating button).

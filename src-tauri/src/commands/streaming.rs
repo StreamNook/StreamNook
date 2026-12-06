@@ -123,6 +123,10 @@ pub struct StreamStartResult {
     /// always matches what was actually resolved — no separate probe needed.
     #[serde(default)]
     pub available: Vec<String>,
+    /// Actual resolution of the Source (`best`) rendition (e.g. `"1080p60"`),
+    /// so desktop's quality menu renders `"1080p60 (Source)"` instead of bare `"Source"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_quality: Option<String>,
     /// How the player should ingest `url`: absent (the default) and "hls" both
     /// mean an HLS playlist, "flv" means an FLV stream needing the mpegts path,
     /// "cast" (Android) means a Cast device plays it and `url` is a placeholder.
@@ -476,6 +480,19 @@ async fn start_provider_stream(
 
     let url = serve_provider_playback(provider, channel, quality, &resolved, None).await?;
     let portrait = provider_portrait(&resolved.qualities, &resolved.quality);
+    let source_quality = resolved
+        .qualities
+        .iter()
+        .find(|q| q.height.is_some())
+        .map(|q| {
+            let raw = q.name.trim();
+            if raw.len() > 9 && raw[raw.len() - 9..].eq_ignore_ascii_case(" (source)") {
+                raw[..raw.len() - 9].trim().to_string()
+            } else {
+                raw.to_string()
+            }
+        })
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("source") && !s.eq_ignore_ascii_case("best"));
     Ok(StreamStartResult {
         url,
         quality: resolved.quality,
@@ -483,6 +500,7 @@ async fn start_provider_stream(
         entitled: false,
         proxy_region: None,
         available: hls_master::quality_names(&resolved.qualities),
+        source_quality,
         clip_source: None,
         category: None,
         vod: None,
@@ -1072,6 +1090,7 @@ async fn start_stream_inner(
         entitled: r.status.entitled,
         proxy_region: r.status.proxy_region,
         available: r.available,
+        source_quality: r.source_quality,
         clip_source: None,
         category: None,
         vod: None,
@@ -1181,6 +1200,7 @@ async fn start_vod(
         entitled: false,
         proxy_region: None,
         available: r.available,
+        source_quality: r.source_quality,
         clip_source: None,
         category: info.category,
         kind: None,

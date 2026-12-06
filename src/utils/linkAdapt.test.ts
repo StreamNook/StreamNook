@@ -32,8 +32,11 @@ describe('quality labels', () => {
   it('reads best as the fixed source on the desktop and as Auto on the phones', () => {
     expect(qualityLabel('best', null, false)).toBe('Source');
     expect(qualityLabel('source', null, false)).toBe('Source');
+    expect(qualityLabel('best', null, false, '1080p60')).toBe('1080p60 (Source)');
+    expect(qualityLabel('source', null, false, '1440p60')).toBe('1440p60 (Source)');
+    expect(qualityLabel('best', null, false, '1080p60 (source)')).toBe('1080p60 (source)');
     expect(qualityLabel('best', '720p60', true)).toBe('Auto (720p60)');
-    expect(qualityLabel('best', null, true)).toBe('Auto');
+    expect(qualityLabel('best', null, true, '1080p60')).toBe('Auto');
   });
 
   it('leaves a named quality as it is, capitalized', () => {
