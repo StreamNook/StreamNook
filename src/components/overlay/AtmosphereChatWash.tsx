@@ -96,7 +96,7 @@ export const AtmosphereChatWash = ({
   // glow, and the mini wrapped gift + striped candy cane. Pure inline styles +
   // `.sn-nook-chat-snow` keyframes (provided by theme-nookmas.css in-app and
   // OverlayChat's <style> on overlays) so overlays match in-app chat 1:1.
-  if (atm.kind === 'nookmas-scene') {
+  if (atm.kind === 'nookmas-scene' && !atm.image) {
     return (
       <>
         <div
