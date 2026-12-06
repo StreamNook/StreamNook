@@ -923,6 +923,12 @@ pub fn run() {
         "msWebOOUI,msPdfOOUI,msSmartScreenProtection,AudioServiceOutOfProcess,CalculateNativeWinOcclusion",
         inherited_webview_args.as_deref(),
     );
+    // Match Linux CEF (linux_graphics.rs): let streams and custom notification
+    // sounds (`HTMLAudioElement.play()` / `AudioContext`) play without waiting
+    // for a click in each window (SN-789 #7).
+    if !webview_args.contains("--autoplay-policy=") {
+        webview_args.push_str(" --autoplay-policy=no-user-gesture-required");
+    }
     // Headless debugging: SN_CDP_PORT=<port> opens the webview's remote debug
     // port on localhost so tooling can inspect the live page (heap snapshots,
     // DOM counters, the cdp.mjs recipes). Per-launch opt-in through the

@@ -31,7 +31,9 @@ const CHANNEL_COOLDOWN: Duration = Duration::from_secs(3);
 /// read as one ping.
 const GLOBAL_COOLDOWN: Duration = Duration::from_millis(800);
 /// A message older than this when it arrives is replay, not news.
-const MAX_AGE_MS: i64 = 5_000;
+/// Wide enough to tolerate typical PC-vs-Twitch NTP clock skew when falling
+/// back to remote `tmi-sent-ts` (local `received_at_ms` is preferred below).
+const MAX_AGE_MS: i64 = 15_000;
 
 #[derive(Clone, Debug, PartialEq)]
 struct Tone {
@@ -143,9 +145,13 @@ pub fn refresh(settings: &Settings) {
     }
 }
 
-/// The message's server send time, when Twitch stamped one.
-fn sent_at_ms(msg: &ChatMessage) -> Option<i64> {
-    msg.tags.get("tmi-sent-ts").and_then(|v| v.parse::<i64>().ok())
+/// The message's freshness timestamp: prefers local `received_at_ms` (same
+/// clock domain as `Utc::now()`, immune to PC-vs-Twitch NTP skew, SN-789),
+/// falling back to Twitch's `tmi-sent-ts` when `received_at_ms` is absent.
+fn arrival_at_ms(msg: &ChatMessage) -> Option<i64> {
+    msg.received_at_ms
+        .map(|v| v as i64)
+        .or_else(|| msg.tags.get("tmi-sent-ts").and_then(|v| v.parse::<i64>().ok()))
 }
 
 const MULTICHAT_PREFIX: &str = "multichat-";
@@ -245,7 +251,7 @@ fn should_ping<'c>(
 
 /// Called for each live message after the rule engine has judged it.
 pub fn on_live_message(msg: &ChatMessage, mentioned: bool, reply_to_me: bool) {
-    if !mentioned && !reply_to_me {
+    if (!mentioned && !reply_to_me) || msg.metadata.from_backfill {
         return;
     }
     let Some(config) = CONFIG.read().ok().and_then(|g| g.clone()) else {
@@ -261,7 +267,7 @@ pub fn on_live_message(msg: &ChatMessage, mentioned: bool, reply_to_me: bool) {
             mentioned,
             reply_to_me,
             &channel,
-            sent_at_ms(msg),
+            arrival_at_ms(msg),
             chrono::Utc::now().timestamp_millis(),
             Instant::now(),
             &mut last,
@@ -451,5 +457,31 @@ mod tests {
         assert_eq!(config_from(&s).unwrap().mention.unwrap().path, None, "a sound no longer in the list");
         s.chat_design.mention_sound = Some("boop".into());
         assert_eq!(config_from(&s).unwrap().mention.unwrap().path, None, "a built-in tone has no file");
+    }
+
+    #[test]
+    fn arrival_at_ms_prefers_local_received_clock_over_skewed_tmi_ts() {
+        let mut msg = ChatMessage {
+            id: "m1".into(),
+            user_id: "1".into(),
+            username: "viewer".into(),
+            display_name: "Viewer".into(),
+            color: None,
+            badges: vec![],
+            timestamp: "0".into(),
+            content: "@me hi".into(),
+            provider: "twitch".into(),
+            channel: "#chan".into(),
+            emotes: vec![],
+            tags: HashMap::from([("tmi-sent-ts".into(), "1000000".into())]),
+            layout: Default::default(),
+            segments: vec![],
+            metadata: Default::default(),
+            received_at_ms: Some(1_045_000),
+            badges_resolved: false,
+        };
+        assert_eq!(arrival_at_ms(&msg), Some(1_045_000));
+        msg.received_at_ms = None;
+        assert_eq!(arrival_at_ms(&msg), Some(1_000_000));
     }
 }

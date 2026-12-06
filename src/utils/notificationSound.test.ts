@@ -72,6 +72,86 @@ describe('playNotificationSound', () => {
     expect(tonesStarted).toBe(8);
   });
 
+  it('awaits resume() when the shared AudioContext is suspended (SN-789)', async () => {
+    let resumeCalls = 0;
+    class SuspendedAudioContext extends FakeAudioContext {
+      state = 'suspended';
+      resume() {
+        resumeCalls += 1;
+        this.state = 'running';
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal('window', { AudioContext: SuspendedAudioContext });
+    vi.resetModules();
+    const { playSound } = await import('./notificationSound');
+    playSound('boop');
+    expect(resumeCalls).toBe(1);
+    expect(tonesStarted).toBe(0);
+    await Promise.resolve();
+    expect(tonesStarted).toBe(1);
+  });
+
+  it('recreates a closed AudioContext on next play (SN-789)', async () => {
+    let created = 0;
+    let instance: FakeAudioContext | null = null;
+    class TrackingAudioContext extends FakeAudioContext {
+      constructor() {
+        super();
+        created += 1;
+        instance = this;
+      }
+    }
+    vi.stubGlobal('window', { AudioContext: TrackingAudioContext });
+    vi.resetModules();
+    const { playSound } = await import('./notificationSound');
+    playSound('boop');
+    expect(created).toBe(1);
+    instance!.state = 'closed';
+    playSound('boop');
+    expect(created).toBe(2);
+    expect(tonesStarted).toBe(2);
+  });
+
+  it('prefers receivedAtMs over skewed sentAtMs and skips backfill in playSoundThrottled (SN-789)', async () => {
+    const { playSoundThrottled } = await import('./notificationSound');
+    const now = Date.now();
+    // Backfill never plays even when fresh.
+    playSoundThrottled({ key: 'p1', soundId: 'boop', fromBackfill: true, receivedAtMs: now, sentAtMs: now });
+    expect(tonesStarted).toBe(0);
+    // Skewed server clock (>15s behind) still plays when local receivedAtMs is fresh.
+    playSoundThrottled({ key: 'p1', soundId: 'boop', fromBackfill: false, receivedAtMs: now - 200, sentAtMs: now - 30_000 });
+    expect(tonesStarted).toBe(1);
+  });
+
+  it('falls back to boop and evicts broken Audio elements when custom sound fails (SN-789)', async () => {
+    let audioConstructed = 0;
+    class FailingAudio {
+      dataset: Record<string, string> = {};
+      volume = 1;
+      currentTime = 0;
+      error: { code: number } | null = null;
+      constructor() {
+        audioConstructed += 1;
+      }
+      play() {
+        this.error = { code: 4 };
+        const err = new Error('unsupported source');
+        err.name = 'NotSupportedError';
+        return Promise.reject(err);
+      }
+    }
+    vi.stubGlobal('Audio', FailingAudio);
+    const { playSoundFile } = await import('./notificationSound');
+    playSoundFile('file:custom1', 'C:/Users/zoox/Desktop/ping.mp3', 100);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(tonesStarted).toBe(1);
+    // Evicted after error so next call creates a fresh element instead of reusing the broken one.
+    playSoundFile('file:custom1', 'C:/Users/zoox/Desktop/ping.mp3', 100);
+    expect(audioConstructed).toBe(2);
+  });
+
   describe('playTestNotificationSound', () => {
     const on = { play_sound: true, sound_type: 'boop' };
 

@@ -113,12 +113,16 @@ pub async fn get_inbox_view(
     }
 }
 
-/// Mark these entries read, or all of them when `ids` is absent.
+/// Mark these entries read, every entry admitted by `filter` when `filter` is
+/// passed without `ids` (SN-791), or all of them when both are absent.
 /// Saved at once, like the other inbox edits below: a phone may end the app
 /// right after, and a read lost there comes back as new on the next launch.
 #[tauri::command]
-pub async fn mark_mentions_read(ids: Option<Vec<String>>) {
-    mention_inbox::mark_read(ids);
+pub async fn mark_mentions_read(ids: Option<Vec<String>>, filter: Option<mention_inbox::InboxFilter>) {
+    match (ids, filter) {
+        (None, Some(f)) => mention_inbox::mark_read_filtered(f),
+        (ids, _) => mention_inbox::mark_read(ids),
+    }
     if let Ok(Err(e)) = tokio::task::spawn_blocking(mention_inbox::flush_now).await {
         log::warn!("[MentionInbox] mark_mentions_read flush failed: {e}");
     }

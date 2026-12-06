@@ -661,6 +661,17 @@ impl Inbox {
         changed
     }
 
+    /// Mark every unread entry admitted by `filter` read (SN-791: e.g. only
+    /// Mentions or only Highlights without touching other tabs).
+    pub fn mark_read_filtered(&mut self, filter: InboxFilter) -> bool {
+        let mut changed = false;
+        for e in self.entries.iter_mut().filter(|e| !e.read && filter.admits(e.kind)) {
+            e.read = true;
+            changed = true;
+        }
+        changed
+    }
+
     pub fn mark_room_read(&mut self, room: &str) -> bool {
         let mut changed = false;
         for e in self.entries.iter_mut().filter(|e| !e.read && e.room == room) {
@@ -2113,9 +2124,16 @@ fn with_inbox_level<R>(owner: String, sources: Vec<String>, f: impl FnOnce(&mut 
         crate::services::mention_pins::inbox_loaded();
     }
     if let Some((by_room, total)) = counts {
-        unread_tx().send_replace(Arc::new(by_room));
+        let by_room_arc = Arc::new(by_room);
+        unread_tx().send_replace(Arc::clone(&by_room_arc));
         if let Some(app) = crate::services::providers::app_handle() {
-            let _ = app.emit(CHANGED_EVENT, serde_json::json!({ "unread_total": total }));
+            let _ = app.emit(
+                CHANGED_EVENT,
+                serde_json::json!({
+                    "unread_total": total,
+                    "unread_by_room": by_room_arc.as_ref(),
+                }),
+            );
             if let Some(settled) = &settled {
                 let _ = app.emit(SETTLED_EVENT, settled);
             }
@@ -2417,6 +2435,10 @@ pub fn badge_counts() -> (u32, u32) {
 
 pub fn mark_read(ids: Option<Vec<String>>) {
     let _ = with_inbox(|inbox| ((), inbox.mark_read(ids.as_deref())));
+}
+
+pub fn mark_read_filtered(filter: InboxFilter) {
+    let _ = with_inbox(|inbox| ((), inbox.mark_read_filtered(filter)));
 }
 
 pub fn remove(id: &str) {
@@ -4012,5 +4034,23 @@ mod tests {
         let st = next_state(visible, "kick-5550001".into(), Inbox::default());
         assert!(st.inbox.visible.contains("kick:xqc"));
         assert!(!st.dirty && st.merged.is_empty());
+    }
+
+    #[test]
+    fn mark_read_filtered_only_marks_matching_tab_entries() {
+        let mut mention = entry("m1", "xqc", NOW);
+        mention.kind = MentionKind::Mention;
+        let mut reply = entry("r1", "xqc", NOW + 1);
+        reply.kind = MentionKind::Reply;
+        let mut word = entry("w1", "xqc", NOW + 2);
+        word.kind = MentionKind::Word;
+        let mut inbox = inbox_of(vec![mention, reply, word]);
+        assert!(inbox.mark_read_filtered(InboxFilter::Mentions));
+        assert!(inbox.entries.iter().find(|e| e.id == "m1").unwrap().read);
+        assert!(inbox.entries.iter().find(|e| e.id == "r1").unwrap().read);
+        assert!(!inbox.entries.iter().find(|e| e.id == "w1").unwrap().read);
+        assert!(!inbox.mark_read_filtered(InboxFilter::Mentions));
+        assert!(inbox.mark_read_filtered(InboxFilter::Highlights));
+        assert!(inbox.entries.iter().find(|e| e.id == "w1").unwrap().read);
     }
 }

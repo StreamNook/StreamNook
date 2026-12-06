@@ -171,4 +171,28 @@ describe('a held-back chat that outran Rust\'s ring', () => {
     );
     expect(backfills).toHaveLength(0);
   });
+
+  it('clears held mention badge when mention inbox marks the room read (SN-792)', async () => {
+    const { acquireChannel, reconcileHeldMentions, useChatConnectionStore } = await import('./chatConnectionStore');
+    const opening = acquireChannel('parkroom', '42', 'twitch', { background: true });
+    await settle();
+    await opening;
+    const socket = FakeSocket.opened.at(-1);
+    if (!socket) throw new Error('no socket opened');
+
+    socket.frame('PARKED_TICK:3:5:parkroom');
+    expect(useChatConnectionStore.getState().channels.get('parkroom')?.heldMentions).toBe(3);
+
+    // Partial read (3 -> 1) clamps without inflating on older unread counts.
+    reconcileHeldMentions({ parkroom: 1 });
+    expect(useChatConnectionStore.getState().channels.get('parkroom')?.heldMentions).toBe(1);
+    reconcileHeldMentions({ parkroom: 5 });
+    expect(useChatConnectionStore.getState().channels.get('parkroom')?.heldMentions).toBe(1);
+
+    // Marking all mentions read clears the badge to 0 and absorbs an in-flight tick.
+    reconcileHeldMentions({});
+    expect(useChatConnectionStore.getState().channels.get('parkroom')?.heldMentions).toBe(0);
+    socket.frame('PARKED_TICK:1:1:parkroom');
+    expect(useChatConnectionStore.getState().channels.get('parkroom')?.heldMentions).toBe(0);
+  });
 });

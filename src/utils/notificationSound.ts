@@ -122,21 +122,47 @@ function playRetro(ctx: AudioContext, out: AudioNode, id: RetroId): void {
 }
 
 let globalAudioContext: AudioContext | null = null;
+let audioUnlockInstalled = false;
+
+function ensureAudioUnlock(): void {
+  if (audioUnlockInstalled || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+  audioUnlockInstalled = true;
+  const unlock = () => {
+    if (globalAudioContext && globalAudioContext.state === 'suspended') {
+      globalAudioContext.resume().catch(() => {});
+    }
+  };
+  window.addEventListener('pointerdown', unlock, { passive: true, capture: true });
+  window.addEventListener('keydown', unlock, { passive: true, capture: true });
+}
 
 function getSharedAudioContext(): AudioContext | null {
   try {
+    ensureAudioUnlock();
+    if (globalAudioContext && globalAudioContext.state === 'closed') {
+      globalAudioContext = null;
+    }
     if (!globalAudioContext) {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AC) return null;
       globalAudioContext = new AC();
     }
-    if (globalAudioContext.state === 'suspended') {
-      globalAudioContext.resume().catch(() => {});
-    }
     return globalAudioContext;
   } catch {
     return null;
   }
+}
+
+/** Run `play` once `ctx` is running. Synchronous when already running so tests
+ *  and gesture-driven previews fire immediately; awaits `resume()` when
+ *  Chromium/WebView2 suspended the context (SN-789) so tones are never
+ *  scheduled against a frozen `currentTime` and dropped. */
+function runWithRunningContext(ctx: AudioContext, play: (running: AudioContext) => void): void {
+  if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+    void ctx.resume().then(() => play(ctx)).catch(() => {});
+    return;
+  }
+  play(ctx);
 }
 
 /** Any sound reference: a built-in tone id or a custom `file:<id>`. */
@@ -169,14 +195,34 @@ function playCustomSound(id: string, scale: number): void {
 
 function playFile(id: string, path: string, scale: number): void {
   let el = fileAudio.get(id);
-  if (!el || el.dataset.path !== path) {
+  if (!el || el.dataset.path !== path || el.error) {
     el = new Audio(convertFileSrc(path));
     el.dataset.path = path;
     fileAudio.set(id, el);
   }
-  el.volume = Math.min(1, FILE_BASE_VOLUME * scale);
-  el.currentTime = 0;
-  el.play().catch((err) => Logger.debug('[Sound] custom play failed:', err));
+  const active = el;
+  active.volume = Math.min(1, FILE_BASE_VOLUME * scale);
+  try {
+    active.currentTime = 0;
+  } catch {
+    // Setting currentTime before HAVE_METADATA can throw on some WebViews.
+  }
+  const playPromise = active.play();
+  if (playPromise && typeof playPromise.catch === 'function') {
+    playPromise.catch((err: unknown) => {
+      const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
+      if (name === 'AbortError') return;
+      Logger.warn('[Sound] custom play failed:', path, err);
+      if (active.error || name === 'NotSupportedError') {
+        if (fileAudio.get(id) === active) fileAudio.delete(id);
+      }
+      // If a custom sound file is missing, blocked by asset scope, or failed
+      // to decode, fall back to a soft built-in tone instead of silent pings.
+      if (name !== 'NotAllowedError') {
+        playSound('boop', Math.round(scale * 100));
+      }
+    });
+  }
 }
 
 /** A custom sound whose file is already known (the mention ping carries it),
@@ -200,93 +246,97 @@ export function playSound(soundId: SoundRef | undefined | null, volume?: number 
   if (!ctx) return;
 
   if (Object.hasOwn(RETRO, soundId)) {
-    try {
-      const volumeNode = ctx.createGain();
-      volumeNode.gain.value = scale;
-      volumeNode.connect(ctx.destination);
-      playRetro(ctx, volumeNode, soundId as RetroId);
-    } catch (error) {
-      Logger.warn('Could not play notification sound:', error);
-    }
+    runWithRunningContext(ctx, (running) => {
+      try {
+        const volumeNode = running.createGain();
+        volumeNode.gain.value = scale;
+        volumeNode.connect(running.destination);
+        playRetro(running, volumeNode, soundId as RetroId);
+      } catch (error) {
+        Logger.warn('Could not play notification sound:', error);
+      }
+    });
     return;
   }
 
-  try {
-    const oscillator = ctx.createOscillator();
-    const gainNode = ctx.createGain();
-    // The tones below are shaped at their own level; the volume setting scales
-    // the whole envelope after it.
-    const volumeNode = ctx.createGain();
-    volumeNode.gain.value = scale;
-    oscillator.connect(gainNode);
-    gainNode.connect(volumeNode);
-    volumeNode.connect(ctx.destination);
+  runWithRunningContext(ctx, (running) => {
+    try {
+      const oscillator = running.createOscillator();
+      const gainNode = running.createGain();
+      // The tones below are shaped at their own level; the volume setting scales
+      // the whole envelope after it.
+      const volumeNode = running.createGain();
+      volumeNode.gain.value = scale;
+      oscillator.connect(gainNode);
+      gainNode.connect(volumeNode);
+      volumeNode.connect(running.destination);
 
-    const t = ctx.currentTime;
+      const t = running.currentTime;
 
-    switch (soundId) {
-      case 'tick':
-        oscillator.type = 'triangle';
-        oscillator.frequency.setValueAtTime(280, t);
-        oscillator.frequency.exponentialRampToValueAtTime(180, t + 0.08);
-        gainNode.gain.setValueAtTime(0, t);
-        gainNode.gain.linearRampToValueAtTime(0.08, t + 0.01);
-        gainNode.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
-        oscillator.start(t);
-        oscillator.stop(t + 0.15);
-        break;
+      switch (soundId) {
+        case 'tick':
+          oscillator.type = 'triangle';
+          oscillator.frequency.setValueAtTime(280, t);
+          oscillator.frequency.exponentialRampToValueAtTime(180, t + 0.08);
+          gainNode.gain.setValueAtTime(0, t);
+          gainNode.gain.linearRampToValueAtTime(0.08, t + 0.01);
+          gainNode.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+          oscillator.start(t);
+          oscillator.stop(t + 0.15);
+          break;
 
-      case 'soft':
-        oscillator.type = 'triangle';
-        oscillator.frequency.setValueAtTime(420, t);
-        oscillator.frequency.exponentialRampToValueAtTime(320, t + 0.3);
-        gainNode.gain.setValueAtTime(0, t);
-        gainNode.gain.linearRampToValueAtTime(0.06, t + 0.04);
-        gainNode.gain.setValueAtTime(0.05, t + 0.15);
-        gainNode.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
-        oscillator.start(t);
-        oscillator.stop(t + 0.5);
-        break;
+        case 'soft':
+          oscillator.type = 'triangle';
+          oscillator.frequency.setValueAtTime(420, t);
+          oscillator.frequency.exponentialRampToValueAtTime(320, t + 0.3);
+          gainNode.gain.setValueAtTime(0, t);
+          gainNode.gain.linearRampToValueAtTime(0.06, t + 0.04);
+          gainNode.gain.setValueAtTime(0.05, t + 0.15);
+          gainNode.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+          oscillator.start(t);
+          oscillator.stop(t + 0.5);
+          break;
 
-      case 'whisper':
-        oscillator.type = 'sine';
-        oscillator.frequency.setValueAtTime(520, t);
-        oscillator.frequency.exponentialRampToValueAtTime(380, t + 0.12);
-        gainNode.gain.setValueAtTime(0, t);
-        gainNode.gain.linearRampToValueAtTime(0.07, t + 0.02);
-        gainNode.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
-        oscillator.start(t);
-        oscillator.stop(t + 0.25);
-        break;
+        case 'whisper':
+          oscillator.type = 'sine';
+          oscillator.frequency.setValueAtTime(520, t);
+          oscillator.frequency.exponentialRampToValueAtTime(380, t + 0.12);
+          gainNode.gain.setValueAtTime(0, t);
+          gainNode.gain.linearRampToValueAtTime(0.07, t + 0.02);
+          gainNode.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+          oscillator.start(t);
+          oscillator.stop(t + 0.25);
+          break;
 
-      case 'gentle':
-        oscillator.type = 'sine';
-        oscillator.frequency.setValueAtTime(550, t);
-        oscillator.frequency.setValueAtTime(580, t + 0.1);
-        oscillator.frequency.exponentialRampToValueAtTime(480, t + 0.6);
-        gainNode.gain.setValueAtTime(0, t);
-        gainNode.gain.linearRampToValueAtTime(0.05, t + 0.08);
-        gainNode.gain.setValueAtTime(0.04, t + 0.25);
-        gainNode.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
-        oscillator.start(t);
-        oscillator.stop(t + 0.7);
-        break;
+        case 'gentle':
+          oscillator.type = 'sine';
+          oscillator.frequency.setValueAtTime(550, t);
+          oscillator.frequency.setValueAtTime(580, t + 0.1);
+          oscillator.frequency.exponentialRampToValueAtTime(480, t + 0.6);
+          gainNode.gain.setValueAtTime(0, t);
+          gainNode.gain.linearRampToValueAtTime(0.05, t + 0.08);
+          gainNode.gain.setValueAtTime(0.04, t + 0.25);
+          gainNode.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+          oscillator.start(t);
+          oscillator.stop(t + 0.7);
+          break;
 
-      case 'boop':
-      default:
-        oscillator.type = 'sine';
-        oscillator.frequency.setValueAtTime(800, t);
-        oscillator.frequency.exponentialRampToValueAtTime(400, t + 0.1);
-        gainNode.gain.setValueAtTime(0, t);
-        gainNode.gain.linearRampToValueAtTime(0.15, t + 0.05);
-        gainNode.gain.exponentialRampToValueAtTime(0.01, t + 0.3);
-        oscillator.start(t);
-        oscillator.stop(t + 0.3);
-        break;
+        case 'boop':
+        default:
+          oscillator.type = 'sine';
+          oscillator.frequency.setValueAtTime(800, t);
+          oscillator.frequency.exponentialRampToValueAtTime(400, t + 0.1);
+          gainNode.gain.setValueAtTime(0, t);
+          gainNode.gain.linearRampToValueAtTime(0.15, t + 0.05);
+          gainNode.gain.exponentialRampToValueAtTime(0.01, t + 0.3);
+          oscillator.start(t);
+          oscillator.stop(t + 0.3);
+          break;
+      }
+    } catch (error) {
+      Logger.warn('Could not play notification sound:', error);
     }
-  } catch (error) {
-    Logger.warn('Could not play notification sound:', error);
-  }
+  });
 }
 
 // Notification sounds (go-live, whisper, drops, badges, ...) share one gate.
@@ -322,15 +372,17 @@ const DEFAULT_COOLDOWN_MS = 3000;
 // Older messages (history backfill, reconnect replay) shouldn't fire sounds —
 // only treat a message as "live" if its server-stamped send time is within
 // this window of now. tmi-sent-ts is millis since epoch.
-const BACKFILL_SKIP_MS = 5000;
+const BACKFILL_SKIP_MS = 15000;
 
 export interface SoundPlayOptions {
   key: string;
   soundId: SoundRef | null | undefined;
   cooldownMs?: number;
-  // Server-stamped send time (e.g. tmi-sent-ts). When set, plays only fire if
-  // the message is at most BACKFILL_SKIP_MS old — prevents the audio storm
-  // that would otherwise hit when a chat first loads recent history.
+  /** True when the message came from history backfill rather than live IRC. */
+  fromBackfill?: boolean;
+  /** Local arrival clock stamped by Rust (`received_at_ms`); immune to NTP skew. */
+  receivedAtMs?: number | null;
+  // Server-stamped send time (e.g. tmi-sent-ts). Fallback when receivedAtMs is absent.
   sentAtMs?: number | null;
 }
 
@@ -338,12 +390,20 @@ export function playSoundThrottled({
   key,
   soundId,
   cooldownMs = DEFAULT_COOLDOWN_MS,
+  fromBackfill,
+  receivedAtMs,
   sentAtMs,
 }: SoundPlayOptions): void {
-  if (!soundId) return;
+  if (!soundId || fromBackfill) return;
   // Streamer mode: no pings on stream.
   if (isStreamerModeActive()) return;
-  if (sentAtMs != null && Number.isFinite(sentAtMs) && Date.now() - sentAtMs > BACKFILL_SKIP_MS) {
+  const ageAnchor =
+    receivedAtMs != null && Number.isFinite(receivedAtMs)
+      ? receivedAtMs
+      : sentAtMs != null && Number.isFinite(sentAtMs)
+        ? sentAtMs
+        : null;
+  if (ageAnchor != null && Date.now() - ageAnchor > BACKFILL_SKIP_MS) {
     return;
   }
   const now = Date.now();

@@ -905,8 +905,16 @@ const DynamicIsland = () => {
     // A mention Rust decided to announce now. Its gate already checked the
     // setting, streamer mode, the per-chat cooldown, the message's age and
     // that the chat is not on screen; the island adds only its own switches.
-    // No sound here: a mention or reply already rang the mention ping, and a
-    // highlight phrase its own rule's sound.
+    // Play the notification sound when no dedicated mention/reply ping is set
+    // (SN-789: Notification sound was silent for mentions whenever the separate
+    // Chat > Mention sound dropdown was left on "No sound").
+    const mentionSoundConfigured = !!(settings.chat_design?.mention_sound && settings.chat_design.mention_sound.trim() && settings.chat_design.mention_sound !== 'none');
+    const replySoundConfigured = (() => {
+        const own = settings.chat_design?.reply_sound?.trim();
+        if (own === 'none') return false;
+        if (own) return true;
+        return (settings.chat_design?.mention_sound_replies ?? true) && mentionSoundConfigured;
+    })();
     useEffect(() => {
         if (IS_MOBILE) return;
         const unlisten = listen<MentionEntry>(MENTION_NOTIFY_EVENT, (event) => {
@@ -914,9 +922,20 @@ const DynamicIsland = () => {
             const entry = event.payload;
             if (!entry?.id) return;
             showPreviewOf(toMentionItem(entry));
+            if (soundEnabled) {
+                const handledByPing =
+                    entry.kind === 'reply'
+                        ? replySoundConfigured
+                        : entry.kind === 'mention' || entry.kind === 'gift'
+                        ? mentionSoundConfigured
+                        : false;
+                if (!handledByPing) {
+                    playNotificationSound();
+                }
+            }
         });
         return () => { unlisten.then((fn) => fn()); };
-    }, [notificationsEnabled, useDynamicIsland, showPreviewOf]);
+    }, [notificationsEnabled, useDynamicIsland, showPreviewOf, soundEnabled, mentionSoundConfigured, replySoundConfigured, playNotificationSound]);
 
     // Mirror action-feedback toasts (fired from anywhere via AppStore.addToast)
     // into the notification center: these are notifications too, so they leave a
@@ -1972,6 +1991,24 @@ const DynamicIsland = () => {
         }
     };
 
+    // Mark the active tab's unread rows read (SN-791): All marks everything;
+    // Mentions, Highlights, and Whispers mark only their own kind so filtering
+    // to mentions only still offers a one-click mark-as-read action.
+    const markActiveTabAsRead = () => {
+        if (inboxFilter === 'all') {
+            markAllAsRead();
+            return;
+        }
+        inbox.patch((rows) => readRows(rows, null));
+        if (inboxFilter === 'whispers') {
+            invoke('whisper_mark_all_read')
+                .catch((e) => Logger.debug('[DynamicIsland] whisper_mark_all_read failed:', e));
+        } else {
+            invoke('mark_mentions_read', { filter: inboxFilter })
+                .catch((e) => Logger.debug('[DynamicIsland] mark_mentions_read failed:', e));
+        }
+    };
+
     // Get unread count: the island's own, plus Rust's island count (every unread
     // mention and whisper the island lists, loaded or not).
     const unreadCount = notifications.filter(n => !n.read).length + islandUnread;
@@ -2161,9 +2198,23 @@ const DynamicIsland = () => {
     const dayHeadersHeight = hasSeveralDays ? dayCount * DAY_HEADER_HEIGHT : 0;
     // The tabs, once Rust has said which there are.
     const showTabs = inbox.chips.length > 1;
-    // The header's bulk actions speak for the whole history, so they live on
-    // the All tab; a narrower tab keeps each row's own.
+    // Clear all still applies to the full history on the All tab; Mark read
+    // follows the active tab so filtered views (Mentions, Highlights, Whispers)
+    // can mark their own unread items read directly (SN-791).
     const onAllTab = !streaksTabActive && inboxFilter === 'all';
+    const activeChipUnread = inbox.chips.find((c) => c.id === inboxFilter)?.unread ?? 0;
+    const activeTabUnread = streaksTabActive
+        ? 0
+        : onAllTab
+        ? unreadCount
+        : Math.max(activeChipUnread, inbox.rows.filter(rowUnread).length);
+    const markTabReadLabel = onAllTab
+        ? 'Mark all read'
+        : inboxFilter === 'mentions'
+        ? 'Mark mentions read'
+        : inboxFilter === 'highlights'
+        ? 'Mark highlights read'
+        : 'Mark whispers read';
     const overflow = items.length - shown.length;
 
     return (
@@ -2519,16 +2570,16 @@ const DynamicIsland = () => {
                                             <GearSix size={16} />
                                         </button>
                                     </Tooltip>
-                                    {onAllTab && unreadCount > 0 && (
-                                        <Tooltip content="Mark all read" side="bottom">
+                                    {!streaksTabActive && activeTabUnread > 0 && (
+                                        <Tooltip content={markTabReadLabel} side="bottom">
                                             <button
                                                 type="button"
                                                 onClick={(e) => {
                                                     e.stopPropagation();
-                                                    markAllAsRead();
+                                                    markActiveTabAsRead();
                                                 }}
                                                 className="sn-notif-action"
-                                                aria-label="Mark all read"
+                                                aria-label={markTabReadLabel}
                                                 // Changes nothing on screen behind the
                                                 // panel, so it keeps the player's full screen.
                                                 data-keeps-player-fullscreen

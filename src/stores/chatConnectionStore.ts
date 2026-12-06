@@ -2597,8 +2597,17 @@ function handleWsMessage(raw: string) {
   if (raw.startsWith('PARKED_TICK:')) {
     const m = /^PARKED_TICK:(\d+):(\d+):(.+)$/.exec(raw);
     if (m) {
+      const roomKey = m[3].toLowerCase();
       withSlice(m[3], (slice) => {
         slice.heldMentions += Number(m[1]);
+        const clearedUntil = heldMentionClearedUntil.get(roomKey);
+        if (clearedUntil !== undefined) {
+          if (Date.now() <= clearedUntil) {
+            slice.heldMentions = Math.min(slice.heldMentions, lastInboxUnreadByRoom[roomKey] ?? 0);
+          } else {
+            heldMentionClearedUntil.delete(roomKey);
+          }
+        }
         slice.heldRows += Number(m[2]);
       });
     }
@@ -3767,6 +3776,7 @@ export async function acquireChannel(
   // never rose and each acquire silently replaced the previous slice.
   const key = sliceLookupKey(provider, channel);
   if (provider === 'twitch') ensureRoomModLogListener();
+  ensureMentionInboxReadListener();
   const state = useChatConnectionStore.getState();
   const existing = state.channels.get(key);
 
@@ -4410,6 +4420,65 @@ function ensureRoomModLogListener(): void {
     .catch((e) => {
       roomModLogListening = false;
       Logger.debug('[ChatStore] room-mod-log listener unavailable:', e);
+    });
+}
+
+const HELD_MENTION_CLEAR_GRACE_MS = 1500;
+let mentionInboxReadListening = false;
+let lastInboxUnreadByRoom: Record<string, number> = {};
+const heldMentionClearedUntil = new Map<string, number>();
+
+/**
+ * Reconcile held-back mention badges against Rust's authoritative per-room
+ * unread counts when the mention inbox changes (SN-792). Marking a mention
+ * read in Notifications must clear the unread mention badge on docked chat
+ * tabs and MultiChat tabs without waiting to open that chat.
+ */
+export function reconcileHeldMentions(unreadByRoom: Record<string, number> | undefined | null): void {
+  if (!unreadByRoom || typeof unreadByRoom !== 'object') return;
+  const now = Date.now();
+  const normalized: Record<string, number> = {};
+  for (const [k, v] of Object.entries(unreadByRoom)) {
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      normalized[k.toLowerCase()] = v;
+    }
+  }
+  const prev = lastInboxUnreadByRoom;
+  lastInboxUnreadByRoom = normalized;
+
+  const roomsToCheck = new Set([...Object.keys(prev), ...Object.keys(normalized)]);
+  const channels = useChatConnectionStore.getState().channels;
+  for (const key of channels.keys()) roomsToCheck.add(key);
+
+  const touched: string[] = [];
+  for (const key of roomsToCheck) {
+    const nextUnread = normalized[key] ?? 0;
+    const prevUnread = prev[key] ?? 0;
+    const slice = channels.get(key);
+    const decreased = nextUnread < prevUnread || (slice !== undefined && nextUnread < slice.heldMentions);
+    if (decreased) {
+      heldMentionClearedUntil.set(key, now + HELD_MENTION_CLEAR_GRACE_MS);
+    }
+    if (slice && slice.heldMentions > nextUnread) {
+      slice.heldMentions = nextUnread;
+      touched.push(slice.channel);
+    }
+  }
+  if (touched.length > 0) bumpRevisionFor(touched);
+}
+
+function ensureMentionInboxReadListener(): void {
+  if (mentionInboxReadListening) return;
+  mentionInboxReadListening = true;
+  void Promise.resolve()
+    .then(() =>
+      listen<{ unread_total?: number; unread_by_room?: Record<string, number> }>('mention-inbox-changed', (e) => {
+        if (e.payload?.unread_by_room) reconcileHeldMentions(e.payload.unread_by_room);
+      }),
+    )
+    .catch((e) => {
+      mentionInboxReadListening = false;
+      Logger.debug('[ChatStore] mention-inbox-changed listener unavailable:', e);
     });
 }
 
