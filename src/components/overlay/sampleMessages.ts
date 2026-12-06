@@ -41,6 +41,8 @@ export interface OverlayAtmosphere {
   baseColor: string;
   baseLayers?: string;
   image?: string;
+  /** CSS background-position for image washes (defaults to 'center'). */
+  imagePosition?: string;
   layers?: string;
   layers2?: string;
   /** 1px gradient edge down the left of the row ('none' = no edge). */

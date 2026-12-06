@@ -14,6 +14,8 @@ export interface AtmosphereWashData {
   baseColor: string;
   baseLayers?: string;
   image?: string;
+  /** CSS background-position for image washes (defaults to 'center'). */
+  imagePosition?: string;
   layers?: string;
   layers2?: string;
   /** 'none' = no edge drawn. */
@@ -77,7 +79,7 @@ export const AtmosphereChatWash = ({
                 inset: atm.chatBlur ? -atm.chatBlur * 2 : 0,
                 backgroundImage: `url(${atm.image})`,
                 backgroundSize: 'cover',
-                backgroundPosition: 'center',
+                backgroundPosition: atm.imagePosition ?? 'center',
                 filter: atm.chatBlur ? `blur(${atm.chatBlur}px)` : undefined,
               }}
             />
