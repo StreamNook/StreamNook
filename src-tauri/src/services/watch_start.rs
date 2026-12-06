@@ -448,6 +448,14 @@ async fn follow(app: AppHandle, ticket: u64, login: String, row: TwitchStream) {
             log::warn!("[WatchStart] no broadcaster id for {login}; drops and points monitoring off for this session");
             let _ = crate::commands::drops::stop_drops_monitoring(state.clone()).await;
         } else {
+            // A solo stream holds one slot only: drop any leftover MultiNook secondary slot.
+            state.watch_heartbeat.clear_secondary_target().await;
+            state
+                .background_service
+                .lock()
+                .await
+                .set_secondary_watched_channel(None)
+                .await;
             crate::commands::drops::monitor_watched_channel(&app, row.user_id.clone(), login.clone()).await;
             let _ = streaming::register_active_channel_inner(row.user_id.clone(), &state).await;
         }
@@ -746,7 +754,16 @@ pub async fn earning_after_grid(app: &AppHandle) {
                     }
                 }
             }
-            AfterGrid::Follow(id, login) => crate::commands::drops::monitor_watched_channel(app, id, login).await,
+            AfterGrid::Follow(id, login) => {
+                state.watch_heartbeat.clear_secondary_target().await;
+                state
+                    .background_service
+                    .lock()
+                    .await
+                    .set_secondary_watched_channel(None)
+                    .await;
+                crate::commands::drops::monitor_watched_channel(app, id, login).await;
+            }
             AfterGrid::Stop => {
                 let _ = crate::commands::drops::stop_drops_monitoring(state.clone()).await;
             }

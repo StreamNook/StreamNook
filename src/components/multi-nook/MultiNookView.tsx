@@ -228,24 +228,41 @@ export const MultiNookView: React.FC = () => {
   }, []);
 
   // The tile whose chat is shown carries the watch EventSub socket, drops
-  // monitoring and the predictions set; Rust moves all three
-  // (services/watch_session.rs). This only declares the tile, keyed on its
-  // identity so a volume drag never re-sends it. Only this grid declares: a
-  // popout chat is not a viewing context and must not take the socket.
+  // monitoring and the predictions set; a second playing Twitch tile carries
+  // channel-points presence only (matching 2 Twitch browser tabs). Rust moves
+  // all of them (services/watch_session.rs). Keyed on focus + ordered Twitch
+  // tile identity/docked state so a volume drag never re-sends it. Only this
+  // grid declares: a popout chat is not a viewing context and must not take
+  // the socket.
   const activeChatChannelId = usemultiNookStore((s) => s.activeChatChannelId);
   const focusTile = useMemo(() => activeChatSlot(slots, activeChatChannelId), [slots, activeChatChannelId]);
   const focusProvider = focusTile?.provider ?? 'twitch';
   const focusLogin = focusTile?.channelLogin ?? '';
   const focusId = focusTile?.channelId ?? '';
+  const gridTilesKey = useMemo(
+    () =>
+      slots
+        .filter((s) => (s.provider ?? 'twitch') === 'twitch' && s.channelLogin)
+        .map((s) => `${s.id}\u0000${s.channelLogin.toLowerCase()}\u0000${s.channelId ?? ''}\u0000${s.isMinimized ? '1' : '0'}`)
+        .join('\u0001'),
+    [slots],
+  );
   useEffect(() => {
+    const tiles = gridTilesKey
+      ? gridTilesKey.split('\u0001').map((entry) => {
+          const [slot_id, login, user_id, min] = entry.split('\u0000');
+          return { slot_id, provider: 'twitch', login, user_id, minimized: min === '1' };
+        })
+      : [];
     invoke('set_multi_nook_focus', {
       focus: focusLogin ? { provider: focusProvider, login: focusLogin, user_id: focusId } : null,
+      tiles,
     }).catch((err) => Logger.warn('[MultiNook] focus update failed:', err));
-  }, [focusProvider, focusLogin, focusId]);
+  }, [focusProvider, focusLogin, focusId, gridTilesKey]);
   useEffect(
     () => () => {
       // Leaving MultiNook hands the socket back to the solo stream, if any.
-      invoke('set_multi_nook_focus', { focus: null }).catch(() => {});
+      invoke('set_multi_nook_focus', { focus: null, tiles: [] }).catch(() => {});
     },
     [],
   );

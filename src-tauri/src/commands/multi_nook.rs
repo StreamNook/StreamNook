@@ -931,13 +931,14 @@ mod provider_url_tests {
 
 /// Stop a specific stream in multi-stream mode
 #[tauri::command]
-pub async fn stop_multi_nook(stream_id: String) -> Result<(), String> {
+pub async fn stop_multi_nook(app: AppHandle, stream_id: String) -> Result<(), String> {
     debug!("[MultiNook] Stopping stream: {}", stream_id);
     // No-op unless this tile was a YouTube one holding a DASH relay.
     crate::services::youtube_dash::stop(&stream_id).await;
     // Likewise for a TikTok tile's relay session.
     crate::services::tiktok_relay::stop(&stream_id);
     crate::services::watch_minutes::remove_source(&crate::services::watch_minutes::tile_key(&stream_id));
+    crate::services::watch_session::remove_playing_tile(&app, &stream_id);
     MultiNookServer::stop_instance(&stream_id)
         .await
         .map_err(|e| e.to_string())
@@ -956,6 +957,7 @@ pub async fn stop_all_multi_nooks() -> Result<(), String> {
         crate::services::stream_server::SOLO_STREAM_ID,
     );
     crate::services::watch_minutes::clear_tiles();
+    crate::services::watch_session::clear_playing_tiles();
     MultiNookServer::stop_all().await.map_err(|e| e.to_string())
 }
 
@@ -1091,6 +1093,7 @@ pub async fn promote_multi_nook_tile(
     );
     // The promoted channel's watching continues as the main player's session.
     crate::services::watch_minutes::clear_tiles();
+    crate::services::watch_session::clear_playing_tiles();
     MultiNookServer::stop_all().await.map_err(|e| e.to_string())?;
 
     // Register the solo session only once the relay is serving, matching
@@ -1145,12 +1148,17 @@ pub fn set_multi_nook_meta_channels(app: AppHandle, logins: Vec<String>) {
     crate::services::multi_nook_meta::set_channels(&app, logins);
 }
 
-/// The tile whose chat the grid shows, or None when the grid closes or
-/// empties. The watch EventSub socket, drops monitoring and the predictions
-/// set follow it (services::watch_session::set_grid_focus).
+/// The tile whose chat the grid shows (plus the ordered list of Twitch tiles
+/// for MultiNook's second channel-points presence slot), or None when the grid
+/// closes or empties. The watch EventSub socket, drops monitoring and the
+/// predictions set follow it (services::watch_session::set_grid_focus).
 #[tauri::command]
-pub fn set_multi_nook_focus(app: AppHandle, focus: Option<crate::services::watch_session::GridFocus>) {
-    crate::services::watch_session::set_grid_focus(app, focus);
+pub fn set_multi_nook_focus(
+    app: AppHandle,
+    focus: Option<crate::services::watch_session::GridFocus>,
+    tiles: Option<Vec<crate::services::watch_session::GridTile>>,
+) {
+    crate::services::watch_session::set_grid_focus(app, focus, tiles);
 }
 
 /// The delay a Resync lines MultiNook tiles up at (seconds behind live), or

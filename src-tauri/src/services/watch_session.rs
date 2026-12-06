@@ -39,6 +39,7 @@ use crate::services::hype_train_watch;
 use crate::services::twitch_service::TwitchService;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -468,6 +469,24 @@ pub struct GridFocus {
     pub user_id: String,
 }
 
+/// A MultiNook tile declared by the grid (in visual grid order), used to pick
+/// the second channel-points presence slot alongside the focused tile.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct GridTile {
+    pub slot_id: String,
+    #[serde(default = "default_twitch_provider")]
+    pub provider: String,
+    pub login: String,
+    #[serde(default)]
+    pub user_id: String,
+    #[serde(default)]
+    pub minimized: bool,
+}
+
+fn default_twitch_provider() -> String {
+    "twitch".to_string()
+}
+
 /// A Twitch channel the grid's focus settled on.
 #[derive(Debug, Clone, PartialEq)]
 struct FocusedChannel {
@@ -478,16 +497,28 @@ struct FocusedChannel {
 /// MultiNook while it is open. `twitch` is the last Twitch tile the focus
 /// settled on: a Kick, YouTube or TikTok tile has no Twitch events, so
 /// focusing one leaves the socket, drops and the predictions set where they
-/// were.
+/// were. `previous_twitch` remembers the prior focused Twitch tile so slot 2
+/// (channel points only) prefers it when 3+ tiles are open.
 #[derive(Default)]
 struct Grid {
     twitch: Option<FocusedChannel>,
+    previous_twitch: Option<FocusedChannel>,
+    tiles: Vec<GridTile>,
+    secondary: Option<FocusedChannel>,
 }
 
 static GRID: Mutex<Option<Grid>> = Mutex::new(None);
 /// Bumped by every Twitch focus and by the grid closing, so a focus still
 /// settling gives way to a newer one.
 static GRID_SEQ: AtomicU64 = AtomicU64::new(0);
+/// Bumped by every secondary-slot reconciliation, so an older async id lookup
+/// never overwrites a newer grid or play-state change.
+static SECONDARY_SEQ: AtomicU64 = AtomicU64::new(0);
+/// MultiNook `slot_id`s whose `<video>` is currently playing (from
+/// `earning_gate`). Kept separate from `GRID` so tiles that start playing
+/// before the grid focus settles are never missed.
+#[cfg(any(desktop, test))]
+static PLAYING_TILES: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 /// Clicking through tiles moves the focus several times a second; the socket
 /// follows the tile it settles on.
 const GRID_SETTLE: Duration = Duration::from_millis(250);
@@ -501,6 +532,176 @@ fn with_grid<R>(f: impl FnOnce(&mut Option<Grid>) -> R) -> R {
     f(&mut guard)
 }
 
+#[cfg(any(desktop, test))]
+fn with_playing_tiles<R>(f: impl FnOnce(&mut HashSet<String>) -> R) -> R {
+    let mut guard = PLAYING_TILES.lock().unwrap_or_else(|e| e.into_inner());
+    f(guard.get_or_insert_with(HashSet::new))
+}
+
+#[cfg(any(desktop, test))]
+fn tile_matches_channel(tile: &GridTile, channel: &FocusedChannel) -> bool {
+    if !tile.user_id.is_empty() && !channel.id.is_empty() {
+        return tile.user_id == channel.id;
+    }
+    !tile.login.is_empty() && tile.login.eq_ignore_ascii_case(&channel.login)
+}
+
+/// Pure: pick MultiNook's second channel-points tile.
+///
+/// Eligible tiles are playing Twitch tiles whose channel differs from
+/// `primary`. Selection order:
+/// 1. `previous` focused tile if visible and playing
+/// 2. first other visible playing tile in grid order
+/// 3. `previous` focused tile if docked (`minimized`) and playing
+/// 4. first docked playing tile in grid order
+#[cfg(any(desktop, test))]
+fn pick_secondary_tile(
+    primary: Option<&FocusedChannel>,
+    previous: Option<&FocusedChannel>,
+    tiles: &[GridTile],
+    playing: &HashSet<String>,
+) -> Option<GridTile> {
+    let primary = primary?;
+    let mut visible: Vec<&GridTile> = Vec::new();
+    let mut docked: Vec<&GridTile> = Vec::new();
+    for tile in tiles {
+        if !tile.provider.eq_ignore_ascii_case("twitch") || tile.login.trim().is_empty() {
+            continue;
+        }
+        if !playing.contains(&tile.slot_id) {
+            continue;
+        }
+        if tile_matches_channel(tile, primary) {
+            continue;
+        }
+        if tile.minimized {
+            docked.push(tile);
+        } else {
+            visible.push(tile);
+        }
+    }
+    if let Some(prev) = previous {
+        if let Some(hit) = visible.iter().find(|t| tile_matches_channel(t, prev)) {
+            return Some((*hit).clone());
+        }
+    }
+    if let Some(first) = visible.first() {
+        return Some((*first).clone());
+    }
+    if let Some(prev) = previous {
+        if let Some(hit) = docked.iter().find(|t| tile_matches_channel(t, prev)) {
+            return Some((*hit).clone());
+        }
+    }
+    docked.first().map(|t| (*t).clone())
+}
+
+/// A MultiNook tile's player started or stopped playing (`earning_gate`).
+#[cfg(desktop)]
+pub fn set_tile_playing(app: &AppHandle, slot_id: &str, playing: bool) {
+    let changed = with_playing_tiles(|set| {
+        if playing {
+            set.insert(slot_id.to_string())
+        } else {
+            set.remove(slot_id)
+        }
+    });
+    if changed {
+        sync_grid_secondary(app);
+    }
+}
+
+/// A MultiNook tile stopped (`stop_multi_nook`).
+#[cfg(desktop)]
+pub fn remove_playing_tile(app: &AppHandle, slot_id: &str) {
+    let removed = with_playing_tiles(|set| set.remove(slot_id));
+    if removed {
+        sync_grid_secondary(app);
+    }
+}
+
+/// Every MultiNook tile stopped (`stop_all_multi_nooks`, promotion, close).
+#[cfg(desktop)]
+pub fn clear_playing_tiles() {
+    with_playing_tiles(|set| set.clear());
+}
+
+/// Reconcile MultiNook's second channel-points slot (`watch_heartbeat` +
+/// `background_service` watched socket) with the current grid and play state.
+#[cfg(desktop)]
+pub fn sync_grid_secondary(app: &AppHandle) {
+    let candidate = with_grid(|g| {
+        let grid = g.as_ref()?;
+        with_playing_tiles(|playing| {
+            pick_secondary_tile(
+                grid.twitch.as_ref(),
+                grid.previous_twitch.as_ref(),
+                &grid.tiles,
+                playing,
+            )
+        })
+    });
+    let seq = SECONDARY_SEQ.fetch_add(1, Ordering::AcqRel) + 1;
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let resolved = match candidate {
+            Some(tile) => {
+                let login = tile.login.trim().to_lowercase();
+                let id = match tile.user_id.trim() {
+                    "" => TwitchService::get_user_by_login(&login).await.ok().map(|u| u.id),
+                    id => Some(id.to_string()),
+                };
+                id.filter(|id| !id.is_empty())
+                    .map(|id| FocusedChannel { id, login })
+            }
+            None => None,
+        };
+        let _aim = crate::services::watch_start::earning_aim().await;
+        if SECONDARY_SEQ.load(Ordering::Acquire) != seq {
+            return;
+        }
+        if !crate::services::window_visibility::window_open(&app, "main") {
+            return;
+        }
+        let next = with_grid(|g| {
+            let Some(grid) = g.as_mut() else {
+                return None;
+            };
+            let desired = resolved.filter(|chan| grid.twitch.as_ref() != Some(chan));
+            if grid.secondary == desired {
+                return None;
+            }
+            grid.secondary = desired.clone();
+            Some(desired)
+        });
+        let Some(next) = next else { return };
+        let state = app.state::<AppState>();
+        match next {
+            Some(chan) => {
+                state
+                    .watch_heartbeat
+                    .set_secondary_target(chan.id.clone(), chan.login.clone())
+                    .await;
+                state
+                    .background_service
+                    .lock()
+                    .await
+                    .set_secondary_watched_channel(Some((chan.id, chan.login)))
+                    .await;
+            }
+            None => {
+                state.watch_heartbeat.clear_secondary_target().await;
+                state
+                    .background_service
+                    .lock()
+                    .await
+                    .set_secondary_watched_channel(None)
+                    .await;
+            }
+        }
+    });
+}
+
 /// The grid is gone: the sequence moves on (a focus still settling gives way)
 /// and the state clears. Returns the new sequence number.
 fn clear_grid_in(grid: &mut Option<Grid>, seq: &AtomicU64) -> u64 {
@@ -510,6 +711,7 @@ fn clear_grid_in(grid: &mut Option<Grid>, seq: &AtomicU64) -> u64 {
 }
 
 fn clear_grid() -> u64 {
+    SECONDARY_SEQ.fetch_add(1, Ordering::AcqRel);
     with_grid(|g| clear_grid_in(g, &GRID_SEQ))
 }
 
@@ -519,6 +721,7 @@ fn clear_grid() -> u64 {
 /// the main teardown clears earning itself, under the earning lock.
 #[cfg(desktop)]
 pub async fn close_grid_now(app: &AppHandle) {
+    clear_playing_tiles();
     clear_grid();
     crate::services::watch_drops::poke();
     aim_watch_socket(app).await;
@@ -582,21 +785,29 @@ async fn aim_watch_socket(app: &AppHandle) {
 }
 
 /// Record a Twitch focus that settled. `Some(moved)` while the grid is open,
-/// `None` once it has closed.
+/// `None` once it has closed. When focus moves to a new channel, the prior one
+/// becomes `previous_twitch` so MultiNook's second points slot prefers it.
 fn settle_focus(grid: &mut Option<Grid>, channel: FocusedChannel) -> Option<bool> {
     let grid = grid.as_mut()?;
     let moved = grid.twitch.as_ref() != Some(&channel);
-    grid.twitch = Some(channel);
+    if moved {
+        if let Some(prev) = grid.twitch.take() {
+            grid.previous_twitch = Some(prev);
+        }
+        grid.twitch = Some(channel);
+    }
     Some(moved)
 }
 
-/// MultiNook's chat moved to `focus`, or the grid closed or emptied (`None`).
-/// The watch socket, drops monitoring and the predictions set follow the
-/// grid's focused Twitch tile; closing hands the socket back to the watched
-/// stream, or takes it down. Only the main window's grid declares a focus: a
-/// popout is a chat-only window, not a viewing context, and must not pull the
-/// socket off the stream on screen.
-pub fn set_grid_focus(app: AppHandle, focus: Option<GridFocus>) {
+/// MultiNook's chat moved to `focus` (with the grid's current ordered Twitch
+/// tiles), or the grid closed or emptied (`None`). The watch EventSub socket,
+/// drops monitoring and the predictions set follow the grid's focused Twitch
+/// tile, while a second playing Twitch tile receives channel-points presence;
+/// closing hands everything back to the watched stream, or takes it down. Only
+/// the main window's grid declares a focus: a popout is a chat-only window,
+/// not a viewing context, and must not pull the socket off the stream on
+/// screen.
+pub fn set_grid_focus(app: AppHandle, focus: Option<GridFocus>, tiles: Option<Vec<GridTile>>) {
     let Some(focus) = focus else {
         let seq = clear_grid();
         crate::services::watch_drops::poke();
@@ -614,10 +825,15 @@ pub fn set_grid_focus(app: AppHandle, focus: Option<GridFocus>) {
         return;
     };
     with_grid(|g| {
-        g.get_or_insert_with(Grid::default);
+        let grid = g.get_or_insert_with(Grid::default);
+        if let Some(tiles) = tiles {
+            grid.tiles = tiles;
+        }
     });
     let login = focus.login.trim().to_lowercase();
     if focus.provider != "twitch" || login.is_empty() {
+        #[cfg(desktop)]
+        sync_grid_secondary(&app);
         return;
     }
     let seq = GRID_SEQ.fetch_add(1, Ordering::AcqRel) + 1;
@@ -640,33 +856,42 @@ pub fn set_grid_focus(app: AppHandle, focus: Option<GridFocus>) {
         // Earning moves under the lock a start and the grid closing re-aim
         // under, taken after the lookup above so no network call runs while it
         // is held. Held through the registration below.
-        let _aim = crate::services::watch_start::earning_aim().await;
-        // Main closed while this focus settled: there is nothing to aim at.
-        if !crate::services::window_visibility::window_open(&app, "main") {
-            return;
-        }
-        let channel = FocusedChannel { id, login };
-        let moved = with_grid(|g| {
-            if GRID_SEQ.load(Ordering::Acquire) != seq {
-                return None;
+        {
+            let _aim = crate::services::watch_start::earning_aim().await;
+            // Main closed while this focus settled: there is nothing to aim at.
+            if !crate::services::window_visibility::window_open(&app, "main") {
+                return;
             }
-            settle_focus(g, channel.clone())
-        });
-        let Some(moved) = moved else { return };
-        crate::services::watch_drops::poke();
-        aim_watch_socket(&app).await;
-        refresh_raid_fallback(&app);
-        if moved {
-            crate::commands::drops::monitor_watched_channel(&app, channel.id.clone(), channel.login.clone()).await;
+            let channel = FocusedChannel { id, login };
+            let moved = with_grid(|g| {
+                if GRID_SEQ.load(Ordering::Acquire) != seq {
+                    return None;
+                }
+                settle_focus(g, channel.clone())
+            });
+            let Some(moved) = moved else { return };
+            crate::services::watch_drops::poke();
+            aim_watch_socket(&app).await;
+            refresh_raid_fallback(&app);
+            if moved {
+                crate::commands::drops::monitor_watched_channel(
+                    &app,
+                    channel.id.clone(),
+                    channel.login.clone(),
+                )
+                .await;
+            }
+            if moved && declared {
+                let ws = {
+                    let state = app.state::<AppState>();
+                    let background = state.background_service.lock().await;
+                    background.websocket_service.clone()
+                };
+                ws.lock().await.register_active_channel(&channel.id).await;
+            }
         }
-        if moved && declared {
-            let ws = {
-                let state = app.state::<AppState>();
-                let background = state.background_service.lock().await;
-                background.websocket_service.clone()
-            };
-            ws.lock().await.register_active_channel(&channel.id).await;
-        }
+        #[cfg(desktop)]
+        sync_grid_secondary(&app);
     });
 }
 
@@ -1553,6 +1778,7 @@ mod tests {
     fn clear_grid_bumps_the_sequence_and_clears_the_grid() {
         let mut grid = Some(Grid {
             twitch: Some(FocusedChannel { id: "1".into(), login: "chan".into() }),
+            ..Grid::default()
         });
         let seq = AtomicU64::new(7);
         assert_eq!(clear_grid_in(&mut grid, &seq), 8, "the new sequence is returned");
@@ -1587,7 +1813,73 @@ mod tests {
         assert_eq!(settle_focus(&mut grid, chan("1")), Some(true));
         assert_eq!(settle_focus(&mut grid, chan("1")), Some(false));
         assert_eq!(settle_focus(&mut grid, chan("2")), Some(true));
-        assert_eq!(grid.unwrap().twitch, Some(chan("2")));
+        let grid = grid.unwrap();
+        assert_eq!(grid.twitch, Some(chan("2")));
+        assert_eq!(grid.previous_twitch, Some(chan("1")));
+    }
+
+    #[test]
+    fn secondary_tile_prefers_previous_focus_then_visible_grid_order_then_docked() {
+        let tile = |slot: &str, id: &str, login: &str, minimized: bool| GridTile {
+            slot_id: slot.into(),
+            provider: "twitch".into(),
+            login: login.into(),
+            user_id: id.into(),
+            minimized,
+        };
+        let chan = |id: &str, login: &str| FocusedChannel { id: id.into(), login: login.into() };
+        let ludwig = chan("1", "ludwig");
+        let sdb = chan("2", "streamdatabase");
+        let shroud = chan("3", "shroud");
+
+        let tiles = vec![
+            tile("s1", "1", "ludwig", false),
+            tile("s3", "3", "shroud", false),
+            tile("s2", "2", "streamdatabase", false),
+        ];
+        let playing: HashSet<String> = ["s1", "s2", "s3"].into_iter().map(String::from).collect();
+
+        // 1. Previously focused tile wins even when later in grid order.
+        let picked = pick_secondary_tile(Some(&ludwig), Some(&sdb), &tiles, &playing);
+        assert_eq!(picked.as_ref().map(|t| t.login.as_str()), Some("streamdatabase"));
+
+        // 2. Without previous focus, falls back to first other visible playing tile in grid order.
+        let picked = pick_secondary_tile(Some(&ludwig), None, &tiles, &playing);
+        assert_eq!(picked.as_ref().map(|t| t.login.as_str()), Some("shroud"));
+
+        // 3. Paused/offline previous tile is skipped for the next playing visible tile.
+        let playing_no_sdb: HashSet<String> = ["s1", "s3"].into_iter().map(String::from).collect();
+        let picked = pick_secondary_tile(Some(&ludwig), Some(&sdb), &tiles, &playing_no_sdb);
+        assert_eq!(picked.as_ref().map(|t| t.login.as_str()), Some("shroud"));
+
+        // 4. Visible playing tile beats a docked previous tile, but a docked playing tile
+        // still gets slot 2 when no other visible tile is playing.
+        let docked_tiles = vec![
+            tile("s1", "1", "ludwig", false),
+            tile("s2", "2", "streamdatabase", true),
+            tile("s3", "3", "shroud", false),
+        ];
+        let picked = pick_secondary_tile(Some(&ludwig), Some(&sdb), &docked_tiles, &playing);
+        assert_eq!(picked.as_ref().map(|t| t.login.as_str()), Some("shroud"));
+
+        let only_docked_playing: HashSet<String> = ["s1", "s2"].into_iter().map(String::from).collect();
+        let picked = pick_secondary_tile(Some(&ludwig), Some(&shroud), &docked_tiles, &only_docked_playing);
+        assert_eq!(picked.as_ref().map(|t| t.login.as_str()), Some("streamdatabase"));
+
+        // 5. Non-Twitch tiles and single-tile grids return None.
+        let kick_only = vec![
+            tile("s1", "1", "ludwig", false),
+            GridTile {
+                slot_id: "s4".into(),
+                provider: "kick".into(),
+                login: "xqc".into(),
+                user_id: "4".into(),
+                minimized: false,
+            },
+        ];
+        let playing_kick: HashSet<String> = ["s1", "s4"].into_iter().map(String::from).collect();
+        assert!(pick_secondary_tile(Some(&ludwig), None, &kick_only, &playing_kick).is_none());
+        assert!(pick_secondary_tile(None, Some(&sdb), &tiles, &playing).is_none());
     }
 
     #[test]

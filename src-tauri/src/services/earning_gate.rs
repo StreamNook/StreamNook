@@ -214,7 +214,14 @@ pub fn report(app: &AppHandle, slot: Option<String>, state: PlayerState) {
                 }
             });
         }
-        Step::Nothing => {}
+        Step::Nothing => {
+            #[cfg(desktop)]
+            if state == PlayerState::Teardown {
+                if let Some(slot_id) = slot.as_deref() {
+                    crate::services::watch_session::set_tile_playing(app, slot_id, false);
+                }
+            }
+        }
     }
 }
 
@@ -277,8 +284,11 @@ fn apply(app: &AppHandle, slot: &Option<String>, playing: bool) {
             crate::services::watch_minutes::set_playing(&crate::services::watch_minutes::tile_key(slot), playing);
             // MultiNook (and its tiles) exists on desktop only.
             #[cfg(desktop)]
-            if playing {
-                crate::commands::multi_nook::refresh_tile_watch(&state, slot);
+            {
+                if playing {
+                    crate::commands::multi_nook::refresh_tile_watch(&state, slot);
+                }
+                crate::services::watch_session::set_tile_playing(app, slot, playing);
             }
         }
         None => {

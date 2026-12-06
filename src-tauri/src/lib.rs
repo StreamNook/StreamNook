@@ -1744,6 +1744,7 @@ pub fn run() {
             let watch_heartbeat = Arc::new(
                 services::watch_heartbeat_service::WatchHeartbeatService::new(),
             );
+            watch_heartbeat.set_app_handle(app_handle.clone());
             watch_heartbeat.start();
 
             // Whether background points automation was left enabled. Used right

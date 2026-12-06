@@ -1,21 +1,29 @@
 //! Core parity watch heartbeat.
 //!
-//! Reports exactly what the official web player reports: one minute-watched
-//! event per minute for the single channel the user is actually watching,
-//! while it is playing. The minute goes out on both watch-reporting paths,
+//! Reports what the official web player reports: one minute-watched event per
+//! minute for the channel the user is watching while it plays, plus an optional
+//! second points-only heartbeat for a second live, playing Twitch tile in
+//! MultiNook (matching two browser tabs for Twitch's 2-channel points cap,
+//! while keeping drops strictly on the focused tile so Twitch's 1-channel drops
+//! cap never stalls).
+//!
+//! The minute goes out on both watch-reporting paths for the primary channel,
 //! because spade ingestion is split: the `sendSpadeEvents` GraphQL mutation
 //! credits drop progress but not channel points, while the legacy spade
 //! track endpoint still credits channel points but not drops. Reporting on
-//! one path only silently stops the other kind of crediting. This is the
-//! piece that makes channel points accrue for the on-screen stream; drop
-//! progress also needs that stream's segments requested for the viewer,
-//! which `drop_playback` does alongside it. It never reports more than one channel, never reports
-//! an off-screen channel, and never claims anything.
+//! one path only silently stops the other kind of crediting. Drop progress also
+//! needs that stream's segments requested for the viewer, which `drop_playback`
+//! does alongside it for the primary channel only.
 //!
-//! The target follows the active-channel chokepoints (stream start and stop,
-//! and MultiNook's focused tile through `watch_session::set_grid_focus`), so
-//! grid viewing reports the focused tile only. Playback state is optimistic on a new target (streams
-//! autoplay) and corrected by the player's playing and pause events.
+//! The secondary MultiNook target sends ONLY the legacy points heartbeat, never
+//! touches drops or `drop_playback`, and automatically yields whenever the
+//! Autopilot plugin is actively using a background slot (channel points or
+//! drops mining), so the account never exceeds Twitch's 2-channel cap.
+//!
+//! The primary target follows the active-channel chokepoints (stream start and
+//! stop, and MultiNook's focused tile through `watch_session::set_grid_focus`).
+//! Playback state is optimistic on a new target (streams autoplay) and
+//! corrected by the player's playing and pause events.
 
 use anyhow::{anyhow, Result};
 use base64::engine::general_purpose;
@@ -28,10 +36,11 @@ use reqwest::Client;
 use serde_json::json;
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
 
+use crate::rt::AppHandle;
 use crate::services::drops_auth_service::DropsAuthService;
 
 const CLIENT_ID: &str = env!("TWITCH_ANDROID_CLIENT_ID");
@@ -56,7 +65,11 @@ struct WatchTarget {
 
 pub struct WatchHeartbeatService {
     client: Client,
+    app: OnceLock<AppHandle>,
     target: RwLock<Option<WatchTarget>>,
+    /// Second live, playing Twitch tile in MultiNook: channel points only
+    /// (never drops or `drop_playback`), yielding while Autopilot holds a slot.
+    secondary_target: RwLock<Option<WatchTarget>>,
     playing: AtomicBool,
     /// (drops token, resolved user id). Keyed by the token so a drops re-login
     /// as a different account re-derives the id instead of serving a stale one.
@@ -65,6 +78,7 @@ pub struct WatchHeartbeatService {
     /// The last result of each report, so a release log says it once per change.
     drops_outcome: AtomicU8,
     points_outcome: AtomicU8,
+    secondary_outcome: AtomicU8,
     /// Woken whenever what the segment traffic follows may have changed
     /// (target or playing), so drop_playback waits instead of polling.
     follow_changed: tokio::sync::Notify,
@@ -91,6 +105,7 @@ const OUTCOME_FAILED: u8 = 3;
 const OUTCOME_SKIPPED: u8 = 4;
 const OUTCOME_NOT_LIVE: u8 = 5;
 const OUTCOME_NO_LOOKUP: u8 = 6;
+const OUTCOME_YIELDED: u8 = 7;
 
 /// True when `outcome` differs from the last one stored in `slot`.
 fn changed(slot: &AtomicU8, outcome: u8) -> bool {
@@ -101,15 +116,24 @@ impl WatchHeartbeatService {
     pub fn new() -> Self {
         Self {
             client: crate::services::http::client().clone(),
+            app: OnceLock::new(),
             target: RwLock::new(None),
+            secondary_target: RwLock::new(None),
             playing: AtomicBool::new(false),
             cached_user_id: RwLock::new(None),
             loop_started: AtomicBool::new(false),
             drops_outcome: AtomicU8::new(OUTCOME_UNKNOWN),
             points_outcome: AtomicU8::new(OUTCOME_UNKNOWN),
+            secondary_outcome: AtomicU8::new(OUTCOME_UNKNOWN),
             follow_changed: tokio::sync::Notify::new(),
             resolve_lock: tokio::sync::Mutex::new(()),
         }
+    }
+
+    /// Gives the heartbeat loop access to `AppState` (used on desktop to yield
+    /// MultiNook's secondary points slot while Autopilot holds a background slot).
+    pub fn set_app_handle(&self, app: AppHandle) {
+        let _ = self.app.set(app);
     }
 
     /// The main player is playing (earning), as the earning gate last said.
@@ -182,7 +206,7 @@ impl WatchHeartbeatService {
         let previous = target.as_ref().map(|t| t.channel_id.clone());
         if previous.as_deref() != Some(channel_id.as_str()) {
             *target = Some(WatchTarget {
-                channel_id,
+                channel_id: channel_id.clone(),
                 login,
                 broadcast_id: None,
                 game_id: String::new(),
@@ -190,10 +214,56 @@ impl WatchHeartbeatService {
                 broadcast_checked_at: None,
             });
         }
+        drop(target);
+        // Never heartbeat the same channel on both slots.
+        {
+            let mut sec = self.secondary_target.write().await;
+            if sec.as_ref().is_some_and(|s| s.channel_id == channel_id) {
+                *sec = None;
+            }
+        }
         self.playing.store(true, Ordering::SeqCst);
         self.follow_changed.notify_one();
         crate::services::watch_drops::poke();
         previous
+    }
+
+    /// Points MultiNook's second channel-points slot at another live, playing
+    /// Twitch tile (no drops, no `drop_playback`). No-op if it matches the
+    /// primary channel or is already set to the same channel.
+    pub async fn set_secondary_target(&self, channel_id: String, login: String) {
+        if self
+            .target
+            .read()
+            .await
+            .as_ref()
+            .is_some_and(|t| t.channel_id == channel_id)
+        {
+            *self.secondary_target.write().await = None;
+            return;
+        }
+        let mut sec = self.secondary_target.write().await;
+        if sec.as_ref().map(|t| t.channel_id.as_str()) != Some(channel_id.as_str()) {
+            *sec = Some(WatchTarget {
+                channel_id,
+                login,
+                broadcast_id: None,
+                game_id: String::new(),
+                game_name: String::new(),
+                broadcast_checked_at: None,
+            });
+            self.secondary_outcome
+                .store(OUTCOME_UNKNOWN, Ordering::Relaxed);
+        }
+    }
+
+    /// Clears MultiNook's second channel-points slot.
+    pub async fn clear_secondary_target(&self) {
+        let mut sec = self.secondary_target.write().await;
+        if sec.take().is_some() {
+            self.secondary_outcome
+                .store(OUTCOME_UNKNOWN, Ordering::Relaxed);
+        }
     }
 
     /// Stops reporting entirely (stream closed). Returns the channel id that
@@ -201,6 +271,9 @@ impl WatchHeartbeatService {
     pub async fn clear_target(&self) -> Option<String> {
         self.playing.store(false, Ordering::SeqCst);
         let previous = self.target.write().await.take().map(|t| t.channel_id);
+        *self.secondary_target.write().await = None;
+        self.secondary_outcome
+            .store(OUTCOME_UNKNOWN, Ordering::Relaxed);
         self.follow_changed.notify_one();
         crate::services::watch_drops::poke();
         previous
@@ -226,6 +299,11 @@ impl WatchHeartbeatService {
     }
 
     async fn tick(&self) {
+        self.tick_primary().await;
+        self.tick_secondary().await;
+    }
+
+    async fn tick_primary(&self) {
         if !self.playing.load(Ordering::SeqCst) {
             return;
         }
@@ -296,6 +374,126 @@ impl WatchHeartbeatService {
                     warn!("[Heartbeat] points send failed for {}: {e}", target.login);
                 }
             }
+        }
+    }
+
+    /// Points-only heartbeat for MultiNook's second playing Twitch tile. Never
+    /// reports drops or drives `drop_playback`, and yields whenever Autopilot
+    /// holds a background slot so the account stays within Twitch's 2-channel
+    /// points cap.
+    async fn tick_secondary(&self) {
+        let Some(mut target) = self.secondary_target.read().await.clone() else {
+            return;
+        };
+        if self
+            .target
+            .read()
+            .await
+            .as_ref()
+            .is_some_and(|p| p.channel_id == target.channel_id)
+        {
+            return;
+        }
+        #[cfg(desktop)]
+        if let Some(app) = self.app.get() {
+            if crate::services::background_mode::autopilot_using_background_slot(app).await {
+                if changed(&self.secondary_outcome, OUTCOME_YIELDED) {
+                    info!(
+                        "[Heartbeat] secondary points for {} yielded to Autopilot",
+                        target.login
+                    );
+                }
+                return;
+            }
+        }
+        let Ok(token) = DropsAuthService::get_token().await else {
+            if changed(&self.secondary_outcome, OUTCOME_SKIPPED) {
+                info!(
+                    "[Heartbeat] not reporting secondary {}: no drops sign-in",
+                    target.login
+                );
+            }
+            return;
+        };
+        let stale = target
+            .broadcast_checked_at
+            .map(|at| at.elapsed() > BROADCAST_REFRESH)
+            .unwrap_or(true);
+        if stale && !self.refresh_secondary_stream_info(&mut target, &token).await {
+            return;
+        }
+        let Some(broadcast_id) = target.broadcast_id.clone() else {
+            return;
+        };
+        match self
+            .send_minute_watched_legacy(&target, &broadcast_id, &token)
+            .await
+        {
+            Ok(true) => {
+                if changed(&self.secondary_outcome, OUTCOME_OK) {
+                    info!(
+                        "[Heartbeat] secondary points minute-watched accepted for {} ({})",
+                        target.login, target.channel_id
+                    );
+                }
+            }
+            Ok(false) => {
+                if changed(&self.secondary_outcome, OUTCOME_REFUSED) {
+                    info!(
+                        "[Heartbeat] secondary points minute-watched rejected for {}",
+                        target.login
+                    );
+                }
+            }
+            Err(e) => {
+                if changed(&self.secondary_outcome, OUTCOME_FAILED) {
+                    warn!(
+                        "[Heartbeat] secondary points send failed for {}: {e}",
+                        target.login
+                    );
+                }
+            }
+        }
+    }
+
+    async fn refresh_secondary_stream_info(&self, target: &mut WatchTarget, token: &str) -> bool {
+        match self.fetch_stream_info(&target.channel_id, token).await {
+            Ok(Some((broadcast_id, game_id, game_name))) => {
+                target.broadcast_id = Some(broadcast_id);
+                target.game_id = game_id;
+                target.game_name = game_name;
+                target.broadcast_checked_at = Some(Instant::now());
+            }
+            Ok(None) => {
+                if changed(&self.secondary_outcome, OUTCOME_NOT_LIVE) {
+                    info!(
+                        "[Heartbeat] secondary {} not live per GetStreamInfo; nothing to report",
+                        target.login
+                    );
+                }
+                target.broadcast_id = None;
+                target.broadcast_checked_at = Some(Instant::now());
+            }
+            Err(e) => {
+                if changed(&self.secondary_outcome, OUTCOME_NO_LOOKUP) {
+                    warn!(
+                        "[Heartbeat] secondary stream info for {} failed, retrying each tick: {e}",
+                        target.login
+                    );
+                } else {
+                    debug!(
+                        "[Heartbeat] secondary stream info fetch failed, retrying next tick: {e}"
+                    );
+                }
+            }
+        }
+        let mut current = self.secondary_target.write().await;
+        match current.as_mut() {
+            Some(t) if t.channel_id == target.channel_id => {
+                *t = target.clone();
+                true
+            }
+            _ => false,
         }
     }
 
@@ -581,5 +779,49 @@ impl crate::services::drop_playback::Follow for WatchHeartbeatService {
 
     async fn changed(&self) {
         self.follow_changed.notified().await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn secondary_target_never_duplicates_primary_and_clears_with_it() {
+        let svc = WatchHeartbeatService::new();
+        svc.set_target("1".into(), "ludwig".into()).await;
+        svc.set_secondary_target("2".into(), "streamdatabase".into())
+            .await;
+        assert_eq!(
+            svc.secondary_target
+                .read()
+                .await
+                .as_ref()
+                .map(|t| t.channel_id.as_str()),
+            Some("2")
+        );
+
+        // Moving primary onto the secondary channel clears secondary.
+        svc.set_target("2".into(), "streamdatabase".into()).await;
+        assert!(svc.secondary_target.read().await.is_none());
+
+        // Setting secondary to primary is ignored.
+        svc.set_secondary_target("2".into(), "streamdatabase".into())
+            .await;
+        assert!(svc.secondary_target.read().await.is_none());
+
+        // Setting a distinct secondary works, and clear_target wipes both.
+        svc.set_secondary_target("1".into(), "ludwig".into()).await;
+        assert_eq!(
+            svc.secondary_target
+                .read()
+                .await
+                .as_ref()
+                .map(|t| t.channel_id.as_str()),
+            Some("1")
+        );
+        svc.clear_target().await;
+        assert!(svc.target.read().await.is_none());
+        assert!(svc.secondary_target.read().await.is_none());
     }
 }

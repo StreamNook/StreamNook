@@ -51,6 +51,9 @@ pub struct BackgroundService {
     /// its claims aren't double-notified (the `claim_channel_points` command
     /// already emits for the watched channel).
     watched: Arc<RwLock<Option<(String, String)>>>,
+    /// MultiNook's second playing Twitch tile, if any. Rides the same PubSub
+    /// socket so bonus chests and live point earns surface on both tiles.
+    secondary_watched: Arc<RwLock<Option<(String, String)>>>,
     /// Handle to the running automation balance poll, if automation is active. Tracks
     /// the Autopilot master toggle (auto_claim_channel_points): `set_automation_active`
     /// spawns it on, aborts it off. `None` means no poll is running.
@@ -70,6 +73,7 @@ impl BackgroundService {
             drops_service,
             app_handle,
             watched: Arc::new(RwLock::new(None)),
+            secondary_watched: Arc::new(RwLock::new(None)),
             points_poll: Arc::new(Mutex::new(None)),
             poll_baseline: Arc::new(RwLock::new(HashMap::new())),
         }
@@ -159,61 +163,115 @@ impl BackgroundService {
 
     /// Point the realtime socket at the channel now on screen: subscribes its
     /// community-points (bonus-chest availability) and predictions topics.
-    /// Idempotent reconnect — calling it for a new channel drops the prior one.
+    /// Keeps any distinct MultiNook secondary tile subscribed on the same socket.
     pub async fn set_watched_channel(&self, channel_id: String, login: String) {
-        *self.watched.write().await = Some((channel_id.clone(), login.clone()));
+        *self.watched.write().await = Some((channel_id.clone(), login));
+        {
+            let mut sec = self.secondary_watched.write().await;
+            if sec.as_ref().is_some_and(|(id, _)| id == &channel_id) {
+                *sec = None;
+            }
+        }
+        self.sync_watched_socket().await;
+    }
 
+    /// Update MultiNook's second watched Twitch channel on the realtime socket.
+    /// No-op when the desired channel already matches what is stored.
+    pub async fn set_secondary_watched_channel(&self, channel: Option<(String, String)>) {
+        let primary_id = self.watched.read().await.as_ref().map(|(id, _)| id.clone());
+        let next = channel.filter(|(id, _)| !id.is_empty() && primary_id.as_deref() != Some(id.as_str()));
+        let old = {
+            let mut sec = self.secondary_watched.write().await;
+            if *sec == next {
+                return;
+            }
+            let prev = sec.take();
+            *sec = next;
+            prev
+        };
+        if let Some((old_id, _)) = old {
+            if primary_id.as_deref() != Some(old_id.as_str()) {
+                self.websocket_service
+                    .lock()
+                    .await
+                    .unregister_active_channel(&old_id)
+                    .await;
+            }
+        }
+        self.sync_watched_socket().await;
+    }
+
+    /// Reconcile the watched PubSub socket with `(watched, secondary_watched)`.
+    async fn sync_watched_socket(&self) {
+        let channels = watched_channel_pairs(
+            self.watched.read().await.as_ref(),
+            self.secondary_watched.read().await.as_ref(),
+        );
+        if channels.is_empty() {
+            self.websocket_service.lock().await.disconnect_all().await;
+            return;
+        }
+        let logins: Vec<&str> = channels.iter().map(|(_, l)| l.as_str()).collect();
         let token = match DropsAuthService::get_token().await {
             Ok(t) => t,
             // No drops credential: the realtime socket can't authenticate, and
             // the watch earns nothing either (the heartbeat needs it too).
             Err(_) => {
-                info!("[Points] socket not started for {login}: no drops sign-in");
+                info!("[Points] socket not started for {}: no drops sign-in", logins.join(", "));
                 // A socket left from the account before must not keep its topics.
                 self.websocket_service.lock().await.disconnect_all().await;
                 return;
             }
         };
         let Some(user_id) = Self::fetch_user_id(&token).await else {
-            info!("[Points] socket not started for {login}: the drops account's user id did not resolve");
+            info!(
+                "[Points] socket not started for {}: the drops account's user id did not resolve",
+                logins.join(", ")
+            );
             self.websocket_service.lock().await.disconnect_all().await;
             return;
         };
 
+        let ids: Vec<String> = channels.iter().map(|(id, _)| id.clone()).collect();
         let mut ws = self.websocket_service.lock().await;
-        ws.register_channel_mapping(&channel_id, &login, &login).await;
+        for (channel_id, login) in &channels {
+            ws.register_channel_mapping(channel_id, login, login).await;
+        }
         if let Err(e) = ws
-            .connect_to_channels(
-                vec![channel_id.clone()],
-                &user_id,
-                &token,
-                self.app_handle.clone(),
-            )
+            .connect_to_channels(ids, &user_id, &token, self.app_handle.clone())
             .await
         {
             error!("Failed to connect watched-channel socket: {}", e);
         } else {
-            info!("[Points] socket follows {login}");
+            info!("[Points] socket follows {}", logins.join(", "));
         }
-        ws.register_active_channel(&channel_id).await;
+        for (channel_id, _) in &channels {
+            ws.register_active_channel(channel_id).await;
+        }
     }
 
     /// The drops account changed (sign-in, sign-out, another account): the
-    /// socket follows the watched channel again under the new credential, or
+    /// socket follows the watched channel(s) again under the new credential, or
     /// comes down without one. With no watched channel it is left alone.
     pub async fn reaim_for_account(&self) {
         // The open chat rooms' redemption feed listens with this sign-in too.
         crate::services::chat_room_redemptions::nudge();
-        let watched = self.watched.read().await.clone();
-        if let Some((channel_id, login)) = watched {
-            self.set_watched_channel(channel_id, login).await;
+        let has_any = self.watched.read().await.is_some()
+            || self.secondary_watched.read().await.is_some();
+        if has_any {
+            self.sync_watched_socket().await;
         }
     }
 
     /// Tear the realtime socket down when no channel is being watched.
     pub async fn clear_watched_channel(&self) {
         *self.watched.write().await = None;
-        self.websocket_service.lock().await.disconnect_all().await;
+        let old_sec = self.secondary_watched.write().await.take();
+        let ws = self.websocket_service.lock().await;
+        if let Some((old_id, _)) = old_sec {
+            ws.unregister_active_channel(&old_id).await;
+        }
+        ws.disconnect_all().await;
     }
 
     /// Reflect the automation master toggle (auto_claim_channel_points). On, it
@@ -250,7 +308,7 @@ impl BackgroundService {
         baseline: &mut HashMap<String, PollBaseline>,
         balances: &[(String, String, String, i32)],
         first: bool,
-        watched_id: Option<&String>,
+        watched_ids: &[String],
         now: Instant,
     ) -> Vec<(String, String, String, i32, i32)> {
         balances
@@ -270,7 +328,7 @@ impl BackgroundService {
                         reported_at: None,
                     },
                 );
-                if first || watched_id == Some(channel_id) {
+                if first || watched_ids.iter().any(|id| id == channel_id) {
                     return None;
                 }
                 let prev = prev?;
@@ -299,6 +357,7 @@ impl BackgroundService {
         let app_handle = self.app_handle.clone();
         let drops_service = self.drops_service.clone();
         let watched = self.watched.clone();
+        let secondary_watched = self.secondary_watched.clone();
         let baseline = self.poll_baseline.clone();
 
         tokio::spawn(async move {
@@ -312,17 +371,19 @@ impl BackgroundService {
                     continue;
                 };
 
-                let watched_id = watched
-                    .read()
-                    .await
-                    .as_ref()
-                    .map(|(id, _)| id.clone());
+                let watched_ids: Vec<String> = watched_channel_pairs(
+                    watched.read().await.as_ref(),
+                    secondary_watched.read().await.as_ref(),
+                )
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect();
 
                 let rises = Self::rises_since(
                     &mut *baseline.write().await,
                     &balances,
                     first,
-                    watched_id.as_ref(),
+                    &watched_ids,
                     Instant::now(),
                 );
 
@@ -527,6 +588,26 @@ fn automation_poll_wanted(toggle: bool, desktop: bool) -> bool {
     toggle && desktop
 }
 
+/// Ordered, deduplicated `(channel_id, login)` list for the watched PubSub
+/// socket (primary stream/tile first, then MultiNook's secondary tile if distinct).
+fn watched_channel_pairs(
+    primary: Option<&(String, String)>,
+    secondary: Option<&(String, String)>,
+) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if let Some((id, login)) = primary {
+        if !id.is_empty() {
+            out.push((id.clone(), login.clone()));
+        }
+    }
+    if let Some((id, login)) = secondary {
+        if !id.is_empty() && !out.iter().any(|(existing, _)| existing == id) {
+            out.push((id.clone(), login.clone()));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod poll_dedupe_tests {
     use super::*;
@@ -560,7 +641,7 @@ mod poll_dedupe_tests {
     fn seeding_pass_reports_nothing_but_fills_the_baseline() {
         let now = Instant::now();
         let mut baseline = HashMap::new();
-        let rises = BackgroundService::rises_since(&mut baseline, &[row("a", 100)], true, None, now);
+        let rises = BackgroundService::rises_since(&mut baseline, &[row("a", 100)], true, &[], now);
         assert!(rises.is_empty());
         assert_eq!(baseline["a"].balance, 100);
     }
@@ -569,10 +650,10 @@ mod poll_dedupe_tests {
     fn a_rise_since_the_last_read_is_reported_once() {
         let now = Instant::now();
         let mut baseline = HashMap::from([("a".to_string(), polled(100))]);
-        let rises = BackgroundService::rises_since(&mut baseline, &[row("a", 130)], false, None, now);
+        let rises = BackgroundService::rises_since(&mut baseline, &[row("a", 130)], false, &[], now);
         assert_eq!(rises.len(), 1);
         assert_eq!((rises[0].3, rises[0].4), (130, 30));
-        let again = BackgroundService::rises_since(&mut baseline, &[row("a", 130)], false, None, now);
+        let again = BackgroundService::rises_since(&mut baseline, &[row("a", 130)], false, &[], now);
         assert!(again.is_empty());
     }
 
@@ -585,7 +666,7 @@ mod poll_dedupe_tests {
             "a".to_string(),
             reported(130, now - POLL_REPORT_GUARD * 2),
         )]);
-        let rises = BackgroundService::rises_since(&mut baseline, &[row("a", 130)], false, None, now);
+        let rises = BackgroundService::rises_since(&mut baseline, &[row("a", 130)], false, &[], now);
         assert!(rises.is_empty());
     }
 
@@ -600,7 +681,7 @@ mod poll_dedupe_tests {
             &mut baseline,
             &[row("z", 36110)],
             false,
-            None,
+            &[],
             claimed_at + Duration::from_millis(350),
         );
         assert!(stale.is_empty());
@@ -611,7 +692,7 @@ mod poll_dedupe_tests {
             &mut baseline,
             &[row("z", 36160)],
             false,
-            None,
+            &[],
             claimed_at + AUTOMATION_POLL_INTERVAL,
         );
         assert!(next.is_empty());
@@ -627,27 +708,38 @@ mod poll_dedupe_tests {
             "a".to_string(),
             reported(100, now - POLL_REPORT_GUARD * 3),
         )]);
-        let rises = BackgroundService::rises_since(&mut baseline, &[row("a", 120)], false, None, now);
+        let rises = BackgroundService::rises_since(&mut baseline, &[row("a", 120)], false, &[], now);
         assert_eq!(rises.len(), 1);
         assert_eq!(rises[0].4, 20);
     }
 
     #[test]
-    fn watched_channel_and_decreases_are_skipped() {
+    fn watched_channels_and_decreases_are_skipped() {
         let now = Instant::now();
         let mut baseline = HashMap::from([
             ("w".to_string(), polled(100)),
+            ("s".to_string(), polled(100)),
             ("d".to_string(), polled(100)),
         ]);
-        let watched = "w".to_string();
+        let watched = vec!["w".to_string(), "s".to_string()];
         let rises = BackgroundService::rises_since(
             &mut baseline,
-            &[row("w", 150), row("d", 90)],
+            &[row("w", 150), row("s", 140), row("d", 90)],
             false,
-            Some(&watched),
+            &watched,
             now,
         );
         assert!(rises.is_empty());
         assert_eq!(baseline["d"].balance, 90, "a spend lowers the baseline once the guard is clear");
+    }
+
+    #[test]
+    fn watched_channel_pairs_deduplicates_primary_and_secondary() {
+        let a = ("1".to_string(), "ludwig".to_string());
+        let b = ("2".to_string(), "streamdatabase".to_string());
+        assert_eq!(watched_channel_pairs(Some(&a), Some(&b)), vec![a.clone(), b.clone()]);
+        assert_eq!(watched_channel_pairs(Some(&a), Some(&a)), vec![a.clone()]);
+        assert_eq!(watched_channel_pairs(None, Some(&b)), vec![b]);
+        assert!(watched_channel_pairs(None, None).is_empty());
     }
 }

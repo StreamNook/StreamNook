@@ -81,6 +81,11 @@ static PROVIDER_ID: Mutex<Option<String>> = Mutex::new(None);
 static PROVIDER_NAME: Mutex<Option<String>> = Mutex::new(None);
 /// The provider's last `drops.status` value; cleared when it stops.
 static LAST_STATUS: Mutex<Option<Value>> = Mutex::new(None);
+/// Per-plugin live drops-mining activity reported on `drops.status`, tracked
+/// for every `drops.automation` plugin (including versions without
+/// `drops.missing-badges`) so MultiNook can yield its second points slot.
+static ACTIVE_MINERS: Lazy<Mutex<std::collections::HashMap<String, bool>>> =
+    Lazy::new(|| Mutex::new(std::collections::HashMap::new()));
 /// Linux: a tray host owns `org.kde.StatusNotifierWatcher` on the session bus.
 /// Starts false (no host, today's quit) and follows the bus.
 #[cfg(target_os = "linux")]
@@ -137,6 +142,10 @@ pub fn note_registry(registry: &Registry) {
 
 /// A plugin process ended. Whatever status the provider sent no longer holds.
 pub fn note_provider_stopped(plugin_id: &str) {
+    ACTIVE_MINERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(plugin_id);
     if !is_provider(plugin_id) {
         return;
     }
@@ -147,8 +156,14 @@ pub fn note_provider_stopped(plugin_id: &str) {
     }
 }
 
-/// A plugin pushed its `drops.status`. Only the provider's is kept.
+/// A plugin pushed its `drops.status`. Only the provider's is kept for tray
+/// keep-alive; every `drops.automation` plugin's active flag is recorded so
+/// MultiNook yields slot 2 while a background drop is running.
 pub fn note_drops_status(plugin_id: &str, value: &Value) {
+    ACTIVE_MINERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(plugin_id.to_string(), status_is_active(value));
     if !is_provider(plugin_id) {
         return;
     }
@@ -157,6 +172,30 @@ pub fn note_drops_status(plugin_id: &str, value: &Value) {
         refresh_tray(app);
         reevaluate(app);
     }
+}
+
+/// Whether a running `drops.automation` plugin (Autopilot) is currently using
+/// a background Twitch watch slot for either channel points or drops mining.
+pub async fn autopilot_using_background_slot(app: &AppHandle) -> bool {
+    let Some(state) = app.try_state::<AppState>() else {
+        return false;
+    };
+    let Some(plugin_id) = state.plugin_host.provides("drops.automation").await else {
+        return false;
+    };
+    let points_enabled = state
+        .settings
+        .lock()
+        .ok()
+        .map(|s| s.drops.auto_claim_channel_points)
+        .unwrap_or(false);
+    let mining_active = ACTIVE_MINERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&plugin_id)
+        .copied()
+        .unwrap_or(false);
+    autopilot_uses_slot(true, points_enabled, mining_active)
 }
 
 fn is_provider(plugin_id: &str) -> bool {
@@ -373,6 +412,23 @@ pub fn status_is_paused(status: &Value) -> bool {
         .get("paused")
         .and_then(Value::as_bool)
         .unwrap_or(false)
+}
+
+/// Pure: a `drops.status` payload says the plugin is actively mining a drop.
+pub fn status_is_active(status: &Value) -> bool {
+    status
+        .get("is_active")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+        || status
+            .get("active")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+}
+
+/// Pure: whether Autopilot is occupying a background Twitch watch slot.
+pub fn autopilot_uses_slot(plugin_running: bool, points_enabled: bool, mining_active: bool) -> bool {
+    plugin_running && (points_enabled || mining_active)
 }
 
 /// Pure: the provider among the registry's plugins: an enabled process plugin
@@ -1729,6 +1785,20 @@ mod tests {
         assert!(status_is_paused(&json!({ "paused": true })));
         assert!(!status_is_paused(&json!({ "paused": false })));
         assert!(!status_is_paused(&json!({})));
+    }
+
+    #[test]
+    fn autopilot_slot_yield_rule() {
+        assert!(!status_is_active(&json!({})));
+        assert!(!status_is_active(&json!({ "is_active": false })));
+        assert!(status_is_active(&json!({ "is_active": true })));
+        assert!(status_is_active(&json!({ "active": true })));
+
+        assert!(!autopilot_uses_slot(false, true, true));
+        assert!(!autopilot_uses_slot(true, false, false));
+        assert!(autopilot_uses_slot(true, true, false));
+        assert!(autopilot_uses_slot(true, false, true));
+        assert!(autopilot_uses_slot(true, true, true));
     }
 
     // 32a
