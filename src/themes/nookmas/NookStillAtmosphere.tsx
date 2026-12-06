@@ -124,8 +124,11 @@ export function NookStillAtmosphere({
   variant: 'profile' | 'chat';
   blur?: boolean;
 }) {
-  const needStill = !atm.image;
-  const kind: NookStillKind = variant === 'chat' ? 'chat' : 'atmosphere';
+  // Chat rows stay transparent (just falling snow, bottom frost haze, warm
+  // corner glow, grounded candy cane + present, and the candy-cane rim/edge)
+  // so the viewer's chat theme shows through instead of a dark opaque slab.
+  const needStill = variant === 'profile' && !atm.image;
+  const kind: NookStillKind = 'atmosphere';
   const subscribe = useCallback(
     (cb: () => void) => {
       if (needStill) requestStill(kind);
@@ -133,17 +136,27 @@ export function NookStillAtmosphere({
     },
     [needStill, kind],
   );
-  const getSnapshot = useCallback(() => getNookStill(kind), [kind]);
+  const getSnapshot = useCallback(() => (needStill ? getNookStill(kind) : null), [needStill, kind]);
   const still = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
+  if (variant === 'chat') {
+    return (
+      <>
+        <AtmosphereBackground
+          atm={{ ...atm, kind: undefined, baseColor: 'transparent', baseLayers: undefined, image: undefined, layers: undefined, layers2: undefined }}
+          variant="chat"
+          blur={false}
+        />
+        <ChatSnowCorner />
+      </>
+    );
+  }
+
   return (
-    <>
-      <AtmosphereBackground
-        atm={{ ...atm, kind: undefined, image: atm.image ?? still ?? undefined }}
-        variant={variant}
-        blur={false}
-      />
-      {variant === 'chat' && <ChatSnowCorner />}
-    </>
+    <AtmosphereBackground
+      atm={{ ...atm, kind: undefined, image: atm.image ?? still ?? undefined }}
+      variant={variant}
+      blur={false}
+    />
   );
 }
