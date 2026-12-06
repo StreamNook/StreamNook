@@ -2286,6 +2286,13 @@ export const OverlayChat = ({ messages, style: rawStyle, superSample = 1 }: { me
         @keyframes sn-aurora-2 { 0% { transform: translate3d(0, 0, 0); opacity: 0.6 } 50% { transform: translate3d(120px, 12px, 0); opacity: 0.92 } 100% { transform: translate3d(240px, 0, 0); opacity: 0.6 } }
         .sn-aurora-1 { animation: sn-aurora-1 16s linear infinite; will-change: transform, opacity; }
         .sn-aurora-2 { animation: sn-aurora-2 20s linear infinite; will-change: transform, opacity; }
+        /* Snowfall (Christmas atmosphere, SN-789) falling-snow layers, matching theme-nookmas.css. */
+        @keyframes sn-nook-snow-far { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 120px, 0); } }
+        @keyframes sn-nook-snow-near { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(80px, 160px, 0); } }
+        .sn-nook-chat-snow { position: absolute; pointer-events: none; will-change: transform; background-repeat: repeat; }
+        .sn-nook-chat-snow--far { top: -120px; left: 0; right: 0; bottom: 0; background-size: 120px 120px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cg font-family='Consolas,monospace' font-size='11' fill='%23f8fafc'%3E%3Ctext x='16' y='24' fill-opacity='0.34'%3E.%3C/text%3E%3Ctext x='56' y='12' fill-opacity='0.28'%3E%C2%B7%3C/text%3E%3Ctext x='96' y='36' fill-opacity='0.38'%3E.%3C/text%3E%3Ctext x='32' y='72' fill-opacity='0.32'%3E%C2%B7%3C/text%3E%3Ctext x='80' y='84' fill-opacity='0.36'%3E.%3C/text%3E%3Ctext x='104' y='108' fill-opacity='0.30'%3E.%3C/text%3E%3Ctext x='8' y='108' fill-opacity='0.32'%3E%C2%B7%3C/text%3E%3C/g%3E%3C/svg%3E"); animation: sn-nook-snow-far 7.5s steps(10, end) infinite; }
+        .sn-nook-chat-snow--near { top: -160px; left: -80px; right: 0; bottom: 0; background-size: 80px 160px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='160'%3E%3Cg font-family='Consolas,monospace' font-size='13' fill='%23ffffff'%3E%3Ctext x='8' y='32' fill-opacity='0.62'%3E*%3C/text%3E%3Ctext x='48' y='48' fill-opacity='0.52'%3E%C2%B7%3C/text%3E%3Ctext x='24' y='96' fill-opacity='0.58'%3E+%3C/text%3E%3Ctext x='64' y='112' fill-opacity='0.66'%3E*%3C/text%3E%3Ctext x='16' y='144' fill-opacity='0.50'%3E%C2%B7%3C/text%3E%3C/g%3E%3C/svg%3E"); animation: sn-nook-snow-near 5.5s steps(10, end) infinite; }
+        @media (prefers-reduced-motion: reduce) { .sn-nook-chat-snow { animation: none; } }
       `}</style>
       {rendered.map((m) => (
         <OverlayRow key={m.id} message={m} style={style} expiring={expiringIds.has(m.id)} enterDelay={enterDelays.get(m.id)} />

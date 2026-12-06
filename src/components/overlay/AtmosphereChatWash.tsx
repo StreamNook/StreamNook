@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 // Only the fields the wash actually reads. Both the app's full Atmosphere and the
 // overlay's OverlayAtmosphere satisfy this, so either can be passed unchanged.
 export interface AtmosphereWashData {
+  kind?: string;
   baseColor: string;
   baseLayers?: string;
   image?: string;
@@ -25,6 +26,16 @@ export interface AtmosphereWashData {
   /** 1px gradient rim around the row; absent = none. */
   chatRim?: string;
 }
+
+const NOOKMAS_CANDY_CANE_ROWS = [
+  ' ,--. ',
+  '/ ,. \\',
+  '\\_| ||',
+  '    ||',
+  '    ||',
+] as const;
+
+const NOOKMAS_ASCII_FONT = 'Consolas, "Cascadia Mono", ui-monospace, monospace';
 
 // Explicit overhang (not a % inset): wide enough left/right to cover the translate
 // without revealing an edge, but only a little top/bottom so the per-message layer
@@ -58,6 +69,158 @@ export const AtmosphereChatWash = ({
     io.observe(el);
     return () => io.disconnect();
   }, [observe]);
+
+  const rimNode = atm.chatRim ? (
+    <div
+      style={{
+        position: 'absolute',
+        inset: 0,
+        borderRadius: 'inherit',
+        padding: 1,
+        background: atm.chatRim,
+        WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+        WebkitMaskComposite: 'xor',
+        mask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+        maskComposite: 'exclude',
+      }}
+    />
+  ) : null;
+
+  const edgeNode =
+    atm.chatEdge && atm.chatEdge !== 'none' ? (
+      <div style={{ pointerEvents: 'none', position: 'absolute', top: 0, bottom: 0, left: 0, width: '1px', background: atm.chatEdge }} />
+    ) : null;
+
+  // Snowfall (Christmas atmosphere, SN-789): transparent row backdrop with two
+  // falling ASCII snow layers, soft frost floor, warm holly-red & mint corner
+  // glow, and the mini wrapped gift + striped candy cane. Pure inline styles +
+  // `.sn-nook-chat-snow` keyframes (provided by theme-nookmas.css in-app and
+  // OverlayChat's <style> on overlays) so overlays match in-app chat 1:1.
+  if (atm.kind === 'nookmas-scene') {
+    return (
+      <>
+        <div
+          ref={hostRef}
+          aria-hidden
+          style={{
+            pointerEvents: 'none',
+            position: 'absolute',
+            inset: 0,
+            zIndex: -10,
+            overflow: 'hidden',
+            borderRadius: 'inherit',
+          }}
+        >
+          {active && (
+            <>
+              <div className="sn-nook-chat-snow sn-nook-chat-snow--far" />
+              <div className="sn-nook-chat-snow sn-nook-chat-snow--near" />
+            </>
+          )}
+          <div
+            style={{
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 10,
+              background:
+                'linear-gradient(to top, rgba(226, 238, 255, 0.065) 0%, rgba(226, 238, 255, 0.02) 50%, rgba(226, 238, 255, 0) 100%)',
+            }}
+          />
+          <div
+            style={{
+              position: 'absolute',
+              right: -6,
+              bottom: -10,
+              width: 82,
+              height: 58,
+              background:
+                'radial-gradient(ellipse at 72% 62%, rgba(255, 77, 94, 0.28) 0%, rgba(255, 77, 94, 0.08) 45%, rgba(255, 77, 94, 0) 72%), radial-gradient(circle at 26% 74%, rgba(60, 245, 180, 0.18) 0%, rgba(60, 245, 180, 0) 58%)',
+            }}
+          />
+          <div
+            style={{
+              position: 'absolute',
+              right: 8,
+              bottom: 2,
+              display: 'flex',
+              alignItems: 'flex-end',
+              gap: 3,
+              fontFamily: NOOKMAS_ASCII_FONT,
+              fontSize: 9,
+              lineHeight: '8px',
+              fontWeight: 700,
+              whiteSpace: 'pre',
+            }}
+          >
+            <div style={{ lineHeight: '8px', opacity: 0.96 }}>
+              <div
+                style={{
+                  textAlign: 'center',
+                  color: '#ffd166',
+                  textShadow: '0 0 3px rgba(4, 7, 20, 0.95), 0 0 6px rgba(255, 209, 102, 0.85), 0 0 11px rgba(255, 209, 102, 0.45)',
+                }}
+              >
+                v
+              </div>
+              <div>
+                <span
+                  style={{
+                    color: '#3cf5b4',
+                    textShadow: '0 0 3px rgba(4, 7, 20, 0.95), 0 0 6px rgba(60, 245, 180, 0.8), 0 0 10px rgba(60, 245, 180, 0.4)',
+                  }}
+                >
+                  [
+                </span>
+                <span
+                  style={{
+                    color: '#ff4d5e',
+                    textShadow: '0 0 3px rgba(4, 7, 20, 0.95), 0 0 6px rgba(255, 77, 94, 0.9), 0 0 11px rgba(255, 77, 94, 0.45)',
+                  }}
+                >
+                  |
+                </span>
+                <span
+                  style={{
+                    color: '#3cf5b4',
+                    textShadow: '0 0 3px rgba(4, 7, 20, 0.95), 0 0 6px rgba(60, 245, 180, 0.8), 0 0 10px rgba(60, 245, 180, 0.4)',
+                  }}
+                >
+                  ]
+                </span>
+              </div>
+            </div>
+            <div style={{ lineHeight: '8px' }}>
+              {NOOKMAS_CANDY_CANE_ROWS.map((row, i) => (
+                <div key={i}>
+                  {row.split('').map((ch, j) => {
+                    if (ch === ' ') return ' ';
+                    const isRed = (i + Math.floor(j / 2)) % 2 === 0;
+                    return (
+                      <span
+                        key={j}
+                        style={{
+                          color: isRed ? '#ff4d5e' : '#f8fafc',
+                          textShadow: isRed
+                            ? '0 0 3px rgba(4, 7, 20, 0.95), 0 0 6px rgba(255, 77, 94, 0.88), 0 0 12px rgba(255, 77, 94, 0.45)'
+                            : '0 0 3px rgba(4, 7, 20, 0.95), 0 0 6px rgba(248, 250, 252, 0.72), 0 0 11px rgba(226, 238, 255, 0.35)',
+                        }}
+                      >
+                        {ch}
+                      </span>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+          {rimNode}
+        </div>
+        {edgeNode}
+      </>
+    );
+  }
 
   return (
     <>
@@ -95,27 +258,11 @@ export const AtmosphereChatWash = ({
             painting the gradient across the whole box and masking everything
             but the outer 1px away (padding-box XOR content-box), which is the
             only way a gradient border keeps a border-radius. Static paint. */}
-        {atm.chatRim && (
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              borderRadius: 'inherit',
-              padding: 1,
-              background: atm.chatRim,
-              WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-              WebkitMaskComposite: 'xor',
-              mask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-              maskComposite: 'exclude',
-            }}
-          />
-        )}
+        {rimNode}
       </div>
       {/* 1px aurora-gradient edge down the left of the row, unless the
           atmosphere opts out with 'none'. */}
-      {atm.chatEdge && atm.chatEdge !== 'none' && (
-        <div style={{ pointerEvents: 'none', position: 'absolute', top: 0, bottom: 0, left: 0, width: '1px', background: atm.chatEdge }} />
-      )}
+      {edgeNode}
     </>
   );
 };

@@ -46,8 +46,9 @@ const toOverlayAtmosphere = (atm: Atmosphere | null | undefined): OverlayAtmosph
   if (!atm || atm.kind === 'cologne-chrome') return null;
   const isNookmas = atm.kind === 'nookmas-scene';
   return {
-    baseColor: isNookmas && atm.image ? 'transparent' : atm.baseColor,
-    baseLayers: isNookmas && atm.image ? undefined : atm.baseLayers,
+    kind: atm.kind,
+    baseColor: isNookmas ? 'transparent' : atm.baseColor,
+    baseLayers: isNookmas ? undefined : atm.baseLayers,
     image: atm.image,
     imagePosition: isNookmas && atm.image ? 'right bottom' : undefined,
     layers: atm.layers,
