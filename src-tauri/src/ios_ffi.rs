@@ -188,6 +188,27 @@ pub fn mod_card_plan(input_json: String) -> String {
     crate::services::mod_snapshot::next_json(&input_json)
 }
 
+/// Hands iOS `Locale.preferredLanguages` to the core's i18n service before boot so
+/// `Follow device language` resolves against iOS Language & Region settings.
+#[uniffi::export]
+pub fn i18n_set_device_locales(locales: Vec<String>) {
+    crate::services::i18n::set_device_locales(locales);
+}
+
+/// Synchronously translates a Fluent message ID using the active locale (falling back to
+/// `en-US`), or returns `None` when the key does not exist in the catalog.
+#[uniffi::export]
+pub fn i18n_try_translate(key: String) -> Option<String> {
+    crate::services::i18n::try_t(&key)
+}
+
+/// Synchronously translates a Fluent message ID with a JSON object of named arguments
+/// (`{"query": "..."}`), or returns `None` when the key does not exist in the catalog.
+#[uniffi::export]
+pub fn i18n_try_translate_args(key: String, args_json: String) -> Option<String> {
+    crate::services::i18n::try_t_args_json(&key, &args_json)
+}
+
 /// The app's lifecycle as the shell sees it: `active`, `inactive`, `foreground`,
 /// `background`, `terminating` or `memory_warning`.
 #[uniffi::export]

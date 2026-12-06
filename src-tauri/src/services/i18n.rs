@@ -20,6 +20,7 @@ pub const APP_LOCALE_CHANGED_EVENT: &str = "app-locale-changed";
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static REFRESH_LOCK: Mutex<()> = Mutex::new(());
 static STATE: OnceLock<RwLock<I18nState>> = OnceLock::new();
+static DEVICE_LOCALES_OVERRIDE: OnceLock<Mutex<Option<Vec<String>>>> = OnceLock::new();
 
 #[derive(Clone)]
 struct I18nState {
@@ -105,9 +106,103 @@ pub fn t(id: &str) -> String {
     translator().t(id)
 }
 
+/// Format a message with no arguments, returning `None` when the key is missing
+/// from both the active catalog and `en-US` fallback.
+pub fn try_t(id: &str) -> Option<String> {
+    translator().try_t(id)
+}
+
 /// Format a message with named arguments in the active locale.
 pub fn t_args(id: &str, args: &[(&str, FluentValue<'_>)]) -> String {
     translator().t_args(id, args)
+}
+
+/// Format a message with named arguments, returning `None` when the key is missing.
+pub fn try_t_args(id: &str, args: &[(&str, FluentValue<'_>)]) -> Option<String> {
+    translator().try_t_args(id, args)
+}
+
+/// Format a message with named arguments serialized as a JSON object (`{"count": 3, "name": "x"}`),
+/// returning `None` when the key is missing. Used by the iOS UniFFI bridge.
+pub fn try_t_args_json(id: &str, args_json: &str) -> Option<String> {
+    let tr = translator();
+    try_t_args_json_with(&tr, id, args_json)
+}
+
+fn try_t_args_json_with(tr: &Translator, id: &str, args_json: &str) -> Option<String> {
+    let trimmed = args_json.trim();
+    if trimmed.is_empty() || trimmed == "{}" {
+        return tr.try_t(id);
+    }
+    let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(trimmed)
+    else {
+        return tr.try_t(id);
+    };
+    let mut owned: Vec<(String, FluentValue<'static>)> = Vec::with_capacity(map.len());
+    for (k, v) in map {
+        let fv = match v {
+            serde_json::Value::String(s) => FluentValue::from(s),
+            serde_json::Value::Number(n) => {
+                if let Some(i) = n.as_i64() {
+                    FluentValue::from(i)
+                } else if let Some(u) = n.as_u64() {
+                    FluentValue::from(u as f64)
+                } else if let Some(f) = n.as_f64() {
+                    FluentValue::from(f)
+                } else {
+                    FluentValue::from(n.to_string())
+                }
+            }
+            serde_json::Value::Bool(b) => FluentValue::from(if b { "true" } else { "false" }),
+            serde_json::Value::Null => continue,
+            other => FluentValue::from(other.to_string()),
+        };
+        owned.push((k, fv));
+    }
+    let borrowed: Vec<(&str, FluentValue<'_>)> = owned
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.clone()))
+        .collect();
+    tr.try_t_args(id, &borrowed)
+}
+
+/// Override the OS preferred locale list from a native shell (e.g. iOS `Locale.preferredLanguages`)
+/// before boot or on foreground resume so `Follow device language` reflects system preferences.
+pub fn set_device_locales(locales: Vec<String>) {
+    let cleaned: Vec<String> = locales
+        .into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let _serial = REFRESH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    {
+        let lock = DEVICE_LOCALES_OVERRIDE.get_or_init(|| Mutex::new(None));
+        let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        *guard = if cleaned.is_empty() { None } else { Some(cleaned) };
+    }
+    let device_locales = effective_device_locales();
+    let changed = {
+        let mut guard = state_lock().write().unwrap_or_else(|e| e.into_inner());
+        let requested = guard.requested.clone();
+        guard.apply_settings(requested, &device_locales)
+    };
+    if let Some((payload, _)) = changed {
+        if let Some(app) = APP.get() {
+            let _ = app.emit(APP_LOCALE_CHANGED_EVENT, payload);
+        }
+    }
+}
+
+fn effective_device_locales() -> Vec<String> {
+    if let Some(lock) = DEVICE_LOCALES_OVERRIDE.get() {
+        let guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(ref list) = *guard {
+            if !list.is_empty() {
+                return list.clone();
+            }
+        }
+    }
+    sys_locale::get_locales().collect()
 }
 
 /// Current wire payload for `get_locale_bundle`.
@@ -120,7 +215,7 @@ pub fn current_payload() -> LocaleBundlePayload {
 /// Emits `app-locale-changed` and refreshes the desktop tray only on actual changes.
 pub fn refresh(settings: &Settings) {
     let _serial = REFRESH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let device_locales: Vec<String> = sys_locale::get_locales().collect();
+    let device_locales = effective_device_locales();
     let changed = {
         let mut guard = state_lock().write().unwrap_or_else(|e| e.into_inner());
         guard.apply_settings(settings.app_language.clone(), &device_locales)
@@ -200,6 +295,24 @@ mod tests {
         assert!(
             cmd_src.contains("pub async fn get_locale_bundle()"),
             "get_locale_bundle must be a zero-arg async fn"
+        );
+    }
+
+    #[test]
+    fn try_t_and_json_args_return_none_for_missing_keys_and_interpolate() {
+        let fr = Translator::new(LocaleId::Fr);
+        assert_eq!(fr.try_t("nonexistent-key-xyz"), None);
+        assert!(fr.try_t("settings-page-theme").is_some());
+        let formatted = try_t_args_json_with(
+            &fr,
+            "settings-search-empty",
+            r#"{"query":"test"}"#,
+        )
+        .expect("settings-search-empty must resolve in fr");
+        assert!(formatted.contains("test"), "got: {formatted}");
+        assert_eq!(
+            try_t_args_json_with(&fr, "nonexistent-key-xyz", r#"{"query":"test"}"#),
+            None
         );
     }
 }

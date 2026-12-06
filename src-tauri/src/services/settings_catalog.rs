@@ -814,16 +814,20 @@ mod tests {
     }
 
     #[test]
-    fn app_language_is_searchable_on_android_and_hidden_on_ios() {
+    fn app_language_is_searchable_on_android_and_ios() {
         for query in ["App language", "langue"] {
-            let hit = search_on(query, 3, false, &nothing);
-            assert_eq!(hit.first().map(|r| r.title.as_str()), Some("App language"), "query {query}");
-            assert_eq!((hit[0].page.as_str(), hit[0].section.as_str()), ("theme", "Language"));
-            let ios_hit = search_on(query, 3, true, &nothing);
-            assert!(
-                ios_hit.iter().all(|r| r.title != "App language"),
-                "App language should be hidden on iOS for query {query}"
-            );
+            for ios in [false, true] {
+                let hit = search_on(query, 3, ios, &nothing);
+                assert_eq!(
+                    hit.first().map(|r| r.title.as_str()),
+                    Some("App language"),
+                    "query {query} (ios={ios})"
+                );
+                assert_eq!(
+                    (hit[0].page.as_str(), hit[0].section.as_str()),
+                    ("theme", "Language")
+                );
+            }
         }
     }
 }
