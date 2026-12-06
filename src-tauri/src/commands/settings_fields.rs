@@ -110,8 +110,10 @@ pub fn frontend_owned_defaults() -> Value {
         "chat_design": {
             "polls_start_collapsed": false,
             "predictions_start_collapsed": false,
+            "hype_confetti": true,
             "confetti_auto_clear": false,
             "confetti_clear_seconds": 5,
+            "mention_fill_style": "wash",
             "pinned_start_collapsed": true,
             "mention_sound": "",
             "mention_sound_volume": 100,

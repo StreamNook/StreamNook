@@ -14,6 +14,7 @@ import { FALLBACK_MARK_KINDS, MARK_KIND_OPTIONS } from '../chat/scrollbarMarkLay
 
 const STYLE_HINTS: Record<HighlightDisplayStyle, string> = {
   standard: 'Tinted row background plus colored left border.',
+  solid: 'Full dimmed row background plus colored left border.',
   minimal: 'Colored left border only, no row tint.',
   none: 'Nothing drawn. The sound and title flash still play.',
 };
@@ -99,7 +100,7 @@ const HighlightAppearanceSettings = ({ livePreview = false }: { livePreview?: bo
         title="Style"
         onReset={resetFor(['chat_highlights.appearance.display_style', 'standard'])}
         description={(IS_MOBILE ? PHONE_STYLE_HINTS : STYLE_HINTS)[displayStyle]}
-        help="Opacity is how bright the row tint appears, in the Standard style only. 20% matches the original look."
+        help="Opacity is how bright the row tint appears, in Standard and Full fill styles. 20% matches the original look."
       >
         <SegmentedSelect<HighlightDisplayStyle>
           fullWidth={IS_MOBILE}
@@ -107,11 +108,12 @@ const HighlightAppearanceSettings = ({ livePreview = false }: { livePreview?: bo
           onChange={(value) => writeAppearance({ display_style: value })}
           options={[
             { value: 'standard', label: 'Standard' },
+            { value: 'solid', label: 'Full fill' },
             { value: 'minimal', label: 'Minimal' },
             { value: 'none', label: 'None' },
           ]}
         />
-        {displayStyle === 'standard' && (
+        {(displayStyle === 'standard' || displayStyle === 'solid') && (
           <SubControls>
             <SubControl
               title="Opacity"

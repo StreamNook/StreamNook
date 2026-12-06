@@ -242,8 +242,10 @@ export const WatchScreen: React.FC = () => {
   // The hype train's level-up confetti, thrown over the chat column as on
   // desktop (ChatWidget): some lands on the composer's controls and stays
   // until a finger brushes or taps it off. `burst` counts level-ups.
+  const hypeConfettiEnabled = useAppStore((s) => s.settings.chat_design?.hype_confetti ?? true);
   const [hypeConfetti, setHypeConfetti] = useState<{ burst: number; golden: boolean; colors: string[] } | null>(null);
   const throwHypeConfetti = useCallback((golden: boolean, colors: string[]) => {
+    if (useAppStore.getState().settings.chat_design?.hype_confetti === false) return;
     setHypeConfetti((prev) => ({ burst: (prev?.burst ?? 0) + 1, golden, colors }));
   }, []);
   const hypeConfettiDone = useCallback(() => setHypeConfetti(null), []);
@@ -2300,7 +2302,7 @@ export const WatchScreen: React.FC = () => {
           {/* Level-up confetti over the whole chat column; some lands on the
               composer's controls (`.sn-m-composer-row`). Only while the chat
               shows the stream's own room, like the hype bar. */}
-          {hypeConfetti && !chatOverlay && streamScoped && (
+          {hypeConfetti && hypeConfettiEnabled && !chatOverlay && streamScoped && (
             <ConfettiBurst
               burst={hypeConfetti.burst}
               golden={hypeConfetti.golden}

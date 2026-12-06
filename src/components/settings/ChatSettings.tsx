@@ -674,6 +674,7 @@ const ChatSettings = ({
     pinned_start_collapsed: stored?.pinned_start_collapsed ?? true,
     polls_start_collapsed: stored?.polls_start_collapsed ?? false,
     predictions_start_collapsed: stored?.predictions_start_collapsed ?? false,
+    hype_confetti: stored?.hype_confetti ?? true,
     confetti_auto_clear: stored?.confetti_auto_clear ?? false,
     confetti_clear_seconds: stored?.confetti_clear_seconds ?? CONFETTI_CLEAR_DEFAULT_S,
     fundraiser_card: stored?.fundraiser_card ?? true,
@@ -709,6 +710,7 @@ const ChatSettings = ({
     paint_action_text: stored?.paint_action_text,
     mention_style: stored?.mention_style,
     mention_text_color: stored?.mention_text_color,
+    mention_fill_style: stored?.mention_fill_style,
     chat_dock_switcher: stored?.chat_dock_switcher,
     username_colon: stored?.username_colon,
   };
@@ -1640,10 +1642,22 @@ const ChatSettings = ({
         description="The bar at the top of chat while a channel's hype train runs, and the confetti when it levels up."
       >
         <SettingsRow
+          title="Level-up confetti"
+          onReset={resetFor(['chat_design.hype_confetti', true])}
+          description="Throws confetti down chat whenever a hype train levels up. Turn off to disable confetti altogether."
+          control={
+            <Toggle
+              enabled={cd.hype_confetti}
+              onChange={() => setDesign({ hype_confetti: !cd.hype_confetti })}
+            />
+          }
+        />
+        {cd.hype_confetti && (
+        <SettingsRow
           title="Confetti cleanup"
           onReset={resetFor(['chat_design.confetti_auto_clear', false])}
           description="Confetti that lands on the message box fades away a few seconds after it settles. Off, it stays until you brush it away."
-          help="Each piece starts its own clock when it lands, so a new level-up never keeps older confetti around longer. You can still brush, tap or swipe it away before then."
+          help="Each piece starts its own clock when it lands, so a new level-up never keeps older confetti around longer. Set Delay to 0s to stop confetti from landing on the message box at all."
           control={
             <Toggle
               enabled={cd.confetti_auto_clear}
@@ -1662,7 +1676,7 @@ const ChatSettings = ({
                     min={CONFETTI_CLEAR_MIN_S}
                     max={CONFETTI_CLEAR_MAX_S}
                     label="Seconds confetti rests before it fades"
-                    format={(v) => `${v}s`}
+                    format={(v) => (v === 0 ? '0s (no landing)' : `${v}s`)}
                     onChange={(confetti_clear_seconds) => setDesign({ confetti_clear_seconds })}
                   />
                 }
@@ -1670,6 +1684,7 @@ const ChatSettings = ({
             </SubControls>
           )}
         </SettingsRow>
+        )}
       </SettingsSection>
 
       {/* After Hype Train, in the iPhone page's order. Desktop and Android draw this
@@ -2504,12 +2519,33 @@ const ChatSettings = ({
                 />
               }
             />
+            {(cd.mention_hold ?? false) && (
+              <SubControl
+                title="Fill"
+                onReset={resetFor(['chat_design.mention_fill_style', 'wash'])}
+                control={
+                  <SegmentedSelect<'wash' | 'solid'>
+                    value={cd.mention_fill_style ?? 'wash'}
+                    onChange={(mention_fill_style) => setDesign({ mention_fill_style })}
+                    options={[
+                      { value: 'wash', label: 'Fade' },
+                      { value: 'solid', label: 'Full fill' },
+                    ]}
+                  />
+                }
+              />
+            )}
           </SubControls>
           {!livePreview && (
             <div className="pt-3">
               <MentionRowPreview
                 design={cd}
                 hold={cd.mention_hold ?? false}
+                fillStyle={
+                  cd.mention_fill_style === 'solid' || settings.chat_highlights?.appearance?.display_style === 'solid'
+                    ? 'solid'
+                    : 'wash'
+                }
                 opacity={settings.chat_highlights?.appearance?.opacity ?? 20}
                 mentionColor={cd.mention_color ?? '#ff4444'}
                 replyColor={cd.reply_color ?? '#ff6b6b'}

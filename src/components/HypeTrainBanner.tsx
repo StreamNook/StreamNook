@@ -249,12 +249,13 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
   const shown = isLevelUpCelebration ? 100 : percentage;
   // The top row makes way for crossing words: a level-up's, or a kickoff's.
   const wordsUp = isLevelUpCelebration || !!kickoff;
+  const hypeConfettiEnabled = useAppStore((s) => s.settings.chat_design?.hype_confetti ?? true);
 
   return (
     <>
       {/* Level-up confetti. Bursts up from the bar and falls the full height of
           the host container. Portalled so it covers the whole chat/feed. */}
-      {isLevelUpCelebration && confettiTarget && !onLevelUp &&
+      {isLevelUpCelebration && hypeConfettiEnabled && confettiTarget && !onLevelUp &&
         createPortal(<ConfettiBurst key={celebrationId} golden={!!isGolden} colors={confettiColors(palette)} />, confettiTarget)}
 
       {/* The bar: a glaze card with two rows. The top row says where the

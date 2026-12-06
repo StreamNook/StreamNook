@@ -1482,8 +1482,10 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // celebration, or the train itself, has ended. `burst` counts level-ups so
   // each one throws another handful into the same canvas.
   const [chatContainerEl, setChatContainerEl] = useState<HTMLElement | null>(null);
+  const hypeConfettiEnabled = useAppStore((s) => s.settings.chat_design?.hype_confetti ?? true);
   const [hypeConfetti, setHypeConfetti] = useState<{ burst: number; golden: boolean; colors: string[] } | null>(null);
   const throwHypeConfetti = useCallback((golden: boolean, colors: string[]) => {
+    if (useAppStore.getState().settings.chat_design?.hype_confetti === false) return;
     setHypeConfetti((prev) => ({ burst: (prev?.burst ?? 0) + 1, golden, colors }));
   }, []);
   const hypeConfettiDone = useCallback(() => setHypeConfetti(null), []);
@@ -4406,10 +4408,13 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     [showComposerEmotePreview, messageInput, emotes],
   );
 
+  const [composerMultiline, setComposerMultiline] = useState(false);
+  const composerPaddingBottom = composerMultiline ? '20px' : '8px';
+
   useEffect(() => {
     const textarea = inputRef.current;
     if (!textarea) return;
-    
+
     // Temporarily set overflow hidden to get accurate scrollHeight
     textarea.style.overflow = 'hidden';
     textarea.style.height = 'auto'; // Reset to calculate new height
@@ -4418,13 +4423,20 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     // a line per word.
     const placeholder = textarea.value ? '' : textarea.placeholder;
     if (placeholder) textarea.placeholder = '';
-    const maxHeight = Math.max(120, (composerFontSizePx ?? 14) * 6); // ~5-6 lines max
+    const fontPx = composerFontSizePx ?? 14;
+    const extraBottom = composerMultiline ? 12 : 0;
+    const singleLineCeiling = Math.ceil(fontPx * 1.4) + 22;
+    const nextMultiline = !!textarea.value && textarea.scrollHeight - extraBottom > singleLineCeiling;
+    const maxHeight = Math.max(120, fontPx * 6); // ~5-6 lines max
     const newHeight = Math.min(textarea.scrollHeight, maxHeight);
     if (placeholder) textarea.placeholder = placeholder;
     textarea.style.height = `${newHeight}px`;
     // Enable scrolling only if we hit max height
     textarea.style.overflow = newHeight >= maxHeight ? 'auto' : 'hidden';
-  }, [messageInput, composerFontSizePx]);
+    if (nextMultiline !== composerMultiline) {
+      setComposerMultiline(nextMultiline);
+    }
+  }, [messageInput, composerFontSizePx, composerMultiline]);
 
   // Handle input changes and detect @ mentions
   // The composer's insert-at-caret, for uploads that finish after a render.
@@ -5468,7 +5480,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
 
         {/* Level-up confetti over the whole column; some lands on the
             composer's controls and is brushed off when the pointer passes over one. */}
-        {hypeConfetti && (
+        {hypeConfetti && hypeConfettiEnabled && (
           <ConfettiBurst
             burst={hypeConfetti.burst}
             golden={hypeConfetti.golden}
@@ -6533,7 +6545,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                       className="glass-input pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-sm leading-[1.4]"
                       style={{
                         paddingTop: '8px',
-                        paddingBottom: '8px',
+                        paddingBottom: composerPaddingBottom,
                         paddingLeft: composerPaddingLeft,
                         paddingRight: 'var(--sn-room-pad, 12px)',
                         color: 'var(--color-text-primary)',
@@ -6603,9 +6615,14 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                         isCommand: commandState.isCommand,
                         paddingLeft: composerPaddingLeft,
                       });
-                      return composerFontSizePx
-                        ? { ...inputLook, style: { ...inputLook.style, fontSize: `${composerFontSizePx}px` } }
-                        : inputLook;
+                      return {
+                        ...inputLook,
+                        style: {
+                          ...inputLook.style,
+                          paddingBottom: composerPaddingBottom,
+                          ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
+                        },
+                      };
                     })()}
                     rows={1}
                     disabled={isInputDisabled}
@@ -6647,7 +6664,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                       className="text-sm leading-[1.4]"
                       style={{
                         paddingTop: '8px',
-                        paddingBottom: '8px',
+                        paddingBottom: composerPaddingBottom,
                         paddingLeft: composerPaddingLeft,
                         paddingRight: 'var(--sn-room-pad, 12px)',
                         ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),

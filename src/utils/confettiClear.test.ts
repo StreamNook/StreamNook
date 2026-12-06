@@ -12,9 +12,10 @@ describe('confettiClearMs', () => {
     expect(confettiClearMs({ confetti_auto_clear: true } as never)).toBe(5000);
   });
 
-  it('uses the chosen delay, held to 3 to 15 seconds', () => {
+  it('uses the chosen delay, held to 0 to 15 seconds (0 disables landing)', () => {
     expect(confettiClearMs({ confetti_auto_clear: true, confetti_clear_seconds: 9 } as never)).toBe(9000);
-    expect(confettiClearMs({ confetti_auto_clear: true, confetti_clear_seconds: 1 } as never)).toBe(3000);
+    expect(confettiClearMs({ confetti_auto_clear: true, confetti_clear_seconds: 0 } as never)).toBe(0);
+    expect(confettiClearMs({ confetti_auto_clear: true, confetti_clear_seconds: -2 } as never)).toBe(0);
     expect(confettiClearMs({ confetti_auto_clear: true, confetti_clear_seconds: 60 } as never)).toBe(15000);
   });
 });

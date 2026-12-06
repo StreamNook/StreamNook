@@ -1509,15 +1509,22 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     if (!phraseMatch?.sound_id) return;
     const sentTsRaw = parsed.tags.get('tmi-sent-ts');
     const sentTs = sentTsRaw ? parseInt(sentTsRaw, 10) : NaN;
+    const rawReceived =
+      typeof message === 'object' && message !== null
+        ? (message as unknown as { received_at_ms?: unknown }).received_at_ms
+        : undefined;
+    const receivedAtMs = typeof rawReceived === 'number' ? rawReceived : null;
     playSoundThrottled({
       key: phraseMatch.phrase_id,
       soundId: phraseMatch.sound_id,
       cooldownMs: phraseMatch.cooldown_ms,
+      fromBackfill: parsed.metadata?.from_backfill === true,
+      receivedAtMs,
       sentAtMs: Number.isFinite(sentTs) ? sentTs : null,
     });
     // phraseMatch is memoized on the message and the highlight settings, and
     // parsed.tags is fixed for the row, so this still fires once per match.
-  }, [phraseMatch, parsed.tags]);
+  }, [phraseMatch, parsed.tags, parsed.metadata?.from_backfill, message]);
 
   // Window-title flash. Fires on any highlight match (phrase/user/badge) when
   // the user has opted in globally AND the window is currently blurred.
@@ -3783,36 +3790,41 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   const tintAlphaHex = Math.round((tintOpacityPct / 100) * 255)
     .toString(16)
     .padStart(2, '0');
-  const showHighlightBg = displayStyle === 'standard';
+  const showHighlightBg = displayStyle === 'standard' || displayStyle === 'solid';
   const showHighlightBorder = displayStyle !== 'none';
+  const mentionFillStyle: 'wash' | 'solid' =
+    chatDesign?.mention_fill_style === 'solid' || displayStyle === 'solid' ? 'solid' : 'wash';
   // Keep tinted: a mention or reply to you holds its color while on screen,
-  // and so does a phrase/user/badge match whose rule asks for it. The rule's
-  // own choice wins over the Highlight Appearance display style.
+  // and so does a phrase/user/badge match whose rule asks for it (or whenever
+  // Highlight Appearance is set to Full fill, SN-789).
   const mentionHoldBg =
     (isMentioned || isReplyToMe) && chatDesign?.mention_hold === true && borderLeftColor
-      ? mentionHoldBackground(borderLeftColor, tintOpacityPct)
-      : phraseMatch?.hold && !isMentioned && !isReplyToMe
-        ? mentionHoldBackground(phraseMatch.color, tintOpacityPct)
+      ? mentionHoldBackground(borderLeftColor, tintOpacityPct, mentionFillStyle)
+      : phraseMatch && (phraseMatch.hold || displayStyle === 'solid') && !isMentioned && !isReplyToMe
+        ? mentionHoldBackground(phraseMatch.color, tintOpacityPct, displayStyle === 'solid' ? 'solid' : 'wash')
         : undefined;
 
   // Compose built-in event tint styles inline. The configurable color drives
-  // a gradient (alpha controlled by tintOpacityPct). Phrase/mention/reply
-  // flash still take precedence on the left border (their borderLeftColor
-  // overrides below).
+  // either a uniform dimmed fill (SN-789) or a left-to-right wash (alpha
+  // controlled by tintOpacityPct). Phrase/mention/reply flash still take
+  // precedence on the left border (their borderLeftColor overrides below).
   // First-time rows can wear a ring instead of the wash, and a one-shot glint.
   const ftRule = builtInHighlights?.first_time_chatter;
   const ftRing = builtInKind === 'first_time' && ftRule?.style === 'ring' && !!builtInEventColor;
+  const ftSolid = builtInKind === 'first_time' && ftRule?.style === 'solid';
   const ftAnim = builtInKind === 'first_time' && ftRule?.animation && ftRule.animation !== 'none' ? ftRule.animation : null;
   const ftClass = `${ftRing ? ` sn-ft-ring${ftRule?.fill ? ' sn-ft-fill' : ''}` : ''}${
     ftAnim ? ` ${ftRing ? 'sn-ft-anim-ring' : 'sn-ft-anim-bar'} sn-ft-t-${ftAnim}${ftRule?.animate_repeat ? ' sn-ft-loop' : ''}` : ''
   }`;
   const builtInEventBg =
     builtInEventColor && showHighlightBg && !ftRing
-      ? `linear-gradient(to right, ${builtInEventColor}${tintAlphaHex}, ${builtInEventColor}${Math.round(
-          (tintOpacityPct / 100) * 128,
-        )
-          .toString(16)
-          .padStart(2, '0')}, transparent)`
+      ? ftSolid || displayStyle === 'solid'
+        ? mentionHoldBackground(builtInEventColor, tintOpacityPct, 'solid')
+        : `linear-gradient(to right, ${builtInEventColor}${tintAlphaHex}, ${builtInEventColor}${Math.round(
+            (tintOpacityPct / 100) * 128,
+          )
+            .toString(16)
+            .padStart(2, '0')}, transparent)`
       : undefined;
   // The row draws its own left border (a mention, a reply to the viewer, a
   // highlight phrase, an announcement or another built-in event). The partner

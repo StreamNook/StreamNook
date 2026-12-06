@@ -4,10 +4,18 @@
 // from here, at the Highlight Appearance opacity phrase and event highlights
 // use, so every highlighted row reads at one strength.
 
-/** A left-to-right wash in `color` (any CSS color), `opacityPct` strong at
- *  the edge and half that through the middle, clear at the far end. */
-export function mentionHoldBackground(color: string, opacityPct: number): string {
+/** Row tint in `color` (any CSS color) at `opacityPct`:
+ *  - 'wash' (default): left-to-right fade, half strength at midpoint, clear at right edge.
+ *  - 'solid' (SN-789): uniform dimmed background across the whole row. */
+export function mentionHoldBackground(
+  color: string,
+  opacityPct: number,
+  fillStyle: 'wash' | 'solid' = 'wash',
+): string {
   const pct = Math.max(0, Math.min(100, opacityPct));
+  if (fillStyle === 'solid') {
+    return `linear-gradient(to right, color-mix(in srgb, ${color} ${pct}%, transparent), color-mix(in srgb, ${color} ${pct}%, transparent))`;
+  }
   const half = Math.round(pct / 2);
   return `linear-gradient(to right, color-mix(in srgb, ${color} ${pct}%, transparent), color-mix(in srgb, ${color} ${half}%, transparent), transparent)`;
 }

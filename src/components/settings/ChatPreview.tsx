@@ -1025,12 +1025,14 @@ export const InboxButtonPreview = ({ side }: { side: 'left' | 'right' }) => {
 export const MentionRowPreview = ({
   design,
   hold,
+  fillStyle = 'wash',
   opacity,
   mentionColor,
   replyColor,
 }: {
   design: PreviewDesign;
   hold: boolean;
+  fillStyle?: 'wash' | 'solid';
   opacity: number;
   mentionColor: string;
   replyColor: string;
@@ -1047,7 +1049,7 @@ export const MentionRowPreview = ({
             <div
               style={{
                 borderLeft: `4px solid ${r.color}`,
-                backgroundImage: hold ? mentionHoldBackground(r.color, opacity) : undefined,
+                backgroundImage: hold ? mentionHoldBackground(r.color, opacity, fillStyle) : undefined,
               }}
             >
               <PreviewLine design={design} who={r.who} text={r.text} minutesAgo={2 - i} first={i === 0} />

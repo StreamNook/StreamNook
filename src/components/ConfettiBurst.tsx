@@ -967,6 +967,7 @@ export default function ConfettiBurst({ golden = false, colors, burst = 0, perch
           restLen: 0, restThick: 0, fromW: 0, fromH: 0, fromRot: 0, grow: 0,
           landedAt: 0, sink: 0,
         };
+        const allowLanding = clearAfterRef.current !== 0;
         for (let i = 0; i < CONFETTI_COUNT; i++) {
           const v = initConfettoVelocity([-9, 9], [6, 11]);
           pieces.push({
@@ -982,7 +983,7 @@ export default function ConfettiBurst({ golden = false, colors, burst = 0, perch
             rot: rand(0, 2 * Math.PI),
             flip: rand(0, 99),
             scaleY: 1,
-            lands: Math.random() < LAND_CHANCE_CONFETTI,
+            lands: allowLanding && Math.random() < LAND_CHANCE_CONFETTI,
           });
         }
         for (let i = 0; i < SEQUIN_COUNT; i++) {
@@ -1000,12 +1001,27 @@ export default function ConfettiBurst({ golden = false, colors, burst = 0, perch
             rot: 0,
             flip: 0,
             scaleY: 1,
-            lands: Math.random() < LAND_CHANCE_SEQUINS,
+            lands: allowLanding && Math.random() < LAND_CHANCE_SEQUINS,
           });
         }
         wake();
       },
       reschedule: () => {
+        if (clearAfterRef.current === 0) {
+          let scattered = false;
+          for (const p of pieces) {
+            p.lands = false;
+            if (isResting(p)) {
+              launch(p, Math.random() < 0.5 ? -1 : 1, 0);
+              scattered = true;
+            }
+          }
+          if (scattered) {
+            for (const perch of perches.values()) perch.ground = perch.base.slice();
+            wake();
+            return;
+          }
+        }
         if (!raf) schedule();
       },
     };

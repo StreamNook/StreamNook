@@ -1184,14 +1184,14 @@ const ChatMessageList = memo(function ChatMessageList({
   }, [isModerator, endFreezeForScroll]);
 
   // ResizeObserver: re-pin to bottom whenever the inner messages-wrapper
-  // grows (badge/emote images settling, paint shaders sizing, etc.). This is
-  // the secondary safety net beyond the explicit auto-scroll-on-new-message
-  // effect below — it catches any height change the explicit path missed,
-  // and is the actual fix for the "timestamp shimmer" where a new row's
-  // height grows a few pixels after first paint.
+  // grows (badge/emote images settling, paint shaders sizing, etc.) OR the
+  // outer scroll container shrinks (e.g. a multi-line message growing the
+  // composer below chat, SN-789 #12). This keeps the newest chat message
+  // moving up above the growing text box instead of being covered by it.
   useEffect(() => {
-    if (!contentRef.current) return;
     const target = contentRef.current;
+    const container = containerRef.current;
+    if (!target) return;
     const ro = new ResizeObserver(() => {
       if (!containerRef.current) return;
       if (isPaused) return;
@@ -1232,6 +1232,7 @@ const ChatMessageList = memo(function ChatMessageList({
       }, 60);
     });
     ro.observe(target);
+    if (container) ro.observe(container);
     return () => ro.disconnect();
   }, [isPaused]);
 

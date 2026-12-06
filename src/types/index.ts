@@ -385,9 +385,11 @@ export interface ChatDesignSettings {
   // Live predictions open collapsed to their strip. A prediction already closed
   // and waiting for its result starts collapsed either way. Default false.
   predictions_start_collapsed?: boolean;
+  /** Show confetti bursts when a Hype Train levels up. Default true. */
+  hype_confetti?: boolean;
   /** Hype train confetti that landed on the message box fades away on its own. Default false: it stays until brushed away. */
   confetti_auto_clear?: boolean;
-  /** Seconds a landed piece of confetti rests before it fades (3 to 15, default 5). */
+  /** Seconds a landed piece of confetti rests before it fades (0 to 15, default 5; 0 disables landing on the message box). */
   confetti_clear_seconds?: number;
   /** The fundraiser card at the top of chat while a channel runs a Twitch Charity fundraiser. Typed in Rust too (ChatDesignSettings.fundraiser_card). Read `?? true`: default on. */
   fundraiser_card?: boolean;
@@ -409,6 +411,8 @@ export interface ChatDesignSettings {
   action_italic?: boolean;
   /** /me message text wears the chatter's 7TV paint (default false: their Twitch name color, the name keeps its paint). */
   paint_action_text?: boolean;
+  /** Keep tinted mention/reply fill shape: 'wash' (left-to-right fade, default) or 'solid' (full dimmed background, SN-789). */
+  mention_fill_style?: 'wash' | 'solid';
   /** @mention shape: plain coloured text (default) or a tinted pill. */
   mention_style?: 'plain' | 'pill';
   /** @mention colour. Absent follows the mentioned user's name colour. */
@@ -569,7 +573,7 @@ export interface ChatHighlightSettings {
   appearance?: HighlightAppearanceSettings;
 }
 
-export type HighlightDisplayStyle = 'standard' | 'minimal' | 'none';
+export type HighlightDisplayStyle = 'standard' | 'solid' | 'minimal' | 'none';
 
 export interface HighlightAppearanceSettings {
   display_style?: HighlightDisplayStyle; // default 'standard'
@@ -612,9 +616,10 @@ export interface HighlightBadge {
 // preserve the prior baseline; turning a row on applies a tinted background +
 // left border in the configured color whenever the IRC tag is present.
 export interface BuiltInHighlightRule {
-  // First-time chatters only. 'wash' (default) is the tinted row with a left
-  // bar; 'ring' outlines the row in the color instead.
-  style?: 'wash' | 'ring';
+  // First-time chatters only. 'wash' (default) is the fading tint with a left
+  // bar; 'solid' is a full dimmed background with a left bar (SN-789); 'ring'
+  // outlines the row in the color instead.
+  style?: 'wash' | 'solid' | 'ring';
   // 'ring' only: a faint color-matched fill inside the ring.
   fill?: boolean;
   // A one-shot glint when the row arrives: none (default), sheen, pulse, chase.

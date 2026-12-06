@@ -117,7 +117,7 @@ const BuiltInHighlightsSettings = () => {
               description={IS_MOBILE ? (row.phoneHint ?? row.hint) : row.hint}
               help={
                 row.key === 'first_time_chatter'
-                  ? 'Style is a tinted wash with a bar down the left, or a ring around the message; Ring fill adds a faint color-matched fill inside it. Glint is a short highlight as the row lands (a sheen, a pulse, or a spark around the edge), and Loop keeps it going.'
+                  ? 'Style is a fading wash with a bar down the left, a full dimmed fill across the whole row, or a ring around the message; Ring fill adds a faint color-matched fill inside it. Glint is a short highlight as the row lands (a sheen, a pulse, or a spark around the edge), and Loop keeps it going.'
                   : undefined
               }
               control={
@@ -139,11 +139,12 @@ const BuiltInHighlightsSettings = () => {
                     title="Style"
                     onReset={resetFor([`${path}.style`, 'wash'])}
                     control={
-                      <SegmentedSelect<'wash' | 'ring'>
+                      <SegmentedSelect<'wash' | 'solid' | 'ring'>
                         value={rule.style ?? 'wash'}
                         onChange={(style) => patchRule(row.key, { style })}
                         options={[
                           { value: 'wash', label: 'Wash' },
+                          { value: 'solid', label: 'Full fill' },
                           { value: 'ring', label: 'Ring' },
                         ]}
                       />

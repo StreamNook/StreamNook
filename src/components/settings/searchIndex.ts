@@ -608,6 +608,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Chat',
     section: 'Hype Train',
+    title: 'Level-up confetti',
+    description: 'Throws confetti down chat whenever a hype train levels up. Turn off to disable confetti altogether. Disable confetti, turn off confetti, stop confetti, hype train confetti.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Hype Train',
     title: 'Confetti cleanup',
     description: 'Hype train confetti that lands on the message box fades away a few seconds after it settles; off, it stays until you brush it away. Clear confetti on its own, auto clear, remove confetti, confetti stays, level up confetti.'
   },
@@ -616,7 +622,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Hype Train',
     title: 'Delay',
     parent: 'Confetti cleanup',
-    description: 'How many seconds landed confetti rests before it fades, from 3 to 15. Confetti timer, how long confetti stays.'
+    description: 'How many seconds landed confetti rests before it fades, from 0 to 15 (0s stops confetti from landing on the message box). Confetti timer, how long confetti stays.'
   },
   {
     tab: 'Chat',
@@ -723,6 +729,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     title: 'Keep tinted',
     parent: 'Highlight',
     description: 'Hold the mention or reply color behind the whole message for as long as it is on screen, instead of only a flash. Highlight replies to me, mention background, persistent highlight, tint whole message.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Mentions & Replies',
+    title: 'Fill',
+    parent: 'Highlight',
+    description: 'Choose whether a tinted mention or reply uses a fading wash or a full dimmed row background. Full fill, solid background, mention highlight style.'
   },
   {
     tab: 'Chat',

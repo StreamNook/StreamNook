@@ -624,13 +624,21 @@ pub struct ChatDesignSettings {
     /// Live predictions open collapsed to their strip (default false).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub predictions_start_collapsed: Option<bool>,
+    /// Show confetti bursts when a Hype Train levels up (default true, SN-789).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hype_confetti: Option<bool>,
     /// Hype train confetti that landed on the message box fades away on its
     /// own (default false: it stays until it is brushed away).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confetti_auto_clear: Option<bool>,
-    /// Seconds a landed piece of confetti rests before it fades (3 to 15, default 5).
+    /// Seconds a landed piece of confetti rests before it fades (0 to 15, default 5;
+    /// 0 disables landing on the message box, SN-789).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confetti_clear_seconds: Option<u32>,
+    /// Keep-tinted mention/reply background fill shape: "wash" (default fade)
+    /// or "solid" (full dimmed row background, SN-789).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mention_fill_style: Option<String>,
     /// Sound played when a live message mentions you: a built-in tone id or
     /// `file:<id>` from the custom sounds. Absent or empty means no sound.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -912,8 +920,10 @@ impl Default for ChatDesignSettings {
             pinned_start_collapsed: None,
             polls_start_collapsed: None,
             predictions_start_collapsed: None,
+            hype_confetti: None,
             confetti_auto_clear: None,
             confetti_clear_seconds: None,
+            mention_fill_style: None,
             mention_sound: None,
             mention_sound_volume: None,
             mention_sound_replies: None,
