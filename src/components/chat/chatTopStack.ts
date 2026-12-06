@@ -162,25 +162,34 @@ const RESIZE_SETTLE_MS = 150;
  * Opening one makes it the opened card, and the card it closes counts as
  * folded by the viewer, so it does not spring back open when this one folds.
  */
-export function toggleCard<S extends { kind: StackKind; open: boolean }>(
+export function toggleCard<S extends { kind: StackKind; open: boolean; form?: StackForm }>(
   slots: S[],
   opened: StackKind | null,
   folded: StackKind[],
   kind: StackKind,
 ): { opened: StackKind | null; folded: StackKind[]; slots: S[] } {
-  const isOpen = slots.some((s) => s.kind === kind && s.open);
+  // Treat a card as open only when it is actually rendered open: if Rust had to
+  // draw an `open: true` slot as a `strip` (e.g. tight column), tapping that
+  // strip must still request opening instead of folding it (SN-789).
+  const isOpen = slots.some((s) => s.kind === kind && s.open && (s.form === undefined || s.form === 'open'));
+  const withForm = (s: S, nextOpen: boolean): S => {
+    if (s.form === 'strip' || s.form === 'open') {
+      return { ...s, open: nextOpen, form: nextOpen ? 'open' : 'strip' };
+    }
+    return { ...s, open: nextOpen };
+  };
   if (isOpen) {
     return {
       opened: opened === kind ? null : opened,
       folded: folded.includes(kind) ? folded : [...folded, kind],
-      slots: slots.map((s) => ({ ...s, open: false })),
+      slots: slots.map((s) => withForm(s, false)),
     };
   }
   const closing = slots.filter((s) => s.open && s.kind !== kind).map((s) => s.kind);
   return {
     opened: kind,
     folded: [...folded.filter((k) => k !== kind && !closing.includes(k)), ...closing],
-    slots: slots.map((s) => ({ ...s, open: s.kind === kind })),
+    slots: slots.map((s) => withForm(s, s.kind === kind)),
   };
 }
 

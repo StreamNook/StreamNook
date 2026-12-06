@@ -90,6 +90,7 @@ export function CharityStackCard({
           className={`${GLAZE_BANNER} flex h-9 w-full items-center gap-2 overflow-hidden pl-2.5 pr-1.5`}
           style={BANNER_STYLE}
           data-charity-card={campaign.id}
+          data-stack-form="strip"
         >
           <button
             type="button"
@@ -133,6 +134,7 @@ export function CharityStackCard({
         className={`${GLAZE_BANNER} w-full overflow-hidden p-3`}
         style={BANNER_STYLE}
         data-charity-card={campaign.id}
+        data-stack-form="open"
       >
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">

@@ -231,4 +231,24 @@ describe('chat top stack: the shared case file', () => {
     expect(choiceKey('dock', 'xqc', false)).not.toBe(choiceKey('main-chat', 'xqc', false));
     expect(choiceKey('phone-watch', 'xqc', true)).toBe(choiceKey('phone-chats', 'xqc', true));
   });
+
+  it('opens a card forced into strip form (open: true, form: strip) instead of folding it (SN-789 #8)', () => {
+    const squeezed = [
+      { kind: 'channel_pin' as const, form: 'strip' as const, height: 34, open: false },
+      { kind: 'charity' as const, form: 'strip' as const, height: 38, open: true },
+    ];
+    const next = toggleCard(squeezed, 'charity', [], 'charity');
+    const charity = next.slots.find((s) => s.kind === 'charity');
+    expect(next.opened).toBe('charity');
+    expect(next.folded).not.toContain('charity');
+    expect(charity?.open).toBe(true);
+    expect(charity?.form).toBe('open');
+
+    const folded = toggleCard(next.slots, next.opened, next.folded, 'charity');
+    const charityFolded = folded.slots.find((s) => s.kind === 'charity');
+    expect(folded.opened).toBeNull();
+    expect(folded.folded).toContain('charity');
+    expect(charityFolded?.open).toBe(false);
+    expect(charityFolded?.form).toBe('strip');
+  });
 });

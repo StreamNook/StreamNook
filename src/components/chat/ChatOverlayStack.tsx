@@ -173,13 +173,24 @@ export function StackCard({
       // reads as hidden. Counted, the strip came out taller than the open card and
       // Rust drew every later open as a strip, so the card never opened again (SN-503).
       const open = form === 'open';
+      // When a card animates between forms (e.g. PinnedBar's 300ms exit while
+      // collapsing as CharityStackCard opens, SN-789), both the exiting card and
+      // the incoming strip sit inside `el` at once. Measuring `[data-stack-form]`
+      // for the active form alone keeps the exiting sibling out of the height so
+      // it can never poison Rust's strip cache and lock other cards shut.
+      const target = el.querySelector<HTMLElement>(`[data-stack-form="${form}"]`) ?? el;
       const hidden = open
-        ? Array.from(el.querySelectorAll<HTMLElement>('[data-fade-scroll]')).reduce(
+        ? Array.from(target.querySelectorAll<HTMLElement>('[data-fade-scroll]')).reduce(
             (a, f) => a + Math.max(0, f.scrollHeight - f.clientHeight),
             0,
           )
         : 0;
-      const h = Math.round(Math.max(el.getBoundingClientRect().height + hidden, open && scrollOpen ? el.scrollHeight + hidden : 0));
+      const h = Math.round(
+        Math.max(
+          target.getBoundingClientRect().height + hidden,
+          open && scrollOpen ? target.scrollHeight + hidden : 0,
+        ),
+      );
       if (h > 0) measure(kind, form, h);
     });
     ro.observe(el);

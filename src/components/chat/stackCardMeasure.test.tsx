@@ -86,4 +86,22 @@ describe('StackCard measure (SN-503)', () => {
   it('never counts an exiting body into the strip', () => {
     expect(measured('strip')).toHaveBeenLastCalledWith('channel_pin', 'strip', 36);
   });
+
+  it('measures only the matching [data-stack-form] child while an exiting sibling is still mounted (SN-789 #8)', () => {
+    const measure = vi.fn();
+    act(() =>
+      root.render(
+        <StackCard kind="channel_pin" control={control('strip')} measure={measure}>
+          <div data-stack-form="open" />
+          <div data-stack-form="strip" />
+        </StackCard>,
+      ),
+    );
+    const card = host.querySelector<HTMLElement>('[data-stack-card]')!;
+    const strip = host.querySelector<HTMLElement>('[data-stack-form="strip"]')!;
+    card.getBoundingClientRect = () => ({ height: 220 }) as DOMRect;
+    strip.getBoundingClientRect = () => ({ height: 34 }) as DOMRect;
+    act(() => observers.forEach((o) => o()));
+    expect(measure).toHaveBeenLastCalledWith('channel_pin', 'strip', 34);
+  });
 });

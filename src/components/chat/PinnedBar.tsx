@@ -160,6 +160,7 @@ export function PinnedBar({
               }
             }}
             data-pin-card=""
+            data-stack-form="open"
           >
             <FadeScroller>
             {pins.map((pin, i) => {
@@ -326,6 +327,7 @@ export function PinnedBar({
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
               onClick={() => expand(pin.id)}
+              data-stack-form="strip"
               style={BANNER_STYLE}
               className={`${stack ? "" : "max-w-sm mt-2"} ${GLAZE_BANNER} relative group w-full pointer-events-auto overflow-hidden flex items-center gap-2.5 !px-3.5 !py-2.5 text-left transition-colors`}
             >
