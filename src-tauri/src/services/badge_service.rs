@@ -1959,8 +1959,16 @@ impl ThirdPartyCache {
         }
 
         // Chatty (tduva) badges
+        // When FFZ's own authoritative feed loaded (`self.ffz.is_some()`), skip
+        // ALL Chatty FFZ re-hosts so removing an FFZ Supporter badge on FFZ is
+        // never resurrected by Chatty's stale copy (SN-789). Only fall back to
+        // Chatty's FFZ re-hosts when FFZ's own feed failed to fetch.
+        let ffz_loaded = self.ffz.is_some();
         if let Some(chatty) = &self.chatty {
             for (rank, badge) in chatty.iter().filter(|b| !b.is_ffz_bot()).enumerate() {
+                if ffz_loaded && badge.is_ffz_rehost() {
+                    continue;
+                }
                 let (image_1x, image_2x, image_4x) = badge.image_urls();
                 let arc = Arc::new(UserBadge {
                     badge_info: BadgeInfo {
@@ -4754,13 +4762,15 @@ mod tests {
         // FFZ lists them: its Supporter only, no stale Subwoofer; FFZ:AP is not
         // an FFZ re-host, so it stays.
         assert_eq!(titles(&owned(&index, "206872719")), ["FFZ Supporter", "FFZ:AP Supporter"]);
-        // Only Chatty lists them: Chatty's copy still stands in.
-        assert_eq!(titles(&owned(&index, "95700001")), ["FFZ Subwoofer"]);
+        // Removed from FFZ's live feed while FFZ loaded: Chatty's stale FFZ
+        // re-host must NOT resurrect the removed badge (SN-789).
+        assert!(owned(&index, "95700001").is_empty());
 
         // No FFZ feed at all (a failed fetch): every re-host stands in.
         cache.ffz = None;
         let index = cache.build_by_user_index();
         assert_eq!(titles(&owned(&index, "206872719")), ["FFZ Subwoofer", "FFZ:AP Supporter"]);
+        assert_eq!(titles(&owned(&index, "95700001")), ["FFZ Subwoofer"]);
     }
 
     /// The badge services setting hides a Homies custom badge by the key
