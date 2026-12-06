@@ -1,6 +1,6 @@
 {
   "productName": "StreamNook",
-  "version": "8.9.7",
+  "version": "8.10.0",
   "identifier": "com.streamnook.dev",
   "build": {
     "beforeDevCommand": "npm run dev",

@@ -1,3 +1,76 @@
+## [8.10.0] - 2026-12-05
+
+### Everywhere
+
+#### Features
+- StreamNook is now available in English, Spanish, French, German, Japanese, and Brazilian Portuguese, with a language switcher in Setup, Settings, and the Command Palette.
+- When your Twitch account is timed out or banned in a channel, chat keeps your draft, disables sending, and shows the countdown along with any reason or moderator Twitch shares, then rejoins automatically on mobile once a ban lifts.
+- Collapsed gift-sub batches now list every gifted viewer by default with your own name highlighted, and you can switch back to the short summary in [Show all recipients](streamnook://settings/Chat/Show%20all%20recipients). Requested by Rainy (SN-573).
+- Built-in chatter highlights can now flag messages from people you follow across live and offline channels. Requested by Porter (SN-782).
+- Highlights, mentions, and first-time chatter messages can now use a full dimmed row fill instead of only a fading wash. Requested by zoox (SN-801).
+- Turn off [Level-up confetti](streamnook://settings/Chat/Level-up%20confetti) altogether, or set the cleanup delay to 0 seconds so confetti fades without piling on the message box. Requested by zoox (SN-805).
+- The quality picker now labels Source with the stream's actual resolution and frame rate, such as `1080p60 (Source)`. Requested by zoox (SN-806).
+
+#### Bug Fixes
+- Chat messages that hit a transient Twitch send failure now retry and fall back to IRC instead of dropping silently. Reported by Porter (SN-786).
+- Channel points balances and stats recover when Twitch returns an unauthenticated batch instead of staying blank. Reported by Jonas (SN-308).
+- Your lead moderator badge stays visible in chat after reconnects instead of disappearing. Reported by SpaceBoyInfinite (SN-762).
+- Hovering a zero-width emote combo now previews the full combined emote. Reported by Robits (SN-771).
+- Reply previews now stack zero-width emote combos together. Reported by Robits (SN-772).
+- The Snowfall chat atmosphere now stays transparent across desktop and mobile without a white bottom edge line, letting your theme show through. Reported by ☃️SolanHimself❄️ (SN-788).
+- Viewers who removed their FFZ Supporter badge no longer keep showing it from the Chatty fallback list. Reported by zoox (SN-804).
+- Collapsed charity fundraiser cards reopen again instead of staying stuck folded, and stacked top-of-chat cards re-measure their height so messages do not clip behind them. Reported by zoox (SN-803).
+- Prediction bet controls now sit in the banner footer so outcomes never hide behind them. Reported by Rainy (SN-794).
+- Expired drop campaigns no longer linger in the chat drops progress bar. Reported by Rainy (SN-793).
+- Stale Watch Streak milestones clear automatically when a stream goes offline, rolls over, or fails to share.
+- Your favorite channel's real avatar loads in StreamNook Recap, stat values no longer clip, and all-time versus annual numbers are labeled clearly.
+- Marking mentions as read or clearing them stays in sync across restarts and linked devices.
+
+### Windows and macOS
+
+#### Features
+- Settings now uses a top-down sidebar tree with grouped search results and simpler setting names.
+- MultiNook runs a second channel-points presence slot, matching two live Twitch tabs at once. Requested by zoox (SN-795).
+- Set an ordered priority list of followed channels to switch to automatically when the stream you are watching ends. Requested by zeli (SN-760).
+- Hide or pin open the left Streams sidebar in one click from its header. Requested by ypxle (SN-759) and Vervaticus (SN-778).
+- Open a streamer's profile straight from VOD cards, clip cards, or the player header. Requested by Eternal (SN-766).
+- Pin your favorite channels in the sidebar even while they are offline. Requested by Eternal (SN-767).
+- Shrink the window down to 320x180 for compact corner viewing. Requested by Eternal (SN-768).
+- Narrow windows keep dedicated drag space in the title bar so you can always move the window around. Requested by Eternal (SN-785).
+- Watch Streaks now live in their own Streaks tab inside the Notification Center so you can check and share streaks without crowding the title bar. Requested by groy person (SN-769).
+- Type your own sample message (including 7TV emotes) in Chat settings to preview layout and highlight changes live. Requested by Lemithehater (SN-776).
+- Docked chat remembers its width and height across reloads and placement changes, full-screen chat supports drag-to-resize, and Keep beside video places chat next to the full-screen stream instead of on top of it. Requested by Porter (SN-764) and Rainy (SN-566).
+- Copy any message straight into the chatbox without overwriting your clipboard, alongside a separate Copy to clipboard button. Requested by Porter (SN-779).
+- Complete emotes with a single Tab press, and optionally turn on live emote suggestions as you type. Requested by Porter (SN-780).
+- Open a multi-message Reply Thread viewer above the chatbox to read a fast-moving thread, jump to the parent message, or reply inline. Requested by Porter (SN-781).
+- See a compact live emote preview strip above the chatbox confirming recognized emotes as you type. Requested by Porter (SN-783).
+- Scale the chatbox text to match your chat font size. Requested by Porter (SN-784).
+- Live stream uptime now appears on the player bar. Requested by zoox (SN-798).
+- Mod Room moved into Tools > Moderation for a cleaner chat header. Requested by zoox (SN-799).
+- The Snowfall atmosphere now renders on live OBS chat overlays too. Requested by zoox (SN-800).
+
+#### Bug Fixes
+- The Mark as read button in the Notification Center now appears on the Mentions, Highlights, and Whispers tabs and marks only the active tab's items as read. Reported by PieterVMB (SN-791).
+- Marking mentions as read in the Notification Center now clears the unread mention badge above docked chat and MultiChat tabs. Reported by PieterVMB (SN-792).
+- Mention and highlight notification sounds (including custom desktop audio files) play reliably again without being blocked by autoplay rules or clock skew, and fall back to the default tone if a custom file fails to play. Reported by zoox (SN-802).
+- Typing a multi-line message keeps the bottom chat message visible above the composer and keeps the character counter clear of your text. Reported by zoox (SN-807).
+- Toggling pinned chat cards holds your scroll position steady, and moderator chats stop running idle layout loops. Reported by zoox (SN-789).
+- Home stream cards on ASCII Eve now carry a smoked backing for readability, and Enjoy the scene peek stays manual-only. Reported by zoox (SN-797).
+- Expanding the compact sidebar fades out the ASCII Eve rail backdrop smoothly instead of flashing a black background. Reported by Kczysiu (SN-777).
+- Audio Boost fader columns keep a fixed width so readout changes no longer shift the row. Reported by Kczysiu (SN-765).
+- Notification Center tabs and segmented controls fit narrow windows without overflowing, and the compact sidebar drops badge uses a cleaner cutout squircle.
+- On macOS, fixed busy-chat watch page freezes caused by async image decoding exhausting WebKit's decoder threads, and added automatic recovery if a WebKit page hangs. Reported by FlasH_Sr (SN-796).
+- On macOS, kept chat usernames aligned on the baseline and moved automation status and keychain reads off the main thread.
+
+#### Performance
+- Menus prefetch in the background, closed menus stop updating while hidden, and long-session caches stay capped.
+
+### Android
+
+#### Bug Fixes
+- The Landscape Chat width slider minimum now matches the narrowest width you can drag to. Reported by NoPro (SN-763).
+- Moved Mark all read and Notification settings into the Notification sheet title row so filter tabs and unread badges never overlap.
+
 ## [8.9.7] - 2026-12-04
 
 ### Everywhere
