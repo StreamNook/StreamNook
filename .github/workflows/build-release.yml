@@ -272,12 +272,12 @@ jobs:
           set -euo pipefail
           version=$(rg -m1 '^version' src-tauri/Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
           echo "VERSION=$version" >> "$GITHUB_OUTPUT"
-          if gh release view "v$version" >/dev/null 2>&1; then
+          if gh release view "v$version" --json assets --jq '.assets[].name' 2>/dev/null | rg -q '\.AppImage$'; then
             echo "RELEASE_EXISTS=true" >> "$GITHUB_OUTPUT"
-            echo "Release v$version already exists; skipping the Linux build so its published assets are not clobbered"
+            echo "Release v$version already has a Linux AppImage; skipping the Linux build so its published assets are not clobbered"
           else
             echo "RELEASE_EXISTS=false" >> "$GITHUB_OUTPUT"
-            echo "Release v$version does not exist; building the Linux bundle"
+            echo "Release v$version has no Linux AppImage yet; building the Linux bundle"
           fi
 
       # The builder image and the CEF it carries. The app runs on CEF (see
