@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "last_sync": 1796568768,
+  "last_sync": 1796665987,
   "entries": {
     "global_badges": {
       "id": "global_badges",
@@ -393,6 +393,36 @@
                   "image_url_4x": "https://static-cdn.jtvnw.net/badges/v1/990f5027-ad94-473b-88d9-7c9dd74b8edd/3",
                   "title": "Apex Sigil",
                   "description": "This badge was earned by watching a streamer in the Apex Legends category for 30 minutes",
+                  "click_action": null,
+                  "click_url": null
+                }
+              ]
+            },
+            {
+              "set_id": "arc-duck",
+              "versions": [
+                {
+                  "id": "1",
+                  "image_url_1x": "https://static-cdn.jtvnw.net/badges/v1/b8bfa57c-71ca-42d8-bad9-67f43285fb93/1",
+                  "image_url_2x": "https://static-cdn.jtvnw.net/badges/v1/b8bfa57c-71ca-42d8-bad9-67f43285fb93/2",
+                  "image_url_4x": "https://static-cdn.jtvnw.net/badges/v1/b8bfa57c-71ca-42d8-bad9-67f43285fb93/3",
+                  "title": "ARC Duck",
+                  "description": "This badge was earned by subscribing or gifting a sub to a streamer in the ARC Raiders category ",
+                  "click_action": null,
+                  "click_url": null
+                }
+              ]
+            },
+            {
+              "set_id": "arc-logo",
+              "versions": [
+                {
+                  "id": "1",
+                  "image_url_1x": "https://static-cdn.jtvnw.net/badges/v1/27ebe6aa-19bd-4d53-bf1e-3e3f12d50f3e/1",
+                  "image_url_2x": "https://static-cdn.jtvnw.net/badges/v1/27ebe6aa-19bd-4d53-bf1e-3e3f12d50f3e/2",
+                  "image_url_4x": "https://static-cdn.jtvnw.net/badges/v1/27ebe6aa-19bd-4d53-bf1e-3e3f12d50f3e/3",
+                  "title": "ARC Logo",
+                  "description": "This badge was earned by watching a streamer in the ARC Raiders category for 30 minutes",
                   "click_action": null,
                   "click_url": null
                 }
@@ -8855,10 +8885,10 @@
             }
           ]
         },
-        "cached_at": 1796568765
+        "cached_at": 1796665976
       },
       "metadata": {
-        "timestamp": 1796568765,
+        "timestamp": 1796665976,
         "expiry_days": 7,
         "source": "twitch",
         "version": 1
@@ -8878,7 +8908,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 587
+      "position": 589
     },
     "metadata:60-seconds_1-v1": {
       "id": "metadata:60-seconds_1-v1",
@@ -8894,7 +8924,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 544
+      "position": 546
     },
     "metadata:60-seconds_2-v1": {
       "id": "metadata:60-seconds_2-v1",
@@ -8910,7 +8940,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 545
+      "position": 547
     },
     "metadata:60-seconds_3-v1": {
       "id": "metadata:60-seconds_3-v1",
@@ -8926,7 +8956,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 546
+      "position": 548
     },
     "metadata:H1Z1_1-v1": {
       "id": "metadata:H1Z1_1-v1",
@@ -8942,7 +8972,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 580
+      "position": 582
     },
     "metadata:admin-v1": {
       "id": "metadata:admin-v1",
@@ -8958,7 +8988,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 501
+      "position": 503
     },
     "metadata:alone-v1": {
       "id": "metadata:alone-v1",
@@ -8974,7 +9004,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 348
+      "position": 350
     },
     "metadata:ambassador-v1": {
       "id": "metadata:ambassador-v1",
@@ -8990,7 +9020,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 494
+      "position": 496
     },
     "metadata:anomaly-2_1-v1": {
       "id": "metadata:anomaly-2_1-v1",
@@ -9006,7 +9036,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 588
+      "position": 590
     },
     "metadata:anomaly-warzone-earth_1-v1": {
       "id": "metadata:anomaly-warzone-earth_1-v1",
@@ -9022,7 +9052,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 589
+      "position": 591
     },
     "metadata:anonymous-cheerer-v1": {
       "id": "metadata:anonymous-cheerer-v1",
@@ -9038,7 +9068,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 522
+      "position": 524
     },
     "metadata:arc-raiders-launch-2025-v1": {
       "id": "metadata:arc-raiders-launch-2025-v1",
@@ -9054,7 +9084,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 339
+      "position": 341
     },
     "metadata:arcane-season-2-premiere-v1": {
       "id": "metadata:arcane-season-2-premiere-v1",
@@ -9070,7 +9100,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 395
+      "position": 397
     },
     "metadata:artist-badge-v1": {
       "id": "metadata:artist-badge-v1",
@@ -9086,7 +9116,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 483
+      "position": 485
     },
     "metadata:axiom-verge_1-v1": {
       "id": "metadata:axiom-verge_1-v1",
@@ -9102,7 +9132,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 590
+      "position": 592
     },
     "metadata:battlechefbrigade_1-v1": {
       "id": "metadata:battlechefbrigade_1-v1",
@@ -9118,7 +9148,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 567
+      "position": 569
     },
     "metadata:battlechefbrigade_2-v1": {
       "id": "metadata:battlechefbrigade_2-v1",
@@ -9134,7 +9164,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 568
+      "position": 570
     },
     "metadata:battlechefbrigade_3-v1": {
       "id": "metadata:battlechefbrigade_3-v1",
@@ -9150,7 +9180,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 569
+      "position": 571
     },
     "metadata:battlefield-6-v1": {
       "id": "metadata:battlefield-6-v1",
@@ -9166,7 +9196,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 346
+      "position": 348
     },
     "metadata:battlerite_1-v1": {
       "id": "metadata:battlerite_1-v1",
@@ -9182,7 +9212,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 570
+      "position": 572
     },
     "metadata:bits-v1": {
       "id": "metadata:bits-v1",
@@ -9198,7 +9228,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 625
+      "position": 627
     },
     "metadata:bits-v100": {
       "id": "metadata:bits-v100",
@@ -9214,7 +9244,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 626
+      "position": 628
     },
     "metadata:bits-v1000": {
       "id": "metadata:bits-v1000",
@@ -9230,7 +9260,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 627
+      "position": 629
     },
     "metadata:bits-v10000": {
       "id": "metadata:bits-v10000",
@@ -9246,7 +9276,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 628
+      "position": 630
     },
     "metadata:bits-v100000": {
       "id": "metadata:bits-v100000",
@@ -9262,7 +9292,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 629
+      "position": 631
     },
     "metadata:bits-v1000000": {
       "id": "metadata:bits-v1000000",
@@ -9278,7 +9308,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 613
+      "position": 615
     },
     "metadata:bits-v1250000": {
       "id": "metadata:bits-v1250000",
@@ -9294,7 +9324,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 547
+      "position": 549
     },
     "metadata:bits-v1500000": {
       "id": "metadata:bits-v1500000",
@@ -9310,7 +9340,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 548
+      "position": 550
     },
     "metadata:bits-v1750000": {
       "id": "metadata:bits-v1750000",
@@ -9326,7 +9356,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 549
+      "position": 551
     },
     "metadata:bits-v200000": {
       "id": "metadata:bits-v200000",
@@ -9342,7 +9372,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 614
+      "position": 616
     },
     "metadata:bits-v2000000": {
       "id": "metadata:bits-v2000000",
@@ -9358,7 +9388,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 550
+      "position": 552
     },
     "metadata:bits-v25000": {
       "id": "metadata:bits-v25000",
@@ -9374,7 +9404,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 615
+      "position": 617
     },
     "metadata:bits-v2500000": {
       "id": "metadata:bits-v2500000",
@@ -9390,7 +9420,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 551
+      "position": 553
     },
     "metadata:bits-v300000": {
       "id": "metadata:bits-v300000",
@@ -9406,7 +9436,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 616
+      "position": 618
     },
     "metadata:bits-v3000000": {
       "id": "metadata:bits-v3000000",
@@ -9422,7 +9452,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 552
+      "position": 554
     },
     "metadata:bits-v3500000": {
       "id": "metadata:bits-v3500000",
@@ -9438,7 +9468,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 553
+      "position": 555
     },
     "metadata:bits-v400000": {
       "id": "metadata:bits-v400000",
@@ -9454,7 +9484,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 617
+      "position": 619
     },
     "metadata:bits-v4000000": {
       "id": "metadata:bits-v4000000",
@@ -9470,7 +9500,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 554
+      "position": 556
     },
     "metadata:bits-v4500000": {
       "id": "metadata:bits-v4500000",
@@ -9486,7 +9516,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 555
+      "position": 557
     },
     "metadata:bits-v5000": {
       "id": "metadata:bits-v5000",
@@ -9502,7 +9532,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 630
+      "position": 632
     },
     "metadata:bits-v50000": {
       "id": "metadata:bits-v50000",
@@ -9518,7 +9548,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 618
+      "position": 620
     },
     "metadata:bits-v500000": {
       "id": "metadata:bits-v500000",
@@ -9534,7 +9564,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 619
+      "position": 621
     },
     "metadata:bits-v5000000": {
       "id": "metadata:bits-v5000000",
@@ -9550,7 +9580,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 556
+      "position": 558
     },
     "metadata:bits-v600000": {
       "id": "metadata:bits-v600000",
@@ -9566,7 +9596,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 620
+      "position": 622
     },
     "metadata:bits-v700000": {
       "id": "metadata:bits-v700000",
@@ -9582,7 +9612,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 621
+      "position": 623
     },
     "metadata:bits-v75000": {
       "id": "metadata:bits-v75000",
@@ -9598,7 +9628,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 622
+      "position": 624
     },
     "metadata:bits-v800000": {
       "id": "metadata:bits-v800000",
@@ -9614,7 +9644,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 623
+      "position": 625
     },
     "metadata:bits-v900000": {
       "id": "metadata:bits-v900000",
@@ -9630,7 +9660,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 624
+      "position": 626
     },
     "metadata:bits-charity-v1": {
       "id": "metadata:bits-charity-v1",
@@ -9646,7 +9676,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 531
+      "position": 533
     },
     "metadata:bits-leader-v1": {
       "id": "metadata:bits-leader-v1",
@@ -9662,7 +9692,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 513
+      "position": 515
     },
     "metadata:bits-leader-v2": {
       "id": "metadata:bits-leader-v2",
@@ -9678,7 +9708,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 514
+      "position": 516
     },
     "metadata:bits-leader-v3": {
       "id": "metadata:bits-leader-v3",
@@ -9694,7 +9724,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 515
+      "position": 517
     },
     "metadata:black-ops-7-global-launch-v1": {
       "id": "metadata:black-ops-7-global-launch-v1",
@@ -9710,7 +9740,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 338
+      "position": 340
     },
     "metadata:borderlands-4-badge---ripper-v1": {
       "id": "metadata:borderlands-4-badge---ripper-v1",
@@ -9726,7 +9756,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 375
+      "position": 377
     },
     "metadata:borderlands-4-badge---vault-symbol-v1": {
       "id": "metadata:borderlands-4-badge---vault-symbol-v1",
@@ -9742,7 +9772,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 374
+      "position": 376
     },
     "metadata:bot-badge-v1": {
       "id": "metadata:bot-badge-v1",
@@ -9758,7 +9788,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 376
+      "position": 378
     },
     "metadata:brawlhalla_1-v1": {
       "id": "metadata:brawlhalla_1-v1",
@@ -9774,7 +9804,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 591
+      "position": 593
     },
     "metadata:broadcaster-v1": {
       "id": "metadata:broadcaster-v1",
@@ -9790,7 +9820,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 502
+      "position": 504
     },
     "metadata:broken-age_1-v1": {
       "id": "metadata:broken-age_1-v1",
@@ -9806,7 +9836,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 592
+      "position": 594
     },
     "metadata:bubsy-the-woolies_1-v1": {
       "id": "metadata:bubsy-the-woolies_1-v1",
@@ -9822,7 +9852,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 572
+      "position": 574
     },
     "metadata:chatter-cs-go-2022-v1": {
       "id": "metadata:chatter-cs-go-2022-v1",
@@ -9838,7 +9868,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 419
+      "position": 421
     },
     "metadata:clip-champ-v1": {
       "id": "metadata:clip-champ-v1",
@@ -9854,7 +9884,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 503
+      "position": 505
     },
     "metadata:clip-the-halls-v1": {
       "id": "metadata:clip-the-halls-v1",
@@ -9870,7 +9900,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 391
+      "position": 393
     },
     "metadata:clips-leader-v1": {
       "id": "metadata:clips-leader-v1",
@@ -9886,7 +9916,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 381
+      "position": 383
     },
     "metadata:clips-leader-v2": {
       "id": "metadata:clips-leader-v2",
@@ -9902,7 +9932,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 382
+      "position": 384
     },
     "metadata:clips-leader-v3": {
       "id": "metadata:clips-leader-v3",
@@ -9918,7 +9948,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 383
+      "position": 385
     },
     "metadata:creator-cs-go-2022-v1": {
       "id": "metadata:creator-cs-go-2022-v1",
@@ -9934,7 +9964,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 420
+      "position": 422
     },
     "metadata:cuphead_1-v1": {
       "id": "metadata:cuphead_1-v1",
@@ -9950,7 +9980,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 578
+      "position": 580
     },
     "metadata:darkest-dungeon_1-v1": {
       "id": "metadata:darkest-dungeon_1-v1",
@@ -9966,7 +9996,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 593
+      "position": 595
     },
     "metadata:deceit_1-v1": {
       "id": "metadata:deceit_1-v1",
@@ -9982,7 +10012,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 582
+      "position": 584
     },
     "metadata:destiny-2-final-shape-raid-race-v1": {
       "id": "metadata:destiny-2-final-shape-raid-race-v1",
@@ -9998,7 +10028,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 403
+      "position": 405
     },
     "metadata:destiny-2-the-final-shape-streamer-v1": {
       "id": "metadata:destiny-2-the-final-shape-streamer-v1",
@@ -10014,7 +10044,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 404
+      "position": 406
     },
     "metadata:devil-may-cry-hd_1-v1": {
       "id": "metadata:devil-may-cry-hd_1-v1",
@@ -10030,7 +10060,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 557
+      "position": 559
     },
     "metadata:devil-may-cry-hd_2-v1": {
       "id": "metadata:devil-may-cry-hd_2-v1",
@@ -10046,7 +10076,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 558
+      "position": 560
     },
     "metadata:devil-may-cry-hd_3-v1": {
       "id": "metadata:devil-may-cry-hd_3-v1",
@@ -10062,7 +10092,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 559
+      "position": 561
     },
     "metadata:devil-may-cry-hd_4-v1": {
       "id": "metadata:devil-may-cry-hd_4-v1",
@@ -10078,7 +10108,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 560
+      "position": 562
     },
     "metadata:devilian_1-v1": {
       "id": "metadata:devilian_1-v1",
@@ -10094,7 +10124,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 594
+      "position": 596
     },
     "metadata:dragonscimmy-v1": {
       "id": "metadata:dragonscimmy-v1",
@@ -10110,7 +10140,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 331
+      "position": 333
     },
     "metadata:dreamcon-2024-v1": {
       "id": "metadata:dreamcon-2024-v1",
@@ -10126,7 +10156,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 398
+      "position": 400
     },
     "metadata:duelyst_1-v1": {
       "id": "metadata:duelyst_1-v1",
@@ -10142,7 +10172,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 535
+      "position": 537
     },
     "metadata:duelyst_2-v1": {
       "id": "metadata:duelyst_2-v1",
@@ -10158,7 +10188,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 536
+      "position": 538
     },
     "metadata:duelyst_3-v1": {
       "id": "metadata:duelyst_3-v1",
@@ -10174,7 +10204,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 537
+      "position": 539
     },
     "metadata:duelyst_4-v1": {
       "id": "metadata:duelyst_4-v1",
@@ -10190,7 +10220,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 538
+      "position": 540
     },
     "metadata:duelyst_5-v1": {
       "id": "metadata:duelyst_5-v1",
@@ -10206,7 +10236,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 539
+      "position": 541
     },
     "metadata:duelyst_6-v1": {
       "id": "metadata:duelyst_6-v1",
@@ -10222,7 +10252,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 540
+      "position": 542
     },
     "metadata:duelyst_7-v1": {
       "id": "metadata:duelyst_7-v1",
@@ -10238,7 +10268,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 541
+      "position": 543
     },
     "metadata:elden-ring-recluse-v1": {
       "id": "metadata:elden-ring-recluse-v1",
@@ -10254,7 +10284,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 377
+      "position": 379
     },
     "metadata:elden-ring-wylder-v1": {
       "id": "metadata:elden-ring-wylder-v1",
@@ -10270,7 +10300,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 378
+      "position": 380
     },
     "metadata:enter-the-gungeon_1-v1": {
       "id": "metadata:enter-the-gungeon_1-v1",
@@ -10286,7 +10316,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 595
+      "position": 597
     },
     "metadata:eso_1-v1": {
       "id": "metadata:eso_1-v1",
@@ -10302,7 +10332,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 534
+      "position": 536
     },
     "metadata:evo-2025-v1": {
       "id": "metadata:evo-2025-v1",
@@ -10318,7 +10348,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 369
+      "position": 371
     },
     "metadata:extension-v1": {
       "id": "metadata:extension-v1",
@@ -10334,7 +10364,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 532
+      "position": 534
     },
     "metadata:firewatch_1-v1": {
       "id": "metadata:firewatch_1-v1",
@@ -10350,7 +10380,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 596
+      "position": 598
     },
     "metadata:founder-v0": {
       "id": "metadata:founder-v0",
@@ -10366,7 +10396,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 519
+      "position": 521
     },
     "metadata:fright-fest-2025-v1": {
       "id": "metadata:fright-fest-2025-v1",
@@ -10382,7 +10412,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 340
+      "position": 342
     },
     "metadata:frozen-cortext_1-v1": {
       "id": "metadata:frozen-cortext_1-v1",
@@ -10398,7 +10428,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 573
+      "position": 575
     },
     "metadata:frozen-synapse_1-v1": {
       "id": "metadata:frozen-synapse_1-v1",
@@ -10414,7 +10444,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 574
+      "position": 576
     },
     "metadata:game-developer-v1": {
       "id": "metadata:game-developer-v1",
@@ -10430,7 +10460,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 425
+      "position": 427
     },
     "metadata:gamerduo-v1": {
       "id": "metadata:gamerduo-v1",
@@ -10446,7 +10476,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 352
+      "position": 354
     },
     "metadata:gears-of-war-superfan-badge-v1": {
       "id": "metadata:gears-of-war-superfan-badge-v1",
@@ -10462,7 +10492,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 365
+      "position": 367
     },
     "metadata:getting-over-it_1-v1": {
       "id": "metadata:getting-over-it_1-v1",
@@ -10478,7 +10508,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 562
+      "position": 564
     },
     "metadata:getting-over-it_2-v1": {
       "id": "metadata:getting-over-it_2-v1",
@@ -10494,7 +10524,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 563
+      "position": 565
     },
     "metadata:gingko-leaf-v1": {
       "id": "metadata:gingko-leaf-v1",
@@ -10510,7 +10540,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 351
+      "position": 353
     },
     "metadata:glhf-pledge-v1": {
       "id": "metadata:glhf-pledge-v1",
@@ -10526,7 +10556,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 520
+      "position": 522
     },
     "metadata:glitchcon2020-v1": {
       "id": "metadata:glitchcon2020-v1",
@@ -10542,7 +10572,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 493
+      "position": 495
     },
     "metadata:global_mod-v1": {
       "id": "metadata:global_mod-v1",
@@ -10558,7 +10588,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 504
+      "position": 506
     },
     "metadata:gold-pixel-heart-v1": {
       "id": "metadata:gold-pixel-heart-v1",
@@ -10574,7 +10604,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 412
+      "position": 414
     },
     "metadata:gold-pixel-heart---together-for-good-24-v1": {
       "id": "metadata:gold-pixel-heart---together-for-good-24-v1",
@@ -10590,7 +10620,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 392
+      "position": 394
     },
     "metadata:gone-bananas-v1": {
       "id": "metadata:gone-bananas-v1",
@@ -10606,7 +10636,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 386
+      "position": 388
     },
     "metadata:gp-explorer-3-v1": {
       "id": "metadata:gp-explorer-3-v1",
@@ -10622,7 +10652,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 354
+      "position": 356
     },
     "metadata:heavy-bullets_1-v1": {
       "id": "metadata:heavy-bullets_1-v1",
@@ -10638,7 +10668,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 597
+      "position": 599
     },
     "metadata:hello_neighbor_1-v1": {
       "id": "metadata:hello_neighbor_1-v1",
@@ -10654,7 +10684,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 583
+      "position": 585
     },
     "metadata:hornet-v1": {
       "id": "metadata:hornet-v1",
@@ -10670,7 +10700,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 363
+      "position": 365
     },
     "metadata:hype-train-v1": {
       "id": "metadata:hype-train-v1",
@@ -10686,7 +10716,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 497
+      "position": 499
     },
     "metadata:hype-train-v2": {
       "id": "metadata:hype-train-v2",
@@ -10702,7 +10732,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 498
+      "position": 500
     },
     "metadata:innerspace_1-v1": {
       "id": "metadata:innerspace_1-v1",
@@ -10718,7 +10748,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 564
+      "position": 566
     },
     "metadata:innerspace_2-v1": {
       "id": "metadata:innerspace_2-v1",
@@ -10734,7 +10764,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 565
+      "position": 567
     },
     "metadata:jackbox-party-pack_1-v1": {
       "id": "metadata:jackbox-party-pack_1-v1",
@@ -10750,7 +10780,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 598
+      "position": 600
     },
     "metadata:kingdom-new-lands_1-v1": {
       "id": "metadata:kingdom-new-lands_1-v1",
@@ -10766,7 +10796,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 599
+      "position": 601
     },
     "metadata:la-velada-iv-v1": {
       "id": "metadata:la-velada-iv-v1",
@@ -10782,7 +10812,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 400
+      "position": 402
     },
     "metadata:la-velada-v-badge-v1": {
       "id": "metadata:la-velada-v-badge-v1",
@@ -10798,7 +10828,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 370
+      "position": 372
     },
     "metadata:league-of-legends-mid-season-invitational-2025---grey-v1": {
       "id": "metadata:league-of-legends-mid-season-invitational-2025---grey-v1",
@@ -10814,7 +10844,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 372
+      "position": 374
     },
     "metadata:league-of-legends-mid-season-invitational-2025---purple-v1": {
       "id": "metadata:league-of-legends-mid-season-invitational-2025---purple-v1",
@@ -10830,7 +10860,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 373
+      "position": 375
     },
     "metadata:legendus-v1": {
       "id": "metadata:legendus-v1",
@@ -10846,7 +10876,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 371
+      "position": 373
     },
     "metadata:lol-worlds-2025-v1": {
       "id": "metadata:lol-worlds-2025-v1",
@@ -10862,7 +10892,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 345
+      "position": 347
     },
     "metadata:low-v1": {
       "id": "metadata:low-v1",
@@ -10878,7 +10908,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 349
+      "position": 351
     },
     "metadata:marathon-reveal-runner-v1": {
       "id": "metadata:marathon-reveal-runner-v1",
@@ -10894,7 +10924,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 384
+      "position": 386
     },
     "metadata:mel-v1": {
       "id": "metadata:mel-v1",
@@ -10910,7 +10940,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 355
+      "position": 357
     },
     "metadata:minecraft-15th-anniversary-celebration-v1": {
       "id": "metadata:minecraft-15th-anniversary-celebration-v1",
@@ -10926,7 +10956,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 406
+      "position": 408
     },
     "metadata:moderator-v1": {
       "id": "metadata:moderator-v1",
@@ -10942,7 +10972,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 505
+      "position": 507
     },
     "metadata:moments-v1": {
       "id": "metadata:moments-v1",
@@ -10958,7 +10988,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 463
+      "position": 465
     },
     "metadata:moments-v10": {
       "id": "metadata:moments-v10",
@@ -10974,7 +11004,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 464
+      "position": 466
     },
     "metadata:moments-v11": {
       "id": "metadata:moments-v11",
@@ -10990,7 +11020,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 465
+      "position": 467
     },
     "metadata:moments-v12": {
       "id": "metadata:moments-v12",
@@ -11006,7 +11036,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 466
+      "position": 468
     },
     "metadata:moments-v13": {
       "id": "metadata:moments-v13",
@@ -11022,7 +11052,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 467
+      "position": 469
     },
     "metadata:moments-v14": {
       "id": "metadata:moments-v14",
@@ -11038,7 +11068,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 468
+      "position": 470
     },
     "metadata:moments-v15": {
       "id": "metadata:moments-v15",
@@ -11054,7 +11084,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 469
+      "position": 471
     },
     "metadata:moments-v16": {
       "id": "metadata:moments-v16",
@@ -11070,7 +11100,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 470
+      "position": 472
     },
     "metadata:moments-v17": {
       "id": "metadata:moments-v17",
@@ -11086,7 +11116,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 471
+      "position": 473
     },
     "metadata:moments-v18": {
       "id": "metadata:moments-v18",
@@ -11102,7 +11132,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 472
+      "position": 474
     },
     "metadata:moments-v19": {
       "id": "metadata:moments-v19",
@@ -11118,7 +11148,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 473
+      "position": 475
     },
     "metadata:moments-v2": {
       "id": "metadata:moments-v2",
@@ -11134,7 +11164,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 474
+      "position": 476
     },
     "metadata:moments-v20": {
       "id": "metadata:moments-v20",
@@ -11150,7 +11180,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 475
+      "position": 477
     },
     "metadata:moments-v3": {
       "id": "metadata:moments-v3",
@@ -11166,7 +11196,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 476
+      "position": 478
     },
     "metadata:moments-v4": {
       "id": "metadata:moments-v4",
@@ -11182,7 +11212,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 477
+      "position": 479
     },
     "metadata:moments-v5": {
       "id": "metadata:moments-v5",
@@ -11198,7 +11228,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 478
+      "position": 480
     },
     "metadata:moments-v6": {
       "id": "metadata:moments-v6",
@@ -11214,7 +11244,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 479
+      "position": 481
     },
     "metadata:moments-v7": {
       "id": "metadata:moments-v7",
@@ -11230,7 +11260,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 480
+      "position": 482
     },
     "metadata:moments-v8": {
       "id": "metadata:moments-v8",
@@ -11246,7 +11276,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 481
+      "position": 483
     },
     "metadata:moments-v9": {
       "id": "metadata:moments-v9",
@@ -11262,7 +11292,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 482
+      "position": 484
     },
     "metadata:no_audio-v1": {
       "id": "metadata:no_audio-v1",
@@ -11278,7 +11308,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 426
+      "position": 428
     },
     "metadata:no_video-v1": {
       "id": "metadata:no_video-v1",
@@ -11294,7 +11324,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 427
+      "position": 429
     },
     "metadata:okhlos_1-v1": {
       "id": "metadata:okhlos_1-v1",
@@ -11310,7 +11340,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 600
+      "position": 602
     },
     "metadata:overwatch-league-insider_1-v1": {
       "id": "metadata:overwatch-league-insider_1-v1",
@@ -11326,7 +11356,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 543
+      "position": 545
     },
     "metadata:overwatch-league-insider_2018B-v1": {
       "id": "metadata:overwatch-league-insider_2018B-v1",
@@ -11342,7 +11372,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 542
+      "position": 544
     },
     "metadata:overwatch-league-insider_2019A-v1": {
       "id": "metadata:overwatch-league-insider_2019A-v1",
@@ -11358,7 +11388,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 524
+      "position": 526
     },
     "metadata:overwatch-league-insider_2019A-v2": {
       "id": "metadata:overwatch-league-insider_2019A-v2",
@@ -11374,7 +11404,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 525
+      "position": 527
     },
     "metadata:overwatch-league-insider_2019B-v1": {
       "id": "metadata:overwatch-league-insider_2019B-v1",
@@ -11390,7 +11420,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 526
+      "position": 528
     },
     "metadata:overwatch-league-insider_2019B-v2": {
       "id": "metadata:overwatch-league-insider_2019B-v2",
@@ -11406,7 +11436,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 527
+      "position": 529
     },
     "metadata:overwatch-league-insider_2019B-v3": {
       "id": "metadata:overwatch-league-insider_2019B-v3",
@@ -11422,7 +11452,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 528
+      "position": 530
     },
     "metadata:overwatch-league-insider_2019B-v4": {
       "id": "metadata:overwatch-league-insider_2019B-v4",
@@ -11438,7 +11468,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 529
+      "position": 531
     },
     "metadata:overwatch-league-insider_2019B-v5": {
       "id": "metadata:overwatch-league-insider_2019B-v5",
@@ -11454,7 +11484,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 530
+      "position": 532
     },
     "metadata:partner-v1": {
       "id": "metadata:partner-v1",
@@ -11470,7 +11500,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 506
+      "position": 508
     },
     "metadata:path-of-exile-2-badge-v1": {
       "id": "metadata:path-of-exile-2-badge-v1",
@@ -11486,7 +11516,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 366
+      "position": 368
     },
     "metadata:pokemon-legends-z-a-chikorita-v1": {
       "id": "metadata:pokemon-legends-z-a-chikorita-v1",
@@ -11502,7 +11532,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 341
+      "position": 343
     },
     "metadata:pokemon-legends-z-a-tepig-v1": {
       "id": "metadata:pokemon-legends-z-a-tepig-v1",
@@ -11518,7 +11548,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 342
+      "position": 344
     },
     "metadata:pokemon-legends-z-a-totodile-v1": {
       "id": "metadata:pokemon-legends-z-a-totodile-v1",
@@ -11534,7 +11564,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 343
+      "position": 345
     },
     "metadata:power-rangers-v0": {
       "id": "metadata:power-rangers-v0",
@@ -11550,7 +11580,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 601
+      "position": 603
     },
     "metadata:power-rangers-v1": {
       "id": "metadata:power-rangers-v1",
@@ -11566,7 +11596,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 602
+      "position": 604
     },
     "metadata:power-rangers-v2": {
       "id": "metadata:power-rangers-v2",
@@ -11582,7 +11612,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 603
+      "position": 605
     },
     "metadata:power-rangers-v3": {
       "id": "metadata:power-rangers-v3",
@@ -11598,7 +11628,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 604
+      "position": 606
     },
     "metadata:power-rangers-v4": {
       "id": "metadata:power-rangers-v4",
@@ -11614,7 +11644,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 605
+      "position": 607
     },
     "metadata:power-rangers-v5": {
       "id": "metadata:power-rangers-v5",
@@ -11630,7 +11660,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 606
+      "position": 608
     },
     "metadata:power-rangers-v6": {
       "id": "metadata:power-rangers-v6",
@@ -11646,7 +11676,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 607
+      "position": 609
     },
     "metadata:predictions-vblue-1": {
       "id": "metadata:predictions-vblue-1",
@@ -11662,7 +11692,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 428
+      "position": 430
     },
     "metadata:predictions-vblue-10": {
       "id": "metadata:predictions-vblue-10",
@@ -11678,7 +11708,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 485
+      "position": 487
     },
     "metadata:predictions-vblue-2": {
       "id": "metadata:predictions-vblue-2",
@@ -11694,7 +11724,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 429
+      "position": 431
     },
     "metadata:predictions-vblue-3": {
       "id": "metadata:predictions-vblue-3",
@@ -11710,7 +11740,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 486
+      "position": 488
     },
     "metadata:predictions-vblue-4": {
       "id": "metadata:predictions-vblue-4",
@@ -11726,7 +11756,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 487
+      "position": 489
     },
     "metadata:predictions-vblue-5": {
       "id": "metadata:predictions-vblue-5",
@@ -11742,7 +11772,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 488
+      "position": 490
     },
     "metadata:predictions-vblue-6": {
       "id": "metadata:predictions-vblue-6",
@@ -11758,7 +11788,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 489
+      "position": 491
     },
     "metadata:predictions-vblue-7": {
       "id": "metadata:predictions-vblue-7",
@@ -11774,7 +11804,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 490
+      "position": 492
     },
     "metadata:predictions-vblue-8": {
       "id": "metadata:predictions-vblue-8",
@@ -11790,7 +11820,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 491
+      "position": 493
     },
     "metadata:predictions-vblue-9": {
       "id": "metadata:predictions-vblue-9",
@@ -11806,7 +11836,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 492
+      "position": 494
     },
     "metadata:predictions-vgray-1": {
       "id": "metadata:predictions-vgray-1",
@@ -11822,7 +11852,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 430
+      "position": 432
     },
     "metadata:predictions-vgray-2": {
       "id": "metadata:predictions-vgray-2",
@@ -11838,7 +11868,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 431
+      "position": 433
     },
     "metadata:predictions-vpink-1": {
       "id": "metadata:predictions-vpink-1",
@@ -11854,7 +11884,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 495
+      "position": 497
     },
     "metadata:predictions-vpink-2": {
       "id": "metadata:predictions-vpink-2",
@@ -11870,7 +11900,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 432
+      "position": 434
     },
     "metadata:premium-v1": {
       "id": "metadata:premium-v1",
@@ -11886,7 +11916,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 496
+      "position": 498
     },
     "metadata:psychonauts_1-v1": {
       "id": "metadata:psychonauts_1-v1",
@@ -11902,7 +11932,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 608
+      "position": 610
     },
     "metadata:purple-pixel-heart---together-for-good-24-v1": {
       "id": "metadata:purple-pixel-heart---together-for-good-24-v1",
@@ -11918,7 +11948,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 393
+      "position": 395
     },
     "metadata:raging-wolf-helm-v1": {
       "id": "metadata:raging-wolf-helm-v1",
@@ -11934,7 +11964,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 401
+      "position": 403
     },
     "metadata:raiden-v-directors-cut_1-v1": {
       "id": "metadata:raiden-v-directors-cut_1-v1",
@@ -11950,7 +11980,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 579
+      "position": 581
     },
     "metadata:rift_1-v1": {
       "id": "metadata:rift_1-v1",
@@ -11966,7 +11996,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 609
+      "position": 611
     },
     "metadata:rplace-2023-v1": {
       "id": "metadata:rplace-2023-v1",
@@ -11982,7 +12012,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 414
+      "position": 416
     },
     "metadata:ruby-pixel-heart---together-for-good-24-v1": {
       "id": "metadata:ruby-pixel-heart---together-for-good-24-v1",
@@ -11998,7 +12028,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 394
+      "position": 396
     },
     "metadata:sajam-slam-badge-v1": {
       "id": "metadata:sajam-slam-badge-v1",
@@ -12014,7 +12044,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 344
+      "position": 346
     },
     "metadata:samusoffer_beta-v0": {
       "id": "metadata:samusoffer_beta-v0",
@@ -12030,7 +12060,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 581
+      "position": 583
     },
     "metadata:share-the-love-v1": {
       "id": "metadata:share-the-love-v1",
@@ -12046,7 +12076,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 388
+      "position": 390
     },
     "metadata:social-sharing-v1": {
       "id": "metadata:social-sharing-v1",
@@ -12062,7 +12092,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 356
+      "position": 358
     },
     "metadata:social-sharing-v2": {
       "id": "metadata:social-sharing-v2",
@@ -12078,7 +12108,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 357
+      "position": 359
     },
     "metadata:social-sharing-v3": {
       "id": "metadata:social-sharing-v3",
@@ -12094,7 +12124,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 358
+      "position": 360
     },
     "metadata:sonic-racing-crossworlds-v1": {
       "id": "metadata:sonic-racing-crossworlds-v1",
@@ -12110,7 +12140,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 353
+      "position": 355
     },
     "metadata:speedons-5-badge-v1": {
       "id": "metadata:speedons-5-badge-v1",
@@ -12126,7 +12156,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 387
+      "position": 389
     },
     "metadata:staff-v1": {
       "id": "metadata:staff-v1",
@@ -12142,7 +12172,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 507
+      "position": 509
     },
     "metadata:starbound_1-v1": {
       "id": "metadata:starbound_1-v1",
@@ -12158,7 +12188,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 571
+      "position": 573
     },
     "metadata:strafe_1-v1": {
       "id": "metadata:strafe_1-v1",
@@ -12174,7 +12204,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 585
+      "position": 587
     },
     "metadata:stream-for-humanity-2-2025-v1": {
       "id": "metadata:stream-for-humanity-2-2025-v1",
@@ -12190,7 +12220,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 337
+      "position": 339
     },
     "metadata:streamer-awards-2024-v1": {
       "id": "metadata:streamer-awards-2024-v1",
@@ -12206,7 +12236,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 408
+      "position": 410
     },
     "metadata:sub-gift-leader-v1": {
       "id": "metadata:sub-gift-leader-v1",
@@ -12222,7 +12252,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 516
+      "position": 518
     },
     "metadata:sub-gift-leader-v2": {
       "id": "metadata:sub-gift-leader-v2",
@@ -12238,7 +12268,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 517
+      "position": 519
     },
     "metadata:sub-gift-leader-v3": {
       "id": "metadata:sub-gift-leader-v3",
@@ -12254,7 +12284,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 518
+      "position": 520
     },
     "metadata:sub-gifter-v1": {
       "id": "metadata:sub-gifter-v1",
@@ -12270,7 +12300,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 436
+      "position": 438
     },
     "metadata:sub-gifter-v10": {
       "id": "metadata:sub-gifter-v10",
@@ -12286,7 +12316,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 437
+      "position": 439
     },
     "metadata:sub-gifter-v100": {
       "id": "metadata:sub-gifter-v100",
@@ -12302,7 +12332,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 438
+      "position": 440
     },
     "metadata:sub-gifter-v1000": {
       "id": "metadata:sub-gifter-v1000",
@@ -12318,7 +12348,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 439
+      "position": 441
     },
     "metadata:sub-gifter-v150": {
       "id": "metadata:sub-gifter-v150",
@@ -12334,7 +12364,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 440
+      "position": 442
     },
     "metadata:sub-gifter-v200": {
       "id": "metadata:sub-gifter-v200",
@@ -12350,7 +12380,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 441
+      "position": 443
     },
     "metadata:sub-gifter-v2000": {
       "id": "metadata:sub-gifter-v2000",
@@ -12366,7 +12396,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 442
+      "position": 444
     },
     "metadata:sub-gifter-v25": {
       "id": "metadata:sub-gifter-v25",
@@ -12382,7 +12412,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 443
+      "position": 445
     },
     "metadata:sub-gifter-v250": {
       "id": "metadata:sub-gifter-v250",
@@ -12398,7 +12428,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 444
+      "position": 446
     },
     "metadata:sub-gifter-v300": {
       "id": "metadata:sub-gifter-v300",
@@ -12414,7 +12444,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 445
+      "position": 447
     },
     "metadata:sub-gifter-v3000": {
       "id": "metadata:sub-gifter-v3000",
@@ -12430,7 +12460,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 446
+      "position": 448
     },
     "metadata:sub-gifter-v350": {
       "id": "metadata:sub-gifter-v350",
@@ -12446,7 +12476,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 447
+      "position": 449
     },
     "metadata:sub-gifter-v400": {
       "id": "metadata:sub-gifter-v400",
@@ -12462,7 +12492,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 448
+      "position": 450
     },
     "metadata:sub-gifter-v4000": {
       "id": "metadata:sub-gifter-v4000",
@@ -12478,7 +12508,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 449
+      "position": 451
     },
     "metadata:sub-gifter-v450": {
       "id": "metadata:sub-gifter-v450",
@@ -12494,7 +12524,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 450
+      "position": 452
     },
     "metadata:sub-gifter-v5": {
       "id": "metadata:sub-gifter-v5",
@@ -12510,7 +12540,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 451
+      "position": 453
     },
     "metadata:sub-gifter-v50": {
       "id": "metadata:sub-gifter-v50",
@@ -12526,7 +12556,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 452
+      "position": 454
     },
     "metadata:sub-gifter-v500": {
       "id": "metadata:sub-gifter-v500",
@@ -12542,7 +12572,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 453
+      "position": 455
     },
     "metadata:sub-gifter-v5000": {
       "id": "metadata:sub-gifter-v5000",
@@ -12558,7 +12588,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 454
+      "position": 456
     },
     "metadata:sub-gifter-v550": {
       "id": "metadata:sub-gifter-v550",
@@ -12574,7 +12604,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 455
+      "position": 457
     },
     "metadata:sub-gifter-v600": {
       "id": "metadata:sub-gifter-v600",
@@ -12590,7 +12620,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 456
+      "position": 458
     },
     "metadata:sub-gifter-v650": {
       "id": "metadata:sub-gifter-v650",
@@ -12606,7 +12636,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 457
+      "position": 459
     },
     "metadata:sub-gifter-v700": {
       "id": "metadata:sub-gifter-v700",
@@ -12622,7 +12652,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 458
+      "position": 460
     },
     "metadata:sub-gifter-v750": {
       "id": "metadata:sub-gifter-v750",
@@ -12638,7 +12668,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 459
+      "position": 461
     },
     "metadata:sub-gifter-v800": {
       "id": "metadata:sub-gifter-v800",
@@ -12654,7 +12684,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 460
+      "position": 462
     },
     "metadata:sub-gifter-v850": {
       "id": "metadata:sub-gifter-v850",
@@ -12670,7 +12700,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 433
+      "position": 435
     },
     "metadata:sub-gifter-v900": {
       "id": "metadata:sub-gifter-v900",
@@ -12686,7 +12716,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 434
+      "position": 436
     },
     "metadata:sub-gifter-v950": {
       "id": "metadata:sub-gifter-v950",
@@ -12702,7 +12732,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 435
+      "position": 437
     },
     "metadata:subscriber-v0": {
       "id": "metadata:subscriber-v0",
@@ -12718,7 +12748,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 508
+      "position": 510
     },
     "metadata:subscriber-v1": {
       "id": "metadata:subscriber-v1",
@@ -12734,7 +12764,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 509
+      "position": 511
     },
     "metadata:subscriber-v2": {
       "id": "metadata:subscriber-v2",
@@ -12750,7 +12780,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 421
+      "position": 423
     },
     "metadata:subscriber-v3": {
       "id": "metadata:subscriber-v3",
@@ -12766,7 +12796,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 422
+      "position": 424
     },
     "metadata:subscriber-v4": {
       "id": "metadata:subscriber-v4",
@@ -12782,7 +12812,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 423
+      "position": 425
     },
     "metadata:subscriber-v5": {
       "id": "metadata:subscriber-v5",
@@ -12798,7 +12828,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 424
+      "position": 426
     },
     "metadata:subscriber-v6": {
       "id": "metadata:subscriber-v6",
@@ -12814,7 +12844,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 416
+      "position": 418
     },
     "metadata:subtember-2024-v1": {
       "id": "metadata:subtember-2024-v1",
@@ -12830,7 +12860,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 396
+      "position": 398
     },
     "metadata:subtember-2025-v1": {
       "id": "metadata:subtember-2025-v1",
@@ -12846,7 +12876,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 364
+      "position": 366
     },
     "metadata:superhot_1-v1": {
       "id": "metadata:superhot_1-v1",
@@ -12862,7 +12892,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 586
+      "position": 588
     },
     "metadata:superultracombo-2023-v1": {
       "id": "metadata:superultracombo-2023-v1",
@@ -12878,7 +12908,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 417
+      "position": 419
     },
     "metadata:survival-cup-4-v1": {
       "id": "metadata:survival-cup-4-v1",
@@ -12894,7 +12924,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 332
+      "position": 334
     },
     "metadata:the-first-descendant-badge-v1": {
       "id": "metadata:the-first-descendant-badge-v1",
@@ -12910,7 +12940,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 368
+      "position": 370
     },
     "metadata:the-game-awards-2023-v1": {
       "id": "metadata:the-game-awards-2023-v1",
@@ -12926,7 +12956,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 409
+      "position": 411
     },
     "metadata:the-golden-predictor-of-the-game-awards-2023-v1": {
       "id": "metadata:the-golden-predictor-of-the-game-awards-2023-v1",
@@ -12942,7 +12972,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 410
+      "position": 412
     },
     "metadata:the-man-without-fear-v1": {
       "id": "metadata:the-man-without-fear-v1",
@@ -12958,7 +12988,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 347
+      "position": 349
     },
     "metadata:the-onryos-mask-v1": {
       "id": "metadata:the-onryos-mask-v1",
@@ -12974,7 +13004,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 350
+      "position": 352
     },
     "metadata:the-surge_1-v1": {
       "id": "metadata:the-surge_1-v1",
@@ -12990,7 +13020,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 575
+      "position": 577
     },
     "metadata:the-surge_2-v1": {
       "id": "metadata:the-surge_2-v1",
@@ -13006,7 +13036,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 576
+      "position": 578
     },
     "metadata:the-surge_3-v1": {
       "id": "metadata:the-surge_3-v1",
@@ -13022,7 +13052,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 577
+      "position": 579
     },
     "metadata:this-war-of-mine_1-v1": {
       "id": "metadata:this-war-of-mine_1-v1",
@@ -13038,7 +13068,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 610
+      "position": 612
     },
     "metadata:titan-souls_1-v1": {
       "id": "metadata:titan-souls_1-v1",
@@ -13054,7 +13084,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 611
+      "position": 613
     },
     "metadata:together-for-good-25---good-badge-v1": {
       "id": "metadata:together-for-good-25---good-badge-v1",
@@ -13070,7 +13100,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 333
+      "position": 335
     },
     "metadata:together-for-good-25---gooder-badge-v1": {
       "id": "metadata:together-for-good-25---gooder-badge-v1",
@@ -13086,7 +13116,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 334
+      "position": 336
     },
     "metadata:together-for-good-25---goodest-badge-v1": {
       "id": "metadata:together-for-good-25---goodest-badge-v1",
@@ -13102,7 +13132,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 335
+      "position": 337
     },
     "metadata:together-for-good-25---wicked-dub-badge-v1": {
       "id": "metadata:together-for-good-25---wicked-dub-badge-v1",
@@ -13118,7 +13148,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 336
+      "position": 338
     },
     "metadata:touch-grass-v1": {
       "id": "metadata:touch-grass-v1",
@@ -13134,7 +13164,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 367
+      "position": 369
     },
     "metadata:treasure-adventure-world_1-v1": {
       "id": "metadata:treasure-adventure-world_1-v1",
@@ -13150,7 +13180,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 561
+      "position": 563
     },
     "metadata:turbo-v1": {
       "id": "metadata:turbo-v1",
@@ -13166,7 +13196,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 510
+      "position": 512
     },
     "metadata:twitch-dj-v1": {
       "id": "metadata:twitch-dj-v1",
@@ -13182,7 +13212,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 402
+      "position": 404
     },
     "metadata:twitch-intern-2022-v1": {
       "id": "metadata:twitch-intern-2022-v1",
@@ -13198,7 +13228,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 361
+      "position": 363
     },
     "metadata:twitch-intern-2023-v1": {
       "id": "metadata:twitch-intern-2023-v1",
@@ -13214,7 +13244,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 413
+      "position": 415
     },
     "metadata:twitch-intern-2024-v1": {
       "id": "metadata:twitch-intern-2024-v1",
@@ -13230,7 +13260,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 399
+      "position": 401
     },
     "metadata:twitch-recap-2023-v1": {
       "id": "metadata:twitch-recap-2023-v1",
@@ -13246,7 +13276,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 411
+      "position": 413
     },
     "metadata:twitch-recap-2024-v1": {
       "id": "metadata:twitch-recap-2024-v1",
@@ -13262,7 +13292,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 390
+      "position": 392
     },
     "metadata:twitchbot-v1": {
       "id": "metadata:twitchbot-v1",
@@ -13278,7 +13308,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 511
+      "position": 513
     },
     "metadata:twitchbot-v2": {
       "id": "metadata:twitchbot-v2",
@@ -13294,7 +13324,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 385
+      "position": 387
     },
     "metadata:twitchcon-2024---rotterdam-v1": {
       "id": "metadata:twitchcon-2024---rotterdam-v1",
@@ -13310,7 +13340,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 407
+      "position": 409
     },
     "metadata:twitchcon-2024---san-diego-v1": {
       "id": "metadata:twitchcon-2024---san-diego-v1",
@@ -13326,7 +13356,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 405
+      "position": 407
     },
     "metadata:twitchcon-2025---rotterdam-v1": {
       "id": "metadata:twitchcon-2025---rotterdam-v1",
@@ -13342,7 +13372,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 389
+      "position": 391
     },
     "metadata:twitchcon-referral-program-2025-bleedpurple-v1": {
       "id": "metadata:twitchcon-referral-program-2025-bleedpurple-v1",
@@ -13358,7 +13388,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 379
+      "position": 381
     },
     "metadata:twitchcon-referral-program-2025-chrome-star-v1": {
       "id": "metadata:twitchcon-referral-program-2025-chrome-star-v1",
@@ -13374,7 +13404,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 380
+      "position": 382
     },
     "metadata:twitchcon2017-v1": {
       "id": "metadata:twitchcon2017-v1",
@@ -13390,7 +13420,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 584
+      "position": 586
     },
     "metadata:twitchcon2018-v1": {
       "id": "metadata:twitchcon2018-v1",
@@ -13406,7 +13436,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 533
+      "position": 535
     },
     "metadata:twitchconAmsterdam2020-v1": {
       "id": "metadata:twitchconAmsterdam2020-v1",
@@ -13422,7 +13452,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 499
+      "position": 501
     },
     "metadata:twitchconEU2019-v1": {
       "id": "metadata:twitchconEU2019-v1",
@@ -13438,7 +13468,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 523
+      "position": 525
     },
     "metadata:twitchconEU2022-v1": {
       "id": "metadata:twitchconEU2022-v1",
@@ -13454,7 +13484,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 461
+      "position": 463
     },
     "metadata:twitchconEU2023-v1": {
       "id": "metadata:twitchconEU2023-v1",
@@ -13470,7 +13500,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 418
+      "position": 420
     },
     "metadata:twitchconNA2019-v1": {
       "id": "metadata:twitchconNA2019-v1",
@@ -13486,7 +13516,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 521
+      "position": 523
     },
     "metadata:twitchconNA2020-v1": {
       "id": "metadata:twitchconNA2020-v1",
@@ -13502,7 +13532,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 500
+      "position": 502
     },
     "metadata:twitchconNA2022-v1": {
       "id": "metadata:twitchconNA2022-v1",
@@ -13518,7 +13548,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 462
+      "position": 464
     },
     "metadata:twitchconNA2023-v1": {
       "id": "metadata:twitchconNA2023-v1",
@@ -13534,7 +13564,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 415
+      "position": 417
     },
     "metadata:tyranny_1-v1": {
       "id": "metadata:tyranny_1-v1",
@@ -13550,7 +13580,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 612
+      "position": 614
     },
     "metadata:user-anniversary-v1": {
       "id": "metadata:user-anniversary-v1",
@@ -13566,7 +13596,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 484
+      "position": 486
     },
     "metadata:vct-paris-2025-v1": {
       "id": "metadata:vct-paris-2025-v1",
@@ -13582,7 +13612,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 360
+      "position": 362
     },
     "metadata:vga-champ-2017-v1": {
       "id": "metadata:vga-champ-2017-v1",
@@ -13598,7 +13628,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 566
+      "position": 568
     },
     "metadata:video-games-day-v1": {
       "id": "metadata:video-games-day-v1",
@@ -13614,7 +13644,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 359
+      "position": 361
     },
     "metadata:vip-v1": {
       "id": "metadata:vip-v1",
@@ -13630,7 +13660,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 512
+      "position": 514
     },
     "metadata:warcraft-valliance": {
       "id": "metadata:warcraft-valliance",
@@ -13646,7 +13676,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 631
+      "position": 633
     },
     "metadata:warcraft-vhorde": {
       "id": "metadata:warcraft-vhorde",
@@ -13662,7 +13692,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 632
+      "position": 634
     },
     "metadata:zevent-2024-v1": {
       "id": "metadata:zevent-2024-v1",
@@ -13678,7 +13708,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 397
+      "position": 399
     },
     "metadata:zevent25-v1": {
       "id": "metadata:zevent25-v1",
@@ -13694,7 +13724,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 362
+      "position": 364
     },
     "metadata:rainbow-six-siege-x-10th-anniversary-v1": {
       "id": "metadata:rainbow-six-siege-x-10th-anniversary-v1",
@@ -13710,7 +13740,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 330
+      "position": 332
     },
     "metadata:streamer-awards-tux-v1": {
       "id": "metadata:streamer-awards-tux-v1",
@@ -13726,7 +13756,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 327
+      "position": 329
     },
     "metadata:twitch-recap-2025-v1": {
       "id": "metadata:twitch-recap-2025-v1",
@@ -13742,7 +13772,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 328
+      "position": 330
     },
     "metadata:ugly-sweater-v1": {
       "id": "metadata:ugly-sweater-v1",
@@ -13758,7 +13788,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 329
+      "position": 331
     },
     "metadata:revedtv-stream-awards-2025-v1": {
       "id": "metadata:revedtv-stream-awards-2025-v1",
@@ -13774,7 +13804,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 325
+      "position": 327
     },
     "metadata:total-war-anniversary-v1": {
       "id": "metadata:total-war-anniversary-v1",
@@ -13790,7 +13820,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 326
+      "position": 328
     },
     "metadata:k4sen-con-2025-v1": {
       "id": "metadata:k4sen-con-2025-v1",
@@ -13806,7 +13836,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 323
+      "position": 325
     },
     "metadata:rustmas-2025-v1": {
       "id": "metadata:rustmas-2025-v1",
@@ -13822,7 +13852,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 324
+      "position": 326
     },
     "metadata:jeff-the-land-shark-v1": {
       "id": "metadata:jeff-the-land-shark-v1",
@@ -13838,7 +13868,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 322
+      "position": 324
     },
     "metadata:lead_moderator-v1": {
       "id": "metadata:lead_moderator-v1",
@@ -13854,7 +13884,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 321
+      "position": 323
     },
     "metadata:007-gun-barrel-v1": {
       "id": "metadata:007-gun-barrel-v1",
@@ -13870,7 +13900,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 240
+      "position": 242
     },
     "metadata:10-years-as-twitch-staff-v1": {
       "id": "metadata:10-years-as-twitch-staff-v1",
@@ -13886,7 +13916,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 312
+      "position": 314
     },
     "metadata:15-years-as-twitch-staff-v1": {
       "id": "metadata:15-years-as-twitch-staff-v1",
@@ -13902,7 +13932,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 313
+      "position": 315
     },
     "metadata:2026-bafta-games-awards-v1": {
       "id": "metadata:2026-bafta-games-awards-v1",
@@ -13918,7 +13948,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 268
+      "position": 270
     },
     "metadata:2026-worlds-costumed-pikachu-v1": {
       "id": "metadata:2026-worlds-costumed-pikachu-v1",
@@ -13934,7 +13964,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 159
+      "position": 161
     },
     "metadata:5-years-as-twitch-staff-v1": {
       "id": "metadata:5-years-as-twitch-staff-v1",
@@ -13950,7 +13980,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 314
+      "position": 316
     },
     "metadata:aang-v1": {
       "id": "metadata:aang-v1",
@@ -13966,7 +13996,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 294
+      "position": 296
     },
     "metadata:ace-combat-8-nugget-v1": {
       "id": "metadata:ace-combat-8-nugget-v1",
@@ -13982,7 +14012,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 120
+      "position": 122
     },
     "metadata:alterra-corporation-v1": {
       "id": "metadata:alterra-corporation-v1",
@@ -13998,7 +14028,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 239
+      "position": 241
     },
     "metadata:ampersand-v1": {
       "id": "metadata:ampersand-v1",
@@ -14014,7 +14044,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 130
+      "position": 132
     },
     "metadata:assassins-creed-black-flag-resynced-v1": {
       "id": "metadata:assassins-creed-black-flag-resynced-v1",
@@ -14030,7 +14060,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 223
+      "position": 225
     },
     "metadata:ayane-v1": {
       "id": "metadata:ayane-v1",
@@ -14046,7 +14076,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 198
+      "position": 200
     },
     "metadata:baby-chick-chat-badge-v1": {
       "id": "metadata:baby-chick-chat-badge-v1",
@@ -14062,7 +14092,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 269
+      "position": 271
     },
     "metadata:big-walk-v1": {
       "id": "metadata:big-walk-v1",
@@ -14078,7 +14108,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 122
+      "position": 124
     },
     "metadata:bingbonglove-v1": {
       "id": "metadata:bingbonglove-v1",
@@ -14094,7 +14124,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 300
+      "position": 302
     },
     "metadata:bloody-finger-elden-ring-v1": {
       "id": "metadata:bloody-finger-elden-ring-v1",
@@ -14110,7 +14140,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 118
+      "position": 120
     },
     "metadata:bloom-badge-v1": {
       "id": "metadata:bloom-badge-v1",
@@ -14126,7 +14156,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 271
+      "position": 273
     },
     "metadata:bloom-badge-v2": {
       "id": "metadata:bloom-badge-v2",
@@ -14142,7 +14172,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 272
+      "position": 274
     },
     "metadata:bloom-badge-v3": {
       "id": "metadata:bloom-badge-v3",
@@ -14158,7 +14188,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 273
+      "position": 275
     },
     "metadata:bloom-badge-v4": {
       "id": "metadata:bloom-badge-v4",
@@ -14174,7 +14204,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 274
+      "position": 276
     },
     "metadata:blossom-badge-v1": {
       "id": "metadata:blossom-badge-v1",
@@ -14190,7 +14220,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 215
+      "position": 217
     },
     "metadata:blossom-badge-v2": {
       "id": "metadata:blossom-badge-v2",
@@ -14206,7 +14236,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 216
+      "position": 218
     },
     "metadata:blossom-badge-v3": {
       "id": "metadata:blossom-badge-v3",
@@ -14222,7 +14252,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 217
+      "position": 219
     },
     "metadata:blossom-badge-v4": {
       "id": "metadata:blossom-badge-v4",
@@ -14238,7 +14268,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 218
+      "position": 220
     },
     "metadata:blue-creeper-boss-v1": {
       "id": "metadata:blue-creeper-boss-v1",
@@ -14254,7 +14284,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 132
+      "position": 134
     },
     "metadata:borderlands-4---c4sh-v1": {
       "id": "metadata:borderlands-4---c4sh-v1",
@@ -14270,7 +14300,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 278
+      "position": 280
     },
     "metadata:brawlhallawoo-v1": {
       "id": "metadata:brawlhallawoo-v1",
@@ -14286,7 +14316,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 244
+      "position": 246
     },
     "metadata:bubsy-4d-v1": {
       "id": "metadata:bubsy-4d-v1",
@@ -14302,7 +14332,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 238
+      "position": 240
     },
     "metadata:budz-v1": {
       "id": "metadata:budz-v1",
@@ -14318,7 +14348,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 179
+      "position": 181
     },
     "metadata:bulbasaur-v1": {
       "id": "metadata:bulbasaur-v1",
@@ -14334,7 +14364,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 164
+      "position": 166
     },
     "metadata:bungie-foundation-ally-v1": {
       "id": "metadata:bungie-foundation-ally-v1",
@@ -14350,7 +14380,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 306
+      "position": 308
     },
     "metadata:bungie-foundation-supporter-v1": {
       "id": "metadata:bungie-foundation-supporter-v1",
@@ -14366,7 +14396,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 307
+      "position": 309
     },
     "metadata:cdawg-cyclethon-5-badge-v1": {
       "id": "metadata:cdawg-cyclethon-5-badge-v1",
@@ -14382,7 +14412,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 270
+      "position": 272
     },
     "metadata:chains-v1": {
       "id": "metadata:chains-v1",
@@ -14398,7 +14428,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 141
+      "position": 143
     },
     "metadata:charmander-v1": {
       "id": "metadata:charmander-v1",
@@ -14414,7 +14444,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 165
+      "position": 167
     },
     "metadata:civ-vii---test-of-time-v1": {
       "id": "metadata:civ-vii---test-of-time-v1",
@@ -14430,7 +14460,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 245
+      "position": 247
     },
     "metadata:clair-obscur-expedition-33-one-year-anniversary-v1": {
       "id": "metadata:clair-obscur-expedition-33-one-year-anniversary-v1",
@@ -14446,7 +14476,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 263
+      "position": 265
     },
     "metadata:clipped-that-v1": {
       "id": "metadata:clipped-that-v1",
@@ -14462,7 +14492,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 124
+      "position": 126
     },
     "metadata:cool-cattiva-v1": {
       "id": "metadata:cool-cattiva-v1",
@@ -14478,7 +14508,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 199
+      "position": 201
     },
     "metadata:crash-v1": {
       "id": "metadata:crash-v1",
@@ -14494,7 +14524,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 249
+      "position": 251
     },
     "metadata:crimson-butterfly-v1": {
       "id": "metadata:crimson-butterfly-v1",
@@ -14510,7 +14540,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 284
+      "position": 286
     },
     "metadata:crimson-desert---crest-v1": {
       "id": "metadata:crimson-desert---crest-v1",
@@ -14526,7 +14556,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 279
+      "position": 281
     },
     "metadata:cryana-v1": {
       "id": "metadata:cryana-v1",
@@ -14542,7 +14572,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 264
+      "position": 266
     },
     "metadata:d20-v1": {
       "id": "metadata:d20-v1",
@@ -14558,7 +14588,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 131
+      "position": 133
     },
     "metadata:dallas-v1": {
       "id": "metadata:dallas-v1",
@@ -14574,7 +14604,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 142
+      "position": 144
     },
     "metadata:dead-by-daylight-icon-v1": {
       "id": "metadata:dead-by-daylight-icon-v1",
@@ -14590,7 +14620,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 224
+      "position": 226
     },
     "metadata:dead-by-daylight-pride-icon-v1": {
       "id": "metadata:dead-by-daylight-pride-icon-v1",
@@ -14606,7 +14636,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 177
+      "position": 179
     },
     "metadata:dead-by-daylight-x-jason-universe-v1": {
       "id": "metadata:dead-by-daylight-x-jason-universe-v1",
@@ -14622,7 +14652,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 225
+      "position": 227
     },
     "metadata:default-creator-campaign-reward-v1": {
       "id": "metadata:default-creator-campaign-reward-v1",
@@ -14638,7 +14668,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 250
+      "position": 252
     },
     "metadata:detroit-android-triangle-v1": {
       "id": "metadata:detroit-android-triangle-v1",
@@ -14654,7 +14684,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 219
+      "position": 221
     },
     "metadata:detroit-blue-led-v1": {
       "id": "metadata:detroit-blue-led-v1",
@@ -14670,7 +14700,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 220
+      "position": 222
     },
     "metadata:diablo-v1": {
       "id": "metadata:diablo-v1",
@@ -14686,7 +14716,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 161
+      "position": 163
     },
     "metadata:diablo-30th-anniversary-v1": {
       "id": "metadata:diablo-30th-anniversary-v1",
@@ -14702,7 +14732,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 301
+      "position": 303
     },
     "metadata:diana-v1": {
       "id": "metadata:diana-v1",
@@ -14718,7 +14748,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 315
+      "position": 317
     },
     "metadata:ditto-v1": {
       "id": "metadata:ditto-v1",
@@ -14734,7 +14764,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 285
+      "position": 287
     },
     "metadata:doa6lr-kasumi-v1": {
       "id": "metadata:doa6lr-kasumi-v1",
@@ -14750,7 +14780,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 214
+      "position": 216
     },
     "metadata:dodomogged-v1": {
       "id": "metadata:dodomogged-v1",
@@ -14766,7 +14796,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 265
+      "position": 267
     },
     "metadata:dont-eat-the-mold-v1": {
       "id": "metadata:dont-eat-the-mold-v1",
@@ -14782,7 +14812,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 126
+      "position": 128
     },
     "metadata:dream-beyond-v1": {
       "id": "metadata:dream-beyond-v1",
@@ -14798,7 +14828,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 196
+      "position": 198
     },
     "metadata:dreamers-v1": {
       "id": "metadata:dreamers-v1",
@@ -14814,7 +14844,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 189
+      "position": 191
     },
     "metadata:dron-e-v1": {
       "id": "metadata:dron-e-v1",
@@ -14830,7 +14860,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 162
+      "position": 164
     },
     "metadata:egg-v1": {
       "id": "metadata:egg-v1",
@@ -14846,7 +14876,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 176
+      "position": 178
     },
     "metadata:enchantedbigboiboxers-v1": {
       "id": "metadata:enchantedbigboiboxers-v1",
@@ -14862,7 +14892,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 172
+      "position": 174
     },
     "metadata:evo-las-vegas-2026-v1": {
       "id": "metadata:evo-las-vegas-2026-v1",
@@ -14878,7 +14908,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 211
+      "position": 213
     },
     "metadata:ewc-2026-bronze-v1": {
       "id": "metadata:ewc-2026-bronze-v1",
@@ -14894,7 +14924,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 205
+      "position": 207
     },
     "metadata:ewc-2026-co-streamer-bronze-v1": {
       "id": "metadata:ewc-2026-co-streamer-bronze-v1",
@@ -14910,7 +14940,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 181
+      "position": 183
     },
     "metadata:ewc-2026-co-streamer-diamond-v1": {
       "id": "metadata:ewc-2026-co-streamer-diamond-v1",
@@ -14926,7 +14956,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 182
+      "position": 184
     },
     "metadata:ewc-2026-co-streamer-gold-v1": {
       "id": "metadata:ewc-2026-co-streamer-gold-v1",
@@ -14942,7 +14972,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 183
+      "position": 185
     },
     "metadata:ewc-2026-co-streamer-platinum-v1": {
       "id": "metadata:ewc-2026-co-streamer-platinum-v1",
@@ -14958,7 +14988,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 184
+      "position": 186
     },
     "metadata:ewc-2026-co-streamer-silver-v1": {
       "id": "metadata:ewc-2026-co-streamer-silver-v1",
@@ -14974,7 +15004,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 185
+      "position": 187
     },
     "metadata:ewc-2026-co-streamer-ultraviolet-v1": {
       "id": "metadata:ewc-2026-co-streamer-ultraviolet-v1",
@@ -14990,7 +15020,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 186
+      "position": 188
     },
     "metadata:ewc-2026-diamond-v1": {
       "id": "metadata:ewc-2026-diamond-v1",
@@ -15006,7 +15036,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 206
+      "position": 208
     },
     "metadata:ewc-2026-gold-v1": {
       "id": "metadata:ewc-2026-gold-v1",
@@ -15022,7 +15052,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 207
+      "position": 209
     },
     "metadata:ewc-2026-platinum-v1": {
       "id": "metadata:ewc-2026-platinum-v1",
@@ -15038,7 +15068,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 208
+      "position": 210
     },
     "metadata:ewc-2026-silver-v1": {
       "id": "metadata:ewc-2026-silver-v1",
@@ -15054,7 +15084,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 209
+      "position": 211
     },
     "metadata:ewc-2026-ultraviolet-v1": {
       "id": "metadata:ewc-2026-ultraviolet-v1",
@@ -15070,7 +15100,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 210
+      "position": 212
     },
     "metadata:fallout-season-2-ghoul-v1": {
       "id": "metadata:fallout-season-2-ghoul-v1",
@@ -15086,7 +15116,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 310
+      "position": 312
     },
     "metadata:final-fantasy-xiv-fan-festival-2026-eu---content-unlock-quest-chat-v1": {
       "id": "metadata:final-fantasy-xiv-fan-festival-2026-eu---content-unlock-quest-chat-v1",
@@ -15102,7 +15132,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 257
+      "position": 259
     },
     "metadata:final-fantasy-xiv-fan-festival-2026-eu---moogle-chat-v1": {
       "id": "metadata:final-fantasy-xiv-fan-festival-2026-eu---moogle-chat-v1",
@@ -15118,7 +15148,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 258
+      "position": 260
     },
     "metadata:final-fantasy-xiv-fan-festival-2026-jp---alpha-chat-v1": {
       "id": "metadata:final-fantasy-xiv-fan-festival-2026-jp---alpha-chat-v1",
@@ -15134,7 +15164,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 259
+      "position": 261
     },
     "metadata:final-fantasy-xiv-fan-festival-2026-jp---quest-complete-chat-v1": {
       "id": "metadata:final-fantasy-xiv-fan-festival-2026-jp---quest-complete-chat-v1",
@@ -15150,7 +15180,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 260
+      "position": 262
     },
     "metadata:final-fantasy-xiv-fan-festival-2026-na---fat-cat-v1": {
       "id": "metadata:final-fantasy-xiv-fan-festival-2026-na---fat-cat-v1",
@@ -15166,7 +15196,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 254
+      "position": 256
     },
     "metadata:final-fantasy-xiv-fan-festival-2026-na---fat-cat-chat-v1": {
       "id": "metadata:final-fantasy-xiv-fan-festival-2026-na---fat-cat-chat-v1",
@@ -15182,7 +15212,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 261
+      "position": 263
     },
     "metadata:final-fantasy-xiv-fan-festival-2026-na---main-scenario-quest--v1": {
       "id": "metadata:final-fantasy-xiv-fan-festival-2026-na---main-scenario-quest--v1",
@@ -15198,7 +15228,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 255
+      "position": 257
     },
     "metadata:final-fantasy-xiv-fan-festival-2026-na---main-scenario-quest-chat-v1": {
       "id": "metadata:final-fantasy-xiv-fan-festival-2026-na---main-scenario-quest-chat-v1",
@@ -15214,7 +15244,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 262
+      "position": 264
     },
     "metadata:first-stand-2026-supporter-v1": {
       "id": "metadata:first-stand-2026-supporter-v1",
@@ -15230,7 +15260,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 281
+      "position": 283
     },
     "metadata:first-stand-2026-viewer-v1": {
       "id": "metadata:first-stand-2026-viewer-v1",
@@ -15246,7 +15276,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 280
+      "position": 282
     },
     "metadata:fischer-v1": {
       "id": "metadata:fischer-v1",
@@ -15262,7 +15292,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 298
+      "position": 300
     },
     "metadata:football-fest-2026-v1": {
       "id": "metadata:football-fest-2026-v1",
@@ -15278,7 +15308,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 227
+      "position": 229
     },
     "metadata:frog-lantern-v1": {
       "id": "metadata:frog-lantern-v1",
@@ -15294,7 +15324,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 316
+      "position": 318
     },
     "metadata:grey-zone-warfare-v1": {
       "id": "metadata:grey-zone-warfare-v1",
@@ -15310,7 +15340,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 212
+      "position": 214
     },
     "metadata:harley-mayhem-v1": {
       "id": "metadata:harley-mayhem-v1",
@@ -15326,7 +15356,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 156
+      "position": 158
     },
     "metadata:hime-v1": {
       "id": "metadata:hime-v1",
@@ -15342,7 +15372,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 247
+      "position": 249
     },
     "metadata:homo-tenta-v1": {
       "id": "metadata:homo-tenta-v1",
@@ -15358,7 +15388,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 133
+      "position": 135
     },
     "metadata:hotline-v1": {
       "id": "metadata:hotline-v1",
@@ -15374,7 +15404,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 192
+      "position": 194
     },
     "metadata:hoxton-v1": {
       "id": "metadata:hoxton-v1",
@@ -15390,7 +15420,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 143
+      "position": 145
     },
     "metadata:hulk-v1": {
       "id": "metadata:hulk-v1",
@@ -15406,7 +15436,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 175
+      "position": 177
     },
     "metadata:hunt-crosses-v1": {
       "id": "metadata:hunt-crosses-v1",
@@ -15422,7 +15452,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 317
+      "position": 319
     },
     "metadata:hypershot-celestial-v1": {
       "id": "metadata:hypershot-celestial-v1",
@@ -15438,7 +15468,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 295
+      "position": 297
     },
     "metadata:invincible-vs-v1": {
       "id": "metadata:invincible-vs-v1",
@@ -15454,7 +15484,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 256
+      "position": 258
     },
     "metadata:jasontheween-7-day-survival-v1": {
       "id": "metadata:jasontheween-7-day-survival-v1",
@@ -15470,7 +15500,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 299
+      "position": 301
     },
     "metadata:joker-mayhem-v1": {
       "id": "metadata:joker-mayhem-v1",
@@ -15486,7 +15516,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 140
+      "position": 142
     },
     "metadata:jubilee-v1": {
       "id": "metadata:jubilee-v1",
@@ -15502,7 +15532,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 197
+      "position": 199
     },
     "metadata:killer-inn-v1": {
       "id": "metadata:killer-inn-v1",
@@ -15518,7 +15548,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 200
+      "position": 202
     },
     "metadata:kodama-v1": {
       "id": "metadata:kodama-v1",
@@ -15534,7 +15564,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 305
+      "position": 307
     },
     "metadata:koromaru-v1": {
       "id": "metadata:koromaru-v1",
@@ -15550,7 +15580,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 134
+      "position": 136
     },
     "metadata:la-velada-vi-v1": {
       "id": "metadata:la-velada-vi-v1",
@@ -15566,7 +15596,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 180
+      "position": 182
     },
     "metadata:lamby-v1": {
       "id": "metadata:lamby-v1",
@@ -15582,7 +15612,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 308
+      "position": 310
     },
     "metadata:league-of-legends-classic-v1": {
       "id": "metadata:league-of-legends-classic-v1",
@@ -15598,7 +15628,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 171
+      "position": 173
     },
     "metadata:lego-batman-legacy-of-the-dark-knight-v1": {
       "id": "metadata:lego-batman-legacy-of-the-dark-knight-v1",
@@ -15614,7 +15644,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 241
+      "position": 243
     },
     "metadata:lost-ark-anniversary-v1": {
       "id": "metadata:lost-ark-anniversary-v1",
@@ -15630,7 +15660,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 302
+      "position": 304
     },
     "metadata:marathon-silkworm-v1": {
       "id": "metadata:marathon-silkworm-v1",
@@ -15646,7 +15676,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 289
+      "position": 291
     },
     "metadata:marathon-sub-burger-v1": {
       "id": "metadata:marathon-sub-burger-v1",
@@ -15662,7 +15692,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 290
+      "position": 292
     },
     "metadata:marvels-wolverine-v1": {
       "id": "metadata:marvels-wolverine-v1",
@@ -15678,7 +15708,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 139
+      "position": 141
     },
     "metadata:meccha-chameleon-v1": {
       "id": "metadata:meccha-chameleon-v1",
@@ -15694,7 +15724,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 187
+      "position": 189
     },
     "metadata:meltan-v1": {
       "id": "metadata:meltan-v1",
@@ -15710,7 +15740,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 201
+      "position": 203
     },
     "metadata:mint-v1": {
       "id": "metadata:mint-v1",
@@ -15726,7 +15756,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 202
+      "position": 204
     },
     "metadata:mod-founder-v1": {
       "id": "metadata:mod-founder-v1",
@@ -15742,7 +15772,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 236
+      "position": 238
     },
     "metadata:mootivation-v1": {
       "id": "metadata:mootivation-v1",
@@ -15758,7 +15788,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 153
+      "position": 155
     },
     "metadata:morgana-v1": {
       "id": "metadata:morgana-v1",
@@ -15774,7 +15804,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 135
+      "position": 137
     },
     "metadata:mouseathon-v1": {
       "id": "metadata:mouseathon-v1",
@@ -15790,7 +15820,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 158
+      "position": 160
     },
     "metadata:mr-raccoon-v1": {
       "id": "metadata:mr-raccoon-v1",
@@ -15806,7 +15836,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 291
+      "position": 293
     },
     "metadata:msi-2026-v1": {
       "id": "metadata:msi-2026-v1",
@@ -15822,7 +15852,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 213
+      "position": 215
     },
     "metadata:nahobiho-v1": {
       "id": "metadata:nahobiho-v1",
@@ -15838,7 +15868,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 136
+      "position": 138
     },
     "metadata:nasa-artemis-ii-v1": {
       "id": "metadata:nasa-artemis-ii-v1",
@@ -15854,7 +15884,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 275
+      "position": 277
     },
     "metadata:nasa-roman-v1": {
       "id": "metadata:nasa-roman-v1",
@@ -15870,7 +15900,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 163
+      "position": 165
     },
     "metadata:never-grave---witch-hat-v1": {
       "id": "metadata:never-grave---witch-hat-v1",
@@ -15886,7 +15916,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 286
+      "position": 288
     },
     "metadata:nopixel-v-launch-v1": {
       "id": "metadata:nopixel-v-launch-v1",
@@ -15902,7 +15932,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 150
+      "position": 152
     },
     "metadata:onimusha-armament-v1": {
       "id": "metadata:onimusha-armament-v1",
@@ -15918,7 +15948,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 151
+      "position": 153
     },
     "metadata:perlica-v1": {
       "id": "metadata:perlica-v1",
@@ -15934,7 +15964,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 203
+      "position": 205
     },
     "metadata:pichu-v1": {
       "id": "metadata:pichu-v1",
@@ -15950,7 +15980,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 166
+      "position": 168
     },
     "metadata:pogchamps-6-7-v1": {
       "id": "metadata:pogchamps-6-7-v1",
@@ -15966,7 +15996,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 267
+      "position": 269
     },
     "metadata:pokemon-30th-anniversary-v1": {
       "id": "metadata:pokemon-30th-anniversary-v1",
@@ -15982,7 +16012,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 292
+      "position": 294
     },
     "metadata:pokemonxp-costumed-pikachu-v1": {
       "id": "metadata:pokemonxp-costumed-pikachu-v1",
@@ -15998,7 +16028,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 160
+      "position": 162
     },
     "metadata:princessdonutbrown-v1": {
       "id": "metadata:princessdonutbrown-v1",
@@ -16014,7 +16044,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 173
+      "position": 175
     },
     "metadata:princessdonutpink-v1": {
       "id": "metadata:princessdonutpink-v1",
@@ -16030,7 +16060,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 174
+      "position": 176
     },
     "metadata:puacl2026-finals-charizard-v1": {
       "id": "metadata:puacl2026-finals-charizard-v1",
@@ -16046,7 +16076,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 276
+      "position": 278
     },
     "metadata:purple-noob-v1": {
       "id": "metadata:purple-noob-v1",
@@ -16062,7 +16092,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 311
+      "position": 313
     },
     "metadata:qsmp2-v1": {
       "id": "metadata:qsmp2-v1",
@@ -16078,7 +16108,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 282
+      "position": 284
     },
     "metadata:raider-icon-badge-v1": {
       "id": "metadata:raider-icon-badge-v1",
@@ -16094,7 +16124,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 318
+      "position": 320
     },
     "metadata:relink-fabicon-v1": {
       "id": "metadata:relink-fabicon-v1",
@@ -16110,7 +16140,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 204
+      "position": 206
     },
     "metadata:rematch-blue-lock-v1": {
       "id": "metadata:rematch-blue-lock-v1",
@@ -16126,7 +16156,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 125
+      "position": 127
     },
     "metadata:rematch-brazil-v1": {
       "id": "metadata:rematch-brazil-v1",
@@ -16142,7 +16172,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 230
+      "position": 232
     },
     "metadata:rematch-england-v1": {
       "id": "metadata:rematch-england-v1",
@@ -16158,7 +16188,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 231
+      "position": 233
     },
     "metadata:rematch-france-v1": {
       "id": "metadata:rematch-france-v1",
@@ -16174,7 +16204,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 232
+      "position": 234
     },
     "metadata:rematch-nations-cup-v1": {
       "id": "metadata:rematch-nations-cup-v1",
@@ -16190,7 +16220,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 233
+      "position": 235
     },
     "metadata:rematch-nations-cup-eng-v1": {
       "id": "metadata:rematch-nations-cup-eng-v1",
@@ -16206,7 +16236,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 234
+      "position": 236
     },
     "metadata:rematch-us-v1": {
       "id": "metadata:rematch-us-v1",
@@ -16222,7 +16252,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 235
+      "position": 237
     },
     "metadata:resonance-minotaur-v1": {
       "id": "metadata:resonance-minotaur-v1",
@@ -16238,7 +16268,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 168
+      "position": 170
     },
     "metadata:road-to-twitchcon-26-v1": {
       "id": "metadata:road-to-twitchcon-26-v1",
@@ -16254,7 +16284,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 242
+      "position": 244
     },
     "metadata:rudy-v1": {
       "id": "metadata:rudy-v1",
@@ -16270,7 +16300,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 283
+      "position": 285
     },
     "metadata:runescape-dragon-dagger-v1": {
       "id": "metadata:runescape-dragon-dagger-v1",
@@ -16286,7 +16316,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 228
+      "position": 230
     },
     "metadata:runescape-dragonwilds-eye-v1": {
       "id": "metadata:runescape-dragonwilds-eye-v1",
@@ -16302,7 +16332,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 146
+      "position": 148
     },
     "metadata:runescape-shrimp-v1": {
       "id": "metadata:runescape-shrimp-v1",
@@ -16318,7 +16348,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 123
+      "position": 125
     },
     "metadata:runescape-skull-v1": {
       "id": "metadata:runescape-skull-v1",
@@ -16334,7 +16364,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 229
+      "position": 231
     },
     "metadata:sand-v1": {
       "id": "metadata:sand-v1",
@@ -16350,7 +16380,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 188
+      "position": 190
     },
     "metadata:scampuss-v1": {
       "id": "metadata:scampuss-v1",
@@ -16366,7 +16396,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 303
+      "position": 305
     },
     "metadata:seegson-synthetics-v1": {
       "id": "metadata:seegson-synthetics-v1",
@@ -16382,7 +16412,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 127
+      "position": 129
     },
     "metadata:seeks-eye-v1": {
       "id": "metadata:seeks-eye-v1",
@@ -16398,7 +16428,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 296
+      "position": 298
     },
     "metadata:sevastopol-station-v1": {
       "id": "metadata:sevastopol-station-v1",
@@ -16414,7 +16444,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 128
+      "position": 130
     },
     "metadata:skulls-10th-anniversary-v1": {
       "id": "metadata:skulls-10th-anniversary-v1",
@@ -16430,7 +16460,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 243
+      "position": 245
     },
     "metadata:solasta-2-multiplayer-v1": {
       "id": "metadata:solasta-2-multiplayer-v1",
@@ -16446,7 +16476,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 147
+      "position": 149
     },
     "metadata:sorcerer-rogier-elden-ring-v1": {
       "id": "metadata:sorcerer-rogier-elden-ring-v1",
@@ -16462,7 +16492,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 157
+      "position": 159
     },
     "metadata:speedons-6-v1": {
       "id": "metadata:speedons-6-v1",
@@ -16478,7 +16508,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 251
+      "position": 253
     },
     "metadata:spiderman-v1": {
       "id": "metadata:spiderman-v1",
@@ -16494,7 +16524,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 178
+      "position": 180
     },
     "metadata:squirtle-v1": {
       "id": "metadata:squirtle-v1",
@@ -16510,7 +16540,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 167
+      "position": 169
     },
     "metadata:star-force-mega-man-v1": {
       "id": "metadata:star-force-mega-man-v1",
@@ -16526,7 +16556,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 277
+      "position": 279
     },
     "metadata:subtember-2026-v1": {
       "id": "metadata:subtember-2026-v1",
@@ -16542,7 +16572,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 148
+      "position": 150
     },
     "metadata:support-a-streamer-ho26-badge-v1": {
       "id": "metadata:support-a-streamer-ho26-badge-v1",
@@ -16558,7 +16588,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 319
+      "position": 321
     },
     "metadata:team-instinct-v1": {
       "id": "metadata:team-instinct-v1",
@@ -16574,7 +16604,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 193
+      "position": 195
     },
     "metadata:team-mystic-v1": {
       "id": "metadata:team-mystic-v1",
@@ -16590,7 +16620,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 194
+      "position": 196
     },
     "metadata:team-valor-v1": {
       "id": "metadata:team-valor-v1",
@@ -16606,7 +16636,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 195
+      "position": 197
     },
     "metadata:teddie-v1": {
       "id": "metadata:teddie-v1",
@@ -16622,7 +16652,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 137
+      "position": 139
     },
     "metadata:tft-paris-open-v1": {
       "id": "metadata:tft-paris-open-v1",
@@ -16638,7 +16668,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 320
+      "position": 322
     },
     "metadata:the-blood-of-dawnwalker-launch-v1": {
       "id": "metadata:the-blood-of-dawnwalker-launch-v1",
@@ -16654,7 +16684,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 169
+      "position": 171
     },
     "metadata:the-blood-of-dawnwalker-supporter-v1": {
       "id": "metadata:the-blood-of-dawnwalker-supporter-v1",
@@ -16670,7 +16700,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 170
+      "position": 172
     },
     "metadata:the-deer-v1": {
       "id": "metadata:the-deer-v1",
@@ -16686,7 +16716,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 297
+      "position": 299
     },
     "metadata:the-inverted-man-v1": {
       "id": "metadata:the-inverted-man-v1",
@@ -16702,7 +16732,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 129
+      "position": 131
     },
     "metadata:toxic-zombie-v1": {
       "id": "metadata:toxic-zombie-v1",
@@ -16718,7 +16748,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 293
+      "position": 295
     },
     "metadata:twitchcon-2026---san-diego---beachball-v1": {
       "id": "metadata:twitchcon-2026---san-diego---beachball-v1",
@@ -16734,7 +16764,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 190
+      "position": 192
     },
     "metadata:twitchcon-2026---san-diego---taco-v1": {
       "id": "metadata:twitchcon-2026---san-diego---taco-v1",
@@ -16750,7 +16780,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 191
+      "position": 193
     },
     "metadata:twitchcon-2026-europe-row-houses-v1": {
       "id": "metadata:twitchcon-2026-europe-row-houses-v1",
@@ -16766,7 +16796,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 287
+      "position": 289
     },
     "metadata:twitchcon-2026-europe-windmill-v1": {
       "id": "metadata:twitchcon-2026-europe-windmill-v1",
@@ -16782,7 +16812,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 288
+      "position": 290
     },
     "metadata:two-point-museum-v1": {
       "id": "metadata:two-point-museum-v1",
@@ -16798,7 +16828,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 221
+      "position": 223
     },
     "metadata:two-point-pickle-v1": {
       "id": "metadata:two-point-pickle-v1",
@@ -16814,7 +16844,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 222
+      "position": 224
     },
     "metadata:ultramarine-v1": {
       "id": "metadata:ultramarine-v1",
@@ -16830,7 +16860,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 138
+      "position": 140
     },
     "metadata:umbrella-corporation-v1": {
       "id": "metadata:umbrella-corporation-v1",
@@ -16846,7 +16876,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 309
+      "position": 311
     },
     "metadata:unicorn-tachanka-v1": {
       "id": "metadata:unicorn-tachanka-v1",
@@ -16862,7 +16892,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 253
+      "position": 255
     },
     "metadata:volume-up-v1": {
       "id": "metadata:volume-up-v1",
@@ -16878,7 +16908,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 149
+      "position": 151
     },
     "metadata:wardog-v1": {
       "id": "metadata:wardog-v1",
@@ -16894,7 +16924,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 154
+      "position": 156
     },
     "metadata:warlord-v1": {
       "id": "metadata:warlord-v1",
@@ -16910,7 +16940,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 155
+      "position": 157
     },
     "metadata:waterslug-v1": {
       "id": "metadata:waterslug-v1",
@@ -16926,7 +16956,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 246
+      "position": 248
     },
     "metadata:went-outside-v1": {
       "id": "metadata:went-outside-v1",
@@ -16942,7 +16972,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 252
+      "position": 254
     },
     "metadata:wholesome-direct-2026-v1": {
       "id": "metadata:wholesome-direct-2026-v1",
@@ -16958,7 +16988,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 237
+      "position": 239
     },
     "metadata:winston-overwatch-v1": {
       "id": "metadata:winston-overwatch-v1",
@@ -16974,7 +17004,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 266
+      "position": 268
     },
     "metadata:wolf-v1": {
       "id": "metadata:wolf-v1",
@@ -16990,7 +17020,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 144
+      "position": 146
     },
     "metadata:wolf-medallion-v1": {
       "id": "metadata:wolf-medallion-v1",
@@ -17006,7 +17036,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 119
+      "position": 121
     },
     "metadata:wsci-2026-v1": {
       "id": "metadata:wsci-2026-v1",
@@ -17022,7 +17052,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 145
+      "position": 147
     },
     "metadata:yellow-noob-v1": {
       "id": "metadata:yellow-noob-v1",
@@ -17038,7 +17068,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 304
+      "position": 306
     },
     "metadata:yellow-party-hat-v1": {
       "id": "metadata:yellow-party-hat-v1",
@@ -17054,7 +17084,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 121
+      "position": 123
     },
     "metadata:you-got-this-v1": {
       "id": "metadata:you-got-this-v1",
@@ -17070,7 +17100,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 226
+      "position": 228
     },
     "metadata:yuzu-v1": {
       "id": "metadata:yuzu-v1",
@@ -17086,7 +17116,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 248
+      "position": 250
     },
     "metadata:zevent-2026-v1": {
       "id": "metadata:zevent-2026-v1",
@@ -17102,7 +17132,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 152
+      "position": 154
     },
     "metadata:frekifriend-v1": {
       "id": "metadata:frekifriend-v1",
@@ -17118,7 +17148,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 116
+      "position": 118
     },
     "metadata:thedragonsdogma-v1": {
       "id": "metadata:thedragonsdogma-v1",
@@ -17134,7 +17164,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 117
+      "position": 119
     },
     "metadata:dayz-yellow-king-v1": {
       "id": "metadata:dayz-yellow-king-v1",
@@ -17150,7 +17180,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 110
+      "position": 112
     },
     "metadata:vaultbreakers-v1": {
       "id": "metadata:vaultbreakers-v1",
@@ -17166,7 +17196,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 114
+      "position": 116
     },
     "metadata:vaultbreakers-golden-v1": {
       "id": "metadata:vaultbreakers-golden-v1",
@@ -17182,7 +17212,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 115
+      "position": 117
     },
     "metadata:blastoise-v1": {
       "id": "metadata:blastoise-v1",
@@ -17198,7 +17228,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 103
+      "position": 105
     },
     "metadata:charizard-v1": {
       "id": "metadata:charizard-v1",
@@ -17214,7 +17244,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 104
+      "position": 106
     },
     "metadata:charmeleon-v1": {
       "id": "metadata:charmeleon-v1",
@@ -17230,7 +17260,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 105
+      "position": 107
     },
     "metadata:gastly-v1": {
       "id": "metadata:gastly-v1",
@@ -17246,7 +17276,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 111
+      "position": 113
     },
     "metadata:gengar-v1": {
       "id": "metadata:gengar-v1",
@@ -17262,7 +17292,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 112
+      "position": 114
     },
     "metadata:haunter-v1": {
       "id": "metadata:haunter-v1",
@@ -17278,7 +17308,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 113
+      "position": 115
     },
     "metadata:ivysaur-v1": {
       "id": "metadata:ivysaur-v1",
@@ -17294,7 +17324,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 106
+      "position": 108
     },
     "metadata:pikachu-v1": {
       "id": "metadata:pikachu-v1",
@@ -17310,7 +17340,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 107
+      "position": 109
     },
     "metadata:venusaur-v1": {
       "id": "metadata:venusaur-v1",
@@ -17326,7 +17356,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 108
+      "position": 110
     },
     "metadata:wartortle-v1": {
       "id": "metadata:wartortle-v1",
@@ -17342,7 +17372,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 109
+      "position": 111
     },
     "metadata:crossworlds-world-championship-2026-v1": {
       "id": "metadata:crossworlds-world-championship-2026-v1",
@@ -17358,7 +17388,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 99
+      "position": 101
     },
     "metadata:gold-stamp-v1": {
       "id": "metadata:gold-stamp-v1",
@@ -17374,7 +17404,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 100
+      "position": 102
     },
     "metadata:witch-hat-v1": {
       "id": "metadata:witch-hat-v1",
@@ -17390,7 +17420,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 101
+      "position": 103
     },
     "metadata:witchspire-logo-v1": {
       "id": "metadata:witchspire-logo-v1",
@@ -17406,7 +17436,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 102
+      "position": 104
     },
     "metadata:modern-warfare-4-v1": {
       "id": "metadata:modern-warfare-4-v1",
@@ -17422,7 +17452,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 98
+      "position": 100
     },
     "metadata:castlevania-belmonts-curse-v1": {
       "id": "metadata:castlevania-belmonts-curse-v1",
@@ -17438,7 +17468,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 90
+      "position": 92
     },
     "metadata:heartsteel-fan-v1": {
       "id": "metadata:heartsteel-fan-v1",
@@ -17454,7 +17484,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 93
+      "position": 95
     },
     "metadata:kda-fan-v1": {
       "id": "metadata:kda-fan-v1",
@@ -17470,7 +17500,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 94
+      "position": 96
     },
     "metadata:pentakill-fan-v1": {
       "id": "metadata:pentakill-fan-v1",
@@ -17486,7 +17516,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 95
+      "position": 97
     },
     "metadata:true-damage-fan-v1": {
       "id": "metadata:true-damage-fan-v1",
@@ -17502,7 +17532,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 96
+      "position": 98
     },
     "metadata:worlds-2026-supporter-v1": {
       "id": "metadata:worlds-2026-supporter-v1",
@@ -17518,7 +17548,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 97
+      "position": 99
     },
     "metadata:flameborn-sigil-v1": {
       "id": "metadata:flameborn-sigil-v1",
@@ -17534,7 +17564,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 91
+      "position": 93
     },
     "metadata:streamer-awards-2026-vote-v1": {
       "id": "metadata:streamer-awards-2026-vote-v1",
@@ -17550,7 +17580,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 92
+      "position": 94
     },
     "metadata:beagoldfish-v1": {
       "id": "metadata:beagoldfish-v1",
@@ -17566,7 +17596,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 88
+      "position": 90
     },
     "metadata:believeinrichmond-v1": {
       "id": "metadata:believeinrichmond-v1",
@@ -17582,7 +17612,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 89
+      "position": 91
     },
     "metadata:edgerunners-d-v1": {
       "id": "metadata:edgerunners-d-v1",
@@ -17598,7 +17628,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 85
+      "position": 87
     },
     "metadata:edgerunners-talia-v1": {
       "id": "metadata:edgerunners-talia-v1",
@@ -17614,7 +17644,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 86
+      "position": 88
     },
     "metadata:edgerunners-weak-v1": {
       "id": "metadata:edgerunners-weak-v1",
@@ -17630,7 +17660,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 87
+      "position": 89
     },
     "metadata:gray-zone-warfare-gold-v1": {
       "id": "metadata:gray-zone-warfare-gold-v1",
@@ -17646,7 +17676,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 83
+      "position": 85
     },
     "metadata:the-mox-v1": {
       "id": "metadata:the-mox-v1",
@@ -17662,7 +17692,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 84
+      "position": 86
     },
     "metadata:hunt-red-v1": {
       "id": "metadata:hunt-red-v1",
@@ -17678,7 +17708,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 81
+      "position": 83
     },
     "metadata:hunt-white-v1": {
       "id": "metadata:hunt-white-v1",
@@ -17694,7 +17724,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 82
+      "position": 84
     },
     "metadata:dbd-halloween-2026-v1": {
       "id": "metadata:dbd-halloween-2026-v1",
@@ -17710,7 +17740,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 80
+      "position": 82
     },
     "metadata:warrior-jar-alexander-v1": {
       "id": "metadata:warrior-jar-alexander-v1",
@@ -17726,7 +17756,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 79
+      "position": 81
     },
     "metadata:alliance-v1": {
       "id": "metadata:alliance-v1",
@@ -17742,7 +17772,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 77
+      "position": 79
     },
     "metadata:horde-v1": {
       "id": "metadata:horde-v1",
@@ -17758,7 +17788,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 78
+      "position": 80
     },
     "metadata:clover-v1": {
       "id": "metadata:clover-v1",
@@ -17774,7 +17804,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 73
+      "position": 75
     },
     "metadata:joy-v1": {
       "id": "metadata:joy-v1",
@@ -17790,7 +17820,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 74
+      "position": 76
     },
     "metadata:kawaiidozer-v1": {
       "id": "metadata:kawaiidozer-v1",
@@ -17806,7 +17836,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 75
+      "position": 77
     },
     "metadata:pearl-v1": {
       "id": "metadata:pearl-v1",
@@ -17822,7 +17852,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 76
+      "position": 78
     },
     "metadata:doom-the-dark-ages-v1": {
       "id": "metadata:doom-the-dark-ages-v1",
@@ -17838,7 +17868,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 71
+      "position": 73
     },
     "metadata:gallica-v1": {
       "id": "metadata:gallica-v1",
@@ -17854,7 +17884,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 72
+      "position": 74
     },
     "metadata:jordan-x-space-jam-v1": {
       "id": "metadata:jordan-x-space-jam-v1",
@@ -17870,7 +17900,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 70
+      "position": 72
     },
     "metadata:minecraft-golden-frog-v1": {
       "id": "metadata:minecraft-golden-frog-v1",
@@ -17886,7 +17916,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 66
+      "position": 68
     },
     "metadata:bleed-miami-v1": {
       "id": "metadata:bleed-miami-v1",
@@ -17902,7 +17932,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 60
+      "position": 62
     },
     "metadata:bronze-chain-v1": {
       "id": "metadata:bronze-chain-v1",
@@ -17918,7 +17948,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 61
+      "position": 63
     },
     "metadata:diamond-chain-v1": {
       "id": "metadata:diamond-chain-v1",
@@ -17934,7 +17964,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 62
+      "position": 64
     },
     "metadata:gold-chain-v1": {
       "id": "metadata:gold-chain-v1",
@@ -17950,7 +17980,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 63
+      "position": 65
     },
     "metadata:golden-iguana-v1": {
       "id": "metadata:golden-iguana-v1",
@@ -17966,7 +17996,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 64
+      "position": 66
     },
     "metadata:miami-chain-v1": {
       "id": "metadata:miami-chain-v1",
@@ -17982,7 +18012,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 65
+      "position": 67
     },
     "metadata:purple-chain-v1": {
       "id": "metadata:purple-chain-v1",
@@ -17998,7 +18028,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 67
+      "position": 69
     },
     "metadata:scored-big-v1": {
       "id": "metadata:scored-big-v1",
@@ -18009,12 +18039,12 @@
         "more_info": "Scored Big is a limited-time global chat badge dedicated to the launch of the GTAVI. To earn it, you need to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in the Grand Theft Auto VI category. Event duration: 2026-11-18T11:00:00Z – 2026-12-01T07:59:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. Other badges from this campaign: Purple Chain (free, watch day 1) Bronze Chain (free, watch day 2) Silver Chain (free, watch day 3) Gold Chain (free, watch day 4) Diamond Chain (free, watch day 5) Miami Chain (free, watch day 6) Bleed Miami (sub) Welcome 2 Miami (sub) Golden Iguana (for earning all of the badges listed above)"
       },
       "metadata": {
-        "timestamp": 1796568768,
+        "timestamp": 1796665987,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
       },
-      "position": 633
+      "position": 635
     },
     "metadata:silver-chain-v1": {
       "id": "metadata:silver-chain-v1",
@@ -18030,7 +18060,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 68
+      "position": 70
     },
     "metadata:welcome-2-miami-v1": {
       "id": "metadata:welcome-2-miami-v1",
@@ -18046,7 +18076,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 69
+      "position": 71
     },
     "metadata:runescape-bones-v1": {
       "id": "metadata:runescape-bones-v1",
@@ -18062,7 +18092,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 55
+      "position": 57
     },
     "metadata:runescape-gnome-plush-v1": {
       "id": "metadata:runescape-gnome-plush-v1",
@@ -18078,7 +18108,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 56
+      "position": 58
     },
     "metadata:runescape-quest-icon-v1": {
       "id": "metadata:runescape-quest-icon-v1",
@@ -18094,7 +18124,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 57
+      "position": 59
     },
     "metadata:runescape-sant-hat-v1": {
       "id": "metadata:runescape-sant-hat-v1",
@@ -18110,7 +18140,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 58
+      "position": 60
     },
     "metadata:runescape-santa-hat-v1": {
       "id": "metadata:runescape-santa-hat-v1",
@@ -18126,7 +18156,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 59
+      "position": 61
     },
     "metadata:apex-sigil-v1": {
       "id": "metadata:apex-sigil-v1",
@@ -18142,7 +18172,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 22
+      "position": 24
     },
     "metadata:clixmas-v1": {
       "id": "metadata:clixmas-v1",
@@ -18158,7 +18188,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 23
+      "position": 25
     },
     "metadata:dragonwilds-prayer-icon-v1": {
       "id": "metadata:dragonwilds-prayer-icon-v1",
@@ -18174,7 +18204,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 24
+      "position": 26
     },
     "metadata:empoleon-v1": {
       "id": "metadata:empoleon-v1",
@@ -18190,7 +18220,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 10
+      "position": 12
     },
     "metadata:extractionin-v1": {
       "id": "metadata:extractionin-v1",
@@ -18206,7 +18236,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 25
+      "position": 27
     },
     "metadata:fallout-76-world-pets-v1": {
       "id": "metadata:fallout-76-world-pets-v1",
@@ -18222,7 +18252,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 50
+      "position": 52
     },
     "metadata:festive-gift-v1": {
       "id": "metadata:festive-gift-v1",
@@ -18238,7 +18268,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 26
+      "position": 28
     },
     "metadata:festive-skull-v1": {
       "id": "metadata:festive-skull-v1",
@@ -18254,7 +18284,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 27
+      "position": 29
     },
     "metadata:giving-v1": {
       "id": "metadata:giving-v1",
@@ -18270,7 +18300,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 51
+      "position": 53
     },
     "metadata:givinger-v1": {
       "id": "metadata:givinger-v1",
@@ -18286,7 +18316,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 52
+      "position": 54
     },
     "metadata:givingest-v1": {
       "id": "metadata:givingest-v1",
@@ -18302,7 +18332,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 53
+      "position": 55
     },
     "metadata:gold-recap-v1": {
       "id": "metadata:gold-recap-v1",
@@ -18318,7 +18348,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 28
+      "position": 30
     },
     "metadata:golduck-v1": {
       "id": "metadata:golduck-v1",
@@ -18334,7 +18364,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 12
+      "position": 14
     },
     "metadata:munchlax-v1": {
       "id": "metadata:munchlax-v1",
@@ -18350,7 +18380,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 14
+      "position": 16
     },
     "metadata:pinata-breaker-v1": {
       "id": "metadata:pinata-breaker-v1",
@@ -18366,7 +18396,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 29
+      "position": 31
     },
     "metadata:pinata-breaker-v10": {
       "id": "metadata:pinata-breaker-v10",
@@ -18382,7 +18412,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 30
+      "position": 32
     },
     "metadata:pinata-breaker-v100": {
       "id": "metadata:pinata-breaker-v100",
@@ -18398,7 +18428,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 31
+      "position": 33
     },
     "metadata:pinata-breaker-v25": {
       "id": "metadata:pinata-breaker-v25",
@@ -18414,7 +18444,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 32
+      "position": 34
     },
     "metadata:pinata-breaker-v5": {
       "id": "metadata:pinata-breaker-v5",
@@ -18430,7 +18460,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 33
+      "position": 35
     },
     "metadata:pinata-breaker-v50": {
       "id": "metadata:pinata-breaker-v50",
@@ -18446,7 +18476,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 34
+      "position": 36
     },
     "metadata:pinata-mvp-v1": {
       "id": "metadata:pinata-mvp-v1",
@@ -18462,7 +18492,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 35
+      "position": 37
     },
     "metadata:pinata-mvp-v10": {
       "id": "metadata:pinata-mvp-v10",
@@ -18478,7 +18508,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 36
+      "position": 38
     },
     "metadata:pinata-mvp-v100": {
       "id": "metadata:pinata-mvp-v100",
@@ -18494,7 +18524,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 37
+      "position": 39
     },
     "metadata:pinata-mvp-v25": {
       "id": "metadata:pinata-mvp-v25",
@@ -18510,7 +18540,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 38
+      "position": 40
     },
     "metadata:pinata-mvp-v5": {
       "id": "metadata:pinata-mvp-v5",
@@ -18526,7 +18556,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 39
+      "position": 41
     },
     "metadata:pinata-mvp-v50": {
       "id": "metadata:pinata-mvp-v50",
@@ -18542,7 +18572,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 40
+      "position": 42
     },
     "metadata:piplup-v1": {
       "id": "metadata:piplup-v1",
@@ -18558,7 +18588,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 15
+      "position": 17
     },
     "metadata:predator-icon-v1": {
       "id": "metadata:predator-icon-v1",
@@ -18574,7 +18604,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 41
+      "position": 43
     },
     "metadata:prinplup-v1": {
       "id": "metadata:prinplup-v1",
@@ -18590,7 +18620,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 16
+      "position": 18
     },
     "metadata:psyduck-v1": {
       "id": "metadata:psyduck-v1",
@@ -18606,7 +18636,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 17
+      "position": 19
     },
     "metadata:purple-recap-v1": {
       "id": "metadata:purple-recap-v1",
@@ -18622,7 +18652,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 42
+      "position": 44
     },
     "metadata:rustmas-2026-v1": {
       "id": "metadata:rustmas-2026-v1",
@@ -18638,7 +18668,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 43
+      "position": 45
     },
     "metadata:santa-clix-v1": {
       "id": "metadata:santa-clix-v1",
@@ -18654,7 +18684,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 44
+      "position": 46
     },
     "metadata:silver-recap-v1": {
       "id": "metadata:silver-recap-v1",
@@ -18670,7 +18700,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 45
+      "position": 47
     },
     "metadata:slowbro-v1": {
       "id": "metadata:slowbro-v1",
@@ -18686,7 +18716,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 18
+      "position": 20
     },
     "metadata:slowpoke-v1": {
       "id": "metadata:slowpoke-v1",
@@ -18702,7 +18732,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 19
+      "position": 21
     },
     "metadata:snorlax-v1": {
       "id": "metadata:snorlax-v1",
@@ -18718,7 +18748,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 20
+      "position": 22
     },
     "metadata:st-trina-v1": {
       "id": "metadata:st-trina-v1",
@@ -18734,7 +18764,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 21
+      "position": 23
     },
     "metadata:support-a-streamer-2027-v1": {
       "id": "metadata:support-a-streamer-2027-v1",
@@ -18750,7 +18780,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 54
+      "position": 56
     },
     "metadata:two-point-dino-v1": {
       "id": "metadata:two-point-dino-v1",
@@ -18766,7 +18796,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 46
+      "position": 48
     },
     "metadata:two-point-pet-rock-v1": {
       "id": "metadata:two-point-pet-rock-v1",
@@ -18782,7 +18812,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 47
+      "position": 49
     },
     "metadata:witcher-holidays-ciri-v1": {
       "id": "metadata:witcher-holidays-ciri-v1",
@@ -18798,7 +18828,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 48
+      "position": 50
     },
     "metadata:witcher-holidays-geralt-v1": {
       "id": "metadata:witcher-holidays-geralt-v1",
@@ -18814,7 +18844,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 49
+      "position": 51
     },
     "metadata:ace-combat-8-tasha-v1": {
       "id": "metadata:ace-combat-8-tasha-v1",
@@ -18830,7 +18860,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 9
+      "position": 11
     },
     "metadata:aion-2-v1": {
       "id": "metadata:aion-2-v1",
@@ -18846,7 +18876,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 5
+      "position": 7
     },
     "metadata:chijiko-v1": {
       "id": "metadata:chijiko-v1",
@@ -18862,7 +18892,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 6
+      "position": 8
     },
     "metadata:fast53-v1": {
       "id": "metadata:fast53-v1",
@@ -18878,7 +18908,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 11
+      "position": 13
     },
     "metadata:jeff-pool-v1": {
       "id": "metadata:jeff-pool-v1",
@@ -18894,7 +18924,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 13
+      "position": 15
     },
     "metadata:mega-man-v1": {
       "id": "metadata:mega-man-v1",
@@ -18910,7 +18940,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 7
+      "position": 9
     },
     "metadata:merlies-v1": {
       "id": "metadata:merlies-v1",
@@ -18926,7 +18956,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 8
+      "position": 10
     },
     "metadata:2026-gtws-finals---skyline-v1": {
       "id": "metadata:2026-gtws-finals---skyline-v1",
@@ -18942,7 +18972,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 0
+      "position": 2
     },
     "metadata:brysko-v1": {
       "id": "metadata:brysko-v1",
@@ -18958,7 +18988,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 1
+      "position": 3
     },
     "metadata:dnd-mimic-v1": {
       "id": "metadata:dnd-mimic-v1",
@@ -18974,7 +19004,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 2
+      "position": 4
     },
     "metadata:dnd-red-dragon-v1": {
       "id": "metadata:dnd-red-dragon-v1",
@@ -18990,7 +19020,7 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 3
+      "position": 5
     },
     "metadata:xenoflora-v1": {
       "id": "metadata:xenoflora-v1",
@@ -19006,7 +19036,39 @@
         "source": "badgebase",
         "version": 2
       },
-      "position": 4
+      "position": 6
+    },
+    "metadata:arc-duck-v1": {
+      "id": "metadata:arc-duck-v1",
+      "cache_type": "badge",
+      "data": {
+        "date_added": "7 December 2026",
+        "usage_stats": null,
+        "more_info": "ARC Duck is a limited-time global chat badge dedicated to ARC Raiders. To earn it, you need to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in the ARC Raiders category during the campaign. Event duration: 2026-12-08T11:00:00Z – 2027-01-05T10:59:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. There is also a free badge for this campaign: ARC Logo"
+      },
+      "metadata": {
+        "timestamp": 1796665980,
+        "expiry_days": 0,
+        "source": "badgebase",
+        "version": 2
+      },
+      "position": 0
+    },
+    "metadata:arc-logo-v1": {
+      "id": "metadata:arc-logo-v1",
+      "cache_type": "badge",
+      "data": {
+        "date_added": "7 December 2026",
+        "usage_stats": null,
+        "more_info": "ARC Logo is a limited-time global chat badge dedicated to ARC Raiders. To earn it, you need to watch 30 minutes of any livestream in ARC Raiders category during the campaign. Event duration: 2026-12-08T11:00:00Z – 2027-01-05T10:59:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. There is also a sub badge for this campaign: ARC Duck P.s. In 2025, Arc Raiders were already using a badge with the same image – Arc Raiders Launch 2025 . So, if you received it back then, you might have two identical badges (they differ only in name and ID)."
+      },
+      "metadata": {
+        "timestamp": 1796665984,
+        "expiry_days": 0,
+        "source": "badgebase",
+        "version": 2
+      },
+      "position": 1
     }
   }
 }
