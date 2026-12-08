@@ -18,6 +18,8 @@ import { Dropdown, type DropdownOption } from './ui/Dropdown';
 
 import { useTwitchChat, type ModerationContext } from '../hooks/useTwitchChat';
 import { useChatRestriction } from '../hooks/useChatRestriction';
+import { useDeadlineSeconds, useTwitchSlowMode } from '../hooks/useTwitchSlowMode';
+import { isPacedChatLine, TwitchSlowModeError } from '../stores/chatSlowModeStore';
 import { useChannelEmotes, ensureChannelEmotes, getChannelEmotes, emoteCacheKey, refreshChannelEmotes, useChannelChat, useChannelChatMeta, useChatConnectionStore, setChannelPaused, sliceLookupKey, injectSystemMessage, systemSourceFor, ensureChannelHistory } from '../stores/chatConnectionStore';
 import { useSpellcheck } from '../hooks/useSpellcheck';
 import { warmSpellcheck } from '../utils/spellcheck';
@@ -1085,14 +1087,10 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // Per-channel drafts: switching channels parks the unsent text and brings
   // back whatever was typed there before (module-level, survives remounts).
   const draftKeyRef = useRef<string | null>(null);
-  // Slow-mode countdown: the wall-clock of our last chat line and the room it
-  // went to (another room's send starts no wait here); the composer shows the
-  // remaining wait while roomState.slow is on.
+  // Other providers derive the countdown from the last line sent in this pane.
   const [lastSent, setLastSent] = useState<{ channel: string | null; at: number } | null>(null);
-  // The seconds left, with the deadline they were counted for. A count kept
-  // for an older deadline is never shown: a deadline compared with a clock
-  // that was never read put the whole epoch on the send button.
-  const [slowTick, setSlowTick] = useState({ until: 0, left: 0 });
+  const pendingSlowSends = useRef(new Set<string>());
+  const draftEdits = useRef(0);
   // A YouTube send whose answer came back without its posted row counts as
   // sent. Rust watches chat for the row and says so here when it never came,
   // so the text can be put back and sent again.
@@ -2310,16 +2308,19 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     // restored draft reaches the box, and must not throw it away.
     if (key && messageInputRef.current.trim()) parkDraft(key, messageInputRef.current);
   }, []);
-  // Rust's words carry the wait that applies to you (none for a VIP); a frame
-  // without words (a YouTube send cooldown) carries only the raw wait.
   const slowSeconds = roomState?.modes ? roomState.modes.slow_seconds : (roomState?.slow ?? 0);
-  const slowUntil =
-    slowSeconds > 0 && !isModerator && lastSent && lastSent.channel === panelChannelKey
+  const providerSlowUntil =
+    !isTwitch && slowSeconds > 0 && !isModerator && lastSent && lastSent.channel === panelChannelKey
       ? lastSent.at + slowSeconds * 1000
       : 0;
-  // Never more than the room's own wait, even if the wall clock jumped back.
-  const slowRemaining =
-    slowUntil > 0 && slowTick.until === slowUntil ? Math.min(slowSeconds, slowTick.left) : 0;
+  const providerWait = useDeadlineSeconds(providerSlowUntil);
+  const pacedLine = isPacedChatLine(messageInput) && !isResubMode && !isWatchStreakMode;
+  const actionLine = pacedLine && messageInput.startsWith('/');
+  // /me goes to the primary room and account; companion replies use their source.
+  const slowRoom = replySource && !actionLine ? otherSendRoom : twitchRoom;
+  const slowAccount = replySource || actionLine ? currentUser?.user_id : secondarySender?.user_id ?? currentUser?.user_id;
+  const twitchWait = useTwitchSlowMode(slowRoom, slowAccount);
+  const slowRemaining = pacedLine ? (slowRoom ? twitchWait : Math.min(providerWait, slowSeconds)) : 0;
   // When the empty box teaches what the emote menu holds (chat/ComposerDeck).
   const hintGate = desktopHints({
     teaches: look.teaches,
@@ -2331,27 +2332,6 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     motionMode: settings.motion_mode,
     lowPower,
   });
-  useEffect(() => {
-    if (slowUntil <= 0) return;
-    // Every count reads the clock against this deadline, including the first,
-    // so slow mode turning on long after a send counts straight to 0.
-    let interval = 0;
-    const tick = () => {
-      const left = Math.max(0, Math.ceil((slowUntil - Date.now()) / 1000));
-      // Same second, same object: the composer re-renders once a second.
-      setSlowTick((prev) => (prev.until === slowUntil && prev.left === left ? prev : { until: slowUntil, left }));
-      if (left === 0) window.clearInterval(interval);
-    };
-    const first = window.setTimeout(tick, 0);
-    interval = window.setInterval(tick, 250);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(interval);
-      // A count lives only as long as the timer keeping it current: back on
-      // this channel later, an old count must not show for the same deadline.
-      setSlowTick((prev) => (prev.until === 0 ? prev : { until: 0, left: 0 }));
-    };
-  }, [slowUntil]);
   // Replay still wins: it is a different feed entirely, not a merge of live ones.
   const blendOverride = useMemo(
     () =>
@@ -3843,13 +3823,20 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   };
 
   const handleSendMessage = async (opts?: { keepInput?: boolean }) => {
-    if (composerRestriction) return;
+    if (composerRestriction || (pacedLine && twitchWait > 0)) return;
+    // Keep the guess in place until Twitch answers in a paced room. Another
+    // Enter while that request is in flight must not send the next guess.
+    const pendingKey = pacedLine && slowRoom && slowAccount && (slowSeconds > 0 || replySource || (secondarySender && roomState?.slow))
+      ? `${slowRoom}:${slowAccount}` : null;
+    if (pendingKey && pendingSlowSends.current.has(pendingKey)) return;
     // A chat line that went out to this room starts its slow-mode wait. A
     // command, a failed send or a reply sent to another platform's room
     // leaves the wait alone.
     const sendStartedAt = Date.now();
     const sendChannel = panelChannelKey;
-    const noteChatLineSent = () => setLastSent({ channel: sendChannel, at: sendStartedAt });
+    const noteChatLineSent = () => {
+      if (!isTwitch) setLastSent({ channel: sendChannel, at: sendStartedAt });
+    };
     // Twitch sends need the Twitch account; a provider send needs only that
     // platform's own connection, so a Kick/YouTube user with no Twitch login
     // can still talk.
@@ -3881,7 +3868,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
         messageToSend = varyRepeat(messageToSend, lastSentRef.current.get(channelKey));
       }
       // What actually went out, so the next repeat flips the other way.
-      lastSentRef.current.set(channelKey, messageToSend.trimEnd());
+      if (!pendingKey) lastSentRef.current.set(channelKey, messageToSend.trimEnd());
 
       // Push the sent text onto the arrow-key recall history. De-dupe against
       // the immediately-previous entry and cap the buffer. Reset the navigation
@@ -3903,11 +3890,31 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
       // duplicate-bypass variant) and the reply it was answering.
       const typedText = messageInput;
       const replySnapshot = replyingTo;
+      const submittedEdit = draftEdits.current;
+      let refused = false;
+      const clearHeldDraft = () => {
+        if (!pendingKey || refused) return;
+        lastSentRef.current.set(channelKey, messageToSend.trimEnd());
+        if (keepInput) return;
+        if (draftKeyRef.current !== sendChannel || !inputRef.current) {
+          if (sendChannel && chatDrafts.get(sendChannel) === typedText) chatDrafts.delete(sendChannel);
+        } else if (draftEdits.current === submittedEdit && inputRef.current.value === typedText) {
+          setMessageInput('');
+          setReplyingTo(current => current === replySnapshot ? null : current);
+        }
+      };
       const keepUnsent = () => {
-        setMessageInput(typedText);
+        refused = true;
+        if (pendingKey || keepInput) return;
+        if (draftKeyRef.current !== sendChannel || !inputRef.current) {
+          if (sendChannel && !chatDrafts.has(sendChannel)) parkDraft(sendChannel, typedText);
+          return;
+        }
+        if (draftEdits.current !== submittedEdit) return;
+        setMessageInput(current => current || typedText);
         if (replySnapshot) setReplyingTo(replySnapshot);
       };
-      if (!keepInput) {
+      if (!keepInput && !pendingKey) {
         setMessageInput('');
         setReplyingTo(null);
         // Reset textarea height after sending
@@ -3991,6 +3998,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
         return;
       }
 
+      if (pendingKey) pendingSlowSends.current.add(pendingKey);
       try {
         // Plain-text user commands (require_slash: false) run in Rust like the
         // slash ones; an expansion that starts with "/" runs as that command.
@@ -4003,15 +4011,16 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
             const send =
               isTwitch && user
                 ? (msg: string) =>
-                    void sendMessage(msg, {
+                    sendMessage(msg, {
                       username: user.login || user.username,
                       displayName: user.display_name || user.username,
                       userId: user.user_id,
                       color: undefined,
                       badges: '',
                     })
-                : (msg: string) => void sendMessage(msg);
+                : (msg: string) => sendMessage(msg);
             if (await handleSlashCommand(messageToSend, isTwitch ? currentStream?.user_id || '' : '', room, send, 0, paneSource, keepUnsent)) {
+              clearHeldDraft();
               return;
             }
           }
@@ -4050,6 +4059,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
           );
 
           if (handled) {
+            clearHeldDraft();
             return;
           }
 
@@ -4070,6 +4080,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
               return;
             }
             noteChatLineSent();
+            clearHeldDraft();
             return;
           }
 
@@ -4120,9 +4131,11 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
           }
           noteChatLineSent();
         }
+        clearHeldDraft();
       } catch (err) {
-        Logger.error('Failed to send message:', err);
         keepUnsent();
+        if (err instanceof TwitchSlowModeError) return;
+        Logger.error('Failed to send message:', err);
         // A provider refusal carries the platform's own reason (timeout, slow
         // mode, banned word); showing it beats a generic retry prompt.
         const reason =
@@ -4130,6 +4143,8 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
             ? err.message
             : 'Failed to send message. Please try again.';
         useAppStore.getState().addToast(reason, 'error');
+      } finally {
+        if (pendingKey) pendingSlowSends.current.delete(pendingKey);
       }
     }
   };
@@ -4534,6 +4549,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   };
 
   const handleInputChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    draftEdits.current++;
     const value = e.target.value;
     // `??`, not `||`: a caret at 0 is a real position, not "no caret".
     const cursorPos = e.target.selectionStart ?? value.length;
@@ -6689,7 +6705,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                   data-chat-restricted={chatRestriction ? '' : undefined}
                   aria-describedby={chatRestriction ? restrictionNoticeId : undefined}
                   aria-label={composerCheer ? `Cheer ${composerCheer.total.toLocaleString()} bits` : undefined}
-                  disabled={(!messageInput.trim() && !isWatchStreakMode && !isResubMode) || isInputDisabled || (!!composerCheer && composerCheer.problems.length > 0)} 
+                  disabled={(!messageInput.trim() && !isWatchStreakMode && !isResubMode) || isInputDisabled || (pacedLine && twitchWait > 0) || (!!composerCheer && composerCheer.problems.length > 0)}
                   className={sendButtonClass(isWatchStreakMode)}
                 >
                   {/* While a slow-mode wait runs, the seconds left stand in for

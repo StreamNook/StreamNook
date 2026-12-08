@@ -97,6 +97,31 @@ async function settle() {
 }
 
 describe('each chat channel connects on its own', () => {
+  it('uses Twitch slow-mode results to guard only that account in that room', async () => {
+    answers.chat_bridge_port = answers.start_chat = () => 4242;
+    answers.send_chat_message = () => ({ message_id: 'posted', is_sent: true, drop_reason: null, slow_mode_wait_ms: 3000 });
+    const { acquireChannel, sendChannelMessage } = await import('./chatConnectionStore');
+    await withClock(acquireChannel('slowroom', '42'));
+    await withClock(acquireChannel('nextroom', '43'));
+    const viewer = { userId: '123', username: 'viewer', displayName: 'Viewer' };
+    const alt = { userId: '456', login: 'alternate', displayName: 'Alternate' };
+    const send = (room: string, sender?: typeof alt) => sendChannelMessage(room, 'guess', viewer, undefined, sender);
+
+    expect((await send('slowroom'))?.is_sent).toBe(true);
+    expect(await send('slowroom')).toMatchObject({ is_sent: false, slow_mode_wait_ms: 3000 });
+    expect(calls('send_chat_message')).toHaveLength(1);
+    expect(calls('build_own_chat_message')).toHaveLength(1);
+    expect((await send('nextroom'))?.is_sent).toBe(true);
+    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: 'Slow mode', slow_mode_wait_ms: 5000 });
+    expect((await send('slowroom', alt))?.slow_mode_wait_ms).toBe(5000);
+    expect(calls('send_chat_message')).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(3000);
+    answers.send_chat_message = () => ({ message_id: 'posted', is_sent: true, drop_reason: null, slow_mode_wait_ms: 0 });
+    expect((await send('slowroom'))?.is_sent).toBe(true);
+    expect(await send('slowroom', alt)).toMatchObject({ is_sent: false, slow_mode_wait_ms: 2000 });
+    expect(calls('send_chat_message')).toHaveLength(4);
+  });
+
   it('an offline YouTube channel opened first still gives the window its socket', async () => {
     answers.chat_bridge_port = () => 4242;
     answers.provider_chat_connect = (a) =>
