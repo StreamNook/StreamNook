@@ -7,6 +7,7 @@ import { expect, it, vi } from 'vitest';
 import { mockWindows, clearMocks } from '@tauri-apps/api/mocks';
 import { useAppStore } from '../stores/AppStore';
 import type { RoomModeView } from '../stores/chatConnectionStore';
+import { recordTwitchSlowMode, TwitchSlowModeError } from '../stores/chatSlowModeStore';
 import ChatWidget from './ChatWidget';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -121,6 +122,69 @@ it('keeps a draft visible and explains subscriber-only chat when a timeout expir
     restriction.current = null;
     host.remove();
     style.remove();
+    useAppStore.setState({ currentUser: previous });
+    clearMocks();
+    vi.useRealTimers();
+  }
+});
+
+it('keeps an editable guess during slow mode and sends it only on the next manual submission', async () => {
+  vi.useFakeTimers();
+  mockWindows('multichat-default');
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const previous = useAppStore.getState().currentUser;
+  const room = { user_login: 'slowroom', user_id: '42' };
+  useAppStore.setState({ currentUser: { username: 'viewer', user_id: '1', access_token: '' } });
+  chat.roomState.modes = {
+    modes: [], chip: null, exempt: false, prompt: null, prompt_short: null, standing: null,
+    slow_seconds: 3, blocked: null, reason: null,
+  };
+  chat.sendMessage.mockReset().mockImplementationOnce(async () => {
+    // Another client posted first. Twitch's answer is the first indication
+    // that this account already owes a wait.
+    recordTwitchSlowMode(room.user_login, '1', 3000);
+    throw new TwitchSlowModeError();
+  }).mockResolvedValue(true);
+  try {
+    await act(async () => root.render(<ChatWidget channelOverride={room} />));
+    const box = host.querySelector<HTMLTextAreaElement>('#chat-compose-input')!;
+    const send = host.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')!;
+    const type = (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, value);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const enter = () => act(async () => {
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    await type('first guess');
+    await enter();
+    expect(chat.sendMessage).toHaveBeenCalledOnce();
+    expect(box.value).toBe('first guess');
+    expect(box.disabled).toBe(false);
+    expect(send.disabled).toBe(true);
+    expect(send.textContent).toBe('3');
+    await type('second guess');
+    await enter();
+    await act(async () => send.click());
+    await act(async () => { await vi.advanceTimersByTimeAsync(2999); });
+    expect(send.disabled).toBe(true);
+    expect(send.textContent).toBe('1');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(send.disabled).toBe(false);
+    expect(box.value).toBe('second guess');
+    expect(chat.sendMessage).toHaveBeenCalledOnce();
+    await enter();
+    expect(chat.sendMessage).toHaveBeenCalledTimes(2);
+    expect(chat.sendMessage.mock.lastCall?.[0]).toBe('second guess');
+    expect(box.value).toBe('');
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    chat.roomState.modes = null;
+    chat.sendMessage.mockReset();
+    recordTwitchSlowMode(room.user_login, '1', 0);
     useAppStore.setState({ currentUser: previous });
     clearMocks();
     vi.useRealTimers();

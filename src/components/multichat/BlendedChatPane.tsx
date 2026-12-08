@@ -26,6 +26,8 @@ import { parseMessage, type BackendChatMessage } from '../../services/twitchChat
 import { sendToSource, sourceKeyOf, sourceProviderOf } from '../../utils/sendToSource';
 import { useBlendedChatSource } from '../../hooks/useBlendedChatSource';
 import { useChatRestrictions } from '../../hooks/useChatRestriction';
+import { useTwitchSlowModes } from '../../hooks/useTwitchSlowMode';
+import { isPacedChatLine, TwitchSlowModeError } from '../../stores/chatSlowModeStore';
 import { useAppStore } from '../../stores/AppStore';
 import { initializeBadgeCache } from '../../services/twitchBadges';
 import { usePlatformAccountStore } from '../../stores/platformAccountStore';
@@ -356,6 +358,23 @@ export function BlendedChatPane({
 
   // ----- composer -----------------------------------------------------------
   const [text, setText] = useState('');
+  // A retry of a partially delivered line goes only to the rooms that refused it.
+  const [retryRooms, setRetryRooms] = useState<Set<string> | null>(null);
+  const openChannels = useRef(channels);
+  openChannels.current = channels;
+  const draftVersion = useRef(0);
+  const [pendingRooms, setPendingRooms] = useState<Set<string>>(() => new Set());
+  const version = draftVersion.current;
+  const reviseDraft = useCallback(() => {
+    draftVersion.current++;
+    setRetryRooms(null);
+  }, []);
+  const editText = useCallback((value: string) => {
+    draftVersion.current++;
+    // Opening another blend can remove all rooms that the prior draft still needed.
+    setRetryRooms((rooms) => value && rooms && openChannels.current.some((c) => rooms.has(sourceKey(c))) ? rooms : null);
+    setText(value);
+  }, []);
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
   const markInsidePicker = useOutsidePress(pickerOpen, [pickerRef], () => setPickerOpen(false));
@@ -370,12 +389,16 @@ export function BlendedChatPane({
   const [replyingTo, setReplyingTo] = useState<
     { messageId: string; username: string; channel: BlendedChannel; row: BackendChatMessage | null } | null
   >(null);
+  const cancelReply = useCallback(() => {
+    reviseDraft();
+    setReplyingTo(null);
+  }, [reviseDraft]);
   const inputRef = useRef<HTMLInputElement>(null);
   // A row's Copy puts its text in this composer, as in single-channel chat.
   const handleMessageCopy = useCallback((content: string) => {
-    setText(content + ' ');
+    editText(content + ' ');
     inputRef.current?.focus({ preventScroll: true });
-  }, []);
+  }, [editText]);
   // Track DESELECTED sources (by sourceKey); everything else is on. New channels
   // are then on by default and closed channels drop out with no reconciliation.
   const [deselected, setDeselected] = useState<Set<string>>(() => new Set());
@@ -423,6 +446,21 @@ export function BlendedChatPane({
   const sendableSelected = useMemo(() => selected.filter(canSendTo), [selected, canSendTo]);
   const restrictedTargets = (replyingTo ? [replyingTo.channel] : selected).filter((c) => restrictionFor(c));
   const inputRestricted = restrictedTargets.length > 0 && (!!replyingTo || sendableSelected.length === 0);
+  const targets = (replyingTo ? [replyingTo.channel].filter(canSendTo) : sendableSelected)
+    .filter((c) => !retryRooms || retryRooms.has(sourceKey(c)));
+  const targetKeys = targets.map((c) => provOf(c) === 'twitch' ? `${accountId}:${sourceKey(c)}` : sourceKey(c));
+  const body = text.trim();
+  const chatLine = isPacedChatLine(body);
+  const waitingForSend = chatLine && targetKeys.some((key) => pendingRooms.has(key));
+  const slowWait = useTwitchSlowModes(
+    readOnly || !chatLine ? [] : targets.filter((c) => provOf(c) === 'twitch').map((c) => c.channel),
+    accountId,
+  );
+  const slowNoticeId = useId();
+  const retryNoticeId = useId();
+  const draftNotices = [retryRooms && retryNoticeId, slowWait > 0 && slowNoticeId].filter(Boolean);
+  const describedBy = (restricted: boolean) =>
+    [restricted && restrictionNoticeId, ...draftNotices].filter(Boolean).join(' ') || undefined;
 
   // Providers present, in canonical order, each with its channels.
   const groups = useMemo(() => {
@@ -471,13 +509,14 @@ export function BlendedChatPane({
     (messageId: string, username: string) => {
       const channel = idToChannelRef.current.get(messageId);
       if (!channel) return;
+      reviseDraft();
       const row = messagesRef.current.find((m) => typeof m !== 'string' && m.id === messageId);
       setReplyingTo({ messageId, username, channel, row: row && typeof row !== 'string' ? row : null });
       requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
     },
     // A ref identity, stable for the component's life: the callback still never
     // changes, which is what stops it defeating the row memo.
-    [idToChannelRef],
+    [idToChannelRef, reviseDraft],
   );
 
   // Click a badge on a message -> its Twitch badge page in main, with the
@@ -533,24 +572,24 @@ export function BlendedChatPane({
   // Drop a pending reply if its channel was removed from the blend.
   useEffect(() => {
     if (replyingTo && !channels.some((c) => sourceKey(c) === sourceKey(replyingTo.channel))) {
-      setReplyingTo(null);
+      cancelReply();
     }
-  }, [channels, replyingTo]);
+  }, [channels, replyingTo, cancelReply]);
 
-  // Each source sends on its own queue, in the order things were typed. A slow
-  // platform only delays its own next message: never another platform's, and
-  // never the composer, which clears and takes the next message at once.
+  // Other providers keep a queue per source. Submit Twitch immediately so its
+  // limiter checks the manual press now, even if an earlier send is in flight.
   const sendQueuesRef = useRef(new Map<string, Promise<void>>());
   const queueSend = useCallback((c: BlendedChannel, send: () => Promise<void>) => {
+    if (provOf(c) === 'twitch') return send();
     const key = sourceKey(c);
     const queues = sendQueuesRef.current;
-    const next = (queues.get(key) ?? Promise.resolve())
-      .then(send)
-      .catch((e) => Logger.warn(`[Blended] send to ${key} failed:`, e));
+    const result = (queues.get(key) ?? Promise.resolve()).then(send);
+    const next = result.catch(() => {});
     queues.set(key, next);
     void next.then(() => {
       if (queues.get(key) === next) queues.delete(key);
     });
+    return result;
   }, []);
 
   // A cheer held for one of this pane's Twitch chats shows its card here.
@@ -561,28 +600,54 @@ export function BlendedChatPane({
     ? heldCheer
     : undefined;
 
-  const handleSend = useCallback(() => {
-    const body = text.trim();
-    if (!body) return;
-    // A reply overrides the multi-select: it goes to just the one source the person
-    // posted in, through that provider's reply path.
-    if (replyingTo) {
-      const { channel, messageId, username } = replyingTo;
-      // Not logged in to that platform -> can't reply; the connect chip prompts.
-      if (!canSendTo(channel)) return;
+  const handleSend = () => {
+    if (!body || slowWait > 0 || waitingForSend || !targets.length || version !== draftVersion.current) return;
+    const submittedVersion = ++draftVersion.current;
+    const keepWhileSending = chatLine && (!!retryRooms || targets.some((c) => {
+      if (provOf(c) !== 'twitch') return false;
+      const room = useChatConnectionStore.getState().channels.get(twitchRoomLogin(c.channel))?.roomState;
+      return (room?.modes?.slow_seconds ?? room?.slow ?? 0) > 0;
+    }));
+    if (keepWhileSending) {
+      setPendingRooms((pending) => new Set([...pending, ...targetKeys]));
+    } else {
       setText('');
       setReplyingTo(null);
-      queueSend(channel, () => sendToSource(channel, body, { parentId: messageId, parentUser: username }));
-      return;
+      setRetryRooms(null);
     }
-    // Only the chats we can actually post to (Twitch, or a connected Kick/YouTube).
-    // A selected-but-not-logged-in (or read-only) source is skipped, never silently
-    // "sent": the picker badges and connect chips tell the user why.
-    const targets = selected.filter(canSendTo);
-    if (targets.length === 0) return;
-    setText('');
-    for (const c of targets) queueSend(c, () => sendToSource(c, body));
-  }, [text, selected, replyingTo, canSendTo, queueSend]);
+    const attempts = targets.map((c) => queueSend(c, () => replyingTo
+      ? sendToSource(c, body, { parentId: replyingTo.messageId, parentUser: replyingTo.username })
+      : sendToSource(c, body)));
+    void Promise.allSettled(attempts).then((results) => {
+      const refused = new Set<string>();
+      let slowRefusal = false;
+      results.forEach((result, i) => {
+        if (result.status === 'fulfilled') return;
+        const key = sourceKey(targets[i]);
+        refused.add(key);
+        if (result.reason instanceof TwitchSlowModeError) slowRefusal = true;
+        else Logger.warn(`[Blended] send to ${key} failed:`, result.reason);
+      });
+      if (keepWhileSending) {
+        setPendingRooms((pending) => new Set([...pending].filter((key) => !targetKeys.includes(key))));
+      }
+      if (draftVersion.current !== submittedVersion || useAppStore.getState().currentUser?.user_id !== accountId) return;
+      if (refused.size && (slowRefusal || keepWhileSending)) {
+        const stillOpen = openChannels.current.some((c) => refused.has(sourceKey(c)));
+        if (!stillOpen) {
+          if (keepWhileSending) setRetryRooms(refused);
+          return;
+        }
+        setText(text);
+        setReplyingTo(replyingTo);
+        setRetryRooms(refused);
+      } else if (keepWhileSending) {
+        setText('');
+        setReplyingTo(null);
+        setRetryRooms(null);
+      }
+    });
+  };
 
   // Scroll-to-pause, mirroring ChatWidget: `onPauseIntent` is the primary pause (fires
   // on a real scroll-up gesture, before any threshold); `onScroll` adds distance-based
@@ -721,14 +786,14 @@ export function BlendedChatPane({
       <div className="relative border-t border-white/5 p-2">
         {/* This box sends to several chats, so no live check: a cheer Rust
             held asks here once, and a refused one comes back to the box. */}
-        <CheerBar channelLogin={cheerChannel} channelId={undefined} onSetText={setText} />
+        <CheerBar channelLogin={cheerChannel} channelId={undefined} onSetText={editText} />
         {replyingTo && (
           // A merged feed always says which room the reply goes to.
           <ReplyContextCard
             username={replyingTo.username}
             row={replyingTo.row}
             source={{ provider: provOf(replyingTo.channel), channelName: replyingTo.channel.channelName }}
-            onCancel={() => setReplyingTo(null)}
+            onCancel={cancelReply}
           />
         )}
         {restrictedTargets.length > 0 && (
@@ -743,6 +808,18 @@ export function BlendedChatPane({
               );
             })}
           </div>
+        )}
+        {retryRooms && (
+          <p id={retryNoticeId} className="mb-1.5 text-xs text-textSecondary">
+            {targets.length
+              ? `Retry in ${targets.map((c) => c.channelName).join(', ')}`
+              : 'Select a remaining chat to retry this message.'}
+          </p>
+        )}
+        {slowWait > 0 && (
+          <p id={slowNoticeId} className="mb-1.5 text-xs tabular-nums text-warning">
+            Slow mode · Send again in {slowWait}s
+          </p>
         )}
         <div className="relative flex items-center gap-2">
           {/* Target picker: themed, grouped-by-provider, multi-select. */}
@@ -836,8 +913,8 @@ export function BlendedChatPane({
             ref={inputRef}
             value={text}
             disabled={inputRestricted}
-            aria-describedby={restrictedTargets.length ? restrictionNoticeId : undefined}
-            onChange={(e) => setText(e.target.value)}
+            aria-describedby={describedBy(restrictedTargets.length > 0)}
+            onChange={(e) => editText(e.target.value)}
             onKeyDown={(e) => {
               if (isImeComposing(e)) return;
               if (e.key === 'Enter' && !e.shiftKey) {
@@ -845,7 +922,7 @@ export function BlendedChatPane({
                 handleSend();
               } else if (e.key === 'Escape' && replyingTo) {
                 e.preventDefault();
-                setReplyingTo(null);
+                cancelReply();
               }
             }}
             placeholder={
@@ -868,11 +945,8 @@ export function BlendedChatPane({
               type="button"
               onClick={handleSend}
               data-chat-restricted={inputRestricted ? '' : undefined}
-              aria-describedby={inputRestricted ? restrictionNoticeId : undefined}
-              disabled={
-                !text.trim() ||
-                (replyingTo ? !canSendTo(replyingTo.channel) : sendableSelected.length === 0)
-              }
+              aria-describedby={describedBy(inputRestricted)}
+              disabled={!body || slowWait > 0 || targets.length === 0 || waitingForSend}
               className="glass-button flex h-9 w-9 shrink-0 items-center justify-center self-center rounded text-white transition-all disabled:cursor-not-allowed disabled:opacity-50"
             >
               <PaperPlaneTilt size={20} weight="bold" aria-hidden />

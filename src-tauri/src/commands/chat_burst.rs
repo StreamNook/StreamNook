@@ -105,7 +105,7 @@ pub(crate) async fn start_burst(
                 // echoes into chat like anything typed.
                 let result = TwitchService::send_chat_message_helix(&login, &broadcaster_id, &sender_id, &line, None)
                     .await
-                    .map(|(_, is_sent, drop_reason)| (is_sent, drop_reason))
+                    .map(|result| (result.is_sent, result.drop_reason))
                     .map_err(|e| {
                         let status = e.downcast_ref::<HelixSendRefused>().map(|r| r.status);
                         (status, e.to_string())
