@@ -1,1 +1,19 @@
-[]
+[
+  { "id": "send-unconfirmed", "what": "A chat line that may have posted waits for its echo instead of showing Not sent and handing the text back", "landedAt": "2026-12-09" },
+  { "id": "slow-mode-shared-cooldown", "what": "Slow mode keeps the draft and counts down from Twitch's own wait for the sending account", "landedAt": "2026-12-08" },
+  { "id": "reply-thread-viewer", "what": "Tapping a reply opens its live thread with emotes and puts the message box in reply mode", "landedAt": "2026-12-05" },
+  { "id": "chat-restriction-notice", "what": "A Twitch timeout or ban shows in the message box with its end time, and chat comes back after an unban", "landedAt": "2026-12-05" },
+  { "id": "left-handed-swipes", "what": "Left-handed swipes: moderate to the left, reply to the right", "landedAt": "2026-11-08" },
+  { "id": "badge-tap-card", "what": "Tapping a badge in chat opens its card", "landedAt": "2026-11-08" },
+  { "id": "mention-fill-and-confetti-switch", "what": "Full-row mention fills and the hype confetti switch", "landedAt": "2026-12-05" },
+  { "id": "gift-sub-batches", "what": "Gift-sub bombs fold into one batch with Show all recipients, your own name highlighted", "landedAt": "2026-12-05" },
+  { "id": "composer-hint-and-emote-of-moment", "what": "The message box teaching hint and the emote-of-the-moment face on the emote button", "landedAt": "2026-11-12" },
+  { "id": "watch-streak-reask", "what": "The watch-streak banner drops a stale milestone (asks again every 2 minutes)", "landedAt": "2026-12-05" },
+  { "id": "how-you-watch", "what": "How you watch stats and watch-to-earn badge progress on profile sheets and the You tab", "landedAt": "2026-12-04" },
+  { "id": "7tv-cannot-wear", "what": "7TV cosmetics you own but cannot wear are listed last and faint", "landedAt": "2026-11-17" },
+  { "id": "badge-added-date", "what": "Badge cards show their Added date and sort by it", "landedAt": "2026-11-14" },
+  { "id": "badge-category-links", "what": "Badge and category links open their sheet or screen", "landedAt": "2026-11-14" },
+  { "id": "notice-switches", "what": "Each small notice (Welcome back, Drop claimed, Copied) can be switched off", "landedAt": "2026-11-11" },
+  { "id": "unfollow-second-press", "what": "Unfollow asks for a second press", "landedAt": "2026-11-08" },
+  { "id": "kick-follows-refresh", "what": "Kick follow changes show without signing in again", "landedAt": "2026-11-23" }
+]
