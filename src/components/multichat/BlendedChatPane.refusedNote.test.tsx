@@ -117,6 +117,64 @@ it('a line one room refuses stays in the box when the other room answers last', 
   }
 });
 
+const handBack = async (_room: unknown, text: string) => {
+  for (const c of composers) if (c.refused(refusedLine(text))) break;
+};
+
+const roomsFrom = (send: { mock: { calls: unknown[][] } }, first: number) =>
+  send.mock.calls.slice(first).map(([room]) => (room as { channel: string }).channel);
+
+async function settle(send: { mock: { results: { value: unknown }[] } }) {
+  await act(async () => {
+    await Promise.allSettled(send.mock.results.map((r) => r.value));
+    await new Promise((r) => setTimeout(r, 0));
+  });
+}
+
+it('Send again goes only to the room that refused the last round', async () => {
+  const ui = await mount([{ channel: 'beta', channelName: 'Beta' }]);
+  try {
+    ui.send
+      .mockRejectedValueOnce(new Error('Twitch refused it'))
+      .mockRejectedValueOnce(new Error('Twitch refused it'));
+    await typeText(ui.input, 'hello');
+    await pressEnter(ui.input);
+    await settle(ui.send);
+    expect(roomsFrom(ui.send, 0)).toEqual(['alpha', 'beta']);
+    expect(ui.input.value).toBe('hello');
+
+    ui.send.mockImplementationOnce(handBack).mockResolvedValueOnce(undefined);
+    await pressEnter(ui.input);
+    await settle(ui.send);
+    expect(roomsFrom(ui.send, 2)).toEqual(['alpha', 'beta']);
+    expect(ui.input.value).toBe('hello');
+
+    await pressEnter(ui.input);
+    await settle(ui.send);
+    expect(roomsFrom(ui.send, 4)).toEqual(['alpha']);
+  } finally {
+    ui.done();
+  }
+});
+
+it('a room handed back and a room that rejects are both in the next send', async () => {
+  const ui = await mount([{ channel: 'beta', channelName: 'Beta' }]);
+  try {
+    ui.send.mockImplementationOnce(handBack).mockRejectedValueOnce(new Error('Twitch refused it'));
+    await typeText(ui.input, 'hello');
+    await pressEnter(ui.input);
+    await settle(ui.send);
+    expect(ui.input.value).toBe('hello');
+
+    await pressEnter(ui.input);
+    await settle(ui.send);
+    expect(roomsFrom(ui.send, 2)).toEqual(['alpha', 'beta']);
+    expect(ui.input.value).toBe('');
+  } finally {
+    ui.done();
+  }
+});
+
 it('a send that fails outright puts the words back with why', async () => {
   const ui = await mount();
   try {

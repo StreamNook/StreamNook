@@ -363,6 +363,7 @@ export function BlendedChatPane({
   const openChannels = useRef(channels);
   openChannels.current = channels;
   const draftVersion = useRef(0);
+  const sendRounds = useRef(new Set<{ body: string; handedBack: Set<string> }>());
   const [pendingRooms, setPendingRooms] = useState<Set<string>>(() => new Set());
   const version = draftVersion.current;
   const reviseDraft = useCallback(() => {
@@ -420,7 +421,9 @@ export function BlendedChatPane({
         if (!room || !inputRef.current) return null;
         const box = textRef.current.trim();
         if (box && box !== line.text.trim()) return 'kept';
-        draftVersion.current++;
+        for (const round of sendRounds.current) {
+          if (round.body === line.text.trim()) round.handedBack.add(sourceKey(room));
+        }
         if (!box) {
           setText(line.text);
           textRef.current = line.text;
@@ -693,11 +696,14 @@ export function BlendedChatPane({
       setReplyingTo(null);
       setRetryRooms(null);
     }
+    const round = { body, handedBack: new Set<string>() };
+    sendRounds.current.add(round);
     const attempts = targets.map((c) => queueSend(c, () => replyingTo
       ? sendToSource(c, body, { parentId: replyingTo.messageId, parentUser: replyingTo.username })
       : sendToSource(c, body)));
     void Promise.allSettled(attempts).then((results) => {
-      const refused = new Set<string>();
+      sendRounds.current.delete(round);
+      const refused = new Set(round.handedBack);
       let slowRefusal = false;
       let why = '';
       results.forEach((result, i) => {
@@ -716,6 +722,8 @@ export function BlendedChatPane({
       }
       if (useAppStore.getState().currentUser?.user_id !== accountId) return;
       const untouched = draftVersion.current === submittedVersion;
+      const stillOpen = openChannels.current.some((c) => refused.has(sourceKey(c)));
+      if (untouched) setRetryRooms(refused.size && (stillOpen || keepWhileSending) ? refused : null);
       if (!refused.size) {
         if (untouched && keepWhileSending) {
           setText('');
@@ -731,8 +739,6 @@ export function BlendedChatPane({
         setReplyingTo((current) => current ?? replyingTo);
         if (!slowRefusal && why) setRefusedNote({ text, reason: why });
       }
-      const stillOpen = openChannels.current.some((c) => refused.has(sourceKey(c)));
-      if (untouched && (stillOpen || keepWhileSending)) setRetryRooms(refused);
     });
   };
 
