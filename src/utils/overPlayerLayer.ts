@@ -1,3 +1,5 @@
+import { layerOverHomeOpen } from '../stores/layerOverHome';
+
 /**
  * The layer of a menu or panel opened at page level over the player: in the
  * player's full screen, the title bar's menu layer (over the full-screen title
@@ -10,6 +12,15 @@ export function overPlayerMenuZIndex(fullscreen: boolean): string {
 
 /** How long the notification island takes to collapse; its open layer holds until then. */
 export const ISLAND_COLLAPSE_MS = 340;
+
+/**
+ * The open island gives way to every layer a key or a click can open over it:
+ * the layers drawn over Home except Settings, which the island sits over, plus
+ * the clip modal. `spotlightOpen` is the badge spotlight's store.
+ */
+export function islandYieldsTo(s: Parameters<typeof layerOverHomeOpen>[0] & { clipModal: unknown }, spotlightOpen: boolean): boolean {
+  return s.clipModal !== null || layerOverHomeOpen(s.isSettingsOpen ? { ...s, isSettingsOpen: false } : s, spotlightOpen);
+}
 
 /**
  * The notification island's inline z-index. Lifted with the bar, it takes the

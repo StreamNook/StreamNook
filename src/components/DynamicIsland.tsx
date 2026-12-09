@@ -8,7 +8,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { useAppStore, type SettingsTab } from '../stores/AppStore';
 import { useTitleBarLifted } from '../hooks/useTitleBarAutoHide';
 import { exitPlayerFullscreenForBarAction } from '../utils/windowFullscreen';
-import { ISLAND_COLLAPSE_MS, islandZIndex } from '../utils/overPlayerLayer';
+import { ISLAND_COLLAPSE_MS, islandYieldsTo, islandZIndex } from '../utils/overPlayerLayer';
+import { useBadgeSpotlightStore } from '../stores/badgeSpotlightStore';
 import { requestChangelog } from '../utils/changelogEvents';
 import { requestWallet } from '../utils/walletRequest';
 import { openMentionInMain } from '../stores/mentionJumpStore';
@@ -521,8 +522,8 @@ const DynamicIsland = () => {
     const settings = useAppStore((s) => s.settings);
     const isSettingsOpen = useAppStore((s) => s.isSettingsOpen);
     const isPlayerFullscreen = useAppStore((s) => s.isPlayerFullscreen);
-    const modalOpen = useAppStore((s) => s.isCommandPaletteOpen || s.clipModal !== null || s.profileModalUser !== null);
-    if (modalOpen && isExpanded) setIsExpanded(false);
+    const spotlightOpen = useBadgeSpotlightStore((s) => s.badge !== null);
+    const otherLayerOpen = useAppStore((s) => islandYieldsTo(s, spotlightOpen));
     // The bar lifts over the player in its tucking modes and in the player's
     // full screen; the surface grows out of the bar's door, so it lifts with
     // it or the door would draw over it.
@@ -2168,6 +2169,12 @@ const DynamicIsland = () => {
     }, [wantsSurface]);
     const [layerHeld, setLayerHeld] = useState(false);
     if (isExpanded && !layerHeld) setLayerHeld(true);
+    // Another layer opening collapses the island and drops its open layer at
+    // once, so the closing panel never draws over the layer that just opened.
+    if (otherLayerOpen && isExpanded) {
+        setIsExpanded(false);
+        setLayerHeld(false);
+    }
     useEffect(() => {
         if (isExpanded) return;
         const t = setTimeout(() => setLayerHeld(false), ISLAND_COLLAPSE_MS);

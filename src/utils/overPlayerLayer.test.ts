@@ -1,8 +1,17 @@
+// @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { islandZIndex, overPlayerMenuZIndex } from './overPlayerLayer';
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(async () => undefined) }));
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn(async () => () => {}),
+  emit: vi.fn(),
+}));
+vi.mock('../bootPreload', () => ({ takePreloadedSettings: () => null }));
+
+import { useAppStore } from '../stores/AppStore';
+import { islandYieldsTo, islandZIndex, overPlayerMenuZIndex } from './overPlayerLayer';
 
 const MENU = 'var(--sn-z-titlebar-menu)';
 const PAGE = 'calc(var(--sn-z-over-player-lift, 0) + 9999)';
@@ -73,7 +82,7 @@ describe('islandZIndex', () => {
 });
 
 describe('DynamicIsland wiring (source pins)', () => {
-  const island = readFileSync(resolve(__dirname, '../components/DynamicIsland.tsx'), 'utf8');
+  const island = readFileSync(resolve(__dirname, '../components/DynamicIsland.tsx'), 'utf8').replace(/\r\n/g, '\n');
 
   it('holds the open layer until the collapse has ended', () => {
     expect(island).toContain('expanded: isExpanded || layerHeld');
@@ -81,8 +90,52 @@ describe('DynamicIsland wiring (source pins)', () => {
     expect(island).toContain('setTimeout(() => setSurfaceShown(false), ISLAND_COLLAPSE_MS)');
   });
 
-  it('collapses when the command palette or a modal opens', () => {
-    expect(island).toContain('s.isCommandPaletteOpen || s.clipModal !== null || s.profileModalUser !== null');
-    expect(island).toContain('if (modalOpen && isExpanded) setIsExpanded(false);');
+  it('collapses when another layer opens, and drops its open layer at once', () => {
+    expect(island).toContain('const otherLayerOpen = useAppStore((s) => islandYieldsTo(s, spotlightOpen));');
+    const held = island.indexOf('if (isExpanded && !layerHeld) setLayerHeld(true);');
+    const yielded = island.indexOf('if (otherLayerOpen && isExpanded) {\n        setIsExpanded(false);\n        setLayerHeld(false);\n    }');
+    expect(held).toBeGreaterThan(-1);
+    expect(yielded).toBeGreaterThan(held);
+  });
+
+  it('keeps the hold on an ordinary close', () => {
+    const close = island.slice(island.indexOf('const [layerHeld, setLayerHeld]'), island.indexOf('setTimeout(() => setLayerHeld(false), ISLAND_COLLAPSE_MS)'));
+    expect(close.match(/setLayerHeld\(false\)/g)).toHaveLength(1);
+    expect(close).toContain('if (otherLayerOpen && isExpanded) {');
+  });
+});
+
+describe('islandYieldsTo', () => {
+  const app = () => useAppStore.getState();
+  beforeEach(() => {
+    useAppStore.setState({
+      isSettingsOpen: false, showDropsOverlay: false, showBadgesOverlay: false, showWhispersOverlay: false,
+      isCommandPaletteOpen: false, profileModalUser: null, vodModal: null, clipModal: null,
+    });
+  });
+
+  it('gives way to Drops opened by its Ctrl+Shift+D command', () => {
+    const commands = readFileSync(resolve(__dirname, '../keybindings/commands.ts'), 'utf8');
+    expect(commands).toMatch(/defaultBindings: \['Ctrl\+Shift\+D'\],[^}]*run: \(\) => app\(\)\.setShowDropsOverlay\(true\)/);
+    expect(islandYieldsTo(app(), false)).toBe(false);
+    app().setShowDropsOverlay(true);
+    expect(islandYieldsTo(app(), false)).toBe(true);
+  });
+
+  it('gives way to the palette, the profile, Badges, Whispers, VODs, the clip modal and the badge spotlight', () => {
+    const opened: Array<Partial<ReturnType<typeof app>>> = [
+      { isCommandPaletteOpen: true },
+      { profileModalUser: { id: '1' } as never },
+      { showBadgesOverlay: true },
+      { showWhispersOverlay: true },
+      { vodModal: {} as never },
+      { clipModal: {} as never },
+    ];
+    for (const open of opened) expect(islandYieldsTo({ ...app(), ...open }, false), JSON.stringify(open)).toBe(true);
+    expect(islandYieldsTo(app(), true)).toBe(true);
+  });
+
+  it('stays open over Settings, which it sits over', () => {
+    expect(islandYieldsTo({ ...app(), isSettingsOpen: true }, false)).toBe(false);
   });
 });
