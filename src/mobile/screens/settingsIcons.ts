@@ -229,6 +229,7 @@ const BY_TITLE: Record<string, LucideIcon> = {
   Currency: Banknote,
   Polls: Vote,
   Predictions: TrendingUp,
+  'Level-up confetti': PartyPopper,
   'Confetti cleanup': PartyPopper,
   Redemptions: Award,
   'Pin mentions': Pin,
