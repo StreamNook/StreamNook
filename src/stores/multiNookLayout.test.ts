@@ -14,6 +14,7 @@ vi.mock('./AppStore', () => ({
     setState: vi.fn((fn: (s: typeof appState) => Partial<typeof appState>) => Object.assign(appState, fn(appState))),
     subscribe: vi.fn(),
   }),
+  registerMultiNookExitHook: vi.fn(),
 }));
 vi.mock('../utils/settingsBroadcast', () => ({ patchSettings: vi.fn().mockResolvedValue(undefined) }));
 

@@ -6,7 +6,10 @@ import type { MultiNookSlot } from '../types';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 vi.mock('./AppStore', () => {
   const state = { addToast: vi.fn(), settings: {}, currentStream: null, updateSettings: vi.fn() };
-  return { useAppStore: Object.assign(vi.fn(), { getState: () => state, setState: vi.fn(), subscribe: vi.fn() }) };
+  return {
+    useAppStore: Object.assign(vi.fn(), { getState: () => state, setState: vi.fn(), subscribe: vi.fn() }),
+    registerMultiNookExitHook: vi.fn(),
+  };
 });
 
 import { activeChatSlot, usemultiNookStore } from './multiNookStore';
