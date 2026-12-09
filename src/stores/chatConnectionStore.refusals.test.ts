@@ -390,6 +390,29 @@ describe('a refused line', () => {
     }
   });
 
+  it('a line another account wrote while the room was not connected resends from that account', async () => {
+    const { sendChannelMessage, subscribeOwnLines, resendOwnLine, useChatConnectionStore } = await import('./chatConnectionStore');
+    await openRooms('offline3');
+    const slice = useChatConnectionStore.getState().channels.get('offline3')!;
+    slice.isConnected = false;
+    const second = { userId: '456', login: 'second', displayName: 'Second' };
+    const off = subscribeOwnLines({ refused: () => 'kept', put: () => false });
+    try {
+      expect(await sendChannelMessage('offline3', 'from my other account', viewer, undefined, second)).toBeNull();
+      const [row] = await ownRows('offline3');
+      expect(row.own_send).toMatchObject({ state: 'refused', text: 'from my other account' });
+      slice.isConnected = true;
+      await resendOwnLine('offline3', row.id);
+      expect(calls('send_chat_message').at(-1)?.[1]).toMatchObject({
+        message: 'from my other account',
+        senderId: '456',
+        senderAccountId: '456',
+      });
+    } finally {
+      off();
+    }
+  });
+
   it('a msg_rejected NOTICE leaves the line held for review, never handed back', async () => {
     const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
     await openRooms('automod');

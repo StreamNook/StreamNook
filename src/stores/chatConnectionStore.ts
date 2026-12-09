@@ -4295,18 +4295,21 @@ async function holdUnsentLine(
   text: string,
   userInfo: SendUserInfo,
   replyParentMsgId?: string,
+  senderAccount?: SendAsAccount | null,
 ): Promise<void> {
   const tempId = `local-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+  const secondary = senderAccount && senderAccount.userId !== userInfo.userId ? senderAccount : null;
+  if (secondary) ownAccountIds.add(secondary.userId);
   const row = await invoke<BackendChatMessage | null>('build_own_chat_message', {
     message: {
       channel: key,
       text,
       local_id: tempId,
-      sender_id: userInfo.userId,
-      sender_login: userInfo.username,
-      sender_display_name: userInfo.displayName,
-      color: userInfo.color || '#9147FF',
-      badges: userInfo.badges || '',
+      sender_id: secondary?.userId ?? userInfo.userId,
+      sender_login: secondary?.login ?? userInfo.username,
+      sender_display_name: secondary?.displayName ?? userInfo.displayName,
+      color: (secondary ? secondary.color : userInfo.color) || '#9147FF',
+      badges: secondary ? '' : userInfo.badges || '',
       room_id: slice.channelId ?? '',
       reply_to: replyParentMsgId ? replyParentFor(slice, replyParentMsgId) : null,
     },
@@ -4349,7 +4352,7 @@ export async function sendChannelMessage(
   const slice = useChatConnectionStore.getState().channels.get(key);
   if (!slice) return null;
   if (!slice.isConnected) {
-    await holdUnsentLine(slice, key, text, userInfo, replyParentMsgId);
+    await holdUnsentLine(slice, key, text, userInfo, replyParentMsgId, senderAccount);
     return null;
   }
 
