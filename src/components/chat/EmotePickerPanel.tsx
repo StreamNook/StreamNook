@@ -16,6 +16,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { motion } from 'framer-motion';
+import { usePickerKeepWarm } from './pickerKeepWarm';
 import { Clock, ExternalLink, Image as ImageIcon, Lock, Settings, Smile, SquareSlash, Star } from 'lucide-react';
 import { Tooltip } from '../ui/Tooltip';
 import EmoteProviderLogo from './EmoteProviderLogo';
@@ -608,6 +609,8 @@ export function EmotePickerPanel({
       setDetour(null);
     }
   }
+  const releasePicker = useCallback(() => setMounted(false), []);
+  usePickerKeepWarm(!open && fullyClosed, releasePicker);
 
   const [selectedProvider, setSelectedProvider] = useState<ProviderTab>(
     isWhisper ? '7tv' : isTwitch ? 'twitch' : isKick ? 'kick' : isYouTube ? 'youtube' : 'emoji',
@@ -969,9 +972,7 @@ export function EmotePickerPanel({
     [],
   );
 
-  // Unmount once the close animation finishes so closed chat panes release all
-  // IntersectionObservers, ResizeObservers, and decoded emote/GIF DOM nodes.
-  if (!mounted || (!open && fullyClosed)) return null;
+  if (!mounted) return null;
 
   // Each source's tab wears ITS OWN brand color when active, rather than one
   // green for all of them. Green happens to read as Kick, which made the YouTube
