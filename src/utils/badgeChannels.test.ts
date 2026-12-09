@@ -122,3 +122,20 @@ test('a name is never truncated to make a match fit', () => {
   // rather than shortened to "Riot".
   assert.deepEqual(extractChannelLogins('watch the channels Riot Games'), []);
 });
+
+test('finds 3-character Twitch partner channel logins like /dnd', () => {
+  assert.deepEqual(
+    extractChannelLogins(
+      "This badge was earned by watching 30 minutes on the /dnd channel during D&D Dungeon Masters: Heroes of Baldur's Gate!"
+    ),
+    ['dnd']
+  );
+  assert.deepEqual(extractChannelLogins('watch https://www.twitch.tv/dnd live'), ['dnd']);
+  assert.deepEqual(extractChannelLogins("watch dnd's channel"), ['dnd']);
+  const parts = splitChannelMentions('watching 30 minutes on the /dnd channel during the event');
+  assert.deepEqual(parts.filter((p) => p.login).map((p) => p.login), ['dnd']);
+});
+
+test('does not mistake 3-letter prose words after slashes for channel logins', () => {
+  assert.deepEqual(extractChannelLogins('watch /the or /and or /utc'), []);
+});

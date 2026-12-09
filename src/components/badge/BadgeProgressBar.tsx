@@ -22,9 +22,10 @@ export function BadgeProgressBar({ progress, className = '' }: { progress: Badge
 
 /** The two quiet lines a tooltip or detail card shows under the name. */
 export function BadgeProgressLines({ progress }: { progress: BadgeProgress }) {
+  const suffix = progress.kind === 'tenure' ? '' : ' watched';
   return (
     <span className="flex flex-col gap-0.5 tabular-nums">
-      {progress.reachable && <span className="text-textPrimary">{progress.label} watched</span>}
+      {progress.reachable && <span className="text-textPrimary">{progress.label}{suffix}</span>}
       <span className="text-textSecondary">{progress.detail}</span>
     </span>
   );

@@ -90,6 +90,17 @@ pub struct MembershipStatus {
     pub renews_at: Option<String>,
     #[serde(default)]
     pub paid_ends_at: Option<String>,
+    /// Lifetime credited/paid supporter months from `user_subscriber_state` (SN-817).
+    #[serde(default)]
+    pub total_months: Option<u32>,
+    #[serde(default)]
+    pub first_subscribed_at: Option<String>,
+    #[serde(default)]
+    pub last_paid_at: Option<String>,
+    #[serde(default)]
+    pub canceled_at: Option<String>,
+    #[serde(default)]
+    pub ended_at: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -255,6 +266,11 @@ mod tests {
             billing_resumes_at: None,
             renews_at: Some("2026-11-01T00:00:00Z".into()),
             paid_ends_at: None,
+            total_months: Some(3),
+            first_subscribed_at: Some("2026-08-01T00:00:00Z".into()),
+            last_paid_at: Some("2026-10-01T00:00:00Z".into()),
+            canceled_at: None,
+            ended_at: None,
         };
         let mut b = a.clone();
         b.kind = MembershipKind::GiftedOverPaid;

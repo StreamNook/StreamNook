@@ -8,6 +8,7 @@ import { useAppStore } from '../stores/AppStore';
 import { Logger } from '../utils/logger';
 
 export interface BadgeProgress {
+  kind?: 'watch' | 'tenure';
   badge: string;
   name: string;
   description: string | null;
@@ -19,11 +20,11 @@ export interface BadgeProgress {
   fraction: number;
   /** False: more watching is needed than the window has left. Drawn dimmed, no bar, last. */
   reachable: boolean;
-  /** "3 h 12 m of 5 h". */
+  /** "3 h 12 m of 5 h" or "4 of 6 months". */
   label: string;
-  /** "20 days left", or why it cannot be had this time. */
+  /** "20 days left", "2 more months to unlock", or why an unreachable badge cannot be had. */
   detail: string;
-  ends_at: string;
+  ends_at: string | null;
 }
 
 /** The signed-in account's progress, by badge slug. Empty until Rust answers,

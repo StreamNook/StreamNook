@@ -88,6 +88,21 @@ const MembershipSection = ({ userId }: { userId: string }) => {
   const m = membership;
   const queuedGiftMonths = status?.giftMonthsQueued ?? 0;
 
+  // Prefer server-verified tenure & dates from `/api/v1/membership/status` (SN-817);
+  // anon-key direct reads on `user_subscriber_state` fail RLS since 2026-11-22 and
+  // previously fell back to a bogus `0`.
+  const serverHasTenure = status?.totalMonths != null;
+  const legacyHasTenure = !!m && (m.totalMonths > 0 || !!m.firstSubscribedAt || !!m.lastPaidAt);
+  const totalMonths = serverHasTenure
+    ? (status.totalMonths ?? 0)
+    : legacyHasTenure
+      ? m.totalMonths
+      : null;
+  const firstSubscribedAt = status?.firstSubscribedAt ?? m?.firstSubscribedAt ?? null;
+  const lastPaidAt = status?.lastPaidAt ?? m?.lastPaidAt ?? null;
+  const canceledAt = status?.canceledAt ?? m?.canceledAt ?? null;
+  const endedAt = status?.endedAt ?? m?.endedAt ?? null;
+
   const live = m ? m.status === 'active' || m.status === 'past_due' || m.status === 'trialing' : false;
   const pillKey = m && live && m.cancelAtPeriodEnd && m.status !== 'past_due' ? 'ending' : (m?.status ?? '');
   // The status line replaces the pill and the renewal row when the server
@@ -117,36 +132,38 @@ const MembershipSection = ({ userId }: { userId: string }) => {
 
       {copy && <StatusLine copy={copy} />}
 
-      {m && (
+      {(m || serverHasTenure) && (
         <div className="space-y-1">
-          {m.firstSubscribedAt && (
+          {firstSubscribedAt && (
             <Row
               label="Member since"
-              value={`${dateLabel(m.firstSubscribedAt)} · ${daysSince(m.firstSubscribedAt).toLocaleString()} days`}
+              value={`${dateLabel(firstSubscribedAt)} · ${daysSince(firstSubscribedAt).toLocaleString()} days`}
             />
           )}
           {/* Gifts stack, so their queued months count the moment they land. */}
-          <Row
-            label="Total months"
-            value={
-              queuedGiftMonths > 0
-                ? `${m.totalMonths + queuedGiftMonths} · ${queuedGiftMonths} gifted still to come`
-                : String(m.totalMonths)
-            }
-          />
-          {!copy && live && m.currentPeriodEnd && (
+          {totalMonths !== null && (
+            <Row
+              label="Total months"
+              value={
+                queuedGiftMonths > 0
+                  ? `${totalMonths + queuedGiftMonths} · ${queuedGiftMonths} gifted still to come`
+                  : String(totalMonths)
+              }
+            />
+          )}
+          {!copy && m && live && m.currentPeriodEnd && (
             <Row
               label={m.cancelAtPeriodEnd ? 'Ends on' : 'Renews on'}
               value={dateLabel(m.currentPeriodEnd)}
             />
           )}
-          {!live && m.status === 'canceled' && (m.endedAt || m.currentPeriodEnd) && (
-            <Row label="Ended on" value={dateLabel((m.endedAt ?? m.currentPeriodEnd)!)} />
+          {!live && m?.status === 'canceled' && (endedAt || m.currentPeriodEnd) && (
+            <Row label="Ended on" value={dateLabel((endedAt ?? m.currentPeriodEnd)!)} />
           )}
-          {m.canceledAt && (
-            <Row label="Canceled on" value={dateLabel(m.canceledAt)} />
+          {canceledAt && (
+            <Row label="Canceled on" value={dateLabel(canceledAt)} />
           )}
-          {m.lastPaidAt && <Row label="Last payment" value={dateLabel(m.lastPaidAt)} />}
+          {lastPaidAt && <Row label="Last payment" value={dateLabel(lastPaidAt)} />}
         </div>
       )}
 

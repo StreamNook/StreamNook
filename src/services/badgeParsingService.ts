@@ -96,9 +96,9 @@ export function extractCategoryName(text: string): ParsedBadgeLink | null {
         }
     }
 
-    // Pattern: "to [a/an] [Game Name] streamer" - for subscribe/gift patterns
+    // Pattern: "to [a/an] [Game Name] streamer/creator/broadcaster" - for subscribe/gift patterns
     // Use non-greedy matching with reasonable length limit
-    const streamerPattern = /to\s+(?:a|an)\s+([A-Za-z0-9][\w\s:'"\-&!.,]{2,50}?)\s+streamer/i;
+    const streamerPattern = /to\s+(?:a|an)\s+([A-Za-z0-9][\w\s:'"\-&!.,]{2,50}?)\s+(?:streamer|creator|broadcaster)/i;
     const matchStreamer = normalizedText.match(streamerPattern);
     if (matchStreamer) {
         const name = matchStreamer[1].trim();
@@ -138,9 +138,14 @@ export function extractCategoryName(text: string): ParsedBadgeLink | null {
 export function extractDropsEventName(text: string): ParsedBadgeLink | null {
     if (!text) return null;
 
+    // Normalize smart quotes to regular quotes for matching
+    const normalizedText = text
+        .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
+        .replace(/[\u201C\u201D\u201E\u201F]/g, '"');
+
     // Pattern: "watching the [Year] [Event Name]" or "watching the [Event Name]"
-    const watchingPattern = /watching\s+the\s+((?:20\d{2}\s+)?[A-Za-z0-9\s'\-&!]+?)(?:\s*!|\s*\.|\s*,|$)/i;
-    const matchWatching = text.match(watchingPattern);
+    const watchingPattern = /watching\s+the\s+((?:20\d{2}\s+)?[A-Za-z0-9\s:'\-&!]+?)(?:\s*!|\s*\.|\s*,|$)/i;
+    const matchWatching = normalizedText.match(watchingPattern);
     if (matchWatching) {
         const name = matchWatching[1].trim();
         // Make sure it's a meaningful event name, not just random words
@@ -156,16 +161,39 @@ export function extractDropsEventName(text: string): ParsedBadgeLink | null {
         }
     }
 
-    // Pattern: "watch X minutes/hours of [Event Name]"
-    const watchPattern = /watch\s+\d+\s+(?:minute|hour|min|hr)s?\s+(?:of\s+)?(?:the\s+)?(.+?)(?:\s+stream|\s+live|\s+broadcast|[.,;!]|$)/i;
-    const match1 = text.match(watchPattern);
+    // Pattern: "watch(ing) X minutes/hours ... during (the launch of )?[Event Name]"
+    // Handles copy such as "Watch 30 minutes on the /dnd channel during D&D Dungeon Masters: Heroes of Baldur's Gate!"
+    // without capturing the leading "on the (/dnd )?channel during " clause as part of the event name.
+    const watchDuringPattern = /watch(?:ing)?\s+\d+\s+(?:minute|hour|min|hr)s?\b[^.!?\n]*?\bduring\s+(?:the\s+(?:launch\s+of\s+)?)?(.+?)(?:\s+stream|\s+live|\s+broadcast|[.,;!]|$)/i;
+    const matchDuring = normalizedText.match(watchDuringPattern);
+    if (matchDuring) {
+        const cleanName = matchDuring[1].trim().replace(/^(the|a|an)\s+/i, '');
+        if (cleanName.length > 3 &&
+            !cleanName.toLowerCase().includes('twitch') &&
+            !cleanName.toLowerCase().includes('badge') &&
+            !/^(event|campaign|window|launch|season)\b/i.test(cleanName)) {
+            return {
+                type: 'drops',
+                name: cleanName,
+                originalText: matchDuring[0],
+            };
+        }
+    }
+
+    // Pattern: "watch(ing) X minutes/hours of [Event Name]"
+    // Requires "of " so location clauses like "on the channel ..." or "in the ... category"
+    // are never captured as an event name.
+    const watchPattern = /watch(?:ing)?\s+\d+\s+(?:minute|hour|min|hr)s?\s+of\s+(?:the\s+)?(.+?)(?:\s+stream|\s+live|\s+broadcast|[.,;!]|$)/i;
+    const match1 = normalizedText.match(watchPattern);
     if (match1) {
         const name = match1[1].trim();
         // Clean up and validate the name
         const cleanName = name.replace(/^(the|a|an)\s+/i, '');
         if (cleanName.length > 3 &&
             !cleanName.toLowerCase().includes('twitch') &&
-            !cleanName.toLowerCase().includes('badge')) {
+            !cleanName.toLowerCase().includes('badge') &&
+            !/^(?:any|on|in|at|from|for|to)\b/i.test(cleanName) &&
+            !/\b(?:streamer|creator|channel|category)\b/i.test(cleanName)) {
             return {
                 type: 'drops',
                 name: cleanName,
@@ -176,7 +204,7 @@ export function extractDropsEventName(text: string): ParsedBadgeLink | null {
 
     // Pattern: "the [Year] [Event Name]" followed by common endings
     const yearEventPattern = /(?:^|[.\s])the\s+(20\d{2}\s+[A-Za-z0-9\s'\-&!]+?)(?:\s+event|\s+celebration|\s+anniversary|[.,;!]|$)/i;
-    const match2 = text.match(yearEventPattern);
+    const match2 = normalizedText.match(yearEventPattern);
     if (match2) {
         const name = match2[1].trim();
         if (name.length > 5 &&
@@ -256,7 +284,7 @@ export function parseBadgeForLinks(
             // Make sure this isn't a duplicate of the category name
             const categoryName = bestCategory?.name.toLowerCase() || '';
             const dropsName = dropsFromDesc.name.toLowerCase();
-            if (!categoryName.includes(dropsName) && !dropsName.includes(categoryName)) {
+            if (!categoryName || (!categoryName.includes(dropsName) && !dropsName.includes(categoryName))) {
                 links.push(dropsFromDesc);
                 seenTypes.add('drops');
             }

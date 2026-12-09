@@ -325,7 +325,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
   const [windowRuns, setWindowRuns] = useState<WindowRun[] | null>(null);
   const [loadingBadgeBase, setLoadingBadgeBase] = useState(true);
   const [techOpen, setTechOpen] = useState(false);
-  const [refinedLinks, setRefinedLinks] = useState<DisplayLink[]>([]);
+  const [refinedLinks, setRefinedLinks] = useState<DisplayLink[] | null>(null);
   const [loadingCategories, setLoadingCategories] = useState(false);
   // What to do, how long, where: Rust reads the viewer's live Drops list
   // first and the relay's campaign requirement otherwise.
@@ -340,7 +340,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
   // relay supplied one; the prose parser is a fallback for badges without a
   // campaign, and its heuristics reject names carrying punctuation or accents
   // (e.g. "MARVEL TOKON: Fighting Souls").
-  const parsedLinks = useMemo(() => {
+  const parsedLinks = useMemo<LinkCandidate[]>(() => {
     const fromProse = parseBadgeForLinks(badge.description, badgeBaseInfo?.more_info ?? undefined);
     const campaignCategory = (earnGuide?.category ?? badgeBaseInfo?.enrichment?.category)?.trim();
     if (!campaignCategory) return fromProse;
@@ -354,16 +354,20 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
       ...fromProse.filter(
         (l) => l.type !== 'category' || l.name.toLowerCase() !== campaignCategory.toLowerCase()
       ),
-    ] as LinkCandidate[];
+    ];
   }, [badge.description, badgeBaseInfo?.more_info, badgeBaseInfo?.enrichment?.category, earnGuide?.category]);
 
   // Search Twitch for better category/drops names and validate they exist
-  const refineLinks = useCallback(async (links: LinkCandidate[]) => {
+  const refineLinks = useCallback(async (links: LinkCandidate[], isCurrent: () => boolean) => {
     if (links.length === 0) {
-      setRefinedLinks([]);
+      if (isCurrent()) {
+        setRefinedLinks([]);
+        setLoadingCategories(false);
+      }
       return;
     }
 
+    setRefinedLinks(null);
     setLoadingCategories(true);
     const validLinks: DisplayLink[] = [];
 
@@ -377,6 +381,32 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
         places = (await resolveWatchPlaces(categoryNames, [])).categories;
       } catch (error) {
         Logger.warn('[BadgeDetail] Failed to resolve categories:', error);
+      }
+    }
+
+    // Load active campaigns once for drops-event validation: checking active
+    // campaigns (not only in-progress inventory) catches campaigns the viewer
+    // has not started yet, while still refusing dead links when Twitch has no
+    // active campaign for the badge.
+    let dropsCampaigns: DropCampaign[] | null = null;
+    if (links.some((l) => l.type === 'drops')) {
+      try {
+        const active = await invoke<DropCampaign[]>('get_active_drop_campaigns');
+        if (Array.isArray(active) && active.length > 0) {
+          dropsCampaigns = active;
+        }
+      } catch (error) {
+        Logger.debug('[BadgeDetail] Active drop campaigns unavailable, trying inventory:', error);
+      }
+      if (!dropsCampaigns) {
+        try {
+          const inventory = await invoke<InventoryResponse>('get_drops_inventory');
+          if (inventory?.items?.length) {
+            dropsCampaigns = inventory.items.map((item) => item.campaign);
+          }
+        } catch (error) {
+          Logger.warn('[BadgeDetail] Failed to load drops campaigns for validation:', error);
+        }
       }
     }
 
@@ -397,65 +427,72 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
           });
         }
       } else if (link.type === 'drops') {
-        // Validate drops event names using active drops campaigns
-        try {
-          const inventory = await invoke<InventoryResponse>('get_drops_inventory');
+        // Validate drops event names against active Twitch drops campaigns
+        if (dropsCampaigns && dropsCampaigns.length > 0) {
+          const searchLower = link.name.trim().toLowerCase();
 
-          if (inventory && inventory.items && inventory.items.length > 0) {
-            const searchLower = link.name.toLowerCase();
+          // Search for matching campaign name or game name
+          const matchingCampaign = searchLower
+            ? dropsCampaigns.find((campaign) => {
+                const campaignLower = (campaign.name || '').trim().toLowerCase();
+                const gameLower = (campaign.game_name || '').trim().toLowerCase();
 
-            // Search for matching campaign name or game name
-            const matchingCampaign = inventory.items.find(item => {
-              const campaignLower = item.campaign.name.toLowerCase();
-              const gameLower = item.campaign.game_name.toLowerCase();
+                return (
+                  (campaignLower.length > 0 &&
+                    (campaignLower.includes(searchLower) || searchLower.includes(campaignLower))) ||
+                  (gameLower.length > 0 &&
+                    (gameLower.includes(searchLower) || searchLower.includes(gameLower)))
+                );
+              })
+            : undefined;
 
-              return campaignLower.includes(searchLower) ||
-                searchLower.includes(campaignLower) ||
-                gameLower.includes(searchLower) ||
-                searchLower.includes(gameLower);
+          if (matchingCampaign) {
+            Logger.debug(`[BadgeDetail] Refined drops: "${link.name}" → "${matchingCampaign.name}"`);
+
+            // Add the validated link with official campaign name
+            validLinks.push({
+              ...link,
+              name: matchingCampaign.name,
             });
-
-            if (matchingCampaign) {
-              Logger.debug(`[BadgeDetail] Refined drops: "${link.name}" → "${matchingCampaign.campaign.name}"`);
-
-              // Add the validated link with official campaign name
-              validLinks.push({
-                ...link,
-                name: matchingCampaign.campaign.name,
-              });
-            } else {
-              Logger.debug(`[BadgeDetail] No matching drops campaign found for "${link.name}", skipping`);
-              // Don't add invalid drops links
-            }
           } else {
-            Logger.debug(`[BadgeDetail] No drops campaigns available to validate "${link.name}", skipping`);
-            // Don't add drops links if we can't validate them
+            Logger.debug(`[BadgeDetail] No matching drops campaign found for "${link.name}", skipping`);
+            // Don't add invalid drops links
           }
-        } catch (error) {
-          Logger.warn(`[BadgeDetail] Failed to search drops for "${link.name}":`, error);
-          // Don't add unvalidated drops links
+        } else {
+          Logger.debug(`[BadgeDetail] No drops campaigns available to validate "${link.name}", skipping`);
+          // Don't add drops links if we can't validate them
         }
       }
     }
 
-    setRefinedLinks(dedupeResolvedLinks(validLinks));
-    setLoadingCategories(false);
+    if (isCurrent()) {
+      setRefinedLinks(dedupeResolvedLinks(validLinks));
+      setLoadingCategories(false);
+    }
   }, []);
 
   // Refine and validate links when parsed links change
   useEffect(() => {
+    let alive = true;
     if (parsedLinks.length > 0) {
-      refineLinks(parsedLinks);
+      void refineLinks(parsedLinks, () => alive);
     } else {
       setRefinedLinks([]);
+      setLoadingCategories(false);
     }
+    return () => {
+      alive = false;
+    };
   }, [parsedLinks, refineLinks]);
 
-  // Use refined links if available, otherwise fall back to parsed links
-  // Refined links are already deduped; the unrefined fallback is deduped here
-  // so a card can never appear twice even before Twitch has answered.
+  // Once Twitch validation finishes (`refinedLinks !== null`), render only the
+  // links that actually resolved: never fall back to rejected prose guesses
+  // (e.g. a dead "View the drops campaign" card when no campaign exists).
+  // While still resolving, show only authoritative campaign-backed links.
   const displayLinks: DisplayLink[] =
-    refinedLinks.length > 0 ? refinedLinks : dedupeResolvedLinks(parsedLinks);
+    refinedLinks !== null
+      ? refinedLinks
+      : dedupeResolvedLinks(parsedLinks.filter((l) => l.authoritative));
 
   // Handle clicking on a parsed link
   const handleLinkClick = (link: ParsedBadgeLink) => {

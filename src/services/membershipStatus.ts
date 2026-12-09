@@ -34,6 +34,12 @@ export interface MembershipStatus {
     billingResumesAt: string | null;
     renewsAt: string | null;
     paidEndsAt: string | null;
+    /** Lifetime credited/paid supporter months from `user_subscriber_state` (SN-817). */
+    totalMonths?: number | null;
+    firstSubscribedAt?: string | null;
+    lastPaidAt?: string | null;
+    canceledAt?: string | null;
+    endedAt?: string | null;
 }
 
 export interface MembershipStatusCopy {

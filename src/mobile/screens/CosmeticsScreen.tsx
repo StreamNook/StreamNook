@@ -121,11 +121,12 @@ const BadgeTile: React.FC<{
  *  longer be reached last, drawn faint with no bar. Nothing when there are none. */
 const WatchToEarn: React.FC = () => {
   const progress = useBadgeProgress();
-  if (progress.size === 0) return null;
+  const watchItems = [...progress.values()].filter((p) => p.kind !== 'tenure');
+  if (watchItems.length === 0) return null;
   return (
     <div className="mt-3 flex flex-col gap-2">
       <span className="px-1 text-[13px] font-semibold text-textSecondary">Watch to earn</span>
-      {[...progress.values()].map((p) => (
+      {watchItems.map((p) => (
         <div key={p.badge} className="glass-panel flex items-center gap-3 p-3">
           <CosmeticArt
             cosmetic={{ slug: p.badge, asset_path: p.art }}

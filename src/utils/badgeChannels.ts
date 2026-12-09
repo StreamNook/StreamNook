@@ -22,11 +22,18 @@ const NOT_A_CHANNEL = new Set([
   'during', 'while', 'when', 'must', 'need', 'watch', 'watching', 'subscribe', 'subscription',
   'gift', 'gifted', 'gifting', 'viewers', 'viewer', 'users', 'user', 'source', 'note', 'notes',
   'important', 'however', 'also', 'prime', 'turbo', 'access', 'games', 'game', 'special',
-  'official', 'main', 'new', 'first', 'second', 'third', 'games',
+  'official', 'main', 'new', 'first', 'second', 'third',
+  // Common 3-letter words and time/unit abbreviations so 3-char login support
+  // (e.g. /dnd, /lol, /wow, /nba) does not false-positive on ordinary prose.
+  'not', 'but', 'are', 'was', 'has', 'had', 'out', 'off', 'now', 'see', 'get',
+  'can', 'may', 'own', 'sub', 'per', 'etc', 'day', 'min', 'hrs', 'sec', 'utc',
+  'pdt', 'pst', 'est', 'edt', 'cet', 'gmt', 'who', 'how', 'why', 'two', 'six',
+  'ten', 'top', 'pro', 'vip', 'app', 'web', 'vod', 'bit',
 ]);
 
-// Twitch logins: 4 to 25 characters, letters/digits/underscore, not starting with a digit.
-const LOGIN = /^[a-zA-Z][a-zA-Z0-9_]{3,24}$/;
+// Twitch logins: 3 to 25 characters (legacy partner accounts hold 3-letter
+// logins such as /dnd, /lol, /wow), letters/digits/underscore, not starting with a digit.
+const LOGIN = /^[a-zA-Z][a-zA-Z0-9_]{2,24}$/;
 
 // Site routes that follow twitch.tv/ without naming a channel.
 const SITE_ROUTE = /^(directory|videos|settings|drops|turbo|prime|subscriptions|downloads|jobs|about|legal|help|store)$/i;
@@ -36,11 +43,11 @@ export function isChannelMention(name: string): boolean {
   return LOGIN.test(name) && !NOT_A_CHANNEL.has(name.toLowerCase()) && !SITE_ROUTE.test(name);
 }
 
-// A mention as badge copy writes one: "/studbudz", "twitch.tv/studbudz",
+// A mention as badge copy writes one: "/studbudz", "/dnd", "twitch.tv/fps_shaka",
 // "https://www.twitch.tv/studbudz". The host part is optional, which is also
 // what keeps subdomain links (help.twitch.tv/...) out: their slash sits right
 // after a "." and the boundary check below rejects it.
-const MENTION = /(?:https?:\/\/)?(?:www\.)?(?:twitch\.tv)?\/([a-zA-Z_][a-zA-Z0-9_]{3,24})\b/g;
+const MENTION = /(?:https?:\/\/)?(?:www\.)?(?:twitch\.tv)?\/([a-zA-Z_][a-zA-Z0-9_]{2,24})\b/g;
 
 export interface BadgeTextPart {
   /** The text exactly as written, so a non-mention run renders unchanged. */
@@ -98,9 +105,9 @@ export function extractChannelLogins(text: string): string[] {
     if (part.login) accept(part.login, found);
   }
 
-  // "Ibai's channel", "JasonTheWeen’s 7 day survival". Scraped copy uses the
+  // "Ibai's channel", "dnd's channel", "JasonTheWeen’s 7 day survival". Scraped copy uses the
   // curly apostrophe far more often than the straight one.
-  for (const m of text.matchAll(/\b([a-zA-Z][a-zA-Z0-9_]{3,24})['’]s\s+(?:twitch\s+)?(?:channel|stream)\b/gi)) {
+  for (const m of text.matchAll(/\b([a-zA-Z][a-zA-Z0-9_]{2,24})['’]s\s+(?:twitch\s+)?(?:channel|stream)\b/gi)) {
     accept(m[1], found);
   }
 
@@ -120,7 +127,7 @@ export function extractChannelLogins(text: string): string[] {
   //    sentence was actually about: "...Chat Badges that require a subscription
   //    to participating channels:" followed by Bulbasaur / Charmander / Squirtle
   //    is naming badges, not channels.
-  const NAME = String.raw`[A-Z][A-Za-z0-9_]{3,24}\b`;
+  const NAME = String.raw`[A-Z][A-Za-z0-9_]{2,24}\b`;
   for (const m of text.matchAll(
     new RegExp(`\\bchannels?\\b[:\\t ]+(?:named[ \\t]+|called[ \\t]+)?(${NAME}(?:[ \\t]*(?:,|and|&)[ \\t]*${NAME})*)(?!\\s+[A-Z])`, 'g')
   )) {
