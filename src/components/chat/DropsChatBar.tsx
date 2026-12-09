@@ -11,7 +11,7 @@ import { useAppStore } from '../../stores/AppStore';
 import { setChatCover } from '../../utils/chatCovers';
 import { Logger } from '../../utils/logger';
 import { Tooltip } from '../ui/Tooltip';
-import { linkPrompt, useWatchDrops, type HereCampaign, type WatchDrops } from '../../stores/watchDropsStore';
+import { linkPrompt, useWatchDrops, type HereCampaign, type HereDrop, type WatchDrops } from '../../stores/watchDropsStore';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { usePerformanceQuiet } from '../../utils/lowPower';
 import { ACCENT_BUTTON, GLAZE_BANNER, SUCCESS_FILL } from '../ui/glazeButtons';
@@ -55,6 +55,9 @@ export interface BarLine {
   /** The bar's campaign needs a linked game account: the line saying so and
    *  where to link it, shown on the hover card from the start. Null otherwise. */
   linkNotice: { text: string; url: string } | null;
+  /** The lead reward itself waits on that link: the lip says so in place of
+   *  the progress. A badge lead in the same campaign keeps its progress. */
+  linkCue: boolean;
 }
 
 function linkNoticeOf(campaign: HereCampaign | undefined): BarLine['linkNotice'] {
@@ -62,11 +65,15 @@ function linkNoticeOf(campaign: HereCampaign | undefined): BarLine['linkNotice']
   return { text: linkPrompt(campaign.game_name), url: campaign.link_url };
 }
 
-/** What the lip says in place of the progress while the campaign needs a linked game account. */
+/** What the lip says in place of the progress while the lead reward needs a linked game account. */
 const LINK_TO_CLAIM = 'Link account to claim';
 
+function linkCueOf(notice: BarLine['linkNotice'], drop: HereDrop | undefined): boolean {
+  return !!notice && !!drop?.needs_link;
+}
+
 function withLinkCue(line: BarLine): BarLine {
-  return line.linkNotice ? { ...line, spoken: `${line.name}, ${LINK_TO_CLAIM.toLowerCase()}` } : line;
+  return line.linkCue ? { ...line, spoken: `${line.name}, ${LINK_TO_CLAIM.toLowerCase()}` } : line;
 }
 
 /** The lead reward; with none under way yet, the first reward a campaign here
@@ -81,9 +88,11 @@ function leadOrWaiting(view: WatchDrops): BarLine | null {
   if (lead) {
     const campaign = view.campaigns.find((c) => c.id === lead.campaign_id);
     const row = campaign?.drops.find((d) => d.lead);
+    const linkNotice = linkNoticeOf(campaign);
     return {
       connectUrl: row?.connect && !row.claimed ? (campaign?.link_url ?? null) : null,
-      linkNotice: linkNoticeOf(campaign),
+      linkNotice,
+      linkCue: linkCueOf(linkNotice, row),
       name: lead.name,
       image: lead.image,
       status: lead.status,
@@ -106,6 +115,7 @@ function leadOrWaiting(view: WatchDrops): BarLine | null {
   if (waiting.length === 0) return null;
   const first = waiting[0].drops[0];
   const rewards = waiting.reduce((n, c) => n + c.drops.length, 0);
+  const linkNotice = linkNoticeOf(waiting[0].campaign);
   return {
     name: rewards === 1 ? first.name : `${rewards} rewards to earn here`,
     image: rewards === 1 ? first.image : waiting[0].art,
@@ -115,7 +125,8 @@ function leadOrWaiting(view: WatchDrops): BarLine | null {
     more: 0,
     moreArt: [],
     connectUrl: null,
-    linkNotice: linkNoticeOf(waiting[0].campaign),
+    linkNotice,
+    linkCue: linkCueOf(linkNotice, first),
     spoken: rewards === 1 ? `${first.name}, ${first.status}` : `${rewards} rewards to earn on this channel`,
     claimLabel: '',
   };
@@ -132,6 +143,7 @@ export const PREVIEW_LINE: BarLine = {
   moreArt: [],
   connectUrl: null,
   linkNotice: null,
+  linkCue: false,
   spoken: 'Rust hoodie, 12 minutes left',
   claimLabel: 'Claim',
 };
@@ -271,7 +283,7 @@ export function DropsChatBarView({
       <Track line={line} className={`h-[3px] shrink-0 ${touch ? 'w-16' : 'w-12'}`} />
       {line.ready ? (
         <span className="shrink-0 whitespace-nowrap font-semibold text-success">Ready</span>
-      ) : line.linkNotice ? (
+      ) : line.linkCue ? (
         <span className="shrink-0 whitespace-nowrap font-medium text-textSecondary">{LINK_TO_CLAIM}</span>
       ) : splitStatus(line.status).time ? (
         // Still earning: how far along, then the time left, quieter.

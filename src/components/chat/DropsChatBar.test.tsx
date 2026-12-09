@@ -154,11 +154,24 @@ describe('barLine', () => {
     expect(barLine(view({ lead, campaigns: [{ ...campaign, needs_link: false }] }))?.linkNotice).toBeNull();
     expect(barLine(view({ lead, campaigns: [{ ...campaign, link_url: null }] }))?.linkNotice).toBeNull();
   });
-  it('speaks the link cue in place of the progress when the lead campaign needs a link', () => {
-    const row = { ...tier, id: 'b', lead: true, status: '30m to watch', bar: 75, current_minutes: 45 };
+  it('speaks the link cue in place of the progress when the lead reward needs a link', () => {
+    const row = { ...tier, id: 'b', lead: true, needs_link: true, status: '30m to watch', bar: 75, current_minutes: 45 };
     const campaign = { ...notStarted, id: 'c1', started: true, link_url: 'https://game.example/link', needs_link: true, drops: [row] };
     expect(barLine(view({ lead, campaigns: [campaign] }))?.spoken).toBe('Hoodie, link account to claim');
     expect(barLine(view({ lead, campaigns: [{ ...campaign, needs_link: false }] }))?.spoken).toBe('Hoodie, 30 minutes left');
+  });
+  it('keeps the progress for a badge lead in a campaign that needs a link, and cues a game-item lead', () => {
+    const badge = { ...tier, id: 'b', lead: true, needs_link: false, status: '30m to watch', bar: 75, current_minutes: 45 };
+    const item = { ...tier, id: 'i', name: 'Rifle', needs_link: true };
+    const mixed = { ...notStarted, id: 'c1', started: true, link_url: 'https://game.example/link', needs_link: true, drops: [badge, item] };
+    const badgeLine = barLine(view({ lead, campaigns: [mixed] }));
+    expect(badgeLine).toMatchObject({ linkCue: false, spoken: 'Hoodie, 30 minutes left' });
+    expect(badgeLine?.linkNotice).not.toBeNull();
+    expect(renderToStaticMarkup(<DropsChatBarView line={badgeLine!} open={false} />)).not.toContain('Link account to claim');
+    const itemLead = { ...mixed, drops: [{ ...badge, lead: false }, { ...item, lead: true }] };
+    const itemLine = barLine(view({ lead: { ...lead, drop_id: 'i', name: 'Rifle' }, campaigns: [itemLead] }));
+    expect(itemLine).toMatchObject({ linkCue: true, spoken: 'Rifle, link account to claim' });
+    expect(renderToStaticMarkup(<DropsChatBarView line={itemLine!} open={false} />)).toContain('>Link account to claim</span>');
   });
   it('says what a campaign here will start on', () => {
     expect(barLine(view({ campaigns: [notStarted] }))).toMatchObject({ name: 'Jacket', status: 'Starts when you watch', percent: 0 });
@@ -223,7 +236,7 @@ describe('DropsChatBarView (the lip)', () => {
   it('says Link account to claim in place of the progress when the campaign needs a link, and the tucked line says it too', () => {
     const linkNotice = { text: 'Link your Rust account to get these rewards', url: 'https://x' };
     const spoken = 'Rust hoodie, link account to claim';
-    const html = lip({ linkNotice, spoken });
+    const html = lip({ linkNotice, linkCue: true, spoken });
     expect(html).toContain('>Link account to claim</span>');
     expect(html).not.toContain('>72%</span>');
     expect(html).toContain(`aria-label="${spoken}"`);
