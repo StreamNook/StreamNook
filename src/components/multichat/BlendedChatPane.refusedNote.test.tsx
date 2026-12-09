@@ -87,6 +87,19 @@ it('the Not sent note does not come back when the same words are typed again aft
   }
 });
 
+it('a send that fails outright puts the words back with why', async () => {
+  const ui = await mount();
+  try {
+    ui.send.mockRejectedValueOnce(new Error('Chat is not connected.'));
+    await typeText(ui.input, 'are you there');
+    await pressEnter(ui.input);
+    expect(ui.input.value).toBe('are you there');
+    expect(ui.rootEl.textContent).toContain('Not sent: Chat is not connected');
+  } finally {
+    ui.done();
+  }
+});
+
 it('the Not sent note goes as soon as the restored words are edited', async () => {
   const ui = await mount();
   try {

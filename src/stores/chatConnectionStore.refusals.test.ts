@@ -213,6 +213,49 @@ describe('a refused line', () => {
     }
   });
 
+  it('a send that fails outright leaves a Not sent row with its reason, and Resend sends it again', async () => {
+    const { sendChannelMessage, subscribeOwnLines, resendOwnLine, OwnLineRefusedError } = await import('./chatConnectionStore');
+    await openRooms('failsa');
+    answers.send_chat_message = () => {
+      throw new Error('the network dropped');
+    };
+    const off = subscribeOwnLines({ refused: () => 'kept', put: () => false });
+    try {
+      await expect(sendChannelMessage('failsa', 'lost words', viewer)).rejects.toBeInstanceOf(OwnLineRefusedError);
+      const [row] = await ownRows('failsa');
+      expect(row.own_send).toMatchObject({ state: 'refused', reason: 'the network dropped', text: 'lost words' });
+
+      answers.send_chat_message = () => ({ message_id: 'real-2', is_sent: true, drop_reason: null });
+      await resendOwnLine('failsa', row.id);
+      expect((await ownRows('failsa')).map((m) => [m.id, m.own_send])).toEqual([['real-2', undefined]]);
+    } finally {
+      off();
+    }
+  });
+
+  it('a send that fails outright goes back into an empty box with the reason', async () => {
+    const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
+    await openRooms('failsb');
+    answers.send_chat_message = () => {
+      throw 'timed out';
+    };
+    const handed: string[] = [];
+    const off = subscribeOwnLines({
+      refused: (line) => {
+        handed.push(`${line.text}:${line.reason}`);
+        return 'restored';
+      },
+      put: () => false,
+    });
+    try {
+      await expect(sendChannelMessage('failsb', 'try me', viewer)).rejects.toThrow('timed out');
+      expect(handed).toEqual(['try me:timed out']);
+      expect(await ownRows('failsb')).toHaveLength(0);
+    } finally {
+      off();
+    }
+  });
+
   it('a refused line in a room no box shows is parked as its draft', async () => {
     const { sendChannelMessage, setOwnLineParker } = await import('./chatConnectionStore');
     await openRooms('hidden');

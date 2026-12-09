@@ -698,31 +698,40 @@ export function BlendedChatPane({
     void Promise.allSettled(attempts).then((results) => {
       const refused = new Set<string>();
       let slowRefusal = false;
+      let why = '';
       results.forEach((result, i) => {
         if (result.status === 'fulfilled') return;
         const key = sourceKey(targets[i]);
         refused.add(key);
         if (result.reason instanceof TwitchSlowModeError) slowRefusal = true;
-        else Logger.warn(`[Blended] send to ${key} failed:`, result.reason);
+        else {
+          Logger.warn(`[Blended] send to ${key} failed:`, result.reason);
+          const words = typeof result.reason === 'string' ? result.reason : result.reason instanceof Error ? result.reason.message : '';
+          if (!why) why = words.trim().replace(/\.$/, '') || 'it could not be sent';
+        }
       });
       if (keepWhileSending) {
         setPendingRooms((pending) => new Set([...pending].filter((key) => !targetKeys.includes(key))));
       }
-      if (draftVersion.current !== submittedVersion || useAppStore.getState().currentUser?.user_id !== accountId) return;
-      if (refused.size && (slowRefusal || keepWhileSending)) {
-        const stillOpen = openChannels.current.some((c) => refused.has(sourceKey(c)));
-        if (!stillOpen) {
-          if (keepWhileSending) setRetryRooms(refused);
-          return;
+      if (useAppStore.getState().currentUser?.user_id !== accountId) return;
+      const untouched = draftVersion.current === submittedVersion;
+      if (!refused.size) {
+        if (untouched && keepWhileSending) {
+          setText('');
+          setReplyingTo(null);
+          setRetryRooms(null);
         }
-        setText(text);
-        setReplyingTo(replyingTo);
-        setRetryRooms(refused);
-      } else if (keepWhileSending) {
-        setText('');
-        setReplyingTo(null);
-        setRetryRooms(null);
+        return;
       }
+      const boxEmpty = !textRef.current.trim();
+      if (!untouched && !boxEmpty) return;
+      if (boxEmpty) {
+        setText(text);
+        setReplyingTo((current) => current ?? replyingTo);
+        if (!slowRefusal && why) setRefusedNote({ text, reason: why });
+      }
+      const stillOpen = openChannels.current.some((c) => refused.has(sourceKey(c)));
+      if (untouched && (stillOpen || keepWhileSending)) setRetryRooms(refused);
     });
   };
 

@@ -104,6 +104,21 @@ it('the Not sent note does not come back when the same words are typed again aft
   }
 });
 
+it('a send that reports nothing went out puts the words back in the box', async () => {
+  const previous = useAppStore.getState().currentUser;
+  chat.sendMessage.mockReset().mockResolvedValue(false);
+  const ui = await mount();
+  try {
+    await ui.type('are you there');
+    await ui.enter();
+    expect(chat.sendMessage).toHaveBeenCalledOnce();
+    expect(ui.box.value).toBe('are you there');
+  } finally {
+    ui.done();
+    useAppStore.setState({ currentUser: previous });
+  }
+});
+
 it('the Not sent note goes as soon as the restored words are edited', async () => {
   const previous = useAppStore.getState().currentUser;
   chat.sendMessage.mockReset().mockImplementationOnce(async (text: string) => {

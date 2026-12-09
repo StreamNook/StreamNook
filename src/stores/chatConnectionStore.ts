@@ -3199,6 +3199,13 @@ function dropOwnRow(slice: ChannelSlice, rowId: string): void {
   ownLineSources.delete(rowId);
 }
 
+/** Why a send that threw did not go out, in words the user can read. */
+function unsentReason(slice: ChannelSlice, err: unknown): string {
+  if (!slice.isConnected) return 'chat is not connected';
+  const words = typeof err === 'string' ? err : err instanceof Error ? err.message : '';
+  return words.trim() || 'it could not be sent';
+}
+
 /** Give a refused line back: into the empty chat box showing its room, else
  *  a Not sent row in place, else that room's parked draft. */
 function handOwnLineBack(slice: ChannelSlice, line: RefusedOwnLine): 'restored' | 'kept' | 'parked' | null {
@@ -3291,7 +3298,7 @@ export async function resendOwnLine(key: string, rowId: string): Promise<void> {
     );
   } catch (err) {
     Logger.warn('[ChatStore] resend failed:', err);
-    handOwnLineBack(slice, { key: slice.channel, tempId: rowId, text: own.text, replyTo: own.replyTo, reason: String(err instanceof Error ? err.message : err) || 'it could not be sent' });
+    handOwnLineBack(slice, { key: slice.channel, tempId: rowId, text: own.text, replyTo: own.replyTo, reason: unsentReason(slice, err) });
   }
 }
 
@@ -4461,13 +4468,12 @@ export async function sendChannelMessage(
     return result ?? null;
   } catch (err) {
     Logger.error('[ChatStore] send_chat_message failed:', err);
-    slice.messages = slice.messages.filter((m) => {
-      if (typeof m === 'string') return !m.includes(`id=${tempId}`);
-      return (m as any)?.id !== tempId;
-    });
-    slice.seenMessageIds.delete(tempId);
-    bumpRevisionFor([key]);
-    throw err;
+    const reason = unsentReason(slice, err);
+    const outcome = handOwnLineBack(slice, { key, tempId, text, replyTo: replyParentMsgId || null, reason });
+    if (outcome === 'parked' && !IS_MOBILE) {
+      injectSystemMessage(key, `Your message was not sent: ${reason}. It is waiting in the chat box.`);
+    }
+    throw new OwnLineRefusedError(reason);
   }
 }
 
