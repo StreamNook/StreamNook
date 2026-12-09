@@ -8,6 +8,9 @@ export function overPlayerMenuZIndex(fullscreen: boolean): string {
   return fullscreen ? 'var(--sn-z-titlebar-menu)' : 'calc(var(--sn-z-over-player-lift, 0) + 9999)';
 }
 
+/** How long the notification island takes to collapse; its open layer holds until then. */
+export const ISLAND_COLLAPSE_MS = 340;
+
 /**
  * The notification island's inline z-index. Lifted with the bar, it takes the
  * bar's menu layer (over the player's full screen only while open). Open

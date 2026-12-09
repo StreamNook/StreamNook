@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useAppStore, type SettingsTab } from '../stores/AppStore';
 import { useTitleBarLifted } from '../hooks/useTitleBarAutoHide';
 import { exitPlayerFullscreenForBarAction } from '../utils/windowFullscreen';
-import { islandZIndex } from '../utils/overPlayerLayer';
+import { ISLAND_COLLAPSE_MS, islandZIndex } from '../utils/overPlayerLayer';
 import { requestChangelog } from '../utils/changelogEvents';
 import { requestWallet } from '../utils/walletRequest';
 import { openMentionInMain } from '../stores/mentionJumpStore';
@@ -521,6 +521,8 @@ const DynamicIsland = () => {
     const settings = useAppStore((s) => s.settings);
     const isSettingsOpen = useAppStore((s) => s.isSettingsOpen);
     const isPlayerFullscreen = useAppStore((s) => s.isPlayerFullscreen);
+    const modalOpen = useAppStore((s) => s.isCommandPaletteOpen || s.clipModal !== null || s.profileModalUser !== null);
+    if (modalOpen && isExpanded) setIsExpanded(false);
     // The bar lifts over the player in its tucking modes and in the player's
     // full screen; the surface grows out of the bar's door, so it lifts with
     // it or the door would draw over it.
@@ -2161,9 +2163,18 @@ const DynamicIsland = () => {
         // rest thresholds are met. So the surface sat there, fully opaque and
         // covering the notification area, waiting for an event nobody could
         // see, and then blinked out. A fixed clock cannot do that.
-        const t = setTimeout(() => setSurfaceShown(false), 340);
+        const t = setTimeout(() => setSurfaceShown(false), ISLAND_COLLAPSE_MS);
         return () => clearTimeout(t);
     }, [wantsSurface]);
+    const [layerHeld, setLayerHeld] = useState(false);
+    useEffect(() => {
+        if (isExpanded) {
+            setLayerHeld(true);
+            return;
+        }
+        const t = setTimeout(() => setLayerHeld(false), ISLAND_COLLAPSE_MS);
+        return () => clearTimeout(t);
+    }, [isExpanded]);
     // In the bar row the surface never runs over the title bar's icon
     // clusters. Covering the strip it already has the strip's bounds.
     // Standalone it grows from the door's centre, so its width is capped at the
@@ -2317,7 +2328,7 @@ const DynamicIsland = () => {
                 // chips (utils/overPlayerLayer.ts).
                 onClickCapture={isPlayerFullscreen ? (e) => exitPlayerFullscreenForBarAction(e.target) : undefined}
                 style={{
-                    zIndex: islandZIndex({ barLifted, expanded: isExpanded, fullscreen: isPlayerFullscreen }),
+                    zIndex: islandZIndex({ barLifted, expanded: isExpanded || layerHeld, fullscreen: isPlayerFullscreen }),
                     // Anchored to the trigger's LEFT edge only when there is a
                     // nav to the right of it to take over: that is the whole
                     // point of growing that way. In a stream view Home is
