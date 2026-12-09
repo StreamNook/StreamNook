@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { mockWindows, clearMocks } from '@tauri-apps/api/mocks';
 import { useAppStore } from '../stores/AppStore';
-import { OwnLineRefusedError, type OwnLineComposer, type RoomModeView } from '../stores/chatConnectionStore';
+import { OwnLineRefusedError, useChatConnectionStore, type OwnLineComposer, type RoomModeView } from '../stores/chatConnectionStore';
 import ChatWidget from './ChatWidget';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -21,6 +21,7 @@ vi.mock('../stores/chatConnectionStore', async (importOriginal) => ({
     return () => composers.delete(c);
   },
 }));
+vi.mock('./ChatMessageList', () => ({ default: () => null }));
 vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
   ...await importOriginal<typeof import('@tauri-apps/api/core')>(),
   invoke: vi.fn((command: string) => command === 'get_chat_restriction' ? Promise.resolve(null) : new Promise(() => {})),
@@ -156,6 +157,43 @@ it('Send again is off while the room does not let you chat', async () => {
     expect(again().disabled).toBe(true);
   } finally {
     chat.roomState.subsOnly = false;
+    ui.done();
+    useAppStore.setState({ currentUser: previous });
+  }
+});
+
+it('a line the room dropped says so once, in its note, and Send again waits for the room to reconnect', async () => {
+  const previous = useAppStore.getState().currentUser;
+  const addToast = useAppStore.getState().addToast;
+  const toasts = vi.fn();
+  useAppStore.setState({ addToast: toasts });
+  const channelsBefore = useChatConnectionStore.getState().channels;
+  chat.sendMessage.mockReset().mockImplementationOnce(async (text: string) => {
+    for (const c of composers) if (c.refused({ ...refusedLine(text), reason: 'chat is not connected' })) break;
+    return false;
+  });
+  const ui = await mount();
+  try {
+    await ui.type('hello chat');
+    await ui.enter();
+    expect(ui.box.value).toBe('hello chat');
+    expect(ui.host.querySelector('[role="alert"]')?.textContent).toContain('Not sent: chat is not connected');
+    expect(toasts).not.toHaveBeenCalled();
+
+    const again = () => Array.from(ui.host.querySelectorAll('button')).find((b) => b.textContent === 'Send again')!;
+    const withHistory = new Map(useChatConnectionStore.getState().channels);
+    withHistory.set('room', { ...withHistory.get('room'), messages: [{ id: 'earlier', content: 'hi', user_id: '9', username: 'other', display_name: 'Other', timestamp: '0', badges: [], tags: {} }] } as never);
+    useChatConnectionStore.setState({ channels: withHistory });
+    chat.isConnected = false;
+    await ui.rerender();
+    expect(again().disabled).toBe(true);
+    chat.isConnected = true;
+    await ui.rerender();
+    expect(again().disabled).toBe(false);
+  } finally {
+    chat.isConnected = true;
+    useChatConnectionStore.setState({ channels: channelsBefore });
+    useAppStore.setState({ addToast });
     ui.done();
     useAppStore.setState({ currentUser: previous });
   }

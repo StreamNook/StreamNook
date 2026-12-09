@@ -4432,7 +4432,6 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
           // does not start.
           if (sent === false) {
             keepUnsent();
-            useAppStore.getState().addToast('Not sent: chat is not connected. Try again in a moment.', 'error');
             return;
           }
           noteChatLineSent();
@@ -6643,7 +6642,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                     <button
                       type="button"
                       onClick={() => void handleSendMessage()}
-                      disabled={(pacedLine && twitchWait > 0) || !!composerRestriction}
+                      disabled={(pacedLine && twitchWait > 0) || !!composerRestriction || !isConnected}
                       className="shrink-0 px-1 font-semibold text-accent hover:opacity-80 disabled:opacity-50"
                     >
                       Send again
