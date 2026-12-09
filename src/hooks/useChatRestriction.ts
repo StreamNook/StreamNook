@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { twitchRoomLogin } from '../utils/providerKey';
 import { formatCountdown } from '../utils/rewardStatus';
+import { setTimeoutUntil } from '../utils/timerUntil';
 
 interface Restriction {
   expires_at_ms: number | null;
@@ -112,8 +113,7 @@ export function useChatRestrictions(channels: readonly string[], accountId: stri
   }, [rooms, accountId, snapshot, now]);
   useEffect(() => {
     if (!Number.isFinite(nextTick)) return;
-    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(1, nextTick - Date.now()));
-    return () => window.clearTimeout(timer);
+    return setTimeoutUntil(nextTick, setNow, Date.now);
   }, [nextTick]);
   return messages;
 }

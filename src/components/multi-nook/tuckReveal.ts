@@ -8,6 +8,7 @@
 import { useEffect, useLayoutEffect, useReducer, useState, type CSSProperties, type RefObject } from 'react';
 import type { MultiNookLayoutMode } from '../../types';
 import { openTuckMenu, setTuckHeld, TUCK_HIDE_MS } from '../../stores/tuckHeldStore';
+import { setTimeoutUntil } from '../../utils/timerUntil';
 
 export { TUCK_HIDE_MS };
 /** How long the pointer rests on the trigger before the bar slides out. */
@@ -339,8 +340,7 @@ export function useTuckReveal({
   const nextTick = nextTuckTick(state);
   useEffect(() => {
     if (nextTick === null) return;
-    const t = window.setTimeout(() => dispatch({ type: 'tick', now: performance.now() }), Math.max(0, nextTick - performance.now()));
-    return () => window.clearTimeout(t);
+    return setTimeoutUntil(nextTick, (now) => dispatch({ type: 'tick', now }));
   }, [nextTick]);
 
   const [domMenu, setDomMenu] = useState(false);
