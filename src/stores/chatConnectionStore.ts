@@ -3396,7 +3396,8 @@ function handleNotice(parsed: any) {
     let refused: BackendChatMessage | null = null;
     for (let i = noticeSlice.messages.length - 1; i >= 0; i--) {
       const m = noticeSlice.messages[i];
-      if (!isUnstampedOwn(m) || m.own_send?.state === 'sending' || m.own_send?.state === 'held') continue;
+      if (m.own_send?.state === 'held') break;
+      if (!isUnstampedOwn(m) || m.own_send?.state === 'sending') continue;
       if ((Number(m.timestamp) || 0) >= cutoff) refused = m;
       break;
     }

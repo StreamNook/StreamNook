@@ -406,6 +406,27 @@ describe('a refused line', () => {
     }
   });
 
+  it('a second msg_rejected NOTICE never reaches past a held line to an older one', async () => {
+    const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
+    await openRooms('automod2');
+    const refused = vi.fn(() => 'restored' as const);
+    const off = subscribeOwnLines({ refused, put: () => false });
+    try {
+      await sendChannelMessage('automod2', 'older line', viewer);
+      await sendChannelMessage('automod2', 'newer line', viewer);
+      const notice = { type: 'NOTICE', channel: 'automod2', msg_id: 'msg_rejected', message: 'Your message is being checked by mods and has not been sent.' };
+      frame(notice);
+      frame(notice);
+      expect(refused).not.toHaveBeenCalled();
+      expect((await ownRows('automod2')).map((m) => [m.content, m.own_send?.state])).toEqual([
+        ['older line', undefined],
+        ['newer line', 'held'],
+      ]);
+    } finally {
+      off();
+    }
+  });
+
   it('a msg_rejected_mandatory NOTICE still hands the line back', async () => {
     const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
     await openRooms('mandatory');
