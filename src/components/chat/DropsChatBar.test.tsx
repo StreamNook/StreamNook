@@ -173,6 +173,14 @@ describe('barLine', () => {
     expect(itemLine).toMatchObject({ linkCue: true, spoken: 'Rifle, link account to claim' });
     expect(renderToStaticMarkup(<DropsChatBarView line={itemLine!} open={false} />)).toContain('>Link account to claim</span>');
   });
+  it('cues the link on a waiting campaign only when its first reward is the game item', () => {
+    const unlinked = { ...notStarted, link_url: 'https://game.example/link', needs_link: true };
+    const badgeFirst = { ...unlinked, drops: [{ ...tier, needs_link: false }, { ...tier, id: 'i', name: 'Rifle', needs_link: true }] };
+    expect(barLine(view({ campaigns: [badgeFirst] }))).toMatchObject({ linkCue: false });
+    expect(barLine(view({ campaigns: [badgeFirst] }))?.linkNotice).not.toBeNull();
+    const itemFirst = { ...unlinked, drops: [{ ...tier, needs_link: true }] };
+    expect(barLine(view({ campaigns: [itemFirst] }))).toMatchObject({ linkCue: true, spoken: 'Jacket, link account to claim' });
+  });
   it('says what a campaign here will start on', () => {
     expect(barLine(view({ campaigns: [notStarted] }))).toMatchObject({ name: 'Jacket', status: 'Starts when you watch', percent: 0 });
     expect(barLine(view({ campaigns: [notStarted, { ...notStarted, id: 'c3' }] }))?.name).toBe('2 rewards to earn here');
