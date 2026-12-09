@@ -508,7 +508,9 @@ impl KickSource {
     /// url was terminal.
     pub async fn resign(&self, channel: &str, quality: &str) -> Result<String> {
         let slug = channel.to_lowercase();
-        let qualities = self.qualities_for(&slug, true).await?;
+        let qualities = self
+            .qualities_for(&slug, true, |slug: String, force| async move { self.fetch_master(&slug, force).await })
+            .await?;
         let (idx, _) = hls_master::select(&qualities, quality)
             .ok_or_else(|| anyhow!("no playable rendition for '{}'", slug))?;
         Ok(qualities[idx].url.clone())
@@ -519,8 +521,13 @@ impl KickSource {
     ///
     /// Without `force`, a master the origin refuses as unauthorized is re-signed
     /// once through the same forced path `resign` uses; a second refusal is
-    /// returned as the error.
-    async fn qualities_for(&self, slug: &str, force: bool) -> Result<Vec<PlaybackQuality>> {
+    /// returned as the error. `fetch` is the master fetch, `fetch_master` in
+    /// the app.
+    async fn qualities_for<F, Fut>(&self, slug: &str, force: bool, mut fetch: F) -> Result<Vec<PlaybackQuality>>
+    where
+        F: FnMut(String, bool) -> Fut,
+        Fut: Future<Output = Result<Vec<PlaybackQuality>>>,
+    {
         if !force {
             if let Ok(cache) = MASTERS.lock() {
                 if let Some(entry) = cache.get(slug) {
@@ -531,10 +538,10 @@ impl KickSource {
             }
         }
 
-        let result = match self.fetch_master(slug, force).await {
+        let result = match fetch(slug.to_string(), force).await {
             Err(e) if !force && signature_refused(&e) => {
                 log::info!("[Kick] signed master for '{}' was refused ({}); re-signing once", slug, e);
-                self.fetch_master(slug, true).await
+                fetch(slug.to_string(), true).await
             }
             other => other,
         };
@@ -612,7 +619,9 @@ impl StreamSource for KickSource {
         quality: &str,
     ) -> Result<ResolvedPlayback> {
         let slug = channel.to_lowercase();
-        let qualities = self.qualities_for(&slug, false).await?;
+        let qualities = self
+            .qualities_for(&slug, false, |slug: String, force| async move { self.fetch_master(&slug, force).await })
+            .await?;
         let (idx, label) = hls_master::select(&qualities, quality)
             .ok_or_else(|| anyhow!("no playable rendition for '{}'", slug))?;
         Ok(ResolvedPlayback {
@@ -1141,6 +1150,23 @@ mod master_resign_tests {
             refused_in_plain_words("xqc", anyhow!("xqc is not live right now")).to_string(),
             "xqc is not live right now"
         );
+    }
+
+    #[tokio::test]
+    async fn a_master_refused_twice_reads_in_plain_words_through_qualities_for() {
+        let calls = std::sync::Arc::new(Mutex::new(Vec::<bool>::new()));
+        let seen = calls.clone();
+        let result = KickSource::new()
+            .qualities_for("refused-twice-slug", false, move |_slug: String, force| {
+                seen.lock().unwrap().push(force);
+                async move { Err(master_error(reqwest::StatusCode::FORBIDDEN)) }
+            })
+            .await;
+        assert_eq!(
+            result.expect_err("a master refused after re-signing is an error").to_string(),
+            "Kick refused this stream. Try again in a minute."
+        );
+        assert_eq!(*calls.lock().unwrap(), vec![false, true]);
     }
 
     #[test]
