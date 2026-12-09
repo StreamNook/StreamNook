@@ -16,25 +16,48 @@ use crate::services::irc_service::{self, IrcService};
 const TABLE_WAIT: Duration = Duration::from_secs(5);
 
 /// Login the made-up line is sent from. It never reaches chat; an empty
-/// `user-id` keeps any viewer's personal 7TV emotes out of the parse.
+/// `user-id` keeps any viewer's personal 7TV emotes out of the parse unless the
+/// caller explicitly asks for a specific chatter's history (`user_id`, SN-815).
 const NICK: &str = "streamnook";
 
 /// Segments for each of `texts` as said in Twitch `channel`, in order. Twitch
 /// emotes match by name (the text carries no positions), the channel's 7TV,
 /// BTTV and FFZ emotes as in a chat row, and no cheermotes (nobody cheered).
+/// When `user_id` is supplied (e.g. a chatter's profile history) and "Show
+/// personal emotes" is enabled, that user's 7TV personal emotes are included too.
 /// A channel with no table yet gives the texts back as plain text.
 #[tauri::command]
-pub async fn parse_text_segments(channel: String, texts: Vec<String>) -> Vec<Vec<MessageSegment>> {
+pub async fn parse_text_segments(
+    channel: String,
+    texts: Vec<String>,
+    user_id: Option<String>,
+) -> Vec<Vec<MessageSegment>> {
     let Some(key) = channel_key(&channel) else {
         return texts.iter().map(|t| plain(t)).collect();
     };
     irc_service::wait_for_channel_emotes(&key, TABLE_WAIT).await;
+    let sender_id = if crate::services::chat_rules::show_personal_emotes() {
+        user_id.as_deref().and_then(sender_key)
+    } else {
+        None
+    };
     let tags = irc_service::with_channel_emotes(&key, |set| {
         texts.iter().map(|t| emotes_tag(t, &set.twitch)).collect::<Vec<_>>()
     })
     .await
     .unwrap_or_else(|| vec![String::new(); texts.len()]);
-    texts.iter().zip(tags).map(|(text, tag)| segments_for(&key, text, &tag)).collect()
+    texts
+        .iter()
+        .zip(tags)
+        .map(|(text, tag)| segments_for(&key, text, &tag, sender_id.as_deref()))
+        .collect()
+}
+
+/// Sanitize an optional Twitch user id so it can sit safely in the `user-id` IRC tag.
+fn sender_key(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    (!trimmed.is_empty() && trimmed.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+        .then(|| trimmed.to_string())
 }
 
 /// The channel as the parse table keys it: a bare lowercase login. Anything
@@ -55,12 +78,13 @@ fn plain(text: &str) -> Vec<MessageSegment> {
 /// `text` parsed as a PRIVMSG to `key` carrying `tag` as its `emotes` tag. The
 /// line parser drops a message's trailing whitespace, so that goes back on as
 /// text and the segments cover the whole string.
-fn segments_for(key: &str, text: &str, tag: &str) -> Vec<MessageSegment> {
+fn segments_for(key: &str, text: &str, tag: &str, sender_id: Option<&str>) -> Vec<MessageSegment> {
     let body = text.trim_end();
     if body.is_empty() || body.contains(['\r', '\n', '\u{1}']) {
         return plain(text);
     }
-    let line = format!("@emotes={tag};user-id= :{NICK}!{NICK}@{NICK}.tmi.twitch.tv PRIVMSG #{key} :{body}");
+    let uid = sender_id.unwrap_or("");
+    let line = format!("@emotes={tag};user-id={uid} :{NICK}!{NICK}@{NICK}.tmi.twitch.tv PRIVMSG #{key} :{body}");
     let Some(msg) = IrcService::parse_live_line(&line) else {
         return plain(text);
     };
@@ -139,7 +163,7 @@ mod tests {
 
     #[test]
     fn trailing_space_survives_the_line_parser() {
-        assert_eq!(joined(&segments_for("textsegs_none", "hello ", "")), "hello ");
+        assert_eq!(joined(&segments_for("textsegs_none", "hello ", "", None)), "hello ");
     }
 
     #[test]
@@ -150,7 +174,7 @@ mod tests {
         set.seven_tv = vec![seven];
         IrcService::install_parse_lookup_for_test("textsegs_wired", &set);
         let text = "Kappa hi catJAM";
-        let segs = segments_for("textsegs_wired", text, "25:0-4");
+        let segs = segments_for("textsegs_wired", text, "25:0-4", None);
         let ids: Vec<_> = segs
             .iter()
             .filter_map(|s| match s {
@@ -160,5 +184,19 @@ mod tests {
             .collect();
         assert_eq!(ids, ["25", "7tv-cat"]);
         assert_eq!(joined(&segs), text);
+    }
+
+    #[tokio::test]
+    async fn sender_id_includes_personal_7tv_emotes() {
+        let mut personal = twitch("7tv-personal", "peepoBelgium");
+        personal.provider = crate::services::emote_service::EmoteProvider::SevenTV;
+        IrcService::set_personal_emotes("sn815-user".into(), "sn815-set".into(), vec![personal]).await;
+        let with_uid = segments_for("textsegs_none", "hi peepoBelgium", "", Some("sn815-user"));
+        assert!(with_uid.iter().any(|s| matches!(
+            s,
+            MessageSegment::Emote { emote_id: Some(id), .. } if id == "7tv-personal"
+        )));
+        let without_uid = segments_for("textsegs_none", "hi peepoBelgium", "", None);
+        assert!(!without_uid.iter().any(|s| matches!(s, MessageSegment::Emote { .. })));
     }
 }

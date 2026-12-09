@@ -3003,8 +3003,13 @@ impl IrcService {
                 let rules = ChatRules::snapshot();
                 let verdict = ChatRules::evaluate(&mut chat_msg, &rules);
                 if !verdict.drop {
-                    // Inbox, mention sound and notification, all from one call.
+                    // Inbox, mention/highlight sound (single-winner across windows), and notification.
                     crate::services::mention_inbox::on_verdict_raw(&chat_msg, &verdict, Some(enhanced_message));
+                    crate::services::mention_ping::on_live_verdict(
+                        &chat_msg,
+                        &verdict,
+                        crate::services::mention_inbox::is_room_muted(&chat_msg),
+                    );
                     crate::services::chat_row_view::stamp(&mut chat_msg);
                     crate::services::late_third_party::note_if_early(&chat_msg, &enhanced_message);
                 }

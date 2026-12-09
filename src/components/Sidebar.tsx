@@ -24,7 +24,7 @@ import { streamMiddleClickHandlers } from '../utils/openInMultiNook';
 import { useStreamAvatars } from '../hooks/useStreamAvatars';
 import { useStreamOnlyFullscreen } from '../hooks/useStreamOnlyFullscreen';
 import { useT } from '../i18n';
-import { useTitleBarAutoHide } from '../hooks/useTitleBarAutoHide';
+import { useTitleBarAutoHide, useTitleBarAutoRevealed } from '../hooks/useTitleBarAutoHide';
 import { useVerticalHidesSidebar } from '../hooks/useVerticalLayout';
 
 import { Logger } from '../utils/logger';
@@ -429,6 +429,7 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
     // Whenever the title bar tucks away (that full screen, or "Hide title bar
     // while watching"), nothing reserves its row and the panel runs to the top.
     const titleBarAutoHides = useTitleBarAutoHide();
+    const titleBarAutoRevealed = useTitleBarAutoRevealed();
     // Vertical screens' "Hide sidebar" does the same while that layout is on,
     // so only the video and chat stay on screen.
     const verticalHidesSidebar = useVerticalHidesSidebar();
@@ -991,7 +992,7 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
             {sidebarMode === 'hidden' && !visible && (
                 <div
                     ref={edgeTriggerRef}
-                    className={`fixed ${onRight ? 'right-0' : 'left-0'} top-0 h-full z-50`}
+                    className={`fixed ${onRight ? 'right-0' : 'left-0'} ${titleBarAutoHides ? 'top-10 bottom-0' : 'top-0 h-full'} z-50`}
                     style={{ width: HIDDEN_TRIGGER_ZONE }}
                     onMouseEnter={() => setIsEdgeHovered(true)}
                 />
@@ -1008,7 +1009,7 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                 className={`
                     sn-sidebar-panel
                     ${onRight ? 'border-l' : 'border-r'} border-borderSubtle flex flex-col flex-shrink-0
-                    ${slidesIn ? 'transition-[width,min-width,opacity,transform,visibility]' : 'transition-[width,min-width,opacity,transform]'} duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]
+                    ${slidesIn ? 'transition-[top,width,min-width,opacity,transform,visibility]' : 'transition-[top,width,min-width,opacity,transform]'} duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]
                     ${isOverlay
                         // Overlay panels are position:fixed, so a percentage height
                         // resolves against the viewport. Anchoring top (below the
@@ -1019,9 +1020,10 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                         // MUST track the title bar height (h-[40px] in TitleBar.tsx);
                         // when it lagged at top-8 the panel rode up under the bar and
                         // its frosted backing clipped the title-bar action icons.
-                        // While the bar tucks away the panel runs the full
-                        // height, and the bar overlays it when it comes back.
-                        ? `fixed ${onRight ? 'right-0' : 'left-0'} ${titleBarAutoHides ? 'top-0' : 'top-10'} bottom-0 z-50`
+                        // While the bar is tucked away the panel runs full height;
+                        // when the hover bar pops out, clear its 40px band so they
+                        // never overlap in the top corner (SN-809).
+                        ? `fixed ${onRight ? 'right-0' : 'left-0'} ${titleBarAutoHides && !titleBarAutoRevealed ? 'top-0' : 'top-10'} bottom-0 z-50`
                         // pt-10 clears the floating title bar, which no longer
                         // reserves those 40px for anyone. Padding rather than a
                         // margin so the panel's own backing still reaches the top

@@ -853,6 +853,13 @@ function DockTab({
           setOver(false);
           onDropOn();
         }}
+        onMouseDown={(e) => {
+          // Activate on left press so slight pointer drift on a `draggable` tab
+          // never turns a tab click into a swallowed drag in WebView2 (SN-810).
+          if (e.button === 0 && !(e.target as Element).closest('button') && !active) {
+            void showDockedChat(key);
+          }
+        }}
         onClick={() => void showDockedChat(key)}
         onAuxClick={(e) => {
           // Middle click closes, as on any tab.

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { patchSettings } from '../utils/settingsBroadcast';
-import { useAppStore, type StreamStartResult } from './AppStore';
+import { registerMultiNookExitHook, useAppStore, type StreamStartResult } from './AppStore';
 import { DEFAULT_MULTI_NOOK_LAYOUT, type AudioBoostSettings, MultiNookLayout, MultiNookSlot, MultiNookPresetChannel, MultiNookRaid, MultiNookTileMeta, TwitchStream } from '../types';
 import type { ProviderId } from '../types/providers';
 import { makeKey, parseKey } from '../utils/providerKey';
@@ -1365,4 +1365,9 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     }
   }
 }));
+
+registerMultiNookExitHook(() => {
+  const s = usemultiNookStore.getState();
+  return s.isMultiNookActive ? s.toggleMultiNook() : null;
+});
 

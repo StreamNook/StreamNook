@@ -610,6 +610,15 @@ const VideoPlayer = () => {
 
   // Memory Leak Prevention Refs for closures / timeouts
   const volumeDebounceRef = useRef<NodeJS.Timeout | null>(null);
+  // True when browser autoplay policy forced muted start (SN-787): never persist
+  // that synthetic mute to settings, and clear it the instant the user unmutes.
+  const autoplayMutedRef = useRef<boolean>(false);
+  // Tracks the last volume/muted values applied or persisted so async settings
+  // save echoes never overwrite an in-flight user unmute click (SN-787).
+  const lastSyncedAudioRef = useRef<{ volume: number; muted: boolean }>({
+    volume: playerSettings.volume,
+    muted: playerSettings.muted,
+  });
   const bufferGateTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const onPlayingRef = useRef<(() => void) | null>(null);
   const onLoadedMetadataRef = useRef<(() => void) | null>(null);
@@ -1089,6 +1098,7 @@ const VideoPlayer = () => {
       clearTimeout(volumeDebounceRef.current);
       volumeDebounceRef.current = null;
     }
+    autoplayMutedRef.current = false;
 
     // Read settings from ref to avoid dependency on playerSettings
     // This prevents player recreation when only volume/muted changes
@@ -1161,8 +1171,19 @@ const VideoPlayer = () => {
 
       // Persist volume/muted changes back to settings (native controls path)
       const onVolumeChange = () => {
+        if (!video.muted && video.volume === 0) {
+          video.volume = playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+          return;
+        }
+        if (autoplayMutedRef.current) {
+          if (video.muted) return;
+          autoplayMutedRef.current = false;
+        }
+        const v = video.volume;
+        const m = video.muted;
+        lastSyncedAudioRef.current = { volume: v, muted: m };
         if (volumeDebounceRef.current) clearTimeout(volumeDebounceRef.current);
-        volumeDebounceRef.current = setTimeout(() => persistPlayerVolume(video.volume, video.muted), 300);
+        volumeDebounceRef.current = setTimeout(() => persistPlayerVolume(v, m), 300);
       };
       video.addEventListener('volumechange', onVolumeChange);
 
@@ -1171,6 +1192,7 @@ const VideoPlayer = () => {
         if (playPromise !== undefined) {
           playPromise.catch(e => {
             Logger.debug('[Media] MP4 autoplay failed, trying muted:', e);
+            autoplayMutedRef.current = true;
             video.muted = true;
             video.play().catch(e2 => Logger.debug('[Media] Muted MP4 play also failed:', e2));
           });
@@ -1915,6 +1937,17 @@ const VideoPlayer = () => {
             if (!playerRef.current) return;
             const newVolume = playerRef.current.volume;
             const newMuted = playerRef.current.muted;
+            // Unmuting at 0 volume would leave Plyr's mute button visually stuck pressed (SN-787).
+            if (!newMuted && newVolume === 0) {
+              playerRef.current.volume =
+                playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+              return;
+            }
+            if (autoplayMutedRef.current) {
+              if (newMuted) return;
+              autoplayMutedRef.current = false;
+            }
+            lastSyncedAudioRef.current = { volume: newVolume, muted: newMuted };
 
             // Debounce to avoid hammering the backend on every slider tick
             if (volumeDebounceRef.current) clearTimeout(volumeDebounceRef.current);
@@ -1956,7 +1989,9 @@ const VideoPlayer = () => {
                 return;
               }
               video.play().catch(() => {
-                video.muted = true;
+                autoplayMutedRef.current = true;
+                if (playerRef.current) playerRef.current.muted = true;
+                else video.muted = true;
                 video.play().catch(() => Logger.debug('[HLS] LL muted autoplay also failed'));
               });
             };
@@ -2407,7 +2442,9 @@ const VideoPlayer = () => {
         Logger.debug(`[HLS] Buffer gate cleared: ${depth.toFixed(1)}s buffered, edge ${bufEnd.toFixed(1)}, snap to ${target.toFixed(1)} — starting playback`);
         video.play().catch(e => {
           Logger.debug('[HLS] Autoplay failed:', e);
-          video.muted = true;
+          autoplayMutedRef.current = true;
+          if (playerRef.current) playerRef.current.muted = true;
+          else video.muted = true;
           video.play().catch(() => Logger.debug('[HLS] Muted autoplay also failed'));
         });
       });
@@ -2718,6 +2755,16 @@ const VideoPlayer = () => {
         if (!playerRef.current) return;
         const newVolume = playerRef.current.volume;
         const newMuted = playerRef.current.muted;
+        if (!newMuted && newVolume === 0) {
+          playerRef.current.volume =
+            playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
+          return;
+        }
+        if (autoplayMutedRef.current) {
+          if (newMuted) return;
+          autoplayMutedRef.current = false;
+        }
+        lastSyncedAudioRef.current = { volume: newVolume, muted: newMuted };
 
         if (volumeDebounceRef.current) clearTimeout(volumeDebounceRef.current);
         volumeDebounceRef.current = setTimeout(() => persistPlayerVolume(newVolume, newMuted), 300);
@@ -2961,11 +3008,23 @@ const VideoPlayer = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [streamUrl, updateLiveTimeDisplay]);
 
-  // Update volume when settings change (still muted while a hold is on)
+  // Update volume when settings change externally (still muted while a hold is on).
+  // Skip values that match what this player just applied/persisted so an async
+  // settings save echo cannot revert an in-flight user unmute click (SN-787).
   useEffect(() => {
-    if (playerRef.current) {
+    const prev = lastSyncedAudioRef.current;
+    const volumeChanged = prev.volume !== playerSettings.volume;
+    const mutedChanged = prev.muted !== playerSettings.muted;
+    lastSyncedAudioRef.current = { volume: playerSettings.volume, muted: playerSettings.muted };
+    if (!playerRef.current) return;
+    if (volumeChanged && playerRef.current.volume !== playerSettings.volume) {
       playerRef.current.volume = playerSettings.volume;
-      playerRef.current.muted = soloStartMuted(playerSettings.muted);
+    }
+    if (mutedChanged && !autoplayMutedRef.current) {
+      const targetMuted = soloStartMuted(playerSettings.muted);
+      if (playerRef.current.muted !== targetMuted) {
+        playerRef.current.muted = targetMuted;
+      }
     }
   }, [playerSettings.volume, playerSettings.muted]);
 

@@ -64,7 +64,6 @@ import { hasNoStillFrame, markNoStillFrame, sevenTvSrcSet, staticEmoteUrl, stati
 import { emoteImageRetry } from '../utils/emoteImageRetry';
 import { flashTitle } from '../utils/titleFlasher';
 import { useStillChat } from '../utils/lowPower';
-import { playSoundThrottled } from '../utils/notificationSound';
 import { chatterId, chatterProvider } from '../utils/chatterIdentity';
 import type { ProviderId } from '../types/providers';
 import { isHomeRow, rowProvider } from '../utils/chatAuthority';
@@ -1501,30 +1500,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     };
   }, [stamped, parsed.metadata]);
 
-  // Fire the phrase's sound on first render if one is configured. Cooldown +
-  // backfill guard (see notificationSound.ts) make this safe to call on every
-  // matched message — historical replays don't trigger, and fast-repeating
-  // matches are throttled per phrase.
-  useEffect(() => {
-    if (!phraseMatch?.sound_id) return;
-    const sentTsRaw = parsed.tags.get('tmi-sent-ts');
-    const sentTs = sentTsRaw ? parseInt(sentTsRaw, 10) : NaN;
-    const rawReceived =
-      typeof message === 'object' && message !== null
-        ? (message as unknown as { received_at_ms?: unknown }).received_at_ms
-        : undefined;
-    const receivedAtMs = typeof rawReceived === 'number' ? rawReceived : null;
-    playSoundThrottled({
-      key: phraseMatch.phrase_id,
-      soundId: phraseMatch.sound_id,
-      cooldownMs: phraseMatch.cooldown_ms,
-      fromBackfill: parsed.metadata?.from_backfill === true,
-      receivedAtMs,
-      sentAtMs: Number.isFinite(sentTs) ? sentTs : null,
-    });
-    // phraseMatch is memoized on the message and the highlight settings, and
-    // parsed.tags is fixed for the row, so this still fires once per match.
-  }, [phraseMatch, parsed.tags, parsed.metadata?.from_backfill, message]);
+  // Highlight and mention sounds are owned by Rust (`mention_ping::on_live_verdict`
+  // + `useMentionPing`) so each live message claims and plays once across all open
+  // windows/panes and never replays on late cosmetic/emote re-stamps.
 
   // Window-title flash. Fires on any highlight match (phrase/user/badge) when
   // the user has opted in globally AND the window is currently blurred.

@@ -3336,6 +3336,11 @@ function TabButton({
           .join(', ')}
         draggable
         onDragStart={onDragStart}
+        onMouseDown={(e) => {
+          // Activate on left press so slight pointer drift on a `draggable` tab
+          // button never swallows clicks in WebView2 after typing in chat (SN-810).
+          if (e.button === 0 && !isActive) onSelect();
+        }}
         onClick={onSelect}
         onContextMenu={onContextMenu}
         className={`relative flex items-center justify-center px-7 py-2 portrait:py-2.5 text-xs portrait:text-sm font-bold tracking-wide ${

@@ -1264,6 +1264,13 @@ let stopInFlight: Promise<void> | null = null;
 async function settleStop(): Promise<void> {
   while (stopInFlight) await stopInFlight.catch(() => {});
 }
+/** Optional hook registered by `multiNookStore` on load so solo starts can exit
+ *  MultiNook synchronously when idle (zero extra microtasks) and await teardown
+ *  only when MultiNook is actually open (SN-787). */
+let exitMultiNookIfActiveHook: (() => Promise<void> | void | null) | null = null;
+export function registerMultiNookExitHook(fn: () => Promise<void> | void | null): void {
+  exitMultiNookIfActiveHook = fn;
+}
 /** The most recent rewind / back-to-live swap, so a superseded swap only
  *  releases the loader freeze it set itself. */
 let lastSwapSeq = 0;
@@ -3540,6 +3547,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (get().isBooting && isMainWindow()) noteBootAction(invoke);
     // A close still running (Home shows before it ends) finishes first.
     await settleStop();
+    // Joining a solo stream (e.g. from a live notification) exits MultiNook so
+    // the solo player is visible and interactive instead of buried behind the grid (SN-787).
+    const exitMultiNook = exitMultiNookIfActiveHook?.();
+    if (exitMultiNook) await exitMultiNook.catch(() => {});
     // A live start ends any VOD/clip chat replay, on every provider. This is the
     // one entry that never went through stopStream (playMedia does), so a VOD
     // or offline-chat session followed by a sidebar click, or the "just went
@@ -3709,6 +3720,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (get().isBooting && isMainWindow()) noteBootAction(invoke);
     // A close still running (Home shows before it ends) finishes first.
     await settleStop();
+    // Joining a solo stream (e.g. from a live notification) exits MultiNook so
+    // the solo player is visible and interactive instead of buried behind the grid (SN-787).
+    const exitMultiNook = exitMultiNookIfActiveHook?.();
+    if (exitMultiNook) await exitMultiNook.catch(() => {});
     // Shares the Twitch start sequence: a newer stream start or room open wins,
     // and this one then touches nothing.
     const seq = ++twitchStartSeq;

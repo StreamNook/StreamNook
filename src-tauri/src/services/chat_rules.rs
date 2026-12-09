@@ -1008,6 +1008,17 @@ fn platform_own_cell() -> &'static RwLock<HashMap<String, Identity>> {
 
 pub struct ChatRules;
 
+/// A sound attached to a matched highlight rule (phrase, user, or badge),
+/// carried on `Verdict` even when a mention or reply suppressed the visual
+/// highlight so Rust's single-winner `mention_ping` can play it (and fall back
+/// to it when `mention_sound` is off) without double-firing or self-pinging.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HighlightSound {
+    pub rule_id: String,
+    pub sound_id: String,
+    pub cooldown_ms: u64,
+}
+
 pub struct Verdict {
     /// The message must not reach any window.
     pub drop: bool,
@@ -1023,6 +1034,9 @@ pub struct Verdict {
     /// A gift notice that gives the viewer a sub (`gift_to_me`). It counts
     /// as a mention too, so the row wears the mention highlight.
     pub gift_to_me: bool,
+    /// Sound from the first matching highlight rule on another user's message,
+    /// kept even when `mentioned || reply_to_me` suppressed visual highlight.
+    pub highlight_sound: Option<HighlightSound>,
 }
 
 /// Full result of one evaluation, applied to the message after the borrowed
@@ -1035,6 +1049,7 @@ struct Evaluation {
     reply_to_me: bool,
     is_own: bool,
     highlight: Option<HighlightStamp>,
+    highlight_sound: Option<HighlightSound>,
     built_in: Option<BuiltInStamp>,
     filter_ids: Vec<String>,
     suspicious: Option<String>,
@@ -1051,6 +1066,7 @@ impl Evaluation {
             reply_to_me: false,
             is_own: false,
             highlight: None,
+            highlight_sound: None,
             built_in: None,
             filter_ids: Vec::new(),
             suspicious: None,
@@ -1067,6 +1083,7 @@ impl Evaluation {
             name_hit: self.name_hit,
             phrase_hit: self.highlight.as_ref().is_some_and(|h| h.kind == "phrase"),
             gift_to_me: self.gift_to_me,
+            highlight_sound: self.highlight_sound.clone(),
         }
     }
 }
@@ -1120,7 +1137,11 @@ impl ChatRules {
     /// (login, user id) of the IRC account, for mention and self detection.
     pub fn set_own_identity(login: &str, user_id: &str) {
         if let Ok(mut g) = own_cell().write() {
-            *g = Some((login.to_lowercase(), user_id.to_string()));
+            if login.is_empty() && user_id.is_empty() {
+                *g = None;
+            } else {
+                *g = Some((login.to_lowercase(), user_id.to_string()));
+            }
         }
         // A new account starts with only its login; its display name follows.
         if let Ok(mut g) = own_target_cell().write() {
@@ -1469,26 +1490,27 @@ impl ChatRules {
             };
 
         // 3. Highlight rules: phrase, then user, then badge; first wins. A
-        //    mention or reply suppresses them so sound and animation never
-        //    double-fire (mirrors the retired JS matcher).
-        let mut highlight: Option<HighlightStamp> = None;
-        if !mentioned && !reply_to_me && !rules.is_empty_highlights() {
+        //    mention or reply suppresses the visual highlight stamp so two
+        //    tints never collide, but we still capture any sound attached to a
+        //    matched rule on another user's message so `mention_ping` can fall
+        //    back to it when `mention_sound` is off (never on your own sends).
+        let mut matched_rule: Option<(&'static str, &RuleMeta)> = None;
+        if !rules.is_empty_highlights() {
             if let Some(set) = &rules.phrase_set {
                 if let Some(idx) = set.matches(facts.content).iter().next() {
-                    let m = &rules.phrase_meta[idx];
-                    highlight = Some(stamp("phrase", m));
+                    matched_rule = Some(("phrase", &rules.phrase_meta[idx]));
                 }
             }
-            if highlight.is_none() && !rules.users.is_empty() {
+            if matched_rule.is_none() && !rules.users.is_empty() {
                 let m = rules
                     .users
                     .get(&facts.display_lower)
                     .or_else(|| rules.users.get(&facts.login));
                 if let Some(m) = m {
-                    highlight = Some(stamp("user", m));
+                    matched_rule = Some(("user", m));
                 }
             }
-            if highlight.is_none() && !rules.badges.is_empty() {
+            if matched_rule.is_none() && !rules.badges.is_empty() {
                 'outer: for b in &rules.badges {
                     for k in &facts.badge_keys {
                         let hit = if b.wildcard {
@@ -1497,13 +1519,29 @@ impl ChatRules {
                             k == &b.key
                         };
                         if hit {
-                            highlight = Some(stamp("badge", &b.meta));
+                            matched_rule = Some(("badge", &b.meta));
                             break 'outer;
                         }
                     }
                 }
             }
         }
+        let mut highlight: Option<HighlightStamp> = if !mentioned && !reply_to_me {
+            matched_rule.map(|(kind, m)| stamp(kind, m))
+        } else {
+            None
+        };
+        let highlight_sound: Option<HighlightSound> = if !is_own {
+            matched_rule.and_then(|(_, m)| {
+                m.sound_id.as_ref().map(|sound_id| HighlightSound {
+                    rule_id: m.id.clone(),
+                    sound_id: sound_id.clone(),
+                    cooldown_ms: m.cooldown_ms,
+                })
+            })
+        } else {
+            None
+        };
 
         // 3b. Automation highlights (P3): after the badge highlights, only for
         //     a row nothing else highlighted, never your own message and never
@@ -1564,6 +1602,7 @@ impl ChatRules {
             reply_to_me,
             is_own,
             highlight,
+            highlight_sound,
             built_in,
             filter_ids,
             suspicious: facts.suspicious.clone(),
@@ -3404,5 +3443,31 @@ mod tests {
         shared.shared_chat = true;
         assert!(stamped(vec![shared], &mut partner));
         set_automation_highlights(vec![]);
+    }
+
+    #[test]
+    fn mention_preserves_highlight_sound_and_own_message_never_pings() {
+        let _id_lock = ChatRules::own_identity_test_lock();
+        ChatRules::set_own_identity("zoox_", "999");
+        let rules = rules_from(
+            r##"{"phrases":[{"id":"p1","pattern":"zoox_","enabled":true,"color":"#ff0000","sound_id":"boop"}]}"##,
+            "{}",
+            "{}",
+        );
+        // Another chatter mentioning @ZoOx_ suppresses visual highlight but keeps highlight_sound for fallback.
+        let mut from_other = msg("br_winters", "@ZoOx_ did pings fix for you");
+        from_other.user_id = "123".into();
+        let v_other = eval_with(&rules, &mut from_other);
+        assert!(v_other.mentioned);
+        assert!(!v_other.matched_highlight);
+        assert_eq!(v_other.highlight_sound.as_ref().map(|h| h.sound_id.as_str()), Some("boop"));
+
+        // Own message typing @zoOx_ never triggers highlight_sound.
+        let mut from_self = msg("zoox_", "@zoOx_");
+        from_self.user_id = "999".into();
+        let v_self = eval_with(&rules, &mut from_self);
+        assert!(!v_self.mentioned);
+        assert!(v_self.highlight_sound.is_none());
+        ChatRules::set_own_identity("", "");
     }
 }

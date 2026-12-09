@@ -26,12 +26,49 @@ export function buildEmoteNameMap(emotes: EmoteSet | null | undefined): Map<stri
 }
 
 /** A plain-text message split into its whitespace-delimited words and the
- *  whitespace between them, each word with the emote its name resolves to. */
+ *  whitespace between them, each word with the emote its name resolves to.
+ *  Strips invisible Twitch duplicate-bypass characters (`\u{E0000}`). */
 export function emoteWords(text: string, emoteMap: EmoteWordMap): Array<{ text: string; emote?: Emote }> {
-  return text.split(/(\s+)/).map((tok) => {
+  const cleaned = text.replace(/\u{E0000}/gu, '').trimEnd();
+  return cleaned.split(/(\s+)/).map((tok) => {
     const emote = emoteMap.get(tok);
     return emote ? { text: tok, emote } : { text: tok };
   });
+}
+
+export type EmoteTextPart =
+  | { kind: 'text'; text: string }
+  | { kind: 'emotes'; emotes: Emote[] };
+
+/** Group zero-width overlay emotes onto the preceding emote (dropping the
+ *  intervening whitespace), matching live chat (`ChatMessage.tsx`, SN-815). */
+export function groupEmoteParts(
+  tokens: ReadonlyArray<{ text: string; emote?: Emote }>,
+): EmoteTextPart[] {
+  const out: EmoteTextPart[] = [];
+  for (const tok of tokens) {
+    if (!tok.text) continue;
+    if (tok.emote) {
+      if (tok.emote.isZeroWidth) {
+        // Look past a single whitespace separator to stack onto the preceding emote.
+        const last = out[out.length - 1];
+        const prev = out[out.length - 2];
+        if (last?.kind === 'emotes') {
+          last.emotes.push(tok.emote);
+          continue;
+        }
+        if (last?.kind === 'text' && /^\s+$/.test(last.text) && prev?.kind === 'emotes') {
+          out.pop();
+          prev.emotes.push(tok.emote);
+          continue;
+        }
+      }
+      out.push({ kind: 'emotes', emotes: [tok.emote] });
+    } else {
+      out.push({ kind: 'text', text: tok.text });
+    }
+  }
+  return out;
 }
 
 const providerOfUrl = (url: string): Emote['provider'] => {
@@ -68,19 +105,29 @@ export function emoteWordMap(segments: readonly MessageSegment[], emotes: EmoteS
     if (seg.type !== 'emote' || map.has(seg.content)) continue;
     const id = seg.emote_id ?? seg.content;
     const known = index?.get(setKey(seg.content, id));
-    map.set(
-      seg.content,
-      known ?? { id, name: seg.content, url: seg.emote_url, provider: providerOfUrl(seg.emote_url), isZeroWidth: seg.is_zero_width },
-    );
+    const resolved: Emote = known
+      ? seg.is_zero_width && !known.isZeroWidth
+        ? { ...known, isZeroWidth: true }
+        : known
+      : { id, name: seg.content, url: seg.emote_url, provider: providerOfUrl(seg.emote_url), isZeroWidth: seg.is_zero_width };
+    map.set(seg.content, resolved);
   }
   return map;
 }
 
 /** Rust's segments for each text as said in a Twitch channel, cut by the same
  *  parser and channel table as a chat row. Null when the ask failed. */
-export async function parseTextSegments(channel: string, texts: string[]): Promise<MessageSegment[][] | null> {
+export async function parseTextSegments(
+  channel: string,
+  texts: string[],
+  userId?: string,
+): Promise<MessageSegment[][] | null> {
   try {
-    return await invoke<MessageSegment[][]>('parse_text_segments', { channel, texts });
+    return await invoke<MessageSegment[][]>('parse_text_segments', {
+      channel,
+      texts,
+      ...(userId ? { userId } : {}),
+    });
   } catch {
     return null;
   }
@@ -89,12 +136,17 @@ export async function parseTextSegments(channel: string, texts: string[]): Promi
 // Answers per loaded set: a set that has not changed reuses them, so a card
 // opened again draws its emotes on the first frame.
 const answerCache = new WeakMap<EmoteSet, Map<string, EmoteWordMap>>();
-const answerKey = (channel: string, text: string) => `${channel}\u0000${text}`;
+const answerKey = (channel: string, userId: string, showPersonal: boolean, text: string) =>
+  `${channel}\u0000${userId}\u0000${showPersonal ? '1' : '0'}\u0000${text}`;
 
 export interface TextEmotesTarget {
   provider: ProviderId;
   /** The channel's login (Twitch) or slug. */
   channel: string | null | undefined;
+  /** Optional Twitch user id so that chatter's 7TV personal emotes resolve (SN-815). */
+  userId?: string | null | undefined;
+  /** Mirrors `settings.chat_design.show_personal_emotes` so cache invalidates on toggle. */
+  showPersonalEmotes?: boolean;
 }
 
 /**
@@ -113,38 +165,43 @@ export function useTextEmotes(
 ): (text: string) => EmoteWordMap {
   const { provider } = target;
   const channel = target.channel?.toLowerCase() ?? '';
+  const userId = target.userId?.trim() ?? '';
+  const showPersonal = target.showPersonalEmotes !== false;
   const viaRust = provider === 'twitch' && !!channel;
   const nameMap = useMemo(() => (viaRust ? null : buildEmoteNameMap(emotes)), [viaRust, emotes]);
 
+  const scopeKey = `${channel}\u0000${userId}\u0000${showPersonal ? '1' : '0'}`;
   const textsKey = useMemo(() => [...new Set(texts)].filter((t) => t.trim()).join('\u0001'), [texts]);
-  const [held, setHeld] = useState<{ channel: string; answers: Map<string, EmoteWordMap> } | null>(null);
+  const [held, setHeld] = useState<{ scope: string; answers: Map<string, EmoteWordMap> } | null>(null);
 
   useEffect(() => {
     if (!viaRust || !emotes || !textsKey) return;
     const cached = answerCache.get(emotes) ?? new Map<string, EmoteWordMap>();
     answerCache.set(emotes, cached);
-    const missing = textsKey.split('\u0001').filter((t) => !cached.has(answerKey(channel, t)));
+    const missing = textsKey.split('\u0001').filter((t) => !cached.has(answerKey(channel, userId, showPersonal, t)));
     if (missing.length === 0) return;
     let live = true;
-    void parseTextSegments(channel, missing).then((lists) => {
+    void parseTextSegments(channel, missing, userId || undefined).then((lists) => {
       if (!lists) return;
-      missing.forEach((t, i) => cached.set(answerKey(channel, t), emoteWordMap(lists[i] ?? [], emotes)));
+      missing.forEach((t, i) =>
+        cached.set(answerKey(channel, userId, showPersonal, t), emoteWordMap(lists[i] ?? [], emotes)),
+      );
       if (!live) return;
       setHeld((prev) => {
-        const answers = new Map(prev?.channel === channel ? prev.answers : undefined);
-        for (const t of missing) answers.set(t, cached.get(answerKey(channel, t))!);
-        return { channel, answers };
+        const answers = new Map(prev?.scope === scopeKey ? prev.answers : undefined);
+        for (const t of missing) answers.set(t, cached.get(answerKey(channel, userId, showPersonal, t))!);
+        return { scope: scopeKey, answers };
       });
     });
     return () => {
       live = false;
     };
-  }, [viaRust, channel, emotes, textsKey]);
+  }, [viaRust, channel, userId, showPersonal, scopeKey, emotes, textsKey]);
 
   return (text: string) => {
     if (nameMap) return nameMap;
-    const fresh = emotes ? answerCache.get(emotes)?.get(answerKey(channel, text)) : undefined;
-    return fresh ?? (held?.channel === channel ? held.answers.get(text) : undefined) ?? NO_WORDS;
+    const fresh = emotes ? answerCache.get(emotes)?.get(answerKey(channel, userId, showPersonal, text)) : undefined;
+    return fresh ?? (held?.scope === scopeKey ? held.answers.get(text) : undefined) ?? NO_WORDS;
   };
 }
 
@@ -157,28 +214,47 @@ interface EmoteTextProps {
 }
 
 // Render plain text, swapping whitespace-delimited words that are emotes for
-// inline emote images. For surfaces that arrive as plain text with no IRC
-// emote ranges, such as prediction outcomes and pinned messages (the open pin
-// and the collapsed pin bar in ChatWidget).
+// inline emote images (stacking zero-width overlays onto the preceding emote).
 export function EmoteText({
   text,
   emoteMap,
   keyPrefix = 'et',
   imgClassName = 'inline-block align-middle object-contain h-5 max-h-5',
 }: EmoteTextProps) {
+  const parts = groupEmoteParts(emoteWords(text, emoteMap));
   return (
     <>
-      {emoteWords(text, emoteMap).map(({ text: tok, emote }, i) => {
-        if (!emote) return <span key={`${keyPrefix}-${i}`}>{tok}</span>;
+      {parts.map((part, i) => {
+        if (part.kind === 'text') return <span key={`${keyPrefix}-${i}`}>{part.text}</span>;
+        if (part.emotes.length === 1) {
+          const emote = part.emotes[0];
+          return (
+            <Tooltip key={`${keyPrefix}-${i}`} content={emote.name}>
+              <img
+                src={emote.url}
+                alt={emote.name}
+                className={imgClassName}
+                loading="lazy"
+                draggable={false}
+              />
+            </Tooltip>
+          );
+        }
         return (
-          <Tooltip key={`${keyPrefix}-${i}`} content={emote.name}>
-            <img
-              src={emote.url}
-              alt={emote.name}
-              className={imgClassName}
-              loading="lazy"
-              draggable={false}
-            />
+          <Tooltip key={`${keyPrefix}-${i}`} content={part.emotes.map((e) => e.name).join(' + ')}>
+            <span className="inline-grid items-center justify-items-center align-middle">
+              {part.emotes.map((emote, j) => (
+                <img
+                  key={`${keyPrefix}-${i}-${j}`}
+                  src={emote.url}
+                  alt={emote.name}
+                  style={{ gridArea: '1 / 1' }}
+                  className={imgClassName}
+                  loading="lazy"
+                  draggable={false}
+                />
+              ))}
+            </span>
           </Tooltip>
         );
       })}

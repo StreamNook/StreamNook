@@ -2205,6 +2205,13 @@ fn flush(include_clock: bool) -> Result<(), String> {
 // The one entry point for live messages
 // ---------------------------------------------------------------------------
 
+/// True when the viewer muted mention notifications for this message's room.
+pub fn is_room_muted(msg: &ChatMessage) -> bool {
+    let platform = if msg.provider.is_empty() { "twitch" } else { msg.provider.as_str() };
+    let room = room_key(platform, &msg.channel);
+    config().muted.contains(&room)
+}
+
 /// Called for each live message after the rule engine judged it, from the
 /// Twitch IRC lane and the provider lane.
 pub fn on_verdict(msg: &ChatMessage, verdict: &Verdict) {
@@ -2249,16 +2256,9 @@ pub fn on_verdict_raw(msg: &ChatMessage, verdict: &Verdict, raw: Option<&str>) {
     if entry.pin_from_ms.is_some() {
         crate::services::mention_pins::on_filed();
     }
-    // Already filed (a second pane, a replayed backlog): no second ping.
+    // Already filed (a second pane, a replayed backlog): no second notice.
     let Some((true, visible)) = visible else { return };
     let gift = kind == MentionKind::Gift;
-    // A gift to you sounds like a mention: it is about you.
-    let mentioned = kind == MentionKind::Mention || gift;
-    let reply = kind == MentionKind::Reply;
-    // A highlight phrase already plays its own rule's sound.
-    if mentioned || reply {
-        crate::services::mention_ping::on_live_message(msg, mentioned, reply);
-    }
     // A chat on screen saw a mention happen; a gift card is easy to miss
     // there (it scrolls by, or folds into its gift bomb), so it is announced
     // all the same.
@@ -3809,6 +3809,7 @@ mod tests {
             name_hit: None,
             phrase_hit: phrase,
             gift_to_me: false,
+            highlight_sound: None,
         }
     }
 

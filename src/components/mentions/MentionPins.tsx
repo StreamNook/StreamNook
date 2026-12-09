@@ -19,7 +19,7 @@
 
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { X } from 'phosphor-react';
+import { ArrowBendUpLeft, X } from 'phosphor-react';
 import ChatMessage from '../ChatMessage';
 import { ProviderLogo } from '../ProviderLogo';
 import { Tooltip } from '../ui/Tooltip';
@@ -95,11 +95,12 @@ interface PinRowProps {
   warm: boolean;
   onOpen: (pin: MentionPin) => void;
   onDismiss: (pin: MentionPin) => void;
+  onReply?: (pin: MentionPin) => void;
   onUsernameClick?: (pin: MentionPin, e: React.MouseEvent) => void;
 }
 
-/** One pin: its channel mark, its real row, its clock and X. */
-const PinRow = memo(function PinRow({ pin, phone, warm, onOpen, onDismiss, onUsernameClick }: PinRowProps) {
+/** One pin: its channel mark, its real row, its reply button, clock and X. */
+const PinRow = memo(function PinRow({ pin, phone, warm, onOpen, onDismiss, onReply, onUsernameClick }: PinRowProps) {
   useWarmPinChatter(pin, warm);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -113,6 +114,7 @@ const PinRow = memo(function PinRow({ pin, phone, warm, onOpen, onDismiss, onUse
     };
   }, []);
   const mark = pin.channel_mark;
+  const showReply = !!onReply && !mark;
   const info = useMemo(
     () => ({ rev: pin.rev, dayLabel: pin.day ? dayLabelFor(pin.entry.at_ms) : null }),
     [pin.rev, pin.day, pin.entry.at_ms],
@@ -142,11 +144,17 @@ const PinRow = memo(function PinRow({ pin, phone, warm, onOpen, onDismiss, onUse
         role="button"
         tabIndex={0}
         aria-label={`${pin.entry.sender_name || pin.entry.sender_login} ${reply ? 'replied to you' : 'mentioned you'}. Open it`}
-        // The row's own right padding makes room for the clock, the run count and X (their
-        // widths and the inset, plus a little air), so a row's tint (a gift's wash) runs to the
+        // The row's own right padding makes room for the reply button, clock, run count and X
+        // (their widths and the inset, plus a little air), so a row's tint runs to the
         // card's edge and no word ever runs under the controls.
         className={`cursor-pointer ${
-          phone ? (pin.run > 1 ? '[&>*]:!pr-[78px]' : '[&>*]:!pr-[54px]') : pin.run > 1 ? '[&>*]:!pr-[70px]' : '[&>*]:!pr-[46px]'
+          showReply
+            ? phone
+              ? pin.run > 1 ? '[&>*]:!pr-[114px]' : '[&>*]:!pr-[90px]'
+              : pin.run > 1 ? '[&>*]:!pr-[98px]' : '[&>*]:!pr-[74px]'
+            : phone
+              ? pin.run > 1 ? '[&>*]:!pr-[78px]' : '[&>*]:!pr-[54px]'
+              : pin.run > 1 ? '[&>*]:!pr-[70px]' : '[&>*]:!pr-[46px]'
         }`}
         onClick={(e) => {
           if ((e.target as HTMLElement).closest('a, button, input')) return;
@@ -174,6 +182,21 @@ const PinRow = memo(function PinRow({ pin, phone, warm, onOpen, onDismiss, onUse
       <div className={`absolute right-1.5 flex items-center gap-1.5 ${mark ? 'top-[26px]' : 'top-1.5'}`}>
         {pin.run > 1 && <span className="text-[11px] font-semibold tabular-nums text-textMuted">×{pin.run}</span>}
         <ClockDot clock={pin.clock} />
+        {showReply && (
+          <Tooltip content="Reply" side="top">
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => onReply(pin)}
+              aria-label={`Reply to ${pin.entry.sender_name || pin.entry.sender_login}`}
+              className={`flex items-center justify-center rounded-lg text-textSecondary/70 transition-colors hover:bg-white/10 hover:text-textPrimary ${
+                phone ? 'h-8 w-8' : 'h-6 w-6'
+              }`}
+            >
+              <ArrowBendUpLeft size={13} weight="bold" />
+            </button>
+          </Tooltip>
+        )}
         <button
           type="button"
           // A tap here never takes the keyboard down mid-reply.
@@ -209,6 +232,8 @@ export interface MentionPinsBlockProps {
   onOpenOwn: (pin: MentionPin) => void;
   /** Another chat's pin: open the Mentions inbox at it. */
   onOpenOther: (pin: MentionPin) => void;
+  /** One-click reply to an own-chat pin without jumping or pausing chat (SN-814). */
+  onReply?: (pin: MentionPin) => void;
   /** The pins in view changed (every id; empty when not shown). */
   reportVisible?: (ids: string[]) => void;
   /** A press on a pin's name, with the pin's own chat. */
@@ -231,6 +256,7 @@ export function MentionPinsBlock({
   overVideo = false,
   onOpenOwn,
   onOpenOther,
+  onReply,
   reportVisible,
   onUsernameClick,
   warm = true,
@@ -488,6 +514,7 @@ export function MentionPinsBlock({
       warm={warm}
       onOpen={open}
       onDismiss={(p) => putAway([p.entry.id])}
+      onReply={onReply}
       onUsernameClick={onUsernameClick}
     />
   );

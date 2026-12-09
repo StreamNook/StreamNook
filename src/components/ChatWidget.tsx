@@ -170,7 +170,7 @@ interface ParsedMessage {
   emotes: string;
 }
 
-import { usemultiNookStore } from '../stores/multiNookStore';
+import { activeChatSlot, usemultiNookStore } from '../stores/multiNookStore';
 import { usePinStore } from '../stores/pinStore';
 import { useVodReplayStore, useVodReplaySnapshot, setVodReplayShowing } from '../stores/vodReplayStore';
 import { SegmentedSelect } from './settings/_primitives';
@@ -1006,14 +1006,10 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
         is_mature: false,
       } as TwitchStream;
     }
-    if (isMultiNookActive && activeChatChannelId) {
-      // activeChatChannelId is a composite provider key (makeKey convention;
-      // absent slot provider means Twitch). A login-only match is ambiguous
-      // once a grid can hold two platforms: a Kick and a Twitch tile can share
-      // a login, and first-match would synthesize the wrong tile's identity.
-      const activeSlot = slots.find(
-        (s) => makeKey(s.provider ?? 'twitch', s.channelLogin) === activeChatChannelId,
-      );
+    if (isMultiNookActive) {
+      // Use the same `activeChatSlot` resolver as App.tsx so switching Twitch
+      // tiles in MultiNook never falls back to a stale solo `rawCurrentStream` (SN-812).
+      const activeSlot = activeChatSlot(slots, activeChatChannelId);
       if (activeSlot) {
         return {
           id: activeSlot.channelId || activeSlot.id,
@@ -3389,10 +3385,9 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
 
     const thread = collectReplyThread(messagesRef.current, parentMsgId, context);
     if (thread.shouldOpenDrawer) {
+      // Opening the thread drawer already shows the parent and every reply;
+      // keep live chat moving instead of jumping back to the root message (SN-814).
       setReplyThread(thread);
-      if (thread.root.inHistory) {
-        scrollToMessage(thread.root.id, { highlight: true, align: 'center' });
-      }
       return;
     }
 
@@ -5071,6 +5066,20 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     // identity that churned per message would re-render every visible row.
   }, [provider]);
 
+  const replyToPinnedMention = useCallback(
+    (pin: MentionPin) => {
+      const from = blendSourceRef.current.get(pin.entry.id);
+      setReplyingTo({
+        messageId: pin.entry.id,
+        username: pin.row.username || pin.entry.sender_login,
+        source: from && from.provider !== provider ? from : undefined,
+        row: pin.row,
+      });
+      inputRef.current?.focus({ preventScroll: true });
+    },
+    [provider],
+  );
+
   const handleMessageCopy = useCallback((content: string) => {
     setMessageInput((prev) => (prev.trim() ? `${prev.trimEnd()} ${content} ` : `${content} `));
     inputRef.current?.focus({ preventScroll: true });
@@ -5473,6 +5482,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
             chatViewActive={activeView === 'chat' && !(isVodReplay && chatMode === 'replay')}
             searchOpen={searchOpen}
             onOpenOwn={openPinnedMention}
+            onReply={replyToPinnedMention}
             stack={topStack.control.mention_pins}
             measure={topStack.measure}
           />

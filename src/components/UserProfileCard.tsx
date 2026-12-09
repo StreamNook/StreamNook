@@ -1051,7 +1051,17 @@ const UserProfileCard = ({
     () => [...historicalMessages, ...messageHistory, ...liveMessages].map((m) => m.content ?? ''),
     [historicalMessages, messageHistory, liveMessages],
   );
-  const timelineEmotes = useTextEmotes({ provider: emoteProvider, channel: emoteChannelName }, timelineTexts, channelEmotes);
+  const showPersonalEmotes = useAppStore((s) => s.settings?.chat_design?.show_personal_emotes !== false);
+  const timelineEmotes = useTextEmotes(
+    {
+      provider: emoteProvider,
+      channel: emoteChannelName,
+      userId: emoteProvider === 'twitch' ? userId : undefined,
+      showPersonalEmotes,
+    },
+    timelineTexts,
+    channelEmotes,
+  );
 
   // Load cached cosmetics INSTANTLY (synchronous), then fetch fresh data
   useEffect(() => {
@@ -2257,7 +2267,7 @@ const UserProfileCard = ({
         >
           <motion.div
             className={`px-4 space-y-4 ${
-              isMemberCard && memberView.effectiveTheme?.atmosphere?.kind === 'nookmas-scene' ? 'pb-40' : 'pb-4'
+              !showMessages && isMemberCard && memberView.effectiveTheme?.atmosphere?.kind === 'nookmas-scene' ? 'pb-40' : 'pb-4'
             }`}
             style={{ paddingTop: isMemberCard ? 14 : prefersReducedMotion ? 48 : bodyPadTop }}
           >

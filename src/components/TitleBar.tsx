@@ -34,7 +34,7 @@ import { Tooltip } from './ui/Tooltip';
 import { AutomationPulse, type AutomationTone } from './ui/AutomationPulse';
 import PluginTitleBarButtons from '../plugins-ui/PluginTitleBarButtons';
 import { usePluginUpdates } from '../stores/pluginUpdatesStore';
-import { useTitleBarAutoHide, useTitleBarLifted } from '../hooks/useTitleBarAutoHide';
+import { setTitleBarAutoRevealed, useTitleBarAutoHide, useTitleBarLifted } from '../hooks/useTitleBarAutoHide';
 import { useTitleBarReadoutFit } from '../hooks/useTitleBarReadoutFit';
 import { exitPlayerFullscreen, exitPlayerFullscreenForBarAction } from '../utils/windowFullscreen';
 import { opensPageOverPlayer, pointerAtTopEdge, titleBarTuckMode, titleBarTucked } from '../utils/titleBarTuck';
@@ -674,6 +674,46 @@ const TitleBar = () => {
     revealed: barRevealed,
     inUse: barMenuOpen || barKeyboardFocus || settingsOpen,
   });
+  // Broadcast when the auto-hidden bar is popped out so hover sidebars/chat
+  // clear its 40px top band instead of overlapping it (SN-809).
+  useEffect(() => {
+    setTitleBarAutoRevealed(tucks && !barTucked);
+    return () => setTitleBarAutoRevealed(false);
+  }, [tucks, barTucked]);
+
+  // Clicking or typing outside an auto-revealed/keyboard-pinned title bar
+  // immediately releases keyboard focus and tucks the bar so it cannot trap
+  // clicks on MultiNook buttons or chat tabs underneath it (SN-810).
+  useEffect(() => {
+    if (!tucks || barTucked) return;
+    const isInsideBar = (node: EventTarget | null) =>
+      node instanceof Node && !!barRef.current?.contains(node);
+    const onOutsidePointer = (e: PointerEvent) => {
+      if (isInsideBar(e.target)) return;
+      setBarKeyboardFocus(false);
+      if (!barMenuOpen) {
+        cancelTuck();
+        setBarRevealed(false);
+      }
+    };
+    const onOutsideKey = (e: KeyboardEvent) => {
+      if (isInsideBar(e.target)) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable)) {
+        setBarKeyboardFocus(false);
+        if (!barMenuOpen && !barRef.current?.matches(':hover')) {
+          cancelTuck();
+          setBarRevealed(false);
+        }
+      }
+    };
+    window.addEventListener('pointerdown', onOutsidePointer, { capture: true, passive: true });
+    window.addEventListener('keydown', onOutsideKey, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', onOutsidePointer, { capture: true });
+      window.removeEventListener('keydown', onOutsideKey, { capture: true });
+    };
+  }, [tucks, barTucked, barMenuOpen, cancelTuck]);
   // The top edge brings the bar back by POSITION, not by what is under the
   // pointer. The outermost pixels are window resizing on Windows (a native
   // window above the page, in every state but maximized) and on Linux

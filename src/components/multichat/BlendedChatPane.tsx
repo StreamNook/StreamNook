@@ -371,6 +371,26 @@ export function BlendedChatPane({
     { messageId: string; username: string; channel: BlendedChannel; row: BackendChatMessage | null } | null
   >(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const replyToPinnedMention = useCallback(
+    (pin: MentionPin) => {
+      const pinProvider = (pin.row.provider ?? pin.entry.platform ?? 'twitch') as ProviderId;
+      const targetChannel =
+        channels.find(
+          (c) =>
+            (c.provider ?? 'twitch') === pinProvider &&
+            c.channel.toLowerCase() === (pin.entry.channel_login ?? '').toLowerCase(),
+        ) ?? channels[0];
+      if (!targetChannel) return;
+      setReplyingTo({
+        messageId: pin.entry.id,
+        username: pin.row.username || pin.entry.sender_login,
+        channel: targetChannel,
+        row: pin.row,
+      });
+      inputRef.current?.focus({ preventScroll: true });
+    },
+    [channels],
+  );
   // A row's Copy puts its text in this composer, as in single-channel chat.
   const handleMessageCopy = useCallback((content: string) => {
     setText(content + ' ');
@@ -695,6 +715,7 @@ export function BlendedChatPane({
               chatViewActive
               searchOpen={false}
               onOpenOwn={openPinnedMention}
+              onReply={replyToPinnedMention}
               stack={topStack.control.mention_pins}
               measure={topStack.measure}
             />

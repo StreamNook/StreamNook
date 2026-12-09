@@ -7940,7 +7940,7 @@ html[data-fs-chat-push="left"] .video-player-container .plyr--fullscreen-fallbac
   line-height: 1;
   letter-spacing: 0.2px;
   white-space: nowrap;
-  color: var(--color-text-primary);
+  color: #fff;
   /* No text-shadow. The frosted floor already holds the text off the image,
      and a hard 1px shadow on a composited, backdrop-filtered surface renders
      as a jagged dark fringe on every glyph: the "scraggly" text. */
@@ -7951,6 +7951,13 @@ html[data-fs-chat-push="left"] .video-player-container .plyr--fullscreen-fallbac
   padding: 0 11px;
   border-radius: 10px;
   font-size: 12px;
+}
+.card-chip--xs {
+  gap: 3px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-size: 9.5px;
 }
 
 /* Viewers and uptime: no colour to carry them, so a denser frost and brighter
@@ -8182,7 +8189,7 @@ html[data-os="linux"] .sn-sidebar-list {
 .card-chip--flat {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  background-color: color-mix(in srgb, var(--color-background) 82%, transparent);
+  background-color: rgba(16, 16, 22, 0.82);
 }
 
 /* ============================================

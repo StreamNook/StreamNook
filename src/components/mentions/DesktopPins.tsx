@@ -35,6 +35,8 @@ export interface DesktopPinsProps {
   moreCards?: number;
   /** A pin of this surface's own chat: scroll to it. */
   onOpenOwn: (pin: MentionPin) => void;
+  /** One-click reply to an own-chat pin without jumping chat (SN-814). */
+  onReply?: (pin: MentionPin) => void;
   onMeasure?: (m: { form: PinsForm; height: number }) => void;
   /** The answer, for a host that lays its stack out around the pins. */
   onPins?: (pins: readonly MentionPin[]) => void;
@@ -133,6 +135,7 @@ function DesktopPinsView(props: DesktopPinsProps) {
           reportVisible={reportVisible}
           onOpenOwn={openOwn}
           onOpenOther={openOther}
+          onReply={props.onReply}
           onUsernameClick={openPinnedProfile}
           onMeasure={onMeasure}
           className={props.className}
@@ -150,6 +153,7 @@ function DesktopPinsView(props: DesktopPinsProps) {
       reportVisible={reportVisible}
       onOpenOwn={openOwn}
       onOpenOther={openOther}
+      onReply={props.onReply}
       onUsernameClick={openPinnedProfile}
       onMeasure={props.onMeasure}
       className={props.className ?? 'max-h-[40vh]'}

@@ -33,7 +33,7 @@ import { chatKey } from './stores/chatDockStore';
 import ChatDockPane from './components/chat/ChatDockPane';
 import ChatFromPane from './components/chat/ChatFromPane';
 import { useChatFrom } from './stores/chatFromStore';
-import { useTitleBarAutoHide } from './hooks/useTitleBarAutoHide';
+import { useTitleBarAutoHide, useTitleBarAutoRevealed } from './hooks/useTitleBarAutoHide';
 import { useVerticalLayout } from './hooks/useVerticalLayout';
 import { aspectTitleBarReserve } from './utils/titleBarTuck';
 import { useKeybindings } from './keybindings';
@@ -610,6 +610,7 @@ function App() {
   // Stream-only full screen or "Title bar auto-hide": nothing reserves the
   // title bar's row, so the stream area runs to the top edge.
   const titleBarAutoHides = useTitleBarAutoHide();
+  const titleBarAutoRevealed = useTitleBarAutoRevealed();
   // What the aspect-ratio lock counts for the title bar. Keyed to the setting,
   // not the live layout (see aspectTitleBarReserve).
   const aspectBarReserve = aspectTitleBarReserve(settings.video_player?.hide_title_bar_while_watching === true);
@@ -2280,7 +2281,7 @@ function App() {
         key={`${chatFromElsewhere.provider}:${chatFromElsewhere.channel}`}
         choice={chatFromElsewhere}
       />
-    ) : currentStream && streamProvider(currentStream) !== 'twitch' ? (
+    ) : !isMultiNookActive && currentStream && streamProvider(currentStream) !== 'twitch' ? (
       <MainProviderChat
         provider={streamProvider(currentStream)}
         channel={currentStream.user_login}
@@ -2295,11 +2296,19 @@ function App() {
     <div className="sn-app-shell relative flex flex-col h-screen bg-background">
       <ErrorBoundary
         componentName="TitleBar"
-        fallback={
-          <div className="h-[40px] bg-glass-raised/0 backdrop-blur-md border-b border-borderSubtle flex items-center justify-center">
-            <span className="text-textSecondary text-xs">Title bar error - restart app</span>
+        reportToLogService
+        fallbackRender={({ reset }) => (
+          <div className="h-[40px] bg-glass-raised/0 backdrop-blur-md border-b border-borderSubtle flex items-center justify-center gap-3">
+            <span className="text-textSecondary text-xs">Title bar error</span>
+            <button
+              type="button"
+              onClick={reset}
+              className="px-2 py-0.5 text-xs rounded bg-white/10 hover:bg-white/20 text-textPrimary transition-colors"
+            >
+              Reload bar
+            </button>
           </div>
-        }
+        )}
       >
         {/* The title bar is desktop window chrome: minimise/maximise/close, the
             drag region and the update pill. None of it means anything on a phone,
@@ -2547,7 +2556,7 @@ function App() {
                           <div
                             aria-hidden="true"
                             onMouseEnter={revealChat}
-                            className={`absolute top-0 bottom-0 z-20 ${chatPlacement === 'left' ? 'left-0' : 'right-0'}`}
+                            className={`absolute ${titleBarAutoHides ? 'top-10' : 'top-0'} bottom-0 z-20 ${chatPlacement === 'left' ? 'left-0' : 'right-0'}`}
                             style={{ width: 24 }}
                           />
                         )}
@@ -2574,7 +2583,7 @@ function App() {
                         >
                           <div
                             {...fsPanelLift}
-                            className={`h-full flex flex-col ${fsPanelClass}`}
+                            className={`h-full flex flex-col transition-[padding-top] duration-200 ${titleBarAutoHides && titleBarAutoRevealed ? 'pt-10' : ''} ${fsPanelClass}`}
                             style={fsPanelVars ?? { width: `${chatSize}px` }}
                           >
                             {fsOverlayActive && (
