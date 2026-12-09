@@ -21,7 +21,7 @@
 import type { CheerCheck } from '../services/bitsService';
 import { useCheerPromptStore } from './cheerPromptStore';
 import { clearRoomSlowMode, isPacedChatLine, recordTwitchSlowMode, slowModeDeadline, useChatSlowModeStore } from './chatSlowModeStore';
-import { sameSentContent } from '../utils/sentContent';
+import { DUPLICATE_BYPASS_SUFFIX, sameSentContent } from '../utils/sentContent';
 import { isWindowHidden, onWindowVisibility } from '../utils/windowVisibility';
 import { noteRowReceived, noteRowsPainted } from '../utils/chatLatency';
 import { IS_MOBILE } from '../utils/platform';
@@ -3199,6 +3199,12 @@ function dropOwnRow(slice: ChannelSlice, rowId: string): void {
   ownLineSources.delete(rowId);
 }
 
+/** The words the user typed, without the invisible tail the duplicate bypass
+ *  puts on the line that goes out. */
+export function typedTextOf(wire: string): string {
+  return wire.endsWith(DUPLICATE_BYPASS_SUFFIX) ? wire.slice(0, -DUPLICATE_BYPASS_SUFFIX.length) : wire;
+}
+
 /** Why a send that threw did not go out, in words the user can read. */
 function unsentReason(slice: ChannelSlice, err: unknown): string {
   if (!slice.isConnected) return 'chat is not connected';
@@ -3208,13 +3214,14 @@ function unsentReason(slice: ChannelSlice, err: unknown): string {
 
 /** Give a refused line back: into the empty chat box showing its room, else
  *  a Not sent row in place, else that room's parked draft. */
-function handOwnLineBack(slice: ChannelSlice, line: RefusedOwnLine): 'restored' | 'kept' | 'parked' | null {
-  const hasRow = setOwnSend(slice, line.tempId, {
+function handOwnLineBack(slice: ChannelSlice, sent: RefusedOwnLine): 'restored' | 'kept' | 'parked' | null {
+  const line: RefusedOwnLine = { ...sent, text: typedTextOf(sent.text) };
+  const hasRow = setOwnSend(slice, sent.tempId, {
     state: 'refused',
-    reason: line.reason,
-    channel: line.key,
-    text: line.text,
-    replyTo: line.replyTo,
+    reason: sent.reason,
+    channel: sent.key,
+    text: sent.text,
+    replyTo: sent.replyTo,
   });
   let taken: OwnLineTaken = null;
   for (const composer of Array.from(ownLineComposers)) {
@@ -3243,7 +3250,8 @@ export function putOwnLineInBox(key: string, rowId: string): boolean {
   const slice = getSlice(key);
   const row = slice?.messages.find((m) => isOwnOptimistic(m) && m.id === rowId) as BackendChatMessage | undefined;
   if (!slice || !row?.own_send) return false;
-  const line: RefusedOwnLine = { ...ownLineOf(slice.channel, row, row.own_send.reason ?? ''), tempId: rowId };
+  const sent = ownLineOf(slice.channel, row, row.own_send.reason ?? '');
+  const line: RefusedOwnLine = { ...sent, text: typedTextOf(sent.text), tempId: rowId };
   let put = false;
   for (const composer of Array.from(ownLineComposers)) {
     if (composer.put(line)) {
@@ -3283,8 +3291,10 @@ export async function resendOwnLine(key: string, rowId: string): Promise<void> {
   const asPrimary = row.user_id === primaryId;
   dropOwnRow(slice, rowId);
   bumpRevisionFor([slice.channel]);
+  const handBack = (reason: string) =>
+    handOwnLineBack(slice, { key: slice.channel, tempId: rowId, text: own.text, replyTo: own.replyTo, reason });
   try {
-    await sendChannelMessage(
+    const outcome = await sendChannelMessage(
       slice.channel,
       own.text,
       {
@@ -3296,9 +3306,13 @@ export async function resendOwnLine(key: string, rowId: string): Promise<void> {
       own.replyTo ?? undefined,
       asPrimary ? null : { userId: row.user_id, login: row.username, displayName: row.display_name, color: row.color },
     );
+    if (!outcome) handBack('chat is not connected');
+    else if (outcome.slow_mode_wait_ms != null) {
+      handBack(`slow mode is on, send again in ${Math.ceil(outcome.slow_mode_wait_ms / 1000)}s`);
+    }
   } catch (err) {
     Logger.warn('[ChatStore] resend failed:', err);
-    handOwnLineBack(slice, { key: slice.channel, tempId: rowId, text: own.text, replyTo: own.replyTo, reason: unsentReason(slice, err) });
+    if (!(err instanceof OwnLineRefusedError)) handBack(unsentReason(slice, err));
   }
 }
 
@@ -3382,7 +3396,7 @@ function handleNotice(parsed: any) {
     let refused: BackendChatMessage | null = null;
     for (let i = noticeSlice.messages.length - 1; i >= 0; i--) {
       const m = noticeSlice.messages[i];
-      if (!isUnstampedOwn(m)) continue;
+      if (!isUnstampedOwn(m) || m.own_send?.state === 'sending') continue;
       if ((Number(m.timestamp) || 0) >= cutoff) refused = m;
       break;
     }

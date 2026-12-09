@@ -10,7 +10,7 @@ import ChatWidget from './ChatWidget';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const chat = vi.hoisted(() => ({
   connectChat: vi.fn(), sendMessage: vi.fn(), setPaused: vi.fn(), isConnected: true,
-  roomState: { subsOnly: false, modes: null as RoomModeView | null }, userBadges: '',
+  roomState: { subsOnly: false, slow: 0, modes: null as RoomModeView | null }, userBadges: '',
 }));
 const composers = vi.hoisted(() => new Set<import('../stores/chatConnectionStore').OwnLineComposer>());
 vi.mock('../hooks/useTwitchChat', () => ({ useTwitchChat: () => chat }));
@@ -53,7 +53,8 @@ async function mount() {
     chat.sendMessage.mockReset();
     clearMocks();
   };
-  return { host, box, type, enter, done };
+  const rerender = () => act(async () => root.render(<ChatWidget channelOverride={{ user_login: 'room', user_id: '2' }} />));
+  return { host, box, type, enter, rerender, done };
 }
 
 it('a refused send comes back into the empty box with why, and Send again sends it', async () => {
@@ -114,6 +115,67 @@ it('a send that reports nothing went out puts the words back in the box', async 
     expect(chat.sendMessage).toHaveBeenCalledOnce();
     expect(ui.box.value).toBe('are you there');
   } finally {
+    ui.done();
+    useAppStore.setState({ currentUser: previous });
+  }
+});
+
+it('a refused line comes back as the typed words, without the duplicate-bypass tail', async () => {
+  const previous = useAppStore.getState().currentUser;
+  const ui = await mount();
+  try {
+    await ui.type('');
+    await act(async () => {
+      for (const c of composers) if (c.refused(refusedLine('same again \u{E0000}'))) break;
+    });
+    expect(ui.box.value).toBe('same again');
+    await act(async () => {
+      for (const c of composers) if (c.put(refusedLine('more \u{E0000}'))) break;
+    });
+    expect(ui.box.value).toBe('same again more');
+  } finally {
+    ui.done();
+    useAppStore.setState({ currentUser: previous });
+  }
+});
+
+it('Send again is off while the room does not let you chat', async () => {
+  const previous = useAppStore.getState().currentUser;
+  chat.sendMessage.mockReset().mockImplementationOnce(async (text: string) => {
+    for (const c of composers) if (c.refused(refusedLine(text))) break;
+    throw new OwnLineRefusedError('Twitch refused it');
+  });
+  const ui = await mount();
+  try {
+    await ui.type('hello chat');
+    await ui.enter();
+    const again = () => Array.from(ui.host.querySelectorAll('button')).find((b) => b.textContent === 'Send again')!;
+    expect(again().disabled).toBe(false);
+    chat.roomState.subsOnly = true;
+    await ui.rerender();
+    expect(again().disabled).toBe(true);
+  } finally {
+    chat.roomState.subsOnly = false;
+    ui.done();
+    useAppStore.setState({ currentUser: previous });
+  }
+});
+
+it('a restored line is not wiped when a slow-room send then reports it went out', async () => {
+  const previous = useAppStore.getState().currentUser;
+  chat.roomState.slow = 30;
+  chat.sendMessage.mockReset().mockImplementationOnce(async (text: string) => {
+    for (const c of composers) if (c.refused(refusedLine(text))) break;
+    return true;
+  });
+  const ui = await mount();
+  try {
+    await ui.type('hello chat');
+    await ui.enter();
+    expect(chat.sendMessage).toHaveBeenCalledOnce();
+    expect(ui.box.value).toBe('hello chat');
+  } finally {
+    chat.roomState.slow = 0;
     ui.done();
     useAppStore.setState({ currentUser: previous });
   }

@@ -572,7 +572,7 @@ const DEFAULT_PANEL_CLASS =
 const HOST_PANEL_FILL =
   'color-mix(in srgb, var(--color-background) calc(95% + (1 - var(--glass-strength, 1)) * 5%), transparent)';
 
-export function EmotePickerPanel({
+function EmotePickerPanelView({
   open,
   onClose,
   ignoreRef,
@@ -1655,3 +1655,5 @@ export function EmotePickerPanel({
     </motion.div>
   );
 }
+
+export const EmotePickerPanel = memo(EmotePickerPanelView);

@@ -256,6 +256,73 @@ describe('a refused line', () => {
     }
   });
 
+  it('a refused line goes back as the typed words, without the duplicate-bypass tail', async () => {
+    const { sendChannelMessage, subscribeOwnLines, typedTextOf } = await import('./chatConnectionStore');
+    const { DUPLICATE_BYPASS_SUFFIX } = await import('../utils/sentContent');
+    await openRooms('tail');
+    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: 'Twitch refused it', unconfirmed: false });
+    const handed: string[] = [];
+    const off = subscribeOwnLines({
+      refused: (line) => {
+        handed.push(line.text);
+        return 'kept';
+      },
+      put: () => false,
+    });
+    try {
+      await sendChannelMessage('tail', `same again${DUPLICATE_BYPASS_SUFFIX}`, viewer);
+      expect(handed).toEqual(['same again']);
+      expect(typedTextOf('plain')).toBe('plain');
+    } finally {
+      off();
+    }
+  });
+
+  it('a Resend that meets a slow-mode wait hands the line back instead of losing it', async () => {
+    const { sendChannelMessage, subscribeOwnLines, resendOwnLine } = await import('./chatConnectionStore');
+    await openRooms('slowre');
+    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: 'Twitch refused it', unconfirmed: false });
+    const off = subscribeOwnLines({ refused: () => 'kept', put: () => false });
+    try {
+      await sendChannelMessage('slowre', 'wait for it', viewer);
+      const [row] = await ownRows('slowre');
+      off();
+      answers.send_chat_message = () => ({ message_id: null, is_sent: false, slow_mode_wait_ms: 4000, drop_reason: null });
+      const handed: string[] = [];
+      const again = subscribeOwnLines({
+        refused: (line) => {
+          handed.push(`${line.text}:${line.reason}`);
+          return 'restored';
+        },
+        put: () => false,
+      });
+      try {
+        await resendOwnLine('slowre', row.id);
+      } finally {
+        again();
+      }
+      expect(handed).toEqual(['wait for it:slow mode is on, send again in 4s']);
+    } finally {
+      off();
+    }
+  });
+
+  it('a refusal NOTICE never lands on a line still waiting on Twitch', async () => {
+    const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
+    await openRooms('waiting');
+    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: null, unconfirmed: true });
+    const refused = vi.fn(() => 'restored' as const);
+    const off = subscribeOwnLines({ refused, put: () => false });
+    try {
+      await sendChannelMessage('waiting', 'maybe posted', viewer);
+      frame({ type: 'NOTICE', channel: 'waiting', msg_id: 'msg_ratelimit', message: 'You are sending messages too quickly.' });
+      expect(refused).not.toHaveBeenCalled();
+      expect((await ownRows('waiting'))[0]?.own_send?.state).toBe('sending');
+    } finally {
+      off();
+    }
+  });
+
   it('a refused line in a room no box shows is parked as its draft', async () => {
     const { sendChannelMessage, setOwnLineParker } = await import('./chatConnectionStore');
     await openRooms('hidden');

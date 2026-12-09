@@ -22,7 +22,7 @@ import { emotePanelHeight, useLastKeyboardHeight } from '../ui/keyboardHeight';
 import { CircleSlash, Inbox as InboxIcon, X as XIcon } from 'lucide-react';
 import { KeyboardHideIcon, KeyboardShowIcon } from '../ui/KeyboardHideIcon';
 import { useAppStore } from '../../stores/AppStore';
-import { refreshChannelEmotes, sendChannelMessage, subscribeOwnLines, useChatConnectionStore } from '../../stores/chatConnectionStore';
+import { refreshChannelEmotes, sendChannelMessage, subscribeOwnLines, typedTextOf, useChatConnectionStore } from '../../stores/chatConnectionStore';
 import { sliceLookupKey } from '../../utils/providerKey';
 import { varyRepeat } from '../../utils/sentContent';
 import type { EmoteSet } from '../../services/emoteService';
@@ -319,20 +319,21 @@ const MobileChatInputImpl: React.FC<Props> = ({
   useEffect(
     () =>
       subscribeOwnLines({
-        refused: (line) => {
+        refused: (sent) => {
+          const line = { ...sent, text: typedTextOf(sent.text) };
           const key = `twitch:${line.key}`;
-          const draft = (draftsRef.current[key]?.text ?? '').trim();
-          if (draft && draft !== line.text.trim()) return 'kept';
-          if (!draft) {
-            setDraftFor(key, line.text);
-            draftsRef.current = { ...draftsRef.current, [key]: { text: line.text } };
-          }
+          const held = draftsRef.current[key]?.text ?? '';
+          if (held.trim() && held.trim() !== line.text.trim()) return 'kept';
+          const restored = { text: held.trim() ? held : line.text };
+          setDrafts((d) => ({ ...d, [key]: restored }));
+          draftsRef.current = { ...draftsRef.current, [key]: restored };
           setFailureFor(key, { text: line.text.trim(), why: line.reason });
           return 'restored';
         },
-        put: (line) => {
-          const key = `twitch:${line.key}`;
-          setDraftFor(key, (prev) => (prev.trim() ? `${prev} ${line.text}` : line.text));
+        put: (sent) => {
+          const key = `twitch:${sent.key}`;
+          const text = typedTextOf(sent.text);
+          setDraftFor(key, (prev) => (prev.trim() ? `${prev} ${text}` : text));
           return true;
         },
       }),

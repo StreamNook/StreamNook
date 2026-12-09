@@ -22,7 +22,7 @@ import { useTwitchChat, type ModerationContext } from '../hooks/useTwitchChat';
 import { useChatRestriction } from '../hooks/useChatRestriction';
 import { useDeadlineSeconds, useTwitchSlowMode } from '../hooks/useTwitchSlowMode';
 import { isPacedChatLine, TwitchSlowModeError } from '../stores/chatSlowModeStore';
-import { useChannelEmotes, ensureChannelEmotes, getChannelEmotes, emoteCacheKey, refreshChannelEmotes, useChannelChat, useChannelChatMeta, useChatConnectionStore, setChannelPaused, sliceLookupKey, injectSystemMessage, systemSourceFor, ensureChannelHistory, OwnLineRefusedError, setOwnLineParker, subscribeOwnLines } from '../stores/chatConnectionStore';
+import { useChannelEmotes, ensureChannelEmotes, getChannelEmotes, emoteCacheKey, refreshChannelEmotes, useChannelChat, useChannelChatMeta, useChatConnectionStore, setChannelPaused, sliceLookupKey, injectSystemMessage, systemSourceFor, ensureChannelHistory, OwnLineRefusedError, setOwnLineParker, subscribeOwnLines, typedTextOf } from '../stores/chatConnectionStore';
 import { useSpellcheck } from '../hooks/useSpellcheck';
 import { warmSpellcheck } from '../utils/spellcheck';
 import SpellcheckUnderlay from './chat/SpellcheckUnderlay';
@@ -1825,10 +1825,12 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   useEffect(
     () =>
       subscribeOwnLines({
-        refused: (line) => {
+        refused: (sent) => {
+          const line = { ...sent, text: typedTextOf(sent.text) };
           const box = inputRef.current;
           if (!box || draftKeyRef.current !== line.key) return null;
           if (box.value.trim() && box.value.trim() !== line.text.trim()) return 'kept';
+          draftEdits.current++;
           setComposerText(line.text);
           if (line.replyTo && !replyingToRef.current) {
             const parent = useChatConnectionStore
@@ -1844,7 +1846,8 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
           setRefusedNote({ key: line.key, text: line.text, reason: line.reason });
           return 'restored';
         },
-        put: (line) => {
+        put: (sent) => {
+          const line = { ...sent, text: typedTextOf(sent.text) };
           const box = inputRef.current;
           if (!box || draftKeyRef.current !== line.key) return false;
           const current = box.value;
@@ -3616,7 +3619,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
         current === mine?.reply &&
         draftEdits.current === mine.edits &&
         messageInputRef.current === mine.input;
-      if (current && !drawerOwned) return;
+      if ((current || messageInputRef.current.trim()) && !drawerOwned) return;
       if (!isRealMessageId(root.id)) {
         if (drawerOwned) {
           threadReplyRef.current = null;
@@ -3676,8 +3679,8 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
       setReplyingTo(reply);
       inputRef.current?.focus({ preventScroll: true });
     }
-    closeThread();
-  }, [replyTargetFor, closeThread]);
+    threadReplyRef.current = null;
+  }, [replyTargetFor]);
 
   const jumpToThreadEntry = useCallback(
     (id: string) => {
@@ -5512,6 +5515,40 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
 
 
 
+  const pickerLatest = useRef({ insertEmote, popOutEmotes, insertCommand, streamUserId: currentStream?.user_id });
+  useEffect(() => {
+    pickerLatest.current = { insertEmote, popOutEmotes, insertCommand, streamUserId: currentStream?.user_id };
+  });
+  const insertFromPicker = useCallback((text: string) => pickerLatest.current.insertEmote(text), []);
+  const popOutFromPicker = useCallback(() => {
+    setShowEmotePicker(false);
+    pickerLatest.current.popOutEmotes?.();
+  }, []);
+  const manageEmotesFromPicker = useCallback(() => {
+    setShowEmotePicker(false);
+    openEmoteSets({ twitchId: pickerLatest.current.streamUserId, tab: 'emotes' });
+  }, []);
+  const pickerCommands = useMemo(
+    () => ({
+      commands: browsableCommands,
+      isModerator,
+      isBroadcaster: !!isBroadcaster,
+      onPick: (cmd: CommandDefinition) => {
+        setShowEmotePicker(false);
+        pickerLatest.current.insertCommand(cmd);
+      },
+      onInsertText: (text: string) => {
+        setShowEmotePicker(false);
+        setShowCommandAutocomplete(false);
+        flowReplaceFromRef.current = null;
+        setMessageInput(text);
+        inputRef.current?.focus({ preventScroll: true });
+        setTimeout(() => inputRef.current?.setSelectionRange(text.length, text.length), 0);
+      },
+    }),
+    [browsableCommands, isModerator, isBroadcaster],
+  );
+
   if (!currentStream) {
     return (
       <div className="h-full bg-glass-raised/0 backdrop-blur-md flex items-center justify-center p-4">
@@ -6393,7 +6430,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                   channel, and on Kick a different platform entirely. */}
               <EmotePickerPanel
                 open={showEmotePicker && !chatRestriction}
-                onClose={() => setShowEmotePicker(false)}
+                onClose={closeEmotePicker}
                 ignoreRef={emoteButtonRef}
                 emotes={emotes}
                 isTwitch={isTwitch}
@@ -6403,45 +6440,15 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                 channelLogin={channelOverride?.user_login ?? currentStream?.user_login}
                 isLoadingEmotes={isLoadingEmotes}
                 gifs={!primaryRestriction}
-                onInsert={insertEmote}
+                onInsert={insertFromPicker}
                 images={provider !== 'tiktok'}
-                onPopOut={
-                  popOutEmotes
-                    ? () => {
-                        setShowEmotePicker(false);
-                        popOutEmotes();
-                      }
-                    : undefined
-                }
-                onManageEmotes={
-                  // The overlay this opens is scoped to a Twitch user id, so it
-                  // only ever made sense on a Twitch pane.
-                  isTwitch
-                    ? () => {
-                        setShowEmotePicker(false);
-                        openEmoteSets({ twitchId: currentStream?.user_id, tab: 'emotes' });
-                      }
-                    : undefined
-                }
+                onPopOut={popOutEmotes ? popOutFromPicker : undefined}
+                // The overlay this opens is scoped to a Twitch user id, so it
+                // only ever made sense on a Twitch pane.
+                onManageEmotes={isTwitch ? manageEmotesFromPicker : undefined}
                 // The menu's Commands section: every command, with the ones
                 // this channel does not allow you dimmed and locked.
-                commands={{
-                  commands: browsableCommands,
-                  isModerator,
-                  isBroadcaster: !!isBroadcaster,
-                  onPick: (cmd) => {
-                    setShowEmotePicker(false);
-                    insertCommand(cmd);
-                  },
-                  onInsertText: (text) => {
-                    setShowEmotePicker(false);
-                    setShowCommandAutocomplete(false);
-                    flowReplaceFromRef.current = null;
-                    setMessageInput(text);
-                    inputRef.current?.focus({ preventScroll: true });
-                    setTimeout(() => inputRef.current?.setSelectionRange(text.length, text.length), 0);
-                  },
-                }}
+                commands={pickerCommands}
               />
 
               {/* While the message cheers: what Send will spend, live, and a
@@ -6636,7 +6643,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                     <button
                       type="button"
                       onClick={() => void handleSendMessage()}
-                      disabled={pacedLine && twitchWait > 0}
+                      disabled={(pacedLine && twitchWait > 0) || !!composerRestriction}
                       className="shrink-0 px-1 font-semibold text-accent hover:opacity-80 disabled:opacity-50"
                     >
                       Send again
