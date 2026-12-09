@@ -28,6 +28,7 @@ import {
   type SendAsAccount,
 } from '../stores/chatConnectionStore';
 import { Logger } from '../utils/logger';
+import { throwIfSlowModeRefused } from '../stores/chatSlowModeStore';
 
 // Re-export the moderation type so existing imports (`useTwitchChat`-relative)
 // keep working: ChatWidget pulls this from various places.
@@ -169,6 +170,7 @@ export const useTwitchChat = (): UseTwitchChatReturn => {
       }
       // `null` = refused before sending (empty text, room not connected).
       const outcome = await sendChannelMessage(channel, messageText, userInfo, replyParentMsgId, senderAccount);
+      throwIfSlowModeRefused(outcome);
       return outcome !== null;
     },
     [owner],

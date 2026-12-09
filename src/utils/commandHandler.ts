@@ -6,6 +6,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../stores/AppStore';
 import { usePinStore } from '../stores/pinStore';
+import { throwIfSlowModeRefused, TwitchSlowModeError } from '../stores/chatSlowModeStore';
 import { Logger } from './logger';
 import { IS_ANDROID, IS_MOBILE } from './platform';
 import { applySlashUi, noticeIn, type SlashUi } from './slashUi';
@@ -70,6 +71,7 @@ async function sendSpecial(channel: string, text: string, replyTo: string | unde
     // A dropped message is not pinned. Desktop prints Twitch's reason in the
     // room; the phone prints no row for it, so it is said here.
     if (!outcome.is_sent) {
+      throwIfSlowModeRefused(outcome);
       if (IS_MOBILE && outcome.drop_reason) addToast(`Not sent: ${outcome.drop_reason}`, 'error');
       else if (pin && !outcome.drop_reason) addToast('Message not sent, so nothing was pinned', 'error');
       return;
@@ -82,6 +84,7 @@ async function sendSpecial(channel: string, text: string, replyTo: string | unde
     usePinStore.getState().requestRefresh();
     addToast('Sent and pinned', 'success');
   } catch (err: unknown) {
+    if (err instanceof TwitchSlowModeError) throw err;
     addToast(typeof err === 'string' ? err : pin ? '/pin failed' : 'Could not send the reply', 'error');
   }
 }
@@ -110,7 +113,7 @@ export async function applySlashOutcome(
     if (outcome.reply_to || outcome.pin_after_send) {
       await sendSpecial(channel, outcome.send, outcome.reply_to, !!outcome.pin_after_send);
     } else {
-      sendMessageToChat(outcome.send);
+      await sendMessageToChat(outcome.send);
     }
   }
 }

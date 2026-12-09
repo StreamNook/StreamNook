@@ -219,6 +219,9 @@ struct ChannelFacts {
     last_text: Option<(String, Instant)>,
     /// When the latest send in this channel started. Only ever moves forward.
     last_sent: Option<Instant>,
+    /// Most recent posted chat line. Moderation commands and unsent or
+    /// cancelled bookings do not start the composer's slow-mode countdown.
+    last_chat_line: Option<Instant>,
     /// The automation booking whose send set `last_sent`; None for any other.
     last_sent_by: Option<u64>,
     /// What `last_sent` was before an automation's send start moved it (the
@@ -333,6 +336,11 @@ struct Booked {
 
 fn key(channel: &str) -> String {
     channel.trim().trim_start_matches('#').to_ascii_lowercase()
+}
+
+pub fn is_chat_line(text: &str) -> bool {
+    let word = text.split_whitespace().next().unwrap_or_default();
+    !word.starts_with('/') || word.eq_ignore_ascii_case("/me")
 }
 
 impl Limiter {
@@ -691,6 +699,7 @@ impl Limiter {
         let facts = self.facts(&b.channel);
         facts.pending.retain(|(_, id)| *id != Some(b.id));
         note_sent(facts, sent_at, Some(b.id));
+        facts.last_chat_line = facts.last_chat_line.max(Some(sent_at));
     }
 
     /// Booking `b` never posted: its entry goes, a send start it marked is
@@ -768,6 +777,9 @@ impl Limiter {
         self.prune(now);
         let facts = self.facts(channel);
         note_sent(facts, now, None);
+        if is_chat_line(text) {
+            facts.last_chat_line = facts.last_chat_line.max(Some(now));
+        }
         // A send on a slot `acquire` booked is already counted. An
         // automation's slot is never taken here: it ends through its booking.
         if let Some(i) = facts
@@ -811,6 +823,27 @@ impl Limiter {
             Some(Role::Moderator) => Standing::Moderator,
             Some(Role::Vip) => Standing::Vip,
             Some(Role::Viewer) => Standing::Viewer { is_sub: facts.map(|f| f.viewer_is_sub).unwrap_or(false) },
+        }
+    }
+
+    /// A typed line uses the actual send time, so a reserved future slot cannot
+    /// lock the composer. An unknown role leaves the decision to Twitch.
+    fn manual_slow_wait_ms(&self, channel: &str, seconds: u64, now: Instant) -> Option<u64> {
+        if seconds == 0 {
+            return Some(0);
+        }
+        match self.standing(channel) {
+            Standing::Unknown => None,
+            // Twitch lets channels exempt subscribers; ROOMSTATE doesn't give
+            // that setting. Let the server decide whether these lines can post.
+            Standing::Viewer { is_sub: true } => Some(0),
+            Standing::Viewer { is_sub: false } => {
+                let wait = self.channels.get(&key(channel)).and_then(|f| f.last_chat_line)
+                    .map(|sent| Duration::from_secs(seconds).saturating_sub(now.saturating_duration_since(sent)))
+                    .unwrap_or_default();
+                Some(wait.as_millis().try_into().unwrap_or(u64::MAX))
+            }
+            _ => Some(0),
         }
     }
 
@@ -1262,6 +1295,21 @@ pub fn record_sent(channel: &str, text: &str) {
     limiter().record(channel, text, Instant::now());
 }
 
+/// The room-wide interval, including when a linked account sends while the
+/// main account's role exempts it from slow mode.
+pub fn room_slow_seconds(channel: &str) -> Option<u64> {
+    limiter().channels.get(&key(channel))?.modes.slow_seconds
+}
+
+pub fn manual_slow_wait_ms(channel: &str, sender_account_id: Option<&str>) -> Option<u64> {
+    let seconds = room_slow_seconds(channel)?;
+    let account = sender_account_id.map(limiter_key_for).unwrap_or(LimiterKey::Primary);
+    if let LimiterKey::Alt(id) = &account {
+        note_alt_login(id);
+    }
+    with_limiter(&account, |l| l.manual_slow_wait_ms(channel, seconds, Instant::now()))
+}
+
 /// What USERSTATE last said `as_login` is in `channel`; None before it said,
 /// or when chat is signed in as someone else.
 pub fn known_role(as_login: &str, channel: &str) -> Option<Role> {
@@ -1658,6 +1706,30 @@ mod tests {
         l.facts("vipchan").modes.slow_seconds = Some(10);
         l.book("vipchan", "a", now).unwrap();
         assert_eq!(l.book("vipchan", "b", now).unwrap(), PRIVILEGED_SPACING);
+    }
+
+    #[test]
+    fn manual_slow_mode_uses_actual_sends_and_the_sending_accounts_standing() {
+        let now = Instant::now();
+        let mut viewer = lim();
+        viewer.own_badges("room", "");
+        viewer.book("room", "planned", now).unwrap();
+        assert_eq!(viewer.manual_slow_wait_ms("room", 10, now), Some(0));
+        viewer.record("room", "posted", now);
+        viewer.record("room", "/mods", now + Duration::from_secs(1));
+        assert_eq!(viewer.manual_slow_wait_ms("#Room", 10, now + Duration::from_millis(1250)), Some(8750));
+        assert_eq!(viewer.manual_slow_wait_ms("room", 10, now + Duration::from_secs(10)), Some(0));
+        assert_eq!(viewer.manual_slow_wait_ms("room", 0, now), Some(0));
+        assert_eq!(viewer.manual_slow_wait_ms("elsewhere", 10, now), None);
+
+        let mut other = Limiter::alt(Some("other".into()));
+        other.record("room", "my message", now);
+        assert_eq!(other.manual_slow_wait_ms("room", 10, now), None);
+        for badges in ["vip/1", "moderator/1", "subscriber/3"] {
+            other.own_badges("room", badges);
+            assert_eq!(other.manual_slow_wait_ms("room", 10, now), Some(0));
+        }
+        assert_eq!(other.manual_slow_wait_ms("other", 10, now), Some(0));
     }
 
     #[test]
@@ -2434,7 +2506,7 @@ mod tests {
                 sender: Ok("1".into()),
                 room: Ok(Some(serde_json::json!({ "id": "42" }))),
                 slot: Ok(Duration::ZERO),
-                send: || Ok(SendResult { message_id: Some("m".into()), is_sent: true, drop_reason: None }),
+                send: || Ok(SendResult::sent(Some("m".into()))),
                 sent: AtomicUsize::new(0),
             }
         }

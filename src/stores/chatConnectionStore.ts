@@ -20,6 +20,7 @@
 
 import type { CheerCheck } from '../services/bitsService';
 import { useCheerPromptStore } from './cheerPromptStore';
+import { clearRoomSlowMode, isPacedChatLine, recordTwitchSlowMode, slowModeDeadline, useChatSlowModeStore } from './chatSlowModeStore';
 import { sameSentContent } from '../utils/sentContent';
 import { isWindowHidden, onWindowVisibility } from '../utils/windowVisibility';
 import { noteRowReceived, noteRowsPainted } from '../utils/chatLatency';
@@ -2994,6 +2995,12 @@ function handleWsMessage(raw: string) {
       if (parsed.type === 'ROOMSTATE') {
         const ch = (parsed.channel as string | undefined)?.toLowerCase();
         const apply = (slice: ChannelSlice) => {
+          if (slice.provider === 'twitch') {
+            if (parsed.slow != null && parsed.slow !== slice.roomState.slow) clearRoomSlowMode(slice.channel);
+            else if (parsed.modes?.slow_seconds === 0 && slice.roomState.modes?.slow_seconds && currentUserId) {
+              recordTwitchSlowMode(slice.channel, currentUserId, 0);
+            }
+          }
           slice.roomState = {
             followersOnly: parsed.followers_only ?? slice.roomState.followersOnly,
             slow: parsed.slow ?? slice.roomState.slow,
@@ -4046,6 +4053,7 @@ export interface SendChannelOutcome {
   message_id: string | null;
   is_sent: boolean;
   drop_reason: string | null;
+  slow_mode_wait_ms?: number;
   pin_error?: string;
   /** The message cheers, so Rust held it for the cheer card instead. */
   cheer?: CheerCheck;
@@ -4088,6 +4096,11 @@ export async function sendChannelMessage(
   // reconciles against the optimistic copy rather than duplicating.
   const sendingAsSecondary = !!senderAccount && senderAccount.userId !== userInfo.userId;
   const senderUserId = senderAccount?.userId ?? userInfo.userId;
+  const roomAtSend = slice.roomState;
+  const waitMs = slowModeDeadline(useChatSlowModeStore.getState().deadlines, key, senderUserId) - Date.now();
+  if (waitMs > 0 && isPacedChatLine(text)) {
+    return { message_id: null, is_sent: false, slow_mode_wait_ms: waitMs, drop_reason: 'Slow mode is active.' };
+  }
   const senderUsername = sendingAsSecondary ? senderAccount!.login : userInfo.username;
   const senderDisplayName = sendingAsSecondary ? senderAccount!.displayName : userInfo.displayName;
   if (sendingAsSecondary) {
@@ -4138,6 +4151,12 @@ export async function sendChannelMessage(
       senderId: senderUserId || null,
       senderAccountId: sendingAsSecondary ? senderUserId : null,
       pinAfterSend: options?.pinAfterSend ? true : null,
+    }).then(outcome => {
+      if (outcome?.slow_mode_wait_ms != null && slice.roomState.slow === roomAtSend.slow &&
+        (sendingAsSecondary || slice.roomState.modes?.slow_seconds === roomAtSend.modes?.slow_seconds)) {
+        recordTwitchSlowMode(key, senderUserId, outcome.slow_mode_wait_ms);
+      }
+      return outcome;
     });
   // Awaited below; this only stops a fast failure reporting as unhandled while
   // the row is still being built.

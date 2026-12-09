@@ -808,6 +808,26 @@ fn refusal_is_transient(status: u16) -> bool {
     status >= 500 || status == 429
 }
 
+/// Helix uses slow_mode; IRC calls the same refusal msg_slowmode. Only a
+/// confirmed refusal may re-arm a countdown. An interval ("every 30 seconds")
+/// in the wording is distinct from a remaining wait ("again in 4 seconds").
+fn helix_slow_wait_ms(code: Option<&str>, message: Option<&str>, room_seconds: impl FnOnce() -> Option<u64>) -> Option<u64> {
+    if !matches!(code, Some("slow_mode" | "msg_slowmode")) {
+        return None;
+    }
+    let text = message.unwrap_or_default().to_ascii_lowercase();
+    let remaining = text.match_indices(" second").find_map(|(end, _)| {
+        let mut words = text[..end].split_whitespace().rev();
+        let last = words.next()?;
+        if last == "more" {
+            return words.next()?.parse::<u64>().ok();
+        }
+        let seconds = last.parse::<u64>().ok()?;
+        matches!(words.next(), Some("in" | "wait")).then_some(seconds)
+    });
+    Some(remaining.or_else(room_seconds).unwrap_or_default().saturating_mul(1000))
+}
+
 fn refresh_failure_kind(e: &anyhow::Error) -> RefreshFailure {
     for cause in e.chain() {
         if let Some(refused) = cause.downcast_ref::<RefreshRefused>() {
@@ -2282,8 +2302,7 @@ impl TwitchService {
         Ok(user_info)
     }
 
-    /// Send a chat message via Helix Send Chat Message. Returns
-    /// (message_id, is_sent, drop_reason). The message_id is the AUTHORITATIVE id
+    /// Send a chat message via Helix Send Chat Message. The message_id is the AUTHORITATIVE id
     /// Twitch assigns, so an own message can be deleted immediately without
     /// waiting to catch its IRC echo. `is_sent` is false when Twitch accepted the
     /// request but dropped the message (e.g. AutoMod), with `drop_reason` set.
@@ -2294,7 +2313,7 @@ impl TwitchService {
         sender_id: &str,
         message: &str,
         reply_parent_msg_id: Option<&str>,
-    ) -> Result<(Option<String>, bool, Option<String>)> {
+    ) -> Result<crate::services::chat_service::SendResult> {
         let token = Self::get_token().await?;
         Self::send_chat_message_helix_with_token(
             &token,
@@ -2317,7 +2336,8 @@ impl TwitchService {
         sender_id: &str,
         message: &str,
         reply_parent_msg_id: Option<&str>,
-    ) -> Result<(Option<String>, bool, Option<String>)> {
+    ) -> Result<crate::services::chat_service::SendResult> {
+        use crate::services::chat_service::SendResult;
         // Older callers can supply just the broadcaster ID. A room learned
         // from IRC is the same destination as an explicitly named channel.
         let inferred = if channel.is_none() {
@@ -2327,7 +2347,7 @@ impl TwitchService {
         };
         let rooms = channel.into_iter().chain(inferred.iter().map(String::as_str));
         if let Some(reason) = rooms.clone().find_map(|ch| crate::services::chat_restriction::refusal(ch, sender_id)) {
-            return Ok((None, false, Some(reason.to_string())));
+            return Ok(SendResult::dropped(Some(reason.to_string())));
         }
         let client = crate::services::http::client().clone();
 
@@ -2370,36 +2390,29 @@ impl TwitchService {
             .and_then(|d| d.get("is_sent"))
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
-        let drop_reason = data
-            .and_then(|d| d.get("drop_reason"))
-            .and_then(|dr| {
-                dr.get("message")
-                    .or_else(|| dr.get("code"))
-                    .and_then(|v| v.as_str())
-            })
-            .map(String::from);
+        if is_sent {
+            return Ok(SendResult::sent(message_id));
+        }
+        let drop = data.and_then(|d| d.get("drop_reason"));
+        let message = drop.and_then(|d| d["message"].as_str());
+        let code = drop.and_then(|d| d["code"].as_str());
+        let mut result = SendResult::dropped(message.filter(|m| !m.is_empty()).or(code).map(str::to_owned));
+        result.slow_mode_wait_ms = helix_slow_wait_ms(code, message, || {
+            rooms.clone().find_map(crate::services::chat_send_limiter::room_slow_seconds)
+        });
         // The chat only shows the reason until it scrolls away, so a refusal
         // keeps Twitch's code and wording here.
-        if !is_sent {
-            if let Some(reason) = data.and_then(|d| d.get("drop_reason")) {
-                for room in rooms {
-                    crate::services::chat_restriction::on_refusal(
-                        room,
-                        sender_id,
-                        reason["code"].as_str().unwrap_or_default(),
-                        reason["message"].as_str().unwrap_or_default(),
-                    );
-                }
+        if drop.is_some() {
+            for room in rooms {
+                crate::services::chat_restriction::on_refusal(room, sender_id, code.unwrap_or_default(), message.unwrap_or_default());
             }
-            log::warn!(
-                "[Chat] Twitch refused a message to {}: {}",
-                broadcaster_id,
-                data.and_then(|d| d.get("drop_reason"))
-                    .map(|dr| dr.to_string())
-                    .unwrap_or_else(|| format!("no drop_reason (response {})", json))
-            );
         }
-        Ok((message_id, is_sent, drop_reason))
+        log::warn!(
+            "[Chat] Twitch refused a message to {}: {}",
+            broadcaster_id,
+            drop.map(|dr| dr.to_string()).unwrap_or_else(|| format!("no drop_reason (response {})", json))
+        );
+        Ok(result)
     }
 
     pub async fn get_user_by_login(login: &str) -> Result<UserInfo> {
@@ -9224,6 +9237,24 @@ mod blocked_term_tests {
         .to_string();
         assert_eq!(blocked_terms_refusal(403, &body), "You are not a moderator in this channel");
         assert_eq!(blocked_terms_refusal(502, ""), "Twitch answered HTTP 502");
+    }
+}
+
+#[cfg(test)]
+mod chat_slow_mode_tests {
+    use super::helix_slow_wait_ms;
+
+    #[test]
+    fn only_a_slow_mode_refusal_returns_its_remaining_wait_or_the_room_interval() {
+        for code in ["slow_mode", "msg_slowmode"] {
+            let wait = |message| helix_slow_wait_ms(Some(code), message, || Some(30));
+            assert_eq!(wait(Some("You may send every 30 seconds. You can talk again in 4 seconds.")), Some(4000));
+            assert_eq!(wait(Some("Please wait 1 second.")), Some(1000));
+            assert_eq!(wait(Some("You may send every 30 seconds.")), Some(30000));
+            assert_eq!(wait(None), Some(30000));
+            assert_eq!(helix_slow_wait_ms(Some(code), None, || None), Some(0));
+        }
+        assert_eq!(helix_slow_wait_ms(Some("msg_duplicate"), Some("Wait 30 seconds."), || Some(30)), None);
     }
 }
 

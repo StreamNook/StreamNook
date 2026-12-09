@@ -773,13 +773,24 @@ pub async fn send_chat_message(
         .await
         {
             return Ok(SentMessage {
-                sent: SendResult { message_id: None, is_sent: false, drop_reason: None },
+                sent: SendResult::dropped(None),
                 pin_error: None,
                 cheer: Some(cheer),
             });
         }
     }
-    let sent = ChatService::send_message(
+    // The manual composer never queues a line. A moderation command can
+    // still run during the wait; /me posts a chat line and obeys slow mode.
+    let chat_room = target_channel.as_deref().filter(|_| crate::services::chat_send_limiter::is_chat_line(&message));
+    let slow_wait = || chat_room.and_then(|room| {
+        crate::services::chat_send_limiter::manual_slow_wait_ms(room, sender_account_id.as_deref())
+    });
+    if let Some(ms) = slow_wait().filter(|ms| *ms > 0) {
+        let reason = format!("Slow mode: you can send again in {}s.", ms.div_ceil(1000));
+        let sent = SendResult { slow_mode_wait_ms: Some(ms), ..SendResult::dropped(Some(reason)) };
+        return Ok(SentMessage { sent, pin_error: None, cheer: None });
+    }
+    let mut sent = ChatService::send_message(
         &message,
         reply_parent_msg_id.as_deref(),
         target_channel.as_deref(),
@@ -806,6 +817,9 @@ pub async fn send_chat_message(
     } else {
         None
     };
+    if sent.is_sent {
+        sent.slow_mode_wait_ms = slow_wait();
+    }
     Ok(SentMessage { sent, pin_error, cheer: None })
 }
 

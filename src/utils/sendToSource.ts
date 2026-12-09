@@ -10,6 +10,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { sendChannelMessage, injectSystemMessage, systemSourceFor } from '../stores/chatConnectionStore';
 import { useAppStore } from '../stores/AppStore';
+import { throwIfSlowModeRefused } from '../stores/chatSlowModeStore';
+import { twitchRoomLogin } from './providerKey';
 import type { ProviderId } from '../types/providers';
 
 /** The minimum a caller needs to describe where a message is going. */
@@ -39,9 +41,9 @@ export async function sendToSource(
     // It sends via Helix with the real broadcaster + sender ids AND adds the
     // optimistic copy to the slice, so the message also shows in the feed.
     const cu = useAppStore.getState().currentUser;
-    if (!cu?.user_id) return;
-    await sendChannelMessage(
-      c.channel,
+    if (!cu?.user_id) throw new Error('Sign in to Twitch to send a message.');
+    const outcome = await sendChannelMessage(
+      twitchRoomLogin(c.channel),
       text,
       {
         username: cu.login || cu.username,
@@ -50,6 +52,9 @@ export async function sendToSource(
       },
       reply?.parentId,
     );
+    throwIfSlowModeRefused(outcome);
+    if (!outcome) throw new Error('Chat is not connected.');
+    if (!outcome.is_sent && !outcome.cheer) throw new Error(outcome.drop_reason || 'Message not sent');
   } else {
     // YouTube and TikTok live chat have no reply threads, so a reply becomes an
     // @mention.

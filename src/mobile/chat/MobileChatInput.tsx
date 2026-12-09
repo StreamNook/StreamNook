@@ -31,6 +31,8 @@ import { EmotePickerPanel, useSwappingSmiley } from '../../components/chat/Emote
 import { CheerBar } from '../../components/chat/CheerBar';
 import { TimeoutDetails } from '../../components/chat/TimeoutDetails';
 import type { RestrictionNotice } from '../../hooks/useChatRestriction';
+import { useTwitchSlowMode } from '../../hooks/useTwitchSlowMode';
+import { isPacedChatLine } from '../../stores/chatSlowModeStore';
 import { useCheerDraft } from '../../stores/cheerPromptStore';
 import { WalletSheet } from '../../components/chat/ChannelWallet';
 import { SplitWalletGlyph, WalletChestGlyph } from '../../components/chat/SplitWalletGlyph';
@@ -223,7 +225,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
   // typed in one room into the next, and Send then posted it there. A send
   // that is still in flight answers into the room it was typed in.
   const roomKey = channel ? `${provider}:${channel.toLowerCase()}` : '';
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Record<string, { text: string }>>({});
   const [manageOpen, setManageOpen] = useState(false);
   const [managePage, setManagePage] = useState<ManageSheetPage>('home');
   const [moderationOpen, setModerationOpen] = useState(false);
@@ -275,14 +277,17 @@ const MobileChatInputImpl: React.FC<Props> = ({
   // A pin folded away by Pinned Messages > Style: Hidden opens from the menu.
   const pins = usePinsOpen();
   const hiddenPinWaiting = useHiddenPinWaiting();
-  const text = drafts[roomKey] ?? '';
-  const setDraftFor = useCallback((key: string, next: string | ((prev: string) => string)) => {
+  const draft = drafts[roomKey];
+  const text = draft?.text ?? '';
+  const setDraftFor = useCallback((key: string, next: string | ((prev: string) => string), submitted?: { text: string }) => {
     setDrafts((d) => {
-      const prev = d[key] ?? '';
+      // Editing and retyping the same guess while a send is pending makes a new draft too.
+      if (submitted && d[key] !== submitted) return d;
+      const prev = d[key]?.text ?? '';
       const value = typeof next === 'function' ? next(prev) : next;
       if (value === prev) return d;
       const out = { ...d };
-      if (value) out[key] = value;
+      if (value) out[key] = { text: value };
       else delete out[key];
       return out;
     });
@@ -340,12 +345,12 @@ const MobileChatInputImpl: React.FC<Props> = ({
   // The folded bar opens inside the tap that asked for it (the button, or a
   // reply swipe): the bar is rendered synchronously, so the field exists to take
   // the keyboard while the touch still counts as the user's.
-  const foldRef = useRef(fold);
+  const visibleComposer = useRef({ fold, roomKey, draft });
   useEffect(() => {
-    foldRef.current = fold;
-  }, [fold]);
+    visibleComposer.current = { fold, roomKey, draft };
+  }, [fold, roomKey, draft]);
   const unfold = useCallback(() => {
-    const f = foldRef.current;
+    const f = visibleComposer.current.fold;
     if (f && !f.open) flushSync(() => f.onOpen());
   }, []);
   // The pane starts a reply from inside a touch handler and calls this there, so the keyboard
@@ -378,13 +383,13 @@ const MobileChatInputImpl: React.FC<Props> = ({
   // The last line sent to each room, as it went out, for Duplicate sends.
   const lastSent = useRef<Map<string, string>>(new Map());
 
-  // Slow mode: when each room lets you send again, counted from your last
-  // message there. The wait is Rust's (`slow_seconds`), already 0 for anyone
-  // slow mode spares, so a moderator never sees a countdown.
+  // All Twitch composers share the sending account's cooldown for the room.
+  // Other providers count their own room's wait from a successful send.
+  const twitchSlowWait = useTwitchSlowMode(isTwitch && !shareArmed && isPacedChatLine(text) ? channel : null, currentUser?.user_id);
   const [slowUntil, setSlowUntil] = useState<Record<string, number>>({});
   const [clock, setClock] = useState(() => Date.now());
   const until = slowUntil[roomKey] ?? 0;
-  const slowWait = until > clock ? Math.ceil((until - clock) / 1000) : 0;
+  const slowWait = isTwitch ? twitchSlowWait : Math.max(0, Math.ceil((until - clock) / 1000));
   useEffect(() => {
     if (until <= 0) return;
     const id = window.setInterval(() => {
@@ -394,7 +399,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
     }, 250);
     return () => window.clearInterval(id);
   }, [until]);
-  const startSlowWait = (key: string, ch: string) => {
+  const startProviderSlowWait = (key: string, ch: string) => {
     const slice = useChatConnectionStore.getState().channels.get(sliceLookupKey(provider, ch));
     const wait = slice?.roomState.modes?.slow_seconds ?? 0;
     const now = Date.now();
@@ -464,23 +469,24 @@ const MobileChatInputImpl: React.FC<Props> = ({
   const canSend = !!text.trim() || !!shareArmed;
 
   const send = async () => {
-    if (restriction) return;
+    if (restriction || slowWait > 0) return;
     if (armedShare.current) {
       const key = roomKey;
       const shared = await armedShare.current(text.trim());
       // Shared: the text went with it. Not: it stays for another try.
-      if (shared) setDraftFor(key, '');
+      if (shared && draft) setDraftFor(key, '', draft);
       return;
     }
     const message = text.trim();
-    if (!message || !channel || sending || slowWait > 0) return;
+    if (!message || !channel || sending) return;
     // Captured now: the answer lands in this room even if you switch tabs.
     const key = roomKey;
     const sent = () => {
-      setDraftFor(key, '');
+      // The field stays editable while Twitch answers. A newer guess belongs to the next send.
+      setDraftFor(key, '', draft);
       setFailureFor(key, null);
-      // A bar unfolded to write this folds back, and the picture gets its width again.
-      foldRef.current?.onClose();
+      const visible = visibleComposer.current;
+      if (visible.roomKey === key && visible.draft === draft) visible.fold?.onClose();
     };
     const failed = (why: string) => setFailureFor(key, { text: message, why });
     // The reply this send goes out with: a reply started while it is on its way is kept.
@@ -533,7 +539,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
           return;
         }
         sent();
-        startSlowWait(key, channel);
+        startProviderSlowWait(key, channel);
         if (onReplySent) onReplySent(sentWith);
         else onCancelReply?.();
       } catch (err) {
@@ -643,11 +649,11 @@ const MobileChatInputImpl: React.FC<Props> = ({
         return;
       }
       if (outcome.is_sent === false) {
-        failed(outcome.drop_reason || 'the room refused it');
+        if ((outcome.slow_mode_wait_ms ?? 0) > 0) setFailureFor(key, null);
+        else failed(outcome.drop_reason || 'the room refused it');
         return;
       }
       sent();
-      startSlowWait(key, channel);
       if (onReplySent) onReplySent(sentWith);
       else onCancelReply?.();
     } catch (err) {
@@ -757,7 +763,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
   const markSuggestionsInside = useOutsidePress(showSuggestions, [composerRef], () => setSuggestionsHiddenFor(text));
   // An unfolded bar folds back on a tap outside it, the draft kept (SN-268).
   // Its sheets and panels count as inside (presses travel through portals).
-  const markFoldInside = useOutsidePress(!!fold?.open, [composerRef], () => foldRef.current?.onClose());
+  const markFoldInside = useOutsidePress(!!fold?.open, [composerRef], () => visibleComposer.current.fold?.onClose());
   const markInside = () => {
     markSuggestionsInside();
     markFoldInside();
