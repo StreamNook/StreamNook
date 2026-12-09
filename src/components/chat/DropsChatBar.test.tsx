@@ -154,6 +154,12 @@ describe('barLine', () => {
     expect(barLine(view({ lead, campaigns: [{ ...campaign, needs_link: false }] }))?.linkNotice).toBeNull();
     expect(barLine(view({ lead, campaigns: [{ ...campaign, link_url: null }] }))?.linkNotice).toBeNull();
   });
+  it('speaks the link cue in place of the progress when the lead campaign needs a link', () => {
+    const row = { ...tier, id: 'b', lead: true, status: '30m to watch', bar: 75, current_minutes: 45 };
+    const campaign = { ...notStarted, id: 'c1', started: true, link_url: 'https://game.example/link', needs_link: true, drops: [row] };
+    expect(barLine(view({ lead, campaigns: [campaign] }))?.spoken).toBe('Hoodie, link account to claim');
+    expect(barLine(view({ lead, campaigns: [{ ...campaign, needs_link: false }] }))?.spoken).toBe('Hoodie, 30 minutes left');
+  });
   it('says what a campaign here will start on', () => {
     expect(barLine(view({ campaigns: [notStarted] }))).toMatchObject({ name: 'Jacket', status: 'Starts when you watch', percent: 0 });
     expect(barLine(view({ campaigns: [notStarted, { ...notStarted, id: 'c3' }] }))?.name).toBe('2 rewards to earn here');
@@ -213,6 +219,17 @@ describe('DropsChatBarView (the lip)', () => {
     expect(html).toContain('text-success">Ready</span>');
     expect(html).toMatch(/drops-lip[^"]*is-ready/);
     expect(html).toContain('drops-bar-fill block h-full rounded-full is-ready');
+  });
+  it('says Link account to claim in place of the progress when the campaign needs a link, and the tucked line says it too', () => {
+    const linkNotice = { text: 'Link your Rust account to get these rewards', url: 'https://x' };
+    const spoken = 'Rust hoodie, link account to claim';
+    const html = lip({ linkNotice, spoken });
+    expect(html).toContain('>Link account to claim</span>');
+    expect(html).not.toContain('>72%</span>');
+    expect(html).toContain(`aria-label="${spoken}"`);
+    const hairline = renderToStaticMarkup(<DropsHairline line={{ ...PREVIEW_LINE, linkNotice, spoken }} onShow={() => {}} />);
+    expect(hairline).toContain(`aria-label="${spoken}. Show the drops bar"`);
+    expect(lip()).not.toContain('Link account to claim');
   });
 });
 

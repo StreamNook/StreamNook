@@ -62,9 +62,21 @@ function linkNoticeOf(campaign: HereCampaign | undefined): BarLine['linkNotice']
   return { text: linkPrompt(campaign.game_name), url: campaign.link_url };
 }
 
+/** What the lip says in place of the progress while the campaign needs a linked game account. */
+const LINK_TO_CLAIM = 'Link account to claim';
+
+function withLinkCue(line: BarLine): BarLine {
+  return line.linkNotice ? { ...line, spoken: `${line.name}, ${LINK_TO_CLAIM.toLowerCase()}` } : line;
+}
+
 /** The lead reward; with none under way yet, the first reward a campaign here
  *  will start on; with nothing left to earn here, no bar. */
 export function barLine(view: WatchDrops): BarLine | null {
+  const line = leadOrWaiting(view);
+  return line && withLinkCue(line);
+}
+
+function leadOrWaiting(view: WatchDrops): BarLine | null {
   const lead = view.lead;
   if (lead) {
     const campaign = view.campaigns.find((c) => c.id === lead.campaign_id);
@@ -259,6 +271,8 @@ export function DropsChatBarView({
       <Track line={line} className={`h-[3px] shrink-0 ${touch ? 'w-16' : 'w-12'}`} />
       {line.ready ? (
         <span className="shrink-0 whitespace-nowrap font-semibold text-success">Ready</span>
+      ) : line.linkNotice ? (
+        <span className="shrink-0 whitespace-nowrap font-medium text-textSecondary">{LINK_TO_CLAIM}</span>
       ) : splitStatus(line.status).time ? (
         // Still earning: how far along, then the time left, quieter.
         <span className="shrink-0 whitespace-nowrap tabular-nums">
