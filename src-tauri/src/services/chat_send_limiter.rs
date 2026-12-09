@@ -1274,6 +1274,17 @@ pub fn note_alt_badges(account_id: &str, channel: &str, badges: &str) -> bool {
     with_limiter(&LimiterKey::Alt(account_id.to_string()), |l| l.own_badges(channel, badges))
 }
 
+/// The gap `account_id` keeps between two sends in `channel` for its own role
+/// there (never the slow-mode wait): the main limiter's for the main account,
+/// the linked account's own otherwise.
+pub fn role_spacing_as(account_id: &str, channel: &str) -> Duration {
+    let account = limiter_key_for(account_id);
+    if let LimiterKey::Alt(id) = &account {
+        note_alt_login(id);
+    }
+    Duration::from_millis(with_limiter(&account, |l| l.budget(channel, Instant::now()).spacing_ms))
+}
+
 /// The main account's limiter emptied, for engine tests that take turns on it.
 #[cfg(test)]
 pub(crate) fn reset_primary_for_test() {
@@ -1835,6 +1846,15 @@ mod tests {
         note_role(&mut l, "vipchan", "vip/1");
         l.book("vipchan", "paced", now).unwrap();
         assert_eq!(l.book_fallback("vipchan", "paced", now), Ok(PRIVILEGED_SPACING));
+    }
+
+    #[test]
+    fn a_linked_accounts_role_spacing_is_its_own_and_never_slow_mode() {
+        let (id, channel) = ("role_spacing_linked_test", "role_spacing_room");
+        with_limiter(&LimiterKey::Alt(id.into()), |l| l.facts(channel).modes.slow_seconds = Some(30));
+        assert_eq!(role_spacing_as(id, channel), VIEWER_SPACING);
+        note_alt_badges(id, channel, "moderator/1");
+        assert_eq!(role_spacing_as(id, channel), PRIVILEGED_SPACING);
     }
 
     #[test]

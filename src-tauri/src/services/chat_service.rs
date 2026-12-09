@@ -159,11 +159,6 @@ pub(crate) enum HelixTry {
     Unconfirmed(anyhow::Error),
 }
 
-/// Pause before a linked account retries Helix once after Twitch answers
-/// `is_sent: false` with its transient "Your message could not be sent, please
-/// try again later." drop.
-const TRANSIENT_DROP_RETRY_DELAY: Duration = Duration::from_millis(250);
-
 /// Whether a Helix `is_sent: false` `drop_reason` is Twitch's transient
 /// internal failure ("Your message could not be sent, please try again later.")
 /// rather than a room or moderation policy refusal (AutoMod, ban, slow mode,
@@ -248,6 +243,53 @@ fn irc_reason(helix: HelixStage) -> String {
         HelixStage::Refused(200) => "transient".into(),
         HelixStage::Refused(status) => format!("http-{status}"),
         HelixStage::AfterLeft => "after-left".into(),
+    }
+}
+
+/// A linked account's Helix send (tests pass a fake). It has no IRC of its
+/// own, so Twitch's transient drop gets exactly one more Helix try, once the
+/// account's `role_spacing` has passed since the first; nothing else is
+/// retried.
+pub(crate) async fn send_linked_via<S, SF>(role_spacing: Duration, mut send: S) -> anyhow::Result<SendResult>
+where
+    S: FnMut() -> SF,
+    SF: Future<Output = anyhow::Result<SendResult>>,
+{
+    let at = Instant::now();
+    let first = send().await;
+    if !first.as_ref().is_ok_and(SendResult::transient_drop) {
+        return first;
+    }
+    log::warn!(
+        "[Chat] Linked account Helix transient drop ({}); one more try after its spacing",
+        first.as_ref().ok().and_then(|r| r.drop_reason.as_deref()).unwrap_or("")
+    );
+    let wait = irc_fallback_wait(at, role_spacing, Duration::ZERO, Instant::now());
+    if !wait.is_zero() {
+        tokio::time::sleep(wait).await;
+    }
+    send().await
+}
+
+/// A linked account's send as its caller sees it: a send that may have posted
+/// (a lost or 5xx answer, an unreadable 2xx) is `SendError { may_have_left:
+/// true }`; any other failure is a drop with its cause, since the main
+/// account's IRC would send it from the wrong account.
+pub(crate) fn linked_outcome(result: anyhow::Result<SendResult>) -> std::result::Result<SendResult, SendError> {
+    match result {
+        Ok(reply) if reply.unreadable() => Err(SendError {
+            source: anyhow::anyhow!("Twitch's answer to the message could not be read"),
+            may_have_left: true,
+        }),
+        Ok(reply) => Ok(reply),
+        Err(e) if helix_stage(&e) == HelixStage::AfterLeft => {
+            log::warn!("[Chat] send from a linked account failed after it left ({}); the message may have posted", e);
+            Err(SendError { source: e, may_have_left: true })
+        }
+        Err(e) => {
+            log::warn!("[Chat] send from a linked account failed: {}", e);
+            Ok(SendResult::dropped(Some(format!("Could not send from this account: {}", e))))
+        }
     }
 }
 
@@ -596,36 +638,13 @@ impl ChatService {
             let sid = sender_id.unwrap_or(account_id);
             let token = AccountStore::get_token_for(account_id).await.map_err(SendError::before)?;
 
-            let mut result = TwitchService::send_chat_message_helix_with_token(
-                &token,
-                target_channel,
-                bid,
-                sid,
-                message,
-                reply_parent_msg_id,
-            )
+            let role_spacing = target_channel
+                .map(|ch| chat_send_limiter::role_spacing_as(account_id, ch))
+                .unwrap_or(chat_send_limiter::VIEWER_SPACING);
+            let result = send_linked_via(role_spacing, || {
+                TwitchService::send_chat_message_helix_with_token(&token, target_channel, bid, sid, message, reply_parent_msg_id)
+            })
             .await;
-            // Secondary accounts cannot fall back to primary's IRC, so retry
-            // Helix once on Twitch's confirmed-not-sent transient drop.
-            if let Ok(reply) = &result {
-                if reply.transient_drop() {
-                    log::warn!(
-                        "[Chat] Secondary account {} Helix transient drop ({}); retrying once",
-                        account_id,
-                        reply.drop_reason.as_deref().unwrap_or("")
-                    );
-                    tokio::time::sleep(TRANSIENT_DROP_RETRY_DELAY).await;
-                    result = TwitchService::send_chat_message_helix_with_token(
-                        &token,
-                        target_channel,
-                        bid,
-                        sid,
-                        message,
-                        reply_parent_msg_id,
-                    )
-                    .await;
-                }
-            }
             // The linked account's limiter counts what may have posted, so an
             // automation sending as it keeps its spacing after this message.
             if alt_send_may_have_posted(&result) {
@@ -633,19 +652,15 @@ impl ChatService {
                     chat_send_limiter::record_sent_as(account_id, ch, message);
                 }
             }
-            let reply = match result {
-                Ok(reply) => reply,
-                // No IRC fallback for secondaries: the IRC connection belongs to the
-                // primary, so falling back would send the message from the wrong
-                // account. Surface the failure instead.
-                Err(e) => {
-                    log::warn!("[Chat] send from account {} failed: {}", account_id, e);
-                    SendResult::dropped(Some(format!("Could not send from this account: {}", e)))
+            let outcome = linked_outcome(result);
+            match &outcome {
+                Ok(reply) => {
+                    let path = if reply.is_sent { "helix-linked" } else { "helix-linked-dropped" };
+                    log_send(target_channel, path, reply.drop_reason.as_deref());
                 }
-            };
-            let path = if reply.is_sent { "helix-linked" } else { "helix-linked-dropped" };
-            log_send(target_channel, path, reply.drop_reason.as_deref());
-            return Ok(reply);
+                Err(_) => log_send(target_channel, "helix-linked unconfirmed", None),
+            }
+            return outcome;
         }
 
         // ----- PRIMARY path -----
@@ -1185,6 +1200,69 @@ mod send_outcome_tests {
             assert_eq!(tries.counts(), (1, 1), "{status}");
             assert!(matches!(out, Ok(r) if r.is_sent));
             assert!(took < Duration::from_millis(900), "{status} is not paced: {took:?}");
+        }
+    }
+
+    #[test]
+    fn a_linked_send_that_may_have_posted_is_unconfirmed_never_a_plain_drop() {
+        let may_have_posted: [fn() -> anyhow::Result<SendResult>; 4] = [
+            || Err(HelixSendRefused { status: 503, body: serde_json::Value::Null }.into()),
+            || Err(anyhow::anyhow!("error decoding response body")),
+            || Ok(SendResult::dropped(None)),
+            || Ok(SendResult::dropped(Some(" ".into()))),
+        ];
+        for (i, answer) in may_have_posted.into_iter().enumerate() {
+            assert!(matches!(linked_outcome(answer()), Err(SendError { may_have_left: true, .. })), "answer {i}");
+        }
+        let refused = linked_outcome(Err(HelixSendRefused { status: 403, body: serde_json::Value::Null }.into()));
+        assert!(matches!(refused, Ok(r) if !r.is_sent && r.drop_reason.as_deref().is_some_and(|r| r.starts_with("Could not send from this account"))));
+        let automod = linked_outcome(Ok(SendResult::dropped(Some("Your message was blocked by AutoMod.".into()))));
+        assert!(matches!(automod, Ok(r) if !r.is_sent && !r.unconfirmed));
+        assert!(matches!(linked_outcome(Ok(SendResult::sent(Some("m".into())))), Ok(r) if r.is_sent));
+    }
+
+    #[tokio::test]
+    async fn a_linked_transient_drop_is_tried_once_more_after_the_role_spacing() {
+        let spacing = Duration::from_millis(300);
+        let tries = std::sync::atomic::AtomicUsize::new(0);
+        let started = Instant::now();
+        let out = send_linked_via(spacing, || {
+            let n = tries.fetch_add(1, Ordering::SeqCst);
+            async move {
+                match n {
+                    0 => Ok(SendResult::dropped(Some(TRANSIENT.into()))),
+                    _ => Ok(SendResult::sent(Some("m".into()))),
+                }
+            }
+        })
+        .await;
+        assert_eq!(tries.load(Ordering::SeqCst), 2);
+        assert!(started.elapsed() >= spacing, "waits the role spacing, not 250 ms flat");
+        assert!(matches!(out, Ok(r) if r.is_sent));
+
+        let tries = std::sync::atomic::AtomicUsize::new(0);
+        let out = send_linked_via(Duration::ZERO, || {
+            tries.fetch_add(1, Ordering::SeqCst);
+            async { Ok(SendResult::dropped(Some(TRANSIENT.into()))) }
+        })
+        .await;
+        assert_eq!(tries.load(Ordering::SeqCst), 2, "still exactly one retry");
+        assert!(matches!(out, Ok(r) if !r.is_sent && r.drop_reason.as_deref() == Some(TRANSIENT)));
+
+        let answers: [fn() -> anyhow::Result<SendResult>; 3] = [
+            || Err(HelixSendRefused { status: 503, body: serde_json::Value::Null }.into()),
+            || Ok(SendResult::dropped(None)),
+            || Ok(SendResult::dropped(Some("Your message was blocked by AutoMod.".into()))),
+        ];
+        for (i, answer) in answers.into_iter().enumerate() {
+            let tries = std::sync::atomic::AtomicUsize::new(0);
+            let _ = send_linked_via(Duration::ZERO, || {
+                tries.fetch_add(1, Ordering::SeqCst);
+                let reply = answer();
+                async move { reply }
+            })
+            .await;
+            assert_eq!(tries.load(Ordering::SeqCst), 1, "answer {i} is never retried");
         }
     }
 
