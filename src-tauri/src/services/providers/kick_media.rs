@@ -233,6 +233,29 @@ impl std::fmt::Display for ApiStatus {
 
 impl std::error::Error for ApiStatus {}
 
+/// A non-success answer for a channel's signed IVS master playlist.
+#[derive(Debug)]
+struct MasterStatus {
+    slug: String,
+    status: reqwest::StatusCode,
+}
+
+impl std::fmt::Display for MasterStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Kick playlist fetch failed with {} for '{}'", self.status, self.slug)
+    }
+}
+
+impl std::error::Error for MasterStatus {}
+
+/// True when the origin refused a master's signature (401 or 403), which a
+/// freshly signed url can cure.
+fn signature_refused(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<MasterStatus>().is_some_and(|s| {
+        s.status == reqwest::StatusCode::UNAUTHORIZED || s.status == reqwest::StatusCode::FORBIDDEN
+    })
+}
+
 fn is_refused(e: &anyhow::Error) -> bool {
     e.downcast_ref::<ApiStatus>()
         .is_some_and(|s| s.status == reqwest::StatusCode::BAD_REQUEST)
@@ -479,6 +502,10 @@ impl KickSource {
 
     /// Fetch + parse the IVS master for a channel, caching the renditions so a
     /// quality switch doesn't pay for another webview resolve.
+    ///
+    /// Without `force`, a master the origin refuses as unauthorized is re-signed
+    /// once through the same forced path `resign` uses; a second refusal is
+    /// returned as the error.
     async fn qualities_for(&self, slug: &str, force: bool) -> Result<Vec<PlaybackQuality>> {
         if !force {
             if let Ok(cache) = MASTERS.lock() {
@@ -490,6 +517,16 @@ impl KickSource {
             }
         }
 
+        match self.fetch_master(slug, force).await {
+            Err(e) if !force && signature_refused(&e) => {
+                log::info!("[Kick] signed master for '{}' was refused ({}); re-signing once", slug, e);
+                self.fetch_master(slug, true).await
+            }
+            other => other,
+        }
+    }
+
+    async fn fetch_master(&self, slug: &str, force: bool) -> Result<Vec<PlaybackQuality>> {
         if force {
             // A stale signed master means the whole cached record is suspect.
             kick::invalidate_meta(slug);
@@ -506,11 +543,11 @@ impl KickSource {
         // no Cloudflare gate, so a plain client is enough. Verified 2026-08-20.
         let resp = HTTP.get(&master_url).send().await?;
         if !resp.status().is_success() {
-            return Err(anyhow!(
-                "Kick playlist fetch failed with {} for '{}'",
-                resp.status(),
-                slug
-            ));
+            return Err(MasterStatus {
+                slug: slug.to_string(),
+                status: resp.status(),
+            }
+            .into());
         }
         let body = resp.text().await?;
         let qualities = hls_master::parse(&body, &master_url);
@@ -1045,5 +1082,39 @@ mod live_batch_tests {
         })
         .await;
         assert!(result.is_err());
+    }
+}
+
+#[cfg(test)]
+mod master_resign_tests {
+    use super::*;
+
+    fn master_error(status: reqwest::StatusCode) -> anyhow::Error {
+        MasterStatus {
+            slug: "xqc".into(),
+            status,
+        }
+        .into()
+    }
+
+    #[test]
+    fn an_unauthorized_or_forbidden_master_is_re_signed() {
+        assert!(signature_refused(&master_error(reqwest::StatusCode::FORBIDDEN)));
+        assert!(signature_refused(&master_error(reqwest::StatusCode::UNAUTHORIZED)));
+    }
+
+    #[test]
+    fn other_master_failures_are_not_re_signed() {
+        assert!(!signature_refused(&master_error(reqwest::StatusCode::NOT_FOUND)));
+        assert!(!signature_refused(&master_error(reqwest::StatusCode::INTERNAL_SERVER_ERROR)));
+        assert!(!signature_refused(&anyhow!("Kick playlist fetch failed with 403 Forbidden for 'xqc'")));
+    }
+
+    #[test]
+    fn the_refused_master_error_reads_as_before() {
+        assert_eq!(
+            master_error(reqwest::StatusCode::FORBIDDEN).to_string(),
+            "Kick playlist fetch failed with 403 Forbidden for 'xqc'"
+        );
     }
 }

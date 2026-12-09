@@ -654,19 +654,93 @@ pub fn channel_meta(slug: &str) -> Option<KickChannelMeta> {
         .and_then(|m| m.get(&slug.to_lowercase()).cloned())
 }
 
-/// Resolve a channel through the hidden webview if we don't already hold a
-/// usable record, and return the cached meta either way.
+// When each slug's meta was committed, kept beside `KICK_META` and written only
+// by `commit_resolved`, so a signed playback URL's age is known.
+static KICK_META_AT: OnceLock<std::sync::Mutex<HashMap<String, Instant>>> = OnceLock::new();
+
+/// How long a committed playback URL is trusted when its signature carries no
+/// readable `exp` claim.
+const PLAYBACK_FRESH_FALLBACK: Duration = Duration::from_secs(60);
+/// Seconds before a signed playback URL's `exp` at which it is already treated
+/// as stale, so the player never opens a URL that expires while it loads.
+const PLAYBACK_EXP_MARGIN_SECS: u64 = 15;
+
+fn meta_stamps() -> &'static std::sync::Mutex<HashMap<String, Instant>> {
+    KICK_META_AT.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+}
+
+fn meta_stamp(slug_lc: &str) -> Option<Instant> {
+    meta_stamps().lock().ok().and_then(|m| m.get(slug_lc).copied())
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// The `exp` claim of a JWT, or None when the token is not a readable JWT.
+fn jwt_exp(token: &str) -> Option<u64> {
+    use base64::Engine as _;
+    let mut parts = token.split('.');
+    let (_header, payload, _signature) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() {
+        return None;
+    }
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(payload.trim_end_matches('='))
+        .ok()?;
+    serde_json::from_slice::<Value>(&bytes).ok()?.get("exp")?.as_u64()
+}
+
+/// The expiry of a signed playback URL: the `exp` of the first query value
+/// that is a readable JWT.
+fn signed_url_expiry(signed: &str) -> Option<u64> {
+    let parsed = url::Url::parse(signed).ok()?;
+    let exp = parsed.query_pairs().find_map(|(_, value)| jwt_exp(&value));
+    exp
+}
+
+/// Whether a playback URL committed at `stamped_at` may still be opened: before
+/// its `exp` (less a margin) when the signature carries one, otherwise within
+/// `PLAYBACK_FRESH_FALLBACK` of the commit. An unstamped entry is never fresh.
+fn playback_is_fresh(stamped_at: Option<Instant>, exp: Option<u64>, now: Instant, now_unix: u64) -> bool {
+    let Some(at) = stamped_at else {
+        return false;
+    };
+    match exp {
+        Some(exp) => now_unix.saturating_add(PLAYBACK_EXP_MARGIN_SECS) < exp,
+        None => now.saturating_duration_since(at) < PLAYBACK_FRESH_FALLBACK,
+    }
+}
+
+/// Whether a cached meta entry answers an `ensure_resolved` call as it is.
+fn cached_meta_usable(meta: &KickChannelMeta, require_playback: bool, playback_fresh: bool) -> bool {
+    !require_playback || (meta.playback_url.is_some() && playback_fresh)
+}
+
+/// Resolve a channel (http first, the hidden webview as fallback) if we don't
+/// already hold a usable record, and return the cached meta either way.
 ///
 /// This exists so the WATCH path can obtain `playback_url` without opening chat:
 /// the chat adapter populates the same cache as a side effect of connecting, so
-/// a channel you're already chatting in resolves for free. `require_playback`
-/// forces a re-resolve when a cached record predates playback capture (or when
-/// its signed master URL is stale), since a meta entry without a playback URL is
-/// useless to the player.
+/// a channel you're already chatting in resolves for free. Without
+/// `require_playback` any cached record is returned as it is. With it, a cached
+/// record is reused only while its signed playback URL is fresh (see
+/// `playback_is_fresh`); a record with no playback URL, or a stale one, is
+/// re-resolved, since the player cannot open either.
 pub async fn ensure_resolved(slug: &str, require_playback: bool) -> Result<KickChannelMeta> {
     let slug_lc = slug.to_lowercase();
     if let Some(meta) = channel_meta(&slug_lc) {
-        if !require_playback || meta.playback_url.is_some() {
+        let fresh = require_playback
+            && playback_is_fresh(
+                meta_stamp(&slug_lc),
+                meta.playback_url.as_deref().and_then(signed_url_expiry),
+                Instant::now(),
+                unix_now(),
+            );
+        if cached_meta_usable(&meta, require_playback, fresh) {
             return Ok(meta);
         }
     }
@@ -728,6 +802,9 @@ fn commit_resolved(slug_lc: &str, resolved: ResolvedChannel) {
         if let Ok(mut m) = kick_meta_cache().lock() {
             m.insert(slug_lc.to_string(), meta);
         }
+        if let Ok(mut m) = meta_stamps().lock() {
+            m.insert(slug_lc.to_string(), Instant::now());
+        }
         if let Some(uid) = uid {
             let slug_owned = slug_lc.to_string();
             tokio::spawn(async move {
@@ -747,11 +824,16 @@ fn commit_resolved(slug_lc: &str, resolved: ResolvedChannel) {
     }
 }
 
-/// Drop a channel's cached meta so the next `ensure_resolved` re-runs the
-/// webview. Used when a signed playback URL stops working mid-session.
+/// Drop a channel's cached meta and its commit stamp so the next
+/// `ensure_resolved` resolves it again. Used when a signed playback URL stops
+/// working.
 pub fn invalidate_meta(slug: &str) {
+    let slug_lc = slug.to_lowercase();
     if let Ok(mut m) = kick_meta_cache().lock() {
-        m.remove(&slug.to_lowercase());
+        m.remove(&slug_lc);
+    }
+    if let Ok(mut m) = meta_stamps().lock() {
+        m.remove(&slug_lc);
     }
 }
 
@@ -2278,6 +2360,126 @@ mod tests {
         let (segs, plain) = parse_segments("just talking", "test");
         assert_eq!(plain, "just talking");
         assert_eq!(segs.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod playback_freshness_tests {
+    use super::*;
+    use base64::Engine as _;
+
+    fn jwt(payload: &str) -> String {
+        let body = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(payload);
+        format!("eyJhbGciOiJFUzM4NCJ9.{}.c2ln", body)
+    }
+
+    fn master(token: &str) -> String {
+        format!(
+            "https://abc.us-west-2.playback.live-video.net/api/video/v1/us-west-2.1.channel.x.m3u8?token={}&player_version=1.0",
+            token
+        )
+    }
+
+    fn meta_with(playback_url: Option<&str>) -> KickChannelMeta {
+        KickChannelMeta {
+            is_live: true,
+            playback_url: playback_url.map(str::to_string),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_signed_url_is_fresh_until_shortly_before_its_exp() {
+        let stamped_at = Instant::now();
+        let stamped = Some(stamped_at);
+        let now = stamped_at + Duration::from_secs(600);
+        assert!(playback_is_fresh(stamped, Some(10_000), now, 9_000));
+        assert!(!playback_is_fresh(stamped, Some(10_000), now, 10_000 - PLAYBACK_EXP_MARGIN_SECS));
+        assert!(!playback_is_fresh(stamped, Some(10_000), now, 12_000));
+    }
+
+    #[test]
+    fn without_an_exp_a_url_is_fresh_for_the_fallback_window() {
+        let stamped = Some(Instant::now());
+        let soon_after = stamped.unwrap() + Duration::from_secs(5);
+        let past_window = stamped.unwrap() + PLAYBACK_FRESH_FALLBACK + Duration::from_secs(1);
+        assert!(playback_is_fresh(stamped, None, soon_after, 0));
+        assert!(!playback_is_fresh(stamped, None, past_window, 0));
+    }
+
+    #[test]
+    fn an_unstamped_entry_is_never_fresh() {
+        assert!(!playback_is_fresh(None, Some(u64::MAX), Instant::now(), 0));
+        assert!(!playback_is_fresh(None, None, Instant::now(), 0));
+    }
+
+    #[test]
+    fn reads_exp_from_the_signed_master_url() {
+        let url = master(&jwt(r#"{"aws:channel-arn":"arn","exp":1765300000}"#));
+        assert_eq!(signed_url_expiry(&url), Some(1_765_300_000));
+    }
+
+    #[test]
+    fn a_malformed_or_missing_jwt_has_no_exp() {
+        assert_eq!(jwt_exp("not-a-jwt"), None);
+        assert_eq!(jwt_exp("a.b"), None);
+        assert_eq!(jwt_exp("a.!!!.c"), None);
+        assert_eq!(jwt_exp(&format!("{}.extra", jwt(r#"{"exp":5}"#))), None);
+        assert_eq!(jwt_exp(&jwt("not json")), None);
+        assert_eq!(jwt_exp(&jwt(r#"{"sub":"x"}"#)), None);
+        assert_eq!(jwt_exp(&jwt(r#"{"exp":"soon"}"#)), None);
+        assert_eq!(signed_url_expiry(&master("plain")), None);
+        assert_eq!(signed_url_expiry("not a url"), None);
+    }
+
+    #[test]
+    fn a_stale_cached_playback_url_is_resolved_again() {
+        let meta = meta_with(Some("https://example.test/master.m3u8"));
+        assert!(cached_meta_usable(&meta, true, true));
+        assert!(!cached_meta_usable(&meta, true, false));
+        assert!(!cached_meta_usable(&meta_with(None), true, true));
+    }
+
+    #[test]
+    fn without_require_playback_any_cached_entry_is_used() {
+        assert!(cached_meta_usable(&meta_with(None), false, false));
+        assert!(cached_meta_usable(&meta_with(Some("https://example.test/m.m3u8")), false, false));
+    }
+
+    #[test]
+    fn committing_meta_stamps_it_and_invalidating_clears_the_stamp() {
+        let slug = "freshness-stamp-test";
+        assert_eq!(meta_stamp(slug), None);
+        commit_resolved(
+            slug,
+            ResolvedChannel {
+                chatroom_id: 1,
+                sub_badges: Vec::new(),
+                meta: Some(meta_with(Some("https://example.test/master.m3u8"))),
+                chatroom_settings: None,
+            },
+        );
+        assert!(meta_stamp(slug).is_some());
+        assert!(channel_meta(slug).is_some());
+
+        invalidate_meta("Freshness-Stamp-Test");
+        assert_eq!(meta_stamp(slug), None);
+        assert!(channel_meta(slug).is_none());
+    }
+
+    #[test]
+    fn a_resolve_without_meta_leaves_no_stamp() {
+        let slug = "freshness-no-meta-test";
+        commit_resolved(
+            slug,
+            ResolvedChannel {
+                chatroom_id: 1,
+                sub_badges: Vec::new(),
+                meta: None,
+                chatroom_settings: None,
+            },
+        );
+        assert_eq!(meta_stamp(slug), None);
     }
 }
 
