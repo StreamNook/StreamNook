@@ -1183,11 +1183,18 @@ mod typed_send_tests {
         assert_eq!(sent.unwrap()["unconfirmed"], false);
     }
 
-    fn keys_of(sent: SentMessage) -> Vec<String> {
-        let json = serde_json::to_value(sent).unwrap();
+    fn sorted_keys(json: &serde_json::Value) -> Vec<String> {
         let mut keys: Vec<String> = json.as_object().unwrap().keys().cloned().collect();
         keys.sort();
         keys
+    }
+
+    fn keys_of(sent: SentMessage) -> Vec<String> {
+        sorted_keys(&serde_json::to_value(sent).unwrap())
+    }
+
+    fn pinned_keys() -> std::collections::HashMap<String, Vec<String>> {
+        serde_json::from_str(include_str!("../../../src/test/fixtures/sendOutcomeKeys.json")).unwrap()
     }
 
     #[test]
@@ -1211,26 +1218,18 @@ mod typed_send_tests {
             icon_url: None,
             plain_text: "hi".into(),
         };
-        let base = ["drop_reason", "is_sent", "message_id", "unconfirmed"];
-        let with = |extra: &str| {
-            let mut keys: Vec<String> = base.iter().map(|k| k.to_string()).collect();
-            keys.push(extra.to_string());
-            keys.sort();
-            keys
-        };
-        let plain: Vec<String> = base.iter().map(|k| k.to_string()).collect();
+        let pinned = pinned_keys();
 
-        assert_eq!(keys_of(message(result(true, None, Some(0), false))), with("slow_mode_wait_ms"));
-        assert_eq!(keys_of(message(result(false, Some("Twitch refused it"), None, false))), plain);
+        assert_eq!(keys_of(message(result(true, None, Some(0), false))), pinned["sent"]);
+        assert_eq!(keys_of(message(result(false, Some("Twitch refused it"), None, false))), pinned["dropped"]);
         assert_eq!(
             keys_of(message(result(false, Some("Slow mode: you can send again in 3s."), Some(3000), false))),
-            with("slow_mode_wait_ms")
+            pinned["slowed"]
         );
-        assert_eq!(keys_of(message(result(false, None, None, true))), plain);
-        assert_eq!(
-            keys_of(SentMessage { sent: result(false, None, None, false), pin_error: None, cheer: Some(cheer) }),
-            with("cheer")
-        );
+        assert_eq!(keys_of(message(result(false, None, None, true))), pinned["unconfirmed"]);
+        let held = serde_json::to_value(SentMessage { sent: result(false, None, None, false), pin_error: None, cheer: Some(cheer) }).unwrap();
+        assert_eq!(sorted_keys(&held), pinned["cheer"]);
+        assert_eq!(sorted_keys(&held["cheer"]), pinned["cheerCheck"]);
     }
 }
 
