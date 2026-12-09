@@ -70,6 +70,15 @@ it('a refused line that matches the draft survives the send that then reports it
   expect(field().value).toBe('hello chat');
 });
 
+it('Put in box adds the typed words, without the duplicate-bypass tail', async () => {
+  await render();
+  await type('first');
+  await act(async () => {
+    for (const c of composers) if (c.put({ key: 'alpha', tempId: 'local-1', text: 'more \u{E0000}', replyTo: null, reason: '' })) break;
+  });
+  expect(field().value).toBe('first more');
+});
+
 it('a refused line comes back as the typed words, without the duplicate-bypass tail', async () => {
   await render();
   await refuse('same again \u{E0000}');

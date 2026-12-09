@@ -4285,6 +4285,42 @@ export interface SendChannelOutcome {
   cheer?: CheerCheck;
 }
 
+/** A line typed while the room is not connected: it gets a Not sent row (the
+ *  same one a refused line leaves) and goes back to the box when the box is
+ *  empty, so the words are never lost. */
+async function holdUnsentLine(
+  slice: ChannelSlice,
+  key: string,
+  text: string,
+  userInfo: SendUserInfo,
+  replyParentMsgId?: string,
+): Promise<void> {
+  const tempId = `local-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+  const row = await invoke<BackendChatMessage | null>('build_own_chat_message', {
+    message: {
+      channel: key,
+      text,
+      local_id: tempId,
+      sender_id: userInfo.userId,
+      sender_login: userInfo.username,
+      sender_display_name: userInfo.displayName,
+      color: userInfo.color || '#9147FF',
+      badges: userInfo.badges || '',
+      room_id: slice.channelId ?? '',
+      reply_to: replyParentMsgId ? replyParentFor(slice, replyParentMsgId) : null,
+    },
+  }).catch((err) => {
+    Logger.warn('[ChatStore] could not build the unsent row:', err);
+    return null;
+  });
+  if (row) {
+    slice.seenMessageIds.add(tempId);
+    rememberOwnLine(tempId, text, replyParentMsgId || null);
+    pushMessage(slice, { ...row, own_optimistic: true });
+  }
+  handOwnLineBack(slice, { key, tempId, text, replyTo: replyParentMsgId || null, reason: 'chat is not connected' });
+}
+
 /** Send a message to `channel`. The row shown for it is built by Rust with
  *  channel-correct room-id and badge metadata. `pinAfterSend` has Rust pin the
  *  message once Twitch accepts it (`/pin <text>`). Resolves with the outcome,
@@ -4310,7 +4346,11 @@ export async function sendChannelMessage(
   if (!text.trim()) return null;
   const key = channel.toLowerCase();
   const slice = useChatConnectionStore.getState().channels.get(key);
-  if (!slice || !slice.isConnected) return null;
+  if (!slice) return null;
+  if (!slice.isConnected) {
+    await holdUnsentLine(slice, key, text, userInfo, replyParentMsgId);
+    return null;
+  }
 
   // currentUserId tracks the PRIMARY (the IRC-connected reader), regardless of
   // which account we're sending as.

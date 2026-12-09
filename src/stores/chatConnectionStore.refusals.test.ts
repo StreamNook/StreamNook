@@ -323,6 +323,45 @@ describe('a refused line', () => {
     }
   });
 
+  it('a line sent while the room is not connected goes back to an empty box with the reason', async () => {
+    const { sendChannelMessage, subscribeOwnLines, useChatConnectionStore } = await import('./chatConnectionStore');
+    await openRooms('offline1');
+    useChatConnectionStore.getState().channels.get('offline1')!.isConnected = false;
+    const handed: string[] = [];
+    const off = subscribeOwnLines({
+      refused: (line) => {
+        handed.push(`${line.text}:${line.reason}`);
+        return 'restored';
+      },
+      put: () => false,
+    });
+    try {
+      expect(await sendChannelMessage('offline1', 'are you there', viewer)).toBeNull();
+      expect(handed).toEqual(['are you there:chat is not connected']);
+      expect(await ownRows('offline1')).toHaveLength(0);
+    } finally {
+      off();
+    }
+  });
+
+  it('a line sent while the room is not connected stays as a Not sent row when the box has new words', async () => {
+    const { sendChannelMessage, subscribeOwnLines, putOwnLineInBox, useChatConnectionStore } = await import('./chatConnectionStore');
+    await openRooms('offline2');
+    useChatConnectionStore.getState().channels.get('offline2')!.isConnected = false;
+    const put = vi.fn(() => true);
+    const off = subscribeOwnLines({ refused: () => 'kept', put });
+    try {
+      expect(await sendChannelMessage('offline2', 'older words', viewer)).toBeNull();
+      const [row] = await ownRows('offline2');
+      expect(row.own_send).toMatchObject({ state: 'refused', reason: 'chat is not connected', text: 'older words' });
+      expect(putOwnLineInBox('offline2', row.id)).toBe(true);
+      expect(put).toHaveBeenCalledWith(expect.objectContaining({ text: 'older words' }));
+      expect(await ownRows('offline2')).toHaveLength(0);
+    } finally {
+      off();
+    }
+  });
+
   it('a msg_rejected NOTICE leaves the line held for review, never handed back', async () => {
     const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
     await openRooms('automod');
