@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { droppedOutcome, sentOutcome, slowedOutcome, unconfirmedOutcome } from '../test/fixtures/sendOutcome';
 
 // A line Twitch refused comes back to the user in the room it was sent to,
 // and a line Twitch may have posted waits for its echo instead of coming back.
@@ -109,7 +110,7 @@ beforeEach(() => {
       badges: [],
       tags: {},
     }),
-    send_chat_message: () => ({ message_id: null, is_sent: true, drop_reason: null }),
+    send_chat_message: () => sentOutcome(),
   };
   invokeMock.mockReset();
   invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
@@ -172,7 +173,7 @@ describe('a refused line', () => {
   it('a Helix drop goes back into an empty chat box, and the send reads as not sent', async () => {
     const { sendChannelMessage, subscribeOwnLines, throwIfLineRefused, OwnLineRefusedError } = await import('./chatConnectionStore');
     await openRooms('dropa');
-    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: 'Your message could not be sent.', unconfirmed: false });
+    answers.send_chat_message = () => droppedOutcome('Your message could not be sent.');
     const box = { text: '' };
     const off = subscribeOwnLines({
       refused: (line) => {
@@ -195,14 +196,14 @@ describe('a refused line', () => {
   it('with words already in the box, the row stays as Not sent and Resend sends it again', async () => {
     const { sendChannelMessage, subscribeOwnLines, resendOwnLine } = await import('./chatConnectionStore');
     await openRooms('keepa');
-    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: 'Twitch refused it', unconfirmed: false });
+    answers.send_chat_message = () => droppedOutcome();
     const off = subscribeOwnLines({ refused: () => 'kept', put: () => false });
     try {
       await sendChannelMessage('keepa', 'first try', viewer);
       const [row] = await ownRows('keepa');
       expect(row.own_send).toMatchObject({ state: 'refused', reason: 'Twitch refused it', text: 'first try' });
 
-      answers.send_chat_message = () => ({ message_id: 'real-1', is_sent: true, drop_reason: null });
+      answers.send_chat_message = () => sentOutcome('real-1');
       await resendOwnLine('keepa', row.id);
       expect(calls('send_chat_message')).toHaveLength(2);
       expect(calls('send_chat_message')[1][1]).toMatchObject({ message: 'first try', targetChannel: 'keepa' });
@@ -225,7 +226,7 @@ describe('a refused line', () => {
       const [row] = await ownRows('failsa');
       expect(row.own_send).toMatchObject({ state: 'refused', reason: 'the network dropped', text: 'lost words' });
 
-      answers.send_chat_message = () => ({ message_id: 'real-2', is_sent: true, drop_reason: null });
+      answers.send_chat_message = () => sentOutcome('real-2');
       await resendOwnLine('failsa', row.id);
       expect((await ownRows('failsa')).map((m) => [m.id, m.own_send])).toEqual([['real-2', undefined]]);
     } finally {
@@ -260,7 +261,7 @@ describe('a refused line', () => {
     const { sendChannelMessage, subscribeOwnLines, typedTextOf } = await import('./chatConnectionStore');
     const { DUPLICATE_BYPASS_SUFFIX } = await import('../utils/sentContent');
     await openRooms('tail');
-    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: 'Twitch refused it', unconfirmed: false });
+    answers.send_chat_message = () => droppedOutcome();
     const handed: string[] = [];
     const off = subscribeOwnLines({
       refused: (line) => {
@@ -281,13 +282,13 @@ describe('a refused line', () => {
   it('a Resend that meets a slow-mode wait hands the line back instead of losing it', async () => {
     const { sendChannelMessage, subscribeOwnLines, resendOwnLine } = await import('./chatConnectionStore');
     await openRooms('slowre');
-    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: 'Twitch refused it', unconfirmed: false });
+    answers.send_chat_message = () => droppedOutcome();
     const off = subscribeOwnLines({ refused: () => 'kept', put: () => false });
     try {
       await sendChannelMessage('slowre', 'wait for it', viewer);
       const [row] = await ownRows('slowre');
       off();
-      answers.send_chat_message = () => ({ message_id: null, is_sent: false, slow_mode_wait_ms: 4000, drop_reason: null });
+      answers.send_chat_message = () => slowedOutcome(4000);
       const handed: string[] = [];
       const again = subscribeOwnLines({
         refused: (line) => {
@@ -307,10 +308,37 @@ describe('a refused line', () => {
     }
   });
 
+  it.each([0, 30_000])('a Resend Twitch posts with a %i ms wait before the next line stays posted', async (waitMs) => {
+    const { sendChannelMessage, subscribeOwnLines, resendOwnLine } = await import('./chatConnectionStore');
+    const room = `posted${waitMs}`;
+    await openRooms(room);
+    answers.send_chat_message = () => droppedOutcome();
+    const handed: string[] = [];
+    const off = subscribeOwnLines({
+      refused: (line) => {
+        handed.push(`${line.text}:${line.reason}`);
+        return 'kept';
+      },
+      put: () => false,
+    });
+    try {
+      await sendChannelMessage(room, 'second chance', viewer);
+      const [row] = await ownRows(room);
+      handed.length = 0;
+      answers.send_chat_message = () => sentOutcome('posted-1', waitMs);
+      await resendOwnLine(room, row.id);
+      expect((await ownRows(room)).map((m) => [m.id, m.own_send])).toEqual([['posted-1', undefined]]);
+      expect(handed).toEqual([]);
+      expect((await rows(room)).filter((m) => m?.username === 'System')).toEqual([]);
+    } finally {
+      off();
+    }
+  });
+
   it('a refusal NOTICE never lands on a line still waiting on Twitch', async () => {
     const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
     await openRooms('waiting');
-    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: null, unconfirmed: true });
+    answers.send_chat_message = () => unconfirmedOutcome();
     const refused = vi.fn(() => 'restored' as const);
     const off = subscribeOwnLines({ refused, put: () => false });
     try {
@@ -401,7 +429,7 @@ describe('a refused line', () => {
   it('a refused line in a room no box shows is parked as its draft', async () => {
     const { sendChannelMessage, setOwnLineParker } = await import('./chatConnectionStore');
     await openRooms('hidden');
-    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: 'Twitch refused it', unconfirmed: false });
+    answers.send_chat_message = () => droppedOutcome();
     const parked: string[] = [];
     setOwnLineParker((line) => {
       parked.push(`${line.key}:${line.text}`);
@@ -417,7 +445,7 @@ describe('a line Twitch may have posted', () => {
   it('stays Sending, never comes back by itself, and its echo takes its place', async () => {
     const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
     await openRooms('echoa');
-    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: null, unconfirmed: true });
+    answers.send_chat_message = () => unconfirmedOutcome();
     const refused = vi.fn(() => 'restored' as const);
     const off = subscribeOwnLines({ refused, put: () => false });
     try {
@@ -440,7 +468,7 @@ describe('a line Twitch may have posted', () => {
   it('says May not have posted after 10 s without an echo, and Restore puts it in the box', async () => {
     const { sendChannelMessage, subscribeOwnLines, putOwnLineInBox, UNCONFIRMED_ECHO_WAIT_MS } = await import('./chatConnectionStore');
     await openRooms('quiet');
-    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: null, unconfirmed: true });
+    answers.send_chat_message = () => unconfirmedOutcome();
     const refused = vi.fn(() => 'restored' as const);
     const put = vi.fn(() => true);
     const off = subscribeOwnLines({ refused, put });

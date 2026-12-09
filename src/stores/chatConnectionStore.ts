@@ -3307,7 +3307,7 @@ export async function resendOwnLine(key: string, rowId: string): Promise<void> {
       asPrimary ? null : { userId: row.user_id, login: row.username, displayName: row.display_name, color: row.color },
     );
     if (!outcome) handBack('chat is not connected');
-    else if (outcome.slow_mode_wait_ms != null) {
+    else if (outcome.is_sent === false && !outcome.unconfirmed && !outcome.cheer && outcome.slow_mode_wait_ms != null) {
       handBack(`slow mode is on, send again in ${Math.ceil(outcome.slow_mode_wait_ms / 1000)}s`);
     }
   } catch (err) {

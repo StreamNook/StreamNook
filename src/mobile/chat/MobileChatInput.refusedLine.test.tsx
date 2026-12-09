@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MobileChatInput } from './MobileChatInput';
 import { useAppStore } from '../../stores/AppStore';
 import * as chat from '../../stores/chatConnectionStore';
+import { sentOutcome } from '../../test/fixtures/sendOutcome';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock('@tauri-apps/api/core', () => ({
@@ -66,7 +67,7 @@ it('a refused line that matches the draft survives the send that then reports it
   await type('hello chat');
   await pressEnter();
   await refuse('hello chat');
-  await act(async () => finish({ message_id: 'real', is_sent: true, drop_reason: null }));
+  await act(async () => finish(sentOutcome('real')));
   expect(field().value).toBe('hello chat');
 });
 
