@@ -64,7 +64,7 @@ const VERDICT_WAIT: Duration = Duration::from_secs(5);
 const GAMES_CAP: usize = 8;
 /// A reward whose minutes are in that Twitch grants only once the game
 /// account is linked.
-const WATCHED_LINK_TO_CLAIM: &str = "Watched · link to claim";
+pub(crate) const WATCHED_LINK_TO_CLAIM: &str = "Watched · link to claim";
 
 // ---- The contract ------------------------------------------------------------
 
@@ -557,7 +557,7 @@ struct Row<'a> {
 
 /// Twitch grants anything but a chat badge or emote only to a linked game
 /// account; a reward of unknown kind counts as a game item.
-fn needs_linked_account(d: &TimeBasedDrop) -> bool {
+pub(crate) fn needs_linked_account(d: &TimeBasedDrop) -> bool {
     d.benefit_edges
         .iter()
         .any(|b| !matches!(b.distribution_type.as_deref(), Some("BADGE") | Some("EMOTE")))

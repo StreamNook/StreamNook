@@ -12,6 +12,7 @@ use crate::models::drops::{
 };
 use crate::services::drop_words;
 use crate::services::game_suggest::sized_box_art;
+use crate::services::watch_drops::{needs_linked_account, WATCHED_LINK_TO_CLAIM};
 use serde::Serialize;
 use std::sync::Mutex;
 
@@ -66,7 +67,10 @@ pub struct CampaignCard {
     pub percent: f32,
     /// Not started: "3 rewards · 2d left".
     pub detail: String,
-    /// The game account is not linked, so watching earns nothing yet.
+    /// The game account is not linked, `link_url` is set, and a reward not yet
+    /// claimed here is one Twitch grants only to a linked account: the sheet
+    /// says so with the link before any minutes are in, and the campaign
+    /// sorts after the ones that can be earned now.
     pub needs_link: bool,
     /// The publisher's account-link page, when Twitch gave one.
     pub link_url: Option<String>,
@@ -128,9 +132,15 @@ pub struct DropRow {
     pub name: String,
     pub image: String,
     pub claimed: bool,
-    /// Claimed, or Twitch says it is ready, or the minutes are all in.
+    /// Claimed, or Twitch says it is ready, or the minutes are all in; never
+    /// for one that `needs_link`.
     pub done: bool,
-    /// "Claimed", "Ready", "12m left", or empty for a drop with no minutes.
+    /// Twitch grants it only once the game account is linked (a reward that
+    /// is not a badge or emote in a campaign that `needs_link`). Its minutes
+    /// still count; once they are in it reads "Watched · link to claim".
+    pub needs_link: bool,
+    /// "Claimed", "Ready", "Watched · link to claim", "12m left", or empty
+    /// for a drop with no minutes.
     pub status: String,
     /// Twitch's progress line, else the requirement; None once claimed.
     pub detail: Option<String>,
@@ -309,7 +319,8 @@ fn game_label(campaign: &DropCampaign) -> String {
 }
 
 /// Group rows by game: busiest game first, then by name, so the list never
-/// reshuffles between reads.
+/// reshuffles between reads. Inside a game, a campaign that can be earned now
+/// comes before one that needs the game account linked first.
 fn group(section: &str, rows: Vec<(String, String, CampaignCard)>) -> Vec<DropsGroup> {
     let mut groups: Vec<DropsGroup> = Vec::new();
     for (game, art, card) in rows {
@@ -326,20 +337,23 @@ fn group(section: &str, rows: Vec<(String, String, CampaignCard)>) -> Vec<DropsG
     }
     groups.sort_by(|a, b| b.campaigns.len().cmp(&a.campaigns.len()).then_with(|| a.game.cmp(&b.game)));
     for g in &mut groups {
+        g.campaigns.sort_by_key(|c| c.needs_link);
         g.count_label = plural(g.campaigns.len(), "campaign", "campaigns");
     }
     groups
 }
 
-fn drop_row(drop: &TimeBasedDrop, now_ms: i64) -> DropRow {
+/// `unlinked`: the game account is not linked and the campaign has a page to
+/// link it.
+fn drop_row(drop: &TimeBasedDrop, unlinked: bool, now_ms: i64) -> DropRow {
     let need = drop.required_minutes_watched;
     let progress = drop.progress.as_ref();
     let have = progress.map(|p| p.current_minutes_watched).unwrap_or(0).min(need).max(0);
     let claimed = progress.is_some_and(|p| p.is_claimed);
     let twitch = progress.and_then(|p| p.twitch_progress.as_ref());
-    let done = claimed
-        || twitch.is_some_and(|t| t.ready_to_claim)
-        || (twitch.is_none() && need > 0 && have >= need);
+    let earned = twitch.is_some_and(|t| t.ready_to_claim) || (twitch.is_none() && need > 0 && have >= need);
+    let needs_link = !claimed && unlinked && needs_linked_account(drop);
+    let done = claimed || (earned && !needs_link);
     // What it turned into once Twitch says; an unopened draw's first reward is
     // its container.
     let benefit = twitch
@@ -348,6 +362,8 @@ fn drop_row(drop: &TimeBasedDrop, now_ms: i64) -> DropRow {
         .or(drop.benefit_edges.first());
     let status = if claimed {
         "Claimed".to_string()
+    } else if earned && needs_link {
+        WATCHED_LINK_TO_CLAIM.to_string()
     } else if done {
         "Ready".to_string()
     } else if need > 0 {
@@ -367,6 +383,7 @@ fn drop_row(drop: &TimeBasedDrop, now_ms: i64) -> DropRow {
         image: benefit.map(|b| b.image_url.clone()).unwrap_or_default(),
         claimed,
         done,
+        needs_link,
         status,
         detail,
         bar,
@@ -408,6 +425,9 @@ fn card(campaign: &DropCampaign, item: Option<&InventoryItem>, now_ms: i64) -> C
             name: campaign.game_name.clone(),
             box_art_url: campaign.image_url.clone(),
         });
+    let link_url = campaign.account_link.clone().filter(|u| !u.is_empty());
+    let unlinked = !campaign.is_account_connected && link_url.is_some();
+    let rows: Vec<DropRow> = drops.iter().map(|d| drop_row(d, unlinked, now_ms)).collect();
     CampaignCard {
         id: campaign.id.clone(),
         name: campaign.name.clone(),
@@ -417,8 +437,8 @@ fn card(campaign: &DropCampaign, item: Option<&InventoryItem>, now_ms: i64) -> C
         claimed_label: item.map(|i| format!("{} of {} claimed", i.claimed_drops, i.total_drops)).unwrap_or_default(),
         percent: item.map(|i| i.progress_percentage.clamp(0.0, 100.0)).unwrap_or(0.0),
         detail,
-        needs_link: !campaign.is_account_connected,
-        link_url: campaign.account_link.clone().filter(|u| !u.is_empty()),
+        needs_link: rows.iter().any(|r| r.needs_link),
+        link_url,
         meta_label: match item {
             Some(i) => format!("{} of {} claimed", i.claimed_drops, i.total_drops),
             None => rewards_label,
@@ -429,7 +449,7 @@ fn card(campaign: &DropCampaign, item: Option<&InventoryItem>, now_ms: i64) -> C
         category_ids: if campaign.has_category { Vec::new() } else { campaign.category_ids.clone() },
         rewards: reward_tiles(&drops),
         rewards_label: String::new(),
-        drops: drops.into_iter().map(|d| drop_row(d, now_ms)).collect(),
+        drops: rows,
     }
     .with_rewards_label()
 }
@@ -832,9 +852,73 @@ mod tests {
         assert_eq!((card.drops[0].status.as_str(), card.drops[0].bar), ("", None));
         assert_eq!((card.drops[1].status.as_str(), card.drops[1].bar, card.drops[1].detail.clone()), ("Claimed", Some(100.0), None));
         assert_eq!(card.drops[2].status, "40m to watch");
-        assert_eq!(card.drops[3].status, "Ready");
+        assert_eq!(card.drops[3].status, "Watched · link to claim");
+        assert!(!card.drops[3].done);
         assert_eq!(card.drops[3].bar, Some(100.0));
         assert_eq!(card.drops[2].name, "reward first");
+    }
+
+    /// One unclaimed 60 minute tier whose reward is `kind`, on a campaign
+    /// whose game account link is `connected`, with a page to link it.
+    fn link_case(kind: Option<&str>, have: i32, connected: bool) -> CampaignCard {
+        let mut d = drop("t", 60, Some(have), false);
+        d.benefit_edges[0].distribution_type = kind.map(str::to_string);
+        let mut c = campaign("1", "Rust", 20, vec![d]);
+        c.is_account_connected = connected;
+        c.account_link = Some("https://link".into());
+        card(&c, None, now())
+    }
+
+    #[test]
+    fn a_tier_needs_a_link_only_for_a_game_item_on_an_unlinked_account() {
+        for kind in [None, Some("DIRECT_ENTITLEMENT")] {
+            let c = link_case(kind, 20, false);
+            assert!(c.needs_link && c.drops[0].needs_link, "{kind:?}: said up front");
+            assert_eq!(c.drops[0].status, "40m to watch", "{kind:?}: minutes still count");
+            let c = link_case(kind, 60, false);
+            let tier = &c.drops[0];
+            assert_eq!(tier.status, "Watched · link to claim", "{kind:?}");
+            assert!(!tier.done && !tier.claimed, "{kind:?}: never ready-looking");
+            assert_eq!(tier.bar, Some(100.0), "{kind:?}");
+        }
+        for kind in ["BADGE", "EMOTE"] {
+            let c = link_case(Some(kind), 60, false);
+            assert!(!c.needs_link && !c.drops[0].needs_link, "{kind}: exempt");
+            assert_eq!(c.drops[0].status, "Ready", "{kind}");
+            assert!(c.drops[0].done, "{kind}");
+        }
+        for kind in [None, Some("BADGE"), Some("EMOTE")] {
+            let c = link_case(kind, 60, true);
+            assert!(!c.needs_link && !c.drops[0].needs_link, "{kind:?}: linked");
+            assert_eq!(c.drops[0].status, "Ready", "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn an_unlinked_campaign_with_no_page_or_only_claimed_items_needs_no_link() {
+        let mut c = campaign("1", "Rust", 20, vec![drop("t", 60, Some(60), false)]);
+        c.is_account_connected = false;
+        let card_no_page = card(&c, None, now());
+        assert!(!card_no_page.needs_link && card_no_page.link_url.is_none());
+        assert_eq!(card_no_page.drops[0].status, "Ready");
+        let mut c = campaign("1", "Rust", 20, vec![drop("t", 60, Some(60), true)]);
+        c.is_account_connected = false;
+        c.account_link = Some("https://link".into());
+        let claimed = card(&c, None, now());
+        assert!(!claimed.needs_link);
+        assert_eq!(claimed.drops[0].status, "Claimed");
+    }
+
+    #[test]
+    fn a_campaign_needing_a_link_sorts_after_one_that_can_be_earned() {
+        let mut linked = campaign("L", "Rust", 18, vec![drop("a", 60, None, false)]);
+        linked.is_account_connected = false;
+        linked.account_link = Some("https://link".into());
+        let open = campaign("E", "Rust", 25, vec![drop("b", 60, None, false)]);
+        let view = build(None, &[linked, open], "", now());
+        let ids: Vec<&str> = view.available[0].campaigns.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["E", "L"], "the one that can be had comes first, even ending later");
+        assert!(view.available[0].campaigns[1].needs_link);
     }
 
     #[test]
