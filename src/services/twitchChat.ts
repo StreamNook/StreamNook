@@ -146,6 +146,19 @@ export interface BuiltInStamp {
   label: string;
 }
 
+/** An own row's send state, with what a Resend or Put in box needs. */
+export interface OwnSendState {
+  state: 'sending' | 'unconfirmed' | 'refused';
+  /** Why Twitch did not post it, in plain words (refused rows). */
+  reason?: string;
+  /** The chat key the line was sent to. */
+  channel: string;
+  /** The line as it was sent. */
+  text: string;
+  /** The message it replied to, or null. */
+  replyTo: string | null;
+}
+
 export interface BackendChatMessage {
   id: string;
   /** Set on a row this window built for a message the user sent (Rust's
@@ -153,6 +166,10 @@ export interface BackendChatMessage {
    *  message back, so this row is the lasting one: USERSTATE repaints its badges
    *  and colour, and the Helix id replaces its provisional `local-` id. */
   own_optimistic?: boolean;
+  /** Where an own row stands when Twitch has not simply taken it: still
+   *  waiting on Twitch, unanswered for long enough that it may not have posted,
+   *  or refused. Absent on an ordinary row. */
+  own_send?: OwnSendState;
   username: string;
   display_name: string;
   color?: string;

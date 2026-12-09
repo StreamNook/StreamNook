@@ -22,7 +22,7 @@ import { emotePanelHeight, useLastKeyboardHeight } from '../ui/keyboardHeight';
 import { CircleSlash, Inbox as InboxIcon, X as XIcon } from 'lucide-react';
 import { KeyboardHideIcon, KeyboardShowIcon } from '../ui/KeyboardHideIcon';
 import { useAppStore } from '../../stores/AppStore';
-import { refreshChannelEmotes, sendChannelMessage, useChatConnectionStore } from '../../stores/chatConnectionStore';
+import { refreshChannelEmotes, sendChannelMessage, subscribeOwnLines, useChatConnectionStore } from '../../stores/chatConnectionStore';
 import { sliceLookupKey } from '../../utils/providerKey';
 import { varyRepeat } from '../../utils/sentContent';
 import type { EmoteSet } from '../../services/emoteService';
@@ -308,6 +308,36 @@ const MobileChatInputImpl: React.FC<Props> = ({
   }, []);
   const failure = failures[roomKey];
   const shownFailure = failure && text.trim() === failure.text ? failure : null;
+  // A Twitch line refused after it left (or in a room not on screen) comes
+  // back to that room's draft with why, the same Retry and Discard as a send
+  // that failed here; a room whose draft holds other words keeps it in chat
+  // as a Not sent row instead.
+  const draftsRef = useRef(drafts);
+  useEffect(() => {
+    draftsRef.current = drafts;
+  }, [drafts]);
+  useEffect(
+    () =>
+      subscribeOwnLines({
+        refused: (line) => {
+          const key = `twitch:${line.key}`;
+          const draft = (draftsRef.current[key]?.text ?? '').trim();
+          if (draft && draft !== line.text.trim()) return 'kept';
+          if (!draft) {
+            setDraftFor(key, line.text);
+            draftsRef.current = { ...draftsRef.current, [key]: { text: line.text } };
+          }
+          setFailureFor(key, { text: line.text.trim(), why: line.reason });
+          return 'restored';
+        },
+        put: (line) => {
+          const key = `twitch:${line.key}`;
+          setDraftFor(key, (prev) => (prev.trim() ? `${prev} ${line.text}` : line.text));
+          return true;
+        },
+      }),
+    [setDraftFor, setFailureFor],
+  );
   const [emotesOpen, setEmotesOpen] = useState(false);
   // A folded bar has no room for the panel; it opens again with the bar.
   if ((folded || restriction) && emotesOpen) setEmotesOpen(false);
@@ -648,7 +678,9 @@ const MobileChatInputImpl: React.FC<Props> = ({
         failed('chat is not connected');
         return;
       }
-      if (outcome.is_sent === false) {
+      // A line Twitch may have posted is never offered for Retry: its row
+      // waits in chat for the echo and says so if none comes.
+      if (outcome.is_sent === false && !outcome.unconfirmed) {
         if ((outcome.slow_mode_wait_ms ?? 0) > 0) setFailureFor(key, null);
         else failed(outcome.drop_reason || 'the room refused it');
         return;

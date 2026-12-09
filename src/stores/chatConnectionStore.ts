@@ -52,7 +52,7 @@ import { useMessageRepeatStore, type RepeatParticipant } from './messageRepeatSt
 import { normalizeForRepeat, isPrivilegedChatter } from '../utils/messageRepeat';
 import type { SongMatch } from '../utils/songId';
 import type { SeventvEmoteChange } from '../components/overlay/overlayConfig';
-import type { BackendChatMessage } from '../services/twitchChat';
+import type { BackendChatMessage, OwnSendState } from '../services/twitchChat';
 import { patchHeldRows } from './heldRowPatch';
 import { withClearedEntry } from './clearedContexts';
 import { countNew, countsAsNew } from '../utils/countableRow';
@@ -1307,12 +1307,6 @@ function replaceMessageAt(slice: ChannelSlice, index: number, msg: any): void {
   slice.messages = next;
 }
 
-function removeMessageAt(slice: ChannelSlice, index: number): void {
-  const next = slice.messages.slice();
-  next.splice(index, 1);
-  slice.messages = next;
-}
-
 // --- Join backfill ---------------------------------------------------------
 // Rust fetches and parses the recent-messages mirror in one call
 // (load_channel_history, commands/chat.rs). Started at acquire time so it runs
@@ -1455,9 +1449,10 @@ function isOwnOptimistic(m: unknown): m is BackendChatMessage {
   return typeof m === 'object' && m !== null && (m as BackendChatMessage).own_optimistic === true;
 }
 
-/** Still carrying its provisional id (Helix has not answered yet). */
+/** Still carrying its provisional id (Helix has not answered yet) and not
+ *  refused: an echo or a refusal can still be about it. */
 function isUnstampedOwn(m: unknown): m is BackendChatMessage {
-  return isOwnOptimistic(m) && m.id.startsWith('local-');
+  return isOwnOptimistic(m) && m.id.startsWith('local-') && m.own_send?.state !== 'refused';
 }
 
 function badgesFromTag(tag: string): BackendChatMessage['badges'] {
@@ -3094,6 +3089,220 @@ function handleWsMessage(raw: string) {
  *  (`slash_dispatch::LOCAL_NOTICE_ID`). */
 const LOCAL_NOTICE_ID = 'streamnook_notice';
 
+/** Twitch's refusal NOTICEs, each with why in plain words. */
+const REFUSAL_WORDS: Record<string, string> = {
+  msg_followersonly: 'this chat is followers-only',
+  msg_followersonly_followed: 'this chat is followers-only',
+  msg_followersonly_zero: 'this chat is followers-only',
+  msg_subsonly: 'this chat is subscribers-only',
+  msg_slowmode: 'slow mode is on',
+  msg_r9k: 'unique-chat mode is on and this was said already',
+  msg_verified_email: 'this chat needs a verified email',
+  msg_ratelimit: 'you are sending messages too quickly',
+  msg_duplicate: 'it matches the message you just sent',
+  msg_banned: 'you are banned from this chat',
+  msg_timedout: 'you are timed out in this chat',
+  msg_rejected: 'Twitch refused it',
+  msg_rejected_mandatory: 'Twitch refused it',
+  msg_requires_verified_phone_number: 'this chat needs a verified phone number',
+};
+
+/** A slow-mode refusal starts the countdown again, from the seconds Twitch
+ *  names or else the room's own slow-mode length. */
+function rearmSlowMode(slice: ChannelSlice, accountId: string | null, message: unknown): void {
+  if (!accountId) return;
+  const named = typeof message === 'string' ? message.match(/(\d+)\s*seconds?/i)?.[1] : undefined;
+  const seconds = named ? Number(named) : slice.roomState.modes?.slow_seconds ?? slice.roomState.slow ?? 0;
+  if (seconds > 0) recordTwitchSlowMode(slice.channel, accountId, seconds * 1000);
+}
+
+/** A line of yours Twitch did not post, on its way back to you. */
+export interface RefusedOwnLine {
+  key: string;
+  tempId: string;
+  text: string;
+  replyTo: string | null;
+  reason: string;
+}
+
+/** What a chat box did with a refused line: put it back in the box, left it
+ *  as a Not sent row because the box holds other words, or not its room. */
+export type OwnLineTaken = 'restored' | 'kept' | null;
+
+/** A chat box that can take a line of yours back. */
+export interface OwnLineComposer {
+  refused(line: RefusedOwnLine): OwnLineTaken;
+  /** A row's Put in box or Restore: true once the text is in this box. */
+  put(line: RefusedOwnLine): boolean;
+}
+
+/** Thrown by a send whose line Twitch refused; the line has already been
+ *  handed back (`subscribeOwnLines`), so the caller only stops. */
+export class OwnLineRefusedError extends Error {}
+
+const ownLineComposers = new Set<OwnLineComposer>();
+let ownLineParker: ((line: RefusedOwnLine) => boolean) | null = null;
+// The text and reply of each own line still on screen without its real id,
+// so a refused one goes back exactly as it was sent.
+const ownLineSources = new Map<string, { text: string; replyTo: string | null }>();
+const MAX_OWN_LINE_SOURCES = 64;
+/** How long a line Twitch may have posted waits for its echo. */
+export const UNCONFIRMED_ECHO_WAIT_MS = 10_000;
+
+/** Every chat box showing a room subscribes; returns the unsubscribe. */
+export function subscribeOwnLines(composer: OwnLineComposer): () => void {
+  ownLineComposers.add(composer);
+  return () => {
+    ownLineComposers.delete(composer);
+  };
+}
+
+/** Where a refused line goes when no chat box shows its room: true once kept. */
+export function setOwnLineParker(parker: ((line: RefusedOwnLine) => boolean) | null): void {
+  ownLineParker = parker;
+}
+
+function rememberOwnLine(tempId: string, text: string, replyTo: string | null): void {
+  ownLineSources.set(tempId, { text, replyTo });
+  while (ownLineSources.size > MAX_OWN_LINE_SOURCES) {
+    const oldest = ownLineSources.keys().next().value;
+    if (oldest === undefined) break;
+    ownLineSources.delete(oldest);
+  }
+}
+
+function ownLineOf(key: string, row: BackendChatMessage, reason: string): RefusedOwnLine {
+  const sent = row.own_send ?? ownLineSources.get(row.id);
+  return {
+    key,
+    tempId: row.id,
+    text: sent?.text ?? row.content,
+    replyTo: sent?.replyTo ?? row.tags?.['reply-parent-msg-id'] ?? null,
+    reason,
+  };
+}
+
+function setOwnSend(slice: ChannelSlice, rowId: string, own: OwnSendState | null): boolean {
+  const idx = slice.messages.findIndex((m) => isOwnOptimistic(m) && m.id === rowId);
+  if (idx === -1) return false;
+  const row = slice.messages[idx] as BackendChatMessage;
+  const next: BackendChatMessage = { ...row };
+  if (own) next.own_send = own;
+  else delete next.own_send;
+  replaceMessageAt(slice, idx, next);
+  return true;
+}
+
+function dropOwnRow(slice: ChannelSlice, rowId: string): void {
+  slice.messages = slice.messages.filter((m) => (typeof m === 'string' ? !m.includes(`id=${rowId}`) : (m as any)?.id !== rowId));
+  slice.seenMessageIds.delete(rowId);
+  ownLineSources.delete(rowId);
+}
+
+/** Give a refused line back: into the empty chat box showing its room, else
+ *  a Not sent row in place, else that room's parked draft. */
+function handOwnLineBack(slice: ChannelSlice, line: RefusedOwnLine): 'restored' | 'kept' | 'parked' | null {
+  const hasRow = setOwnSend(slice, line.tempId, {
+    state: 'refused',
+    reason: line.reason,
+    channel: line.key,
+    text: line.text,
+    replyTo: line.replyTo,
+  });
+  let taken: OwnLineTaken = null;
+  for (const composer of Array.from(ownLineComposers)) {
+    try {
+      taken = composer.refused(line);
+    } catch (err) {
+      Logger.warn('[ChatStore] a chat box could not take a refused line back:', err);
+    }
+    if (taken) break;
+  }
+  let outcome: 'restored' | 'kept' | 'parked' | null = taken;
+  if (!taken && ownLineParker?.(line)) outcome = 'parked';
+  if (outcome === 'restored' || outcome === 'parked') dropOwnRow(slice, line.tempId);
+  else if (!hasRow) {
+    // No row to leave in place and no box took it: the words stay in chat.
+    injectSystemMessage(line.key, `Your message was not sent: ${line.reason}. It said: ${line.text}`);
+  }
+  bumpRevisionFor([slice.channel]);
+  return outcome;
+}
+
+/** A row's Put in box (refused) or Restore (may not have posted): the line
+ *  goes into the chat box showing its room. A refused row leaves chat once
+ *  its words are in a box; a maybe-posted one stays, since it may be there. */
+export function putOwnLineInBox(key: string, rowId: string): boolean {
+  const slice = getSlice(key);
+  const row = slice?.messages.find((m) => isOwnOptimistic(m) && m.id === rowId) as BackendChatMessage | undefined;
+  if (!slice || !row?.own_send) return false;
+  const line: RefusedOwnLine = { ...ownLineOf(slice.channel, row, row.own_send.reason ?? ''), tempId: rowId };
+  let put = false;
+  for (const composer of Array.from(ownLineComposers)) {
+    if (composer.put(line)) {
+      put = true;
+      break;
+    }
+  }
+  if (!put && row.own_send.state === 'refused') put = !!ownLineParker?.(line);
+  if (put && row.own_send.state === 'refused') {
+    dropOwnRow(slice, rowId);
+    bumpRevisionFor([slice.channel]);
+  }
+  return put;
+}
+
+/** A Not sent row's Resend: the line goes again through the normal send, so
+ *  the limiter and the slow-mode wait pace it. */
+export async function resendOwnLine(key: string, rowId: string): Promise<void> {
+  const slice = getSlice(key);
+  const row = slice?.messages.find((m) => isOwnOptimistic(m) && m.id === rowId) as BackendChatMessage | undefined;
+  const own = row?.own_send;
+  if (!slice || !row || own?.state !== 'refused') return;
+  const stillRefused = (reason: string) => {
+    setOwnSend(slice, rowId, { ...own, reason });
+    bumpRevisionFor([slice.channel]);
+  };
+  const waitMs = slowModeDeadline(useChatSlowModeStore.getState().deadlines, slice.channel, row.user_id) - Date.now();
+  if (waitMs > 0 && isPacedChatLine(own.text)) {
+    stillRefused(`slow mode is on, send again in ${Math.ceil(waitMs / 1000)}s`);
+    return;
+  }
+  if (!slice.isConnected) {
+    stillRefused('chat is not connected');
+    return;
+  }
+  const primaryId = currentUserId ?? row.user_id;
+  const asPrimary = row.user_id === primaryId;
+  dropOwnRow(slice, rowId);
+  bumpRevisionFor([slice.channel]);
+  try {
+    await sendChannelMessage(
+      slice.channel,
+      own.text,
+      {
+        userId: primaryId,
+        username: asPrimary ? row.username : '',
+        displayName: asPrimary ? row.display_name : '',
+        color: asPrimary ? row.color : undefined,
+      },
+      own.replyTo ?? undefined,
+      asPrimary ? null : { userId: row.user_id, login: row.username, displayName: row.display_name, color: row.color },
+    );
+  } catch (err) {
+    Logger.warn('[ChatStore] resend failed:', err);
+    handOwnLineBack(slice, { key: slice.channel, tempId: rowId, text: own.text, replyTo: own.replyTo, reason: String(err instanceof Error ? err.message : err) || 'it could not be sent' });
+  }
+}
+
+/** Throws OwnLineRefusedError for a line Twitch refused outright. A line it
+ *  may have posted, a held cheer and a slow-mode wait are not refusals here. */
+export function throwIfLineRefused(outcome: SendChannelOutcome | null): void {
+  if (outcome && outcome.is_sent === false && !outcome.unconfirmed && !outcome.cheer && outcome.slow_mode_wait_ms == null) {
+    throw new OwnLineRefusedError(outcome.drop_reason || 'Twitch did not post it');
+  }
+}
+
 function handleNotice(parsed: any) {
   const msgId = parsed.msg_id as string | undefined;
   // A line StreamNook writes into one room itself (a slash command's later
@@ -3149,47 +3358,36 @@ function handleNotice(parsed: any) {
     }
   }
 
-  // Rejection: drop the most recent optimistic message within last 5s.
-  const rejectionIds = new Set([
-    'msg_followersonly',
-    'msg_followersonly_followed',
-    'msg_followersonly_zero',
-    'msg_subsonly',
-    'msg_slowmode',
-    'msg_r9k',
-    'msg_verified_email',
-    'msg_ratelimit',
-    'msg_duplicate',
-    'msg_banned',
-    'msg_timedout',
-    'msg_rejected',
-    'msg_rejected_mandatory',
-    'msg_requires_verified_phone_number',
-  ]);
-  if (msgId && rejectionIds.has(msgId)) {
+  // The room the notice is about, or the only room open when it names none.
+  const channels = useChatConnectionStore.getState().channels;
+  const noticeChannel = typeof parsed.channel === 'string' ? parsed.channel.replace(/^#/, '') : '';
+  const noticeSlice = noticeChannel
+    ? channels.get(noticeChannel.includes(':') ? noticeChannel : noticeChannel.toLowerCase())
+    : channels.size === 1
+      ? (channels.values().next().value as ChannelSlice)
+      : undefined;
+
+  // Twitch refused a line: the newest own line still waiting in that room,
+  // sent within the last 5 s, goes back to the user with the reason.
+  const refusal = msgId ? REFUSAL_WORDS[msgId] : undefined;
+  if (refusal && noticeSlice) {
     const cutoff = Date.now() - 5_000;
-    for (const slice of useChatConnectionStore.getState().channels.values()) {
-      for (let i = slice.messages.length - 1; i >= 0; i--) {
-        const m = slice.messages[i];
-        if (!isUnstampedOwn(m)) continue;
-        const ts = Number(m.timestamp) || 0;
-        if (ts >= cutoff) {
-          removeMessageAt(slice, i);
-          break;
-        }
-      }
+    let refused: BackendChatMessage | null = null;
+    for (let i = noticeSlice.messages.length - 1; i >= 0; i--) {
+      const m = noticeSlice.messages[i];
+      if (!isUnstampedOwn(m)) continue;
+      if ((Number(m.timestamp) || 0) >= cutoff) refused = m;
+      break;
     }
-    bumpRevision();
+    if (msgId === 'msg_slowmode') rearmSlowMode(noticeSlice, refused?.user_id ?? currentUserId, parsed.message);
+    if (refused) handOwnLineBack(noticeSlice, ownLineOf(noticeSlice.channel, refused, refusal));
+    Logger.info(`[Chat] send refused: channel=${noticeSlice.channel} path=irc code=${msgId}`);
   }
 
-  // Surface notice as an inline system message in the channel it belongs to.
-  // NOTICE JSON doesn't currently carry channel; for multi-channel correctness
-  // we route to the only acquired channel (today's main-app shape) or skip.
   if (parsed.message) {
     const sysMsgId = `notice-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-    const channels = useChatConnectionStore.getState().channels;
-    if (channels.size === 1) {
-      const slice = channels.values().next().value as ChannelSlice;
+    if (noticeSlice) {
+      const slice = noticeSlice;
       pushMessage(slice, {
         id: sysMsgId,
         username: 'System',
@@ -4054,6 +4252,9 @@ export interface SendChannelOutcome {
   is_sent: boolean;
   drop_reason: string | null;
   slow_mode_wait_ms?: number;
+  /** Twitch may have posted it (the answer was lost after the request left);
+   *  never resent, and the row waits for its echo. */
+  unconfirmed?: boolean;
   pin_error?: string;
   /** The message cheers, so Rust held it for the cheer card instead. */
   cheer?: CheerCheck;
@@ -4177,6 +4378,7 @@ export async function sendChannelMessage(
   rowMs = performance.now() - sendT0;
   if (row) {
     slice.seenMessageIds.add(tempId);
+    rememberOwnLine(tempId, text, replyParentMsgId || null);
     pushMessage(slice, { ...row, own_optimistic: true });
     // The CHANNEL's counter, not just the global one: a pane re-renders on its
     // own channel's revision, and Twitch never echoes your own message back, so
@@ -4187,17 +4389,40 @@ export async function sendChannelMessage(
   try {
     const result = await sending;
 
-    // Twitch accepted the request but dropped the message (AutoMod, etc.).
-    // Pull the optimistic copy and tell the user why.
+    // Twitch may have posted it: the row stays, waiting quietly for its echo
+    // (which replaces it), and says so if none comes.
+    if (result && result.is_sent === false && result.unconfirmed) {
+      Logger.info(`[Chat] send: channel=${key} path=helix code=unconfirmed`);
+      const own: OwnSendState = { state: 'sending', channel: key, text, replyTo: replyParentMsgId || null };
+      if (setOwnSend(slice, tempId, own)) bumpRevisionFor([key]);
+      setTimeout(() => {
+        const live = getSlice(key);
+        const waiting = live?.messages.find((m) => isOwnOptimistic(m) && m.id === tempId) as BackendChatMessage | undefined;
+        if (!live || waiting?.own_send?.state !== 'sending') return;
+        setOwnSend(live, tempId, { ...own, state: 'unconfirmed' });
+        bumpRevisionFor([key]);
+      }, UNCONFIRMED_ECHO_WAIT_MS);
+      return result;
+    }
+
+    // Twitch refused the line outright: it goes back to the user with why.
+    if (result && result.is_sent === false && !result.cheer && result.slow_mode_wait_ms == null) {
+      const reason = result.drop_reason || 'Twitch did not post it';
+      Logger.info(`[Chat] send refused: channel=${key} path=helix code=dropped`);
+      const outcome = handOwnLineBack(slice, { key, tempId, text, replyTo: replyParentMsgId || null, reason });
+      // Parked in a room no box shows: the room says why. The phone's
+      // composer says it beside the kept draft.
+      if (outcome === 'parked' && !IS_MOBILE) {
+        injectSystemMessage(key, `Your message was not sent: ${reason}. It is waiting in the chat box.`);
+      }
+      return result;
+    }
+
+    // Held for the cheer card, or a slow-mode wait the chat box puts back.
+    // Pull the optimistic copy.
     if (result && result.is_sent === false) {
-      slice.messages = slice.messages.filter((m) => {
-        if (typeof m === 'string') return !m.includes(`id=${tempId}`);
-        return (m as any)?.id !== tempId;
-      });
-      slice.seenMessageIds.delete(tempId);
+      dropOwnRow(slice, tempId);
       bumpRevisionFor([key]);
-      // The phone's composer says it beside the kept draft, with Retry and
-      // Discard, so a row here would say it twice.
       if (result.drop_reason && !IS_MOBILE) {
         injectSystemMessage(key, `Your message was not sent: ${result.drop_reason}`);
       }
@@ -4222,6 +4447,7 @@ export async function sendChannelMessage(
         // only `id` left replies to your own message pointing at the local id.
         replaceMessageAt(slice, idx, { ...own, id: realId, tags: { ...own.tags, id: realId } });
         slice.seenMessageIds.delete(tempId);
+        ownLineSources.delete(tempId);
         // Arm the echo-upgrade fast path for this id. Defensive cap: a stamped
         // row whose echo never arrives costs one stale entry, never growth.
         slice.pendingUpgradeIds.add(realId);

@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useLayoutEffect, useCallback, useMemo, useSta
 import ChatMessage from './ChatMessage';
 import type { ReplyClickContext } from '../utils/chatTriageHelpers';
 import HeldMessageRow from './chat/HeldMessageRow';
+import OwnSendRow from './chat/OwnSendRow';
 import { isHiddenEvent } from '../utils/chatEvents';
 import { observeOffscreen } from '../utils/offscreenPause';
 import { EmoteSet } from '../services/emoteService';
@@ -173,6 +174,8 @@ const messageRowAreEqual = (prev: MessageRowProps, next: MessageRowProps): boole
     if (prev.message.segments !== next.message.segments) return false;
     // A held AutoMod row folds in place once decided.
     if (prev.message.automodHeld !== next.message.automodHeld) return false;
+    // An own line's send state (Sending, May not have posted, Not sent).
+    if (prev.message.own_send !== next.message.own_send) return false;
   }
   if (prev.isHighlighted !== next.isHighlighted) return false;
   if (!sameModerationContext(prev.moderationContext, next.moderationContext)) return false;
@@ -290,6 +293,7 @@ const MessageRow = memo(function MessageRow({
         modLine={modLine}
       />
       )}
+      {typeof message !== 'string' && message.own_send && <OwnSendRow rowId={message.id} own={message.own_send} />}
     </div>
   );
 }, messageRowAreEqual);

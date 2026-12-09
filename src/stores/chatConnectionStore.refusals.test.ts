@@ -1,0 +1,278 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// A line Twitch refused comes back to the user in the room it was sent to,
+// and a line Twitch may have posted waits for its echo instead of coming back.
+// These drive the real store with the Tauri calls and the socket faked.
+
+const invokeMock = vi.fn();
+vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
+vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}), emit: vi.fn() }));
+vi.mock('./AppStore', () => ({
+  useAppStore: {
+    getState: () => ({ settings: {}, currentUser: null }),
+    setState: vi.fn(),
+    subscribe: () => () => {},
+  },
+}));
+vi.mock('../services/emoteService', () => ({
+  fetchAllEmotes: vi.fn(async () => null),
+  fetchKickChannelEmotes: vi.fn(async () => null),
+  fetchYouTubeChannelEmotes: vi.fn(async () => null),
+  enhanceRustEmotes: vi.fn((x: unknown) => x),
+  inlineEmoteTier: vi.fn(() => '2x'),
+}));
+vi.mock('../services/twitchBadges', () => ({
+  parseBadges: vi.fn(() => []),
+  initializeBadgeCache: vi.fn(async () => {}),
+}));
+vi.mock('../utils/platform', () => ({ IS_MOBILE: false }));
+
+class FakeSocket {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSING = 2;
+  static readonly CLOSED = 3;
+  static opened: FakeSocket[] = [];
+  readyState = FakeSocket.CONNECTING;
+  onopen: ((e: unknown) => void) | null = null;
+  onmessage: ((e: unknown) => void) | null = null;
+  onerror: ((e: unknown) => void) | null = null;
+  onclose: ((e: unknown) => void) | null = null;
+  constructor(public url: string) {
+    setTimeout(() => {
+      this.readyState = FakeSocket.OPEN;
+      FakeSocket.opened.push(this);
+      this.onopen?.({});
+    }, 0);
+  }
+  send() {}
+  close() {
+    this.readyState = FakeSocket.CLOSED;
+  }
+}
+
+type Answer = (args: { message?: Record<string, string> } | undefined) => unknown;
+type Row = {
+  id: string;
+  content?: string;
+  username?: string;
+  own_optimistic?: boolean;
+  own_send?: { state: string; reason?: string; text: string };
+};
+let answers: Record<string, Answer> = {};
+const viewer = { userId: '123', username: 'viewer', displayName: 'Viewer' };
+
+function calls(command: string) {
+  return invokeMock.mock.calls.filter((c) => c[0] === command);
+}
+
+async function settle() {
+  for (let i = 0; i < 10; i += 1) await vi.advanceTimersByTimeAsync(10);
+}
+
+async function openRooms(...rooms: string[]) {
+  const { acquireChannel } = await import('./chatConnectionStore');
+  for (const [i, room] of rooms.entries()) {
+    const p = acquireChannel(room, String(40 + i));
+    await settle();
+    await p;
+  }
+}
+
+function frame(payload: unknown) {
+  FakeSocket.opened[0].onmessage?.({ data: JSON.stringify(payload) });
+}
+
+async function rows(room: string) {
+  const { useChatConnectionStore } = await import('./chatConnectionStore');
+  return (useChatConnectionStore.getState().channels.get(room)?.messages ?? []) as Row[];
+}
+
+async function ownRows(room: string) {
+  return (await rows(room)).filter((m) => m && typeof m === 'object' && m.own_optimistic);
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('WebSocket', FakeSocket);
+  FakeSocket.opened = [];
+  answers = {
+    chat_bridge_port: () => 4242,
+    start_chat: () => 4242,
+    build_own_chat_message: (a) => ({
+      id: a?.message?.local_id,
+      content: a?.message?.text,
+      user_id: a?.message?.sender_id,
+      username: a?.message?.sender_login,
+      display_name: a?.message?.sender_display_name,
+      timestamp: String(Date.now()),
+      badges: [],
+      tags: {},
+    }),
+    send_chat_message: () => ({ message_id: null, is_sent: true, drop_reason: null }),
+  };
+  invokeMock.mockReset();
+  invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
+    const answer = answers[command];
+    return answer ? answer(args) : undefined;
+  });
+});
+
+afterEach(async () => {
+  const { useChatConnectionStore, releaseChannel, setOwnLineParker } = await import('./chatConnectionStore');
+  setOwnLineParker(null);
+  for (const slice of Array.from(useChatConnectionStore.getState().channels.values())) {
+    for (let i = 0; i < slice.refCount; i += 1) await releaseChannel(slice.channel, slice.provider);
+  }
+  await vi.advanceTimersByTimeAsync(20_000);
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('a refused line', () => {
+  it('a refusal NOTICE for one room touches only that room, and says why there', async () => {
+    const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
+    await openRooms('rooma', 'roomb');
+    const handed: string[] = [];
+    const off = subscribeOwnLines({
+      refused: (line) => {
+        handed.push(`${line.key}:${line.text}:${line.reason}`);
+        return 'restored';
+      },
+      put: () => false,
+    });
+    try {
+      await sendChannelMessage('rooma', 'hello a', viewer);
+      await sendChannelMessage('roomb', 'hello b', viewer);
+      frame({ type: 'NOTICE', channel: 'rooma', msg_id: 'msg_ratelimit', message: 'Your message was not sent because you are sending messages too quickly.' });
+
+      expect(handed).toEqual(['rooma:hello a:you are sending messages too quickly']);
+      expect(await ownRows('rooma')).toHaveLength(0);
+      expect((await ownRows('roomb')).map((m) => m.content)).toEqual(['hello b']);
+      const said = (room: string) => rows(room).then((r) => r.filter((m) => m?.username === 'System').map((m) => m.content));
+      expect(await said('rooma')).toEqual(['Your message was not sent because you are sending messages too quickly.']);
+      expect(await said('roomb')).toEqual([]);
+    } finally {
+      off();
+    }
+  });
+
+  it('a slow-mode NOTICE starts the countdown again', async () => {
+    const { sendChannelMessage } = await import('./chatConnectionStore');
+    const { slowModeDeadline, useChatSlowModeStore } = await import('./chatSlowModeStore');
+    await openRooms('slowa');
+    await sendChannelMessage('slowa', 'too soon', viewer);
+    frame({ type: 'NOTICE', channel: 'slowa', msg_id: 'msg_slowmode', message: 'This room is in slow mode and you are sending messages too quickly. You will be able to talk again in 7 seconds.' });
+    const left = slowModeDeadline(useChatSlowModeStore.getState().deadlines, 'slowa', '123') - Date.now();
+    expect(left).toBe(7000);
+    const [row] = await ownRows('slowa');
+    expect(row.own_send).toMatchObject({ state: 'refused', reason: 'slow mode is on', text: 'too soon' });
+  });
+
+  it('a Helix drop goes back into an empty chat box, and the send reads as not sent', async () => {
+    const { sendChannelMessage, subscribeOwnLines, throwIfLineRefused, OwnLineRefusedError } = await import('./chatConnectionStore');
+    await openRooms('dropa');
+    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: 'Your message could not be sent.', unconfirmed: false });
+    const box = { text: '' };
+    const off = subscribeOwnLines({
+      refused: (line) => {
+        if (line.key !== 'dropa' || box.text) return box.text ? 'kept' : null;
+        box.text = line.text;
+        return 'restored';
+      },
+      put: () => false,
+    });
+    try {
+      const outcome = await sendChannelMessage('dropa', 'my words', viewer);
+      expect(box.text).toBe('my words');
+      expect(await ownRows('dropa')).toHaveLength(0);
+      expect(() => throwIfLineRefused(outcome)).toThrow(OwnLineRefusedError);
+    } finally {
+      off();
+    }
+  });
+
+  it('with words already in the box, the row stays as Not sent and Resend sends it again', async () => {
+    const { sendChannelMessage, subscribeOwnLines, resendOwnLine } = await import('./chatConnectionStore');
+    await openRooms('keepa');
+    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: 'Twitch refused it', unconfirmed: false });
+    const off = subscribeOwnLines({ refused: () => 'kept', put: () => false });
+    try {
+      await sendChannelMessage('keepa', 'first try', viewer);
+      const [row] = await ownRows('keepa');
+      expect(row.own_send).toMatchObject({ state: 'refused', reason: 'Twitch refused it', text: 'first try' });
+
+      answers.send_chat_message = () => ({ message_id: 'real-1', is_sent: true, drop_reason: null });
+      await resendOwnLine('keepa', row.id);
+      expect(calls('send_chat_message')).toHaveLength(2);
+      expect(calls('send_chat_message')[1][1]).toMatchObject({ message: 'first try', targetChannel: 'keepa' });
+      const after = await ownRows('keepa');
+      expect(after.map((m) => [m.id, m.own_send])).toEqual([['real-1', undefined]]);
+    } finally {
+      off();
+    }
+  });
+
+  it('a refused line in a room no box shows is parked as its draft', async () => {
+    const { sendChannelMessage, setOwnLineParker } = await import('./chatConnectionStore');
+    await openRooms('hidden');
+    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: 'Twitch refused it', unconfirmed: false });
+    const parked: string[] = [];
+    setOwnLineParker((line) => {
+      parked.push(`${line.key}:${line.text}`);
+      return true;
+    });
+    await sendChannelMessage('hidden', 'later', viewer);
+    expect(parked).toEqual(['hidden:later']);
+    expect(await ownRows('hidden')).toHaveLength(0);
+  });
+});
+
+describe('a line Twitch may have posted', () => {
+  it('stays Sending, never comes back by itself, and its echo takes its place', async () => {
+    const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
+    await openRooms('echoa');
+    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: null, unconfirmed: true });
+    const refused = vi.fn(() => 'restored' as const);
+    const off = subscribeOwnLines({ refused, put: () => false });
+    try {
+      await sendChannelMessage('echoa', 'maybe posted', viewer);
+      const [row] = await ownRows('echoa');
+      expect(row.own_send).toMatchObject({ state: 'sending', text: 'maybe posted' });
+      expect(refused).not.toHaveBeenCalled();
+
+      frame({ id: 'echo-1', channel: 'echoa', user_id: '123', username: 'viewer', display_name: 'Viewer', content: 'maybe posted', timestamp: String(Date.now()), badges: [], tags: {} });
+      const live = await rows('echoa');
+      expect(live.some((m) => m?.own_optimistic)).toBe(false);
+      expect(live.map((m) => m?.id)).toContain('echo-1');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(refused).not.toHaveBeenCalled();
+    } finally {
+      off();
+    }
+  });
+
+  it('says May not have posted after 10 s without an echo, and Restore puts it in the box', async () => {
+    const { sendChannelMessage, subscribeOwnLines, putOwnLineInBox, UNCONFIRMED_ECHO_WAIT_MS } = await import('./chatConnectionStore');
+    await openRooms('quiet');
+    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: null, unconfirmed: true });
+    const refused = vi.fn(() => 'restored' as const);
+    const put = vi.fn(() => true);
+    const off = subscribeOwnLines({ refused, put });
+    try {
+      await sendChannelMessage('quiet', 'did it land', viewer);
+      await vi.advanceTimersByTimeAsync(UNCONFIRMED_ECHO_WAIT_MS - 1);
+      expect((await ownRows('quiet'))[0]?.own_send?.state).toBe('sending');
+      await vi.advanceTimersByTimeAsync(1);
+      const [row] = await ownRows('quiet');
+      expect(row.own_send?.state).toBe('unconfirmed');
+      expect(refused).not.toHaveBeenCalled();
+
+      expect(putOwnLineInBox('quiet', row.id)).toBe(true);
+      expect(put).toHaveBeenCalledWith(expect.objectContaining({ key: 'quiet', text: 'did it land' }));
+      expect(await ownRows('quiet')).toHaveLength(1);
+    } finally {
+      off();
+    }
+  });
+});

@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import ChatMessageList from '../ChatMessageList';
 import { ProviderLogo } from '../ProviderLogo';
-import { useChatConnectionStore } from '../../stores/chatConnectionStore';
+import { subscribeOwnLines, useChatConnectionStore } from '../../stores/chatConnectionStore';
 import { useChatUserStore } from '../../stores/chatUserStore';
 import { parseKey, sliceLookupKey, twitchRoomLogin } from '../../utils/providerKey';
 import { invoke } from '@tauri-apps/api/core';
@@ -43,7 +43,7 @@ import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { CheerBar } from '../chat/CheerBar';
 import { TimeoutDetails } from '../chat/TimeoutDetails';
 import { ReplyContextCard } from '../chat/ReplyContextCard';
-import { CaretDown, PaperPlaneTilt } from 'phosphor-react';
+import { CaretDown, PaperPlaneTilt, WarningCircle } from 'phosphor-react';
 import { useCheerPromptStore } from '../../stores/cheerPromptStore';
 import { openBadgeInfo } from '../../stores/badgeSpotlightStore';
 import { twitchRowBadgeRef, type TwitchRowBadgeInfo } from '../../utils/badgeSpotlight';
@@ -394,6 +394,58 @@ export function BlendedChatPane({
     setReplyingTo(null);
   }, [reviseDraft]);
   const inputRef = useRef<HTMLInputElement>(null);
+  // A line Twitch refused in one of these rooms comes back here: into an empty
+  // box (retrying only that room, with why), or, when other words are in the
+  // box, it stays in chat as a Not sent row.
+  const textRef = useRef(text);
+  useEffect(() => {
+    textRef.current = text;
+  }, [text]);
+  const [refusedNote, setRefusedNote] = useState<{ text: string; reason: string } | null>(null);
+  useEffect(() => {
+    const roomOf = (key: string) =>
+      openChannels.current.find((c) => provOf(c) === 'twitch' && twitchRoomLogin(c.channel) === key);
+    const putCaretAtEnd = (value: string) =>
+      requestAnimationFrame(() => {
+        inputRef.current?.focus({ preventScroll: true });
+        inputRef.current?.setSelectionRange(value.length, value.length);
+      });
+    return subscribeOwnLines({
+      refused: (line) => {
+        const room = roomOf(line.key);
+        if (!room || !inputRef.current) return null;
+        const box = textRef.current.trim();
+        if (box && box !== line.text.trim()) return 'kept';
+        if (!box) {
+          setText(line.text);
+          textRef.current = line.text;
+          if (line.replyTo) {
+            const parent = messagesRef.current.find((m) => typeof m !== 'string' && m.id === line.replyTo);
+            const row = parent && typeof parent !== 'string' ? parent : null;
+            setReplyingTo((current) => current ?? {
+              messageId: line.replyTo!,
+              username: row?.display_name || row?.username || '',
+              channel: room,
+              row,
+            });
+          }
+        }
+        setRetryRooms((rooms) => new Set([...(rooms ?? []), sourceKey(room)]));
+        setRefusedNote({ text: line.text, reason: line.reason });
+        putCaretAtEnd(line.text);
+        return 'restored';
+      },
+      put: (line) => {
+        if (!roomOf(line.key) || !inputRef.current) return false;
+        const current = textRef.current;
+        const value = current.trim() ? `${current} ${line.text}` : line.text;
+        editText(value);
+        textRef.current = value;
+        putCaretAtEnd(value);
+        return true;
+      },
+    });
+  }, [editText, messagesRef]);
   const replyToPinnedMention = useCallback(
     (pin: MentionPin) => {
       const pinProvider = (pin.row.provider ?? pin.entry.platform ?? 'twitch') as ProviderId;
@@ -828,6 +880,21 @@ export function BlendedChatPane({
                 </p>
               );
             })}
+          </div>
+        )}
+        {refusedNote && body && body === refusedNote.text.trim() && (
+          <div className="mb-1.5 flex items-center gap-1.5 text-xs" role="alert">
+            <WarningCircle size={13} weight="fill" className="shrink-0 text-warning" aria-hidden />
+            <span className="min-w-0 flex-1 text-textSecondary">Not sent: {refusedNote.reason}</span>
+            <span className="text-textMuted" aria-hidden>·</span>
+            <button
+              type="button"
+              onClick={handleSend}
+              disabled={slowWait > 0 || waitingForSend || !targets.length}
+              className="shrink-0 px-1 font-semibold text-accent hover:opacity-80 disabled:opacity-50"
+            >
+              Send again
+            </button>
           </div>
         )}
         {retryRooms && (

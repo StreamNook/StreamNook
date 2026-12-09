@@ -1,0 +1,113 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { expect, it, vi } from 'vitest';
+import { mockWindows, clearMocks } from '@tauri-apps/api/mocks';
+import { useAppStore } from '../stores/AppStore';
+import { OwnLineRefusedError, type OwnLineComposer, type RoomModeView } from '../stores/chatConnectionStore';
+import ChatWidget from './ChatWidget';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const chat = vi.hoisted(() => ({
+  connectChat: vi.fn(), sendMessage: vi.fn(), setPaused: vi.fn(), isConnected: true,
+  roomState: { subsOnly: false, modes: null as RoomModeView | null }, userBadges: '',
+}));
+const composers = vi.hoisted(() => new Set<import('../stores/chatConnectionStore').OwnLineComposer>());
+vi.mock('../hooks/useTwitchChat', () => ({ useTwitchChat: () => chat }));
+vi.mock('../stores/chatConnectionStore', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../stores/chatConnectionStore')>(),
+  subscribeOwnLines: (c: OwnLineComposer) => {
+    composers.add(c);
+    return () => composers.delete(c);
+  },
+}));
+vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@tauri-apps/api/core')>(),
+  invoke: vi.fn((command: string) => command === 'get_chat_restriction' ? Promise.resolve(null) : new Promise(() => {})),
+}));
+vi.mock('@tauri-apps/api/event', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@tauri-apps/api/event')>(),
+  listen: vi.fn(async () => () => {}),
+}));
+
+const refusedLine = (text: string) => ({ key: 'room', tempId: 'local-1', text, replyTo: null, reason: 'you are sending messages too quickly' });
+
+async function mount() {
+  mockWindows('multichat-default');
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  useAppStore.setState({ currentUser: { username: 'viewer', user_id: '1', access_token: '' } });
+  await act(async () => root.render(<ChatWidget channelOverride={{ user_login: 'room', user_id: '2' }} />));
+  const box = host.querySelector<HTMLTextAreaElement>('#chat-compose-input')!;
+  const type = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, value);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const enter = () => act(async () => {
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  const done = () => {
+    act(() => root.unmount());
+    host.remove();
+    chat.sendMessage.mockReset();
+    clearMocks();
+  };
+  return { host, box, type, enter, done };
+}
+
+it('a refused send comes back into the empty box with why, and Send again sends it', async () => {
+  const previous = useAppStore.getState().currentUser;
+  chat.sendMessage.mockReset().mockImplementationOnce(async (text: string) => {
+    for (const c of composers) if (c.refused(refusedLine(text))) break;
+    throw new OwnLineRefusedError('Twitch refused it');
+  }).mockResolvedValue(true);
+  const ui = await mount();
+  try {
+    await ui.type('hello chat');
+    await ui.enter();
+    expect(chat.sendMessage).toHaveBeenCalledOnce();
+    expect(ui.box.value).toBe('hello chat');
+    const note = ui.host.querySelector('[role="alert"]')!;
+    expect(note.textContent).toContain('Not sent: you are sending messages too quickly');
+    const again = Array.from(note.querySelectorAll('button')).find((b) => b.textContent === 'Send again')!;
+    await act(async () => again.click());
+    expect(chat.sendMessage).toHaveBeenCalledTimes(2);
+    expect(chat.sendMessage.mock.lastCall?.[0]).toBe('hello chat');
+    expect(ui.box.value).toBe('');
+    expect(ui.host.textContent).not.toContain('Not sent:');
+  } finally {
+    ui.done();
+    useAppStore.setState({ currentUser: previous });
+  }
+});
+
+it('a refused line with other words in the box stays in chat, and the box is untouched', async () => {
+  const previous = useAppStore.getState().currentUser;
+  const ui = await mount();
+  try {
+    await ui.type('still typing');
+    let taken: ReturnType<OwnLineComposer['refused']> = null;
+    await act(async () => {
+      for (const c of composers) if ((taken = c.refused(refusedLine('earlier line')))) break;
+    });
+    expect(taken).toBe('kept');
+    expect(ui.box.value).toBe('still typing');
+    expect(ui.host.textContent).not.toContain('Not sent:');
+
+    let put = false;
+    await act(async () => {
+      for (const c of composers) if ((put = c.put(refusedLine('earlier line')))) break;
+    });
+    expect(put).toBe(true);
+    expect(ui.box.value).toBe('still typing earlier line');
+    let other: ReturnType<OwnLineComposer['refused']> = 'kept';
+    await act(async () => {
+      other = [...composers].map((c) => c.refused({ ...refusedLine('x'), key: 'elsewhere' })).find(Boolean) ?? null;
+    });
+    expect(other).toBeNull();
+  } finally {
+    ui.done();
+    useAppStore.setState({ currentUser: previous });
+  }
+});

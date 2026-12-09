@@ -22,6 +22,7 @@ import {
   releaseChannel,
   sendChannelMessage,
   setChannelPaused,
+  throwIfLineRefused,
   useChannelChatMeta,
   type RoomState,
   type SendUserInfo,
@@ -169,8 +170,11 @@ export const useTwitchChat = (): UseTwitchChatReturn => {
         return false;
       }
       // `null` = refused before sending (empty text, room not connected).
+      // A refused line throws (it is already back in the chat box or on its
+      // Not sent row), so the caller never treats it as sent.
       const outcome = await sendChannelMessage(channel, messageText, userInfo, replyParentMsgId, senderAccount);
       throwIfSlowModeRefused(outcome);
+      throwIfLineRefused(outcome);
       return outcome !== null;
     },
     [owner],

@@ -8,7 +8,7 @@
 // deliver in that context.
 
 import { invoke } from '@tauri-apps/api/core';
-import { sendChannelMessage, injectSystemMessage, systemSourceFor } from '../stores/chatConnectionStore';
+import { sendChannelMessage, injectSystemMessage, systemSourceFor, throwIfLineRefused } from '../stores/chatConnectionStore';
 import { useAppStore } from '../stores/AppStore';
 import { throwIfSlowModeRefused } from '../stores/chatSlowModeStore';
 import { twitchRoomLogin } from './providerKey';
@@ -54,7 +54,7 @@ export async function sendToSource(
     );
     throwIfSlowModeRefused(outcome);
     if (!outcome) throw new Error('Chat is not connected.');
-    if (!outcome.is_sent && !outcome.cheer) throw new Error(outcome.drop_reason || 'Message not sent');
+    throwIfLineRefused(outcome);
   } else {
     // YouTube and TikTok live chat have no reply threads, so a reply becomes an
     // @mention.

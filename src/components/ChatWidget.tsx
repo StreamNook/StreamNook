@@ -20,7 +20,7 @@ import { useTwitchChat, type ModerationContext } from '../hooks/useTwitchChat';
 import { useChatRestriction } from '../hooks/useChatRestriction';
 import { useDeadlineSeconds, useTwitchSlowMode } from '../hooks/useTwitchSlowMode';
 import { isPacedChatLine, TwitchSlowModeError } from '../stores/chatSlowModeStore';
-import { useChannelEmotes, ensureChannelEmotes, getChannelEmotes, emoteCacheKey, refreshChannelEmotes, useChannelChat, useChannelChatMeta, useChatConnectionStore, setChannelPaused, sliceLookupKey, injectSystemMessage, systemSourceFor, ensureChannelHistory } from '../stores/chatConnectionStore';
+import { useChannelEmotes, ensureChannelEmotes, getChannelEmotes, emoteCacheKey, refreshChannelEmotes, useChannelChat, useChannelChatMeta, useChatConnectionStore, setChannelPaused, sliceLookupKey, injectSystemMessage, systemSourceFor, ensureChannelHistory, OwnLineRefusedError, setOwnLineParker, subscribeOwnLines } from '../stores/chatConnectionStore';
 import { useSpellcheck } from '../hooks/useSpellcheck';
 import { warmSpellcheck } from '../utils/spellcheck';
 import SpellcheckUnderlay from './chat/SpellcheckUnderlay';
@@ -42,7 +42,7 @@ import { historyKey as chatterHistoryKey } from '../utils/chatterIdentity';
 import { streamProvider } from '../utils/streamProvider';
 import type { ProviderId } from '../types/providers';
 import { useT } from '../i18n';
-import { CaretDown, ChatCircle, Chats, Funnel, Lightning, PaperPlaneTilt, PushPin, Timer, UsersThree, X } from 'phosphor-react';
+import { CaretDown, ChatCircle, Chats, Funnel, Lightning, PaperPlaneTilt, PushPin, Timer, UsersThree, WarningCircle, X } from 'phosphor-react';
 import {
   extractComposerEmotes,
   isRealMessageId,
@@ -204,6 +204,13 @@ function parkDraft(key: string, text: string): void {
     chatDrafts.delete(oldest);
   }
 }
+// A line Twitch refused in a room no chat box shows waits as that room's
+// draft, unless one is parked there already (then its Not sent row stays).
+setOwnLineParker((line) => {
+  if (chatDrafts.has(line.key)) return false;
+  parkDraft(line.key, line.text);
+  return true;
+});
 // Every chat pane on a YouTube room hears the same "may not have posted" event
 // (the main chat and a docked or MultiChat copy of it), so only the first pane
 // to hear it shows the toast.
@@ -1806,6 +1813,43 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   useEffect(() => {
     replyingToRef.current = replyingTo;
   }, [replyingTo]);
+
+  // A line Twitch refused in the room this box shows comes back here: into an
+  // empty box (with its reply and why), or, when other words are in the box,
+  // it stays in chat as a Not sent row.
+  const [refusedNote, setRefusedNote] = useState<{ key: string; text: string; reason: string } | null>(null);
+  useEffect(
+    () =>
+      subscribeOwnLines({
+        refused: (line) => {
+          const box = inputRef.current;
+          if (!box || draftKeyRef.current !== line.key) return null;
+          if (box.value.trim() && box.value.trim() !== line.text.trim()) return 'kept';
+          setComposerText(line.text);
+          if (line.replyTo && !replyingToRef.current) {
+            const parent = useChatConnectionStore
+              .getState()
+              .channels.get(line.key)
+              ?.messages.find((m) => typeof m !== 'string' && m.id === line.replyTo) as BackendChatMessage | undefined;
+            setReplyingTo({
+              messageId: line.replyTo,
+              username: parent?.display_name || parent?.username || '',
+              row: parent ?? null,
+            });
+          }
+          setRefusedNote({ key: line.key, text: line.text, reason: line.reason });
+          return 'restored';
+        },
+        put: (line) => {
+          const box = inputRef.current;
+          if (!box || draftKeyRef.current !== line.key) return false;
+          const current = box.value;
+          setComposerText(current.trim() ? `${current} ${line.text}` : line.text);
+          return true;
+        },
+      }),
+    [setComposerText],
+  );
 
   // @ mention autocomplete state
   const [showMentionAutocomplete, setShowMentionAutocomplete] = useState(false);
@@ -4387,6 +4431,9 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
         }
         clearHeldDraft();
       } catch (err) {
+        // Twitch refused the line: it is already back in this box or on its
+        // Not sent row, with why.
+        if (err instanceof OwnLineRefusedError) return;
         keepUnsent();
         if (err instanceof TwitchSlowModeError) return;
         Logger.error('Failed to send message:', err);
@@ -6568,6 +6615,27 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                   onCancel={cancelReply}
                 />
               )}
+              {/* A line Twitch refused, back in the box: why, once, with the
+                  way forward. Gone once the text is edited or sent. */}
+              {refusedNote &&
+                refusedNote.key === panelChannelKey &&
+                messageInput.trim() === refusedNote.text.trim() &&
+                !isResubMode &&
+                !isWatchStreakMode && (
+                  <div className="mb-1.5 flex items-center gap-1.5 px-1 text-[12px]" role="alert">
+                    <WarningCircle size={13} weight="fill" className="shrink-0 text-warning" aria-hidden />
+                    <span className="min-w-0 flex-1 text-textSecondary">Not sent: {refusedNote.reason}</span>
+                    <span className="text-textMuted" aria-hidden>·</span>
+                    <button
+                      type="button"
+                      onClick={() => void handleSendMessage()}
+                      disabled={pacedLine && twitchWait > 0}
+                      className="shrink-0 px-1 font-semibold text-accent hover:opacity-80 disabled:opacity-50"
+                    >
+                      Send again
+                    </button>
+                  </div>
+                )}
               {composerEmotes.length > 0 && !composerHidden && (
                 <div
                   aria-label="Typed emotes preview"
