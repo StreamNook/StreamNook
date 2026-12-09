@@ -4,6 +4,9 @@ import {
   writeStoredChatSize,
   extractComposerEmotes,
   collectReplyThread,
+  mergeThread,
+  readReplyThread,
+  repliedThreadRootOf,
   CHAT_WIDTH_STORAGE_KEY,
   CHAT_HEIGHT_STORAGE_KEY,
 } from './chatTriageHelpers';
@@ -161,5 +164,74 @@ describe('collectReplyThread (SN-764)', () => {
     expect(thread.shouldOpenDrawer).toBe(false);
     expect(thread.root.inHistory).toBe(true);
     expect(thread.replies).toHaveLength(1);
+  });
+});
+
+describe('mergeThread', () => {
+  const root = makeMsg({ id: 'root-1', username: 'porter', display_name: 'Porter', content: 'first' });
+  const replyTo = (id: string, content: string) =>
+    makeMsg({
+      id,
+      username: 'alice',
+      display_name: 'Alice',
+      content,
+      tags: { 'reply-parent-msg-id': 'root-1', 'reply-thread-parent-msg-id': 'root-1' },
+    });
+  const fold = (prev: ReturnType<typeof readReplyThread>['view'] | null, buffer: BackendChatMessage[]) => {
+    const { view, liveIds } = readReplyThread(buffer, 'root-1');
+    return mergeThread(prev, view, liveIds);
+  };
+
+  it('adds a reply that arrives while the thread is open', () => {
+    const opened = fold(null, [root, replyTo('r1', 'one')]);
+    const next = fold(opened, [root, replyTo('r1', 'one'), replyTo('r2', 'two')]);
+    expect(next.replies.map((r) => r.id)).toEqual(['r1', 'r2']);
+  });
+
+  it('keeps replies that scrolled out of the buffer, ahead of the live ones', () => {
+    const opened = fold(null, [root, replyTo('r1', 'one'), replyTo('r2', 'two')]);
+    const next = fold(opened, [replyTo('r2', 'two'), replyTo('r3', 'three')]);
+    expect(next.replies.map((r) => r.id)).toEqual(['r1', 'r2', 'r3']);
+    expect(next.replies[0].inHistory).toBe(false);
+    expect(next.replies[1].inHistory).toBe(true);
+    expect(next.root.id).toBe('root-1');
+    expect(next.root.content).toBe('first');
+    expect(next.root.inHistory).toBe(false);
+  });
+
+  it('replaces the own local row with its stamped id, never showing both', () => {
+    const opened = fold(null, [root, replyTo('local-123-abc', 'mine')]);
+    expect(opened.replies.map((r) => r.id)).toEqual(['local-123-abc']);
+    const next = fold(opened, [root, replyTo('real-1', 'mine')]);
+    expect(next.replies.map((r) => r.id)).toEqual(['real-1']);
+  });
+
+  it('drops an own local row that Twitch refused', () => {
+    const opened = fold(null, [root, replyTo('r1', 'one'), replyTo('local-9-x', 'refused')]);
+    const next = fold(opened, [root, replyTo('r1', 'one')]);
+    expect(next.replies.map((r) => r.id)).toEqual(['r1']);
+  });
+
+  it('reads one chat only when a scope is given', () => {
+    const { view } = readReplyThread([root, replyTo('r1', 'one'), replyTo('k1', 'other room')], 'root-1', undefined, (id) => id !== 'k1');
+    expect(view.replies.map((r) => r.id)).toEqual(['r1']);
+  });
+});
+
+describe('repliedThreadRootOf', () => {
+  it('finds the thread of a message that has replies, and nothing for one without', () => {
+    const root = makeMsg({ id: 'root-1', content: 'first' });
+    const r1 = makeMsg({
+      id: 'r1',
+      tags: { 'reply-parent-msg-id': 'root-1', 'reply-thread-parent-msg-id': 'root-1' },
+    });
+    const r2 = makeMsg({
+      id: 'r2',
+      tags: { 'reply-parent-msg-id': 'r1', 'reply-thread-parent-msg-id': 'root-1' },
+    });
+    expect(repliedThreadRootOf([root, r1], 'root-1')).toBe('root-1');
+    expect(repliedThreadRootOf([root, r1, r2], 'r1')).toBe('root-1');
+    expect(repliedThreadRootOf([root, r1], 'r1')).toBeNull();
+    expect(repliedThreadRootOf([root, r1], 'root-1', (id) => id !== 'r1')).toBeNull();
   });
 });

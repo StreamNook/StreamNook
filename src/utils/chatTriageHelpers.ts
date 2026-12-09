@@ -1,5 +1,5 @@
 import type { Emote, EmoteSet } from '../services/emoteService';
-import type { BackendChatMessage } from '../services/twitchChat';
+import type { BackendChatMessage, MessageSegment } from '../services/twitchChat';
 import { listsByPrecedence } from './emotePrecedence';
 
 // ---------------------------------------------------------------------------
@@ -122,6 +122,9 @@ export interface ReplyThreadEntry {
   displayName: string;
   color: string;
   content: string;
+  /** Rust's segments for `content`, when the row carried them: its emotes as
+   *  the chat row draws them. Absent for raw IRC lines and stand-in roots. */
+  segments?: readonly MessageSegment[];
   /** True when the entry exists in the live scroll buffer and can be jumped to. */
   inHistory: boolean;
 }
@@ -189,6 +192,7 @@ function toThreadEntry(msg: BackendChatMessage | string): ReplyThreadEntry | nul
     displayName: msg.display_name || msg.tags?.['display-name'] || msg.username,
     color: msg.color || msg.tags?.color || '#9147FF',
     content: msg.content,
+    ...(msg.segments ? { segments: msg.segments } : {}),
     inHistory: true,
   };
 }
@@ -251,4 +255,85 @@ export function collectReplyThread(
     replies,
     shouldOpenDrawer: !root.inHistory || replies.length >= 2,
   };
+}
+
+/** Id prefix of the user's own row before Twitch has given it a real id. */
+export const LOCAL_MESSAGE_ID_PREFIX = 'local-';
+
+/** True for an id Twitch can take as a reply parent. */
+export function isRealMessageId(id: string | null | undefined): id is string {
+  return !!id && !id.startsWith(LOCAL_MESSAGE_ID_PREFIX);
+}
+
+/**
+ * Read a reply thread from the rows of one chat in the buffer (`inScope` picks
+ * them in a merged feed), with the ids of every row read so `mergeThread` can
+ * tell which shown entries are still live.
+ */
+export function readReplyThread(
+  messages: Array<BackendChatMessage | string>,
+  parentMsgId: string,
+  context?: ReplyClickContext,
+  inScope?: (id: string) => boolean,
+): { view: ReplyThreadView; liveIds: Set<string> } {
+  const scoped: Array<BackendChatMessage | string> = [];
+  const liveIds = new Set<string>();
+  for (const msg of messages) {
+    const id = messageIdOf(msg);
+    if (!id || (inScope && !inScope(id))) continue;
+    scoped.push(msg);
+    liveIds.add(id);
+  }
+  return { view: collectReplyThread(scoped, parentMsgId, context), liveIds };
+}
+
+/**
+ * The root of the thread a message heads or sits in, when the buffer holds a
+ * reply to it; null when nothing replied to it.
+ */
+export function repliedThreadRootOf(
+  messages: Array<BackendChatMessage | string>,
+  messageId: string,
+  inScope?: (id: string) => boolean,
+): string | null {
+  let ownRoot: string | undefined;
+  let replied = false;
+  for (const msg of messages) {
+    const id = messageIdOf(msg);
+    if (!id || (inScope && !inScope(id))) continue;
+    if (id === messageId) {
+      ownRoot = replyThreadRootIdOf(msg) || replyParentIdOf(msg);
+      continue;
+    }
+    if (replyParentIdOf(msg) === messageId || replyThreadRootIdOf(msg) === messageId) replied = true;
+  }
+  return replied ? ownRoot || messageId : null;
+}
+
+/**
+ * Fold a fresh read of a reply thread into the one already shown. Replies that
+ * scrolled out of the buffer stay, ahead of the live ones (they are older);
+ * the live buffer decides everything else. The user's own row under its
+ * `local-` id leaves the buffer when Twitch stamps its real id on it (the
+ * stamped row arrives in `next`) or refuses it, so a `local-` entry missing
+ * from the buffer is dropped rather than kept as scrolled out.
+ */
+export function mergeThread(
+  prev: ReplyThreadView | null,
+  next: ReplyThreadView,
+  liveIds: ReadonlySet<string>,
+): ReplyThreadView {
+  if (!prev || prev.rootId !== next.rootId) return next;
+  const fresh = new Set(next.replies.map((entry) => entry.id));
+  const scrolledOut = prev.replies
+    .filter(
+      (entry) => !fresh.has(entry.id) && !liveIds.has(entry.id) && isRealMessageId(entry.id),
+    )
+    .map((entry) => (entry.inHistory ? { ...entry, inHistory: false } : entry));
+  const root = next.root.inHistory
+    ? next.root
+    : prev.root.inHistory
+      ? { ...prev.root, inHistory: false }
+      : prev.root;
+  return { ...next, root, replies: [...scrolledOut, ...next.replies] };
 }
