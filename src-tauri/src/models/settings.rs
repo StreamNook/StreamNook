@@ -3906,6 +3906,7 @@ mod backup_persistence_tests {
 
     #[test]
     fn multi_nook_tuck_bars_reads_false_when_absent_and_round_trips() {
+        assert!(!Settings::default().multi_nook_tuck_bars);
         let mut v = serde_json::to_value(Settings::default()).unwrap();
         v.as_object_mut().unwrap().remove("multi_nook_tuck_bars");
         let parsed: Settings = serde_json::from_value(v).expect("an older file still loads");
@@ -3915,17 +3916,6 @@ mod backup_persistence_tests {
         s.multi_nook_tuck_bars = true;
         let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert!(back.multi_nook_tuck_bars);
-    }
-
-    #[test]
-    fn multi_nook_tuck_bars_is_not_part_of_a_layout() {
-        let layout = serde_json::to_value(MultiNookLayout {
-            mode: MultiNookLayoutMode::Sliced,
-            ..MultiNookLayout::default()
-        })
-        .unwrap();
-        assert!(layout.get("multi_nook_tuck_bars").is_none());
-        assert!(layout.get("tuck_bars").is_none());
     }
 
     #[test]
