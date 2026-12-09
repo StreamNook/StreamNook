@@ -124,6 +124,11 @@ describe('VideoPlayer give-up (source pins)', () => {
     expect(src).toContain('restartStream({ ifUrl: url })');
   });
 
+  it("marks where the picture froze in the recovery's stop, for the stuck check after each restart", () => {
+    expect(src.replace(/\r\n/g, '\n')).toMatch(/\n {8}stop: \(\) => \{\n {10}stoppedAt = video\.currentTime;\n/);
+    expect(src).toContain('playerStillStuck(video, stoppedAt)');
+  });
+
   it('keeps the card up through Reload, so a failed restart leaves it showing', () => {
     const reload = src.slice(src.indexOf('onReload={(url) => {'), src.indexOf('restartStream({ ifUrl: url })'));
     expect(reload).not.toContain('setStoppedUrl(null)');

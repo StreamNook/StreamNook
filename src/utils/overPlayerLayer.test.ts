@@ -18,9 +18,15 @@ const PAGE = 'calc(var(--sn-z-over-player-lift, 0) + 9999)';
 
 const SETTINGS_BLUR = 50;
 const ISLAND_OVER_SETTINGS_BLUR = 55;
-const CHIP_CLASS = 50;
-
 const css = readFileSync(resolve(__dirname, '../styles/globals.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const player = readFileSync(resolve(__dirname, '../components/VideoPlayer.tsx'), 'utf8');
+
+/** The z class on the player's header row, where the Resubscribe chip sits. */
+function chipClass(): number {
+  const value = Number(player.match(/className="subscribe-overlay [^"]*\bz-(\d+)\b/)?.[1]);
+  expect(Number.isFinite(value), 'the Resubscribe chip row moved; point this test at it').toBe(true);
+  return value;
+}
 
 function scale(name: string): number {
   const value = Number(css.match(new RegExp(`:root\\s*\\{[^}]*${name}:\\s*(\\d+)`))?.[1]);
@@ -75,7 +81,7 @@ describe('islandZIndex', () => {
         const z = resolveZ(islandZIndex({ barLifted, expanded: true, fullscreen }), fullscreen);
         expect(z).toBeGreaterThan(ISLAND_OVER_SETTINGS_BLUR);
         expect(z).toBeGreaterThan(SETTINGS_BLUR);
-        expect(z).toBeGreaterThan(fullscreen ? scale('--sn-z-player-fs-badge') : CHIP_CLASS);
+        expect(z).toBeGreaterThan(fullscreen ? scale('--sn-z-player-fs-badge') : chipClass());
       }
     }
   });
