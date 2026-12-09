@@ -310,6 +310,8 @@ const VideoPlayer = () => {
   // resume in progress and arm its park. Null with no live instance.
   const parkOnPauseRef = useRef<(() => void) | null>(null);
   const [availableQualities, setAvailableQualities] = useState<string[]>([]);
+  const [stoppedUrl, setStoppedUrl] = useState<string | null>(null);
+  if (stoppedUrl !== null && stoppedUrl !== streamUrl) setStoppedUrl(null);
   // Tracked as STATE (not just the playerRef) so the quality-menu effect
   // re-runs the moment the player is created. The quality list now resolves
   // instantly, so it can arrive before Plyr exists; gating the menu on a ref
@@ -1657,12 +1659,7 @@ const VideoPlayer = () => {
         },
         onGiveUp: () => {
           Logger.warn('[Player] stream still frozen after every automatic restart; asking the viewer to reload');
-          useAppStore.getState().addToast(
-            'The stream stopped and could not restart on its own.',
-            'error',
-            { label: 'Reload', onClick: () => void useAppStore.getState().restartStream() },
-            { sticky: true, title: 'Stream stopped' },
-          );
+          setStoppedUrl(useAppStore.getState().streamUrl ?? null);
         },
         stillStuck: () =>
           !userInitiatedPauseRef.current &&
@@ -3770,6 +3767,13 @@ const VideoPlayer = () => {
       </AnimatePresence>
       <OfflineRoomLivePill />
       <StreamReconnectingPill />
+      <StreamStoppedCard
+        stoppedUrl={stoppedUrl}
+        onReload={(url) => {
+          setStoppedUrl(null);
+          void useAppStore.getState().restartStream({ ifUrl: url });
+        }}
+      />
 
       {/* Transient stream note — top-left. Replaces the per-stream toasts: how
           this stream is ad-free (your entitlement vs the proxy) plus any quality
@@ -4447,6 +4451,47 @@ const VideoPlayer = () => {
     </div>
   );
 };
+
+/** Every automatic restart of `stoppedUrl` failed: said inside the player, on
+ *  the layer its full-screen badges use, with a Reload for that stream. Shown
+ *  only while that stream is still the one in the player. */
+export function StreamStoppedCard({ stoppedUrl, onReload }: { stoppedUrl: string | null; onReload: (url: string) => void }) {
+  const streamUrl = useAppStore((s) => s.streamUrl);
+  const fullscreen = useAppStore((s) => s.isPlayerFullscreen);
+  return (
+    <AnimatePresence>
+      {stoppedUrl !== null && stoppedUrl === streamUrl && (
+        <motion.div
+          data-stream-stopped
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center p-4"
+          style={fullscreen ? { position: 'fixed', zIndex: 'var(--sn-z-player-fs-badge)' } : undefined}
+        >
+          <div
+            role="alert"
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            className="glass-flyout pointer-events-auto flex max-w-xs flex-col items-center gap-3 text-center"
+            style={{ borderRadius: 16, padding: 20 }}
+          >
+            <p className="text-sm font-medium text-textPrimary">The stream stopped and could not restart on its own.</p>
+            <button
+              type="button"
+              onClick={() => onReload(stoppedUrl)}
+              className="glass-button flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium text-textPrimary"
+            >
+              <RefreshCcw className="h-4 w-4" />
+              Reload
+            </button>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
 
 /** The streamer dropped and Rust is waiting it out on the same stream: say so
  *  over the last frame, the way the platform's own player keeps you there. */
