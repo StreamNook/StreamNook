@@ -7,6 +7,7 @@ import { listen } from '@tauri-apps/api/event';
 import { openProfilePopup } from '../utils/openProfilePopup';
 import ChatSearchBar from './chat/ChatSearchBar';
 import { fitHeaderDensity } from './chat/fitHeaderDensity';
+import { useMultiNookChatFocus } from './chat/useMultiNookChatFocus';
 import { CHAT_MESSAGE_LIMIT, composerLengthCounterShows } from '../utils/composerLength';
 import AutomodQueueStrip from './chat/AutomodQueueStrip';
 import DropsChatBar from './chat/DropsChatBar';
@@ -1117,8 +1118,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // The dock as a row of tabs under the header instead of the capsule's list.
   const dockTabs = useAppStore((s) => s.settings.chat_design?.chat_dock_switcher === 'tabs') && dockHeld;
   const dockSwitcherFloor = useDockSwitcherFloor();
-  const activeChatChannelId = usemultiNookStore((s) => s.activeChatChannelId);
-  const slots = usemultiNookStore((s) => s.slots);
+  const { activeChatChannelId, slots } = useMultiNookChatFocus(!!channelOverride);
 
   const currentStream = useMemo(() => {
     // Popout (StreamNook MultiChat) channel takes priority. Synthesizes a
