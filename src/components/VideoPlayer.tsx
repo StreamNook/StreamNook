@@ -1625,10 +1625,12 @@ const VideoPlayer = () => {
         behindLiveWatchdogRef.current = null;
       }
       // One recovery per player: the resume check, the freeze watchdog and the
-      // behind-live watchdog all end here, so a single freeze can restart the
+      // behind-live watchdog all end here, so a single freeze restarts the
       // stream once, never while a quality change, rewind, return to live or
-      // auto-switch confirmation is already swapping it, and an ended stream is
-      // not restarted in a loop. A refused call leaves the recovery unused.
+      // auto-switch confirmation is already swapping it. A restart that fails
+      // and leaves this player in place re-arms it with a growing wait, and
+      // when those run out the viewer gets a Reload button instead of a frozen
+      // frame. A refused call leaves the recovery unused.
       let stopFrozenWatch: (() => void) | null = null;
       const recover = createRecovery({
         current: () => hlsRef.current === hls,
@@ -1640,15 +1642,25 @@ const VideoPlayer = () => {
           resyncStopRef.current?.();
           resyncStopRef.current = null;
           stopFrozenWatch?.();
+          stopFrozenWatch = null;
         },
         // `reason` marks an automatic reload, which Rust counts per channel.
         restart: (why: string, quiet: boolean = true, reason?: AutoReloadReason) => {
           Logger.warn(why);
-          void useAppStore.getState().restartStream({
+          return useAppStore.getState().restartStream({
             quiet,
             ifUrl: useAppStore.getState().streamUrl ?? undefined,
             reason,
           });
+        },
+        onGiveUp: () => {
+          Logger.warn('[Player] stream still frozen after every automatic restart; asking the viewer to reload');
+          useAppStore.getState().addToast(
+            'The stream stopped and could not restart on its own.',
+            'error',
+            { label: 'Reload', onClick: () => void useAppStore.getState().restartStream() },
+            { sticky: true, title: 'Stream stopped' },
+          );
         },
       });
       // Whether the main stream is downloading, for the macOS first-media wait

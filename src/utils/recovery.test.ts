@@ -6,7 +6,7 @@ vi.mock('hls.js', () => ({
 
 const { RESYNC_WINDOW_MS, followLiveAfterResync } = await import('./liveResync');
 const { watchStalls } = await import('./stallWatchdog');
-const { createRecovery } = await import('./recovery');
+const { RECOVERY_COOLDOWN_MS, RECOVERY_MAX_REARMS, createRecovery } = await import('./recovery');
 
 /** Just enough of hls.js for the resume check: listeners by event name and the
  *  start of the window the origin serves. */
@@ -144,5 +144,108 @@ describe('createRecovery', () => {
     expect(recover('second')).toBe(false);
     expect(restart).toHaveBeenCalledTimes(1);
     expect(restart).toHaveBeenCalledWith('first', false);
+  });
+
+  /** A guard whose restart returns a promise the test settles by hand, the
+   *  way the player's restart does when it fails and leaves the player. */
+  const settling = (opts: { current?: () => boolean } = {}) => {
+    const settles: Array<{ fail: () => void; done: () => void }> = [];
+    const restart = vi.fn(
+      () =>
+        new Promise<void>((done, fail) => {
+          settles.push({ fail: () => fail(new Error('restart failed')), done: () => done() });
+        }),
+    );
+    const onGiveUp = vi.fn();
+    const recover = createRecovery({
+      current: opts.current ?? (() => true),
+      refused: () => false,
+      stop: () => {},
+      restart,
+      onGiveUp,
+    });
+    const failLast = async () => {
+      settles[settles.length - 1].fail();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    return { recover, restart, onGiveUp, settles, failLast };
+  };
+
+  // A restart that fails leaves the player on a dead stream, so the recovery
+  // must run again rather than stay used up for the player's whole life.
+  it('re-arms after a restart that failed and left the same player', async () => {
+    const { recover, restart, failLast } = settling();
+    expect(recover()).toBe(true);
+    await failLast();
+    await vi.advanceTimersByTimeAsync(RECOVERY_COOLDOWN_MS);
+    expect(recover()).toBe(true);
+    expect(restart).toHaveBeenCalledTimes(2);
+  });
+
+  it('never fires while a restart is still running', async () => {
+    const { recover, restart, settles } = settling();
+    expect(recover()).toBe(true);
+    await vi.advanceTimersByTimeAsync(10 * RECOVERY_COOLDOWN_MS);
+    expect(recover()).toBe(false);
+    expect(restart).toHaveBeenCalledTimes(1);
+    settles[0].done();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(recover()).toBe(true);
+    expect(restart).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not restart again within 15 seconds even when the restart fails at once', async () => {
+    const { recover, restart, failLast } = settling();
+    expect(recover()).toBe(true);
+    await failLast();
+    await vi.advanceTimersByTimeAsync(RECOVERY_COOLDOWN_MS - 1);
+    expect(recover()).toBe(false);
+    expect(restart).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(recover()).toBe(true);
+  });
+
+  it('doubles the wait before each re-armed restart', async () => {
+    const { recover, restart, failLast } = settling();
+    expect(recover()).toBe(true);
+    for (const wait of [RECOVERY_COOLDOWN_MS, 2 * RECOVERY_COOLDOWN_MS, 4 * RECOVERY_COOLDOWN_MS]) {
+      await failLast();
+      await vi.advanceTimersByTimeAsync(wait - 1);
+      expect(recover()).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(recover()).toBe(true);
+    }
+    expect(restart).toHaveBeenCalledTimes(1 + RECOVERY_MAX_REARMS);
+  });
+
+  it('gives up after every re-arm failed and calls onGiveUp once instead of restarting', async () => {
+    const { recover, restart, onGiveUp, failLast } = settling();
+    expect(recover()).toBe(true);
+    for (let i = 0; i < RECOVERY_MAX_REARMS; i++) {
+      await failLast();
+      await vi.advanceTimersByTimeAsync(10 * RECOVERY_COOLDOWN_MS);
+      expect(recover()).toBe(true);
+    }
+    await failLast();
+    expect(onGiveUp).not.toHaveBeenCalled();
+    expect(recover()).toBe(false);
+    expect(onGiveUp).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10 * RECOVERY_COOLDOWN_MS);
+    expect(recover()).toBe(false);
+    expect(onGiveUp).toHaveBeenCalledTimes(1);
+    expect(restart).toHaveBeenCalledTimes(1 + RECOVERY_MAX_REARMS);
+  });
+
+  it('stays used up when the restart replaced the player', async () => {
+    let current = true;
+    const { recover, restart, settles } = settling({ current: () => current });
+    expect(recover()).toBe(true);
+    current = false;
+    settles[0].done();
+    await vi.advanceTimersByTimeAsync(0);
+    current = true;
+    await vi.advanceTimersByTimeAsync(10 * RECOVERY_COOLDOWN_MS);
+    expect(recover()).toBe(false);
+    expect(restart).toHaveBeenCalledTimes(1);
   });
 });
