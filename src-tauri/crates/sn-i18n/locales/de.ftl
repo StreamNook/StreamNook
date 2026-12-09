@@ -148,8 +148,8 @@ home-streams-tagged = Streams mit Tag
 
 # Core Chat chrome
 chat-status-disconnected = Getrennt
-chat-status-reconnecting = Verbinde neu
-chat-status-connecting = Verbinde
+chat-status-reconnecting = Wird neu verbunden
+chat-status-connecting = Verbindung wird hergestellt
 chat-status-stream = Stream-Chat
 chat-status-offline = Offline-Chat
 chat-status-combined = Kombinierter Chat
