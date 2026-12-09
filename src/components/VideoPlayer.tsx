@@ -4459,9 +4459,10 @@ const VideoPlayer = () => {
 export function StreamStoppedCard({ stoppedUrl, onReload }: { stoppedUrl: string | null; onReload: (url: string) => void }) {
   const streamUrl = useAppStore((s) => s.streamUrl);
   const reloading = useAppStore((s) => s.isRestartingStream);
+  const homeActive = useAppStore((s) => s.isHomeActive);
   return (
     <AnimatePresence>
-      {stoppedUrl !== null && stoppedUrl === streamUrl && (
+      {stoppedUrl !== null && stoppedUrl === streamUrl && !homeActive && (
         <motion.div
           data-stream-stopped
           initial={{ opacity: 0 }}

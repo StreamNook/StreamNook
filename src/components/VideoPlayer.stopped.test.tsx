@@ -27,7 +27,7 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
-  useAppStore.setState({ streamUrl: OLD, isPlayerFullscreen: false, isRestartingStream: false });
+  useAppStore.setState({ streamUrl: OLD, isPlayerFullscreen: false, isRestartingStream: false, isHomeActive: false });
 });
 
 afterEach(() => {
@@ -89,6 +89,14 @@ describe('StreamStoppedCard', () => {
     const card = host.querySelector('[data-stream-stopped]');
     expect(card?.textContent).toContain('The stream stopped and could not restart on its own.');
     expect((card?.querySelector('button') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('never draws while Home covers the player', () => {
+    useAppStore.setState({ isHomeActive: true });
+    act(() => root.render(<Player onReload={() => {}} />));
+    expect(host.querySelector('[data-stream-stopped]')).toBeNull();
+    act(() => useAppStore.setState({ isHomeActive: false }));
+    expect(host.querySelector('[data-stream-stopped]')).not.toBeNull();
   });
 
   it('a new stream URL clears it', async () => {
