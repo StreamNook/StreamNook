@@ -4315,7 +4315,9 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
       };
       const keepUnsent = (): boolean => {
         refused = true;
-        if (pendingKey || keepInput) return true;
+        const box = messageInputRef.current;
+        const boxHoldsIt = !box.trim() || box === typedText;
+        if (pendingKey || keepInput) return boxHoldsIt;
         if (draftKeyRef.current !== sendChannel || !inputRef.current) {
           if (!sendChannel || chatDrafts.has(sendChannel)) return false;
           parkDraft(sendChannel, typedText);
@@ -4324,7 +4326,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
         if (draftEdits.current !== submittedEdit) return false;
         setMessageInput(current => current || typedText);
         if (replySnapshot) setReplyingTo(replySnapshot);
-        return true;
+        return boxHoldsIt;
       };
       if (!keepInput && !pendingKey) {
         setMessageInput('');

@@ -360,6 +360,7 @@ export function BlendedChatPane({
   const [text, setText] = useState('');
   // A retry of a partially delivered line goes only to the rooms that refused it.
   const [retryRooms, setRetryRooms] = useState<Set<string> | null>(null);
+  const retryBody = useRef('');
   const openChannels = useRef(channels);
   openChannels.current = channels;
   const draftVersion = useRef(0);
@@ -439,6 +440,7 @@ export function BlendedChatPane({
             });
           }
         }
+        retryBody.current = line.text.trim();
         setRetryRooms((rooms) => new Set([...(rooms ?? []), sourceKey(room)]));
         setRefusedNote({ text: line.text, reason: line.reason });
         putCaretAtEnd(line.text);
@@ -734,8 +736,11 @@ export function BlendedChatPane({
       const stillOpen = openChannels.current.some((c) => refused.has(sourceKey(c)));
       const latest = latestRound.current === round;
       if (untouched) {
-        if (holdsThis) setRetryRooms(refused.size && (stillOpen || keepWhileSending) ? refused : null);
-      } else if (latest) setRetryRooms((rooms) => rooms && refused.size && (stillOpen || keepWhileSending) ? refused : null);
+        if (holdsThis) {
+          retryBody.current = body;
+          setRetryRooms(refused.size && (stillOpen || keepWhileSending) ? refused : null);
+        }
+      } else if (latest && retryBody.current === body) setRetryRooms((rooms) => rooms && refused.size && (stillOpen || keepWhileSending) ? refused : null);
       if (!refused.size) {
         if (untouched && keepWhileSending) {
           setText('');
@@ -748,9 +753,13 @@ export function BlendedChatPane({
       if (!untouched && !boxEmpty) return;
       if (boxEmpty) {
         setText(text);
+        textRef.current = text;
         setReplyingTo((current) => current ?? replyingTo);
         if (!slowRefusal && why) setRefusedNote({ text, reason: why });
-        if (stillOpen) setRetryRooms(refused);
+        if (stillOpen) {
+          retryBody.current = body;
+          setRetryRooms(refused);
+        }
       }
     });
   };

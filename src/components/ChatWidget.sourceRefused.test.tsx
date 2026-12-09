@@ -43,8 +43,14 @@ vi.mock('../hooks/useBlendedChatSource', async (importOriginal) => {
   };
 });
 vi.mock('./ChatMessageList', () => ({
-  default: ({ onUsernameRightClick }: { onUsernameRightClick: (id: string, username: string) => void }) => (
-    <button id="reply-to-youtube" onClick={() => onUsernameRightClick('yt-1', 'bob')} />
+  default: ({ onUsernameRightClick, onMessageCopy }: {
+    onUsernameRightClick: (id: string, username: string) => void;
+    onMessageCopy: (content: string) => void;
+  }) => (
+    <>
+      <button id="reply-to-youtube" onClick={() => onUsernameRightClick('yt-1', 'bob')} />
+      <button id="copy-message" onClick={() => onMessageCopy('copied words')} />
+    </>
   ),
 }));
 vi.mock('./chat/ReplyContextCard', () => ({ ReplyContextCard: () => <div>Replying to</div> }));
@@ -57,7 +63,10 @@ vi.mock('@tauri-apps/api/event', async (importOriginal) => ({
   listen: vi.fn(async () => () => {}),
 }));
 
-async function replyOnYouTube(answer: () => Promise<unknown>, whileSending?: { text: string; release: () => void }) {
+async function replyOnYouTube(
+  answer: () => Promise<unknown>,
+  whileSending?: { text?: string; copy?: boolean; release: () => void },
+) {
   const previous = useAppStore.getState();
   mockWindows('main');
   const host = document.createElement('div');
@@ -87,12 +96,15 @@ async function replyOnYouTube(answer: () => Promise<unknown>, whileSending?: { t
     });
     expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'provider_send_message')).toBe(true);
     if (whileSending) {
-      await typeInBox(whileSending.text);
+      if (whileSending.text !== undefined) await typeInBox(whileSending.text);
+      if (whileSending.copy) await act(async () => host.querySelector<HTMLButtonElement>('#copy-message')!.click());
+      const filled = box.value;
+      expect(filled.trim()).not.toBe('');
       await act(async () => {
         whileSending.release();
         for (let i = 0; i < 5; i += 1) await new Promise((r) => setTimeout(r, 0));
       });
-      expect(box.value).toBe(whileSending.text);
+      expect(box.value).toBe(filled);
     }
     return injected.mock.calls.filter(([, message]) => String(message).startsWith('Your message was not sent'));
   } finally {
@@ -123,6 +135,21 @@ it('a YouTube reply refused after a new line was typed keeps the reply in its no
       return { message_id: null, is_sent: false, drop_reason: 'Chat is in members-only mode' };
     },
     { text: 'a new line', release: () => release() },
+  );
+  expect(notes).toEqual([
+    ['youtube:yt', 'Your message was not sent: Chat is in members-only mode. It said: over here', undefined, expect.anything()],
+  ]);
+});
+
+it('a YouTube reply refused after a message was copied into the box keeps the reply in its note', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const notes = await replyOnYouTube(
+    async () => {
+      await gate;
+      return { message_id: null, is_sent: false, drop_reason: 'Chat is in members-only mode' };
+    },
+    { copy: true, release: () => release() },
   );
   expect(notes).toEqual([
     ['youtube:yt', 'Your message was not sent: Chat is in members-only mode. It said: over here', undefined, expect.anything()],

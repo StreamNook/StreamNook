@@ -424,3 +424,55 @@ it('a first line refused in one room keeps that room when the next line posts ev
     ui.done();
   }
 });
+
+it('a later line refused elsewhere does not move the rooms of an earlier line being edited', async () => {
+  const ui = await mountWithYouTube();
+  try {
+    const answers = await sendTwoLines(ui);
+    answers.hi[0].post();
+    answers.hi[1].refuse();
+    await flush();
+    expect(ui.input.value).toBe('hi');
+    await typeText(ui.input, 'hi!');
+    answers.yo[0].refuse();
+    answers.yo[1].post();
+    await settle(ui.send);
+    expect(ui.input.value).toBe('hi!');
+
+    await pressEnter(ui.input);
+    await settle(ui.send);
+    expect(roomsFrom(ui.send, 4)).toEqual(['yt']);
+  } finally {
+    ui.done();
+  }
+});
+
+it('an older line handed back during a newer send keeps its own room after an edit', async () => {
+  const ui = await mount([{ channel: 'beta', channelName: 'Beta' }]);
+  try {
+    await typeText(ui.input, 'old');
+    await pressEnter(ui.input);
+    await settle(ui.send);
+    expect(ui.input.value).toBe('');
+
+    const alpha = answerLater();
+    const beta = answerLater();
+    ui.send.mockReturnValueOnce(alpha.promise).mockReturnValueOnce(beta.promise);
+    await typeText(ui.input, 'new');
+    await pressEnter(ui.input);
+    expect(roomsFrom(ui.send, 2)).toEqual(['alpha', 'beta']);
+    await act(async () => { await handBack(null, 'old'); });
+    expect(ui.input.value).toBe('old');
+    await typeText(ui.input, 'old!');
+    alpha.post();
+    beta.refuse();
+    await settle(ui.send);
+    expect(ui.input.value).toBe('old!');
+
+    await pressEnter(ui.input);
+    await settle(ui.send);
+    expect(roomsFrom(ui.send, 4)).toEqual(['alpha']);
+  } finally {
+    ui.done();
+  }
+});
