@@ -6,7 +6,7 @@ import { MobileChatInput, type ChatGating } from './MobileChatInput';
 import { useAppStore } from '../../stores/AppStore';
 import * as chat from '../../stores/chatConnectionStore';
 import { recordTwitchSlowMode } from '../../stores/chatSlowModeStore';
-import { sentOutcome } from '../../test/fixtures/sendOutcome';
+import { sentOutcome, slowedOutcome } from '../../test/fixtures/sendOutcome';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock('@tauri-apps/api/core', () => ({
@@ -119,7 +119,7 @@ it.each([
   await act(async () => {
     // The shared store observes the native response for the submitted room.
     recordTwitchSlowMode(room, 'u1', 2000);
-    finish({ is_sent: isSent, message_id: isSent ? 'sent' : null, drop_reason: isSent ? null : 'Slow mode', slow_mode_wait_ms: 2000 });
+    finish(isSent ? sentOutcome('sent', 2000) : slowedOutcome(2000));
   });
   expect(field().value).toBe('other draft');
   expect(sendButton().disabled).toBe(false);
