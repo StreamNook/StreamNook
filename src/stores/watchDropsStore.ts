@@ -39,6 +39,8 @@ export interface HereDrop {
   pending: boolean;
   /** Minutes in, but the game account is not linked: Connect opens the campaign's `link_url`. */
   connect: boolean;
+  /** Twitch grants it only once the game account is linked; its minutes still count. */
+  needs_link?: boolean;
   /** Minutes in, but Twitch has not granted the claim and there is no page to link; the auto-claim tries again later. */
   watched: boolean;
   /** Watching cannot earn it yet: it needs an earlier reward first (`detail` says which). Never the lead. */
@@ -65,8 +67,45 @@ export interface HereCampaign {
   started: boolean;
   /** The game's page to link the account, for Connect. */
   link_url: string | null;
+  /** Not linked, with a page to link it, and a reward that needs it: said up front with Connect. */
+  needs_link?: boolean;
   cumulative_minutes: number;
   drops: HereDrop[];
+}
+
+/** What a reward reads once its minutes are in while the game account it needs is not linked. */
+export const WATCHED_LINK_TO_CLAIM = 'Watched · link to claim';
+
+/** The line shown with Connect on a campaign whose rewards need a linked game account. */
+export function linkPrompt(game: string | null | undefined): string {
+  const name = game?.trim();
+  return name ? `Link your ${name} account to get these rewards` : 'Link your account to get these rewards';
+}
+
+/** Twitch grants anything but a chat badge or emote only to a linked game
+ *  account; a reward of unknown kind counts as a game item. */
+export function rewardsNeedLinkedAccount(benefits: ReadonlyArray<{ distribution_type?: string | null }> | undefined): boolean {
+  return (benefits ?? []).some((b) => b.distribution_type !== 'BADGE' && b.distribution_type !== 'EMOTE');
+}
+
+interface LinkableCampaign {
+  is_account_connected: boolean;
+  account_link?: string | null;
+  time_based_drops: ReadonlyArray<{ benefit_edges?: ReadonlyArray<{ distribution_type?: string | null }> }>;
+}
+
+/** This reward of `campaign` waits on a game account link before Twitch grants it. */
+export function tierNeedsLink(
+  campaign: Omit<LinkableCampaign, 'time_based_drops'>,
+  drop: { benefit_edges?: ReadonlyArray<{ distribution_type?: string | null }> },
+): boolean {
+  return !campaign.is_account_connected && !!campaign.account_link && rewardsNeedLinkedAccount(drop.benefit_edges);
+}
+
+/** The campaign's game account is not linked, Twitch names a page to link it,
+ *  and one of its rewards needs it. */
+export function campaignNeedsLink(campaign: LinkableCampaign): boolean {
+  return campaign.time_based_drops.some((d) => tierNeedsLink(campaign, d));
 }
 
 /** Rust `watch_drops::WatchDrops`. An empty `channel_id` is the empty view. */

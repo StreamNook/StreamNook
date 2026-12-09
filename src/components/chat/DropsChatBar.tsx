@@ -11,7 +11,7 @@ import { useAppStore } from '../../stores/AppStore';
 import { setChatCover } from '../../utils/chatCovers';
 import { Logger } from '../../utils/logger';
 import { Tooltip } from '../ui/Tooltip';
-import { useWatchDrops, type WatchDrops } from '../../stores/watchDropsStore';
+import { linkPrompt, useWatchDrops, type HereCampaign, type WatchDrops } from '../../stores/watchDropsStore';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { usePerformanceQuiet } from '../../utils/lowPower';
 import { ACCENT_BUTTON, GLAZE_BANNER, SUCCESS_FILL } from '../ui/glazeButtons';
@@ -52,6 +52,14 @@ export interface BarLine {
   /** The lead waits on a game account link: where to link it, for the hover
    *  card's Connect. Null otherwise. */
   connectUrl: string | null;
+  /** The bar's campaign needs a linked game account: the line saying so and
+   *  where to link it, shown on the hover card from the start. Null otherwise. */
+  linkNotice: { text: string; url: string } | null;
+}
+
+function linkNoticeOf(campaign: HereCampaign | undefined): BarLine['linkNotice'] {
+  if (!campaign?.needs_link || !campaign.link_url) return null;
+  return { text: linkPrompt(campaign.game_name), url: campaign.link_url };
 }
 
 /** The lead reward; with none under way yet, the first reward a campaign here
@@ -63,6 +71,7 @@ export function barLine(view: WatchDrops): BarLine | null {
     const row = campaign?.drops.find((d) => d.lead);
     return {
       connectUrl: row?.connect && !row.claimed ? (campaign?.link_url ?? null) : null,
+      linkNotice: linkNoticeOf(campaign),
       name: lead.name,
       image: lead.image,
       status: lead.status,
@@ -80,7 +89,7 @@ export function barLine(view: WatchDrops): BarLine | null {
   // that needs an earlier reward first.
   const waiting = view.campaigns
     .filter((c) => !c.started)
-    .map((c) => ({ art: c.art, drops: c.drops.filter((d) => !d.claimed && !d.locked) }))
+    .map((c) => ({ campaign: c, art: c.art, drops: c.drops.filter((d) => !d.claimed && !d.locked) }))
     .filter((c) => c.drops.length > 0);
   if (waiting.length === 0) return null;
   const first = waiting[0].drops[0];
@@ -94,6 +103,7 @@ export function barLine(view: WatchDrops): BarLine | null {
     more: 0,
     moreArt: [],
     connectUrl: null,
+    linkNotice: linkNoticeOf(waiting[0].campaign),
     spoken: rewards === 1 ? `${first.name}, ${first.status}` : `${rewards} rewards to earn on this channel`,
     claimLabel: '',
   };
@@ -109,6 +119,7 @@ export const PREVIEW_LINE: BarLine = {
   more: 2,
   moreArt: [],
   connectUrl: null,
+  linkNotice: null,
   spoken: 'Rust hoodie, 12 minutes left',
   claimLabel: 'Claim',
 };
@@ -374,6 +385,12 @@ export function DropsPeekView({
           </div>
         </div>
       </div>
+      {line.linkNotice && (
+        <div className="mt-2.5 flex min-w-0 items-center gap-2.5 text-[11px] leading-4">
+          <span className="min-w-0 flex-1 text-textSecondary">{line.linkNotice.text}</span>
+          <ConnectButton url={line.linkNotice.url} className="min-w-[60px] shrink-0" />
+        </div>
+      )}
       {line.more > 0 && (
         <div className="mt-2.5 flex min-w-0 items-center gap-2 border-t border-white/[0.07] pt-2 text-[11px] leading-4">
           <MoreStack more={line.more} art={line.moreArt} />

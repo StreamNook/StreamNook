@@ -62,6 +62,9 @@ pub const CLAIM_SETTLE_SECS: i64 = 30;
 const VERDICT_WAIT: Duration = Duration::from_secs(5);
 /// Channels whose last seen game is kept.
 const GAMES_CAP: usize = 8;
+/// A reward whose minutes are in that Twitch grants only once the game
+/// account is linked.
+const WATCHED_LINK_TO_CLAIM: &str = "Watched · link to claim";
 
 // ---- The contract ------------------------------------------------------------
 
@@ -150,6 +153,10 @@ pub struct HereCampaign {
     pub started: bool,
     /// The game's page to link the account, for a tier's Connect.
     pub link_url: Option<String>,
+    /// The game account is not linked, `link_url` is set, and a reward here is
+    /// one Twitch grants only to a linked account: surfaces say so with
+    /// Connect before any minutes are in.
+    pub needs_link: bool,
     /// The campaign clock (a per-reward campaign: its furthest reward).
     pub cumulative_minutes: i32,
     /// Watch-time rewards, fewest required minutes first.
@@ -169,6 +176,10 @@ pub struct HereDrop {
     /// Inventory offers Connect here too): Connect opens the campaign's
     /// `link_url` in place of a Claim Twitch would not grant.
     pub connect: bool,
+    /// Twitch grants it only once the game account is linked (a reward that
+    /// is not a badge or emote in a campaign that `needs_link`). Its minutes
+    /// still count; once they are in it reads "Watched · link to claim".
+    pub needs_link: bool,
     /// Its minutes are in but Twitch has not granted the claim and there is
     /// no page to link an account (the auto-claim tries again later).
     pub watched: bool,
@@ -178,8 +189,9 @@ pub struct HereDrop {
     /// Never leads.
     pub locked: bool,
     pub lead: bool,
-    /// "Claimed", "Ready", "Claiming", "Connect", "Watched", "12m to watch"
-    /// or "Starts when you watch"; empty for a locked reward.
+    /// "Claimed", "Ready", "Claiming", "Connect", "Watched · link to claim",
+    /// "Watched", "12m to watch" or "Starts when you watch"; empty for a
+    /// locked reward.
     pub status: String,
     pub detail: Option<String>,
     pub bar: Option<f32>,
@@ -537,8 +549,18 @@ struct Row<'a> {
     pending: bool,
     connect: bool,
     watched: bool,
+    /// Twitch grants it only once the game account is linked.
+    link_first: bool,
     /// The badge it needs first, when watching cannot earn it yet.
     locked: Option<String>,
+}
+
+/// Twitch grants anything but a chat badge or emote only to a linked game
+/// account; a reward of unknown kind counts as a game item.
+fn needs_linked_account(d: &TimeBasedDrop) -> bool {
+    d.benefit_edges
+        .iter()
+        .any(|b| !matches!(b.distribution_type.as_deref(), Some("BADGE") | Some("EMOTE")))
 }
 
 /// A campaign's watch-time rewards, fewest minutes first, and its clock.
@@ -674,6 +696,7 @@ fn rows<'a>(
             // A claim already sent, or one Twitch will not grant, never
             // offers Claim.
             let ready = !own && !pending && !connect && !watched && earned;
+            let link_first = !own && needs_link && needs_linked_account(d);
             Row {
                 d,
                 need,
@@ -683,6 +706,7 @@ fn rows<'a>(
                 pending,
                 connect,
                 watched,
+                link_first,
                 locked,
             }
         })
@@ -700,12 +724,16 @@ impl Row<'_> {
     }
 
     /// The drawer's campaign order, then minutes left: one to claim, then one
-    /// still earning, then a claim in flight, one waiting on a link, or one
-    /// not granted. The lip reads it over rewards still earning only.
+    /// still earning, then one earning toward a reward that needs the game
+    /// account linked first, then a claim in flight, one waiting on a link,
+    /// or one not granted. The lip reads it over rewards still earning only,
+    /// so one that can be had always leads over one that needs a link.
     fn rank(&self) -> (u8, i32) {
         let kind = if self.ready {
             0
         } else if self.pending || self.connect || self.watched {
+            3
+        } else if self.link_first {
             2
         } else {
             1
@@ -733,6 +761,8 @@ fn here_drop(r: &Row, i: &Inputs, started: bool, lead: bool) -> HereDrop {
         "Claimed".to_string()
     } else if r.pending {
         "Claiming".to_string()
+    } else if r.connect && r.link_first {
+        WATCHED_LINK_TO_CLAIM.to_string()
     } else if r.connect {
         "Connect".to_string()
     } else if r.watched {
@@ -766,6 +796,7 @@ fn here_drop(r: &Row, i: &Inputs, started: bool, lead: bool) -> HereDrop {
         ready: r.ready,
         pending: r.pending,
         connect: r.connect,
+        needs_link: r.link_first,
         watched: r.watched,
         locked: r.locked.is_some(),
         lead,
@@ -807,6 +838,8 @@ fn lead_drop(c: &DropCampaign, rows: &[Row], at: usize, i: &Inputs) -> WatchDrop
     let left = r.need - r.shown;
     let status = if r.pending {
         "Claiming".to_string()
+    } else if r.connect && r.link_first {
+        WATCHED_LINK_TO_CLAIM.to_string()
     } else if r.connect {
         "Connect".to_string()
     } else if r.watched {
@@ -1034,6 +1067,7 @@ pub fn build(i: &Inputs) -> WatchDrops {
                 },
                 started: b.started,
                 link_url: b.link.clone(),
+                needs_link: b.rows.iter().any(|r| r.link_first),
                 cumulative_minutes: b.clock,
                 drops: b
                     .rows
@@ -2204,7 +2238,7 @@ mod tests {
         let view = build(&Inputs::bare(&place, &case.list, Some(&inv), now_ms()));
         let tier = &view.campaigns[0].drops[0];
         assert!(tier.connect && !tier.ready && !tier.watched, "Connect in place of Claim");
-        assert_eq!(tier.status, "Connect");
+        assert_eq!(tier.status, "Watched · link to claim");
         assert_eq!(view.campaigns[0].link_url.as_deref(), Some("https://example.test/link"));
         // Still earning: no Connect yet, just its time.
         let view = build(&Inputs::bare(&place, &case.list, Some(&case.inventory), now_ms()));
@@ -2222,6 +2256,116 @@ mod tests {
         let tier = &view.campaigns[0].drops[0];
         assert!(tier.ready && !tier.connect);
         assert_eq!(tier.status, "Ready");
+        assert!(!view.campaigns[0].needs_link && !tier.needs_link, "linked: nothing to link");
+    }
+
+    /// The unlinked case's list and inventory, with every tier's minutes set
+    /// and every reward given `kind`.
+    fn unlinked(have: Option<i32>, kind: Option<&str>) -> (Vec<DropCampaign>, InventoryResponse) {
+        let case = golden::cases()
+            .into_iter()
+            .find(|c| c.name == "a_campaign_reported_unlinked_still_leads")
+            .unwrap();
+        let (mut list, mut inv) = (case.list, case.inventory);
+        let set = |d: &mut TimeBasedDrop| {
+            for b in d.benefit_edges.iter_mut() {
+                b.distribution_type = kind.map(str::to_string);
+            }
+            if let (Some(p), Some(m)) = (d.progress.as_mut(), have) {
+                p.current_minutes_watched = m;
+            }
+        };
+        list.iter_mut().flat_map(|c| c.time_based_drops.iter_mut()).for_each(set);
+        inv.items
+            .iter_mut()
+            .flat_map(|it| it.campaign.time_based_drops.iter_mut())
+            .for_each(set);
+        (list, inv)
+    }
+
+    #[test]
+    fn a_campaign_needing_a_link_says_so_before_any_reward_is_earned() {
+        let place = golden::place();
+        let (list, inv) = unlinked(None, None);
+        let view = build(&Inputs::bare(&place, &list, Some(&inv), now_ms()));
+        let c = &view.campaigns[0];
+        assert!(c.needs_link, "said up front, with nothing earned yet");
+        assert_eq!(c.link_url.as_deref(), Some("https://example.test/link"));
+        let tier = &c.drops[0];
+        assert!(tier.needs_link && !tier.connect && !tier.ready);
+        // Twitch's own minutes stay, bar and all.
+        assert_eq!(tier.current_minutes, 20);
+        assert_eq!(tier.bar, Some(20.0 / 60.0 * 100.0));
+        // A game item is the same whatever Twitch calls it.
+        let (list, inv) = unlinked(None, Some("DIRECT_ENTITLEMENT"));
+        assert!(build(&Inputs::bare(&place, &list, Some(&inv), now_ms())).campaigns[0].needs_link);
+    }
+
+    #[test]
+    fn a_reward_needing_a_link_reads_watched_once_its_minutes_are_in_never_ready() {
+        let place = golden::place();
+        let (list, inv) = unlinked(Some(60), None);
+        let view = build(&Inputs::bare(&place, &list, Some(&inv), now_ms()));
+        let tier = &view.campaigns[0].drops[0];
+        assert_eq!(tier.status, "Watched · link to claim");
+        assert!(!tier.ready && !tier.claimed, "never ready or claimed-looking");
+        assert_eq!(tier.current_minutes, 60, "Twitch's minutes kept");
+        assert!(view.campaigns[0].needs_link);
+        assert!(!view.complete, "not complete until Twitch says it is earned");
+        assert!(view.lead.is_none(), "watching does nothing more for it");
+    }
+
+    #[test]
+    fn badge_and_emote_rewards_on_an_unlinked_campaign_are_as_before() {
+        let place = golden::place();
+        for kind in ["BADGE", "EMOTE"] {
+            let (list, inv) = unlinked(None, Some(kind));
+            let view = build(&Inputs::bare(&place, &list, Some(&inv), now_ms()));
+            assert!(!view.campaigns[0].needs_link, "{kind}: nothing to say up front");
+            assert!(!view.campaigns[0].drops[0].needs_link, "{kind}");
+            let (list, inv) = unlinked(Some(60), Some(kind));
+            let view = build(&Inputs::bare(&place, &list, Some(&inv), now_ms()));
+            let tier = &view.campaigns[0].drops[0];
+            assert!(tier.connect && !tier.ready, "{kind}");
+            assert_eq!(tier.status, "Connect", "{kind}");
+        }
+    }
+
+    #[test]
+    fn an_unlinked_campaign_with_no_page_to_link_is_as_before() {
+        let place = golden::place();
+        let (mut list, mut inv) = unlinked(Some(60), None);
+        for c in list.iter_mut() {
+            c.account_link = None;
+        }
+        for it in inv.items.iter_mut() {
+            it.campaign.account_link = None;
+        }
+        let view = build(&Inputs::bare(&place, &list, Some(&inv), now_ms()));
+        let c = &view.campaigns[0];
+        assert!(!c.needs_link && c.link_url.is_none());
+        let tier = &c.drops[0];
+        assert!(!tier.needs_link && !tier.connect && tier.ready);
+        assert_eq!(tier.status, "Ready");
+    }
+
+    #[test]
+    fn a_reward_needing_a_link_never_leads_over_one_that_can_be_earned() {
+        let place = golden::place();
+        let case = golden::cases()
+            .into_iter()
+            .find(|c| c.name == "a_campaign_needing_a_link_never_outranks_one_that_can_be_earned")
+            .unwrap();
+        let view = build(&Inputs::bare(&place, &case.list, Some(&case.inventory), now_ms()));
+        assert_eq!(view.lead.as_ref().map(|l| l.drop_id.as_str()), Some("tE"));
+        let ids: Vec<&str> = view.campaigns.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["cE", "cL"], "the one that can be had comes first");
+        // Alone, the one needing a link still shows its minutes on the lip.
+        let alone: Vec<DropCampaign> = case.list.iter().filter(|c| c.id == "cL").cloned().collect();
+        let mut inv = case.inventory.clone();
+        inv.items.retain(|it| it.campaign.id == "cL");
+        let view = build(&Inputs::bare(&place, &alone, Some(&inv), now_ms()));
+        assert_eq!(view.lead.as_ref().map(|l| l.drop_id.as_str()), Some("tL"));
     }
 
     #[test]
@@ -3036,7 +3180,7 @@ mod tests {
         let mut k = Inputs::bare(&place, &list, Some(&inv), now_ms());
         k.held_lead = Some("a");
         let view = build(&k);
-        assert_eq!(view.campaigns[0].drops[0].status, "Connect");
+        assert_eq!(view.campaigns[0].drops[0].status, "Watched · link to claim");
         assert!(view.campaigns[0].drops[0].connect);
         assert_eq!(view.lead.as_ref().unwrap().drop_id, "b", "Connect never parks the lip");
     }
@@ -3267,6 +3411,7 @@ mod tests {
                 "id",
                 "link_url",
                 "name",
+                "needs_link",
                 "started"
             ]
         );
@@ -3285,6 +3430,7 @@ mod tests {
                 "lead",
                 "locked",
                 "name",
+                "needs_link",
                 "pending",
                 "ready",
                 "required_minutes",

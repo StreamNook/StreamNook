@@ -18,7 +18,7 @@ vi.mock('../../utils/openExternal', () => ({ openExternal: vi.fn() }));
 import DropsChatBar, { barLine, drawerAfter, DropsChatBarView, DropsHairline, DropsPeekView, PREVIEW_LINE, showsHere } from './DropsChatBar';
 import DropsDrawer, { rewardRows } from './DropsDrawer';
 import { splitStatus } from './dropsStatusText';
-import type { HereDrop, WatchDrops } from '../../stores/watchDropsStore';
+import { linkPrompt, type HereDrop, type WatchDrops } from '../../stores/watchDropsStore';
 
 const view = (over: Partial<WatchDrops> = {}): WatchDrops => ({
   channel_id: '111', login: 'Shroud', game_id: 'g1', game_name: 'Rust', lead: null, more: 0, more_art: [], campaigns: [],
@@ -63,6 +63,47 @@ describe('DropsDrawer', () => {
     expect(watched).not.toContain('<button');
     expect(watched).toContain('Watched, waiting on Twitch');
   });
+
+  const needsLink = (drop: HereDrop) =>
+    renderToStaticMarkup(
+      <DropsDrawer
+        view={view({
+          campaigns: [{
+            id: 'c', name: 'Rust Drops', game_name: 'Rust', art: '', box_art: '', ends: '', claimed_label: '0 of 1 claimed', started: true,
+            link_url: 'https://example.com/link', needs_link: true, cumulative_minutes: drop.current_minutes, drops: [drop],
+          }],
+        })}
+        maxHeight={300}
+        claimingId={null}
+        onClaim={() => {}}
+      />,
+    );
+
+  it('says up front that the rewards need a linked game account, with Connect, before any is earned', () => {
+    const earning = needsLink(tier({ ready: false, needs_link: true, status: '40m to watch', bar: 33, current_minutes: 20 }));
+    expect(earning).toContain('Link your Rust account to get these rewards');
+    expect(earning).toMatch(/>Connect<svg/);
+    // Twitch's own minutes stay.
+    expect(earning).toContain('20 of 60 min watched');
+    // Nothing to say when the campaign does not need it.
+    expect(drawer(tier({ ready: false, status: '40m to watch', bar: 33, current_minutes: 20 }))).not.toContain('Link your');
+  });
+
+  it('reads a watched reward that needs a link as watched, never ready, with one Connect', () => {
+    const html = needsLink(tier({ ready: false, connect: true, needs_link: true, status: 'Watched · link to claim' }));
+    expect(html).toContain('Watched · link to claim');
+    expect(html).not.toContain('Ready to claim');
+    expect(html).not.toContain('>Claim<');
+    expect(html).not.toContain('is-ready');
+    expect(html.match(/>Connect<svg/g)?.length).toBe(1);
+  });
+});
+
+describe('linkPrompt', () => {
+  it('names the game, or says the account when there is none', () => {
+    expect(linkPrompt('Rust')).toBe('Link your Rust account to get these rewards');
+    expect(linkPrompt('')).toBe('Link your account to get these rewards');
+  });
 });
 
 describe('showsHere', () => {
@@ -101,6 +142,17 @@ describe('barLine', () => {
     expect(barLine(view({ lead: { ...lead, status: 'Connect' }, campaigns: [campaign] }))?.connectUrl).toBe('https://game.example/link');
     const claimed = { ...campaign, drops: [{ ...row, claimed: true }] };
     expect(barLine(view({ lead, campaigns: [claimed] }))?.connectUrl).toBeNull();
+  });
+  it('says up front when the campaign needs a linked game account, with where to link it', () => {
+    const row = { ...tier, id: 'b', lead: true, status: '30m to watch', bar: 75, current_minutes: 45 };
+    const campaign = { ...notStarted, id: 'c1', started: true, link_url: 'https://game.example/link', needs_link: true, drops: [row] };
+    const notice = { text: 'Link your Rust account to get these rewards', url: 'https://game.example/link' };
+    expect(barLine(view({ lead, campaigns: [campaign] }))).toMatchObject({ status: '30m to watch', percent: 75, connectUrl: null, linkNotice: notice });
+    // A campaign not started yet says it too.
+    expect(barLine(view({ campaigns: [{ ...notStarted, link_url: 'https://game.example/link', needs_link: true }] }))?.linkNotice).toEqual(notice);
+    // Linked, badge-only, or nowhere to link: nothing said.
+    expect(barLine(view({ lead, campaigns: [{ ...campaign, needs_link: false }] }))?.linkNotice).toBeNull();
+    expect(barLine(view({ lead, campaigns: [{ ...campaign, link_url: null }] }))?.linkNotice).toBeNull();
   });
   it('says what a campaign here will start on', () => {
     expect(barLine(view({ campaigns: [notStarted] }))).toMatchObject({ name: 'Jacket', status: 'Starts when you watch', percent: 0 });
@@ -192,6 +244,13 @@ describe('DropsPeekView (the hover card)', () => {
     expect(html).toMatch(/>Connect<svg[^]*?<\/svg><\/button>/);
     expect(html).not.toContain('>Claim</button>');
     expect(peek({ status: 'Connect', connectUrl: null })).not.toContain('<button');
+  });
+  it('says the rewards need a linked game account, with Connect, and keeps the time', () => {
+    const html = peek({ linkNotice: { text: 'Link your Rust account to get these rewards', url: 'https://game.example/link' } });
+    expect(html).toContain('Link your Rust account to get these rewards');
+    expect(html).toMatch(/>Connect<svg/);
+    expect(html).toContain('<span class="font-semibold text-textPrimary">12m</span> to watch');
+    expect(peek()).not.toContain('Link your');
   });
   it('never offers Connect on the lip itself', () => {
     expect(renderToStaticMarkup(<DropsChatBarView line={{ ...PREVIEW_LINE, status: 'Connect', connectUrl: 'https://x' }} open={false} />)).not.toContain('<button');

@@ -10,6 +10,7 @@ import ChannelPickerModal, { type PickableChannel } from './ChannelPickerModal';
 
 import { Logger } from '../../utils/logger';
 import { claimLabel, dropPercent, dropRequirementText, obtainsContainer, twitchProgressLine } from '../../utils/dropRequirement';
+import { campaignNeedsLink, linkPrompt, tierNeedsLink, WATCHED_LINK_TO_CLAIM } from '../../stores/watchDropsStore';
 // Helper to check if a drop is collectible
 // Uses the is_collectible field from backend, with fallback to checking required_minutes_watched
 // Also checks inventory data as a secondary source since it has more accurate progress info
@@ -309,6 +310,14 @@ export default function GameDetailPanel({
         mergeProgressFromInventory(campaign, game.inventory_items, progress)
     );
 
+    // Rewards whose minutes Twitch counts but grants only once the game account
+    // is linked: watched, never ready or collected.
+    const linkWaitIds = new Set<string>(
+        [...game.active_campaigns, ...game.inventory_items.map(item => item.campaign)]
+            .flatMap(c => c.time_based_drops.filter(d => tierNeedsLink(c, d)).map(d => d.id))
+    );
+    const linkFirstCampaign = game.active_campaigns.find(c => campaignNeedsLink(c));
+
     // Rewards/drops the user has genuinely EARNED, used to mark a reward as already
     // owned when the active campaign instance hasn't synced the claim. Built from
     // unambiguous sources: the permanent gameEventDrops list (completedDrops) and any
@@ -514,10 +523,14 @@ export default function GameDetailPanel({
                             // mirrors what Twitch's own rewards page shows. We surface the connect
                             // action only when Twitch reports not-connected (same rule as Twitch), and
                             // show nothing once it's satisfied — no permanent stamp.
-                            const connectUrl = game.active_campaigns
+                            const connectUrl = linkFirstCampaign?.account_link ?? game.active_campaigns
                                 .find(c => c.account_link && !c.is_account_connected)?.account_link;
                             if (!connectUrl) return null;
                             return (
+                                <>
+                                {linkFirstCampaign && (
+                                    <p className="text-xs text-textSecondary mt-1">{linkPrompt(game.name)}</p>
+                                )}
                                 <Tooltip content="Open the account-connection page in your browser, where you're already signed in to Twitch and the game.">
                                     <button
                                         onClick={(e) => {
@@ -535,6 +548,7 @@ export default function GameDetailPanel({
                                         Connect account
                                     </button>
                                 </Tooltip>
+                                </>
                             );
                         })()}
                     </div>
@@ -576,7 +590,9 @@ export default function GameDetailPanel({
                                 const percent = locked ? 0 : twitch
                                     ? dropPercent(dp, drop)
                                     : required > 0 ? Math.min((current / required) * 100, 100) : 0;
-                                const isReady = !isClaimed && !locked && (twitch ? twitch.ready_to_claim : percent >= 100);
+                                const reached = !isClaimed && !locked && (twitch ? twitch.ready_to_claim : percent >= 100);
+                                const waitsOnLink = reached && linkWaitIds.has(drop.id);
+                                const isReady = reached && !waitsOnLink;
                                 const isCollectible = isDropCollectible(drop, game.inventory_items);
                                 // A draw lists every reward it can give (Rust's pool_rewards),
                                 // each named and marked when held: the six Chains, not one
@@ -597,6 +613,7 @@ export default function GameDetailPanel({
                                             percent: 0,
                                             isClaimed: held,
                                             isReady: false,
+                                            waitsOnLink: false,
                                             isInProgress: false,
                                             locked: memberLocked,
                                             isCollectible,
@@ -617,6 +634,7 @@ export default function GameDetailPanel({
                                     percent,
                                     isClaimed,
                                     isReady,
+                                    waitsOnLink,
                                     isInProgress: !isClaimed && !isReady && percent > 0,
                                     locked,
                                     isCollectible,
@@ -680,7 +698,7 @@ export default function GameDetailPanel({
                                                         )
                                                         : r.from
                                                             ? `${r.name} · ${rewardKindLabel(r.kind)} · from ${r.from}`
-                                                            : `${r.name} · ${rewardKindLabel(r.kind)}${r.requiredMinutes > 0 ? ` · ${r.requiredMinutes}m` : ''}`
+                                                            : `${r.name} · ${rewardKindLabel(r.kind)}${r.requiredMinutes > 0 ? ` · ${r.requiredMinutes}m` : ''}${r.waitsOnLink ? ` · ${WATCHED_LINK_TO_CLAIM}` : ''}`
                                             }
                                             delay={200}
                                             side="top"
@@ -1325,8 +1343,9 @@ export default function GameDetailPanel({
                         // A reward out of reach (an earlier form not held, or one
                         // Twitch holds behind the other rewards) is not collected,
                         // whatever minutes Twitch shows on it.
+                        // Nor is one Twitch grants only once the game account is linked.
                         const sortedDrops = localCompletedDrops.filter(d =>
-                            !containerSources.has(d.dropId) && (d.isClaimed || !lockedDrops[d.dropId])
+                            !containerSources.has(d.dropId) && (d.isClaimed || (!lockedDrops[d.dropId] && !linkWaitIds.has(d.dropId)))
                         ).sort((a, b) => {
                             if (a.isClaimed === b.isClaimed) return 0;
                             return a.isClaimed ? 1 : -1; // Unclaimed first
@@ -1544,6 +1563,8 @@ function CampaignCard({
             progressPercent, // Show actual progress, not forced 100%
             isLocked,
             isInProgress: progressPercent > 0 && progressPercent < 100 && !dropProgress?.is_claimed,
+            // Twitch grants it only once the game account is linked.
+            waitsOnLink: tierNeedsLink(campaign, drop),
             isCollectible: isDropCollectible(drop, inventoryItems), // Track if drop is collectible - check inventory as fallback
             isGloballyCompleted, // Track if this drop was earned from a previous/expired campaign
         };
@@ -1724,7 +1745,8 @@ function CampaignCard({
                                 : 'Not started');
                         const percent = dropPercent(dp, drop);
                         const claimed = !!dp?.is_claimed;
-                        const ready = !lockedWords && !!t?.ready_to_claim;
+                        const waitsOnLink = !lockedWords && !!t?.ready_to_claim && tierNeedsLink(campaign, drop);
+                        const ready = !lockedWords && !!t?.ready_to_claim && !waitsOnLink;
                         if (lockedWords) {
                             // Out of reach for now: reads like a reward that can't be
                             // had, with what it needs first, and no bar to fill.
@@ -1786,6 +1808,7 @@ function CampaignCard({
                                     </div>
                                     <div className="mt-1 flex items-center gap-2 text-[10px] text-textMuted min-w-0">
                                         <span className={`truncate ${ready ? 'text-success font-semibold' : ''}`}>{line}</span>
+                                        {waitsOnLink && <span className="shrink-0 text-textSecondary">· {WATCHED_LINK_TO_CLAIM}</span>}
                                         {!claimed && !earned && drop.next_reward && (
                                             <span className="shrink-0">· gives {drop.next_reward.name}</span>
                                         )}
@@ -1833,7 +1856,7 @@ function CampaignCard({
                 );
                 const fillPercent = maxRequired > 0 ? Math.min((currentMinutes / maxRequired) * 100, 100) : 0;
                 const nextReward = timed.find(r => !r.isEarned && currentMinutes < r.requiredMinutes);
-                const ready = dropRewards.filter(r => !r.isEarned && r.progressPercent >= 100);
+                const ready = dropRewards.filter(r => !r.isEarned && r.progressPercent >= 100 && !r.waitsOnLink);
 
                 return (
                     <div>
@@ -1860,7 +1883,7 @@ function CampaignCard({
                                 return (
                                     <Tooltip
                                         key={r.dropId}
-                                        content={`${r.benefitName} · ${r.requiredMinutes}m${r.isClaimed ? ' · claimed' : r.isGloballyCompleted ? ' · earned' : reached ? ' · ready' : ''}`}
+                                        content={`${r.benefitName} · ${r.requiredMinutes}m${r.isClaimed ? ' · claimed' : r.isGloballyCompleted ? ' · earned' : reached ? (r.waitsOnLink ? ` · ${WATCHED_LINK_TO_CLAIM}` : ' · ready') : ''}`}
                                         delay={150}
                                         side="top"
                                     >
@@ -1871,9 +1894,11 @@ function CampaignCard({
                                             <div className={`w-3 h-3 rounded-full border-2 flex items-center justify-center transition-colors ${
                                                 r.isEarned
                                                     ? 'bg-success border-success'
-                                                    : reached
-                                                        ? 'bg-warning border-warning'
-                                                        : 'bg-background border-borderLight'
+                                                    : reached && r.waitsOnLink
+                                                        ? 'bg-background border-accent'
+                                                        : reached
+                                                            ? 'bg-warning border-warning'
+                                                            : 'bg-background border-borderLight'
                                             }`}>
                                                 {r.isEarned && <Check size={7} className="text-white" />}
                                             </div>
