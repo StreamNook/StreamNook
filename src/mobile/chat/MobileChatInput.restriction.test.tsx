@@ -6,6 +6,7 @@ import { MobileChatInput, type ChatGating } from './MobileChatInput';
 import { useAppStore } from '../../stores/AppStore';
 import * as chat from '../../stores/chatConnectionStore';
 import { recordTwitchSlowMode } from '../../stores/chatSlowModeStore';
+import { sentOutcome } from '../../test/fixtures/sendOutcome';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock('@tauri-apps/api/core', () => ({
@@ -58,7 +59,7 @@ const renderRoom = (channel: string, restriction: ChatGating['restriction'] = nu
     gating={{ blocked: null, reason: null, labels: [], restriction }} emotes={null} isModerator={false}
     modToolsOn={false} onToggleModTools={() => {}} onAddChat={() => {}} onReload={() => {}} />);
 });
-const accepted = { message_id: 'sent', is_sent: true, drop_reason: null };
+const accepted = sentOutcome('sent');
 
 it('holds the draft during a timeout, isolates the other room and sends only after the viewer presses Send again', async () => {
   const send = vi.spyOn(chat, 'sendChannelMessage').mockResolvedValue(accepted);

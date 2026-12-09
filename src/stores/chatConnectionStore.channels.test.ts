@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sentOutcome, slowedOutcome } from '../test/fixtures/sendOutcome';
 
 // Each channel in a chat window connects on its own. These drive the real store
 // with the Tauri calls and the socket faked, and check that one platform's
@@ -99,7 +100,7 @@ async function settle() {
 describe('each chat channel connects on its own', () => {
   it('uses Twitch slow-mode results to guard only that account in that room', async () => {
     answers.chat_bridge_port = answers.start_chat = () => 4242;
-    answers.send_chat_message = () => ({ message_id: 'posted', is_sent: true, drop_reason: null, slow_mode_wait_ms: 3000 });
+    answers.send_chat_message = () => sentOutcome('posted', 3000);
     const { acquireChannel, sendChannelMessage } = await import('./chatConnectionStore');
     await withClock(acquireChannel('slowroom', '42'));
     await withClock(acquireChannel('nextroom', '43'));
@@ -112,11 +113,11 @@ describe('each chat channel connects on its own', () => {
     expect(calls('send_chat_message')).toHaveLength(1);
     expect(calls('build_own_chat_message')).toHaveLength(1);
     expect((await send('nextroom'))?.is_sent).toBe(true);
-    answers.send_chat_message = () => ({ message_id: null, is_sent: false, drop_reason: 'Slow mode', slow_mode_wait_ms: 5000 });
+    answers.send_chat_message = () => slowedOutcome(5000);
     expect((await send('slowroom', alt))?.slow_mode_wait_ms).toBe(5000);
     expect(calls('send_chat_message')).toHaveLength(3);
     await vi.advanceTimersByTimeAsync(3000);
-    answers.send_chat_message = () => ({ message_id: 'posted', is_sent: true, drop_reason: null, slow_mode_wait_ms: 0 });
+    answers.send_chat_message = () => sentOutcome('posted', 0);
     expect((await send('slowroom'))?.is_sent).toBe(true);
     expect(await send('slowroom', alt)).toMatchObject({ is_sent: false, slow_mode_wait_ms: 2000 });
     expect(calls('send_chat_message')).toHaveLength(4);

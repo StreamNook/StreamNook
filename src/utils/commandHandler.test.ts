@@ -6,6 +6,7 @@
 // table checks stay here because the desktop autocomplete still reads it.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { sentOutcome } from '../test/fixtures/sendOutcome';
 
 const invoke = vi.fn(async (_cmd: string, _args?: Record<string, unknown>): Promise<unknown> => null);
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (cmd: string, args?: Record<string, unknown>) => invoke(cmd, args) }));
@@ -24,7 +25,7 @@ const requestRefresh = vi.fn();
 vi.mock('../stores/pinStore', () => ({ usePinStore: { getState: () => ({ requestRefresh }) } }));
 
 const injectSystemMessage = vi.fn();
-const sendChannelMessage = vi.fn(async (..._a: unknown[]) => ({ is_sent: true, message_id: 'x', drop_reason: null }));
+const sendChannelMessage = vi.fn(async (..._a: unknown[]) => sentOutcome('x'));
 const hardRefreshChannel = vi.fn(async () => undefined);
 vi.mock('../stores/chatConnectionStore', () => ({
   injectSystemMessage: (...a: unknown[]) => injectSystemMessage(...a),
@@ -154,7 +155,7 @@ describe('applying the answer', () => {
   });
 
   it('sends and pins for /pin <message>', async () => {
-    sendChannelMessage.mockResolvedValueOnce({ is_sent: true, message_id: 'x', drop_reason: null });
+    sendChannelMessage.mockResolvedValueOnce(sentOutcome('x'));
     answer(outcome({ send: 'giveaway at noon', pin_after_send: true }));
     await run('/pin giveaway at noon');
     expect(sendChannelMessage).toHaveBeenCalledWith(
