@@ -113,6 +113,33 @@ describe('restartStream', () => {
     expect(order.indexOf('note_playback_reload')).toBeLessThan(order.indexOf('stop_stream'));
   });
 
+  it('a failed quiet restart raises no toast; one the viewer asked for does', async () => {
+    const failOnce = () => {
+      let starts = 0;
+      invokeMock.mockImplementation(async (cmd: string) => {
+        if (cmd === 'start_stream' && ++starts === 1) throw new Error('relay refused');
+        if (cmd === 'check_stream_online') return stream;
+        return undefined;
+      });
+    };
+    const failedToasts = () =>
+      (useAppStore.getState().addToast as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(
+        ([text]) => text === 'Failed to restart stream',
+      );
+
+    failOnce();
+    const quiet = useAppStore.getState().restartStream({ quiet: true });
+    await vi.advanceTimersByTimeAsync(2000);
+    await quiet;
+    expect(failedToasts()).toHaveLength(0);
+
+    failOnce();
+    const asked = useAppStore.getState().restartStream();
+    await vi.advanceTimersByTimeAsync(2000);
+    await asked;
+    expect(failedToasts()).toHaveLength(1);
+  });
+
   it('never counts a reload whose stream was replaced', async () => {
     const run = useAppStore.getState().restartStream({
       quiet: true,

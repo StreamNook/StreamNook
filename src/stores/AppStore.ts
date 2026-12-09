@@ -3185,7 +3185,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         Logger.warn('[Stream] Liveness check after failed restart errored:', checkError);
       }
 
-      get().addToast('Failed to restart stream', 'error');
+      if (!quiet) get().addToast('Failed to restart stream', 'error');
 
       // Try to recover by starting fresh
       try {
