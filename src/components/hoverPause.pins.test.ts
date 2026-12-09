@@ -95,7 +95,7 @@ describe('every auto-scroll site reads both gates', () => {
   it('the press release, the observer and the arrival pins', () => {
     const release = between(list, 'function release() {', 'function onUp() {');
     const observer = between(list, 'const ro = new ResizeObserver(', 'ro.observe(target);');
-    const arrival = between(list, 'const isChannelLoad = prevCount === 0', '}, [lastMessageId, isPaused, messages.length]);');
+    const arrival = between(list, 'const isChannelLoad = prevCount === 0', '}, [lastMessageId, isPaused, messages.length, cancelAutoScrollTimers]);');
     for (const [name, site] of [
       ['release', release],
       ['observer', observer],
