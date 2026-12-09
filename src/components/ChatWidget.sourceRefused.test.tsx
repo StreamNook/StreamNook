@@ -57,7 +57,7 @@ vi.mock('@tauri-apps/api/event', async (importOriginal) => ({
   listen: vi.fn(async () => () => {}),
 }));
 
-async function replyOnYouTube(answer: () => Promise<unknown>) {
+async function replyOnYouTube(answer: () => Promise<unknown>, whileSending?: { text: string; release: () => void }) {
   const previous = useAppStore.getState();
   mockWindows('main');
   const host = document.createElement('div');
@@ -76,15 +76,24 @@ async function replyOnYouTube(answer: () => Promise<unknown>) {
     await act(async () => host.querySelector<HTMLButtonElement>('#reply-to-youtube')!.click());
     expect(host.textContent).toContain('Replying to');
     const box = host.querySelector<HTMLTextAreaElement>('#chat-compose-input')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, 'over here');
+    const typeInBox = (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, value);
       box.dispatchEvent(new Event('input', { bubbles: true }));
     });
+    await typeInBox('over here');
     await act(async () => {
       box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'provider_send_message')).toBe(true);
+    if (whileSending) {
+      await typeInBox(whileSending.text);
+      await act(async () => {
+        whileSending.release();
+        for (let i = 0; i < 5; i += 1) await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(box.value).toBe(whileSending.text);
+    }
     return injected.mock.calls.filter(([, message]) => String(message).startsWith('Your message was not sent'));
   } finally {
     act(() => root.unmount());
@@ -103,4 +112,19 @@ it('a YouTube reply the platform refuses leaves one note in that chat', async ()
 it('a YouTube reply that never reaches the platform leaves one note in that chat', async () => {
   const notes = await replyOnYouTube(async () => { throw 'YouTube chat is not connected'; });
   expect(notes).toEqual([['youtube:yt', 'Your message was not sent: YouTube chat is not connected.', undefined, expect.anything()]]);
+});
+
+it('a YouTube reply refused after a new line was typed keeps the reply in its note', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const notes = await replyOnYouTube(
+    async () => {
+      await gate;
+      return { message_id: null, is_sent: false, drop_reason: 'Chat is in members-only mode' };
+    },
+    { text: 'a new line', release: () => release() },
+  );
+  expect(notes).toEqual([
+    ['youtube:yt', 'Your message was not sent: Chat is in members-only mode. It said: over here', undefined, expect.anything()],
+  ]);
 });

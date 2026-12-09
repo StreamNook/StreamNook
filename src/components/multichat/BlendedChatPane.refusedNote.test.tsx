@@ -352,3 +352,75 @@ it('a YouTube refusal while a new line is typed leaves one note with the words',
     ui.done();
   }
 });
+
+const youtubeRefusal = (answer: ReturnType<typeof answerLater>) => answer.promise.catch(() => {
+  throw new outgoing.SourceSendRefused('youtube:yt', 'Chat is in members-only mode');
+});
+
+async function flush() {
+  await act(async () => {
+    for (let i = 0; i < 5; i += 1) await new Promise((r) => setTimeout(r, 0));
+  });
+}
+
+async function sendTwoLines(ui: Awaited<ReturnType<typeof mountWithYouTube>>) {
+  const answers = { hi: [answerLater(), answerLater()], yo: [answerLater(), answerLater()] };
+  ui.send
+    .mockReturnValueOnce(answers.hi[0].promise)
+    .mockReturnValueOnce(youtubeRefusal(answers.hi[1]))
+    .mockReturnValueOnce(answers.yo[0].promise)
+    .mockReturnValueOnce(youtubeRefusal(answers.yo[1]));
+  await typeText(ui.input, 'hi');
+  await pressEnter(ui.input);
+  await typeText(ui.input, 'yo');
+  await pressEnter(ui.input);
+  expect(roomsFrom(ui.send, 0)).toEqual(['alpha', 'yt', 'alpha']);
+  expect(ui.input.value).toBe('');
+  return answers;
+}
+
+it('two lines refused in YouTube in turn: the first comes back for YouTube, the second is kept in its note', async () => {
+  const ui = await mountWithYouTube();
+  try {
+    const answers = await sendTwoLines(ui);
+    answers.hi[0].post();
+    answers.hi[1].refuse();
+    await flush();
+    expect(ui.input.value).toBe('hi');
+    answers.yo[0].post();
+    answers.yo[1].refuse();
+    await settle(ui.send);
+    expect(ui.input.value).toBe('hi');
+    expect(ui.notes()).toEqual([
+      ['youtube:yt', 'Your message was not sent: Chat is in members-only mode.'],
+      ['youtube:yt', 'Your message was not sent: Chat is in members-only mode. It said: yo'],
+    ]);
+
+    await pressEnter(ui.input);
+    await settle(ui.send);
+    expect(roomsFrom(ui.send, 4)).toEqual(['yt']);
+  } finally {
+    ui.done();
+  }
+});
+
+it('a first line refused in one room keeps that room when the next line posts everywhere', async () => {
+  const ui = await mountWithYouTube();
+  try {
+    const answers = await sendTwoLines(ui);
+    answers.hi[0].refuse();
+    answers.hi[1].post();
+    await flush();
+    expect(ui.input.value).toBe('hi');
+    answers.yo[0].post();
+    answers.yo[1].post();
+    await settle(ui.send);
+    expect(ui.input.value).toBe('hi');
+
+    await pressEnter(ui.input);
+    await settle(ui.send);
+    expect(roomsFrom(ui.send, 4)).toEqual(['alpha']);
+  } finally {
+    ui.done();
+  }
+});

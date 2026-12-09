@@ -725,14 +725,17 @@ export function BlendedChatPane({
         setPendingRooms((pending) => new Set([...pending].filter((key) => !targetKeys.includes(key))));
       }
       const sameAccount = useAppStore.getState().currentUser?.user_id === accountId;
-      const wordsComeBack = sameAccount && (draftVersion.current === submittedVersion || !textRef.current.trim());
+      const boxLine = textRef.current.trim();
+      const holdsThis = !boxLine || boxLine === body;
+      const wordsComeBack = sameAccount && holdsThis && !!inputRef.current;
       for (const refusal of sourceRefusals) sourceRefusedNote(refusal, wordsComeBack ? undefined : body);
       if (!sameAccount) return;
       const untouched = draftVersion.current === submittedVersion;
       const stillOpen = openChannels.current.some((c) => refused.has(sourceKey(c)));
       const latest = latestRound.current === round;
-      if (untouched) setRetryRooms(refused.size && (stillOpen || keepWhileSending) ? refused : null);
-      else if (latest) setRetryRooms((rooms) => rooms && refused.size && (stillOpen || keepWhileSending) ? refused : null);
+      if (untouched) {
+        if (holdsThis) setRetryRooms(refused.size && (stillOpen || keepWhileSending) ? refused : null);
+      } else if (latest) setRetryRooms((rooms) => rooms && refused.size && (stillOpen || keepWhileSending) ? refused : null);
       if (!refused.size) {
         if (untouched && keepWhileSending) {
           setText('');
@@ -747,7 +750,7 @@ export function BlendedChatPane({
         setText(text);
         setReplyingTo((current) => current ?? replyingTo);
         if (!slowRefusal && why) setRefusedNote({ text, reason: why });
-        if (latest && stillOpen) setRetryRooms(refused);
+        if (stillOpen) setRetryRooms(refused);
       }
     });
   };

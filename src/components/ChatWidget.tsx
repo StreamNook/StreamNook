@@ -4300,16 +4300,18 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
           setReplyingTo(current => current === replySnapshot ? null : current);
         }
       };
-      const keepUnsent = () => {
+      const keepUnsent = (): boolean => {
         refused = true;
-        if (pendingKey || keepInput) return;
+        if (pendingKey || keepInput) return true;
         if (draftKeyRef.current !== sendChannel || !inputRef.current) {
-          if (sendChannel && !chatDrafts.has(sendChannel)) parkDraft(sendChannel, typedText);
-          return;
+          if (!sendChannel || chatDrafts.has(sendChannel)) return false;
+          parkDraft(sendChannel, typedText);
+          return true;
         }
-        if (draftEdits.current !== submittedEdit) return;
+        if (draftEdits.current !== submittedEdit) return false;
         setMessageInput(current => current || typedText);
         if (replySnapshot) setReplyingTo(replySnapshot);
+        return true;
       };
       if (!keepInput && !pendingKey) {
         setMessageInput('');
@@ -4532,9 +4534,9 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
         // Twitch refused the line: it is already back in this box or on its
         // Not sent row, with why.
         if (err instanceof OwnLineRefusedError) return;
-        keepUnsent();
+        const restored = keepUnsent();
         if (err instanceof TwitchSlowModeError) return;
-        if (err instanceof SourceSendRefused) sourceRefusedNote(err);
+        if (err instanceof SourceSendRefused) sourceRefusedNote(err, restored ? undefined : typedText);
         Logger.error('Failed to send message:', err);
         // A provider refusal carries the platform's own reason (timeout, slow
         // mode, banned word); showing it beats a generic retry prompt.
