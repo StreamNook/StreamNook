@@ -148,6 +148,8 @@ home-streams-tagged = Directos con la etiqueta
 
 # Core Chat chrome
 chat-status-disconnected = Desconectado
+chat-status-reconnecting = Reconectando
+chat-status-connecting = Conectando
 chat-status-stream = Chat del directo
 chat-status-offline = Chat fuera de directo
 chat-status-combined = Chat combinado
@@ -156,8 +158,8 @@ chat-glance-offline = Fuera de directo
 multinook-tuck-label = Más espacio para el chat
 multinook-tuck-detail = Oculta la barra de controles y reduce el encabezado de cada chat a una línea. Apunta justo encima de los directos para ver los controles.
 multinook-tuck-show-controls = Mostrar los controles de MultiNook
-multinook-tuck-docked-one = 1 directo anclado. Apunta aquí para verlo.
-multinook-tuck-docked-many = { $count } directos anclados. Apunta aquí para verlos.
+multinook-tuck-docked-one = 1 directo acoplado. Apunta aquí para verlo.
+multinook-tuck-docked-many = { $count } directos acoplados. Apunta aquí para verlos.
 chat-paused = Chat en pausa
 chat-resume = Reanudar
 chat-send-placeholder = Enviar un mensaje

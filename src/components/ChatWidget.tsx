@@ -44,6 +44,7 @@ import { historyKey as chatterHistoryKey } from '../utils/chatterIdentity';
 import { streamProvider } from '../utils/streamProvider';
 import type { ProviderId } from '../types/providers';
 import { useT } from '../i18n';
+import { chatConnectionStatus } from '../stores/chatConnectionStore';
 import { TUCK_CONCEAL_MS, TUCK_REVEAL_MS, useTuckReveal } from './multi-nook/tuckReveal';
 import { CaretDown, ChatCircle, Chats, Funnel, Lightning, PaperPlaneTilt, PushPin, Timer, UsersThree, WarningCircle, X } from 'phosphor-react';
 import {
@@ -1274,6 +1275,18 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     isTwitch && chat !== replayChat ? currentStream?.user_login?.toLowerCase() ?? null : null,
   );
   const ownTwitchBadges = twitchBadgeMeta.userBadges;
+  const connectionMeta = useChannelChatMeta(isTwitch ? (currentStream?.user_login?.toLowerCase() ?? null) : providerKey);
+  const connectionStatus = chatConnectionStatus({
+    isConnected,
+    everConnected: connectionMeta.everConnected,
+    error: connectionMeta.error,
+  });
+  const connectionWord =
+    connectionStatus === 'reconnecting'
+      ? t('chat-status-reconnecting')
+      : connectionStatus === 'connecting'
+        ? t('chat-status-connecting')
+        : t('chat-status-disconnected');
   const isModerator = useMemo(() => {
     if (provider === 'youtube') return youtubeCanModerate;
     // The API answer wins once it arrives, but the badge heuristic stays as an OR:
@@ -6003,7 +6016,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
               <span className={`chat-header-dot ${isConnected ? '' : 'chat-header-dot--off'}`} aria-hidden />
               {!isConnected ? (
                 <span className="truncate text-[10.5px] font-medium leading-none text-textSecondary">
-                  {t('chat-status-disconnected')}
+                  {connectionWord}
                 </span>
               ) : knownOffline && !liveStartedAt ? (
                 <span className="truncate text-[10.5px] leading-none text-textMuted">{t('chat-glance-offline')}</span>
@@ -6114,7 +6127,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                       className={`chat-header-title min-w-0 truncate whitespace-nowrap ${isSharedChat && !sharedChatGroup ? 'iridescent-title' : ''}`}
                     >
                       {!isConnected
-                        ? t('chat-status-disconnected')
+                        ? connectionWord
                         : channelOverride && !isMainSurface
                           ? channelOverride.user_name || channelOverride.user_login || t('chat-status-stream')
                           : isSharedChat && !sharedChatGroup

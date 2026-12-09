@@ -148,6 +148,8 @@ home-streams-tagged = タグ付きの配信
 
 # Core Chat chrome
 chat-status-disconnected = 切断されました
+chat-status-reconnecting = 再接続中
+chat-status-connecting = 接続中
 chat-status-stream = 配信チャット
 chat-status-offline = オフラインチャット
 chat-status-combined = 統合チャット

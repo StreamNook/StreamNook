@@ -224,6 +224,8 @@ interface ChannelSlice {
   channelId: string | null;
   messages: any[];
   isConnected: boolean;
+  /** Connected at least once since it was acquired: a later drop is a reconnect, not a first connect. */
+  everConnected: boolean;
   error: string | null;
   roomState: RoomState;
   userBadges: string | null;
@@ -1166,6 +1168,7 @@ function emptySlice(
     channelId,
     messages: [],
     isConnected: false,
+    everConnected: false,
     error: null,
     roomState: { ...EMPTY_ROOM_STATE },
     userBadges: null,
@@ -1612,6 +1615,7 @@ function takePendingHistorySegments(key: string): Map<string, HistorySegmentsRow
 function setAllChannelsConnected(connected: boolean) {
   for (const slice of useChatConnectionStore.getState().channels.values()) {
     slice.isConnected = connected;
+    if (connected) slice.everConnected = true;
   }
   // Every slice changed, and a pane subscribes to its own channel's counter,
   // so a global-only bump left the connection state stale until the next
@@ -2306,6 +2310,7 @@ async function connectChannel(
   channelRetryAttempts.delete(key);
   withSlice(key, (s) => {
     s.isConnected = true;
+    s.everConnected = true;
     s.error = null;
   });
   return true;
@@ -4107,6 +4112,7 @@ export async function acquireChannel(
     try {
       await invoke(hasOtherTwitch ? 'join_chat_channel' : 'start_chat', { channel: key });
       slice.isConnected = true;
+      slice.everConnected = true;
       bumpRevision();
       void preloadChannel(key, channelId);
     } catch (err) {
@@ -4119,6 +4125,7 @@ export async function acquireChannel(
     try {
       await invoke('provider_chat_connect', { provider, channel });
       slice.isConnected = true;
+      slice.everConnected = true;
       bumpRevision();
     } catch (err) {
       channelConnectFailed(key, provider, channel, err);
@@ -4972,6 +4979,24 @@ export function useChannelEmotes(
 /** React hook returning the per-channel snapshot. Pass `null` while no channel
  *  is acquired — the hook returns an empty snapshot in that case so callers
  *  don't need to null-guard the entire return object. */
+export type ChatConnectionStatus = 'connected' | 'connecting' | 'reconnecting' | 'disconnected';
+
+/**
+ * What a chat's header says about its connection. A drop after it was up is
+ * always being retried (the socket's ladder and each channel's own retry never
+ * give up), so it reads Reconnecting. Before the first connect it reads
+ * Connecting, unless that connect already failed.
+ */
+export function chatConnectionStatus(meta: {
+  isConnected: boolean;
+  everConnected: boolean;
+  error: string | null;
+}): ChatConnectionStatus {
+  if (meta.isConnected) return 'connected';
+  if (meta.everConnected) return 'reconnecting';
+  return meta.error ? 'disconnected' : 'connecting';
+}
+
 /** Low-frequency slice fields for the widget chrome (header, composer,
  *  room-state chips). Shallow-compared, so per-message flushes evaluate the
  *  selector (cheap: one Map.get) but re-render the subscriber only when one of
@@ -4985,6 +5010,7 @@ export function useChannelChatMeta(channel: string | null | undefined) {
       const slice = key ? state.channels.get(key) : undefined;
       return {
         isConnected: slice?.isConnected ?? false,
+        everConnected: slice?.everConnected ?? false,
         error: slice?.error ?? null,
         roomState: slice?.roomState ?? EMPTY_ROOM_STATE,
         userBadges: slice?.userBadges ?? null,

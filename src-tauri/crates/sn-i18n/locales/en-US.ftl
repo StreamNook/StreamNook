@@ -173,6 +173,10 @@ home-streams-tagged = Streams tagged
 # Core Chat chrome
 # Chat socket lost connection to the server.
 chat-status-disconnected = Disconnected
+# Chat lost its connection and is retrying on its own.
+chat-status-reconnecting = Reconnecting
+# Chat has not connected yet since it opened.
+chat-status-connecting = Connecting
 # Chat room of an active live broadcast.
 chat-status-stream = Stream chat
 # Chat room of a channel whose streamer is currently offline (NOT a network disconnect).

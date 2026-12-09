@@ -148,6 +148,8 @@ home-streams-tagged = Transmissões com a tag
 
 # Core Chat chrome
 chat-status-disconnected = Desconectado
+chat-status-reconnecting = Reconectando
+chat-status-connecting = Conectando
 chat-status-stream = Chat da live
 chat-status-offline = Chat offline
 chat-status-combined = Chat combinado
@@ -156,8 +158,8 @@ chat-glance-offline = Offline
 multinook-tuck-label = Mais espaço para o chat
 multinook-tuck-detail = Oculta a barra de controles e reduz o cabeçalho de cada chat a uma linha. Aponte logo acima das lives para ver os controles.
 multinook-tuck-show-controls = Mostrar os controles do MultiNook
-multinook-tuck-docked-one = 1 live encaixada. Aponte aqui para vê-la.
-multinook-tuck-docked-many = { $count } lives encaixadas. Aponte aqui para vê-las.
+multinook-tuck-docked-one = 1 live acoplada. Aponte aqui para vê-la.
+multinook-tuck-docked-many = { $count } lives acopladas. Aponte aqui para vê-las.
 chat-paused = Chat pausado
 chat-resume = Retomar
 chat-send-placeholder = Enviar uma mensagem
