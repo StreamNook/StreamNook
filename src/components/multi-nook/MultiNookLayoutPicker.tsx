@@ -18,6 +18,21 @@ import { useAppStore } from '../../stores/AppStore';
 import { usemultiNookStore } from '../../stores/multiNookStore';
 import { DEFAULT_MULTI_NOOK_LAYOUT, type MultiNookLayoutMode } from '../../types';
 import { nookLayout } from './nookLayout';
+import { useTuckHold } from './tuckReveal';
+import { Toggle } from '../ui/Toggle';
+import { useT } from '../../i18n';
+import { patchSettings } from '../../utils/settingsBroadcast';
+import { Logger } from '../../utils/logger';
+
+async function setTuckBars(on: boolean) {
+  useAppStore.setState((s) => ({ settings: { ...s.settings, multi_nook_tuck_bars: on } }));
+  try {
+    await patchSettings({ multi_nook_tuck_bars: on });
+  } catch (e) {
+    Logger.error('Failed to save multi_nook_tuck_bars', e);
+    useAppStore.setState((s) => ({ settings: { ...s.settings, multi_nook_tuck_bars: !on } }));
+  }
+}
 
 const MODES: Array<{ mode: MultiNookLayoutMode; label: string; detail: string; Icon: typeof LayoutGrid }> = [
   { mode: 'grid', label: 'Grid', detail: 'Every stream the same size', Icon: LayoutGrid },
@@ -84,6 +99,9 @@ export default function MultiNookLayoutPicker() {
   const draftShare = usemultiNookStore((s) => s.draftShare);
   const { setLayout, setDraftShare } = usemultiNookStore.getState();
   const [isOpen, setIsOpen] = useState(false);
+  useTuckHold(isOpen);
+  const t = useT();
+  const tuckBars = useAppStore((s) => s.settings.multi_nook_tuck_bars === true);
   const containerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
@@ -195,6 +213,18 @@ export default function MultiNookLayoutPicker() {
               );
             })}
           </div>
+
+          {layout.mode === 'sliced' && (
+            <div className="mt-3 flex items-start justify-between gap-4 border-t border-white/[0.06] pt-3">
+              <div className="min-w-0">
+                <label htmlFor="nook-tuck-bars" className="text-xs font-medium text-textPrimary">
+                  {t('multinook-tuck-label')}
+                </label>
+                <p className="mt-1 text-[12px] leading-[18px] text-textMuted">{t('multinook-tuck-detail')}</p>
+              </div>
+              <Toggle id="nook-tuck-bars" enabled={tuckBars} onChange={() => void setTuckBars(!tuckBars)} />
+            </div>
+          )}
 
           {mainLayout && (
             <div className="mt-3 space-y-3.5 border-t border-white/[0.06] pt-3">

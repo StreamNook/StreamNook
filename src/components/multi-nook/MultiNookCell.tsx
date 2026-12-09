@@ -56,6 +56,8 @@ import { slotSevenTvId } from './slotSevenTvId';
 import { tileClickAction } from './tileClick';
 import { CLICK_TOGGLE_DELAY_MS, releaseTypingFocus } from '../../utils/pauseRoutes';
 import { setVideoSource } from '../../utils/activeVideo';
+import { useTuckHeldStore } from '../../stores/tuckHeldStore';
+import { TUCK_REVEAL_MS } from './tuckReveal';
 
 interface MultiNookCellProps {
   slot: MultiNookSlot;
@@ -69,6 +71,8 @@ interface MultiNookCellProps {
   sizeTier?: SizeTier;
   /** One of a main layout's small tiles: offer to make it the main one. */
   canMakeMain?: boolean;
+  /** While the toolbar is tucked: how far the top controls move down to clear it (0 when clear). Absent otherwise. */
+  tuckOverlap?: number;
 }
 
 /** A single pending "unfocus" (focus toggle-off) shared across all tiles. Clicking
@@ -94,7 +98,8 @@ const clearPendingTileClick = () => {
  *  full screen itself). */
 const openTagFromTile = (tag: string) => useAppStore.getState().openTagPage([tag]);
 
-const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, gridSpanClass = '', customStyle = {}, isMaximized = false, sizeTier = 'full', canMakeMain = false }) => {
+const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, gridSpanClass = '', customStyle = {}, isMaximized = false, sizeTier = 'full', canMakeMain = false, tuckOverlap }) => {
+  const tuckFlip = useTuckHeldStore((s) => s.flip);
   const full = sizeTier === 'full';
   const mini = sizeTier === 'mini';
   const { id, provider, channelLogin, channelName, channelId, volume, muted, isFocused, streamUrl, isMinimized = false, loadError, profileImageUrl, title, tags, broadcasterType, raid } = slot;
@@ -677,8 +682,9 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, grid
     <motion.div
       layout
       animate={{ x, y, scale }}
-      transition={isDragging ? { duration: 0 } : { type: 'spring', stiffness: 350, damping: 30 }}
+      transition={isDragging || tuckFlip ? { duration: 0 } : { type: 'spring', stiffness: 350, damping: 30 }}
       ref={setRefs}
+      data-nook-tile={id}
       style={combinedStyle}
       onContextMenu={handleContextMenu}
       onClick={(e) => {
@@ -852,6 +858,14 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, grid
       {/* Stream Title Overlay — Top-left (Matches VideoPlayer) */}
       <div
         className={`stream-title-overlay absolute top-0 left-0 right-0 z-40 transition-all duration-300 opacity-0 group-hover:opacity-100`}
+        style={
+          tuckOverlap === undefined
+            ? undefined
+            : {
+                transform: `translateY(${tuckOverlap}px)`,
+                transition: `opacity 300ms, transform ${TUCK_REVEAL_MS}ms ease-out`,
+              }
+        }
       >
         <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/20 to-transparent pointer-events-none" />
         <div className={`relative flex items-start justify-between ${full ? 'px-3 pt-2 pb-6' : 'px-2 pt-1.5 pb-4'}`}>
@@ -1156,5 +1170,6 @@ export const MultiNookCell = React.memo(MultiNookCellInner, (prev, next) => {
   if (prev.gridSpanClass !== next.gridSpanClass) return false;
   if (prev.isMaximized !== next.isMaximized) return false;
   if (prev.sizeTier !== next.sizeTier || prev.canMakeMain !== next.canMakeMain) return false;
+  if (prev.tuckOverlap !== next.tuckOverlap) return false;
   return sameStyle(prev.customStyle, next.customStyle);
 });

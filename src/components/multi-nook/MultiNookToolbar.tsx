@@ -16,17 +16,34 @@ import MultiNookLayoutPicker from './MultiNookLayoutPicker';
 import { alignTiles } from './tileSync';
 import { SevenTvAvatar } from '../SevenTvAvatar';
 import { slotSevenTvId } from './slotSevenTvId';
+import { TUCK_CONCEAL_MS, TUCK_REVEAL_MS, useTuckHold } from './tuckReveal';
+
+/** The toolbar tucked away ("Make room for chat"): it slides over the top of the stage instead of taking a row. */
+export interface ToolbarTuck {
+  shown: boolean;
+  /** The toolbar's top in stage coordinates (`toolbarPlacement`). */
+  top: number;
+  /** The dock band's top (`dockBandPlacement`). */
+  dockTop: number;
+  /** False for the first hidden frame, so opening never shows the toolbar sliding away. */
+  animate: boolean;
+}
 
 interface MultiNookToolbarProps {
   isDragging?: boolean;
   dockDropId?: string;
   dockedPrefix?: string;
+  tuck?: ToolbarTuck;
+  /** The sliding part while tucked. */
+  tuckSlideRef?: React.Ref<HTMLDivElement>;
 }
 
 const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
   isDragging = false,
   dockDropId = 'dock-drop-zone',
   dockedPrefix = 'docked::',
+  tuck,
+  tuckSlideRef,
 }) => {
   const { slots, addSlot, undockSlot, swapDockedSlot, isChatHidden, toggleChatHidden, toggleMultiNook, resyncAllSlots, isAllMuted, toggleAllMuted, maximizedSlotId } = usemultiNookStore();
   const minimizedSlots = slots.filter(s => s.isMinimized);
@@ -48,6 +65,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
 
   // --- Add Channel Search (collapsible panel) ---
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  useTuckHold(isSearchOpen);
   const [isAdding, setIsAdding] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
@@ -159,9 +177,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
     }
   };
 
-  return (
-    <div className="relative z-10" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-      {/* The strip that carries MultiNook's own controls.
+  /* The strip that carries MultiNook's own controls.
 
           It paints NOTHING. It used to be a full-bleed `bg-surface/50` row with a
           hard bottom border, which put a second horizontal bar in the old visual
@@ -180,55 +196,24 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
           was underneath to collide with.
 
           Also still the dock drop zone: the whole strip accepts a dragged tile,
-          which is where the gesture has always been aimed. */}
-      <div
-        ref={setDockRef}
-        className="relative flex h-11 items-center justify-between bg-transparent px-3"
-      >
-        {/* The drop target, drawn only while a tile is in the air.
+          which is where the gesture has always been aimed.
 
-            It used to be a full-bleed shimmer sweeping the whole bar, in a
-            hardcoded violet that ignored the theme. With the bar itself gone
-            there is no surface for a sweep to travel across, so the target is
-            now a bounded outline sitting inside the strip's own gutter: a
-            dashed rule while the tile is merely airborne, a solid accent ring
-            once it is over the strip. Both derive from --color-accent, so a
-            theme change carries. */}
-        {isDragging && (
-          <div
-            aria-hidden
-            className={`
-              pointer-events-none absolute inset-x-2 inset-y-1 rounded-full
-              flex items-center justify-center
-              transition-[background-color,border-color,box-shadow] duration-200
-              ${isOver
-                ? 'border border-accent/60 bg-accent/10 shadow-[0_0_20px_rgba(var(--color-accent-rgb),0.12)_inset]'
-                : 'border border-dashed border-white/15'
-              }
-            `}
-          >
-            {/* The label only when there is room for it. Docked pills occupy
-                the middle of the strip, which is the only place a centred
-                label can go, and a caption reading through a row of channel
-                names is worse than no caption: the outline alone already says
-                "target". */}
-            {minimizedSlots.length === 0 && (
-              <span
-                className={`text-[10px] font-bold uppercase tracking-widest transition-colors duration-200 ${
-                  isOver ? 'text-accent' : 'text-textMuted'
-                }`}
-              >
-                {isOver ? 'Release to dock' : 'Drag here to dock'}
-              </span>
-            )}
-          </div>
-        )}
+          Tucked, it reserves nothing: it slides over the top of the stage, its
+          empty middle lets the pointer through to the tiles, and the drop zone
+          is a fixed band beside it, never inside the sliding part, so a drag
+          measures it where it really is. */
+  const strip = (
+      <div
+        ref={tuck ? undefined : setDockRef}
+        className={`relative flex h-11 items-center justify-between bg-transparent px-3 ${tuck ? 'pointer-events-none' : ''}`}
+      >
+        {isDragging && !tuck && <DockDropOutline isOver={isOver} labelled={minimizedSlots.length === 0} />}
 
         {/* Leaving the grid, either way round: Browse keeps every tile playing
             behind Home, Exit stops them. Two ways out of one surface, so they
             share a cluster and a hairline separates them. */}
         <div className="flex items-center gap-3 flex-1 overflow-hidden mr-4">
-          <div className="chrome-glaze titlebar-icon-group shrink-0">
+          <div className="chrome-glaze titlebar-icon-group shrink-0 pointer-events-auto">
             {slots.length > 0 ? (
               <>
                 <Tooltip content="Browse without stopping the streams" delay={200} side="bottom">
@@ -267,7 +252,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
               are more of them than fit. Still mounted and still playing; the
               pill is how you bring one back. */}
           {(minimizedSlots.length > 0 || (slots.length === 0 && isTutorialDocked)) && (
-            <div className="flex items-center gap-2 flex-1 overflow-x-auto scrollbar-none mask-edges py-1">
+            <div className="flex items-center gap-2 flex-1 overflow-x-auto scrollbar-none mask-edges py-1 pointer-events-auto">
                 {minimizedSlots.map((slot) => (
                   <DraggableDockPill
                     key={slot.id}
@@ -291,7 +276,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
             (resync, mute all), decide what is shown beside them (mod logs,
             chat). The cluster is one surface so the eleven-ish controls read as
             a toolkit rather than as a row of loose buttons. */}
-        <div className="chrome-glaze titlebar-icon-group relative z-30 shrink-0">
+        <div className="chrome-glaze titlebar-icon-group relative z-30 shrink-0 pointer-events-auto">
           {/* Add Stream — Collapsible search */}
           <div ref={searchContainerRef} className="relative">
             {/* Collapsed, this is one more icon in the cluster and wears no
@@ -537,9 +522,81 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
 
         </div>
       </div>
-    </div>
+  );
+
+  if (!tuck) {
+    return (
+      <div className="relative z-10" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+        {strip}
+      </div>
+    );
+  }
+
+  // Slide only, never fade: opacity on an ancestor of the glaze clusters
+  // strips their backdrop blur.
+  const slideStyle: React.CSSProperties = {
+    top: tuck.top,
+    transform: tuck.shown ? 'translateY(0)' : `translateY(calc(-100% - ${tuck.top}px))`,
+    transition: tuck.animate ? `transform ${tuck.shown ? TUCK_REVEAL_MS : TUCK_CONCEAL_MS}ms ease-out` : 'none',
+    WebkitAppRegion: 'no-drag',
+  } as React.CSSProperties;
+
+  return (
+    <>
+      <div
+        ref={setDockRef}
+        data-nook-dock-band
+        className="pointer-events-none absolute inset-x-0 z-[29] h-11"
+        style={{ top: tuck.dockTop }}
+      >
+        {isDragging && <DockDropOutline isOver={isOver} labelled={minimizedSlots.length === 0} />}
+      </div>
+      <div ref={tuckSlideRef} data-tuck-slide className="pointer-events-none absolute inset-x-0 z-30" style={slideStyle}>
+        {strip}
+      </div>
+    </>
   );
 };
+
+/**
+ * The drop target, drawn only while a tile is in the air.
+ *
+ * It used to be a full-bleed shimmer sweeping the whole bar, in a hardcoded
+ * violet that ignored the theme. With the bar itself gone there is no surface
+ * for a sweep to travel across, so the target is a bounded outline sitting
+ * inside the strip's own gutter: a dashed rule while the tile is merely
+ * airborne, a solid accent ring once it is over the strip. Both derive from
+ * --color-accent, so a theme change carries.
+ *
+ * The label only when there is room for it. Docked pills occupy the middle of
+ * the strip, which is the only place a centred label can go, and a caption
+ * reading through a row of channel names is worse than no caption: the
+ * outline alone already says "target".
+ */
+const DockDropOutline: React.FC<{ isOver: boolean; labelled: boolean }> = ({ isOver, labelled }) => (
+  <div
+    aria-hidden
+    className={`
+      pointer-events-none absolute inset-x-2 inset-y-1 rounded-full
+      flex items-center justify-center
+      transition-[background-color,border-color,box-shadow] duration-200
+      ${isOver
+        ? 'border border-accent/60 bg-accent/10 shadow-[0_0_20px_rgba(var(--color-accent-rgb),0.12)_inset]'
+        : 'border border-dashed border-white/15'
+      }
+    `}
+  >
+    {labelled && (
+      <span
+        className={`text-[10px] font-bold uppercase tracking-widest transition-colors duration-200 ${
+          isOver ? 'text-accent' : 'text-textMuted'
+        }`}
+      >
+        {isOver ? 'Release to dock' : 'Drag here to dock'}
+      </span>
+    )}
+  </div>
+);
 
 /** Draggable pill for a docked/minimized stream */
 const DraggableDockPill: React.FC<{

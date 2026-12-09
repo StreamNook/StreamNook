@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react';
+import React, { useMemo, useState, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
 import { makeKey } from '../../utils/providerKey';
 import type { ProviderId } from '../../types/providers';
 import {
@@ -38,8 +38,27 @@ import { listen } from '@tauri-apps/api/event';
 import { DEFAULT_MULTI_NOOK_LAYOUT, type MultiNookRaid, type MultiNookTileMeta } from '../../types';
 import { useAppStore } from '../../stores/AppStore';
 import { nookLayout } from './nookLayout';
+import {
+  dockBandPlacement,
+  holdOverlaps,
+  sameOverlaps,
+  toolbarPlacement,
+  tuckActive,
+  tuckFlipped,
+  tuckOverlap,
+  useTuckReveal,
+  type TuckFlipInputs,
+} from './tuckReveal';
+import { setTuckFlip, useTuckHeldStore } from '../../stores/tuckHeldStore';
+import { useTitleBarAutoHide, useTitleBarAutoRevealed } from '../../hooks/useTitleBarAutoHide';
+import { Tooltip } from '../ui/Tooltip';
+import { useT } from '../../i18n';
 
 const DOCK_DROP_ID = 'dock-drop-zone';
+/** The stage's padding (p-2): a tile's top in stage coordinates is this plus its layout y. */
+const STAGE_PAD = 8;
+/** An open menu drawn inside the toolbar (Add, Presets). */
+const TOOLBAR_MENU = '.glass-flyout';
 const UNDOCK_DROP_ID = 'undock-drop-zone';
 
 // Prefix for draggable docked pill IDs to distinguish from sortable grid cells
@@ -421,6 +440,101 @@ export const MultiNookView: React.FC = () => {
   // Show undock zone only when dragging a docked pill
   const showUndockZone = dragSource === 'docked';
 
+  // "Make room for chat": in a real Sliced layout the toolbar leaves the
+  // layout and slides over the top of the stage when pointed at. A stage not
+  // measured yet counts as sliced, so a cold open never shows the toolbar.
+  const t = useT();
+  const tuckSetting = useAppStore((s) => s.settings.multi_nook_tuck_bars === true);
+  const unmeasured = dimensions.width === 0 && dimensions.height === 0;
+  const reallySliced = layout.mode === 'sliced' && (unmeasured || sliceChats.length > 0);
+  const tucked = tuckActive({
+    mode: layout.mode,
+    sliced: reallySliced,
+    spotlight: isMaximizing,
+    visibleTiles: visibleSlots.length,
+    setting: tuckSetting,
+  });
+  const titleBarAutoHides = useTitleBarAutoHide();
+  const titleBarShown = useTitleBarAutoRevealed();
+  const toolbarMenuOpen = useTuckHeldStore((s) => s.menus > 0);
+  const slideRef = useRef<HTMLDivElement>(null);
+  const bandRef = useRef<HTMLButtonElement>(null);
+  const reveal = useTuckReveal({
+    active: tucked,
+    triggerRef: bandRef,
+    panelRef: slideRef,
+    menuSelector: TOOLBAR_MENU,
+    externalMenus: toolbarMenuOpen,
+    dragging: dragSource !== null,
+    barShown: titleBarAutoHides && titleBarShown,
+    publishHeld: true,
+  });
+  const placement = toolbarPlacement({ tucked, titleBarAutoHide: titleBarAutoHides, titleBarShown });
+  const dockPlacement = dockBandPlacement(tucked, titleBarAutoHides);
+  // The first hidden frame lands without a transition.
+  const [tuckAnimate, setTuckAnimate] = useState(false);
+  useEffect(() => {
+    if (!tucked) return;
+    const raf = window.requestAnimationFrame(() => setTuckAnimate(true));
+    return () => {
+      window.cancelAnimationFrame(raf);
+      setTuckAnimate(false);
+    };
+  }, [tucked]);
+
+  // The top row's tile controls move down out from under a shown toolbar; a
+  // tile keeps its offset until the pointer leaves it.
+  const [pointerTile, setPointerTile] = useState<string | null>(null);
+  const targetOverlaps = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const [id, place] of placeById) {
+      if (!place) continue;
+      const px = tuckOverlap({ tucked, shown: reveal.shown, placement, tileY: STAGE_PAD + place.y });
+      if (px > 0) out[id] = px;
+    }
+    return out;
+  }, [placeById, tucked, reveal.shown, placement]);
+  const [tileOverlaps, setTileOverlaps] = useState<Record<string, number>>({});
+  const nextOverlaps = holdOverlaps(tileOverlaps, targetOverlaps, pointerTile);
+  if (!sameOverlaps(nextOverlaps, tileOverlaps)) setTileOverlaps(nextOverlaps);
+  const onStagePointerOver = (e: React.PointerEvent) => {
+    const tile = (e.target as Element).closest?.('[data-nook-tile]')?.getAttribute('data-nook-tile') ?? null;
+    if (tile !== pointerTile) setPointerTile(tile);
+  };
+
+  // Tucking or untucking resizes the stage: tiles and chat frames land in one
+  // step, so no composer is clipped mid-glide. Chat frames take it in the
+  // render that flips; tiles read it from the store, written in this commit.
+  // It clears once the new size has landed, or after a few frames if the
+  // size never changes.
+  const flipInputs: TuckFlipInputs = { setting: tuckSetting, sliced: reallySliced };
+  const [flipSeen, setFlipSeen] = useState(flipInputs);
+  const [flipping, setFlipping] = useState<{ dims: typeof dimensions } | null>(null);
+  if (flipSeen.setting !== flipInputs.setting || flipSeen.sliced !== flipInputs.sliced) {
+    if (tuckFlipped(flipSeen, flipInputs)) setFlipping({ dims: dimensions });
+    setFlipSeen(flipInputs);
+  }
+  const tuckFlip = flipping !== null;
+  useLayoutEffect(() => {
+    setTuckFlip(tuckFlip);
+  }, [tuckFlip]);
+  useEffect(() => () => setTuckFlip(false), []);
+  useEffect(() => {
+    if (!flipping) return;
+    const landed = flipping.dims !== dimensions;
+    let raf = 0;
+    let frames = 0;
+    const step = () => {
+      frames += 1;
+      if (landed || frames >= 3) setFlipping(null);
+      else raf = window.requestAnimationFrame(step);
+    };
+    raf = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(raf);
+  }, [flipping, dimensions]);
+
+  const dockedCount = minimizedSlots.length;
+
   return (
     <div className="flex flex-col h-full bg-background relative overflow-hidden">
       <DndContext
@@ -434,9 +548,56 @@ export const MultiNookView: React.FC = () => {
           isDragging={showDockZone}
           dockDropId={DOCK_DROP_ID}
           dockedPrefix={DOCKED_PREFIX}
+          tuck={
+            tucked
+              ? { shown: reveal.shown, top: placement.top, dockTop: dockPlacement.top, animate: tuckAnimate }
+              : undefined
+          }
+          tuckSlideRef={slideRef}
         />
 
-        <div className={`flex-1 w-full relative overflow-hidden ${isMaximizing ? '' : 'p-2'}`} ref={containerRef}>
+        {tucked && (
+          <Tooltip
+            content={
+              dockedCount === 1
+                ? t('multinook-tuck-docked-one')
+                : t('multinook-tuck-docked-many', { count: dockedCount })
+            }
+            side="bottom"
+            delay={300}
+            disabled={dockedCount === 0 || reveal.shown}
+          >
+            <button
+              ref={bandRef}
+              type="button"
+              aria-label={t('multinook-tuck-show-controls')}
+              onClick={reveal.click}
+              {...reveal.triggerProps}
+              className="group absolute inset-x-0 top-0 z-[28] flex h-2 items-start justify-center"
+              style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+            >
+              <span
+                aria-hidden
+                className={`relative mt-[2px] h-[3px] w-9 rounded-full transition-colors ${
+                  dockedCount > 0 ? 'bg-accent' : 'bg-white/30 group-hover:bg-white/60'
+                }`}
+              >
+                {dockedCount > 0 && (
+                  <span className="absolute left-full top-1/2 ml-1.5 -translate-y-1/2 text-[9px] font-bold leading-none tabular-nums text-accent">
+                    {dockedCount}
+                  </span>
+                )}
+              </span>
+            </button>
+          </Tooltip>
+        )}
+
+        <div
+          className={`flex-1 w-full relative overflow-hidden ${isMaximizing ? '' : 'p-2'}`}
+          ref={containerRef}
+          onPointerOver={tucked ? onStagePointerOver : undefined}
+          onPointerLeave={tucked ? () => setPointerTile(null) : undefined}
+        >
           {visibleSlots.length === 0 && !showUndockZone ? (
             <MultiNookTutorial />
           ) : (
@@ -477,6 +638,7 @@ export const MultiNookView: React.FC = () => {
                         isMaximized={isThisMaximized}
                         sizeTier={isThisMaximized ? 'full' : (place?.tier ?? 'full')}
                         canMakeMain={mainLayout && !isMaximizing && !!place && !place.main}
+                        tuckOverlap={tucked ? (tileOverlaps[slot.id] ?? 0) : undefined}
                       />
                     );
                   })}
@@ -486,7 +648,7 @@ export const MultiNookView: React.FC = () => {
                     inside them, so a tile is the same node in every layout and
                     switching to or from Sliced rebuilds no player. */}
                 <AnimatePresence>
-                  {!isMaximizing && sliceChats.length > 0 && <MultiNookSliceChats key="slice-chats" slices={sliceChats} />}
+                  {!isMaximizing && sliceChats.length > 0 && <MultiNookSliceChats key="slice-chats" slices={sliceChats} snap={tuckFlip} headerTucked={tucked} />}
                 </AnimatePresence>
 
                 {/* Keep minimized streams mounted in the DOM to avoid HLS cold-start buffering */}
