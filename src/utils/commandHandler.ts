@@ -70,6 +70,10 @@ async function sendSpecial(channel: string, text: string, replyTo: string | unde
     }
     // A dropped message is not pinned. Desktop prints Twitch's reason in the
     // room; the phone prints no row for it, so it is said here.
+    if (!outcome.is_sent && outcome.unconfirmed) {
+      if (pin) addToast('Twitch has not confirmed the message yet, so nothing was pinned', 'warning');
+      return;
+    }
     if (!outcome.is_sent) {
       throwIfSlowModeRefused(outcome);
       if (IS_MOBILE && outcome.drop_reason) addToast(`Not sent: ${outcome.drop_reason}`, 'error');

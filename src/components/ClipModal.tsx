@@ -475,7 +475,7 @@ function ClipModalInner({
     }
     void (async () => {
       try {
-        const result = await invoke<{ is_sent: boolean; drop_reason: string | null }>('send_chat_message', {
+        const result = await invoke<{ is_sent: boolean; drop_reason: string | null; unconfirmed?: boolean }>('send_chat_message', {
           message: url,
           replyParentMsgId: null,
           targetChannel: target.login,
@@ -484,6 +484,7 @@ function ClipModalInner({
           senderAccountId: null,
         });
         if (result.is_sent) addToast('Clip posted to chat', 'success');
+        else if (result.unconfirmed) addToast('Clip sent; Twitch has not confirmed it yet', 'info');
         else addToast(result.drop_reason || 'Could not post to chat', 'warning');
       } catch (err) {
         Logger.error('[ClipModal] send to chat failed:', err);
