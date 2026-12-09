@@ -420,6 +420,7 @@ export function BlendedChatPane({
         if (!room || !inputRef.current) return null;
         const box = textRef.current.trim();
         if (box && box !== line.text.trim()) return 'kept';
+        draftVersion.current++;
         if (!box) {
           setText(line.text);
           textRef.current = line.text;

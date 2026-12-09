@@ -45,7 +45,7 @@ function pressEnter(input: HTMLInputElement) {
   return act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
 }
 
-async function mount() {
+async function mount(others: { channel: string; channelName: string }[] = []) {
   const alpha = { channel: 'alpha', channelName: 'Alpha' };
   const rootEl = document.createElement('div');
   document.body.appendChild(rootEl);
@@ -54,7 +54,7 @@ async function mount() {
   const previousUser = useAppStore.getState().currentUser;
   useAppStore.setState({ currentUser: { username: 'viewer', user_id: '1', access_token: '' } });
   const send = vi.spyOn(outgoing, 'sendToSource').mockResolvedValue(undefined);
-  await act(async () => root.render(<BlendedChatPane channels={[alpha]} />));
+  await act(async () => root.render(<BlendedChatPane channels={[alpha, ...others]} />));
   const input = rootEl.querySelector('input')!;
   const done = () => {
     act(() => root.unmount());
@@ -82,6 +82,36 @@ it('the Not sent note does not come back when the same words are typed again aft
     expect(ui.input.value).toBe('');
     await typeText(ui.input, 'hello');
     expect(ui.rootEl.textContent).not.toContain('Not sent:');
+  } finally {
+    ui.done();
+  }
+});
+
+it('a line one room refuses stays in the box when the other room answers last', async () => {
+  const ui = await mount([{ channel: 'beta', channelName: 'Beta' }]);
+  try {
+    ui.send
+      .mockRejectedValueOnce(new Error('Twitch refused it'))
+      .mockRejectedValueOnce(new Error('Twitch refused it'));
+    await typeText(ui.input, 'hello');
+    await pressEnter(ui.input);
+    await vi.waitFor(() => expect(ui.input.value).toBe('hello'));
+
+    let answerBeta!: () => void;
+    ui.send
+      .mockImplementationOnce(async (_room, text) => {
+        for (const c of composers) if (c.refused(refusedLine(text))) break;
+      })
+      .mockImplementationOnce(() => new Promise<void>((resolve) => { answerBeta = resolve; }));
+    await pressEnter(ui.input);
+    expect(ui.send).toHaveBeenCalledTimes(4);
+    await act(async () => {
+      answerBeta();
+      await Promise.allSettled(ui.send.mock.results.map((r) => r.value));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(ui.input.value).toBe('hello');
+    expect(ui.rootEl.textContent).toContain('Not sent: you are sending messages too quickly');
   } finally {
     ui.done();
   }
