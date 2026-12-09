@@ -228,6 +228,30 @@ it('an edit during Send again still narrows the next send to the room that refus
   }
 });
 
+it('an edit before and during Send again still narrows the next send to the room that refused', async () => {
+  const ui = await mount([{ channel: 'beta', channelName: 'Beta' }]);
+  try {
+    await refuseBothRooms(ui);
+    await typeText(ui.input, 'hello there');
+    const alpha = answerLater();
+    const beta = answerLater();
+    ui.send.mockReturnValueOnce(alpha.promise).mockReturnValueOnce(beta.promise);
+    await pressEnter(ui.input);
+    expect(ui.send.mock.calls.slice(2)).toEqual([[expect.objectContaining({ channel: 'alpha' }), 'hello there'], [expect.objectContaining({ channel: 'beta' }), 'hello there']]);
+    await typeText(ui.input, 'hello there again');
+    beta.post();
+    alpha.refuse();
+    await settle(ui.send);
+    expect(ui.input.value).toBe('hello there again');
+
+    await pressEnter(ui.input);
+    await settle(ui.send);
+    expect(roomsFrom(ui.send, 4)).toEqual(['alpha']);
+  } finally {
+    ui.done();
+  }
+});
+
 it('a box cleared during Send again gets the line back with only the refusing room', async () => {
   const ui = await mount([{ channel: 'beta', channelName: 'Beta' }]);
   try {

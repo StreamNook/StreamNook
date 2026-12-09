@@ -699,6 +699,7 @@ export function BlendedChatPane({
       setReplyingTo(null);
       setRetryRooms(null);
     }
+    if (retryRooms) retryBody.current = body;
     const round = { body, handedBack: new Set<string>() };
     sendRounds.current.add(round);
     latestRound.current = round;
