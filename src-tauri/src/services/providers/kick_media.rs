@@ -256,6 +256,20 @@ fn signature_refused(e: &anyhow::Error) -> bool {
     })
 }
 
+/// What the viewer reads once even a freshly signed master was refused.
+const KICK_REFUSED: &str = "Kick refused this stream. Try again in a minute.";
+
+/// A master still refused after re-signing reads in plain words; the HTTP
+/// status stays in the log.
+fn refused_in_plain_words(slug: &str, e: anyhow::Error) -> anyhow::Error {
+    if signature_refused(&e) {
+        log::warn!("[Kick] re-signed master for '{}' was refused too ({})", slug, e);
+        anyhow!(KICK_REFUSED)
+    } else {
+        e
+    }
+}
+
 fn is_refused(e: &anyhow::Error) -> bool {
     e.downcast_ref::<ApiStatus>()
         .is_some_and(|s| s.status == reqwest::StatusCode::BAD_REQUEST)
@@ -517,13 +531,14 @@ impl KickSource {
             }
         }
 
-        match self.fetch_master(slug, force).await {
+        let result = match self.fetch_master(slug, force).await {
             Err(e) if !force && signature_refused(&e) => {
                 log::info!("[Kick] signed master for '{}' was refused ({}); re-signing once", slug, e);
                 self.fetch_master(slug, true).await
             }
             other => other,
-        }
+        };
+        result.map_err(|e| refused_in_plain_words(slug, e))
     }
 
     async fn fetch_master(&self, slug: &str, force: bool) -> Result<Vec<PlaybackQuality>> {
@@ -1108,6 +1123,24 @@ mod master_resign_tests {
         assert!(!signature_refused(&master_error(reqwest::StatusCode::NOT_FOUND)));
         assert!(!signature_refused(&master_error(reqwest::StatusCode::INTERNAL_SERVER_ERROR)));
         assert!(!signature_refused(&anyhow!("Kick playlist fetch failed with 403 Forbidden for 'xqc'")));
+    }
+
+    #[test]
+    fn a_master_refused_after_re_signing_reads_in_plain_words() {
+        for status in [reqwest::StatusCode::FORBIDDEN, reqwest::StatusCode::UNAUTHORIZED] {
+            assert_eq!(
+                refused_in_plain_words("xqc", master_error(status)).to_string(),
+                "Kick refused this stream. Try again in a minute."
+            );
+        }
+        assert_eq!(
+            refused_in_plain_words("xqc", master_error(reqwest::StatusCode::NOT_FOUND)).to_string(),
+            "Kick playlist fetch failed with 404 Not Found for 'xqc'"
+        );
+        assert_eq!(
+            refused_in_plain_words("xqc", anyhow!("xqc is not live right now")).to_string(),
+            "xqc is not live right now"
+        );
     }
 
     #[test]
