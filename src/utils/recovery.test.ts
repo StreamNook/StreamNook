@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('hls.js', () => ({
@@ -6,7 +8,7 @@ vi.mock('hls.js', () => ({
 
 const { RESYNC_WINDOW_MS, followLiveAfterResync } = await import('./liveResync');
 const { watchStalls } = await import('./stallWatchdog');
-const { RECOVERY_COOLDOWN_MS, RECOVERY_MAX_REARMS, createRecovery } = await import('./recovery');
+const { RECOVERY_COOLDOWN_MS, RECOVERY_MAX_REARMS, createRecovery, playerStillStuck } = await import('./recovery');
 
 /** Just enough of hls.js for the resume check: listeners by event name and the
  *  start of the window the origin serves. */
@@ -313,5 +315,49 @@ describe('createRecovery', () => {
     await vi.advanceTimersByTimeAsync(10 * RECOVERY_COOLDOWN_MS);
     expect(recover()).toBe(false);
     expect(restart).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends the follow-up chain once the player is no longer current', async () => {
+    let current = true;
+    const { recover, restart, failLast } = settling({ stillStuck: () => true, current: () => current });
+    expect(recover()).toBe(true);
+    await failLast();
+    current = false;
+    await vi.advanceTimersByTimeAsync(RECOVERY_COOLDOWN_MS);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(restart).toHaveBeenCalledTimes(1);
+  });
+
+  it('a playhead pinned with media buffered still reaches the give-up', async () => {
+    const media = { paused: false, readyState: 4, currentTime: 42 };
+    let stoppedAt: number | null = null;
+    const restart = vi.fn(() => Promise.reject(new Error('restart failed')));
+    const onGiveUp = vi.fn();
+    const recover = createRecovery({
+      current: () => true,
+      refused: () => false,
+      stop: () => {
+        stoppedAt = media.currentTime;
+      },
+      restart,
+      onGiveUp,
+      stillStuck: () => playerStillStuck(media, stoppedAt),
+    });
+    expect(recover()).toBe(true);
+    await vi.advanceTimersByTimeAsync(20 * RECOVERY_COOLDOWN_MS);
+    expect(restart).toHaveBeenCalledTimes(1 + RECOVERY_MAX_REARMS);
+    expect(onGiveUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('a playhead that moved since the stop is not stuck', () => {
+    expect(playerStillStuck({ paused: false, readyState: 4, currentTime: 43 }, 42)).toBe(false);
+    expect(playerStillStuck({ paused: false, readyState: 4, currentTime: 43 }, null)).toBe(false);
+    expect(playerStillStuck({ paused: true, readyState: 4, currentTime: 43 }, 42)).toBe(true);
+    expect(playerStillStuck({ paused: false, readyState: 2, currentTime: 43 }, 42)).toBe(true);
+  });
+
+  it('the player hands its restart promise back to the recovery', () => {
+    const player = readFileSync(resolve(__dirname, '../components/VideoPlayer.tsx'), 'utf8');
+    expect(player).toContain('return useAppStore.getState().restartStream(');
   });
 });

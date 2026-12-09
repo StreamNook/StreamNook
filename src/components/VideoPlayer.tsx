@@ -125,7 +125,7 @@ import {
 import { followLiveAfterResync } from '../utils/liveResync';
 import { HLS_START_CONFIG, resumeLoadAfterRecover, startLoadOnManifest } from '../utils/hlsStartLoad';
 import { trackFragLoads, watchFirstMedia, watchStalls, watchWedge } from '../utils/stallWatchdog';
-import { createRecovery } from '../utils/recovery';
+import { createRecovery, playerStillStuck } from '../utils/recovery';
 import { IS_MAC, isMainWindow } from '../utils/platform';
 import { useClipSessionStore } from '../stores/clipSessionStore';
 import {
@@ -1632,6 +1632,7 @@ const VideoPlayer = () => {
       // when those run out the viewer gets a Reload button instead of a frozen
       // frame. A refused call leaves the recovery unused.
       let stopFrozenWatch: (() => void) | null = null;
+      let stoppedAt: number | null = null;
       const recover = createRecovery({
         current: () => hlsRef.current === hls,
         refused: () => {
@@ -1639,6 +1640,7 @@ const VideoPlayer = () => {
           return s.isRestartingStream || s.isAutoSwitching;
         },
         stop: () => {
+          stoppedAt = video.currentTime;
           resyncStopRef.current?.();
           resyncStopRef.current = null;
           stopFrozenWatch?.();
@@ -1665,7 +1667,7 @@ const VideoPlayer = () => {
         stillStuck: () =>
           !userInitiatedPauseRef.current &&
           !heldPause('main', liveKeyNow()) &&
-          (video.paused || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA),
+          playerStillStuck(video, stoppedAt),
       });
       // Whether the main stream is downloading, for the macOS first-media wait
       // at LEVEL_LOADED below. Tracked from here, ahead of every load: hls.js

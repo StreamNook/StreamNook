@@ -3,6 +3,24 @@ export const RECOVERY_COOLDOWN_MS = 15_000;
 /** How many times a player's recovery re-arms after a restart that left it in place. */
 export const RECOVERY_MAX_REARMS = 3;
 
+const HAVE_FUTURE_DATA = 3;
+
+/** The media fields the stuck check reads. */
+export interface StuckMedia {
+  paused: boolean;
+  readyState: number;
+  currentTime: number;
+}
+
+/**
+ * Whether the player is still not playing: paused, short of data, or with
+ * media buffered but its playhead where it was at `stoppedAt`, the time the
+ * recovery's stop saved.
+ */
+export function playerStillStuck(media: StuckMedia, stoppedAt: number | null): boolean {
+  return media.paused || media.readyState < HAVE_FUTURE_DATA || (stoppedAt !== null && media.currentTime === stoppedAt);
+}
+
 /**
  * One recovery per player. The resume check, the freeze watchdog and the
  * behind-live watchdog all end in the function this returns. It restarts the

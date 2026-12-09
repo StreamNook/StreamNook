@@ -13,5 +13,6 @@
   { "id": "badge-category-links", "what": "Badge and category links open their sheet or screen", "landedAt": "2026-11-14" },
   { "id": "notice-switches", "what": "Each small notice (Welcome back, Drop claimed, Copied) can be switched off", "landedAt": "2026-11-11" },
   { "id": "unfollow-second-press", "what": "Unfollow asks for a second press", "landedAt": "2026-11-08" },
-  { "id": "kick-follows-refresh", "what": "Kick follow changes show without signing in again", "landedAt": "2026-11-23" }
+  { "id": "kick-follows-refresh", "what": "Kick follow changes show without signing in again", "landedAt": "2026-11-23" },
+  { "id": "frozen-playhead-restart", "what": "A live stream frozen on a buffered frame (the playhead not moving) restarts on its own, and says it stopped once the restarts run out", "landedAt": "2026-12-09" }
 ]
