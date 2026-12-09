@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { ProviderId } from '../types/providers';
 import UserProfileCard from '../components/UserProfileCard';
@@ -6,6 +6,8 @@ import BadgeSpotlightHost from '../components/BadgeSpotlightHost';
 import { useAppStore } from '../stores/AppStore';
 import { listenForSettingsUpdates } from '../utils/settingsBroadcast';
 import { Logger } from '../utils/logger';
+
+const SETTINGS_WAIT_CAP_MS = 300;
 
 const ProfileCardPage = () => {
   // Parse URL parameters manually
@@ -31,13 +33,24 @@ const ProfileCardPage = () => {
   // This window's own copy of the settings: loaded once, and reloaded whenever
   // another window saves. Without it the card read defaults, so its toggles
   // showed the wrong state and anything it saved started from an empty group.
+  // The card waits for that first load (or the cap, whichever comes first) so
+  // it opens on the half the settings ask for, never on a blank window.
+  const [settingsReady, setSettingsReady] = useState(false);
   useEffect(() => {
+    let cancelled = false;
+    const markReady = () => {
+      if (!cancelled) setSettingsReady(true);
+    };
+    const cap = setTimeout(markReady, SETTINGS_WAIT_CAP_MS);
     void useAppStore
       .getState()
       .loadSettings()
-      .catch((err) => Logger.warn('[ProfileCardPage] loadSettings failed:', err));
+      .catch((err) => Logger.warn('[ProfileCardPage] loadSettings failed:', err))
+      .finally(() => {
+        clearTimeout(cap);
+        markReady();
+      });
     let unlisten: (() => void) | undefined;
-    let cancelled = false;
     void listenForSettingsUpdates(() => {
       void useAppStore.getState().loadSettings();
     }).then((u) => {
@@ -49,6 +62,7 @@ const ProfileCardPage = () => {
     });
     return () => {
       cancelled = true;
+      clearTimeout(cap);
       void Promise.resolve(unlisten?.()).catch(() => {});
     };
   }, []);
@@ -84,21 +98,23 @@ const ProfileCardPage = () => {
 
   return (
     <div className="w-full h-full">
-      <UserProfileCard
-        userId={userId}
-        username={username}
-        displayName={displayName}
-        color={color}
-        badges={badges}
-        messageHistory={messageHistory}
-        onClose={handleClose}
-        position={{ x: 0, y: 0 }} // Not used in window mode
-        channelId={channelId}
-        channelName={channelName}
-        isModerator={isModerator}
-        broadcasterId={channelId}
-        provider={provider}
-      />
+      {settingsReady && (
+        <UserProfileCard
+          userId={userId}
+          username={username}
+          displayName={displayName}
+          color={color}
+          badges={badges}
+          messageHistory={messageHistory}
+          onClose={handleClose}
+          position={{ x: 0, y: 0 }} // Not used in window mode
+          channelId={channelId}
+          channelName={channelName}
+          isModerator={isModerator}
+          broadcasterId={channelId}
+          provider={provider}
+        />
+      )}
       <BadgeSpotlightHost />
     </div>
   );

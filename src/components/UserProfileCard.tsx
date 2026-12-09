@@ -752,10 +752,12 @@ const UserProfileCard = ({
   // profile body, with badges and stats; on lands on the chat history in one
   // click. Either way the header switches between the two. The history fetch is
   // keyed on this, so opening on messages also starts fetching on mount instead
-  // of waiting for a second click.
-  const [showMessages, setShowMessages] = useState(
-    () => useAppStore.getState().settings.chat_design?.user_card_opens_messages === true,
-  );
+  // of waiting for a second click. Subscribed, so settings that arrive after
+  // mount still pick the opening half until the user picks one here.
+  const [picked, setPicked] = useState<boolean | null>(null);
+  const opensMessages = useAppStore((s) => s.settings.chat_design?.user_card_opens_messages === true);
+  const showMessages = picked ?? opensMessages;
+  const setShowMessages = setPicked;
   // Which rows this card shows. Subscribed (not a one-shot read) so toggling a
   // row in Settings updates an open card.
   const cardPrefs = useAppStore((s) => s.settings.user_card);
