@@ -2167,11 +2167,9 @@ const DynamicIsland = () => {
         return () => clearTimeout(t);
     }, [wantsSurface]);
     const [layerHeld, setLayerHeld] = useState(false);
+    if (isExpanded && !layerHeld) setLayerHeld(true);
     useEffect(() => {
-        if (isExpanded) {
-            setLayerHeld(true);
-            return;
-        }
+        if (isExpanded) return;
         const t = setTimeout(() => setLayerHeld(false), ISLAND_COLLAPSE_MS);
         return () => clearTimeout(t);
     }, [isExpanded]);
