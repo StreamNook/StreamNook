@@ -75,8 +75,8 @@ it('the Not sent note does not come back when the same words are typed again aft
     });
     await typeText(ui.input, 'hello');
     await pressEnter(ui.input);
+    await vi.waitFor(() => expect(ui.rootEl.textContent).toContain('Not sent: you are sending messages too quickly'));
     expect(ui.input.value).toBe('hello');
-    expect(ui.rootEl.textContent).toContain('Not sent: you are sending messages too quickly');
     await pressEnter(ui.input);
     expect(ui.send).toHaveBeenCalledTimes(2);
     expect(ui.input.value).toBe('');
@@ -110,7 +110,7 @@ it('the Not sent note goes as soon as the restored words are edited', async () =
     });
     await typeText(ui.input, 'hello');
     await pressEnter(ui.input);
-    expect(ui.rootEl.textContent).toContain('Not sent:');
+    await vi.waitFor(() => expect(ui.rootEl.textContent).toContain('Not sent:'));
     await typeText(ui.input, 'hello!');
     await typeText(ui.input, 'hello');
     expect(ui.rootEl.textContent).not.toContain('Not sent:');
