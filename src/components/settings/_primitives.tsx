@@ -91,6 +91,12 @@ function splitValueTitle(title: string): { base: string; suffix: string } {
   return { base: title.slice(0, idx), suffix: title.slice(idx) };
 }
 
+const safeLookup = (pt: PrimitiveTranslateFn, id: string): string => {
+  const hit = pt(id, '');
+  // Never overwrite copy with an uninterpolated Fluent placeholder like `{$key}` (SN-816).
+  return hit && !hit.includes('{$') ? hit : '';
+};
+
 function translateRowCopy(
   pt: PrimitiveTranslateFn,
   secSlug: string,
@@ -98,10 +104,18 @@ function translateRowCopy(
   suffix: 'desc' | 'help',
   raw: string,
 ): string {
-  const contentFallback = pt(descKey(raw), raw);
-  if (!rowSlug) return contentFallback;
-  const unscoped = pt(`settings-row-${rowSlug}-${suffix}`, contentFallback);
-  return secSlug ? pt(`settings-row-${secSlug}-${rowSlug}-${suffix}`, unscoped) : unscoped;
+  // Content-addressed `descKey(raw)` checks FIRST so rows with the same short
+  // title across different sections (e.g. "Text size" vs Overlay "Text / Size")
+  // can never overwrite each other's descriptions (SN-816).
+  const byContent = safeLookup(pt, descKey(raw));
+  if (byContent) return byContent;
+  if (!rowSlug) return raw;
+  if (secSlug) {
+    const scoped = safeLookup(pt, `settings-row-${secSlug}-${rowSlug}-${suffix}`);
+    if (scoped) return scoped;
+  }
+  const unscoped = safeLookup(pt, `settings-row-${rowSlug}-${suffix}`);
+  return unscoped || raw;
 }
 
 function translateRowTitle(
@@ -196,7 +210,7 @@ const PhoneSettingsSection = ({
   const secSlug = slugifyKey(label);
   const displayLabel = shownLabel ?? pt(`settings-section-${secSlug}`, label);
   const displayDescription = description
-    ? pt(`settings-section-${secSlug}-desc`, pt(descKey(description), description))
+    ? (safeLookup(pt, descKey(description)) || safeLookup(pt, `settings-section-${secSlug}-desc`) || description)
     : undefined;
   const accessory = accessoryProp ?? actions;
   return (
@@ -249,7 +263,7 @@ const DesktopSettingsSection = ({
   const secSlug = slugifyKey(label);
   const displayLabel = shownLabel ?? pt(`settings-section-${secSlug}`, label);
   const displayDescription = description
-    ? pt(`settings-section-${secSlug}-desc`, pt(descKey(description), description))
+    ? (safeLookup(pt, descKey(description)) || safeLookup(pt, `settings-section-${secSlug}-desc`) || description)
     : undefined;
   return (
   <section

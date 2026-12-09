@@ -13,6 +13,7 @@ import { refreshAutomationStatus, useAutomationStatusStore } from '../../../hook
 import { agoText, automationsApi, errorText, type AutomationStatus, type ReminderSummary } from '../../../utils/automations';
 import { convertReminder, restoreReminder, ruleMadeFrom } from '../../../utils/reminderRules';
 import { CARD, ErrorLine, GHOST_BUTTON, HINT, META, MenuButton, QuietTag, type MenuItem } from './parts';
+import { useT } from '../../../i18n';
 
 const LEAD = IS_MOBILE ? 'w-6' : 'w-[18px]';
 
@@ -29,6 +30,7 @@ function whereText(chat: string): string {
 }
 
 function ReminderRow({ r, now, onProblem }: { r: ReminderSummary; now: number; onProblem: (text: string | null) => void }) {
+  const t = useT();
   const openSettings = useAppStore((s) => s.openSettings);
   const ruleId = useAutomationStatusStore((s) => ruleMadeFrom(s.status, r.id));
   const run = (work: Promise<unknown>) => {
@@ -37,17 +39,23 @@ function ReminderRow({ r, now, onProblem }: { r: ReminderSummary; now: number; o
   };
   const edit: MenuItem = {
     id: 'edit',
-    label: 'Edit in Reminders',
+    label: t.or('automations-reminder-edit', 'Edit in Reminders'),
     icon: ExternalLink,
     onSelect: () => openSettings('Chat', 'reminders'),
   };
   const menu: MenuItem[] = r.converted
-    ? [{ id: 'back', label: 'Turn back on', help: 'Posts as a reminder again', icon: Undo2, onSelect: () => run(restoreReminder(r.id)) }, edit]
+    ? [{
+        id: 'back',
+        label: t.or('automations-reminder-turn-back-on', 'Turn back on'),
+        help: t.or('automations-reminder-turn-back-on-help', 'Posts as a reminder again'),
+        icon: Undo2,
+        onSelect: () => run(restoreReminder(r.id)),
+      }, edit]
     : [
         {
           id: 'rule',
-          label: 'Make it a rule',
-          help: 'A new rule in Test; this reminder turns off',
+          label: t.or('automations-reminder-make-rule', 'Make it a rule'),
+          help: t.or('automations-reminder-make-rule-help', 'A new rule in Test; this reminder turns off'),
           icon: Workflow,
           onSelect: () => {
             onProblem(null);
@@ -72,14 +80,18 @@ function ReminderRow({ r, now, onProblem }: { r: ReminderSummary; now: number; o
           >
             {r.name}
           </span>
-          {r.converted && <QuietTag>Now a rule</QuietTag>}
+          {r.converted && <QuietTag>{t.or('automations-reminder-now-a-rule', 'Now a rule')}</QuietTag>}
         </div>
         <p className={`mt-0.5 ${HINT}`}>
           {r.schedule} {whereText(r.chat)}
         </p>
         {!r.converted && (
           <p className={`mt-1 ${META}`}>
-            {r.last_fired_ms === null ? 'Not posted yet' : `Last posted ${agoText(r.last_fired_ms, now)}`}
+            {r.last_fired_ms === null
+              ? t.or('automations-reminder-not-posted', 'Not posted yet')
+              : t.or('automations-reminder-last-posted', `Last posted ${agoText(r.last_fired_ms, now)}`, {
+                  ago: agoText(r.last_fired_ms, now),
+                })}
           </p>
         )}
       </div>
@@ -90,7 +102,7 @@ function ReminderRow({ r, now, onProblem }: { r: ReminderSummary; now: number; o
             onClick={() => openSettings('Automations', undefined, `rule:${ruleId}`)}
             className={GHOST_BUTTON}
           >
-            Open rule
+            {t.or('automations-reminder-open-rule', 'Open rule')}
           </button>
         )}
         <MenuButton label={`${r.name} options`} items={menu} />
@@ -109,13 +121,16 @@ function ReminderRow({ r, now, onProblem }: { r: ReminderSummary; now: number; o
 }
 
 export function RemindersGroup({ status, now }: { status: AutomationStatus | null; now: number }) {
+  const t = useT();
   const [problem, setProblem] = useState<string | null>(null);
   const reminders = status?.reminders ?? [];
 
   if (reminders.length === 0) {
     return (
       <div className={`${CARD} px-4 py-6 text-center`}>
-        <p className="text-[13px] text-textSecondary">No reminders yet. Add one with New reminder, or type /remind in chat.</p>
+        <p className="text-[13px] text-textSecondary">
+          {t.or('automations-reminders-empty', 'No reminders yet. Add one with New reminder, or type /remind in chat.')}
+        </p>
       </div>
     );
   }

@@ -117,7 +117,9 @@ const PhoneThemeCard = ({ theme, isSelected, onSelect, isCustom, onEdit }: Theme
 };
 
 const DesktopThemeCard = ({ theme, isSelected, onSelect, isCustom, onEdit }: ThemeCardProps) => {
+    const t = useT();
     const { palette } = theme;
+    const translatedDesc = isCustom ? theme.description : t.or(`theme-desc-${theme.id}`, theme.description);
 
     return (
         <button
@@ -195,7 +197,7 @@ const DesktopThemeCard = ({ theme, isSelected, onSelect, isCustom, onEdit }: The
                 className="text-xs leading-relaxed line-clamp-2"
                 style={{ color: palette.textSecondary }}
             >
-                {theme.description}
+                {translatedDesc}
             </p>
 
             {/* Selection Indicator */}
@@ -209,7 +211,7 @@ const DesktopThemeCard = ({ theme, isSelected, onSelect, isCustom, onEdit }: The
             {isCustom && (
                 /* glass-exempt: a label on the theme's own preview swatch. */
                 <div className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded text-[10px] font-medium bg-accent/20 text-accent">
-                    Custom
+                    {t.or('settings-opt-custom', 'Custom')}
                 </div>
             )}
 
@@ -460,8 +462,8 @@ const ThemeSettings = () => {
                 className="w-full accent-accent cursor-pointer"
             />
             <div className="flex items-center justify-between text-[10px] text-textMuted">
-                <span>Solid</span>
-                <span>Frosted glass</span>
+                <span>{t.or('settings-theme-solid', 'Solid')}</span>
+                <span>{t.or('settings-theme-frosted-glass', 'Frosted glass')}</span>
             </div>
         </>
     );
@@ -677,7 +679,7 @@ const ThemeSettings = () => {
                                 className="flex items-center gap-1.5 px-3 py-1.5 glass-button text-[13px] font-medium"
                             >
                                 <Plus size={14} />
-                                Create Theme
+                                {t.or('settings-theme-create', 'Create Theme')}
                             </button>
                         }
                     />
@@ -711,22 +713,31 @@ const ThemeSettings = () => {
                 </SettingsSection>
 
                 {customThemes.length > 0 && (
-                    <SettingsSection label="Your Themes" description="Your own creations">
+                    <SettingsSection
+                        label="Your Themes"
+                        shownLabel={t.or('settings-theme-your-themes', 'Your Themes')}
+                        description={t.or('settings-theme-your-creations', 'Your own creations')}
+                    >
                         <div className="grid grid-cols-3 gap-2.5 py-4">{customThemeCards}</div>
                     </SettingsSection>
                 )}
 
                 {themeCategories.map((category) => {
-                    const categoryThemes = availableThemes.filter((t) => t.category === category.id);
+                    const categoryThemes = availableThemes.filter((th) => th.category === category.id);
                     if (categoryThemes.length === 0) return null;
                     return (
-                        <SettingsSection key={category.id} label={category.name} description={category.description}>
+                        <SettingsSection
+                            key={category.id}
+                            label={category.name}
+                            shownLabel={t.or(`theme-cat-${category.id}`, category.name)}
+                            description={t.or(`theme-cat-${category.id}-desc`, category.description)}
+                        >
                             <div className="grid grid-cols-3 gap-2.5 py-4">{themeCardsFor(categoryThemes)}</div>
                         </SettingsSection>
                     );
                 })}
 
-                <GroupFooter className="px-4">Create a custom theme to match your setup exactly.</GroupFooter>
+                <GroupFooter className="px-4">{t.or('settings-theme-custom-tip', 'Create a custom theme to match your setup exactly.')}</GroupFooter>
             </div>
         );
     }
@@ -738,7 +749,7 @@ const ThemeSettings = () => {
                 <div className="flex items-center gap-2">
                     <Palette size={18} className="text-accent" />
                     <h3 className="text-base font-semibold text-textPrimary">
-                        Theme
+                        {t.or('settings-section-theme', 'Theme')}
                         {resetTheme && <ResetArrow onReset={resetTheme} />}
                     </h3>
                 </div>
@@ -757,7 +768,7 @@ const ThemeSettings = () => {
                         className="flex items-center gap-2 px-3 py-1.5 glass-button text-sm font-medium"
                     >
                         <Plus size={14} />
-                        Create Theme
+                        {t.or('settings-theme-create', 'Create Theme')}
                     </button>
                 </div>
             </div>
@@ -769,7 +780,7 @@ const ThemeSettings = () => {
                     <div className="flex items-center gap-2">
                         <Droplets size={16} className="text-accent" />
                         <h4 className="text-sm font-semibold text-textPrimary">
-                            Glassiness
+                            {t.or('settings-section-glassiness', 'Glassiness')}
                             {resetGlass && <ResetArrow onReset={resetGlass} />}
                         </h4>
                     </div>
@@ -777,7 +788,10 @@ const ThemeSettings = () => {
                 </div>
                 {glassSlider}
                 <p className="text-xs text-textMuted">
-                    How see-through and frosted every surface is, for every theme. 100% is the signature glass; 0% removes all transparency and blur for a completely flat, solid look.
+                    {t.or(
+                        'settings-theme-glassiness-desc',
+                        'How see-through and frosted every surface is, for every theme. 100% is the signature glass; 0% removes all transparency and blur for a completely flat, solid look.',
+                    )}
                 </p>
                 {/* Linux only: blur stays on everywhere else, where it costs
                     nothing noticeable. */}
@@ -785,17 +799,20 @@ const ThemeSettings = () => {
                     <div className="flex items-center justify-between gap-3 pt-1">
                         <div className="min-w-0">
                             <p className="text-sm text-textPrimary">
-                                Blur behind glass
+                                {t.or('settings-row-blur-behind-glass', 'Blur behind glass')}
                                 {resetBlur && <ResetArrow onReset={resetBlur} />}
                             </p>
                             <p className="text-xs text-textMuted">
-                                Frosts whatever shows through your glass. Turn it off if the app feels slow.
+                                {t.or(
+                                    'settings-row-blur-behind-glass-desc',
+                                    'Frosts whatever shows through your glass. Turn it off if the app feels slow.',
+                                )}
                             </p>
                         </div>
                         <Toggle
                             enabled={glassBlur}
                             onChange={() => updateSettings({ ...settings, glass_blur: !glassBlur })}
-                            ariaLabel="Blur behind glass"
+                            ariaLabel={t.or('settings-row-blur-behind-glass', 'Blur behind glass')}
                             disabled={liveGlass === 0}
                         />
                     </div>
@@ -809,7 +826,7 @@ const ThemeSettings = () => {
                 <div className="flex items-center gap-2">
                     <Type size={16} className="text-accent" />
                     <h4 className="text-sm font-semibold text-textPrimary">
-                        Font
+                        {t.or('settings-section-font', 'Font')}
                         {fontChanged && <ResetArrow onReset={() => handleFontChange(DEFAULT_FONT_ID)} />}
                     </h4>
                 </div>
@@ -821,8 +838,12 @@ const ThemeSettings = () => {
                 <div className="space-y-3">
                     <div className="flex items-center gap-2">
                         <PaintBucket size={16} className="text-accent" />
-                        <h4 className="text-sm font-semibold text-textSecondary">Your Themes</h4>
-                        <span className="text-xs text-textMuted">Your own creations</span>
+                        <h4 className="text-sm font-semibold text-textSecondary">
+                            {t.or('settings-theme-your-themes', 'Your Themes')}
+                        </h4>
+                        <span className="text-xs text-textMuted">
+                            {t.or('settings-theme-your-creations', 'Your own creations')}
+                        </span>
                     </div>
 
                     <div className="grid grid-cols-3 gap-3">
@@ -833,15 +854,19 @@ const ThemeSettings = () => {
 
             {/* Theme Categories */}
             {themeCategories.map((category) => {
-                const categoryThemes = availableThemes.filter((t) => t.category === category.id);
+                const categoryThemes = availableThemes.filter((th) => th.category === category.id);
                 if (categoryThemes.length === 0) return null;
 
                 return (
                     <div key={category.id} className="space-y-3">
                         <div className="flex items-center gap-2">
                             <span className="text-textMuted">{getCategoryIcon(category.id)}</span>
-                            <h4 className="text-sm font-semibold text-textSecondary">{category.name}</h4>
-                            <span className="text-xs text-textMuted">{category.description}</span>
+                            <h4 className="text-sm font-semibold text-textSecondary">
+                                {t.or(`theme-cat-${category.id}`, category.name)}
+                            </h4>
+                            <span className="text-xs text-textMuted">
+                                {t.or(`theme-cat-${category.id}-desc`, category.description)}
+                            </span>
                         </div>
 
                         <div className="grid grid-cols-3 gap-3">
@@ -856,12 +881,14 @@ const ThemeSettings = () => {
                                 <div className="flex items-center gap-2">
                                     <Droplets size={16} className="text-accent" />
                                     <h4 className="text-sm font-semibold text-textPrimary">
-                                        OLED accent
+                                        {t.or('settings-row-oled-accent', 'OLED accent')}
                                         {oledAccentChanged && (
                                             <ResetArrow onReset={() => handleOledAccentChange(DEFAULT_OLED_ACCENT)} />
                                         )}
                                     </h4>
-                                    <span className="text-xs text-textMuted">The glow color on pure black</span>
+                                    <span className="text-xs text-textMuted">
+                                        {t.or('settings-theme-oled-glow-desc', 'The glow color on pure black')}
+                                    </span>
                                 </div>
                                 {oledPicker}
                             </div>
@@ -874,7 +901,7 @@ const ThemeSettings = () => {
             <div className="p-3 rounded-lg bg-surface/50 border border-borderSubtle mb-4">
                 <p className="text-xs text-textMuted flex items-center gap-2">
                     <Sparkles size={14} />
-                    Create a custom theme to match your setup exactly.
+                    {t.or('settings-theme-custom-tip', 'Create a custom theme to match your setup exactly.')}
                 </p>
             </div>
         </div>

@@ -4627,7 +4627,7 @@ const Home = () => {
                                         <div className="col-span-full pb-3 px-2 flex justify-between items-center">
                                             <h3 className="text-sm font-semibold text-textSecondary uppercase tracking-wide flex items-center gap-2">
                                                 <User size={14} className="text-textSecondary/70" />
-                                                Offline Channels
+                                                {t.or('home-offline-channels', 'Offline Channels')}
                                             </h3>
                                         </div>
                                         <div className="flex flex-wrap gap-3 px-2 pb-6 relative z-0 mt-2">
@@ -4647,7 +4647,7 @@ const Home = () => {
                                         <div className="col-span-full pb-3 px-2">
                                             <h3 className="text-sm font-semibold text-textSecondary uppercase tracking-wide flex items-center gap-2">
                                                 <User size={14} className="text-textSecondary/70" />
-                                                Offline Channels
+                                                {t.or('home-offline-channels', 'Offline Channels')}
                                             </h3>
                                         </div>
                                         <div className="flex flex-wrap gap-3 px-2 pb-6 relative z-0">

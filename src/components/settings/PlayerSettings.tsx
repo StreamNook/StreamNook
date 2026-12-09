@@ -4,6 +4,7 @@ import { settingsOnceLoaded } from '../../utils/settingsOnceLoaded';
 import { restartApp } from '../../utils/restartApp';
 import { Dropdown } from '../ui/Dropdown';
 import { useAppStore } from '../../stores/AppStore';
+import { useT } from '../../i18n';
 // Shared panel: both shells render it, so a platform branch here is legitimate.
 // Hides rows whose backing feature does not exist on Android.
 import { IS_LINUX, IS_MAC, IS_MOBILE } from '../../utils/platform';
@@ -111,6 +112,7 @@ const FillPreview = ({ on }: { on: boolean }) => {
 };
 
 const PlayerSettings = () => {
+  const t = useT();
   const settings = useAppStore((s) => s.settings);
   const { updateSettings } = useAppStore.getState();
   const resetFor = useSettingReset();
@@ -247,8 +249,10 @@ const PlayerSettings = () => {
     // The phones share one section gap; the desktop keeps its wider one.
     <div className={IS_MOBILE ? 'space-y-6' : 'space-y-8'}>
       <p className="text-sm text-textSecondary px-1">
-        Most player controls (volume, quality, playback speed) are available directly in the video player.
-        These settings control advanced streaming behavior.
+        {t.or(
+          'settings-player-controls-hint',
+          'Most player controls (volume, quality, playback speed) are available directly in the video player. These settings control advanced streaming behavior.',
+        )}
       </p>
 
       {/* Desktop only. These toggle buttons in VideoPlayer's overlay, which the

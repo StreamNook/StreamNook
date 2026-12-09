@@ -29,6 +29,7 @@ import UserCommandsSettings from './UserCommandsSettings';
 import ChatBurstSettings from './ChatBurstSettings';
 import RemindersSettings from './RemindersSettings';
 import { SettingsSection, SettingsRow, SegmentedSelect, SwitchList } from './_primitives';
+import { useT } from '../../i18n';
 import { useSettingReset } from './settingReset';
 import { Toggle } from '../ui/Toggle';
 import { usePhonePrefs } from '../../mobile/phonePrefs';
@@ -518,6 +519,7 @@ const ChatSettings = ({
   page?: ChatSubpage;
 } = {}) => {
   const show = (subpage: ChatSubpage) => !page || page === subpage;
+  const t = useT();
   const livePreview = !IS_MOBILE && !hidePlacement;
   useRequestSettingsWide(livePreview);
   const settings = useAppStore((s) => s.settings);
@@ -1854,11 +1856,11 @@ const ChatSettings = ({
             className="w-full"
             ariaLabel="Font weight"
             options={[
-              { value: 300, label: 'Light (300)' },
-              { value: 400, label: 'Normal (400)' },
-              { value: 500, label: 'Medium (500)' },
-              { value: 600, label: 'Semi-Bold (600)' },
-              { value: 700, label: 'Bold (700)' },
+              { value: 300, label: t.or('settings-opt-light-300', 'Light (300)') },
+              { value: 400, label: t.or('settings-opt-normal-400', 'Normal (400)') },
+              { value: 500, label: t.or('settings-opt-medium-500', 'Medium (500)') },
+              { value: 600, label: t.or('settings-opt-semi-bold-600', 'Semi-Bold (600)') },
+              { value: 700, label: t.or('settings-opt-bold-700', 'Bold (700)') },
             ]}
           />
         </SettingsRow>

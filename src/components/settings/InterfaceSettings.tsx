@@ -560,7 +560,7 @@ const InterfaceSettings = () => {
                 <SettingsRow
                     title="Theater mode"
                     onReset={resetFor(['fullscreen_stream_only', true])}
-                    description={t('settings-row-theater-mode-desc', { key: IS_MAC ? 'Ctrl+Cmd+F' : 'F11' })}
+                    description={t('settings-interface-theater-mode-desc', { key: IS_MAC ? 'Ctrl+Cmd+F' : 'F11' })}
                     help="Off, Theater mode keeps the title bar and sidebar on screen. Home keeps its title bar either way, since its tabs and search live there. This is not the player's own full screen (its button, F, or a double-click on the video), which shows only the video; bring chat up over that one with the chat button or C."
                     control={
                         <Toggle

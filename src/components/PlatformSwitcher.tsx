@@ -37,6 +37,7 @@ import { streamProvider } from '../utils/streamProvider';
 import { WATCHABLE_PROVIDERS, providerLabel, type ProviderId } from '../types/providers';
 import { deckGeometry } from '../utils/markDeck';
 import { useTwitchSignInReason } from '../utils/twitchSignIn';
+import { useT } from '../i18n';
 
 type Platform = ProviderId | 'all';
 
@@ -108,6 +109,7 @@ function Mark({ platform, size = 13 }: { platform: Platform; size?: number }) {
 }
 
 export default function PlatformSwitcher() {
+  const t = useT();
   const activePlatform = useAppStore((s) => s.activePlatform);
   const setActivePlatform = useAppStore((s) => s.setActivePlatform);
   const currentStream = useAppStore((s) => s.currentStream);
@@ -279,12 +281,12 @@ export default function PlatformSwitcher() {
       <button
         ref={anchorRef}
         type="button"
-        aria-label={`Platform: ${labelOf(focused)}, ${
+        aria-label={`Platform: ${focused === 'all' ? t.or('platform-all', 'All platforms') : labelOf(focused)}, ${
           isConnected(focused)
-            ? `${countOf(focused)} followed live`
+            ? t.or('platform-followed-live', `${countOf(focused)} followed live`, { count: countOf(focused) })
             : focused === 'twitch' && twitchSignInOwed
-              ? 'sign in again'
-              : 'not connected'
+              ? t.or('platform-sign-in-again', 'sign in again')
+              : t.or('platform-not-connected', 'not connected')
         }`}
         aria-expanded={open}
         aria-haspopup="menu"
@@ -318,7 +320,7 @@ export default function PlatformSwitcher() {
           {!isConnected(focused) && focused === 'twitch' && twitchSignInOwed ? (
             <span className="hidden items-center gap-[5px] self-center whitespace-nowrap text-[10.5px] leading-none text-textMuted min-[700px]:flex">
               <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-amber-400" aria-hidden />
-              sign in again
+              {t.or('platform-sign-in-again', 'sign in again')}
             </span>
           ) : (
           <span
@@ -326,7 +328,9 @@ export default function PlatformSwitcher() {
               isConnected(focused) ? 'tabular-nums' : ''
             }`}
           >
-            {isConnected(focused) ? `${countOf(focused)} live` : 'not connected'}
+            {isConnected(focused)
+              ? t.or('platform-live-count', `${countOf(focused)} live`, { count: countOf(focused) })
+              : t.or('platform-not-connected', 'not connected')}
           </span>
           )}
         </span>
@@ -422,7 +426,7 @@ export default function PlatformSwitcher() {
                     <span
                       className={`truncate text-[11.5px] leading-[15px] ${on ? 'text-textPrimary' : 'text-textSecondary'}`}
                     >
-                      {labelOf(p)}
+                      {p === 'all' ? t.or('platform-all', 'All platforms') : labelOf(p)}
                     </span>
                     {/* Only a connected platform can say how many of your
                         follows are live. Without an account, "0 live" would be
@@ -438,7 +442,7 @@ export default function PlatformSwitcher() {
                           on ? 'text-white/70' : 'text-textMuted'
                         }`}
                       >
-                        {countOf(p)} live
+                        {t.or('platform-live-count', `${countOf(p)} live`, { count: countOf(p) })}
                       </span>
                     )}
                   </button>
@@ -448,7 +452,7 @@ export default function PlatformSwitcher() {
                       onClick={() => openConnect()}
                       className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-1.5 py-1 text-[10.5px] leading-none text-textMuted outline-none transition-colors duration-150 hover:bg-white/[0.07] hover:text-textPrimary focus-visible:bg-white/[0.07]"
                     >
-                      Connect
+                      {t.or('platform-connect', 'Connect')}
                     </button>
                   )}
                   </div>
@@ -472,7 +476,7 @@ export default function PlatformSwitcher() {
                     room for the descenders in "Watching" and "YouTube", so the
                     tails of the g and the y were being shaved off. */}
                 <span className="truncate text-[10.5px] leading-[14px] text-textMuted">
-                  Watching on {providerLabel(watching)}
+                  {t.or('platform-watching-on', `Watching on ${providerLabel(watching)}`, { provider: providerLabel(watching) })}
                 </span>
               </div>
             )}

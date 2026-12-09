@@ -166,7 +166,7 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
                 <span className={`text-sm font-medium ${
                   compactViewSettings.selectedPresetId === preset.id ? 'text-accent' : 'text-textPrimary'
                 }`}>
-                  {preset.name}
+                  {t.or(`settings-compact-${preset.id}`, preset.name)}
                 </span>
                 {compactViewSettings.selectedPresetId === preset.id && (
                   <Check size={16} className="text-accent" />

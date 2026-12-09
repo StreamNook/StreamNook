@@ -19,6 +19,7 @@ import type {
   AutomationTrigger,
 } from '../types';
 import { makeKey, parseKey } from './providerKey';
+import { tOr } from '../i18n';
 
 /** Each Activity entry, sent to the windows watching the log (`emit_to`). */
 export const AUTOMATION_ACTIVITY_EVENT = 'automations://activity';
@@ -973,22 +974,30 @@ export function amountLabel(kind: AutomationEventKind): string | null {
 /** "just now", "3 min ago", "2 h ago", "yesterday", "4 days ago". */
 export function agoText(ms: number, now: number): string {
   const s = Math.max(0, Math.round((now - ms) / 1000));
-  if (s < 60) return 'just now';
+  if (s < 60) return tOr('automations-time-just-now', 'just now');
   const m = Math.round(s / 60);
-  if (m < 60) return `${m} min ago`;
+  if (m < 60) return tOr('automations-time-min-ago', `${m} min ago`, { count: m });
   const h = Math.round(m / 60);
-  if (h < 24) return `${h} h ago`;
+  if (h < 24) return tOr('automations-time-h-ago', `${h} h ago`, { count: h });
   const d = Math.round(h / 24);
-  return d === 1 ? 'yesterday' : `${d} days ago`;
+  return d === 1
+    ? tOr('automations-time-yesterday', 'yesterday')
+    : tOr('automations-time-days-ago', `${d} days ago`, { count: d });
 }
 
 /** How long since: "less than a minute", "12 minutes", "2 hours". */
 export function spanText(fromMs: number, now: number): string {
   const m = Math.max(0, Math.floor((now - fromMs) / 60_000));
-  if (m < 1) return 'less than a minute';
-  if (m < 60) return m === 1 ? '1 minute' : `${m} minutes`;
+  if (m < 1) return tOr('automations-span-under-min', 'less than a minute');
+  if (m < 60) {
+    return m === 1
+      ? tOr('automations-span-one-min', '1 minute')
+      : tOr('automations-span-mins', `${m} minutes`, { count: m });
+  }
   const h = Math.floor(m / 60);
-  return h === 1 ? '1 hour' : `${h} hours`;
+  return h === 1
+    ? tOr('automations-span-one-hour', '1 hour')
+    : tOr('automations-span-hours', `${h} hours`, { count: h });
 }
 
 /** A gap in seconds, short: "30 s", "1.5 min", "10 min". */
@@ -1000,9 +1009,11 @@ export function secondsText(s: number): string {
 
 /** A rule's record: "Hasn't acted yet", "Acted once, last 2 min ago". */
 export function actedText(count: number, lastMs: number | null, now: number): string {
-  if (count <= 0 || lastMs === null) return "Hasn't acted yet";
-  const times = count === 1 ? 'once' : `${count} times`;
-  return `Acted ${times}, last ${agoText(lastMs, now)}`;
+  if (count <= 0 || lastMs === null) return tOr('automations-not-acted-yet', "Hasn't acted yet");
+  const ago = agoText(lastMs, now);
+  return count === 1
+    ? tOr('automations-acted-once', `Acted once, last ${ago}`, { ago })
+    : tOr('automations-acted-many', `Acted ${count} times, last ${ago}`, { count, ago });
 }
 
 export const clockText = (ms: number): string =>
