@@ -1446,6 +1446,11 @@ pub struct Settings {
     pub multi_nook_slots: Vec<MultiNookSlot>,
     #[serde(default)]
     pub multi_nook_chat_hidden: bool,
+    /// Sliced only: the MultiNook toolbar slides away until pointed at, and
+    /// each slice's chat header folds to one line. Off unless chosen, and
+    /// never part of a preset's layout.
+    #[serde(default)]
+    pub multi_nook_tuck_bars: bool,
     /// Set once saved grid tiles at the old fixed 50% have moved to the
     /// player's Start volume. Absent on older files (false), so the move runs
     /// once there; `Default` is true, so a fresh install never runs it.
@@ -2250,6 +2255,7 @@ impl Default for Settings {
             error_reporting_enabled: true, // Diagnostics enabled by default
             multi_nook_slots: Vec::new(),
             multi_nook_chat_hidden: false,
+            multi_nook_tuck_bars: false,
             multi_nook_start_volume_adopted: true,
             multi_nook_layout: MultiNookLayout::default(),
             show_mod_logs: false,
@@ -3896,6 +3902,30 @@ mod backup_persistence_tests {
         assert_eq!(back.multi_nook_layout.caps_small_tiles(), Some(480));
         let grid = MultiNookLayout { mode: MultiNookLayoutMode::Grid, ..s.multi_nook_layout.clone() };
         assert_eq!(grid.caps_small_tiles(), None, "a grid has no small tiles");
+    }
+
+    #[test]
+    fn multi_nook_tuck_bars_reads_false_when_absent_and_round_trips() {
+        let mut v = serde_json::to_value(Settings::default()).unwrap();
+        v.as_object_mut().unwrap().remove("multi_nook_tuck_bars");
+        let parsed: Settings = serde_json::from_value(v).expect("an older file still loads");
+        assert!(!parsed.multi_nook_tuck_bars);
+
+        let mut s = Settings::default();
+        s.multi_nook_tuck_bars = true;
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert!(back.multi_nook_tuck_bars);
+    }
+
+    #[test]
+    fn multi_nook_tuck_bars_is_not_part_of_a_layout() {
+        let layout = serde_json::to_value(MultiNookLayout {
+            mode: MultiNookLayoutMode::Sliced,
+            ..MultiNookLayout::default()
+        })
+        .unwrap();
+        assert!(layout.get("multi_nook_tuck_bars").is_none());
+        assert!(layout.get("tuck_bars").is_none());
     }
 
     #[test]

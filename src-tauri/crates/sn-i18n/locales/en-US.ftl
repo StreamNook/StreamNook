@@ -181,6 +181,15 @@ chat-status-offline = Offline chat
 chat-status-combined = Combined chat
 # Twitch Shared Chat (two or more streamers sharing a live chat).
 chat-status-shared = Shared stream chat
+# A folded one-line chat header: the channel's stream has ended.
+chat-glance-offline = Offline
+# MultiNook Sliced layout switch: hide the toolbar and fold each chat header to one line.
+multinook-tuck-label = Make room for chat
+multinook-tuck-detail = Hides the control bar and shrinks each chat's header to one line. Point just above the streams for the controls.
+# Accessible name of the thin band at the top of the streams that brings the hidden MultiNook toolbar back.
+multinook-tuck-show-controls = Show MultiNook controls
+multinook-tuck-docked-one = 1 docked stream. Point here to see it.
+multinook-tuck-docked-many = { $count } docked streams. Point here to see them.
 chat-paused = Chat Paused
 chat-resume = Resume
 chat-send-placeholder = Send a message
