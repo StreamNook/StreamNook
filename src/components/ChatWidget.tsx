@@ -7,6 +7,7 @@ import { listen } from '@tauri-apps/api/event';
 import { openProfilePopup } from '../utils/openProfilePopup';
 import ChatSearchBar from './chat/ChatSearchBar';
 import { fitHeaderDensity } from './chat/fitHeaderDensity';
+import { CHAT_MESSAGE_LIMIT, composerLengthCounterShows } from '../utils/composerLength';
 import AutomodQueueStrip from './chat/AutomodQueueStrip';
 import DropsChatBar from './chat/DropsChatBar';
 import { useStreamerMode } from '../utils/streamerMode';
@@ -4725,7 +4726,9 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   );
 
   const [composerMultiline, setComposerMultiline] = useState(false);
-  const composerPaddingBottom = composerMultiline ? '20px' : '8px';
+  const showLengthCounter = composerLengthCounterShows(composerLength);
+  const composerClearance = composerMultiline && showLengthCounter;
+  const composerPaddingBottom = composerClearance ? '20px' : '8px';
 
   useEffect(() => {
     const textarea = inputRef.current;
@@ -4740,7 +4743,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     const placeholder = textarea.value ? '' : textarea.placeholder;
     if (placeholder) textarea.placeholder = '';
     const fontPx = composerFontSizePx ?? 14;
-    const extraBottom = composerMultiline ? 12 : 0;
+    const extraBottom = composerClearance ? 12 : 0;
     const singleLineCeiling = Math.ceil(fontPx * 1.4) + 22;
     const nextMultiline = !!textarea.value && textarea.scrollHeight - extraBottom > singleLineCeiling;
     const maxHeight = Math.max(120, fontPx * 6); // ~5-6 lines max
@@ -4752,7 +4755,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     if (nextMultiline !== composerMultiline) {
       setComposerMultiline(nextMultiline);
     }
-  }, [messageInput, composerFontSizePx, composerMultiline]);
+  }, [messageInput, composerFontSizePx, composerMultiline, composerClearance]);
 
   // Handle input changes and detect @ mentions
   // The composer's insert-at-caret, for uploads that finish after a render.
@@ -6950,12 +6953,12 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                   {/* The room's chat modes as one chip at the field's right edge. */}
                   {look.roomModesChip && <RoomModeIndicator view={look.roomModesChip} />}
                   {/* Length label, bottom-right of the field, clear of the chip. */}
-                  {composerLength > 0 && (
+                  {showLengthCounter && (
                     <span
                       className="pointer-events-none absolute bottom-1 z-10 flex items-center text-[10px] tabular-nums text-textSecondary/70"
                       style={{ right: 'calc(var(--sn-room-pad, 12px) - 4px)' }}
                     >
-                      <span className={composerLength > 500 ? 'text-error' : ''}>{composerLength}/500</span>
+                      <span className={composerLength > CHAT_MESSAGE_LIMIT ? 'text-error' : ''}>{composerLength}/{CHAT_MESSAGE_LIMIT}</span>
                     </span>
                   )}
                   {/* Squiggles go over the textarea, not under it — the input's
