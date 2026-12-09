@@ -34,7 +34,7 @@ import { MentionContextCard } from './mentions/MentionContextCard';
 import { isHomeRow, rowProvider } from '../utils/chatAuthority';
 import { useBlendedChatSource } from '../hooks/useBlendedChatSource';
 import { useBlendCompanions, type BlendCompanion } from '../hooks/useBlendCompanions';
-import { sendToSource } from '../utils/sendToSource';
+import { sendToSource, SourceSendRefused, sourceRefusedNote } from '../utils/sendToSource';
 import { refreshChatFrom, setChatFrom } from '../stores/chatFromStore';
 import { varyRepeat } from '../utils/sentContent';
 import { ReplyContextCard } from './chat/ReplyContextCard';
@@ -4443,6 +4443,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
         if (err instanceof OwnLineRefusedError) return;
         keepUnsent();
         if (err instanceof TwitchSlowModeError) return;
+        if (err instanceof SourceSendRefused) sourceRefusedNote(err);
         Logger.error('Failed to send message:', err);
         // A provider refusal carries the platform's own reason (timeout, slow
         // mode, banned word); showing it beats a generic retry prompt.

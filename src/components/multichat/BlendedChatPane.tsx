@@ -23,7 +23,7 @@ import type { MentionEntry, MentionPin } from '../../types';
 import { openProfilePopup } from '../../utils/openProfilePopup';
 import { PROVIDERS, PROVIDER_IDS, type ProviderId } from '../../types/providers';
 import { parseMessage, type BackendChatMessage } from '../../services/twitchChat';
-import { sendToSource, sourceKeyOf, sourceProviderOf } from '../../utils/sendToSource';
+import { sendToSource, sourceKeyOf, sourceProviderOf, SourceSendRefused, sourceRefusedNote } from '../../utils/sendToSource';
 import { useBlendedChatSource } from '../../hooks/useBlendedChatSource';
 import { useChatRestrictions } from '../../hooks/useChatRestriction';
 import { useTwitchSlowModes } from '../../hooks/useTwitchSlowMode';
@@ -708,10 +708,12 @@ export function BlendedChatPane({
       const refused = new Set(round.handedBack);
       let slowRefusal = false;
       let why = '';
+      const sourceRefusals: SourceSendRefused[] = [];
       results.forEach((result, i) => {
         if (result.status === 'fulfilled') return;
         const key = sourceKey(targets[i]);
         refused.add(key);
+        if (result.reason instanceof SourceSendRefused) sourceRefusals.push(result.reason);
         if (result.reason instanceof TwitchSlowModeError) slowRefusal = true;
         else {
           Logger.warn(`[Blended] send to ${key} failed:`, result.reason);
@@ -722,7 +724,10 @@ export function BlendedChatPane({
       if (keepWhileSending) {
         setPendingRooms((pending) => new Set([...pending].filter((key) => !targetKeys.includes(key))));
       }
-      if (useAppStore.getState().currentUser?.user_id !== accountId) return;
+      const sameAccount = useAppStore.getState().currentUser?.user_id === accountId;
+      const wordsComeBack = sameAccount && (draftVersion.current === submittedVersion || !textRef.current.trim());
+      for (const refusal of sourceRefusals) sourceRefusedNote(refusal, wordsComeBack ? undefined : body);
+      if (!sameAccount) return;
       const untouched = draftVersion.current === submittedVersion;
       const stillOpen = openChannels.current.some((c) => refused.has(sourceKey(c)));
       const latest = latestRound.current === round;

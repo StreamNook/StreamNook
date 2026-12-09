@@ -6,12 +6,15 @@ import { BlendedChatPane } from './BlendedChatPane';
 import { useChatRestrictions } from '../../hooks/useChatRestriction';
 import { useAppStore } from '../../stores/AppStore';
 import { OwnLineRefusedError, type OwnLineComposer } from '../../stores/chatConnectionStore';
+import { usePlatformAccountStore } from '../../stores/platformAccountStore';
 import * as outgoing from '../../utils/sendToSource';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const composers = vi.hoisted(() => new Set<import('../../stores/chatConnectionStore').OwnLineComposer>());
+const injected = vi.hoisted(() => vi.fn());
 vi.mock('../../stores/chatConnectionStore', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../stores/chatConnectionStore')>(),
+  injectSystemMessage: injected,
   subscribeOwnLines: (c: OwnLineComposer) => {
     composers.add(c);
     return () => composers.delete(c);
@@ -45,7 +48,7 @@ function pressEnter(input: HTMLInputElement) {
   return act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
 }
 
-async function mount(others: { channel: string; channelName: string }[] = []) {
+async function mount(others: { channel: string; channelName: string; provider?: 'youtube' }[] = []) {
   const alpha = { channel: 'alpha', channelName: 'Alpha' };
   const rootEl = document.createElement('div');
   document.body.appendChild(rootEl);
@@ -292,6 +295,59 @@ it('the Not sent note goes as soon as the restored words are edited', async () =
     await typeText(ui.input, 'hello!');
     await typeText(ui.input, 'hello');
     expect(ui.rootEl.textContent).not.toContain('Not sent:');
+  } finally {
+    ui.done();
+  }
+});
+
+async function mountWithYouTube() {
+  const previous = usePlatformAccountStore.getState().youtube;
+  usePlatformAccountStore.setState({ youtube: { ...previous, connected: true } });
+  injected.mockClear();
+  const ui = await mount([{ channel: 'yt', channelName: 'YT', provider: 'youtube' }]);
+  const notes = () => injected.mock.calls
+    .filter(([, message]) => String(message).startsWith('Your message was not sent'))
+    .map(([key, message]) => [key, message]);
+  return {
+    ...ui,
+    notes,
+    done: () => {
+      ui.done();
+      usePlatformAccountStore.setState({ youtube: previous });
+    },
+  };
+}
+
+it('a YouTube refusal with the line back in the box leaves one note without the words', async () => {
+  const ui = await mountWithYouTube();
+  try {
+    ui.send
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new outgoing.SourceSendRefused('youtube:yt', 'Chat is in members-only mode'));
+    await typeText(ui.input, 'hello');
+    await pressEnter(ui.input);
+    await settle(ui.send);
+    expect(ui.input.value).toBe('hello');
+    expect(ui.notes()).toEqual([['youtube:yt', 'Your message was not sent: Chat is in members-only mode.']]);
+  } finally {
+    ui.done();
+  }
+});
+
+it('a YouTube refusal while a new line is typed leaves one note with the words', async () => {
+  const ui = await mountWithYouTube();
+  try {
+    const youtube = answerLater();
+    ui.send.mockResolvedValueOnce(undefined).mockReturnValueOnce(youtube.promise.catch(() => {
+      throw new outgoing.SourceSendRefused('youtube:yt', 'Chat is in members-only mode');
+    }));
+    await typeText(ui.input, 'hello');
+    await pressEnter(ui.input);
+    await typeText(ui.input, 'something new');
+    youtube.refuse();
+    await settle(ui.send);
+    expect(ui.input.value).toBe('something new');
+    expect(ui.notes()).toEqual([['youtube:yt', 'Your message was not sent: Chat is in members-only mode. It said: hello']]);
   } finally {
     ui.done();
   }

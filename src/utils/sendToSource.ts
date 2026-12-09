@@ -59,23 +59,36 @@ export async function sendToSource(
     // YouTube and TikTok live chat have no reply threads, so a reply becomes an
     // @mention.
     const isMentionReply = (prov === 'youtube' || prov === 'tiktok') && !!reply;
-    const outcome = await invoke<{
-      message_id: string | null;
-      is_sent: boolean;
-      drop_reason: string | null;
-    }>('provider_send_message', {
-      provider: prov,
-      channel: c.channel.toLowerCase(),
-      text: isMentionReply ? `@${reply!.parentUser} ${text}` : text,
-      replyTo: isMentionReply ? null : reply?.parentId ?? null,
-    });
-    // The platform can accept the request and still refuse the message. Say so
-    // in the pane and rethrow so the composer can restore what was typed.
+    const key = `${prov}:${c.channel.toLowerCase()}`;
+    let outcome: { message_id: string | null; is_sent: boolean; drop_reason: string | null } | null;
+    try {
+      outcome = await invoke('provider_send_message', {
+        provider: prov,
+        channel: c.channel.toLowerCase(),
+        text: isMentionReply ? `@${reply!.parentUser} ${text}` : text,
+        replyTo: isMentionReply ? null : reply?.parentId ?? null,
+      });
+    } catch (err) {
+      const words = typeof err === 'string' ? err : err instanceof Error ? err.message : '';
+      throw new SourceSendRefused(key, words.trim() || 'Message not sent');
+    }
     if (outcome && outcome.is_sent === false) {
-      const reason = outcome.drop_reason || 'Message not sent';
-      const key = `${prov}:${c.channel.toLowerCase()}`;
-      injectSystemMessage(key, `Your message was not sent: ${reason}`, undefined, systemSourceFor(key));
-      throw new Error(reason);
+      throw new SourceSendRefused(key, outcome.drop_reason || 'Message not sent');
     }
   }
+}
+
+/** A non-Twitch source refused the line or could not be reached. The caller
+ *  posts the one chat note for `key`, since only it knows whether the words
+ *  are back in its box. */
+export class SourceSendRefused extends Error {
+  constructor(readonly key: string, readonly reason: string) {
+    super(reason);
+    this.name = 'SourceSendRefused';
+  }
+}
+
+export function sourceRefusedNote(err: SourceSendRefused, typed?: string): void {
+  const words = typed ? ` It said: ${typed}` : '';
+  injectSystemMessage(err.key, `Your message was not sent: ${err.reason.replace(/\.$/, '')}.${words}`, undefined, systemSourceFor(err.key));
 }
