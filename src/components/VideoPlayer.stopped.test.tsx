@@ -27,7 +27,7 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
-  useAppStore.setState({ streamUrl: OLD, isPlayerFullscreen: false });
+  useAppStore.setState({ streamUrl: OLD, isPlayerFullscreen: false, isRestartingStream: false });
 });
 
 afterEach(() => {
@@ -61,6 +61,24 @@ describe('StreamStoppedCard', () => {
     expect(card?.style.zIndex).toBe('var(--sn-z-player-fs-badge)');
   });
 
+  it('says Reloading with the button off while the restart runs', () => {
+    useAppStore.setState({ isRestartingStream: true });
+    act(() => root.render(<Player onReload={() => {}} />));
+    const card = host.querySelector('[data-stream-stopped]');
+    expect(card?.textContent).toContain('Reloading');
+    expect(card?.textContent).not.toContain('could not restart');
+    expect((card?.querySelector('button') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('comes back with its stopped words when the restart settles on the same stream', () => {
+    useAppStore.setState({ isRestartingStream: true });
+    act(() => root.render(<Player onReload={() => {}} />));
+    act(() => useAppStore.setState({ isRestartingStream: false }));
+    const card = host.querySelector('[data-stream-stopped]');
+    expect(card?.textContent).toContain('The stream stopped and could not restart on its own.');
+    expect((card?.querySelector('button') as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('a new stream URL clears it', async () => {
     act(() => root.render(<Player onReload={() => {}} />));
     expect(host.querySelector('[data-stream-stopped]')).not.toBeNull();
@@ -84,5 +102,10 @@ describe('VideoPlayer give-up (source pins)', () => {
   it('forgets the stopped state when the stream changes, and Reload asks for the stream that stopped', () => {
     expect(src).toContain('if (stoppedUrl !== null && stoppedUrl !== streamUrl) setStoppedUrl(null);');
     expect(src).toContain('restartStream({ ifUrl: url })');
+  });
+
+  it('keeps the card up through Reload, so a failed restart leaves it showing', () => {
+    const reload = src.slice(src.indexOf('onReload={(url) => {'), src.indexOf('restartStream({ ifUrl: url })'));
+    expect(reload).not.toContain('setStoppedUrl(null)');
   });
 });

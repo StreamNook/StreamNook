@@ -3770,7 +3770,6 @@ const VideoPlayer = () => {
       <StreamStoppedCard
         stoppedUrl={stoppedUrl}
         onReload={(url) => {
-          setStoppedUrl(null);
           void useAppStore.getState().restartStream({ ifUrl: url });
         }}
       />
@@ -4454,10 +4453,13 @@ const VideoPlayer = () => {
 
 /** Every automatic restart of `stoppedUrl` failed: said inside the player, on
  *  the layer its full-screen badges use, with a Reload for that stream. Shown
- *  only while that stream is still the one in the player. */
+ *  only while that stream is still the one in the player. While a restart runs
+ *  it says Reloading; a restart that leaves the same stream brings the stopped
+ *  words back, and a new stream URL clears it. */
 export function StreamStoppedCard({ stoppedUrl, onReload }: { stoppedUrl: string | null; onReload: (url: string) => void }) {
   const streamUrl = useAppStore((s) => s.streamUrl);
   const fullscreen = useAppStore((s) => s.isPlayerFullscreen);
+  const reloading = useAppStore((s) => s.isRestartingStream);
   return (
     <AnimatePresence>
       {stoppedUrl !== null && stoppedUrl === streamUrl && (
@@ -4477,14 +4479,17 @@ export function StreamStoppedCard({ stoppedUrl, onReload }: { stoppedUrl: string
             className="glass-flyout pointer-events-auto flex max-w-xs flex-col items-center gap-3 text-center"
             style={{ borderRadius: 16, padding: 20 }}
           >
-            <p className="text-sm font-medium text-textPrimary">The stream stopped and could not restart on its own.</p>
+            <p className="text-sm font-medium text-textPrimary">
+              {reloading ? 'Reloading the stream.' : 'The stream stopped and could not restart on its own.'}
+            </p>
             <button
               type="button"
+              disabled={reloading}
               onClick={() => onReload(stoppedUrl)}
-              className="glass-button flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium text-textPrimary"
+              className="glass-button flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium text-textPrimary disabled:cursor-default disabled:opacity-60"
             >
-              <RefreshCcw className="h-4 w-4" />
-              Reload
+              <RefreshCcw className={`h-4 w-4 ${reloading ? 'animate-spin' : ''}`} />
+              {reloading ? 'Reloading' : 'Reload'}
             </button>
           </div>
         </motion.div>
