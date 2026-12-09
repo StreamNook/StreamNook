@@ -11,7 +11,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 vi.mock('../bootPreload', () => ({ takePreloadedSettings: () => null }));
 
 import { useAppStore } from '../stores/AppStore';
-import { islandYieldsTo, islandZIndex, overPlayerMenuZIndex } from './overPlayerLayer';
+import { islandCollapsesOn, islandYieldsTo, islandZIndex, overPlayerMenuZIndex } from './overPlayerLayer';
 
 const MENU = 'var(--sn-z-titlebar-menu)';
 const PAGE = 'calc(var(--sn-z-over-player-lift, 0) + 9999)';
@@ -99,7 +99,15 @@ describe('DynamicIsland wiring (source pins)', () => {
   it('collapses when another layer opens, and drops its open layer at once', () => {
     expect(island).toContain('const otherLayerOpen = useAppStore((s) => islandYieldsTo(s, spotlightOpen));');
     const held = island.indexOf('if (isExpanded && !layerHeld) setLayerHeld(true);');
-    const yielded = island.indexOf('if (otherLayerOpen && isExpanded) {\n        setIsExpanded(false);\n        setLayerHeld(false);\n    }');
+    const yielded = island.indexOf(
+      '    if (layerWasOpen !== otherLayerOpen) {\n' +
+        '        setLayerWasOpen(otherLayerOpen);\n' +
+        '        if (islandCollapsesOn({ wasOpen: layerWasOpen, open: otherLayerOpen, expanded: isExpanded })) {\n' +
+        '            setIsExpanded(false);\n' +
+        '            setLayerHeld(false);\n' +
+        '        }\n' +
+        '    }',
+    );
     expect(held).toBeGreaterThan(-1);
     expect(yielded).toBeGreaterThan(held);
   });
@@ -107,7 +115,26 @@ describe('DynamicIsland wiring (source pins)', () => {
   it('keeps the hold on an ordinary close', () => {
     const close = island.slice(island.indexOf('const [layerHeld, setLayerHeld]'), island.indexOf('setTimeout(() => setLayerHeld(false), ISLAND_COLLAPSE_MS)'));
     expect(close.match(/setLayerHeld\(false\)/g)).toHaveLength(1);
-    expect(close).toContain('if (otherLayerOpen && isExpanded) {');
+    expect(close).toContain('if (islandCollapsesOn({');
+  });
+});
+
+describe('islandCollapsesOn', () => {
+  it('collapses the open island when Drops opens over it', () => {
+    expect(islandCollapsesOn({ wasOpen: false, open: true, expanded: true })).toBe(true);
+  });
+
+  it('keeps the island open when it is opened with Drops already up', () => {
+    expect(islandCollapsesOn({ wasOpen: true, open: true, expanded: true })).toBe(false);
+  });
+
+  it('does nothing to the island when Drops closes', () => {
+    expect(islandCollapsesOn({ wasOpen: true, open: false, expanded: true })).toBe(false);
+    expect(islandCollapsesOn({ wasOpen: true, open: false, expanded: false })).toBe(false);
+  });
+
+  it('leaves a closed island alone when a layer opens', () => {
+    expect(islandCollapsesOn({ wasOpen: false, open: true, expanded: false })).toBe(false);
   });
 });
 

@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useAppStore, type SettingsTab } from '../stores/AppStore';
 import { useTitleBarLifted } from '../hooks/useTitleBarAutoHide';
 import { exitPlayerFullscreenForBarAction } from '../utils/windowFullscreen';
-import { ISLAND_COLLAPSE_MS, islandYieldsTo, islandZIndex } from '../utils/overPlayerLayer';
+import { ISLAND_COLLAPSE_MS, islandCollapsesOn, islandYieldsTo, islandZIndex } from '../utils/overPlayerLayer';
 import { useBadgeSpotlightStore } from '../stores/badgeSpotlightStore';
 import { requestChangelog } from '../utils/changelogEvents';
 import { requestWallet } from '../utils/walletRequest';
@@ -2171,9 +2171,13 @@ const DynamicIsland = () => {
     if (isExpanded && !layerHeld) setLayerHeld(true);
     // Another layer opening collapses the island and drops its open layer at
     // once, so the closing panel never draws over the layer that just opened.
-    if (otherLayerOpen && isExpanded) {
-        setIsExpanded(false);
-        setLayerHeld(false);
+    const [layerWasOpen, setLayerWasOpen] = useState(otherLayerOpen);
+    if (layerWasOpen !== otherLayerOpen) {
+        setLayerWasOpen(otherLayerOpen);
+        if (islandCollapsesOn({ wasOpen: layerWasOpen, open: otherLayerOpen, expanded: isExpanded })) {
+            setIsExpanded(false);
+            setLayerHeld(false);
+        }
     }
     useEffect(() => {
         if (isExpanded) return;

@@ -23,6 +23,15 @@ export function islandYieldsTo(s: Parameters<typeof layerOverHomeOpen>[0] & { cl
 }
 
 /**
+ * The open island folds away when a layer it gives way to opens, not while one
+ * is open: opening the island over Drops or Whispers keeps it open, and a
+ * layer closing leaves it alone.
+ */
+export function islandCollapsesOn(state: { wasOpen: boolean; open: boolean; expanded: boolean }): boolean {
+  return state.expanded && state.open && !state.wasOpen;
+}
+
+/**
  * The notification island's inline z-index. Lifted with the bar, it takes the
  * bar's menu layer (over the player's full screen only while open). Open
  * otherwise, it is a page-level menu over the player. Collapsed, it returns
