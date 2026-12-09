@@ -161,7 +161,9 @@ function CommandPaletteDialog() {
   const openedAt = useAppStore((s) => s.commandPaletteOpenedAt);
   const seed = useAppStore((s) => s.commandPaletteSeed);
 
-  const [query, setQuery] = useState('');
+  // The dialog mounts fresh on every open, so it starts from the handed-over
+  // text with the first row active.
+  const [query, setQuery] = useState(seed);
   const [activeIndex, setActiveIndex] = useState(0);
   // Search results remember the query they answered. What the palette shows
   // is derived from that: nothing below two characters, and a result set
@@ -233,17 +235,6 @@ function CommandPaletteDialog() {
     };
   }, []);
 
-  // Reset state every time the palette opens. Done during render on the
-  // closed-to-open transition so the stale query never paints; results are
-  // derived from the query, so clearing it clears them too.
-  const [wasOpen, setWasOpen] = useState(isOpen);
-  if (isOpen !== wasOpen) {
-    setWasOpen(isOpen);
-    if (isOpen) {
-      setQuery(seed);
-      setActiveIndex(0);
-    }
-  }
   useEffect(() => {
     if (!isOpen) return;
     queueMicrotask(() => inputRef.current?.focus());
