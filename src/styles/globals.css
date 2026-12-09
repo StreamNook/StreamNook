@@ -6666,6 +6666,20 @@ html[data-fs-chat-push="left"] .video-player-container .plyr--fullscreen-fallbac
   z-index: var(--sn-z-player-fs-popover);
 }
 
+/* The stream stopped card centers on the picture: the whole screen, or the
+   part beside full-screen chat when chat keeps beside the video. */
+.video-player-container:has(.plyr--fullscreen-fallback) [data-stream-stopped] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--sn-z-player-fs-badge);
+}
+html[data-fs-chat-push="right"] .video-player-container:has(.plyr--fullscreen-fallback) [data-stream-stopped] {
+  right: var(--fs-chat-width, 340px);
+}
+html[data-fs-chat-push="left"] .video-player-container:has(.plyr--fullscreen-fallback) [data-stream-stopped] {
+  left: var(--fs-chat-width, 340px);
+}
+
 /* Custom overlay positioning for Plyr fullscreen mode */
 /* When Plyr goes fullscreen, ensure our custom overlays are still visible */
 /* Unprefixed :fullscreen only, and never in the same list as a selector that

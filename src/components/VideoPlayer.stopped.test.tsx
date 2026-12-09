@@ -53,12 +53,24 @@ describe('StreamStoppedCard', () => {
     expect(onReload).toHaveBeenCalledWith(OLD);
   });
 
-  it('takes the full-screen badge layer while the player is full screen', () => {
+  it('leaves its full-screen place to globals.css, with no inline lift', () => {
     useAppStore.setState({ isPlayerFullscreen: true });
     act(() => root.render(<Player onReload={() => {}} />));
     const card = host.querySelector<HTMLElement>('[data-stream-stopped]');
-    expect(card?.style.position).toBe('fixed');
-    expect(card?.style.zIndex).toBe('var(--sn-z-player-fs-badge)');
+    expect(card?.getAttribute('style') ?? '').not.toContain('fixed');
+    expect(card?.style.zIndex).toBe('');
+  });
+
+  it('centers on the picture beside full-screen chat, by the same insets the full-screen player uses', () => {
+    const css = readFileSync(resolve(__dirname, '../styles/globals.css'), 'utf8').replace(/\r\n/g, '\n');
+    const card = '.video-player-container:has(.plyr--fullscreen-fallback) [data-stream-stopped]';
+    expect(css).toContain(`${card} {\n  position: fixed;\n  inset: 0;\n  z-index: var(--sn-z-player-fs-badge);\n}`);
+    expect(css).toContain(`html[data-fs-chat-push="right"] ${card} {\n  right: var(--fs-chat-width, 340px);\n}`);
+    expect(css).toContain(`html[data-fs-chat-push="left"] ${card} {\n  left: var(--fs-chat-width, 340px);\n}`);
+    const src = readFileSync(resolve(__dirname, 'VideoPlayer.tsx'), 'utf8');
+    const stopped = src.slice(src.indexOf('export function StreamStoppedCard'), src.indexOf('function StreamReconnectingPill'));
+    expect(stopped).not.toContain('isPlayerFullscreen');
+    expect(stopped).not.toContain('--sn-z-player-fs-badge');
   });
 
   it('says Reloading with the button off while the restart runs', () => {

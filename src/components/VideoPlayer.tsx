@@ -4458,7 +4458,6 @@ const VideoPlayer = () => {
  *  words back, and a new stream URL clears it. */
 export function StreamStoppedCard({ stoppedUrl, onReload }: { stoppedUrl: string | null; onReload: (url: string) => void }) {
   const streamUrl = useAppStore((s) => s.streamUrl);
-  const fullscreen = useAppStore((s) => s.isPlayerFullscreen);
   const reloading = useAppStore((s) => s.isRestartingStream);
   return (
     <AnimatePresence>
@@ -4470,7 +4469,6 @@ export function StreamStoppedCard({ stoppedUrl, onReload }: { stoppedUrl: string
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center p-4"
-          style={fullscreen ? { position: 'fixed', zIndex: 'var(--sn-z-player-fs-badge)' } : undefined}
         >
           <div
             role="alert"
