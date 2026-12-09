@@ -112,6 +112,10 @@ it('a line one room refuses stays in the box when the other room answers last', 
     });
     expect(ui.input.value).toBe('hello');
     expect(ui.rootEl.textContent).toContain('Not sent: you are sending messages too quickly');
+
+    await pressEnter(ui.input);
+    await settle(ui.send);
+    expect(roomsFrom(ui.send, 4)).toEqual(['alpha']);
   } finally {
     ui.done();
   }
@@ -170,6 +174,92 @@ it('a room handed back and a room that rejects are both in the next send', async
     await settle(ui.send);
     expect(roomsFrom(ui.send, 2)).toEqual(['alpha', 'beta']);
     expect(ui.input.value).toBe('');
+  } finally {
+    ui.done();
+  }
+});
+
+function answerLater() {
+  const answer: { post: () => void; refuse: () => void; promise: Promise<void> } = {
+    post: () => {},
+    refuse: () => {},
+    promise: Promise.resolve(),
+  };
+  answer.promise = new Promise<void>((resolve, reject) => {
+    answer.post = () => resolve();
+    answer.refuse = () => reject(new Error('Twitch refused it'));
+  });
+  return answer;
+}
+
+async function refuseBothRooms(ui: Awaited<ReturnType<typeof mount>>) {
+  ui.send
+    .mockRejectedValueOnce(new Error('Twitch refused it'))
+    .mockRejectedValueOnce(new Error('Twitch refused it'));
+  await typeText(ui.input, 'hello');
+  await pressEnter(ui.input);
+  await settle(ui.send);
+  expect(ui.input.value).toBe('hello');
+}
+
+it('an edit during Send again still narrows the next send to the room that refused', async () => {
+  const ui = await mount([{ channel: 'beta', channelName: 'Beta' }]);
+  try {
+    await refuseBothRooms(ui);
+    const alpha = answerLater();
+    const beta = answerLater();
+    ui.send.mockReturnValueOnce(alpha.promise).mockReturnValueOnce(beta.promise);
+    await pressEnter(ui.input);
+    expect(roomsFrom(ui.send, 2)).toEqual(['alpha', 'beta']);
+    await typeText(ui.input, 'hello there');
+    beta.post();
+    alpha.refuse();
+    await settle(ui.send);
+    expect(ui.input.value).toBe('hello there');
+
+    await pressEnter(ui.input);
+    await settle(ui.send);
+    expect(roomsFrom(ui.send, 4)).toEqual(['alpha']);
+  } finally {
+    ui.done();
+  }
+});
+
+it('a box cleared during Send again gets the line back with only the refusing room', async () => {
+  const ui = await mount([{ channel: 'beta', channelName: 'Beta' }]);
+  try {
+    await refuseBothRooms(ui);
+    const alpha = answerLater();
+    const beta = answerLater();
+    ui.send.mockReturnValueOnce(alpha.promise).mockReturnValueOnce(beta.promise);
+    await pressEnter(ui.input);
+    await typeText(ui.input, '');
+    beta.post();
+    alpha.refuse();
+    await settle(ui.send);
+    expect(ui.input.value).toBe('hello');
+
+    await pressEnter(ui.input);
+    await settle(ui.send);
+    expect(roomsFrom(ui.send, 4)).toEqual(['alpha']);
+  } finally {
+    ui.done();
+  }
+});
+
+it('a line handed back after a clean round goes only to that room next', async () => {
+  const ui = await mount([{ channel: 'beta', channelName: 'Beta' }]);
+  try {
+    await typeText(ui.input, 'hello');
+    await pressEnter(ui.input);
+    await settle(ui.send);
+    expect(ui.input.value).toBe('');
+
+    await act(async () => { await handBack(null, 'hello'); });
+    expect(ui.input.value).toBe('hello');
+    await pressEnter(ui.input);
+    await settle(ui.send);
+    expect(roomsFrom(ui.send, 2)).toEqual(['alpha']);
   } finally {
     ui.done();
   }

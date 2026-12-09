@@ -364,6 +364,7 @@ export function BlendedChatPane({
   openChannels.current = channels;
   const draftVersion = useRef(0);
   const sendRounds = useRef(new Set<{ body: string; handedBack: Set<string> }>());
+  const latestRound = useRef<{ body: string; handedBack: Set<string> } | null>(null);
   const [pendingRooms, setPendingRooms] = useState<Set<string>>(() => new Set());
   const version = draftVersion.current;
   const reviseDraft = useCallback(() => {
@@ -698,6 +699,7 @@ export function BlendedChatPane({
     }
     const round = { body, handedBack: new Set<string>() };
     sendRounds.current.add(round);
+    latestRound.current = round;
     const attempts = targets.map((c) => queueSend(c, () => replyingTo
       ? sendToSource(c, body, { parentId: replyingTo.messageId, parentUser: replyingTo.username })
       : sendToSource(c, body)));
@@ -723,7 +725,9 @@ export function BlendedChatPane({
       if (useAppStore.getState().currentUser?.user_id !== accountId) return;
       const untouched = draftVersion.current === submittedVersion;
       const stillOpen = openChannels.current.some((c) => refused.has(sourceKey(c)));
+      const latest = latestRound.current === round;
       if (untouched) setRetryRooms(refused.size && (stillOpen || keepWhileSending) ? refused : null);
+      else if (latest) setRetryRooms((rooms) => rooms && refused.size && (stillOpen || keepWhileSending) ? refused : null);
       if (!refused.size) {
         if (untouched && keepWhileSending) {
           setText('');
@@ -738,6 +742,7 @@ export function BlendedChatPane({
         setText(text);
         setReplyingTo((current) => current ?? replyingTo);
         if (!slowRefusal && why) setRefusedNote({ text, reason: why });
+        if (latest && stillOpen) setRetryRooms(refused);
       }
     });
   };
