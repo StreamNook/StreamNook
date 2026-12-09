@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback, useId } from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import ChatMessageList from './ChatMessageList';
 import { invoke } from '@tauri-apps/api/core';
@@ -44,6 +44,7 @@ import { historyKey as chatterHistoryKey } from '../utils/chatterIdentity';
 import { streamProvider } from '../utils/streamProvider';
 import type { ProviderId } from '../types/providers';
 import { useT } from '../i18n';
+import { TUCK_CONCEAL_MS, TUCK_REVEAL_MS, useTuckReveal } from './multi-nook/tuckReveal';
 import { CaretDown, ChatCircle, Chats, Funnel, Lightning, PaperPlaneTilt, PushPin, Timer, UsersThree, WarningCircle, X } from 'phosphor-react';
 import {
   extractComposerEmotes,
@@ -269,6 +270,80 @@ export interface ChatWidgetChannelOverride {
    *  elsewhere — notably the platform connect prompt, which in a popout lives in
    *  the Connections settings tab instead. */
   context?: 'main' | 'multichat';
+  /** MultiNook's "Make room for chat": the header folds to one 18px line (state,
+   *  viewers, uptime) and its full row slides out below that line when the line
+   *  is pointed at. */
+  header_tucked?: boolean;
+}
+
+/** The live numbers, one object: viewers (opening the viewers list on Twitch)
+ *  and uptime, whose text the widget's own tick writes into `uptimeSpanRef`. */
+function ChatHeaderStats({
+  showViewers,
+  showUptime,
+  viewerCount,
+  viewersButton,
+  viewersOpen,
+  onToggleViewers,
+  uptimeSpanRef,
+  compact = false,
+}: {
+  showViewers: boolean;
+  showUptime: boolean;
+  viewerCount: number | null;
+  viewersButton: boolean;
+  viewersOpen: boolean;
+  onToggleViewers: () => void;
+  uptimeSpanRef: React.RefObject<HTMLSpanElement | null>;
+  compact?: boolean;
+}) {
+  if ((!showViewers || viewerCount === null) && !showUptime) return null;
+  const iconSize = compact ? 11 : 13;
+  return (
+    <div
+      className={`chrome-glaze chrome-glaze--flat chat-header-stats ${showViewers ? '' : 'chat-header-stats--uptime-only'} ${
+        compact ? '!h-4 !gap-1.5 !px-1.5 !text-[10.5px]' : ''
+      }`}
+    >
+      {showViewers && viewerCount !== null && (
+        viewersButton ? (
+          // The count opens the viewers list, as on twitch.tv.
+          <Tooltip content={viewersOpen ? 'Back to chat' : 'See who is watching'} side="bottom">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleViewers();
+              }}
+              className="chat-header-stat chat-header-stat--button pointer-events-auto"
+              aria-label="Viewers list"
+              aria-pressed={viewersOpen}
+            >
+              <UsersThree size={iconSize} weight="fill" />
+              {viewerCount.toLocaleString()}
+            </button>
+          </Tooltip>
+        ) : (
+          <Tooltip content="Watching now" side="bottom">
+            <span className="chat-header-stat cursor-default pointer-events-auto">
+              <UsersThree size={iconSize} weight="fill" />
+              {viewerCount.toLocaleString()}
+            </span>
+          </Tooltip>
+        )
+      )}
+      {showViewers && viewerCount !== null && showUptime && <span className="chat-header-rule" aria-hidden />}
+      {showUptime && (
+        <Tooltip content="Live for" side="bottom">
+          <span className="chat-header-stat chat-header-uptime cursor-default pointer-events-auto">
+            <Timer size={iconSize} weight="bold" />
+            {/* No children: the widget's tick owns its text. */}
+            <span ref={uptimeSpanRef} />
+          </span>
+        </Tooltip>
+      )}
+    </div>
+  );
 }
 
 export interface ChatWidgetProps {
@@ -1641,6 +1716,22 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     ro.observe(chromeEl);
     return () => ro.disconnect();
   }, [chromeEl]);
+  // Folded to one line (MultiNook's "Make room for chat"): pointing at the line
+  // slides the full row out below it, with the toolbar's hold and release rules.
+  const headerTucked = channelOverride?.header_tucked === true;
+  const glanceRef = useRef<HTMLDivElement | null>(null);
+  const revealRowRef = useRef<HTMLDivElement | null>(null);
+  const [revealRowEl, setRevealRowEl] = useState<HTMLDivElement | null>(null);
+  const setRevealRow = useCallback((el: HTMLDivElement | null) => {
+    revealRowRef.current = el;
+    setRevealRowEl(el);
+  }, []);
+  const headerReveal = useTuckReveal({
+    active: headerTucked,
+    triggerRef: glanceRef,
+    panelRef: revealRowRef,
+    menuSelector: '[aria-haspopup][aria-expanded="true"]',
+  });
   // The header row compacts in place instead of pushing its last controls past
   // the edge, where the header clips them (a moderator's Chat / Mods switch is
   // wide enough to do that at an ordinary chat width). Five steps, each giving
@@ -5583,6 +5674,20 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // poll / prediction cards, then the pinned message.
   const chromeBottom = Math.max(chromeHeight, blendBarEl ? blendBarBottom : 0);
   const overlayTop = chromeBottom + 8;
+  const headerStats = {
+    showViewers: viewerCount !== null && !streamerModeActive,
+    showUptime: Boolean(liveStartedAt) && (!isMainSurface || Boolean(channelOverride)),
+    viewerCount,
+    viewersButton: isTwitch && !!currentStream,
+    viewersOpen: activeView === 'viewers',
+    onToggleViewers: () => setActiveView(activeView === 'viewers' ? 'chat' : 'viewers'),
+    uptimeSpanRef,
+  };
+  // Folded, the full header row lives in the row that slides out under the
+  // glance line, outside the measured chrome, so revealing it never moves
+  // the chat or the overlays under it.
+  const placeShelf = (shelf: React.ReactNode) =>
+    headerTucked ? (revealRowEl ? createPortal(shelf, revealRowEl) : null) : shelf;
   // The action capsule only renders when it would hold at least one button.
   // Dock this chat (keep it open beside whatever stream plays), or close it
   // when it is a docked chat. `provider` is this widget's own platform, so a
@@ -5878,9 +5983,37 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
             background, edge and shadow, and the hype train card floats under
             it as its own glaze card, never sitting on that square shelf. The
             gap around the card passes clicks through to the chat. */}
-        <div ref={setChromeEl} onWheel={forwardHeaderWheel} className="pointer-events-none absolute top-0 left-0 right-0 z-10 has-[.sn-tabs-unfolded]:z-[45] overflow-x-clip flex flex-col">
-          {/* The tint follows Glassiness: 10% of the rows show through at full
-              glass, none at 0%, where the blur is stripped too. */}
+        <div ref={setChromeEl} data-chat-chrome="" onWheel={forwardHeaderWheel} className="pointer-events-none absolute top-0 left-0 right-0 z-10 has-[.sn-tabs-unfolded]:z-[45] overflow-x-clip flex flex-col">
+          {/* Folded: one 18px line that never moves. The live state, then
+              the numbers at the stats' usual right inset. Clicking it does
+              what clicking the header row does. */}
+          {headerTucked && (
+            <div
+              ref={glanceRef}
+              data-chat-glance=""
+              {...headerReveal.triggerProps}
+              onClick={pinnedMessages.length > 0 ? togglePinned : undefined}
+              className={`pointer-events-auto flex h-[18px] items-center gap-1.5 border-b border-borderSubtle px-3 backdrop-blur-ultra ${
+                pinnedMessages.length > 0 ? 'cursor-pointer' : ''
+              }`}
+              style={{ backgroundColor: 'color-mix(in srgb, var(--color-background) calc(100% - 10% * var(--glass-strength, 1)), transparent)' }}
+            >
+              <span className={`chat-header-dot ${isConnected ? '' : 'chat-header-dot--off'}`} aria-hidden />
+              {!isConnected ? (
+                <span className="truncate text-[10.5px] font-medium leading-none text-textSecondary">
+                  {t('chat-status-disconnected')}
+                </span>
+              ) : knownOffline && !liveStartedAt ? (
+                <span className="truncate text-[10.5px] leading-none text-textMuted">{t('chat-glance-offline')}</span>
+              ) : null}
+              <div className="ml-auto flex shrink-0 items-center">
+                <ChatHeaderStats {...headerStats} showUptime={headerStats.showUptime && !knownOffline} compact />
+              </div>
+            </div>
+          )}
+          {placeShelf(
+          /* The tint follows Glassiness: 10% of the rows show through at full
+              glass, none at 0%, where the blur is stripped too. */
           <div className={`pointer-events-auto px-3 py-1.5 border-b backdrop-blur-ultra shadow-[0_8px_18px_-12px_rgba(0,0,0,0.7)] ${
             isSharedChat && !currentHypeTrain ? 'iridescent-border' : 'border-borderSubtle'
           }`} style={{ backgroundColor: 'color-mix(in srgb, var(--color-background) calc(100% - 10% * var(--glass-strength, 1)), transparent)' }}>
@@ -6138,58 +6271,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                       window the player bar now shows live uptime permanently
                       (SN-789), so keep uptime in the chat header only for
                       playerless panes (MultiChat, popout chat, Compact View). */}
-                  {(() => {
-                    const showHeaderUptime = Boolean(liveStartedAt) && (!isMainSurface || Boolean(channelOverride));
-                    const showHeaderViewers = viewerCount !== null && !streamerModeActive;
-                    if (!showHeaderViewers && !showHeaderUptime) return null;
-                    return (
-                    <div
-                      className={`chrome-glaze chrome-glaze--flat chat-header-stats ${
-                        showHeaderViewers ? '' : 'chat-header-stats--uptime-only'
-                      }`}
-                    >
-                      {showHeaderViewers && (
-                        isTwitch && currentStream ? (
-                          // The count opens the viewers list, as on twitch.tv.
-                          <Tooltip content={activeView === 'viewers' ? 'Back to chat' : 'See who is watching'} side="bottom">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setActiveView(activeView === 'viewers' ? 'chat' : 'viewers');
-                              }}
-                              className="chat-header-stat chat-header-stat--button pointer-events-auto"
-                              aria-label="Viewers list"
-                              aria-pressed={activeView === 'viewers'}
-                            >
-                              <UsersThree size={13} weight="fill" />
-                              {viewerCount.toLocaleString()}
-                            </button>
-                          </Tooltip>
-                        ) : (
-                          <Tooltip content="Watching now" side="bottom">
-                            <span className="chat-header-stat cursor-default pointer-events-auto">
-                              <UsersThree size={13} weight="fill" />
-                              {viewerCount.toLocaleString()}
-                            </span>
-                          </Tooltip>
-                        )
-                      )}
-                      {showHeaderViewers && showHeaderUptime && (
-                        <span className="chat-header-rule" aria-hidden />
-                      )}
-                      {showHeaderUptime && (
-                        <Tooltip content="Live for" side="bottom">
-                          <span className="chat-header-stat chat-header-uptime cursor-default pointer-events-auto">
-                            <Timer size={13} weight="bold" />
-                            {/* No children: the tick above owns its text. */}
-                            <span ref={uptimeSpanRef} />
-                          </span>
-                        </Tooltip>
-                      )}
-                    </div>
-                    );
-                  })()}
+                  {!headerTucked && <ChatHeaderStats {...headerStats} />}
                   {hasHeaderActions && (
                     <div className="chrome-glaze chrome-glaze--flat chat-header-cluster pointer-events-auto">
                   {/* Viewers list, grouped by role: the full roster where the
@@ -6251,8 +6333,24 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
           </div>
           {/* The dock's tab row, right under the stream-info row, on the shelf. */}
           {dockTabs && <ChatDockTabs />}
-          </div>
+          </div>,
+          )}
         </div>
+        {headerTucked && (
+          <div
+            className="pointer-events-none absolute left-0 right-0 z-[45] overflow-hidden"
+            style={{ top: chromeHeight }}
+          >
+            <div
+              ref={setRevealRow}
+              data-chat-reveal-row=""
+              style={{
+                transform: headerReveal.shown ? 'translateY(0)' : 'translateY(-100%)',
+                transition: `transform ${headerReveal.shown ? TUCK_REVEAL_MS : TUCK_CONCEAL_MS}ms ease-out`,
+              }}
+            />
+          </div>
+        )}
 
         {/* Staging area removed - using direct rendering with ResizeObserver */}
 
