@@ -11,7 +11,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 vi.mock('../bootPreload', () => ({ takePreloadedSettings: () => null }));
 
 import { useAppStore } from '../stores/AppStore';
-import { islandCollapsesOn, islandYieldsTo, islandZIndex, overPlayerMenuZIndex } from './overPlayerLayer';
+import { islandCollapsesOn, islandOpenLayers, islandYieldsTo, islandZIndex, overPlayerMenuZIndex } from './overPlayerLayer';
 
 const MENU = 'var(--sn-z-titlebar-menu)';
 const PAGE = 'calc(var(--sn-z-over-player-lift, 0) + 9999)';
@@ -97,12 +97,12 @@ describe('DynamicIsland wiring (source pins)', () => {
   });
 
   it('collapses when another layer opens, and drops its open layer at once', () => {
-    expect(island).toContain('const otherLayerOpen = useAppStore((s) => islandYieldsTo(s, spotlightOpen));');
+    expect(island).toContain('const openLayers = useAppStore((s) => islandOpenLayers(s, spotlightOpen));');
     const held = island.indexOf('if (isExpanded && !layerHeld) setLayerHeld(true);');
     const yielded = island.indexOf(
-      '    if (layerWasOpen !== otherLayerOpen) {\n' +
-        '        setLayerWasOpen(otherLayerOpen);\n' +
-        '        if (islandCollapsesOn({ wasOpen: layerWasOpen, open: otherLayerOpen, expanded: isExpanded })) {\n' +
+      '    if (layersWereOpen !== openLayers) {\n' +
+        '        setLayersWereOpen(openLayers);\n' +
+        '        if (islandCollapsesOn({ wasOpen: layersWereOpen, open: openLayers, expanded: isExpanded })) {\n' +
         '            setIsExpanded(false);\n' +
         '            setLayerHeld(false);\n' +
         '        }\n' +
@@ -121,20 +121,46 @@ describe('DynamicIsland wiring (source pins)', () => {
 
 describe('islandCollapsesOn', () => {
   it('collapses the open island when Drops opens over it', () => {
-    expect(islandCollapsesOn({ wasOpen: false, open: true, expanded: true })).toBe(true);
+    expect(islandCollapsesOn({ wasOpen: '', open: 'drops', expanded: true })).toBe(true);
+  });
+
+  it('collapses the open island when a second layer opens over Drops', () => {
+    expect(islandCollapsesOn({ wasOpen: 'drops', open: 'drops,palette', expanded: true })).toBe(true);
   });
 
   it('keeps the island open when it is opened with Drops already up', () => {
-    expect(islandCollapsesOn({ wasOpen: true, open: true, expanded: true })).toBe(false);
+    expect(islandCollapsesOn({ wasOpen: 'drops', open: 'drops', expanded: true })).toBe(false);
   });
 
-  it('does nothing to the island when Drops closes', () => {
-    expect(islandCollapsesOn({ wasOpen: true, open: false, expanded: true })).toBe(false);
-    expect(islandCollapsesOn({ wasOpen: true, open: false, expanded: false })).toBe(false);
+  it('does nothing to the island when a layer closes', () => {
+    expect(islandCollapsesOn({ wasOpen: 'drops,palette', open: 'drops', expanded: true })).toBe(false);
+    expect(islandCollapsesOn({ wasOpen: 'drops', open: '', expanded: true })).toBe(false);
+    expect(islandCollapsesOn({ wasOpen: 'drops', open: '', expanded: false })).toBe(false);
   });
 
   it('leaves a closed island alone when a layer opens', () => {
-    expect(islandCollapsesOn({ wasOpen: false, open: true, expanded: false })).toBe(false);
+    expect(islandCollapsesOn({ wasOpen: '', open: 'drops', expanded: false })).toBe(false);
+  });
+});
+
+describe('islandOpenLayers', () => {
+  const layerOverHome = readFileSync(resolve(__dirname, '../stores/layerOverHome.ts'), 'utf8');
+  const source = readFileSync(resolve(__dirname, 'overPlayerLayer.ts'), 'utf8');
+
+  it('names every layer drawn over Home except Settings, so a layer added there is not missed here', () => {
+    const body = layerOverHome.slice(layerOverHome.indexOf('export function layerOverHomeOpen'), layerOverHome.indexOf('export function useLayerOverHomeOpen'));
+    const fields = [...body.matchAll(/\bs\.(\w+)/g)].map((m) => m[1]);
+    expect(fields).toContain('showDropsOverlay');
+    for (const field of new Set(fields)) {
+      if (field === 'isSettingsOpen') continue;
+      expect(source, field).toContain(`s.${field}`);
+    }
+  });
+
+  it('keys Drops and the palette together, in a fixed order', () => {
+    const s = { ...useAppStore.getState(), showDropsOverlay: true, isCommandPaletteOpen: true, isSettingsOpen: true };
+    expect(islandOpenLayers(s, false)).toBe('drops,palette');
+    expect(islandOpenLayers(s, true)).toBe('drops,palette,badgeSpotlight');
   });
 });
 
