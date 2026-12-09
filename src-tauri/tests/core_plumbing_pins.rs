@@ -206,7 +206,7 @@ fn the_earning_paths_take_the_lock_and_look_for_main() {
         after_lock,
         &[
             "let _aim = crate::services::watch_start::earning_aim().await;",
-            "if !crate::services::window_visibility::window_open(&app, \"main\") {\n            return;\n        }",
+            "if !crate::services::window_visibility::window_open(&app, \"main\") {\n                return;\n            }",
             "GRID_SEQ.load(Ordering::Acquire) != seq",
             "monitor_watched_channel(",
             "register_active_channel(&channel.id)",
