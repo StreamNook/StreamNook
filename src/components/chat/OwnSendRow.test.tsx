@@ -28,6 +28,13 @@ it('Sending is a quiet word with no actions', async () => {
   row.done();
 });
 
+it('Held for moderator review is a quiet line with no actions', async () => {
+  const row = await draw({ ...base, state: 'held' });
+  expect(row.host.textContent).toBe('Held for moderator review');
+  expect(row.host.querySelectorAll('button')).toHaveLength(0);
+  row.done();
+});
+
 it('May not have posted offers Restore only, which puts it in the box', async () => {
   const row = await draw({ ...base, state: 'unconfirmed' });
   expect(row.host.textContent).toContain('May not have posted');

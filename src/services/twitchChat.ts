@@ -148,7 +148,7 @@ export interface BuiltInStamp {
 
 /** An own row's send state, with what a Resend or Put in box needs. */
 export interface OwnSendState {
-  state: 'sending' | 'unconfirmed' | 'refused';
+  state: 'sending' | 'unconfirmed' | 'refused' | 'held';
   /** Why Twitch did not post it, in plain words (refused rows). */
   reason?: string;
   /** The chat key the line was sent to. */

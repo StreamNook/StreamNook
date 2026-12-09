@@ -323,6 +323,42 @@ describe('a refused line', () => {
     }
   });
 
+  it('a msg_rejected NOTICE leaves the line held for review, never handed back', async () => {
+    const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
+    await openRooms('automod');
+    const refused = vi.fn(() => 'restored' as const);
+    const off = subscribeOwnLines({ refused, put: () => false });
+    try {
+      await sendChannelMessage('automod', 'checked by mods', viewer);
+      frame({ type: 'NOTICE', channel: 'automod', msg_id: 'msg_rejected', message: 'Your message is being checked by mods and has not been sent.' });
+      expect(refused).not.toHaveBeenCalled();
+      const [row] = await ownRows('automod');
+      expect(row.own_send).toMatchObject({ state: 'held', text: 'checked by mods' });
+    } finally {
+      off();
+    }
+  });
+
+  it('a msg_rejected_mandatory NOTICE still hands the line back', async () => {
+    const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
+    await openRooms('mandatory');
+    const handed: string[] = [];
+    const off = subscribeOwnLines({
+      refused: (line) => {
+        handed.push(line.text);
+        return 'restored';
+      },
+      put: () => false,
+    });
+    try {
+      await sendChannelMessage('mandatory', 'blocked words', viewer);
+      frame({ type: 'NOTICE', channel: 'mandatory', msg_id: 'msg_rejected_mandatory', message: 'Your message was not sent.' });
+      expect(handed).toEqual(['blocked words']);
+    } finally {
+      off();
+    }
+  });
+
   it('a refused line in a room no box shows is parked as its draft', async () => {
     const { sendChannelMessage, setOwnLineParker } = await import('./chatConnectionStore');
     await openRooms('hidden');

@@ -23,6 +23,14 @@ function OwnSendRow({ rowId, own }: OwnSendRowProps) {
     );
   }
 
+  if (own.state === 'held') {
+    return (
+      <div className="px-3 pb-1 text-[11px] leading-snug text-textMuted" role="status">
+        Held for moderator review
+      </div>
+    );
+  }
+
   const resend = async () => {
     if (busy) return;
     setBusy(true);

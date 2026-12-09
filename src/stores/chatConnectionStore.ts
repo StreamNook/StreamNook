@@ -3102,7 +3102,7 @@ const REFUSAL_WORDS: Record<string, string> = {
   msg_duplicate: 'it matches the message you just sent',
   msg_banned: 'you are banned from this chat',
   msg_timedout: 'you are timed out in this chat',
-  msg_rejected: 'Twitch refused it',
+  msg_rejected: 'held for moderator review',
   msg_rejected_mandatory: 'Twitch refused it',
   msg_requires_verified_phone_number: 'this chat needs a verified phone number',
 };
@@ -3396,12 +3396,16 @@ function handleNotice(parsed: any) {
     let refused: BackendChatMessage | null = null;
     for (let i = noticeSlice.messages.length - 1; i >= 0; i--) {
       const m = noticeSlice.messages[i];
-      if (!isUnstampedOwn(m) || m.own_send?.state === 'sending') continue;
+      if (!isUnstampedOwn(m) || m.own_send?.state === 'sending' || m.own_send?.state === 'held') continue;
       if ((Number(m.timestamp) || 0) >= cutoff) refused = m;
       break;
     }
     if (msgId === 'msg_slowmode') rearmSlowMode(noticeSlice, refused?.user_id ?? currentUserId, parsed.message);
-    if (refused) handOwnLineBack(noticeSlice, ownLineOf(noticeSlice.channel, refused, refusal));
+    if (refused && msgId === 'msg_rejected') {
+      const line = ownLineOf(noticeSlice.channel, refused, refusal);
+      setOwnSend(noticeSlice, refused.id, { state: 'held', channel: line.key, text: line.text, replyTo: line.replyTo });
+      bumpRevisionFor([noticeSlice.channel]);
+    } else if (refused) handOwnLineBack(noticeSlice, ownLineOf(noticeSlice.channel, refused, refusal));
     Logger.info(`[Chat] send refused: channel=${noticeSlice.channel} path=irc code=${msgId}`);
   }
 
