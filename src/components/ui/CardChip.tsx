@@ -29,7 +29,7 @@ export const CardChip = ({
   ...rest
 }: {
   kind: CardChipKind;
-  size?: 'sm' | 'lg';
+  size?: 'xs' | 'sm' | 'lg';
   /** No frost: for a chip repeated per card on the phone (see `.card-chip--flat`). */
   flat?: boolean;
   className?: string;
@@ -37,9 +37,9 @@ export const CardChip = ({
 } & Omit<HTMLAttributes<HTMLSpanElement>, 'children' | 'className'>) => (
   <span
     {...rest}
-    className={`chrome-glaze chrome-glaze--frosted card-chip card-chip--${kind}${size === 'lg' ? ' card-chip--lg' : ''}${
-      flat ? ' card-chip--flat' : ''
-    } ${className}`}
+    className={`chrome-glaze chrome-glaze--frosted card-chip card-chip--${kind}${
+      size === 'lg' ? ' card-chip--lg' : size === 'xs' ? ' card-chip--xs' : ''
+    }${flat ? ' card-chip--flat' : ''} ${className}`}
   >
     {SHINES.has(kind) && (
       <span aria-hidden className="card-chip-shine">

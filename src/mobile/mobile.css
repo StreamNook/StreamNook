@@ -278,22 +278,40 @@ html[data-motion='reduced'] .sn-mobile .sn-turn-video {
   transform: translateX(6%);
 }
 
-/* Concentric corners on the stream cards. The preview sits 8px inside the
-   card, so its corner is the card's minus 8px in the same corner shape, and
-   the two curves share a center. A 4px preview inside an 8px (or 24px
-   squircle) card read as two unrelated shapes. Round cards are 18px here, a
-   step softer than desktop's 8px; the squircle keeps desktop's 24px. */
+/* Concentric corners on the stream cards. The preview sits 6px inside the
+   card padding plus .glass-panel's 1px border (7px physical inset), so its
+   corner is the card's minus 7px in the same corner shape and both curves
+   share a center. Round cards are 16px (9px preview); squircle are 22px. */
 .sn-mobile .media-card {
-  --media-card-radius: 18px;
+  --media-card-radius: 16px;
 }
 @supports (corner-shape: squircle) {
   .sn-mobile .media-card {
-    --media-card-radius: 24px;
+    --media-card-radius: 22px;
   }
 }
 .sn-mobile .media-card .sn-card-thumb {
-  border-radius: calc(var(--media-card-radius) - 8px);
+  border-radius: calc(var(--media-card-radius) - 7px);
   corner-shape: var(--media-card-corner);
+}
+
+/* Favorites glass heart + count tokens: luminous pink glass on dark themes,
+   deepened rose ink on light themes so both meet contrast on pale surfaces. */
+.sn-mobile {
+  --sn-heart-fill-top: rgba(255, 255, 255, 0.4);
+  --sn-heart-fill-mid: rgba(236, 72, 153, 0.2);
+  --sn-heart-fill-bot: rgba(236, 72, 153, 0.6);
+  --sn-heart-stroke-top: rgba(255, 255, 255, 0.8);
+  --sn-heart-stroke-bot: rgba(255, 255, 255, 0.1);
+  --sn-fav-count: color-mix(in srgb, var(--color-highlight-pink) 58%, var(--color-text-secondary));
+}
+:root[data-theme-tone='light'] .sn-mobile {
+  --sn-heart-fill-top: rgba(244, 114, 182, 0.55);
+  --sn-heart-fill-mid: rgba(219, 39, 119, 0.78);
+  --sn-heart-fill-bot: rgba(190, 24, 93, 0.92);
+  --sn-heart-stroke-top: rgba(157, 23, 77, 0.6);
+  --sn-heart-stroke-bot: rgba(157, 23, 77, 0.3);
+  --sn-fav-count: color-mix(in srgb, var(--color-highlight-pink) 42%, black);
 }
 
 /* One tile of the badge wall. Several hundred of these mount at once; with

@@ -1,7 +1,7 @@
 // Followed live channels: card feed or compact list, user's choice persisted.
 // Live favorites sit on their own shelf above the rest, as on desktop.
 import React, { useEffect, useMemo, useState } from 'react';
-import { Users } from 'lucide-react';
+import { UsersThree } from 'phosphor-react';
 import { invoke } from '@tauri-apps/api/core';
 import { SettleIn, useSettleIn } from '../ui/SettleIn';
 import { useAppStore } from '../../stores/AppStore';
@@ -177,47 +177,65 @@ export const FollowingScreen: React.FC = () => {
             text={
               activeFilter
                 ? `No ${PROVIDERS[activeFilter].label} channels you follow are live right now.`
-                : 'No followed channels are live right now.'
+                : t.or('home-following-empty', 'No followed channels are live right now.')
             }
           />
         ) : (
           <div className="sn-tabbar-clearance">
             {favorites.length > 0 && (
-              // Desktop's favorites shelf: a faint wash and a hairline, in the
-              // theme's accent (the heart keeps its pink), so the personal
-              // watchlist reads as its own block. The bordered shelf is the
-              // divider; nothing else separates it from the follows. Inset
-              // 8 px around the cards, with corners to match theirs.
+              // Desktop's open Favorites shelf: a soft radial tint fading out at
+              // every edge, pink-tinted count beside the glass heart, and a
+              // feathered hairline below instead of a boxed border rectangle.
               <section
-                aria-label="Favorites"
-                className="mx-2 rounded-[26px] pt-3 pb-2"
-                style={{
-                  background: 'color-mix(in srgb, var(--color-accent) 2%, transparent)',
-                  border: '1px solid color-mix(in srgb, var(--color-accent) 8%, transparent)',
-                }}
+                aria-label={t.or('nav-sidebar-favorites', 'Favorites')}
+                className="relative isolate pt-1"
               >
-                {/* Insets are a pixel short of 12 and 8 to give back the
-                    border's pixel, so label and cards line up with Followed. */}
-                <h2 className="flex items-center gap-1.5 px-[11px] pb-2 text-[12px] font-semibold uppercase tracking-wide text-textMuted">
-                  <GlassHeart on size={15} />
-                  <span>Favorites</span>
-                  <span className="tabular-nums">{favorites.length}</span>
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-0 -top-4 -bottom-4 -z-10"
+                  style={{
+                    background:
+                      'radial-gradient(ellipse 90% 70% at 50% 30%, color-mix(in srgb, var(--color-highlight-pink) 5%, transparent), transparent 78%)',
+                  }}
+                />
+                <h2 className="flex items-center gap-1.5 px-[22px] pb-2.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-textSecondary">
+                  <GlassHeart on size={14} />
+                  <span>{t.or('nav-sidebar-favorites', 'Favorites')}</span>
+                  <span
+                    className="tabular-nums"
+                    style={{
+                      color: 'var(--sn-fav-count, color-mix(in srgb, var(--color-highlight-pink) 58%, var(--color-text-secondary)))',
+                    }}
+                  >
+                    {favorites.length}
+                  </span>
                 </h2>
-                <AdaptiveGrid variant={gridVariant} gap={gridGap} className="px-[7px]">
+                <AdaptiveGrid variant={gridVariant} gap={gridGap} className="px-4">
                   {favorites.map((s, i) => card(s, i))}
                 </AdaptiveGrid>
+                {rows.length > 0 && (
+                  <div
+                    aria-hidden
+                    className="mx-4 mt-5 h-px bg-borderSubtle/70 [html[data-theme-tone=light]_&]:bg-textPrimary/[0.14]"
+                    style={{
+                      WebkitMaskImage:
+                        'linear-gradient(to right, transparent, black 20%, black 80%, transparent)',
+                      maskImage:
+                        'linear-gradient(to right, transparent, black 20%, black 80%, transparent)',
+                    }}
+                  />
+                )}
               </section>
             )}
             {rows.length > 0 && (
-              <section aria-label="Followed">
+              <section aria-label={t.or('nav-sidebar-followed', 'Followed')}>
                 {/* Labeled only under a Favorites shelf, so the two groups read
-                    as a pair; alone, the list is plainly the follows. Its mark
-                    is desktop's Followed one, quieter than the heart. */}
+                    as a pair; alone, the list is plainly the follows. */}
                 {favorites.length > 0 && (
-                  <h2 className="mt-5 flex items-center gap-1.5 px-5 pb-2 text-[12px] font-semibold uppercase tracking-wide text-textMuted">
-                    <Users size={15} strokeWidth={2} className="shrink-0 text-textSecondary" aria-hidden />
-                    <span>Followed</span>
-                    <span className="tabular-nums">{rows.length}</span>
+                  <h2 className="mt-4 flex items-center gap-1.5 px-[22px] pb-2.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-textSecondary">
+                    <UsersThree size={14} weight="bold" className="shrink-0 text-textSecondary/80" aria-hidden />
+                    <span>{t.or('nav-sidebar-followed', 'Followed')}</span>
+                    <span className="tabular-nums text-textMuted">{rows.length}</span>
                   </h2>
                 )}
                 <AdaptiveGrid variant={gridVariant} gap={gridGap} className="px-4">

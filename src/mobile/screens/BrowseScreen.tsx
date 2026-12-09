@@ -324,8 +324,8 @@ export const BrowseScreen: React.FC = () => {
                 : mode === 'live'
                   ? platform === 'kick'
                     ? 'Search Kick channels'
-                    : 'Search channels'
-                  : 'Search categories'
+                    : t.or('nav-search-placeholder', 'Search channels')
+                  : t.or('home-search-placeholder', 'Search categories')
             }
           />
           <div className="flex">
@@ -334,12 +334,12 @@ export const BrowseScreen: React.FC = () => {
               segments={
                 platform === 'twitch'
                   ? [
-                      { value: 'live', label: 'Live' },
+                      { value: 'live', label: t.or('home-tab-discover', 'Live') },
                       { value: 'categories', label: t('home-tab-categories') },
                       { value: 'tags', label: t('home-tab-tags') },
                     ]
                   : [
-                      { value: 'live', label: 'Live' },
+                      { value: 'live', label: t.or('home-tab-discover', 'Live') },
                       { value: 'categories', label: t('home-tab-categories') },
                     ]
               }

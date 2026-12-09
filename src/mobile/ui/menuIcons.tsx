@@ -19,13 +19,13 @@ export const GlassHeart: React.FC<{ on: boolean; size: number }> = ({ on, size }
       <svg width="0" height="0" className="absolute pointer-events-none" aria-hidden>
         <defs>
           <linearGradient id="sn-m-glass-heart-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="rgba(255, 255, 255, 0.4)" />
-            <stop offset="30%" stopColor="rgba(236, 72, 153, 0.2)" />
-            <stop offset="100%" stopColor="rgba(236, 72, 153, 0.6)" />
+            <stop offset="0%" stopColor="var(--sn-heart-fill-top, rgba(255, 255, 255, 0.4))" />
+            <stop offset="30%" stopColor="var(--sn-heart-fill-mid, rgba(236, 72, 153, 0.2))" />
+            <stop offset="100%" stopColor="var(--sn-heart-fill-bot, rgba(236, 72, 153, 0.6))" />
           </linearGradient>
           <linearGradient id="sn-m-glass-heart-stroke" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="rgba(255, 255, 255, 0.8)" />
-            <stop offset="100%" stopColor="rgba(255, 255, 255, 0.1)" />
+            <stop offset="0%" stopColor="var(--sn-heart-stroke-top, rgba(255, 255, 255, 0.8))" />
+            <stop offset="100%" stopColor="var(--sn-heart-stroke-bot, rgba(255, 255, 255, 0.1))" />
           </linearGradient>
         </defs>
       </svg>

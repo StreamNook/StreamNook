@@ -21,10 +21,8 @@ import {
   CLIP_PERIODS,
   VIDEO_KINDS,
   VIDEO_SORTS,
-  countLine,
   emptyLine,
   mergePage,
-  metaLine,
   shelfArgs,
   shelfKey,
   type ClipPeriod,
@@ -209,13 +207,21 @@ const ChannelMedia: React.FC<{ channel: TwitchStream }> = ({ channel }) => {
         </div>
       )}
 
-      <div className="flex flex-col gap-3.5 py-2">
+      <div className="flex flex-col gap-2.5 py-2">
         {rows.map((row) => (
           <MediaRowButton
             key={row.id}
             thumbnailUrl={row.thumbnailUrl}
             title={row.title}
-            lines={[metaLine(row), countLine(row)]}
+            kind={row.kind}
+            durationLabel={row.lengthLabel}
+            viewsLabel={row.viewsLabel}
+            recording={row.recording}
+            lines={[
+              row.kind === 'clip'
+                ? [row.byline, row.ageLabel].filter(Boolean).join(' · ')
+                : [row.ageLabel, row.byline].filter(Boolean).join(' · '),
+            ]}
             progress={row.progress}
             watched={row.watched}
             onOpen={() => open(row)}

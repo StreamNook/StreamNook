@@ -6,7 +6,7 @@
 // Only the sizing is phone-tuned.
 import React from 'react';
 import { Flame } from 'lucide-react';
-import { Package } from 'phosphor-react';
+import { Package, UsersThree } from 'phosphor-react';
 import StreamTitleWithEmojis from '../../components/StreamTitleWithEmojis';
 import type { TwitchStream } from '../../types';
 import { stampedPreview } from '../followRefresh';
@@ -20,7 +20,6 @@ import { groupFor } from '../../utils/sharedViewers';
 import { SevenTvAvatar } from '../../components/SevenTvAvatar';
 import { sevenTvIdForStream } from '../../services/sevenTvPictures';
 import { useChannelHold } from './ChannelHold';
-import { observeOffscreen } from '../../utils/offscreenPause';
 import { StreamCardTags, type CardTagFilter } from './StreamCardTags';
 import { NO_TAGS } from '../../utils/tagFilter';
 
@@ -74,19 +73,15 @@ export const MobileStreamCard: React.FC<{
   const hasDrops = isTwitch && !!stream.drops_earnable;
   // A tap watches; a hold opens the one hold sheet (chat, watch, favorite).
   const hold = useChannelHold(stream, onPress);
-  // The row's live-dot ping rests while the row is scrolled out of view
-  // (utils/offscreenPause, mobile.css).
-  const pingRef = React.useRef<HTMLSpanElement>(null);
-  React.useEffect(() => (pingRef.current ? observeOffscreen(pingRef.current) : undefined), [variant]);
 
   if (variant === 'row') {
     return (
       <>
       <button
         {...hold.handlers}
-        className="w-full text-left glass-panel media-card p-2 flex gap-2.5 active:opacity-80 transition-opacity select-none [-webkit-touch-callout:none]"
+        className="w-full text-left glass-panel media-card p-1.5 flex items-start gap-2.5 active:opacity-80 transition-opacity select-none [-webkit-touch-callout:none]"
       >
-        <div className="sn-card-thumb relative w-[156px] shrink-0 overflow-hidden self-center">
+        <div className="sn-card-thumb relative w-[152px] shrink-0 overflow-hidden self-start">
           <img
             loading="lazy"
             decoding="async"
@@ -95,22 +90,30 @@ export const MobileStreamCard: React.FC<{
             className="w-full aspect-video object-cover"
             draggable={false}
           />
-          {/* Bare live dot instead of the pill: rows are too small for chrome.
-              A ping halo keeps it visible without adding chrome. */}
-          <span ref={pingRef} className="absolute top-1.5 left-1.5 flex w-2 h-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-live opacity-60" />
-            <span className="relative inline-flex w-2 h-2 rounded-full bg-live ring-1 ring-black/40" />
-          </span>
-          {/* Drops sits on the preview's top-right corner as a small glyph chip,
-              as the iPhone row and the big card show it, so the text column
-              keeps to the stream itself. */}
+          {/* Still LED live dot with a subtle dark contact ring so it holds on bright/warm frames. */}
+          <span
+            className="blend-live-dot absolute top-1.5 left-1.5 shadow-[0_0_0_1.5px_rgba(0,0,0,0.45),0_0_4px_color-mix(in_srgb,var(--color-live)_70%,transparent)]"
+            aria-label="Live"
+          />
+          {/* Drops sits on the preview's top-right corner as a small square glyph chip,
+              concentric with the 4px inset inside the thumbnail corner. */}
           {hasDrops && (
             <CardChip
               kind="drops"
+              size="xs"
               aria-label="Drops enabled"
-              style={{ position: 'absolute', top: 4, right: 4, padding: '2px 4px' }}
+              style={{
+                position: 'absolute',
+                top: 4,
+                right: 4,
+                width: 18,
+                height: 18,
+                padding: 0,
+                justifyContent: 'center',
+                borderRadius: 6,
+              }}
             >
-              <Package size={9} weight="bold" aria-hidden />
+              <Package size={10} weight="bold" aria-hidden />
             </CardChip>
           )}
           {hypeTrain && (
@@ -118,14 +121,14 @@ export const MobileStreamCard: React.FC<{
             // read out.
             <CardChip
               kind={hypeTrain.isGolden && !hypeTrain.look?.palette ? 'hype-golden' : 'hype'}
+              size="xs"
               aria-label={`${hypeTrain.look?.name ?? 'Hype train'} level ${hypeTrain.level}`}
               style={{
                 ...(hypeTrain.look?.palette ? ({ '--color-accent': hypeTrain.look.palette.badge } as React.CSSProperties) : {}),
                 position: 'absolute',
                 bottom: 4,
                 left: 4,
-                fontSize: 8,
-                padding: '1px 4px',
+                fontSize: 9,
                 gap: 2,
               }}
             >
@@ -141,16 +144,13 @@ export const MobileStreamCard: React.FC<{
             </CardChip>
           )}
         </div>
-        {/* Line heights at about 1.2 times the size, as the iPhone sets them:
-            five lines then stand as tall as the 156-wide preview, so the card's
-            8px inset reads the same on every side. Looser leading made the
-            column 14px taller than the preview, which sat 15px from the top and
-            bottom but 8px from the left. */}
-        <div className="flex-1 min-w-0 flex flex-col justify-center gap-0.5">
-          <h3 className="text-textPrimary font-semibold text-[14px] leading-[17px] line-clamp-2 mb-px">
+        {/* Top-aligned to the preview so 1-line and 2-line titles share one calm scan line;
+            pr-1 aligns text 10px from the card's right edge like the card variant. */}
+        <div className="flex-1 min-w-0 flex flex-col gap-0.5 pt-[2px] pr-1">
+          <h3 className="text-textPrimary font-semibold text-[13.5px] leading-[17px] line-clamp-2 mb-px">
             <StreamTitleWithEmojis title={stream.title} />
           </h3>
-          <div className="flex items-center gap-1 text-textSecondary text-[13px] leading-4">
+          <div className="flex items-center gap-1 text-textSecondary text-[12.5px] leading-4">
             {/* Whose stream it is at a glance, as the card shows it (SN-30). */}
             {stream.profile_image_url && (
               <SevenTvAvatar
@@ -180,17 +180,22 @@ export const MobileStreamCard: React.FC<{
             )}
           </div>
           {showCategory && stream.game_name && (
-            <div className="flex items-center min-w-0 text-textMuted text-[12.5px] leading-[15px]">
+            <div className="flex items-center min-w-0 text-textMuted text-[12px] leading-[15px]">
               <span className="truncate min-w-0">{stream.game_name}</span>
             </div>
           )}
-          {/* The streak rides the viewers line as amber words: as a dark chip it
-              was the heaviest thing in the text column. */}
-          <div className="flex items-center gap-2 text-[12.5px] leading-[15px]">
-            <span className="text-textMuted">{stream.viewer_count.toLocaleString()} viewers</span>
+          {/* Desktop's UsersThree viewers mark; streak rides beside it in warm amber. */}
+          <div className="flex items-center gap-2.5 text-[12px] leading-[15px]">
+            <span
+              className="inline-flex items-center gap-1 tabular-nums text-textMuted"
+              aria-label={`${stream.viewer_count.toLocaleString()} viewers`}
+            >
+              <UsersThree size={12} weight="bold" className="shrink-0 opacity-80" aria-hidden />
+              {stream.viewer_count.toLocaleString()}
+            </span>
             {!!watchStreak && watchStreak > 0 && (
               <span
-                className="flex items-center gap-0.5 tabular-nums text-[#fcd34d]"
+                className="flex items-center gap-0.5 tabular-nums text-[#fcd34d] [html[data-theme-tone=light]_&]:text-[#92400e]"
                 aria-label={`Watch streak ${watchStreak}`}
               >
                 <Flame size={11} className="fill-current stroke-[2.5]" aria-hidden />
@@ -207,9 +212,9 @@ export const MobileStreamCard: React.FC<{
   const card = (
     <button
       {...hold.handlers}
-      className={`w-full text-left glass-panel media-card p-2 active:opacity-80 transition-opacity select-none [-webkit-touch-callout:none]${tagFilter ? ' h-full' : ''}`}
+      className={`w-full text-left glass-panel media-card p-1.5 active:opacity-80 transition-opacity select-none [-webkit-touch-callout:none]${tagFilter ? ' h-full' : ''}`}
     >
-      <div className="sn-card-thumb relative mb-2 overflow-hidden">
+      <div className="sn-card-thumb relative mb-1.5 overflow-hidden">
         <img
           loading="lazy"
           decoding="async"
@@ -243,11 +248,12 @@ export const MobileStreamCard: React.FC<{
           </div>
         )}
       </div>
-      <div className="space-y-0.5 px-0.5 pb-0.5">
-        <h3 className="text-textPrimary font-semibold text-[14px] leading-snug line-clamp-2 mb-px">
+      {/* 10px from the card's edge (6px frame + 4px), matching desktop's live cards. */}
+      <div className="space-y-0.5 px-1 pb-1">
+        <h3 className="text-textPrimary font-semibold text-[14px] leading-[18.5px] line-clamp-2 mb-px">
           <StreamTitleWithEmojis title={stream.title} />
         </h3>
-        <div className="flex items-center gap-1 text-textSecondary text-[13px]">
+        <div className="flex items-center gap-1 text-textSecondary text-[13px] leading-[17px]">
           {stream.profile_image_url && (
             <SevenTvAvatar
               cosmeticsId={sevenTvIdForStream(stream)}

@@ -128,13 +128,15 @@ const MyClipsList: React.FC = () => {
         <EmptyNote text="No clips yet" hint="Clips you make while watching show up here." />
       )}
       {!!clips?.length && (
-        <div className="flex flex-col gap-3.5 px-4 py-2">
+        <div className="flex flex-col gap-2.5 px-4 py-2">
           {clips.map((clip) => (
             <MediaRowButton
               key={clip.slug}
               thumbnailUrl={clip.thumbnailUrl}
               title={clip.title}
-              lines={[`${clip.channelName || clip.channelLogin} · ${clip.ageLabel}`, clip.lengthLabel]}
+              kind="clip"
+              durationLabel={clip.lengthLabel}
+              lines={[`${clip.channelName || clip.channelLogin} · ${clip.ageLabel}`]}
               onOpen={() => play(clip)}
               onHold={() => setHeld(clip)}
             />

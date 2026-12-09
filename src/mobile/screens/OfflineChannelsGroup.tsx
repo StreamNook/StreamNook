@@ -8,6 +8,7 @@ import type { TwitchStream } from '../../types';
 import { SevenTvAvatar } from '../../components/SevenTvAvatar';
 import { sevenTvIdForStream } from '../../services/sevenTvPictures';
 import { streamKey } from '../../utils/streamProvider';
+import { useT } from '../../i18n';
 
 /** Row padding plus the picture plus the gap: where a divider starts, so it
  *  runs under the names and leaves the pictures a clean column. */
@@ -19,10 +20,12 @@ export const OfflineChannelsGroup: React.FC<{
   onOpen: (channel: TwitchStream) => void;
   /** Spacing from what sits above it, decided by the screen. */
   className?: string;
-}> = ({ channels, onOpen, className = '' }) => (
-  <section aria-label="Offline channels" className={`px-4 ${className}`}>
-    <h2 className="px-1 pb-2 text-[12px] font-semibold uppercase tracking-wide text-textMuted">
-      Offline channels
+}> = ({ channels, onOpen, className = '' }) => {
+  const t = useT();
+  return (
+  <section aria-label={t.or('home-offline-channels', 'Offline channels')} className={`px-4 ${className}`}>
+    <h2 className="px-0.5 pb-2 text-[12px] font-semibold uppercase tracking-[0.06em] text-textSecondary">
+      {t.or('home-offline-channels', 'Offline channels')}
     </h2>
     {/* The stream cards' own surface, so the group and the live cards above
         it read as one list. */}
@@ -63,7 +66,7 @@ export const OfflineChannelsGroup: React.FC<{
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[15px] font-semibold leading-5 text-textPrimary">{name}</span>
               <span className="mt-0.5 block truncate text-[12.5px] leading-4 text-textSecondary">
-                {c.game_name || 'Offline'}
+                {c.game_name || t.or('home-offline', 'Offline')}
               </span>
             </span>
           </button>
@@ -71,4 +74,5 @@ export const OfflineChannelsGroup: React.FC<{
       })}
     </div>
   </section>
-);
+  );
+};
