@@ -1,0 +1,107 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { expect, it, vi } from 'vitest';
+import { BlendedChatPane } from './BlendedChatPane';
+import { useChatRestrictions } from '../../hooks/useChatRestriction';
+import { useAppStore } from '../../stores/AppStore';
+import { OwnLineRefusedError, type OwnLineComposer } from '../../stores/chatConnectionStore';
+import * as outgoing from '../../utils/sendToSource';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const composers = vi.hoisted(() => new Set<import('../../stores/chatConnectionStore').OwnLineComposer>());
+vi.mock('../../stores/chatConnectionStore', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../stores/chatConnectionStore')>(),
+  subscribeOwnLines: (c: OwnLineComposer) => {
+    composers.add(c);
+    return () => composers.delete(c);
+  },
+}));
+vi.mock('../../hooks/useChatRestriction', () => ({ useChatRestrictions: vi.fn() }));
+vi.mock('../ChatMessageList', () => ({ default: () => null }));
+vi.mock('../chat/ChatOverlayStack', () => ({ ChatOverlayStack: () => null }));
+vi.mock('../chat/chatTopStack', () => ({ useChatTopStack: () => ({ control: {} }) }));
+vi.mock('./useBlendedHypeTrains', () => ({ useBlendedHypeTrains: () => new Map() }));
+vi.mock('../../services/twitchBadges', () => ({ initializeBadgeCache: vi.fn() }));
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn(async (command: string) => command === 'sn_registry_snapshot'
+    ? { membersLoaded: true, cosmeticsLoaded: true, atmospheresLoaded: true }
+    : null),
+  Channel: class {},
+  convertFileSrc: (s: string) => s,
+}));
+vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}), emit: vi.fn() }));
+
+const refusedLine = (text: string) => ({ key: 'alpha', tempId: 'local-1', text, replyTo: null, reason: 'you are sending messages too quickly' });
+
+function typeText(input: HTMLInputElement, text: string) {
+  return act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+function pressEnter(input: HTMLInputElement) {
+  return act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+}
+
+async function mount() {
+  const alpha = { channel: 'alpha', channelName: 'Alpha' };
+  const rootEl = document.createElement('div');
+  document.body.appendChild(rootEl);
+  const root = createRoot(rootEl);
+  vi.mocked(useChatRestrictions).mockReturnValue(new Map());
+  const previousUser = useAppStore.getState().currentUser;
+  useAppStore.setState({ currentUser: { username: 'viewer', user_id: '1', access_token: '' } });
+  const send = vi.spyOn(outgoing, 'sendToSource').mockResolvedValue(undefined);
+  await act(async () => root.render(<BlendedChatPane channels={[alpha]} />));
+  const input = rootEl.querySelector('input')!;
+  const done = () => {
+    act(() => root.unmount());
+    rootEl.remove();
+    useAppStore.setState({ currentUser: previousUser });
+    send.mockRestore();
+  };
+  return { rootEl, input, send, alpha, done };
+}
+
+it('the Not sent note does not come back when the same words are typed again after a good send', async () => {
+  const ui = await mount();
+  try {
+    ui.send.mockImplementationOnce(async (_room, text) => {
+      await new Promise((r) => setTimeout(r, 0));
+      for (const c of composers) if (c.refused(refusedLine(text))) break;
+      throw new OwnLineRefusedError('Twitch refused it');
+    });
+    await typeText(ui.input, 'hello');
+    await pressEnter(ui.input);
+    expect(ui.input.value).toBe('hello');
+    expect(ui.rootEl.textContent).toContain('Not sent: you are sending messages too quickly');
+    await pressEnter(ui.input);
+    expect(ui.send).toHaveBeenCalledTimes(2);
+    expect(ui.input.value).toBe('');
+    await typeText(ui.input, 'hello');
+    expect(ui.rootEl.textContent).not.toContain('Not sent:');
+  } finally {
+    ui.done();
+  }
+});
+
+it('the Not sent note goes as soon as the restored words are edited', async () => {
+  const ui = await mount();
+  try {
+    ui.send.mockImplementationOnce(async (_room, text) => {
+      await new Promise((r) => setTimeout(r, 0));
+      for (const c of composers) if (c.refused(refusedLine(text))) break;
+      throw new OwnLineRefusedError('Twitch refused it');
+    });
+    await typeText(ui.input, 'hello');
+    await pressEnter(ui.input);
+    expect(ui.rootEl.textContent).toContain('Not sent:');
+    await typeText(ui.input, 'hello!');
+    await typeText(ui.input, 'hello');
+    expect(ui.rootEl.textContent).not.toContain('Not sent:');
+  } finally {
+    ui.done();
+  }
+});

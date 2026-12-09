@@ -402,6 +402,10 @@ export function BlendedChatPane({
     textRef.current = text;
   }, [text]);
   const [refusedNote, setRefusedNote] = useState<{ text: string; reason: string } | null>(null);
+  const typedBody = text.trim();
+  useEffect(() => {
+    setRefusedNote((note) => (note && typedBody !== note.text.trim() ? null : note));
+  }, [typedBody]);
   useEffect(() => {
     const roomOf = (key: string) =>
       openChannels.current.find((c) => provOf(c) === 'twitch' && twitchRoomLogin(c.channel) === key);
@@ -675,6 +679,7 @@ export function BlendedChatPane({
   const handleSend = () => {
     if (!body || slowWait > 0 || waitingForSend || !targets.length || version !== draftVersion.current) return;
     const submittedVersion = ++draftVersion.current;
+    setRefusedNote(null);
     const keepWhileSending = chatLine && (!!retryRooms || targets.some((c) => {
       if (provOf(c) !== 'twitch') return false;
       const room = useChatConnectionStore.getState().channels.get(twitchRoomLogin(c.channel))?.roomState;

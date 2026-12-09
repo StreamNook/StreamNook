@@ -1819,6 +1819,9 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // empty box (with its reply and why), or, when other words are in the box,
   // it stays in chat as a Not sent row.
   const [refusedNote, setRefusedNote] = useState<{ key: string; text: string; reason: string } | null>(null);
+  useEffect(() => {
+    setRefusedNote((note) => (note && messageInput.trim() !== note.text.trim() ? null : note));
+  }, [messageInput]);
   useEffect(
     () =>
       subscribeOwnLines({
@@ -4148,6 +4151,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
       return;
     }
     if ((messageInput.trim() || isWatchStreakMode || isResubMode) && isConnected && senderReady) {
+      setRefusedNote(null);
       const inputSettings = useAppStore.getState().settings.chat_input;
       const keepInput = !!opts?.keepInput;
       let messageToSend = messageInput;

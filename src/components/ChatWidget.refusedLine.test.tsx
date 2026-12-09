@@ -82,6 +82,48 @@ it('a refused send comes back into the empty box with why, and Send again sends 
   }
 });
 
+it('the Not sent note does not come back when the same words are typed again after a good send', async () => {
+  const previous = useAppStore.getState().currentUser;
+  chat.sendMessage.mockReset().mockImplementationOnce(async (text: string) => {
+    for (const c of composers) if (c.refused(refusedLine(text))) break;
+    throw new OwnLineRefusedError('Twitch refused it');
+  }).mockResolvedValue(true);
+  const ui = await mount();
+  try {
+    await ui.type('hello chat');
+    await ui.enter();
+    expect(ui.host.textContent).toContain('Not sent:');
+    await ui.enter();
+    expect(chat.sendMessage).toHaveBeenCalledTimes(2);
+    expect(ui.box.value).toBe('');
+    await ui.type('hello chat');
+    expect(ui.host.textContent).not.toContain('Not sent:');
+  } finally {
+    ui.done();
+    useAppStore.setState({ currentUser: previous });
+  }
+});
+
+it('the Not sent note goes as soon as the restored words are edited', async () => {
+  const previous = useAppStore.getState().currentUser;
+  chat.sendMessage.mockReset().mockImplementationOnce(async (text: string) => {
+    for (const c of composers) if (c.refused(refusedLine(text))) break;
+    throw new OwnLineRefusedError('Twitch refused it');
+  });
+  const ui = await mount();
+  try {
+    await ui.type('hello chat');
+    await ui.enter();
+    expect(ui.host.textContent).toContain('Not sent:');
+    await ui.type('hello chat!');
+    await ui.type('hello chat');
+    expect(ui.host.textContent).not.toContain('Not sent:');
+  } finally {
+    ui.done();
+    useAppStore.setState({ currentUser: previous });
+  }
+});
+
 it('a refused line with other words in the box stays in chat, and the box is untouched', async () => {
   const previous = useAppStore.getState().currentUser;
   const ui = await mount();
