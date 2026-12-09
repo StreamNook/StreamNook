@@ -86,18 +86,21 @@ describe('mod buttons act only on still rows', () => {
     expect(dock.match(/side="top" requirePointerMove>/g)?.length).toBe(3);
     const row = read('components/ChatMessage.tsx');
     expect(row).toContain("'Pin message'} side=\"top\" requirePointerMove>");
-    expect(row).toContain('<Tooltip content="Copy message" side="top" requirePointerMove>');
+    expect(row).toContain('<Tooltip content="Copy to chatbox (keeps clipboard)" side="top" requirePointerMove>');
+    expect(row).toContain('<Tooltip content="Copy to clipboard" side="top" requirePointerMove>');
     // Reply's tooltip also teaches the right click (SN-264): REPLY_TIP.
     expect(row).toContain('<Tooltip content={REPLY_TIP} side="top" requirePointerMove>');
     expect(row).toContain('or right-click the message');
   });
 
-  it("the dock's Reply sits right of Copy and starts the same reply a right click does", () => {
+  it("the dock's Reply sits right of both Copy buttons and starts the same reply a right click does", () => {
     const row = read('components/ChatMessage.tsx');
-    const copy = row.indexOf('aria-label="Copy message"');
+    const toChatbox = row.indexOf('aria-label="Copy to chatbox"');
+    const toClipboard = row.indexOf('aria-label="Copy to clipboard"');
     const reply = row.indexOf('aria-label="Reply"');
-    expect(copy).toBeGreaterThan(0);
-    expect(reply).toBeGreaterThan(copy);
+    expect(toChatbox).toBeGreaterThan(0);
+    expect(toClipboard).toBeGreaterThan(toChatbox);
+    expect(reply).toBeGreaterThan(toClipboard);
     expect(row.slice(reply, reply + 400)).toContain('onUsernameRightClick?.(messageId, parsed.username)');
     expect(row).toContain("const canReply = !!onUsernameRightClick && !!parsed.tags.get('id');");
     const preview = read('components/settings/ChatPreview.tsx');
