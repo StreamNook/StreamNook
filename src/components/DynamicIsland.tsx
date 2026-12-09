@@ -8,6 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useAppStore, type SettingsTab } from '../stores/AppStore';
 import { useTitleBarLifted } from '../hooks/useTitleBarAutoHide';
 import { exitPlayerFullscreenForBarAction } from '../utils/windowFullscreen';
+import { islandZIndex } from '../utils/overPlayerLayer';
 import { requestChangelog } from '../utils/changelogEvents';
 import { requestWallet } from '../utils/walletRequest';
 import { openMentionInMain } from '../stores/mentionJumpStore';
@@ -2311,10 +2312,12 @@ const DynamicIsland = () => {
                 // bar's menu layer, above the door it grows from. Over the
                 // player's full screen only the open panel does (previews stay
                 // under the video), and anything in it that navigates leaves
-                // full screen first, like the bar itself.
+                // full screen first, like the bar itself. Open with the bar in
+                // place, the panel is a page-level menu over the player and its
+                // chips (utils/overPlayerLayer.ts).
                 onClickCapture={isPlayerFullscreen ? (e) => exitPlayerFullscreenForBarAction(e.target) : undefined}
                 style={{
-                    zIndex: barLifted && (isExpanded || !isPlayerFullscreen) ? 'var(--sn-z-titlebar-menu)' : undefined,
+                    zIndex: islandZIndex({ barLifted, expanded: isExpanded, fullscreen: isPlayerFullscreen }),
                     // Anchored to the trigger's LEFT edge only when there is a
                     // nav to the right of it to take over: that is the whole
                     // point of growing that way. In a stream view Home is

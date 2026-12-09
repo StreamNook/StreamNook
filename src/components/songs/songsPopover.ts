@@ -1,6 +1,8 @@
 // The Songs popover's placement and the checks the player makes on it. Pure,
 // so it is tested without a page (SongsFlyout.tsx draws it).
 
+import { overPlayerMenuZIndex } from '../../utils/overPlayerLayer';
+
 /** The popover's root carries this, so the player can tell it is open
  *  although it is portaled out of the player. */
 export const SONGS_FLYOUT_ATTR = 'data-songs-flyout';
@@ -53,5 +55,5 @@ export function songsFlyoutOpen(doc: Pick<ParentNode, 'querySelector'> | null | 
  * in the window, over the player, lifted like the other page-level menus.
  */
 export function flyoutZIndex(fullscreen: boolean): string {
-  return fullscreen ? 'var(--sn-z-titlebar-menu)' : 'calc(var(--sn-z-over-player-lift, 0) + 9999)';
+  return overPlayerMenuZIndex(fullscreen);
 }

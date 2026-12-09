@@ -1,0 +1,20 @@
+/**
+ * The layer of a menu or panel opened at page level over the player: in the
+ * player's full screen, the title bar's menu layer (over the full-screen title
+ * and badge overlays, under the tooltips); in the window, over the player and
+ * its chips, lifted like the other page-level menus.
+ */
+export function overPlayerMenuZIndex(fullscreen: boolean): string {
+  return fullscreen ? 'var(--sn-z-titlebar-menu)' : 'calc(var(--sn-z-over-player-lift, 0) + 9999)';
+}
+
+/**
+ * The notification island's inline z-index. Lifted with the bar, it takes the
+ * bar's menu layer (over the player's full screen only while open). Open
+ * otherwise, it is a page-level menu over the player. Collapsed, it returns
+ * undefined and keeps its class layer, under the full-screen video.
+ */
+export function islandZIndex(state: { barLifted: boolean; expanded: boolean; fullscreen: boolean }): string | undefined {
+  if (state.barLifted && (state.expanded || !state.fullscreen)) return 'var(--sn-z-titlebar-menu)';
+  return state.expanded ? overPlayerMenuZIndex(state.fullscreen) : undefined;
+}
