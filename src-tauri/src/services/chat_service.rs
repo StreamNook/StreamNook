@@ -9,7 +9,7 @@ use crate::services::twitch_service::{HelixSendRefused, TwitchService};
 use anyhow::Result;
 use std::future::Future;
 use std::sync::LazyLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Where an automation's chat message goes.
 pub(crate) const HELIX_CHAT_URL: &str = "https://api.twitch.tv/helix/chat/messages";
@@ -151,17 +151,24 @@ pub(crate) enum HelixTry {
     Answered(SendResult),
     /// Fall to IRC; the stage the Helix try reached.
     FallBack(HelixStage),
+    /// Twitch's transient "please try again later" drop, with its reason: it
+    /// posted nothing, so one paced IRC try follows.
+    Transient(Option<String>),
+    /// The request may have posted (a 5xx, a lost or unreadable answer): it
+    /// is never sent again.
+    Unconfirmed(anyhow::Error),
 }
 
-/// Pause before retrying Helix once after Twitch answers `is_sent: false` with
-/// its transient "Your message could not be sent, please try again later." drop.
+/// Pause before a linked account retries Helix once after Twitch answers
+/// `is_sent: false` with its transient "Your message could not be sent, please
+/// try again later." drop.
 const TRANSIENT_DROP_RETRY_DELAY: Duration = Duration::from_millis(250);
 
 /// Whether a Helix `is_sent: false` `drop_reason` is Twitch's transient
 /// internal failure ("Your message could not be sent, please try again later.")
 /// rather than a room or moderation policy refusal (AutoMod, ban, slow mode,
-/// duplicate, etc.). Twitch explicitly confirmed `is_sent: false`, so retrying
-/// once and falling back to IRC on primary cannot double-post.
+/// duplicate, etc.). Twitch explicitly confirmed `is_sent: false`, so one more
+/// try cannot double-post.
 pub(crate) fn is_transient_helix_drop(drop_reason: Option<&str>) -> bool {
     let Some(raw) = drop_reason else { return false };
     let lower = raw.trim().to_ascii_lowercase();
@@ -172,60 +179,185 @@ pub(crate) fn is_transient_helix_drop(drop_reason: Option<&str>) -> bool {
         || lower.contains("could not be sent. please try again later")
 }
 
-/// Primary Helix send with a single retry on Twitch's transient "please try
-/// again later" drop, falling back to IRC if the retry also transiently drops.
-/// Real policy refusals (AutoMod, slow mode, duplicate, ban) return their reason
-/// on the first try with no retry and no IRC fallback.
-pub(crate) async fn try_primary_helix_resilient<T, TF, S, SF>(
-    token: T,
-    mut send: S,
-    retry_delay: Duration,
-) -> (HelixTry, Option<String>)
+/// The main account's one Helix try, and when it started. Twitch's transient
+/// drop reads `Transient` (never a second Helix try); a request that may have
+/// posted reads `Unconfirmed`; a send that never reached Twitch, or that
+/// Twitch refused with a 4xx, falls to IRC. Real policy refusals (AutoMod,
+/// slow mode, duplicate, ban) are answered with their reason.
+pub(crate) async fn try_primary_helix_resilient<T, TF, S, SF>(token: T, send: S) -> (HelixTry, Instant)
 where
     T: FnOnce() -> TF,
     TF: Future<Output = anyhow::Result<String>>,
-    S: FnMut(String) -> SF,
+    S: FnOnce(String) -> SF,
     SF: Future<Output = anyhow::Result<SendResult>>,
 {
     let token = match token().await {
         Ok(token) => token,
         Err(e) => {
             log::warn!("[Chat] No token for the Helix send ({}); falling back to IRC", e);
-            return (HelixTry::FallBack(HelixStage::NoToken), None);
+            return (HelixTry::FallBack(HelixStage::NoToken), Instant::now());
         }
     };
-    match send(token.clone()).await {
+    let at = Instant::now();
+    let attempt = match send(token).await {
         Ok(result) if result.transient_drop() => {
-            let drop_reason = result.drop_reason;
             log::warn!(
-                "[Chat] Helix transient drop ({}); retrying Helix once before IRC fallback",
-                drop_reason.as_deref().unwrap_or("")
+                "[Chat] Helix transient drop ({}); one paced IRC try follows",
+                result.drop_reason.as_deref().unwrap_or("")
             );
-            if !retry_delay.is_zero() {
-                tokio::time::sleep(retry_delay).await;
-            }
-            match send(token).await {
-                Ok(retry) if retry.transient_drop() => {
-                    let retry_reason = retry.drop_reason;
-                    log::warn!(
-                        "[Chat] Helix retry transiently dropped ({}); falling back to IRC",
-                        retry_reason.as_deref().unwrap_or("")
-                    );
-                    (HelixTry::FallBack(HelixStage::Refused(200)), retry_reason.or(drop_reason))
-                }
-                Ok(retry) => (HelixTry::Answered(retry), None),
-                Err(e) => {
-                    log::warn!("[Chat] Helix retry failed ({}); falling back to IRC", e);
-                    (HelixTry::FallBack(helix_stage(&e)), drop_reason)
-                }
-            }
+            HelixTry::Transient(result.drop_reason)
         }
-        Ok(result) => (HelixTry::Answered(result), None),
-        Err(e) => {
-            log::warn!("[Chat] Helix send failed ({}); falling back to IRC", e);
-            (HelixTry::FallBack(helix_stage(&e)), None)
+        Ok(result) if result.unreadable() => {
+            log::warn!("[Chat] Helix answer could not be read; the message may have posted");
+            HelixTry::Unconfirmed(anyhow::anyhow!("Twitch's answer to the message could not be read"))
+        }
+        Ok(result) => HelixTry::Answered(result),
+        Err(e) => match helix_stage(&e) {
+            HelixStage::AfterLeft => {
+                log::warn!("[Chat] Helix send failed after it left ({}); the message may have posted", e);
+                HelixTry::Unconfirmed(e)
+            }
+            stage => {
+                log::warn!("[Chat] Helix send failed ({}); falling back to IRC", e);
+                HelixTry::FallBack(stage)
+            }
+        },
+    };
+    (attempt, at)
+}
+
+/// How long the one IRC try after Helix waits: the larger of what is left of
+/// the sender's role spacing since the Helix attempt at `helix_at` and the
+/// limiter's `slot`.
+pub(crate) fn irc_fallback_wait(helix_at: Instant, role_spacing: Duration, slot: Duration, now: Instant) -> Duration {
+    role_spacing.saturating_sub(now.saturating_duration_since(helix_at)).max(slot)
+}
+
+/// Whether the IRC try after this Helix stage is paced: Twitch's transient
+/// drop (read as `Refused(200)`) and a 429.
+pub(crate) fn paces_irc(helix: HelixStage) -> bool {
+    matches!(helix, HelixStage::Refused(200) | HelixStage::Refused(429))
+}
+
+/// The words the send log uses for why a line went over IRC.
+fn irc_reason(helix: HelixStage) -> String {
+    match helix {
+        HelixStage::NotTried => "not-tried".into(),
+        HelixStage::NoToken => "no-token".into(),
+        HelixStage::BeforeLeft => "not-reached".into(),
+        HelixStage::Refused(200) => "transient".into(),
+        HelixStage::Refused(status) => format!("http-{status}"),
+        HelixStage::AfterLeft => "after-left".into(),
+    }
+}
+
+/// One line per typed line: the channel, the path it took and Twitch's code
+/// or reason. Never the message text.
+fn log_send(channel: Option<&str>, path: &str, code: Option<&str>) {
+    log::info!("[Chat] send channel={} path={} code={}", channel.unwrap_or("-"), path, code.unwrap_or("-"));
+}
+
+/// The main account's send over a given Helix send and IRC send (tests pass
+/// fakes). One Helix try when `try_helix`; an answer returns as it is; a send
+/// that may have posted returns `SendError { may_have_left: true }` and is
+/// never sent again; anything else gets exactly one IRC try, paced by
+/// [`irc_fallback_wait`] after a transient drop or a 429, and counted by the
+/// limiter once it went out. A limiter refusal of that try is a drop.
+pub(crate) async fn send_primary_via<T, TF, H, HF, I, IF>(
+    channel: Option<&str>,
+    message: &str,
+    try_helix: bool,
+    token: T,
+    helix_send: H,
+    irc_send: I,
+) -> std::result::Result<SendResult, SendError>
+where
+    T: FnOnce() -> TF,
+    TF: Future<Output = anyhow::Result<String>>,
+    H: FnOnce(String) -> HF,
+    HF: Future<Output = anyhow::Result<SendResult>>,
+    I: FnOnce() -> IF,
+    IF: Future<Output = anyhow::Result<()>>,
+{
+    let mut helix = HelixStage::NotTried;
+    let mut transient_drop_reason: Option<String> = None;
+    let mut helix_at: Option<Instant> = None;
+    if try_helix {
+        let (attempt, at) = try_primary_helix_resilient(token, helix_send).await;
+        match attempt {
+            HelixTry::Answered(result) => {
+                if let Some(ch) = channel {
+                    if result.is_sent {
+                        chat_send_limiter::record_sent(ch, message);
+                    } else if crate::services::chat_warning::is_warned_refusal(None, result.drop_reason.as_deref()) {
+                        let (ch, text) = (ch.to_string(), result.drop_reason.clone());
+                        tokio::spawn(async move {
+                            crate::services::chat_warning::on_refusal(&ch, None, text.as_deref()).await;
+                        });
+                    }
+                }
+                if result.is_sent {
+                    log_send(channel, "helix", None);
+                } else {
+                    log_send(channel, "helix-dropped", result.drop_reason.as_deref());
+                }
+                return Ok(result);
+            }
+            HelixTry::Unconfirmed(e) => {
+                log_send(channel, "unconfirmed", Some("helix"));
+                return Err(SendError { source: e, may_have_left: true });
+            }
+            HelixTry::Transient(reason) => {
+                helix = HelixStage::Refused(200);
+                transient_drop_reason = reason;
+                helix_at = Some(at);
+            }
+            HelixTry::FallBack(stage) => {
+                helix = stage;
+                helix_at = Some(at);
+            }
         }
     }
+
+    let reason = irc_reason(helix);
+    if let Some(at) = helix_at.filter(|_| paces_irc(helix)) {
+        let (role_spacing, slot) = match channel {
+            Some(ch) => match chat_send_limiter::reserve_fallback(ch, message) {
+                Ok(slot) => (Duration::from_millis(chat_send_limiter::budget(ch).spacing_ms), slot),
+                Err(refusal) => {
+                    let code = format!("{refusal:?}");
+                    log_send(channel, &format!("irc-fallback {reason} refused"), Some(&code));
+                    return Ok(SendResult::dropped(Some(refusal.text())));
+                }
+            },
+            None => (chat_send_limiter::VIEWER_SPACING, Duration::ZERO),
+        };
+        let wait = irc_fallback_wait(at, role_spacing, slot, Instant::now());
+        if !wait.is_zero() {
+            tokio::time::sleep(wait).await;
+        }
+    }
+
+    // No id over IRC, so the optimistic copy keeps its local id and relies on
+    // echo matching.
+    if let Err(e) = irc_send().await {
+        let may_have_left = may_have_left(helix, irc_stage(&e));
+        if may_have_left {
+            log_send(channel, "unconfirmed", Some(&format!("irc-fallback {reason}")));
+            return Err(SendError { source: e, may_have_left });
+        }
+        if let Some(drop_reason) = transient_drop_reason {
+            log_send(channel, &format!("irc-fallback {reason} failed"), Some(&drop_reason));
+            return Ok(SendResult::dropped(Some(drop_reason)));
+        }
+        log_send(channel, &format!("irc-fallback {reason} failed"), None);
+        return Err(SendError { source: e, may_have_left });
+    }
+    if let Some(ch) = channel {
+        chat_send_limiter::record_sent(ch, message);
+    }
+    log_send(channel, &format!("irc-fallback {reason}"), None);
+    Ok(SendResult::sent(None))
 }
 
 /// The main account's single-attempt Helix try (kept for unit-test coverage of
@@ -374,19 +506,37 @@ pub struct SendResult {
     /// Twitch gave no remaining time and the room's interval is unknown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub slow_mode_wait_ms: Option<u64>,
+    /// True when Twitch may have posted the line but its answer was lost or
+    /// unreadable (a 5xx, a dropped connection after the request left, a
+    /// partial IRC write). The line was not sent again: the page waits for its
+    /// chat echo and must not hand the text back as unsent. Always false with
+    /// `is_sent` true or a `drop_reason`.
+    #[serde(default)]
+    pub unconfirmed: bool,
 }
 
 impl SendResult {
     pub fn sent(message_id: Option<String>) -> Self {
-        Self { message_id, is_sent: true, drop_reason: None, slow_mode_wait_ms: None }
+        Self { message_id, is_sent: true, drop_reason: None, slow_mode_wait_ms: None, unconfirmed: false }
     }
 
     pub fn dropped(drop_reason: Option<String>) -> Self {
-        Self { message_id: None, is_sent: false, drop_reason, slow_mode_wait_ms: None }
+        Self { message_id: None, is_sent: false, drop_reason, slow_mode_wait_ms: None, unconfirmed: false }
+    }
+
+    /// Twitch may have posted the line; it was not sent again.
+    pub fn unconfirmed() -> Self {
+        Self { unconfirmed: true, ..Self::dropped(None) }
     }
 
     fn transient_drop(&self) -> bool {
         !self.is_sent && self.slow_mode_wait_ms.is_none() && is_transient_helix_drop(self.drop_reason.as_deref())
+    }
+
+    /// A 2xx whose answer could not be read: not sent, with no reason and no
+    /// slow-mode wait, so it may have posted.
+    fn unreadable(&self) -> bool {
+        !self.is_sent && self.slow_mode_wait_ms.is_none() && self.drop_reason.as_deref().is_none_or(|r| r.trim().is_empty())
     }
 }
 
@@ -483,79 +633,39 @@ impl ChatService {
                     chat_send_limiter::record_sent_as(account_id, ch, message);
                 }
             }
-            return match result {
-                Ok(reply) => Ok(reply),
+            let reply = match result {
+                Ok(reply) => reply,
                 // No IRC fallback for secondaries: the IRC connection belongs to the
                 // primary, so falling back would send the message from the wrong
                 // account. Surface the failure instead.
                 Err(e) => {
                     log::warn!("[Chat] send from account {} failed: {}", account_id, e);
-                    Ok(SendResult::dropped(Some(format!("Could not send from this account: {}", e))))
+                    SendResult::dropped(Some(format!("Could not send from this account: {}", e)))
                 }
             };
+            let path = if reply.is_sent { "helix-linked" } else { "helix-linked-dropped" };
+            log_send(target_channel, path, reply.drop_reason.as_deref());
+            return Ok(reply);
         }
 
         // ----- PRIMARY path -----
-        // The token is fetched first, so a token that cannot be had (a refresh
-        // timeout included) falls to IRC as "no token": nothing left the device.
-        let mut helix = HelixStage::NotTried;
-        let mut transient_drop_reason: Option<String> = None;
-        if !is_command {
-            if let (Some(bid), Some(sid)) = (broadcaster_id, sender_id) {
-                let (attempt, transient_reason) = try_primary_helix_resilient(
-                    TwitchService::get_token,
-                    |token| async move {
-                        TwitchService::send_chat_message_helix_with_token(
-                            &token,
-                            target_channel,
-                            bid,
-                            sid,
-                            message,
-                            reply_parent_msg_id,
-                        )
-                        .await
-                    },
-                    TRANSIENT_DROP_RETRY_DELAY,
-                )
-                .await;
-                transient_drop_reason = transient_reason;
-                match attempt {
-                    HelixTry::Answered(result) => {
-                        if let Some(ch) = target_channel {
-                            if result.is_sent {
-                                chat_send_limiter::record_sent(ch, message);
-                            } else if crate::services::chat_warning::is_warned_refusal(None, result.drop_reason.as_deref()) {
-                                let (ch, text) = (ch.to_string(), result.drop_reason.clone());
-                                tokio::spawn(async move {
-                                    crate::services::chat_warning::on_refusal(&ch, None, text.as_deref()).await;
-                                });
-                            }
-                        }
-                        return Ok(result);
-                    }
-                    HelixTry::FallBack(stage) => {
-                        // fall through to the IRC path below
-                        helix = stage;
-                    }
-                }
-            }
-        }
-
-        // IRC path: slash-commands, or Helix unavailable / errored / transiently
-        // dropped twice. No id here, so the optimistic copy keeps its local id
-        // and relies on echo matching.
-        if let Err(e) = IrcService::send_message(message, reply_parent_msg_id, target_channel).await {
-            let irc = irc_stage(&e);
-            if let Some(reason) = transient_drop_reason.filter(|_| !may_have_left(helix, irc)) {
-                return Ok(SendResult::dropped(Some(reason)));
-            }
-            let may_have_left = may_have_left(helix, irc);
-            return Err(SendError { source: e, may_have_left });
-        }
-        if let Some(ch) = target_channel {
-            crate::services::chat_send_limiter::record_sent(ch, message);
-        }
-        Ok(SendResult::sent(None))
+        // Slash-commands and a send without ids go straight to IRC. The token
+        // is fetched first, so a token that cannot be had (a refresh timeout
+        // included) falls to IRC as "no token": nothing left the device.
+        let helix_ids = broadcaster_id.zip(sender_id).filter(|_| !is_command);
+        send_primary_via(
+            target_channel,
+            message,
+            helix_ids.is_some(),
+            TwitchService::get_token,
+            |token| async move {
+                let (bid, sid) = helix_ids.unwrap_or_default();
+                TwitchService::send_chat_message_helix_with_token(&token, target_channel, bid, sid, message, reply_parent_msg_id)
+                    .await
+            },
+            || IrcService::send_message(message, reply_parent_msg_id, target_channel),
+        )
+        .await
     }
 
     /// An automation's chat message: Helix only, on the automation HTTP
@@ -925,60 +1035,174 @@ mod send_outcome_tests {
         assert!(serde_json::to_value(SendResult::dropped(None)).unwrap().get("slow_mode_wait_ms").is_none());
     }
 
-    #[tokio::test]
-    async fn transient_helix_drop_retries_once_then_falls_back_to_irc() {
-        use std::sync::atomic::AtomicUsize;
+    const TRANSIENT: &str = "Your message could not be sent, please try again later.";
 
-        // Transient drop on try 1, succeeds on try 2 -> returns Sent with authoritative id.
-        let calls = AtomicUsize::new(0);
-        let (out, reason) = try_primary_helix_resilient(
+    /// Helix tries and IRC tries a fake send made.
+    #[derive(Default)]
+    struct Tries {
+        helix: std::sync::atomic::AtomicUsize,
+        irc: std::sync::atomic::AtomicUsize,
+    }
+
+    impl Tries {
+        fn counts(&self) -> (usize, usize) {
+            (self.helix.load(Ordering::SeqCst), self.irc.load(Ordering::SeqCst))
+        }
+    }
+
+    /// The main account's send of `message` in `channel` over a fake Helix
+    /// answer and a fake IRC send; the outcome and how long it took.
+    async fn primary(
+        channel: &str,
+        message: &str,
+        helix: impl FnOnce() -> anyhow::Result<SendResult>,
+        irc_ok: bool,
+        tries: &Tries,
+    ) -> (std::result::Result<SendResult, SendError>, Duration) {
+        let started = Instant::now();
+        let out = send_primary_via(
+            Some(channel),
+            message,
+            true,
             || async { Ok("tok".to_string()) },
-            |_| {
-                let n = calls.fetch_add(1, Ordering::SeqCst);
+            |_token| {
+                tries.helix.fetch_add(1, Ordering::SeqCst);
+                let answer = helix();
+                async move { answer }
+            },
+            || {
+                tries.irc.fetch_add(1, Ordering::SeqCst);
                 async move {
-                    if n == 0 {
-                        Ok(SendResult::dropped(Some("Your message could not be sent, please try again later.".into())))
+                    if irc_ok {
+                        Ok(())
                     } else {
-                        Ok(SendResult::sent(Some("msg-2".into())))
+                        Err(anyhow::anyhow!("IRC connection not established"))
                     }
                 }
             },
-            Duration::ZERO,
         )
         .await;
-        assert_eq!(calls.load(Ordering::SeqCst), 2);
-        assert!(matches!(out, HelixTry::Answered(r) if r.is_sent && r.message_id.as_deref() == Some("msg-2")));
-        assert!(reason.is_none());
+        (out, started.elapsed())
+    }
 
-        // Transient drop on both tries -> falls back to IRC as Refused(200) carrying reason.
-        let calls = AtomicUsize::new(0);
-        let (out, reason) = try_primary_helix_resilient(
-            || async { Ok("tok".to_string()) },
-            |_| {
-                calls.fetch_add(1, Ordering::SeqCst);
-                async { Ok(SendResult::dropped(Some("Your message could not be sent, please try again later.".into()))) }
-            },
-            Duration::ZERO,
-        )
-        .await;
-        assert_eq!(calls.load(Ordering::SeqCst), 2);
-        assert!(matches!(out, HelixTry::FallBack(HelixStage::Refused(200))));
-        assert_eq!(reason.as_deref(), Some("Your message could not be sent, please try again later."));
+    #[test]
+    fn irc_fallback_wait_is_the_later_of_role_spacing_and_the_slot() {
+        let t0 = Instant::now();
+        let ms = Duration::from_millis;
+        for (since, role, slot, want) in [
+            (0, 1100, 0, 1100),
+            (400, 1100, 0, 700),
+            (2000, 1100, 0, 0),
+            (0, 300, 0, 300),
+            (100, 300, 900, 900),
+            (500, 1100, 200, 600),
+            (0, 1100, 30_250, 30_250),
+        ] {
+            assert_eq!(irc_fallback_wait(t0, ms(role), ms(slot), t0 + ms(since)), ms(want), "{since} {role} {slot}");
+        }
+        assert!(paces_irc(HelixStage::Refused(200)));
+        assert!(paces_irc(HelixStage::Refused(429)));
+        for stage in [HelixStage::NotTried, HelixStage::NoToken, HelixStage::BeforeLeft, HelixStage::Refused(401), HelixStage::Refused(403)] {
+            assert!(!paces_irc(stage), "{stage:?}");
+        }
+    }
 
-        // Real policy refusal (AutoMod / duplicate) -> 1 attempt only, no retry, no IRC fallback.
-        let calls = AtomicUsize::new(0);
-        let (out, reason) = try_primary_helix_resilient(
-            || async { Ok("tok".to_string()) },
-            |_| {
-                calls.fetch_add(1, Ordering::SeqCst);
-                async { Ok(SendResult::dropped(Some("Your message was blocked by AutoMod.".into()))) }
-            },
-            Duration::ZERO,
-        )
-        .await;
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
-        assert!(matches!(out, HelixTry::Answered(r) if !r.is_sent && r.drop_reason.as_deref().is_some_and(|reason| reason.contains("AutoMod"))));
-        assert!(reason.is_none());
+    #[tokio::test]
+    async fn a_transient_drop_gets_one_irc_try_after_the_role_spacing_and_no_second_helix_try() {
+        let channel = "send_test_transient";
+        chat_send_limiter::note_room_state(
+            channel,
+            chat_send_limiter::RoomModes { slow_seconds: Some(30), ..Default::default() },
+        );
+        let tries = Tries::default();
+        let (out, took) = primary(channel, "first line", || Ok(SendResult::dropped(Some(TRANSIENT.into()))), true, &tries).await;
+        assert_eq!(tries.counts(), (1, 1), "one Helix try, then exactly one IRC try");
+        assert!(matches!(out, Ok(r) if r.is_sent && r.message_id.is_none() && !r.unconfirmed));
+        assert!(took >= chat_send_limiter::VIEWER_SPACING, "waits the viewer spacing since the Helix try: {took:?}");
+        assert!(took < Duration::from_secs(10), "never the room's 30 s slow-mode spacing: {took:?}");
+
+        let tries = Tries::default();
+        let (out, _) = primary("send_test_transient_irc_down", "x", || Ok(SendResult::dropped(Some(TRANSIENT.into()))), false, &tries).await;
+        assert_eq!(tries.counts(), (1, 1));
+        assert!(matches!(out, Ok(r) if !r.is_sent && r.drop_reason.as_deref() == Some(TRANSIENT)));
+    }
+
+    #[tokio::test]
+    async fn a_booked_paced_line_keeps_its_one_irc_try() {
+        let channel = "send_test_paced";
+        chat_send_limiter::reserve(channel, "paced line").unwrap();
+        let tries = Tries::default();
+        let (out, _) = primary(channel, "paced line", || Ok(SendResult::dropped(Some(TRANSIENT.into()))), true, &tries).await;
+        assert_eq!(tries.counts(), (1, 1), "not refused as its own duplicate");
+        assert!(matches!(out, Ok(r) if r.is_sent));
+    }
+
+    #[tokio::test]
+    async fn a_limiter_refusal_of_the_irc_try_is_a_drop() {
+        let channel = "send_test_subs_only";
+        chat_send_limiter::note_room_state(channel, chat_send_limiter::RoomModes { subs_only: Some(true), ..Default::default() });
+        let tries = Tries::default();
+        let (out, _) = primary(channel, "hi", || Ok(SendResult::dropped(Some(TRANSIENT.into()))), true, &tries).await;
+        assert_eq!(tries.counts(), (1, 0));
+        let words = chat_send_limiter::Refusal::SubsOnly.text();
+        assert!(matches!(out, Ok(r) if !r.is_sent && !r.unconfirmed && r.drop_reason.as_deref() == Some(words.as_str())));
+    }
+
+    #[tokio::test]
+    async fn a_send_that_may_have_posted_is_never_resent() {
+        let answers: [fn() -> anyhow::Result<SendResult>; 4] = [
+            || Err(HelixSendRefused { status: 503, body: serde_json::Value::Null }.into()),
+            || Err(anyhow::anyhow!("error decoding response body")),
+            || Ok(SendResult::dropped(None)),
+            || Ok(SendResult::dropped(Some("  ".into()))),
+        ];
+        for (i, answer) in answers.into_iter().enumerate() {
+            let tries = Tries::default();
+            let (out, _) = primary("send_test_unconfirmed", &format!("line {i}"), answer, true, &tries).await;
+            assert_eq!(tries.counts(), (1, 0), "answer {i}: no IRC resend");
+            assert!(matches!(out, Err(SendError { may_have_left: true, .. })), "answer {i}");
+        }
+        let tries = Tries::default();
+        let slow = || -> anyhow::Result<SendResult> { Ok(SendResult { slow_mode_wait_ms: Some(2000), ..SendResult::dropped(None) }) };
+        let (out, _) = primary("send_test_unconfirmed", "slow", slow, true, &tries).await;
+        assert_eq!(tries.counts(), (1, 0));
+        assert!(matches!(out, Ok(r) if !r.is_sent && !r.unconfirmed && r.slow_mode_wait_ms == Some(2000)));
+    }
+
+    #[tokio::test]
+    async fn a_429_goes_to_irc_after_the_role_spacing_and_other_refusals_at_once() {
+        let tries = Tries::default();
+        let limited = || -> anyhow::Result<SendResult> { Err(HelixSendRefused { status: 429, body: serde_json::Value::Null }.into()) };
+        let (out, took) = primary("send_test_429", "busy", limited, true, &tries).await;
+        assert_eq!(tries.counts(), (1, 1));
+        assert!(matches!(out, Ok(r) if r.is_sent));
+        assert!(took >= chat_send_limiter::VIEWER_SPACING, "{took:?}");
+
+        for status in [401, 403] {
+            let tries = Tries::default();
+            let refused = move || -> anyhow::Result<SendResult> { Err(HelixSendRefused { status, body: serde_json::Value::Null }.into()) };
+            let (out, took) = primary("send_test_refused", &format!("line {status}"), refused, true, &tries).await;
+            assert_eq!(tries.counts(), (1, 1), "{status}");
+            assert!(matches!(out, Ok(r) if r.is_sent));
+            assert!(took < Duration::from_millis(900), "{status} is not paced: {took:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_policy_refusal_is_answered_once_with_no_irc_try() {
+        let tries = Tries::default();
+        let automod = || -> anyhow::Result<SendResult> { Ok(SendResult::dropped(Some("Your message was blocked by AutoMod.".into()))) };
+        let (out, _) = primary("send_test_automod", "words", automod, true, &tries).await;
+        assert_eq!(tries.counts(), (1, 0));
+        assert!(matches!(out, Ok(r) if !r.is_sent && !r.unconfirmed && r.drop_reason.as_deref().is_some_and(|r| r.contains("AutoMod"))));
+    }
+
+    #[test]
+    fn unconfirmed_is_on_every_send_result() {
+        assert_eq!(serde_json::to_value(SendResult::unconfirmed()).unwrap()["unconfirmed"], true);
+        assert_eq!(serde_json::to_value(SendResult::unconfirmed()).unwrap()["is_sent"], false);
+        assert_eq!(serde_json::to_value(SendResult::dropped(None)).unwrap()["unconfirmed"], false);
+        assert_eq!(serde_json::to_value(SendResult::sent(None)).unwrap()["unconfirmed"], false);
     }
 
     fn request_complete(seen: &[u8]) -> bool {

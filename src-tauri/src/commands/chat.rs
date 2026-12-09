@@ -790,16 +790,17 @@ pub async fn send_chat_message(
         let sent = SendResult { slow_mode_wait_ms: Some(ms), ..SendResult::dropped(Some(reason)) };
         return Ok(SentMessage { sent, pin_error: None, cheer: None });
     }
-    let mut sent = ChatService::send_message(
-        &message,
-        reply_parent_msg_id.as_deref(),
-        target_channel.as_deref(),
-        broadcaster_id.as_deref(),
-        sender_id.as_deref(),
-        sender_account_id.as_deref(),
-    )
-    .await
-    .map_err(|e| e.to_string())?;
+    let mut sent = typed_send_outcome(
+        ChatService::send_message(
+            &message,
+            reply_parent_msg_id.as_deref(),
+            target_channel.as_deref(),
+            broadcaster_id.as_deref(),
+            sender_id.as_deref(),
+            sender_account_id.as_deref(),
+        )
+        .await,
+    )?;
     // The picker offers the emotes you just used first.
     if sent.is_sent {
         crate::services::member_stats::count(crate::services::member_stats::Stat::MessagesSent, 1);
@@ -821,6 +822,18 @@ pub async fn send_chat_message(
         sent.slow_mode_wait_ms = slow_wait();
     }
     Ok(SentMessage { sent, pin_error, cheer: None })
+}
+
+/// A typed line's send as the page sees it: a send that may have posted is an
+/// `unconfirmed` result, never an error; every other failure keeps its text.
+fn typed_send_outcome(
+    sent: Result<SendResult, crate::services::chat_service::SendError>,
+) -> Result<SendResult, String> {
+    match sent {
+        Ok(sent) => Ok(sent),
+        Err(e) if e.may_have_left => Ok(SendResult::unconfirmed()),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// A send's outcome, plus why the pin failed when one was asked for. Without a
@@ -1147,6 +1160,28 @@ pub async fn load_channel_history(
         if windowed { " (windowed)" } else { "" }
     );
     Ok(parsed)
+}
+
+#[cfg(test)]
+mod typed_send_tests {
+    use super::*;
+    use crate::services::chat_service::SendError;
+
+    #[test]
+    fn a_send_that_may_have_posted_reaches_the_page_as_unconfirmed() {
+        let lost = SendError { source: anyhow::anyhow!("Helix send returned HTTP 503: null"), may_have_left: true };
+        let out = typed_send_outcome(Err(lost)).map(|r| serde_json::to_value(r).unwrap());
+        let json = out.expect("an unconfirmed result, not an error");
+        assert_eq!(json["unconfirmed"], true);
+        assert_eq!(json["is_sent"], false);
+        assert!(json["drop_reason"].is_null());
+
+        let down = SendError { source: anyhow::anyhow!("IRC connection not established"), may_have_left: false };
+        assert_eq!(typed_send_outcome(Err(down)).err().as_deref(), Some("IRC connection not established"));
+
+        let sent = typed_send_outcome(Ok(SendResult::sent(Some("m".into())))).map(|r| serde_json::to_value(r).unwrap());
+        assert_eq!(sent.unwrap()["unconfirmed"], false);
+    }
 }
 
 #[cfg(test)]

@@ -27,6 +27,8 @@
 //! API for other modules:
 //! - `acquire(channel, text).await`: wait for a slot, then the caller sends.
 //! - `reserve(channel, text)`: the same decision without waiting; returns the wait.
+//! - `reserve_fallback(channel, text)`: `reserve` for the one IRC try after a
+//!   refused Helix try; a line `acquire` already booked keeps that booking.
 //! - `record_sent(channel, text)`: count a send that did not go through `acquire`
 //!   (`ChatService::send_message` calls it for every Twitch send).
 //! - `budget(channel)`: the role, limits and room modes in force, for sizing a job.
@@ -630,6 +632,24 @@ impl Limiter {
         facts.last_text = Some((text.to_string(), at));
         insert_pending(&mut facts.pending, at, None);
         Ok(wait)
+    }
+
+    /// The booking for a second try of a line whose first try Twitch refused.
+    /// When `text` still holds the plain booking `acquire` made for it, the
+    /// wait is that slot's remainder plus the role's spacing, with no
+    /// duplicate check and no second booking; otherwise it is `book`.
+    fn book_fallback(&mut self, channel: &str, text: &str, now: Instant) -> Result<Duration, Refusal> {
+        self.prune(now);
+        let spacing = Duration::from_millis(self.budget(channel, now).spacing_ms);
+        let booked = self.channels.get(&key(channel)).and_then(|f| {
+            let (last, at) = f.last_text.as_ref()?;
+            let held = last.trim() == text.trim() && f.pending.iter().any(|(t, id)| id.is_none() && t == at);
+            held.then_some(*at)
+        });
+        match booked {
+            Some(at) => Ok(at.saturating_duration_since(now) + spacing),
+            None => self.book(channel, text, now),
+        }
     }
 
     /// An automation's booking: books nothing on a refusal or when the slot
@@ -1277,6 +1297,15 @@ pub fn reserve(channel: &str, text: &str) -> Result<Duration, Refusal> {
     l.book(channel, text, Instant::now())
 }
 
+/// `reserve` for the one fallback try of a line whose first try Twitch
+/// refused: a line `acquire` already booked keeps its booking and waits the
+/// role's spacing past it; any other line books like `reserve`.
+pub fn reserve_fallback(channel: &str, text: &str) -> Result<Duration, Refusal> {
+    let mut l = limiter();
+    own_login_hint(&mut l);
+    l.book_fallback(channel, text, Instant::now())
+}
+
 /// Wait for the next slot in `channel`, then return; the caller sends right
 /// after. Returns how long it waited.
 pub async fn acquire(channel: &str, text: &str) -> Result<Duration, Refusal> {
@@ -1792,6 +1821,34 @@ mod tests {
         // Long after, the same text is fine again.
         let later = now + Duration::from_secs(40);
         assert!(l.book("chan", "same", later).is_ok());
+    }
+
+    #[test]
+    fn a_fallback_of_an_already_booked_line_keeps_its_booking() {
+        let mut l = lim();
+        let now = Instant::now();
+        l.book("chan", "paced", now).unwrap();
+        let sends = l.sends.len();
+        assert_eq!(l.book_fallback("chan", "paced", now), Ok(VIEWER_SPACING), "not refused as a duplicate");
+        assert_eq!(l.sends.len(), sends, "no second slot");
+        assert_eq!(l.channels["chan"].pending.len(), 1);
+        note_role(&mut l, "vipchan", "vip/1");
+        l.book("vipchan", "paced", now).unwrap();
+        assert_eq!(l.book_fallback("vipchan", "paced", now), Ok(PRIVILEGED_SPACING));
+    }
+
+    #[test]
+    fn a_fallback_of_a_typed_line_books_like_reserve() {
+        let mut l = lim();
+        let now = Instant::now();
+        assert_eq!(l.book_fallback("chan", "typed", now), Ok(Duration::ZERO));
+        assert_eq!(l.sends.len(), 1);
+        assert_eq!(l.channels["chan"].pending.len(), 1);
+        l.record("chan", "typed", now);
+        assert_eq!(l.sends.len(), 1, "the send claims its own booking");
+        assert_eq!(l.book_fallback("chan", "typed", now), Err(Refusal::Duplicate), "a true duplicate");
+        l.facts("subs").modes.subs_only = Some(true);
+        assert_eq!(l.book_fallback("subs", "hi", now), Err(Refusal::SubsOnly));
     }
 
     #[test]
