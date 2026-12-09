@@ -10,8 +10,11 @@ import {
   TUCK_DWELL_MS,
   TUCK_HIDDEN,
   TUCK_HIDE_MS,
+  nextTuckTick,
+  tileOverlapsFor,
   tuckActive,
   tuckFlipped,
+  tuckSlideStyle,
   tuckHeldFrom,
   tuckOverlap,
   tuckReducer,
@@ -67,6 +70,30 @@ describe('tuckOverlap', () => {
     const flow = toolbarPlacement({ tucked: false, titleBarAutoHide: false, titleBarShown: false });
     expect(tuckOverlap({ tucked: false, shown: true, placement: flow, tileY: 8 })).toBe(0);
     expect(tuckOverlap({ tucked: true, shown: false, placement: top0, tileY: 8 })).toBe(0);
+  });
+});
+
+describe('tuckSlideStyle', () => {
+  it('sits at the stage top and carries the title bar offset in its one transform', () => {
+    expect(tuckSlideStyle({ shown: true, top: 40, animate: true }).transform).toBe('translateY(40px)');
+    expect(tuckSlideStyle({ shown: true, top: 0, animate: true }).transform).toBe('translateY(0px)');
+    expect(tuckSlideStyle({ shown: false, top: 40, animate: true }).transform).toBe('translateY(-100%)');
+    expect(tuckSlideStyle({ shown: false, top: 0, animate: true }).transform).toBe('translateY(-100%)');
+    expect(tuckSlideStyle({ shown: true, top: 40, animate: true })).not.toHaveProperty('top');
+    expect(tuckSlideStyle({ shown: true, top: 40, animate: false }).transition).toBe('none');
+  });
+});
+
+describe('tileOverlapsFor', () => {
+  const top0 = toolbarPlacement({ tucked: true, titleBarAutoHide: false, titleBarShown: false });
+  const places = new Map([
+    ['a', { y: 0 }],
+    ['b', { y: 0 }],
+    ['c', { y: 400 }],
+  ]);
+  it('moves the top row only, and never the tile being dragged', () => {
+    expect(tileOverlapsFor(places, { tucked: true, shown: true, placement: top0, stagePad: 8, dragId: null })).toEqual({ a: 36, b: 36 });
+    expect(tileOverlapsFor(places, { tucked: true, shown: true, placement: top0, stagePad: 8, dragId: 'a' })).toEqual({ b: 36 });
   });
 });
 
@@ -152,6 +179,26 @@ describe('tuckHeld, the hold the title bar reads', () => {
     expect(tuckHeldFrom(run([{ type: 'tick', now: 1_000 + TUCK_HIDE_MS - 1 }], left), true)).toBe(true);
     expect(tuckHeldFrom(run([{ type: 'tick', now: 1_000 + TUCK_HIDE_MS }], left), true)).toBe(false);
   });
+  it('with the bar hold on, leaving the strip still gets the 400 ms grace', () => {
+    const bar = run([{ type: 'hold', key: 'bar', on: true, now: 0 }, { type: 'enter', now: 10, reveals: false }, { type: 'leave', now: 1_000 }]);
+    expect(tuckShown(bar)).toBe(true);
+    expect(tuckHeldFrom(run([{ type: 'tick', now: 1_399 }], bar), true)).toBe(true);
+    expect(tuckHeldFrom(run([{ type: 'tick', now: 1_400 }], bar), true)).toBe(false);
+    expect(nextTuckTick(bar)).toBe(1_400);
+  });
+  it('with the bar hold on, a menu closing gets the 400 ms grace', () => {
+    const open = run([{ type: 'hold', key: 'bar', on: true, now: 0 }, { type: 'hold', key: 'menu', on: true, now: 5 }]);
+    const closed = run([{ type: 'hold', key: 'menu', on: false, now: 1_000 }], open);
+    expect(tuckHeldFrom(run([{ type: 'tick', now: 1_399 }], closed), true)).toBe(true);
+    expect(tuckHeldFrom(run([{ type: 'tick', now: 1_400 }], closed), true)).toBe(false);
+  });
+  it('the grace ends early on a press outside, and a return to the strip takes over from it', () => {
+    const left = run([{ type: 'hold', key: 'bar', on: true, now: 0 }, { type: 'enter', now: 10, reveals: false }, { type: 'leave', now: 1_000 }]);
+    expect(tuckHeldFrom(run([{ type: 'outside-down', now: 1_100 }], left), true)).toBe(false);
+    const back = run([{ type: 'enter', now: 1_100, reveals: false }], left);
+    expect(back.graceUntil).toBeNull();
+    expect(tuckHeldFrom(back, true)).toBe(true);
+  });
   it('a menu, a drag or keyboard focus holds it', () => {
     for (const key of ['menu', 'drag', 'focus'] as const) {
       expect(tuckHeldFrom(run([{ type: 'hold', key, on: true, now: 0 }]), true)).toBe(true);
@@ -198,11 +245,13 @@ describe('wiring', () => {
     expect(src).toMatch(/tuck=\{\s*tucked\s*\?\s*\{[^}]*top: placement\.top/);
     expect(src).toMatch(/useTuckReveal\(\{[\s\S]*?publishHeld: true/);
   });
+  it('a tile keeps its offset under the pointer only while tucked', () => {
+    expect(read('multi-nook/MultiNookView.tsx')).toMatch(/holdOverlaps\(tileOverlaps, targetOverlaps, tucked \? pointerTile : null\)/);
+  });
   it('every toolbar menu holds the tucked toolbar, and the hook holds on keyboard focus only', () => {
     expect(read('multi-nook/MultiNookToolbar.tsx')).toMatch(/useTuckHold\(isSearchOpen\)/);
     expect(read('multi-nook/MultiNookLayoutPicker.tsx')).toMatch(/useTuckHold\(isOpen\)/);
-    expect(read('multi-nook/MultiNookView.tsx')).toMatch(/menuSelector: TOOLBAR_MENU/);
-    expect(read('multi-nook/MultiNookView.tsx')).toMatch(/TOOLBAR_MENU = '\.glass-flyout'/);
+    expect(read('multi-nook/MultiNookPresets.tsx')).toMatch(/useTuckHold\(isOpen\)/);
     expect(read('multi-nook/tuckReveal.ts')).toMatch(/matches\(':focus-visible'\)/);
   });
   it('the title bar reads tuckHeld into its in-use hold and its outside-press guards', () => {

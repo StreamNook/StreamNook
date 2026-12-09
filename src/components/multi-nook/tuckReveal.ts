@@ -5,7 +5,7 @@
 // the top row's tile controls down) and the reveal state machine live here so
 // tests can drive them without a DOM; `useTuckReveal` wires them to the page.
 
-import { useEffect, useLayoutEffect, useReducer, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useState, type CSSProperties, type RefObject } from 'react';
 import type { MultiNookLayoutMode } from '../../types';
 import { openTuckMenu, setTuckHeld, TUCK_HIDE_MS } from '../../stores/tuckHeldStore';
 
@@ -64,6 +64,21 @@ export function toolbarPlacement({
 }
 
 /**
+ * The tucked toolbar's slide. It sits at the stage's top and one transform
+ * carries both the reveal and the title bar's offset (`top`), so the bar
+ * coming out moves it in the same motion with no jump. Slide only, never
+ * fade: opacity on an ancestor of the glaze clusters strips their backdrop
+ * blur.
+ */
+export function tuckSlideStyle({ shown, top, animate }: { shown: boolean; top: number; animate: boolean }): CSSProperties {
+  return {
+    transform: shown ? `translateY(${top}px)` : 'translateY(-100%)',
+    transition: animate ? `transform ${shown ? TUCK_REVEAL_MS : TUCK_CONCEAL_MS}ms ease-out` : 'none',
+    WebkitAppRegion: 'no-drag',
+  } as CSSProperties;
+}
+
+/**
  * The dock band, where a dragged tile docks. Keyed on the auto-hide setting,
  * never on the title bar's live state, so it never moves during a drag (a
  * drag brings the title bar out with the toolbar).
@@ -92,6 +107,30 @@ export function tuckOverlap({
 }): number {
   if (!tucked || !shown || placement.kind === 'flow') return 0;
   return Math.max(0, placement.bottom - (tileY - stageY));
+}
+
+/**
+ * Every tile's overlap by id, for tiles placed at `y` inside a stage padded
+ * by `stagePad`. The tile being dragged has none: it moves under the pointer
+ * and its controls must not shift while it does.
+ */
+export function tileOverlapsFor(
+  places: ReadonlyMap<string, { y: number } | undefined>,
+  {
+    tucked,
+    shown,
+    placement,
+    stagePad,
+    dragId,
+  }: { tucked: boolean; shown: boolean; placement: ToolbarPlacement; stagePad: number; dragId: string | null },
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [id, place] of places) {
+    if (!place || id === dragId) continue;
+    const px = tuckOverlap({ tucked, shown, placement, tileY: stagePad + place.y });
+    if (px > 0) out[id] = px;
+  }
+  return out;
 }
 
 /**
@@ -147,11 +186,14 @@ export interface TuckState {
   /** The pointer is on the trigger or the shown bar. */
   over: boolean;
   holds: Record<TuckHoldKey, boolean>;
+  /** Until when `tuckHeld` stays true after the pointer left or a hold let go, even while the title bar's own hold keeps the toolbar shown. */
+  graceUntil: number | null;
 }
 
 export const TUCK_HIDDEN: TuckState = {
   phase: 'hidden',
   deadline: null,
+  graceUntil: null,
   pinned: false,
   over: false,
   holds: { menu: false, focus: false, drag: false, bar: false },
@@ -178,24 +220,27 @@ export function tuckReducer(s: TuckState, e: TuckEvent): TuckState {
   switch (e.type) {
     case 'reset':
       return TUCK_HIDDEN;
-    case 'enter':
+    case 'enter': {
+      const entered = { ...s, graceUntil: null };
       if (e.reveals) {
-        if (s.phase === 'hidden') return { ...s, over: true, phase: 'dwelling', deadline: e.now + TUCK_DWELL_MS };
-        if (s.phase === 'dwelling') return { ...s, over: true };
-        return show({ ...s, over: true });
+        if (s.phase === 'hidden') return { ...entered, over: true, phase: 'dwelling', deadline: e.now + TUCK_DWELL_MS };
+        if (s.phase === 'dwelling') return { ...entered, over: true };
+        return show({ ...entered, over: true });
       }
-      return tuckShown(s) ? show({ ...s, over: true }) : s;
+      return tuckShown(s) ? show({ ...entered, over: true }) : s;
+    }
     case 'leave': {
       const next = { ...s, over: false };
       if (s.phase === 'dwelling') return hide(next);
       if (!tuckShown(s)) return next;
-      if (holding(next)) return show(next);
-      return { ...next, phase: 'leaving', deadline: e.now + TUCK_HIDE_MS };
+      const graced = s.over ? { ...next, graceUntil: e.now + TUCK_HIDE_MS } : next;
+      if (holding(graced)) return show(graced);
+      return { ...graced, phase: 'leaving', deadline: e.now + TUCK_HIDE_MS };
     }
     case 'click':
       return show({ ...s, pinned: true });
     case 'outside-down': {
-      const next = { ...s, pinned: false, over: false, holds: { ...s.holds, focus: false } };
+      const next = { ...s, pinned: false, over: false, graceUntil: null, holds: { ...s.holds, focus: false } };
       if (next.holds.menu || next.holds.drag || next.holds.bar) return tuckShown(s) ? show(next) : next;
       return hide(next);
     }
@@ -203,27 +248,39 @@ export function tuckReducer(s: TuckState, e: TuckEvent): TuckState {
       if (s.holds[e.key] === e.on) return s;
       const next = { ...s, holds: { ...s.holds, [e.key]: e.on } };
       if (e.on) return show(next);
-      if (!tuckShown(s) || holding(next)) return next;
-      if (e.key === 'bar') return hide(next);
-      return { ...next, phase: 'leaving', deadline: e.now + TUCK_HIDE_MS };
+      if (!tuckShown(s)) return next;
+      const graced = e.key === 'bar' ? next : { ...next, graceUntil: e.now + TUCK_HIDE_MS };
+      if (holding(graced)) return graced;
+      if (e.key === 'bar') return hide(graced);
+      return { ...graced, phase: 'leaving', deadline: e.now + TUCK_HIDE_MS };
     }
-    case 'tick':
-      if (s.deadline === null || e.now < s.deadline) return s;
-      if (s.phase === 'dwelling') return show(s);
-      if (s.phase === 'leaving') return holding(s) ? show(s) : hide(s);
-      return s;
+    case 'tick': {
+      const t = s.graceUntil !== null && e.now >= s.graceUntil ? { ...s, graceUntil: null } : s;
+      if (t.deadline === null || e.now < t.deadline) return t;
+      if (t.phase === 'dwelling') return show(t);
+      if (t.phase === 'leaving') return holding(t) ? show(t) : hide(t);
+      return t;
+    }
   }
+}
+
+/** The next moment a `tick` changes something: the earlier of the reveal or hide deadline and the end of the grace. */
+export function nextTuckTick(s: TuckState): number | null {
+  if (s.deadline === null) return s.graceUntil;
+  if (s.graceUntil === null) return s.deadline;
+  return Math.min(s.deadline, s.graceUntil);
 }
 
 /**
  * The hold the auto-hidden title bar reads: a toolbar menu open, a drag,
  * keyboard focus, or the pointer in the shown strip (through the leaving
- * window, so a slip out of the strip gets the same grace as the bar's own).
+ * grace, so a slip out of the strip or a menu closing gets the same 400 ms as
+ * the bar's own, even while the bar's hold keeps the toolbar shown).
  * False unless the toolbar is tucked.
  */
 export function tuckHeldFrom(s: TuckState, active: boolean): boolean {
   if (!active) return false;
-  return s.holds.menu || s.holds.drag || s.holds.focus || (s.phase === 'shown' && s.over) || s.phase === 'leaving';
+  return s.holds.menu || s.holds.drag || s.holds.focus || (s.phase === 'shown' && s.over) || s.graceUntil !== null;
 }
 
 /** Holds the tucked toolbar out while a toolbar menu is open. Every toolbar menu calls it. */
@@ -245,8 +302,8 @@ export interface TuckRevealOptions {
   triggerRef: RefObject<HTMLElement | null>;
   panelRef: RefObject<HTMLElement | null>;
   /** An open menu inside the panel, found in its DOM. */
-  menuSelector: string;
-  /** Menus that render elsewhere (a portal) and say so through `useTuckHold`. */
+  menuSelector?: string;
+  /** Menus that say so through `useTuckHold`. */
   externalMenus?: boolean;
   dragging?: boolean;
   /** The auto-hidden title bar is out. */
@@ -279,16 +336,17 @@ export function useTuckReveal({
     if (!active) dispatch({ type: 'reset' });
   }, [active]);
 
+  const nextTick = nextTuckTick(state);
   useEffect(() => {
-    if (state.deadline === null) return;
-    const t = window.setTimeout(() => dispatch({ type: 'tick', now: performance.now() }), Math.max(0, state.deadline - performance.now()));
+    if (nextTick === null) return;
+    const t = window.setTimeout(() => dispatch({ type: 'tick', now: performance.now() }), Math.max(0, nextTick - performance.now()));
     return () => window.clearTimeout(t);
-  }, [state.deadline]);
+  }, [nextTick]);
 
   const [domMenu, setDomMenu] = useState(false);
   useEffect(() => {
     const panel = panelRef.current;
-    if (!active || !panel) {
+    if (!active || !panel || !menuSelector) {
       setDomMenu(false);
       return;
     }

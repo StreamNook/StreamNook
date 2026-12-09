@@ -28,6 +28,7 @@ import { MultiNookLayout, MultiNookPreset, MultiNookPresetChannel, MultiNookPres
 import { ChannelItem, useChannelSearch, DEFAULT_AVATAR, itemKey, parseTypedChannel } from './channelSearch';
 import { ChannelResultRow } from './ChannelResultRow';
 import { Logger } from '../../utils/logger';
+import { useTuckHold } from './tuckReveal';
 import { makeKey } from '../../utils/providerKey';
 import { GRID_PICKER_PROVIDERS, gridRefusal } from '../../types/providers';
 import { SevenTvAvatar } from '../SevenTvAvatar';
@@ -84,6 +85,7 @@ const MultiNookPresets: React.FC = () => {
   const activeThumb = activePreset ? presetThumb(activePreset) : null;
 
   const [isOpen, setIsOpen] = useState(false);
+  useTuckHold(isOpen);
   const [view, setView] = useState<View>({ mode: 'list' });
   const containerRef = useRef<HTMLDivElement>(null);
 

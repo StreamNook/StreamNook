@@ -44,8 +44,8 @@ import {
   sameOverlaps,
   toolbarPlacement,
   tuckActive,
+  tileOverlapsFor,
   tuckFlipped,
-  tuckOverlap,
   useTuckReveal,
   type TuckFlipInputs,
 } from './tuckReveal';
@@ -57,8 +57,6 @@ import { useT } from '../../i18n';
 const DOCK_DROP_ID = 'dock-drop-zone';
 /** The stage's padding (p-2): a tile's top in stage coordinates is this plus its layout y. */
 const STAGE_PAD = 8;
-/** An open menu drawn inside the toolbar (Add, Presets). */
-const TOOLBAR_MENU = '.glass-flyout';
 const UNDOCK_DROP_ID = 'undock-drop-zone';
 
 // Prefix for draggable docked pill IDs to distinguish from sortable grid cells
@@ -187,6 +185,7 @@ export const MultiNookView: React.FC = () => {
 
   // Track drag state: which type of item is being dragged
   const [dragSource, setDragSource] = useState<'visible' | 'docked' | 'tutorial' | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
 
   // Clean up tutorial state precisely when a real stream is added
   useEffect(() => {
@@ -320,6 +319,7 @@ export const MultiNookView: React.FC = () => {
 
   const handleDragStart = (event: DragStartEvent) => {
     const id = event.active.id as string;
+    setDragId(id);
     if (id.startsWith('tutorial::') || id.startsWith('docked::tutorial::')) {
       setDragSource('tutorial');
     } else if (id.startsWith(DOCKED_PREFIX)) {
@@ -332,6 +332,7 @@ export const MultiNookView: React.FC = () => {
   const handleDragEnd = (event: DragEndEvent) => {
     const currentSource = dragSource;
     setDragSource(null);
+    setDragId(null);
     const { active, over } = event;
 
     if (!over) return;
@@ -387,6 +388,7 @@ export const MultiNookView: React.FC = () => {
 
   const handleDragCancel = () => {
     setDragSource(null);
+    setDragId(null);
   };
 
   // ResizeObserver for Dynamic Flexbox Grid Math
@@ -463,7 +465,6 @@ export const MultiNookView: React.FC = () => {
     active: tucked,
     triggerRef: bandRef,
     panelRef: slideRef,
-    menuSelector: TOOLBAR_MENU,
     externalMenus: toolbarMenuOpen,
     dragging: dragSource !== null,
     barShown: titleBarAutoHides && titleBarShown,
@@ -485,17 +486,12 @@ export const MultiNookView: React.FC = () => {
   // The top row's tile controls move down out from under a shown toolbar; a
   // tile keeps its offset until the pointer leaves it.
   const [pointerTile, setPointerTile] = useState<string | null>(null);
-  const targetOverlaps = useMemo(() => {
-    const out: Record<string, number> = {};
-    for (const [id, place] of placeById) {
-      if (!place) continue;
-      const px = tuckOverlap({ tucked, shown: reveal.shown, placement, tileY: STAGE_PAD + place.y });
-      if (px > 0) out[id] = px;
-    }
-    return out;
-  }, [placeById, tucked, reveal.shown, placement]);
+  const targetOverlaps = useMemo(
+    () => tileOverlapsFor(placeById, { tucked, shown: reveal.shown, placement, stagePad: STAGE_PAD, dragId }),
+    [placeById, tucked, reveal.shown, placement, dragId],
+  );
   const [tileOverlaps, setTileOverlaps] = useState<Record<string, number>>({});
-  const nextOverlaps = holdOverlaps(tileOverlaps, targetOverlaps, pointerTile);
+  const nextOverlaps = holdOverlaps(tileOverlaps, targetOverlaps, tucked ? pointerTile : null);
   if (!sameOverlaps(nextOverlaps, tileOverlaps)) setTileOverlaps(nextOverlaps);
   const onStagePointerOver = (e: React.PointerEvent) => {
     const tile = (e.target as Element).closest?.('[data-nook-tile]')?.getAttribute('data-nook-tile') ?? null;

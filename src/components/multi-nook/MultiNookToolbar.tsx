@@ -16,7 +16,7 @@ import MultiNookLayoutPicker from './MultiNookLayoutPicker';
 import { alignTiles } from './tileSync';
 import { SevenTvAvatar } from '../SevenTvAvatar';
 import { slotSevenTvId } from './slotSevenTvId';
-import { TUCK_CONCEAL_MS, TUCK_REVEAL_MS, useTuckHold } from './tuckReveal';
+import { tuckSlideStyle, useTuckHold } from './tuckReveal';
 
 /** The toolbar tucked away ("Make room for chat"): it slides over the top of the stage instead of taking a row. */
 export interface ToolbarTuck {
@@ -524,34 +524,26 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
       </div>
   );
 
-  if (!tuck) {
-    return (
-      <div className="relative z-10" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-        {strip}
-      </div>
-    );
-  }
-
-  // Slide only, never fade: opacity on an ancestor of the glaze clusters
-  // strips their backdrop blur.
-  const slideStyle: React.CSSProperties = {
-    top: tuck.top,
-    transform: tuck.shown ? 'translateY(0)' : `translateY(calc(-100% - ${tuck.top}px))`,
-    transition: tuck.animate ? `transform ${tuck.shown ? TUCK_REVEAL_MS : TUCK_CONCEAL_MS}ms ease-out` : 'none',
-    WebkitAppRegion: 'no-drag',
-  } as React.CSSProperties;
-
+  // The same two children in both modes, so tucking or untucking restyles the
+  // strip in place and an open menu stays open.
   return (
     <>
+      {tuck ? (
+        <div
+          ref={setDockRef}
+          data-nook-dock-band
+          className="pointer-events-none absolute inset-x-0 z-[29] h-11"
+          style={{ top: tuck.dockTop }}
+        >
+          {isDragging && <DockDropOutline isOver={isOver} labelled={minimizedSlots.length === 0} />}
+        </div>
+      ) : null}
       <div
-        ref={setDockRef}
-        data-nook-dock-band
-        className="pointer-events-none absolute inset-x-0 z-[29] h-11"
-        style={{ top: tuck.dockTop }}
+        ref={tuck ? tuckSlideRef : undefined}
+        data-tuck-slide={tuck ? '' : undefined}
+        className={tuck ? 'pointer-events-none absolute inset-x-0 top-0 z-30' : 'relative z-10'}
+        style={tuck ? tuckSlideStyle(tuck) : ({ WebkitAppRegion: 'no-drag' } as React.CSSProperties)}
       >
-        {isDragging && <DockDropOutline isOver={isOver} labelled={minimizedSlots.length === 0} />}
-      </div>
-      <div ref={tuckSlideRef} data-tuck-slide className="pointer-events-none absolute inset-x-0 z-30" style={slideStyle}>
         {strip}
       </div>
     </>
