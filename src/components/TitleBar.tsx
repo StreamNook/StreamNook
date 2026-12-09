@@ -38,6 +38,7 @@ import { setTitleBarAutoRevealed, useTitleBarAutoHide, useTitleBarLifted } from 
 import { useTitleBarReadoutFit } from '../hooks/useTitleBarReadoutFit';
 import { exitPlayerFullscreen, exitPlayerFullscreenForBarAction } from '../utils/windowFullscreen';
 import { opensPageOverPlayer, pointerAtTopEdge, titleBarTuckMode, titleBarTucked } from '../utils/titleBarTuck';
+import { TUCK_HIDE_MS, insideTuckSlide, tuckSlideHovered, useTuckHeldStore } from '../stores/tuckHeldStore';
 import { prefetchOverlay } from '../utils/menuPrefetch';
 
 /** Maps a bundle-update-progress payload to a 0–100 fill. The download stage
@@ -569,7 +570,7 @@ const TitleBar = () => {
           // leave it never made. Wait it out rather than tucking mid-drag. The
           // same for a pointer still on the bar's own pixels: content portaled
           // in from outside its tree (the Island's door) reads as a leave.
-          if (isTitlebarDragActive() || barRef.current?.matches(':hover')) {
+          if (isTitlebarDragActive() || barRef.current?.matches(':hover') || tuckSlideHovered()) {
             arm();
             return;
           }
@@ -581,7 +582,7 @@ const TitleBar = () => {
     },
     [cancelTuck],
   );
-  const scheduleTuck = useCallback(() => scheduleTuckAfter(400), [scheduleTuckAfter]);
+  const scheduleTuck = useCallback(() => scheduleTuckAfter(TUCK_HIDE_MS), [scheduleTuckAfter]);
   // The top edge reveals the bar, but the bar slides in UNDER the pointer, and
   // a pointer that then heads straight back down may never register as having
   // entered it, so no leave would ever come to tuck it. Arm the tuck on reveal;
@@ -669,10 +670,14 @@ const TitleBar = () => {
       el.removeEventListener('keydown', onKey);
     };
   }, []);
+  // The tucked MultiNook toolbar comes and goes with the bar: while it is in
+  // use (a menu, a drag, keyboard focus, the pointer in its strip) the bar
+  // stays out above it.
+  const tuckHeld = useTuckHeldStore((s) => s.held);
   const barTucked = titleBarTucked({
     autoHides: tucks,
     revealed: barRevealed,
-    inUse: barMenuOpen || barKeyboardFocus || settingsOpen,
+    inUse: barMenuOpen || barKeyboardFocus || settingsOpen || tuckHeld,
   });
   // Broadcast when the auto-hidden bar is popped out so hover sidebars/chat
   // clear its 40px top band instead of overlapping it (SN-809).
@@ -687,11 +692,11 @@ const TitleBar = () => {
   useEffect(() => {
     if (!tucks || barTucked) return;
     const isInsideBar = (node: EventTarget | null) =>
-      node instanceof Node && !!barRef.current?.contains(node);
+      (node instanceof Node && !!barRef.current?.contains(node)) || insideTuckSlide(node);
     const onOutsidePointer = (e: PointerEvent) => {
       if (isInsideBar(e.target)) return;
       setBarKeyboardFocus(false);
-      if (!barMenuOpen) {
+      if (!barMenuOpen && !tuckHeld) {
         cancelTuck();
         setBarRevealed(false);
       }
@@ -701,7 +706,7 @@ const TitleBar = () => {
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable)) {
         setBarKeyboardFocus(false);
-        if (!barMenuOpen && !barRef.current?.matches(':hover')) {
+        if (!barMenuOpen && !tuckHeld && !barRef.current?.matches(':hover')) {
           cancelTuck();
           setBarRevealed(false);
         }
@@ -713,7 +718,7 @@ const TitleBar = () => {
       window.removeEventListener('pointerdown', onOutsidePointer, { capture: true });
       window.removeEventListener('keydown', onOutsideKey, { capture: true });
     };
-  }, [tucks, barTucked, barMenuOpen, cancelTuck]);
+  }, [tucks, barTucked, barMenuOpen, tuckHeld, cancelTuck]);
   // The top edge brings the bar back by POSITION, not by what is under the
   // pointer. The outermost pixels are window resizing on Windows (a native
   // window above the page, in every state but maximized) and on Linux
