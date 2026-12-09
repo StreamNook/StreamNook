@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "last_sync": 1796750818,
+  "last_sync": 1796845306,
   "entries": {
     "global_badges": {
       "id": "global_badges",
@@ -8900,10 +8900,10 @@
             }
           ]
         },
-        "cached_at": 1796750812
+        "cached_at": 1796845241
       },
       "metadata": {
-        "timestamp": 1796750812,
+        "timestamp": 1796845241,
         "expiry_days": 7,
         "source": "twitch",
         "version": 1
@@ -17190,7 +17190,7 @@
         "more_info": "DayZ Yellow King is a limited-time global chat badge dedicated to the launch of DayZ Badlands expansion. To earn it, you need to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in the DayZ category. Event duration: 2026-10-08T11:00:00Z – 2026-10-19T08:59:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement."
       },
       "metadata": {
-        "timestamp": 1796172137,
+        "timestamp": 1796845247,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -17462,7 +17462,7 @@
         "more_info": "Modern Warfare 4 is a limited-time global chat badge dedicated to the launch of the Call of Duty Modern Warfare 4. To earn it, you need to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in the Call of Duty Modern Warfare 4 category. Event duration: 2026-10-23T17:00:00Z – 2026-11-13T17:59:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement."
       },
       "metadata": {
-        "timestamp": 1796172149,
+        "timestamp": 1796845265,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -17718,7 +17718,7 @@
         "more_info": "Hunt Red is a limited-time global chat badge dedicated to the Hunt: Showdown 1896. To earn it, you needed to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in the Hunt: Showdown 1896 category. Event duration: 2026-10-26T14:54:00Z – 2026-11-09T13:59:00Z The badge is distributed via Twitch Drops and granted automatically after the requirement is met. There’s also a free badge from this campaign: Hunt White"
       },
       "metadata": {
-        "timestamp": 1796172147,
+        "timestamp": 1796845263,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -17734,7 +17734,7 @@
         "more_info": "Hunt White is a limited-time global chat badge dedicated to the Hunt: Showdown 1896. To earn it, you need to watch 15 minutes of any livestream in the Hunt: Showdown 1896 category. Event duration: 2026-10-26T14:54:00Z – 2026-11-09T13:59:00Z The badge is distributed via Twitch Drops and granted automatically after the requirement is met. There’s also a paid badge from this campaign: HuntRed"
       },
       "metadata": {
-        "timestamp": 1796172148,
+        "timestamp": 1796845264,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -17798,7 +17798,7 @@
         "more_info": "Horde is a limited-time global chat badge dedicated to the launch of WoW: Forever. To earn it, you need to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in the World of Warcraft category. Event duration: 2026-11-04T16:00:00Z – 2026-12-01T07:58:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. There is also an Alliance badge."
       },
       "metadata": {
-        "timestamp": 1796172146,
+        "timestamp": 1796845262,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18054,7 +18054,7 @@
         "more_info": "Scored Big is a limited-time global chat badge dedicated to the launch of the GTAVI. To earn it, you need to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in the Grand Theft Auto VI category. Event duration: 2026-11-18T11:00:00Z – 2026-12-01T07:59:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. Other badges from this campaign: Purple Chain (free, watch day 1) Bronze Chain (free, watch day 2) Silver Chain (free, watch day 3) Gold Chain (free, watch day 4) Diamond Chain (free, watch day 5) Miami Chain (free, watch day 6) Bleed Miami (sub) Welcome 2 Miami (sub) Golden Iguana (for earning all of the badges listed above)"
       },
       "metadata": {
-        "timestamp": 1796750815,
+        "timestamp": 1796845294,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18179,10 +18179,10 @@
       "data": {
         "date_added": "1 December 2026",
         "usage_stats": null,
-        "more_info": "Apex Sigil is a limited-time global chat badge dedicated to Apex Legends. To earn it, you need to watch 30 minutes of any livestream in Apex Legends category during the campaign. Event duration: to be confirmed The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. There is also a sub badge for this campaign: Predator Icon"
+        "more_info": "Apex Sigil is a limited-time global chat badge dedicated to Apex Legends. To earn it, you need to watch 30 minutes of any livestream in Apex Legends category during the campaign. Event duration: 2026-12-08T18:00:00Z – 2026-12-18T17:59:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. There is also a sub badge for this campaign: Predator Icon"
       },
       "metadata": {
-        "timestamp": 1796172135,
+        "timestamp": 1796845243,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18195,10 +18195,10 @@
       "data": {
         "date_added": "1 December 2026",
         "usage_stats": null,
-        "more_info": null
+        "more_info": "Clixmas is a limited-time global chat badge dedicated to the Clixmas marathon. To earn it, you need to watch 3 hours on the Clix channel during the campaign. Event period: 2026-12-02T08:00:00Z – 2026-12-13T23:29:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. There is also a sub badge for this campaign: Santa Clix"
       },
       "metadata": {
-        "timestamp": 1796172135,
+        "timestamp": 1796845245,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18211,10 +18211,10 @@
       "data": {
         "date_added": "1 December 2026",
         "usage_stats": null,
-        "more_info": null
+        "more_info": "Dragonwilds Prayer Icon is a limited-time global chat badge dedicated to the RuneScape: Dragonwilds. To earn it, you need to watch 60 minutes of any livestream in the RuneScape: Dragonwilds category during the campaign. Event time: 2026-12-08T12:00:00Z – 2026-12-20T11:59:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement."
       },
       "metadata": {
-        "timestamp": 1796172138,
+        "timestamp": 1796845247,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18230,7 +18230,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172138,
+        "timestamp": 1796845248,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18246,7 +18246,7 @@
         "more_info": "Extraction_in is a limited-time global chat badge dedicated to the Escape from Tarkov. To earn it, you need to watch 15 minutes of any livestream in the Escape from Tarkov category during the campaign. Event time: to be confirmed The badge is distributed via Twitch Drops and granted automatically after meeting the requirement."
       },
       "metadata": {
-        "timestamp": 1796172139,
+        "timestamp": 1796845250,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18262,7 +18262,7 @@
         "more_info": "Fallout 76: World Pets is a limited-time global chat badge dedicated to the launch of Fallout 76 World Pets. To earn it, you needed to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in the Fallout 76 category. Event time: 2026-12-01T17:00:00Z – 2026-12-28T04:59:00Z The badge is distributed via Twitch Drops and granted automatically after the requirement is met."
       },
       "metadata": {
-        "timestamp": 1796172140,
+        "timestamp": 1796845251,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18278,7 +18278,7 @@
         "more_info": "Festive Gift is a limited-time global chat badge released in celebration of the Festival of Giving in Sea of Thieves. To earn it, you need to subscribe or gift a subscription (Prime subs excluded) 2 times to any streamer in the Sea of Thieves category during the event period. Yes, that’s 2 subscriptions for a single badge! This year’s campaign also features another badge – Festive Skull – which requires 3 subscriptions to unlock. Most likely, purchasing 3 subscriptions will grant you both badges. Event period: to be confirmed The badge is distributed via Twitch Drops and is automatically granted once the requirements are met"
       },
       "metadata": {
-        "timestamp": 1796172141,
+        "timestamp": 1796845253,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18294,7 +18294,7 @@
         "more_info": "Festive Skull is a limited-time global chat badge released in celebration of the Festival of Giving in Sea of Thieves. To earn it, you need to subscribe or gift a subscription (Prime subs excluded) 3 times to any streamer in the Sea of Thieves category during the event period. Yes, that’s 3 subscriptions for a single badge! This year’s campaign also features another badge – Festive Gift – which requires 2 subscriptions to unlock. Most likely, purchasing 3 subscriptions will grant you both badges. Event period: to be confirmed The badge is distributed via Twitch Drops and is automatically granted once the requirements are met By the way, last year’s December campaign for Sea of Thieves also featured a Frog Lantern badge, which required 3 subscriptions to unlock. It was the first time that players had to make 3 subscriptions to earn the badge."
       },
       "metadata": {
-        "timestamp": 1796172142,
+        "timestamp": 1796845254,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18310,7 +18310,7 @@
         "more_info": "Giving is one of the limited-time global chat badges released as part of Together For Good , Twitch’s annual charity campaign that brings the community together to support charitable causes through donations. During the event, viewers can unlock limited-time global chat badges by donating through the official Twitch charity donation tool. Donations made across any participating streams accumulate towards your account’s total, meaning you can unlock all three badges with a combined donation of just $100. Event duration: 2026-12-01T08:00:00Z – 2026-12-13T07:59:00Z This year’s campaign features three badge rewards: Giving (Purple Heart) – cumulative donation of $5 or more Giving-er (Silver Heart) – cumulative donation of $50 or more Giving-est (Gold Heart) – cumulative donation of $100 or more Please note that these badges are not usually awarded instantly. It may take up to one week for your badges to appear on your account, so don’t worry if they don’t show up right away!"
       },
       "metadata": {
-        "timestamp": 1796172142,
+        "timestamp": 1796845256,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18326,7 +18326,7 @@
         "more_info": "Giving-er is one of the limited-time global chat badges released as part of Together For Good , Twitch’s annual charity campaign that brings the community together to support charitable causes through donations. During the event, viewers can unlock limited-time global chat badges by donating through the official Twitch charity donation tool. Donations made across any participating streams accumulate towards your account’s total, meaning you can unlock all three badges with a combined donation of just $100. Event duration: 2026-12-01T08:00:00Z – 2026-12-13T07:59:00Z This year’s campaign features three badge rewards: Giving (Purple Heart) – cumulative donation of $5 or more Giving-er (Silver Heart) – cumulative donation of $50 or more Giving-est (Gold Heart) – cumulative donation of $100 or more Please note that these badges are not usually awarded instantly. It may take up to one week for your badges to appear on your account, so don’t worry if they don’t show up right away!"
       },
       "metadata": {
-        "timestamp": 1796172142,
+        "timestamp": 1796845257,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18342,7 +18342,7 @@
         "more_info": "Giving-est is one of the limited-time global chat badges released as part of Together For Good , Twitch’s annual charity campaign that brings the community together to support charitable causes through donations. During the event, viewers can unlock limited-time global chat badges by donating through the official Twitch charity donation tool. Donations made across any participating streams accumulate towards your account’s total, meaning you can unlock all three badges with a combined donation of just $100. Event duration: 2026-12-01T08:00:00Z – 2026-12-13T07:59:00Z This year’s campaign features three badge rewards: Giving (Purple Heart) – cumulative donation of $5 or more Giving-er (Silver Heart) – cumulative donation of $50 or more Giving-est (Gold Heart) – cumulative donation of $100 or more Please note that these badges are not usually awarded instantly. It may take up to one week for your badges to appear on your account, so don’t worry if they don’t show up right away!"
       },
       "metadata": {
-        "timestamp": 1796172144,
+        "timestamp": 1796845258,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18355,10 +18355,10 @@
       "data": {
         "date_added": "1 December 2026",
         "usage_stats": null,
-        "more_info": null
+        "more_info": "Gold Recap is a global Twitch chat badge celebrating the platform’s annual Recap event, which provides users with a personalized summary of their activity throughout the year. To earn the Gold Recap badge, first check out your 2026 Twitch Recap at twitch.tv/annual-recap . Then, watch Twitch for at least 20 minutes a day on 4 separate days during the event. Event duration: 2026-12-08T15:00:00Z – 2027-01-08T15:00:00Z This year, the Twitch Recap badge comes in three different tiers: Silver, Purple, and Gold. Check out all three versions below: Silver Recap Purple Recap Gold Recap"
       },
       "metadata": {
-        "timestamp": 1796172144,
+        "timestamp": 1796845259,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18374,7 +18374,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172145,
+        "timestamp": 1796845260,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18390,7 +18390,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172150,
+        "timestamp": 1796845267,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18406,7 +18406,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172151,
+        "timestamp": 1796845268,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18422,7 +18422,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172152,
+        "timestamp": 1796845269,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18438,7 +18438,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172153,
+        "timestamp": 1796845270,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18454,7 +18454,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172154,
+        "timestamp": 1796845271,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18470,7 +18470,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172155,
+        "timestamp": 1796845273,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18486,7 +18486,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172156,
+        "timestamp": 1796845274,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18502,7 +18502,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172157,
+        "timestamp": 1796845275,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18518,7 +18518,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172158,
+        "timestamp": 1796845277,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18534,7 +18534,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172160,
+        "timestamp": 1796845278,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18550,7 +18550,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172161,
+        "timestamp": 1796845279,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18566,7 +18566,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172162,
+        "timestamp": 1796845281,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18582,7 +18582,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172163,
+        "timestamp": 1796845282,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18598,7 +18598,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172164,
+        "timestamp": 1796845283,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18611,10 +18611,10 @@
       "data": {
         "date_added": "1 December 2026",
         "usage_stats": null,
-        "more_info": "Predator Icon is a limited-time global chat badge dedicated to Apex Legends. To earn it, you need to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in Apex Legends category. Event duration: to be confirmed The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. There is also a free badge for this campaign: Apex Sigil"
+        "more_info": "Predator Icon is a limited-time global chat badge dedicated to Apex Legends. To earn it, you need to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in Apex Legends category. Event duration: 2026-12-08T18:00:00Z – 2026-12-18T17:59:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. There is also a free badge for this campaign: Apex Sigil"
       },
       "metadata": {
-        "timestamp": 1796172165,
+        "timestamp": 1796845284,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18630,7 +18630,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172167,
+        "timestamp": 1796845285,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18646,7 +18646,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172167,
+        "timestamp": 1796845286,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18659,10 +18659,10 @@
       "data": {
         "date_added": "1 December 2026",
         "usage_stats": null,
-        "more_info": null
+        "more_info": "Purple Recap is a global Twitch chat badge celebrating the platform’s annual Recap event, which provides users with a personalized summary of their activity throughout the year. To earn the Purple Recap badge, first check out your 2026 Twitch Recap at twitch.tv/annual-recap . Then, watch Twitch for at least 20 minutes a day on 2 separate days during the event. Event duration: 2026-12-08T15:00:00Z – 2027-01-08T15:00:00Z This year, the Twitch Recap badge comes in three different tiers: Silver, Purple, and Gold. Check out all three versions below: Silver Recap Purple Recap Gold Recap"
       },
       "metadata": {
-        "timestamp": 1796172169,
+        "timestamp": 1796845288,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18675,10 +18675,10 @@
       "data": {
         "date_added": "1 December 2026",
         "usage_stats": null,
-        "more_info": "Rustmas 2026 is a limited-time global chat badge awarded during the special Rust event. To earn it, you needed to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in the Rust category. Event duration: to be confirmed The badge is distributed via Twitch Drops and granted automatically after the requirement is met. Check out last year’s badge from a similar campaign: Rustmas 2025"
+        "more_info": "Rustmas 2026 is a limited-time global chat badge awarded during the special Rust event. To earn it, you needed to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in the Rust category. Event duration: 2026-12-09T19:00:00Z – 2027-01-03T07:58:00Z The badge is distributed via Twitch Drops and granted automatically after the requirement is met. Check out last year’s badge from a similar campaign: Rustmas 2025"
       },
       "metadata": {
-        "timestamp": 1796172171,
+        "timestamp": 1796845288,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18691,10 +18691,10 @@
       "data": {
         "date_added": "1 December 2026",
         "usage_stats": null,
-        "more_info": null
+        "more_info": "Santa Clix is a limited-time global chat badge released in celebration of the Clixmas marathon. To earn it, you need to subscribe or gift a subscription (Prime subs excluded) 3 times on the Clix channel during the event period. Yes, that’s 3 subscriptions for a single badge! Event period: 2026-12-02T08:00:00Z – 2026-12-13T23:29:00Z The badge is distributed via Twitch Drops and is automatically granted once the requirements are met There is also a free badge for this campaign: Clixmas"
       },
       "metadata": {
-        "timestamp": 1796172172,
+        "timestamp": 1796845289,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18707,10 +18707,10 @@
       "data": {
         "date_added": "1 December 2026",
         "usage_stats": null,
-        "more_info": null
+        "more_info": "Silver Recap is a global Twitch chat badge celebrating the platform’s annual Recap event, which provides users with a personalized summary of their activity throughout the year. To earn the Silver Recap badge, simply check out your 2026 Twitch Recap at twitch.tv/annual-recap . No additional actions are required. Event duration: 2026-12-08T15:00:00Z – 2027-01-08T15:00:00Z This year, the Twitch Recap badge comes in three different tiers: Silver, Purple, and Gold. Check out all three versions below: Silver Recap Purple Recap Gold Recap"
       },
       "metadata": {
-        "timestamp": 1796172175,
+        "timestamp": 1796845295,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18726,7 +18726,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172176,
+        "timestamp": 1796845296,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18742,7 +18742,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172178,
+        "timestamp": 1796845297,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18758,7 +18758,7 @@
         "more_info": null
       },
       "metadata": {
-        "timestamp": 1796172179,
+        "timestamp": 1796845299,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18771,10 +18771,10 @@
       "data": {
         "date_added": "2 December 2026",
         "usage_stats": null,
-        "more_info": null
+        "more_info": "St Trina is a limited-time global chat badge dedicated to the Elden Ring. To earn it, you need to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in the ELDEN RING category. Event duration: 2026-12-04T08:00:00Z – 2027-01-01T07:59:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. *This is the fourth of four new badges dedicated to Elden Ring. Badges appear one at a time each month: September, October, November, and December. Other badges from this campaign: Sorcerer Rogier ELDEN RING Bloody Finger ELDEN RING Warrior Jar Alexander Source: https://www.bandainamcoent.com/news/elden-ring-community-quests"
       },
       "metadata": {
-        "timestamp": 1796172180,
+        "timestamp": 1796845300,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18790,7 +18790,7 @@
         "more_info": "Support a Streamer 2027 is a limited-time global chat badge released in celebration of the Holiday Ops 2027 event in World of Tanks. To earn it, you needed to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in the World of Tanks category. Event time: to be confirmed The badge is distributed via Twitch Drops and granted automatically after the requirement is met."
       },
       "metadata": {
-        "timestamp": 1796172181,
+        "timestamp": 1796845301,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18806,7 +18806,7 @@
         "more_info": "Two Point Dino is a limited-time global chat badge dedicated to the Two Point Museum. To earn it, you need to to subscribe or gift a subscription (Prime subs doesn’t count) to any streamer in the Two Point Museum category during the campaign. Event time: 2026-12-01T15:00:00Z – 2026-12-29T02:58:00Z The badge is distributed via Twitch Drops and granted automatically after the requirement is met. There is also a free badge for this campaign: Two Point Pet Rock"
       },
       "metadata": {
-        "timestamp": 1796172183,
+        "timestamp": 1796845302,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18822,7 +18822,7 @@
         "more_info": "Two Point Pet Rock is a limited-time global chat badge dedicated to the Two Point Museum. To earn it, you need to watch 30 minutes of any livestream in the Two Point Museum category during the campaign. Event time: 2026-12-01T15:00:00Z – 2026-12-29T02:58:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. There is also a sub badge for this campaign: Two Point Dino"
       },
       "metadata": {
-        "timestamp": 1796172183,
+        "timestamp": 1796845303,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18838,7 +18838,7 @@
         "more_info": "Witcher Holidays Ciri is a limited-time global chat badge dedicated to The Witcher 3: Wild Hunt Remastered. To earn it, you need to subscribe or gift a subscription (Prime subs doesn’t count) to streamer in The Witcher 3: Wild Hunt Remastered category. Event duration: 2026-12-01T11:04:00Z – 2026-12-14T10:59:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. There is also a free badge for this campaign: Witcher Holidays Geralt"
       },
       "metadata": {
-        "timestamp": 1796172184,
+        "timestamp": 1796845305,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
@@ -18854,7 +18854,7 @@
         "more_info": "Witcher Holidays Geralt is a limited-time global chat badge dedicated to The Witcher 3: Wild Hunt Remastered. To earn it, you need to watch 30 minutes of any livestream in The Witcher 3: Wild Hunt Remastered category during the campaign. Event duration: 2026-12-01T11:04:00Z – 2026-12-14T10:59:00Z The badge is distributed via Twitch Drops and granted automatically after meeting the requirement. There is also a sub badge for this campaign: Witcher Holidays Ciri"
       },
       "metadata": {
-        "timestamp": 1796172184,
+        "timestamp": 1796845306,
         "expiry_days": 0,
         "source": "badgebase",
         "version": 2
