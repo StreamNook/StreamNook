@@ -1182,6 +1182,56 @@ mod typed_send_tests {
         let sent = typed_send_outcome(Ok(SendResult::sent(Some("m".into())))).map(|r| serde_json::to_value(r).unwrap());
         assert_eq!(sent.unwrap()["unconfirmed"], false);
     }
+
+    fn keys_of(sent: SentMessage) -> Vec<String> {
+        let json = serde_json::to_value(sent).unwrap();
+        let mut keys: Vec<String> = json.as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        keys
+    }
+
+    #[test]
+    fn every_send_outcome_keeps_the_keys_the_page_reads() {
+        let result = |is_sent: bool, drop_reason: Option<&str>, slow_mode_wait_ms: Option<u64>, unconfirmed: bool| SendResult {
+            message_id: None,
+            is_sent,
+            drop_reason: drop_reason.map(str::to_string),
+            slow_mode_wait_ms,
+            unconfirmed,
+        };
+        let message = |sent: SendResult| SentMessage { sent, pin_error: None, cheer: None };
+        let cheer = crate::services::bits::CheerCheck {
+            channel: "room".into(),
+            channel_id: "40".into(),
+            text: "Cheer100 hi".into(),
+            total: 100,
+            balance: Some(500),
+            problems: vec![],
+            needs_bits: false,
+            icon_url: None,
+            plain_text: "hi".into(),
+        };
+        let base = ["drop_reason", "is_sent", "message_id", "unconfirmed"];
+        let with = |extra: &str| {
+            let mut keys: Vec<String> = base.iter().map(|k| k.to_string()).collect();
+            keys.push(extra.to_string());
+            keys.sort();
+            keys
+        };
+        let plain: Vec<String> = base.iter().map(|k| k.to_string()).collect();
+
+        assert_eq!(keys_of(message(result(true, None, Some(0), false))), with("slow_mode_wait_ms"));
+        assert_eq!(keys_of(message(result(false, Some("Twitch refused it"), None, false))), plain);
+        assert_eq!(
+            keys_of(message(result(false, Some("Slow mode: you can send again in 3s."), Some(3000), false))),
+            with("slow_mode_wait_ms")
+        );
+        assert_eq!(keys_of(message(result(false, None, None, true))), plain);
+        assert_eq!(
+            keys_of(SentMessage { sent: result(false, None, None, false), pin_error: None, cheer: Some(cheer) }),
+            with("cheer")
+        );
+    }
 }
 
 #[cfg(test)]
