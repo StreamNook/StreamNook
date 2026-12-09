@@ -130,7 +130,14 @@ describe('VideoPlayer give-up (source pins)', () => {
   });
 
   it('keeps the card up through Reload, so a failed restart leaves it showing', () => {
-    const reload = src.slice(src.indexOf('onReload={(url) => {'), src.indexOf('restartStream({ ifUrl: url })'));
+    const start = src.indexOf('onReload={(url) => {');
+    const restart = src.indexOf('restartStream({ ifUrl: url })', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(restart).toBeGreaterThan(-1);
+    const end = src.indexOf('}}', restart);
+    expect(end).toBeGreaterThan(-1);
+    const reload = src.slice(start, end + 2);
+    expect(reload).toContain('restartStream({ ifUrl: url })');
     expect(reload).not.toContain('setStoppedUrl(null)');
   });
 });
