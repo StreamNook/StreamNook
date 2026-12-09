@@ -1003,6 +1003,18 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Chat',
     section: 'Chat Input',
+    title: 'Match chat font size',
+    description: 'Scales the message box text to match your chat font size instead of staying at 14px. Composer text size, input font, bigger message box.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Chat Input',
+    title: 'Emote preview in message box',
+    description: 'Shows recognized emotes in a compact strip above the message box as you type, so you can confirm they matched before sending. Emote strip, typed emotes preview.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Chat Input',
     title: 'Hide emote button',
     description: 'Remove the emote button (the smiley, or the emote chat is using most) from inside the message box, and with it the menu of emotes, GIFs and commands (the command list moved into that menu; "Hide command button" is gone). Tab completion, : search and typing / still work. Previously "Hide the emote button".'
   },
@@ -1047,6 +1059,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     sectionId: 'settings-section-emote-tab-completion',
     title: 'Colon emotes',
     description: 'Type : and a letter to open the emote menu and see where each emote comes from. Previously "Colon list" and "Show the emote list when you type :".'
+  },
+  {
+    tab: 'Chat',
+    section: 'Autocomplete',
+    sectionId: 'settings-section-emote-tab-completion',
+    title: 'Suggest while typing',
+    description: 'Shows matching emotes as soon as you type 3 or more letters of an emote name (start or middle), without needing : first. Press Tab to complete. Emote suggestions, inline emote search.'
   },
   {
     tab: 'Chat',
@@ -1488,6 +1507,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Full Screen Chat',
     title: 'Side',
     description: 'Which edge the full screen chat column comes up on; Auto follows Chat Placement. Overlay side, left, right.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Full Screen Chat',
+    title: 'Keep beside video',
+    description: 'Shifts the video aside so full screen chat sits next to the stream instead of covering it. Drag the inner edge of full screen chat to resize it. Push video, side by side, do not cover the stream.'
   },
   {
     tab: 'Chat',
