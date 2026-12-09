@@ -1662,6 +1662,10 @@ const VideoPlayer = () => {
             { sticky: true, title: 'Stream stopped' },
           );
         },
+        stillStuck: () =>
+          !userInitiatedPauseRef.current &&
+          !heldPause('main', liveKeyNow()) &&
+          (video.paused || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA),
       });
       // Whether the main stream is downloading, for the macOS first-media wait
       // at LEVEL_LOADED below. Tracked from here, ahead of every load: hls.js

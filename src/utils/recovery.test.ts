@@ -148,10 +148,12 @@ describe('createRecovery', () => {
 
   /** A guard whose restart returns a promise the test settles by hand, the
    *  way the player's restart does when it fails and leaves the player. */
-  const settling = (opts: { current?: () => boolean } = {}) => {
+  const settling = (
+    opts: { current?: () => boolean; refused?: () => boolean; stillStuck?: () => boolean } = {},
+  ) => {
     const settles: Array<{ fail: () => void; done: () => void }> = [];
     const restart = vi.fn(
-      () =>
+      (..._why: string[]) =>
         new Promise<void>((done, fail) => {
           settles.push({ fail: () => fail(new Error('restart failed')), done: () => done() });
         }),
@@ -159,10 +161,11 @@ describe('createRecovery', () => {
     const onGiveUp = vi.fn();
     const recover = createRecovery({
       current: opts.current ?? (() => true),
-      refused: () => false,
+      refused: opts.refused ?? (() => false),
       stop: () => {},
       restart,
       onGiveUp,
+      stillStuck: opts.stillStuck,
     });
     const failLast = async () => {
       settles[settles.length - 1].fail();
@@ -234,6 +237,69 @@ describe('createRecovery', () => {
     expect(recover()).toBe(false);
     expect(onGiveUp).toHaveBeenCalledTimes(1);
     expect(restart).toHaveBeenCalledTimes(1 + RECOVERY_MAX_REARMS);
+  });
+
+  // A player that never plays again fires no watchdog, so without a follow-up
+  // the viewer kept a frozen frame and never saw "Stream stopped".
+  it('a player that never plays again reaches every restart and the give-up on its own', async () => {
+    const { recover, restart, onGiveUp, failLast } = settling({ stillStuck: () => true });
+    expect(recover('frozen')).toBe(true);
+    for (let i = 0; i < RECOVERY_MAX_REARMS; i++) {
+      await failLast();
+      await vi.advanceTimersByTimeAsync(10 * RECOVERY_COOLDOWN_MS);
+    }
+    expect(restart).toHaveBeenCalledTimes(1 + RECOVERY_MAX_REARMS);
+    expect(restart).toHaveBeenLastCalledWith('frozen');
+    expect(onGiveUp).not.toHaveBeenCalled();
+    await failLast();
+    await vi.advanceTimersByTimeAsync(RECOVERY_COOLDOWN_MS);
+    expect(onGiveUp).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(20 * RECOVERY_COOLDOWN_MS);
+    expect(onGiveUp).toHaveBeenCalledTimes(1);
+    expect(restart).toHaveBeenCalledTimes(1 + RECOVERY_MAX_REARMS);
+  });
+
+  it('keeps the same waits when it follows up on its own', async () => {
+    const { recover, restart, failLast } = settling({ stillStuck: () => true });
+    expect(recover()).toBe(true);
+    await failLast();
+    await vi.advanceTimersByTimeAsync(RECOVERY_COOLDOWN_MS - 1);
+    expect(restart).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(restart).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves a player that plays again alone', async () => {
+    let stuck = true;
+    const { recover, restart, onGiveUp, failLast } = settling({ stillStuck: () => stuck });
+    expect(recover()).toBe(true);
+    stuck = false;
+    await failLast();
+    await vi.advanceTimersByTimeAsync(20 * RECOVERY_COOLDOWN_MS);
+    expect(restart).toHaveBeenCalledTimes(1);
+    expect(onGiveUp).not.toHaveBeenCalled();
+  });
+
+  it('tries the follow-up again later while a restart is refused', async () => {
+    let refused = false;
+    const { recover, restart, failLast } = settling({ stillStuck: () => true, refused: () => refused });
+    expect(recover()).toBe(true);
+    refused = true;
+    await failLast();
+    await vi.advanceTimersByTimeAsync(3 * RECOVERY_COOLDOWN_MS);
+    expect(restart).toHaveBeenCalledTimes(1);
+    refused = false;
+    await vi.advanceTimersByTimeAsync(RECOVERY_COOLDOWN_MS);
+    expect(restart).toHaveBeenCalledTimes(2);
+  });
+
+  it('runs nothing on its own without a stillStuck check', async () => {
+    const { recover, restart, onGiveUp, failLast } = settling();
+    expect(recover()).toBe(true);
+    await failLast();
+    await vi.advanceTimersByTimeAsync(20 * RECOVERY_COOLDOWN_MS);
+    expect(restart).toHaveBeenCalledTimes(1);
+    expect(onGiveUp).not.toHaveBeenCalled();
   });
 
   it('stays used up when the restart replaced the player', async () => {

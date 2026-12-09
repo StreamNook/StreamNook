@@ -15,8 +15,8 @@ export const RECOVERY_MAX_REARMS = 3;
  * the same player still current (the restart failed and left it in place).
  * Each re-armed restart waits twice as long after the previous start as the
  * one before it (15 s, 30 s, 60 s), so a fast failure can never loop. Once the
- * last re-armed restart has failed, the next trigger calls `onGiveUp` instead
- * of restarting. A
+ * last re-armed restart has failed, the next trigger (or, with `stillStuck`,
+ * the follow-up check) calls `onGiveUp` instead of restarting. A
  * restart that returns nothing runs once per player.
  * Returns whether this call started the restart.
  */
@@ -31,13 +31,29 @@ export function createRecovery<A extends unknown[]>(o: {
   restart: (...args: A) => void | Promise<unknown>;
   /** Called once when the player is still stuck after every re-armed restart. */
   onGiveUp?: () => void;
+  /**
+   * Whether the player is still not playing. With it, a restart that left the
+   * player in place is followed up on its own once the next wait has passed,
+   * so a player that never plays again (and so never fires a watchdog) still
+   * reaches the next restart and, in the end, `onGiveUp`.
+   */
+  stillStuck?: () => boolean;
 }): (...args: A) => boolean {
   let running = false;
   let spent = false;
   let gaveUp = false;
   let starts = 0;
   let lastStart = 0;
-  return (...args) => {
+  let lastArgs: A | null = null;
+  const followUp = (wait: number) => {
+    const stuck = o.stillStuck;
+    if (!stuck) return;
+    setTimeout(() => {
+      if (running || spent || gaveUp || !lastArgs || !o.current() || !stuck()) return;
+      if (!run(...lastArgs) && !gaveUp && !running) followUp(RECOVERY_COOLDOWN_MS);
+    }, wait);
+  };
+  const run = (...args: A): boolean => {
     if (running || spent || gaveUp || !o.current() || o.refused()) return false;
     if (starts > RECOVERY_MAX_REARMS) {
       gaveUp = true;
@@ -48,11 +64,14 @@ export function createRecovery<A extends unknown[]>(o: {
     running = true;
     starts += 1;
     lastStart = Date.now();
+    lastArgs = args;
     o.stop();
     const done = o.restart(...args);
     if (done instanceof Promise) {
       const settle = () => {
-        if (o.current()) running = false;
+        if (!o.current()) return;
+        running = false;
+        followUp(starts > RECOVERY_MAX_REARMS ? RECOVERY_COOLDOWN_MS : RECOVERY_COOLDOWN_MS * 2 ** (starts - 1));
       };
       done.then(settle, settle);
     } else {
@@ -60,4 +79,5 @@ export function createRecovery<A extends unknown[]>(o: {
     }
     return true;
   };
+  return run;
 }
