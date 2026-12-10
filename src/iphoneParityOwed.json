@@ -1,5 +1,4 @@
 [
-  { "id": "badge-tap-card", "what": "Tapping a badge in chat opens its card", "landedAt": "2026-11-08" },
   { "id": "composer-hint-and-emote-of-moment", "what": "The message box teaching hint and the emote-of-the-moment face on the emote button", "landedAt": "2026-11-12" },
   { "id": "watch-streak-reask", "what": "The watch-streak banner drops a stale milestone (asks again every 2 minutes)", "landedAt": "2026-12-05" },
   { "id": "how-you-watch", "what": "How you watch stats and watch-to-earn badge progress on profile sheets and the You tab", "landedAt": "2026-12-04" },
