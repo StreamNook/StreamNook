@@ -460,6 +460,8 @@ fn note_row_view_badges(room_id: Option<&str>, badges: &HelixBadgesResponse) {
                         x2: v.image_url_2x.clone(),
                         x4: v.image_url_4x.clone(),
                         title: v.title.clone(),
+                        description: v.description.clone(),
+                        click_url: v.click_url.clone(),
                     },
                 )
             })

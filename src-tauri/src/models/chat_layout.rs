@@ -589,6 +589,14 @@ pub struct ViewBadge {
     /// it, so a badge that arrives later (7TV, a member's) goes in by rank.
     #[serde(default)]
     pub rank: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub large_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub click_url: Option<String>,
 }
 
 /// One piece of a drawn body.

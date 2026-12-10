@@ -77,7 +77,7 @@ fn note_badges(room: Option<&str>, list: &[ArtIn]) {
             (
                 a.set.as_str(),
                 a.version.as_str(),
-                view::BadgeArt { x1: a.x1.clone(), x2: a.x2.clone(), x4: a.x4.clone(), title: a.title.clone() },
+                view::BadgeArt { x1: a.x1.clone(), x2: a.x2.clone(), x4: a.x4.clone(), title: a.title.clone(), ..Default::default() },
             )
         }),
     );
