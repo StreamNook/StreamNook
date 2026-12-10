@@ -33,15 +33,32 @@ export interface PrefetchTabHoverOptions {
   sourceViewers?: number | null;
 }
 
+interface CacheRecord {
+  details: TabHoverDetails;
+  knownLiveAtFetch?: boolean;
+}
+
 const TTL_MS = 60_000;
 const MAX_ENTRIES = 64;
 
-const cache = new Map<string, TabHoverDetails>();
+const cache = new Map<string, CacheRecord>();
 const inflight = new Map<string, Promise<TabHoverDetails | null>>();
 const fetchSeq = new Map<string, number>();
 const listeners = new Set<() => void>();
 
 const nonEmpty = (s?: string | null): string | undefined => s?.trim() || undefined;
+
+function isValid(record: CacheRecord, knownLive?: boolean): boolean {
+  if (Date.now() - record.details.fetchedAt >= TTL_MS) return false;
+  if (
+    knownLive !== undefined &&
+    record.details.live !== knownLive &&
+    record.knownLiveAtFetch !== knownLive
+  ) {
+    return false;
+  }
+  return true;
+}
 
 function notify(): void {
   for (const listener of listeners) {
@@ -56,9 +73,9 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-function setCacheEntry(key: string, entry: TabHoverDetails): void {
+function setCacheEntry(key: string, details: TabHoverDetails, knownLiveAtFetch?: boolean): void {
   cache.delete(key);
-  cache.set(key, entry);
+  cache.set(key, { details, knownLiveAtFetch });
   while (cache.size > MAX_ENTRIES) {
     const oldest = cache.keys().next().value;
     if (oldest === undefined) break;
@@ -78,16 +95,16 @@ export function getCachedTabHover(
   knownLive?: boolean,
 ): TabHoverDetails | null {
   const key = makeKey(provider, channel);
-  const entry = cache.get(key);
-  if (!entry) return null;
-  if (Date.now() - entry.fetchedAt >= TTL_MS || (knownLive !== undefined && entry.live !== knownLive)) {
+  const record = cache.get(key);
+  if (!record) return null;
+  if (!isValid(record, knownLive)) {
     cache.delete(key);
     notify();
     return null;
   }
   cache.delete(key);
-  cache.set(key, entry);
-  return entry;
+  cache.set(key, record);
+  return record.details;
 }
 
 export function useTabHoverDetails(
@@ -97,11 +114,9 @@ export function useTabHoverDetails(
 ): TabHoverDetails | null {
   const key = makeKey(provider, channel);
   const getSnapshot = (): TabHoverDetails | null => {
-    const entry = cache.get(key);
-    if (!entry) return null;
-    if (Date.now() - entry.fetchedAt >= TTL_MS) return null;
-    if (knownLive !== undefined && entry.live !== knownLive) return null;
-    return entry;
+    const record = cache.get(key);
+    if (!record || !isValid(record, knownLive)) return null;
+    return record.details;
   };
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
@@ -238,7 +253,7 @@ export function prefetchTabHover(
   )
     .then((details) => {
       if (details && fetchSeq.get(key) === seq) {
-        setCacheEntry(key, details);
+        setCacheEntry(key, details, knownLive);
       }
       return details;
     })

@@ -70,6 +70,7 @@ export function TabHoverBody({
 
   const [failedThumbUrl, setFailedThumbUrl] = useState<string | null>(null);
   const [failedVodThumbUrl, setFailedVodThumbUrl] = useState<string | null>(null);
+  const [mountStamp] = useState(() => Math.floor(Date.now() / 60_000));
 
   const sourceTitle = tabLiveRow?.live
     ? tabLiveRow.title?.trim() || undefined
@@ -108,14 +109,15 @@ export function TabHoverBody({
   ]);
 
   const isKnown = Boolean(tabLiveRow) || details !== null;
-  const isLive = tabLiveRow ? tabLiveRow.live : Boolean(details?.live);
+  const isLive = details !== null ? details.live : Boolean(tabLiveRow?.live);
   const showUnread = unread > 0 && !isVisible;
   const unreadText = `${unread} unread ${unread === 1 ? 'message' : 'messages'}`;
 
   if (isLive) {
+    const effectiveThumbStamp = Math.max(thumbStamp, mountStamp);
     const previewUrl =
       provider === 'twitch'
-        ? twitchPreviewUrl(entry.channel, thumbStamp)
+        ? twitchPreviewUrl(entry.channel, effectiveThumbStamp)
         : details?.thumbnailUrl;
     const showPreview = Boolean(previewUrl) && failedThumbUrl !== previewUrl;
 
@@ -145,6 +147,8 @@ export function TabHoverBody({
         : 'Live';
     const channelGroup = channelState?.collab ?? channelState?.shared_chat ?? undefined;
     const isPillar = thumbFitFor(provider, false) === 'pillar';
+    const hasMetaRow = provider !== 'twitch' || Boolean(category) || Boolean(channelGroup);
+    const hasFooter = !showPreview || Boolean(title) || hasMetaRow || showUnread;
 
     return (
       <div className="w-72 max-w-[calc(100vw-24px)] overflow-hidden">
@@ -191,49 +195,53 @@ export function TabHoverBody({
           </div>
         )}
 
-        <div className="px-3 py-2.5">
-          {!showPreview && (
-            <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-medium text-textSecondary tabular-nums">
-              <span className="inline-flex items-center gap-1.5 text-textPrimary">
-                <span className="blend-live-dot" aria-hidden />
-                <span>{viewerText}</span>
-              </span>
-              {uptime && <span className="text-textMuted">{uptime}</span>}
-            </div>
-          )}
-
-          {title && (
-            <div className="line-clamp-2 text-[12.5px] font-semibold leading-snug text-textPrimary [&_img]:h-3.5 [&_img]:w-3.5">
-              <StreamTitleWithEmojis title={title} />
-            </div>
-          )}
-
-          {(provider !== 'twitch' || category || channelGroup) && (
-            <div
-              className={`${title ? 'mt-1' : ''} flex min-w-0 items-center gap-1.5 text-[11.5px] text-textSecondary`}
-            >
-              {provider !== 'twitch' && <ProviderMark provider={provider} size={12} onDark />}
-              {category && <span className="truncate">{category}</span>}
-              {channelGroup && (
-                <span className="ml-auto shrink-0">
-                  <CollabAvatarStack
-                    collab={channelGroup}
-                    size={14}
-                    ringClass="ring-[color:var(--color-background-tertiary)]"
-                  />
+        {hasFooter ? (
+          <div className="px-3 py-2.5">
+            {!showPreview && (
+              <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-medium text-textSecondary tabular-nums">
+                <span className="inline-flex items-center gap-1.5 text-textPrimary">
+                  <span className="blend-live-dot" aria-hidden />
+                  <span>{viewerText}</span>
                 </span>
-              )}
-            </div>
-          )}
+                {uptime && <span className="text-textMuted">{uptime}</span>}
+              </div>
+            )}
 
-          {showUnread && (
-            <div className="mt-2">
-              <span className="inline-flex items-center rounded-full bg-accent/20 px-2 py-0.5 text-[10.5px] font-semibold text-accent">
-                {unreadText}
-              </span>
-            </div>
-          )}
-        </div>
+            {title && (
+              <div className="line-clamp-2 text-[12.5px] font-semibold leading-snug text-textPrimary [&_img]:h-3.5 [&_img]:w-3.5">
+                <StreamTitleWithEmojis title={title} />
+              </div>
+            )}
+
+            {hasMetaRow && (
+              <div
+                className={`${title ? 'mt-1' : ''} flex min-w-0 items-center gap-1.5 text-[11.5px] text-textSecondary`}
+              >
+                {provider !== 'twitch' && <ProviderMark provider={provider} size={12} onDark />}
+                {category && <span className="truncate">{category}</span>}
+                {channelGroup && (
+                  <span className="ml-auto shrink-0">
+                    <CollabAvatarStack
+                      collab={channelGroup}
+                      size={14}
+                      ringClass="ring-[color:var(--color-background-tertiary)]"
+                    />
+                  </span>
+                )}
+              </div>
+            )}
+
+            {showUnread && (
+              <div className="mt-2">
+                <span className="inline-flex items-center rounded-full bg-accent/20 px-2 py-0.5 text-[10.5px] font-semibold text-accent">
+                  {unreadText}
+                </span>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="h-1.5" />
+        )}
       </div>
     );
   }
@@ -394,12 +402,19 @@ export function MultiChatTabHover({
     children.props.onContextMenu?.(e);
   };
 
+  const handleFocus = (e: React.FocusEvent) => {
+    children.props.onFocus?.(e);
+    if (disabled) return;
+    setThumbStamp(Math.floor(Date.now() / 60_000));
+  };
+
   const childWithHandlers = React.cloneElement(children, {
     onMouseEnter: handleMouseEnter,
     onMouseLeave: handleMouseLeave,
     onMouseDown: handleMouseDown,
     onDragStart: handleDragStart,
     onContextMenu: handleContextMenu,
+    onFocus: handleFocus,
   });
 
   return (

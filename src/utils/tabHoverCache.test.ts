@@ -334,4 +334,51 @@ describe('tabHoverCache', () => {
     expect(retryRes?.thumbnailUrl).toBe('https://kick.example.com/thumb.jpg');
     expect(retryRes?.viewers).toBe(5400);
   });
+
+  it('caches fresh IPC result that disagrees with stale knownLive without refetch thrashing, while invalidating on real liveness flip', async () => {
+    vi.mocked(invoke)
+      .mockResolvedValueOnce(makeStream({ is_live: false, user_id: '42', title: 'Ended stream' }))
+      .mockResolvedValueOnce([[makeVideo()], null]);
+
+    const first = await prefetchTabHover('twitch', 'kathi', { knownLive: true });
+    expect(first?.live).toBe(false);
+    expect(first?.recentVod?.title).toBe('Yesterday marathon');
+    expect(invoke).toHaveBeenCalledTimes(2);
+
+    const second = await prefetchTabHover('twitch', 'kathi', { knownLive: true });
+    expect(second).toEqual(first);
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(getCachedTabHover('twitch', 'kathi', true)?.live).toBe(false);
+
+    vi.mocked(invoke)
+      .mockResolvedValueOnce(makeStream({ user_login: 'suki', is_live: false, user_id: '' }));
+    const offSuki = await prefetchTabHover('twitch', 'suki', { knownLive: false });
+    expect(offSuki?.live).toBe(false);
+    expect(invoke).toHaveBeenCalledTimes(3);
+
+    expect(getCachedTabHover('twitch', 'suki', true)).toBeNull();
+    vi.mocked(invoke).mockResolvedValueOnce(
+      makeStream({ user_login: 'suki', is_live: true, title: 'Suki went live' }),
+    );
+    const liveSuki = await prefetchTabHover('twitch', 'suki', { knownLive: true });
+    expect(liveSuki?.live).toBe(true);
+    expect(liveSuki?.title).toBe('Suki went live');
+    expect(invoke).toHaveBeenCalledTimes(4);
+  });
+
+  it('resolves two concurrent deduplicated prefetchTabHover calls and populates cache', async () => {
+    const req = deferred<TwitchStream | null>();
+    vi.mocked(invoke).mockReturnValueOnce(req.promise);
+
+    const p1 = prefetchTabHover('twitch', 'kathi', { knownLive: true });
+    const p2 = prefetchTabHover('twitch', 'kathi', { knownLive: true });
+    expect(p1).toBe(p2);
+    expect(invoke).toHaveBeenCalledTimes(1);
+
+    req.resolve(makeStream({ title: 'Deduped live title', is_live: true }));
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1?.title).toBe('Deduped live title');
+    expect(r2).toEqual(r1);
+    expect(getCachedTabHover('twitch', 'kathi', true)?.title).toBe('Deduped live title');
+  });
 });

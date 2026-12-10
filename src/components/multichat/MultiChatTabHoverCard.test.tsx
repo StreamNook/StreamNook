@@ -156,6 +156,7 @@ afterEach(() => {
   host.remove();
   useTooltipStore.getState().hideTooltip();
   clearTabHoverCache();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -634,5 +635,159 @@ describe('MultiChatTabHoverCard', () => {
     expect(lightImg.getAttribute('src')).toBe(providerLogo('tiktok', true));
     expect(contextImg.getAttribute('src')).toBe(providerLogo('tiktok', false));
     expect(onDarkImg.getAttribute('src')).toBe(providerLogo('kick', false));
+  });
+
+  it('keeps TooltipManager viewport-clamped when swapping directly to a same-size tab near the right edge without ResizeObserver firing', async () => {
+    const callbacks: Array<ResizeObserverCallback> = [];
+    const observedNodes: Element[] = [];
+    class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(cb);
+      }
+      observe(el: Element) {
+        observedNodes.push(el);
+      }
+      disconnect() {}
+      unobserve() {}
+    }
+    vi.stubGlobal('ResizeObserver', MockResizeObserver);
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 402 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
+
+    await act(async () => {
+      root.render(<TooltipManager />);
+    });
+
+    const rectA = { left: 300, top: 10, right: 390, bottom: 40, width: 90, height: 30 } as DOMRect;
+    const rectB = { left: 310, top: 10, right: 396, bottom: 40, width: 86, height: 30 } as DOMRect;
+
+    act(() => {
+      useTooltipStore
+        .getState()
+        .showTooltip('tab-a', <div data-testid="tab-a">Tab A</div>, rectA, 'bottom');
+    });
+
+    const measuredNode = observedNodes[observedNodes.length - 1] as HTMLDivElement;
+    Object.defineProperty(measuredNode, 'offsetWidth', { configurable: true, value: 288 });
+    Object.defineProperty(measuredNode, 'offsetHeight', { configurable: true, value: 245 });
+
+    act(() => {
+      callbacks[callbacks.length - 1](
+        [
+          {
+            target: measuredNode,
+            contentRect: { width: 288, height: 245 } as DOMRectReadOnly,
+          } as unknown as ResizeObserverEntry,
+        ],
+        {} as ResizeObserver,
+      );
+    });
+
+    const clampedA = parseFloat((measuredNode.parentElement as HTMLElement).style.left);
+    expect(clampedA).toBeLessThanOrEqual(402 - 12 - 288 / 2);
+
+    act(() => {
+      useTooltipStore
+        .getState()
+        .showTooltip('tab-b', <div data-testid="tab-b">Tab B</div>, rectB, 'bottom');
+    });
+
+    expect(document.body.textContent).toContain('Tab B');
+    const clampedB = parseFloat((measuredNode.parentElement as HTMLElement).style.left);
+    expect(clampedB).toBeLessThanOrEqual(402 - 12 - 288 / 2);
+  });
+
+  it('prefers freshly fetched IPC liveness over stale tabLiveStore, collapses empty live preview footer to h-1.5, and updates preview stamp on keyboard focus', async () => {
+    useTabLiveStore.setState({
+      live: {
+        'twitch:stalechan': {
+          live: true,
+          viewer_count: 500,
+          category: 'Games',
+          title: 'Stale live title',
+        },
+        'twitch:barechan': {
+          live: true,
+          viewer_count: 120,
+          category: null,
+          title: null,
+        },
+      },
+    });
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+      if (cmd === 'get_user_videos') return [[makeVideo()], null];
+      if (cmd === 'resolve_stream_for_login') {
+        const login = (args as { login?: string } | undefined)?.login;
+        if (login === 'stalechan') {
+          return makeStream({
+            user_login: 'stalechan',
+            user_id: '77',
+            is_live: false,
+            title: 'Offline now',
+          });
+        }
+        return makeStream({
+          user_login: 'barechan',
+          user_id: '78',
+          is_live: true,
+          title: '',
+          game_name: '',
+        });
+      }
+      return null;
+    });
+
+    const onFocus = vi.fn();
+    await act(async () => {
+      root.render(
+        <div>
+          <TooltipManager />
+          <div data-testid="stale">
+            <TabHoverBody
+              entry={{ channel: 'stalechan', channelId: '77', provider: 'twitch' }}
+              unread={0}
+              isVisible={false}
+              thumbStamp={1}
+            />
+          </div>
+          <div data-testid="bare">
+            <TabHoverBody
+              entry={{ channel: 'barechan', channelId: '78', provider: 'twitch' }}
+              unread={0}
+              isVisible
+              thumbStamp={1}
+            />
+          </div>
+          <MultiChatTabHover
+            entry={{ channel: 'barechan', channelId: '78', provider: 'twitch' }}
+            unread={0}
+            isVisible
+          >
+            <button type="button" data-testid="focus-tab" onFocus={onFocus}>
+              barechan
+            </button>
+          </MultiChatTabHover>
+        </div>,
+      );
+    });
+
+    const staleEl = host.querySelector('[data-testid="stale"]')!;
+    expect(staleEl.textContent).toContain('Offline');
+    expect(staleEl.textContent).toContain('Yesterday Cozy VOD');
+
+    const bareEl = host.querySelector('[data-testid="bare"]')!;
+    expect(bareEl.querySelector('.h-1\\.5')).not.toBeNull();
+    expect(bareEl.querySelector('.px-3.py-2\\.5')).toBeNull();
+
+    const focusBtn = host.querySelector('[data-testid="focus-tab"]') as HTMLButtonElement;
+    focusBtn.getBoundingClientRect = () =>
+      ({ left: 20, top: 10, right: 100, bottom: 40, width: 80, height: 30 }) as DOMRect;
+    act(() => {
+      focusBtn.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    });
+    expect(onFocus).toHaveBeenCalledTimes(1);
+    const expectedStamp = Math.floor(Date.now() / 60_000);
+    const previewImg = document.body.querySelector(`img[src*="?sn=${expectedStamp}"]`);
+    expect(previewImg).not.toBeNull();
   });
 });

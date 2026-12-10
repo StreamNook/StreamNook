@@ -1,7 +1,7 @@
 import { useTooltipStore } from "../../stores/TooltipStore";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { useState, useCallback, useEffect, useRef, type ReactNode } from "react";
+import { useState, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { NameColorToneContext } from "../../hooks/useNameColor";
 import { useOverVideoStyle } from "../../mobile/chat/overVideo";
 
@@ -24,12 +24,12 @@ const PLAIN_LABEL_CLASS = `${DEFAULT_TOOLTIP_CONTAINER_CLASS} text-balance`;
 
 export const TooltipManager = () => {
   const { isVisible, content, rect, side: initialSide, containerClassName, gap } = useTooltipStore();
-  const [dimensions, setDimensions] = useState<{
-    width: number;
-    height: number;
-    content: ReactNode | string | null;
-  }>({ width: 0, height: 0, content: null });
+  const [dimensions, setDimensions] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
   const darkInk = useOverVideoStyle(true);
+  const measuredNodeRef = useRef<HTMLDivElement | null>(null);
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
 
   useEffect(() => {
@@ -39,33 +39,42 @@ export const TooltipManager = () => {
     };
   }, []);
 
-  // Reset dimensions during render if content changes (React 18 pattern)
-  if (isVisible && content !== dimensions.content) {
-    setDimensions({ width: 0, height: 0, content });
-  }
-
-  const measureRef = useCallback((node: HTMLDivElement | null) => {
-    resizeObserverRef.current?.disconnect();
-    resizeObserverRef.current = null;
-    if (node === null) return;
-
-    const syncSize = (entry?: ResizeObserverEntry) => {
-      const w = node.offsetWidth || Math.round(entry?.contentRect?.width ?? 0);
-      const h = node.offsetHeight || Math.round(entry?.contentRect?.height ?? 0);
-      setDimensions((prev) =>
-        prev.width === w && prev.height === h ? prev : { ...prev, width: w, height: h },
-      );
-    };
-
-    syncSize();
-    if (typeof ResizeObserver !== "undefined") {
-      const observer = new ResizeObserver((entries) => {
-        syncSize(entries[0]);
-      });
-      observer.observe(node);
-      resizeObserverRef.current = observer;
-    }
+  const syncSize = useCallback((node: HTMLDivElement, entry?: ResizeObserverEntry) => {
+    const w = node.offsetWidth || Math.round(entry?.contentRect?.width ?? 0);
+    const h = node.offsetHeight || Math.round(entry?.contentRect?.height ?? 0);
+    setDimensions((prev) =>
+      prev.width === w && prev.height === h ? prev : { width: w, height: h },
+    );
   }, []);
+
+  useLayoutEffect(() => {
+    if (!isVisible || !measuredNodeRef.current) return;
+    syncSize(measuredNodeRef.current);
+  }, [isVisible, content, syncSize]);
+
+  const measureRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      resizeObserverRef.current?.disconnect();
+      resizeObserverRef.current = null;
+      measuredNodeRef.current = node;
+      if (node === null) {
+        setDimensions((prev) =>
+          prev.width === 0 && prev.height === 0 ? prev : { width: 0, height: 0 },
+        );
+        return;
+      }
+
+      syncSize(node);
+      if (typeof ResizeObserver !== "undefined") {
+        const observer = new ResizeObserver((entries) => {
+          syncSize(node, entries[0]);
+        });
+        observer.observe(node);
+        resizeObserverRef.current = observer;
+      }
+    },
+    [syncSize],
+  );
 
   if (typeof document === "undefined") {
     return null;
