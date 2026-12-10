@@ -292,7 +292,7 @@ impl TauriBackend {
             "chat_send_paced" => {
                 let channel = s(&a, "channel");
                 if let Some((provider, room)) = channel.split_once(':') {
-                    return to(crate::commands::chat::provider_send_message(provider.to_string(), room.to_string(), s(&a, "text"), os(&a, "replyTo")).await);
+                    return to(crate::commands::chat::send_provider_message(provider.to_string(), room.to_string(), s(&a, "text"), os(&a, "replyTo"), false).await);
                 }
                 if a.get("replyTo").is_some() || a.get("pinAfterSend").is_some() {
                     return self.paced_send_with(&a).await;

@@ -19,6 +19,7 @@ fn strings(list: &[&str]) -> Vec<String> {
 fn context<'a>(
     favorites: &'a [String],
     recent: &'a [String],
+    most_used: &'a [String],
     names: &'a HashMap<String, String>,
 ) -> Context<'a> {
     Context {
@@ -26,6 +27,7 @@ fn context<'a>(
         channel_id: None,
         favorites,
         recent,
+        most_used,
         ffz_subwoofer: false,
         owner_names: names,
         personal: None,
@@ -40,29 +42,30 @@ fn ids_of(section: &PickerSection) -> Vec<&str> {
 fn favorites_and_recents_follow_the_face() {
     let room = monkey_room();
     let names = HashMap::new();
-    // Stored while the account wore the robots and the purple set; the room wears the monkeys now.
     let favorites = strings(&["9", "445", "25"]);
     let recent = strings(&["1", "499", "25"]);
-    let ctx = context(&favorites, &recent, &names);
+    let most_used = strings(&["9", "445", "25"]);
+    let ctx = context(&favorites, &recent, &most_used, &names);
 
-    let answer = build(Some(&room), &ctx, Some(Tab::Favorites), "");
-    let section = |key: &str| {
-        answer
+    let recent_answer = build(Some(&room), &ctx, Some(Tab::Recent), "");
+    let recent_section = |key: &str| {
+        recent_answer
             .sections
             .iter()
             .find(|s| s.key == key)
             .unwrap_or_else(|| panic!("no {key} section"))
     };
-    // Both `:)` ids are the room's `:)`, listed once, in the order first used.
-    assert_eq!(ids_of(section("recent")), ["499", "25"]);
-    // Both `<3` ids are the room's `<3`, starred once.
-    let starred = section("standard");
+    assert_eq!(ids_of(recent_section("most_used")), ["483", "25"]);
+    assert_eq!(ids_of(recent_section("recent")), ["499", "25"]);
+    assert_eq!(recent_answer.tabs[0], PickerTab { id: "recent", count: 3 });
+
+    let answer = build(Some(&room), &ctx, Some(Tab::Favorites), "");
+    assert!(answer.sections.iter().all(|s| s.key != "recent"));
+    let starred = answer.sections.iter().find(|s| s.key == "standard").expect("no standard section");
     assert_eq!(ids_of(starred), ["483", "25"]);
     assert!(starred.emotes.iter().all(|e| e.favorite));
-    let counts: Vec<usize> = answer.tabs.iter().map(|t| t.count).collect();
-    assert_eq!(counts[0], 2, "the Favorites tab counts the resolved faces");
+    assert_eq!(answer.tabs[1], PickerTab { id: "favorites", count: 2 });
 
-    // In the Twitch tab the face is starred and its neighbors are not.
     let twitch = build(Some(&room), &ctx, Some(Tab::Twitch), "");
     let cells: Vec<&PickerEmote> = twitch
         .sections
@@ -79,23 +82,26 @@ fn favorites_and_recents_follow_the_face() {
     assert!(flag("483") && flag("25"));
     assert!(!flag("499") && !flag("484"));
 
-    // A robot `:(` stored long ago is the monkeys' `:(` here.
     let old = strings(&["2"]);
-    let old_ctx = context(&old, &old, &names);
-    let sad = build(Some(&room), &old_ctx, Some(Tab::Favorites), "");
+    let old_ctx = context(&old, &old, &old, &names);
+    let sad = build(Some(&room), &old_ctx, Some(Tab::Recent), "");
+    assert_eq!(
+        ids_of(sad.sections.iter().find(|s| s.key == "most_used").unwrap()),
+        ["489"]
+    );
     assert_eq!(
         ids_of(sad.sections.iter().find(|s| s.key == "recent").unwrap()),
         ["489"]
     );
 
-    // A face this room does not have stays under its stored id and is simply not in the room.
     let mut robots = EmoteSet::new();
     robots.twitch = catalog_rows("robots").unwrap();
     let hash = strings(&["485"]);
-    let hash_ctx = context(&hash, &hash, &names);
-    let none = build(Some(&robots), &hash_ctx, Some(Tab::Favorites), "");
-    assert!(none.sections.iter().all(|s| s.key != "recent"));
+    let hash_ctx = context(&hash, &hash, &hash, &names);
+    let none = build(Some(&robots), &hash_ctx, Some(Tab::Recent), "");
+    assert!(none.sections.is_empty());
     assert_eq!(none.tabs[0].count, 0);
+    assert_eq!(none.tabs[1].count, 0);
 }
 
 #[test]

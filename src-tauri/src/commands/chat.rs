@@ -107,25 +107,25 @@ pub async fn provider_chat_disconnect(
     Ok(())
 }
 
-/// Send a message to a non-Twitch source via its adapter.
-#[tauri::command]
-pub async fn provider_send_message(
+pub(crate) async fn send_provider_message(
     provider: String,
     channel: String,
     text: String,
     reply_to: Option<String>,
+    record_recent: bool,
 ) -> Result<SendOutcome, String> {
     match registry().await.get(&provider) {
         Some(p) => {
             let outcome = p.send(&channel, &text, reply_to.as_deref()).await.map_err(|e| e.to_string())?;
             if outcome.is_sent {
                 crate::services::member_stats::count(crate::services::member_stats::Stat::MessagesSent, 1);
-                // Only Kick has a channel emote set in Rust; YouTube and TikTok
-                // sends are not tallied for emote usage.
                 if provider == "kick" {
                     let (channel, text) = (channel.clone(), text.clone());
                     tauri::async_runtime::spawn(async move {
                         let set = crate::services::providers::kick_emotes::channel_emote_set(&channel).await;
+                        if record_recent {
+                            crate::services::recent_emotes::record_in_set(&set, &text);
+                        }
                         crate::services::member_stats::count_emotes(crate::services::recent_emotes::used_in_set(&set, &text));
                     });
                 }
@@ -138,6 +138,17 @@ pub async fn provider_send_message(
             drop_reason: Some("provider unavailable".into()),
         }),
     }
+}
+
+/// Send a message to a non-Twitch source via its adapter.
+#[tauri::command]
+pub async fn provider_send_message(
+    provider: String,
+    channel: String,
+    text: String,
+    reply_to: Option<String>,
+) -> Result<SendOutcome, String> {
+    send_provider_message(provider, channel, text, reply_to, true).await
 }
 
 /// Whether the user can currently send to a non-Twitch source (read-only,
@@ -807,7 +818,7 @@ pub async fn send_chat_message(
     if sent.is_sent {
         crate::services::member_stats::count(crate::services::member_stats::Stat::MessagesSent, 1);
         if let Some(channel) = target_channel.as_deref() {
-            crate::services::recent_emotes::record(channel, &message).await;
+            let _ = crate::services::recent_emotes::record(channel, &message).await;
             let (channel, text) = (channel.to_string(), message.clone());
             tauri::async_runtime::spawn(async move {
                 let uses = crate::services::recent_emotes::used_in(&channel, &text).await;

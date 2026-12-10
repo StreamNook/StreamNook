@@ -57,6 +57,7 @@ emote-palette://insert
 emote-palette://target
 emote-prefetch-complete
 emote-prefetch-progress
+emote-usage-updated
 eventsub://automod-hold
 eventsub://automod-update
 eventsub://channel-moderate

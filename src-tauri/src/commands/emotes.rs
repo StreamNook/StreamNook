@@ -612,7 +612,7 @@ pub async fn emote_picker(
         _ => None,
     };
     let favorites = favorite_id_list();
-    let recent = crate::services::recent_emotes::ids();
+    let (recent, most_used) = crate::services::recent_emotes::picker_lists(picker::MOST_USED_MIN_COUNT);
     let ffz_subwoofer = crate::commands::ffz::cached_is_subwoofer().await;
 
     // The joined chat's set first (it takes live 7TV changes), else the one
@@ -634,6 +634,7 @@ pub async fn emote_picker(
         channel_id: channel_id.as_deref(),
         favorites: &favorites,
         recent: &recent,
+        most_used: &most_used,
         ffz_subwoofer,
         owner_names: &names,
         personal: personal.as_ref(),
