@@ -421,4 +421,43 @@ describe('tabHoverCache', () => {
     vi.advanceTimersByTime(1);
     expect(hasTabHoverError('kick', 'brokenchan')).toBe(false);
   });
+
+  it('bypasses knownLiveAtError cooldown immediately when knownLive changes', async () => {
+    vi.mocked(invoke).mockRejectedValueOnce(new Error('unknown failure'));
+    expect(await prefetchTabHover('kick', 'flipchan')).toBeNull();
+    expect(hasTabHoverError('kick', 'flipchan', undefined)).toBe(true);
+    expect(hasTabHoverError('kick', 'flipchan', true)).toBe(false);
+    expect(hasTabHoverError('kick', 'flipchan', false)).toBe(false);
+
+    clearTabHoverCache();
+    vi.mocked(invoke)
+      .mockRejectedValueOnce(new Error('offline failure'))
+      .mockResolvedValueOnce([[], null]);
+    expect(await prefetchTabHover('twitch', 'flipchan', { channelId: '42', knownLive: false })).toBeNull();
+    expect(hasTabHoverError('twitch', 'flipchan', false)).toBe(true);
+    expect(hasTabHoverError('twitch', 'flipchan', true)).toBe(false);
+  });
+
+  it('drops prefetched recentVod when parallel offline Twitch fetch resolves as live', async () => {
+    const resolveDef = deferred<TwitchStream | null>();
+    const videosDef = deferred<[TwitchVideo[], string | null]>();
+
+    vi.mocked(invoke).mockImplementation((cmd) => {
+      if (cmd === 'resolve_stream_for_login') return resolveDef.promise;
+      if (cmd === 'get_user_videos') return videosDef.promise;
+      return Promise.resolve(null);
+    });
+
+    const pending = prefetchTabHover('twitch', 'kathi', {
+      channelId: '42',
+      knownLive: false,
+    });
+
+    resolveDef.resolve(makeStream({ is_live: true, user_id: '42', title: 'Just went live' }));
+    videosDef.resolve([[makeVideo()], null]);
+    const res = await pending;
+    expect(res?.live).toBe(true);
+    expect(res?.title).toBe('Just went live');
+    expect(res?.recentVod).toBeUndefined();
+  });
 });

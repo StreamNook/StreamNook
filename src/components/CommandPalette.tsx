@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '../stores/AppStore';
 import { useChatUserStore } from '../stores/chatUserStore';
+import { useContextMenuStore } from '../stores/contextMenuStore';
 import { useFollowsStore } from '../stores/followsStore';
 import { useSnippetStore } from '../stores/snippetStore';
 import {
@@ -41,6 +42,7 @@ import {
   EXACT_MATCH_SCORE,
   compareStreamerItems,
   orderSections,
+  sectionMatchTier,
   stillMatchingChannels,
 } from '../utils/paletteRank';
 import { isTwitchStream } from '../utils/streamProvider';
@@ -138,7 +140,6 @@ function CommandPaletteDialog() {
 
   const [query, setQuery] = useState(seed);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const userMovedSelectionRef = useRef(false);
   const [channelResultsRaw, setChannelResultsRaw] = useState<SearchResults>(EMPTY_RESULTS);
   const [settledChannelQuery, setSettledChannelQuery] = useState('');
   const [categoryResultsRaw, setCategoryResults] = useState<SearchResults>(EMPTY_RESULTS);
@@ -175,6 +176,7 @@ function CommandPaletteDialog() {
   useEffect(() => {
     const onWindowKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (!useAppStore.getState().isCommandPaletteOpen || useContextMenuStore.getState().isOpen) return;
       e.preventDefault();
       e.stopPropagation();
       closeCommandPalette();
@@ -490,7 +492,6 @@ function CommandPaletteDialog() {
   function selectRowIndex(idx: number) {
     const target = flatRows[idx];
     if (!target) return;
-    userMovedSelectionRef.current = true;
     setActiveId(target.item.id);
   }
 
@@ -512,6 +513,7 @@ function CommandPaletteDialog() {
         executeRow(current);
       }
     } else if (e.key === 'Escape') {
+      if (!useAppStore.getState().isCommandPaletteOpen || useContextMenuStore.getState().isOpen) return;
       e.preventDefault();
       closeCommandPalette();
     } else if (e.key === 'Home') {
@@ -564,7 +566,6 @@ function CommandPaletteDialog() {
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
-              userMovedSelectionRef.current = false;
               setActiveId(null);
             }}
             placeholder={placeholder}
@@ -580,7 +581,6 @@ function CommandPaletteDialog() {
               type="button"
               onClick={() => {
                 setQuery('');
-                userMovedSelectionRef.current = false;
                 setActiveId(null);
                 inputRef.current?.focus();
               }}
@@ -803,7 +803,7 @@ function groupAndOrder(items: PaletteItem[]): RenderSection[] {
   const orderRank = new Map<PaletteSection, number>();
   orderedSections.forEach((s, idx) => orderRank.set(s, idx));
 
-  const ranked: Array<{ section: PaletteSection; list: PaletteItem[]; bestScore: number }> = [];
+  const ranked: Array<{ section: PaletteSection; list: PaletteItem[]; bestTier: number }> = [];
   for (const section of orderedSections) {
     const list = bySection.get(section);
     if (!list || list.length === 0) continue;
@@ -817,12 +817,18 @@ function groupAndOrder(items: PaletteItem[]): RenderSection[] {
     } else {
       list.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
     }
-    const bestScore = list.reduce((max, it) => Math.max(max, it.score ?? 0), 0);
-    ranked.push({ section, list, bestScore });
+    const bestTier = list.reduce((max, it) => {
+      let tier = sectionMatchTier(it.score ?? 0);
+      if (section === 'Streamers' && it.channel !== undefined && !it.channel.live) {
+        tier = Math.min(tier, 2);
+      }
+      return Math.max(max, tier);
+    }, 0);
+    ranked.push({ section, list, bestTier });
   }
 
   ranked.sort((a, b) => {
-    if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
+    if (b.bestTier !== a.bestTier) return b.bestTier - a.bestTier;
     return (orderRank.get(a.section) ?? 0) - (orderRank.get(b.section) ?? 0);
   });
 

@@ -2,11 +2,13 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 
 import {
+  EXACT_ALIAS_SCORE,
   EXACT_MATCH_SCORE,
   PREFIX_MATCH_FLOOR,
   compareStreamerItems,
   orderSections,
   scoreItem,
+  sectionMatchTier,
   stillMatchingChannels,
 } from './paletteRank';
 import type { PaletteItem, PaletteSection } from './commandPaletteSources';
@@ -239,4 +241,33 @@ test('compareStreamerItems prioritizes live channels over offline squat accounts
     sorted.map((c) => c.channel.login),
     ['tarik_official_live', 'tarik_small', 'tarik1'],
   );
+});
+
+test('short positive queries match expected Quick Actions via title subsequence and prefix', () => {
+  const openMultiChat = item({
+    id: 'qa.openMultiChat',
+    title: 'Open MultiChat',
+    subtitle: 'Pop out a multi-channel chat window',
+    keywords: 'multichat chat popout',
+  });
+  const openDrops = item({
+    id: 'qa.openDrops',
+    title: 'Open Drops center',
+    subtitle: 'Active campaigns, claimed rewards, automation status',
+    keywords: 'drops campaigns rewards automation inventory',
+  });
+
+  assert.ok(scoreItem(openMultiChat, 'mc') > 0);
+  assert.ok(scoreItem(openDrops, 'dr') > 0);
+});
+
+test('sectionMatchTier reserves tier 4 for exact title and exact alias matches only', () => {
+  assert.equal(sectionMatchTier(EXACT_ALIAS_SCORE), 4);
+  assert.equal(sectionMatchTier(EXACT_MATCH_SCORE), 4);
+  assert.equal(sectionMatchTier(1196), 3);
+  assert.equal(sectionMatchTier(PREFIX_MATCH_FLOOR), 3);
+  assert.equal(sectionMatchTier(450), 2);
+  assert.equal(sectionMatchTier(300), 1);
+  assert.equal(sectionMatchTier(200), 1);
+  assert.equal(sectionMatchTier(90), 0);
 });

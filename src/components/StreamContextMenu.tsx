@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { streamProvider } from '../utils/streamProvider';
 import { favoriteIdOf } from '../utils/favorites';
@@ -20,7 +21,7 @@ import { useT } from '../i18n';
 /** Thin shell so closed StreamContextMenu holds zero AppStore / multiNookStore subscriptions. */
 export const StreamContextMenu: React.FC = () => {
     const isOpen = useContextMenuStore((s) => s.isOpen);
-    if (!isOpen) return null;
+    if (!isOpen || typeof document === 'undefined') return null;
     return <StreamContextMenuOpen />;
 };
 
@@ -106,7 +107,7 @@ const StreamContextMenuOpen: React.FC = () => {
         maxHeight: Math.max(120, (flipUp ? y : viewportHeight - y) - EDGE_GAP),
     };
 
-    if (!isOpen) return null;
+    if (!isOpen || typeof document === 'undefined') return null;
 
     if (menuType === 'input' && inputElement) {
         const handleCut = (e: React.MouseEvent) => {
@@ -174,9 +175,9 @@ const StreamContextMenuOpen: React.FC = () => {
 
         const rowClass = 'flex items-center gap-2 px-2 py-2 rounded-lg text-sm font-medium text-textSecondary hover:text-white hover:bg-white/[0.06] transition-all';
 
-        return (
+        return createPortal(
             <div 
-                className="fixed inset-0 z-[100] cursor-default"
+                className="fixed inset-0 z-[var(--sn-z-context-menu)] cursor-default"
                 onPointerDown={(e) => {
                     e.stopPropagation();
                     closeMenu();
@@ -242,7 +243,8 @@ const StreamContextMenuOpen: React.FC = () => {
                         <span>{t('ctx-select-all')}</span>
                     </button>
                 </div>
-            </div>
+            </div>,
+            document.body,
         );
     }
 
@@ -259,9 +261,9 @@ const StreamContextMenuOpen: React.FC = () => {
             closeMenu();
         };
 
-        return (
+        return createPortal(
             <div 
-                className="fixed inset-0 z-[100] cursor-default"
+                className="fixed inset-0 z-[var(--sn-z-context-menu)] cursor-default"
                 onPointerDown={(e) => {
                     e.stopPropagation();
                     closeMenu();
@@ -287,7 +289,8 @@ const StreamContextMenuOpen: React.FC = () => {
                         <span>{t('ctx-copy')}</span>
                     </button>
                 </div>
-            </div>
+            </div>,
+            document.body,
         );
     }
 
@@ -416,10 +419,9 @@ const StreamContextMenuOpen: React.FC = () => {
         toggleFollow();
     };
 
-    return (
-        // Backdrop overlay to capture clicks outside
+    return createPortal(
         <div 
-            className="fixed inset-0 z-[100] cursor-default"
+            className="fixed inset-0 z-[var(--sn-z-context-menu)] cursor-default"
             onPointerDown={(e) => {
                 e.stopPropagation();
                 closeMenu();
@@ -580,7 +582,8 @@ const StreamContextMenuOpen: React.FC = () => {
                     className="flex items-center gap-2 px-2 py-2 rounded-lg text-sm font-medium text-textSecondary hover:text-textPrimary hover:bg-white/[0.06] transition-all"
                 />
             </div>
-        </div>
+        </div>,
+        document.body,
     );
 };
 

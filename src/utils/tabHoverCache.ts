@@ -43,7 +43,7 @@ const ERROR_TTL_MS = 10_000;
 const MAX_ENTRIES = 64;
 
 const cache = new Map<string, CacheRecord>();
-const errorAt = new Map<string, number>();
+const errorAt = new Map<string, { at: number; knownLiveAtError?: boolean }>();
 const inflight = new Map<string, Promise<TabHoverDetails | null>>();
 const fetchSeq = new Map<string, number>();
 const listeners = new Set<() => void>();
@@ -87,20 +87,34 @@ function setCacheEntry(key: string, details: TabHoverDetails, knownLiveAtFetch?:
   notify();
 }
 
-function recordError(key: string): void {
-  errorAt.set(key, Date.now());
+function recordError(key: string, knownLive?: boolean): void {
+  const now = Date.now();
+  for (const [k, rec] of errorAt) {
+    if (now - rec.at >= ERROR_TTL_MS) errorAt.delete(k);
+  }
+  errorAt.delete(key);
+  errorAt.set(key, { at: now, knownLiveAtError: knownLive });
+  while (errorAt.size > MAX_ENTRIES) {
+    const oldest = errorAt.keys().next().value;
+    if (oldest === undefined) break;
+    errorAt.delete(oldest);
+  }
   notify();
 }
 
-export function hasTabHoverError(provider: ProviderId, channel: string): boolean {
+export function hasTabHoverError(
+  provider: ProviderId,
+  channel: string,
+  knownLive?: boolean,
+): boolean {
   const key = makeKey(provider, channel);
-  const ts = errorAt.get(key);
-  if (ts === undefined) return false;
-  if (Date.now() - ts >= ERROR_TTL_MS) {
+  const rec = errorAt.get(key);
+  if (rec === undefined) return false;
+  if (Date.now() - rec.at >= ERROR_TTL_MS) {
     errorAt.delete(key);
     return false;
   }
-  return true;
+  return rec.knownLiveAtError === knownLive;
 }
 
 export function useTabHoverStatus(
@@ -112,8 +126,14 @@ export function useTabHoverStatus(
   const getSnapshot = (): 'ready' | 'error' | 'idle' => {
     const record = cache.get(key);
     if (record && isValid(record, knownLive)) return 'ready';
-    const ts = errorAt.get(key);
-    if (ts !== undefined && Date.now() - ts < ERROR_TTL_MS) return 'error';
+    const rec = errorAt.get(key);
+    if (
+      rec !== undefined &&
+      Date.now() - rec.at < ERROR_TTL_MS &&
+      rec.knownLiveAtError === knownLive
+    ) {
+      return 'error';
+    }
     return 'idle';
   };
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
@@ -317,7 +337,7 @@ export function prefetchTabHover(
         if (details) {
           setCacheEntry(key, details, knownLive);
         } else {
-          recordError(key);
+          recordError(key, knownLive);
         }
       }
       return details;

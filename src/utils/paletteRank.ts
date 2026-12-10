@@ -60,6 +60,14 @@ export function matchTier(score: number): number {
   return 0;
 }
 
+export function sectionMatchTier(score: number): number {
+  if (score === EXACT_MATCH_SCORE || score === EXACT_ALIAS_SCORE) return 4;
+  if (score >= PREFIX_MATCH_FLOOR) return 3;
+  if (score >= 400) return 2;
+  if (score >= 200) return 1;
+  return 0;
+}
+
 export function compareStreamerItems(
   a: Pick<PaletteItem, 'score' | 'channel'>,
   b: Pick<PaletteItem, 'score' | 'channel'>,

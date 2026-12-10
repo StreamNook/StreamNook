@@ -293,8 +293,8 @@ describe('MultiChatTabHoverCard', () => {
     const measuredNode = observedNodes[observedNodes.length - 1] as HTMLDivElement;
     Object.defineProperty(measuredNode, 'offsetWidth', { configurable: true, value: 288 });
     Object.defineProperty(measuredNode, 'offsetHeight', { configurable: true, value: 245 });
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 402 });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
+    vi.stubGlobal('innerWidth', 402);
+    vi.stubGlobal('innerHeight', 600);
 
     const prevLeft = (measuredNode.parentElement as HTMLElement).style.left;
     act(() => {
@@ -651,8 +651,8 @@ describe('MultiChatTabHoverCard', () => {
       unobserve() {}
     }
     vi.stubGlobal('ResizeObserver', MockResizeObserver);
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 402 });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
+    vi.stubGlobal('innerWidth', 402);
+    vi.stubGlobal('innerHeight', 600);
 
     await act(async () => {
       root.render(<TooltipManager />);
@@ -805,8 +805,8 @@ describe('MultiChatTabHoverCard', () => {
       unobserve() {}
     }
     vi.stubGlobal('ResizeObserver', MockResizeObserver);
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 290 });
+    vi.stubGlobal('innerWidth', 360);
+    vi.stubGlobal('innerHeight', 290);
 
     await act(async () => {
       root.render(<TooltipManager />);

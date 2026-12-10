@@ -3403,7 +3403,7 @@ function TabButton({
         {unread > 0 && !isVisible && (
           <span
             className="absolute right-[12px] top-1/2 grid h-[14px] min-w-[14px] translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-accent px-[3px] text-[9px] font-bold leading-none text-background transition-opacity group-hover:opacity-0"
-            aria-label={`${unread} unread message${unread === 1 ? '' : 's'}`}
+            aria-label={`${unread} unread mention${unread === 1 ? '' : 's'}`}
           >
             {unreadLabel}
           </span>

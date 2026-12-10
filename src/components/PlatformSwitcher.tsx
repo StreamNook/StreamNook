@@ -476,7 +476,11 @@ export default function PlatformSwitcher() {
                     <button
                       type="button"
                       onClick={() => openConnect()}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-1.5 py-1 text-[10.5px] leading-none text-textMuted outline-none transition-colors duration-150 hover:bg-white/[0.07] hover:text-textPrimary focus-visible:bg-white/[0.07]"
+                      className={`absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-1.5 py-1 text-[10.5px] leading-none outline-none transition-colors duration-150 ${
+                        on
+                          ? 'text-white/75 hover:bg-white/15 hover:text-white focus-visible:bg-white/15'
+                          : 'text-textMuted hover:bg-white/[0.07] hover:text-textPrimary focus-visible:bg-white/[0.07]'
+                      }`}
                     >
                       {t.or('platform-connect', 'Connect')}
                     </button>

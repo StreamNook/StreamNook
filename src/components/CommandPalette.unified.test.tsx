@@ -50,8 +50,15 @@ vi.mock('../utils/openInMultiNook', () => ({
 }));
 
 import { useAppStore } from '../stores/AppStore';
-import { enrichStreamerDescription, loadRecentChannels, loadRecentCommandIds } from '../utils/commandPaletteSources';
+import { useContextMenuStore } from '../stores/contextMenuStore';
+import { useSnippetStore } from '../stores/snippetStore';
+import {
+  enrichStreamerDescription,
+  loadRecentChannels,
+  loadRecentCommandIds,
+} from '../utils/commandPaletteSources';
 import CommandPalette from './CommandPalette';
+import { StreamContextMenu } from './StreamContextMenu';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -88,6 +95,8 @@ describe('CommandPalette unified overhaul', () => {
       followedStreams: [],
       currentStream: null,
     });
+    useContextMenuStore.getState().closeMenu();
+    useSnippetStore.setState({ customSnippets: [], favoriteIds: new Set(), aliases: new Map() });
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
@@ -104,6 +113,8 @@ describe('CommandPalette unified overhaul', () => {
       followedStreams: [],
       currentStream: null,
     });
+    useContextMenuStore.getState().closeMenu();
+    useSnippetStore.setState({ customSnippets: [], favoriteIds: new Set(), aliases: new Map() });
     vi.useRealTimers();
   });
 
@@ -516,5 +527,160 @@ describe('CommandPalette unified overhaul', () => {
 
     const movedAfter = document.body.querySelector('[role="option"][aria-selected="true"]')?.textContent;
     expect(movedAfter).toBe(movedBefore);
+  });
+
+  it('orders sections by sectionMatchTier so offline squat handles and partial aliases never outrank stronger matches', async () => {
+    const sectionHeaders = () =>
+      Array.from(document.body.querySelectorAll('[role="listbox"] > div')).map((el) =>
+        el.querySelector('span.truncate')?.textContent?.trim(),
+      );
+
+    const offlineSquat = (login: string) => ({
+      ...liveTwitchStream,
+      user_id: `off-${login}`,
+      user_login: login,
+      user_name: login,
+      is_live: false,
+      viewer_count: 0,
+      started_at: '',
+    });
+
+    const openWithQuery = async (seed: string, followed: (typeof liveTwitchStream)[] = []) => {
+      await act(async () => {
+        useAppStore.setState({ isCommandPaletteOpen: false });
+      });
+      await act(async () => {
+        useAppStore.setState({
+          followedStreams: followed,
+          isCommandPaletteOpen: true,
+          commandPaletteSeed: seed,
+          commandPaletteOpenedAt: Date.now(),
+        });
+        root.render(React.createElement(CommandPalette));
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(400);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+    };
+
+    mocks.invoke.mockImplementation((cmd: unknown, rawArgs?: unknown) => {
+      const q = (rawArgs as { query?: string } | undefined)?.query ?? '';
+      if (cmd === 'search_channels') {
+        if (q === 'sum') return Promise.resolve([offlineSquat('sum1')]);
+        if (q === 'appe') return Promise.resolve([offlineSquat('appe1')]);
+        if (q === 'valo') return Promise.resolve([offlineSquat('valo1')]);
+        return Promise.resolve([]);
+      }
+      if (cmd === 'search_categories' && q === 'valo') {
+        return Promise.resolve([{ id: '516575', name: 'VALORANT', box_art_url: '' }]);
+      }
+      if (cmd === 'search_stream_tags') {
+        return Promise.resolve({ labels: [] });
+      }
+      return Promise.resolve(null);
+    });
+
+    await openWithQuery('sum', [liveTwitchStream]);
+    const sumHeaders = sectionHeaders();
+    expect(sumHeaders).toContain('Streamers');
+    expect(sumHeaders[0]).toBe('Followed Channels');
+
+    await openWithQuery('appe');
+    const appeHeaders = sectionHeaders();
+    expect(appeHeaders).toContain('Streamers');
+    expect(appeHeaders[0]).toBe('Settings');
+
+    useSnippetStore.setState({
+      customSnippets: [
+        {
+          id: 'custom.chatting',
+          title: 'Chatting emote',
+          category: 'Classic',
+          content: 'chatting',
+          keywords: 'chatting',
+          custom: true,
+        },
+      ],
+      aliases: new Map([['custom.chatting', 'chatting']]),
+    });
+    await openWithQuery('chat');
+    const chatHeaders = sectionHeaders();
+    expect(chatHeaders).toContain('Snippets');
+    expect(chatHeaders[0]).toBe('Settings');
+
+    useSnippetStore.setState({ customSnippets: [], favoriteIds: new Set(), aliases: new Map() });
+    await openWithQuery('valo');
+    const valoHeaders = sectionHeaders();
+    expect(valoHeaders).toContain('Streamers');
+    expect(valoHeaders[0]).toBe('Categories');
+  });
+
+  it('yields Escape to open StreamContextMenu on --sn-z-context-menu and clears stale menus on palette transitions', async () => {
+    useAppStore.setState({
+      isCommandPaletteOpen: true,
+      commandPaletteSeed: '',
+      commandPaletteOpenedAt: 400,
+    });
+
+    await act(async () => {
+      root.render(
+        React.createElement(
+          React.Fragment,
+          null,
+          React.createElement(CommandPalette),
+          React.createElement(StreamContextMenu),
+        ),
+      );
+    });
+
+    const input = document.body.querySelector('input[role="combobox"]') as HTMLInputElement;
+    expect(input).not.toBeNull();
+
+    await act(async () => {
+      useContextMenuStore.setState({
+        isOpen: true,
+        x: 120,
+        y: 120,
+        menuType: 'input',
+        inputElement: input,
+        stream: null,
+        selectionText: null,
+      });
+    });
+
+    const menuBackdrop = document.body.querySelector('.z-\\[var\\(--sn-z-context-menu\\)\\]');
+    expect(menuBackdrop).not.toBeNull();
+    expect(host.querySelector('.z-\\[var\\(--sn-z-context-menu\\)\\]')).toBeNull();
+
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(useContextMenuStore.getState().isOpen).toBe(false);
+    expect(useAppStore.getState().isCommandPaletteOpen).toBe(true);
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(useAppStore.getState().isCommandPaletteOpen).toBe(false);
+
+    await act(async () => {
+      useContextMenuStore.setState({ isOpen: true, menuType: 'selection', selectionText: 'hi' });
+      useAppStore.getState().openCommandPalette();
+    });
+    expect(useContextMenuStore.getState().isOpen).toBe(false);
+
+    await act(async () => {
+      useContextMenuStore.setState({ isOpen: true, menuType: 'selection', selectionText: 'hi' });
+      useAppStore.getState().closeCommandPalette();
+    });
+    expect(useContextMenuStore.getState().isOpen).toBe(false);
+
+    await act(async () => {
+      useContextMenuStore.setState({ isOpen: true, menuType: 'selection', selectionText: 'hi' });
+      useAppStore.getState().toggleCommandPalette();
+    });
+    expect(useContextMenuStore.getState().isOpen).toBe(false);
   });
 });

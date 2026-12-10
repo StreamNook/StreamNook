@@ -381,9 +381,9 @@ export function MultiChatTabHover({
     clearPrefetchTimer();
     prefetchTimerRef.current = setTimeout(() => {
       prefetchTimerRef.current = null;
-      if (hasTabHoverError(provider, entry.channel)) return;
       const tabLiveRow = useTabLiveStore.getState().live[makeKey(provider, entry.channel)];
       const knownLive = tabLiveRow ? tabLiveRow.live : live?.known ? live.isLive : undefined;
+      if (hasTabHoverError(provider, entry.channel, knownLive)) return;
       const sourceTitle = tabLiveRow?.live
         ? tabLiveRow.title?.trim() || undefined
         : live?.isLive
