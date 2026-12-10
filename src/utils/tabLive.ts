@@ -19,6 +19,8 @@ export interface LiveSource {
 export interface LiveRow {
   live: boolean;
   viewer_count: number | null;
+  category?: string | null;
+  title?: string | null;
 }
 
 export interface SourceLive {
@@ -31,6 +33,8 @@ export interface SourceLive {
   /** False until Rust has answered for this source at all. An unknown source
    *  shows neither live nor offline. */
   known: boolean;
+  category?: string;
+  title?: string;
 }
 
 export function sourceKey(src: LiveSource): string {
@@ -45,7 +49,16 @@ export function liveStats(sources: LiveSource[], rows: Readonly<Record<string, L
     const name = src.channelName || src.channel;
     const row = rows[key];
     if (!row) return { key, name, provider, count: null, isLive: false, known: false };
-    return { key, name, provider, count: row.live ? row.viewer_count : null, isLive: row.live, known: true };
+    return {
+      key,
+      name,
+      provider,
+      count: row.live ? row.viewer_count : null,
+      isLive: row.live,
+      known: true,
+      category: row.live ? row.category?.trim() || undefined : undefined,
+      title: row.live ? row.title?.trim() || undefined : undefined,
+    };
   });
 }
 

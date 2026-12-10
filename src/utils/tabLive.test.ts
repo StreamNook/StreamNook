@@ -57,4 +57,39 @@ describe('liveStats', () => {
     expect(rows[0].count).toBeNull();
     expect(totalViewers(rows)).toBe(20);
   });
+
+  it('passes trimmed category and title on live rows and strips them when offline', () => {
+    const rows = liveStats(
+      [
+        { channel: 'kathi', provider: 'twitch' },
+        { channel: 'suki', provider: 'kick' },
+        { channel: 'elly', provider: 'twitch' },
+      ],
+      {
+        'twitch:kathi': {
+          live: true,
+          viewer_count: 420,
+          category: '  Just Chatting  ',
+          title: '  Late night stream  ',
+        },
+        'kick:suki': {
+          live: false,
+          viewer_count: 50,
+          category: 'Stale Game',
+          title: 'Stale Title',
+        },
+        'twitch:elly': {
+          live: true,
+          viewer_count: 10,
+          category: '   ',
+          title: '',
+        },
+      },
+    );
+    expect(rows[0]).toMatchObject({ isLive: true, category: 'Just Chatting', title: 'Late night stream' });
+    expect(rows[1].category).toBeUndefined();
+    expect(rows[1].title).toBeUndefined();
+    expect(rows[2].category).toBeUndefined();
+    expect(rows[2].title).toBeUndefined();
+  });
 });

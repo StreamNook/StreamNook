@@ -1,7 +1,7 @@
 import { useTooltipStore } from "../../stores/TooltipStore";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef, type ReactNode } from "react";
 import { NameColorToneContext } from "../../hooks/useNameColor";
 import { useOverVideoStyle } from "../../mobile/chat/overVideo";
 
@@ -24,8 +24,20 @@ const PLAIN_LABEL_CLASS = `${DEFAULT_TOOLTIP_CONTAINER_CLASS} text-balance`;
 
 export const TooltipManager = () => {
   const { isVisible, content, rect, side: initialSide, containerClassName, gap } = useTooltipStore();
-  const [dimensions, setDimensions] = useState({ width: 0, height: 0, content: null as any });
+  const [dimensions, setDimensions] = useState<{
+    width: number;
+    height: number;
+    content: ReactNode | string | null;
+  }>({ width: 0, height: 0, content: null });
   const darkInk = useOverVideoStyle(true);
+  const resizeObserverRef = useRef<ResizeObserver | null>(null);
+
+  useEffect(() => {
+    return () => {
+      resizeObserverRef.current?.disconnect();
+      resizeObserverRef.current = null;
+    };
+  }, []);
 
   // Reset dimensions during render if content changes (React 18 pattern)
   if (isVisible && content !== dimensions.content) {
@@ -33,13 +45,27 @@ export const TooltipManager = () => {
   }
 
   const measureRef = useCallback((node: HTMLDivElement | null) => {
-    if (node !== null) {
-      const { offsetWidth, offsetHeight } = node;
-      if (offsetWidth !== dimensions.width || offsetHeight !== dimensions.height) {
-        setDimensions(prev => ({ ...prev, width: offsetWidth, height: offsetHeight }));
-      }
+    resizeObserverRef.current?.disconnect();
+    resizeObserverRef.current = null;
+    if (node === null) return;
+
+    const syncSize = (entry?: ResizeObserverEntry) => {
+      const w = node.offsetWidth || Math.round(entry?.contentRect?.width ?? 0);
+      const h = node.offsetHeight || Math.round(entry?.contentRect?.height ?? 0);
+      setDimensions((prev) =>
+        prev.width === w && prev.height === h ? prev : { ...prev, width: w, height: h },
+      );
+    };
+
+    syncSize();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver((entries) => {
+        syncSize(entries[0]);
+      });
+      observer.observe(node);
+      resizeObserverRef.current = observer;
     }
-  }, [dimensions.width, dimensions.height]);
+  }, []);
 
   if (typeof document === "undefined") {
     return null;

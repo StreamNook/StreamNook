@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTooltipStore } from '../../stores/TooltipStore';
 
 /** How far the row fades at an edge with tabs scrolled behind it. */
 export const TAB_FADE_PX = 24;
@@ -68,6 +69,7 @@ export function TabScroller({
     const onWheel = (e: WheelEvent) => {
       if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
       e.preventDefault();
+      useTooltipStore.getState().hideTooltip();
       el.scrollLeft += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
     };
     el.addEventListener('wheel', onWheel, { passive: false });
@@ -112,7 +114,10 @@ export function TabScroller({
   return (
     <div
       ref={scrollerRef}
-      onScroll={measureEdges}
+      onScroll={() => {
+        measureEdges();
+        useTooltipStore.getState().hideTooltip();
+      }}
       data-tab-scroller
       className={`flex min-w-0 flex-initial items-center overflow-x-auto ${className}`}
       style={

@@ -7,8 +7,13 @@ export interface TooltipChildProps {
   onMouseEnter?: (e: React.MouseEvent) => void;
   onMouseLeave?: (e: React.MouseEvent) => void;
   onMouseMove?: (e: React.MouseEvent) => void;
+  onMouseDown?: React.MouseEventHandler;
   onPointerEnter?: (e: React.PointerEvent) => void;
   onPointerMove?: (e: React.PointerEvent) => void;
+  onPointerDown?: React.PointerEventHandler;
+  onKeyDown?: React.KeyboardEventHandler;
+  onDragStart?: React.DragEventHandler;
+  onContextMenu?: React.MouseEventHandler;
   onFocus?: (e: React.FocusEvent) => void;
   onBlur?: (e: React.FocusEvent) => void;
   disabled?: boolean;
@@ -31,6 +36,8 @@ export interface TooltipProps {
    *  mouseenter (but no mousemove) when content scrolls under a still cursor,
    *  so in a moving chat this keeps cards from popping under a parked mouse. */
   requirePointerMove?: boolean;
+  /** Suppress opening on focus triggered by pointer press so clicks never pop the tooltip. */
+  suppressPointerFocus?: boolean;
   /** The child already carries its name (its own visible text, or an
    *  aria-label), so this tooltip is extra detail: string content goes to
    *  aria-description, the way a native title is read, instead of replacing
@@ -47,6 +54,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
   disabled = false,
   containerClassName,
   requirePointerMove = false,
+  suppressPointerFocus = false,
   describe = false,
   gap,
 }) => {
@@ -63,9 +71,16 @@ export const Tooltip: React.FC<TooltipProps> = ({
   const isArmed = useTooltipStore((s) => s.isArmed);
   const updateContent = useTooltipStore((s) => s.updateContent);
   const tooltipId = useId();
+  const pointerDownRef = useRef(false);
+  const pointerResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
+      if (pointerResetTimerRef.current !== null) {
+        clearTimeout(pointerResetTimerRef.current);
+        pointerResetTimerRef.current = null;
+      }
+      pointerDownRef.current = false;
       cancelShow(tooltipId);
       hideTooltip(tooltipId);
     };
@@ -147,6 +162,42 @@ export const Tooltip: React.FC<TooltipProps> = ({
     if (e.pointerType !== 'touch' && !isArmed(tooltipId)) arm(e.currentTarget as HTMLElement);
   };
 
+  const clearPointerDown = () => {
+    if (pointerResetTimerRef.current !== null) {
+      clearTimeout(pointerResetTimerRef.current);
+      pointerResetTimerRef.current = null;
+    }
+    pointerDownRef.current = false;
+  };
+
+  const markPointerDown = () => {
+    pointerDownRef.current = true;
+    cancelShow(tooltipId);
+    hideTooltip(tooltipId);
+    if (pointerResetTimerRef.current !== null) {
+      clearTimeout(pointerResetTimerRef.current);
+    }
+    pointerResetTimerRef.current = setTimeout(() => {
+      pointerResetTimerRef.current = null;
+      pointerDownRef.current = false;
+    }, 0);
+  };
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    markPointerDown();
+    children.props.onMouseDown?.(e);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    markPointerDown();
+    children.props.onPointerDown?.(e);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    clearPointerDown();
+    children.props.onKeyDown?.(e);
+  };
+
   const handleMouseLeave = (e: React.MouseEvent) => {
     if (children.props.onMouseLeave) {
       children.props.onMouseLeave(e);
@@ -160,12 +211,16 @@ export const Tooltip: React.FC<TooltipProps> = ({
     if (children.props.onFocus) {
       children.props.onFocus(e);
     }
+    if (suppressPointerFocus && pointerDownRef.current) {
+      return;
+    }
     const targetElement = e.currentTarget as HTMLElement;
     const rect = targetElement.getBoundingClientRect();
     showTooltip(tooltipId, content, rect, side, containerClassName, gap);
   };
 
   const handleBlur = (e: React.FocusEvent) => {
+    clearPointerDown();
     if (children.props.onBlur) {
       children.props.onBlur(e);
     }
@@ -191,6 +246,11 @@ export const Tooltip: React.FC<TooltipProps> = ({
     ...(requirePointerMove && { onMouseMove: handleMouseMove }),
     ...(armsOnPointer && { onPointerEnter: handlePointerEnter }),
     ...(armsOnPointer && requirePointerMove && { onPointerMove: handlePointerMove }),
+    ...(suppressPointerFocus && {
+      onMouseDown: handleMouseDown,
+      onPointerDown: handlePointerDown,
+      onKeyDown: handleKeyDown,
+    }),
     onFocus: handleFocus,
     onBlur: handleBlur,
     ...accessible,

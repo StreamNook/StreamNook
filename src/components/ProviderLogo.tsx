@@ -2,8 +2,9 @@
 // colored SVGs. Falls back to a brand-color dot for providers whose logo isn't
 // bundled yet. Used on MultiChat tabs, per-column headers, and mod-panel cells.
 
-import { useSyncExternalStore } from 'react';
+import { useContext, useSyncExternalStore } from 'react';
 import { Tooltip } from './ui/Tooltip';
+import { NameColorToneContext } from '../hooks/useNameColor';
 import twitchLogo from '../assets/provider-logos/twitch.svg?url';
 import kickLogo from '../assets/provider-logos/kick.svg?url';
 import youtubeLogo from '../assets/provider-logos/youtube.svg?url';
@@ -63,7 +64,7 @@ function subscribeTheme(onChange: () => void): () => void {
 }
 
 function useThemeIsDark(): boolean {
-  return useSyncExternalStore(subscribeTheme, isThemeDark);
+  return useSyncExternalStore(subscribeTheme, isThemeDark, isThemeDark);
 }
 
 /** Optical correction, not a layout fudge. Every logo ships on a 24x24 canvas
@@ -107,14 +108,18 @@ export function ProviderMark({
   size = 16,
   className = '',
   opticalAlign = 'center',
+  onDark,
 }: {
   provider: ProviderId;
   size?: number;
   className?: string;
   opticalAlign?: OpticalAlign;
+  onDark?: boolean;
 }) {
-  const isDark = useThemeIsDark();
-  const src = providerLogo(provider, !isDark);
+  const themeDark = useThemeIsDark();
+  const toneOverride = useContext(NameColorToneContext);
+  const surfaceDark = onDark ?? toneOverride ?? themeDark;
+  const src = providerLogo(provider, !surfaceDark);
   const transform = opticalTransform(provider, opticalAlign);
   return (
     <span

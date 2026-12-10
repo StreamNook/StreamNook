@@ -48,15 +48,27 @@ export function useTabLive(surface: string, sources: LiveSource[]): TabLive {
     useShallow((s) =>
       keys.flatMap((k) => {
         const row = s.live[k];
-        return [row ? row.live : null, row?.viewer_count ?? null];
+        return [
+          row ? row.live : null,
+          row?.viewer_count ?? null,
+          row?.category ?? null,
+          row?.title ?? null,
+        ];
       }),
     ),
   );
   return useMemo(() => {
     const rows: Record<string, LiveRow> = {};
     keys.forEach((k, i) => {
-      const live = fields[2 * i];
-      if (live !== null) rows[k] = { live: live === true, viewer_count: fields[2 * i + 1] as number | null };
+      const live = fields[4 * i];
+      if (live !== null) {
+        rows[k] = {
+          live: live === true,
+          viewer_count: fields[4 * i + 1] as number | null,
+          category: fields[4 * i + 2] as string | null,
+          title: fields[4 * i + 3] as string | null,
+        };
+      }
     });
     const stats = liveStats(sources, rows);
     return { stats, byKey: new Map(stats.map((s) => [s.key, s])) };

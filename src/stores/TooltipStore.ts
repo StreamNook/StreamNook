@@ -70,12 +70,18 @@ export const useTooltipStore = create<TooltipState>((set, get) => ({
       return { content, gap: nextGap };
     }),
   isArmed: (id) => pendingShows.has(id) || (get().isVisible && get().triggerId === id),
-  hideTooltip: (id?: string) => set((state) => {
-    // If an ID is provided, only hide if it matches the currently active triggerId.
-    if (id && state.triggerId !== id) {
-      return state;
+  hideTooltip: (id?: string) => {
+    if (!id) {
+      for (const t of pendingShows.values()) clearTimeout(t);
+      pendingShows.clear();
     }
-    return { isVisible: false };
-    // We intentionally don't clear content/rect immediately to allow the exit animation to render properly
-  }),
+    set((state) => {
+      // If an ID is provided, only hide if it matches the currently active triggerId.
+      if (id && state.triggerId !== id) {
+        return state;
+      }
+      return { isVisible: false };
+      // We intentionally don't clear content/rect immediately to allow the exit animation to render properly
+    });
+  },
 }));

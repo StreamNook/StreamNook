@@ -49,7 +49,8 @@ import {
   youTubeChannelTitle,
 } from '../../services/channelLookup';
 import { CHAT_PROVIDERS, PROVIDERS, isProviderId, type ProviderId } from '../../types/providers';
-import { ProviderLogo } from '../ProviderLogo';
+import { ProviderLogo, ProviderMark } from '../ProviderLogo';
+import { MultiChatTabHover } from './MultiChatTabHoverCard';
 import { BlendedChatPane } from './BlendedChatPane';
 import { MentionsList } from '../mentions/MentionsList';
 import { useMentionFocus } from '../../stores/mentionFocusStore';
@@ -3166,6 +3167,7 @@ function TabStrip({
               isActive={isActive}
               isVisible={isVisible}
               isDragOver={dragOver === key}
+              contextMenuOpen={contextMenu !== null}
               onSelect={() => onSelect(key)}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -3271,6 +3273,7 @@ interface TabButtonProps {
   isActive: boolean;
   isVisible: boolean;
   isDragOver: boolean;
+  contextMenuOpen: boolean;
   onSelect: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
   onRemove: () => void;
@@ -3291,6 +3294,7 @@ function TabButton({
   isActive,
   isVisible,
   isDragOver,
+  contextMenuOpen,
   onSelect,
   onContextMenu,
   onRemove,
@@ -3299,7 +3303,8 @@ function TabButton({
   onDragLeave,
   onDrop,
 }: TabButtonProps) {
-  const mentionCount = useChannelMentionCount(entry.provider ?? 'twitch', entry.channel);
+  const provider = entry.provider ?? 'twitch';
+  const mentionCount = useChannelMentionCount(provider, entry.channel);
   // Track the mention count as of when this tab was last visible. Seeded at mount
   // so a remount never lights the badge for old mentions. We ADJUST state during
   // render (React's supported alternative to an effect for syncing state to a prop)
@@ -3328,10 +3333,21 @@ function TabButton({
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <Tooltip content={state ? `${label} · ${state}` : label}>
+      <MultiChatTabHover
+        entry={entry}
+        live={live}
+        unread={unread}
+        isVisible={isVisible}
+        disabled={contextMenuOpen}
+      >
       <button
         type="button"
-        aria-label={[label, state, unread > 0 && !isVisible ? `${unreadLabel} unread` : null]
+        aria-label={[
+          label,
+          provider !== 'twitch' ? PROVIDERS[provider].label : null,
+          state,
+          unread > 0 && !isVisible ? `${unreadLabel} unread` : null,
+        ]
           .filter(Boolean)
           .join(', ')}
         draggable
@@ -3359,8 +3375,8 @@ function TabButton({
           transition: 'color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease',
         }}
       >
-        <ProviderLogo
-          provider={entry.provider ?? 'twitch'}
+        <ProviderMark
+          provider={provider}
           size={14}
           className="absolute left-2 top-1/2 -translate-y-1/2"
         />
@@ -3400,7 +3416,7 @@ function TabButton({
           </svg>
         </span>
       </button>
-      </Tooltip>
+      </MultiChatTabHover>
       {isDragOver && (
         <span
           className="pointer-events-none absolute inset-y-0 -left-1 w-0.5 rounded-full bg-accent"
