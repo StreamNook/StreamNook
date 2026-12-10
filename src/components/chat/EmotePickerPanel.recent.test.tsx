@@ -172,6 +172,15 @@ describe('EmotePickerPanel Recent tab and live usage refresh', () => {
     expect(host.querySelector('.sn-emote-tabs button[aria-label="Recent"]')).toBeNull();
 
     await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(searchInput, '');
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush();
+
+    expect(host.querySelector('.sn-emote-tabs button[aria-label="Recent"]')).not.toBeNull();
+
+    await act(async () => {
       root.render(
         <EmotePickerPanel
           open
@@ -188,6 +197,8 @@ describe('EmotePickerPanel Recent tab and live usage refresh', () => {
     await flush();
 
     expect(host.querySelector('.sn-emote-tabs button[aria-label="Recent"]')).toBeNull();
+    expect(host.querySelector('.sn-emote-tabs button[aria-label="Emoji"]')).not.toBeNull();
+    expect(Array.from(host.querySelectorAll('.sn-emote-tabs button')).some((b) => b.textContent?.includes('All'))).toBe(false);
   });
 
   it('clicking Recent requests tab recent and renders Most used and Recently used sections', async () => {
