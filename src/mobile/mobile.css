@@ -675,6 +675,14 @@ html[data-theme-tone="light"] .sn-inbox-badge--plain {
   --color-border: rgba(151, 177, 185, 0.3);
   --color-border-subtle: rgba(151, 177, 185, 0.1);
 }
+.sn-dark-ink .sn-segment-track,
+:root[data-theme-tone='light'] .sn-dark-ink .sn-segment-track {
+  background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)), #1a1a1b;
+}
+.sn-dark-ink .sn-segment-track .glaze-selected,
+:root[data-theme-tone='light'] .sn-dark-ink .sn-segment-track .glaze-selected {
+  background-color: rgba(255, 255, 255, 0.14);
+}
 /* A rank's own color on its number and name: bright on a dark sheet, deepened
    on a light theme so gold and the pale ranks still read, bright again under an
    Atmosphere's dark scrim. */

@@ -16,7 +16,7 @@ import type { ProviderId } from '../types/providers';
 import { ScrollbarMarks } from './chat/ScrollbarMarks';
 import type { EmoteCardTarget } from '../stores/emoteCardStore';
 import { holdChatRow, moderateWithToast, PICKER_EVENT, ROW_HOLD_EVENT, useLineConfig, useModSliderSteps, useSliderConfig, type ModStep } from '../services/moderation';
-import { edgesMoved, isStill, tapAgain, type Edges, type Tap } from './chat/modPress';
+import { edgesMoved, heldRowMoved, isStill, tapAgain, type Edges, type Tap } from './chat/modPress';
 import { armThaw, touchPauseIntent } from './chat/chatHold';
 import { lineButtons, type LineButton } from './chat/modLine';
 import { bindLineStrips, bindLineWheel, useLineArt, useLineButtons } from './chat/lineArt';
@@ -334,6 +334,7 @@ interface ChatMessageListProps {
   /** Resume to live, as the Chat Paused button does. Called when a reason
    *  picker that paused chat closes and nobody paused it since. */
   onResumeIntent?: () => void;
+  onHeldRowMoved?: () => void;
   /** Phones whose rows take sideways swipes: the swipe's ratio while one could still start on
    *  the touch, so a sideways drag never pauses chat (`touchPauseIntent`). Absent everywhere else,
    *  where any downward move pauses. */
@@ -420,6 +421,7 @@ const ChatMessageList = memo(function ChatMessageList({
   onScroll,
   onPauseIntent,
   onResumeIntent,
+  onHeldRowMoved,
   touchPauseRatio,
   onUsernameClick,
   onReplyClick,
@@ -949,9 +951,11 @@ const ChatMessageList = memo(function ChatMessageList({
   // moderator effect below.
   const onPauseIntentRef = useRef(onPauseIntent);
   const onResumeIntentRef = useRef(onResumeIntent);
+  const onHeldRowMovedRef = useRef(onHeldRowMoved);
   useLayoutEffect(() => {
     onPauseIntentRef.current = onPauseIntent;
     onResumeIntentRef.current = onResumeIntent;
+    onHeldRowMovedRef.current = onHeldRowMoved;
   });
 
   // A moderator's one-press buttons act only on rows that hold still. Chat
@@ -1193,6 +1197,108 @@ const ChatMessageList = memo(function ChatMessageList({
       delete el.dataset.lineAim;
     };
   }, [isModerator, endFreezeForScroll]);
+
+  const hasOpenHeldRows = messages.some((m) => typeof m !== 'string' && !!m.automodHeld && !m.automodHeld.line);
+  const touchHeldGuardOn = !isModerator && hasOpenHeldRows;
+  const heldTouchStateRef = useRef<{
+    tracked: WeakMap<Element, { anchorTop: number; movedAt: number | null }>;
+    blockedControl: Element | null;
+    blockedUntil: number;
+  }>({
+    tracked: new WeakMap(),
+    blockedControl: null,
+    blockedUntil: 0,
+  });
+
+  const sampleHeldRows = useCallback((now: number, settle: boolean) => {
+    const el = containerRef.current;
+    if (!el) return;
+    const { tracked } = heldTouchStateRef.current;
+    const nodes = el.querySelectorAll('[data-mod-act]');
+    for (let i = 0; i < nodes.length; i += 1) {
+      const node = nodes[i];
+      const top = node.getBoundingClientRect().top;
+      const entry = tracked.get(node);
+      if (!entry) {
+        tracked.set(node, { anchorTop: top, movedAt: isPausedRef.current || settle ? null : now });
+      } else if (settle) {
+        entry.anchorTop = top;
+        entry.movedAt = null;
+      } else if (heldRowMoved(entry.anchorTop, top)) {
+        entry.anchorTop = top;
+        entry.movedAt = now;
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || !touchHeldGuardOn) return;
+    const touchState = heldTouchStateRef.current;
+    const onHeldPointerDown = (e: PointerEvent) => {
+      touchState.blockedControl = null;
+      if (e.pointerType === 'mouse') return;
+      const button = e.target instanceof Element ? e.target.closest('[data-mod-act] button') : null;
+      if (!button) return;
+      const box = button.closest('[data-mod-act]');
+      if (!box) return;
+      const now = performance.now();
+      const nowTop = box.getBoundingClientRect().top;
+      let entry = touchState.tracked.get(box);
+      if (!entry) {
+        entry = { anchorTop: nowTop, movedAt: isPausedRef.current ? null : now };
+        touchState.tracked.set(box, entry);
+      }
+      if (heldRowMoved(entry.anchorTop, nowTop) || !isStill(entry.movedAt, now)) {
+        touchState.blockedControl = button;
+        touchState.blockedUntil = now + 800;
+        cancelAutoScrollTimers();
+        isScrollingProgrammatically.current = false;
+        userScrolledUpRef.current = true;
+        entry.anchorTop = nowTop;
+        entry.movedAt = null;
+        onPauseIntentRef.current?.({ deliberate: true });
+        onHeldRowMovedRef.current?.();
+      }
+    };
+    const onHeldPointerCancel = () => {
+      touchState.blockedControl = null;
+    };
+    const onHeldScroll = () => {
+      sampleHeldRows(performance.now(), false);
+    };
+    const onHeldClick = (e: MouseEvent) => {
+      if (!touchState.blockedControl) return;
+      const button = e.target instanceof Element ? e.target.closest('[data-mod-act] button') : null;
+      if (button === touchState.blockedControl && performance.now() <= touchState.blockedUntil) {
+        touchState.blockedControl = null;
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    el.addEventListener('pointerdown', onHeldPointerDown, true);
+    el.addEventListener('click', onHeldClick, true);
+    el.addEventListener('pointercancel', onHeldPointerCancel, true);
+    el.addEventListener('scroll', onHeldScroll, { passive: true });
+    return () => {
+      el.removeEventListener('pointerdown', onHeldPointerDown, true);
+      el.removeEventListener('click', onHeldClick, true);
+      el.removeEventListener('pointercancel', onHeldPointerCancel, true);
+      el.removeEventListener('scroll', onHeldScroll);
+      touchState.blockedControl = null;
+    };
+  }, [touchHeldGuardOn, cancelAutoScrollTimers, sampleHeldRows]);
+
+  useEffect(() => {
+    if (!touchHeldGuardOn) return;
+    sampleHeldRows(performance.now(), false);
+  }, [touchHeldGuardOn, messages, sampleHeldRows]);
+
+  useEffect(() => {
+    if (!touchHeldGuardOn || !isPaused) return;
+    sampleHeldRows(performance.now(), true);
+  }, [touchHeldGuardOn, isPaused, sampleHeldRows]);
 
   // ResizeObserver: re-pin to bottom whenever the inner messages-wrapper
   // grows (badge/emote images settling, paint shaders sizing, etc.) OR the

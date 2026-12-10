@@ -272,6 +272,7 @@ interface ChannelSlice {
    *  findIndex it used to pay. Consumed on echo (hit or miss - a miss means
    *  the content-match reconciliation already replaced the row). */
   pendingUpgradeIds: Set<string>;
+  inFlightOwnSends: Array<{ tempId: string; userId: string; content: string; matchedEchoId: string | null }>;
   /** IRC USERSTATE badges string, used to repaint optimistic messages with the
    *  caller's tenure-correct badges for the channel. */
   userBadgesFromIrc: string | null;
@@ -1135,6 +1136,7 @@ function emptySlice(
     liveMentionCount: 0,
     seenMessageIds: new Set(),
     pendingUpgradeIds: new Set(),
+    inFlightOwnSends: [],
     userBadgesFromIrc: null,
     userColorFromIrc: lastOwnChatColor(),
     historyHold: null,
@@ -1178,6 +1180,7 @@ function removeSlice(channel: string) {
     clearTimeout(gone.historyHold.timer);
     gone.historyHold = null;
   }
+  if (gone) gone.inFlightOwnSends = [];
   historyInFlight.delete(key);
   useChatConnectionStore.setState((state) => {
     const next = new Map(state.channels);
@@ -1975,6 +1978,7 @@ export async function hardRefreshChannel(
     s.messages = [];
     s.seenMessageIds = new Set();
     s.pendingUpgradeIds = new Set();
+    s.inFlightOwnSends = [];
     s.deletedMessageIds = new Set();
     s.clearedUserContexts = new Map();
     s.liveMessageCount = 0;
@@ -3429,6 +3433,18 @@ function handleOwnLineFrame(parsed: Record<string, unknown>): void {
 function stampOwnRow(slice: ChannelSlice, tempId: string, realId: string): void {
   const idx = slice.messages.findIndex((m) => isOwnOptimistic(m) && m.id === tempId);
   if (idx === -1) return;
+  const alreadyEchoed =
+    slice.seenMessageIds.has(realId) ||
+    slice.messages.some((m) =>
+      typeof m === 'string'
+        ? m.match(/(?:^@|;)id=([^;]+)/)?.[1] === realId
+        : m?.id === realId && !m.own_optimistic,
+    );
+  if (alreadyEchoed) {
+    dropOwnRow(slice, tempId);
+    bumpRevisionFor([slice.channel]);
+    return;
+  }
   const own = slice.messages[idx] as BackendChatMessage;
   const next: BackendChatMessage = { ...own, id: realId, tags: { ...own.tags, id: realId } };
   delete next.own_send;
@@ -3489,17 +3505,30 @@ function appendStructuredMessage(slice: ChannelSlice, parsed: any) {
   // optimistic; without it, the echo (a non-primary user-id) would be pushed as
   // a duplicate.
   if (isOwnUserId(parsed.user_id)) {
-    // Whitespace-tolerant on both sides: the server never echoes trailing
-    // whitespace, and callers other than sendChannelMessage may still hand
-    // us an untrimmed optimistic line.
+    const userId = parsed.user_id;
     const optimisticIdx = slice.messages.findIndex(
-      (m) => isUnstampedOwn(m) && sameSentContent(m.content, parsed.content),
+      (m) =>
+        isUnstampedOwn(m) &&
+        (!m.user_id || !userId || m.user_id === userId) &&
+        sameSentContent(m.content, parsed.content),
     );
     if (optimisticIdx !== -1) {
+      const oldTempId = (slice.messages[optimisticIdx] as BackendChatMessage).id;
       replaceMessageAt(slice, optimisticIdx, parsed);
+      slice.seenMessageIds.delete(oldTempId);
+      ownLineSources.delete(oldTempId);
       slice.seenMessageIds.add(messageId);
       scheduleFlush();
       return;
+    }
+    const pending = slice.inFlightOwnSends.find(
+      (entry) =>
+        entry.matchedEchoId === null &&
+        (!entry.userId || entry.userId === userId) &&
+        sameSentContent(entry.content, parsed.content),
+    );
+    if (pending) {
+      pending.matchedEchoId = messageId;
     }
   }
   slice.seenMessageIds.add(messageId);
@@ -3749,13 +3778,26 @@ function handleRawIrcString(raw: string) {
       const optimisticIdx = slice.messages.findIndex(
         (m) =>
           isUnstampedOwn(m) &&
+          (!m.user_id || !userId || m.user_id === userId) &&
           (sameSentContent(m.content, serverContent) || sameSentContent(m.content, withoutMention)),
       );
       if (optimisticIdx !== -1) {
+        const oldTempId = (slice.messages[optimisticIdx] as BackendChatMessage).id;
         replaceMessageAt(slice, optimisticIdx, raw);
+        slice.seenMessageIds.delete(oldTempId);
+        ownLineSources.delete(oldTempId);
         if (messageId) slice.seenMessageIds.add(messageId);
         scheduleFlush();
         return;
+      }
+      const pending = slice.inFlightOwnSends.find(
+        (entry) =>
+          entry.matchedEchoId === null &&
+          (!entry.userId || entry.userId === userId) &&
+          (sameSentContent(entry.content, serverContent) || sameSentContent(entry.content, withoutMention)),
+      );
+      if (pending) {
+        pending.matchedEchoId = messageId || 'raw-echo';
       }
     }
     // Primary with no matching optimistic: queue once here (prior behavior, e.g.
@@ -4313,6 +4355,13 @@ export async function sendChannelMessage(
   // alongside the send rather than before it: the send must not wait on it.
   const sendT0 = performance.now();
   let rowMs = -1;
+  const inFlight: ChannelSlice['inFlightOwnSends'][number] = {
+    tempId,
+    userId: senderUserId,
+    content: text,
+    matchedEchoId: null,
+  };
+  slice.inFlightOwnSends.push(inFlight);
   const built = invoke<BackendChatMessage | null>('build_own_chat_message', {
     message: {
       channel: key,
@@ -4349,6 +4398,14 @@ export async function sendChannelMessage(
   // Awaited below; this only stops a fast failure reporting as unhandled while
   // the row is still being built.
   sending.catch(() => {});
+  const settledSend: { current: SendChannelOutcome | null } = { current: null };
+  void sending.then(
+    (r) => {
+      settledSend.current = r;
+      return r;
+    },
+    () => null,
+  );
   // A slow send in the log, whichever way it ended: how long your row took to
   // show, and how long Twitch took to answer.
   const noteSend = () => {
@@ -4361,15 +4418,21 @@ export async function sendChannelMessage(
   };
   void sending.then(noteSend, noteSend);
 
-  const row = await built;
+  let row: BackendChatMessage | null = null;
+  try {
+    row = await built;
+  } finally {
+    const idx = slice.inFlightOwnSends.indexOf(inFlight);
+    if (idx !== -1) slice.inFlightOwnSends.splice(idx, 1);
+  }
   rowMs = performance.now() - sendT0;
-  if (row) {
+  const echoAlreadyPresent =
+    inFlight.matchedEchoId !== null ||
+    Boolean(settledSend.current?.message_id && slice.seenMessageIds.has(settledSend.current.message_id));
+  if (row && !echoAlreadyPresent) {
     slice.seenMessageIds.add(tempId);
     rememberOwnLine(tempId, text, replyParentMsgId || null, restoreToComposer);
     pushMessage(slice, { ...row, own_optimistic: true });
-    // The CHANNEL's counter, not just the global one: a pane re-renders on its
-    // own channel's revision, and Twitch never echoes your own message back, so
-    // a global-only bump left your message invisible until someone else spoke.
     bumpRevisionFor([key]);
   }
 
@@ -4439,6 +4502,13 @@ export async function sendChannelMessage(
     if (result && result.message_id) stampOwnRow(slice, tempId, result.message_id);
     return result ?? null;
   } catch (err) {
+    if (inFlight.matchedEchoId !== null) {
+      return {
+        message_id: inFlight.matchedEchoId === 'raw-echo' ? null : inFlight.matchedEchoId,
+        is_sent: true,
+        drop_reason: null,
+      };
+    }
     Logger.error('[ChatStore] send_chat_message failed:', err);
     const reason = unsentReason(slice, err);
     const outcome = handOwnLineBack(

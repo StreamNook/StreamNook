@@ -53,8 +53,12 @@ import {
   storeEpoch,
   type InfoHeld,
   getTool,
+  finishRaidCancel,
+  finishRaidNow,
   isShowing,
+  noteRaidSnapshot,
   raidStart,
+  readRaidSettled,
   readTool,
   runTool,
   setToolDraft,
@@ -764,12 +768,16 @@ function RaidForm({ view, layout, onClose, onExpand }: FormProps) {
   const [results, setResults] = useState<RaidTarget[]>([]);
   const [index, setIndex] = useState(0);
   const raid = view.raid;
+  const settled = readRaidSettled(v, ch);
   const now = useNow(raid ? 250 : 0);
   const instant = useInstant();
-  const closeSoon = useCloseSoon(onClose);
   const sheet = layout === 'sheet';
   const confirmRef = useRef<HTMLDivElement>(null);
   const targetId = d.target?.id ?? null;
+
+  useEffect(() => {
+    noteRaidSnapshot(ch, raid ?? null);
+  }, [ch, raid]);
 
   // The confirm step takes the keys (Enter starts, Esc goes back) when it opens.
   useEffect(() => {
@@ -813,7 +821,12 @@ function RaidForm({ view, layout, onClose, onExpand }: FormProps) {
         <SecondaryButton
           layout={layout}
           disabled={cancel.phase === 'working' || go.phase === 'working'}
-          onClick={() => void runTool(cancelKey, () => managerAct(targetOf(view), { kind: 'cancel_raid' }))}
+          onClick={async () => {
+            const targetName = raid.target_name;
+            const epochAtStart = storeEpoch();
+            const ok = await runTool(cancelKey, () => managerAct(targetOf(view), { kind: 'cancel_raid' }));
+            finishRaidCancel(ch, ok, targetName, epochAtStart);
+          }}
         >
           {cancel.phase === 'working' ? 'Canceling' : 'Cancel raid'}
         </SecondaryButton>
@@ -825,8 +838,10 @@ function RaidForm({ view, layout, onClose, onExpand }: FormProps) {
           done="Sent"
           disabled={cancel.phase === 'working'}
           onClick={async () => {
+            const targetName = raid.target_name;
+            const epochAtStart = storeEpoch();
             const ok = await runTool(nowKey, () => managerAct(targetOf(view), { kind: 'raid_now' }));
-            if (ok && layout !== 'window') closeSoon();
+            finishRaidNow(ch, ok, targetName, epochAtStart);
           }}
         />
       </FooterRow>
@@ -837,6 +852,26 @@ function RaidForm({ view, layout, onClose, onExpand }: FormProps) {
           <RaidRing deadline={raid.deadline_ms} total={raid.total_ms} now={now} instant={instant} />
           <p className="text-[13.5px] text-textSecondary">
             Raiding <span className="font-semibold text-textPrimary">{raid.target_name}</span>
+          </p>
+        </div>
+      </FormShell>
+    );
+  }
+
+  if (settled) {
+    const raided = settled.kind === 'raided';
+    return (
+      <FormShell layout={layout} frame={frame}>
+        <div className={`flex flex-col items-center justify-center gap-3 pt-1 text-center ${step}`}>
+          <span
+            className={`grid h-14 w-14 place-items-center rounded-full ${
+              raided ? 'bg-success/15 text-success' : 'bg-textPrimary/10 text-textMuted'
+            }`}
+          >
+            {raided ? <Check size={26} weight="bold" aria-hidden /> : <X size={24} weight="bold" aria-hidden />}
+          </span>
+          <p className="text-[14px] font-semibold text-textPrimary">
+            {raided ? `Raided ${settled.targetName}` : 'Raid canceled'}
           </p>
         </div>
       </FormShell>

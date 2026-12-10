@@ -48,6 +48,13 @@ class MainActivity : TauriActivity() {
   // The landscape player's chat pull (SN-30): the side edge claimed from the
   // Back gesture, or null, and the gesture strips' widths in device px.
   private var backExclusionSide: String? = null
+  private data class ChatSwipeExclusion(
+    val leftTopCss: Float,
+    val leftBottomCss: Float,
+    val rightTopCss: Float,
+    val rightBottomCss: Float,
+  )
+  private var chatSwipeExclusion: ChatSwipeExclusion? = null
   private var gestureLeftPx = 0
   private var gestureRightPx = 0
 
@@ -407,6 +414,30 @@ class MainActivity : TauriActivity() {
     fun setBackExclusion(side: String) {
       runOnUiThread {
         backExclusionSide = side.takeIf { it == "left" || it == "right" }
+        applyBackExclusion()
+      }
+    }
+
+    @JavascriptInterface
+    fun setChatSwipeExclusion(
+      leftTopCss: Float,
+      leftBottomCss: Float,
+      rightTopCss: Float,
+      rightBottomCss: Float,
+    ) {
+      runOnUiThread {
+        val validLeft = leftTopCss.isFinite() && leftBottomCss.isFinite() && leftBottomCss > leftTopCss && leftBottomCss > 0f
+        val validRight = rightTopCss.isFinite() && rightBottomCss.isFinite() && rightBottomCss > rightTopCss && rightBottomCss > 0f
+        chatSwipeExclusion = if (validLeft || validRight) {
+          ChatSwipeExclusion(
+            if (validLeft) leftTopCss else 0f,
+            if (validLeft) leftBottomCss else 0f,
+            if (validRight) rightTopCss else 0f,
+            if (validRight) rightBottomCss else 0f,
+          )
+        } else {
+          null
+        }
         applyBackExclusion()
       }
     }
@@ -1365,15 +1396,39 @@ class MainActivity : TauriActivity() {
    *  swipe, which is the landscape player's state. */
   private fun applyBackExclusion() {
     val view = webView ?: return
-    val side = backExclusionSide
-    if (side == null || view.width == 0 || view.height == 0) {
+    if (view.width == 0 || view.height == 0) {
       ViewCompat.setSystemGestureExclusionRects(view, emptyList())
       return
     }
-    val wide = maxOf(if (side == "left") gestureLeftPx else gestureRightPx, (24 * resources.displayMetrics.density).toInt())
-    val rect =
-      if (side == "left") Rect(0, 0, wide, view.height) else Rect(view.width - wide, 0, view.width, view.height)
-    ViewCompat.setSystemGestureExclusionRects(view, listOf(rect))
+    val density = resources.displayMetrics.density
+    val minWide = (24 * density).toInt()
+    val rects = mutableListOf<Rect>()
+    val side = backExclusionSide
+    if (side == "left") {
+      val wide = maxOf(gestureLeftPx, minWide)
+      rects.add(Rect(0, 0, wide, view.height))
+    } else if (side == "right") {
+      val wide = maxOf(gestureRightPx, minWide)
+      rects.add(Rect(view.width - wide, 0, view.width, view.height))
+    }
+    val chat = chatSwipeExclusion
+    if (chat != null) {
+      val maxBandPx = (200 * density).toInt()
+      fun addChatSide(left: Boolean, topCss: Float, bottomCss: Float) {
+        if (left && side == "left") return
+        if (!left && side == "right") return
+        if (!topCss.isFinite() || !bottomCss.isFinite() || bottomCss <= topCss) return
+        val rawTop = (topCss * density).toInt().coerceIn(0, view.height)
+        val rawBottom = (bottomCss * density).toInt().coerceIn(0, view.height)
+        if (rawBottom <= rawTop) return
+        val top = maxOf(rawTop, rawBottom - maxBandPx)
+        val wide = maxOf(if (left) gestureLeftPx else gestureRightPx, minWide)
+        rects.add(if (left) Rect(0, top, wide, rawBottom) else Rect(view.width - wide, top, view.width, rawBottom))
+      }
+      addChatSide(true, chat.leftTopCss, chat.leftBottomCss)
+      addChatSide(false, chat.rightTopCss, chat.rightBottomCss)
+    }
+    ViewCompat.setSystemGestureExclusionRects(view, rects)
   }
 
   /**

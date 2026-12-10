@@ -4116,16 +4116,11 @@ const ChatSettings = ({
       </>
       )}
 
-      {/* Desktop only, and the WHOLE section, not just the row: it holds one
-          setting, so guarding the row alone would leave a titled section with
-          nothing in it. `user_card_opens_messages` is read solely by
-          UserProfileCard.tsx; the phone opens its own UserProfileSheet, which
-          never consults it, so the toggle did nothing on Android. */}
-      {show('layout') && !IS_MOBILE && (
+      {show('layout') && (
       <SettingsSection
         id="settings-section-user-cards"
         label="User Cards"
-        description="The card that opens when you click someone in chat."
+        description={IS_MOBILE ? 'The card that opens when you tap someone in chat.' : 'The card that opens when you click someone in chat.'}
       >
         <SettingsRow
           title="Messages first"
@@ -4138,7 +4133,7 @@ const ChatSettings = ({
             />
           }
         />
-        {USER_CARD_ROWS.map(({ key, title, description }) => (
+        {!IS_MOBILE && USER_CARD_ROWS.map(({ key, title, description }) => (
           <SettingsRow
             key={key}
             title={title}

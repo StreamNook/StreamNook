@@ -49,7 +49,7 @@ import {
   type ReplyClickContext,
   type ReplyThreadEntry,
 } from '../../utils/chatTriageHelpers';
-import { hapticCommit } from '../ui/haptics';
+import { hapticCommit, hapticTick } from '../ui/haptics';
 import { usePhonePrefs } from '../phonePrefs';
 import { isWindowHidden } from '../../utils/windowVisibility';
 import { useLongPressDrag } from './useLongPressDrag';
@@ -59,7 +59,10 @@ import { useMentionJump } from '../mentions/useMentionJump';
 import { useMentionsStore, type InboxSurface } from '../mentions/mentionInbox';
 import { InboxSheet } from '../mentions/InboxSheet';
 import { InboxArrival } from '../mentions/InboxArrival';
-import { useMobileNavStore } from '../navStore';
+import { backTakenBeforePlayer, useMobileNavStore } from '../navStore';
+import { readInsets } from '../nativeInsets';
+import { setChatSwipeExclusion } from '../nativeBridge';
+import { IS_MOBILE } from '../../utils/platform';
 import { useAutomodStore } from '../../stores/automodStore';
 import { heldRowMessage, heldRows, isHeldRowId, mergeHeld } from './heldRows';
 import { SwipeModerator } from './SwipeModerator';
@@ -1300,9 +1303,68 @@ export const MobileChatPane: React.FC<{
   // not. The layer rule rules out the mini box; the watch pane's own `idle`
   // covers PiP and landscape with chat away.
   const playerMode = useMobileNavStore((s) => s.playerMode);
+  const coveredByLayer = useMobileNavStore(backTakenBeforePlayer);
+  const swipeOwner = useId();
   const streamUrl = useAppStore((s) => s.streamUrl);
   const isLoading = useAppStore((s) => s.isLoading);
   const onScreen = inboxPaneOnScreen(surface, watchLayerUp(playerMode, streamUrl, isLoading), idle, paused);
+
+  useEffect(() => {
+    const active = IS_MOBILE && onScreen && rowSwipeOn && !folded && !coveredByLayer && !fanTarget;
+    if (!active) {
+      setChatSwipeExclusion(swipeOwner, null);
+      return;
+    }
+    const wantsLeft = swipeFlipped ? replyEnabled : swipeOn;
+    const wantsRight = swipeFlipped ? swipeOn : replyEnabled;
+    const measure = () => {
+      const el = listRef.current;
+      if (!el) {
+        setChatSwipeExclusion(swipeOwner, null);
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) {
+        setChatSwipeExclusion(swipeOwner, null);
+        return;
+      }
+      const insets = readInsets();
+      const leftTouch = Math.max(insets.gestureLeft, insets.left, 24);
+      const rightTouch = Math.max(insets.gestureRight, insets.right, 24);
+      const left = wantsLeft && rect.left <= leftTouch ? { top: rect.top, bottom: rect.bottom } : null;
+      const right =
+        wantsRight && rect.right >= window.innerWidth - rightTouch ? { top: rect.top, bottom: rect.bottom } : null;
+      setChatSwipeExclusion(swipeOwner, left || right ? { left, right } : null);
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' && listRef.current ? new ResizeObserver(measure) : null;
+    if (ro && listRef.current) ro.observe(listRef.current);
+    window.addEventListener('resize', measure);
+    const springTimer = window.setTimeout(measure, 420);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+      window.clearTimeout(springTimer);
+      setChatSwipeExclusion(swipeOwner, null);
+    };
+  }, [
+    swipeOwner,
+    onScreen,
+    rowSwipeOn,
+    replyEnabled,
+    swipeOn,
+    swipeFlipped,
+    folded,
+    coveredByLayer,
+    fanTarget,
+    topInset,
+    vertical,
+  ]);
+
+  const onHeldRowMoved = useCallback(() => {
+    hapticTick();
+    useAppStore.getState().addToast("Chat moved as you pressed, so it's paused. Tap again to choose.", 'info');
+  }, []);
   const inboxSide = useAppStore((s) => (s.settings.chat_input?.inbox_button_side === 'right' ? 'right' : 'left'));
   const cardHere =
     useMentionsStore((s) => !!s.arrival && !s.composerBusy[surface] && !s.sheetIn) && onScreen && !readOnly;
@@ -1376,7 +1438,8 @@ export const MobileChatPane: React.FC<{
             emptyNote={replayOn ? replayError : historyLoaded ? 'No recent messages' : null}
             renderToken={renderToken}
             isPaused={isPaused}
-            onPauseIntent={folded ? undefined : () => pause(true)}
+            onPauseIntent={folded ? undefined : (opts) => pause(true, opts?.deliberate ? { force: true } : undefined)}
+            onHeldRowMoved={folded ? undefined : onHeldRowMoved}
             onScroll={onScroll}
             touchPauseRatio={rowSwipeOn ? touchPauseRatio : undefined}
             onUsernameClick={onUsernameClick}
