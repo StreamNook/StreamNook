@@ -6,6 +6,7 @@ import { LinkPreviewCard } from './chat/LinkPreviewCard';
 import { fetchLinkPreview, prettyUrlLabel, type LinkPreview, type LinkPreviewKind } from '../services/linkPreviewService';
 import { Tooltip } from './ui/Tooltip';
 import { SocialLogo } from './ui/SocialLogo';
+import { socialBrandColor } from '../utils/socialBrandColor';
 
 // Preview kinds that are a real card (a Discord server, a YouTube channel, an X
 // or Instagram profile, ...). A link that only resolves to the generic page
@@ -18,27 +19,6 @@ const CARD_KINDS: ReadonlySet<LinkPreviewKind> = new Set([
 // drawer reopens constantly and a channel's links rarely change. null = the
 // link has no card, so it is drawn as a pill.
 const cardCache = new Map<string, LinkPreview | null>();
-
-/** The colour a link's pill tints toward on hover. Plain-black brands use the
- *  theme's text colour, matching how their mark is drawn. */
-function socialBrandColor(platform: string): string {
-  switch (platform) {
-    case 'instagram': return '#E1306C';
-    case 'youtube': return '#FF0000';
-    case 'tiktok': return '#FE2C55';
-    case 'discord': return '#5865F2';
-    case 'reddit': return '#FF4500';
-    case 'facebook': return '#0866FF';
-    case 'twitch': return '#9146FF';
-    case 'kick': return '#53FC19';
-    case 'snapchat': return '#FFFC00';
-    case 'spotify': return '#1ED760';
-    case 'linktree': return '#43E55E';
-    case 'kofi': return '#FF6433';
-    case 'bluesky': return '#0285FF';
-    default: return 'var(--color-text-primary)';
-  }
-}
 
 const toCard = (p: LinkPreview | null): LinkPreview | null => (p && CARD_KINDS.has(p.kind) ? p : null);
 

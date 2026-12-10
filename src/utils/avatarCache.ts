@@ -34,7 +34,6 @@ async function resolveIdentity(login?: string | null): Promise<TwitchIdentity | 
       boundedSet(cache, key, identity, AVATAR_CACHE_MAX);
       return identity;
     } catch {
-      boundedSet(cache, key, null, AVATAR_CACHE_MAX);
       return null;
     } finally {
       inflight.delete(key);

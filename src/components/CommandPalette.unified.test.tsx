@@ -1,0 +1,285 @@
+// @vitest-environment happy-dom
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const storageBacking = new Map<string, string>();
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: {
+    getItem: (k: string) => storageBacking.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      storageBacking.set(k, String(v));
+    },
+    removeItem: (k: string) => {
+      storageBacking.delete(k);
+    },
+    clear: () => {
+      storageBacking.clear();
+    },
+  },
+});
+
+const mocks = vi.hoisted(() => ({
+  invoke: vi.fn((..._args: unknown[]): Promise<unknown> => Promise.resolve(null)),
+  isMainWindow: false,
+  openStreamInMultiNook: vi.fn(),
+}));
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: (...a: unknown[]) => mocks.invoke(...a) ?? Promise.resolve(null),
+}));
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn(() => Promise.resolve(() => {})),
+}));
+vi.mock('framer-motion', () => ({
+  AnimatePresence: ({ children }: { children: React.ReactNode }) => children,
+  motion: {
+    div: ({ children, ...props }: React.HTMLAttributes<HTMLDivElement>) => React.createElement('div', props, children),
+  },
+}));
+vi.mock('../utils/platform', async (orig) => {
+  const actual = await orig<typeof import('../utils/platform')>();
+  return {
+    ...actual,
+    isMainWindow: () => mocks.isMainWindow,
+  };
+});
+vi.mock('../utils/openInMultiNook', () => ({
+  openStreamInMultiNook: (...a: unknown[]) => mocks.openStreamInMultiNook(...a),
+}));
+
+import { useAppStore } from '../stores/AppStore';
+import { enrichStreamerDescription } from '../utils/commandPaletteSources';
+import CommandPalette from './CommandPalette';
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const liveTwitchStream = {
+  id: '101',
+  user_id: '26490481',
+  user_login: 'summit1g',
+  user_name: 'summit1g',
+  title: 'Late night stream',
+  viewer_count: 9200,
+  game_name: 'Escape from Tarkov',
+  thumbnail_url: 'https://static-cdn.jtvnw.net/previews-ttv/live_user_summit1g-{width}x{height}.jpg',
+  started_at: '2026-12-10T10:00:00Z',
+  broadcaster_type: 'partner',
+  profile_image_url: 'https://static-cdn.jtvnw.net/jtv_user_pictures/summit.png',
+  is_live: true,
+};
+
+describe('CommandPalette unified overhaul', () => {
+  let host: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    storageBacking.clear();
+    mocks.invoke.mockReset();
+    mocks.invoke.mockResolvedValue(null);
+    mocks.isMainWindow = false;
+    mocks.openStreamInMultiNook.mockReset();
+    useAppStore.setState({
+      isCommandPaletteOpen: false,
+      commandPaletteSeed: '',
+      commandPaletteOpenedAt: 1,
+      followedStreams: [],
+      currentStream: null,
+    });
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+    useAppStore.setState({
+      isCommandPaletteOpen: false,
+      commandPaletteSeed: '',
+      followedStreams: [],
+      currentStream: null,
+    });
+    vi.useRealTimers();
+  });
+
+  it('exposes full dialog/combobox/listbox ARIA and renders zero nested buttons inside option rows', async () => {
+    mocks.isMainWindow = true;
+    useAppStore.setState({
+      followedStreams: [liveTwitchStream],
+      isCommandPaletteOpen: true,
+      commandPaletteSeed: 'summit1g',
+      commandPaletteOpenedAt: 123,
+    });
+
+    await act(async () => {
+      root.render(React.createElement(CommandPalette));
+    });
+
+    const dialog = host.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.getAttribute('aria-modal')).toBe('true');
+
+    const input = host.querySelector('input[role="combobox"]');
+    const listbox = host.querySelector('[role="listbox"]');
+    expect(input).not.toBeNull();
+    expect(listbox).not.toBeNull();
+    expect(input?.getAttribute('aria-controls')).toBe(listbox?.getAttribute('id'));
+    expect(input?.getAttribute('aria-expanded')).toBe('true');
+
+    const options = Array.from(host.querySelectorAll('[role="option"]'));
+    expect(options.length).toBeGreaterThan(0);
+    for (const opt of options) {
+      expect(opt.tagName).toBe('DIV');
+      expect(opt.getAttribute('tabindex')).toBe('-1');
+    }
+    expect(host.querySelector('button button')).toBeNull();
+  });
+
+  it('renders true X SVG on social link rows and zero single-letter tiles on static/settings/tips rows', async () => {
+    mocks.invoke.mockImplementation(async (cmd: unknown) => {
+      if (cmd === 'get_channel_about_data') {
+        return {
+          description: 'Streamer bio',
+          social_links: [
+            { name: 'twitter', title: 'X', url: 'https://x.com/summit1g', platform: 'x', card: false },
+          ],
+        };
+      }
+      return null;
+    });
+
+    await enrichStreamerDescription(liveTwitchStream.user_id, liveTwitchStream.user_login);
+
+    useAppStore.setState({
+      currentStream: liveTwitchStream,
+      isCommandPaletteOpen: true,
+      commandPaletteSeed: '',
+      commandPaletteOpenedAt: 123,
+    });
+
+    await act(async () => {
+      root.render(React.createElement(CommandPalette));
+    });
+
+    const xPath = host.querySelector('svg path[d^="M18.901 1.153"]');
+    expect(xPath).not.toBeNull();
+
+    const options = Array.from(host.querySelectorAll('[role="option"]'));
+    expect(options.length).toBeGreaterThan(5);
+    for (const opt of options) {
+      const hasGraphic = opt.querySelector('svg, img') !== null;
+      expect(hasGraphic).toBe(true);
+    }
+  });
+
+  it('shows Searching channels loading state instead of No results and ignores stale responses', async () => {
+    let resolveSlow!: (v: unknown) => void;
+    let resolveFast!: (v: unknown) => void;
+
+    mocks.invoke.mockImplementation((cmd: unknown, rawArgs?: unknown) => {
+      const args = rawArgs as { query?: string } | undefined;
+      if (cmd === 'search_channels') {
+        if (args?.query === 'zzzzslow') {
+          return new Promise((r) => {
+            resolveSlow = r;
+          });
+        }
+        if (args?.query === 'zzzzfast') {
+          return new Promise((r) => {
+            resolveFast = r;
+          });
+        }
+        return Promise.resolve([]);
+      }
+      return Promise.resolve(null);
+    });
+
+    useAppStore.setState({
+      isCommandPaletteOpen: true,
+      commandPaletteSeed: 'zzzzslow',
+      commandPaletteOpenedAt: 123,
+    });
+
+    await act(async () => {
+      root.render(React.createElement(CommandPalette));
+    });
+
+    expect(host.textContent).toContain('Searching channels…');
+    expect(host.textContent).not.toContain('No results');
+
+    await act(async () => {
+      vi.advanceTimersByTime(260);
+    });
+
+    const input = host.querySelector('input[role="combobox"]') as HTMLInputElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, 'zzzzfast');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(260);
+    });
+
+    await act(async () => {
+      resolveFast([
+        {
+          ...liveTwitchStream,
+          user_id: '2',
+          user_login: 'zzzzfastguy',
+          user_name: 'zzzzfastguy',
+        },
+      ]);
+      await Promise.resolve();
+    });
+
+    expect(host.textContent).toContain('zzzzfastguy');
+
+    await act(async () => {
+      resolveSlow([
+        {
+          ...liveTwitchStream,
+          user_id: '3',
+          user_login: 'zzzzslowguy',
+          user_name: 'zzzzslowguy',
+        },
+      ]);
+      await Promise.resolve();
+    });
+
+    expect(host.textContent).toContain('zzzzfastguy');
+    expect(host.textContent).not.toContain('zzzzslowguy');
+  });
+
+  it('gates Ctrl+Enter MultiNook dispatch and footer hint on isMainWindow()', async () => {
+    mocks.isMainWindow = true;
+    useAppStore.setState({
+      followedStreams: [liveTwitchStream],
+      isCommandPaletteOpen: true,
+      commandPaletteSeed: 'summit1g',
+      commandPaletteOpenedAt: 123,
+    });
+
+    await act(async () => {
+      root.render(React.createElement(CommandPalette));
+    });
+
+    expect(host.textContent).toContain('MultiNook');
+
+    const dialog = host.querySelector('[role="dialog"]') as HTMLElement;
+    await act(async () => {
+      dialog.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(mocks.openStreamInMultiNook).toHaveBeenCalledTimes(1);
+  });
+});

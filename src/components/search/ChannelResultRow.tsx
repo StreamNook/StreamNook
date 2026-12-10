@@ -1,19 +1,14 @@
-// A Twitch channel as a search result (SN-758), shared by the command palette
-// and the title bar's search: the channel's picture (a red ring while live),
-// its name and partner mark, the stream's title, a stats line (live dot,
-// viewers, how long, game), and for a live channel its preview picture on the
-// right, which fades in when it arrives and lifts a little on the chosen row.
-// Offline channels show their last title and game, quieter.
-import { Star } from 'lucide-react';
+import { useState } from 'react';
+import { LayoutGrid, Star } from 'lucide-react';
+import type { ProviderId } from '../../types/providers';
 import type { PaletteItem } from '../../utils/commandPaletteSources';
+import { IMG_DECODING, IS_MAC } from '../../utils/platform';
 import { formatLiveFor, formatShortCount } from '../../utils/streamStats';
+import { ProviderMark } from '../ProviderLogo';
 import { SevenTvAvatar } from '../SevenTvAvatar';
+import { Tooltip } from '../ui/Tooltip';
 import { TwitchVerifiedMark } from '../ui/TwitchGlyph';
-import { IMG_DECODING } from '../../utils/platform';
 
-/** Twitch's live preview for a channel at 2x the row's 96x54 box. `stamp`
- *  changes once per opening, so each search shows a fresh frame while
- *  re-renders while typing reuse the one already loaded. */
 function channelPreviewUrl(login: string, stamp: number): string {
   return `https://static-cdn.jtvnw.net/previews-ttv/live_user_${login.toLowerCase()}-192x108.jpg?sn=${stamp}`;
 }
@@ -21,15 +16,13 @@ function channelPreviewUrl(login: string, stamp: number): string {
 interface ChannelResultRowProps {
   item: PaletteItem;
   active: boolean;
-  /** The channel's bio, shown under the row while it is the chosen one. */
   details?: string;
   stamp: number;
   rowIndex: number;
-  /** Row padding: the palette's roomy rows, or the title bar list's tighter ones. */
-  density?: 'palette' | 'menu';
   id?: string;
   onHover: () => void;
   onPick: () => void;
+  onAddMultiNook?: () => void;
 }
 
 export function ChannelResultRow({
@@ -38,28 +31,29 @@ export function ChannelResultRow({
   details,
   stamp,
   rowIndex,
-  density = 'palette',
   id,
   onHover,
   onPick,
+  onAddMultiNook,
 }: ChannelResultRowProps) {
   const ch = item.channel;
   if (!ch) return null;
   const liveFor = ch.live ? formatLiveFor(ch.startedAt) : '';
+  const showMultiNook = Boolean(ch.live && ch.onAddToMultiNook && onAddMultiNook);
+
   return (
-    <button
-      type="button"
+    <div
       id={id}
       role="option"
       aria-selected={active}
+      tabIndex={-1}
       data-row-index={rowIndex}
-      // Pointer only: a press must not take focus from the search field.
       onMouseDown={(e) => e.preventDefault()}
       onMouseMove={onHover}
       onClick={onPick}
-      className={`relative flex w-full items-center gap-3.5 text-left transition-colors ${
-        density === 'menu' ? 'px-3 py-2' : 'px-5 py-2.5'
-      } ${active ? 'bg-white/[0.06]' : 'hover:bg-white/[0.03]'}`}
+      className={`relative flex w-full cursor-pointer items-center gap-3.5 px-5 py-2.5 text-left transition-colors ${
+        active ? 'bg-textPrimary/[0.08]' : 'hover:bg-textPrimary/[0.04]'
+      }`}
     >
       {active && (
         <span
@@ -70,8 +64,11 @@ export function ChannelResultRow({
       <ChannelFace item={item} live={ch.live} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
+          {ch.provider !== 'twitch' && <ProviderMark provider={ch.provider} size={12} className="shrink-0" />}
           <span className="truncate text-[14px] font-semibold text-textPrimary">{item.title}</span>
-          {ch.verified && <TwitchVerifiedMark size={12} className="shrink-0 text-[#9146FF]" />}
+          {ch.provider === 'twitch' && ch.verified && (
+            <TwitchVerifiedMark size={12} className="shrink-0 text-[#9146FF]" />
+          )}
           {item.favorite && <Star size={11} className="shrink-0 fill-amber-400 text-amber-400" aria-label="Favorite" />}
         </div>
         {ch.streamTitle && (
@@ -114,14 +111,43 @@ export function ChannelResultRow({
           </div>
         )}
       </div>
-      {ch.live && <LivePreview login={ch.login} stamp={stamp} active={active} />}
-    </button>
+      {ch.live && (
+        <div className="flex shrink-0 items-center gap-3">
+          {showMultiNook && (
+            <Tooltip content={IS_MAC ? 'Add to MultiNook (⌘↵)' : 'Add to MultiNook (Ctrl+Enter)'}>
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label="Add to MultiNook"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onAddMultiNook?.();
+                }}
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-borderSubtle bg-textPrimary/[0.04] text-textSecondary transition-colors hover:bg-textPrimary/[0.10] hover:text-textPrimary"
+              >
+                <LayoutGrid size={14} aria-hidden />
+              </button>
+            </Tooltip>
+          )}
+          <LivePreview
+            key={`${ch.login}:${ch.provider}:${stamp}`}
+            login={ch.login}
+            provider={ch.provider}
+            thumbnailUrl={ch.thumbnailUrl}
+            stamp={stamp}
+            active={active}
+          />
+        </div>
+      )}
+    </div>
   );
 }
 
 function ChannelFace({ item, live }: { item: PaletteItem; live: boolean }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const ring = live ? 'ring-2 ring-live/80' : 'opacity-70';
-  if (item.avatarUrl) {
+  if (item.avatarUrl && failedUrl !== item.avatarUrl) {
     return (
       <SevenTvAvatar
         key={item.avatarUrl}
@@ -130,30 +156,54 @@ function ChannelFace({ item, live }: { item: PaletteItem; live: boolean }) {
         src={item.avatarUrl}
         alt=""
         className={`h-10 w-10 shrink-0 rounded-full bg-surface object-cover ${ring}`}
-        onError={(e) => {
-          (e.currentTarget as HTMLImageElement).style.visibility = 'hidden';
-        }}
+        onError={() => setFailedUrl(item.avatarUrl ?? null)}
       />
     );
   }
   return (
-    <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 text-[14px] font-semibold text-textPrimary ${ring}`}>
+    <div
+      className={`grid h-10 w-10 shrink-0 place-items-center rounded-full bg-textPrimary/[0.10] text-[14px] font-semibold text-textPrimary ${ring}`}
+    >
       {item.initial ?? item.title.slice(0, 1).toUpperCase()}
     </div>
   );
 }
 
-function LivePreview({ login, stamp, active }: { login: string; stamp: number; active: boolean }) {
+function LivePreview({
+  login,
+  provider,
+  thumbnailUrl,
+  stamp,
+  active,
+}: {
+  login: string;
+  provider: ProviderId;
+  thumbnailUrl?: string;
+  stamp: number;
+  active: boolean;
+}) {
+  const [attempt, setAttempt] = useState(0);
+  const candidates: string[] = [];
+  if (provider === 'twitch') {
+    candidates.push(channelPreviewUrl(login, stamp));
+    if (thumbnailUrl) candidates.push(thumbnailUrl);
+  } else if (thumbnailUrl) {
+    candidates.push(thumbnailUrl);
+  }
+
+  const activeUrl = candidates[attempt];
+  if (!activeUrl) return null;
+
   return (
     <div
       aria-hidden
-      className={`sn-channel-preview relative h-[54px] w-[96px] shrink-0 overflow-hidden rounded-lg bg-black/40 ring-1 ring-white/10 transition-transform duration-200 ease-out ${
+      className={`sn-channel-preview relative h-[54px] w-[96px] shrink-0 overflow-hidden rounded-lg bg-black/40 ring-1 ring-textPrimary/10 transition-transform duration-200 ease-out ${
         active ? 'scale-[1.06]' : ''
       }`}
     >
       <img
-        key={`${login}:${stamp}`}
-        src={channelPreviewUrl(login, stamp)}
+        key={activeUrl}
+        src={activeUrl}
         alt=""
         loading="lazy"
         decoding={IMG_DECODING}
@@ -161,9 +211,7 @@ function LivePreview({ login, stamp, active }: { login: string; stamp: number; a
         onLoad={(e) => {
           e.currentTarget.dataset.loaded = 'true';
         }}
-        onError={(e) => {
-          e.currentTarget.style.visibility = 'hidden';
-        }}
+        onError={() => setAttempt((n) => n + 1)}
         className="h-full w-full object-cover"
       />
     </div>

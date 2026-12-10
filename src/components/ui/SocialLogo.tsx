@@ -93,7 +93,14 @@ export function SocialLogo({ platform, size = 16, className = '' }: SocialLogoPr
     case 'discord': return color(P.discord, '#5865F2');
     case 'twitch': return color(P.twitch, '#9146FF');
     case 'kick': return color(P.kick, '#53FC19');
-    case 'linktree': return color(P.linktree, '#43E55E');
+    case 'linktree':
+      return svg(
+        <path
+          fill="currentColor"
+          d={P.linktree}
+          className="text-[#43E55E] [html[data-theme-tone=light]_&]:text-[#168A3E]"
+        />,
+      );
     case 'kofi': return color(P.kofi, '#FF6433');
     case 'bluesky': return color(P.bluesky, '#0285FF');
     case 'instagram':
