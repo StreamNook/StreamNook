@@ -110,6 +110,7 @@ pub fn frontend_owned_defaults() -> Value {
         "chat_design": {
             "polls_start_collapsed": false,
             "predictions_start_collapsed": false,
+            "show_hype_train": true,
             "hype_confetti": true,
             "confetti_auto_clear": false,
             "confetti_clear_seconds": 5,
@@ -136,8 +137,10 @@ pub fn frontend_owned_defaults() -> Value {
             "hide_placeholder": false,
             "hide_command_button": false,
             "hide_emote_button": false,
+            "default_emote_tab": "auto",
             "hide_points_balance": false,
             "show_points_balance_inline": false,
+            "hide_bits_balance": false,
             "emote_tab_complete_enabled": true,
             "emote_tab_complete_match_mode": "starts_with",
             "emote_tab_complete_include_chatters": true,
@@ -525,6 +528,9 @@ mod tests {
         let view = settings_view(fresh);
         assert!(view.changed.is_empty(), "a fresh install shows reset arrows on {:?}", view.changed);
         assert_eq!(get_path(&view.values, "message_repeat.threshold"), Some(&json!(2)));
+        assert_eq!(get_path(&view.values, "chat_design.show_hype_train"), Some(&json!(true)));
+        assert_eq!(get_path(&view.values, "chat_input.hide_bits_balance"), Some(&json!(false)));
+        assert_eq!(get_path(&view.values, "chat_input.default_emote_tab"), Some(&json!("auto")));
     }
 
     #[test]

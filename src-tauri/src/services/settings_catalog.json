@@ -487,6 +487,23 @@
   {
    "page": "chat",
    "section": "Hype Train",
+   "title": "Hype Train bar",
+   "paths": [
+    "chat_design.show_hype_train"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Show the hype train progress bar at the top of chat while a hype train runs.",
+   "aliases": [
+    "hype train",
+    "hide hype train",
+    "hype train banner",
+    "progress bar"
+   ]
+  },
+  {
+   "page": "chat",
+   "section": "Hype Train",
    "title": "Level-up confetti",
    "paths": [
     "chat_design.hype_confetti"
@@ -1928,6 +1945,26 @@
   {
    "page": "chat",
    "section": "Chat Input",
+   "title": "Default emote tab",
+   "paths": [
+    "chat_input.default_emote_tab"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Which tab the emote picker opens on first. Falls back to the channel's default when that tab isn't available.",
+   "aliases": [
+    "emote picker",
+    "emote tab",
+    "default tab",
+    "open tab",
+    "recent",
+    "favorites",
+    "7tv"
+   ]
+  },
+  {
+   "page": "chat",
+   "section": "Chat Input",
    "title": "Inbox button",
    "paths": [
     "chat_input.inbox_button_side"
@@ -1978,6 +2015,23 @@
     "chest"
    ],
    "hidden_on_ios": true
+  },
+  {
+   "page": "chat",
+   "section": "Chat Input",
+   "title": "Hide bits balance",
+   "paths": [
+    "chat_input.hide_bits_balance"
+   ],
+   "nested": true,
+   "logo": null,
+   "detail": "Hides your bits balance on the wallet button and hover card while keeping channel points visible.",
+   "aliases": [
+    "bits",
+    "hide bits",
+    "bits balance",
+    "wallet"
+   ]
   },
   {
    "page": "chat",

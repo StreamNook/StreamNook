@@ -425,6 +425,10 @@ pub struct ChatDesignSettings {
     /// a settings file saved before it existed.
     #[serde(default = "default_true")]
     pub fundraiser_card: bool,
+    /// The Hype Train progress bar at the top of chat while a hype train runs.
+    /// Default true, also for a settings file saved before it existed.
+    #[serde(default = "default_true")]
+    pub show_hype_train: bool,
     /// Twitch chat GIF size multiplier on the 80px base height, held to
     /// `GIF_SCALE_MIN..=GIF_SCALE_MAX` on every load and save. Default 1.
     #[serde(default = "default_gif_scale", deserialize_with = "deserialize_gif_scale")]
@@ -873,6 +877,7 @@ impl Default for ChatDesignSettings {
             show_chat_gifs: true,
             show_drops_in_chat: true,
             fundraiser_card: true,
+            show_hype_train: true,
             gif_scale: default_gif_scale(),
             backfill_opacity: default_backfill_opacity(),
             emote_margin: 0.125,
@@ -3824,6 +3829,26 @@ mod backup_persistence_tests {
         assert!(!parsed.chat_design.fundraiser_card, "off is kept");
         let again = serde_json::to_value(&parsed).expect("re-serialize");
         assert_eq!(again["chat_design"]["fundraiser_card"], serde_json::json!(false));
+    }
+
+    #[test]
+    fn show_hype_train_defaults_on_for_a_file_without_it() {
+        let old: ChatDesignSettings = serde_json::from_str(
+            r##"{"show_dividers":false,"alternating_backgrounds":false,"message_spacing":8,"font_size":14,"font_weight":400,"mention_color":"#ff4444","reply_color":"#ff6b6b","mention_animation":true}"##,
+        )
+        .expect("an old chat_design block loads");
+        assert!(old.show_hype_train);
+        assert!(ChatDesignSettings::default().show_hype_train);
+        assert!(ChatDesignSettings::first_run().show_hype_train);
+
+        let mut value = serde_json::to_value(Settings::default()).expect("serialize defaults");
+        let design = value["chat_design"].as_object_mut().expect("chat_design object");
+        assert_eq!(design.get("show_hype_train"), Some(&serde_json::json!(true)));
+        design.insert("show_hype_train".into(), serde_json::json!(false));
+        let parsed: Settings = serde_json::from_value(value).expect("deserialize");
+        assert!(!parsed.chat_design.show_hype_train);
+        let again = serde_json::to_value(&parsed).expect("re-serialize");
+        assert_eq!(again["chat_design"]["show_hype_train"], serde_json::json!(false));
     }
 
     #[test]

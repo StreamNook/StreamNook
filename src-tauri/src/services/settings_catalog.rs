@@ -830,4 +830,34 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn small_chat_settings_are_searchable_on_all_platforms() {
+        let hype = rows().iter().find(|r| r.paths == ["chat_design.show_hype_train"]).expect("Hype Train bar");
+        assert_eq!((hype.page.as_str(), hype.section.as_str(), hype.title.as_str()), ("chat", "Hype Train", "Hype Train bar"));
+        assert!(!hype.nested);
+        assert!(!hype.hidden_on_ios);
+
+        let confetti = rows().iter().find(|r| r.paths == ["chat_design.hype_confetti"]).expect("Level-up confetti");
+        let cleanup = rows().iter().find(|r| r.paths == ["chat_design.confetti_auto_clear"]).expect("Confetti cleanup");
+        assert!(!confetti.nested);
+        assert!(!cleanup.nested);
+
+        let emote_tab = rows().iter().find(|r| r.paths == ["chat_input.default_emote_tab"]).expect("Default emote tab");
+        assert_eq!((emote_tab.page.as_str(), emote_tab.section.as_str(), emote_tab.title.as_str()), ("chat", "Chat Input", "Default emote tab"));
+        assert!(!emote_tab.nested);
+        assert!(!emote_tab.hidden_on_ios);
+
+        let bits = rows().iter().find(|r| r.paths == ["chat_input.hide_bits_balance"]).expect("Hide bits balance");
+        assert_eq!((bits.page.as_str(), bits.section.as_str(), bits.title.as_str()), ("chat", "Chat Input", "Hide bits balance"));
+        assert!(bits.nested);
+        assert_eq!(bits.under.as_deref(), Some("Wallet balance"));
+        assert!(!bits.hidden_on_ios);
+
+        for ios in [false, true] {
+            assert_eq!(search_on("hype train bar", 3, ios, &nothing)[0].title, "Hype Train bar");
+            assert_eq!(search_on("default emote tab", 3, ios, &nothing)[0].title, "Default emote tab");
+            assert_eq!(search_on("hide bits balance", 3, ios, &nothing)[0].title, "Hide bits balance");
+        }
+    }
 }
