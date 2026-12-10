@@ -51,14 +51,14 @@ export function ChannelResultRow({
       onMouseDown={(e) => e.preventDefault()}
       onMouseMove={onHover}
       onClick={onPick}
-      className={`relative flex w-full cursor-pointer items-center gap-3.5 px-5 py-2.5 text-left transition-colors ${
+      className={`relative mx-2 flex cursor-pointer items-center gap-3.5 rounded-lg px-3 py-2.5 text-left transition-colors ${
         active ? 'bg-textPrimary/[0.08]' : 'hover:bg-textPrimary/[0.04]'
       }`}
     >
       {active && (
         <span
           aria-hidden
-          className="pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-accent/85"
+          className="pointer-events-none absolute left-1 top-2 bottom-2 w-[3px] rounded-full bg-accent/85"
         />
       )}
       <ChannelFace item={item} live={ch.live} />

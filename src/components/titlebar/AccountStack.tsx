@@ -95,12 +95,16 @@ export default function AccountStack() {
   const roster = useAccountRosterStore((s) => s.roster);
   const openSettings = useAppStore((s) => s.openSettings);
   const loginToTwitch = useAppStore((s) => s.loginToTwitch);
+  const isCommandPaletteOpen = useAppStore((s) => s.isCommandPaletteOpen);
   // The picture already on screen before the roster's first read lands, so the
   // face never blinks to a placeholder at boot.
   const fallbackAvatar = useAppStore((s) => (s.isAuthenticated ? s.currentUser?.profile_image_url : null));
   const fallbackId = useAppStore((s) => (s.isAuthenticated ? s.currentUser?.user_id : null));
 
   const [open, setOpen] = useState(false);
+  if (isCommandPaletteOpen && open) {
+    setOpen(false);
+  }
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   const anchorRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -116,6 +120,11 @@ export default function AccountStack() {
     closeTimer.current = setTimeout(() => setOpen(false), 180);
   };
   useEffect(() => cancelClose, []);
+
+  useEffect(() => {
+    if (!isCommandPaletteOpen) return;
+    cancelClose();
+  }, [isCommandPaletteOpen]);
 
   // Portalled to <body> to escape the title bar's stacking context, hung from
   // the anchor's right edge since this sits at the right of the bar.
@@ -189,11 +198,13 @@ export default function AccountStack() {
     <div
       className="relative"
       onMouseEnter={() => {
+        if (isCommandPaletteOpen) return;
         cancelClose();
         setOpen(true);
       }}
       onMouseLeave={scheduleClose}
       onFocus={() => {
+        if (isCommandPaletteOpen) return;
         cancelClose();
         setOpen(true);
       }}

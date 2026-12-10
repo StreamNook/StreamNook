@@ -152,7 +152,7 @@ export function SidebarRowPreview({ preview }: { preview: Preview }) {
       </div>
       {live && preview.viewer_count != null && (
         <div
-          className="flex h-5 flex-shrink-0 items-center gap-1.5 self-start text-xs text-textSecondary"
+          className="flex h-5 flex-shrink-0 items-center gap-1.5 self-start text-xs tabular-nums text-textSecondary"
           aria-label={`Live, ${preview.viewer_count.toLocaleString()} viewers`}
         >
           <span className="blend-live-dot" aria-hidden />

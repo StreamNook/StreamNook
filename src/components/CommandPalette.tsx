@@ -1,10 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Search,
   ArrowDown,
   ArrowUp,
   CornerDownLeft,
+  ExternalLink,
   Star,
   X as XIcon,
   Lightbulb,
@@ -35,7 +37,12 @@ import {
   type PaletteItem,
   type PaletteSection,
 } from '../utils/commandPaletteSources';
-import { orderSections, stillMatchingChannels } from '../utils/paletteRank';
+import {
+  EXACT_MATCH_SCORE,
+  compareStreamerItems,
+  orderSections,
+  stillMatchingChannels,
+} from '../utils/paletteRank';
 import { isTwitchStream } from '../utils/streamProvider';
 import { IS_MAC } from '../utils/platform';
 import { ChannelResultRow } from './search/ChannelResultRow';
@@ -103,12 +110,22 @@ function resultsFor(queryKey: string, results: SearchResults): PaletteItem[] {
   return queryKey.startsWith(results.forQuery) ? results.items : [];
 }
 
+function isLocalExactMatch(item: PaletteItem | undefined): boolean {
+  if (!item) return false;
+  if (item.id.startsWith('streamer.') || item.id.startsWith('category.') || item.id.startsWith('tag.')) {
+    return false;
+  }
+  return (item.score ?? 0) >= EXACT_MATCH_SCORE;
+}
+
 export default function CommandPalette() {
   const isOpen = useAppStore((s) => s.isCommandPaletteOpen);
-  return (
+  if (typeof document === 'undefined') return null;
+  return createPortal(
     <AnimatePresence>
       {isOpen && <CommandPaletteDialog />}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
 
@@ -120,7 +137,8 @@ function CommandPaletteDialog() {
   const listId = useId();
 
   const [query, setQuery] = useState(seed);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const userMovedSelectionRef = useRef(false);
   const [channelResultsRaw, setChannelResultsRaw] = useState<SearchResults>(EMPTY_RESULTS);
   const [settledChannelQuery, setSettledChannelQuery] = useState('');
   const [categoryResultsRaw, setCategoryResults] = useState<SearchResults>(EMPTY_RESULTS);
@@ -151,7 +169,19 @@ function CommandPaletteDialog() {
   useEffect(() => {
     if (focusRequest === 0) return;
     inputRef.current?.focus();
+    inputRef.current?.select();
   }, [focusRequest]);
+
+  useEffect(() => {
+    const onWindowKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeCommandPalette();
+    };
+    window.addEventListener('keydown', onWindowKeyDown, true);
+    return () => window.removeEventListener('keydown', onWindowKeyDown, true);
+  }, [closeCommandPalette]);
 
   const searchSeqRef = useRef(0);
   const categoryDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -294,6 +324,8 @@ function CommandPaletteDialog() {
           subtitle: 'Just start typing a name across Twitch, Kick, YouTube, and TikTok.',
           keywords: 'search streamer game twitch kick youtube tiktok',
           icon: { kind: 'lucide', name: 'search' },
+          keepOpen: true,
+          skipRecent: true,
           run: () => {
             setQuery('');
             setFocusRequest((n) => n + 1);
@@ -388,8 +420,12 @@ function CommandPaletteDialog() {
     return flat;
   }, [sections]);
 
-  const maxIndex = Math.max(0, flatRows.length - 1);
-  if (activeIndex > maxIndex) setActiveIndex(maxIndex);
+  if (activeId === null && flatRows.length > 0 && isLocalExactMatch(flatRows[0].item)) {
+    setActiveId(flatRows[0].item.id);
+  }
+
+  const foundIndex = activeId ? flatRows.findIndex((r) => r.item.id === activeId) : -1;
+  const activeIndex = foundIndex >= 0 ? foundIndex : 0;
 
   useEffect(() => {
     if (!listRef.current) return;
@@ -417,9 +453,13 @@ function CommandPaletteDialog() {
 
   function executeRow(row: FlatRow | undefined) {
     if (!row) return;
-    pushRecentCommand(row.item.id);
-    if (row.item.channel) pushRecentChannel(row.item);
-    closeCommandPalette();
+    if (!row.item.skipRecent) {
+      pushRecentCommand(row.item.id);
+      if (row.item.channel) pushRecentChannel(row.item);
+    }
+    if (!row.item.keepOpen) {
+      closeCommandPalette();
+    }
     queueMicrotask(() => {
       try {
         const result = row.item.run();
@@ -447,15 +487,22 @@ function CommandPaletteDialog() {
     });
   }
 
+  function selectRowIndex(idx: number) {
+    const target = flatRows[idx];
+    if (!target) return;
+    userMovedSelectionRef.current = true;
+    setActiveId(target.item.id);
+  }
+
   function onKeyDown(e: React.KeyboardEvent) {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (flatRows.length === 0) return;
-      setActiveIndex((i) => (i + 1) % flatRows.length);
+      selectRowIndex((activeIndex + 1) % flatRows.length);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (flatRows.length === 0) return;
-      setActiveIndex((i) => (i - 1 + flatRows.length) % flatRows.length);
+      selectRowIndex((activeIndex - 1 + flatRows.length) % flatRows.length);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const current = flatRows[activeIndex];
@@ -469,10 +516,10 @@ function CommandPaletteDialog() {
       closeCommandPalette();
     } else if (e.key === 'Home') {
       e.preventDefault();
-      setActiveIndex(0);
+      selectRowIndex(0);
     } else if (e.key === 'End') {
       e.preventDefault();
-      setActiveIndex(Math.max(0, flatRows.length - 1));
+      selectRowIndex(Math.max(0, flatRows.length - 1));
     }
   }
 
@@ -488,7 +535,7 @@ function CommandPaletteDialog() {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.12 }}
-      className="fixed inset-0 z-[100] flex items-start justify-center bg-black/40 backdrop-blur-2xl pt-[10vh]"
+      className="fixed inset-0 z-[var(--sn-z-command-palette)] flex items-start justify-center bg-black/40 backdrop-blur-2xl pt-[10vh]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) closeCommandPalette();
       }}
@@ -517,7 +564,8 @@ function CommandPaletteDialog() {
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
-              setActiveIndex(0);
+              userMovedSelectionRef.current = false;
+              setActiveId(null);
             }}
             placeholder={placeholder}
             className="flex-1 bg-transparent border-none outline-none text-base text-textPrimary placeholder:text-textMuted"
@@ -532,6 +580,8 @@ function CommandPaletteDialog() {
               type="button"
               onClick={() => {
                 setQuery('');
+                userMovedSelectionRef.current = false;
+                setActiveId(null);
                 inputRef.current?.focus();
               }}
               className="text-textMuted hover:text-textPrimary p-1 rounded transition-colors"
@@ -560,7 +610,7 @@ function CommandPaletteDialog() {
                 listId={listId}
                 stamp={openedAt}
                 activeIndex={activeIndex}
-                onActivate={(idx) => setActiveIndex(idx)}
+                onActivate={(idx) => selectRowIndex(idx)}
                 onPick={(idx) => executeRow(flatRows[idx])}
                 onAddMultiNook={(idx) => addRowToMultiNook(flatRows[idx])}
               />
@@ -570,8 +620,15 @@ function CommandPaletteDialog() {
 
         <div className="flex items-center justify-between gap-3 px-5 py-2.5 border-t border-borderSubtle text-[10px] uppercase tracking-wider text-textMuted bg-textPrimary/[0.03]">
           <div className="flex items-center gap-3">
-            <HintChip icon={<ArrowUp size={10} />} label="" />
-            <HintChip icon={<ArrowDown size={10} />} label={t('palette-hint-navigate')} />
+            <span className="inline-flex items-center gap-1">
+              <span className="inline-grid h-4 min-w-[1rem] place-items-center rounded border border-borderSubtle bg-glass/40 px-1 text-textSecondary">
+                <ArrowUp size={10} />
+              </span>
+              <span className="inline-grid h-4 min-w-[1rem] place-items-center rounded border border-borderSubtle bg-glass/40 px-1 text-textSecondary">
+                <ArrowDown size={10} />
+              </span>
+              <span>{t('palette-hint-navigate')}</span>
+            </span>
             <HintChip icon={<CornerDownLeft size={10} />} label={t('palette-hint-open')} />
             {activeHasMultiNook && (
               <HintChip
@@ -629,8 +686,9 @@ function SectionBlock({
       <div className="flex items-center gap-1.5 px-5 pt-3 pb-1.5 text-[11px] uppercase tracking-[0.12em] text-textMuted font-medium">
         {isTips && (
           <Lightbulb
-            size={11}
-            className="text-amber-400 [html[data-theme-tone=light]_&]:text-amber-600"
+            size={12}
+            strokeWidth={2.2}
+            className="text-amber-400 [html[data-theme-tone=light]_&]:text-amber-700"
             aria-hidden
           />
         )}
@@ -671,9 +729,9 @@ function SectionBlock({
             onMouseDown={(e) => e.preventDefault()}
             onMouseMove={() => onActivate(row.globalIndex)}
             onClick={() => onPick(row.globalIndex)}
-            className={`relative flex w-full cursor-pointer ${
+            className={`relative mx-2 flex cursor-pointer rounded-lg ${
               isActive && details ? 'items-start' : 'items-center'
-            } gap-3.5 px-5 py-2.5 text-left transition-colors ${
+            } gap-3.5 px-3 py-2.5 text-left transition-colors ${
               isActive
                 ? 'bg-textPrimary/[0.08] text-textPrimary'
                 : 'text-textSecondary hover:bg-textPrimary/[0.04] hover:text-textPrimary'
@@ -682,7 +740,7 @@ function SectionBlock({
             {isActive && (
               <span
                 aria-hidden
-                className="pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-accent/85"
+                className="pointer-events-none absolute left-1 top-2 bottom-2 w-[3px] rounded-full bg-accent/85"
               />
             )}
             <PaletteRowIcon item={row.item} />
@@ -706,10 +764,15 @@ function SectionBlock({
                 </div>
               )}
             </div>
-            {row.item.shortcut && (
-              <kbd className="sn-keycap sn-keycap--xs ml-auto flex-shrink-0 self-center">
-                {row.item.shortcut}
-              </kbd>
+            {(row.item.external || row.item.shortcut) && (
+              <span className="ml-auto flex flex-shrink-0 items-center gap-2 self-center">
+                {row.item.external && (
+                  <ExternalLink size={12} className="text-textMuted" aria-hidden />
+                )}
+                {row.item.shortcut && (
+                  <kbd className="sn-keycap sn-keycap--xs">{row.item.shortcut}</kbd>
+                )}
+              </span>
             )}
           </div>
         );
@@ -736,9 +799,12 @@ function groupAndOrder(items: PaletteItem[]): RenderSection[] {
     list.push(it);
     bySection.set(it.section, list);
   }
-  const out: RenderSection[] = [];
-  let globalIndex = 0;
-  for (const section of orderSections(SECTION_ORDER, items, EXACT_FIRST)) {
+  const orderedSections = orderSections(SECTION_ORDER, items, EXACT_FIRST);
+  const orderRank = new Map<PaletteSection, number>();
+  orderedSections.forEach((s, idx) => orderRank.set(s, idx));
+
+  const ranked: Array<{ section: PaletteSection; list: PaletteItem[]; bestScore: number }> = [];
+  for (const section of orderedSections) {
     const list = bySection.get(section);
     if (!list || list.length === 0) continue;
     if (section === 'Snippets') {
@@ -746,9 +812,23 @@ function groupAndOrder(items: PaletteItem[]): RenderSection[] {
         if (!!a.favorite !== !!b.favorite) return a.favorite ? -1 : 1;
         return (b.score ?? 0) - (a.score ?? 0);
       });
+    } else if (section === 'Streamers') {
+      list.sort(compareStreamerItems);
     } else {
       list.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
     }
+    const bestScore = list.reduce((max, it) => Math.max(max, it.score ?? 0), 0);
+    ranked.push({ section, list, bestScore });
+  }
+
+  ranked.sort((a, b) => {
+    if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
+    return (orderRank.get(a.section) ?? 0) - (orderRank.get(b.section) ?? 0);
+  });
+
+  const out: RenderSection[] = [];
+  let globalIndex = 0;
+  for (const { section, list } of ranked) {
     const cap =
       section === 'Snippets' || section === 'Quick Actions'
         ? 10

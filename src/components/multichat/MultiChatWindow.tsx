@@ -3102,6 +3102,7 @@ function TabStrip({
 }: TabStripProps) {
   const [contextMenu, setContextMenu] = useState<TabContextMenuState | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
+  const [isDraggingTab, setIsDraggingTab] = useState(false);
 
   // Close the context menu on outside click / Escape — matches the pattern
   // used by StreamContextMenu in the main app.
@@ -3167,6 +3168,7 @@ function TabStrip({
               isActive={isActive}
               isVisible={isVisible}
               isDragOver={dragOver === key}
+              isDraggingTab={isDraggingTab}
               contextMenuOpen={contextMenu !== null}
               onSelect={() => onSelect(key)}
               onContextMenu={(e) => {
@@ -3176,8 +3178,13 @@ function TabStrip({
               }}
               onRemove={() => onRemove(key)}
               onDragStart={(e) => {
+                setIsDraggingTab(true);
                 e.dataTransfer.setData('application/multichat-tab', key);
                 e.dataTransfer.effectAllowed = 'move';
+              }}
+              onDragEnd={() => {
+                setIsDraggingTab(false);
+                setDragOver(null);
               }}
               onDragOver={(e) => {
                 if (e.dataTransfer.types.includes('application/multichat-tab')) {
@@ -3192,6 +3199,7 @@ function TabStrip({
               onDrop={(e) => {
                 e.preventDefault();
                 const source = e.dataTransfer.getData('application/multichat-tab');
+                setIsDraggingTab(false);
                 setDragOver(null);
                 if (source && source !== key) onReorder(source, key);
               }}
@@ -3273,11 +3281,13 @@ interface TabButtonProps {
   isActive: boolean;
   isVisible: boolean;
   isDragOver: boolean;
+  isDraggingTab: boolean;
   contextMenuOpen: boolean;
   onSelect: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
   onRemove: () => void;
   onDragStart: (e: React.DragEvent) => void;
+  onDragEnd: () => void;
   onDragOver: (e: React.DragEvent) => void;
   onDragLeave: () => void;
   onDrop: (e: React.DragEvent) => void;
@@ -3294,11 +3304,13 @@ function TabButton({
   isActive,
   isVisible,
   isDragOver,
+  isDraggingTab,
   contextMenuOpen,
   onSelect,
   onContextMenu,
   onRemove,
   onDragStart,
+  onDragEnd,
   onDragOver,
   onDragLeave,
   onDrop,
@@ -3338,7 +3350,7 @@ function TabButton({
         live={live}
         unread={unread}
         isVisible={isVisible}
-        disabled={contextMenuOpen}
+        disabled={contextMenuOpen || isDraggingTab}
       >
       <button
         type="button"
@@ -3352,6 +3364,7 @@ function TabButton({
           .join(', ')}
         draggable
         onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
         onMouseDown={(e) => {
           // Activate on left press so slight pointer drift on a `draggable` tab
           // button never swallows clicks in WebView2 after typing in chat (SN-810).
@@ -3398,15 +3411,16 @@ function TabButton({
         <span
           role="button"
           aria-label={`Remove ${entry.channel}`}
+          onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
             onRemove();
           }}
-          // Always there, a step quieter than the name, so the tab reads as
-          // balanced (logo left, remove right) instead of the name looking
-          // off center until a hover shows the X. It gives its slot to the
-          // unread count, which steps aside for it on hover.
-          className={`absolute right-2 top-1/2 grid h-3.5 w-3.5 -translate-y-1/2 place-items-center rounded-full text-textMuted transition-all hover:bg-error/20 hover:text-error group-hover:opacity-100 ${
+          className={`absolute right-2 top-1/2 grid h-3.5 w-3.5 -translate-y-1/2 place-items-center rounded-full transition-all group-hover:opacity-100 ${
+            isActive
+              ? 'text-white/75 hover:bg-white/15 hover:text-white'
+              : 'text-textMuted hover:bg-error/20 hover:text-error'
+          } ${
             unread > 0 && !isVisible ? 'opacity-0' : 'opacity-60'
           }`}
         >

@@ -39,6 +39,17 @@ export const TooltipManager = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isVisible) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        useTooltipStore.getState().hideTooltip();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isVisible]);
+
   const syncSize = useCallback((node: HTMLDivElement, entry?: ResizeObserverEntry) => {
     const w = node.offsetWidth || Math.round(entry?.contentRect?.width ?? 0);
     const h = node.offsetHeight || Math.round(entry?.contentRect?.height ?? 0);
@@ -141,41 +152,46 @@ export const TooltipManager = () => {
       const padding = 12;
       const windowWidth = window.innerWidth;
       const windowHeight = window.innerHeight;
+      const spaceAbove = rect.top - GAP - padding;
+      const spaceBelow = windowHeight - rect.bottom - GAP - padding;
+      const spaceLeft = rect.left - GAP - padding;
+      const spaceRight = windowWidth - rect.right - GAP - padding;
 
-      // 1. Flip axis if overflowing viewport boundaries
-      if (currentSide === "top" && y - dimensions.height < padding) {
+      if (currentSide === "top" && y - dimensions.height < padding && spaceBelow > spaceAbove) {
         applyBottom();
         currentSide = "bottom";
-      } else if (currentSide === "bottom" && y + dimensions.height > windowHeight - padding) {
+      } else if (currentSide === "bottom" && y + dimensions.height > windowHeight - padding && spaceAbove > spaceBelow) {
         applyTop();
         currentSide = "top";
-      } else if (currentSide === "left" && x - dimensions.width < padding) {
+      } else if (currentSide === "left" && x - dimensions.width < padding && spaceRight > spaceLeft) {
         applyRight();
         currentSide = "right";
-      } else if (currentSide === "right" && x + dimensions.width > windowWidth - padding) {
+      } else if (currentSide === "right" && x + dimensions.width > windowWidth - padding && spaceLeft > spaceRight) {
         applyLeft();
         currentSide = "left";
       }
 
-      // 2. Clamp orthogonal axis (e.g. horizontal clamp for top/bottom tooltips)
+      const maxLeft = Math.max(padding, windowWidth - padding - dimensions.width);
+      const maxTop = Math.max(padding, windowHeight - padding - dimensions.height);
+
       if (currentSide === "top" || currentSide === "bottom") {
-        const leftEdge = x - dimensions.width / 2;
-        const rightEdge = x + dimensions.width / 2;
-        
-        if (leftEdge < padding) {
-          x += (padding - leftEdge);
-        } else if (rightEdge > windowWidth - padding) {
-          x -= (rightEdge - (windowWidth - padding));
-        }
-      } else { // left or right
-        const topEdge = y - dimensions.height / 2;
-        const bottomEdge = y + dimensions.height / 2;
-        
-        if (topEdge < padding) {
-          y += (padding - topEdge);
-        } else if (bottomEdge > windowHeight - padding) {
-          y -= (bottomEdge - (windowHeight - padding));
-        }
+        const clampedTop =
+          currentSide === "bottom"
+            ? Math.min(Math.max(y, padding), maxTop)
+            : Math.min(Math.max(y - dimensions.height, padding), maxTop);
+        y = currentSide === "bottom" ? clampedTop : clampedTop + dimensions.height;
+
+        const clampedLeft = Math.min(Math.max(x - dimensions.width / 2, padding), maxLeft);
+        x = clampedLeft + dimensions.width / 2;
+      } else {
+        const clampedLeft =
+          currentSide === "right"
+            ? Math.min(Math.max(x, padding), maxLeft)
+            : Math.min(Math.max(x - dimensions.width, padding), maxLeft);
+        x = currentSide === "right" ? clampedLeft : clampedLeft + dimensions.width;
+
+        const clampedTop = Math.min(Math.max(y - dimensions.height / 2, padding), maxTop);
+        y = clampedTop + dimensions.height / 2;
       }
     }
   }

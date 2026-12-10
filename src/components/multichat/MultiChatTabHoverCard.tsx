@@ -8,9 +8,11 @@ import { thumbFitFor } from '../../utils/thumbFit';
 import { videoDurationLabel } from '../../utils/vodProgress';
 import { agoLabel } from '../../utils/lastLive';
 import {
+  hasTabHoverError,
   prefetchTabHover,
   twitchPreviewUrl,
   useTabHoverDetails,
+  useTabHoverStatus,
 } from '../../utils/tabHoverCache';
 import { useTabLiveStore } from '../../stores/tabLiveStore';
 import { useChannelState } from '../../stores/channelStateStore';
@@ -65,8 +67,9 @@ export function TabHoverBody({
 
   const tabLiveRow = useTabLiveStore((s) => s.live[key]);
   const channelState = useChannelState(provider === 'twitch' ? entry.channel : null);
-  const knownLive = tabLiveRow ? tabLiveRow.live : undefined;
+  const knownLive = tabLiveRow ? tabLiveRow.live : live?.known ? live.isLive : undefined;
   const details = useTabHoverDetails(provider, entry.channel, knownLive);
+  const hoverStatus = useTabHoverStatus(provider, entry.channel, knownLive);
 
   const [failedThumbUrl, setFailedThumbUrl] = useState<string | null>(null);
   const [failedVodThumbUrl, setFailedVodThumbUrl] = useState<string | null>(null);
@@ -89,7 +92,7 @@ export function TabHoverBody({
       : null;
 
   useEffect(() => {
-    if (details !== null) return;
+    if (details !== null || hoverStatus === 'error') return;
     void prefetchTabHover(provider, entry.channel, {
       channelId: entry.channelId,
       knownLive,
@@ -99,6 +102,7 @@ export function TabHoverBody({
     });
   }, [
     details,
+    hoverStatus,
     provider,
     entry.channel,
     entry.channelId,
@@ -108,10 +112,10 @@ export function TabHoverBody({
     sourceViewers,
   ]);
 
-  const isKnown = Boolean(tabLiveRow) || details !== null;
-  const isLive = details !== null ? details.live : Boolean(tabLiveRow?.live);
+  const isKnown = Boolean(tabLiveRow) || Boolean(live?.known) || details !== null;
+  const isLive = details !== null ? details.live : tabLiveRow ? tabLiveRow.live : Boolean(live?.isLive);
   const showUnread = unread > 0 && !isVisible;
-  const unreadText = `${unread} unread ${unread === 1 ? 'message' : 'messages'}`;
+  const unreadText = `${unread} unread ${unread === 1 ? 'mention' : 'mentions'}`;
 
   if (isLive) {
     const effectiveThumbStamp = Math.max(thumbStamp, mountStamp);
@@ -233,7 +237,7 @@ export function TabHoverBody({
 
             {showUnread && (
               <div className="mt-2">
-                <span className="inline-flex items-center rounded-full bg-accent/20 px-2 py-0.5 text-[10.5px] font-semibold text-accent">
+                <span className="inline-flex items-center rounded-full bg-[var(--color-unread,#ef4444)] px-2 py-0.5 text-[10.5px] font-semibold text-white">
                   {unreadText}
                 </span>
               </div>
@@ -250,6 +254,11 @@ export function TabHoverBody({
     const vod = details?.recentVod;
     const showVodThumb = Boolean(vod?.thumbnailUrl) && failedVodThumbUrl !== vod?.thumbnailUrl;
     const vodAgo = vod ? agoLabel(vod.createdAt) : null;
+    const vodMatchesTitle = Boolean(
+      vod?.title &&
+        details?.title &&
+        vod.title.trim().toLowerCase() === details.title.trim().toLowerCase(),
+    );
 
     return (
       <div className="w-64 max-w-[calc(100vw-24px)] overflow-hidden px-3 py-2.5">
@@ -260,19 +269,19 @@ export function TabHoverBody({
             {provider !== 'twitch' && <ProviderMark provider={provider} size={12} onDark />}
           </div>
           {showUnread && (
-            <span className="inline-flex shrink-0 items-center rounded-full bg-accent/20 px-2 py-0.5 text-[10.5px] font-semibold text-accent">
+            <span className="inline-flex shrink-0 items-center rounded-full bg-[var(--color-unread,#ef4444)] px-2 py-0.5 text-[10.5px] font-semibold text-white">
               {unreadText}
             </span>
           )}
         </div>
 
         {details?.title && (
-          <div className="mt-1.5 line-clamp-2 text-[11.5px] leading-snug text-textSecondary [&_img]:h-3.5 [&_img]:w-3.5">
+          <div className="mt-1.5 line-clamp-2 text-[12px] font-semibold leading-snug text-textPrimary [&_img]:h-3.5 [&_img]:w-3.5">
             <StreamTitleWithEmojis title={details.title} />
           </div>
         )}
         {details?.category && (
-          <div className="mt-0.5 truncate text-[11px] text-textMuted">
+          <div className="mt-0.5 truncate text-[11px] text-textSecondary">
             {details.category}
           </div>
         )}
@@ -292,10 +301,12 @@ export function TabHoverBody({
               <div className="text-[10px] font-semibold uppercase tracking-wide text-textMuted">
                 Latest VOD
               </div>
-              <div className="line-clamp-1 text-[11.5px] font-medium text-textPrimary">
-                {vod.title}
-              </div>
-              <div className="mt-0.5 flex items-center gap-1 text-[10.5px] text-textMuted tabular-nums">
+              {!vodMatchesTitle && (
+                <div className="line-clamp-1 text-[11.5px] font-medium text-textSecondary">
+                  {vod.title}
+                </div>
+              )}
+              <div className="mt-0.5 flex items-center gap-1 text-[10.5px] text-textSecondary tabular-nums">
                 <span>{videoDurationLabel(vod)}</span>
                 {vodAgo && (
                   <>
@@ -316,10 +327,10 @@ export function TabHoverBody({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[11.5px] text-textSecondary">
           {provider !== 'twitch' && <ProviderMark provider={provider} size={12} onDark />}
-          <span>Checking stream status...</span>
+          <span>{hoverStatus === 'error' ? 'Stream status unavailable' : 'Checking stream status...'}</span>
         </div>
         {showUnread && (
-          <span className="inline-flex shrink-0 items-center rounded-full bg-accent/20 px-2 py-0.5 text-[10.5px] font-semibold text-accent">
+          <span className="inline-flex shrink-0 items-center rounded-full bg-[var(--color-unread,#ef4444)] px-2 py-0.5 text-[10.5px] font-semibold text-white">
             {unreadText}
           </span>
         )}
@@ -370,12 +381,30 @@ export function MultiChatTabHover({
     clearPrefetchTimer();
     prefetchTimerRef.current = setTimeout(() => {
       prefetchTimerRef.current = null;
+      if (hasTabHoverError(provider, entry.channel)) return;
+      const tabLiveRow = useTabLiveStore.getState().live[makeKey(provider, entry.channel)];
+      const knownLive = tabLiveRow ? tabLiveRow.live : live?.known ? live.isLive : undefined;
+      const sourceTitle = tabLiveRow?.live
+        ? tabLiveRow.title?.trim() || undefined
+        : live?.isLive
+          ? live.title
+          : undefined;
+      const sourceCategory = tabLiveRow?.live
+        ? tabLiveRow.category?.trim() || undefined
+        : live?.isLive
+          ? live.category
+          : undefined;
+      const sourceViewers = tabLiveRow?.live
+        ? tabLiveRow.viewer_count
+        : live?.isLive
+          ? live.count
+          : null;
       void prefetchTabHover(provider, entry.channel, {
         channelId: entry.channelId,
-        knownLive: live?.known ? live.isLive : undefined,
-        sourceTitle: live?.isLive ? live.title : undefined,
-        sourceCategory: live?.isLive ? live.category : undefined,
-        sourceViewers: live?.isLive ? live.count : null,
+        knownLive,
+        sourceTitle,
+        sourceCategory,
+        sourceViewers,
       });
     }, HOVER_PREFETCH_DELAY_MS);
   };

@@ -42,6 +42,7 @@ import {
   type LinkedCategory,
 } from '../utils/linkedCategory';
 import { useBadgeSpotlightStore } from './badgeSpotlightStore';
+import { useTooltipStore } from './TooltipStore';
 import {
   availableAfter,
   holdsLate,
@@ -3920,12 +3921,17 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   openCommandPalette: (seed?: string) => {
     if (get().isCommandPaletteOpen) return;
+    useTooltipStore.getState().hideTooltip();
     trackActivity('Opened Command Palette');
     set({ isCommandPaletteOpen: true, commandPaletteOpenedAt: Date.now(), commandPaletteSeed: seed ?? '' });
   },
-  closeCommandPalette: () => set({ isCommandPaletteOpen: false }),
+  closeCommandPalette: () => {
+    useTooltipStore.getState().hideTooltip();
+    set({ isCommandPaletteOpen: false });
+  },
   toggleCommandPalette: () => {
     const isOpen = get().isCommandPaletteOpen;
+    useTooltipStore.getState().hideTooltip();
     if (!isOpen) trackActivity('Opened Command Palette');
     set(isOpen ? { isCommandPaletteOpen: false } : { isCommandPaletteOpen: true, commandPaletteOpenedAt: Date.now(), commandPaletteSeed: '' });
   },

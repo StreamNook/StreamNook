@@ -37,6 +37,7 @@ import { streamProvider } from '../utils/streamProvider';
 import { WATCHABLE_PROVIDERS, providerLabel, type ProviderId } from '../types/providers';
 import { deckGeometry } from '../utils/markDeck';
 import { useTwitchSignInReason } from '../utils/twitchSignIn';
+import { useOutsidePress } from '../hooks/useOutsidePress';
 import { useT } from '../i18n';
 
 type Platform = ProviderId | 'all';
@@ -117,6 +118,7 @@ export default function PlatformSwitcher() {
   const followedStreams = useAppStore((s) => s.followedStreams);
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const openSettings = useAppStore((s) => s.openSettings);
+  const isCommandPaletteOpen = useAppStore((s) => s.isCommandPaletteOpen);
   const liveByKey = useFollowsStore((s) => s.liveByKey);
   const kickConnected = usePlatformAccountStore((s) => s.kick.connected);
   const youtubeConnected = usePlatformAccountStore((s) => s.youtube.connected);
@@ -124,11 +126,45 @@ export default function PlatformSwitcher() {
   const twitchSignInOwed = useTwitchSignInReason() !== null;
 
   const [open, setOpen] = useState(false);
+  if (isCommandPaletteOpen && open) {
+    setOpen(false);
+  }
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const anchorRef = useRef<HTMLButtonElement | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+
+  const cancelClose = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+  };
+  const scheduleClose = () => {
+    cancelClose();
+    closeTimer.current = setTimeout(() => setOpen(false), 180);
+  };
+  useEffect(() => cancelClose, []);
+
+  useEffect(() => {
+    if (!isCommandPaletteOpen) return;
+    cancelClose();
+  }, [isCommandPaletteOpen]);
+
+  const markInsideMenu = useOutsidePress(open, [anchorRef, menuRef], () => {
+    cancelClose();
+    setOpen(false);
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      cancelClose();
+      setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open]);
 
   // Portalled to <body> so the flyout escapes the title bar's stacking context
   // (relative z-50): rendered inline, the sidebar overlay (also z-50, later in
@@ -193,19 +229,6 @@ export default function PlatformSwitcher() {
   const watching = currentStream ? streamProvider(currentStream) : null;
   const focused: Platform = !isHomeActive && watching ? watching : activePlatform;
 
-  const cancelClose = () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-    closeTimer.current = null;
-  };
-  // A small grace period: the pointer has to cross a few pixels of title bar to
-  // get from the anchor down into the flyout, and closing on that gap would
-  // make the control feel like it is running away.
-  const scheduleClose = () => {
-    cancelClose();
-    closeTimer.current = setTimeout(() => setOpen(false), 180);
-  };
-  useEffect(() => cancelClose, []);
-
   if (WATCHABLE_PROVIDERS.length < 2) return null;
 
   const options: Platform[] = ['all', ...WATCHABLE_PROVIDERS];
@@ -237,11 +260,13 @@ export default function PlatformSwitcher() {
     <div
       className="relative"
       onMouseEnter={() => {
+        if (isCommandPaletteOpen) return;
         cancelClose();
         setOpen(true);
       }}
       onMouseLeave={scheduleClose}
       onFocus={() => {
+        if (isCommandPaletteOpen) return;
         cancelClose();
         setOpen(true);
       }}
@@ -358,6 +383,7 @@ export default function PlatformSwitcher() {
             ref={menuRef}
             role="menu"
             aria-label="Platform"
+            onPointerDownCapture={markInsideMenu}
             // glass-flyout, not glass-panel: this hangs over live video, and
             // the panel recipe thins out to a translucent sheet at low
             // Glassiness. The flyout recipe keeps a real frost at every slider
@@ -424,7 +450,7 @@ export default function PlatformSwitcher() {
                         and "YouTube", so the tails of the p and the y were
                         being shaved off by the span's own clipping. */}
                     <span
-                      className={`truncate text-[11.5px] leading-[15px] ${on ? 'text-textPrimary' : 'text-textSecondary'}`}
+                      className={`truncate text-[11.5px] leading-[15px] ${on ? 'text-white font-medium' : 'text-textSecondary'}`}
                     >
                       {p === 'all' ? t.or('platform-all', 'All platforms') : labelOf(p)}
                     </span>

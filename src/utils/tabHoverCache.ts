@@ -39,9 +39,11 @@ interface CacheRecord {
 }
 
 const TTL_MS = 60_000;
+const ERROR_TTL_MS = 10_000;
 const MAX_ENTRIES = 64;
 
 const cache = new Map<string, CacheRecord>();
+const errorAt = new Map<string, number>();
 const inflight = new Map<string, Promise<TabHoverDetails | null>>();
 const fetchSeq = new Map<string, number>();
 const listeners = new Set<() => void>();
@@ -74,6 +76,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 function setCacheEntry(key: string, details: TabHoverDetails, knownLiveAtFetch?: boolean): void {
+  errorAt.delete(key);
   cache.delete(key);
   cache.set(key, { details, knownLiveAtFetch });
   while (cache.size > MAX_ENTRIES) {
@@ -82,6 +85,38 @@ function setCacheEntry(key: string, details: TabHoverDetails, knownLiveAtFetch?:
     cache.delete(oldest);
   }
   notify();
+}
+
+function recordError(key: string): void {
+  errorAt.set(key, Date.now());
+  notify();
+}
+
+export function hasTabHoverError(provider: ProviderId, channel: string): boolean {
+  const key = makeKey(provider, channel);
+  const ts = errorAt.get(key);
+  if (ts === undefined) return false;
+  if (Date.now() - ts >= ERROR_TTL_MS) {
+    errorAt.delete(key);
+    return false;
+  }
+  return true;
+}
+
+export function useTabHoverStatus(
+  provider: ProviderId,
+  channel: string,
+  knownLive?: boolean,
+): 'ready' | 'error' | 'idle' {
+  const key = makeKey(provider, channel);
+  const getSnapshot = (): 'ready' | 'error' | 'idle' => {
+    const record = cache.get(key);
+    if (record && isValid(record, knownLive)) return 'ready';
+    const ts = errorAt.get(key);
+    if (ts !== undefined && Date.now() - ts < ERROR_TTL_MS) return 'error';
+    return 'idle';
+  };
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
 export function twitchPreviewUrl(channel: string, stamp: number): string {
@@ -121,6 +156,35 @@ export function useTabHoverDetails(
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
+async function fetchLatestVod(broadcasterId: string): Promise<TabHoverVod | undefined> {
+  try {
+    const result = await invoke<[TwitchVideo[], string | null]>('get_user_videos', {
+      userId: broadcasterId,
+      sort: 'time',
+      videoType: 'archive',
+      limit: 1,
+      cursor: null,
+    });
+    const [videos] = result ?? [];
+    const latest = videos?.[0];
+    if (latest && latest.status !== 'recording') {
+      const formatted = vodThumbUrl(latest.thumbnail_url, 320, 180);
+      const thumbnailUrl =
+        formatted && !formatted.includes('404_processing') ? formatted : undefined;
+      return {
+        title: latest.title,
+        duration: latest.duration,
+        length_seconds: latest.length_seconds,
+        createdAt: latest.created_at,
+        thumbnailUrl,
+      };
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 async function fetchTwitchHover(
   channel: string,
   opts: PrefetchTabHoverOptions,
@@ -142,12 +206,29 @@ async function fetchTwitchHover(
     };
   }
 
+  const presetChannelId = nonEmpty(channelId);
   let resolved: TwitchStream | null = null;
   let resolveFailed = false;
-  try {
-    resolved = await invoke<TwitchStream | null>('resolve_stream_for_login', { login });
-  } catch {
-    resolveFailed = true;
+  let prefetchedVod: TabHoverVod | undefined;
+  let vodPrefetched = false;
+
+  if (knownLive === false && presetChannelId) {
+    vodPrefetched = true;
+    const [resolveOutcome, vod] = await Promise.all([
+      invoke<TwitchStream | null>('resolve_stream_for_login', { login })
+        .then((value) => ({ value, failed: false }))
+        .catch(() => ({ value: null as TwitchStream | null, failed: true })),
+      fetchLatestVod(presetChannelId),
+    ]);
+    resolved = resolveOutcome.value;
+    resolveFailed = resolveOutcome.failed;
+    prefetchedVod = vod;
+  } else {
+    try {
+      resolved = await invoke<TwitchStream | null>('resolve_stream_for_login', { login });
+    } catch {
+      resolveFailed = true;
+    }
   }
 
   const resolvedLive: boolean | undefined =
@@ -161,34 +242,14 @@ async function fetchTwitchHover(
   const category = nonEmpty(resolved?.game_name);
   const viewers = resolved?.is_live === true ? resolved.viewer_count : undefined;
   const startedAt = resolved?.is_live === true ? nonEmpty(resolved?.started_at) : undefined;
-  const broadcasterId = nonEmpty(resolved?.user_id) ?? nonEmpty(channelId);
+  const broadcasterId = nonEmpty(resolved?.user_id) ?? presetChannelId;
 
   let recentVod: TabHoverVod | undefined;
   if (!live && broadcasterId) {
-    try {
-      const result = await invoke<[TwitchVideo[], string | null]>('get_user_videos', {
-        userId: broadcasterId,
-        sort: 'time',
-        videoType: 'archive',
-        limit: 1,
-        cursor: null,
-      });
-      const [videos] = result ?? [];
-      const latest = videos?.[0];
-      if (latest && latest.status !== 'recording') {
-        const formatted = vodThumbUrl(latest.thumbnail_url, 320, 180);
-        const thumbnailUrl =
-          formatted && !formatted.includes('404_processing') ? formatted : undefined;
-        recentVod = {
-          title: latest.title,
-          duration: latest.duration,
-          length_seconds: latest.length_seconds,
-          createdAt: latest.created_at,
-          thumbnailUrl,
-        };
-      }
-    } catch {
-      recentVod = undefined;
+    if (vodPrefetched && broadcasterId === presetChannelId) {
+      recentVod = prefetchedVod;
+    } else {
+      recentVod = await fetchLatestVod(broadcasterId);
     }
   }
 
@@ -252,8 +313,12 @@ export function prefetchTabHover(
     provider === 'twitch' ? fetchTwitchHover(channel, opts) : fetchProviderHover(provider, channel)
   )
     .then((details) => {
-      if (details && fetchSeq.get(key) === seq) {
-        setCacheEntry(key, details, knownLive);
+      if (fetchSeq.get(key) === seq) {
+        if (details) {
+          setCacheEntry(key, details, knownLive);
+        } else {
+          recordError(key);
+        }
       }
       return details;
     })
@@ -269,6 +334,7 @@ export function prefetchTabHover(
 
 export function clearTabHoverCache(): void {
   cache.clear();
+  errorAt.clear();
   inflight.clear();
   fetchSeq.clear();
   notify();

@@ -12,6 +12,7 @@ import { useChannelStateStore } from '../stores/channelStateStore';
 import {
   clearTabHoverCache,
   getCachedTabHover,
+  hasTabHoverError,
   prefetchTabHover,
   twitchPreviewUrl,
 } from './tabHoverCache';
@@ -380,5 +381,44 @@ describe('tabHoverCache', () => {
     expect(r1?.title).toBe('Deduped live title');
     expect(r2).toEqual(r1);
     expect(getCachedTabHover('twitch', 'kathi', true)?.title).toBe('Deduped live title');
+  });
+
+  it('calls resolve_stream_for_login and get_user_videos concurrently for offline Twitch tabs with channelId', async () => {
+    const resolveDef = deferred<TwitchStream | null>();
+    const videosDef = deferred<[TwitchVideo[], string | null]>();
+    const calls: string[] = [];
+
+    vi.mocked(invoke).mockImplementation((cmd) => {
+      calls.push(String(cmd));
+      if (cmd === 'resolve_stream_for_login') return resolveDef.promise;
+      if (cmd === 'get_user_videos') return videosDef.promise;
+      return Promise.resolve(null);
+    });
+
+    const pending = prefetchTabHover('twitch', 'kathi', {
+      channelId: '42',
+      knownLive: false,
+    });
+
+    expect(calls).toEqual(['resolve_stream_for_login', 'get_user_videos']);
+
+    resolveDef.resolve(makeStream({ is_live: false, user_id: '42', title: 'Last stream' }));
+    videosDef.resolve([[makeVideo()], null]);
+    const res = await pending;
+    expect(res?.live).toBe(false);
+    expect(res?.recentVod?.title).toBe('Yesterday marathon');
+  });
+
+  it('tracks a 10s negative error cooldown when an unknown tab fetch fails', async () => {
+    vi.mocked(invoke).mockRejectedValueOnce(new Error('network down'));
+    const res = await prefetchTabHover('kick', 'brokenchan');
+    expect(res).toBeNull();
+    expect(hasTabHoverError('kick', 'brokenchan')).toBe(true);
+
+    vi.advanceTimersByTime(9_999);
+    expect(hasTabHoverError('kick', 'brokenchan')).toBe(true);
+
+    vi.advanceTimersByTime(1);
+    expect(hasTabHoverError('kick', 'brokenchan')).toBe(false);
   });
 });

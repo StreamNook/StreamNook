@@ -37,33 +37,66 @@ export function scoreItem(item: PaletteItem, queryLower: string): number {
   if (subtitle.includes(queryLower)) return 300;
   if (keywords.includes(queryLower)) return 200;
 
-  const haystack = `${title} ${subtitle} ${keywords}`;
+  const maxGaps = queryLower.length * 2;
   let lastIdx = -1;
   let gaps = 0;
   for (const ch of queryLower) {
-    const nextIdx = haystack.indexOf(ch, lastIdx + 1);
+    const nextIdx = title.indexOf(ch, lastIdx + 1);
     if (nextIdx === -1) return -1;
-    if (lastIdx !== -1) gaps += nextIdx - lastIdx - 1;
+    if (lastIdx !== -1) {
+      gaps += nextIdx - lastIdx - 1;
+      if (gaps > maxGaps) return -1;
+    }
     lastIdx = nextIdx;
   }
   return 100 - Math.min(gaps, 80);
 }
 
+export function matchTier(score: number): number {
+  if (score >= EXACT_MATCH_SCORE) return 4;
+  if (score >= PREFIX_MATCH_FLOOR) return 3;
+  if (score >= 400) return 2;
+  if (score >= 200) return 1;
+  return 0;
+}
+
+export function compareStreamerItems(
+  a: Pick<PaletteItem, 'score' | 'channel'>,
+  b: Pick<PaletteItem, 'score' | 'channel'>,
+): number {
+  const tierDiff = matchTier(b.score ?? 0) - matchTier(a.score ?? 0);
+  if (tierDiff !== 0) return tierDiff;
+  const liveDiff = Number(Boolean(b.channel?.live)) - Number(Boolean(a.channel?.live));
+  if (liveDiff !== 0) return liveDiff;
+  const viewerDiff = (b.channel?.viewers ?? 0) - (a.channel?.viewers ?? 0);
+  if (viewerDiff !== 0) return viewerDiff;
+  return (b.score ?? 0) - (a.score ?? 0);
+}
+
+function isPromotableChannel(item: Pick<PaletteItem, 'section' | 'channel'>): boolean {
+  return item.section !== 'Streamers' || item.channel === undefined || item.channel.live;
+}
+
 export function orderSections(
   base: readonly PaletteSection[],
-  items: readonly Pick<PaletteItem, 'section' | 'score'>[],
+  items: readonly Pick<PaletteItem, 'section' | 'score' | 'channel'>[],
   prefer: readonly PaletteSection[] = [],
 ): PaletteSection[] {
   const exact = new Set<PaletteSection>();
+  const promotableExact = new Set<PaletteSection>();
   for (const it of items) {
-    if (it.score === EXACT_MATCH_SCORE || it.score === EXACT_ALIAS_SCORE) exact.add(it.section);
+    if (it.score === EXACT_MATCH_SCORE || it.score === EXACT_ALIAS_SCORE) {
+      exact.add(it.section);
+      if (isPromotableChannel(it)) promotableExact.add(it.section);
+    }
   }
-  const rank = (s: PaletteSection) => {
+  const rank = (s: PaletteSection, allowed: ReadonlySet<PaletteSection>) => {
+    if (!allowed.has(s)) return prefer.length;
     const i = prefer.indexOf(s);
     return i === -1 ? prefer.length : i;
   };
   if (exact.size > 0) {
-    const first = base.filter((s) => exact.has(s)).sort((a, b) => rank(a) - rank(b));
+    const first = base.filter((s) => exact.has(s)).sort((a, b) => rank(a, promotableExact) - rank(b, promotableExact));
     return [...first, ...base.filter((s) => !exact.has(s))];
   }
 
@@ -86,11 +119,11 @@ export function orderSections(
     if (score < PREFIX_MATCH_FLOOR) continue;
     const idx = baseIndex.get(it.section);
     if (idx !== undefined && idx < firstPreferIdx) return [...base];
-    if (preferSet.has(it.section)) promoted.add(it.section);
+    if (preferSet.has(it.section) && isPromotableChannel(it)) promoted.add(it.section);
   }
   if (promoted.size === 0) return [...base];
 
-  const first = base.filter((s) => promoted.has(s)).sort((a, b) => rank(a) - rank(b));
+  const first = base.filter((s) => promoted.has(s)).sort((a, b) => rank(a, promoted) - rank(b, promoted));
   return [...first, ...base.filter((s) => !promoted.has(s))];
 }
 

@@ -322,7 +322,7 @@ const StreamItem = memo(({
             {showExpanded && (
                 <div className={`flex flex-col items-end flex-shrink-0 ${ROW_REVEAL}`}>
                     <div
-                        className="flex h-5 items-center gap-1.5 text-xs text-textSecondary"
+                        className="flex h-5 items-center gap-1.5 text-xs tabular-nums text-textSecondary"
                         aria-label={`Live, ${stream.viewer_count.toLocaleString()} viewers`}
                     >
                         <span className="blend-live-dot" aria-hidden />
@@ -1081,19 +1081,9 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
                 />
                 <div
                     aria-hidden
-                    className="absolute inset-0 z-0 transition-opacity duration-200 ease-out pointer-events-none"
+                    className="sn-sidebar-glass absolute inset-0 z-0 transition-opacity duration-200 ease-out pointer-events-none"
                     style={{
                         opacity: blurReady ? 1 : 0,
-                        // Glassiness-aware frosted backing — tracks the global
-                        // Glassiness slider in lockstep with every other glass
-                        // surface. Same two-part recipe as .glass-panel: an opaque
-                        // tertiary base fades IN as --glass-strength drops toward 0
-                        // (so the panel goes fully solid at 0%), with the signature
-                        // dark tint always layered on top via background-image.
-                        backgroundColor: 'color-mix(in srgb, var(--color-background-tertiary) calc((1 - var(--glass-strength)) * 100%), transparent)',
-                        backgroundImage: 'linear-gradient(rgba(26, 26, 27, 0.75), rgba(26, 26, 27, 0.75))',
-                        // Frost scales with the slider; the html[data-glass="off"]
-                        // floor hard-strips any remaining blur at 0%.
                         backdropFilter: blurReady ? 'blur(calc(24px * var(--glass-strength)))' : undefined,
                         WebkitBackdropFilter: blurReady ? 'blur(calc(24px * var(--glass-strength)))' : undefined,
                     }}

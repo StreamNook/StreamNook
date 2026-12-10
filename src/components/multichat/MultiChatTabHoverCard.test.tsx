@@ -219,7 +219,7 @@ describe('MultiChatTabHoverCard', () => {
     expect(inactiveEl.textContent).toContain('Inactive tab live title');
     expect(inactiveEl.textContent).toContain('Just Chatting');
     expect(inactiveEl.textContent).toContain('850');
-    expect(inactiveEl.textContent).toContain('3 unread messages');
+    expect(inactiveEl.textContent).toContain('3 unread mentions');
   });
 
   it('updates already-mounted TabHoverBody on late prefetch (>300ms) and TooltipManager ResizeObserver re-measures', async () => {
@@ -550,7 +550,7 @@ describe('MultiChatTabHoverCard', () => {
     const offlineEl = host.querySelector('[data-testid="offline"]')!;
     expect(offlineEl.textContent).toContain('Offline');
     expect(offlineEl.textContent).not.toContain('offchannel');
-    expect(offlineEl.textContent).toContain('1 unread message');
+    expect(offlineEl.textContent).toContain('1 unread mention');
     expect(offlineEl.textContent).toContain('Latest VOD');
     expect(offlineEl.textContent).toContain('Yesterday Cozy VOD');
     expect(offlineEl.textContent).toContain('1:30:00');
@@ -580,7 +580,7 @@ describe('MultiChatTabHoverCard', () => {
     const unknownEl = host.querySelector('[data-testid="unknown"]')!;
     expect(unknownEl.textContent).toContain('Checking stream status...');
     expect(unknownEl.textContent).not.toContain('Offline');
-    expect(unknownEl.textContent).toContain('2 unread messages');
+    expect(unknownEl.textContent).toContain('2 unread mentions');
 
     vi.mocked(invoke).mockResolvedValueOnce(
       makeStream({
@@ -789,5 +789,128 @@ describe('MultiChatTabHoverCard', () => {
     const expectedStamp = Math.floor(Date.now() / 60_000);
     const previewImg = document.body.querySelector(`img[src*="?sn=${expectedStamp}"]`);
     expect(previewImg).not.toBeNull();
+  });
+
+  it('keeps TooltipManager inside a short 360x290 viewport without flipping off the top and dismisses on Escape', async () => {
+    const callbacks: Array<ResizeObserverCallback> = [];
+    const observedNodes: Element[] = [];
+    class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(cb);
+      }
+      observe(el: Element) {
+        observedNodes.push(el);
+      }
+      disconnect() {}
+      unobserve() {}
+    }
+    vi.stubGlobal('ResizeObserver', MockResizeObserver);
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 290 });
+
+    await act(async () => {
+      root.render(<TooltipManager />);
+    });
+
+    const rect = { left: 20, top: 10, right: 110, bottom: 40, width: 90, height: 30 } as DOMRect;
+    act(() => {
+      useTooltipStore
+        .getState()
+        .showTooltip('short-win', <div data-testid="short-card">Tall card</div>, rect, 'bottom');
+    });
+
+    const measuredNode = observedNodes[observedNodes.length - 1] as HTMLDivElement;
+    Object.defineProperty(measuredNode, 'offsetWidth', { configurable: true, value: 288 });
+    Object.defineProperty(measuredNode, 'offsetHeight', { configurable: true, value: 245 });
+
+    act(() => {
+      callbacks[callbacks.length - 1](
+        [
+          {
+            target: measuredNode,
+            contentRect: { width: 288, height: 245 } as DOMRectReadOnly,
+          } as unknown as ResizeObserverEntry,
+        ],
+        {} as ResizeObserver,
+      );
+    });
+
+    const outer = measuredNode.parentElement as HTMLElement;
+    const topPx = parseFloat(outer.style.top);
+    expect(topPx).toBeGreaterThanOrEqual(12);
+    expect(topPx + 245).toBeLessThanOrEqual(290 - 12);
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(useTooltipStore.getState().isVisible).toBe(false);
+  });
+
+  it('deduplicates identical offline VOD title, uses red unread mention pill, and leaves Checking on terminal IPC failure', async () => {
+    useTabLiveStore.setState({
+      live: {
+        'twitch:dupchan': {
+          live: false,
+          viewer_count: null,
+          category: null,
+          title: null,
+        },
+      },
+    });
+    vi.mocked(invoke)
+      .mockResolvedValueOnce(
+        makeStream({
+          user_login: 'dupchan',
+          user_id: '91',
+          is_live: false,
+          title: 'Ranked Grind Day 5',
+          game_name: 'Valorant',
+        }),
+      )
+      .mockResolvedValueOnce([
+        [makeVideo({ title: '  ranked grind day 5  ' })],
+        null,
+      ]);
+
+    await act(async () => {
+      root.render(
+        <div data-testid="dup-offline">
+          <TabHoverBody
+            entry={{ channel: 'dupchan', channelId: '91', provider: 'twitch' }}
+            unread={2}
+            isVisible={false}
+            thumbStamp={1}
+          />
+        </div>,
+      );
+    });
+
+    const dupEl = host.querySelector('[data-testid="dup-offline"]')!;
+    const matches = dupEl.textContent?.match(/Ranked Grind Day 5/gi) ?? [];
+    expect(matches).toHaveLength(1);
+    expect(dupEl.textContent).toContain('Latest VOD');
+    expect(dupEl.textContent).toContain('2 unread mentions');
+    const unreadPill = dupEl.querySelector('span[class*="var(--color-unread"]');
+    expect(unreadPill).not.toBeNull();
+    expect(unreadPill?.className).toContain('text-white');
+
+    vi.mocked(invoke).mockRejectedValueOnce(new Error('offline ipc error'));
+    await act(async () => {
+      root.render(
+        <div data-testid="failed-unknown">
+          <TabHoverBody
+            entry={{ channel: 'errchan', provider: 'kick' }}
+            unread={0}
+            isVisible={false}
+            thumbStamp={1}
+          />
+        </div>,
+      );
+      await Promise.resolve();
+    });
+
+    const failedEl = host.querySelector('[data-testid="failed-unknown"]')!;
+    expect(failedEl.textContent).toContain('Stream status unavailable');
+    expect(failedEl.textContent).not.toContain('Checking stream status...');
   });
 });

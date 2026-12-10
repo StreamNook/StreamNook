@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   EXACT_MATCH_SCORE,
   PREFIX_MATCH_FLOOR,
+  compareStreamerItems,
   orderSections,
   scoreItem,
   stillMatchingChannels,
@@ -145,5 +146,97 @@ test('stillMatchingChannels clears below 2 chars and retains matching channels o
   assert.deepEqual(
     stillMatchingChannels(rows, 'sh').map((r) => r.id),
     ['streamer.2'],
+  );
+});
+
+test('subsequence fuzzy fallback ignores subtitle/keywords noise and caps gaps on title', () => {
+  const drops = item({
+    id: 'qa.openDrops',
+    title: 'Open Drops center',
+    subtitle: 'Active campaigns, claimed rewards, automation status',
+    keywords: 'drops campaigns rewards automation inventory',
+  });
+  const changelog = item({
+    id: 'qa.openWhatsNew',
+    title: 'Changelog',
+    subtitle: 'Release notes for every version, and updates',
+    keywords: 'changelog whats new whatsnew updates update release notes version',
+  });
+  const theater = item({
+    id: 'window.toggleFullscreen',
+    title: 'Theater mode',
+    subtitle: 'Fill the whole screen with the stream and its docked chat',
+    keywords: 'fullscreen full screen borderless taskbar immersive window maximize theater',
+  });
+
+  assert.equal(scoreItem(drops, 'valorant'), -1);
+  assert.equal(scoreItem(changelog, 'valorant'), -1);
+  assert.equal(scoreItem(theater, 'valorant'), -1);
+});
+
+test('Browse VALORANT scores exact via exactNames and offline Streamers do not outrank exact Settings', () => {
+  const browseValorant = item({
+    id: 'category.browse.VALORANT',
+    section: 'Categories',
+    title: 'Browse VALORANT',
+    keywords: 'category browse valorant',
+    exactNames: ['VALORANT'],
+  });
+  assert.equal(scoreItem(browseValorant, 'valorant'), EXACT_MATCH_SCORE);
+
+  const offlineChat = {
+    section: 'Streamers' as const,
+    score: EXACT_MATCH_SCORE,
+    channel: {
+      login: 'chat',
+      provider: 'twitch' as const,
+      live: false,
+      viewers: 0,
+      game: '',
+      streamTitle: '',
+      startedAt: '',
+      verified: false,
+    },
+  };
+  const liveChat = {
+    ...offlineChat,
+    channel: { ...offlineChat.channel, live: true, viewers: 400 },
+  };
+  const settingsChat = { section: 'Settings' as const, score: EXACT_MATCH_SCORE };
+
+  const offlineOrder = orderSections(BASE, [settingsChat, offlineChat], ['Followed Channels', 'Streamers']);
+  assert.equal(offlineOrder.indexOf('Settings') < offlineOrder.indexOf('Streamers'), true);
+
+  const liveOrder = orderSections(BASE, [settingsChat, liveChat], ['Followed Channels', 'Streamers']);
+  assert.equal(liveOrder[0], 'Streamers');
+});
+
+test('compareStreamerItems prioritizes live channels over offline squat accounts within the same match tier', () => {
+  const offlineSquat = {
+    score: 698,
+    channel: {
+      login: 'tarik1',
+      provider: 'twitch' as const,
+      live: false,
+      viewers: 0,
+      game: '',
+      streamTitle: '',
+      startedAt: '',
+      verified: false,
+    },
+  };
+  const liveSmall = {
+    score: 690,
+    channel: { ...offlineSquat.channel, login: 'tarik_small', live: true, viewers: 150 },
+  };
+  const liveBig = {
+    score: 685,
+    channel: { ...offlineSquat.channel, login: 'tarik_official_live', live: true, viewers: 18000 },
+  };
+
+  const sorted = [offlineSquat, liveSmall, liveBig].sort(compareStreamerItems);
+  assert.deepEqual(
+    sorted.map((c) => c.channel.login),
+    ['tarik_official_live', 'tarik_small', 'tarik1'],
   );
 });

@@ -65,7 +65,7 @@ const TitleBar = () => {
   // whole-store subscription, so the title bar re-rendered on every unrelated
   // store tick.
   const { openSettings, setShowDropsOverlay, setShowMarketplaceOverlay, setShowBadgesOverlay, toggleTheaterMode, toggleWindowFullscreen, toggleKeepOnTop } = useAppStore.getState();
-  const { dropProgressActive, dropProgressComplete, dropsDoneKey, dropsOpen, isTheaterMode, streamUrl, currentMediaType, settings, updateInfo } = useAppStore(
+  const { dropProgressActive, dropProgressComplete, dropsDoneKey, dropsOpen, isCommandPaletteOpen, isTheaterMode, streamUrl, currentMediaType, settings, updateInfo } = useAppStore(
     useShallow((s) => ({
       dropProgressActive: s.dropProgressActive,
       dropProgressComplete: s.dropProgressComplete,
@@ -73,6 +73,7 @@ const TitleBar = () => {
       // box back for that one only; a different finished campaign checks again.
       dropsDoneKey: s.liveDropProgress?.current_campaign ?? '',
       dropsOpen: s.showDropsOverlay,
+      isCommandPaletteOpen: s.isCommandPaletteOpen,
       isTheaterMode: s.isTheaterMode,
       streamUrl: s.streamUrl,
       currentMediaType: s.currentMediaType,
@@ -114,9 +115,18 @@ const TitleBar = () => {
   // source the overlay cards and detail panel trust, keeping all three aligned.
   const [liveProgress, setLiveProgress] = useState<DropProgress[]>([]);
   const [showDropsPreview, setShowDropsPreview] = useState(false);
+  if (isCommandPaletteOpen && showDropsPreview) {
+    setShowDropsPreview(false);
+  }
   const [previewPos, setPreviewPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const dropsButtonRef = useRef<HTMLDivElement>(null);
   const previewTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    if (!isCommandPaletteOpen || !previewTimeoutRef.current) return;
+    clearTimeout(previewTimeoutRef.current);
+    previewTimeoutRef.current = null;
+  }, [isCommandPaletteOpen]);
 
   // Dynamic badge icon state
   const [badgeImages, setBadgeImages] = useState<string[]>([]);
@@ -357,11 +367,12 @@ const TitleBar = () => {
 
   // Handle hover preview show/hide with delay
   const handleDropsMouseEnter = () => {
+    if (isCommandPaletteOpen) return;
     if (previewTimeoutRef.current) {
       clearTimeout(previewTimeoutRef.current);
     }
     previewTimeoutRef.current = setTimeout(() => {
-      if (dropProgressActive && dropProgress?.current_drop) {
+      if (dropProgressActive && dropProgress?.current_drop && !useAppStore.getState().isCommandPaletteOpen) {
         setShowDropsPreview(true);
       }
     }, 300); // 300ms delay before showing preview

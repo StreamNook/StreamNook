@@ -238,6 +238,9 @@ export interface PaletteItem {
   favorite?: boolean;
   shortcut?: string;
   channel?: PaletteChannel;
+  keepOpen?: boolean;
+  skipRecent?: boolean;
+  external?: boolean;
 }
 
 export interface PaletteChannel {
@@ -314,6 +317,15 @@ export async function copyToClipboard(text: string, successMessage?: string): Pr
   } catch (err) {
     Logger.warn('[CommandPalette] clipboard write failed:', err);
     useAppStore.getState().addToast('Copy failed', 'error');
+  }
+}
+
+async function openExternalBrowserUrl(url: string): Promise<void> {
+  try {
+    await invoke('open_browser_url', { url });
+  } catch (e) {
+    Logger.warn('[CommandPalette] open_browser_url failed:', e);
+    useAppStore.getState().addToast("Couldn't open link in your browser", 'error');
   }
 }
 
@@ -919,14 +931,11 @@ function buildQuickActions(): PaletteItem[] {
       subtitle: 'Launches in your OS default browser (explicit external)',
       keywords: 'open browser twitch web current stream external',
       icon: { kind: 'provider', provider: 'twitch' },
+      external: true,
       run: async () => {
         const stream = requireStream();
         if (!stream) return;
-        try {
-          await invoke('open_browser_url', { url: `https://www.twitch.tv/${stream.user_login}` });
-        } catch (e) {
-          Logger.warn('[CommandPalette] open_browser_url failed:', e);
-        }
+        await openExternalBrowserUrl(`https://www.twitch.tv/${stream.user_login}`);
       },
     },
     {
@@ -936,14 +945,11 @@ function buildQuickActions(): PaletteItem[] {
       subtitle: 'Opens schedule in browser',
       keywords: 'schedule go live time when external',
       icon: { kind: 'lucide', name: 'calendar' },
+      external: true,
       run: async () => {
         const stream = requireStream();
         if (!stream) return;
-        try {
-          await invoke('open_browser_url', { url: streamSocialUrl(stream.user_login, 'schedule') });
-        } catch (e) {
-          Logger.warn('[CommandPalette] open_browser_url failed:', e);
-        }
+        await openExternalBrowserUrl(streamSocialUrl(stream.user_login, 'schedule'));
       },
     },
   );
@@ -1043,13 +1049,8 @@ function buildQuickActions(): PaletteItem[] {
       subtitle: 'Opens the StreamNook issues page in your browser',
       keywords: 'github issue bug report feedback help',
       icon: { kind: 'social', platform: 'github' },
-      run: async () => {
-        try {
-          await invoke('open_browser_url', { url: 'https://github.com/StreamNook/StreamNook/issues/new' });
-        } catch (e) {
-          Logger.warn('[CommandPalette] open_browser_url failed:', e);
-        }
-      },
+      external: true,
+      run: () => openExternalBrowserUrl('https://github.com/StreamNook/StreamNook/issues/new'),
     },
     {
       id: 'qa.githubRepo',
@@ -1058,13 +1059,8 @@ function buildQuickActions(): PaletteItem[] {
       subtitle: 'Source, releases, discussions',
       keywords: 'github repo source code repository',
       icon: { kind: 'social', platform: 'github' },
-      run: async () => {
-        try {
-          await invoke('open_browser_url', { url: 'https://github.com/StreamNook/StreamNook' });
-        } catch (e) {
-          Logger.warn('[CommandPalette] open_browser_url failed:', e);
-        }
-      },
+      external: true,
+      run: () => openExternalBrowserUrl('https://github.com/StreamNook/StreamNook'),
     },
   );
 
@@ -1512,13 +1508,8 @@ export function getCurrentStreamSocialItems(): PaletteItem[] {
     subtitle: link.url.replace(/^https?:\/\/(www\.)?/, ''),
     keywords: `social ${link.name} ${link.title} ${stream.user_name} ${link.url}`.toLowerCase(),
     icon: { kind: 'social', platform: link.platform },
-    run: async () => {
-      try {
-        await invoke('open_browser_url', { url: link.url });
-      } catch (e) {
-        Logger.warn('[CommandPalette] social link open failed:', e);
-      }
-    },
+    external: true,
+    run: () => openExternalBrowserUrl(link.url),
   }));
 }
 
@@ -1660,6 +1651,7 @@ export async function searchTwitchCategories(query: string): Promise<PaletteItem
           subtitle: 'Open the Home category page',
           icon: { kind: 'category', boxArtUrl: box },
           keywords: `category browse ${name.toLowerCase()}`,
+          exactNames: [name],
           run: () => useAppStore.getState().navigateToCategoryByName(name),
         },
         {

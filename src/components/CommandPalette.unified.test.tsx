@@ -120,24 +120,26 @@ describe('CommandPalette unified overhaul', () => {
       root.render(React.createElement(CommandPalette));
     });
 
-    const dialog = host.querySelector('[role="dialog"]');
+    const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
     expect(dialog?.getAttribute('aria-modal')).toBe('true');
+    expect(dialog?.parentElement?.className).toContain('z-[var(--sn-z-command-palette)]');
 
-    const input = host.querySelector('input[role="combobox"]');
-    const listbox = host.querySelector('[role="listbox"]');
+    const input = document.body.querySelector('input[role="combobox"]');
+    const listbox = document.body.querySelector('[role="listbox"]');
     expect(input).not.toBeNull();
     expect(listbox).not.toBeNull();
     expect(input?.getAttribute('aria-controls')).toBe(listbox?.getAttribute('id'));
     expect(input?.getAttribute('aria-expanded')).toBe('true');
 
-    const options = Array.from(host.querySelectorAll('[role="option"]'));
+    const options = Array.from(document.body.querySelectorAll('[role="option"]'));
     expect(options.length).toBeGreaterThan(0);
     for (const opt of options) {
       expect(opt.tagName).toBe('DIV');
       expect(opt.getAttribute('tabindex')).toBe('-1');
     }
-    expect(host.querySelector('button button')).toBeNull();
+    expect(document.body.querySelector('button button')).toBeNull();
   });
 
   it('renders true X SVG on social link rows and zero single-letter tiles on static/settings/tips rows', async () => {
@@ -166,10 +168,10 @@ describe('CommandPalette unified overhaul', () => {
       root.render(React.createElement(CommandPalette));
     });
 
-    const xPath = host.querySelector('svg path[d^="M18.901 1.153"]');
+    const xPath = document.body.querySelector('svg path[d^="M18.901 1.153"]');
     expect(xPath).not.toBeNull();
 
-    const options = Array.from(host.querySelectorAll('[role="option"]'));
+    const options = Array.from(document.body.querySelectorAll('[role="option"]'));
     expect(options.length).toBeGreaterThan(5);
     for (const opt of options) {
       const hasGraphic = opt.querySelector('svg, img') !== null;
@@ -209,14 +211,14 @@ describe('CommandPalette unified overhaul', () => {
       root.render(React.createElement(CommandPalette));
     });
 
-    expect(host.textContent).toContain('Searching channels…');
-    expect(host.textContent).not.toContain('No results');
+    expect(document.body.textContent).toContain('Searching channels…');
+    expect(document.body.textContent).not.toContain('No results');
 
     await act(async () => {
       vi.advanceTimersByTime(260);
     });
 
-    const input = host.querySelector('input[role="combobox"]') as HTMLInputElement;
+    const input = document.body.querySelector('input[role="combobox"]') as HTMLInputElement;
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
       setter?.call(input, 'zzzzfast');
@@ -239,7 +241,7 @@ describe('CommandPalette unified overhaul', () => {
       await Promise.resolve();
     });
 
-    expect(host.textContent).toContain('zzzzfastguy');
+    expect(document.body.textContent).toContain('zzzzfastguy');
 
     await act(async () => {
       resolveSlow([
@@ -253,8 +255,8 @@ describe('CommandPalette unified overhaul', () => {
       await Promise.resolve();
     });
 
-    expect(host.textContent).toContain('zzzzfastguy');
-    expect(host.textContent).not.toContain('zzzzslowguy');
+    expect(document.body.textContent).toContain('zzzzfastguy');
+    expect(document.body.textContent).not.toContain('zzzzslowguy');
   });
 
   it('gates Ctrl+Enter MultiNook dispatch and footer hint on isMainWindow()', async () => {
@@ -270,10 +272,10 @@ describe('CommandPalette unified overhaul', () => {
       root.render(React.createElement(CommandPalette));
     });
 
-    expect(host.textContent).toContain('MultiNook');
-    expect(host.querySelector('button[aria-label="Add to MultiNook"]')).not.toBeNull();
+    expect(document.body.textContent).toContain('MultiNook');
+    expect(document.body.querySelector('button[aria-label="Add to MultiNook"]')).not.toBeNull();
 
-    const dialog = host.querySelector('[role="dialog"]') as HTMLElement;
+    const dialog = document.body.querySelector('[role="dialog"]') as HTMLElement;
     await act(async () => {
       dialog.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }),
@@ -296,10 +298,10 @@ describe('CommandPalette unified overhaul', () => {
       root.render(React.createElement(CommandPalette));
     });
 
-    expect(host.textContent).not.toContain('MultiNook');
-    expect(host.querySelector('button[aria-label="Add to MultiNook"]')).toBeNull();
+    expect(document.body.textContent).not.toContain('MultiNook');
+    expect(document.body.querySelector('button[aria-label="Add to MultiNook"]')).toBeNull();
 
-    const nonMainDialog = host.querySelector('[role="dialog"]') as HTMLElement;
+    const nonMainDialog = document.body.querySelector('[role="dialog"]') as HTMLElement;
     await act(async () => {
       nonMainDialog.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }),
@@ -319,7 +321,7 @@ describe('CommandPalette unified overhaul', () => {
     });
 
     const summitOptions = () =>
-      Array.from(host.querySelectorAll('[role="option"]')).filter((el) => el.textContent?.includes('summit1g'));
+      Array.from(document.body.querySelectorAll('[role="option"]')).filter((el) => el.textContent?.includes('summit1g'));
 
     const openPalette = async (
       followedStreams: (typeof liveTwitchStream)[],
@@ -389,5 +391,130 @@ describe('CommandPalette unified overhaul', () => {
 
     await openPalette([liveTwitchStream], '', 206);
     expect(summitOptions()).toHaveLength(1);
+  });
+
+  it('keeps palette open on tip.search without writing recents and closes on window-level Escape capture', async () => {
+    useAppStore.setState({
+      isCommandPaletteOpen: true,
+      commandPaletteSeed: '',
+      commandPaletteOpenedAt: 300,
+    });
+
+    await act(async () => {
+      root.render(React.createElement(CommandPalette));
+    });
+
+    const tipRow = Array.from(document.body.querySelectorAll('[role="option"]')).find((el) =>
+      el.textContent?.includes('Search for a streamer or game'),
+    ) as HTMLElement | undefined;
+    expect(tipRow).toBeDefined();
+
+    await act(async () => {
+      tipRow?.click();
+      await Promise.resolve();
+    });
+
+    expect(useAppStore.getState().isCommandPaletteOpen).toBe(true);
+    expect(loadRecentCommandIds()).not.toContain('tip.search');
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    expect(useAppStore.getState().isCommandPaletteOpen).toBe(false);
+  });
+
+  it('keeps activeId pinned on local exact match and user-moved selection when async remote results arrive', async () => {
+    let resolveRemote!: (v: unknown) => void;
+    mocks.invoke.mockImplementation((cmd: unknown) => {
+      if (cmd === 'search_channels') {
+        return new Promise((r) => {
+          resolveRemote = r;
+        });
+      }
+      return Promise.resolve(null);
+    });
+
+    useAppStore.setState({
+      isCommandPaletteOpen: true,
+      commandPaletteSeed: 'chat',
+      commandPaletteOpenedAt: 301,
+    });
+
+    await act(async () => {
+      root.render(React.createElement(CommandPalette));
+    });
+
+    const selectedBefore = document.body.querySelector('[role="option"][aria-selected="true"]');
+    expect(selectedBefore?.textContent).toContain('Chat');
+
+    await act(async () => {
+      vi.advanceTimersByTime(260);
+    });
+
+    await act(async () => {
+      resolveRemote([
+        {
+          ...liveTwitchStream,
+          user_id: '777',
+          user_login: 'chat',
+          user_name: 'chat',
+          is_live: true,
+          viewer_count: 5000,
+        },
+      ]);
+      await Promise.resolve();
+    });
+
+    const optionsAfter = Array.from(document.body.querySelectorAll('[role="option"]'));
+    expect(optionsAfter[0]?.textContent).toContain('chat');
+    const selectedAfter = document.body.querySelector('[role="option"][aria-selected="true"]');
+    expect(selectedAfter?.textContent).toContain('Chat');
+    expect(selectedAfter).not.toBe(optionsAfter[0]);
+
+    const dialog = document.body.querySelector('[role="dialog"]') as HTMLElement;
+    const input = document.body.querySelector('input[role="combobox"]') as HTMLInputElement;
+    let resolveMoved!: (v: unknown) => void;
+    mocks.invoke.mockImplementation((cmd: unknown) => {
+      if (cmd === 'search_channels') {
+        return new Promise((r) => {
+          resolveMoved = r;
+        });
+      }
+      return Promise.resolve(null);
+    });
+
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, 'sett');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    await act(async () => {
+      dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    });
+
+    const movedBefore = document.body.querySelector('[role="option"][aria-selected="true"]')?.textContent;
+    expect(movedBefore).toBeTruthy();
+
+    await act(async () => {
+      vi.advanceTimersByTime(260);
+    });
+
+    await act(async () => {
+      resolveMoved([
+        {
+          ...liveTwitchStream,
+          user_id: '888',
+          user_login: 'sett',
+          user_name: 'sett',
+          is_live: true,
+          viewer_count: 9000,
+        },
+      ]);
+      await Promise.resolve();
+    });
+
+    const movedAfter = document.body.querySelector('[role="option"][aria-selected="true"]')?.textContent;
+    expect(movedAfter).toBe(movedBefore);
   });
 });

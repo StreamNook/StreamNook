@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import {
   Activity,
   AlarmClockOff,
@@ -89,6 +89,10 @@ import { socialBrandColor } from '../../utils/socialBrandColor';
 
 const TILE_BEVEL = 'var(--bevel-tile)';
 const AVATAR_DEBOUNCE_MS = 200;
+
+function tileTintStyle(tint?: string): CSSProperties | undefined {
+  return tint ? ({ '--sn-tile-tint': tint } as CSSProperties) : undefined;
+}
 
 const SECTION_TINTS: Partial<Record<PaletteSection, string>> = {
   Settings: 'rgba(165, 170, 170, 0.20)',
@@ -214,12 +218,8 @@ function PaletteCategoryIcon({
         </div>
       ) : (
         <div
-          className="grid h-[34px] w-[26px] place-items-center rounded-[5px] text-textSecondary"
-          style={{
-            background: SECTION_TINTS.Categories,
-            boxShadow: TILE_BEVEL,
-            border: '1px solid transparent',
-          }}
+          className="sn-palette-tile grid h-[34px] w-[26px] place-items-center rounded-[5px] text-textSecondary"
+          style={tileTintStyle(SECTION_TINTS.Categories)}
         >
           <Gamepad2 size={14} strokeWidth={2} aria-hidden />
         </div>
@@ -302,8 +302,8 @@ export function PaletteRowIcon({ item }: { item: PaletteItem }) {
     const tint = SECTION_TINTS[item.section] ?? 'rgba(151, 177, 185, 0.18)';
     return (
       <div
-        className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-textPrimary"
-        style={{ background: tint, boxShadow: TILE_BEVEL, border: '1px solid transparent' }}
+        className="sn-palette-tile grid h-8 w-8 shrink-0 place-items-center rounded-md text-textPrimary"
+        style={tileTintStyle(tint)}
       >
         <Puzzle size={15} strokeWidth={2} aria-hidden />
       </div>
@@ -329,8 +329,8 @@ export function PaletteRowIcon({ item }: { item: PaletteItem }) {
           : `color-mix(in srgb, ${brandColor} 14%, transparent)`;
       return (
         <div
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-textPrimary"
-          style={{ background, boxShadow: TILE_BEVEL, border: '1px solid transparent' }}
+          className="sn-palette-tile grid h-8 w-8 shrink-0 place-items-center rounded-md text-textPrimary"
+          style={tileTintStyle(background)}
         >
           <SocialLogo platform={icon.platform} size={16} />
         </div>
@@ -339,18 +339,20 @@ export function PaletteRowIcon({ item }: { item: PaletteItem }) {
 
     case 'provider': {
       const tint = providerTint(icon.provider);
+      if (icon.provider === 'kick') {
+        return (
+          <div
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-[#53FC18]/[0.14] text-textPrimary [html[data-theme-tone=light]_&]:bg-textPrimary/[0.10]"
+            style={{ boxShadow: TILE_BEVEL, border: '1px solid transparent' }}
+          >
+            <ProviderMark provider={icon.provider} size={16} />
+          </div>
+        );
+      }
       return (
         <div
-          className={`grid h-8 w-8 shrink-0 place-items-center rounded-md text-textPrimary ${
-            icon.provider === 'kick'
-              ? 'bg-[#53FC18]/[0.14] [html[data-theme-tone=light]_&]:bg-textPrimary/[0.10]'
-              : ''
-          }`}
-          style={{
-            ...(tint ? { background: tint } : {}),
-            boxShadow: TILE_BEVEL,
-            border: '1px solid transparent',
-          }}
+          className="sn-palette-tile grid h-8 w-8 shrink-0 place-items-center rounded-md text-textPrimary"
+          style={tileTintStyle(tint)}
         >
           <ProviderMark provider={icon.provider} size={16} />
         </div>
@@ -360,12 +362,8 @@ export function PaletteRowIcon({ item }: { item: PaletteItem }) {
     case 'streamnook':
       return (
         <div
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-textPrimary"
-          style={{
-            background: 'color-mix(in srgb, var(--color-accent) 16%, transparent)',
-            boxShadow: TILE_BEVEL,
-            border: '1px solid transparent',
-          }}
+          className="sn-palette-tile grid h-8 w-8 shrink-0 place-items-center rounded-md text-textPrimary"
+          style={tileTintStyle('color-mix(in srgb, var(--color-accent) 16%, transparent)')}
         >
           <img src={streamnookLogo} alt="" className="h-[18px] w-[18px] rounded-[3px] object-contain" />
         </div>
@@ -382,8 +380,8 @@ export function PaletteRowIcon({ item }: { item: PaletteItem }) {
       const tint = icon.tint ?? SECTION_TINTS[item.section] ?? 'rgba(151, 177, 185, 0.18)';
       return (
         <div
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-textPrimary"
-          style={{ background: tint, boxShadow: TILE_BEVEL, border: '1px solid transparent' }}
+          className="sn-palette-tile grid h-8 w-8 shrink-0 place-items-center rounded-md text-textPrimary"
+          style={tileTintStyle(tint)}
         >
           <IconComponent size={15} strokeWidth={2} aria-hidden />
         </div>
