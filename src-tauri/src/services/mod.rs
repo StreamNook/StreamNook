@@ -348,6 +348,7 @@ pub mod inbound_link;
 pub mod slash_commands;
 pub mod chat_top_stack;
 pub mod watch_dock;
+pub mod reply_thread;
 // The dock's Commands card and Moderation card rules (slice 3).
 pub mod dock_pad;
 pub mod mod_snapshot;

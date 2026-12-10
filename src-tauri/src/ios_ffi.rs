@@ -188,6 +188,19 @@ pub fn mod_card_plan(input_json: String) -> String {
     crate::services::mod_snapshot::next_json(&input_json)
 }
 
+/// Reply-thread graph & live-merge plan (`services::reply_thread`), called synchronously over
+/// compact message descriptors so the iPhone and Rust share one canonical rule set.
+#[uniffi::export]
+pub fn reply_thread_plan(request_json: String) -> String {
+    crate::services::reply_thread::plan_json(&request_json)
+}
+
+/// Resolves the thread root ID for a message when another row in `messages_json` replies to it.
+#[uniffi::export]
+pub fn reply_thread_root(messages_json: String, message_id: String) -> Option<String> {
+    crate::services::reply_thread::root_json(&messages_json, &message_id)
+}
+
 /// Hands iOS `Locale.preferredLanguages` to the core's i18n service before boot so
 /// `Follow device language` resolves against iOS Language & Region settings.
 #[uniffi::export]
