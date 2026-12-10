@@ -224,7 +224,7 @@ describe('HighlightSoundRow', () => {
 
     const mutedPreview = getPreviewButton()!;
     expect(mutedPreview.disabled).toBe(true);
-    expect(mutedPreview.title).toBe('Muted at 0%');
+    expect(mutedPreview.getAttribute('title')).toBeNull();
     expect(mutedPreview.getAttribute('aria-label')).toBe('Muted at 0%');
     expect(host.textContent).toContain('0%');
     act(() => mutedPreview.click());

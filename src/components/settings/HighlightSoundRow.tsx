@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { Dropdown } from '../ui/Dropdown';
+import { Tooltip } from '../ui/Tooltip';
 import { useSoundOptions } from '../../hooks/useSoundOptions';
 import { playSound, type SoundRef } from '../../utils/notificationSound';
 import { IS_MOBILE } from '../../utils/platform';
@@ -91,17 +92,20 @@ export function HighlightSoundRow({
 
       {soundId && (
         <>
-          <button
-            type="button"
-            disabled={liveVolume === 0}
-            onClick={() => playSound(soundId, liveVolume)}
-            title={liveVolume === 0 ? 'Muted at 0%' : 'Preview sound'}
-            aria-label={liveVolume === 0 ? 'Muted at 0%' : 'Preview sound'}
-            className={`inline-flex items-center gap-1 text-textSecondary hover:text-textPrimary disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${IS_MOBILE ? 'min-h-[36px] px-2 py-1.5' : ''}`}
-          >
-            {liveVolume === 0 ? <VolumeX size={12} /> : <Volume2 size={12} />}
-            <span>Preview</span>
-          </button>
+          <Tooltip content={liveVolume === 0 ? 'Muted at 0%' : 'Preview sound'} delay={200}>
+            <span className="inline-flex">
+              <button
+                type="button"
+                disabled={liveVolume === 0}
+                onClick={() => playSound(soundId, liveVolume)}
+                aria-label={liveVolume === 0 ? 'Muted at 0%' : 'Preview sound'}
+                className={`inline-flex items-center gap-1 text-textSecondary hover:text-textPrimary disabled:opacity-40 disabled:cursor-not-allowed transition-colors ${IS_MOBILE ? 'min-h-[36px] px-2 py-1.5' : ''}`}
+              >
+                {liveVolume === 0 ? <VolumeX size={12} /> : <Volume2 size={12} />}
+                <span>Preview</span>
+              </button>
+            </span>
+          </Tooltip>
 
           <label className="inline-flex items-center gap-2">
             <span className="shrink-0">Cooldown</span>
