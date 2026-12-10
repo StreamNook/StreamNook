@@ -348,6 +348,8 @@ function ChatHeaderStats({
   );
 }
 
+const NO_TRAINS: readonly HypeTrainData[] = [];
+
 export interface ChatWidgetProps {
   channelOverride?: ChatWidgetChannelOverride;
   /** MultiChat only: the per-pane hype train (polled by MultiChatPane). The main
@@ -1706,10 +1708,14 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // celebration, or the train itself, has ended. `burst` counts level-ups so
   // each one throws another handful into the same canvas.
   const [chatContainerEl, setChatContainerEl] = useState<HTMLElement | null>(null);
-  const hypeConfettiEnabled = useAppStore((s) => s.settings.chat_design?.hype_confetti ?? true);
+  const showHypeTrain = useAppStore((s) => s.settings.chat_design?.show_hype_train !== false);
+  const hypeConfettiEnabled = useAppStore(
+    (s) => s.settings.chat_design?.show_hype_train !== false && s.settings.chat_design?.hype_confetti !== false,
+  );
   const [hypeConfetti, setHypeConfetti] = useState<{ burst: number; golden: boolean; colors: string[] } | null>(null);
   const throwHypeConfetti = useCallback((golden: boolean, colors: string[]) => {
-    if (useAppStore.getState().settings.chat_design?.hype_confetti === false) return;
+    const design = useAppStore.getState().settings.chat_design;
+    if (design?.show_hype_train === false || design?.hype_confetti === false) return;
     setHypeConfetti((prev) => ({ burst: (prev?.burst ?? 0) + 1, golden, colors }));
   }, []);
   const hypeConfettiDone = useCallback(() => setHypeConfetti(null), []);
@@ -5873,7 +5879,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
           {/* The hype train is the first card of the stack, under the header
               (no longer inside it), and stays mounted on every view. */}
           <HypeStackCard
-            trains={hypeTrains}
+            trains={showHypeTrain ? hypeTrains : NO_TRAINS}
             stack={topStack.control.hype}
             measure={topStack.measure}
             onLevelUp={throwHypeConfetti}
@@ -6831,6 +6837,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                     bits={channelState?.bits}
                     mode={pointsBalanceInline ? 'always' : 'hover'}
                     gains={walletGains}
+                    hideBitsBalance={look.hideBitsBalance}
                     open={showChannelPointsMenu}
                     onToggle={() => setShowChannelPointsMenu(!showChannelPointsMenu)}
                     chest={

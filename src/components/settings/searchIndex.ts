@@ -608,6 +608,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Chat',
     section: 'Hype Train',
+    title: 'Hype Train bar',
+    description: 'Show the hype train progress bar at the top of chat while a hype train runs. Hide hype train, hype train banner, progress bar.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Hype Train',
     title: 'Level-up confetti',
     description: 'Throws confetti down chat whenever a hype train levels up. Turn off to disable confetti altogether. Disable confetti, turn off confetti, stop confetti, hype train confetti.'
   },
@@ -1021,6 +1027,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Chat',
     section: 'Chat Input',
+    title: 'Default emote tab',
+    description: 'Which tab the emote picker opens on first. Falls back to the channel default when that tab is not available. Emote picker, starting tab, open tab, recent, favorites, 7TV.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Chat Input',
     title: 'Wallet balance',
     description: 'Show your channel points and bits beside the wallet button next to the message box always, only on hover, or hide the button. Hidden still brings it back whenever a bonus chest is waiting. Previously "Points balance", before that "Channel points balance".'
   },
@@ -1030,6 +1042,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     title: 'Show gains',
     parent: 'Wallet balance',
     description: 'A "+N" rises off the wallet button for every points gain (watching, the bonus chest, predictions) and for bits you buy, or only for the bonus chest. Hover the button to see why your points went up.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Chat Input',
+    title: 'Hide bits balance',
+    parent: 'Wallet balance',
+    description: 'Hides your bits balance on the wallet button and hover card while keeping channel points visible. Hide bits, bits balance, wallet.'
   },
   {
     tab: 'Chat',

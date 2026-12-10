@@ -28,6 +28,7 @@ export interface ComposerLook {
   showEmoteButton: boolean;
   showPointsBalance: boolean;
   pointsBalanceInline: boolean;
+  hideBitsBalance: boolean;
   walletGains: 'chest' | 'all';
   /** The room's modes for the chip at the field's end (null: none, or shown
    *  as the prompt instead). */
@@ -83,6 +84,7 @@ export function composerLook(
     showEmoteButton: !prefs?.hide_emote_button,
     showPointsBalance: !prefs?.hide_points_balance,
     pointsBalanceInline: !!prefs?.show_points_balance_inline,
+    hideBitsBalance: prefs?.hide_bits_balance === true,
     walletGains: prefs?.wallet_gains === 'chest' ? 'chest' : 'all',
     roomModesChip: roomModes && !roomModesAsPrompt ? roomModes : null,
     placeholder,

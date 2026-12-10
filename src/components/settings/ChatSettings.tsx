@@ -37,7 +37,7 @@ import { sideChatMin } from '../../mobile/watch/sideChat';
 import { useNameColorAdjust } from '../../hooks/useNameColor';
 import { CURRENCY_OPTIONS } from '../../services/currencyService';
 import { EVENT_CATEGORIES, EVENT_TEMPLATE_EXAMPLES, PROVIDER_CATEGORY_LABELS, PROVIDER_EVENT_CATEGORIES } from '../overlay/overlayConfig';
-import type { ChatEventCategory, ChatEventSettings, CommandFilter, PauseOn } from '../../types';
+import type { ChatEventCategory, ChatEventSettings, CommandFilter, DefaultEmoteTab, PauseOn } from '../../types';
 import { MentionPinsBlock } from '../mentions/MentionPins';
 import { SAMPLE_PINS } from './pinSamples';
 import { Minus, Plus } from 'phosphor-react';
@@ -676,6 +676,7 @@ const ChatSettings = ({
     pinned_start_collapsed: stored?.pinned_start_collapsed ?? true,
     polls_start_collapsed: stored?.polls_start_collapsed ?? false,
     predictions_start_collapsed: stored?.predictions_start_collapsed ?? false,
+    show_hype_train: stored?.show_hype_train ?? true,
     hype_confetti: stored?.hype_confetti ?? true,
     confetti_auto_clear: stored?.confetti_auto_clear ?? false,
     confetti_clear_seconds: stored?.confetti_clear_seconds ?? CONFETTI_CLEAR_DEFAULT_S,
@@ -1644,6 +1645,19 @@ const ChatSettings = ({
         description="The bar at the top of chat while a channel's hype train runs, and the confetti when it levels up."
       >
         <SettingsRow
+          title="Hype Train bar"
+          onReset={resetFor(['chat_design.show_hype_train', true])}
+          description="Show the hype train progress bar at the top of chat while a hype train runs."
+          control={
+            <Toggle
+              enabled={cd.show_hype_train}
+              onChange={() => setDesign({ show_hype_train: !cd.show_hype_train })}
+            />
+          }
+        />
+        {cd.show_hype_train && (
+        <>
+        <SettingsRow
           title="Level-up confetti"
           onReset={resetFor(['chat_design.hype_confetti', true])}
           description="Throws confetti down chat whenever a hype train levels up. Turn off to disable confetti altogether."
@@ -1686,6 +1700,8 @@ const ChatSettings = ({
             </SubControls>
           )}
         </SettingsRow>
+        )}
+        </>
         )}
       </SettingsSection>
 
@@ -3282,6 +3298,28 @@ const ChatSettings = ({
             />
           }
         />
+        <SettingsRow
+          title="Default emote tab"
+          onReset={resetFor(['chat_input.default_emote_tab', 'auto'])}
+          description="Which tab the emote picker opens on first. Falls back to the channel's default when that tab isn't available."
+        >
+          <Dropdown<DefaultEmoteTab>
+            value={settings.chat_input?.default_emote_tab ?? 'auto'}
+            onChange={(default_emote_tab) => setInput({ default_emote_tab })}
+            className="w-full"
+            ariaLabel="Default emote tab"
+            options={[
+              { value: 'auto', label: 'Platform default' },
+              { value: 'recent', label: 'Recent' },
+              { value: 'favorites', label: 'Favorites' },
+              { value: 'emoji', label: 'Emoji' },
+              { value: 'twitch', label: 'Twitch' },
+              { value: '7tv', label: '7TV' },
+              { value: 'bttv', label: 'BetterTTV' },
+              { value: 'ffz', label: 'FrankerFaceZ' },
+            ]}
+          />
+        </SettingsRow>
         {/* The phones' inbox tray: which end of the message bar it takes. */}
         {IS_MOBILE && (
           <SettingsRow
@@ -3337,6 +3375,18 @@ const ChatSettings = ({
                   />
                 }
               />
+              {(IS_MOBILE ? walletMode === 'always' : !settings.chat_input?.hide_points_balance) && (
+                <SubControl
+                  title="Hide bits balance"
+                  onReset={resetFor(['chat_input.hide_bits_balance', false])}
+                  control={
+                    <Toggle
+                      enabled={settings.chat_input?.hide_bits_balance ?? false}
+                      onChange={() => setInput({ hide_bits_balance: !(settings.chat_input?.hide_bits_balance ?? false) })}
+                    />
+                  }
+                />
+              )}
             </SubControls>
           )}
         </SettingsRow>

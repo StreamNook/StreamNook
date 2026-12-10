@@ -242,10 +242,14 @@ export const WatchScreen: React.FC = () => {
   // The hype train's level-up confetti, thrown over the chat column as on
   // desktop (ChatWidget): some lands on the composer's controls and stays
   // until a finger brushes or taps it off. `burst` counts level-ups.
-  const hypeConfettiEnabled = useAppStore((s) => s.settings.chat_design?.hype_confetti ?? true);
+  const showHypeTrain = useAppStore((s) => s.settings.chat_design?.show_hype_train !== false);
+  const hypeConfettiEnabled = useAppStore(
+    (s) => s.settings.chat_design?.show_hype_train !== false && s.settings.chat_design?.hype_confetti !== false,
+  );
   const [hypeConfetti, setHypeConfetti] = useState<{ burst: number; golden: boolean; colors: string[] } | null>(null);
   const throwHypeConfetti = useCallback((golden: boolean, colors: string[]) => {
-    if (useAppStore.getState().settings.chat_design?.hype_confetti === false) return;
+    const design = useAppStore.getState().settings.chat_design;
+    if (design?.show_hype_train === false || design?.hype_confetti === false) return;
     setHypeConfetti((prev) => ({ burst: (prev?.burst ?? 0) + 1, golden, colors }));
   }, []);
   const hypeConfettiDone = useCallback(() => setHypeConfetti(null), []);
@@ -2379,7 +2383,7 @@ export const WatchScreen: React.FC = () => {
                   // reading: shown over another room's chat it would be credited to the
                   // wrong channel. One compact strip, in the lower third too.
                   <HypeStackCard
-                    trains={streamScoped && currentHypeTrain ? [currentHypeTrain] : NO_TRAINS}
+                    trains={showHypeTrain && streamScoped && currentHypeTrain ? [currentHypeTrain] : NO_TRAINS}
                     stack={stackControl.hype}
                     measure={topStack.measure}
                     compact

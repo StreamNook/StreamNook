@@ -79,8 +79,10 @@ import { useStillChat } from '../../utils/lowPower';
 import { fitAmount } from '../../utils/fitNumber';
 import { fitHeaderDensity } from './fitHeaderDensity';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
-
-type ProviderTab = 'recent' | 'twitch' | 'bttv' | '7tv' | 'ffz' | 'favorites' | 'emoji' | 'kick' | 'youtube' | 'gifs';
+import {
+  resolveDefaultEmoteTab,
+  type EmoteProviderTab as ProviderTab,
+} from './defaultEmoteTab';
 /** While searching, the tabs filter the results: `all` is every source. */
 type SearchScope = 'all' | ProviderTab;
 type EmoteSource = Emote['provider'];
@@ -596,6 +598,16 @@ function EmotePickerPanelView({
   gifs: gifsSection = true,
   images = false,
 }: EmotePickerPanelProps) {
+  const pickerProvider = isWhisper ? 'whisper' : isTwitch ? 'twitch' : isKick ? 'kick' : isYouTube ? 'youtube' : null;
+  const defaultEmoteTab = useAppStore((s) => s.settings.chat_input?.default_emote_tab);
+  const resolvedDefault = resolveDefaultEmoteTab(defaultEmoteTab, {
+    isWhisper,
+    isTwitch,
+    isKick,
+    isYouTube,
+    hasPickerProvider: !!pickerProvider,
+  });
+
   const [mounted, setMounted] = useState(open);
   const [fullyClosed, setFullyClosed] = useState(!open);
   // Opening mounts the panel and cancels "fully closed" during render
@@ -605,6 +617,7 @@ function EmotePickerPanelView({
   const [detour, setDetour] = useState<'commands' | 'images' | null>(null);
   const showImages = useAppStore((s) => s.settings.chat_input?.image_uploader?.show_in_menu) ?? true;
   const imagesOn = images && showImages;
+  const coldOpening = open && !seenOpen && !mounted;
   if (open !== seenOpen) {
     setSeenOpen(open);
     if (open) {
@@ -616,11 +629,17 @@ function EmotePickerPanelView({
   const releasePicker = useCallback(() => setMounted(false), []);
   usePickerKeepWarm(!open && fullyClosed, releasePicker);
 
-  const [selectedProvider, setSelectedProvider] = useState<ProviderTab>(
-    isWhisper ? '7tv' : isTwitch ? 'twitch' : isKick ? 'kick' : isYouTube ? 'youtube' : 'emoji',
-  );
+  const [selectedProvider, setSelectedProvider] = useState<ProviderTab>(resolvedDefault);
   // The emote tab to come back to from GIFs.
-  const [lastEmoteTab, setLastEmoteTab] = useState<ProviderTab>(selectedProvider);
+  const [lastEmoteTab, setLastEmoteTab] = useState<ProviderTab>(resolvedDefault);
+  const [seenDefault, setSeenDefault] = useState<ProviderTab>(resolvedDefault);
+  const [seenProvider, setSeenProvider] = useState(pickerProvider);
+  if (resolvedDefault !== seenDefault || pickerProvider !== seenProvider || coldOpening) {
+    setSeenDefault(resolvedDefault);
+    setSeenProvider(pickerProvider);
+    setSelectedProvider(resolvedDefault);
+    setLastEmoteTab(resolvedDefault);
+  }
   const [searchQuery, setSearchQuery] = useState('');
   // Typing searches every source at once; the tabs then filter the results.
   const [searchScope, setSearchScope] = useState<SearchScope>('all');
@@ -755,7 +774,6 @@ function EmotePickerPanelView({
   // (`emote_picker`), asked again whenever the tab, the search, the room's set
   // or your favorites change. YouTube emoji are not in Rust's set yet, so the
   // YouTube tab still groups its own below.
-  const pickerProvider = isWhisper ? 'whisper' : isTwitch ? 'twitch' : isKick ? 'kick' : isYouTube ? 'youtube' : null;
   const rustTab = selectedProvider !== 'emoji' && selectedProvider !== 'gifs' && selectedProvider !== 'youtube';
   const trimmedQuery = searchQuery.trim();
   // A typed query searches every source (below), so the tab's own answer is

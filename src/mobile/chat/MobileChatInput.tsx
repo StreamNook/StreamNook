@@ -490,9 +490,10 @@ const MobileChatInputImpl: React.FC<Props> = ({
   const balanceAlways = useAppStore(
     (s) => s.settings.chat_input?.show_points_balance_inline === true && s.settings.chat_input?.hide_points_balance !== true,
   );
+  const hideBitsBalance = useAppStore((s) => s.settings.chat_input?.hide_bits_balance === true);
   const shownBalances =
     balanceAlways && !pointsOpen && !points.availableClaimId
-      ? [points.balance, walletBits?.balance ?? null].filter((n): n is number => n !== null)
+      ? [points.balance, hideBitsBalance ? null : (walletBits?.balance ?? null)].filter((n): n is number => n !== null)
       : [];
   // The channel's own points art, or Twitch's glyph.
   const pointsArt = (size: number) =>

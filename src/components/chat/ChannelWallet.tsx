@@ -76,10 +76,18 @@ function useGainPops(
   bitsGain: WalletGain | null,
   bitsReady: boolean,
   gains: WalletGains,
+  hideBitsBalance: boolean,
 ) {
   const [seen, setSeen] = useState<Seen>({ points: null, bits: null });
   const [queue, setQueue] = useState<Pop[]>([]);
   const [recent, setRecent] = useState<WalletGain | null>(null);
+  const [prevHideBits, setPrevHideBits] = useState(hideBitsBalance);
+  if (hideBitsBalance !== prevHideBits) {
+    setPrevHideBits(hideBitsBalance);
+    if (hideBitsBalance) {
+      setQueue((q) => (q.some((p) => p.kind === 'bits') ? q.filter((p) => p.kind !== 'bits') : q));
+    }
+  }
   const next: Seen = {
     points: pointsReady ? pointsGain?.seq ?? 0 : seen.points,
     bits: bitsReady ? bitsGain?.seq ?? 0 : seen.bits,
@@ -92,12 +100,12 @@ function useGainPops(
         fresh.push({ key: `p${next.points}`, amount: pointsGain.amount, kind: 'points', chest: pointsGain.chest });
       if (pointsGain.reason) setRecent(pointsGain);
     }
-    if (bitsGain && gains === 'all' && seen.bits !== null && next.bits !== null && next.bits > seen.bits) {
+    if (!hideBitsBalance && bitsGain && gains === 'all' && seen.bits !== null && next.bits !== null && next.bits > seen.bits) {
       fresh.push({ key: `b${next.bits}`, amount: bitsGain.amount, kind: 'bits', chest: false });
     }
     if (fresh.length) setQueue((q) => [...q, ...fresh]);
   }
-  const head = queue[0] ?? null;
+  const head = (hideBitsBalance ? queue.find((p) => p.kind !== 'bits') : queue[0]) ?? null;
   const headKey = head?.key;
   useEffect(() => {
     if (!headKey) return;
@@ -295,6 +303,7 @@ interface FaceProps {
   bits: ChannelBitsFace | null | undefined;
   mode: WalletBalanceMode;
   gains: WalletGains;
+  hideBitsBalance?: boolean;
   open: boolean;
   onToggle: () => void;
   /** A bonus chest waiting while auto-collect is off: the face becomes it. */
@@ -303,22 +312,34 @@ interface FaceProps {
 }
 
 /** The wallet button in the composer row. */
-export function WalletFace({ points, bits: bitsFace, mode, gains, open, onToggle, chest, buttonRef }: FaceProps) {
+export function WalletFace({
+  points,
+  bits: bitsFace,
+  mode,
+  gains,
+  hideBitsBalance = false,
+  open,
+  onToggle,
+  chest,
+  buttonRef,
+}: FaceProps) {
   const bits = bitsOn(bitsFace);
+  const visibleBits = hideBitsBalance ? null : bits;
   const { pop, recent } = useGainPops(
     points?.lastGain ?? null,
     !!points && !points.loading,
     bits?.last_gain ?? null,
     !!bits,
     gains,
+    hideBitsBalance,
   );
   const always = mode === 'always';
   const pointsCount = always && points?.balance != null;
-  const bitsCount = always && bits?.balance != null;
-  const known = points ? points.balance !== null : bits?.balance != null;
+  const bitsCount = always && visibleBits?.balance != null;
+  const known = points ? points.balance !== null : visibleBits?.balance != null;
   const label = [
     points && points.balance !== null ? `${points.balance.toLocaleString()} ${points.name || 'channel points'}` : null,
-    bits && bits.balance !== null ? `${bits.balance.toLocaleString()} bits` : null,
+    visibleBits && visibleBits.balance !== null ? `${visibleBits.balance.toLocaleString()} bits` : null,
   ]
     .filter(Boolean)
     .join(', ');
@@ -337,7 +358,12 @@ export function WalletFace({ points, bits: bitsFace, mode, gains, open, onToggle
           </button>
         </Tooltip>
       ) : (
-        <Tooltip content={<HoverCard points={points} bits={bits} recent={recent} />} side="top" delay={0} disabled={open}>
+        <Tooltip
+          content={points || visibleBits ? <HoverCard points={points} bits={visibleBits} recent={recent} /> : 'Wallet'}
+          side="top"
+          delay={0}
+          disabled={open}
+        >
           <button
             ref={buttonRef}
             type="button"
@@ -372,7 +398,7 @@ export function WalletFace({ points, bits: bitsFace, mode, gains, open, onToggle
                 {/* Points, then Bits, in the glyph's own order: the glyph is the key. */}
                 {points && <span className="h-3.5 w-px bg-textSecondary/35" aria-hidden="true" />}
                 <span className="text-[12px] font-semibold tabular-nums leading-none whitespace-nowrap text-textPrimary">
-                  {formatShortCount(bits!.balance!)}
+                  {formatShortCount(visibleBits!.balance!)}
                 </span>
               </span>
             )}

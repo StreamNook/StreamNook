@@ -19,7 +19,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { DesktopPins } from '../mentions/DesktopPins';
 import type { PinRoomRef } from '../../utils/pinSurfaces';
 import { MentionContextCard } from '../mentions/MentionContextCard';
-import type { MentionEntry, MentionPin } from '../../types';
+import type { HypeTrainData, MentionEntry, MentionPin } from '../../types';
 import { openProfilePopup } from '../../utils/openProfilePopup';
 import { PROVIDERS, PROVIDER_IDS, type ProviderId } from '../../types/providers';
 import { parseMessage, type BackendChatMessage } from '../../services/twitchChat';
@@ -55,6 +55,7 @@ interface BlendedChannel {
 }
 
 const noop = () => {};
+const NO_TRAINS: readonly HypeTrainData[] = [];
 
 // Minimum spacing between pause/resume transitions (mirrors ChatWidget's
 // PAUSE_SETTLE_MS): real gestures are hundreds of ms apart, so this is invisible,
@@ -143,6 +144,7 @@ export function BlendedChatPane({
   useEffect(() => {
     stackBottomRef.current = stackBottom;
   }, [stackBottom]);
+  const showHypeTrain = useAppStore((s) => s.settings.chat_design?.show_hype_train !== false);
   const trainList = useMemo(() => [...hypeTrains.values()], [hypeTrains]);
 
   // Stable view of the current feed + source map for the row callbacks, so those
@@ -847,7 +849,7 @@ export function BlendedChatPane({
             card for a mention too old to scroll to, then the pinned mentions. */}
         <ChatOverlayStack top={8} maxHeight={topStack.maxHeight} more={topStack.more} onBottom={setStackBottom}>
           <HypeStackCard
-            trains={trainList}
+            trains={showHypeTrain ? trainList : NO_TRAINS}
             stack={topStack.control.hype}
             measure={topStack.measure}
             confettiTarget={feedEl}

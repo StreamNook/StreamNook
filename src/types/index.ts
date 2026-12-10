@@ -385,6 +385,8 @@ export interface ChatDesignSettings {
   // Live predictions open collapsed to their strip. A prediction already closed
   // and waiting for its result starts collapsed either way. Default false.
   predictions_start_collapsed?: boolean;
+  /** Show the Hype Train progress bar at the top of chat while a hype train runs. Default true. */
+  show_hype_train?: boolean;
   /** Show confetti bursts when a Hype Train levels up. Default true. */
   hype_confetti?: boolean;
   /** Hype train confetti that landed on the message box fades away on its own. Default false: it stays until brushed away. */
@@ -1281,6 +1283,8 @@ export interface ImageUploadPanel {
   can_open_folder: boolean;
 }
 
+export type DefaultEmoteTab = 'auto' | 'recent' | 'favorites' | 'emoji' | 'twitch' | '7tv' | 'bttv' | 'ffz';
+
 export interface ChatInputSettings {
   // Append an invisible suffix when sending the same message twice in a row,
   // so Twitch's duplicate-message rejection doesn't eat the second send.
@@ -1323,10 +1327,12 @@ export interface ChatInputSettings {
   // possible. All default to showing.
   hide_placeholder?: boolean;
   hide_emote_button?: boolean;
+  default_emote_tab?: DefaultEmoteTab;
   hide_points_balance?: boolean;
   // Show the wallet's balances (channel points, bits) beside its button
   // instead of only on hover. Ignored while hide_points_balance is on.
   show_points_balance_inline?: boolean;
+  hide_bits_balance?: boolean;
   // Which gains rise off the wallet button as a "+N": every gain (the
   // default) or only the bonus chest.
   wallet_gains?: 'all' | 'chest';

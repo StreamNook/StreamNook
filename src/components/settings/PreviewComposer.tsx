@@ -19,10 +19,12 @@ import { SpellcheckUnderlay } from '../chat/SpellcheckUnderlay';
 import { useSpellcheck } from '../../hooks/useSpellcheck';
 import { matchEmotes, rowsToTabCandidates, type EmoteMatchRow } from '../../services/emoteMatch';
 import type { RoomModeView } from '../../stores/chatConnectionStore';
+import type { ChannelBitsFace } from '../../types';
 import { useT } from '../../i18n';
 
 /** A channel's points as the wallet shows them (a made-up balance). */
 const SAMPLE_POINTS: WalletPoints = { balance: 128_450, name: null, iconUrl: null, loading: false, lastGain: null };
+const SAMPLE_BITS: ChannelBitsFace = { enabled: true, pick_min: 1, balance: 1250, gem_url: null, last_gain: null };
 
 /** What the box holds in each section: text with a misspelling for spellcheck,
  *  a half-typed emote name while Tab is shown, else nothing (the prompt). */
@@ -105,9 +107,10 @@ export function PreviewComposer({
               {look.showPointsBalance && (
                 <WalletFace
                   points={SAMPLE_POINTS}
-                  bits={null}
+                  bits={SAMPLE_BITS}
                   mode={look.pointsBalanceInline ? 'always' : 'hover'}
                   gains={look.walletGains}
+                  hideBitsBalance={look.hideBitsBalance}
                   open={false}
                   onToggle={() => {}}
                   chest={null}
