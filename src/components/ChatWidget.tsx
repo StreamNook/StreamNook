@@ -5996,27 +5996,29 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
             <div
               ref={glanceRef}
               data-chat-glance=""
-              role="button"
-              tabIndex={0}
               {...headerReveal.triggerProps}
               onClick={pinnedMessages.length > 0 ? togglePinned : headerReveal.click}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  (pinnedMessages.length > 0 ? togglePinned : headerReveal.click)();
-                }
-              }}
               className="pointer-events-auto flex h-[18px] cursor-pointer items-center gap-1.5 border-b border-borderSubtle px-3 backdrop-blur-ultra"
               style={{ backgroundColor: 'color-mix(in srgb, var(--color-background) calc(100% - 10% * var(--glass-strength, 1)), transparent)' }}
             >
-              <span className={`chat-header-dot ${isConnected ? '' : 'chat-header-dot--off'}`} aria-hidden />
-              {!isConnected ? (
-                <span className="truncate text-[10.5px] font-medium leading-none text-textSecondary">
-                  {connectionWord}
-                </span>
-              ) : knownOffline && !liveStartedAt ? (
-                <span className="truncate text-[10.5px] leading-none text-textMuted">{t('chat-glance-offline')}</span>
-              ) : null}
+              <button
+                type="button"
+                aria-label={pinnedMessages.length > 0 ? 'Toggle pinned message' : 'Show chat header'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  (pinnedMessages.length > 0 ? togglePinned : headerReveal.click)();
+                }}
+                className="flex flex-1 min-w-0 items-center gap-1.5 h-full text-left bg-transparent border-0 p-0 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/60 rounded-sm"
+              >
+                <span className={`chat-header-dot ${isConnected ? '' : 'chat-header-dot--off'}`} aria-hidden />
+                {!isConnected ? (
+                  <span className="truncate text-[10.5px] font-medium leading-none text-textSecondary">
+                    {connectionWord}
+                  </span>
+                ) : knownOffline && !liveStartedAt ? (
+                  <span className="truncate text-[10.5px] leading-none text-textMuted">{t('chat-glance-offline')}</span>
+                ) : null}
+              </button>
               <div className="ml-auto flex shrink-0 items-center">
                 <ChatHeaderStats {...headerStats} showUptime={headerStats.showUptime && !knownOffline} compact />
               </div>

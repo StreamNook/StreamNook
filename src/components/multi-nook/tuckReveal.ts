@@ -428,7 +428,9 @@ export function useTuckReveal({
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       e.preventDefault();
       if (panelRef.current?.contains(document.activeElement)) {
-        triggerRef.current?.focus();
+        const target = triggerRef.current;
+        const focusEl = target && (target.tabIndex >= 0 ? target : target.querySelector<HTMLElement>('button, [tabindex]'));
+        focusEl?.focus();
       }
       dispatch({ type: 'outside-down', now: performance.now() });
     };

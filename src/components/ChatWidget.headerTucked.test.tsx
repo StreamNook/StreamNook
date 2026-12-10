@@ -177,3 +177,72 @@ it('expanded pinned message does not lock revealRow open, while BlendSourcesButt
     }));
   }
 });
+
+it('glance button is a sibling of Viewers list: activating glance reveals, Enter/Space on Viewers list is untouched, and Escape restores focus', async () => {
+  const ui = await mount(slice(true));
+  try {
+    await act(async () => {
+      useChannelStateStore.getState().apply({
+        login: 'room',
+        section: 'viewers',
+        at: Date.now(),
+        viewer_count: 420,
+        started_at: new Date(Date.now() - 60_000).toISOString(),
+        title: 'Live',
+        game_name: 'Just Chatting',
+        tags: [],
+      });
+    });
+
+    const glance = ui.host.querySelector<HTMLElement>('[data-chat-glance]')!;
+    const revealRow = ui.host.querySelector<HTMLElement>('[data-chat-reveal-row]')!;
+    const glanceBtn = glance.querySelector<HTMLButtonElement>('button[aria-label="Show chat header"]')!;
+    const viewersBtn = glance.querySelector<HTMLButtonElement>('button[aria-label="Viewers list"]')!;
+
+    expect(viewersBtn).not.toBeNull();
+    for (const key of ['Enter', ' ']) {
+      const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      await act(async () => {
+        viewersBtn.dispatchEvent(ev);
+      });
+      expect(ev.defaultPrevented).toBe(false);
+      expect(revealRow.style.transform).toContain('-100%');
+    }
+
+    expect(glance.getAttribute('role')).toBeNull();
+    expect(glance.hasAttribute('tabindex')).toBe(false);
+    expect(glanceBtn).not.toBeNull();
+    expect(glanceBtn.tagName).toBe('BUTTON');
+    expect(glanceBtn.type).toBe('button');
+    expect(glanceBtn.tabIndex).toBe(0);
+    expect(glanceBtn.contains(viewersBtn)).toBe(false);
+    expect(viewersBtn.closest('[role="button"]')).toBeNull();
+
+    for (const key of ['Enter', ' ']) {
+      const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      await act(async () => {
+        glanceBtn.dispatchEvent(ev);
+      });
+      expect(ev.defaultPrevented).toBe(false);
+    }
+    await act(async () => {
+      glanceBtn.click();
+    });
+    expect(revealRow.style.transform).toMatch(/^translateY\(0(px)?\)$/);
+
+    const panelBtn = revealRow.querySelector<HTMLButtonElement>('button')!;
+    expect(panelBtn).not.toBeNull();
+    await act(async () => {
+      panelBtn.focus();
+    });
+    expect(document.activeElement).toBe(panelBtn);
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    });
+    expect(revealRow.style.transform).toContain('-100%');
+    expect(document.activeElement).toBe(glanceBtn);
+  } finally {
+    ui.done();
+    useChannelStateStore.getState().remove('room');
+  }
+});
