@@ -1,5 +1,4 @@
 [
-  { "id": "reply-thread-viewer", "what": "Tapping a reply opens its live thread with emotes and puts the message box in reply mode", "landedAt": "2026-12-05" },
   { "id": "left-handed-swipes", "what": "Left-handed swipes: moderate to the left, reply to the right", "landedAt": "2026-11-08" },
   { "id": "badge-tap-card", "what": "Tapping a badge in chat opens its card", "landedAt": "2026-11-08" },
   { "id": "mention-fill-and-confetti-switch", "what": "Full-row mention fills and the hype confetti switch", "landedAt": "2026-12-05" },
