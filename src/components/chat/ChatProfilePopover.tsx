@@ -234,16 +234,20 @@ export default function ChatProfilePopover({
                   </button>
                 </div>
 
-                <div className="flex flex-col gap-0.5 py-0.5">
+                <div
+                  role="radiogroup"
+                  aria-label="Chat profiles"
+                  className="custom-scrollbar flex max-h-72 flex-col gap-0.5 overflow-y-auto py-0.5"
+                >
                   {isPerPane && (
                     <button
                       type="button"
-                      role="menuitemradio"
+                      role="radio"
                       aria-checked={followGlobalSelected}
                       onClick={handleSelectFollowGlobal}
                       className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors ${
                         followGlobalSelected
-                          ? 'bg-accent/12 text-accent'
+                          ? 'bg-accent/[0.12] text-accent'
                           : 'text-textPrimary hover:bg-textPrimary/[0.06]'
                       }`}
                     >
@@ -264,12 +268,12 @@ export default function ChatProfilePopover({
 
                   <button
                     type="button"
-                    role="menuitemradio"
+                    role="radio"
                     aria-checked={defaultSelected}
                     onClick={handleSelectDefault}
                     className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors ${
                       defaultSelected
-                        ? 'bg-accent/12 text-accent'
+                        ? 'bg-accent/[0.12] text-accent'
                         : 'text-textPrimary hover:bg-textPrimary/[0.06]'
                     }`}
                   >
@@ -294,12 +298,12 @@ export default function ChatProfilePopover({
                       <button
                         key={item.id}
                         type="button"
-                        role="menuitemradio"
+                        role="radio"
                         aria-checked={selected}
                         onClick={() => handleSelectProfile(item.id)}
                         className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors ${
                           selected
-                            ? 'bg-accent/12 text-accent'
+                            ? 'bg-accent/[0.12] text-accent'
                             : 'text-textPrimary hover:bg-textPrimary/[0.06]'
                         }`}
                       >
@@ -317,7 +321,7 @@ export default function ChatProfilePopover({
                             <span className="flex items-center gap-1.5">
                               <span className="truncate font-medium">{item.name}</span>
                               {itemAuto && (
-                                <span className="rounded bg-accent/15 px-1 py-0.2 text-[9.5px] font-semibold uppercase tracking-wide text-accent">
+                                <span className="rounded bg-accent/15 px-1 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-accent">
                                   Auto
                                 </span>
                               )}

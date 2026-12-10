@@ -1602,7 +1602,7 @@ const MobileChatPaneInner: React.FC<{
           {activeProfile && (
             <div
               data-mobile-profile-pill=""
-              className="inline-flex shrink-0 items-center rounded-full border border-accent/35 bg-accent/12 text-[11.5px] font-medium text-accent"
+              className="inline-flex shrink-0 items-center rounded-full border border-accent/35 bg-accent/[0.12] text-[11.5px] font-medium text-accent"
             >
               <button
                 type="button"
@@ -1634,7 +1634,7 @@ const MobileChatPaneInner: React.FC<{
               type="button"
               onClick={() => useLocalChatViewStore.getState().toggleView(activeChannel, view)}
               aria-label={`Remove ${LOCAL_VIEW_LABEL[view]} filter`}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent/12 px-2.5 py-1 text-[11.5px] font-medium text-accent active:opacity-75"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2.5 py-1 text-[11.5px] font-medium text-accent active:opacity-75"
             >
               <span>{LOCAL_VIEW_LABEL[view]}</span>
               <X size={10} weight="bold" aria-hidden />
@@ -1645,7 +1645,7 @@ const MobileChatPaneInner: React.FC<{
               type="button"
               onClick={() => useLocalChatViewStore.getState().setSavedFilter(activeChannel, null)}
               aria-label={`Remove ${activeSavedFilterLabel} filter`}
-              className="inline-flex max-w-[160px] shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent/12 px-2.5 py-1 text-[11.5px] font-medium text-accent active:opacity-75"
+              className="inline-flex max-w-[160px] shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2.5 py-1 text-[11.5px] font-medium text-accent active:opacity-75"
             >
               <span className="truncate">{activeSavedFilterLabel}</span>
               <X size={10} weight="bold" className="shrink-0" aria-hidden />

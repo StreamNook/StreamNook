@@ -8,6 +8,7 @@ import {
   findChatProfile,
   getProfilesList,
 } from '../utils/chatProfiles';
+import { patchSettings } from '../utils/settingsBroadcast';
 
 export interface ChatProfileRuntimeState {
   effective_id: string | null;
@@ -98,15 +99,22 @@ export function isProfileHighlightSoundsMuted(): boolean {
 
 export async function switchActiveChatProfile(profileId: string | null): Promise<void> {
   const normalized = profileId?.trim() || null;
-  useChatProfileStore.getState().setOptimisticActive(normalized);
-
+  const prevRuntimeState = useChatProfileStore.getState();
+  const prevRuntime = {
+    hydrated: prevRuntimeState.hydrated,
+    effectiveId: prevRuntimeState.effectiveId,
+    source: prevRuntimeState.source,
+    broadcastActive: prevRuntimeState.broadcastActive,
+  };
   const appState = useAppStore.getState();
-  const existing = appState.settings.chat_profiles;
+  const prevGroup = appState.settings.chat_profiles;
   const nextGroup: ChatProfilesSettings = {
     active_id: normalized,
-    auto_streaming_profile_id: existing?.auto_streaming_profile_id ?? null,
-    profiles: getProfilesList(existing),
+    auto_streaming_profile_id: prevGroup?.auto_streaming_profile_id ?? null,
+    profiles: getProfilesList(prevGroup),
   };
+
+  useChatProfileStore.getState().setOptimisticActive(normalized);
   useAppStore.setState((s) => ({
     settings: {
       ...s.settings,
@@ -121,38 +129,46 @@ export async function switchActiveChatProfile(profileId: string | null): Promise
     if (updated && typeof updated === 'object' && 'source' in updated) {
       useChatProfileStore.getState().applyRuntimeState(updated);
     }
-  } catch {
+  } catch (err) {
+    if (String(err).includes('Unknown chat profile')) {
+      useChatProfileStore.setState(prevRuntime);
+      useAppStore.setState((s) => ({
+        settings: {
+          ...s.settings,
+          chat_profiles: prevGroup,
+        },
+      }));
+      return;
+    }
     try {
-      await appState.updateSettings({
-        ...useAppStore.getState().settings,
-        chat_profiles: nextGroup,
-      });
+      await patchSettings({ chat_profiles: nextGroup });
     } catch {
-      // Keep optimistic state when running without a Tauri backend.
+      return;
     }
   }
 }
 
 export async function resetBuiltinChatProfile(profileId: string): Promise<ChatProfile | null> {
+  let restored: ChatProfile | null = null;
   try {
-    const restored = await invoke<ChatProfile>('reset_builtin_chat_profile', { profileId });
-    if (restored && typeof restored === 'object' && restored.id) {
-      const current = useAppStore.getState().settings.chat_profiles;
-      const profiles = getProfilesList(current).map((p) => (p.id === restored.id ? restored : p));
-      useAppStore.setState((s) => ({
-        settings: {
-          ...s.settings,
-          chat_profiles: {
-            active_id: current?.active_id ?? null,
-            auto_streaming_profile_id: current?.auto_streaming_profile_id ?? null,
-            profiles,
-          },
-        },
-      }));
-      return restored;
-    }
+    restored = await invoke<ChatProfile>('reset_builtin_chat_profile', { profileId });
   } catch {
-    // Fall back to local default reset when IPC is unavailable.
+    restored = null;
+  }
+  if (restored && typeof restored === 'object' && restored.id) {
+    const current = useAppStore.getState().settings.chat_profiles;
+    const profiles = getProfilesList(current).map((p) => (p.id === restored.id ? restored : p));
+    useAppStore.setState((s) => ({
+      settings: {
+        ...s.settings,
+        chat_profiles: {
+          active_id: current?.active_id ?? null,
+          auto_streaming_profile_id: current?.auto_streaming_profile_id ?? null,
+          profiles,
+        },
+      },
+    }));
+    return restored;
   }
 
   const builtin = DEFAULT_CHAT_PROFILES.find((p) => p.id === profileId);

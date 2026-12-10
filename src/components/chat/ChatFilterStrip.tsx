@@ -72,7 +72,7 @@ export default function ChatFilterStrip({
           data-chat-profile-strip-chip=""
           onClick={handleResetProfile}
           aria-label={`Reset ${profile.name} profile`}
-          className="inline-flex max-w-[160px] items-center gap-1 rounded-full border border-accent/35 bg-accent/12 px-2 py-0.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent/20"
+          className="inline-flex max-w-[160px] items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2 py-0.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent/20"
         >
           <ChatProfileIconGlyph
             icon={profile.icon}
@@ -93,7 +93,7 @@ export default function ChatFilterStrip({
           type="button"
           onClick={() => channelKey && toggleView(channelKey, view, surfaceId)}
           aria-label={`Remove ${LOCAL_VIEW_LABEL[view]} filter`}
-          className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent/12 px-2 py-0.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent/20"
+          className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2 py-0.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent/20"
         >
           <span>{LOCAL_VIEW_LABEL[view]}</span>
           <X size={10} weight="bold" aria-hidden />
@@ -104,7 +104,7 @@ export default function ChatFilterStrip({
           type="button"
           onClick={() => onFilterIdChange(null)}
           aria-label={`Remove ${savedLabel} filter`}
-          className="inline-flex max-w-[160px] items-center gap-1 rounded-full border border-accent/35 bg-accent/12 px-2 py-0.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent/20"
+          className="inline-flex max-w-[160px] items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2 py-0.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent/20"
         >
           <span className="truncate">{savedLabel}</span>
           <X size={10} weight="bold" className="shrink-0" aria-hidden />

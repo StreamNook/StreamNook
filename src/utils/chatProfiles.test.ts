@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { invoke } from '@tauri-apps/api/core';
 import {
   DEFAULT_CHAT_PROFILES,
   passesProfileFilters,
@@ -8,7 +10,18 @@ import {
   summarizeChatProfile,
 } from './chatProfiles';
 import { passesLocalViews } from '../stores/localChatViewStore';
+import { useAppStore } from '../stores/AppStore';
+import { switchActiveChatProfile, useChatProfileStore } from '../stores/chatProfileStore';
 import { isModActionRow } from './chatEvents';
+
+vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tauri-apps/api/core')>()),
+  invoke: vi.fn(async () => undefined),
+}));
+vi.mock('@tauri-apps/api/event', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tauri-apps/api/event')>()),
+  listen: vi.fn(async () => () => {}),
+}));
 
 describe('chatProfiles resolver', () => {
   it('applies sparse overrides over narrow base slices and preserves untouched fields', () => {
@@ -144,5 +157,79 @@ describe('chatProfiles resolver', () => {
     expect(roundTripped[2].profileId).toBe('modding');
     expect('profileId' in roundTripped[3]).toBe(false);
     expect(roundTripped[3].profileId).toBeUndefined();
+  });
+});
+
+describe('switchActiveChatProfile persistence and rollback', () => {
+  const originalSettings = useAppStore.getState().settings;
+
+  beforeEach(() => {
+    vi.mocked(invoke).mockReset();
+    useChatProfileStore.getState().resetForTest();
+    useAppStore.setState({
+      settings: {
+        ...originalSettings,
+        chat_profiles: {
+          active_id: 'watching',
+          auto_streaming_profile_id: null,
+          profiles: [...DEFAULT_CHAT_PROFILES],
+        },
+      },
+    });
+  });
+
+  afterEach(() => {
+    useChatProfileStore.getState().resetForTest();
+    useAppStore.setState({ settings: originalSettings });
+  });
+
+  it('persists via patch_settings fallback when set_active_chat_profile fails with a transport error', async () => {
+    const invokeMock = vi.mocked(invoke);
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'set_active_chat_profile') {
+        throw new Error('IPC transport unavailable');
+      }
+      if (cmd === 'patch_settings') {
+        return undefined;
+      }
+      return undefined;
+    });
+
+    await switchActiveChatProfile('fast');
+
+    expect(invokeMock).toHaveBeenCalledWith('set_active_chat_profile', { profileId: 'fast' });
+    expect(invokeMock).toHaveBeenCalledWith(
+      'patch_settings',
+      expect.objectContaining({
+        patch: {
+          chat_profiles: expect.objectContaining({ active_id: 'fast' }),
+        },
+      }),
+    );
+    expect(useAppStore.getState().settings.chat_profiles?.active_id).toBe('fast');
+    expect(useChatProfileStore.getState().effectiveId).toBe('fast');
+  });
+
+  it('rolls back optimistic settings and runtime state when backend rejects an unknown profile', async () => {
+    const invokeMock = vi.mocked(invoke);
+    useChatProfileStore.getState().applyRuntimeState({
+      effective_id: 'watching',
+      source: 'auto',
+      broadcast_active: true,
+    });
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'set_active_chat_profile') {
+        throw new Error('Unknown chat profile: ghost');
+      }
+      return undefined;
+    });
+
+    await switchActiveChatProfile('ghost');
+
+    expect(invokeMock).not.toHaveBeenCalledWith('patch_settings', expect.anything());
+    expect(useAppStore.getState().settings.chat_profiles?.active_id).toBe('watching');
+    expect(useChatProfileStore.getState().effectiveId).toBe('watching');
+    expect(useChatProfileStore.getState().source).toBe('auto');
+    expect(useChatProfileStore.getState().broadcastActive).toBe(true);
   });
 });

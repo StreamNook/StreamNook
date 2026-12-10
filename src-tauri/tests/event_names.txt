@@ -41,6 +41,7 @@ chat-identity-badges-found
 chat-identity-update-result
 chat-mention-ping
 chat-overlay-click-through
+chat-profile-changed
 chat-rebuilt
 chat-restriction-changed
 chat-tabs

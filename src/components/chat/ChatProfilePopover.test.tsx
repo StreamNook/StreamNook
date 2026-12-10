@@ -87,6 +87,10 @@ describe('ChatProfilePopover and tucked ChatFilterStrip', () => {
 
     const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Chat profiles"]');
     expect(dialog).not.toBeNull();
+    const radioGroup = dialog!.querySelector<HTMLElement>('[role="radiogroup"][aria-label="Chat profiles"]');
+    expect(radioGroup).not.toBeNull();
+    expect(radioGroup!.querySelectorAll('[role="radio"]').length).toBeGreaterThanOrEqual(6);
+    expect(dialog!.querySelectorAll('[role="menuitemradio"]').length).toBe(0);
     expect(dialog?.textContent).toContain('Follow global (Default)');
     expect(dialog?.textContent).toContain('Watching');
     expect(dialog?.textContent).toContain('Streaming');

@@ -79,15 +79,46 @@ export default function ChatProfilesSettings() {
   );
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [nameDraft, setNameDraft] = useState<{ id: string; base: string; value: string } | null>(
+    null,
+  );
+  const [fontSizeDraft, setFontSizeDraft] = useState<{
+    id: string;
+    base: number | undefined;
+    value: string;
+  } | null>(null);
+  const [spacingDraft, setSpacingDraft] = useState<{
+    id: string;
+    base: number | undefined;
+    value: string;
+  } | null>(null);
+
+  const openEditor = (nextId: string | null) => {
+    setNameDraft(null);
+    setFontSizeDraft(null);
+    setSpacingDraft(null);
+    setEditingId(nextId);
+  };
 
   const persistGroup = (next: Partial<ChatProfilesSettingsShape>) => {
+    const rawProfiles = next.profiles ?? profiles;
+    const sanitizedProfiles = rawProfiles.map((p) => {
+      const trimmed = p.name.trim();
+      if (trimmed.length > 0) {
+        return trimmed === p.name ? p : { ...p, name: trimmed };
+      }
+      const previous = profiles.find((prev) => prev.id === p.id);
+      return previous && previous.name.trim().length > 0
+        ? { ...p, name: previous.name.trim() }
+        : { ...p, name: 'Untitled Profile' };
+    });
     const merged: ChatProfilesSettingsShape = {
       active_id: next.active_id !== undefined ? next.active_id : (chatProfiles?.active_id ?? null),
       auto_streaming_profile_id:
         next.auto_streaming_profile_id !== undefined
           ? next.auto_streaming_profile_id
           : (chatProfiles?.auto_streaming_profile_id ?? null),
-      profiles: next.profiles ?? profiles,
+      profiles: sanitizedProfiles,
     };
     void updateSettings({
       ...useAppStore.getState().settings,
@@ -96,8 +127,58 @@ export default function ChatProfilesSettings() {
   };
 
   const updateProfile = (id: string, mutate: (p: ChatProfile) => ChatProfile) => {
-    const nextProfiles = profiles.map((p) => (p.id === id ? mutate(p) : p));
+    let rejected = false;
+    const nextProfiles = profiles.map((p) => {
+      if (p.id !== id) return p;
+      const updated = mutate(p);
+      if (updated.name.trim().length === 0) {
+        rejected = true;
+        return p;
+      }
+      return updated;
+    });
+    if (rejected) return;
     persistGroup({ profiles: nextProfiles });
+  };
+
+  const commitName = (profile: ChatProfile) => {
+    if (!nameDraft || nameDraft.id !== profile.id || nameDraft.base !== profile.name) return;
+    const trimmed = nameDraft.value.trim();
+    setNameDraft(null);
+    if (trimmed.length === 0 || trimmed === profile.name) return;
+    updateProfile(profile.id, (p) => ({ ...p, name: trimmed }));
+  };
+
+  const commitFontSize = (profile: ChatProfile) => {
+    const base = profile.overrides?.font_size;
+    if (!fontSizeDraft || fontSizeDraft.id !== profile.id || fontSizeDraft.base !== base) return;
+    const raw = fontSizeDraft.value.trim();
+    setFontSizeDraft(null);
+    if (raw.length === 0) return;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return;
+    const clamped = Math.max(
+      CHAT_PROFILE_FONT_SIZE_MIN,
+      Math.min(CHAT_PROFILE_FONT_SIZE_MAX, Math.round(n)),
+    );
+    if (clamped === base) return;
+    patchOverrides(profile.id, { font_size: clamped });
+  };
+
+  const commitSpacing = (profile: ChatProfile) => {
+    const base = profile.overrides?.message_spacing;
+    if (!spacingDraft || spacingDraft.id !== profile.id || spacingDraft.base !== base) return;
+    const raw = spacingDraft.value.trim();
+    setSpacingDraft(null);
+    if (raw.length === 0) return;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return;
+    const clamped = Math.max(
+      CHAT_PROFILE_SPACING_MIN,
+      Math.min(CHAT_PROFILE_SPACING_MAX, Math.round(n)),
+    );
+    if (clamped === base) return;
+    patchOverrides(profile.id, { message_spacing: clamped });
   };
 
   const patchOverrides = (id: string, patch: Partial<ChatProfileOverrides>) => {
@@ -124,7 +205,7 @@ export default function ChatProfilesSettings() {
       overrides: {},
     };
     persistGroup({ profiles: [...profiles, next] });
-    setEditingId(id);
+    openEditor(id);
   };
 
   const handleDuplicate = (source: ChatProfile) => {
@@ -142,7 +223,7 @@ export default function ChatProfilesSettings() {
       },
     };
     persistGroup({ profiles: [...profiles, copy] });
-    setEditingId(id);
+    openEditor(id);
   };
 
   const handleDelete = (id: string) => {
@@ -157,9 +238,9 @@ export default function ChatProfilesSettings() {
       active_id: nextActive,
       auto_streaming_profile_id: nextAuto,
     });
-    if (editingId === id) setEditingId(null);
-    if (activeId === id) {
-      void switchActiveChatProfile(null);
+    if (editingId === id) openEditor(null);
+    if (activeId === id && !useChatProfileStore.getState().hydrated) {
+      useChatProfileStore.getState().setOptimisticActive(nextActive);
     }
   };
 
@@ -235,6 +316,22 @@ export default function ChatProfilesSettings() {
               const ov = profile.overrides ?? {};
               const botsConflict = globalHideBots && ov.hide_bots === false;
               const cmdsConflict = globalHideCommands && ov.hide_commands === false;
+              const displayedName =
+                nameDraft && nameDraft.id === profile.id && nameDraft.base === profile.name
+                  ? nameDraft.value
+                  : profile.name;
+              const displayedFontSize =
+                fontSizeDraft &&
+                fontSizeDraft.id === profile.id &&
+                fontSizeDraft.base === ov.font_size
+                  ? fontSizeDraft.value
+                  : String(ov.font_size ?? '');
+              const displayedSpacing =
+                spacingDraft &&
+                spacingDraft.id === profile.id &&
+                spacingDraft.base === ov.message_spacing
+                  ? spacingDraft.value
+                  : String(ov.message_spacing ?? '');
 
               return (
                 <div
@@ -289,7 +386,7 @@ export default function ChatProfilesSettings() {
                       <Tooltip content={isEditing ? 'Done editing' : 'Edit profile'} side="top">
                         <button
                           type="button"
-                          onClick={() => setEditingId(isEditing ? null : profile.id)}
+                          onClick={() => openEditor(isEditing ? null : profile.id)}
                           aria-label={`Edit ${profile.name}`}
                           aria-expanded={isEditing}
                           className={`grid h-7 w-7 place-items-center rounded-lg border text-xs transition-colors ${
@@ -344,13 +441,23 @@ export default function ChatProfilesSettings() {
                           <span className="text-[11px] font-medium text-textSecondary">Name</span>
                           <input
                             type="text"
-                            value={profile.name}
+                            value={displayedName}
                             onChange={(e) =>
-                              updateProfile(profile.id, (p) => ({
-                                ...p,
-                                name: e.target.value,
-                              }))
+                              setNameDraft({
+                                id: profile.id,
+                                base: profile.name,
+                                value: e.target.value,
+                              })
                             }
+                            onBlur={() => commitName(profile)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                commitName(profile);
+                              } else if (e.key === 'Escape') {
+                                setNameDraft(null);
+                              }
+                            }}
                             maxLength={40}
                             className="glass-input rounded-lg border border-borderSubtle px-2.5 py-1.5 text-xs text-textPrimary focus:outline-none"
                           />
@@ -424,24 +531,32 @@ export default function ChatProfilesSettings() {
                                   type="number"
                                   min={CHAT_PROFILE_FONT_SIZE_MIN}
                                   max={CHAT_PROFILE_FONT_SIZE_MAX}
-                                  value={ov.font_size}
+                                  value={displayedFontSize}
                                   aria-label="Profile text size"
-                                  onChange={(e) => {
-                                    const n = Number(e.target.value);
-                                    if (Number.isFinite(n)) {
-                                      patchOverrides(profile.id, {
-                                        font_size: Math.max(
-                                          CHAT_PROFILE_FONT_SIZE_MIN,
-                                          Math.min(CHAT_PROFILE_FONT_SIZE_MAX, Math.round(n)),
-                                        ),
-                                      });
+                                  onChange={(e) =>
+                                    setFontSizeDraft({
+                                      id: profile.id,
+                                      base: ov.font_size,
+                                      value: e.target.value,
+                                    })
+                                  }
+                                  onBlur={() => commitFontSize(profile)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      commitFontSize(profile);
+                                    } else if (e.key === 'Escape') {
+                                      setFontSizeDraft(null);
                                     }
                                   }}
                                   className="glass-input w-14 rounded-md border border-borderSubtle px-1.5 py-0.5 text-center text-xs tabular-nums text-textPrimary"
                                 />
                                 <button
                                   type="button"
-                                  onClick={() => patchOverrides(profile.id, { font_size: undefined })}
+                                  onClick={() => {
+                                    setFontSizeDraft(null);
+                                    patchOverrides(profile.id, { font_size: undefined });
+                                  }}
                                   className="text-[11px] text-textMuted hover:text-textPrimary"
                                 >
                                   Inherit
@@ -472,26 +587,32 @@ export default function ChatProfilesSettings() {
                                   type="number"
                                   min={CHAT_PROFILE_SPACING_MIN}
                                   max={CHAT_PROFILE_SPACING_MAX}
-                                  value={ov.message_spacing}
+                                  value={displayedSpacing}
                                   aria-label="Profile message spacing"
-                                  onChange={(e) => {
-                                    const n = Number(e.target.value);
-                                    if (Number.isFinite(n)) {
-                                      patchOverrides(profile.id, {
-                                        message_spacing: Math.max(
-                                          CHAT_PROFILE_SPACING_MIN,
-                                          Math.min(CHAT_PROFILE_SPACING_MAX, Math.round(n)),
-                                        ),
-                                      });
+                                  onChange={(e) =>
+                                    setSpacingDraft({
+                                      id: profile.id,
+                                      base: ov.message_spacing,
+                                      value: e.target.value,
+                                    })
+                                  }
+                                  onBlur={() => commitSpacing(profile)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      commitSpacing(profile);
+                                    } else if (e.key === 'Escape') {
+                                      setSpacingDraft(null);
                                     }
                                   }}
                                   className="glass-input w-14 rounded-md border border-borderSubtle px-1.5 py-0.5 text-center text-xs tabular-nums text-textPrimary"
                                 />
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    patchOverrides(profile.id, { message_spacing: undefined })
-                                  }
+                                  onClick={() => {
+                                    setSpacingDraft(null);
+                                    patchOverrides(profile.id, { message_spacing: undefined });
+                                  }}
                                   className="text-[11px] text-textMuted hover:text-textPrimary"
                                 >
                                   Inherit
@@ -567,9 +688,14 @@ export default function ChatProfilesSettings() {
                       {(botsConflict || cmdsConflict) && (
                         <div
                           data-chat-profile-global-filter-hint=""
-                          className="flex items-start gap-2 rounded-lg border border-amber-400/30 bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-200"
+                          className="flex items-start gap-2 rounded-lg border border-warning/35 bg-warning/10 px-2.5 py-2 text-[11px] text-textPrimary"
                         >
-                          <WarningCircle size={14} weight="bold" className="mt-0.5 shrink-0" aria-hidden />
+                          <WarningCircle
+                            size={14}
+                            weight="bold"
+                            className="mt-0.5 shrink-0 text-warning"
+                            aria-hidden
+                          />
                           <span>
                             Global{' '}
                             {[botsConflict && 'Hide bots', cmdsConflict && 'Hide commands']
