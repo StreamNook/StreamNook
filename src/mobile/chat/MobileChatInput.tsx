@@ -107,6 +107,10 @@ function failureWords(err: unknown): string {
   return 'something went wrong';
 }
 
+export function composerRoomKey(provider: ProviderId, login: string | null | undefined): string {
+  return login ? `${provider}:${login.toLowerCase()}` : '';
+}
+
 /** Whether you can send in this room, as Rust decided it (room_modes.rs). */
 export interface ChatGating {
   /** The room's active modes in words. */
@@ -146,6 +150,7 @@ interface Props {
   /** Set to this box's reply focus while it is mounted: the keyboard, or the emote panel in an
    *  emote-only room. The pane calls it inside the touch that started the reply. */
   focusRef?: React.MutableRefObject<(() => void) | null>;
+  draftStateRef?: React.MutableRefObject<((roomKey: string) => { isEmpty: boolean; edits: number }) | null>;
   isModerator: boolean;
   modToolsOn: boolean;
   onToggleModTools: () => void;
@@ -194,6 +199,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
   onCancelReply,
   onReplySent,
   focusRef,
+  draftStateRef,
   isModerator,
   modToolsOn,
   onToggleModTools,
@@ -224,8 +230,10 @@ const MobileChatInputImpl: React.FC<Props> = ({
   // One draft per room. A single field shared by every tab carried what you
   // typed in one room into the next, and Send then posted it there. A send
   // that is still in flight answers into the room it was typed in.
-  const roomKey = channel ? `${provider}:${channel.toLowerCase()}` : '';
+  const roomKey = composerRoomKey(provider, channel);
   const [drafts, setDrafts] = useState<Record<string, { text: string }>>({});
+  const draftsRef = useRef(drafts);
+  const editsRef = useRef<Record<string, number>>({});
   const [manageOpen, setManageOpen] = useState(false);
   const [managePage, setManagePage] = useState<ManageSheetPage>('home');
   const [moderationOpen, setModerationOpen] = useState(false);
@@ -280,17 +288,17 @@ const MobileChatInputImpl: React.FC<Props> = ({
   const draft = drafts[roomKey];
   const text = draft?.text ?? '';
   const setDraftFor = useCallback((key: string, next: string | ((prev: string) => string), submitted?: { text: string }) => {
-    setDrafts((d) => {
-      // Editing and retyping the same guess while a send is pending makes a new draft too.
-      if (submitted && d[key] !== submitted) return d;
-      const prev = d[key]?.text ?? '';
-      const value = typeof next === 'function' ? next(prev) : next;
-      if (value === prev) return d;
-      const out = { ...d };
-      if (value) out[key] = { text: value };
-      else delete out[key];
-      return out;
-    });
+    const current = draftsRef.current;
+    if (submitted && current[key] !== submitted) return;
+    const prev = current[key]?.text ?? '';
+    const value = typeof next === 'function' ? next(prev) : next;
+    if (value === prev) return;
+    const out = { ...current };
+    if (value) out[key] = { text: value };
+    else delete out[key];
+    draftsRef.current = out;
+    editsRef.current[key] = (editsRef.current[key] ?? 0) + 1;
+    setDrafts(out);
   }, []);
   const setText = (next: string | ((prev: string) => string)) => setDraftFor(roomKey, next);
   // A message the room did not take stays in its draft with why, until it is
@@ -312,10 +320,6 @@ const MobileChatInputImpl: React.FC<Props> = ({
   // back to that room's draft with why, the same Retry and Discard as a send
   // that failed here; a room whose draft holds other words keeps it in chat
   // as a Not sent row instead.
-  const draftsRef = useRef(drafts);
-  useEffect(() => {
-    draftsRef.current = drafts;
-  }, [drafts]);
   useEffect(
     () =>
       subscribeOwnLines({
@@ -325,8 +329,10 @@ const MobileChatInputImpl: React.FC<Props> = ({
           const held = draftsRef.current[key]?.text ?? '';
           if (held.trim() && held.trim() !== line.text.trim()) return 'kept';
           const restored = { text: held.trim() ? held : line.text };
-          setDrafts((d) => ({ ...d, [key]: restored }));
-          draftsRef.current = { ...draftsRef.current, [key]: restored };
+          const out = { ...draftsRef.current, [key]: restored };
+          draftsRef.current = out;
+          editsRef.current[key] = (editsRef.current[key] ?? 0) + 1;
+          setDrafts(out);
           setFailureFor(key, { text: line.text.trim(), why: line.reason });
           return 'restored';
         },
@@ -400,6 +406,17 @@ const MobileChatInputImpl: React.FC<Props> = ({
       if (focusRef.current === focus) focusRef.current = null;
     };
   }, [focusRef, emoteOnly, restriction, unfold]);
+  useEffect(() => {
+    if (!draftStateRef) return;
+    const read = (key: string) => ({
+      isEmpty: (draftsRef.current[key]?.text ?? '').trim().length === 0,
+      edits: editsRef.current[key] ?? 0,
+    });
+    draftStateRef.current = read;
+    return () => {
+      if (draftStateRef.current === read) draftStateRef.current = null;
+    };
+  }, [draftStateRef]);
   // A streak share the banner armed: the next send goes to it instead of to
   // chat, with whatever is typed (nothing typed is fine).
   const armedShare = useRef<ArmedShare | null>(null);

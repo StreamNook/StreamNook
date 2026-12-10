@@ -23,7 +23,7 @@ import { parseMessage } from '../../services/twitchChat';
 import type { BackendChatMessage } from '../../services/twitchChat';
 import { Logger } from '../../utils/logger';
 import { moderateWithToast } from '../../services/moderation';
-import { MobileChatInput, type ChatGating, type ComposerFold } from './MobileChatInput';
+import { MobileChatInput, composerRoomKey, type ChatGating, type ComposerFold } from './MobileChatInput';
 import { MobileDropsLip } from './MobileDropsLip';
 import { UserProfileSheet, type SheetUser } from '../profile/UserProfileSheet';
 import { EmoteSheet } from './EmoteSheet';
@@ -36,7 +36,15 @@ import { useChatTabsStore } from './chatTabsStore';
 import { useChatWatchdog } from './useChatWatchdog';
 import { useChatRestriction } from '../../hooks/useChatRestriction';
 import { isModeratorFrom, pinMessage } from './modActions';
-import { ChatFanOut, type FanAction, type FanTarget } from './ChatFanOut';
+import { ChatFanOut, type FanAction, type FanTarget, type FanThreadContext } from './ChatFanOut';
+import { ReplyThreadSheet, type OpenMobileReplyThread } from './ReplyThreadSheet';
+import {
+  isRealMessageId,
+  readReplyThread,
+  repliedThreadRootOf,
+  type ReplyClickContext,
+  type ReplyThreadEntry,
+} from '../../utils/chatTriageHelpers';
 import { hapticCommit } from '../ui/haptics';
 import { usePhonePrefs } from '../phonePrefs';
 import { isWindowHidden } from '../../utils/windowVisibility';
@@ -224,6 +232,7 @@ export const MobileChatPane: React.FC<{
   } = chat;
 
   const activeProvider = activeTab?.provider ?? 'twitch';
+  const activeRoomKey = composerRoomKey(activeProvider, activeTab?.login);
   const isTwitchRoom = activeProvider === 'twitch';
   const emotes = useChannelEmotes(activeTab?.login ?? null, activeTab?.channelId ?? null, activeProvider);
 
@@ -364,17 +373,61 @@ export const MobileChatPane: React.FC<{
     channel: string;
   } | null>(null);
   const replyTo = replyDraft && replyDraft.channel === activeChannel ? replyDraft : null;
+  const draftStateRef = useRef<((roomKey: string) => { isEmpty: boolean; edits: number }) | null>(null);
+  const [openThread, setOpenThread] = useState<OpenMobileReplyThread | null>(null);
+  const autoReplyRef = useRef<{
+    messageId: string;
+    channel: string;
+    roomKey: string;
+    edits: number;
+  } | null>(null);
+
+  const clearAutoReply = useCallback(() => {
+    const mine = autoReplyRef.current;
+    autoReplyRef.current = null;
+    if (!mine) return;
+    const draft = draftStateRef.current?.(mine.roomKey) ?? null;
+    if (!draft || (draft.isEmpty && draft.edits === mine.edits)) {
+      setReplyDraft((prev) =>
+        prev && prev.channel === mine.channel && prev.messageId === mine.messageId ? null : prev,
+      );
+    }
+  }, []);
+
+  const closeThreadSheet = useCallback(() => {
+    setOpenThread(null);
+    clearAutoReply();
+  }, [clearAutoReply]);
+
+  const prevThreadEnvRef = useRef({ activeChannel, replayOn });
+  useEffect(() => {
+    const prev = prevThreadEnvRef.current;
+    const envChanged = prev.activeChannel !== activeChannel || prev.replayOn !== replayOn;
+    prevThreadEnvRef.current = { activeChannel, replayOn };
+    if (envChanged || paused || hidden) {
+      setOpenThread(null);
+      clearAutoReply();
+    }
+  }, [activeChannel, replayOn, paused, hidden, clearAutoReply]);
 
   // Held still so the memoized children below actually stay memoized. This pane
   // re-renders on every arriving message, and an inline arrow prop is a new
   // reference each time, which defeats React.memo entirely. onCloseChat is the
   // easy one to miss: it is conditional, so it silently churns whenever the
   // active tab is a room you added by hand.
-  const handleCancelReply = useCallback(() => setReplyDraft(null), []);
+  const handleCancelReply = useCallback(() => {
+    autoReplyRef.current = null;
+    setReplyDraft(null);
+  }, []);
   // A finished send clears the reply only if it is still the one it went out with: a reply started
   // while it was on its way stays.
   const handleReplySent = useCallback(
-    (sentWith: string | null) => setReplyDraft((d) => (replyAfterSend(d?.messageId ?? null, sentWith) ? null : d)),
+    (sentWith: string | null) => {
+      if (sentWith && autoReplyRef.current?.messageId === sentWith) {
+        autoReplyRef.current = null;
+      }
+      setReplyDraft((d) => (replyAfterSend(d?.messageId ?? null, sentWith) ? null : d));
+    },
     [],
   );
   const handleAddChat = useCallback(() => setAddChatOpen(true), []);
@@ -596,32 +649,13 @@ export const MobileChatPane: React.FC<{
     if (folded && isPaused) resumeLive();
   }, [folded, isPaused, resumeLive]);
 
-  // Tapping the "replying to" line jumps to the message being replied to.
-  //
-  // Everything except this handler already existed: ChatMessage has carried the
-  // onClick since the desktop build, ChatMessageList forwards the callback, and
-  // rows already carry data-message-id. Mobile was passing a no-op, so the line
-  // looked tappable and did nothing.
-  //
-  // Pausing FIRST is load-bearing, not politeness. Auto-scroll re-pins the list
-  // to the bottom on every incoming message, so in a busy channel an unpaused
-  // jump gets undone before the glide finishes. `force` because a deliberate
-  // navigation must beat the settle window that exists to swallow stray scroll
-  // reports.
   // The pane's own element: jumps look for their row only inside it (Chats
   // stays mounted, hidden, under the full player on the same room).
   const paneRef = useRef<HTMLDivElement | null>(null);
+  const replyClickRef = useRef<(parentMsgId: string, context?: ReplyClickContext) => void>(() => {});
   const handleReplyClick = useCallback(
-    (parentMsgId: string) => {
-      pause(true, { force: true });
-      // The flash marks the message for ~2 s after the glide lands: long
-      // enough to find it by eye, short enough not to read as a selection. The
-      // same flash a mention jump uses, and it shows on a parent that is
-      // itself a mention, which the row's own highlight prop could not.
-      const ok = scrollChatToMessage(parentMsgId, { align: 'center', flash: true, root: paneRef.current });
-      if (!ok) addToast('Original message is no longer in chat history', 'info');
-    },
-    [pause, addToast],
+    (parentMsgId: string, context?: ReplyClickContext) => replyClickRef.current(parentMsgId, context),
+    [],
   );
 
   // Opening a mention (an inbox row, a notification or a pin) lands here once
@@ -654,32 +688,6 @@ export const MobileChatPane: React.FC<{
       setSheetUser({ userId, username, displayName, color, badges });
     },
     [isTwitchRoom],
-  );
-
-  /** Pull the author and body out of a rendered row's message id. */
-  const describeMessage = useCallback(
-    (messageId: string) => {
-      // A held message has its own Allow and Deny, and nothing to reply to yet.
-      if (isHeldRowId(messageId)) return null;
-      for (const message of messages) {
-        if (getMessageId(message) !== messageId) continue;
-        try {
-          const parsed = parseMessage(message as string | BackendChatMessage);
-          const username = parsed.username ?? '';
-          if (!username) return null;
-          return {
-            messageId,
-            username,
-            userId: parsed.tags.get('user-id') ?? '',
-            content: parsed.content ?? '',
-          };
-        } catch {
-          return null;
-        }
-      }
-      return null;
-    },
-    [messages, getMessageId],
   );
 
   // Slash command page actions (utils/slashUi.ts). /usercard and /user open the
@@ -729,6 +737,113 @@ export const MobileChatPane: React.FC<{
           });
     return mergeHeld(visible, heldMessages);
   }, [hiddenRows, activeChannel, messages, getMessageId, heldMessages]);
+
+  const openThreadSheet = useCallback(
+    (rootId: string, parentMsgId: string, context?: ReplyClickContext, resolvedRoot?: ReplyThreadEntry) => {
+      if (!activeChannel) return;
+      const root =
+        resolvedRoot ??
+        readReplyThread(shownMessages, parentMsgId, context, (id) => !isHeldRowId(id)).view.root;
+      setOpenThread({ channelKey: activeChannel, rootId, parentMsgId, context });
+      const canReplyToRoot = !noSend && replyEnabled && isRealMessageId(root.id);
+      const draft = draftStateRef.current?.(activeRoomKey) ?? { isEmpty: true, edits: 0 };
+      if (
+        canReplyToRoot &&
+        draft.isEmpty &&
+        (replyTo == null ||
+          (autoReplyRef.current?.channel === activeChannel &&
+            autoReplyRef.current?.messageId === replyTo.messageId))
+      ) {
+        setReplyDraft({ messageId: root.id, username: root.username, channel: activeChannel });
+        autoReplyRef.current = {
+          messageId: root.id,
+          channel: activeChannel,
+          roomKey: activeRoomKey,
+          edits: draft.edits,
+        };
+      }
+    },
+    [activeChannel, shownMessages, noSend, replyEnabled, activeRoomKey, replyTo],
+  );
+
+  useEffect(() => {
+    replyClickRef.current = (parentMsgId: string, context?: ReplyClickContext) => {
+      const { view } = readReplyThread(shownMessages, parentMsgId, context, (id) => !isHeldRowId(id));
+      if (view.shouldOpenDrawer) {
+        openThreadSheet(view.rootId, parentMsgId, context, view.root);
+        return;
+      }
+      const present = !!paneRef.current?.querySelector(`[data-message-id="${CSS.escape(parentMsgId)}"]`);
+      if (present) {
+        pause(true, { force: true });
+        const ok = scrollChatToMessage(parentMsgId, { align: 'center', flash: true, root: paneRef.current });
+        if (!ok) openThreadSheet(view.rootId, parentMsgId, context, view.root);
+      } else {
+        openThreadSheet(view.rootId, parentMsgId, context, view.root);
+      }
+    };
+  });
+
+  const describeMessage = useCallback(
+    (messageId: string) => {
+      if (isHeldRowId(messageId)) return null;
+      for (const message of shownMessages) {
+        if (getMessageId(message) !== messageId) continue;
+        try {
+          const parsed = parseMessage(message as string | BackendChatMessage);
+          const username = parsed.username ?? '';
+          if (!username) return null;
+          const displayName = parsed.tags.get('display-name') || username;
+          const userId = parsed.tags.get('user-id') ?? '';
+          const content = parsed.content ?? '';
+          let threadContext: FanThreadContext | null = null;
+          if (parsed.replyInfo) {
+            const threadParentMsgId = parsed.tags.get('reply-thread-parent-msg-id') || undefined;
+            const rootId = threadParentMsgId || parsed.replyInfo.parentMsgId;
+            threadContext = {
+              rootId,
+              parentMsgId: parsed.replyInfo.parentMsgId,
+              context: {
+                threadParentMsgId,
+                parentDisplayName: parsed.replyInfo.parentShownName || parsed.replyInfo.parentDisplayName,
+                parentUserLogin: parsed.replyInfo.parentUserLogin || undefined,
+                parentMsgBody: parsed.replyInfo.parentMsgBody,
+                parentUserId: parsed.replyInfo.parentUserId || undefined,
+                clickedMsgId: messageId,
+              },
+            };
+          } else {
+            const repliedRoot = repliedThreadRootOf(shownMessages, messageId, (id) => !isHeldRowId(id));
+            if (repliedRoot) {
+              threadContext = {
+                rootId: repliedRoot,
+                parentMsgId: messageId,
+                context: {
+                  threadParentMsgId: repliedRoot,
+                  parentDisplayName: displayName,
+                  parentUserLogin: username,
+                  parentMsgBody: content,
+                  parentUserId: userId || undefined,
+                  clickedMsgId: messageId,
+                },
+              };
+            }
+          }
+          return {
+            messageId,
+            username,
+            userId,
+            content,
+            threadContext,
+          };
+        } catch {
+          return null;
+        }
+      }
+      return null;
+    },
+    [shownMessages, getMessageId],
+  );
 
   // Suppress the synthesized contextmenu entirely: the fan-out owns the hold now,
   // and letting both fire would open a menu behind the fan.
@@ -906,6 +1021,7 @@ export const MobileChatPane: React.FC<{
   const composerFocusRef = useRef<(() => void) | null>(null);
   const startReply = useCallback(
     (t: ReplyTarget, via: 'swipe' | 'menu') => {
+      autoReplyRef.current = null;
       setReplyDraft({ messageId: t.messageId, username: t.username, channel: activeChannel ?? '' });
       const focus = composerFocusRef.current;
       focus?.();
@@ -919,6 +1035,23 @@ export const MobileChatPane: React.FC<{
       if (via === 'swipe') learnReplyHint();
     },
     [activeChannel],
+  );
+  const handleThreadReply = useCallback(
+    (root: ReplyThreadEntry) => {
+      autoReplyRef.current = null;
+      setReplyDraft({ messageId: root.id, username: root.username, channel: activeChannel ?? '' });
+      setOpenThread(null);
+      composerFocusRef.current?.();
+    },
+    [activeChannel],
+  );
+  const handleThreadJump = useCallback(
+    (messageId: string) => {
+      closeThreadSheet();
+      pause(true, { force: true });
+      scrollChatToMessage(messageId, { align: 'center', flash: true, root: paneRef.current });
+    },
+    [closeThreadSheet, pause],
   );
   const onSwipeReply = useCallback((t: ReplyTarget) => startReply(t, 'swipe'), [startReply]);
   // The swipe's ratio for the list's touch rule, read on every touch move.
@@ -946,11 +1079,13 @@ export const MobileChatPane: React.FC<{
         : OTHER_PLATFORM_HIDES;
     // The hold menu's Reply follows the reply rule, as the swipe does, as it stood when it armed.
     const noReply: FanAction[] = !noSend && fanTarget && !fanArm.canReply ? ['reply'] : [];
-    if (!holdModButtons) return [...(base ?? []), ...MOD_TILES, ...noReply];
+    const noThread: FanAction[] = fanTarget && !fanTarget.threadContext ? ['thread'] : [];
+    if (!holdModButtons) return [...(base ?? []), ...MOD_TILES, ...noReply, ...noThread];
     // Only what Twitch allows on the held message: Delete alone on your own.
     const reach = fanTarget ? fanArm.reach : 'all';
     const refused: FanAction[] = [
       ...noReply,
+      ...noThread,
       ...(reachCanDelete(reach) ? [] : (['delete'] as FanAction[])),
       ...(reachCanTimeout(reach) ? [] : (['timeout', 'ban'] as FanAction[])),
     ];
@@ -1034,6 +1169,11 @@ export const MobileChatPane: React.FC<{
             color: '#9147FF',
           });
           break;
+        case 'thread':
+          if (t.threadContext) {
+            openThreadSheet(t.threadContext.rootId, t.threadContext.parentMsgId, t.threadContext.context);
+          }
+          break;
         // The same door as desktop's hover dock: Rust's words and Undo on
         // success, Twitch's reason on a refusal, and the first saved reason on
         // a timeout or ban.
@@ -1082,7 +1222,7 @@ export const MobileChatPane: React.FC<{
           break;
       }
     },
-    [fanTarget, closeFan, startReply, broadcasterId, addToast],
+    [fanTarget, closeFan, startReply, openThreadSheet, broadcasterId, addToast],
   );
 
   // Rides above the composer's suggestion strip while it covers the list.
@@ -1125,6 +1265,17 @@ export const MobileChatPane: React.FC<{
   const listMask = clear
     ? `linear-gradient(to bottom, ${strip ? '#000 0' : 'transparent 0, #000 24px'}, #000 calc(100% - ${clear} - 24px), transparent calc(100% - ${clear}))`
     : undefined;
+
+  const showPersonalEmotes = useAppStore((s) => s.settings.chat_design?.show_personal_emotes !== false);
+  const threadEmoteTarget = useMemo(
+    () => ({
+      provider: activeProvider,
+      channel: activeTab?.login ?? null,
+      userId: openThread?.context?.parentUserId ?? null,
+      showPersonalEmotes,
+    }),
+    [activeProvider, activeTab?.login, openThread?.context?.parentUserId, showPersonalEmotes],
+  );
 
   return (
     <div ref={paneRef} data-stack-bottom={topInset} className="flex-1 min-h-0 flex flex-col">
@@ -1265,6 +1416,7 @@ export const MobileChatPane: React.FC<{
           onCancelReply={handleCancelReply}
           onReplySent={handleReplySent}
           focusRef={composerFocusRef}
+          draftStateRef={draftStateRef}
           isModerator={isModerator}
           modToolsOn={modToolsOn}
           onToggleModTools={toggleModTools}
@@ -1292,6 +1444,19 @@ export const MobileChatPane: React.FC<{
         onExited={onEmoteExited}
         onSwitch={switchEmote}
         onOpenTwitch={onCreatorTwitch}
+      />
+      <ReplyThreadSheet
+        thread={openThread}
+        channelKey={paused ? null : activeChannel}
+        override={replayOn ? replayChat : null}
+        hiddenIds={hiddenRows?.channel === activeChannel ? hiddenRows.ids : null}
+        emoteTarget={threadEmoteTarget}
+        emotes={emotes}
+        noSend={noSend}
+        replyEnabled={replyEnabled}
+        onReply={handleThreadReply}
+        onClose={closeThreadSheet}
+        onJump={handleThreadJump}
       />
       {/* Long-press fan-out. Owns every per-message action now, for everyone:
           moderators simply get more buckets. */}

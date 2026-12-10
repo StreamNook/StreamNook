@@ -111,6 +111,7 @@ export function extractComposerEmotes(
 export interface ReplyClickContext {
   threadParentMsgId?: string;
   parentDisplayName: string;
+  parentUserLogin?: string;
   parentMsgBody: string;
   parentUserId?: string;
   clickedMsgId?: string;
@@ -209,6 +210,21 @@ export function collectReplyThread(
   context?: ReplyClickContext,
 ): ReplyThreadView {
   const rootId = context?.threadParentMsgId || parentMsgId;
+  if (!rootId) {
+    return {
+      rootId: '',
+      root: {
+        id: '',
+        username: context?.parentUserLogin || (context?.parentDisplayName || 'Unknown').toLowerCase(),
+        displayName: context?.parentDisplayName || 'Original message',
+        color: '#9147FF',
+        content: context?.parentMsgBody || '(Message scrolled out of chat history)',
+        inHistory: false,
+      },
+      replies: [],
+      shouldOpenDrawer: true,
+    };
+  }
   let rootEntry: ReplyThreadEntry | null = null;
   const replies: ReplyThreadEntry[] = [];
   const seen = new Set<string>();
@@ -223,13 +239,13 @@ export function collectReplyThread(
       continue;
     }
 
-    const msgParent = replyParentIdOf(msg);
-    const msgThreadRoot = replyThreadRootIdOf(msg);
+    const msgParent = replyParentIdOf(msg) || undefined;
+    const msgThreadRoot = replyThreadRootIdOf(msg) || undefined;
     const belongs =
       msgThreadRoot === rootId ||
       msgParent === rootId ||
-      msgParent === parentMsgId ||
-      (id === parentMsgId && id !== rootId);
+      (!!parentMsgId && msgParent === parentMsgId) ||
+      (!!parentMsgId && id === parentMsgId && id !== rootId);
 
     if (belongs) {
       const entry = toThreadEntry(msg);
@@ -242,7 +258,7 @@ export function collectReplyThread(
 
   const root: ReplyThreadEntry = rootEntry ?? {
     id: rootId,
-    username: (context?.parentDisplayName || 'Unknown').toLowerCase(),
+    username: context?.parentUserLogin || (context?.parentDisplayName || 'Unknown').toLowerCase(),
     displayName: context?.parentDisplayName || 'Original message',
     color: '#9147FF',
     content: context?.parentMsgBody || '(Message scrolled out of chat history)',
@@ -259,10 +275,15 @@ export function collectReplyThread(
 
 /** Id prefix of the user's own row before Twitch has given it a real id. */
 export const LOCAL_MESSAGE_ID_PREFIX = 'local-';
+export const KICK_LOCAL_MESSAGE_ID_PREFIX = 'kick-local-';
 
-/** True for an id Twitch can take as a reply parent. */
+/** True for an id Twitch or Kick can take as a reply parent. */
 export function isRealMessageId(id: string | null | undefined): id is string {
-  return !!id && !id.startsWith(LOCAL_MESSAGE_ID_PREFIX);
+  return (
+    !!id &&
+    !id.startsWith(LOCAL_MESSAGE_ID_PREFIX) &&
+    !id.startsWith(KICK_LOCAL_MESSAGE_ID_PREFIX)
+  );
 }
 
 /**
@@ -296,13 +317,14 @@ export function repliedThreadRootOf(
   messageId: string,
   inScope?: (id: string) => boolean,
 ): string | null {
+  if (!messageId) return null;
   let ownRoot: string | undefined;
   let replied = false;
   for (const msg of messages) {
     const id = messageIdOf(msg);
     if (!id || (inScope && !inScope(id))) continue;
     if (id === messageId) {
-      ownRoot = replyThreadRootIdOf(msg) || replyParentIdOf(msg);
+      if (ownRoot === undefined) ownRoot = replyThreadRootIdOf(msg) || replyParentIdOf(msg);
       continue;
     }
     if (replyParentIdOf(msg) === messageId || replyThreadRootIdOf(msg) === messageId) replied = true;
@@ -314,9 +336,9 @@ export function repliedThreadRootOf(
  * Fold a fresh read of a reply thread into the one already shown. Replies that
  * scrolled out of the buffer stay, ahead of the live ones (they are older);
  * the live buffer decides everything else. The user's own row under its
- * `local-` id leaves the buffer when Twitch stamps its real id on it (the
- * stamped row arrives in `next`) or refuses it, so a `local-` entry missing
- * from the buffer is dropped rather than kept as scrolled out.
+ * provisional id leaves the buffer when the platform stamps its real id on it
+ * (the stamped row arrives in `next`) or refuses it, so a provisional entry
+ * missing from the buffer is dropped rather than kept as scrolled out.
  */
 export function mergeThread(
   prev: ReplyThreadView | null,
@@ -325,10 +347,21 @@ export function mergeThread(
 ): ReplyThreadView {
   if (!prev || prev.rootId !== next.rootId) return next;
   const fresh = new Set(next.replies.map((entry) => entry.id));
+  const seenScrolled = new Set<string>();
   const scrolledOut = prev.replies
-    .filter(
-      (entry) => !fresh.has(entry.id) && !liveIds.has(entry.id) && isRealMessageId(entry.id),
-    )
+    .filter((entry) => {
+      if (
+        entry.id === next.rootId ||
+        fresh.has(entry.id) ||
+        liveIds.has(entry.id) ||
+        !isRealMessageId(entry.id) ||
+        seenScrolled.has(entry.id)
+      ) {
+        return false;
+      }
+      seenScrolled.add(entry.id);
+      return true;
+    })
     .map((entry) => (entry.inHistory ? { ...entry, inHistory: false } : entry));
   const root = next.root.inHistory
     ? next.root

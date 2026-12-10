@@ -3992,6 +3992,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                 threadParentMsgId: parsed.tags.get('reply-thread-parent-msg-id') || undefined,
                 parentDisplayName:
                   parsed.replyInfo!.parentShownName || parsed.replyInfo!.parentDisplayName,
+                parentUserLogin: parsed.replyInfo!.parentUserLogin || undefined,
                 parentMsgBody: parsed.replyInfo!.parentMsgBody,
                 parentUserId: parsed.replyInfo!.parentUserId || undefined,
                 clickedMsgId: parsed.tags.get('id') || undefined,

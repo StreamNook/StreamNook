@@ -20,8 +20,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
-import { Ban, Clock, Copy, Pin, Reply, Trash2, User } from 'lucide-react';
+import { Ban, Clock, Copy, MessageSquareText, Pin, Reply, Trash2, User } from 'lucide-react';
 import { BucketTile, type Bucket } from '../../components/chat/ModBucketTile';
+import type { ReplyClickContext } from '../../utils/chatTriageHelpers';
 import { useAppStore } from '../../stores/AppStore';
 import { useChatUserStore } from '../../stores/chatUserStore';
 import { computePaintStyle } from '../../services/seventvService';
@@ -30,13 +31,20 @@ import { hapticCommit, hapticDestructive, hapticStep, hapticTick } from '../ui/h
 import { useNameColorAdjust } from '../../hooks/useNameColor';
 import { useWindowShape } from '../ui/useWindowShape';
 
-export type FanAction = 'reply' | 'copy' | 'profile' | 'delete' | 'timeout' | 'ban' | 'pin';
+export type FanAction = 'reply' | 'copy' | 'profile' | 'thread' | 'delete' | 'timeout' | 'ban' | 'pin';
+
+export interface FanThreadContext {
+  rootId: string;
+  parentMsgId: string;
+  context?: ReplyClickContext;
+}
 
 export interface FanTarget {
   messageId: string;
   username: string;
   userId: string;
   content: string;
+  threadContext?: FanThreadContext | null;
   /** Anchor point: where the finger went down. */
   originX: number;
   originY: number;
@@ -56,6 +64,7 @@ const EVERYONE: FanBucket[] = [
   { id: 'reply', label: 'Reply', icon: Reply, kind: 'neutral', activeTint: '', ring: 0 },
   { id: 'profile', label: 'Profile', icon: User, kind: 'neutral', activeTint: '', ring: 0 },
   { id: 'copy', label: 'Copy', icon: Copy, kind: 'neutral', activeTint: '', ring: 1 },
+  { id: 'thread', label: 'Thread', icon: MessageSquareText, kind: 'neutral', activeTint: '', ring: 1 },
 ];
 
 const MOD_ONLY: FanBucket[] = [
@@ -66,14 +75,14 @@ const MOD_ONLY: FanBucket[] = [
 ];
 
 // Matches the shared tile's own `h-16 w-16`.
-const TILE = 64;
-// Sized against a ~360px-wide phone viewport: the far arc's full span has to fit
-// on screen or the clamp piles tiles on top of each other. 150 x 160deg spans
-// ~295px, leaving 4 far tiles ~98px apart centre to centre.
-const NEAR_R = 92;
-const FAR_R = 150;
-const NEAR_SPREAD = 120;
-const FAR_SPREAD = 160;
+export const FAN_TILE = 64;
+const TILE = FAN_TILE;
+// Sized against a ~360px-wide phone viewport with 3 near tiles and up to 5 far
+// tiles: NEAR_R = 78 and FAR_R = 150 give 72px radial clearance between rings.
+export const NEAR_R = 78;
+export const FAR_R = 150;
+export const NEAR_SPREAD = 120;
+export const FAR_SPREAD = 160;
 // Vertical room reserved above the far arc for the name chip, so it never lands
 // on a tile and the fan is pushed down rather than clipped near the top.
 const CHIP_CLEARANCE = 60;
