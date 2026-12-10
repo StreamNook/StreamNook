@@ -2,9 +2,6 @@
   { "id": "composer-hint-and-emote-of-moment", "what": "The message box teaching hint and the emote-of-the-moment face on the emote button", "landedAt": "2026-11-12" },
   { "id": "watch-streak-reask", "what": "The watch-streak banner drops a stale milestone (asks again every 2 minutes)", "landedAt": "2026-12-05" },
   { "id": "how-you-watch", "what": "How you watch stats and watch-to-earn badge progress on profile sheets and the You tab", "landedAt": "2026-12-04" },
-  { "id": "7tv-cannot-wear", "what": "7TV cosmetics you own but cannot wear are listed last and faint", "landedAt": "2026-11-17" },
-  { "id": "badge-added-date", "what": "Badge cards show their Added date and sort by it", "landedAt": "2026-11-14" },
-  { "id": "badge-category-links", "what": "Badge and category links open their sheet or screen", "landedAt": "2026-11-14" },
   { "id": "notice-switches", "what": "Each small notice (Welcome back, Drop claimed, Copied) can be switched off", "landedAt": "2026-11-11" },
   { "id": "kick-follows-refresh", "what": "Kick follow changes show without signing in again", "landedAt": "2026-11-23" }
 ]
