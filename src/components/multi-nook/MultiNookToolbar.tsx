@@ -140,6 +140,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
 
   const handleKeyDown = async (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
+      e.preventDefault();
       closeSearch();
       return;
     }

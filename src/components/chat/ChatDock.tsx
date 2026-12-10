@@ -177,6 +177,7 @@ export function ChatDockSwitcher() {
           e.stopPropagation();
           setDockPanelOpen(!open);
         }}
+        aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`Chat list: ${name}, ${total} chats`}
         data-dock-capsule
@@ -1066,6 +1067,7 @@ export function ChatDockTabs() {
             e.stopPropagation();
             setDockPanelOpen(!open);
           }}
+          aria-haspopup="dialog"
           aria-expanded={open}
           aria-label="Add a chat"
           data-dock-capsule

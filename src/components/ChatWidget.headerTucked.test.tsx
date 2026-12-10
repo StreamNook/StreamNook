@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { mockWindows, clearMocks } from '@tauri-apps/api/mocks';
 import ChatWidget, { type ChatWidgetChannelOverride } from './ChatWidget';
+import { useAppStore } from '../stores/AppStore';
+import { useChannelStateStore } from '../stores/channelStateStore';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const chat = vi.hoisted(() => ({
@@ -104,5 +106,74 @@ it('folded, there is one status dot on the glance line and clicking it pins the 
     expect(revealRow.style.transform).toMatch(/^translateY\(0(px)?\)$/);
   } finally {
     ui.done();
+  }
+});
+
+it('expanded pinned message does not lock revealRow open, while BlendSourcesButton does', async () => {
+  const prevBlend = useAppStore.getState().settings.chat_blend;
+  useAppStore.setState((s) => ({
+    settings: { ...s.settings, chat_blend: { ...s.settings.chat_blend, enabled: true } },
+  }));
+  const ui = await mount(slice(true));
+  try {
+    await act(async () => {
+      useChannelStateStore.getState().apply({
+        login: 'room',
+        section: 'pinned',
+        at: Date.now(),
+        pinned: [
+          {
+            id: 'pin-1',
+            message_id: 'msg-1',
+            type: 'MOD',
+            message_text: 'Welcome to the stream',
+            sender_id: '10',
+            sender_name: 'Broadcaster',
+            sender_login: 'broadcaster',
+            sender_color: '#9146ff',
+            sender_avatar: '',
+            sender_badges: [],
+            pinned_by: 'Broadcaster',
+            pinned_by_id: '10',
+            pinned_by_avatar: '',
+            started_at: new Date().toISOString(),
+          },
+        ],
+      });
+    });
+
+    const revealRow = ui.host.querySelector<HTMLElement>('[data-chat-reveal-row]')!;
+    const pinBtn = ui.host.querySelector<HTMLButtonElement>('button[aria-label="Pinned message"]')!;
+    const blendBtn = ui.host.querySelector<HTMLButtonElement>('button.blend-sources')!;
+    expect(pinBtn).not.toBeNull();
+    expect(pinBtn.hasAttribute('aria-haspopup')).toBe(false);
+    expect(blendBtn).not.toBeNull();
+    expect(blendBtn.getAttribute('aria-haspopup')).toBe('dialog');
+
+    if (pinBtn.getAttribute('aria-expanded') !== 'true') {
+      await act(async () => {
+        pinBtn.click();
+      });
+    }
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(pinBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(revealRow.style.transform).toContain('-100%');
+
+    await act(async () => {
+      blendBtn.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(blendBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(revealRow.style.transform).toMatch(/^translateY\(0(px)?\)$/);
+  } finally {
+    ui.done();
+    useChannelStateStore.getState().remove('room');
+    useAppStore.setState((s) => ({
+      settings: { ...s.settings, chat_blend: prevBlend },
+    }));
   }
 });

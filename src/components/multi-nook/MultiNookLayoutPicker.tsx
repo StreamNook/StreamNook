@@ -104,6 +104,7 @@ export default function MultiNookLayoutPicker() {
   const tuckBars = useAppStore((s) => s.settings.multi_nook_tuck_bars === true);
   const containerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const hasPlacedRef = useRef(false);
   const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
   const close = useCallback(() => setIsOpen(false), []);
 
@@ -127,12 +128,19 @@ export default function MultiNookLayoutPicker() {
   // nested in another blur only sees the cluster, never the video under it,
   // so the stream came through the menu unfrosted.
   useLayoutEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      hasPlacedRef.current = false;
+      setMenuPos(null);
+      return;
+    }
     const place = () => {
       const r = containerRef.current?.getBoundingClientRect();
-      if (r) setMenuPos({ top: r.bottom + 8, right: Math.max(8, window.innerWidth - r.right) });
+      if (r) {
+        hasPlacedRef.current = true;
+        setMenuPos({ top: r.bottom + 8, right: Math.max(8, window.innerWidth - r.right) });
+      }
     };
-    place();
+    if (!hasPlacedRef.current) place();
     const frame = requestAnimationFrame(place);
     window.addEventListener('resize', place);
     return () => {
@@ -149,7 +157,10 @@ export default function MultiNookLayoutPicker() {
       close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      }
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);

@@ -9,10 +9,10 @@ import { useTuckHeldStore } from '../../stores/tuckHeldStore';
 
 let skew = 0;
 
-function Harness() {
+function Harness({ externalMenus = false }: { externalMenus?: boolean }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const reveal = useTuckReveal({ active: true, triggerRef, panelRef, publishHeld: true });
+  const reveal = useTuckReveal({ active: true, triggerRef, panelRef, externalMenus, publishHeld: true });
   return (
     <>
       <button ref={triggerRef} data-trigger onClick={reveal.click} {...reveal.triggerProps} />
@@ -100,6 +100,48 @@ it('Escape dismisses a pinned panel, restores focus to trigger when focus is ins
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
     });
+    expect(shown()).toBe('no');
+    expect(document.activeElement).toBe(trigger);
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+  }
+});
+
+it('Escape while externalMenus is open does not unpin the bar or steal focus to trigger', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<Harness externalMenus={true} />));
+    const trigger = host.querySelector<HTMLButtonElement>('[data-trigger]')!;
+    const panelBtn = host.querySelector<HTMLButtonElement>('[data-panel-btn]')!;
+    const shown = () => host.querySelector('[data-panel]')!.getAttribute('data-shown');
+
+    await act(async () => {
+      trigger.click();
+    });
+    expect(shown()).toBe('yes');
+
+    await act(async () => {
+      panelBtn.focus();
+    });
+    expect(document.activeElement).toBe(panelBtn);
+
+    const whileMenuOpen = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    await act(async () => {
+      window.dispatchEvent(whileMenuOpen);
+    });
+    expect(whileMenuOpen.defaultPrevented).toBe(false);
+    expect(shown()).toBe('yes');
+    expect(document.activeElement).toBe(panelBtn);
+
+    await act(async () => root.render(<Harness externalMenus={false} />));
+    const afterMenuClosed = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    await act(async () => {
+      window.dispatchEvent(afterMenuClosed);
+    });
+    expect(afterMenuClosed.defaultPrevented).toBe(true);
     expect(shown()).toBe('no');
     expect(document.activeElement).toBe(trigger);
   } finally {

@@ -421,11 +421,12 @@ export function useTuckReveal({
     return () => window.removeEventListener('pointerdown', onDown, { capture: true });
   }, [engaged, panelRef, triggerRef]);
 
-  const escDismissible = active && (state.pinned || state.holds.focus);
+  const escDismissible = active && !state.holds.menu && (state.pinned || state.holds.focus);
   useEffect(() => {
     if (!escDismissible) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
       if (panelRef.current?.contains(document.activeElement)) {
         triggerRef.current?.focus();
       }

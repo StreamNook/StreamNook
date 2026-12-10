@@ -529,9 +529,6 @@ export default function DropsCenter() {
     const refreshConnectionStatus = useCallback(async () => {
         const fresh = await invoke<DropCampaign[]>('refresh_drops_connection_status').catch(() => null);
         if (!fresh) return;
-        if (!fresh.some(c => c.needs_link)) {
-            connectWatchUntilRef.current = 0;
-        }
         const byId = new Map(fresh.map(c => [c.id, c]));
         const patchGame = (g: UnifiedGame): UnifiedGame => patchGameConnection(g, byId);
         setUnifiedGames(prev => prev.map(patchGame));

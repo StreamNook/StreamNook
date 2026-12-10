@@ -43,7 +43,10 @@ export default function ChatHeaderMenu({ items }: { items: ChatHeaderMenuItem[] 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false);
+      }
     };
     const onMove = () => place();
     document.addEventListener('keydown', onKey);

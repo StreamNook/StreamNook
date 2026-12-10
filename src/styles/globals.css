@@ -3931,7 +3931,6 @@ html[data-motion="reduced"] .sub-progress-fill {
   /* Maintain the exact same background and borders */
   background: var(--color-surface);
   outline: none;
-  border-color: var(--color-border-subtle);
   
   /* Simply deepen the pillowy trench to imply a heavier press, zero neon colors or rims */
   box-shadow: 

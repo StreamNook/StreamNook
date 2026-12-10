@@ -1744,7 +1744,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     active: headerTucked,
     triggerRef: glanceRef,
     panelRef: revealRowRef,
-    menuSelector: '[aria-expanded="true"]',
+    menuSelector: '[aria-haspopup][aria-expanded="true"]',
   });
   // The header row compacts in place instead of pushing its last controls past
   // the edge, where the header clips them (a moderator's Chat / Mods switch is
@@ -5996,8 +5996,16 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
             <div
               ref={glanceRef}
               data-chat-glance=""
+              role="button"
+              tabIndex={0}
               {...headerReveal.triggerProps}
               onClick={pinnedMessages.length > 0 ? togglePinned : headerReveal.click}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  (pinnedMessages.length > 0 ? togglePinned : headerReveal.click)();
+                }
+              }}
               className="pointer-events-auto flex h-[18px] cursor-pointer items-center gap-1.5 border-b border-borderSubtle px-3 backdrop-blur-ultra"
               style={{ backgroundColor: 'color-mix(in srgb, var(--color-background) calc(100% - 10% * var(--glass-strength, 1)), transparent)' }}
             >
@@ -7069,6 +7077,10 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                     {showLengthCounter && (
                       <div
                         data-composer-length-footer=""
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          inputRef.current?.focus();
+                        }}
                         className="flex shrink-0 select-none items-center justify-end px-3 pb-1.5 pt-0.5 text-[10px] leading-none tabular-nums text-textSecondary/70"
                       >
                         <span className={composerLength > CHAT_MESSAGE_LIMIT ? 'text-error' : ''}>

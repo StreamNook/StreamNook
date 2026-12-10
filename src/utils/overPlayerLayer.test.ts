@@ -102,7 +102,7 @@ describe('DynamicIsland wiring (source pins)', () => {
     const yielded = island.indexOf(
       '    if (layersWereOpen !== openLayers) {\n' +
         '        setLayersWereOpen(openLayers);\n' +
-        '        if (islandCollapsesOn({ wasOpen: layersWereOpen, open: openLayers, expanded: isExpanded })) {\n' +
+        '        if (islandCollapsesOn({ wasOpen: layersWereOpen, open: openLayers, expanded: isExpanded || layerHeld })) {\n' +
         '            setIsExpanded(false);\n' +
         '            setLayerHeld(false);\n' +
         '        }\n' +

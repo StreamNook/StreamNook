@@ -140,7 +140,7 @@ export function BlendSourcesButton({
             onClick();
           }}
           aria-label={label}
-          aria-haspopup={rows.length ? 'menu' : undefined}
+          aria-haspopup="dialog"
           aria-expanded={menuOpen || panelOpen}
           className={`chrome-glaze chrome-glaze--flat chat-header-capsule blend-sources pointer-events-auto shrink-0 ${
             menuOpen || panelOpen ? 'is-open' : ''

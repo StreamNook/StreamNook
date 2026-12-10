@@ -113,6 +113,7 @@ const MultiNookPresets: React.FC = () => {
     // one key), then out of the menu.
     function onKey(e: KeyboardEvent) {
       if (e.key !== 'Escape') return;
+      e.preventDefault();
       if (view.mode === 'list') close();
       else setView({ mode: 'list' });
     }
