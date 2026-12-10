@@ -9,13 +9,14 @@
 // phone awake, until Rust's idle span passes with no touch, so a phone left on
 // a desk still sleeps.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChatsCircle, MonitorPlay, Play, Plus } from 'phosphor-react';
+import { ChatsCircle, MagnifyingGlass, MonitorPlay, Play, Plus } from 'phosphor-react';
 import { ChatsMinimizeButton } from '../chat/ChatsMinimizeButton';
 import { useAppStore } from '../../stores/AppStore';
 import type { TwitchStream } from '../../types';
 import { MobileChatPane } from '../chat/MobileChatPane';
 import { ChatTabStrip, useActiveChatChannelId } from '../chat/ChatTabStrip';
 import { AddChatSheet } from '../chat/AddChatSheet';
+import { MobileChatSearchSheet } from '../chat/MobileChatSearchSheet';
 import { ChatPicker } from '../chat/ChatPicker';
 import { useChatTabsStore, type ChatTab } from '../chat/chatTabsStore';
 import { useRoomPins } from '../chat/useRoomPins';
@@ -312,11 +313,13 @@ export const ChatsScreen: React.FC<{ shown?: boolean; idle?: boolean }> = ({ sho
     roomState?.shared_chat ??
     null;
   const [groupOpen, setGroupOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   // Leaving Chats closes its sheets: they draw outside the hidden screen.
   useEffect(() => {
     if (shown) return;
     setAddOpen(false);
     setGroupOpen(false);
+    setSearchOpen(false);
   }, [shown]);
   const leading = group ? (
     <button
@@ -364,6 +367,17 @@ export const ChatsScreen: React.FC<{ shown?: boolean; idle?: boolean }> = ({ sho
         >
           <span className="w-10 h-10 flex items-center justify-center rounded-full chrome-glaze chrome-glaze--flat text-textSecondary">
             <MonitorPlay size={14} weight="bold" />
+          </span>
+        </button>
+      )}
+      {(!canWatch || active?.viewerCount == null) && (
+        <button
+          onClick={() => setSearchOpen(true)}
+          className="shrink-0 w-11 h-11 flex items-center justify-center active:opacity-70"
+          aria-label="Search chat"
+        >
+          <span className="w-10 h-10 flex items-center justify-center rounded-full chrome-glaze chrome-glaze--flat text-textSecondary">
+            <MagnifyingGlass size={15} weight="bold" />
           </span>
         </button>
       )}
@@ -458,6 +472,12 @@ export const ChatsScreen: React.FC<{ shown?: boolean; idle?: boolean }> = ({ sho
         </>
       )}
       <AddChatSheet open={addOpen} onClose={closeAdd} />
+      <MobileChatSearchSheet
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        sliceKey={activeChannel}
+        channelLabel={active?.label ?? null}
+      />
       <TogetherSheet collab={group} open={groupOpen} onClose={() => setGroupOpen(false)} />
     </div>
   );

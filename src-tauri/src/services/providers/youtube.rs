@@ -248,6 +248,7 @@ impl ChatProvider for YouTubeProvider {
                     dec_bridge_users();
                 }
             }
+            crate::services::chat_history::ChatHistory::clear_channel(&key::make_key("youtube", &id_lc));
             drop(conns);
             // Nothing reads this channel's 7TV set now, so its live feed goes too.
             crate::services::seventv_eventapi::unsubscribe_channel_on(&id_lc, "youtube").await;
@@ -270,6 +271,7 @@ impl ChatProvider for YouTubeProvider {
                 dec_bridge_users();
                 log::debug!("[youtube] released '{}' with window '{}'", id_lc, window);
             }
+            crate::services::chat_history::ChatHistory::clear_channel(&key::make_key("youtube", id_lc));
             dropped.push(id_lc.clone());
             false
         });

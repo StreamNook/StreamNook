@@ -1,7 +1,7 @@
 // The menu behind the composer's trailing button when there is nothing to send.
 // Send and this share one slot, so the composer never carries a dead button.
-import React, { useMemo, useState } from 'react';
-import { ArrowsClockwise, ArrowsLeftRight, Bell, BellSlash, BookmarkSimple, Tray, CaretRight, ChatsCircle, GearSix, Heart, HeartBreak, PencilSimpleLine, PushPin, ShieldCheck, Terminal, X } from 'phosphor-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { ArrowsClockwise, ArrowsLeftRight, Bell, BellSlash, BookmarkSimple, Tray, CaretRight, ChatsCircle, Funnel, GearSix, Heart, HeartBreak, MagnifyingGlass, PencilSimpleLine, PushPin, ShieldCheck, Terminal, X } from 'phosphor-react';
 import {
   Fingerprint as ModeUnique,
   Heart as ModeFollowers,
@@ -20,6 +20,13 @@ import type { RoomModeKind, RoomModeView } from '../../stores/chatConnectionStor
 import { useChatTabsStore } from './chatTabsStore';
 import { ChatFromSheet } from './ChatFromSheet';
 import { ChatSettingsSheet } from './ChatSettingsSheet';
+import { MobileChatFilterSheet } from './MobileChatFilterSheet';
+import { MobileChatSearchSheet } from './MobileChatSearchSheet';
+import {
+  useActiveLocalViews,
+  useSavedChatFilterId,
+} from '../../stores/localChatViewStore';
+import { sliceLookupKey } from '../../utils/providerKey';
 import { ProviderMark } from '../../components/ProviderLogo';
 import { useAppStore } from '../../stores/AppStore';
 import { mutedIncludes, setLiveAlert } from '../notifyChannels';
@@ -47,6 +54,7 @@ interface Props {
   onClose: () => void;
   /** Null when no chat is open. The bare login / slug the platform uses. */
   activeChannel: string | null;
+  sliceKey?: string | null;
   /** Platform the open chat is on. */
   provider: ProviderId;
   activeLabel: string | null;
@@ -81,6 +89,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
   open,
   onClose,
   activeChannel,
+  sliceKey,
   provider,
   activeLabel,
   channelId,
@@ -106,6 +115,16 @@ export const ComposerMenuSheet: React.FC<Props> = ({
   const keep = useChatTabsStore((s) => s.keep);
   const [chatFromOpen, setChatFromOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const pendingSheetRef = useRef<'filters' | 'search' | null>(null);
+
+  const effectiveSliceKey =
+    sliceKey ?? (activeChannel ? sliceLookupKey(provider, activeChannel) : null);
+  const activeLocalViews = useActiveLocalViews(effectiveSliceKey);
+  const savedFilterId = useSavedChatFilterId(effectiveSliceKey);
+  const activeFilterCount =
+    activeLocalViews.filter((v) => v !== 'r9k').length + (savedFilterId ? 1 : 0);
 
   // The desktop client's follow logic, ported rather than reimplemented: this
   // hook lives in hooks/ precisely so several surfaces can share it, and it
@@ -207,7 +226,18 @@ export const ComposerMenuSheet: React.FC<Props> = ({
 
   return (
     <>
-    <MobileSheet open={open} onClose={onClose} title={activeLabel ?? 'Chat'} maxHeightFraction={0.5}>
+    <MobileSheet
+      open={open}
+      onClose={onClose}
+      onExited={() => {
+        const next = pendingSheetRef.current;
+        pendingSheetRef.current = null;
+        if (next === 'filters') setFilterOpen(true);
+        else if (next === 'search') setSearchOpen(true);
+      }}
+      title={activeLabel ?? 'Chat'}
+      maxHeightFraction={0.5}
+    >
       {/* The same grouped pieces as the settings pages, as the iPhone menu
           draws them: the room's modes above, the actions on one card. */}
         {/* Room state lives here rather than above the composer. Followers-only
@@ -411,6 +441,44 @@ export const ComposerMenuSheet: React.FC<Props> = ({
           </GroupRow>
         )}
 
+        <GroupRow
+          disabled={!effectiveSliceKey}
+          onClick={() => {
+            pendingSheetRef.current = 'filters';
+            onClose();
+          }}
+          icon={
+            <Funnel
+              size={ICON}
+              weight={activeFilterCount > 0 ? 'fill' : 'regular'}
+              className={activeFilterCount > 0 ? 'text-accent' : 'text-textSecondary'}
+            />
+          }
+          trailing={
+            <span className="flex items-center gap-1.5">
+              {activeFilterCount > 0 && (
+                <span className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-accent">
+                  {activeFilterCount}
+                </span>
+              )}
+              <CaretRight size={16} className="text-textMuted" />
+            </span>
+          }
+        >
+          Chat filters
+        </GroupRow>
+
+        <GroupRow
+          onClick={() => {
+            pendingSheetRef.current = 'search';
+            onClose();
+          }}
+          icon={<MagnifyingGlass size={ICON} className="text-textSecondary" />}
+          trailing={<CaretRight size={16} className="text-textMuted" />}
+        >
+          Search chat
+        </GroupRow>
+
         {/* The Chat settings page over the stream, Landscape Chat first, so the
             overlay and the chat can be tuned without leaving the watch screen. */}
         <GroupRow
@@ -485,6 +553,18 @@ export const ComposerMenuSheet: React.FC<Props> = ({
       )}
     </MobileSheet>
     <ChatSettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+    <MobileChatFilterSheet
+      open={filterOpen}
+      onClose={() => setFilterOpen(false)}
+      sliceKey={effectiveSliceKey}
+      channelLabel={activeLabel}
+    />
+    <MobileChatSearchSheet
+      open={searchOpen}
+      onClose={() => setSearchOpen(false)}
+      sliceKey={effectiveSliceKey}
+      channelLabel={activeLabel}
+    />
     {streamTab && (
       <ChatFromSheet
         open={chatFromOpen}

@@ -3,6 +3,9 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  paneScopeKey,
+  passesLocalViews,
+  useActiveLocalViews,
   useLocalChatViewStore,
   useLocalR9kActive,
   useLocalViewFilterIds,
@@ -11,7 +14,7 @@ import {
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 afterEach(() => {
-  useLocalChatViewStore.setState({ views: {} });
+  useLocalChatViewStore.setState({ views: {}, savedFilters: {} });
 });
 
 function renderHook<T>(hook: () => T): { current: () => T; unmount: () => void } {
@@ -86,5 +89,81 @@ describe('localChatViewStore', () => {
     expect(r9k.current()).toBe(false);
     filters.unmount();
     r9k.unmount();
+  });
+
+  it('isolates panes by composite surfaceId::channelKey without cross-channel or cross-split leakage', () => {
+    expect(paneScopeKey('Forsen', 'dock')).toBe('dock::forsen');
+    expect(paneScopeKey('Forsen', null)).toBe('forsen');
+
+    const dockForsen = renderHook(() => useLocalViewFilterIds('forsen', 'dock'));
+    const dockXqc = renderHook(() => useLocalViewFilterIds('xqc', 'dock'));
+    const split1 = renderHook(() => useLocalViewFilterIds('forsen', 'pane:leaf1'));
+    const split2 = renderHook(() => useLocalViewFilterIds('forsen', 'pane:leaf2'));
+
+    act(() => {
+      useLocalChatViewStore.getState().toggleView('forsen', 'mod', 'dock');
+      useLocalChatViewStore.getState().toggleView('forsen', 'nobots', 'pane:leaf1');
+    });
+
+    expect(dockForsen.current()).toEqual(['local:mod']);
+    expect(dockXqc.current()).toEqual([]);
+    expect(split1.current()).toEqual(['!local:bot']);
+    expect(split2.current()).toEqual([]);
+
+    dockForsen.unmount();
+    dockXqc.unmount();
+    split1.unmount();
+    split2.unmount();
+  });
+
+  it('keeps selector references stable across unrelated store updates and lets pane UI clear slash views', () => {
+    useLocalChatViewStore.getState().setView('forsen', 'mod', true);
+    const active = renderHook(() => useActiveLocalViews('forsen', 'main-chat'));
+    const filterIds = renderHook(() => useLocalViewFilterIds('forsen', 'main-chat'));
+
+    const firstActiveRef = active.current();
+    const firstFilterRef = filterIds.current();
+    expect(firstActiveRef).toEqual(['mod']);
+    expect(firstFilterRef).toEqual(['local:mod']);
+
+    act(() => {
+      useLocalChatViewStore.getState().toggleView('otherchan', 'sub', 'dock');
+    });
+    expect(active.current()).toBe(firstActiveRef);
+    expect(filterIds.current()).toBe(firstFilterRef);
+
+    act(() => {
+      useLocalChatViewStore.getState().toggleView('forsen', 'mod', 'main-chat');
+    });
+    expect(active.current()).toEqual([]);
+    expect(useLocalChatViewStore.getState().views['forsen']).toEqual([]);
+
+    act(() => {
+      useLocalChatViewStore.getState().setView('forsen', 'r9k', true);
+      useLocalChatViewStore.getState().setView('forsen', 'sub', true);
+      useLocalChatViewStore.getState().toggleView('forsen', 'nocmds', 'main-chat');
+      useLocalChatViewStore.getState().clearViews('forsen', 'main-chat');
+    });
+    expect(active.current()).toEqual(['r9k']);
+    expect(filterIds.current()).toEqual([]);
+
+    active.unmount();
+    filterIds.unmount();
+  });
+
+  it('evaluates positive and negated local filter ids while exempting system, held, and own_send rows', () => {
+    const botRow = { metadata: { rules_evaluated: true, filter_ids: ['local:bot'] } };
+    const cmdRow = { metadata: { rules_evaluated: true, filter_ids: ['local:cmd'] } };
+    const modRow = { metadata: { rules_evaluated: true, filter_ids: ['local:mod'] } };
+    const systemRow = { metadata: { rules_evaluated: false, filter_ids: ['local:bot'] } };
+    const heldRow = { automodHeld: true, metadata: { rules_evaluated: true, filter_ids: ['local:bot'] } };
+    const ownSendRow = { own_send: true, metadata: { rules_evaluated: true, filter_ids: ['local:cmd'] } };
+
+    expect(passesLocalViews(botRow, ['!local:bot'])).toBe(false);
+    expect(passesLocalViews(cmdRow, ['!local:cmd'])).toBe(false);
+    expect(passesLocalViews(modRow, ['local:mod', '!local:bot', '!local:cmd'])).toBe(true);
+    expect(passesLocalViews(systemRow, ['local:mod', '!local:bot'])).toBe(true);
+    expect(passesLocalViews(heldRow, ['local:mod', '!local:bot'])).toBe(true);
+    expect(passesLocalViews(ownSendRow, ['local:mod', '!local:cmd'])).toBe(true);
   });
 });

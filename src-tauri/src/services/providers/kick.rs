@@ -235,6 +235,7 @@ impl ChatProvider for KickProvider {
                     dec_bridge_users();
                 }
             }
+            crate::services::chat_history::ChatHistory::clear_channel(&key::make_key("kick", &slug));
             // Nobody is watching this channel any more, so its cached room state
             // must go too: a rejoin re-seeds it, and keeping it would replay stale
             // modes to the next client that attaches.
@@ -263,6 +264,7 @@ impl ChatProvider for KickProvider {
                 dec_bridge_users();
                 log::debug!("[Kick] released '{}' with window '{}'", slug, window);
             }
+            crate::services::chat_history::ChatHistory::clear_channel(&key::make_key("kick", slug));
             dropped.push(slug.clone());
             false
         });

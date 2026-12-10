@@ -170,7 +170,7 @@ function metaCommandFor(provider?: ProviderId): string | null {
 // metadata the backend captured from the Kick channel API at resolve time. Uptime
 // ticks live in ChatWidget from `started_at`; viewer count is the resolve-time
 // snapshot until a live refresh lands (the Kick API is Cloudflare-gated).
-function ProviderViaChatWidget({ channel, channelId, channelName, provider, isActive, surfaceId }: MultiChatPaneProps) {
+function ProviderViaChatWidget({ channel, channelId, channelName, provider, isActive, filterId, onFilterIdChange, surfaceId }: MultiChatPaneProps) {
   const slug = channel.toLowerCase();
   const [meta, setMeta] = useState<ProviderChannelMeta | null>(null);
   const metaCommand = metaCommandFor(provider);
@@ -242,7 +242,14 @@ function ProviderViaChatWidget({ channel, channelId, channelName, provider, isAc
     }),
     [provider, slug, meta, channelId, channelName, channel, isActive],
   );
-  return <ChatWidget channelOverride={channelOverride} surfaceId={surfaceId} />;
+  return (
+    <ChatWidget
+      channelOverride={channelOverride}
+      filterId={filterId}
+      onFilterIdChange={onFilterIdChange}
+      surfaceId={surfaceId}
+    />
+  );
 }
 
 // This wrapper holds no hooks before the branch (rules-of-hooks).

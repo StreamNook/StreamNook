@@ -164,6 +164,8 @@ export function projectMessageRepeats(
       Boolean(m.id?.startsWith('system-')) ||
       Boolean(m.automodHeld) ||
       Boolean(m.own_send) ||
+      (m.metadata?.bits_amount ?? 0) > 0 ||
+      Boolean(m.tags?.['bits']) ||
       m.metadata?.is_mentioned === true ||
       m.metadata?.is_reply_to_me === true
     ) {

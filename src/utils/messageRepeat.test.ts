@@ -304,3 +304,21 @@ test('sliding window tolerates negative jitter, advances monotonically, and resp
   assert.equal(projected.repeats.get('m1')?.count, 3);
   assert.equal(projected.repeats.get('m4'), undefined);
 });
+
+test('exempts paid Bits cheers by metadata bits_amount or tags bits', () => {
+  const msgs = [
+    makeMsg({ id: 'b1', user_id: '1', username: 'alice', content: 'Cheer100 hype', timestamp: '1700000001000', metadata: { bits_amount: 100 } as BackendChatMessage['metadata'] }),
+    makeMsg({ id: 'b2', user_id: '2', username: 'bob', content: 'Cheer100 hype', timestamp: '1700000002000', tags: { bits: '100' } }),
+    makeMsg({ id: 'b3', user_id: '3', username: 'carol', content: 'Cheer100 hype', timestamp: '1700000003000' }),
+    makeMsg({ id: 'b4', user_id: '4', username: 'dave', content: 'Cheer100 hype', timestamp: '1700000004000' }),
+  ];
+
+  const projected = projectMessageRepeats(msgs, { settings: { mode: 'collapse' } });
+  assert.deepEqual(
+    projected.visible.map((m) => (typeof m === 'string' ? m : m.id)),
+    ['b1', 'b2', 'b3'],
+  );
+  assert.equal(projected.repeats.get('b1'), undefined);
+  assert.equal(projected.repeats.get('b2'), undefined);
+  assert.equal(projected.repeats.get('b3')?.count, 2);
+});

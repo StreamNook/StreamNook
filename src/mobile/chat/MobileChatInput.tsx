@@ -132,6 +132,7 @@ export interface ChatGating {
 interface Props {
   /** The room's bare name on its platform (login or slug). */
   channel: string | null;
+  sliceKey?: string | null;
   /** The platform the room is on. Only Twitch rooms get points, commands and
    *  the Twitch send path; anything else sends through its own adapter. */
   provider: ProviderId;
@@ -189,6 +190,7 @@ export interface ComposerFold {
 // keep them in useCallback on the pane side.
 const MobileChatInputImpl: React.FC<Props> = ({
   channel,
+  sliceKey,
   provider,
   channelId,
   channelLabel,
@@ -1480,6 +1482,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
         activeChannel={channel}
+        sliceKey={sliceKey}
         provider={provider}
         activeLabel={channelLabel}
         channelId={channelId}

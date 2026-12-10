@@ -1,0 +1,395 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MotionGlobalConfig } from 'framer-motion';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+MotionGlobalConfig.skipAnimations = true;
+
+const invokeMock = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => null as unknown));
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: (...args: unknown[]) => invokeMock(...args),
+}));
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn(async () => () => {}),
+}));
+
+import GlobalChatSearchModal, { type GlobalSearchChannel } from './GlobalChatSearchModal';
+import ChatSearchBar, { type ChatSearchHit } from './ChatSearchBar';
+import {
+  collectAppOpenSearchChannels,
+  routeAppSearchHit,
+  routeMultiChatSearchHit,
+} from './globalSearchRouting';
+import { getBindableCommand } from '../../keybindings/commands';
+import { createKeybindingDispatcher } from '../../keybindings/useKeybindings';
+import { registerGlobalChatSearchController } from '../../keybindings/globalChatSearchController';
+import { registerChatSearchController } from '../../keybindings/chatSearchController';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  invokeMock.mockReset();
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+});
+
+const SAMPLE_CHANNELS: GlobalSearchChannel[] = [
+  { key: 'forsen', label: 'Forsen', provider: 'twitch' },
+  { key: 'kick:xqc', label: 'xQc', provider: 'kick' },
+];
+
+describe('GlobalChatSearchModal, keybindings, allowlist, and routing', () => {
+  it('registers Ctrl+Shift+F under Chat and stands down useKeybindings while open', () => {
+    const cmd = getBindableCommand('chat.searchAll');
+    expect(cmd).toBeDefined();
+    expect(cmd?.category).toBe('Chat');
+    expect(cmd?.defaultBindings).toEqual(['Ctrl+Shift+F']);
+
+    const openGlobal = vi.fn();
+    let globalOpen = false;
+    const unregGlobal = registerGlobalChatSearchController({
+      open: () => {
+        globalOpen = true;
+        openGlobal();
+      },
+      close: () => {
+        globalOpen = false;
+      },
+      isOpen: () => globalOpen,
+    });
+    const openInPane = vi.fn();
+    const unregPane = registerChatSearchController({
+      isActive: () => true,
+      isMain: () => true,
+      openSearch: openInPane,
+      closeSearch: () => false,
+    });
+
+    const dispatch = createKeybindingDispatcher(window);
+    dispatch(
+      new KeyboardEvent('keydown', {
+        key: 'F',
+        code: 'KeyF',
+        ctrlKey: true,
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(openGlobal).toHaveBeenCalledTimes(1);
+    expect(globalOpen).toBe(true);
+
+    dispatch(
+      new KeyboardEvent('keydown', {
+        key: 'f',
+        code: 'KeyF',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(openInPane).not.toHaveBeenCalled();
+
+    unregGlobal();
+    unregPane();
+  });
+
+  it('gives typed in: precedence over a selected channel pill and passes open-channel allowlist', async () => {
+    const sampleHit: ChatSearchHit = {
+      id: 'm-1',
+      channel: 'kick:xqc',
+      ts_ms: 1700000000000,
+      login: 'alice',
+      display_name: 'Alice',
+      user_id: '10',
+      content: 'hello kick',
+      flags: 0,
+    };
+    invokeMock.mockResolvedValue([sampleHit]);
+
+    const onClose = vi.fn();
+    const onSelectHit = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <GlobalChatSearchModal
+          open
+          onClose={onClose}
+          openChannels={SAMPLE_CHANNELS}
+          onSelectHit={onSelectHit}
+        />,
+      );
+    });
+
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.parentElement?.className).toContain('z-[var(--sn-z-global-search)]');
+    expect(dialog?.hasAttribute('data-sn-owns-keys')).toBe(true);
+
+    const forsenPill = Array.from(dialog!.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.includes('Forsen'),
+    )!;
+    await act(async () => {
+      forsenPill.click();
+    });
+
+    const input = dialog!.querySelector<HTMLInputElement>('input[aria-label="Search across all open chats"]')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, 'hello');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(150);
+      await Promise.resolve();
+    });
+
+    expect(invokeMock).toHaveBeenLastCalledWith('search_chat', {
+      channel: 'forsen',
+      query: 'hello',
+      limit: 150,
+      channels: ['forsen', 'kick:xqc'],
+    });
+
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, 'in:kick:xqc hello');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(150);
+      await Promise.resolve();
+    });
+
+    expect(invokeMock).toHaveBeenLastCalledWith('search_chat', {
+      channel: null,
+      query: 'in:kick:xqc hello',
+      limit: 150,
+      channels: ['forsen', 'kick:xqc'],
+    });
+
+    const option = dialog!.querySelector<HTMLLIElement>('[role="option"]')!;
+    await act(async () => {
+      option.click();
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSelectHit).toHaveBeenCalledWith(sampleHit);
+  });
+
+  it('builds mode-branched open-channel allowlists for MultiNook, Solo, and Home', () => {
+    const home = collectAppOpenSearchChannels({
+      isMultiNookActive: false,
+      multiNookSlots: [],
+      streamUrl: null,
+      currentMediaType: null,
+      currentStream: null,
+      watchedProvider: 'twitch',
+      chatFromElsewhere: null,
+      activeBlendCompanions: [],
+      dockChats: [{ provider: 'twitch', login: 'persisteddock' }],
+      channelsInPopouts: new Set(),
+    });
+    expect(home).toEqual([]);
+
+    const nook = collectAppOpenSearchChannels({
+      isMultiNookActive: true,
+      multiNookSlots: [
+        { id: '1', provider: 'twitch', channelLogin: 'Forsen', isMinimized: false },
+        { id: '2', provider: 'kick', channelLogin: 'xQc', isMinimized: false },
+        { id: '3', provider: 'twitch', channelLogin: 'hidden', isMinimized: true },
+      ],
+      streamUrl: 'https://example.com',
+      currentMediaType: 'live',
+      currentStream: { user_login: 'solo' },
+      watchedProvider: 'twitch',
+      chatFromElsewhere: null,
+      activeBlendCompanions: ['youtube:ignored'],
+      dockChats: [{ provider: 'twitch', login: 'docked' }],
+      channelsInPopouts: new Set(),
+    });
+    expect(nook.map((c) => c.key)).toEqual(['forsen', 'kick:xqc']);
+
+    const solo = collectAppOpenSearchChannels({
+      isMultiNookActive: false,
+      multiNookSlots: [],
+      streamUrl: 'https://example.com',
+      currentMediaType: 'live',
+      currentStream: { user_login: 'Forsen', user_name: 'Forsen' },
+      watchedProvider: 'twitch',
+      chatFromElsewhere: { provider: 'kick', channel: 'forsenkick' },
+      activeBlendCompanions: ['youtube:yt123'],
+      dockChats: [
+        { provider: 'twitch', login: 'lirik' },
+        { provider: 'twitch', login: 'inpopout' },
+      ],
+      channelsInPopouts: new Set(['inpopout']),
+    });
+    expect(solo.map((c) => c.key)).toEqual([
+      'forsen',
+      'kick:forsenkick',
+      'youtube:yt123',
+      'lirik',
+    ]);
+  });
+
+  it('routes App and MultiChat hits using canonical makeKey and unconditionally closes ModRoom/Mentions', () => {
+    const showDockedChat = vi.fn();
+    const requestSearchJump = vi.fn();
+    const setActiveChatChannelId = vi.fn();
+    const toggleHome = vi.fn();
+    const setFsChatOpen = vi.fn();
+    const revealChat = vi.fn();
+    const toggleChatHidden = vi.fn();
+    const addToast = vi.fn();
+
+    const hit: ChatSearchHit = {
+      id: 'h1',
+      channel: 'kick:xqc',
+      ts_ms: 1,
+      login: 'u',
+      display_name: 'U',
+      user_id: '1',
+      content: 'hi',
+      flags: 0,
+    };
+
+    const ok = routeAppSearchHit(hit, {
+      isHomeActive: true,
+      toggleHome,
+      isPlayerFullscreen: true,
+      fsChatOpen: false,
+      setFsChatOpen,
+      autoHideActive: true,
+      chatRevealed: false,
+      revealChat,
+      isMultiNookActive: false,
+      userChatHidden: false,
+      nookSlicesHaveChat: false,
+      toggleChatHidden,
+      chatPlacement: 'right',
+      isTheaterMode: false,
+      addToast,
+      multiNookSlots: [],
+      setActiveChatChannelId,
+      dockChats: [{ provider: 'kick', login: 'xQc' }],
+      chatKey: (c) => `${c.provider}:${c.login.toLowerCase()}`,
+      showDockedChat,
+      requestSearchJump,
+    });
+
+    expect(ok).toBe(true);
+    expect(toggleHome).toHaveBeenCalled();
+    expect(setFsChatOpen).toHaveBeenCalledWith(true);
+    expect(revealChat).toHaveBeenCalled();
+    expect(showDockedChat).toHaveBeenCalledWith('kick:xqc');
+    expect(requestSearchJump).toHaveBeenCalledWith({
+      id: 'h1',
+      channel: 'kick:xqc',
+      targetSurface: 'pane',
+    });
+
+    const setModsMode = vi.fn();
+    const setIsMentionsMode = vi.fn();
+    const selectChannel = vi.fn();
+    const mcJump = vi.fn();
+
+    routeMultiChatSearchHit(hit, {
+      isBlendedMode: true,
+      channels: [
+        { channel: 'forsen', provider: 'twitch' },
+        { channel: 'xQc', provider: 'kick' },
+      ],
+      entryKey: (c) => `${c.provider ?? 'twitch'}:${c.channel.toLowerCase()}`,
+      setModsMode,
+      setIsMentionsMode,
+      selectChannel,
+      requestSearchJump: mcJump,
+    });
+    expect(setModsMode).toHaveBeenCalledWith(false);
+    expect(setIsMentionsMode).toHaveBeenCalledWith(false);
+    expect(selectChannel).not.toHaveBeenCalled();
+    expect(mcJump).toHaveBeenCalledWith({
+      id: 'h1',
+      channel: 'kick:xqc',
+      targetSurface: 'blended',
+    });
+
+    mcJump.mockClear();
+    routeMultiChatSearchHit(hit, {
+      isBlendedMode: false,
+      channels: [{ channel: 'xQc', provider: 'kick' }],
+      entryKey: (c) => `${c.provider ?? 'twitch'}:${c.channel.toLowerCase()}`,
+      setModsMode,
+      setIsMentionsMode,
+      selectChannel,
+      requestSearchJump: mcJump,
+    });
+    expect(selectChannel).toHaveBeenCalledWith('kick:xqc');
+    expect(mcJump).toHaveBeenCalledWith({
+      id: 'h1',
+      channel: 'kick:xqc',
+      targetSurface: 'pane',
+    });
+  });
+
+  it('handles 4-outcome jump responses and shows in: hint chip in ChatSearchBar when global', async () => {
+    invokeMock.mockResolvedValue([
+      {
+        id: 'm99',
+        channel: 'forsen',
+        ts_ms: 1700000000000,
+        login: 'bob',
+        display_name: 'Bob',
+        user_id: '2',
+        content: 'filtered message',
+        flags: 0,
+      },
+    ]);
+
+    const onJumpTo = vi.fn().mockReturnValue('hidden_by_filter');
+
+    await act(async () => {
+      root.render(
+        <ChatSearchBar
+          channelKey={null}
+          channels={['forsen']}
+          onJumpTo={onJumpTo}
+          onClose={() => {}}
+        />,
+      );
+    });
+
+    expect(host.textContent).toContain('in:');
+
+    const input = host.querySelector<HTMLInputElement>('input[aria-label="Search chat messages"]')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, 'filtered');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(150);
+      await Promise.resolve();
+    });
+
+    const opt = host.querySelector<HTMLLIElement>('[role="option"]')!;
+    await act(async () => {
+      opt.click();
+    });
+
+    expect(onJumpTo).toHaveBeenCalledWith('m99', expect.objectContaining({ id: 'm99' }));
+    expect(host.textContent).toContain('filtered');
+  });
+});

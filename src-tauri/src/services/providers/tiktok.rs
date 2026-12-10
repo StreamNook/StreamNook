@@ -184,6 +184,7 @@ impl ChatProvider for TikTokProvider {
                     dec_bridge_users();
                 }
             }
+            crate::services::chat_history::ChatHistory::clear_channel(&key::make_key("tiktok", &id_lc));
         }
         Ok(())
     }
@@ -201,6 +202,7 @@ impl ChatProvider for TikTokProvider {
                 dec_bridge_users();
                 log::debug!("[TikTok] released '{}' with window '{}'", id_lc, window);
             }
+            crate::services::chat_history::ChatHistory::clear_channel(&key::make_key("tiktok", id_lc));
             false
         });
     }

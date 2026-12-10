@@ -26,7 +26,12 @@ import { ModLogsWidget } from '../chat/ModLogsWidget';
 import { ActivityFeedWidget } from '../activity/ActivityFeedWidget';
 import { startActivityNormalizer, stopActivityNormalizer } from '../../services/activityNormalizer';
 import { useActivityStore } from '../../stores/activityStore';
-import { makeKey, parseKey } from '../../utils/providerKey';
+import { makeKey, parseKey, sliceLookupKey } from '../../utils/providerKey';
+import GlobalChatSearchModal from '../chat/GlobalChatSearchModal';
+import { routeMultiChatSearchHit } from '../chat/globalSearchRouting';
+import { registerGlobalChatSearchController } from '../../keybindings/globalChatSearchController';
+import { requestSearchJump } from '../../stores/chatSearchJumpStore';
+import type { ChatSearchHit } from '../chat/ChatSearchBar';
 import { itemSevenTvId, offlineSuggestions } from '../multi-nook/channelSearch';
 import { SevenTvAvatar } from '../SevenTvAvatar';
 import { sevenTvIdForStream } from '../../services/sevenTvPictures';
@@ -1976,6 +1981,45 @@ export default function MultiChatWindow() {
     [channels, selectChannel, addChannel],
   );
 
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const globalSearchOpenRef = useRef(false);
+  useEffect(() => {
+    globalSearchOpenRef.current = globalSearchOpen;
+  }, [globalSearchOpen]);
+  useEffect(() => {
+    return registerGlobalChatSearchController({
+      open: () => setGlobalSearchOpen(true),
+      close: () => setGlobalSearchOpen(false),
+      isOpen: () => globalSearchOpenRef.current,
+    });
+  }, []);
+  const globalSearchChannels = useMemo(
+    () =>
+      channels.map((c) => {
+        const provider = c.provider ?? 'twitch';
+        return {
+          key: sliceLookupKey(provider, c.channel),
+          label: c.channelName || c.channel,
+          provider,
+        };
+      }),
+    [channels],
+  );
+  const handleGlobalSearchSelectHit = useCallback(
+    (hit: ChatSearchHit) => {
+      routeMultiChatSearchHit(hit, {
+        isBlendedMode,
+        channels,
+        entryKey,
+        setModsMode,
+        setIsMentionsMode,
+        selectChannel,
+        requestSearchJump,
+      });
+    },
+    [isBlendedMode, channels, selectChannel],
+  );
+
   return (
     <div className="flex h-screen flex-col bg-background text-textPrimary">
       {/* Badge clicks here open their card in this window, not main. */}
@@ -2488,6 +2532,12 @@ export default function MultiChatWindow() {
           OS menu instead of StreamNook's (cut/copy/paste + spelling). */}
       <InputContextMenuHost />
       <CommandPalette />
+      <GlobalChatSearchModal
+        open={globalSearchOpen}
+        onClose={() => setGlobalSearchOpen(false)}
+        openChannels={globalSearchChannels}
+        onSelectHit={handleGlobalSearchSelectHit}
+      />
       <ClipModal />
       <VodModal />
       {/* Load ui plugins in this window too: the mod-logs pane consumes their

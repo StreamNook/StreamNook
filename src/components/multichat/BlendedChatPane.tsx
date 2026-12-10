@@ -29,7 +29,20 @@ import { useChatRestrictions } from '../../hooks/useChatRestriction';
 import { useTwitchSlowModes } from '../../hooks/useTwitchSlowMode';
 import { isPacedChatLine, TwitchSlowModeError } from '../../stores/chatSlowModeStore';
 import { useAppStore } from '../../stores/AppStore';
-import { useLocalChatViewStore } from '../../stores/localChatViewStore';
+import {
+  passesLocalViews,
+  useLocalChatViewStore,
+  useLocalViewFilterIds,
+} from '../../stores/localChatViewStore';
+import {
+  onSearchJump,
+  takeSearchJump,
+  type ChatSearchJumpOutcome,
+} from '../../stores/chatSearchJumpStore';
+import { registerChatSearchController } from '../../keybindings/chatSearchController';
+import ChatFilterPopover from '../chat/ChatFilterPopover';
+import ChatFilterStrip from '../chat/ChatFilterStrip';
+import ChatSearchBar from '../chat/ChatSearchBar';
 import { projectMessageRepeats } from '../../utils/messageRepeat';
 import { isHiddenEvent } from '../../utils/chatEvents';
 import { useStreamerMode } from '../../utils/streamerMode';
@@ -37,7 +50,7 @@ import { initializeBadgeCache } from '../../services/twitchBadges';
 import { usePlatformAccountStore } from '../../stores/platformAccountStore';
 import { ChatOverlayStack } from '../chat/ChatOverlayStack';
 import { HypeStackCard } from '../chat/HypeStackCard';
-import { useChatTopStack } from '../chat/chatTopStack';
+import { useChatTopStack, type StackKind } from '../chat/chatTopStack';
 import { jumpTarget } from '../chat/stackSpacer';
 import { useBlendedHypeTrains } from './useBlendedHypeTrains';
 import { Logger } from '../../utils/logger';
@@ -47,7 +60,7 @@ import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { CheerBar } from '../chat/CheerBar';
 import { TimeoutDetails } from '../chat/TimeoutDetails';
 import { ReplyContextCard } from '../chat/ReplyContextCard';
-import { CaretDown, PaperPlaneTilt, WarningCircle } from 'phosphor-react';
+import { CaretDown, MagnifyingGlass, PaperPlaneTilt, WarningCircle } from 'phosphor-react';
 import { useCheerPromptStore } from '../../stores/cheerPromptStore';
 import { openBadgeInfo } from '../../stores/badgeSpotlightStore';
 import { twitchRowBadgeRef, type TwitchRowBadgeInfo } from '../../utils/badgeSpotlight';
@@ -60,6 +73,7 @@ interface BlendedChannel {
 
 const noop = () => {};
 const NO_TRAINS: readonly HypeTrainData[] = [];
+const HYPE_ONLY: readonly StackKind[] = ['hype'];
 
 // Minimum spacing between pause/resume transitions (mirrors ChatWidget's
 // PAUSE_SETTLE_MS): real gestures are hundreds of ms apart, so this is invisible,
@@ -136,13 +150,18 @@ export function BlendedChatPane({
   // Twitch Hype Trains across the blended Twitch sources (blended mounts no per-pane
   // poller, so this drives both the banner here and the activity-feed rows).
   const hypeTrains = useBlendedHypeTrains(channels);
-  // A level-up's confetti rains over the whole feed, so the shared banner portals
-  // it into this element.
   const [feedEl, setFeedEl] = useState<HTMLElement | null>(null);
-  // The top-of-chat stack floats over the merged feed (SN-284): the hype train
-  // (one strip per train), the mention context card and the pinned mentions in
-  // Rust's one order. The feed keeps its whole height and gets a spacer.
-  const topStack = useChatTopStack(feedEl, { surface: 'blended' });
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchOpenRef = useRef(false);
+  useEffect(() => {
+    searchOpenRef.current = searchOpen;
+  }, [searchOpen]);
+  const [blendedFilterId, setBlendedFilterId] = useState<string | null>(null);
+  const blendedFilterIds = useLocalViewFilterIds(readOnly ? null : 'blended');
+  const topStack = useChatTopStack(feedEl, {
+    surface: 'blended',
+    only: searchOpen ? HYPE_ONLY : undefined,
+  });
   const [stackBottom, setStackBottom] = useState(0);
   const stackBottomRef = useRef(0);
   useEffect(() => {
@@ -205,9 +224,19 @@ export function BlendedChatPane({
   );
   const viewerUserId = currentUser?.user_id ?? null;
   const viewerLogin = (currentUser?.login || currentUser?.username)?.toLowerCase() ?? null;
+  const filteredMessages = useMemo(() => {
+    if (readOnly) return messages;
+    const base = blendedFilterId
+      ? messages.filter(
+          (m) => typeof m !== 'string' && Boolean(m.metadata?.filter_ids?.includes(blendedFilterId)),
+        )
+      : messages;
+    if (blendedFilterIds.length === 0) return base;
+    return base.filter((m) => passesLocalViews(m, blendedFilterIds));
+  }, [readOnly, messages, blendedFilterId, blendedFilterIds]);
   const repeatProjection = useMemo(
     () =>
-      projectMessageRepeats(messages, {
+      projectMessageRepeats(filteredMessages, {
         settings: repeatSettings,
         perChannel: true,
         isModeratorForChannel,
@@ -218,7 +247,7 @@ export function BlendedChatPane({
         isRowHidden,
       }),
     [
-      messages,
+      filteredMessages,
       repeatSettings,
       isModeratorForChannel,
       isLocalR9kForChannel,
@@ -228,6 +257,8 @@ export function BlendedChatPane({
       isRowHidden,
     ],
   );
+  const visibleMessagesRef = useRef(repeatProjection.visible);
+  visibleMessagesRef.current = repeatProjection.visible;
 
   // Stable view of the current feed + source map for the row callbacks, so those
   // callbacks keep a fixed identity (they read the ref) and don't defeat the row
@@ -402,6 +433,78 @@ export function BlendedChatPane({
     },
     [getMessageId, setChatPaused],
   );
+
+  const jumpToSearchMessage = useCallback(
+    (messageId: string): ChatSearchJumpOutcome => {
+      const visRow = visibleMessagesRef.current.find((m) => getMessageId(m) === messageId);
+      const isVisible =
+        visRow !== undefined && (typeof visRow === 'string' || !isRowHidden(visRow));
+      if (isVisible) {
+        handleReplyClick(messageId);
+        return 'landed';
+      }
+      const rawRow = messagesRef.current.find((m) => getMessageId(m) === messageId);
+      if (rawRow !== undefined) {
+        const passesSaved =
+          !blendedFilterId ||
+          (typeof rawRow !== 'string' &&
+            Boolean(rawRow.metadata?.filter_ids?.includes(blendedFilterId)));
+        const passesLocal = passesLocalViews(rawRow, blendedFilterIds);
+        if (
+          (Boolean(blendedFilterId) || blendedFilterIds.length > 0) &&
+          (!passesSaved || !passesLocal)
+        ) {
+          useAppStore.getState().addToast('Message is hidden by active filters', 'info', {
+            label: 'Clear filters',
+            onClick: () => {
+              useLocalChatViewStore.getState().clearViews('blended');
+              setBlendedFilterId(null);
+              setTimeout(() => handleReplyClick(messageId), 80);
+            },
+          });
+          return 'hidden_by_filter';
+        }
+        useAppStore
+          .getState()
+          .addToast('Message is collapsed or hidden by display settings', 'info');
+        return 'collapsed_or_hidden';
+      }
+      useAppStore.getState().addToast('Message is older than the chat buffer', 'info');
+      return 'missing';
+    },
+    [getMessageId, isRowHidden, handleReplyClick, blendedFilterId, blendedFilterIds],
+  );
+  const jumpToSearchMessageRef = useRef(jumpToSearchMessage);
+  useEffect(() => {
+    jumpToSearchMessageRef.current = jumpToSearchMessage;
+  }, [jumpToSearchMessage]);
+
+  useEffect(() => {
+    if (readOnly) return;
+    return registerChatSearchController({
+      isActive: () => true,
+      isMain: () => true,
+      openSearch: () => setSearchOpen(true),
+      closeSearch: () => {
+        if (!searchOpenRef.current) return false;
+        setSearchOpen(false);
+        return true;
+      },
+    });
+  }, [readOnly]);
+
+  useEffect(() => {
+    if (readOnly || blendedSliceKeys.length === 0) return;
+    const take = () => {
+      const jump = takeSearchJump(
+        (j) => j.targetSurface !== 'pane' && blendedSliceKeys.includes(j.channel),
+      );
+      if (!jump) return;
+      jumpToSearchMessageRef.current(jump.id);
+    };
+    take();
+    return onSearchJump(take);
+  }, [readOnly, blendedSliceKeys]);
 
   // Pinned mentions over the merged feed (SN-284): the same pins as each
   // source's own chat, opened here. A message no longer in the feed shows as
@@ -903,7 +1006,52 @@ export function BlendedChatPane({
 
   return (
     <div ref={paneRef} className={`flex h-full min-h-0 min-w-0 flex-1 flex-col ${transparent ? 'bg-transparent' : 'bg-secondary'}`}>
+      {!readOnly && (
+        <>
+          <div className="flex items-center justify-between gap-2 border-b border-borderSubtle bg-surface/40 px-2.5 py-1.5 backdrop-blur-md">
+            <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-textSecondary">
+              Blended chat · {channels.length} {channels.length === 1 ? 'room' : 'rooms'}
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <ChatFilterPopover
+                channelKey="blended"
+                filterId={blendedFilterId}
+                onFilterIdChange={setBlendedFilterId}
+                variant="bar"
+              />
+              <Tooltip content="Search blended chat (Ctrl+F)" side="bottom">
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen((o) => !o)}
+                  aria-label="Search blended chat"
+                  aria-pressed={searchOpen}
+                  className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors ${
+                    searchOpen
+                      ? 'border-accent/40 bg-accent/10 text-accent'
+                      : 'border-borderSubtle bg-surface/50 text-textSecondary hover:bg-textPrimary/[0.06] hover:text-textPrimary'
+                  }`}
+                >
+                  <MagnifyingGlass size={13} weight="bold" aria-hidden />
+                </button>
+              </Tooltip>
+            </div>
+          </div>
+          <ChatFilterStrip
+            channelKey="blended"
+            filterId={blendedFilterId}
+            onFilterIdChange={setBlendedFilterId}
+          />
+        </>
+      )}
       <div ref={setFeedEl} className="relative min-h-0 flex-1 overflow-hidden">
+        {!readOnly && searchOpen && (
+          <ChatSearchBar
+            channelKey={null}
+            channels={blendedSliceKeys}
+            onJumpTo={(id) => jumpToSearchMessage(id)}
+            onClose={() => setSearchOpen(false)}
+          />
+        )}
         <ChatMessageList
           messages={repeatProjection.visible}
           repeatMap={repeatProjection.repeats}
@@ -930,7 +1078,7 @@ export function BlendedChatPane({
         />
         {/* The top-of-chat stack, over the feed: a strip per hype train, the
             card for a mention too old to scroll to, then the pinned mentions. */}
-        <ChatOverlayStack top={8} maxHeight={topStack.maxHeight} more={topStack.more} onBottom={setStackBottom}>
+        <ChatOverlayStack top={8} hidden={searchOpen} maxHeight={topStack.maxHeight} more={topStack.more} onBottom={setStackBottom}>
           <HypeStackCard
             trains={showHypeTrain ? trainList : NO_TRAINS}
             stack={topStack.control.hype}
@@ -959,7 +1107,7 @@ export function BlendedChatPane({
               rooms={pinRoomRefs}
               active
               chatViewActive
-              searchOpen={false}
+              searchOpen={searchOpen}
               onOpenOwn={openPinnedMention}
               onReply={replyToPinnedMention}
               stack={topStack.control.mention_pins}

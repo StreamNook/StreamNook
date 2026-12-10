@@ -274,7 +274,6 @@ pub struct CompiledFilter {
     expr: Expr,
 }
 
-#[derive(Default)]
 pub struct CompiledRules {
     /// Every enabled phrase pattern in list order, evaluated as one set.
     phrase_set: Option<RegexSet>,
@@ -295,6 +294,7 @@ pub struct CompiledRules {
     /// Their logins, for clearing rows already on screen.
     hidden_account_logins: HashSet<String>,
     ignore_set: Option<RegexSet>,
+    command_set: Option<RegexSet>,
     pub filters: Vec<CompiledFilter>,
     /// Patterns that failed to compile, for the settings UI.
     pub errors: Vec<RuleError>,
@@ -305,6 +305,35 @@ pub struct CompiledRules {
     reply_color: String,
     /// Which of your names count as a mention (`settings.mentions`).
     pub mention_opts: crate::services::mention_match::MatchOptions,
+}
+
+impl Default for CompiledRules {
+    fn default() -> Self {
+        let default_cmd_patterns = compile_command_patterns(&[]);
+        CompiledRules {
+            phrase_set: None,
+            phrase_meta: Vec::new(),
+            users: HashMap::new(),
+            badges: Vec::new(),
+            first_time: BuiltIn::default(),
+            returning: BuiltIn::default(),
+            self_message: BuiltIn::default(),
+            raider: BuiltIn::default(),
+            hide_bots: false,
+            hidden_global: HashSet::new(),
+            hidden_per_channel: HashMap::new(),
+            hidden_accounts: HashSet::new(),
+            hidden_account_logins: HashSet::new(),
+            ignore_set: None,
+            command_set: RegexSet::new(&default_cmd_patterns).ok(),
+            filters: Vec::new(),
+            errors: Vec::new(),
+            history_cap: 0,
+            mention_color: String::new(),
+            reply_color: String::new(),
+            mention_opts: MatchOptions::default(),
+        }
+    }
 }
 
 impl Default for BuiltIn {
@@ -329,6 +358,35 @@ pub const MAX_HISTORY_CAP: usize = 5000;
 
 fn escape_regex(s: &str) -> String {
     regex::escape(s)
+}
+
+fn compile_command_patterns(command_filters: &[CommandFilter]) -> Vec<String> {
+    let filters: Vec<&CommandFilter> = command_filters
+        .iter()
+        .filter(|f| !f.value.trim().is_empty())
+        .collect();
+    let default_prefix = CommandFilter {
+        value: "!".to_string(),
+        mode: "prefix".to_string(),
+    };
+    let effective: Vec<&CommandFilter> = if filters.is_empty() {
+        vec![&default_prefix]
+    } else {
+        filters
+    };
+    let mut out = Vec::with_capacity(effective.len());
+    for f in effective {
+        let escaped = escape_regex(f.value.trim());
+        let pat = if f.mode == "exact" {
+            format!(r"(?i:^\s*{}(?:\s|$))", escaped)
+        } else {
+            format!(r"(?i:^\s*{})", escaped)
+        };
+        if Regex::new(&pat).is_ok() {
+            out.push(pat);
+        }
+    }
+    out
 }
 
 /// Build the Rust pattern for a phrase-style rule (highlight or ignore),
@@ -524,32 +582,14 @@ impl CompiledRules {
                 }),
             }
         }
+        let command_patterns = compile_command_patterns(&cf.command_filters);
+        let command_set = if command_patterns.is_empty() {
+            None
+        } else {
+            RegexSet::new(&command_patterns).ok()
+        };
         if cf.hide_commands {
-            let filters: Vec<&CommandFilter> = cf
-                .command_filters
-                .iter()
-                .filter(|f| !f.value.trim().is_empty())
-                .collect();
-            let default_prefix = CommandFilter {
-                value: "!".to_string(),
-                mode: "prefix".to_string(),
-            };
-            let effective: Vec<&CommandFilter> = if filters.is_empty() {
-                vec![&default_prefix]
-            } else {
-                filters
-            };
-            for f in effective {
-                let escaped = escape_regex(f.value.trim());
-                let pat = if f.mode == "exact" {
-                    format!(r"(?i:^\s*{}(?:\s|$))", escaped)
-                } else {
-                    format!(r"(?i:^\s*{})", escaped)
-                };
-                if Regex::new(&pat).is_ok() {
-                    ignore_patterns.push(pat);
-                }
-            }
+            ignore_patterns.extend(command_patterns);
         }
         let ignore_set = if ignore_patterns.is_empty() {
             None
@@ -596,6 +636,7 @@ impl CompiledRules {
             hidden_accounts: HashSet::new(),
             hidden_account_logins: HashSet::new(),
             ignore_set,
+            command_set,
             filters,
             errors,
             history_cap,
@@ -654,6 +695,16 @@ const SUB_TYPES: &[&str] = &[
 pub const LOCAL_MOD_FILTER: &str = "local:mod";
 pub const LOCAL_SUB_FILTER: &str = "local:sub";
 pub const LOCAL_ASCII_FILTER: &str = "local:ascii";
+pub const LOCAL_BOT_FILTER: &str = "local:bot";
+pub const LOCAL_CMD_FILTER: &str = "local:cmd";
+
+fn is_bot_chatter(facts: &MessageFacts<'_>) -> bool {
+    is_known_bot(&facts.login, &facts.display_lower)
+        || facts
+            .badge_names
+            .iter()
+            .any(|b| b == "bot" || b == "bot-badge" || b == "chat-bot")
+}
 
 pub fn local_view_ids(facts: &MessageFacts<'_>) -> Vec<String> {
     let has = |name: &str| facts.badge_names.iter().any(|b| b == name);
@@ -1444,7 +1495,7 @@ impl ChatRules {
         // 1. Ignores. Own messages are exempt so hiding yourself can never
         //    eat your sends (same rule the JS gate had).
         if !is_own {
-            if rules.hide_bots && is_known_bot(&facts.login, &facts.display_lower) {
+            if rules.hide_bots && is_bot_chatter(facts) {
                 return Evaluation::dropped();
             }
             if facts.twitch && is_twitch_blocked(facts.user_id) {
@@ -1613,6 +1664,18 @@ impl ChatRules {
         }
 
         filter_ids.extend(local_view_ids(facts));
+        if !is_own && (facts.flags & F_SYSTEM == 0) {
+            if is_bot_chatter(facts) {
+                filter_ids.push(LOCAL_BOT_FILTER.to_string());
+            }
+            if rules
+                .command_set
+                .as_ref()
+                .is_some_and(|set| set.is_match(facts.content))
+            {
+                filter_ids.push(LOCAL_CMD_FILTER.to_string());
+            }
+        }
 
         let scrollbar_mark = scrollbar_mark(facts, rules, mentioned, reply_to_me, &highlight);
 
@@ -3569,5 +3632,96 @@ mod tests {
 
         let mut b_good = msg("carol", "hi");
         assert_eq!(eval_with(&rules, &mut b_good).highlight_sound.unwrap().sound_volume, Some(85));
+    }
+
+    #[test]
+    fn stamps_local_bot_and_cmd_non_destructively_and_exempts_own_and_system() {
+        let _id_lock = ChatRules::own_identity_test_lock();
+        ChatRules::set_own_identity("nightbot", "own-1");
+
+        let rules = rules_from("{}", r#"{"hide_bots":false,"hide_commands":false}"#, "{}");
+
+        let mut known_bot = msg("nightbot", "hello chat");
+        known_bot.user_id = "other-1".into();
+        let v_bot = eval_with(&rules, &mut known_bot);
+        assert!(!v_bot.drop);
+        assert!(known_bot.metadata.filter_ids.contains(&LOCAL_BOT_FILTER.to_string()));
+        assert!(!known_bot.metadata.filter_ids.contains(&LOCAL_CMD_FILTER.to_string()));
+
+        let mut badged_bot = msg("customhelper", "hello chat");
+        badged_bot.user_id = "other-2".into();
+        badged_bot.badges = vec![crate::models::chat_layout::Badge {
+            name: "bot-badge".into(),
+            version: "1".into(),
+            image_url_1x: None,
+            image_url_2x: None,
+            image_url_4x: None,
+            title: None,
+            description: None,
+        }];
+        eval_with(&rules, &mut badged_bot);
+        assert!(badged_bot.metadata.filter_ids.contains(&LOCAL_BOT_FILTER.to_string()));
+
+        let mut cmd_msg = msg("alice", "!drops");
+        cmd_msg.user_id = "other-3".into();
+        eval_with(&rules, &mut cmd_msg);
+        assert!(cmd_msg.metadata.filter_ids.contains(&LOCAL_CMD_FILTER.to_string()));
+        assert!(!cmd_msg.metadata.filter_ids.contains(&LOCAL_BOT_FILTER.to_string()));
+
+        let default_rules = CompiledRules::default();
+        let mut default_cmd = msg("alice", "!uptime");
+        default_cmd.user_id = "other-4".into();
+        eval_with(&default_rules, &mut default_cmd);
+        assert!(default_cmd.metadata.filter_ids.contains(&LOCAL_CMD_FILTER.to_string()));
+
+        let custom_rules = rules_from(
+            "{}",
+            r#"{"hide_commands":false,"command_filters":[{"value":"?help","mode":"exact"}]}"#,
+            "{}",
+        );
+        let mut custom_hit = msg("alice", "?help now");
+        custom_hit.user_id = "other-5".into();
+        eval_with(&custom_rules, &mut custom_hit);
+        assert!(custom_hit.metadata.filter_ids.contains(&LOCAL_CMD_FILTER.to_string()));
+        let mut custom_miss = msg("alice", "!drops");
+        custom_miss.user_id = "other-6".into();
+        eval_with(&custom_rules, &mut custom_miss);
+        assert!(!custom_miss.metadata.filter_ids.contains(&LOCAL_CMD_FILTER.to_string()));
+
+        let mut own_msg = msg("nightbot", "!drops");
+        own_msg.user_id = "own-1".into();
+        eval_with(&rules, &mut own_msg);
+        assert!(!own_msg.metadata.filter_ids.contains(&LOCAL_BOT_FILTER.to_string()));
+        assert!(!own_msg.metadata.filter_ids.contains(&LOCAL_CMD_FILTER.to_string()));
+
+        let mut sys_msg = msg("nightbot", "");
+        sys_msg.user_id = "other-7".into();
+        sys_msg.metadata.msg_type = Some("resub".into());
+        sys_msg.metadata.system_message = Some("nightbot subscribed".into());
+        eval_with(&rules, &mut sys_msg);
+        assert!(!sys_msg.metadata.filter_ids.contains(&LOCAL_BOT_FILTER.to_string()));
+        assert!(!sys_msg.metadata.filter_ids.contains(&LOCAL_CMD_FILTER.to_string()));
+
+        let mut tw_sys_msg = msg("nightbot", "!notice");
+        tw_sys_msg.user_id = "tw-system".into();
+        eval_with(&rules, &mut tw_sys_msg);
+        assert!(!tw_sys_msg.metadata.filter_ids.contains(&LOCAL_BOT_FILTER.to_string()));
+        assert!(!tw_sys_msg.metadata.filter_ids.contains(&LOCAL_CMD_FILTER.to_string()));
+
+        let global_bot_rules = rules_from("{}", r#"{"hide_bots":true}"#, "{}");
+        let mut badged_drop = msg("customhelper", "hi");
+        badged_drop.user_id = "other-8".into();
+        badged_drop.badges = vec![crate::models::chat_layout::Badge {
+            name: "chat-bot".into(),
+            version: "1".into(),
+            image_url_1x: None,
+            image_url_2x: None,
+            image_url_4x: None,
+            title: None,
+            description: None,
+        }];
+        assert!(eval_with(&global_bot_rules, &mut badged_drop).drop);
+
+        ChatRules::set_own_identity("", "");
     }
 }

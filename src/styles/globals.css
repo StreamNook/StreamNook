@@ -3791,6 +3791,7 @@ html[data-blur="off"] .atm-frost {
   --sn-z-player-fs-badge: 2147483001;  /* subscribe overlay */
   --sn-z-titlebar-over-player: 2147483100; /* the title bar lifted over the player: its full screen, or the tucking layout */
   --sn-z-titlebar-menu: 2147483200;    /* menus and popovers the bar opens */
+  --sn-z-global-search: 2147483240;
   --sn-z-command-palette: 2147483250;
   --sn-z-context-menu: 2147483275;
   --sn-z-tooltip: 2147483300;          /* tooltips, over the menus they explain */

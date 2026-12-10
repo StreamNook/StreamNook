@@ -18,7 +18,17 @@ import {
   useChannelEmotes,
 } from '../../stores/chatConnectionStore';
 import { useAppStore } from '../../stores/AppStore';
-import { useLocalR9kActive } from '../../stores/localChatViewStore';
+import {
+  LOCAL_VIEW_LABEL,
+  passesLocalViews,
+  useActiveLocalViews,
+  useLocalChatViewStore,
+  useLocalR9kActive,
+  useLocalViewFilterIds,
+  useSavedChatFilterId,
+  type RustLocalView,
+} from '../../stores/localChatViewStore';
+import { onSearchJump, takeSearchJump } from '../../stores/chatSearchJumpStore';
 import { projectMessageRepeats } from '../../utils/messageRepeat';
 import { isHiddenEvent } from '../../utils/chatEvents';
 import { useStreamerMode } from '../../utils/streamerMode';
@@ -735,6 +745,20 @@ export const MobileChatPane: React.FC<{
   }, [heldKey]);
   const heldMessages = useMemo(() => heldRows(heldNow, decidedNow).map(heldRowMessage), [heldNow, decidedNow]);
   const localR9k = useLocalR9kActive(activeChannel);
+  const activeLocalViews = useActiveLocalViews(activeChannel);
+  const localFilterIds = useLocalViewFilterIds(activeChannel);
+  const savedFilterId = useSavedChatFilterId(activeChannel);
+  const savedFilters = useAppStore((s) => s.settings.chat_query?.filters);
+  const activePresets = useMemo(
+    () => activeLocalViews.filter((v): v is RustLocalView => v !== 'r9k'),
+    [activeLocalViews],
+  );
+  const activeSavedFilterLabel = useMemo(() => {
+    if (!savedFilterId) return null;
+    const match = (savedFilters ?? []).find((f) => f.id === savedFilterId && f.enabled);
+    return match ? match.name || match.expr : null;
+  }, [savedFilterId, savedFilters]);
+  const hasActiveFilters = activePresets.length > 0 || Boolean(savedFilterId);
   const repeatSettings = useAppStore((s) => s.settings.message_repeat);
   const connectedKickLogin = usePlatformAccountStore((s) =>
     s.kick.connected ? (s.kick.name?.toLowerCase() ?? null) : null,
@@ -769,8 +793,20 @@ export const MobileChatPane: React.FC<{
             const id = getMessageId(m);
             return !id || !hiddenRows.ids.has(id);
           });
-    return mergeHeld(visible, heldMessages);
-  }, [hiddenRows, activeChannel, messages, getMessageId, heldMessages]);
+    const withHeld = mergeHeld(visible, heldMessages);
+    const afterSaved = savedFilterId
+      ? withHeld.filter(
+          (m) =>
+            typeof m === 'string' ||
+            Boolean(m.automodHeld) ||
+            Boolean(m.own_send) ||
+            !m.metadata?.rules_evaluated ||
+            Boolean(m.metadata?.filter_ids?.includes(savedFilterId)),
+        )
+      : withHeld;
+    if (localFilterIds.length === 0) return afterSaved;
+    return afterSaved.filter((m) => passesLocalViews(m, localFilterIds));
+  }, [hiddenRows, activeChannel, messages, getMessageId, heldMessages, savedFilterId, localFilterIds]);
   const viewerUserId = currentUser?.user_id ?? null;
   const viewerLogin = (currentUser?.login || currentUser?.username)?.toLowerCase() ?? null;
   const repeatProjection = useMemo(
@@ -787,6 +823,14 @@ export const MobileChatPane: React.FC<{
     [filteredMessages, repeatSettings, localR9k, isModerator, viewerUserId, viewerLogin, connectedKickLogin, isRowHidden],
   );
   const { visible: shownMessages, repeats: repeatMap } = repeatProjection;
+  const shownMessagesRef = useRef(shownMessages);
+  shownMessagesRef.current = shownMessages;
+  const rawMessagesRef = useRef(messages);
+  rawMessagesRef.current = messages;
+  const isRowHiddenRef = useRef(isRowHidden);
+  isRowHiddenRef.current = isRowHidden;
+  const activeFiltersRef = useRef({ savedFilterId, localFilterIds });
+  activeFiltersRef.current = { savedFilterId, localFilterIds };
 
   const openThreadSheet = useCallback(
     (rootId: string, parentMsgId: string, context?: ReplyClickContext, resolvedRoot?: ReplyThreadEntry) => {
@@ -1310,6 +1354,75 @@ export const MobileChatPane: React.FC<{
   const onScreen = inboxPaneOnScreen(surface, watchLayerUp(playerMode, streamUrl, isLoading), idle, paused);
 
   useEffect(() => {
+    if (!onScreen || readOnly || folded || !activeChannel) return;
+    const roomKey = activeChannel.toLowerCase();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const landOrExplain = (messageId: string) => {
+      const visRow = shownMessagesRef.current.find((m) => getMessageId(m) === messageId);
+      const isVisible =
+        visRow !== undefined &&
+        (typeof visRow === 'string' || !isRowHiddenRef.current(visRow));
+      if (isVisible) {
+        pause(true, { force: true });
+        const root = paneRef.current;
+        if (!scrollChatToMessage(messageId, { align: 'center', flash: true, root })) {
+          requestAnimationFrame(() => {
+            scrollChatToMessage(messageId, { align: 'center', flash: true, root: paneRef.current });
+          });
+        }
+        return;
+      }
+      const rawRow = rawMessagesRef.current.find((m) => getMessageId(m) === messageId);
+      if (rawRow !== undefined) {
+        const { savedFilterId: sf, localFilterIds: lf } = activeFiltersRef.current;
+        const passesSaved =
+          !sf ||
+          (typeof rawRow !== 'string' && Boolean(rawRow.metadata?.filter_ids?.includes(sf)));
+        const passesLocal = passesLocalViews(rawRow, lf);
+        if ((Boolean(sf) || lf.length > 0) && (!passesSaved || !passesLocal)) {
+          useAppStore.getState().addToast('Message is hidden by active filters', 'info', {
+            label: 'Clear filters',
+            onClick: () => {
+              useLocalChatViewStore.getState().clearViews(activeChannel);
+              useLocalChatViewStore.getState().setSavedFilter(activeChannel, null);
+              setTimeout(() => {
+                pause(true, { force: true });
+                scrollChatToMessage(messageId, {
+                  align: 'center',
+                  flash: true,
+                  root: paneRef.current,
+                });
+              }, 80);
+            },
+          });
+          return;
+        }
+        useAppStore
+          .getState()
+          .addToast('Message is collapsed or hidden by display settings', 'info');
+        return;
+      }
+      useAppStore.getState().addToast('Message is older than the chat buffer', 'info');
+    };
+    const take = () => {
+      if (!paneRef.current || paneRef.current.getClientRects().length === 0) return;
+      const jump = takeSearchJump((j) => j.channel === roomKey);
+      if (!jump) return;
+      if (rawMessagesRef.current.length === 0) {
+        timer = setTimeout(() => landOrExplain(jump.id), 120);
+        return;
+      }
+      landOrExplain(jump.id);
+    };
+    take();
+    const off = onSearchJump(take);
+    return () => {
+      off();
+      if (timer) clearTimeout(timer);
+    };
+  }, [onScreen, readOnly, folded, activeChannel, getMessageId, pause]);
+
+  useEffect(() => {
     const active = IS_MOBILE && onScreen && rowSwipeOn && !folded && !coveredByLayer && !fanTarget;
     if (!active) {
       setChatSwipeExclusion(swipeOwner, null);
@@ -1389,6 +1502,46 @@ export const MobileChatPane: React.FC<{
   return (
     <div ref={paneRef} data-stack-bottom={topInset} className="flex-1 min-h-0 flex flex-col">
       {strip && <ChatTabStrip />}
+      {!folded && !readOnly && hasActiveFilters && activeChannel && (
+        <div
+          data-mobile-filter-strip=""
+          className="shrink-0 flex items-center gap-1.5 overflow-x-auto border-b border-borderSubtle bg-surface/65 px-2.5 py-1.5 backdrop-blur-md"
+        >
+          {activePresets.map((view) => (
+            <button
+              key={view}
+              type="button"
+              onClick={() => useLocalChatViewStore.getState().toggleView(activeChannel, view)}
+              aria-label={`Remove ${LOCAL_VIEW_LABEL[view]} filter`}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent/12 px-2.5 py-1 text-[11.5px] font-medium text-accent active:opacity-75"
+            >
+              <span>{LOCAL_VIEW_LABEL[view]}</span>
+              <X size={10} weight="bold" aria-hidden />
+            </button>
+          ))}
+          {activeSavedFilterLabel && (
+            <button
+              type="button"
+              onClick={() => useLocalChatViewStore.getState().setSavedFilter(activeChannel, null)}
+              aria-label={`Remove ${activeSavedFilterLabel} filter`}
+              className="inline-flex max-w-[160px] shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent/12 px-2.5 py-1 text-[11.5px] font-medium text-accent active:opacity-75"
+            >
+              <span className="truncate">{activeSavedFilterLabel}</span>
+              <X size={10} weight="bold" className="shrink-0" aria-hidden />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              useLocalChatViewStore.getState().clearViews(activeChannel);
+              useLocalChatViewStore.getState().setSavedFilter(activeChannel, null);
+            }}
+            className="ml-auto shrink-0 rounded-md px-2 py-1 text-[11.5px] font-medium text-textSecondary active:opacity-75"
+          >
+            Clear
+          </button>
+        </div>
+      )}
       <div className="flex-1 min-h-0 relative flex flex-col">
       {top && (
         // The stack floats over the list, never shrinking it. Over the video (the lower third)
@@ -1435,7 +1588,15 @@ export const MobileChatPane: React.FC<{
             scrollToBottomRef={listScrollToBottomRef}
             messages={shownMessages}
             repeatMap={repeatMap}
-            emptyNote={replayOn ? replayError : historyLoaded ? 'No recent messages' : null}
+            emptyNote={
+              replayOn
+                ? replayError
+                : hasActiveFilters && messages.length > 0 && shownMessages.length === 0
+                  ? 'No messages match active filters'
+                  : historyLoaded
+                    ? 'No recent messages'
+                    : null
+            }
             renderToken={renderToken}
             isPaused={isPaused}
             onPauseIntent={folded ? undefined : (opts) => pause(true, opts?.deliberate ? { force: true } : undefined)}
@@ -1517,6 +1678,7 @@ export const MobileChatPane: React.FC<{
           fold={composerFold}
           inboxSurface={surface}
           channel={activeTab?.login ?? null}
+          sliceKey={activeChannel}
           provider={activeProvider}
           channelId={broadcasterId}
           channelLabel={activeTab?.label ?? null}

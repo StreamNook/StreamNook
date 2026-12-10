@@ -29,7 +29,15 @@ import { usePlatformAccountSync } from './hooks/usePlatformAccountSync';
 import { useRewardGrantedToast } from './hooks/useRewardGrantedToast';
 import { useNookmasAutoApply } from './themes/themeUnlocks';
 import { useChatDockHold, useDockView } from './hooks/useChatDock';
-import { chatKey } from './stores/chatDockStore';
+import { chatKey, showDockedChat, useChatDockStore } from './stores/chatDockStore';
+import GlobalChatSearchModal from './components/chat/GlobalChatSearchModal';
+import {
+  collectAppOpenSearchChannels,
+  routeAppSearchHit,
+} from './components/chat/globalSearchRouting';
+import { registerGlobalChatSearchController } from './keybindings/globalChatSearchController';
+import { getActiveBlendCompanions, requestSearchJump } from './stores/chatSearchJumpStore';
+import type { ChatSearchHit } from './components/chat/ChatSearchBar';
 import ChatDockPane from './components/chat/ChatDockPane';
 import ChatFromPane from './components/chat/ChatFromPane';
 import { useChatFrom } from './stores/chatFromStore';
@@ -584,6 +592,19 @@ function App() {
       } as React.CSSProperties)
     : undefined;
   const [chatRevealed, setChatRevealed] = useState(false);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const globalSearchOpenRef = useRef(false);
+  useEffect(() => {
+    globalSearchOpenRef.current = globalSearchOpen;
+  }, [globalSearchOpen]);
+  useEffect(() => {
+    if (IS_MOBILE) return;
+    return registerGlobalChatSearchController({
+      open: () => setGlobalSearchOpen(true),
+      close: () => setGlobalSearchOpen(false),
+      isOpen: () => globalSearchOpenRef.current,
+    });
+  }, []);
   const chatRevealTimer = useRef<number | null>(null);
   // The one link drain. The `[]` effect near the top of the effects below owns
   // it; the `[isBooting]` effect asks it to take once boot ends.
@@ -2261,6 +2282,66 @@ function App() {
     !(chatFromChoice.provider === watchedProvider && chatFromChoice.channel.toLowerCase() === watchedLogin.toLowerCase())
       ? chatFromChoice
       : null;
+  const dockChats = useChatDockStore((s) => s.chats);
+  const globalSearchChannels = useMemo(
+    () =>
+      globalSearchOpen
+        ? collectAppOpenSearchChannels({
+            isMultiNookActive,
+            multiNookSlots,
+            streamUrl,
+            currentMediaType,
+            currentStream,
+            watchedProvider,
+            chatFromElsewhere,
+            activeBlendCompanions: getActiveBlendCompanions(),
+            dockChats,
+            channelsInPopouts,
+          })
+        : [],
+    [
+      globalSearchOpen,
+      isMultiNookActive,
+      multiNookSlots,
+      streamUrl,
+      currentMediaType,
+      currentStream,
+      watchedProvider,
+      chatFromElsewhere,
+      dockChats,
+      channelsInPopouts,
+    ],
+  );
+  const handleGlobalSearchSelectHit = useCallback(
+    (hit: ChatSearchHit) => {
+      const st = useAppStore.getState();
+      const nook = usemultiNookStore.getState();
+      routeAppSearchHit(hit, {
+        isHomeActive: st.isHomeActive,
+        toggleHome: st.toggleHome,
+        isPlayerFullscreen: st.isPlayerFullscreen,
+        fsChatOpen: st.fsChatOpen,
+        setFsChatOpen: (open: boolean) => useAppStore.setState({ fsChatOpen: open }),
+        autoHideActive,
+        chatRevealed,
+        revealChat,
+        isMultiNookActive: nook.isMultiNookActive,
+        userChatHidden: nook.isChatHidden,
+        nookSlicesHaveChat,
+        toggleChatHidden: () => void nook.toggleChatHidden(),
+        chatPlacement,
+        isTheaterMode: st.isTheaterMode,
+        addToast: (msg, type) => st.addToast(msg, type),
+        multiNookSlots: nook.slots,
+        setActiveChatChannelId: nook.setActiveChatChannelId,
+        dockChats: useChatDockStore.getState().chats,
+        chatKey,
+        showDockedChat,
+        requestSearchJump,
+      });
+    },
+    [autoHideActive, chatRevealed, nookSlicesHaveChat, chatPlacement],
+  );
   const chatPane =
     activeTile && activeTileProvider !== 'twitch' ? (
       <MainProviderChat
@@ -2828,6 +2909,14 @@ function App() {
       <DeviceLoginOverlay />
       <EntitlementUnlockNote />
       {commandPaletteEverOpened && <Suspense fallback={null}><CommandPalette /></Suspense>}
+      {!IS_MOBILE && (
+        <GlobalChatSearchModal
+          open={globalSearchOpen}
+          onClose={() => setGlobalSearchOpen(false)}
+          openChannels={globalSearchChannels}
+          onSelectHit={handleGlobalSearchSelectHit}
+        />
+      )}
       <InputContextMenuHost />
       {/* The Recap story: z-[100] under ClipModal's z-[200]. Home's own
           visibility expression, so a stream, MultiNook, a raid or a link

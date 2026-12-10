@@ -22,7 +22,7 @@ use crate::services::chat_rules::{
 };
 use regex::Regex;
 use serde::Serialize;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
@@ -318,12 +318,35 @@ impl ChatHistory {
         }
     }
 
-    /// Newest-first hits. `channel` None searches every joined channel.
     pub fn search(channel: Option<&str>, query: &str, limit: usize) -> Result<Vec<SearchHit>, String> {
+        Self::search_scoped(channel, None, query, limit)
+    }
+
+    pub fn search_scoped(
+        channel: Option<&str>,
+        channels: Option<&[String]>,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<SearchHit>, String> {
         let q = SearchQuery::parse(query)?;
         let limit = limit.clamp(1, 500);
+        let key = channel.map(|c| c.trim().trim_start_matches('#').to_lowercase());
+        let allow: Option<HashSet<String>> = if key.is_some() {
+            None
+        } else {
+            channels.map(|list| {
+                list.iter()
+                    .map(|c| c.trim().trim_start_matches('#').to_lowercase())
+                    .filter(|c| !c.is_empty())
+                    .collect()
+            })
+        };
+        if let Some(ref set) = allow {
+            if set.is_empty() {
+                return Ok(Vec::new());
+            }
+        }
         let map = rings().lock().map_err(|e| e.to_string())?;
-        let key = channel.map(|c| c.trim_start_matches('#').to_lowercase());
         let mut hits: Vec<SearchHit> = Vec::new();
         let mut scan = |ch: &str, ring: &VecDeque<HistEntry>| {
             for e in ring.iter().rev() {
@@ -342,13 +365,20 @@ impl ChatHistory {
                 }
             }
         };
-        match key {
-            Some(k) => {
+        match (key, allow) {
+            (Some(k), _) => {
                 if let Some(ring) = map.get(&k) {
                     scan(&k, ring);
                 }
             }
-            None => {
+            (None, Some(set)) => {
+                for (ch, ring) in map.iter() {
+                    if set.contains(ch) {
+                        scan(ch, ring);
+                    }
+                }
+            }
+            (None, None) => {
                 for (ch, ring) in map.iter() {
                     scan(ch, ring);
                 }
@@ -632,5 +662,53 @@ mod tests {
         assert_eq!(del.len(), 1);
         ChatHistory::clear_channel("ringtest");
         assert!(!rings().lock().unwrap().contains_key("ringtest"));
+    }
+
+    #[test]
+    fn search_scoped_enforces_allowlist_and_prefixed_clear() {
+        let ch_a = "scopedtest_a";
+        let ch_b = "scopedtest_b";
+        let ch_kick = "kick:scopedtest_a";
+        ChatHistory::clear_channel(ch_a);
+        ChatHistory::clear_channel(ch_b);
+        ChatHistory::clear_channel(ch_kick);
+
+        let mut e1 = entry("alice", "needle alpha", 0);
+        e1.id = "s1".into();
+        e1.ts_ms = 100;
+        let mut e2 = entry("bob", "needle beta", 0);
+        e2.id = "s2".into();
+        e2.ts_ms = 200;
+        let mut e3 = entry("carol", "needle kick", 0);
+        e3.id = "s3".into();
+        e3.ts_ms = 300;
+        {
+            let mut map = rings().lock().unwrap();
+            map.insert(ch_a.into(), VecDeque::from(vec![e1]));
+            map.insert(ch_b.into(), VecDeque::from(vec![e2]));
+            map.insert(ch_kick.into(), VecDeque::from(vec![e3]));
+        }
+
+        let empty_hits = ChatHistory::search_scoped(None, Some(&[]), "needle", 50).unwrap();
+        assert!(empty_hits.is_empty());
+
+        let allow = vec![ch_a.to_string(), ch_kick.to_string()];
+        let scoped = ChatHistory::search_scoped(None, Some(&allow), "needle", 50).unwrap();
+        let ids: Vec<&str> = scoped.iter().map(|h| h.id.as_str()).collect();
+        assert_eq!(ids, vec!["s3", "s1"]);
+
+        let composed = ChatHistory::search_scoped(None, Some(&allow), "in:kick:scopedtest_a needle", 50).unwrap();
+        assert_eq!(composed.len(), 1);
+        assert_eq!(composed[0].id, "s3");
+
+        let blocked_in = ChatHistory::search_scoped(None, Some(&allow), "in:scopedtest_b needle", 50).unwrap();
+        assert!(blocked_in.is_empty());
+
+        ChatHistory::clear_channel(ch_kick);
+        assert!(!rings().lock().unwrap().contains_key(ch_kick));
+        assert!(rings().lock().unwrap().contains_key(ch_a));
+
+        ChatHistory::clear_channel(ch_a);
+        ChatHistory::clear_channel(ch_b);
     }
 }

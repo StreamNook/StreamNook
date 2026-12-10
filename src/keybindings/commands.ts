@@ -10,6 +10,7 @@ import { WATCHABLE_PROVIDERS, type ProviderId } from '../types/providers';
 import { getPlayerControls, isPlayerControllable } from './playerControls';
 import { getChatModController } from './chatModController';
 import { getChatSearchController } from './chatSearchController';
+import { getGlobalChatSearchController } from './globalChatSearchController';
 import { getPaneFocusController } from './paneFocusController';
 import { IS_MAC } from '../utils/platform';
 import { exitPlayerFullscreen } from '../utils/windowFullscreen';
@@ -573,6 +574,17 @@ function build(): BindableCommand[] {
       keywords: 'search find chat messages ctrl f',
       isAvailable: () => getChatSearchController() !== null,
       run: () => getChatSearchController()?.openSearch(),
+    },
+    {
+      id: 'chat.searchAll',
+      label: 'Search all open chats',
+      description: 'Search messages across every currently open chat in this window.',
+      category: 'Chat',
+      context: 'global',
+      defaultBindings: ['Ctrl+Shift+F'],
+      keywords: 'search all open chats global find messages ctrl shift f',
+      isAvailable: () => getGlobalChatSearchController() !== null,
+      run: () => getGlobalChatSearchController()?.open(),
     },
 
     // ---------------- MultiChat pane focus ----------------

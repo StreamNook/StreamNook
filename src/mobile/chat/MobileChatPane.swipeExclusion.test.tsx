@@ -69,7 +69,31 @@ vi.mock('../../stores/chatConnectionStore', () => ({
   useChannelChatMeta: () => metaState,
   useChannelEmotes: () => null,
 }));
-vi.mock('../../stores/localChatViewStore', () => ({ useLocalR9kActive: () => false }));
+vi.mock('../../stores/localChatViewStore', () => ({
+  LOCAL_VIEW_LABEL: {
+    mod: 'Mods only',
+    sub: 'Subs only',
+    nobots: 'Hide bots',
+    nocmds: 'Hide commands',
+    ascii: 'ASCII only',
+  },
+  passesLocalViews: () => true,
+  useActiveLocalViews: () => [],
+  useLocalViewFilterIds: () => [],
+  useLocalR9kActive: () => false,
+  useSavedChatFilterId: () => null,
+  useLocalChatViewStore: Object.assign(
+    (sel: (s: Record<string, unknown>) => unknown) =>
+      sel({ toggleView: () => {}, clearViews: () => {}, setSavedFilter: () => {} }),
+    {
+      getState: () => ({
+        toggleView: () => {},
+        clearViews: () => {},
+        setSavedFilter: () => {},
+      }),
+    },
+  ),
+}));
 vi.mock('../../utils/streamerMode', () => ({ useStreamerMode: () => false }));
 vi.mock('../../stores/chatUserStore', () => ({
   useChatUserStore: Object.assign(

@@ -1671,3 +1671,28 @@ async fn localr9k_toggles_local_view_on_twitch_and_kick() {
         assert_eq!(on.ui, Some(Ui::LocalView { view: "r9k".into(), on: true }), "{platform:?}");
     }
 }
+
+#[tokio::test]
+async fn local_view_commands_are_platform_neutral_and_available_on_mobile() {
+    let fake = Fake::new();
+    for (on_cmd, off_cmd, view) in [
+        ("/localmod", "/localmodoff", "mod"),
+        ("/localsub", "/localsuboff", "sub"),
+        ("/localascii", "/localasciioff", "ascii"),
+    ] {
+        for channel in ["kick:slug", "youtube:vid123"] {
+            let on = run_in(&fake, channel, on_cmd).await;
+            assert!(on.handled, "{channel} {on_cmd}");
+            assert_eq!(on.ui, Some(Ui::LocalView { view: view.into(), on: true }), "{channel} {on_cmd}");
+
+            let off = run_in(&fake, channel, off_cmd).await;
+            assert!(off.handled, "{channel} {off_cmd}");
+            assert_eq!(off.ui, Some(Ui::LocalView { view: view.into(), on: false }), "{channel} {off_cmd}");
+        }
+        for platform in [Platform::Ios, Platform::Android] {
+            let on = dispatch(ctx(&fake, "kick:slug", platform), on_cmd.into(), 0).await;
+            assert!(on.handled, "{platform:?} {on_cmd}");
+            assert_eq!(on.ui, Some(Ui::LocalView { view: view.into(), on: true }), "{platform:?} {on_cmd}");
+        }
+    }
+}

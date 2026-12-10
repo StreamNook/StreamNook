@@ -18,11 +18,14 @@ pub async fn search_chat(
     channel: Option<String>,
     query: String,
     limit: Option<usize>,
+    channels: Option<Vec<String>>,
 ) -> Result<Vec<SearchHit>, String> {
     let limit = limit.unwrap_or(100);
-    tokio::task::spawn_blocking(move || ChatHistory::search(channel.as_deref(), &query, limit))
-        .await
-        .map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || {
+        ChatHistory::search_scoped(channel.as_deref(), channels.as_deref(), &query, limit)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[derive(Serialize)]

@@ -22,6 +22,7 @@ import { getEffectiveBindings, getOverrides } from './registry';
 import { eventToCanonical, isModifierEvent } from './chord';
 import { isPlayerControllable } from './playerControls';
 import { getChatModController } from './chatModController';
+import { getGlobalChatSearchController } from './globalChatSearchController';
 import { isRecordingKeybind } from './recorderState';
 import type { BindableCommand, KeybindContext } from './types';
 
@@ -118,7 +119,8 @@ export function createKeybindingDispatcher(target: KeyTarget): (e: KeyboardEvent
       state.profileModalUser ||
       !!state.clipModal ||
       !!state.recapStory ||
-      !!useClipSessionStore.getState().state.view
+      !!useClipSessionStore.getState().state.view ||
+      getGlobalChatSearchController()?.isOpen() === true
     ) {
       return;
     }

@@ -60,6 +60,7 @@ import { clearAllRecentSearches } from './searchHistory';
 import type { TagSuggestions } from './tagFilter';
 import { getPlayerControls } from '../keybindings/playerControls';
 import { getBindableCommand } from '../keybindings/commands';
+import { getGlobalChatSearchController } from '../keybindings/globalChatSearchController';
 import { getLocaleSnapshot, t } from '../i18n';
 import { setAppLanguage } from '../i18n/setAppLanguage';
 import { isTwitchStream, streamProvider, streamThumbnail } from './streamProvider';
@@ -438,6 +439,15 @@ function buildQuickActions(): PaletteItem[] {
   const items: PaletteItem[] = [];
 
   items.push(
+    {
+      id: 'chat.searchAll',
+      section: 'Quick Actions',
+      title: 'Search all open chats',
+      subtitle: 'Find messages across every open chat in this window',
+      keywords: 'search all open chats global find messages history ctrl shift f',
+      icon: { kind: 'lucide', name: 'search' },
+      run: () => getGlobalChatSearchController()?.open(),
+    },
     {
       id: 'qa.openMultiChat',
       section: 'Quick Actions',

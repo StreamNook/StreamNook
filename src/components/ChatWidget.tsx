@@ -6,6 +6,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { openProfilePopup } from '../utils/openProfilePopup';
 import ChatSearchBar from './chat/ChatSearchBar';
+import ChatFilterPopover from './chat/ChatFilterPopover';
+import ChatFilterStrip from './chat/ChatFilterStrip';
 import { fitHeaderDensity } from './chat/fitHeaderDensity';
 import { useMultiNookChatFocus } from './chat/useMultiNookChatFocus';
 import { CHAT_MESSAGE_LIMIT, composerLengthCounterShows } from '../utils/composerLength';
@@ -16,7 +18,6 @@ import { firstDropOf, imagesTabOn, isDroppableImagePath, uploadIntoBox } from '.
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { IS_MOBILE } from '../utils/platform';
 import { registerChatSearchController } from '../keybindings/chatSearchController';
-import { Dropdown, type DropdownOption } from './ui/Dropdown';
 
 import { useTwitchChat, type ModerationContext } from '../hooks/useTwitchChat';
 import { useChatRestriction } from '../hooks/useChatRestriction';
@@ -29,6 +30,12 @@ import SpellcheckUnderlay from './chat/SpellcheckUnderlay';
 import { makeKey, parseKey } from '../utils/providerKey';
 import { onWalletRequest, takeWalletRequest } from '../utils/walletRequest';
 import { onMentionJump, requestMentionJump, takeMentionJump, type MentionJump } from '../stores/mentionJumpStore';
+import {
+  onSearchJump,
+  setActiveBlendCompanions,
+  takeSearchJump,
+  type ChatSearchJumpOutcome,
+} from '../stores/chatSearchJumpStore';
 import { useVisibleMentionRooms } from '../stores/mentionInboxStore';
 import { MentionContextCard } from './mentions/MentionContextCard';
 import { isHomeRow, rowProvider } from '../utils/chatAuthority';
@@ -46,7 +53,7 @@ import type { ProviderId } from '../types/providers';
 import { useT } from '../i18n';
 import { chatConnectionStatus } from '../stores/chatConnectionStore';
 import { TUCK_CONCEAL_MS, TUCK_REVEAL_MS, useTuckReveal } from './multi-nook/tuckReveal';
-import { CaretDown, ChatCircle, Chats, Funnel, Lightning, PaperPlaneTilt, PushPin, Timer, UsersThree, WarningCircle, X } from 'phosphor-react';
+import { CaretDown, ChatCircle, Chats, Lightning, PaperPlaneTilt, PushPin, Timer, UsersThree, WarningCircle, X } from 'phosphor-react';
 import {
   extractComposerEmotes,
   isRealMessageId,
@@ -61,7 +68,12 @@ import { ChatDockPanel, ChatDockSwitcher, ChatDockTabs } from './chat/ChatDock';
 import { useDockSwitcherFloor } from '../hooks/useChatDock';
 import ChatHeaderMenu, { type ChatHeaderMenuItem } from './chat/ChatHeaderMenu';
 import { dockChat, setDockPanelOpen, undockChat, useChatDockStore } from '../stores/chatDockStore';
-import { passesLocalViews, useLocalR9kActive, useLocalViewFilterIds } from '../stores/localChatViewStore';
+import {
+  passesLocalViews,
+  useLocalChatViewStore,
+  useLocalR9kActive,
+  useLocalViewFilterIds,
+} from '../stores/localChatViewStore';
 import { projectMessageRepeats } from '../utils/messageRepeat';
 import { isHiddenEvent } from '../utils/chatEvents';
 import { PlatformAccountChip } from './PlatformAccountChip';
@@ -581,6 +593,8 @@ interface ChatMessagesPanelProps {
   hoveringRef: React.RefObject<boolean>;
   /** Saved filter id: show only rows the Rust rule engine stamped with it. */
   filterId?: string | null;
+  surfaceId?: string;
+  isRowHiddenRef?: React.RefObject<((m: BackendChatMessage) => boolean) | null>;
   /** The combined-chat bar above this panel already cleared the floating header. */
   headerSpaceReserved?: boolean;
   /** The floating header's measured height, for when nothing else cleared it. */
@@ -642,6 +656,8 @@ const ChatMessagesPanel = ({
   broadcasterId,
   hoveringRef,
   filterId,
+  surfaceId,
+  isRowHiddenRef,
   headerSpaceReserved,
   headerInset,
   pinnedIds,
@@ -661,8 +677,8 @@ const ChatMessagesPanel = ({
   // filter never drops history; O(buffer) per flush, and the buffer is capped.
   // Local views (/localmod, /localsub, /localascii) narrow it further, on the
   // built-in ids the same engine stamps on every message.
-  const localViewKey = useLocalViewFilterIds(channelKey).join(',');
-  const localR9k = useLocalR9kActive(channelKey);
+  const localViewKey = useLocalViewFilterIds(channelKey, surfaceId).join(',');
+  const localR9k = useLocalR9kActive(channelKey, surfaceId);
   const repeatSettings = useAppStore((s) => s.settings.message_repeat);
   const currentUser = useAppStore((s) => s.currentUser);
   const deletedStyle = useAppStore((s) => s.settings.chat_design?.deleted_message_style ?? 'strikethrough');
@@ -739,6 +755,10 @@ const ChatMessagesPanel = ({
   useEffect(() => {
     visibleMessagesRef.current = shownMessages;
   }, [shownMessages, visibleMessagesRef]);
+
+  useEffect(() => {
+    if (isRowHiddenRef) isRowHiddenRef.current = isRowHidden;
+  }, [isRowHidden, isRowHiddenRef]);
 
   // Process new messages for user history tracking.
   //
@@ -1431,16 +1451,6 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     },
     [onFilterIdChange],
   );
-  const savedFilters = useAppStore((s) => s.settings.chat_query?.filters);
-  const filterOptions = useMemo<DropdownOption<string>[]>(
-    () => [
-      { value: '', label: 'All messages' },
-      ...(savedFilters ?? [])
-        .filter((f) => f.enabled && f.expr.trim())
-        .map((f) => ({ value: f.id, label: f.name || f.expr })),
-    ],
-    [savedFilters],
-  );
   // Mod-room status reported up by ModRoomPane so the header can show it.
   const [modRoomStatus, setModRoomStatus] = useState<{
     memberCount: number;
@@ -1861,16 +1871,16 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // height moves too (an invite, a suggestion, the link editor), so the floating
   // pinned message is placed below whichever of the two reaches lower instead of
   // at a fixed offset that lands on top of the bar.
-  const [blendBarEl, setBlendBarEl] = useState<HTMLElement | null>(null);
-  const [blendBarBottom, setBlendBarBottom] = useState(0);
+  const [topBarEl, setTopBarEl] = useState<HTMLElement | null>(null);
+  const [topBarBottom, setTopBarBottom] = useState(0);
   useEffect(() => {
-    if (!blendBarEl) return;
-    const sync = () => setBlendBarBottom(blendBarEl.offsetTop + blendBarEl.offsetHeight);
+    if (!topBarEl) return;
+    const sync = () => setTopBarBottom(topBarEl.offsetTop + topBarEl.offsetHeight);
     sync();
     const ro = new ResizeObserver(sync);
-    ro.observe(blendBarEl);
+    ro.observe(topBarEl);
     return () => ro.disconnect();
-  }, [blendBarEl]);
+  }, [topBarEl]);
   // The pin surface this chat is (SN-284), in the shape the open and folded
   // choices and the pins' registry both key by.
   const pinSurfaceId =
@@ -1909,7 +1919,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // The floating stack never shrinks the list: the list gets a spacer as tall
   // as what covers its top (zero where the combined-chat bar already cleared
   // it), and the other views pad by the stack's bottom.
-  const listSpacer = stackSpacer({ header: chromeHeight, bar: blendBarEl ? blendBarBottom : 0, stack: stackBottom });
+  const listSpacer = stackSpacer({ header: chromeHeight, bar: topBarEl ? topBarBottom : 0, stack: stackBottom });
   const paneTop = Math.max(chromeHeight, stackBottom);
   // The jump below reads the spacer when it runs, not when it was made.
   const listSpacerRef = useRef(0);
@@ -1966,6 +1976,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   const modFocusIdRef = useRef<string | null>(null);
   const messagesRef = useRef<(string | BackendChatMessage)[]>([]);
   const visibleMessagesRef = useRef<(string | BackendChatMessage)[]>([]);
+  const isRowHiddenRef = useRef<((m: BackendChatMessage) => boolean) | null>(null);
   const isModeratorRef = useRef(isModerator);
   const broadcasterIdRef = useRef<string | undefined>(undefined);
   const [isSharedChat, setIsSharedChat] = useState<boolean>(false);
@@ -2762,7 +2773,16 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // a new view, and so is switching between the merged feed and live chat.
   const replaySessionId = useVodReplayStore((s) => s.sessionId);
   const replayResets = useVodReplayStore((s) => s.resets);
-  const localR9k = useLocalR9kActive(panelChannelKey);
+  const localFilterIds = useLocalViewFilterIds(panelChannelKey, pinSurfaceId);
+  const hasActiveFilters = Boolean(filterId) || localFilterIds.length > 0;
+  const localR9k = useLocalR9kActive(panelChannelKey, pinSurfaceId);
+  useEffect(() => {
+    if (!isMainSurface || channelOverride) return;
+    setActiveBlendCompanions(
+      blendActive ? blendAttached.map((c) => sliceLookupKey(c.provider, c.channel)) : [],
+    );
+    return () => setActiveBlendCompanions([]);
+  }, [isMainSurface, channelOverride, blendActive, blendAttached]);
   const repeatSettings = useAppStore((s) => s.settings.message_repeat);
   const baseEpoch =
     isVodReplay && chatMode === 'replay' ? `replay:${replaySessionId}:${replayResets}` : blendOverride ? 'blend' : 'live';
@@ -3762,6 +3782,96 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
 
     return true;
   }, [getMessageId, setChatPaused, chatContainerEl]);
+
+  const jumpToSearchMessage = useCallback(
+    (messageId: string): ChatSearchJumpOutcome => {
+      const visRow = visibleMessagesRef.current.find((m) => getMessageId(m) === messageId);
+      const isVisible =
+        (visRow !== undefined && (typeof visRow === 'string' || !isRowHiddenRef.current?.(visRow))) ||
+        drawnRef.current?.(messageId) === true;
+      if (isVisible) {
+        scrollToMessage(messageId, { highlight: true, align: 'center' });
+        return 'landed';
+      }
+      const rawRow = messagesRef.current.find((m) => getMessageId(m) === messageId);
+      if (rawRow !== undefined) {
+        const passesSaved =
+          !filterId ||
+          (typeof rawRow !== 'string' && Boolean(rawRow.metadata?.filter_ids?.includes(filterId)));
+        const passesLocal = passesLocalViews(rawRow, localFilterIds);
+        if ((Boolean(filterId) || localFilterIds.length > 0) && (!passesSaved || !passesLocal)) {
+          useAppStore.getState().addToast('Message is hidden by active filters', 'info', {
+            label: 'Clear filters',
+            onClick: () => {
+              if (panelChannelKey) {
+                useLocalChatViewStore.getState().clearViews(panelChannelKey, pinSurfaceId);
+              }
+              setFilterId(null);
+              setTimeout(() => {
+                scrollToMessageRef.current?.(messageId, { highlight: true, align: 'center' });
+              }, 80);
+            },
+          });
+          return 'hidden_by_filter';
+        }
+        useAppStore
+          .getState()
+          .addToast('Message is collapsed or hidden by display settings', 'info');
+        return 'collapsed_or_hidden';
+      }
+      useAppStore.getState().addToast('Message is older than the chat buffer', 'info');
+      return 'missing';
+    },
+    [getMessageId, scrollToMessage, filterId, localFilterIds, panelChannelKey, pinSurfaceId, setFilterId],
+  );
+  const jumpToSearchMessageRef = useRef(jumpToSearchMessage);
+  useEffect(() => {
+    jumpToSearchMessageRef.current = jumpToSearchMessage;
+  }, [jumpToSearchMessage]);
+  const pendingSearchViewJumpRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (activeView !== 'chat' || !pendingSearchViewJumpRef.current) return;
+    const id = pendingSearchViewJumpRef.current;
+    pendingSearchViewJumpRef.current = null;
+    const timer = setTimeout(() => {
+      jumpToSearchMessageRef.current(id);
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [activeView]);
+  const activeViewRef = useRef(activeView);
+  useEffect(() => {
+    activeViewRef.current = activeView;
+  }, [activeView]);
+  useEffect(() => {
+    if (isVodReplay && chatMode === 'replay') return;
+    const rooms = pausedCountKeys ? pausedCountKeys.split('|').filter(Boolean) : [];
+    if (rooms.length === 0) return;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    const take = () => {
+      const jump = takeSearchJump(
+        (j) => j.targetSurface !== 'blended' && rooms.includes(j.channel),
+      );
+      if (!jump) return;
+      if (activeViewRef.current !== 'chat') {
+        pendingSearchViewJumpRef.current = jump.id;
+        setActiveView('chat');
+        return;
+      }
+      if (messagesRef.current.length === 0) {
+        retryTimer = setTimeout(() => {
+          jumpToSearchMessageRef.current(jump.id);
+        }, 120);
+        return;
+      }
+      jumpToSearchMessageRef.current(jump.id);
+    };
+    take();
+    const off = onSearchJump(take);
+    return () => {
+      off();
+      if (retryTimer) clearTimeout(retryTimer);
+    };
+  }, [pausedCountKeys, isVodReplay, chatMode]);
 
   // The reply target for a buffered row. Refs only, so the callbacks built on
   // it keep the fixed identity the message rows need.
@@ -5851,7 +5961,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // Everything floating at the top of chat stacks from where the chrome ends:
   // the header (a hype train grows it), then the combined-chat bar, then the
   // poll / prediction cards, then the pinned message.
-  const chromeBottom = Math.max(chromeHeight, blendBarEl ? blendBarBottom : 0);
+  const chromeBottom = Math.max(chromeHeight, topBarEl ? topBarBottom : 0);
   const overlayTop = chromeBottom + 8;
   const headerStats = {
     showViewers: viewerCount !== null && !streamerModeActive,
@@ -6416,21 +6526,12 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                   )}
                   {activeView !== 'modroom' && (
                     <>
-                  {/* Saved message filter for this pane (Chat settings). */}
-                  {filterOptions.length > 1 && (
-                    <div className="chrome-glaze chrome-glaze--flat chat-header-capsule chat-header-filter pointer-events-auto">
-                    <Dropdown
-                      bare
-                      value={filterId ?? ''}
-                      options={filterOptions}
-                      onChange={(v) => setFilterId(v ? String(v) : null)}
-                      leadingIcon={<Funnel size={11} weight="bold" />}
-                      className={`chat-header-pill !px-2 ${filterId ? 'text-accent' : 'text-textSecondary hover:text-textPrimary'}`}
-                      align="right"
-                      ariaLabel="Message filter"
-                    />
-                    </div>
-                  )}
+                  <ChatFilterPopover
+                    channelKey={panelChannelKey}
+                    surfaceId={pinSurfaceId}
+                    filterId={filterId}
+                    onFilterIdChange={setFilterId}
+                  />
                   {viewerCount !== null && !streamerModeActive && collab && (
                     <TogetherChip
                       variant="header"
@@ -6586,46 +6687,52 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
             channelKey={panelChannelKey}
             onJumpTo={(id) => {
               searchJumpRef.current = id;
-              return scrollToMessage(id, { highlight: true, align: 'center' });
+              return jumpToSearchMessage(id);
             }}
             onClose={() => setSearchOpen(false)}
           />
         )}
-        {/* Combined chat. Renders nothing at all unless this streamer has another
-            platform linked, so single-platform chat gains no chrome. */}
-        {activeView === 'chat' && blendEnabled && (
-          <div ref={setBlendBarEl} style={{ paddingTop: chromeHeight }}>
-          <BlendBar
-            homeProvider={provider}
-            linked={blendLinked}
-            onAdd={(p, ch, extra) => void editBlendLink({ provider: p, channel: ch, ...extra }, 'link')}
-            onRemove={(c) => void editBlendLink({ provider: c.provider, channel: c.channel }, 'unlink')}
-            view={blendPanel}
-            onViewChange={setBlendPanel}
-            suggestions={blendSuggestions}
-            onAcceptSuggestion={(sug) => {
-              hideBlendSuggestion(sug);
-              void editBlendLink(
-                {
-                  provider: sug.candidate.provider,
-                  channel: sug.candidate.channel,
-                  display_name: sug.candidate.display_name ?? undefined,
-                  avatar: sug.candidate.avatar ?? undefined,
-                },
-                'link',
-              );
-              // Accepting is also the moment to start showing it.
-              setBlendOn(true);
-            }}
-            onRefuseSuggestion={(sug) => {
-              hideBlendSuggestion(sug);
-              // Persisted, so the same wrong answer is never offered again.
-              void editBlendLink(
-                { provider: sug.candidate.provider, channel: sug.candidate.channel },
-                'dismiss',
-              );
-            }}
-          />
+        {activeView === 'chat' && (blendEnabled || hasActiveFilters) && (
+          <div ref={setTopBarEl} style={{ paddingTop: chromeHeight }}>
+            {blendEnabled && (
+              <BlendBar
+                homeProvider={provider}
+                linked={blendLinked}
+                onAdd={(p, ch, extra) => void editBlendLink({ provider: p, channel: ch, ...extra }, 'link')}
+                onRemove={(c) => void editBlendLink({ provider: c.provider, channel: c.channel }, 'unlink')}
+                view={blendPanel}
+                onViewChange={setBlendPanel}
+                suggestions={blendSuggestions}
+                onAcceptSuggestion={(sug) => {
+                  hideBlendSuggestion(sug);
+                  void editBlendLink(
+                    {
+                      provider: sug.candidate.provider,
+                      channel: sug.candidate.channel,
+                      display_name: sug.candidate.display_name ?? undefined,
+                      avatar: sug.candidate.avatar ?? undefined,
+                    },
+                    'link',
+                  );
+                  setBlendOn(true);
+                }}
+                onRefuseSuggestion={(sug) => {
+                  hideBlendSuggestion(sug);
+                  void editBlendLink(
+                    { provider: sug.candidate.provider, channel: sug.candidate.channel },
+                    'dismiss',
+                  );
+                }}
+              />
+            )}
+            {hasActiveFilters && (
+              <ChatFilterStrip
+                channelKey={panelChannelKey}
+                surfaceId={pinSurfaceId}
+                filterId={filterId}
+                onFilterIdChange={setFilterId}
+              />
+            )}
           </div>
         )}
         {/* Chat messages area - flex-1 to take remaining space */}
@@ -6633,6 +6740,8 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
           <ChatMessagesPanel
             channelKey={panelChannelKey}
             filterId={filterId}
+            surfaceId={pinSurfaceId}
+            isRowHiddenRef={isRowHiddenRef}
             provider={provider}
             providerKey={providerKey}
             stream={currentStream}

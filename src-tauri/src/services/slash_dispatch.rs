@@ -2198,7 +2198,8 @@ pub const PLATFORM_NEUTRAL: &[&str] = &[
     "help", "copy", "echo", "say", "tts", "shrug", "lurk", "squishy", "barrelroll", "party", "exporttext", "openfile",
     "proc", "screenshot", "setting", "timer", "chain", "foreach", "debug-env", "debug-chat", "debug-eventsub",
     "debug-logs", "debug-logging", "openstreamhighlights", "song", "songs", "favorite", "unfavorite",
-    "automations", "afk", "back", "localr9k", "localr9koff",
+    "automations", "afk", "back", "localmod", "localmodoff", "localsub", "localsuboff", "localascii",
+    "localasciioff", "localr9k", "localr9koff",
 ];
 
 const SQUISHY: &str =

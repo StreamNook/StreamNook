@@ -1,0 +1,84 @@
+import { useMemo } from 'react';
+import { X } from 'phosphor-react';
+import { useAppStore } from '../../stores/AppStore';
+import {
+  LOCAL_VIEW_LABEL,
+  useActiveLocalViews,
+  useLocalChatViewStore,
+  type RustLocalView,
+} from '../../stores/localChatViewStore';
+
+export interface ChatFilterStripProps {
+  channelKey: string | null;
+  surfaceId?: string | null;
+  filterId: string | null;
+  onFilterIdChange?: (id: string | null) => void;
+}
+
+export default function ChatFilterStrip({
+  channelKey,
+  surfaceId,
+  filterId,
+  onFilterIdChange,
+}: ChatFilterStripProps) {
+  const activeViews = useActiveLocalViews(channelKey, surfaceId);
+  const toggleView = useLocalChatViewStore((s) => s.toggleView);
+  const clearViews = useLocalChatViewStore((s) => s.clearViews);
+  const savedFilters = useAppStore((s) => s.settings.chat_query?.filters);
+
+  const activePresets = useMemo(
+    () => activeViews.filter((v): v is RustLocalView => v !== 'r9k'),
+    [activeViews],
+  );
+
+  const savedLabel = useMemo(() => {
+    if (!filterId) return null;
+    const match = (savedFilters ?? []).find((f) => f.id === filterId && f.enabled);
+    return match ? match.name || match.expr : null;
+  }, [filterId, savedFilters]);
+
+  if (activePresets.length === 0 && !savedLabel) return null;
+
+  const handleClearAll = () => {
+    if (channelKey) clearViews(channelKey, surfaceId);
+    onFilterIdChange?.(null);
+  };
+
+  return (
+    <div
+      data-chat-filter-strip=""
+      className="flex flex-wrap items-center gap-1.5 border-b border-borderSubtle bg-surface/60 px-2.5 py-1.5 backdrop-blur-md"
+    >
+      {activePresets.map((view) => (
+        <button
+          key={view}
+          type="button"
+          onClick={() => channelKey && toggleView(channelKey, view, surfaceId)}
+          aria-label={`Remove ${LOCAL_VIEW_LABEL[view]} filter`}
+          className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent/12 px-2 py-0.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent/20"
+        >
+          <span>{LOCAL_VIEW_LABEL[view]}</span>
+          <X size={10} weight="bold" aria-hidden />
+        </button>
+      ))}
+      {savedLabel && onFilterIdChange && (
+        <button
+          type="button"
+          onClick={() => onFilterIdChange(null)}
+          aria-label={`Remove ${savedLabel} filter`}
+          className="inline-flex max-w-[160px] items-center gap-1 rounded-full border border-accent/35 bg-accent/12 px-2 py-0.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent/20"
+        >
+          <span className="truncate">{savedLabel}</span>
+          <X size={10} weight="bold" className="shrink-0" aria-hidden />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={handleClearAll}
+        className="ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-textSecondary transition-colors hover:bg-textPrimary/[0.06] hover:text-textPrimary"
+      >
+        Clear
+      </button>
+    </div>
+  );
+}
