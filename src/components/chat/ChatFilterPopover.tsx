@@ -100,14 +100,30 @@ export default function ChatFilterPopover({
         setOpen(false);
       }
     };
-    const onMove = () => setCoords(computeCoords(triggerRef.current));
+    const updateCoords = () => {
+      const next = computeCoords(triggerRef.current);
+      setCoords((prev) => (prev.top === next.top && prev.left === next.left ? prev : next));
+    };
+    const onScroll = (e: Event) => {
+      const target = e.target;
+      const trigger = triggerRef.current;
+      if (
+        target !== document &&
+        target !== window &&
+        target instanceof Node &&
+        (!trigger || !target.contains(trigger))
+      ) {
+        return;
+      }
+      updateCoords();
+    };
     document.addEventListener('keydown', onKey, true);
-    window.addEventListener('resize', onMove);
-    window.addEventListener('scroll', onMove, true);
+    window.addEventListener('resize', updateCoords);
+    window.addEventListener('scroll', onScroll, true);
     return () => {
       document.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('resize', onMove);
-      window.removeEventListener('scroll', onMove, true);
+      window.removeEventListener('resize', updateCoords);
+      window.removeEventListener('scroll', onScroll, true);
     };
   }, [open]);
 

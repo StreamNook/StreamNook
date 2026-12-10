@@ -29,6 +29,7 @@ import {
   type RustLocalView,
 } from '../../stores/localChatViewStore';
 import { onSearchJump, takeSearchJump } from '../../stores/chatSearchJumpStore';
+import { classifySearchJumpOutcome } from '../../components/chat/globalSearchRouting';
 import { projectMessageRepeats } from '../../utils/messageRepeat';
 import { isHiddenEvent } from '../../utils/chatEvents';
 import { useStreamerMode } from '../../utils/streamerMode';
@@ -824,13 +825,15 @@ export const MobileChatPane: React.FC<{
   );
   const { visible: shownMessages, repeats: repeatMap } = repeatProjection;
   const shownMessagesRef = useRef(shownMessages);
-  shownMessagesRef.current = shownMessages;
   const rawMessagesRef = useRef(messages);
-  rawMessagesRef.current = messages;
   const isRowHiddenRef = useRef(isRowHidden);
-  isRowHiddenRef.current = isRowHidden;
   const activeFiltersRef = useRef({ savedFilterId, localFilterIds });
-  activeFiltersRef.current = { savedFilterId, localFilterIds };
+  useEffect(() => {
+    shownMessagesRef.current = shownMessages;
+    rawMessagesRef.current = messages;
+    isRowHiddenRef.current = isRowHidden;
+    activeFiltersRef.current = { savedFilterId, localFilterIds };
+  }, [shownMessages, messages, isRowHidden, savedFilterId, localFilterIds]);
 
   const openThreadSheet = useCallback(
     (rootId: string, parentMsgId: string, context?: ReplyClickContext, resolvedRoot?: ReplyThreadEntry) => {
@@ -1356,13 +1359,27 @@ export const MobileChatPane: React.FC<{
   useEffect(() => {
     if (!onScreen || readOnly || folded || !activeChannel) return;
     const roomKey = activeChannel.toLowerCase();
+    let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let clearFilterTimer: ReturnType<typeof setTimeout> | null = null;
     const landOrExplain = (messageId: string) => {
-      const visRow = shownMessagesRef.current.find((m) => getMessageId(m) === messageId);
-      const isVisible =
-        visRow !== undefined &&
-        (typeof visRow === 'string' || !isRowHiddenRef.current(visRow));
-      if (isVisible) {
+      if (cancelled) return;
+      const { savedFilterId: sf, localFilterIds: lf } = activeFiltersRef.current;
+      const outcome = classifySearchJumpOutcome({
+        visRow: shownMessagesRef.current.find((m) => getMessageId(m) === messageId),
+        rawRow: rawMessagesRef.current.find((m) => getMessageId(m) === messageId),
+        isRowHidden: (row) => isRowHiddenRef.current(row),
+        hasActiveFilters: Boolean(sf) || lf.length > 0,
+        passesSavedFilter: (row) =>
+          !sf ||
+          typeof row === 'string' ||
+          Boolean(row.automodHeld) ||
+          Boolean(row.own_send) ||
+          !row.metadata?.rules_evaluated ||
+          Boolean(row.metadata?.filter_ids?.includes(sf)),
+        passesLocalFilters: (row) => passesLocalViews(row, lf),
+      });
+      if (outcome === 'landed') {
         pause(true, { force: true });
         const root = paneRef.current;
         if (!scrollChatToMessage(messageId, { align: 'center', flash: true, root })) {
@@ -1372,31 +1389,24 @@ export const MobileChatPane: React.FC<{
         }
         return;
       }
-      const rawRow = rawMessagesRef.current.find((m) => getMessageId(m) === messageId);
-      if (rawRow !== undefined) {
-        const { savedFilterId: sf, localFilterIds: lf } = activeFiltersRef.current;
-        const passesSaved =
-          !sf ||
-          (typeof rawRow !== 'string' && Boolean(rawRow.metadata?.filter_ids?.includes(sf)));
-        const passesLocal = passesLocalViews(rawRow, lf);
-        if ((Boolean(sf) || lf.length > 0) && (!passesSaved || !passesLocal)) {
-          useAppStore.getState().addToast('Message is hidden by active filters', 'info', {
-            label: 'Clear filters',
-            onClick: () => {
-              useLocalChatViewStore.getState().clearViews(activeChannel);
-              useLocalChatViewStore.getState().setSavedFilter(activeChannel, null);
-              setTimeout(() => {
-                pause(true, { force: true });
-                scrollChatToMessage(messageId, {
-                  align: 'center',
-                  flash: true,
-                  root: paneRef.current,
-                });
-              }, 80);
-            },
-          });
-          return;
-        }
+      if (outcome === 'hidden_by_filter') {
+        useAppStore.getState().addToast('Message is hidden by active filters', 'info', {
+          label: 'Clear filters',
+          onClick: () => {
+            if (cancelled) return;
+            useLocalChatViewStore.getState().clearViews(activeChannel);
+            useLocalChatViewStore.getState().setSavedFilter(activeChannel, null);
+            if (clearFilterTimer) clearTimeout(clearFilterTimer);
+            clearFilterTimer = setTimeout(() => {
+              clearFilterTimer = null;
+              if (cancelled) return;
+              landOrExplain(messageId);
+            }, 80);
+          },
+        });
+        return;
+      }
+      if (outcome === 'collapsed_or_hidden') {
         useAppStore
           .getState()
           .addToast('Message is collapsed or hidden by display settings', 'info');
@@ -1417,8 +1427,10 @@ export const MobileChatPane: React.FC<{
     take();
     const off = onSearchJump(take);
     return () => {
+      cancelled = true;
       off();
       if (timer) clearTimeout(timer);
+      if (clearFilterTimer) clearTimeout(clearFilterTimer);
     };
   }, [onScreen, readOnly, folded, activeChannel, getMessageId, pause]);
 

@@ -17,6 +17,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 import GlobalChatSearchModal, { type GlobalSearchChannel } from './GlobalChatSearchModal';
 import ChatSearchBar, { type ChatSearchHit } from './ChatSearchBar';
 import {
+  classifySearchJumpOutcome,
   collectAppOpenSearchChannels,
   routeAppSearchHit,
   routeMultiChatSearchHit,
@@ -179,6 +180,11 @@ describe('GlobalChatSearchModal, keybindings, allowlist, and routing', () => {
       limit: 150,
       channels: ['forsen', 'kick:xqc'],
     });
+    const allPill = Array.from(dialog!.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.textContent?.includes('All open chats'),
+    )!;
+    expect(allPill.getAttribute('aria-pressed')).toBe('true');
+    expect(forsenPill.getAttribute('aria-pressed')).toBe('false');
 
     const option = dialog!.querySelector<HTMLLIElement>('[role="option"]')!;
     await act(async () => {
@@ -228,7 +234,7 @@ describe('GlobalChatSearchModal, keybindings, allowlist, and routing', () => {
       currentMediaType: 'live',
       currentStream: { user_login: 'Forsen', user_name: 'Forsen' },
       watchedProvider: 'twitch',
-      chatFromElsewhere: { provider: 'kick', channel: 'forsenkick' },
+      chatFromElsewhere: null,
       activeBlendCompanions: ['youtube:yt123'],
       dockChats: [
         { provider: 'twitch', login: 'lirik' },
@@ -236,11 +242,24 @@ describe('GlobalChatSearchModal, keybindings, allowlist, and routing', () => {
       ],
       channelsInPopouts: new Set(['inpopout']),
     });
-    expect(solo.map((c) => c.key)).toEqual([
-      'forsen',
-      'kick:forsenkick',
-      'youtube:yt123',
-      'lirik',
+    expect(solo.map((c) => c.key)).toEqual(['forsen', 'youtube:yt123', 'lirik']);
+
+    const replaced = collectAppOpenSearchChannels({
+      isMultiNookActive: false,
+      multiNookSlots: [],
+      streamUrl: 'https://example.com',
+      currentMediaType: 'live',
+      currentStream: { user_login: 'Forsen', user_name: 'Forsen' },
+      watchedProvider: 'twitch',
+      chatFromElsewhere: { provider: 'kick', channel: 'forsenkick', name: 'Forsen Kick' },
+      activeBlendCompanions: ['youtube:yt123'],
+      dockChats: [{ provider: 'twitch', login: 'lirik' }],
+      channelsInPopouts: new Set(),
+    });
+    expect(replaced).toEqual([
+      { key: 'kick:forsenkick', label: 'Forsen Kick', provider: 'kick' },
+      { key: 'youtube:yt123', label: 'yt123', provider: 'youtube' },
+      { key: 'lirik', label: 'lirik', provider: 'twitch' },
     ]);
   });
 
@@ -391,5 +410,156 @@ describe('GlobalChatSearchModal, keybindings, allowlist, and routing', () => {
 
     expect(onJumpTo).toHaveBeenCalledWith('m99', expect.objectContaining({ id: 'm99' }));
     expect(host.textContent).toContain('filtered');
+  });
+
+  it('classifies all four search jump outcomes and never lets drawn override hidden visRow', () => {
+    interface Row {
+      id: string;
+      hidden?: boolean;
+      passesSaved?: boolean;
+      passesLocal?: boolean;
+    }
+    const visibleRow: Row = { id: 'm1', hidden: false, passesSaved: true, passesLocal: true };
+    const hiddenRow: Row = { id: 'm2', hidden: true, passesSaved: true, passesLocal: true };
+    const filteredRow: Row = { id: 'm3', hidden: false, passesSaved: false, passesLocal: true };
+    const collapsedRow: Row = { id: 'm4', hidden: false, passesSaved: true, passesLocal: true };
+
+    expect(
+      classifySearchJumpOutcome<Row>({
+        visRow: visibleRow,
+        rawRow: visibleRow,
+        drawn: false,
+        isRowHidden: (r) => Boolean(r.hidden),
+        hasActiveFilters: false,
+        passesSavedFilter: (r) => r.passesSaved !== false,
+        passesLocalFilters: (r) => r.passesLocal !== false,
+      }),
+    ).toBe('landed');
+
+    expect(
+      classifySearchJumpOutcome<Row>({
+        visRow: undefined,
+        rawRow: undefined,
+        drawn: true,
+        isRowHidden: (r) => Boolean(r.hidden),
+        hasActiveFilters: false,
+        passesSavedFilter: () => true,
+        passesLocalFilters: () => true,
+      }),
+    ).toBe('landed');
+
+    expect(
+      classifySearchJumpOutcome<Row>({
+        visRow: hiddenRow,
+        rawRow: hiddenRow,
+        drawn: true,
+        isRowHidden: (r) => Boolean(r.hidden),
+        hasActiveFilters: false,
+        passesSavedFilter: (r) => r.passesSaved !== false,
+        passesLocalFilters: (r) => r.passesLocal !== false,
+      }),
+    ).toBe('collapsed_or_hidden');
+
+    expect(
+      classifySearchJumpOutcome<Row>({
+        visRow: undefined,
+        rawRow: filteredRow,
+        drawn: false,
+        isRowHidden: (r) => Boolean(r.hidden),
+        hasActiveFilters: true,
+        passesSavedFilter: (r) => r.passesSaved !== false,
+        passesLocalFilters: (r) => r.passesLocal !== false,
+      }),
+    ).toBe('hidden_by_filter');
+
+    expect(
+      classifySearchJumpOutcome<Row>({
+        visRow: undefined,
+        rawRow: collapsedRow,
+        drawn: false,
+        isRowHidden: (r) => Boolean(r.hidden),
+        hasActiveFilters: true,
+        passesSavedFilter: (r) => r.passesSaved !== false,
+        passesLocalFilters: (r) => r.passesLocal !== false,
+      }),
+    ).toBe('collapsed_or_hidden');
+
+    expect(
+      classifySearchJumpOutcome<Row>({
+        visRow: undefined,
+        rawRow: undefined,
+        drawn: false,
+        isRowHidden: (r) => Boolean(r.hidden),
+        hasActiveFilters: false,
+        passesSavedFilter: () => true,
+        passesLocalFilters: () => true,
+      }),
+    ).toBe('missing');
+  });
+
+  it('routes Compact+Keep-Chat and MultiNook Sliced hits while blocking hidden solo layouts', () => {
+    const baseHit: ChatSearchHit = {
+      id: 'h2',
+      channel: 'forsen',
+      ts_ms: 1,
+      login: 'u',
+      display_name: 'U',
+      user_id: '1',
+      content: 'hi',
+      flags: 0,
+    };
+    const makeDeps = (overrides: Partial<Parameters<typeof routeAppSearchHit>[1]> = {}) => ({
+      isHomeActive: false,
+      toggleHome: vi.fn(),
+      isPlayerFullscreen: false,
+      fsChatOpen: false,
+      setFsChatOpen: vi.fn(),
+      autoHideActive: false,
+      chatRevealed: false,
+      revealChat: vi.fn(),
+      isMultiNookActive: false,
+      userChatHidden: false,
+      nookSlicesHaveChat: false,
+      toggleChatHidden: vi.fn(),
+      chatPlacement: 'right',
+      isTheaterMode: false,
+      addToast: vi.fn(),
+      multiNookSlots: [],
+      setActiveChatChannelId: vi.fn(),
+      dockChats: [],
+      chatKey: (c: { provider: string; login: string }) => `${c.provider}:${c.login.toLowerCase()}`,
+      showDockedChat: vi.fn(),
+      requestSearchJump: vi.fn(),
+      ...overrides,
+    });
+
+    const compactDeps = makeDeps({ isTheaterMode: true, chatPlacement: 'right' });
+    expect(routeAppSearchHit(baseHit, compactDeps)).toBe(true);
+    expect(compactDeps.addToast).not.toHaveBeenCalled();
+    expect(compactDeps.requestSearchJump).toHaveBeenCalledWith({
+      id: 'h2',
+      channel: 'forsen',
+      targetSurface: 'pane',
+    });
+
+    const slicedDeps = makeDeps({
+      isMultiNookActive: true,
+      nookSlicesHaveChat: true,
+      chatPlacement: 'hidden',
+      multiNookSlots: [{ id: '1', provider: 'twitch', channelLogin: 'forsen' }],
+    });
+    expect(routeAppSearchHit(baseHit, slicedDeps)).toBe(true);
+    expect(slicedDeps.addToast).not.toHaveBeenCalled();
+    expect(slicedDeps.setActiveChatChannelId).toHaveBeenCalledWith('twitch:forsen');
+    expect(slicedDeps.requestSearchJump).toHaveBeenCalledWith({
+      id: 'h2',
+      channel: 'forsen',
+      targetSurface: 'pane',
+    });
+
+    const hiddenSoloDeps = makeDeps({ chatPlacement: 'hidden', isTheaterMode: false });
+    expect(routeAppSearchHit(baseHit, hiddenSoloDeps)).toBe(false);
+    expect(hiddenSoloDeps.addToast).toHaveBeenCalledWith('Chat is hidden in the current layout', 'info');
+    expect(hiddenSoloDeps.requestSearchJump).not.toHaveBeenCalled();
   });
 });

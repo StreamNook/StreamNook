@@ -6,6 +6,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { openProfilePopup } from '../utils/openProfilePopup';
 import ChatSearchBar from './chat/ChatSearchBar';
+import { classifySearchJumpOutcome } from './chat/globalSearchRouting';
 import ChatFilterPopover from './chat/ChatFilterPopover';
 import ChatFilterStrip from './chat/ChatFilterStrip';
 import { fitHeaderDensity } from './chat/fitHeaderDensity';
@@ -1024,6 +1025,13 @@ const ChatMessagesPanel = ({
             viewKey={`${channelKey ?? ''}|${filterId ?? ''}|${localViewKey}|${viewEpoch}`}
             drawnRef={drawnRef}
             repeatMap={repeatMap}
+            emptyNote={
+              (Boolean(filterId) || Boolean(localViewKey)) &&
+              src.messages.length > 0 &&
+              shownMessages.length === 0
+                ? 'No messages match active filters'
+                : null
+            }
           />
         </ErrorBoundary>
       )}
@@ -2777,12 +2785,12 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   const hasActiveFilters = Boolean(filterId) || localFilterIds.length > 0;
   const localR9k = useLocalR9kActive(panelChannelKey, pinSurfaceId);
   useEffect(() => {
-    if (!isMainSurface || channelOverride) return;
+    if (!isMainSurface || isMultiNookActive || pinSurfaceId === 'dock') return;
     setActiveBlendCompanions(
       blendActive ? blendAttached.map((c) => sliceLookupKey(c.provider, c.channel)) : [],
     );
     return () => setActiveBlendCompanions([]);
-  }, [isMainSurface, channelOverride, blendActive, blendAttached]);
+  }, [isMainSurface, isMultiNookActive, pinSurfaceId, blendActive, blendAttached]);
   const repeatSettings = useAppStore((s) => s.settings.message_repeat);
   const baseEpoch =
     isVodReplay && chatMode === 'replay' ? `replay:${replaySessionId}:${replayResets}` : blendOverride ? 'blend' : 'live';
@@ -3783,37 +3791,76 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     return true;
   }, [getMessageId, setChatPaused, chatContainerEl]);
 
+  const searchJumpMountedRef = useRef(true);
+  const clearFilterJumpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const panelChannelKeyRef = useRef(panelChannelKey);
+  const jumpToSearchMessageRef = useRef<(messageId: string) => ChatSearchJumpOutcome>(
+    () => 'missing',
+  );
+  useEffect(() => {
+    searchJumpMountedRef.current = true;
+    return () => {
+      searchJumpMountedRef.current = false;
+      if (clearFilterJumpTimerRef.current) {
+        clearTimeout(clearFilterJumpTimerRef.current);
+        clearFilterJumpTimerRef.current = null;
+      }
+    };
+  }, []);
+  useEffect(() => {
+    panelChannelKeyRef.current = panelChannelKey;
+    if (clearFilterJumpTimerRef.current) {
+      clearTimeout(clearFilterJumpTimerRef.current);
+      clearFilterJumpTimerRef.current = null;
+    }
+  }, [panelChannelKey]);
+
   const jumpToSearchMessage = useCallback(
     (messageId: string): ChatSearchJumpOutcome => {
       const visRow = visibleMessagesRef.current.find((m) => getMessageId(m) === messageId);
-      const isVisible =
-        (visRow !== undefined && (typeof visRow === 'string' || !isRowHiddenRef.current?.(visRow))) ||
-        drawnRef.current?.(messageId) === true;
-      if (isVisible) {
+      const rawRow = messagesRef.current.find((m) => getMessageId(m) === messageId);
+      const outcome = classifySearchJumpOutcome({
+        visRow,
+        rawRow,
+        drawn: drawnRef.current?.(messageId),
+        isRowHidden: (row) => isRowHiddenRef.current?.(row) ?? false,
+        hasActiveFilters: Boolean(filterId) || localFilterIds.length > 0,
+        passesSavedFilter: (row) =>
+          !filterId ||
+          (typeof row !== 'string' && Boolean(row.metadata?.filter_ids?.includes(filterId))),
+        passesLocalFilters: (row) => passesLocalViews(row, localFilterIds),
+      });
+      if (outcome === 'landed') {
         scrollToMessage(messageId, { highlight: true, align: 'center' });
         return 'landed';
       }
-      const rawRow = messagesRef.current.find((m) => getMessageId(m) === messageId);
-      if (rawRow !== undefined) {
-        const passesSaved =
-          !filterId ||
-          (typeof rawRow !== 'string' && Boolean(rawRow.metadata?.filter_ids?.includes(filterId)));
-        const passesLocal = passesLocalViews(rawRow, localFilterIds);
-        if ((Boolean(filterId) || localFilterIds.length > 0) && (!passesSaved || !passesLocal)) {
-          useAppStore.getState().addToast('Message is hidden by active filters', 'info', {
-            label: 'Clear filters',
-            onClick: () => {
-              if (panelChannelKey) {
-                useLocalChatViewStore.getState().clearViews(panelChannelKey, pinSurfaceId);
+      if (outcome === 'hidden_by_filter') {
+        const targetChannelKey = panelChannelKey;
+        useAppStore.getState().addToast('Message is hidden by active filters', 'info', {
+          label: 'Clear filters',
+          onClick: () => {
+            if (!searchJumpMountedRef.current || panelChannelKeyRef.current !== targetChannelKey) {
+              return;
+            }
+            if (panelChannelKey) {
+              useLocalChatViewStore.getState().clearViews(panelChannelKey, pinSurfaceId);
+            }
+            setFilterId(null);
+            if (clearFilterJumpTimerRef.current) {
+              clearTimeout(clearFilterJumpTimerRef.current);
+            }
+            clearFilterJumpTimerRef.current = setTimeout(() => {
+              clearFilterJumpTimerRef.current = null;
+              if (!searchJumpMountedRef.current || panelChannelKeyRef.current !== targetChannelKey) {
+                return;
               }
-              setFilterId(null);
-              setTimeout(() => {
-                scrollToMessageRef.current?.(messageId, { highlight: true, align: 'center' });
-              }, 80);
-            },
-          });
-          return 'hidden_by_filter';
-        }
+              jumpToSearchMessageRef.current(messageId);
+            }, 80);
+          },
+        });
+        return 'hidden_by_filter';
+      }
+      if (outcome === 'collapsed_or_hidden') {
         useAppStore
           .getState()
           .addToast('Message is collapsed or hidden by display settings', 'info');
@@ -3824,7 +3871,6 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     },
     [getMessageId, scrollToMessage, filterId, localFilterIds, panelChannelKey, pinSurfaceId, setFilterId],
   );
-  const jumpToSearchMessageRef = useRef(jumpToSearchMessage);
   useEffect(() => {
     jumpToSearchMessageRef.current = jumpToSearchMessage;
   }, [jumpToSearchMessage]);
@@ -3848,6 +3894,8 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     if (rooms.length === 0) return;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const take = () => {
+      const rect = chatContainerEl?.getBoundingClientRect();
+      if (!rect || rect.width === 0 || rect.height === 0) return;
       const jump = takeSearchJump(
         (j) => j.targetSurface !== 'blended' && rooms.includes(j.channel),
       );
@@ -3865,13 +3913,30 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
       }
       jumpToSearchMessageRef.current(jump.id);
     };
+    const initialRect = chatContainerEl?.getBoundingClientRect();
+    let wasVisible = Boolean(initialRect && initialRect.width > 0 && initialRect.height > 0);
     take();
     const off = onSearchJump(take);
+    let ro: ResizeObserver | null = null;
+    if (chatContainerEl && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => {
+        const rect = chatContainerEl.getBoundingClientRect();
+        const visible = rect.width > 0 && rect.height > 0;
+        if (visible && !wasVisible) {
+          wasVisible = true;
+          take();
+        } else if (!visible) {
+          wasVisible = false;
+        }
+      });
+      ro.observe(chatContainerEl);
+    }
     return () => {
       off();
+      ro?.disconnect();
       if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [pausedCountKeys, isVodReplay, chatMode]);
+  }, [pausedCountKeys, isVodReplay, chatMode, chatContainerEl]);
 
   // The reply target for a buffered row. Refs only, so the callbacks built on
   // it keep the fixed identity the message rows need.

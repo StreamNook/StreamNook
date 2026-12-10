@@ -1,7 +1,40 @@
 import type { ProviderId } from '../../types/providers';
 import { makeKey, parseKey, sliceLookupKey } from '../../utils/providerKey';
+import type { ChatSearchJumpOutcome } from '../../stores/chatSearchJumpStore';
 import type { GlobalSearchChannel } from './GlobalChatSearchModal';
 import type { ChatSearchHit } from './ChatSearchBar';
+
+export interface SearchJumpClassificationInput<T> {
+  visRow: T | undefined;
+  rawRow: T | undefined;
+  drawn?: boolean;
+  isRowHidden: (row: Exclude<T, string>) => boolean;
+  hasActiveFilters: boolean;
+  passesSavedFilter: (row: T) => boolean;
+  passesLocalFilters: (row: T) => boolean;
+}
+
+export function classifySearchJumpOutcome<T>(
+  input: SearchJumpClassificationInput<T>,
+): ChatSearchJumpOutcome {
+  const isVisible =
+    input.visRow !== undefined
+      ? typeof input.visRow === 'string' || !input.isRowHidden(input.visRow as Exclude<T, string>)
+      : input.drawn === true;
+  if (isVisible) {
+    return 'landed';
+  }
+  if (input.rawRow !== undefined) {
+    if (
+      input.hasActiveFilters &&
+      (!input.passesSavedFilter(input.rawRow) || !input.passesLocalFilters(input.rawRow))
+    ) {
+      return 'hidden_by_filter';
+    }
+    return 'collapsed_or_hidden';
+  }
+  return 'missing';
+}
 
 export interface MultiNookSlotLike {
   id: string;
@@ -24,7 +57,7 @@ export interface AppSearchChannelsInput {
   currentMediaType: string | null;
   currentStream: { user_login?: string; user_name?: string; provider?: ProviderId } | null;
   watchedProvider: ProviderId;
-  chatFromElsewhere: { provider: ProviderId; channel: string; displayName?: string } | null;
+  chatFromElsewhere: { provider: ProviderId; channel: string; name?: string } | null;
   activeBlendCompanions: readonly string[];
   dockChats: readonly DockChatLike[];
   channelsInPopouts: ReadonlySet<string>;
@@ -73,7 +106,13 @@ export function collectAppOpenSearchChannels(
     ((input.currentMediaType === 'video' || input.currentMediaType === 'clip') &&
       Boolean(input.currentStream?.user_login));
 
-  if (mediaHasChat && input.currentStream?.user_login) {
+  if (input.chatFromElsewhere) {
+    push(
+      input.chatFromElsewhere.provider,
+      input.chatFromElsewhere.channel,
+      input.chatFromElsewhere.name || input.chatFromElsewhere.channel,
+    );
+  } else if (mediaHasChat && input.currentStream?.user_login) {
     const login = input.currentStream.user_login;
     const popoutKey =
       input.watchedProvider === 'twitch'
@@ -86,14 +125,6 @@ export function collectAppOpenSearchChannels(
         input.currentStream.user_name || login,
       );
     }
-  }
-
-  if (input.chatFromElsewhere) {
-    push(
-      input.chatFromElsewhere.provider,
-      input.chatFromElsewhere.channel,
-      input.chatFromElsewhere.displayName || input.chatFromElsewhere.channel,
-    );
   }
 
   for (const key of input.activeBlendCompanions) {
@@ -190,7 +221,7 @@ export interface AppJumpDeps {
 export function routeAppSearchHit(hit: ChatSearchHit, deps: AppJumpDeps): boolean {
   const hitKey = hit.channel.trim().replace(/^#/, '').toLowerCase();
   if (deps.isHomeActive) deps.toggleHome();
-  if (deps.chatPlacement === 'hidden' || deps.isTheaterMode) {
+  if (deps.chatPlacement === 'hidden' && !(deps.isMultiNookActive && deps.nookSlicesHaveChat)) {
     deps.addToast('Chat is hidden in the current layout', 'info');
     return false;
   }

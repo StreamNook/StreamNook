@@ -270,7 +270,7 @@ export default function GlobalChatSearchModal({
                 <div className="mt-2.5 flex flex-wrap items-center gap-1.5" role="group" aria-label="Channel scope">
                   <button
                     type="button"
-                    aria-pressed={effectiveSelectedPill === null}
+                    aria-pressed={effectiveSelectedPill === null || hasExplicitIn}
                     onClick={() => {
                       setSelectedPillKey(null);
                       inputRef.current?.focus();

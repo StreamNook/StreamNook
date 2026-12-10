@@ -43,6 +43,7 @@ import { registerChatSearchController } from '../../keybindings/chatSearchContro
 import ChatFilterPopover from '../chat/ChatFilterPopover';
 import ChatFilterStrip from '../chat/ChatFilterStrip';
 import ChatSearchBar from '../chat/ChatSearchBar';
+import { classifySearchJumpOutcome } from '../chat/globalSearchRouting';
 import { projectMessageRepeats } from '../../utils/messageRepeat';
 import { isHiddenEvent } from '../../utils/chatEvents';
 import { useStreamerMode } from '../../utils/streamerMode';
@@ -258,7 +259,9 @@ export function BlendedChatPane({
     ],
   );
   const visibleMessagesRef = useRef(repeatProjection.visible);
-  visibleMessagesRef.current = repeatProjection.visible;
+  useEffect(() => {
+    visibleMessagesRef.current = repeatProjection.visible;
+  }, [repeatProjection.visible]);
 
   // Stable view of the current feed + source map for the row callbacks, so those
   // callbacks keep a fixed identity (they read the ref) and don't defeat the row
@@ -434,36 +437,81 @@ export function BlendedChatPane({
     [getMessageId, setChatPaused],
   );
 
+  const blendedJumpMountedRef = useRef(true);
+  const clearFilterJumpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const blendedRoomsKey = blendedSliceKeys.join('|');
+  const blendedRoomsKeyRef = useRef(blendedRoomsKey);
+  const jumpToSearchMessageRef = useRef<(messageId: string) => ChatSearchJumpOutcome>(
+    () => 'missing',
+  );
+  useEffect(() => {
+    blendedJumpMountedRef.current = true;
+    return () => {
+      blendedJumpMountedRef.current = false;
+      if (clearFilterJumpTimerRef.current) {
+        clearTimeout(clearFilterJumpTimerRef.current);
+        clearFilterJumpTimerRef.current = null;
+      }
+    };
+  }, []);
+  useEffect(() => {
+    blendedRoomsKeyRef.current = blendedRoomsKey;
+    if (clearFilterJumpTimerRef.current) {
+      clearTimeout(clearFilterJumpTimerRef.current);
+      clearFilterJumpTimerRef.current = null;
+    }
+  }, [blendedRoomsKey]);
+
   const jumpToSearchMessage = useCallback(
     (messageId: string): ChatSearchJumpOutcome => {
       const visRow = visibleMessagesRef.current.find((m) => getMessageId(m) === messageId);
-      const isVisible =
-        visRow !== undefined && (typeof visRow === 'string' || !isRowHidden(visRow));
-      if (isVisible) {
+      const rawRow = messagesRef.current.find((m) => getMessageId(m) === messageId);
+      const outcome = classifySearchJumpOutcome({
+        visRow,
+        rawRow,
+        isRowHidden,
+        hasActiveFilters: Boolean(blendedFilterId) || blendedFilterIds.length > 0,
+        passesSavedFilter: (row) =>
+          !blendedFilterId ||
+          (typeof row !== 'string' &&
+            Boolean(row.metadata?.filter_ids?.includes(blendedFilterId))),
+        passesLocalFilters: (row) => passesLocalViews(row, blendedFilterIds),
+      });
+      if (outcome === 'landed') {
         handleReplyClick(messageId);
         return 'landed';
       }
-      const rawRow = messagesRef.current.find((m) => getMessageId(m) === messageId);
-      if (rawRow !== undefined) {
-        const passesSaved =
-          !blendedFilterId ||
-          (typeof rawRow !== 'string' &&
-            Boolean(rawRow.metadata?.filter_ids?.includes(blendedFilterId)));
-        const passesLocal = passesLocalViews(rawRow, blendedFilterIds);
-        if (
-          (Boolean(blendedFilterId) || blendedFilterIds.length > 0) &&
-          (!passesSaved || !passesLocal)
-        ) {
-          useAppStore.getState().addToast('Message is hidden by active filters', 'info', {
-            label: 'Clear filters',
-            onClick: () => {
-              useLocalChatViewStore.getState().clearViews('blended');
-              setBlendedFilterId(null);
-              setTimeout(() => handleReplyClick(messageId), 80);
-            },
-          });
-          return 'hidden_by_filter';
-        }
+      if (outcome === 'hidden_by_filter') {
+        const expectedRoomsKey = blendedRoomsKey;
+        useAppStore.getState().addToast('Message is hidden by active filters', 'info', {
+          label: 'Clear filters',
+          onClick: () => {
+            if (
+              !blendedJumpMountedRef.current ||
+              blendedRoomsKeyRef.current !== expectedRoomsKey
+            ) {
+              return;
+            }
+            useLocalChatViewStore.getState().clearViews('blended');
+            setBlendedFilterId(null);
+            if (clearFilterJumpTimerRef.current) {
+              clearTimeout(clearFilterJumpTimerRef.current);
+            }
+            clearFilterJumpTimerRef.current = setTimeout(() => {
+              clearFilterJumpTimerRef.current = null;
+              if (
+                !blendedJumpMountedRef.current ||
+                blendedRoomsKeyRef.current !== expectedRoomsKey
+              ) {
+                return;
+              }
+              jumpToSearchMessageRef.current(messageId);
+            }, 80);
+          },
+        });
+        return 'hidden_by_filter';
+      }
+      if (outcome === 'collapsed_or_hidden') {
         useAppStore
           .getState()
           .addToast('Message is collapsed or hidden by display settings', 'info');
@@ -472,9 +520,8 @@ export function BlendedChatPane({
       useAppStore.getState().addToast('Message is older than the chat buffer', 'info');
       return 'missing';
     },
-    [getMessageId, isRowHidden, handleReplyClick, blendedFilterId, blendedFilterIds],
+    [getMessageId, isRowHidden, handleReplyClick, blendedFilterId, blendedFilterIds, blendedRoomsKey],
   );
-  const jumpToSearchMessageRef = useRef(jumpToSearchMessage);
   useEffect(() => {
     jumpToSearchMessageRef.current = jumpToSearchMessage;
   }, [jumpToSearchMessage]);
@@ -1075,6 +1122,14 @@ export function BlendedChatPane({
           scrollToBottomRef={listScrollToBottomRef}
           hoverPause
           hoverPauseOff={hoverPauseOff}
+          emptyNote={
+            !readOnly &&
+            (Boolean(blendedFilterId) || blendedFilterIds.length > 0) &&
+            messages.length > 0 &&
+            repeatProjection.visible.length === 0
+              ? 'No messages match active filters'
+              : null
+          }
         />
         {/* The top-of-chat stack, over the feed: a strip per hype train, the
             card for a mention too old to scroll to, then the pinned mentions. */}

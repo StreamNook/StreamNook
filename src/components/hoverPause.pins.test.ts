@@ -87,7 +87,7 @@ describe('hover pause never pauses the owner', () => {
     // Wheel, scrollbar press, touch, keyboard (PageUp/Home/ArrowUp) and an
     // upward select drag.
     expect(count(list, 'onPauseIntent?.(')).toBe(5);
-    expect(count(list, 'onPauseIntentRef.current?.(')).toBe(1);
+    expect(count(list, 'onPauseIntentRef.current?.(')).toBe(2);
   });
 });
 
