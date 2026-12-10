@@ -3,6 +3,7 @@
   "dropped": ["drop_reason", "is_sent", "message_id", "unconfirmed"],
   "slowed": ["drop_reason", "is_sent", "message_id", "slow_mode_wait_ms", "unconfirmed"],
   "unconfirmed": ["drop_reason", "is_sent", "message_id", "unconfirmed"],
+  "held": ["drop_reason", "held", "is_sent", "message_id", "unconfirmed"],
   "cheer": ["cheer", "drop_reason", "is_sent", "message_id", "unconfirmed"],
   "cheerCheck": [
     "balance",

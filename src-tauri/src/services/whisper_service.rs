@@ -271,6 +271,178 @@ impl OwnSubs {
     }
 }
 
+/// A moderator's decision on the signed-in account's line AutoMod held.
+const HOLD_UPDATE_TYPE: &str = "channel.chat.user_message_update";
+
+/// The rooms with a held line, apart from the automations' own topics: the
+/// live session's command channel, and the rooms Twitch refused or revoked.
+struct HoldHub {
+    tx: Option<tokio::sync::mpsc::UnboundedSender<()>>,
+    dropped: BTreeSet<String>,
+}
+
+static HOLD_HUB: Mutex<HoldHub> = Mutex::new(HoldHub { tx: None, dropped: BTreeSet::new() });
+
+fn hold_hub() -> std::sync::MutexGuard<'static, HoldHub> {
+    HOLD_HUB.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// The rooms with a held line changed: the live session subscribes or
+/// deletes to match. With no session, the next welcome does it.
+pub fn hold_rooms_changed() {
+    if let Some(tx) = &hold_hub().tx {
+        let _ = tx.send(());
+    }
+}
+
+/// Another account or a sign-out: no held line of the old account is settled.
+fn forget_hold_rooms() {
+    crate::services::own_line_holds::with_holds(|h| h.clear());
+    hold_hub().dropped.clear();
+}
+
+/// Publishes the session's hold command channel while it lives.
+struct HoldSession;
+
+impl HoldSession {
+    fn begin(tx: tokio::sync::mpsc::UnboundedSender<()>) -> HoldSession {
+        hold_hub().tx = Some(tx);
+        HoldSession
+    }
+}
+
+impl Drop for HoldSession {
+    fn drop(&mut self) {
+        hold_hub().tx = None;
+    }
+}
+
+/// The rooms that want a decision subscription now.
+fn wanted_hold_rooms() -> BTreeSet<String> {
+    let rooms = crate::services::own_line_holds::with_holds(|h| h.rooms(tokio::time::Instant::now()));
+    let dropped = hold_hub().dropped.clone();
+    rooms.into_keys().filter(|room| !dropped.contains(room)).collect()
+}
+
+/// The decision subscriptions of one whisper session, one per room with a
+/// held line, for the session's own user only.
+struct HoldSubs {
+    client: reqwest::Client,
+    base: String,
+    user_id: String,
+    held: BTreeMap<String, HeldTopic>,
+    /// Whether the sign-in granted the scope; None until read.
+    granted: Option<bool>,
+    /// A create cost something: the account's budget is shared, so this
+    /// session stops making them.
+    stopped: bool,
+    fresh_token: bool,
+}
+
+impl HoldSubs {
+    fn new(user_id: &str) -> HoldSubs {
+        HoldSubs {
+            client: crate::services::http::client().clone(),
+            base: HELIX.to_string(),
+            user_id: user_id.to_string(),
+            held: BTreeMap::new(),
+            granted: None,
+            stopped: false,
+            fresh_token: true,
+        }
+    }
+
+    async fn sync(&mut self, session_id: &str, fallback_token: &str) {
+        let wanted = wanted_hold_rooms();
+        let gone: Vec<String> = self.held.keys().filter(|room| !wanted.contains(*room)).cloned().collect();
+        for room in gone {
+            if let Some(HeldTopic { id: Some(id), token }) = self.held.remove(&room) {
+                let _ = delete_subscription(&self.client, &self.base, &token, &id).await;
+            }
+        }
+        let add: Vec<String> = wanted.into_iter().filter(|room| !self.held.contains_key(room)).collect();
+        if self.stopped || add.is_empty() {
+            return;
+        }
+        let token = if self.fresh_token {
+            TwitchService::get_token().await.unwrap_or_else(|_| fallback_token.to_string())
+        } else {
+            fallback_token.to_string()
+        };
+        if self.granted.is_none() {
+            match TwitchService::token_scopes(&token).await {
+                Ok(granted) => {
+                    self.granted = Some(!crate::services::twitch_service::lacks_scope(
+                        &granted,
+                        crate::services::twitch_service::HOLD_DECISION_SCOPE,
+                    ))
+                }
+                Err(e) => {
+                    debug!("[WhisperService] Could not read the sign-in's scopes: {e}");
+                    return;
+                }
+            }
+        }
+        if self.granted != Some(true) {
+            return;
+        }
+        for room in add {
+            let body = json!({
+                "type": HOLD_UPDATE_TYPE,
+                "version": "1",
+                "condition": { "broadcaster_user_id": room, "user_id": self.user_id },
+                "transport": { "method": "websocket", "session_id": session_id },
+            });
+            match post_subscription(&self.client, &self.base, &token, &body).await {
+                Ok((status, text)) if (200..300).contains(&status) => {
+                    let answer: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+                    let id = answer["data"][0]["id"].as_str().map(str::to_string);
+                    let cost = answer["data"][0]["cost"].as_u64().unwrap_or(0);
+                    if cost != 0 {
+                        warn!("[WhisperService] A held-line subscription cost {cost}; this session makes no more");
+                        if let Some(id) = &id {
+                            let _ = delete_subscription(&self.client, &self.base, &token, id).await;
+                        }
+                        self.stopped = true;
+                        return;
+                    }
+                    if !wanted_hold_rooms().contains(&room) {
+                        if let Some(id) = &id {
+                            let _ = delete_subscription(&self.client, &self.base, &token, id).await;
+                        }
+                        continue;
+                    }
+                    self.held.insert(room, HeldTopic { id, token: token.clone() });
+                }
+                Ok((409, _)) => {
+                    self.held.insert(room, HeldTopic { id: None, token: token.clone() });
+                }
+                Ok((status @ (401 | 403), text)) => {
+                    warn!("[WhisperService] Twitch refused a held-line subscription ({status}): {text}");
+                    hold_hub().dropped.insert(room);
+                }
+                Ok((status, _)) => debug!("[WhisperService] Held-line subscription failed ({status}); trying again later"),
+                Err(e) => debug!("[WhisperService] Held-line subscription: {e}"),
+            }
+        }
+    }
+}
+
+/// A decision on a held line: the frame for its row, when it matches one.
+fn hold_update_frame(event: &serde_json::Value) -> Option<crate::services::own_line_slot::OwnLineFrame> {
+    let field = |key: &str| event[key].as_str().unwrap_or_default();
+    crate::services::own_line_holds::with_holds(|h| {
+        h.on_update(
+            field("broadcaster_user_id"),
+            field("user_id"),
+            field("status"),
+            field("message_id"),
+            event["message"]["text"].as_str().unwrap_or_default(),
+            tokio::time::Instant::now(),
+        )
+    })
+}
+
 #[derive(Debug, Deserialize)]
 struct WebSocketMessage {
     metadata: Metadata,
@@ -401,6 +573,7 @@ impl WhisperService {
             handle.abort();
             // Another account: its topics end with the old socket.
             forget_own_topics();
+            forget_hold_rooms();
         }
         log::info!("[WhisperService] listening for whispers to the signed-in account");
         *slot = Some((user_id.clone(), tokio::spawn(listen(user_id, app_handle))));
@@ -417,6 +590,7 @@ impl WhisperService {
             }
             handle.abort();
             forget_own_topics();
+            forget_hold_rooms();
         }
     }
 
@@ -521,6 +695,10 @@ async fn run_session(user_id: &str, token: &str, app_handle: &AppHandle) -> Ende
     let _own_session = OwnSession::begin(own_tx);
     let mut own = OwnSubs::new(user_id);
     own.sync(&session_id, token).await;
+    let (hold_tx, mut hold_rx) = tokio::sync::mpsc::unbounded_channel::<()>();
+    let _hold_session = HoldSession::begin(hold_tx);
+    let mut holds = HoldSubs::new(user_id);
+    holds.sync(&session_id, token).await;
     let mut own_retry = interval_at(Instant::now() + OWN_RETRY, OWN_RETRY);
     let started = Instant::now();
     // The new connection Twitch asked for, opening while this one keeps
@@ -542,8 +720,13 @@ async fn run_session(user_id: &str, token: &str, app_handle: &AppHandle) -> Ende
                 }
                 continue;
             }
+            Some(()) = hold_rx.recv() => {
+                holds.sync(&session_id, token).await;
+                continue;
+            }
             _ = own_retry.tick() => {
                 own.sync(&session_id, token).await;
+                holds.sync(&session_id, token).await;
                 continue;
             }
             moved = async { migrating.as_mut().expect("guarded by is_some").await }, if migrating.is_some() => {
@@ -632,6 +815,15 @@ fn handle_text(text: &str, user_id: &str, app_handle: &AppHandle, seen: &mut See
                 }
                 return None;
             }
+            if ws_msg.payload["subscription"]["type"].as_str() == Some(HOLD_UPDATE_TYPE) {
+                if let Some(frame) = ws_msg.payload.get("event").and_then(hold_update_frame) {
+                    hold_rooms_changed();
+                    tauri::async_runtime::spawn(async move {
+                        crate::services::irc_service::send_own_line_frame(&frame).await;
+                    });
+                }
+                return None;
+            }
             let event = ws_msg.payload.get("event")?;
             let whisper = event.get("whisper")?;
             let field = |key: &str| event[key].as_str().unwrap_or("").to_string();
@@ -672,6 +864,13 @@ fn handle_text(text: &str, user_id: &str, app_handle: &AppHandle, seen: &mut See
             if let Some(kind) = TopicKind::from_sub_type(sub["type"].as_str().unwrap_or("")) {
                 warn!("[WhisperService] Own-channel subscription {} revoked: {}", kind.sub_type(), sub["status"].as_str().unwrap_or(""));
                 own_revoked(kind, sub["status"].as_str().unwrap_or(""));
+                return None;
+            }
+            if sub["type"].as_str() == Some(HOLD_UPDATE_TYPE) {
+                if let Some(room) = sub["condition"]["broadcaster_user_id"].as_str() {
+                    warn!("[WhisperService] Held-line subscription revoked: {}", sub["status"].as_str().unwrap_or(""));
+                    hold_hub().dropped.insert(room.to_string());
+                }
                 return None;
             }
             warn!("[WhisperService] Whisper subscription revoked: {}", text);
@@ -958,6 +1157,239 @@ mod tests {
         assert!(state.held.is_empty());
         assert_eq!(state.refused[&TopicKind::Follow].text(), "Sign in again");
         reset();
+    }
+
+    use crate::services::own_line_holds::{with_holds, HeldLine};
+
+    fn reset_holds() {
+        forget_hold_rooms();
+        hold_hub().tx = None;
+    }
+
+    fn hold_in(room_id: &str, channel: &str, local_id: &str, text: &str) {
+        with_holds(|h| {
+            h.add(HeldLine { room_id, channel, sender_id: "100", local_id, text, reply: false }, tokio::time::Instant::now())
+        });
+    }
+
+    fn holds_on(base: &str) -> HoldSubs {
+        let mut subs = HoldSubs::new("100");
+        subs.base = base.to_string();
+        subs.fresh_token = false;
+        subs.granted = Some(true);
+        subs
+    }
+
+    fn posts(seen: &std::sync::Arc<Mutex<Vec<(String, String, String, String)>>>) -> Vec<serde_json::Value> {
+        seen.lock().unwrap().iter().filter(|r| r.0 == "POST").map(|r| serde_json::from_str(&r.3).unwrap()).collect()
+    }
+
+    fn deletes(seen: &std::sync::Arc<Mutex<Vec<(String, String, String, String)>>>) -> Vec<String> {
+        seen.lock().unwrap().iter().filter(|r| r.0 == "DELETE").map(|r| r.1.clone()).collect()
+    }
+
+    fn created(method: &str) -> (u16, String) {
+        if method == "POST" {
+            (202, r#"{"data":[{"id":"hold-sub","cost":0}]}"#.to_string())
+        } else {
+            (204, String::new())
+        }
+    }
+
+    #[tokio::test]
+    async fn the_first_hold_in_a_room_subscribes_once_and_a_second_hold_does_not() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        reset_holds();
+        let (base, seen) = fake_helix(|method, _| created(method)).await;
+        let mut subs = holds_on(&base);
+        hold_in("900", "roomh", "l-1", "one");
+        subs.sync("S1", "T").await;
+        hold_in("900", "roomh", "l-2", "two");
+        subs.sync("S1", "T").await;
+        let bodies = posts(&seen);
+        assert_eq!(bodies.len(), 1);
+        assert_eq!(bodies[0]["type"], HOLD_UPDATE_TYPE);
+        assert_eq!(bodies[0]["condition"], serde_json::json!({ "broadcaster_user_id": "900", "user_id": "100" }));
+        assert_eq!(bodies[0]["transport"]["session_id"], "S1");
+        reset_holds();
+    }
+
+    #[tokio::test]
+    async fn a_room_with_nothing_pending_leaves_the_set_and_closing_the_chat_deletes_it() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        reset_holds();
+        let (base, seen) = fake_helix(|method, _| created(method)).await;
+        let mut subs = holds_on(&base);
+        hold_in("901", "rooma", "l-1", "one");
+        hold_in("902", "roomb", "l-2", "two");
+        subs.sync("S1", "T").await;
+        let denied = serde_json::json!({ "broadcaster_user_id": "901", "user_id": "100", "status": "denied", "message_id": "m1", "message": { "text": "one" } });
+        assert_eq!(hold_update_frame(&denied).map(|f| f.local_id().to_string()), Some("l-1".to_string()));
+        subs.sync("S1", "T").await;
+        assert_eq!(deletes(&seen).len(), 1, "the settled room leaves");
+        crate::services::own_line_holds::forget_channel("roomb");
+        subs.sync("S1", "T").await;
+        assert_eq!(deletes(&seen).len(), 2, "the closed chat's room leaves");
+        assert!(subs.held.is_empty());
+        reset_holds();
+    }
+
+    #[tokio::test]
+    async fn without_the_scope_nothing_is_posted() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        reset_holds();
+        let (base, seen) = fake_helix(|method, _| created(method)).await;
+        let mut subs = holds_on(&base);
+        subs.granted = Some(false);
+        hold_in("903", "roomc", "l-1", "one");
+        subs.sync("S1", "T").await;
+        assert!(seen.lock().unwrap().is_empty());
+        reset_holds();
+    }
+
+    #[tokio::test]
+    async fn a_create_that_costs_something_is_deleted_and_the_session_stops_trying() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        reset_holds();
+        let (base, seen) = fake_helix(|method, _| {
+            if method == "POST" {
+                (202, r#"{"data":[{"id":"costly","cost":1}]}"#.to_string())
+            } else {
+                (204, String::new())
+            }
+        })
+        .await;
+        let mut subs = holds_on(&base);
+        hold_in("904", "roomd", "l-1", "one");
+        hold_in("905", "roome", "l-2", "two");
+        subs.sync("S1", "T").await;
+        subs.sync("S1", "T").await;
+        assert_eq!(posts(&seen).len(), 1, "no second create in this session");
+        assert!(deletes(&seen)[0].contains("id=costly"));
+        assert!(subs.held.is_empty());
+        reset_holds();
+    }
+
+    #[tokio::test]
+    async fn a_room_closed_while_its_create_was_in_flight_is_deleted_at_once() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        reset_holds();
+        let (base, seen) = fake_helix(|method, _| {
+            if method == "POST" {
+                crate::services::own_line_holds::with_holds(|h| h.forget_channel("roomf"));
+            }
+            created(method)
+        })
+        .await;
+        let mut subs = holds_on(&base);
+        hold_in("906", "roomf", "l-1", "one");
+        subs.sync("S1", "T").await;
+        assert_eq!(posts(&seen).len(), 1);
+        assert!(deletes(&seen)[0].contains("id=hold-sub"));
+        assert!(subs.held.is_empty());
+        reset_holds();
+    }
+
+    #[tokio::test]
+    async fn a_403_drops_only_that_room() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        reset_holds();
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = calls.clone();
+        let (base, seen) = fake_helix(move |method, _| {
+            if method == "POST" && count.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                (403, r#"{"message":"subscription missing proper authorization"}"#.to_string())
+            } else {
+                created(method)
+            }
+        })
+        .await;
+        let mut subs = holds_on(&base);
+        hold_in("907", "roomg", "l-1", "one");
+        hold_in("908", "roomh", "l-2", "two");
+        subs.sync("S1", "T").await;
+        subs.sync("S1", "T").await;
+        assert_eq!(posts(&seen).len(), 2, "the refused room is not tried again");
+        assert_eq!(subs.held.keys().cloned().collect::<Vec<_>>(), vec!["908".to_string()]);
+        assert!(hold_hub().dropped.contains("907"));
+        reset_holds();
+    }
+
+    #[tokio::test]
+    async fn a_new_session_subscribes_a_pending_room_again() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        reset_holds();
+        let (base, seen) = fake_helix(|method, _| created(method)).await;
+        hold_in("909", "roomi", "l-1", "one");
+        holds_on(&base).sync("S1", "T").await;
+        holds_on(&base).sync("S2", "T").await;
+        let bodies = posts(&seen);
+        assert_eq!(bodies.len(), 2);
+        assert_eq!(bodies[1]["transport"]["session_id"], "S2");
+        let src = include_str!("whisper_service.rs");
+        let session = &src[src.find("async fn run_session(").unwrap()..];
+        let welcome = &session[..session.find("loop {").unwrap()];
+        assert!(welcome.contains("holds.sync(&session_id, token).await;"), "every new session syncs the hold rooms before its loop");
+        reset_holds();
+    }
+
+    #[tokio::test]
+    async fn an_automations_release_leaves_the_hold_rooms_subscribed() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        reset();
+        reset_holds();
+        let (base, seen) = fake_helix(|method, _| created(method)).await;
+        let mut holds = holds_on(&base);
+        hold_in("910", "roomj", "l-1", "one");
+        holds.sync("S1", "T").await;
+        let mut own = subs_on(&base);
+        own.held.insert(TopicKind::Follow, HeldTopic { id: Some("own-sub".into()), token: "T".into() });
+        own.release().await;
+        assert_eq!(deletes(&seen), vec!["/eventsub/subscriptions?id=own-sub".to_string()]);
+        assert!(holds.held.contains_key("910"));
+        assert_eq!(wanted_hold_rooms().into_iter().collect::<Vec<_>>(), vec!["910".to_string()]);
+        reset();
+        reset_holds();
+    }
+
+    #[test]
+    fn an_account_change_or_sign_out_clears_the_hold_rooms() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        reset_holds();
+        hold_in("911", "roomk", "l-1", "one");
+        hold_hub().dropped.insert("912".into());
+        forget_hold_rooms();
+        assert!(wanted_hold_rooms().is_empty() && hold_hub().dropped.is_empty());
+        let src = include_str!("whisper_service.rs");
+        let start = &src[src.find("pub async fn start_listening(").unwrap()..];
+        let start = &start[..start.find("pub fn stop(").unwrap()];
+        assert!(start.contains("forget_hold_rooms();"));
+        let stop = &src[src.find("pub fn stop(").unwrap()..];
+        let stop = &stop[..stop.find("pub async fn is_connected(").unwrap()];
+        assert!(stop.contains("forget_hold_rooms();"));
+    }
+
+    #[test]
+    fn a_decision_reaches_only_the_line_it_names() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        reset_holds();
+        hold_in("913", "rooml", "l-1", "same");
+        hold_in("913", "rooml", "l-2", "same");
+        let update = |status: &str, id: &str| {
+            serde_json::json!({ "broadcaster_user_id": "913", "user_id": "100", "status": status, "message_id": id, "message": { "text": "same" } })
+        };
+        let first = hold_update_frame(&update("approved", "m1")).unwrap();
+        assert!(matches!(&first, crate::services::own_line_slot::OwnLineFrame::Accepted { local_id, approved: true, .. } if local_id == "l-1"));
+        let second = hold_update_frame(&update("denied", "m2")).unwrap();
+        assert!(matches!(&second, crate::services::own_line_slot::OwnLineFrame::Refused { local_id, code, .. } if local_id == "l-2" && code == "automod_denied"));
+        let other = serde_json::json!({ "broadcaster_user_id": "913", "user_id": "999", "status": "denied", "message_id": "m3", "message": { "text": "same" } });
+        assert!(hold_update_frame(&other).is_none());
+        let src = include_str!("whisper_service.rs");
+        let handler = &src[src.find("fn handle_text(").unwrap()..];
+        let route = handler.find("Some(HOLD_UPDATE_TYPE)").expect("the hold route");
+        let whisper = handler.find("event.get(\"whisper\")").expect("the whisper arm");
+        assert!(route < whisper, "decisions are routed before the whisper parse");
+        reset_holds();
     }
 
     #[test]

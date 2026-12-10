@@ -752,6 +752,7 @@ pub async fn send_chat_message(
     sender_id: Option<String>,
     sender_account_id: Option<String>,
     pin_after_send: Option<bool>,
+    local_id: Option<String>,
 ) -> Result<SentMessage, String> {
     // A typed message that cheers is never sent as chat: that would spend
     // nothing and show as plain text. It comes back held, with the total and
@@ -798,6 +799,7 @@ pub async fn send_chat_message(
             broadcaster_id.as_deref(),
             sender_id.as_deref(),
             sender_account_id.as_deref(),
+            local_id.as_deref(),
         )
         .await,
     )?;
@@ -1205,6 +1207,7 @@ mod typed_send_tests {
             drop_reason: drop_reason.map(str::to_string),
             slow_mode_wait_ms,
             unconfirmed,
+            held: false,
         };
         let message = |sent: SendResult| SentMessage { sent, pin_error: None, cheer: None };
         let cheer = crate::services::bits::CheerCheck {
@@ -1227,6 +1230,8 @@ mod typed_send_tests {
             pinned["slowed"]
         );
         assert_eq!(keys_of(message(result(false, None, None, true))), pinned["unconfirmed"]);
+        let held = SendResult { held: true, ..result(false, Some("AutoMod is holding the message for review"), None, false) };
+        assert_eq!(keys_of(message(held)), pinned["held"]);
         let held = serde_json::to_value(SentMessage { sent: result(false, None, None, false), pin_error: None, cheer: Some(cheer) }).unwrap();
         assert_eq!(sorted_keys(&held), pinned["cheer"]);
         assert_eq!(sorted_keys(&held["cheer"]), pinned["cheerCheck"]);

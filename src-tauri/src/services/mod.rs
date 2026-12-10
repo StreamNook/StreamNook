@@ -21,6 +21,8 @@ pub mod bttv_pro_service;
 pub mod shared_lookup;
 pub mod member_link;
 pub mod own_accolades;
+pub mod own_line_holds;
+pub mod own_line_slot;
 pub mod watch_places;
 pub mod chat_preview;
 

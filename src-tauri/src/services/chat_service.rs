@@ -331,7 +331,7 @@ where
                 if let Some(ch) = channel {
                     if result.is_sent {
                         chat_send_limiter::record_sent(ch, message);
-                    } else if crate::services::chat_warning::is_warned_refusal(None, result.drop_reason.as_deref()) {
+                    } else if !result.held && crate::services::chat_warning::is_warned_refusal(None, result.drop_reason.as_deref()) {
                         let (ch, text) = (ch.to_string(), result.drop_reason.clone());
                         tokio::spawn(async move {
                             crate::services::chat_warning::on_refusal(&ch, None, text.as_deref()).await;
@@ -340,6 +340,8 @@ where
                 }
                 if result.is_sent {
                     log_send(channel, "helix", None);
+                } else if result.held {
+                    log_send(channel, "helix-held", Some("automod_held"));
                 } else {
                     log_send(channel, "helix-dropped", result.drop_reason.as_deref());
                 }
@@ -459,7 +461,9 @@ async fn read_engine_answer(response: reqwest::Response, channel: &str, sender_i
             (SendOutcome::Sent { message_id }, false)
         }
         Some(false) => {
-            if let Some(drop) = json.pointer("/data/0/drop_reason") {
+            let code = json.pointer("/data/0/drop_reason/code").and_then(serde_json::Value::as_str);
+            let held = crate::services::twitch_service::is_automod_hold(code);
+            if let Some(drop) = json.pointer("/data/0/drop_reason").filter(|_| !held) {
                 crate::services::chat_restriction::on_refusal(
                     channel, sender_id, drop["code"].as_str().unwrap_or_default(), drop["message"].as_str().unwrap_or_default(),
                 );
@@ -471,7 +475,7 @@ async fn read_engine_answer(response: reqwest::Response, channel: &str, sender_i
                 .filter(|r| !r.trim().is_empty())
                 .unwrap_or("Twitch did not accept the message")
                 .to_string();
-            (SendOutcome::Refused(reason), true)
+            (SendOutcome::Refused(reason), !held)
         }
         None => (SendOutcome::Unknown, false),
     }
@@ -555,15 +559,19 @@ pub struct SendResult {
     /// `is_sent` true or a `drop_reason`.
     #[serde(default)]
     pub unconfirmed: bool,
+    /// AutoMod is holding the line for a moderator: not sent and not
+    /// refused. Twitch gives a held line no message id.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
 }
 
 impl SendResult {
     pub fn sent(message_id: Option<String>) -> Self {
-        Self { message_id, is_sent: true, drop_reason: None, slow_mode_wait_ms: None, unconfirmed: false }
+        Self { message_id, is_sent: true, drop_reason: None, slow_mode_wait_ms: None, unconfirmed: false, held: false }
     }
 
     pub fn dropped(drop_reason: Option<String>) -> Self {
-        Self { message_id: None, is_sent: false, drop_reason, slow_mode_wait_ms: None, unconfirmed: false }
+        Self { message_id: None, is_sent: false, drop_reason, slow_mode_wait_ms: None, unconfirmed: false, held: false }
     }
 
     /// Twitch may have posted the line; it was not sent again.
@@ -602,6 +610,7 @@ impl ChatService {
         broadcaster_id: Option<&str>,
         sender_id: Option<&str>,
         sender_account_id: Option<&str>,
+        local_id: Option<&str>,
     ) -> std::result::Result<SendResult, SendError> {
         // Our own rows carry a local id until Twitch's id is stamped onto them.
         // Twitch refuses a reply to a parent id it never issued ("Message
@@ -668,7 +677,7 @@ impl ChatService {
         // is fetched first, so a token that cannot be had (a refresh timeout
         // included) falls to IRC as "no token": nothing left the device.
         let helix_ids = broadcaster_id.zip(sender_id).filter(|_| !is_command);
-        send_primary_via(
+        let outcome = send_primary_via(
             target_channel,
             message,
             helix_ids.is_some(),
@@ -678,9 +687,22 @@ impl ChatService {
                 TwitchService::send_chat_message_helix_with_token(&token, target_channel, bid, sid, message, reply_parent_msg_id)
                     .await
             },
-            || IrcService::send_message(message, reply_parent_msg_id, target_channel),
+            || IrcService::send_message(message, reply_parent_msg_id, target_channel, local_id),
         )
-        .await
+        .await;
+        if let (Ok(result), Some((room_id, sender)), Some(channel), Some(local_id)) = (&outcome, helix_ids, target_channel, local_id) {
+            if result.held {
+                crate::services::own_line_holds::hold(crate::services::own_line_holds::HeldLine {
+                    room_id,
+                    channel,
+                    sender_id: sender,
+                    local_id,
+                    text: message,
+                    reply: reply_parent_msg_id.is_some(),
+                });
+            }
+        }
+        outcome
     }
 
     /// An automation's chat message: Helix only, on the automation HTTP

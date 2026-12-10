@@ -13,6 +13,7 @@ use crate::services::emote_service::{Emote, EmoteService, EmoteSet};
 use crate::services::twitch_service::{TokenError, TwitchService};
 use crate::services::user_message_history_service::UserMessageHistoryService;
 use crate::services::irc_transport::{self, IrcTransport, IrcWriter};
+use crate::services::own_line_slot;
 use anyhow::Result;
 use futures_util::{SinkExt, StreamExt};
 use log::{debug, error, info, warn};
@@ -819,6 +820,40 @@ async fn send_to_bridge(msg: impl Into<BridgeFrame>, queue_on_fail: bool) -> boo
         }
     }
     delivered
+}
+
+/// Tells the window holding an own line's row what became of it.
+pub(crate) async fn send_own_line_frame(frame: &own_line_slot::OwnLineFrame) {
+    send_to_bridge(BridgeFrame::channel(frame.channel(), frame.to_json().to_string()), false).await;
+}
+
+/// Acts on what the own-line slot settled: frames to the windows, a line
+/// Twitch let stand into the records, a held line into the pending holds.
+async fn deliver_own_line(settled: Vec<own_line_slot::Settled>) {
+    for item in settled {
+        match item {
+            own_line_slot::Settled::Frame(frame) => send_own_line_frame(&frame).await,
+            own_line_slot::Settled::Record { channel, wire } => IrcService::record_own_sent_line(&channel, &wire).await,
+            own_line_slot::Settled::Held { channel, local_id, text, reply } => {
+                let sender_id = get_own_identity().lock().await.as_ref().map(|(_, id)| id.clone()).unwrap_or_default();
+                let room_id = crate::services::chat_send_limiter::room_id_of(&channel).unwrap_or_default();
+                crate::services::own_line_holds::hold(crate::services::own_line_holds::HeldLine {
+                    room_id: &room_id,
+                    channel: &channel,
+                    sender_id: &sender_id,
+                    local_id: &local_id,
+                    text: &text,
+                    reply,
+                });
+            }
+        }
+    }
+}
+
+/// The writer is gone: no own line still waiting can be answered now, so
+/// each reads "May not have posted".
+async fn retire_own_lines() {
+    deliver_own_line(own_line_slot::with_slots(|s| s.teardown())).await;
 }
 
 fn get_irc_writer() -> &'static Mutex<Option<Arc<Mutex<IrcWriter>>>> {
@@ -2076,6 +2111,7 @@ impl IrcService {
             };
             if !irc_alive {
                 *get_irc_writer().lock().await = None;
+                retire_own_lines().await;
             }
             let ws_alive = matches!(
                 get_ws_server_handle().lock().await.as_ref(),
@@ -2346,6 +2382,7 @@ impl IrcService {
             // its JOIN-ack state — the next session re-JOINs and re-confirms
             // everything in CURRENT_CHANNELS from scratch.
             *get_irc_writer().lock().await = None;
+            retire_own_lines().await;
             abort_keepalive_tasks().await;
             tracker_clear().await;
 
@@ -2987,6 +3024,14 @@ impl IrcService {
                     let is_own = (!own_id.is_empty() && own_id == chat_msg.user_id)
                         || (!own_login.is_empty() && own_login.eq_ignore_ascii_case(&chat_msg.username));
                     if is_own {
+                        if let Some(room_id) = Self::extract_tag_value(enhanced_message, "room-id") {
+                            let settled = crate::services::own_line_holds::with_holds(|h| {
+                                h.on_echo(&room_id, &own_id, &chat_msg.content, &chat_msg.id, tokio::time::Instant::now())
+                            });
+                            if settled {
+                                crate::services::whisper_service::hold_rooms_changed();
+                            }
+                        }
                         if let Some(raw_badges) = Self::extract_tag_value(enhanced_message, "badges") {
                             let ordered = crate::models::chat_layout::order_twitch_badge_tag(&raw_badges);
                             if !ordered.is_empty() {
@@ -3191,6 +3236,11 @@ impl IrcService {
             // USERSTATE arrives on join (and after own sends) — a JOIN ack.
             if let Some(ref ch) = channel_name {
                 confirm_join(ch).await;
+                if command == "USERSTATE" {
+                    let id = Self::extract_tag_value(trimmed, "id");
+                    let settled = own_line_slot::with_slots(|s| s.on_userstate(ch, id.as_deref(), tokio::time::Instant::now()));
+                    deliver_own_line(settled).await;
+                }
             }
 
             // Extract badges from USERSTATE and cache them per channel
@@ -3351,6 +3401,24 @@ impl IrcService {
 
             // The human-readable notice text: the trailing param after the command
             let notice_text = line_trailing(trimmed).map(|t| t.trim().to_string());
+
+            // A refusal answers the own line still waiting in that room.
+            if let (Some(id), Some(ch)) = (msg_id.as_deref(), extract_channel_from_irc_line(trimmed)) {
+                let words = notice_text.as_deref();
+                let settled = own_line_slot::with_slots(|s| {
+                    s.on_notice(
+                        &ch,
+                        id,
+                        || {
+                            crate::services::twitch_service::helix_slow_wait_ms(Some(id), words, || {
+                                crate::services::chat_send_limiter::room_slow_seconds(&ch)
+                            })
+                        },
+                        tokio::time::Instant::now(),
+                    )
+                });
+                deliver_own_line(settled).await;
+            }
 
             let notice_event = serde_json::json!({
                 "type": "NOTICE",
@@ -3716,6 +3784,7 @@ impl IrcService {
         message: &str,
         reply_parent_msg_id: Option<&str>,
         target_channel: Option<&str>,
+        local_id: Option<&str>,
     ) -> Result<()> {
         // Resolve the target channel without locking the channel set across the
         // send. Falls back to "the only currently-joined channel" when the caller
@@ -3761,6 +3830,14 @@ impl IrcService {
             }
         }
 
+        let is_command = message.starts_with('/') && !message.starts_with("/me ");
+        let turn = if is_command {
+            None
+        } else {
+            let deadline = tokio::time::Instant::now() + own_line_slot::GATE_WAIT;
+            Some(own_line_slot::wait_turn(&channel, deadline).await)
+        };
+
         let writer_lock = get_irc_writer().lock().await;
         let writer = writer_lock
             .as_ref()
@@ -3780,59 +3857,75 @@ impl IrcService {
             format!("PRIVMSG #{} :{}\r\n", channel, message)
         };
 
+        let line = turn.is_some().then(|| {
+            own_line_slot::with_slots(|s| s.begin(&channel, local_id, message, reply_parent_msg_id, tokio::time::Instant::now()))
+        });
         debug!("[IRC Chat] Sending message: {}", message);
-        w.send_line(&formatted_message).await?;
-        drop(w);
-
-        // Messages sent over THIS connection get no IRC echo (Helix sends do,
-        // and reach the parsed-message path like anyone else's). Surface them
-        // to the chat logger and plugins from here, mirroring the chat UI's
-        // local echo. Slash-commands other than /me are not chat lines (their
-        // effects, like timeouts, are logged where the server reports them).
-        let is_command = message.starts_with('/') && !message.starts_with("/me ");
-        if !is_command {
-            let login = get_own_identity()
-                .lock()
-                .await
-                .as_ref()
-                .map(|(login, _)| login.clone())
-                .unwrap_or_default();
-            ChatLoggerService::log_own_message(&channel, &login, message);
-            Self::record_own_irc_line(&channel, message).await;
+        if let Err(e) = w.send_line(&formatted_message).await {
+            if let Some((seq, _)) = &line {
+                own_line_slot::with_slots(|s| s.write_failed(&channel, *seq));
+            }
+            return Err(e.into());
         }
+        drop(w);
+        drop(turn);
+
+        // A line written on this connection gets no IRC echo. It reaches the
+        // chat log, history and plugins once Twitch has not refused it.
+        if let Some((seq, settled)) = line {
+            deliver_own_line(settled).await;
+            let channel = channel.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(own_line_slot::ANSWER_WAIT).await;
+                let settled = own_line_slot::with_slots(|s| s.expire(&channel, seq, tokio::time::Instant::now()));
+                deliver_own_line(settled).await;
+            });
+        }
+        Ok(())
+    }
+
+    /// The user's own chat line, written on this connection, as Twitch let it
+    /// stand: into the chat log, history and plugins. Slash commands other
+    /// than /me are not chat lines (their effects, like timeouts, are logged
+    /// where the server reports them).
+    async fn record_own_sent_line(channel: &str, message: &str) {
+        let login = get_own_identity()
+            .lock()
+            .await
+            .as_ref()
+            .map(|(login, _)| login.clone())
+            .unwrap_or_default();
+        ChatLoggerService::log_own_message(channel, &login, message);
+        Self::record_own_irc_line(channel, message).await;
         // Plugin delivery uses an empty id (no server-assigned id exists).
-        if !is_command {
-            if let Some(host) = PLUGIN_HOST.get() {
-                if host.wants_chat_messages().await {
-                    let (login, user_id) =
-                        get_own_identity().lock().await.clone().unwrap_or_default();
-                    let (text, is_action) = match message.strip_prefix("/me ") {
-                        Some(rest) => (rest, true),
-                        None => (message, false),
-                    };
-                    host.emit_chat_message(json!({
-                        "channel": channel,
-                        "message": {
-                            "id": "",
-                            "user_id": user_id,
-                            "login": login,
-                            "display_name": login,
-                            "color": Value::Null,
-                            "badges": [],
-                            "text": text,
-                            "is_action": is_action,
-                            "msg_type": Value::Null,
-                            "system_message": Value::Null,
-                            "bits": Value::Null,
-                            "ts": chrono::Utc::now().to_rfc3339(),
-                        }
-                    }))
-                    .await;
-                }
+        if let Some(host) = PLUGIN_HOST.get() {
+            if host.wants_chat_messages().await {
+                let (login, user_id) =
+                    get_own_identity().lock().await.clone().unwrap_or_default();
+                let (text, is_action) = match message.strip_prefix("/me ") {
+                    Some(rest) => (rest, true),
+                    None => (message, false),
+                };
+                host.emit_chat_message(json!({
+                    "channel": channel,
+                    "message": {
+                        "id": "",
+                        "user_id": user_id,
+                        "login": login,
+                        "display_name": login,
+                        "color": Value::Null,
+                        "badges": [],
+                        "text": text,
+                        "is_action": is_action,
+                        "msg_type": Value::Null,
+                        "system_message": Value::Null,
+                        "bits": Value::Null,
+                        "ts": chrono::Utc::now().to_rfc3339(),
+                    }
+                }))
+                .await;
             }
         }
-
-        Ok(())
     }
 
     /// Wait up to `max_attempts` × 50ms for the IRC writer to be set. `start`
@@ -4227,6 +4320,7 @@ impl IrcService {
         ChatHistory::clear_channel(key);
         crate::services::automod_queue::AutomodQueue::clear_channel(key);
         crate::services::suspicious_users::SuspiciousUsers::clear_channel(key);
+        crate::services::own_line_holds::forget_channel(key);
 
         // Stop receiving 7TV EventAPI updates for this channel.
         crate::services::seventv_eventapi::unsubscribe_channel(key).await;
@@ -6170,6 +6264,7 @@ impl IrcService {
 
         // Clear IRC writer
         *get_irc_writer().lock().await = None;
+        retire_own_lines().await;
 
         // Stop WS server. This stops it accepting; the page sockets it already
         // serves are closed at the end, once everything below is cleared.
@@ -6240,6 +6335,7 @@ impl IrcService {
         }
         abort_keepalive_tasks().await;
         *get_irc_writer().lock().await = None;
+        retire_own_lines().await;
         let held: HashSet<String> = std::mem::take(&mut *get_current_channels().lock().await);
         tracker_clear().await;
         Self::keep_emote_tables_for(&held).await;

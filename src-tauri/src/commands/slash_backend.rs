@@ -105,6 +105,7 @@ impl TauriBackend {
             Some(&broadcaster),
             Some(&sender),
             None,
+            None,
         )
         .await
         .map_err(|e| e.to_string())?;

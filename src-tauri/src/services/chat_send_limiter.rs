@@ -1619,7 +1619,7 @@ impl PacedIo for RealPacedIo {
         sender_id: &str,
     ) -> Result<crate::services::chat_service::SendResult, crate::services::chat_service::SendError> {
         real_only();
-        crate::services::chat_service::ChatService::send_message(text, None, Some(login), Some(broadcaster_id), Some(sender_id), None)
+        crate::services::chat_service::ChatService::send_message(text, None, Some(login), Some(broadcaster_id), Some(sender_id), None, None)
             .await
     }
 }
