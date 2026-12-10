@@ -23,7 +23,7 @@ const DEFAULT_TOOLTIP_CONTAINER_CLASS =
 const PLAIN_LABEL_CLASS = `${DEFAULT_TOOLTIP_CONTAINER_CLASS} text-balance`;
 
 export const TooltipManager = () => {
-  const { isVisible, content, rect, side: initialSide, containerClassName } = useTooltipStore();
+  const { isVisible, content, rect, side: initialSide, containerClassName, gap } = useTooltipStore();
   const [dimensions, setDimensions] = useState({ width: 0, height: 0, content: null as any });
   const darkInk = useOverVideoStyle(true);
 
@@ -57,7 +57,7 @@ export const TooltipManager = () => {
   let driftY = 0;
 
   if (rect) {
-    const GAP = 8; // distance from rect
+    const GAP = gap ?? 8; // distance from rect
     const DRIFT = 6; // px the tooltip moves while it fades in
     let currentSide = initialSide;
 

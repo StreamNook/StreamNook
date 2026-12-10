@@ -10,7 +10,8 @@ export interface TooltipState {
   // the default chrome (rounded-md / bg-black/80 / border) entirely. Used by
   // StreamNookBadge to render the badge popover as a per-tier pill.
   containerClassName: string | null;
-  showTooltip: (id: string, content: React.ReactNode | string, rect: DOMRect, side?: 'top' | 'bottom' | 'left' | 'right', containerClassName?: string) => void;
+  gap: number | null;
+  showTooltip: (id: string, content: React.ReactNode | string, rect: DOMRect, side?: 'top' | 'bottom' | 'left' | 'right', containerClassName?: string, gap?: number) => void;
   hideTooltip: (id?: string) => void;
   /** Run `fire` after `delayMs` unless cancelled; one pending timer per id. */
   scheduleShow: (id: string, delayMs: number, fire: () => void) => void;
@@ -35,13 +36,15 @@ export const useTooltipStore = create<TooltipState>((set, get) => ({
   rect: null,
   side: 'top',
   containerClassName: null,
+  gap: null,
   triggerId: null,
-  showTooltip: (id, content, rect, side = 'top', containerClassName) => set({
+  showTooltip: (id, content, rect, side = 'top', containerClassName, gap) => set({
     isVisible: true,
     content,
     rect,
     side,
     containerClassName: containerClassName ?? null,
+    gap: gap ?? null,
     triggerId: id
   }),
   scheduleShow: (id, delayMs, fire) => {

@@ -36,6 +36,7 @@ export interface TooltipProps {
    *  aria-description, the way a native title is read, instead of replacing
    *  the name with aria-label. */
   describe?: boolean;
+  gap?: number;
 }
 
 export const Tooltip: React.FC<TooltipProps> = ({
@@ -47,6 +48,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
   containerClassName,
   requirePointerMove = false,
   describe = false,
+  gap,
 }) => {
   // Actions are stable for the store's lifetime, so these selectors never
   // re-render. (Reading them via useTooltipStore.getState() at render level
@@ -100,7 +102,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
   const arm = (targetElement: HTMLElement) => {
     scheduleShow(tooltipId, delay, () => {
       const rect = targetElement.getBoundingClientRect();
-      showTooltip(tooltipId, latestContent.current, rect, side, containerClassName);
+      showTooltip(tooltipId, latestContent.current, rect, side, containerClassName, gap);
       // It's okay, if we hover over something else, the store overrides it.
     });
   };
@@ -155,7 +157,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
     }
     const targetElement = e.currentTarget as HTMLElement;
     const rect = targetElement.getBoundingClientRect();
-    showTooltip(tooltipId, content, rect, side, containerClassName);
+    showTooltip(tooltipId, content, rect, side, containerClassName, gap);
   };
 
   const handleBlur = (e: React.FocusEvent) => {

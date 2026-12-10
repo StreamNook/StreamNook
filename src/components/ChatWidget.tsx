@@ -21,7 +21,7 @@ import { Dropdown, type DropdownOption } from './ui/Dropdown';
 import { useTwitchChat, type ModerationContext } from '../hooks/useTwitchChat';
 import { useChatRestriction } from '../hooks/useChatRestriction';
 import { useDeadlineSeconds, useTwitchSlowMode } from '../hooks/useTwitchSlowMode';
-import { isPacedChatLine, TwitchSlowModeError } from '../stores/chatSlowModeStore';
+import { isPacedChatLine, slowModeDeadline, TwitchSlowModeError, useChatSlowModeStore } from '../stores/chatSlowModeStore';
 import { useChannelEmotes, ensureChannelEmotes, getChannelEmotes, emoteCacheKey, refreshChannelEmotes, useChannelChat, useChannelChatMeta, useChatConnectionStore, setChannelPaused, sliceLookupKey, injectSystemMessage, systemSourceFor, ensureChannelHistory, OwnLineRefusedError, setOwnLineParker, subscribeOwnLines, typedTextOf } from '../stores/chatConnectionStore';
 import { useSpellcheck } from '../hooks/useSpellcheck';
 import { warmSpellcheck } from '../utils/spellcheck';
@@ -168,6 +168,7 @@ import {
   sendButtonClass,
 } from './chat/composerParts';
 import { ComposerDeck } from './chat/ComposerDeck';
+import type { MomentEmote } from '../hooks/useEmoteMoment';
 import { desktopHints, nextHintEngaged, useGifsOffered } from './chat/composerHints';
 import { useLowPower } from '../utils/lowPower';
 
@@ -993,6 +994,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
       _userInfo?: unknown,
       replyParentMsgId?: string,
       _senderAccount?: unknown,
+      _options?: { restoreToComposer?: boolean },
     ) => {
       if (!channelOverride) return;
       let text = messageText;
@@ -1318,6 +1320,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // Other providers derive the countdown from the last line sent in this pane.
   const [lastSent, setLastSent] = useState<{ channel: string | null; at: number } | null>(null);
   const pendingSlowSends = useRef(new Set<string>());
+  const pendingMomentProviderSends = useRef<Set<string>>(new Set());
   const draftEdits = useRef(0);
   // A YouTube send whose answer came back without its posted row counts as
   // sent. Rust watches chat for the row and says so here when it never came,
@@ -2299,6 +2302,19 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
       (provider === 'kick' && kickConnected) ||
       (provider === 'youtube' && youtubeConnected) ||
       (provider === 'tiktok' && tiktokConnected));
+  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
+  const momentSecondaryRestriction = useChatRestriction(secondarySender ? twitchRoom : null, secondarySender?.user_id);
+  const momentRestriction = secondarySender ? momentSecondaryRestriction : primaryRestriction;
+  const momentSubOnlyBlocked = isTwitch && isSubOnly && !canBypassSubOnly;
+  const momentSenderReady = isTwitch ? !!currentUser : canSendHere;
+  const twitchProfileLoading = isTwitch && !currentUser && isAuthenticated;
+  const canMomentSend =
+    provider !== 'tiktok' &&
+    isConnected &&
+    !twitchSignInOwed &&
+    !momentRestriction &&
+    !momentSubOnlyBlocked &&
+    (momentSenderReady || twitchProfileLoading);
   // Sub-only gating is Twitch-only. On a provider we know the room mode but not
   // reliably whether YOU are exempt (the subscription list is an imported
   // snapshot that goes stale), and locking out a real subscriber is worse than
@@ -4570,6 +4586,94 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
       } finally {
         if (pendingKey) pendingSlowSends.current.delete(pendingKey);
       }
+    }
+  };
+
+  const handleShiftClickMoment = async (moment: MomentEmote) => {
+    const rawName = moment.name.trim();
+    if (!rawName || provider === 'tiktok') return;
+    if (twitchSignInOwed || momentRestriction || momentSubOnlyBlocked || !isConnected) return;
+    if (isTwitch && !currentUser && useAppStore.getState().isAuthenticated) {
+      useAppStore.getState().addToast('Not sent: your Twitch profile is still loading.', 'warning');
+      return;
+    }
+    if (!(isTwitch ? !!currentUser : canSendHere)) return;
+
+    const momentRoom = twitchRoom;
+    const momentAccount = secondarySender?.user_id ?? currentUser?.user_id;
+    if (isTwitch) {
+      const deadline = slowModeDeadline(useChatSlowModeStore.getState().deadlines, momentRoom, momentAccount);
+      const waitSec = Math.ceil((deadline - Date.now()) / 1000);
+      if (waitSec > 0) {
+        useAppStore.getState().addToast(`Slow mode: wait ${waitSec}s.`, 'info');
+        return;
+      }
+    } else if (providerWait > 0) {
+      useAppStore.getState().addToast(`Slow mode: wait ${providerWait}s.`, 'info');
+      return;
+    }
+
+    const pendingKey =
+      momentRoom && momentAccount && (slowSeconds > 0 || (secondarySender && roomState?.slow))
+        ? `${momentRoom}:${momentAccount}`
+        : null;
+    if (pendingKey && pendingSlowSends.current.has(pendingKey)) return;
+
+    const providerPendingKey = !isTwitch && panelChannelKey ? panelChannelKey : null;
+    if (providerPendingKey && pendingMomentProviderSends.current.has(providerPendingKey)) return;
+
+    const inputSettings = useAppStore.getState().settings.chat_input;
+    const sendStartedAt = Date.now();
+    const sendChannel = panelChannelKey;
+    const channelKey = sendChannel || '_';
+    let messageToSend = rawName;
+    if (isTwitch && inputSettings?.bypass_duplicate && !rawName.startsWith('/')) {
+      messageToSend = varyRepeat(rawName, lastSentRef.current.get(channelKey));
+    }
+    if (!pendingKey) lastSentRef.current.set(channelKey, messageToSend.trimEnd());
+
+    const senderAccount = secondarySender
+      ? { userId: secondarySender.user_id, login: secondarySender.login, displayName: secondarySender.display_name }
+      : undefined;
+
+    if (pendingKey) pendingSlowSends.current.add(pendingKey);
+    if (providerPendingKey) pendingMomentProviderSends.current.add(providerPendingKey);
+    try {
+      const sent = await sendMessage(
+        messageToSend,
+        currentUser
+          ? {
+              username: currentUser.login || currentUser.username,
+              displayName: currentUser.display_name || currentUser.username,
+              userId: currentUser.user_id,
+              color: undefined,
+              badges: '',
+            }
+          : undefined,
+        undefined,
+        senderAccount,
+        { restoreToComposer: false },
+      );
+      if (sent === false) {
+        useAppStore.getState().addToast('Not sent: chat is not connected. Try again in a moment.', 'error');
+        return;
+      }
+      if (!isTwitch) setLastSent({ channel: sendChannel, at: sendStartedAt });
+      if (pendingKey) lastSentRef.current.set(channelKey, messageToSend.trimEnd());
+    } catch (err) {
+      if (err instanceof OwnLineRefusedError || err instanceof TwitchSlowModeError) return;
+      Logger.error('Failed to send trending emote:', err);
+      useAppStore
+        .getState()
+        .addToast(
+          !isTwitch && err instanceof Error && err.message
+            ? err.message
+            : 'Failed to send message. Please try again.',
+          'error',
+        );
+    } finally {
+      if (pendingKey) pendingSlowSends.current.delete(pendingKey);
+      if (providerPendingKey) pendingMomentProviderSends.current.delete(providerPendingKey);
     }
   };
 
@@ -6965,6 +7069,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                           }
                           setShowEmotePicker(!showEmotePicker);
                         }}
+                        onShiftClickMoment={canMomentSend ? handleShiftClickMoment : undefined}
                         onMouseLeave={smiley.cycleEmoteSmiley}
                       />
                       {showSendAsPicker && (

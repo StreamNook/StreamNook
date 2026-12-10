@@ -3133,7 +3133,7 @@ const ownLineComposers = new Set<OwnLineComposer>();
 let ownLineParker: ((line: RefusedOwnLine) => boolean) | null = null;
 // The text and reply of each own line still on screen without its real id,
 // so a refused one goes back exactly as it was sent.
-const ownLineSources = new Map<string, { text: string; replyTo: string | null }>();
+const ownLineSources = new Map<string, { text: string; replyTo: string | null; restoreToComposer?: boolean }>();
 const MAX_OWN_LINE_SOURCES = 64;
 /** How long a line Twitch may have posted waits for its echo. */
 export const UNCONFIRMED_ECHO_WAIT_MS = 10_000;
@@ -3151,8 +3151,8 @@ export function setOwnLineParker(parker: ((line: RefusedOwnLine) => boolean) | n
   ownLineParker = parker;
 }
 
-function rememberOwnLine(tempId: string, text: string, replyTo: string | null): void {
-  ownLineSources.set(tempId, { text, replyTo });
+function rememberOwnLine(tempId: string, text: string, replyTo: string | null, restoreToComposer = true): void {
+  ownLineSources.set(tempId, { text, replyTo, restoreToComposer });
   while (ownLineSources.size > MAX_OWN_LINE_SOURCES) {
     const oldest = ownLineSources.keys().next().value;
     if (oldest === undefined) break;
@@ -3204,7 +3204,11 @@ function unsentReason(slice: ChannelSlice, err: unknown): string {
 
 /** Give a refused line back: into the empty chat box showing its room, else
  *  a Not sent row in place, else that room's parked draft. */
-function handOwnLineBack(slice: ChannelSlice, sent: RefusedOwnLine): 'restored' | 'kept' | 'parked' | null {
+function handOwnLineBack(
+  slice: ChannelSlice,
+  sent: RefusedOwnLine,
+  restoreToComposer = true,
+): 'restored' | 'kept' | 'parked' | null {
   const line: RefusedOwnLine = { ...sent, text: typedTextOf(sent.text) };
   const hasRow = setOwnSend(slice, sent.tempId, {
     state: 'refused',
@@ -3214,16 +3218,18 @@ function handOwnLineBack(slice: ChannelSlice, sent: RefusedOwnLine): 'restored' 
     replyTo: sent.replyTo,
   });
   let taken: OwnLineTaken = null;
-  for (const composer of Array.from(ownLineComposers)) {
-    try {
-      taken = composer.refused(line);
-    } catch (err) {
-      Logger.warn('[ChatStore] a chat box could not take a refused line back:', err);
+  if (restoreToComposer) {
+    for (const composer of Array.from(ownLineComposers)) {
+      try {
+        taken = composer.refused(line);
+      } catch (err) {
+        Logger.warn('[ChatStore] a chat box could not take a refused line back:', err);
+      }
+      if (taken) break;
     }
-    if (taken) break;
   }
   let outcome: 'restored' | 'kept' | 'parked' | null = taken;
-  if (!taken && ownLineParker?.(line)) outcome = 'parked';
+  if (restoreToComposer && !taken && ownLineParker?.(line)) outcome = 'parked';
   if (outcome === 'restored' || outcome === 'parked') dropOwnRow(slice, line.tempId);
   else if (!hasRow) {
     // No row to leave in place and no box took it: the words stay in chat.
@@ -3466,7 +3472,8 @@ function handleOwnLineFrame(parsed: Record<string, unknown>): void {
     bumpRevisionFor([slice.channel]);
     return;
   }
-  handOwnLineBack(slice, line);
+  const restoreToComposer = ownLineSources.get(rowId)?.restoreToComposer ?? true;
+  handOwnLineBack(slice, line, restoreToComposer);
 }
 
 /** Gives an own row Twitch's real id, so delete, reply and pin work at once.
@@ -3481,7 +3488,7 @@ function stampOwnRow(slice: ChannelSlice, tempId: string, realId: string): void 
   slice.seenMessageIds.delete(tempId);
   const source = ownLineSources.get(tempId);
   ownLineSources.delete(tempId);
-  if (source) rememberOwnLine(realId, source.text, source.replyTo);
+  if (source) rememberOwnLine(realId, source.text, source.replyTo, source.restoreToComposer ?? true);
   slice.pendingUpgradeIds.add(realId);
   if (slice.pendingUpgradeIds.size > 32) {
     const oldest = slice.pendingUpgradeIds.values().next().value;
@@ -4346,6 +4353,7 @@ async function holdUnsentLine(
   userInfo: SendUserInfo,
   replyParentMsgId?: string,
   senderAccount?: SendAsAccount | null,
+  restoreToComposer = true,
 ): Promise<void> {
   const tempId = `local-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
   const secondary = senderAccount && senderAccount.userId !== userInfo.userId ? senderAccount : null;
@@ -4369,10 +4377,14 @@ async function holdUnsentLine(
   });
   if (row) {
     slice.seenMessageIds.add(tempId);
-    rememberOwnLine(tempId, text, replyParentMsgId || null);
+    rememberOwnLine(tempId, text, replyParentMsgId || null, restoreToComposer);
     pushMessage(slice, { ...row, own_optimistic: true });
   }
-  handOwnLineBack(slice, { key, tempId, text, replyTo: replyParentMsgId || null, reason: 'chat is not connected' });
+  handOwnLineBack(
+    slice,
+    { key, tempId, text, replyTo: replyParentMsgId || null, reason: 'chat is not connected' },
+    restoreToComposer,
+  );
 }
 
 /** Send a message to `channel`. The row shown for it is built by Rust with
@@ -4385,7 +4397,7 @@ export async function sendChannelMessage(
   userInfo: SendUserInfo,
   replyParentMsgId?: string,
   senderAccount?: SendAsAccount | null,
-  options?: { pinAfterSend?: boolean },
+  options?: { pinAfterSend?: boolean; restoreToComposer?: boolean },
 ): Promise<SendChannelOutcome | null> {
   // Trailing whitespace never survives the round trip: Twitch's echo comes
   // back without it (and the Rust parser trim_end()s the payload), while the
@@ -4401,8 +4413,9 @@ export async function sendChannelMessage(
   const key = channel.toLowerCase();
   const slice = useChatConnectionStore.getState().channels.get(key);
   if (!slice) return null;
+  const restoreToComposer = options?.restoreToComposer ?? true;
   if (!slice.isConnected) {
-    await holdUnsentLine(slice, key, text, userInfo, replyParentMsgId, senderAccount);
+    await holdUnsentLine(slice, key, text, userInfo, replyParentMsgId, senderAccount, restoreToComposer);
     return null;
   }
 
@@ -4498,7 +4511,7 @@ export async function sendChannelMessage(
   rowMs = performance.now() - sendT0;
   if (row) {
     slice.seenMessageIds.add(tempId);
-    rememberOwnLine(tempId, text, replyParentMsgId || null);
+    rememberOwnLine(tempId, text, replyParentMsgId || null, restoreToComposer);
     pushMessage(slice, { ...row, own_optimistic: true });
     // The CHANNEL's counter, not just the global one: a pane re-renders on its
     // own channel's revision, and Twitch never echoes your own message back, so
@@ -4537,7 +4550,11 @@ export async function sendChannelMessage(
     if (result && result.is_sent === false && !result.cheer && result.slow_mode_wait_ms == null) {
       const reason = result.drop_reason || 'Twitch did not post it';
       Logger.info(`[Chat] send refused: channel=${key} path=helix code=dropped`);
-      const outcome = handOwnLineBack(slice, { key, tempId, text, replyTo: replyParentMsgId || null, reason });
+      const outcome = handOwnLineBack(
+        slice,
+        { key, tempId, text, replyTo: replyParentMsgId || null, reason },
+        restoreToComposer,
+      );
       // Parked in a room no box shows: the room says why. The phone's
       // composer says it beside the kept draft.
       if (outcome === 'parked' && !IS_MOBILE) {
@@ -4570,7 +4587,11 @@ export async function sendChannelMessage(
   } catch (err) {
     Logger.error('[ChatStore] send_chat_message failed:', err);
     const reason = unsentReason(slice, err);
-    const outcome = handOwnLineBack(slice, { key, tempId, text, replyTo: replyParentMsgId || null, reason });
+    const outcome = handOwnLineBack(
+      slice,
+      { key, tempId, text, replyTo: replyParentMsgId || null, reason },
+      restoreToComposer,
+    );
     if (outcome === 'parked' && !IS_MOBILE) {
       injectSystemMessage(key, `Your message was not sent: ${reason}. It is waiting in the chat box.`);
     }

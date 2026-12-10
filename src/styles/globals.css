@@ -2350,6 +2350,25 @@ html[data-motion='off'] .sn-deck-card,
 html[data-sn-perf] .sn-deck-card {
   transition: none;
 }
+@keyframes sn-deck-pulse {
+  0% { scale: 1; }
+  35% { scale: 0.88; }
+  70% { scale: 1.06; }
+  100% { scale: 1; }
+}
+.sn-deck--pulse {
+  animation: sn-deck-pulse 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-motion='off'] .sn-deck--pulse,
+html[data-motion='reduced'] .sn-deck--pulse,
+html[data-sn-perf] .sn-deck--pulse {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sn-deck--pulse {
+    animation: none;
+  }
+}
 /* The slash card and the GIF chip, as faces and as fanned cards. */
 .sn-deck-chip {
   display: grid;

@@ -52,6 +52,7 @@ export interface UseTwitchChatReturn {
     userInfo?: SendUserInfo,
     replyParentMsgId?: string,
     senderAccount?: SendAsAccount | null,
+    options?: { restoreToComposer?: boolean },
   ) => Promise<boolean | void>;
   isConnected: boolean;
   error: string | null;
@@ -157,6 +158,7 @@ export const useTwitchChat = (): UseTwitchChatReturn => {
       userInfo?: SendUserInfo,
       replyParentMsgId?: string,
       senderAccount?: SendAsAccount | null,
+      options?: { restoreToComposer?: boolean },
     ) => {
       const channel = owner.current();
       if (!channel) {
@@ -172,7 +174,7 @@ export const useTwitchChat = (): UseTwitchChatReturn => {
       // `null` = refused before sending (empty text, room not connected).
       // A refused line throws (it is already back in the chat box or on its
       // Not sent row), so the caller never treats it as sent.
-      const outcome = await sendChannelMessage(channel, messageText, userInfo, replyParentMsgId, senderAccount);
+      const outcome = await sendChannelMessage(channel, messageText, userInfo, replyParentMsgId, senderAccount, options);
       throwIfSlowModeRefused(outcome);
       throwIfLineRefused(outcome);
       return outcome !== null;
