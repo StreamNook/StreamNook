@@ -607,6 +607,54 @@ describe('a refused line', () => {
     expect(parked).toEqual(['hidden:later']);
     expect(await ownRows('hidden')).toHaveLength(0);
   });
+
+  it('restoreToComposer false skips composers and parker across stamped async IRC refusal and disconnected hold', async () => {
+    const { sendChannelMessage, subscribeOwnLines, setOwnLineParker, useChatConnectionStore } = await import(
+      './chatConnectionStore'
+    );
+    await openRooms('norestore1', 'norestore2');
+    const refused = vi.fn(() => 'restored' as const);
+    const parker = vi.fn(() => true);
+    const off = subscribeOwnLines({ refused, put: () => false });
+    setOwnLineParker(parker);
+    try {
+      await sendChannelMessage('norestore1', 'KEKW', viewer, undefined, undefined, { restoreToComposer: false });
+      frame({
+        type: 'OWN_LINE_ACCEPTED',
+        channel: 'norestore1',
+        local_id: localIdOf(0),
+        message_id: 'real-moment',
+        approved: false,
+      });
+      refusedFrame('norestore1', localIdOf(0), 'msg_ratelimit', 'you are sending messages too quickly', {
+        message_id: 'real-moment',
+      });
+      expect(refused).not.toHaveBeenCalled();
+      expect(parker).not.toHaveBeenCalled();
+      const [stampedRow] = await ownRows('norestore1');
+      expect(stampedRow.id).toBe('real-moment');
+      expect(stampedRow.own_send).toMatchObject({
+        state: 'refused',
+        reason: 'you are sending messages too quickly',
+        text: 'KEKW',
+      });
+
+      useChatConnectionStore.getState().channels.get('norestore2')!.isConnected = false;
+      expect(
+        await sendChannelMessage('norestore2', 'KEKW', viewer, undefined, undefined, { restoreToComposer: false }),
+      ).toBeNull();
+      expect(refused).not.toHaveBeenCalled();
+      expect(parker).not.toHaveBeenCalled();
+      const [offlineRow] = await ownRows('norestore2');
+      expect(offlineRow.own_send).toMatchObject({
+        state: 'refused',
+        reason: 'chat is not connected',
+        text: 'KEKW',
+      });
+    } finally {
+      off();
+    }
+  });
 });
 
 describe('a line AutoMod holds', () => {

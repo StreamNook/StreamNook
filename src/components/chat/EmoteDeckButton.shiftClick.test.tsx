@@ -161,4 +161,65 @@ describe('EmoteDeckButton Shift+Click trending emote', () => {
       ui.done();
     }
   });
+
+  it('syncs tooltip gap and content when open flips while visible or during hover delay', async () => {
+    const ui = mount();
+    try {
+      await ui.render({ open: false });
+      const btn = ui.button();
+
+      act(() => {
+        btn.focus();
+      });
+      expect(useTooltipStore.getState().isVisible).toBe(true);
+      expect(useTooltipStore.getState().content).toBe('Shift-click to send KEKW');
+      expect(useTooltipStore.getState().gap).toBe(26);
+
+      await ui.render({ open: true });
+      expect(useTooltipStore.getState().isVisible).toBe(true);
+      expect(useTooltipStore.getState().content).toBe('Close');
+      expect(useTooltipStore.getState().gap).toBeNull();
+
+      await ui.render({ open: false });
+      expect(useTooltipStore.getState().isVisible).toBe(true);
+      expect(useTooltipStore.getState().content).toBe('Shift-click to send KEKW');
+      expect(useTooltipStore.getState().gap).toBe(26);
+
+      act(() => {
+        btn.blur();
+      });
+      expect(useTooltipStore.getState().isVisible).toBe(false);
+
+      act(() => {
+        btn.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        vi.advanceTimersByTime(100);
+      });
+      await ui.render({ open: true });
+      act(() => {
+        vi.advanceTimersByTime(150);
+      });
+      expect(useTooltipStore.getState().isVisible).toBe(true);
+      expect(useTooltipStore.getState().content).toBe('Close');
+      expect(useTooltipStore.getState().gap).toBeNull();
+
+      act(() => {
+        btn.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+      });
+      expect(useTooltipStore.getState().isVisible).toBe(false);
+
+      act(() => {
+        btn.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        vi.advanceTimersByTime(100);
+      });
+      await ui.render({ open: false });
+      act(() => {
+        vi.advanceTimersByTime(150);
+      });
+      expect(useTooltipStore.getState().isVisible).toBe(true);
+      expect(useTooltipStore.getState().content).toBe('Shift-click to send KEKW');
+      expect(useTooltipStore.getState().gap).toBe(26);
+    } finally {
+      ui.done();
+    }
+  });
 });

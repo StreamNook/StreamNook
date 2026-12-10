@@ -6,6 +6,7 @@ import { mockWindows, clearMocks } from '@tauri-apps/api/mocks';
 import { useAppStore } from '../stores/AppStore';
 import { useAccountRosterStore } from '../stores/accountRosterStore';
 import { usePlatformAccountStore } from '../stores/platformAccountStore';
+import { useSendAccountStore } from '../stores/sendAccountStore';
 import {
   sendChannelMessage,
   throwIfLineRefused,
@@ -14,7 +15,7 @@ import {
   type SendAsAccount,
   type SendUserInfo,
 } from '../stores/chatConnectionStore';
-import { throwIfSlowModeRefused } from '../stores/chatSlowModeStore';
+import { clearRoomSlowMode, recordTwitchSlowMode, throwIfSlowModeRefused } from '../stores/chatSlowModeStore';
 import { DUPLICATE_BYPASS_SUFFIX } from '../utils/sentContent';
 import ChatWidget, { type ChatWidgetChannelOverride } from './ChatWidget';
 
@@ -26,13 +27,14 @@ const mocks = vi.hoisted(() => ({
     url: string;
     id?: string;
   } | null,
-  invoke: vi.fn<(cmd: string, args?: { message?: Record<string, string> }) => Promise<unknown>>(
+  invoke: vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>(
     (cmd) => (cmd === 'get_chat_restriction' ? Promise.resolve(null) : new Promise(() => {})),
   ),
   roomState: { subsOnly: false, slow: 0, modes: null as RoomModeView | null },
   sendHookSpy: vi.fn(),
   useRealStoreSend: false,
   realStoreChannel: 'room-refuse',
+  onUsernameRightClick: null as ((messageId: string, username: string) => void) | null,
 }));
 
 vi.mock('framer-motion', async () => {
@@ -103,11 +105,16 @@ vi.mock('../hooks/useTwitchChat', () => ({
   }),
 }));
 
-vi.mock('./ChatMessageList', () => ({ default: () => null }));
+vi.mock('./ChatMessageList', () => ({
+  default: (props: { onUsernameRightClick?: (messageId: string, username: string) => void }) => {
+    mocks.onUsernameRightClick = props.onUsernameRightClick ?? null;
+    return null;
+  },
+}));
 
 vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tauri-apps/api/core')>()),
-  invoke: (cmd: string, args?: { message?: Record<string, string> }) => mocks.invoke(cmd, args),
+  invoke: (cmd: string, args?: Record<string, unknown>) => mocks.invoke(cmd, args),
 }));
 
 vi.mock('@tauri-apps/api/event', async (importOriginal) => ({
@@ -115,17 +122,21 @@ vi.mock('@tauri-apps/api/event', async (importOriginal) => ({
   listen: vi.fn(async () => () => {}),
 }));
 
-function seedConnectedSlice(key: string) {
-  const prev = useChatConnectionStore.getState().channels;
-  const next = new Map(prev);
+function seedConnectedSlice(
+  key: string,
+  provider: 'twitch' | 'kick' | 'tiktok' = 'twitch',
+  messages: unknown[] = [],
+) {
+  const prev = useChatConnectionStore.getState();
+  const next = new Map(prev.channels);
   next.set(key, {
     channel: key,
     channelId: '2',
-    provider: 'twitch',
+    provider,
     isConnected: true,
     isConnecting: false,
     error: null,
-    messages: [],
+    messages,
     deletedMessageIds: new Set(),
     clearedUserContexts: new Map(),
     roomState: { subsOnly: false, slow: 0, modes: null },
@@ -142,11 +153,15 @@ function seedConnectedSlice(key: string) {
     reconnectAttempts: 0,
     reconnectTimer: null,
     historyLoaded: true,
-    revision: 0,
+    revision: 1,
   } as unknown as ReturnType<typeof useChatConnectionStore.getState>['channels'] extends Map<string, infer V>
     ? V
     : never);
-  useChatConnectionStore.setState({ channels: next });
+  useChatConnectionStore.setState({
+    channels: next,
+    revision: prev.revision + 1,
+    revisionByChannel: { ...prev.revisionByChannel, [key]: (prev.revisionByChannel[key] ?? 0) + 1 },
+  });
 }
 
 async function mountWidget(override: ChatWidgetChannelOverride = { user_login: 'room', user_id: '2' }) {
@@ -198,6 +213,7 @@ beforeEach(() => {
   mocks.moment = { name: 'KEKW', url: 'https://cdn.example/kekw.webp', id: 'kekw-1' };
   mocks.sendHookSpy.mockReset();
   mocks.useRealStoreSend = false;
+  mocks.onUsernameRightClick = null;
   mocks.roomState = { subsOnly: false, slow: 0, modes: null };
   mocks.invoke.mockReset();
   mocks.invoke.mockImplementation((cmd: string) => {
@@ -205,9 +221,11 @@ beforeEach(() => {
     return new Promise(() => {});
   });
   useAccountRosterStore.setState({ roster: null });
+  useSendAccountStore.setState({ accounts: [], sendAsId: null });
   useAppStore.setState({
     currentUser: { username: 'viewer', login: 'viewer', display_name: 'Viewer', user_id: '1', access_token: '' },
     isAuthenticated: true,
+    toasts: [],
     settings: {
       ...prevSettings,
       motion_mode: 'off',
@@ -217,9 +235,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  useAppStore.setState({ currentUser: prevUser, settings: prevSettings, isAuthenticated: prevAuth });
+  useAppStore.setState({ currentUser: prevUser, settings: prevSettings, isAuthenticated: prevAuth, toasts: [] });
   useAccountRosterStore.setState({ roster: null });
-  useChatConnectionStore.setState({ channels: new Map() });
+  useSendAccountStore.setState({ accounts: [], sendAsId: null });
+  useChatConnectionStore.setState({ channels: new Map(), revisionByChannel: {} });
 });
 
 describe('ChatWidget Shift+Click trending emote', () => {
@@ -259,19 +278,136 @@ describe('ChatWidget Shift+Click trending emote', () => {
     }
   });
 
+  it('blocks Shift+Click on primary room slow-mode deadline even when replying to a companion room', async () => {
+    useAppStore.setState((s) => ({
+      settings: {
+        ...s.settings,
+        chat_blend: { ...s.settings.chat_blend, enabled: true, suggest_links: false },
+      },
+    }));
+    seedConnectedSlice('kick:companion-room', 'kick', [
+      {
+        id: 'comp-msg-1',
+        username: 'alice',
+        display_name: 'Alice',
+        user_id: '99',
+        content: 'hello from kick',
+        timestamp: String(Date.now()),
+        badges: [],
+        tags: {},
+      },
+    ]);
+    mocks.invoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_chat_restriction') return Promise.resolve(null);
+      if (cmd === 'get_channel_links') {
+        return Promise.resolve({
+          group: null,
+          companions: [{ provider: 'kick', channel: 'companion-room', display_name: 'Companion', hidden: false }],
+        });
+      }
+      return new Promise(() => {});
+    });
+
+    const ui = await mountWidget({ context: 'main', user_login: 'room-slow', user_id: '13' });
+    try {
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(mocks.onUsernameRightClick).not.toBeNull();
+      await act(async () => {
+        mocks.onUsernameRightClick!('comp-msg-1', 'alice');
+      });
+      expect(ui.host.textContent).toContain('Replying to');
+      expect(ui.host.textContent).toContain('Alice');
+      expect(ui.host.textContent).toContain('Companion');
+
+      recordTwitchSlowMode('room-slow', '1', 8000);
+      await ui.shiftClickEmote();
+      expect(mocks.sendHookSpy).not.toHaveBeenCalled();
+      expect(
+        useAppStore
+          .getState()
+          .toasts.some((t) => typeof t.message === 'string' && /Slow mode: wait \d+s\./.test(t.message)),
+      ).toBe(true);
+    } finally {
+      clearRoomSlowMode('room-slow');
+      ui.done();
+    }
+  });
+
+  it('disables Shift+Click when secondarySender is restricted even while primary user and companion reply target are unrestricted', async () => {
+    const accounts = [
+      { user_id: '1', login: 'viewer', display_name: 'Viewer', avatar_url: null, is_primary: true, added_at: 1 },
+      { user_id: '222', login: 'alt', display_name: 'Alt', avatar_url: null, is_primary: false, added_at: 2 },
+    ];
+    useSendAccountStore.setState({ accounts, sendAsId: '222' });
+    useAppStore.setState((s) => ({
+      settings: {
+        ...s.settings,
+        chat_blend: { ...s.settings.chat_blend, enabled: true, suggest_links: false },
+      },
+    }));
+    seedConnectedSlice('kick:companion-room', 'kick', [
+      {
+        id: 'comp-msg-2',
+        username: 'bob',
+        display_name: 'Bob',
+        user_id: '100',
+        content: 'hello from kick',
+        timestamp: String(Date.now()),
+        badges: [],
+        tags: {},
+      },
+    ]);
+    mocks.invoke.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === 'list_twitch_accounts') return Promise.resolve(accounts);
+      if (cmd === 'get_channel_links') {
+        return Promise.resolve({
+          group: null,
+          companions: [{ provider: 'kick', channel: 'companion-room', display_name: 'Companion', hidden: false }],
+        });
+      }
+      if (cmd === 'get_chat_restriction') {
+        if (args?.accountId === '222') {
+          return Promise.resolve({ expires_at_ms: Date.now() + 60_000, reason: 'Alt timed out' });
+        }
+        return Promise.resolve(null);
+      }
+      return new Promise(() => {});
+    });
+
+    const ui = await mountWidget({ context: 'main', user_login: 'room-alt', user_id: '14' });
+    try {
+      await act(async () => {
+        await Promise.resolve();
+      });
+      await act(async () => {
+        mocks.onUsernameRightClick!('comp-msg-2', 'bob');
+      });
+      const btn = ui.emoteBtn();
+      expect(btn).not.toBeNull();
+      expect(btn!.getAttribute('aria-description')).toBeNull();
+      await ui.shiftClickEmote();
+      expect(mocks.sendHookSpy).not.toHaveBeenCalled();
+    } finally {
+      ui.done();
+    }
+  });
+
   it('refused Twitch send with restoreToComposer false leaves empty box untouched and keeps Not sent row in store', async () => {
     mocks.useRealStoreSend = true;
     mocks.realStoreChannel = 'room-refuse';
     seedConnectedSlice('room-refuse');
-    mocks.invoke.mockImplementation((cmd: string, args?: { message?: Record<string, string> }) => {
+    mocks.invoke.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
       if (cmd === 'get_chat_restriction') return Promise.resolve(null);
       if (cmd === 'build_own_chat_message') {
+        const message = args?.message as Record<string, string> | undefined;
         return Promise.resolve({
-          id: args?.message?.local_id ?? 'local-1',
+          id: message?.local_id ?? 'local-1',
           username: 'viewer',
           display_name: 'Viewer',
           user_id: '1',
-          content: args?.message?.text ?? 'KEKW',
+          content: message?.text ?? 'KEKW',
           badges: [],
           segments: [],
           tags: {},
@@ -329,13 +465,13 @@ describe('ChatWidget Shift+Click trending emote', () => {
     useAccountRosterStore.setState({ roster: null });
     const prevTiktok = usePlatformAccountStore.getState().tiktok;
     usePlatformAccountStore.setState({ tiktok: { ...prevTiktok, connected: true } });
+    seedConnectedSlice('tiktok:creator', 'tiktok');
     const uiTik = await mountWidget({ provider: 'tiktok', user_login: 'creator', user_id: 'tk-1' });
     try {
       const btn = uiTik.emoteBtn();
-      if (btn) {
-        expect(btn.getAttribute('aria-description')).toBeNull();
-        await uiTik.shiftClickEmote();
-      }
+      expect(btn).not.toBeNull();
+      expect(btn!.getAttribute('aria-description')).toBeNull();
+      await uiTik.shiftClickEmote();
       expect(mocks.sendHookSpy).not.toHaveBeenCalled();
       expect(mocks.invoke).not.toHaveBeenCalledWith('provider_send_message', expect.anything());
     } finally {

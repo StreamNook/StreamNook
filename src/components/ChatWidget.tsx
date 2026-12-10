@@ -1245,8 +1245,6 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
           type: 'live',
           title: `multi-nook: ${activeSlot.channelName || activeSlot.channelLogin}`,
           viewer_count: 0,
-          // Unknown here; the header's uptime reads Rust's channel state for
-          // Twitch. Faking "now" restarted the clock on every chat switch.
           started_at: activeSlot.offline || activeSlot.loadError ? '' : (activeSlot.startedAt || ''),
           language: 'en',
           thumbnail_url: '',
@@ -5791,7 +5789,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   const overlayTop = chromeBottom + 8;
   const headerStats = {
     showViewers: viewerCount !== null && !streamerModeActive,
-    showUptime: Boolean(liveStartedAt) && (!isMainSurface || Boolean(channelOverride)),
+    showUptime: Boolean(liveStartedAt) && !knownOffline && (!isMainSurface || Boolean(channelOverride) || isMultiNookActive),
     viewerCount,
     viewersButton: isTwitch && !!currentStream,
     viewersOpen: activeView === 'viewers',

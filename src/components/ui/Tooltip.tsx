@@ -82,8 +82,8 @@ export const Tooltip: React.FC<TooltipProps> = ({
   // updates in place, as a native title did. Strings only: rich content is a
   // new element on every parent render and would re-measure the card each time.
   useEffect(() => {
-    if (typeof content === 'string' && content) updateContent(tooltipId, content);
-  }, [content, updateContent, tooltipId]);
+    if (typeof content === 'string' && content) updateContent(tooltipId, content, gap);
+  }, [content, gap, updateContent, tooltipId]);
 
   // The words as they are when the delayed show fires, not when the pointer
   // arrived: a label that changes during the delay (a state read on hover)
@@ -92,6 +92,11 @@ export const Tooltip: React.FC<TooltipProps> = ({
   useEffect(() => {
     latestContent.current = content;
   }, [content]);
+
+  const latestGap = useRef(gap);
+  useEffect(() => {
+    latestGap.current = gap;
+  }, [gap]);
 
   // Touch has no hover: on mobile every tooltip site renders its child
   // untouched (a synthesized mouseenter on tap would otherwise pop tooltips).
@@ -102,7 +107,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
   const arm = (targetElement: HTMLElement) => {
     scheduleShow(tooltipId, delay, () => {
       const rect = targetElement.getBoundingClientRect();
-      showTooltip(tooltipId, latestContent.current, rect, side, containerClassName, gap);
+      showTooltip(tooltipId, latestContent.current, rect, side, containerClassName, latestGap.current);
       // It's okay, if we hover over something else, the store overrides it.
     });
   };
