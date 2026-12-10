@@ -362,6 +362,8 @@ pub async fn match_emote_tokens(
         _ => true,
     };
 
+    collector.offer_unicode_emoji();
+
     let (mut rows, total, counts) = collector.finish_counted();
 
     // Disk-first images for the rows that made the cut.
