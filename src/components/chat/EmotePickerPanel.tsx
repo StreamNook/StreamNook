@@ -17,10 +17,11 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { motion } from 'framer-motion';
 import { usePickerKeepWarm } from './pickerKeepWarm';
-import { Clock, ExternalLink, Image as ImageIcon, Lock, Settings, Smile, SquareSlash, Star } from 'lucide-react';
+import { Clock, ExternalLink, Flame, Image as ImageIcon, Lock, Settings, Smile, SquareSlash, Star } from 'lucide-react';
 import { Tooltip } from '../ui/Tooltip';
 import EmoteProviderLogo from './EmoteProviderLogo';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import {
   type Emote,
   type EmoteSet,
@@ -79,7 +80,7 @@ import { fitAmount } from '../../utils/fitNumber';
 import { fitHeaderDensity } from './fitHeaderDensity';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 
-type ProviderTab = 'twitch' | 'bttv' | '7tv' | 'ffz' | 'favorites' | 'emoji' | 'kick' | 'youtube' | 'gifs';
+type ProviderTab = 'recent' | 'twitch' | 'bttv' | '7tv' | 'ffz' | 'favorites' | 'emoji' | 'kick' | 'youtube' | 'gifs';
 /** While searching, the tabs filter the results: `all` is every source. */
 type SearchScope = 'all' | ProviderTab;
 type EmoteSource = Emote['provider'];
@@ -148,17 +149,20 @@ function hoverImageUrl(emote: Emote): string {
   return emote.localUrl || emote.url;
 }
 
-/** What leads a section header on the phone: the tab's provider logo, a clock
- *  on Recently used, a star on the rest of Favorites. The logo already names
- *  the provider, so the header keeps only the section's own title beside it.
- *  FrankerFaceZ's brand is white, so it takes the text color and reads in
- *  both themes. */
 function SectionMark({ tab, sectionKey }: { tab: ProviderTab; sectionKey: string }) {
-  if (tab === 'favorites') {
-    return sectionKey === 'recent' ? (
-      <Clock className="w-[11px] h-[11px] shrink-0" strokeWidth={2.75} aria-hidden="true" />
+  if (tab === 'recent') {
+    return sectionKey === 'most_used' ? (
+      <Flame
+        className="w-[11px] h-[11px] shrink-0 text-orange-400 [html[data-theme-tone=light]_&]:text-orange-600"
+        aria-hidden
+      />
     ) : (
-      <Star className="w-[11px] h-[11px] shrink-0 text-yellow-400" fill="currentColor" strokeWidth={0} aria-hidden="true" />
+      <Clock className="w-[11px] h-[11px] shrink-0 text-textSecondary" aria-hidden />
+    );
+  }
+  if (tab === 'favorites') {
+    return (
+      <Star className="w-[11px] h-[11px] shrink-0 text-yellow-400 fill-yellow-400" aria-hidden />
     );
   }
   if (tab === 'emoji' || tab === 'gifs') return null;
@@ -759,7 +763,25 @@ function EmotePickerPanelView({
   const searching = trimmedQuery.length > 0 && selectedProvider !== 'gifs';
   const pickerQuery = rustTab && !searching ? searchQuery : '';
   const [favoritesVersion, setFavoritesVersion] = useState(0);
-  const pickerKey = `${pickerProvider}|${channelLogin ?? ''}|${channelId ?? ''}|${rustTab ? selectedProvider : ''}|${pickerQuery}|${favoritesVersion}`;
+  const [usageVersion, setUsageVersion] = useState(0);
+  useEffect(() => {
+    if (!open || !pickerProvider) return;
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void listen('emote-usage-updated', () => {
+      if (!cancelled) setUsageVersion((v) => v + 1);
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [open, pickerProvider]);
+  const pickerKey = `${pickerProvider}|${channelLogin ?? ''}|${channelId ?? ''}|${rustTab ? selectedProvider : ''}|${pickerQuery}|${favoritesVersion}|${pickerProvider ? usageVersion : 0}`;
   const [picker, setPicker] = useState<{ key: string; answer: PickerAnswer } | null>(null);
   useEffect(() => {
     if (!open || !pickerProvider || (!channelLogin && !isWhisper)) return;
@@ -1292,6 +1314,24 @@ function EmotePickerPanelView({
               </button>
             </Tooltip>
           )}
+          {!searching && !!pickerProvider && (
+            <Tooltip content={`Recent (${tabCount('recent')})`} side="top">
+              <button
+                onClick={() => pickTab('recent')}
+                aria-label="Recent"
+                className={tabClass(activeTab === 'recent')}
+                style={tabStyle(activeTab === 'recent')}
+              >
+                <Clock
+                  size={IS_MOBILE ? 16 : 15}
+                  strokeWidth={2}
+                  className={IS_MOBILE && activeTab === 'recent' ? 'text-accent' : ''}
+                  aria-hidden
+                />
+                <span className={countClass}>{fitAmount(tabCount('recent'))}</span>
+              </button>
+            </Tooltip>
+          )}
           <Tooltip content={`Favorites (${tabCount('favorites')})`} side="top">
             <button onClick={() => pickTab('favorites')} className={tabClass(activeTab === 'favorites')} style={tabStyle(activeTab === 'favorites')}>
               {/* On the phone the star is yellow only while selected, as the
@@ -1485,18 +1525,33 @@ function EmotePickerPanelView({
         ) : isLoadingEmotes || waitingForRust || (rustTab && answer && !answer.ready) ? (
           <div className="flex items-center justify-center h-32"><p className="text-xs text-textSecondary">Loading emotes...</p></div>
         ) : groups.length === 0 ? (
-          <div className="flex items-center justify-center h-32 px-6">
-            <p className="text-xs text-textSecondary text-center leading-relaxed">
-              {selectedProvider === 'youtube' && !searchQuery
-                ? // Say why it is empty rather than letting it read as broken.
-                  // The full set comes off the live_chat page, which YouTube only
-                  // serves to a signed-in viewer (its picker is an authoring
-                  // feature). Signed out, the list can still fill in from emoji
-                  // actually posted in chat, so both halves are worth saying.
-                  'Connect your YouTube account to see this channel’s emoji. Until then, only emoji posted in chat appear here.'
-                : 'No emotes found'}
-            </p>
-          </div>
+          selectedProvider === 'recent' ? (
+            <div className="flex flex-col items-center justify-center h-32 px-6 gap-1.5 text-center">
+              <Clock size={20} strokeWidth={1.75} className="text-textSecondary opacity-60" aria-hidden />
+              <p className="text-xs font-medium text-textPrimary">No recent emotes yet</p>
+              <p className="text-[11px] text-textSecondary leading-relaxed">
+                Emotes you send in chat appear here.
+              </p>
+            </div>
+          ) : selectedProvider === 'favorites' ? (
+            <div className="flex flex-col items-center justify-center h-32 px-6 gap-1.5 text-center">
+              <Star size={20} strokeWidth={1.75} className="text-textSecondary opacity-60" aria-hidden />
+              <p className="text-xs font-medium text-textPrimary">No favorites yet</p>
+              <p className="text-[11px] text-textSecondary leading-relaxed">
+                {IS_MOBILE
+                  ? 'Your favorite emotes appear here.'
+                  : 'Hover an emote and click the star to save it here.'}
+              </p>
+            </div>
+          ) : (
+            <div className="flex items-center justify-center h-32 px-6">
+              <p className="text-xs text-textSecondary text-center leading-relaxed">
+                {selectedProvider === 'youtube' && !searchQuery
+                  ? 'Connect your YouTube account to see this channel’s emoji. Until then, only emoji posted in chat appear here.'
+                  : 'No emotes found'}
+              </p>
+            </div>
+          )
         ) : namedCells ? (
           <div className={listClass}>
             {groups.map((group) => ({ groupKey: group.key, group: { name: group.title, emotes: group.emotes } })).map(({ groupKey, group }) => (
