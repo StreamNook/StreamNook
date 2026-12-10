@@ -19,6 +19,7 @@ import ChatSearchBar, { type ChatSearchHit } from './ChatSearchBar';
 import {
   classifySearchJumpOutcome,
   collectAppOpenSearchChannels,
+  isSearchJumpHostVisible,
   routeAppSearchHit,
   routeMultiChatSearchHit,
 } from './globalSearchRouting';
@@ -561,5 +562,38 @@ describe('GlobalChatSearchModal, keybindings, allowlist, and routing', () => {
     expect(routeAppSearchHit(baseHit, hiddenSoloDeps)).toBe(false);
     expect(hiddenSoloDeps.addToast).toHaveBeenCalledWith('Chat is hidden in the current layout', 'info');
     expect(hiddenSoloDeps.requestSearchJump).not.toHaveBeenCalled();
+  });
+
+  it('treats a sized chat host inside a collapsed data-chat-clip-host ancestor as hidden until expanded', () => {
+    const makeRect = (width: number, height: number): DOMRect =>
+      ({
+        width,
+        height,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: height,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    const standalone = document.createElement('div');
+    host.append(standalone);
+    vi.spyOn(standalone, 'getBoundingClientRect').mockReturnValue(makeRect(340, 800));
+    expect(isSearchJumpHostVisible(standalone)).toBe(true);
+
+    const clipHost = document.createElement('div');
+    clipHost.setAttribute('data-chat-clip-host', '');
+    const inner = document.createElement('div');
+    clipHost.append(inner);
+    host.append(clipHost);
+
+    vi.spyOn(inner, 'getBoundingClientRect').mockReturnValue(makeRect(340, 800));
+    const clipRectSpy = vi.spyOn(clipHost, 'getBoundingClientRect').mockReturnValue(makeRect(0, 800));
+    expect(isSearchJumpHostVisible(inner)).toBe(false);
+
+    clipRectSpy.mockReturnValue(makeRect(340, 800));
+    expect(isSearchJumpHostVisible(inner)).toBe(true);
   });
 });

@@ -6,7 +6,11 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { openProfilePopup } from '../utils/openProfilePopup';
 import ChatSearchBar from './chat/ChatSearchBar';
-import { classifySearchJumpOutcome } from './chat/globalSearchRouting';
+import {
+  classifySearchJumpOutcome,
+  findSearchJumpClipHost,
+  isSearchJumpHostVisible,
+} from './chat/globalSearchRouting';
 import ChatFilterPopover from './chat/ChatFilterPopover';
 import ChatFilterStrip from './chat/ChatFilterStrip';
 import { fitHeaderDensity } from './chat/fitHeaderDensity';
@@ -3894,8 +3898,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     if (rooms.length === 0) return;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const take = () => {
-      const rect = chatContainerEl?.getBoundingClientRect();
-      if (!rect || rect.width === 0 || rect.height === 0) return;
+      if (!isSearchJumpHostVisible(chatContainerEl)) return;
       const jump = takeSearchJump(
         (j) => j.targetSurface !== 'blended' && rooms.includes(j.channel),
       );
@@ -3913,15 +3916,14 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
       }
       jumpToSearchMessageRef.current(jump.id);
     };
-    const initialRect = chatContainerEl?.getBoundingClientRect();
-    let wasVisible = Boolean(initialRect && initialRect.width > 0 && initialRect.height > 0);
+    let wasVisible = isSearchJumpHostVisible(chatContainerEl);
     take();
     const off = onSearchJump(take);
     let ro: ResizeObserver | null = null;
     if (chatContainerEl && typeof ResizeObserver !== 'undefined') {
+      const clipHost = findSearchJumpClipHost(chatContainerEl);
       ro = new ResizeObserver(() => {
-        const rect = chatContainerEl.getBoundingClientRect();
-        const visible = rect.width > 0 && rect.height > 0;
+        const visible = isSearchJumpHostVisible(chatContainerEl);
         if (visible && !wasVisible) {
           wasVisible = true;
           take();
@@ -3930,6 +3932,9 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
         }
       });
       ro.observe(chatContainerEl);
+      if (clipHost && clipHost !== chatContainerEl) {
+        ro.observe(clipHost);
+      }
     }
     return () => {
       off();

@@ -256,3 +256,19 @@ export function routeAppSearchHit(hit: ChatSearchHit, deps: AppJumpDeps): boolea
   deps.requestSearchJump({ id: hit.id, channel: hitKey, targetSurface: 'pane' });
   return true;
 }
+
+export function findSearchJumpClipHost(el: HTMLElement | null): HTMLElement | null {
+  return el?.closest<HTMLElement>('[data-chat-clip-host]') ?? null;
+}
+
+export function isSearchJumpHostVisible(el: HTMLElement | null): boolean {
+  if (!el) return false;
+  const rect = el.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return false;
+  const clipHost = findSearchJumpClipHost(el);
+  if (clipHost) {
+    const clipRect = clipHost.getBoundingClientRect();
+    if (clipRect.width <= 0 || clipRect.height <= 0) return false;
+  }
+  return true;
+}

@@ -2659,6 +2659,7 @@ function App() {
                           </div>
                         )}
                         <motion.div
+                          data-chat-clip-host=""
                           animate={{ width: chatRevealed ? chatSize : 0 }}
                           transition={{ type: 'spring', stiffness: 350, damping: 30 }}
                           className="h-full flex-shrink-0 overflow-hidden bg-background"
@@ -2694,6 +2695,7 @@ function App() {
                       </div>
                     ) : (
                     <motion.div
+                      data-chat-clip-host=""
                       // The panel opens along ONE axis (width when docked left/right,
                       // height when docked bottom) and must fill the other. Drive
                       // BOTH axes: if the fill axis is left undefined, Framer keeps
