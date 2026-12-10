@@ -501,6 +501,20 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   // === Chat ===
   {
     tab: 'Chat',
+    section: 'Chat Profiles',
+    sectionId: 'settings-section-chat-profiles',
+    title: 'Chat profiles',
+    description: 'Named presets like Watching, Streaming, Modding, and Fast Chat with sparse overrides over base chat settings.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Chat Profiles',
+    sectionId: 'settings-section-chat-profiles',
+    title: 'Auto-switch when broadcasting',
+    description: 'Automatically switch to a chat profile while OBS, Streamlabs, or Prism Live Studio is running, even when Streamer Mode is off.'
+  },
+  {
+    tab: 'Chat',
     section: 'Combined Chat',
     sectionId: 'settings-section-combined-chat',
     title: 'Merged feed',
@@ -1981,6 +1995,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     sectionId: 'settings-section-streamer-mode',
     title: 'Activation',
     description: 'Hide viewer counts, link previews, restricted users and highlight sounds while live. Auto-detects OBS, Streamlabs, XSplit, Twitch Studio and vMix. Previously "Streamer mode".'
+  },
+  {
+    tab: 'Moderation',
+    section: 'Streamer Mode',
+    sectionId: 'settings-section-streamer-mode',
+    title: 'Auto-switch profile when live',
+    description: 'Automatically activate a chat profile while OBS, Streamlabs, or Prism Live Studio is running, independent of Streamer Mode privacy hiding.'
   },
   {
     tab: 'Moderation',

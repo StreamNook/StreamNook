@@ -1,7 +1,7 @@
 // The menu behind the composer's trailing button when there is nothing to send.
 // Send and this share one slot, so the composer never carries a dead button.
 import React, { useMemo, useRef, useState } from 'react';
-import { ArrowsClockwise, ArrowsLeftRight, Bell, BellSlash, BookmarkSimple, Tray, CaretRight, ChatsCircle, Funnel, GearSix, Heart, HeartBreak, MagnifyingGlass, PencilSimpleLine, PushPin, ShieldCheck, Terminal, X } from 'phosphor-react';
+import { ArrowsClockwise, ArrowsLeftRight, Bell, BellSlash, BookmarkSimple, Tray, CaretRight, ChatsCircle, Funnel, GearSix, Heart, HeartBreak, MagnifyingGlass, PencilSimpleLine, PushPin, ShieldCheck, SlidersHorizontal, Terminal, X } from 'phosphor-react';
 import {
   Fingerprint as ModeUnique,
   Heart as ModeFollowers,
@@ -34,6 +34,8 @@ import { setFavoriteChannel, useIsFavorite, type FavoriteRef } from '../../utils
 import { GlassHeart, SubscribeBadge, favoriteLabel } from '../ui/menuIcons';
 import { CharityMark } from '../../components/charity/DonateButton';
 import { useUnbanRequests } from '../../components/chat/unbanRequests';
+import { useChatProfileControl } from '../../components/chat/chatProfileContextStore';
+import { ChatProfileIconGlyph } from '../../components/chat/ChatProfileIconGlyph';
 
 // The same glyph per mode as the composer's room-mode icon, so the icon you
 // tapped is the one you find named here.
@@ -80,6 +82,7 @@ interface Props {
   onShowPinned?: () => void;
   /** Absent for the stream-following tab, which is not closable. */
   onCloseChat?: () => void;
+  onOpenProfiles?: () => void;
   /** The inbox, while a narrow message bar has no room for its tray: its
    *  row and count live here instead. Absent while the tray is on the bar. */
   inbox?: { unread: number; open: () => void };
@@ -104,6 +107,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
   onModeration,
   onShowPinned,
   onCloseChat,
+  onOpenProfiles,
   inbox,
 }) => {
   // The stream's own chat closes with the player unless you keep it; every
@@ -117,7 +121,8 @@ export const ComposerMenuSheet: React.FC<Props> = ({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const pendingSheetRef = useRef<'filters' | 'search' | null>(null);
+  const pendingSheetRef = useRef<'filters' | 'search' | 'profiles' | null>(null);
+  const { profile: activeProfile } = useChatProfileControl();
 
   const effectiveSliceKey =
     sliceKey ?? (activeChannel ? sliceLookupKey(provider, activeChannel) : null);
@@ -234,6 +239,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
         pendingSheetRef.current = null;
         if (next === 'filters') setFilterOpen(true);
         else if (next === 'search') setSearchOpen(true);
+        else if (next === 'profiles') onOpenProfiles?.();
       }}
       title={activeLabel ?? 'Chat'}
       maxHeightFraction={0.5}
@@ -438,6 +444,32 @@ export const ComposerMenuSheet: React.FC<Props> = ({
             icon={<Terminal size={ICON} className="text-textSecondary" />}
           >
             Chat commands
+          </GroupRow>
+        )}
+
+        {onOpenProfiles && (
+          <GroupRow
+            onClick={() => {
+              pendingSheetRef.current = 'profiles';
+              onClose();
+            }}
+            icon={
+              activeProfile ? (
+                <ChatProfileIconGlyph
+                  icon={activeProfile.icon}
+                  size={ICON}
+                  weight="fill"
+                  className="text-accent"
+                  style={activeProfile.color ? { color: activeProfile.color } : undefined}
+                />
+              ) : (
+                <SlidersHorizontal size={ICON} className="text-textSecondary" />
+              )
+            }
+            value={activeProfile ? activeProfile.name : 'Default'}
+            trailing={<CaretRight size={16} className="text-textMuted" />}
+          >
+            Chat profile
           </GroupRow>
         )}
 

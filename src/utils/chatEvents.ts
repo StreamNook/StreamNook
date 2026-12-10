@@ -68,6 +68,10 @@ export function isHiddenEvent(message: EventLikeMessage, hidden: readonly string
   return key !== null && hidden.includes(key);
 }
 
+export function isModActionRow(message: EventLikeMessage | null | undefined): boolean {
+  return tagOf(message?.tags, 'sn-mod-action') === '1';
+}
+
 const SUB_PLAN_LABELS: Record<string, string> = {
   Prime: 'Prime',
   '1000': 'Tier 1',

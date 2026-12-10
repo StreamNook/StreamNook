@@ -1550,6 +1550,8 @@ pub struct Settings {
     /// field by field like any preference.
     #[serde(default)]
     pub automation_prefs: AutomationPrefs,
+    #[serde(default, deserialize_with = "lenient_chat_profiles")]
+    pub chat_profiles: ChatProfilesSettings,
     /// Catch-all for preference groups the frontend manages but this struct does
     /// not model field-by-field: highlight phrases, custom chat commands,
     /// moderation prefs, custom themes, the OLED accent, and any future ones.
@@ -2271,9 +2273,342 @@ impl Default for Settings {
             performance_still_chat: false,
             automations: Automations::default(),
             automation_prefs: AutomationPrefs::default(),
+            chat_profiles: ChatProfilesSettings::default(),
             extra: HashMap::new(),
         }
     }
+}
+
+pub const CHAT_PROFILE_FONT_SIZE_MIN: u32 = 10;
+pub const CHAT_PROFILE_FONT_SIZE_MAX: u32 = 28;
+pub const CHAT_PROFILE_SPACING_MIN: u32 = 0;
+pub const CHAT_PROFILE_SPACING_MAX: u32 = 24;
+
+fn default_chat_profile_icon() -> String {
+    "sliders".to_string()
+}
+
+fn lenient_opt_bool<'de, D>(deserializer: D) -> Result<Option<bool>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    Ok(raw.as_bool())
+}
+
+fn lenient_opt_u32_clamped<'de, D>(deserializer: D, min: u32, max: u32) -> Result<Option<u32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    Ok(raw
+        .as_f64()
+        .filter(|v| v.is_finite())
+        .map(|v| v.round().clamp(min as f64, max as f64) as u32))
+}
+
+fn lenient_opt_font_size<'de, D>(deserializer: D) -> Result<Option<u32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    lenient_opt_u32_clamped(deserializer, CHAT_PROFILE_FONT_SIZE_MIN, CHAT_PROFILE_FONT_SIZE_MAX)
+}
+
+fn lenient_opt_message_spacing<'de, D>(deserializer: D) -> Result<Option<u32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    lenient_opt_u32_clamped(deserializer, CHAT_PROFILE_SPACING_MIN, CHAT_PROFILE_SPACING_MAX)
+}
+
+fn lenient_opt_string_enum<'de, D>(deserializer: D, allowed: &[&str]) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    Ok(raw
+        .as_str()
+        .filter(|s| allowed.contains(s))
+        .map(str::to_string))
+}
+
+fn lenient_opt_animate_emotes<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    lenient_opt_string_enum(deserializer, &["always", "hover", "never"])
+}
+
+fn lenient_opt_emote_words<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    lenient_opt_string_enum(deserializer, &["off", "under", "after", "chips"])
+}
+
+fn lenient_opt_deleted_style<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    lenient_opt_string_enum(deserializer, &["strikethrough", "hidden", "dimmed", "italic", "keep"])
+}
+
+fn lenient_opt_repeat_mode<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    lenient_opt_string_enum(deserializer, &["off", "collapse", "label"])
+}
+
+fn lenient_opt_highlight_display_style<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    lenient_opt_string_enum(deserializer, &["standard", "solid", "minimal", "none"])
+}
+
+fn lenient_opt_non_empty_string<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    Ok(raw
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string))
+}
+
+fn lenient_opt_string_list<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    Ok(raw.as_array().map(|items| {
+        items
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect()
+    }))
+}
+
+fn lenient_chat_profile_overrides<'de, D>(deserializer: D) -> Result<ChatProfileOverrides, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    if !raw.is_object() {
+        return Ok(ChatProfileOverrides::default());
+    }
+    Ok(serde_json::from_value(raw).unwrap_or_default())
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct ChatProfileOverrides {
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_font_size")]
+    pub font_size: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_message_spacing")]
+    pub message_spacing: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub show_timestamps: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub show_badges: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_animate_emotes")]
+    pub animate_emotes: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_emote_words")]
+    pub emote_words: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_deleted_style")]
+    pub deleted_message_style: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_repeat_mode")]
+    pub repeat_mode: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub show_hype_train: Option<bool>,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient_opt_highlight_display_style"
+    )]
+    pub highlight_display_style: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub hide_shared_chat: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_string_list")]
+    pub hidden_provider_events: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub show_mod_messages: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub mod_line_buttons: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub mute_highlight_sounds: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub hide_bots: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub hide_commands: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_non_empty_string")]
+    pub filter_preset: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct ChatProfile {
+    pub id: String,
+    pub name: String,
+    #[serde(default = "default_chat_profile_icon")]
+    pub icon: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_non_empty_string")]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub builtin: bool,
+    #[serde(default, deserialize_with = "lenient_chat_profile_overrides")]
+    pub overrides: ChatProfileOverrides,
+}
+
+impl Default for ChatProfile {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            icon: default_chat_profile_icon(),
+            color: None,
+            builtin: false,
+            overrides: ChatProfileOverrides::default(),
+        }
+    }
+}
+
+pub fn default_chat_profiles() -> Vec<ChatProfile> {
+    vec![
+        ChatProfile {
+            id: "watching".to_string(),
+            name: "Watching".to_string(),
+            icon: "eye".to_string(),
+            color: None,
+            builtin: true,
+            overrides: ChatProfileOverrides {
+                hide_bots: Some(true),
+                hide_commands: Some(true),
+                repeat_mode: Some("collapse".to_string()),
+                ..ChatProfileOverrides::default()
+            },
+        },
+        ChatProfile {
+            id: "streaming".to_string(),
+            name: "Streaming".to_string(),
+            icon: "broadcast".to_string(),
+            color: None,
+            builtin: true,
+            overrides: ChatProfileOverrides {
+                font_size: Some(16),
+                hide_bots: Some(true),
+                hide_commands: Some(true),
+                deleted_message_style: Some("hidden".to_string()),
+                repeat_mode: Some("collapse".to_string()),
+                mute_highlight_sounds: Some(true),
+                ..ChatProfileOverrides::default()
+            },
+        },
+        ChatProfile {
+            id: "modding".to_string(),
+            name: "Modding".to_string(),
+            icon: "shield".to_string(),
+            color: None,
+            builtin: true,
+            overrides: ChatProfileOverrides {
+                show_timestamps: Some(true),
+                deleted_message_style: Some("strikethrough".to_string()),
+                repeat_mode: Some("off".to_string()),
+                mod_line_buttons: Some(true),
+                show_mod_messages: Some(true),
+                ..ChatProfileOverrides::default()
+            },
+        },
+        ChatProfile {
+            id: "fast".to_string(),
+            name: "Fast Chat".to_string(),
+            icon: "lightning".to_string(),
+            color: None,
+            builtin: true,
+            overrides: ChatProfileOverrides {
+                repeat_mode: Some("collapse".to_string()),
+                hide_bots: Some(true),
+                hide_commands: Some(true),
+                animate_emotes: Some("never".to_string()),
+                show_hype_train: Some(false),
+                ..ChatProfileOverrides::default()
+            },
+        },
+    ]
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct ChatProfilesSettings {
+    pub active_id: Option<String>,
+    pub auto_streaming_profile_id: Option<String>,
+    pub profiles: Vec<ChatProfile>,
+}
+
+impl Default for ChatProfilesSettings {
+    fn default() -> Self {
+        Self {
+            active_id: None,
+            auto_streaming_profile_id: None,
+            profiles: default_chat_profiles(),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for ChatProfilesSettings {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = serde_json::Value::deserialize(deserializer)?;
+        let Some(obj) = raw.as_object() else {
+            return Ok(Self::default());
+        };
+        let active_id = obj
+            .get("active_id")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let auto_streaming_profile_id = obj
+            .get("auto_streaming_profile_id")
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let profiles = match obj.get("profiles") {
+            None | Some(serde_json::Value::Null) => default_chat_profiles(),
+            Some(serde_json::Value::Array(items)) => items
+                .iter()
+                .filter(|item| item.is_object())
+                .filter_map(|item| serde_json::from_value::<ChatProfile>(item.clone()).ok())
+                .filter_map(|mut p| {
+                    let id = p.id.trim().to_string();
+                    let name = p.name.trim().to_string();
+                    if id.is_empty() || name.is_empty() {
+                        return None;
+                    }
+                    p.id = id;
+                    p.name = name;
+                    if p.icon.trim().is_empty() {
+                        p.icon = default_chat_profile_icon();
+                    }
+                    Some(p)
+                })
+                .collect(),
+            Some(_) => default_chat_profiles(),
+        };
+        Ok(Self {
+            active_id,
+            auto_streaming_profile_id,
+            profiles,
+        })
+    }
+}
+
+fn lenient_chat_profiles<'de, D>(deserializer: D) -> Result<ChatProfilesSettings, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    ChatProfilesSettings::deserialize(deserializer)
 }
 
 /// One channel entry in the chat-logging allowlist. The shape matches the

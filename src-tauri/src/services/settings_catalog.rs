@@ -889,4 +889,24 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn chat_profiles_row_is_phone_compatible_and_searchable() {
+        let profile_rows: Vec<_> = rows()
+            .iter()
+            .filter(|r| r.paths.iter().any(|p| p.starts_with("chat_profiles.")))
+            .collect();
+        assert_eq!(profile_rows.len(), 1);
+        let row = profile_rows[0];
+        assert_eq!((row.page.as_str(), row.section.as_str(), row.title.as_str()), ("chat", "Chat Profiles", "Chat profiles"));
+        assert_eq!(row.paths, ["chat_profiles.active_id", "chat_profiles.profiles"]);
+        assert!(!row.hidden_on_ios);
+        let lower_detail = row.detail.to_lowercase();
+        assert!(!lower_detail.contains("click"));
+        assert!(!lower_detail.contains("hover"));
+        for ios in [false, true] {
+            let hit = search_on("chat profiles", 3, ios, &nothing);
+            assert_eq!(hit[0].title, "Chat profiles", "ios={ios}");
+        }
+    }
 }

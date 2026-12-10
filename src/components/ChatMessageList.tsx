@@ -3,7 +3,8 @@ import ChatMessage from './ChatMessage';
 import type { ReplyClickContext } from '../utils/chatTriageHelpers';
 import HeldMessageRow from './chat/HeldMessageRow';
 import OwnSendRow from './chat/OwnSendRow';
-import { isHiddenEvent } from '../utils/chatEvents';
+import { isHiddenEvent, isModActionRow } from '../utils/chatEvents';
+import { useEffectiveChatSettings } from './chat/chatProfileContextStore';
 import { observeOffscreen } from '../utils/offscreenPause';
 import { EmoteSet } from '../services/emoteService';
 import { BackendChatMessage } from '../services/twitchChat';
@@ -716,8 +717,9 @@ const ChatMessageList = memo(function ChatMessageList({
   // single-line messages. The timestamp leads the message line, so it adds no height.
   // The `auto` keyword still lets the browser remember the actual size after
   // first render, so this is just the initial-paint guess.
-  const chatDesign = useAppStore((s) => s.settings.chat_design);
-  const hiddenEvents = useAppStore((s) => s.settings.chat_events?.hidden_provider_events);
+  const effectiveChat = useEffectiveChatSettings();
+  const chatDesign = effectiveChat.chatDesign;
+  const hiddenEvents = effectiveChat.hiddenProviderEvents;
   const intrinsicSizeCSS = useMemo(() => {
     const fontSize = chatDesign?.font_size ?? 14;
     const messageSpacing = chatDesign?.message_spacing ?? 8;
@@ -1843,8 +1845,13 @@ const ChatMessageList = memo(function ChatMessageList({
         >
           {withStripes(messages.map((message, index) => {
             const messageId = getMessageId(message);
-            // Event categories the viewer turned off for this platform.
-            if (typeof message !== 'string' && isHiddenEvent(message, hiddenEvents)) return null;
+            if (
+              typeof message !== 'string' &&
+              (isHiddenEvent(message, hiddenEvents) ||
+                (!effectiveChat.showModMessages && isModActionRow(message)))
+            ) {
+              return null;
+            }
 
             // Render each id at most once. If the array somehow holds a duplicate
             // (e.g. an own message present both as the stamped optimistic copy and

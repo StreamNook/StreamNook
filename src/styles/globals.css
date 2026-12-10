@@ -1443,7 +1443,8 @@ html[data-theme-tone="light"] .sn-unread-capsule {
 }
 .chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-seg-label,
 .chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-badge-label,
-.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-filter .dropdown-label {
+.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-filter .dropdown-label,
+.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-profile .dropdown-label {
   display: none;
 }
 .chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5']) .chat-header-uptime,

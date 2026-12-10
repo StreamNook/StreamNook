@@ -30,6 +30,9 @@ extern crate sn_tauri_headless as tauri;
 #[cfg(target_os = "ios")]
 uniffi::setup_scaffolding!();
 
+use commands::chat_profiles::{
+    get_chat_profile_state, reset_builtin_chat_profile, set_active_chat_profile,
+};
 use commands::chat_query::{
     get_chat_history_stats, get_chat_rule_errors, search_chat, preview_chat_rows, validate_chat_filter,
     validate_chat_phrase,
@@ -460,6 +463,7 @@ fn apply_loaded_settings(settings: &Settings) {
     services::i18n::refresh(settings);
     services::chat_rules::ChatRules::refresh(settings);
     services::streamer_mode::StreamerMode::refresh(settings);
+    services::chat_profiles::ChatProfiles::refresh(settings);
     services::mention_ping::refresh(settings);
     services::mention_inbox::refresh(settings);
     // Mentions while you're away: told once at launch when on, then pulled.
@@ -1599,6 +1603,7 @@ pub fn run() {
             // IRC service JOINs and the user moderates, so the mod log enriches
             // with the acting moderator in single / offline / MultiNook / popout.
             services::eventsub_moderation::init(app_handle.clone());
+            services::chat_profiles::ChatProfiles::init(app_handle.clone());
             // Streamer mode detector (sleeps unless the setting is "auto").
             services::streamer_mode::StreamerMode::init(app_handle.clone());
 
@@ -2572,6 +2577,9 @@ pub fn run() {
             get_mod_slider_steps,
             parse_mod_timeout,
             get_streamer_mode_state,
+            get_chat_profile_state,
+            set_active_chat_profile,
+            reset_builtin_chat_profile,
             update_channel_info,
             get_user_pronouns,
             get_user_note,

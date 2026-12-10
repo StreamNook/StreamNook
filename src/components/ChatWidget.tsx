@@ -13,6 +13,14 @@ import {
 } from './chat/globalSearchRouting';
 import ChatFilterPopover from './chat/ChatFilterPopover';
 import ChatFilterStrip from './chat/ChatFilterStrip';
+import ChatProfilePopover from './chat/ChatProfilePopover';
+import { ChatProfileProvider } from './chat/ChatProfileContext';
+import {
+  useChatProfileControl,
+  useEffectiveChatSettings,
+} from './chat/chatProfileContextStore';
+import { switchActiveChatProfile } from '../stores/chatProfileStore';
+import { passesProfileFilters } from '../utils/chatProfiles';
 import { fitHeaderDensity } from './chat/fitHeaderDensity';
 import { useMultiNookChatFocus } from './chat/useMultiNookChatFocus';
 import { CHAT_MESSAGE_LIMIT, composerLengthCounterShows } from '../utils/composerLength';
@@ -80,7 +88,7 @@ import {
   useLocalViewFilterIds,
 } from '../stores/localChatViewStore';
 import { projectMessageRepeats } from '../utils/messageRepeat';
-import { isHiddenEvent } from '../utils/chatEvents';
+import { isHiddenEvent, isModActionRow } from '../utils/chatEvents';
 import { PlatformAccountChip } from './PlatformAccountChip';
 import { PlatformLoginButton } from './PlatformLoginButton';
 import { useAccountRosterStore } from '../stores/accountRosterStore';
@@ -383,6 +391,8 @@ export interface ChatWidgetProps {
    *  or `pane:<...>`. Absent: the main window's chat is `main-chat`, any other
    *  override is a pane of its own room. */
   surfaceId?: string;
+  profileId?: string | null;
+  onProfileIdChange?: (id: string | null | undefined) => void;
 }
 
 // Minimum spacing between pause/resume transitions. Real gestures are hundreds
@@ -684,11 +694,13 @@ const ChatMessagesPanel = ({
   // built-in ids the same engine stamps on every message.
   const localViewKey = useLocalViewFilterIds(channelKey, surfaceId).join(',');
   const localR9k = useLocalR9kActive(channelKey, surfaceId);
-  const repeatSettings = useAppStore((s) => s.settings.message_repeat);
+  const effectiveChat = useEffectiveChatSettings();
+  const repeatSettings = effectiveChat.messageRepeat;
   const currentUser = useAppStore((s) => s.currentUser);
-  const deletedStyle = useAppStore((s) => s.settings.chat_design?.deleted_message_style ?? 'strikethrough');
-  const hideSharedChat = useAppStore((s) => s.settings.chat_design?.hide_shared_chat ?? false);
-  const hiddenEvents = useAppStore((s) => s.settings.chat_events?.hidden_provider_events);
+  const deletedStyle = effectiveChat.chatDesign?.deleted_message_style ?? 'strikethrough';
+  const hideSharedChat = effectiveChat.chatDesign?.hide_shared_chat ?? false;
+  const hiddenEvents = effectiveChat.hiddenProviderEvents;
+  const showModMessages = effectiveChat.showModMessages;
   const streamerModeActive = useStreamerMode((st) => st.active);
   const connectedKickLogin = usePlatformAccountStore((s) =>
     s.kick.connected ? (s.kick.name?.toLowerCase() ?? null) : null,
@@ -696,6 +708,7 @@ const ChatMessagesPanel = ({
   const isRowHidden = useCallback(
     (m: BackendChatMessage): boolean => {
       if (isHiddenEvent(m, hiddenEvents)) return true;
+      if (!showModMessages && isModActionRow(m)) return true;
       if (m.id && hiddenMessageIds?.has(m.id)) return true;
       if (deletedStyle === 'hidden' && m.id) {
         if (src.deletedMessageIds.has(m.id)) return true;
@@ -712,6 +725,7 @@ const ChatMessagesPanel = ({
     },
     [
       hiddenEvents,
+      showModMessages,
       hiddenMessageIds,
       deletedStyle,
       src.deletedMessageIds,
@@ -726,10 +740,17 @@ const ChatMessagesPanel = ({
           (m) => typeof m !== 'string' && !!m.metadata?.filter_ids?.includes(filterId),
         )
       : src.messages;
-    if (!localViewKey) return base;
-    const required = localViewKey.split(',');
-    return base.filter((m) => passesLocalViews(m, required));
-  }, [src.messages, filterId, localViewKey]);
+    const afterLocal = localViewKey
+      ? base.filter((m) => passesLocalViews(m, localViewKey.split(',')))
+      : base;
+    if (
+      effectiveChat.profileFilterIds.length === 0 &&
+      !effectiveChat.profileSavedFilterId
+    ) {
+      return afterLocal;
+    }
+    return afterLocal.filter((m) => passesProfileFilters(m, effectiveChat));
+  }, [src.messages, filterId, localViewKey, effectiveChat]);
   const viewerUserId = currentUser?.user_id ?? null;
   const viewerLogin = (currentUser?.login || currentUser?.username)?.toLowerCase() ?? null;
   const repeatProjection = useMemo(
@@ -1057,7 +1078,9 @@ const PausedNewCount = ({ sliceKeys, isPaused, carried }: { sliceKeys: string; i
   return delta > 0 ? <> ({fitCount(delta)} new)</> : null;
 };
 
-const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp, onFilterIdChange, surfaceId: surfaceIdProp }: ChatWidgetProps = {}) => {
+const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp, onFilterIdChange, surfaceId: surfaceIdProp }: ChatWidgetProps = {}) => {
+  const effectiveChat = useEffectiveChatSettings();
+  const { profile: activeProfile, onPaneOverrideChange } = useChatProfileControl();
   const t = useT();
   // Single source of truth for the source platform. Twitch (the default) runs the
   // entire native path below unchanged; a non-twitch provider reads the shared
@@ -1793,16 +1816,16 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // celebration, or the train itself, has ended. `burst` counts level-ups so
   // each one throws another handful into the same canvas.
   const [chatContainerEl, setChatContainerEl] = useState<HTMLElement | null>(null);
-  const showHypeTrain = useAppStore((s) => s.settings.chat_design?.show_hype_train !== false);
-  const hypeConfettiEnabled = useAppStore(
-    (s) => s.settings.chat_design?.show_hype_train !== false && s.settings.chat_design?.hype_confetti !== false,
-  );
+  const showHypeTrain = effectiveChat.showHypeTrain;
+  const hypeConfettiEnabled = effectiveChat.hypeConfettiEnabled;
   const [hypeConfetti, setHypeConfetti] = useState<{ burst: number; golden: boolean; colors: string[] } | null>(null);
-  const throwHypeConfetti = useCallback((golden: boolean, colors: string[]) => {
-    const design = useAppStore.getState().settings.chat_design;
-    if (design?.show_hype_train === false || design?.hype_confetti === false) return;
-    setHypeConfetti((prev) => ({ burst: (prev?.burst ?? 0) + 1, golden, colors }));
-  }, []);
+  const throwHypeConfetti = useCallback(
+    (golden: boolean, colors: string[]) => {
+      if (!hypeConfettiEnabled) return;
+      setHypeConfetti((prev) => ({ burst: (prev?.burst ?? 0) + 1, golden, colors }));
+    },
+    [hypeConfettiEnabled],
+  );
   const hypeConfettiDone = useCallback(() => setHypeConfetti(null), []);
   const confettiClearAfter = useConfettiClearMs();
   // How tall the floating chat header currently is. It is absolutely positioned
@@ -2795,10 +2818,10 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     );
     return () => setActiveBlendCompanions([]);
   }, [isMainSurface, isMultiNookActive, pinSurfaceId, blendActive, blendAttached]);
-  const repeatSettings = useAppStore((s) => s.settings.message_repeat);
+  const repeatSettings = effectiveChat.messageRepeat;
   const baseEpoch =
     isVodReplay && chatMode === 'replay' ? `replay:${replaySessionId}:${replayResets}` : blendOverride ? 'blend' : 'live';
-  const viewEpoch = `${baseEpoch}|r:${localR9k ? 1 : 0}:${repeatSettings?.mode ?? 'off'}:${repeatSettings?.match ?? 'normalized'}:${repeatSettings?.threshold ?? 2}:${repeatSettings?.window_seconds ?? 60}:${repeatSettings?.exempt_privileged !== false ? 1 : 0}:${repeatSettings?.keep_all_when_moderator !== false ? 1 : 0}`;
+  const viewEpoch = `${baseEpoch}|r:${localR9k ? 1 : 0}:${repeatSettings?.mode ?? 'off'}:${repeatSettings?.match ?? 'normalized'}:${repeatSettings?.threshold ?? 2}:${repeatSettings?.window_seconds ?? 60}:${repeatSettings?.exempt_privileged !== false ? 1 : 0}:${repeatSettings?.keep_all_when_moderator !== false ? 1 : 0}|p:${effectiveChat.profileKey}`;
   useEffect(() => {
     setKickModDetected(false);
   }, [panelChannelKey]);
@@ -3823,43 +3846,87 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     (messageId: string): ChatSearchJumpOutcome => {
       const visRow = visibleMessagesRef.current.find((m) => getMessageId(m) === messageId);
       const rawRow = messagesRef.current.find((m) => getMessageId(m) === messageId);
+      const hasAdHoc = Boolean(filterId) || localFilterIds.length > 0;
+      const hasProfileFilter =
+        activeProfile !== null &&
+        (effectiveChat.profileFilterIds.length > 0 || Boolean(effectiveChat.profileSavedFilterId));
+      const passesAdHocSaved = (row: (typeof rawRow)) =>
+        !filterId ||
+        (row !== undefined &&
+          typeof row !== 'string' &&
+          Boolean(row.metadata?.filter_ids?.includes(filterId)));
+      const passesAdHocLocal = (row: (typeof rawRow)) =>
+        row === undefined || passesLocalViews(row, localFilterIds);
+      const passesProfile = (row: (typeof rawRow)) =>
+        row === undefined || passesProfileFilters(row, effectiveChat);
+
       const outcome = classifySearchJumpOutcome({
         visRow,
         rawRow,
         drawn: drawnRef.current?.(messageId),
         isRowHidden: (row) => isRowHiddenRef.current?.(row) ?? false,
-        hasActiveFilters: Boolean(filterId) || localFilterIds.length > 0,
-        passesSavedFilter: (row) =>
-          !filterId ||
-          (typeof row !== 'string' && Boolean(row.metadata?.filter_ids?.includes(filterId))),
-        passesLocalFilters: (row) => passesLocalViews(row, localFilterIds),
+        hasActiveFilters: hasAdHoc || hasProfileFilter,
+        passesSavedFilter: (row) => passesAdHocSaved(row) && passesProfile(row),
+        passesLocalFilters: (row) => passesAdHocLocal(row) && passesProfile(row),
       });
       if (outcome === 'landed') {
         scrollToMessage(messageId, { highlight: true, align: 'center' });
         return 'landed';
       }
-      if (outcome === 'hidden_by_filter') {
+      if (outcome === 'hidden_by_filter' && rawRow !== undefined) {
+        const adHocRejected =
+          hasAdHoc && (!passesAdHocSaved(rawRow) || !passesAdHocLocal(rawRow));
+        const profileRejected = hasProfileFilter && !passesProfile(rawRow);
         const targetChannelKey = panelChannelKey;
-        useAppStore.getState().addToast('Message is hidden by active filters', 'info', {
-          label: 'Clear filters',
+        const message =
+          adHocRejected && profileRejected
+            ? 'Message is hidden by active filters and chat profile'
+            : profileRejected
+              ? 'Message is hidden by active chat profile'
+              : 'Message is hidden by active filters';
+        const label =
+          adHocRejected && profileRejected
+            ? 'Clear filters & profile'
+            : profileRejected
+              ? 'Switch to Default'
+              : 'Clear filters';
+        useAppStore.getState().addToast(message, 'info', {
+          label,
           onClick: () => {
-            if (!searchJumpMountedRef.current || panelChannelKeyRef.current !== targetChannelKey) {
-              return;
-            }
-            if (panelChannelKey) {
-              useLocalChatViewStore.getState().clearViews(panelChannelKey, pinSurfaceId);
-            }
-            setFilterId(null);
-            if (clearFilterJumpTimerRef.current) {
-              clearTimeout(clearFilterJumpTimerRef.current);
-            }
-            clearFilterJumpTimerRef.current = setTimeout(() => {
-              clearFilterJumpTimerRef.current = null;
+            void (async () => {
               if (!searchJumpMountedRef.current || panelChannelKeyRef.current !== targetChannelKey) {
                 return;
               }
-              jumpToSearchMessageRef.current(messageId);
-            }, 80);
+              if (adHocRejected) {
+                if (panelChannelKey) {
+                  useLocalChatViewStore.getState().clearViews(panelChannelKey, pinSurfaceId);
+                }
+                setFilterId(null);
+              }
+              if (profileRejected) {
+                if (onPaneOverrideChange) {
+                  onPaneOverrideChange(null);
+                } else {
+                  await switchActiveChatProfile(null);
+                }
+              }
+              if (!searchJumpMountedRef.current || panelChannelKeyRef.current !== targetChannelKey) {
+                return;
+              }
+              if (clearFilterJumpTimerRef.current) {
+                clearTimeout(clearFilterJumpTimerRef.current);
+              }
+              clearFilterJumpTimerRef.current = setTimeout(() => {
+                clearFilterJumpTimerRef.current = null;
+                if (
+                  !searchJumpMountedRef.current ||
+                  panelChannelKeyRef.current !== targetChannelKey
+                ) {
+                  return;
+                }
+                jumpToSearchMessageRef.current(messageId);
+              }, 80);
+            })();
           },
         });
         return 'hidden_by_filter';
@@ -3873,7 +3940,18 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
       useAppStore.getState().addToast('Message is older than the chat buffer', 'info');
       return 'missing';
     },
-    [getMessageId, scrollToMessage, filterId, localFilterIds, panelChannelKey, pinSurfaceId, setFilterId],
+    [
+      getMessageId,
+      scrollToMessage,
+      filterId,
+      localFilterIds,
+      panelChannelKey,
+      pinSurfaceId,
+      setFilterId,
+      activeProfile,
+      effectiveChat,
+      onPaneOverrideChange,
+    ],
   );
   useEffect(() => {
     jumpToSearchMessageRef.current = jumpToSearchMessage;
@@ -5187,7 +5265,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // Auto-resize textarea whenever messageInput or matched chat font size changes
   const matchChatFontSize = !IS_MOBILE && (settings.chat_input?.match_chat_font_size ?? false);
   const composerFontSizePx = matchChatFontSize
-    ? Math.max(11, Math.min(28, settings.chat_design?.font_size ?? 14))
+    ? Math.max(11, Math.min(28, effectiveChat.chatDesign?.font_size ?? 14))
     : undefined;
   const showComposerEmotePreview = !IS_MOBILE && (settings.chat_input?.show_emote_preview ?? true);
   const composerEmotes = useMemo(
@@ -6596,6 +6674,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                   )}
                   {activeView !== 'modroom' && (
                     <>
+                  <ChatProfilePopover />
                   <ChatFilterPopover
                     channelKey={panelChannelKey}
                     surfaceId={pinSurfaceId}
@@ -6762,7 +6841,8 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
             onClose={() => setSearchOpen(false)}
           />
         )}
-        {activeView === 'chat' && (blendEnabled || hasActiveFilters) && (
+        {activeView === 'chat' &&
+          (blendEnabled || hasActiveFilters || (headerTucked && activeProfile !== null)) && (
           <div ref={setTopBarEl} style={{ paddingTop: chromeHeight }}>
             {blendEnabled && (
               <BlendBar
@@ -6795,12 +6875,13 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                 }}
               />
             )}
-            {hasActiveFilters && (
+            {(hasActiveFilters || (headerTucked && activeProfile !== null)) && (
               <ChatFilterStrip
                 channelKey={panelChannelKey}
                 surfaceId={pinSurfaceId}
                 filterId={filterId}
                 onFilterIdChange={setFilterId}
+                headerTucked={headerTucked}
               />
             )}
           </div>
@@ -7559,6 +7640,15 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     </>
   );
 };
+
+const ChatWidget = (props: ChatWidgetProps = {}) => (
+  <ChatProfileProvider
+    paneOverride={props.profileId}
+    onPaneOverrideChange={props.onProfileIdChange}
+  >
+    <ChatWidgetInner {...props} />
+  </ChatProfileProvider>
+);
 
 export default ChatWidget;
 

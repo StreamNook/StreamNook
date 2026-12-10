@@ -1042,6 +1042,7 @@ fn after_settings_change(saved: &Settings, favorites_changed: bool) {
     // Recompile chat rules if their groups changed (hash-gated, cheap).
     crate::services::chat_rules::ChatRules::refresh(settings);
     crate::services::streamer_mode::StreamerMode::refresh(settings);
+    crate::services::chat_profiles::ChatProfiles::refresh(settings);
     crate::services::mention_ping::refresh(settings);
     crate::services::mention_inbox::refresh(settings);
     // Mentions while you're away: the server follows the switch and the rule.

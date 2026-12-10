@@ -31,7 +31,18 @@ import {
 import { onSearchJump, takeSearchJump } from '../../stores/chatSearchJumpStore';
 import { classifySearchJumpOutcome } from '../../components/chat/globalSearchRouting';
 import { projectMessageRepeats } from '../../utils/messageRepeat';
-import { isHiddenEvent } from '../../utils/chatEvents';
+import { isHiddenEvent, isModActionRow } from '../../utils/chatEvents';
+import { ChatProfileProvider } from '../../components/chat/ChatProfileContext';
+import {
+  useChatProfileControl,
+  useEffectiveChatSettings,
+} from '../../components/chat/chatProfileContextStore';
+import { ChatProfileIconGlyph } from '../../components/chat/ChatProfileIconGlyph';
+import { switchActiveChatProfile } from '../../stores/chatProfileStore';
+import { passesProfileFilters } from '../../utils/chatProfiles';
+import { sectionIdFromLabel } from '../../components/settings/sectionId';
+import { MobileChatProfileSheet } from './MobileChatProfileSheet';
+import { ChatSettingsSheet } from './ChatSettingsSheet';
 import { useStreamerMode } from '../../utils/streamerMode';
 import { useChatUserStore } from '../../stores/chatUserStore';
 import { parseMessage } from '../../services/twitchChat';
@@ -152,7 +163,7 @@ let lastBuzzed: string | null = null;
  * The stream tab is pointed at the player by `useChatsLifecycle`, once, in the
  * shell: a pane only exists while it is on screen.
  */
-export const MobileChatPane: React.FC<{
+const MobileChatPaneInner: React.FC<{
   readOnly?: boolean;
   strip?: boolean;
   paused?: boolean;
@@ -760,17 +771,25 @@ export const MobileChatPane: React.FC<{
     return match ? match.name || match.expr : null;
   }, [savedFilterId, savedFilters]);
   const hasActiveFilters = activePresets.length > 0 || Boolean(savedFilterId);
-  const repeatSettings = useAppStore((s) => s.settings.message_repeat);
+  const effectiveChat = useEffectiveChatSettings();
+  const { profile: activeProfile } = useChatProfileControl();
+  const [profileSheetOpen, setProfileSheetOpen] = useState(false);
+  const [chatSettingsSection, setChatSettingsSection] = useState<string | null>(null);
+  const pendingManageProfilesRef = useRef(false);
+  const handleOpenProfiles = useCallback(() => setProfileSheetOpen(true), []);
+  const repeatSettings = effectiveChat.messageRepeat;
   const connectedKickLogin = usePlatformAccountStore((s) =>
     s.kick.connected ? (s.kick.name?.toLowerCase() ?? null) : null,
   );
-  const deletedStyle = useAppStore((s) => s.settings.chat_design?.deleted_message_style ?? 'strikethrough');
-  const hideSharedChat = useAppStore((s) => s.settings.chat_design?.hide_shared_chat ?? false);
-  const hiddenEvents = useAppStore((s) => s.settings.chat_events?.hidden_provider_events);
+  const deletedStyle = effectiveChat.chatDesign?.deleted_message_style ?? 'strikethrough';
+  const hideSharedChat = effectiveChat.chatDesign?.hide_shared_chat ?? false;
+  const hiddenEvents = effectiveChat.hiddenProviderEvents;
+  const showModMessages = effectiveChat.showModMessages;
   const streamerModeActive = useStreamerMode((st) => st.active);
   const isRowHidden = useCallback(
     (m: BackendChatMessage): boolean => {
       if (isHiddenEvent(m, hiddenEvents)) return true;
+      if (!showModMessages && isModActionRow(m)) return true;
       if (deletedStyle === 'hidden' && m.id) {
         if (deletedMessageIds.has(m.id)) return true;
         const entry = m.user_id ? clearedUserContexts.get(m.user_id) : undefined;
@@ -784,7 +803,15 @@ export const MobileChatPane: React.FC<{
       }
       return false;
     },
-    [hiddenEvents, deletedStyle, deletedMessageIds, clearedUserContexts, streamerModeActive, hideSharedChat],
+    [
+      hiddenEvents,
+      showModMessages,
+      deletedStyle,
+      deletedMessageIds,
+      clearedUserContexts,
+      streamerModeActive,
+      hideSharedChat,
+    ],
   );
   const filteredMessages = useMemo(() => {
     const visible =
@@ -805,9 +832,27 @@ export const MobileChatPane: React.FC<{
             Boolean(m.metadata?.filter_ids?.includes(savedFilterId)),
         )
       : withHeld;
-    if (localFilterIds.length === 0) return afterSaved;
-    return afterSaved.filter((m) => passesLocalViews(m, localFilterIds));
-  }, [hiddenRows, activeChannel, messages, getMessageId, heldMessages, savedFilterId, localFilterIds]);
+    const afterLocal =
+      localFilterIds.length > 0
+        ? afterSaved.filter((m) => passesLocalViews(m, localFilterIds))
+        : afterSaved;
+    if (
+      effectiveChat.profileFilterIds.length === 0 &&
+      !effectiveChat.profileSavedFilterId
+    ) {
+      return afterLocal;
+    }
+    return afterLocal.filter((m) => passesProfileFilters(m, effectiveChat));
+  }, [
+    hiddenRows,
+    activeChannel,
+    messages,
+    getMessageId,
+    heldMessages,
+    savedFilterId,
+    localFilterIds,
+    effectiveChat,
+  ]);
   const viewerUserId = currentUser?.user_id ?? null;
   const viewerLogin = (currentUser?.login || currentUser?.username)?.toLowerCase() ?? null;
   const repeatProjection = useMemo(
@@ -827,13 +872,13 @@ export const MobileChatPane: React.FC<{
   const shownMessagesRef = useRef(shownMessages);
   const rawMessagesRef = useRef(messages);
   const isRowHiddenRef = useRef(isRowHidden);
-  const activeFiltersRef = useRef({ savedFilterId, localFilterIds });
+  const activeFiltersRef = useRef({ savedFilterId, localFilterIds, activeProfile, effectiveChat });
   useEffect(() => {
     shownMessagesRef.current = shownMessages;
     rawMessagesRef.current = messages;
     isRowHiddenRef.current = isRowHidden;
-    activeFiltersRef.current = { savedFilterId, localFilterIds };
-  }, [shownMessages, messages, isRowHidden, savedFilterId, localFilterIds]);
+    activeFiltersRef.current = { savedFilterId, localFilterIds, activeProfile, effectiveChat };
+  }, [shownMessages, messages, isRowHidden, savedFilterId, localFilterIds, activeProfile, effectiveChat]);
 
   const openThreadSheet = useCallback(
     (rootId: string, parentMsgId: string, context?: ReplyClickContext, resolvedRoot?: ReplyThreadEntry) => {
@@ -1364,20 +1409,32 @@ export const MobileChatPane: React.FC<{
     let clearFilterTimer: ReturnType<typeof setTimeout> | null = null;
     const landOrExplain = (messageId: string) => {
       if (cancelled) return;
-      const { savedFilterId: sf, localFilterIds: lf } = activeFiltersRef.current;
+      const { savedFilterId: sf, localFilterIds: lf, activeProfile: ap, effectiveChat: eff } =
+        activeFiltersRef.current;
+      const rawRow = rawMessagesRef.current.find((m) => getMessageId(m) === messageId);
+      const hasAdHoc = Boolean(sf) || lf.length > 0;
+      const hasProfileFilter =
+        ap !== null && (eff.profileFilterIds.length > 0 || Boolean(eff.profileSavedFilterId));
+      const passesAdHocSaved = (row: (typeof rawRow)) =>
+        !sf ||
+        row === undefined ||
+        typeof row === 'string' ||
+        Boolean(row.automodHeld) ||
+        Boolean(row.own_send) ||
+        !row.metadata?.rules_evaluated ||
+        Boolean(row.metadata?.filter_ids?.includes(sf));
+      const passesAdHocLocal = (row: (typeof rawRow)) =>
+        row === undefined || passesLocalViews(row, lf);
+      const passesProfile = (row: (typeof rawRow)) =>
+        row === undefined || passesProfileFilters(row, eff);
+
       const outcome = classifySearchJumpOutcome({
         visRow: shownMessagesRef.current.find((m) => getMessageId(m) === messageId),
-        rawRow: rawMessagesRef.current.find((m) => getMessageId(m) === messageId),
+        rawRow,
         isRowHidden: (row) => isRowHiddenRef.current(row),
-        hasActiveFilters: Boolean(sf) || lf.length > 0,
-        passesSavedFilter: (row) =>
-          !sf ||
-          typeof row === 'string' ||
-          Boolean(row.automodHeld) ||
-          Boolean(row.own_send) ||
-          !row.metadata?.rules_evaluated ||
-          Boolean(row.metadata?.filter_ids?.includes(sf)),
-        passesLocalFilters: (row) => passesLocalViews(row, lf),
+        hasActiveFilters: hasAdHoc || hasProfileFilter,
+        passesSavedFilter: (row) => passesAdHocSaved(row) && passesProfile(row),
+        passesLocalFilters: (row) => passesAdHocLocal(row) && passesProfile(row),
       });
       if (outcome === 'landed') {
         pause(true, { force: true });
@@ -1389,19 +1446,42 @@ export const MobileChatPane: React.FC<{
         }
         return;
       }
-      if (outcome === 'hidden_by_filter') {
-        useAppStore.getState().addToast('Message is hidden by active filters', 'info', {
-          label: 'Clear filters',
+      if (outcome === 'hidden_by_filter' && rawRow !== undefined) {
+        const adHocRejected =
+          hasAdHoc && (!passesAdHocSaved(rawRow) || !passesAdHocLocal(rawRow));
+        const profileRejected = hasProfileFilter && !passesProfile(rawRow);
+        const message =
+          adHocRejected && profileRejected
+            ? 'Message is hidden by active filters and chat profile'
+            : profileRejected
+              ? 'Message is hidden by active chat profile'
+              : 'Message is hidden by active filters';
+        const label =
+          adHocRejected && profileRejected
+            ? 'Clear filters & profile'
+            : profileRejected
+              ? 'Switch to Default'
+              : 'Clear filters';
+        useAppStore.getState().addToast(message, 'info', {
+          label,
           onClick: () => {
-            if (cancelled) return;
-            useLocalChatViewStore.getState().clearViews(activeChannel);
-            useLocalChatViewStore.getState().setSavedFilter(activeChannel, null);
-            if (clearFilterTimer) clearTimeout(clearFilterTimer);
-            clearFilterTimer = setTimeout(() => {
-              clearFilterTimer = null;
+            void (async () => {
               if (cancelled) return;
-              landOrExplain(messageId);
-            }, 80);
+              if (adHocRejected) {
+                useLocalChatViewStore.getState().clearViews(activeChannel);
+                useLocalChatViewStore.getState().setSavedFilter(activeChannel, null);
+              }
+              if (profileRejected) {
+                await switchActiveChatProfile(null);
+              }
+              if (cancelled) return;
+              if (clearFilterTimer) clearTimeout(clearFilterTimer);
+              clearFilterTimer = setTimeout(() => {
+                clearFilterTimer = null;
+                if (cancelled) return;
+                landOrExplain(messageId);
+              }, 80);
+            })();
           },
         });
         return;
@@ -1514,11 +1594,40 @@ export const MobileChatPane: React.FC<{
   return (
     <div ref={paneRef} data-stack-bottom={topInset} className="flex-1 min-h-0 flex flex-col">
       {strip && <ChatTabStrip />}
-      {!folded && !readOnly && hasActiveFilters && activeChannel && (
+      {!folded && !readOnly && (hasActiveFilters || activeProfile !== null) && activeChannel && (
         <div
           data-mobile-filter-strip=""
           className="shrink-0 flex items-center gap-1.5 overflow-x-auto border-b border-borderSubtle bg-surface/65 px-2.5 py-1.5 backdrop-blur-md"
         >
+          {activeProfile && (
+            <div
+              data-mobile-profile-pill=""
+              className="inline-flex shrink-0 items-center rounded-full border border-accent/35 bg-accent/12 text-[11.5px] font-medium text-accent"
+            >
+              <button
+                type="button"
+                onClick={handleOpenProfiles}
+                aria-label={`Chat profile: ${activeProfile.name}`}
+                className="inline-flex items-center gap-1 py-1 pl-2.5 pr-1 active:opacity-75"
+              >
+                <ChatProfileIconGlyph
+                  icon={activeProfile.icon}
+                  size={11}
+                  weight="fill"
+                  style={activeProfile.color ? { color: activeProfile.color } : undefined}
+                />
+                <span className="max-w-[120px] truncate">{activeProfile.name}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void switchActiveChatProfile(null)}
+                aria-label={`Reset ${activeProfile.name} profile`}
+                className="inline-flex items-center py-1 pl-0.5 pr-2 active:opacity-75"
+              >
+                <X size={10} weight="bold" aria-hidden />
+              </button>
+            </div>
+          )}
           {activePresets.map((view) => (
             <button
               key={view}
@@ -1542,16 +1651,18 @@ export const MobileChatPane: React.FC<{
               <X size={10} weight="bold" className="shrink-0" aria-hidden />
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              useLocalChatViewStore.getState().clearViews(activeChannel);
-              useLocalChatViewStore.getState().setSavedFilter(activeChannel, null);
-            }}
-            className="ml-auto shrink-0 rounded-md px-2 py-1 text-[11.5px] font-medium text-textSecondary active:opacity-75"
-          >
-            Clear
-          </button>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                useLocalChatViewStore.getState().clearViews(activeChannel);
+                useLocalChatViewStore.getState().setSavedFilter(activeChannel, null);
+              }}
+              className="ml-auto shrink-0 rounded-md px-2 py-1 text-[11.5px] font-medium text-textSecondary active:opacity-75"
+            >
+              Clear
+            </button>
+          )}
         </div>
       )}
       <div className="flex-1 min-h-0 relative flex flex-col">
@@ -1708,6 +1819,7 @@ export const MobileChatPane: React.FC<{
           onAddChat={handleAddChat}
           onReload={handleReload}
           onCloseChat={handleCloseChat}
+          onOpenProfiles={handleOpenProfiles}
           paused={paused}
           source={paneSource}
         />
@@ -1769,6 +1881,31 @@ export const MobileChatPane: React.FC<{
         quickSeconds={quickSeconds}
         onCancel={closeFan}
       />
+      <MobileChatProfileSheet
+        open={profileSheetOpen}
+        onClose={() => setProfileSheetOpen(false)}
+        onManageProfiles={() => {
+          pendingManageProfilesRef.current = true;
+          setProfileSheetOpen(false);
+        }}
+        onExited={() => {
+          if (pendingManageProfilesRef.current) {
+            pendingManageProfilesRef.current = false;
+            setChatSettingsSection(sectionIdFromLabel('Chat Profiles'));
+          }
+        }}
+      />
+      <ChatSettingsSheet
+        open={chatSettingsSection !== null}
+        initialSectionId={chatSettingsSection}
+        onClose={() => setChatSettingsSection(null)}
+      />
     </div>
   );
 };
+
+export const MobileChatPane: React.FC<Parameters<typeof MobileChatPaneInner>[0]> = (props) => (
+  <ChatProfileProvider>
+    <MobileChatPaneInner {...props} />
+  </ChatProfileProvider>
+);

@@ -71,6 +71,8 @@ import { mergeSearchBatches, searchPlatforms, type SearchBatch } from '../servic
 import { currentSuggestOff, suggestOn } from './suggestPlatforms';
 import { isYouTubeChannelId, parseChannelInput, parseTikTokLink } from './parseChannelInput';
 import { lookupError, resolveKickSlug, resolveYouTubeIdentifier } from '../services/channelLookup';
+import { switchActiveChatProfile } from '../stores/chatProfileStore';
+import { getProfilesList, summarizeChatProfile } from './chatProfiles';
 
 const LANGUAGE_KEYWORDS = 'language langue idioma sprache português portugues 言語 locale';
 const LOCALE_ALIASES: Record<string, string> = {
@@ -81,6 +83,34 @@ const LOCALE_ALIASES: Record<string, string> = {
   'pt-BR': 'portuguese portugues brazil brasil',
   ja: 'japanese nihongo',
 };
+
+function buildChatProfileQuickActions(): PaletteItem[] {
+  const chatProfiles = useAppStore.getState().settings.chat_profiles;
+  const profiles = getProfilesList(chatProfiles);
+  const items: PaletteItem[] = [
+    {
+      id: 'qa.chatProfile.default',
+      section: 'Quick Actions',
+      title: 'Switch chat profile: Default',
+      subtitle: 'Use base chat settings with no profile overrides',
+      keywords: 'chat profile preset switch default base settings reset',
+      icon: { kind: 'lucide', name: 'sliders-horizontal' },
+      run: () => void switchActiveChatProfile(null),
+    },
+  ];
+  for (const profile of profiles) {
+    items.push({
+      id: `qa.chatProfile.${profile.id}`,
+      section: 'Quick Actions',
+      title: `Switch chat profile: ${profile.name}`,
+      subtitle: summarizeChatProfile(profile),
+      keywords: `chat profile preset switch ${profile.name.toLowerCase()} ${profile.id.toLowerCase()}`,
+      icon: { kind: 'lucide', name: 'sliders-horizontal' },
+      run: () => void switchActiveChatProfile(profile.id),
+    });
+  }
+  return items;
+}
 
 function buildLanguageQuickActions(): PaletteItem[] {
   const { available, detected } = getLocaleSnapshot();
@@ -633,6 +663,7 @@ function buildQuickActions(): PaletteItem[] {
       },
     },
     ...buildLanguageQuickActions(),
+    ...buildChatProfileQuickActions(),
   );
 
   items.push(
@@ -1125,6 +1156,7 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Chat', label: 'Chat · Appearance & Layout', sectionId: sectionIdFromLabel('Chat Placement'), keywords: 'chat appearance layout design placement message layout names badges nicknames emotes links user cards' },
   { tab: 'Chat', label: 'Chat · Events & Cards', sectionId: 'settings-section-chat-events', keywords: 'chat events cards subs resubs watch streaks raids polls predictions hype train fundraisers pinned messages channel points drops youtube' },
   { tab: 'Chat', label: 'Chat · Highlights & Filters', sectionId: sectionIdFromLabel('Mentions & Replies'), keywords: 'chat highlights filters mentions replies chatter highlights phrases usernames badges custom sounds hidden messages bots repeated spam' },
+  { tab: 'Chat', section: 'Chat Profiles', sectionId: sectionIdFromLabel('Chat Profiles'), label: 'Chat profiles', keywords: 'chat profiles presets watching streaming modding fast chat obs auto switch' },
   { tab: 'Chat', label: 'Chat · Input & Tools', sectionId: sectionIdFromLabel('Chat Input'), keywords: 'chat input tools composer tab completion image uploads behavior clip chat replay combined chat custom commands reminders spam pyramid logging' },
   { tab: 'Chat', section: 'Chat Placement', keywords: 'chat placement position where chat sits right left bottom hidden hover reveal reveal on hover slide out' },
   { tab: 'Chat', section: 'Full Screen Chat', keywords: 'full screen chat fullscreen chat button c key bring up chat over full screen video overlay auto-hide hide with the player controls background opacity see-through width side translucent column' },

@@ -222,6 +222,7 @@ const BY_TITLE: Record<string, LucideIcon> = {
   Languages: Languages,
 
   // Chat
+  'Chat profiles': SlidersHorizontal,
   Overlay: PictureInPicture2,
   Layout: PanelRight,
   'Keep screen on': Sun,

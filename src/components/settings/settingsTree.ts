@@ -283,7 +283,8 @@ export const CHAT_SECTION_PAGE: Record<string, ChatSubpage> = {
   Drops: 'events',
   'YouTube Chat': 'events',
 
-  // Highlights & Filters (10)
+  // Highlights & Filters (11)
+  'Chat Profiles': 'highlights',
   'Mentions & Replies': 'highlights',
   'Highlight Appearance': 'highlights',
   'Chatter Highlights': 'highlights',

@@ -21,6 +21,7 @@ pub mod chat_tabs;
 pub mod chat_dock;
 pub mod sounds;
 pub mod chat_identity;
+pub mod chat_profiles;
 pub mod chat_query;
 pub mod moderation_tools;
 pub mod image_upload;

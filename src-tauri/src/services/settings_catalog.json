@@ -417,6 +417,27 @@
   },
   {
    "page": "chat",
+   "section": "Chat Profiles",
+   "title": "Chat profiles",
+   "paths": [
+    "chat_profiles.active_id",
+    "chat_profiles.profiles"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Switch between named presets like Watching, Streaming, Modding, and Fast Chat to adjust chat layout, filters, and events without overwriting your base settings.",
+   "aliases": [
+    "profiles",
+    "chat profile",
+    "presets",
+    "watching",
+    "streaming",
+    "modding",
+    "fast chat"
+   ]
+  },
+  {
+   "page": "chat",
    "section": "Landscape Chat",
    "title": "Layout",
    "paths": [

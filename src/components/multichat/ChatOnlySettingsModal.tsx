@@ -110,6 +110,7 @@ interface ChatOnlySettingsModalProps {
   onClose: () => void;
   /** Which tab to open on. Re-seeded every time the modal opens. */
   initialTab?: SettingsTab;
+  initialSectionId?: string | null;
   /** Whether the activity + mod-log panes keep collecting while closed. */
   keepPanesCollecting: boolean;
   onKeepPanesCollectingChange: (value: boolean) => void;
@@ -119,6 +120,7 @@ export default function ChatOnlySettingsModal({
   open,
   onClose,
   initialTab,
+  initialSectionId,
   keepPanesCollecting,
   onKeepPanesCollectingChange,
 }: ChatOnlySettingsModalProps) {
@@ -145,6 +147,29 @@ export default function ChatOnlySettingsModal({
   }
 
   const searching = query.trim().length > 0;
+
+  useEffect(() => {
+    if (!open || !initialSectionId || tab !== 'chat') return;
+    let cancelled = false;
+    const raf1 = requestAnimationFrame(() => {
+      if (cancelled) return;
+      requestAnimationFrame(() => {
+        if (cancelled) return;
+        const container = contentRef.current;
+        if (!container) return;
+        const el = container.querySelector<HTMLElement>(`#${CSS.escape(initialSectionId)}`);
+        if (!el) return;
+        flashSettingRow(el);
+        const cTop = container.getBoundingClientRect().top;
+        const eTop = el.getBoundingClientRect().top;
+        container.scrollBy({ top: eTop - cTop - 8, behavior: 'smooth' });
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf1);
+    };
+  }, [open, initialSectionId, tab]);
 
   // Esc to close — only while open so it doesn't compete with other Esc consumers.
   useEffect(() => {

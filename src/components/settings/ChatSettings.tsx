@@ -20,6 +20,7 @@ import PanelChannelList from '../plugins/PanelChannelList';
 import { Tooltip } from '../ui/Tooltip';
 import { Dropdown } from '../ui/Dropdown';
 import HighlightPhrasesSettings from './HighlightPhrasesSettings';
+import ChatProfilesSettings from './ChatProfilesSettings';
 import BuiltInHighlightsSettings from './BuiltInHighlightsSettings';
 import UserHighlightsSettings from './UserHighlightsSettings';
 import BadgeHighlightsSettings from './BadgeHighlightsSettings';
@@ -2340,6 +2341,7 @@ const ChatSettings = ({
 
       {show('highlights') && (
       <>
+      <ChatProfilesSettings />
       <SettingsSection
         label="Mentions & Replies"
         description="How a message that mentions you, and a reply, stand out, and how an @name reads in chat."

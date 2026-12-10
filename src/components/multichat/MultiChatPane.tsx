@@ -39,6 +39,8 @@ export interface MultiChatPaneProps {
    *  `pane:<entry key>` in a column, so a pane's pins and its open and folded
    *  cards survive a reorder and never share a key with a pane of the same chat. */
   surfaceId?: string;
+  profileId?: string | null;
+  onProfileIdChange?: (id: string | null | undefined) => void;
 }
 
 const STREAM_POLL_INTERVAL_MS = 30_000;
@@ -51,7 +53,7 @@ interface ChannelUserInfo {
   broadcaster_type?: string;
 }
 
-function TwitchChatPane({ channel, channelId, channelName, isActive, filterId, onFilterIdChange, surfaceId }: MultiChatPaneProps) {
+function TwitchChatPane({ channel, channelId, channelName, isActive, filterId, onFilterIdChange, surfaceId, profileId, onProfileIdChange }: MultiChatPaneProps) {
   const channelKey = channel.toLowerCase();
 
   const [userInfo, setUserInfo] = useState<ChannelUserInfo | null>(null);
@@ -137,6 +139,8 @@ function TwitchChatPane({ channel, channelId, channelName, isActive, filterId, o
       filterId={filterId}
       onFilterIdChange={onFilterIdChange}
       surfaceId={surfaceId}
+      profileId={profileId}
+      onProfileIdChange={onProfileIdChange}
     />
   );
 }
@@ -170,7 +174,7 @@ function metaCommandFor(provider?: ProviderId): string | null {
 // metadata the backend captured from the Kick channel API at resolve time. Uptime
 // ticks live in ChatWidget from `started_at`; viewer count is the resolve-time
 // snapshot until a live refresh lands (the Kick API is Cloudflare-gated).
-function ProviderViaChatWidget({ channel, channelId, channelName, provider, isActive, filterId, onFilterIdChange, surfaceId }: MultiChatPaneProps) {
+function ProviderViaChatWidget({ channel, channelId, channelName, provider, isActive, filterId, onFilterIdChange, surfaceId, profileId, onProfileIdChange }: MultiChatPaneProps) {
   const slug = channel.toLowerCase();
   const [meta, setMeta] = useState<ProviderChannelMeta | null>(null);
   const metaCommand = metaCommandFor(provider);
@@ -248,6 +252,8 @@ function ProviderViaChatWidget({ channel, channelId, channelName, provider, isAc
       filterId={filterId}
       onFilterIdChange={onFilterIdChange}
       surfaceId={surfaceId}
+      profileId={profileId}
+      onProfileIdChange={onProfileIdChange}
     />
   );
 }

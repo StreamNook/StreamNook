@@ -42,10 +42,18 @@ import {
 import { registerChatSearchController } from '../../keybindings/chatSearchController';
 import ChatFilterPopover from '../chat/ChatFilterPopover';
 import ChatFilterStrip from '../chat/ChatFilterStrip';
+import ChatProfilePopover from '../chat/ChatProfilePopover';
+import { ChatProfileProvider } from '../chat/ChatProfileContext';
+import {
+  useChatProfileControl,
+  useEffectiveChatSettings,
+} from '../chat/chatProfileContextStore';
+import { switchActiveChatProfile } from '../../stores/chatProfileStore';
+import { passesProfileFilters } from '../../utils/chatProfiles';
 import ChatSearchBar from '../chat/ChatSearchBar';
 import { classifySearchJumpOutcome } from '../chat/globalSearchRouting';
 import { projectMessageRepeats } from '../../utils/messageRepeat';
-import { isHiddenEvent } from '../../utils/chatEvents';
+import { isHiddenEvent, isModActionRow } from '../../utils/chatEvents';
 import { useStreamerMode } from '../../utils/streamerMode';
 import { initializeBadgeCache } from '../../services/twitchBadges';
 import { usePlatformAccountStore } from '../../stores/platformAccountStore';
@@ -116,7 +124,7 @@ function Check({ checked, indeterminate }: { checked: boolean; indeterminate?: b
   );
 }
 
-export function BlendedChatPane({
+function BlendedChatPaneInner({
   channels,
   readOnly = false,
   transparent = false,
@@ -168,17 +176,20 @@ export function BlendedChatPane({
   useEffect(() => {
     stackBottomRef.current = stackBottom;
   }, [stackBottom]);
-  const showHypeTrain = useAppStore((s) => s.settings.chat_design?.show_hype_train !== false);
+  const effectiveChat = useEffectiveChatSettings();
+  const { profile: activeProfile } = useChatProfileControl();
+  const showHypeTrain = effectiveChat.showHypeTrain;
   const trainList = useMemo(() => [...hypeTrains.values()], [hypeTrains]);
   const localViews = useLocalChatViewStore((s) => s.views);
-  const repeatSettings = useAppStore((s) => s.settings.message_repeat);
+  const repeatSettings = effectiveChat.messageRepeat;
   const currentUser = useAppStore((s) => s.currentUser);
   const connectedKickLogin = usePlatformAccountStore((s) =>
     s.kick.connected ? (s.kick.name?.toLowerCase() ?? null) : null,
   );
-  const deletedStyle = useAppStore((s) => s.settings.chat_design?.deleted_message_style ?? 'strikethrough');
-  const hideSharedChat = useAppStore((s) => s.settings.chat_design?.hide_shared_chat ?? false);
-  const hiddenEvents = useAppStore((s) => s.settings.chat_events?.hidden_provider_events);
+  const deletedStyle = effectiveChat.chatDesign?.deleted_message_style ?? 'strikethrough';
+  const hideSharedChat = effectiveChat.chatDesign?.hide_shared_chat ?? false;
+  const hiddenEvents = effectiveChat.hiddenProviderEvents;
+  const showModMessages = effectiveChat.showModMessages;
   const streamerModeActive = useStreamerMode((st) => st.active);
   const blendedSliceKeys = useMemo(
     () => channels.map((c) => sliceLookupKey(provOf(c), c.channel)),
@@ -208,6 +219,7 @@ export function BlendedChatPane({
   const isRowHidden = useCallback(
     (m: BackendChatMessage): boolean => {
       if (isHiddenEvent(m, hiddenEvents)) return true;
+      if (!showModMessages && isModActionRow(m)) return true;
       if (deletedStyle === 'hidden' && m.id) {
         if (deletedMessageIds.has(m.id)) return true;
         const entry = m.user_id ? clearedUserContexts.get(m.user_id) : undefined;
@@ -221,20 +233,38 @@ export function BlendedChatPane({
       }
       return false;
     },
-    [hiddenEvents, deletedStyle, deletedMessageIds, clearedUserContexts, streamerModeActive, hideSharedChat],
+    [
+      hiddenEvents,
+      showModMessages,
+      deletedStyle,
+      deletedMessageIds,
+      clearedUserContexts,
+      streamerModeActive,
+      hideSharedChat,
+    ],
   );
   const viewerUserId = currentUser?.user_id ?? null;
   const viewerLogin = (currentUser?.login || currentUser?.username)?.toLowerCase() ?? null;
   const filteredMessages = useMemo(() => {
-    if (readOnly) return messages;
-    const base = blendedFilterId
-      ? messages.filter(
+    let base = messages;
+    if (!readOnly) {
+      if (blendedFilterId) {
+        base = base.filter(
           (m) => typeof m !== 'string' && Boolean(m.metadata?.filter_ids?.includes(blendedFilterId)),
-        )
-      : messages;
-    if (blendedFilterIds.length === 0) return base;
-    return base.filter((m) => passesLocalViews(m, blendedFilterIds));
-  }, [readOnly, messages, blendedFilterId, blendedFilterIds]);
+        );
+      }
+      if (blendedFilterIds.length > 0) {
+        base = base.filter((m) => passesLocalViews(m, blendedFilterIds));
+      }
+    }
+    if (
+      effectiveChat.profileFilterIds.length === 0 &&
+      !effectiveChat.profileSavedFilterId
+    ) {
+      return base;
+    }
+    return base.filter((m) => passesProfileFilters(m, effectiveChat));
+  }, [readOnly, messages, blendedFilterId, blendedFilterIds, effectiveChat]);
   const repeatProjection = useMemo(
     () =>
       projectMessageRepeats(filteredMessages, {
@@ -466,47 +496,86 @@ export function BlendedChatPane({
     (messageId: string): ChatSearchJumpOutcome => {
       const visRow = visibleMessagesRef.current.find((m) => getMessageId(m) === messageId);
       const rawRow = messagesRef.current.find((m) => getMessageId(m) === messageId);
+      const hasAdHoc = Boolean(blendedFilterId) || blendedFilterIds.length > 0;
+      const hasProfileFilter =
+        activeProfile !== null &&
+        (effectiveChat.profileFilterIds.length > 0 || Boolean(effectiveChat.profileSavedFilterId));
+      const passesAdHocSaved = (row: (typeof rawRow)) =>
+        !blendedFilterId ||
+        (row !== undefined &&
+          typeof row !== 'string' &&
+          Boolean(row.metadata?.filter_ids?.includes(blendedFilterId)));
+      const passesAdHocLocal = (row: (typeof rawRow)) =>
+        row === undefined || passesLocalViews(row, blendedFilterIds);
+      const passesProfile = (row: (typeof rawRow)) =>
+        row === undefined || passesProfileFilters(row, effectiveChat);
+
       const outcome = classifySearchJumpOutcome({
         visRow,
         rawRow,
         isRowHidden,
-        hasActiveFilters: Boolean(blendedFilterId) || blendedFilterIds.length > 0,
-        passesSavedFilter: (row) =>
-          !blendedFilterId ||
-          (typeof row !== 'string' &&
-            Boolean(row.metadata?.filter_ids?.includes(blendedFilterId))),
-        passesLocalFilters: (row) => passesLocalViews(row, blendedFilterIds),
+        hasActiveFilters: hasAdHoc || hasProfileFilter,
+        passesSavedFilter: (row) => passesAdHocSaved(row) && passesProfile(row),
+        passesLocalFilters: (row) => passesAdHocLocal(row) && passesProfile(row),
       });
       if (outcome === 'landed') {
         handleReplyClick(messageId);
         return 'landed';
       }
-      if (outcome === 'hidden_by_filter') {
+      if (outcome === 'hidden_by_filter' && rawRow !== undefined) {
+        const adHocRejected =
+          hasAdHoc && (!passesAdHocSaved(rawRow) || !passesAdHocLocal(rawRow));
+        const profileRejected = hasProfileFilter && !passesProfile(rawRow);
         const expectedRoomsKey = blendedRoomsKey;
-        useAppStore.getState().addToast('Message is hidden by active filters', 'info', {
-          label: 'Clear filters',
+        const message =
+          adHocRejected && profileRejected
+            ? 'Message is hidden by active filters and chat profile'
+            : profileRejected
+              ? 'Message is hidden by active chat profile'
+              : 'Message is hidden by active filters';
+        const label =
+          adHocRejected && profileRejected
+            ? 'Clear filters & profile'
+            : profileRejected
+              ? 'Switch to Default'
+              : 'Clear filters';
+        useAppStore.getState().addToast(message, 'info', {
+          label,
           onClick: () => {
-            if (
-              !blendedJumpMountedRef.current ||
-              blendedRoomsKeyRef.current !== expectedRoomsKey
-            ) {
-              return;
-            }
-            useLocalChatViewStore.getState().clearViews('blended');
-            setBlendedFilterId(null);
-            if (clearFilterJumpTimerRef.current) {
-              clearTimeout(clearFilterJumpTimerRef.current);
-            }
-            clearFilterJumpTimerRef.current = setTimeout(() => {
-              clearFilterJumpTimerRef.current = null;
+            void (async () => {
               if (
                 !blendedJumpMountedRef.current ||
                 blendedRoomsKeyRef.current !== expectedRoomsKey
               ) {
                 return;
               }
-              jumpToSearchMessageRef.current(messageId);
-            }, 80);
+              if (adHocRejected) {
+                useLocalChatViewStore.getState().clearViews('blended');
+                setBlendedFilterId(null);
+              }
+              if (profileRejected) {
+                await switchActiveChatProfile(null);
+              }
+              if (
+                !blendedJumpMountedRef.current ||
+                blendedRoomsKeyRef.current !== expectedRoomsKey
+              ) {
+                return;
+              }
+              if (clearFilterJumpTimerRef.current) {
+                clearTimeout(clearFilterJumpTimerRef.current);
+              }
+              clearFilterJumpTimerRef.current = setTimeout(() => {
+                clearFilterJumpTimerRef.current = null;
+                if (
+                  !blendedJumpMountedRef.current ||
+                  blendedRoomsKeyRef.current !== expectedRoomsKey
+                ) {
+                  return;
+                }
+                jumpToSearchMessageRef.current(messageId);
+              }, 80);
+            })();
           },
         });
         return 'hidden_by_filter';
@@ -520,7 +589,16 @@ export function BlendedChatPane({
       useAppStore.getState().addToast('Message is older than the chat buffer', 'info');
       return 'missing';
     },
-    [getMessageId, isRowHidden, handleReplyClick, blendedFilterId, blendedFilterIds, blendedRoomsKey],
+    [
+      getMessageId,
+      isRowHidden,
+      handleReplyClick,
+      blendedFilterId,
+      blendedFilterIds,
+      blendedRoomsKey,
+      activeProfile,
+      effectiveChat,
+    ],
   );
   useEffect(() => {
     jumpToSearchMessageRef.current = jumpToSearchMessage;
@@ -1060,6 +1138,7 @@ export function BlendedChatPane({
               Blended chat · {channels.length} {channels.length === 1 ? 'room' : 'rooms'}
             </span>
             <div className="flex shrink-0 items-center gap-1.5">
+              <ChatProfilePopover variant="bar" />
               <ChatFilterPopover
                 channelKey="blended"
                 filterId={blendedFilterId}
@@ -1376,6 +1455,14 @@ export function BlendedChatPane({
       </div>
       )}
     </div>
+  );
+}
+
+export function BlendedChatPane(props: Parameters<typeof BlendedChatPaneInner>[0]) {
+  return (
+    <ChatProfileProvider>
+      <BlendedChatPaneInner {...props} />
+    </ChatProfileProvider>
   );
 }
 

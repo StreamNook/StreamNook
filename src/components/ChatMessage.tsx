@@ -31,6 +31,7 @@ import { usePinStore } from '../stores/pinStore';
 import { getCosmeticsWithFallback } from '../services/cosmeticsCache';
 import type { ThirdPartyBadge as ThirdPartyBadgeType } from '../services/badgeService';
 import { useAppStore } from '../stores/AppStore';
+import { useEffectiveChatSettings } from './chat/chatProfileContextStore';
 import { openExternal } from '../utils/openExternal';
 import { useChatUserStore } from '../stores/chatUserStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -1011,16 +1012,34 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   // slice changes, not on every settings write (player quality, sidebar, etc.
   // previously re-rendered every mounted row - memo does not gate a
   // component's own hook-driven updates).
-  const chatDesign = useAppStore((s) => s.settings.chat_design);
-  // The viewer's badge order (SN-296), from the read above: no store
-  // subscription per row. Keyed by the stored array; `rankForStored` gives
-  // the same object for the same order, so a settings reread with an
-  // unchanged order changes no badge strip's props.
+  const effectiveChat = useEffectiveChatSettings();
+  const chatDesign = effectiveChat.chatDesign;
   const badgeRank = useMemo(() => rankForStored(chatDesign?.badge_order), [chatDesign?.badge_order]);
   const chatBlend = useAppStore((s) => s.settings.chat_blend);
   const chatCustomization = useAppStore((s) => s.settings.chat_customization);
-  const chatHighlights = useAppStore((s) => s.settings.chat_highlights);
-  const chatEvents = useAppStore((s) => s.settings.chat_events);
+  const baseChatHighlights = useAppStore((s) => s.settings.chat_highlights);
+  const chatHighlights = useMemo(
+    () =>
+      effectiveChat.highlightAppearance !== baseChatHighlights?.appearance
+        ? {
+            phrases: [],
+            ...baseChatHighlights,
+            appearance: effectiveChat.highlightAppearance,
+          }
+        : baseChatHighlights,
+    [baseChatHighlights, effectiveChat.highlightAppearance],
+  );
+  const baseChatEvents = useAppStore((s) => s.settings.chat_events);
+  const chatEvents = useMemo(
+    () =>
+      effectiveChat.hiddenProviderEvents !== baseChatEvents?.hidden_provider_events
+        ? {
+            ...baseChatEvents,
+            hidden_provider_events: effectiveChat.hiddenProviderEvents,
+          }
+        : baseChatEvents,
+    [baseChatEvents, effectiveChat.hiddenProviderEvents],
+  );
   const currentUser = useAppStore((s) => s.currentUser);
   // Re-render this row when the StreamNook registry updates (async load / new signup)
   useSyncExternalStore(subscribeStreamNookRegistryVersion, getStreamNookRegistryVersion, getStreamNookRegistryVersion);
@@ -1072,7 +1091,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   const expandGiftSubRecipients = useAppStore((s) => s.settings.expand_gift_sub_recipients ?? true);
   const [giftRecipientsExpanded, setGiftRecipientsExpanded] = useState(false);
 
-  const repeatSettings = useAppStore((s) => s.settings.message_repeat);
+  const repeatSettings = effectiveChat.messageRepeat;
   const repeatCount = repeat?.count ?? 0;
   const repeatParticipants = repeat?.participants;
   const showRepeatCount = repeatCount >= 2;

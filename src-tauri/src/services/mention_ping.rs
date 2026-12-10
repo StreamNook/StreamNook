@@ -398,7 +398,9 @@ pub fn on_live_verdict(
     if !mentioned && !reply_to_me && verdict.highlight_sound.is_none() {
         return;
     }
-    if crate::services::streamer_mode::StreamerMode::is_active() {
+    if crate::services::streamer_mode::StreamerMode::is_active()
+        || crate::services::chat_profiles::ChatProfiles::should_mute_highlight_sounds()
+    {
         return;
     }
     if !mark_seen_id(&msg.id) {
@@ -441,7 +443,9 @@ pub fn on_live_message(msg: &ChatMessage, mentioned: bool, reply_to_me: bool) {
     let Some(config) = CONFIG.read().ok().and_then(|g| g.clone()) else {
         return;
     };
-    if crate::services::streamer_mode::StreamerMode::is_active() {
+    if crate::services::streamer_mode::StreamerMode::is_active()
+        || crate::services::chat_profiles::ChatProfiles::should_mute_highlight_sounds()
+    {
         return;
     }
     let channel = msg.channel.trim_start_matches('#').to_lowercase();

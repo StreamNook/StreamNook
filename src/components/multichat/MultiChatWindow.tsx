@@ -70,6 +70,9 @@ import { useModRoomStore } from '../../stores/modRoomStore';
 import { getCachedAvatar, resolveAvatar } from '../../utils/avatarCache';
 import ErrorBoundary from '../ErrorBoundary';
 import ChatOnlySettingsModal from './ChatOnlySettingsModal';
+import { ManageProfilesProvider } from '../chat/ChatProfileContext';
+import { sanitizePersistedChannelProfile } from '../../utils/chatProfiles';
+import { sectionIdFromLabel } from '../settings/sectionId';
 import MultiChatToasts from './MultiChatToasts';
 import ViewerCounter from './ViewerCounter';
 import MultiChatViewPicker, { type MultiChatView } from './MultiChatViewPicker';
@@ -147,7 +150,10 @@ interface ChannelEntry {
   /** Saved message filter (settings.chat_query.filters id) bound to this
    *  tab's pane, persisted with the window state. */
   filterId?: string | null;
+  profileId?: string | null;
 }
+
+const sanitizePersistedChannelEntry = sanitizePersistedChannelProfile;
 
 /** Composite identity for a tab. Provider-namespaced (`twitch:foo` / `kick:foo`)
  *  so the SAME channel name on two providers — e.g. Twitch + Kick both
@@ -294,12 +300,14 @@ function loadPersistedState(windowId: string | null): PersistedWindowState | nul
     // Old format: just an array of channels. Newer format: { channels, layoutMode }.
     if (Array.isArray(parsed)) {
       return {
-        channels: parsed.filter(
-          (entry): entry is ChannelEntry =>
-            !!entry &&
-            typeof entry === 'object' &&
-            typeof (entry as ChannelEntry).channel === 'string',
-        ),
+        channels: parsed
+          .filter(
+            (entry): entry is ChannelEntry =>
+              !!entry &&
+              typeof entry === 'object' &&
+              typeof (entry as ChannelEntry).channel === 'string',
+          )
+          .map(sanitizePersistedChannelEntry),
         layoutMode: 1,
       };
     }
@@ -311,12 +319,14 @@ function loadPersistedState(windowId: string | null): PersistedWindowState | nul
       const rawHeight = (parsed as any).modLogsHeight;
       const rawActivityHeight = (parsed as any).activityHeight;
       return {
-        channels: (parsed as any).channels.filter(
-          (entry: unknown): entry is ChannelEntry =>
-            !!entry &&
-            typeof entry === 'object' &&
-            typeof (entry as ChannelEntry).channel === 'string',
-        ),
+        channels: (parsed as any).channels
+          .filter(
+            (entry: unknown): entry is ChannelEntry =>
+              !!entry &&
+              typeof entry === 'object' &&
+              typeof (entry as ChannelEntry).channel === 'string',
+          )
+          .map(sanitizePersistedChannelEntry),
         layoutMode,
         showModLogs: typeof rawShow === 'boolean' ? rawShow : undefined,
         modLogsHeight:
@@ -443,13 +453,16 @@ export default function MultiChatWindow() {
   }, []);
   const [params] = useState<ParsedMultiChatParams>(() => parseMultiChatParams());
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
-  // Which tab the settings modal opens on: the gear opens Chat, the composer's
-  // "Log in" badge opens Connections directly.
   const [settingsTab, setSettingsTab] = useState<'chat' | 'connections' | 'panes'>('chat');
-  // The blended composer's per-source "Log in" badge asks to open Account
-  // Connections rather than push a connect button into the chat space.
+  const [settingsSectionId, setSettingsSectionId] = useState<string | null>(null);
+  const openProfilesSettings = useCallback(() => {
+    setSettingsTab('chat');
+    setSettingsSectionId(sectionIdFromLabel('Chat Profiles'));
+    setSettingsOpen(true);
+  }, []);
   useEffect(() => {
     const openConnections = () => {
+      setSettingsSectionId(null);
       setSettingsTab('connections');
       setSettingsOpen(true);
     };
@@ -2021,6 +2034,7 @@ export default function MultiChatWindow() {
   );
 
   return (
+    <ManageProfilesProvider onManageProfiles={openProfilesSettings}>
     <div className="flex h-screen flex-col bg-background text-textPrimary">
       {/* Badge clicks here open their card in this window, not main. */}
       <BadgeSpotlightHost />
@@ -2085,6 +2099,7 @@ export default function MultiChatWindow() {
         onMinimize={minimizeWindow}
         onMaximize={toggleMaximize}
         onOpenSettings={() => {
+          setSettingsSectionId(null);
           setSettingsTab('chat');
           setSettingsOpen(true);
         }}
@@ -2101,6 +2116,7 @@ export default function MultiChatWindow() {
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         initialTab={settingsTab}
+        initialSectionId={settingsSectionId}
         keepPanesCollecting={keepPanesCollecting}
         onKeepPanesCollectingChange={updateKeepPanesCollecting}
       />
@@ -2437,6 +2453,20 @@ export default function MultiChatWindow() {
                           prev.map((e) => (entryKey(e) === k ? { ...e, filterId: id } : e)),
                         );
                       }}
+                      profileId={entry.profileId}
+                      onProfileIdChange={(nextId) => {
+                        setChannels((prev) =>
+                          prev.map((e) => {
+                            if (entryKey(e) !== k) return e;
+                            if (nextId === undefined) {
+                              const copy = { ...e };
+                              delete copy.profileId;
+                              return copy;
+                            }
+                            return { ...e, profileId: nextId };
+                          }),
+                        );
+                      }}
                     />
                   </ErrorBoundary>
                 );
@@ -2467,6 +2497,21 @@ export default function MultiChatWindow() {
                       const key = entryKey(entry);
                       setChannels((prev) =>
                         prev.map((e) => (entryKey(e) === key ? { ...e, filterId: id } : e)),
+                      );
+                    }}
+                    profileId={entry.profileId}
+                    onProfileIdChange={(nextId) => {
+                      const key = entryKey(entry);
+                      setChannels((prev) =>
+                        prev.map((e) => {
+                          if (entryKey(e) !== key) return e;
+                          if (nextId === undefined) {
+                            const copy = { ...e };
+                            delete copy.profileId;
+                            return copy;
+                          }
+                          return { ...e, profileId: nextId };
+                        }),
                       );
                     }}
                   />
@@ -2544,6 +2589,7 @@ export default function MultiChatWindow() {
           dock-slot contributions (e.g. a docked reference-list column). */}
       <PluginUiHost />
     </div>
+    </ManageProfilesProvider>
   );
 }
 

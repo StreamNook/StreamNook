@@ -159,6 +159,7 @@ interface Props {
   onReload: () => void;
   /** Absent for the stream-following tab, which is not closable. */
   onCloseChat?: () => void;
+  onOpenProfiles?: () => void;
   /** Which chat's inbox sheet the tray opens. */
   inboxSurface?: InboxSurface;
   /** The pane is mounted but out of sight: the stream manager is not read. */
@@ -208,6 +209,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
   onAddChat,
   onReload,
   onCloseChat,
+  onOpenProfiles,
   inboxSurface = 'watch',
   paused = false,
   source = '',
@@ -1504,6 +1506,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
         onModeration={channel && channelId && isTwitch && isModerator ? () => setModerationOpen(true) : undefined}
         onShowPinned={hiddenPinWaiting ? () => pins.setOpen(true) : undefined}
         onCloseChat={onCloseChat}
+        onOpenProfiles={onOpenProfiles}
         inbox={trayFolded ? { unread: inboxUnread, open: () => toggleInboxSheet(inboxSurface) } : undefined}
       />
       {channel && channelId && isTwitch && isModerator && (

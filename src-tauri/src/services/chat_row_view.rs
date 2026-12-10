@@ -1452,102 +1452,100 @@ fn kick_badge_title(name: &str) -> String {
 fn badges(msg: &ChatMessage, prefs: &Prefs, worn: Option<&WornView>) -> Vec<ViewBadge> {
     let mut out = Vec::new();
     let twitch = msg.provider.is_empty() || msg.provider == "twitch";
-    if prefs.show_badges {
-        let room = msg
-            .metadata
-            .source_room_id
-            .as_deref()
-            .or_else(|| msg.tags.get("source-room-id").map(String::as_str))
-            .or_else(|| msg.tags.get("room-id").map(String::as_str));
-        for badge in &msg.badges {
-            let carried = badge.image_url_2x.as_ref().or(badge.image_url_4x.as_ref()).or(badge.image_url_1x.as_ref());
-            if let Some(url) = carried.filter(|u| !u.is_empty()) {
-                let provider = if twitch { "twitch".to_string() } else { msg.provider.clone() };
-                let badge_id = if badge.version.is_empty() { badge.name.clone() } else { format!("{}/{}", badge.name, badge.version) };
-                let fallback_art = twitch.then(|| twitch_badge_sizes(room, &badge.name, &badge.version)).flatten();
-                let title = badge
-                    .title
-                    .clone()
-                    .filter(|t| !t.is_empty())
-                    .or_else(|| fallback_art.as_ref().map(|a| a.title.clone()))
-                    .unwrap_or_default();
-                let id = non_empty_opt(Some(&badge_id));
-                let large_url = badge
-                    .image_url_4x
-                    .as_deref()
-                    .and_then(|u| distinct_large(url, u))
-                    .or_else(|| fallback_art.as_ref().and_then(|a| distinct_large(url, &a.x4)));
-                let description = distinct_description(&title, badge.description.as_deref())
-                    .or_else(|| fallback_art.as_ref().and_then(|a| distinct_description(&title, Some(&a.description))));
-                let click_url = fallback_art.as_ref().and_then(|a| non_empty_opt(a.click_url.as_deref()));
+    let room = msg
+        .metadata
+        .source_room_id
+        .as_deref()
+        .or_else(|| msg.tags.get("source-room-id").map(String::as_str))
+        .or_else(|| msg.tags.get("room-id").map(String::as_str));
+    for badge in &msg.badges {
+        let carried = badge.image_url_2x.as_ref().or(badge.image_url_4x.as_ref()).or(badge.image_url_1x.as_ref());
+        if let Some(url) = carried.filter(|u| !u.is_empty()) {
+            let provider = if twitch { "twitch".to_string() } else { msg.provider.clone() };
+            let badge_id = if badge.version.is_empty() { badge.name.clone() } else { format!("{}/{}", badge.name, badge.version) };
+            let fallback_art = twitch.then(|| twitch_badge_sizes(room, &badge.name, &badge.version)).flatten();
+            let title = badge
+                .title
+                .clone()
+                .filter(|t| !t.is_empty())
+                .or_else(|| fallback_art.as_ref().map(|a| a.title.clone()))
+                .unwrap_or_default();
+            let id = non_empty_opt(Some(&badge_id));
+            let large_url = badge
+                .image_url_4x
+                .as_deref()
+                .and_then(|u| distinct_large(url, u))
+                .or_else(|| fallback_art.as_ref().and_then(|a| distinct_large(url, &a.x4)));
+            let description = distinct_description(&title, badge.description.as_deref())
+                .or_else(|| fallback_art.as_ref().and_then(|a| distinct_description(&title, Some(&a.description))));
+            let click_url = fallback_art.as_ref().and_then(|a| non_empty_opt(a.click_url.as_deref()));
+            out.push(ViewBadge {
+                url: url.clone(),
+                title,
+                role: crate::services::badge_fold::fold_kind(&provider, &badge.name)
+                    == crate::services::badge_fold::FoldKind::Role,
+                provider,
+                source: PLATFORM_TIER.to_string(),
+                rank: 0,
+                id,
+                large_url,
+                description,
+                click_url,
+            });
+        } else if twitch {
+            if let Some(art) = twitch_badge_sizes(room, &badge.name, &badge.version) {
+                let large_url = distinct_large(&art.x2, &art.x4);
+                let description = distinct_description(&art.title, Some(&art.description));
+                let click_url = non_empty_opt(art.click_url.as_deref());
                 out.push(ViewBadge {
-                    url: url.clone(),
-                    title,
-                    role: crate::services::badge_fold::fold_kind(&provider, &badge.name)
+                    url: art.x2,
+                    title: art.title,
+                    role: crate::services::badge_fold::fold_kind("twitch", &badge.name)
                         == crate::services::badge_fold::FoldKind::Role,
-                    provider,
+                    provider: "twitch".to_string(),
                     source: PLATFORM_TIER.to_string(),
                     rank: 0,
-                    id,
+                    id: Some(format!("{}/{}", badge.name, badge.version)),
                     large_url,
                     description,
                     click_url,
                 });
-            } else if twitch {
-                if let Some(art) = twitch_badge_sizes(room, &badge.name, &badge.version) {
-                    let large_url = distinct_large(&art.x2, &art.x4);
-                    let description = distinct_description(&art.title, Some(&art.description));
-                    let click_url = non_empty_opt(art.click_url.as_deref());
-                    out.push(ViewBadge {
-                        url: art.x2,
-                        title: art.title,
-                        role: crate::services::badge_fold::fold_kind("twitch", &badge.name)
-                            == crate::services::badge_fold::FoldKind::Role,
-                        provider: "twitch".to_string(),
-                        source: PLATFORM_TIER.to_string(),
-                        rank: 0,
-                        id: Some(format!("{}/{}", badge.name, badge.version)),
-                        large_url,
-                        description,
-                        click_url,
-                    });
-                }
-            } else if msg.provider == "kick" {
-                if let Some(url) = kick_badge_art(&badge.name) {
-                    let title = badge.title.clone().unwrap_or_else(|| kick_badge_title(&badge.name));
-                    let description = distinct_description(&title, badge.description.as_deref());
-                    out.push(ViewBadge {
-                        url,
-                        title,
-                        role: crate::services::badge_fold::fold_kind("kick", &badge.name)
-                            == crate::services::badge_fold::FoldKind::Role,
-                        provider: "kick".to_string(),
-                        source: PLATFORM_TIER.to_string(),
-                        rank: 0,
-                        id: non_empty_opt(Some(&badge.name)),
-                        large_url: None,
-                        description,
-                        click_url: None,
-                    });
-                }
-            } else if msg.provider == "youtube" {
-                if let Some(url) = youtube_badge_art(&badge.name) {
-                    let title = badge.title.clone().unwrap_or_else(|| kick_badge_title(&badge.name));
-                    let description = distinct_description(&title, badge.description.as_deref());
-                    out.push(ViewBadge {
-                        url,
-                        title,
-                        role: crate::services::badge_fold::fold_kind("youtube", &badge.name)
-                            == crate::services::badge_fold::FoldKind::Role,
-                        provider: "youtube".to_string(),
-                        source: PLATFORM_TIER.to_string(),
-                        rank: 0,
-                        id: non_empty_opt(Some(&badge.name)),
-                        large_url: None,
-                        description,
-                        click_url: None,
-                    });
-                }
+            }
+        } else if msg.provider == "kick" {
+            if let Some(url) = kick_badge_art(&badge.name) {
+                let title = badge.title.clone().unwrap_or_else(|| kick_badge_title(&badge.name));
+                let description = distinct_description(&title, badge.description.as_deref());
+                out.push(ViewBadge {
+                    url,
+                    title,
+                    role: crate::services::badge_fold::fold_kind("kick", &badge.name)
+                        == crate::services::badge_fold::FoldKind::Role,
+                    provider: "kick".to_string(),
+                    source: PLATFORM_TIER.to_string(),
+                    rank: 0,
+                    id: non_empty_opt(Some(&badge.name)),
+                    large_url: None,
+                    description,
+                    click_url: None,
+                });
+            }
+        } else if msg.provider == "youtube" {
+            if let Some(url) = youtube_badge_art(&badge.name) {
+                let title = badge.title.clone().unwrap_or_else(|| kick_badge_title(&badge.name));
+                let description = distinct_description(&title, badge.description.as_deref());
+                out.push(ViewBadge {
+                    url,
+                    title,
+                    role: crate::services::badge_fold::fold_kind("youtube", &badge.name)
+                        == crate::services::badge_fold::FoldKind::Role,
+                    provider: "youtube".to_string(),
+                    source: PLATFORM_TIER.to_string(),
+                    rank: 0,
+                    id: non_empty_opt(Some(&badge.name)),
+                    large_url: None,
+                    description,
+                    click_url: None,
+                });
             }
         }
     }

@@ -26,6 +26,7 @@ import {
 } from 'framer-motion';
 import { SpeakerHigh, SpeakerSlash, X } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
+import { useEffectiveChatSettings } from '../../components/chat/chatProfileContextStore';
 import { backTakenBeforePlayer, useMobileNavStore } from '../navStore';
 import { useRoomPins } from '../chat/useRoomPins';
 import { useChatTabsStore } from '../chat/chatTabsStore';
@@ -242,16 +243,15 @@ export const WatchScreen: React.FC = () => {
   // The hype train's level-up confetti, thrown over the chat column as on
   // desktop (ChatWidget): some lands on the composer's controls and stays
   // until a finger brushes or taps it off. `burst` counts level-ups.
-  const showHypeTrain = useAppStore((s) => s.settings.chat_design?.show_hype_train !== false);
-  const hypeConfettiEnabled = useAppStore(
-    (s) => s.settings.chat_design?.show_hype_train !== false && s.settings.chat_design?.hype_confetti !== false,
-  );
+  const { showHypeTrain, hypeConfettiEnabled } = useEffectiveChatSettings();
   const [hypeConfetti, setHypeConfetti] = useState<{ burst: number; golden: boolean; colors: string[] } | null>(null);
-  const throwHypeConfetti = useCallback((golden: boolean, colors: string[]) => {
-    const design = useAppStore.getState().settings.chat_design;
-    if (design?.show_hype_train === false || design?.hype_confetti === false) return;
-    setHypeConfetti((prev) => ({ burst: (prev?.burst ?? 0) + 1, golden, colors }));
-  }, []);
+  const throwHypeConfetti = useCallback(
+    (golden: boolean, colors: string[]) => {
+      if (!hypeConfettiEnabled) return;
+      setHypeConfetti((prev) => ({ burst: (prev?.burst ?? 0) + 1, golden, colors }));
+    },
+    [hypeConfettiEnabled],
+  );
   const hypeConfettiDone = useCallback(() => setHypeConfetti(null), []);
   const confettiClearAfter = useConfettiClearMs();
   const [pip, setPip] = useState(false);

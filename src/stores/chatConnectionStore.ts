@@ -2730,16 +2730,11 @@ function handleWsMessage(raw: string) {
         const ch = (parsed.channel as string | undefined)?.toLowerCase();
         const modSettings = useAppStore.getState().settings.moderation;
         const ignoreClear = modSettings?.ignore_clear_chat ?? false;
-        const showModMsgs = modSettings?.show_mod_messages ?? false;
         const apply = (slice: ChannelSlice) => {
           if (!ignoreClear) slice.deletedMessageIds = new Set(slice.deletedMessageIds).add(parsed.target_msg_id);
         };
         if (ch) withSlice(ch, apply);
         else for (const s of useChatConnectionStore.getState().channels.values()) apply(s);
-        // The frame may not carry the author/text (Kick's delete event only gives
-        // the message id), so recover them from chat history by that id — the
-        // message is still in the slice (deletion only marks it, doesn't drop it).
-        // Twitch's IRC CLEARMSG already includes both, so this only fills the gaps.
         let delLogin = (parsed.login as string | undefined) || undefined;
         let delMessage = (parsed.message as string | undefined) || undefined;
         if ((!delLogin || !delMessage) && ch) {
@@ -2752,12 +2747,10 @@ function handleWsMessage(raw: string) {
             delMessage = delMessage || hit.content;
           }
         }
-        if (showModMsgs && ch) {
+        if (ch) {
           const joinKey = modJoinKey(ch, 'msg', String(parsed.target_msg_id));
           const named = takePendingModEntry(joinKey);
           const who = delLogin ?? 'a user';
-          // Kick's auto-mod deletes name the rule that was violated; saying so
-          // beats "by a moderator" when no human was involved.
           const why = (parsed.reason as string) || '';
           const rowId = injectSystemMessage(
             ch,
@@ -2768,6 +2761,8 @@ function handleWsMessage(raw: string) {
                 : `${who}'s message was deleted by a moderator.`,
             undefined,
             systemSourceFor(ch),
+            undefined,
+            { 'sn-mod-action': '1' },
           );
           if (!named) noteModJoin(joinKey, rowId);
         }
@@ -2797,7 +2792,6 @@ function handleWsMessage(raw: string) {
         const ch = (parsed.channel as string | undefined)?.toLowerCase();
         const modSettings = useAppStore.getState().settings.moderation;
         const ignoreClear = modSettings?.ignore_clear_chat ?? false;
-        const showModMsgs = modSettings?.show_mod_messages ?? false;
         // A moderator's EventSub entry for this same action may have landed
         // first; it names who acted and why.
         const joinKey = ch
@@ -2842,9 +2836,11 @@ function handleWsMessage(raw: string) {
         if (ch) withSlice(ch, apply);
         else for (const s of useChatConnectionStore.getState().channels.values()) apply(s);
         let modRowId: string | null = null;
-        if (showModMsgs && ch && named) {
-          modRowId = injectSystemMessage(ch, namedModLine(named));
-        } else if (showModMsgs && ch && parsed.target_user_id) {
+        if (ch && named) {
+          modRowId = injectSystemMessage(ch, namedModLine(named), undefined, undefined, undefined, {
+            'sn-mod-action': '1',
+          });
+        } else if (ch && parsed.target_user_id) {
           const who = parsed.target_user ?? 'A user';
           let line: string;
           if (parsed.ban_duration !== undefined && parsed.ban_duration !== null) {
@@ -2858,9 +2854,18 @@ function handleWsMessage(raw: string) {
           } else {
             line = `${who} was banned.`;
           }
-          modRowId = injectSystemMessage(ch, line);
-        } else if (showModMsgs && ch && !parsed.target_user_id) {
-          modRowId = injectSystemMessage(ch, 'Chat was cleared by a moderator.');
+          modRowId = injectSystemMessage(ch, line, undefined, undefined, undefined, {
+            'sn-mod-action': '1',
+          });
+        } else if (ch && !parsed.target_user_id) {
+          modRowId = injectSystemMessage(
+            ch,
+            'Chat was cleared by a moderator.',
+            undefined,
+            undefined,
+            undefined,
+            { 'sn-mod-action': '1' },
+          );
         }
         // IRC first: keep the struck rows and the line ready for the name.
         if (joinKey && !named) noteModJoin(joinKey, modRowId);
@@ -4537,20 +4542,14 @@ export function injectSystemMessage(
   channel: string,
   message: string,
   songCard?: SongMatch,
-  // Which platform is speaking. Defaults to Twitch so every existing caller is
-  // unchanged; a provider pane passes its own so the row doesn't sign itself
-  // "Twitch" on a Kick or YouTube channel.
   source?: { label: string; color: string },
-  // A 7TV emote set change, carried whole so a stream overlay can draw it as
-  // a 7TV event instead of reading this row's text.
   seventvEmoteChange?: SeventvEmoteChange,
+  extraTags?: Record<string, string>,
 ): string {
   const sysMsgId = `sys-cmd-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
   withSlice(channel, (slice) => {
     pushMessage(slice, {
       id: sysMsgId,
-      // Stamped so chronological backfill insertion can order gap messages
-      // around system rows (e.g. the disconnect marker) instead of past them.
       timestamp: String(Date.now()),
       username: 'System',
       display_name: source?.label ?? 'Twitch',
@@ -4564,9 +4563,10 @@ export function injectSystemMessage(
       is_from_shared_chat: false,
       songCard,
       ...(seventvEmoteChange ? { seventvEmoteChange } : {}),
-      tags: new Map([
+      tags: new Map<string, string>([
         ['user-id', 'tw-system'],
         ['id', sysMsgId],
+        ...(extraTags ? Object.entries(extraTags) : []),
       ]),
     });
     slice.seenMessageIds.add(sysMsgId);
@@ -4699,9 +4699,10 @@ export function applyRoomModLog(entry: RoomModLogEntry, now = Date.now()): void 
     });
     return;
   }
-  const showModMsgs = useAppStore.getState().settings.moderation?.show_mod_messages ?? false;
-  if (showModMsgs && EVENTSUB_ONLY_ROWS.has(entry.action)) {
-    injectSystemMessage(channel, namedModLine(entry));
+  if (EVENTSUB_ONLY_ROWS.has(entry.action)) {
+    injectSystemMessage(channel, namedModLine(entry), undefined, undefined, undefined, {
+      'sn-mod-action': '1',
+    });
   }
 }
 

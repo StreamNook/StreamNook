@@ -6,6 +6,7 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { Logger } from './logger';
 import { isStreamerModeActive } from './streamerMode';
+import { isProfileHighlightSoundsMuted } from '../stores/chatProfileStore';
 
 type RetroId = 'morse' | 'pager' | 'flip' | 'arcade' | 'gadget' | 'ringtone' | 'granvals';
 export type SoundId = 'boop' | 'tick' | 'soft' | 'whisper' | 'gentle' | RetroId;
@@ -396,7 +397,7 @@ export function playSoundThrottled({
 }: SoundPlayOptions): void {
   if (!soundId || fromBackfill) return;
   // Streamer mode: no pings on stream.
-  if (isStreamerModeActive()) return;
+  if (isStreamerModeActive() || isProfileHighlightSoundsMuted()) return;
   const ageAnchor =
     receivedAtMs != null && Number.isFinite(receivedAtMs)
       ? receivedAtMs

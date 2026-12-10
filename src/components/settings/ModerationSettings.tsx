@@ -3,6 +3,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
 import { SettingsSection, SettingsRow, SegmentedSelect } from './_primitives';
+import { Dropdown } from '../ui/Dropdown';
+import { getProfilesList } from '../../utils/chatProfiles';
 import { SubControl, SubControls } from '../plugins/settingsPageKit';
 import { MOD_LOG_CATEGORIES, MOD_LOG_STYLES, highlightContainerStyle } from '../../utils/modLogCategories';
 import { Tooltip } from '../ui/Tooltip';
@@ -144,6 +146,35 @@ const ModerationSettings = () => {
             ]}
           />
         </SettingsRow>
+        {!IS_MOBILE && (
+          <SettingsRow
+            title="Auto-switch profile when live"
+            description="Switch to a chat profile automatically while broadcasting software is running, even when Streamer Mode privacy hiding is off."
+          >
+            <Dropdown
+              ariaLabel="Auto-switch profile when live"
+              value={settings.chat_profiles?.auto_streaming_profile_id ?? ''}
+              onChange={(val) =>
+                updateSettings({
+                  ...settings,
+                  chat_profiles: {
+                    active_id: settings.chat_profiles?.active_id ?? null,
+                    auto_streaming_profile_id: val || null,
+                    profiles: getProfilesList(settings.chat_profiles),
+                  },
+                })
+              }
+              options={[
+                { value: '', label: 'Off' },
+                ...getProfilesList(settings.chat_profiles).map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                })),
+              ]}
+              className="w-full"
+            />
+          </SettingsRow>
+        )}
       </SettingsSection>
 
       <SettingsSection

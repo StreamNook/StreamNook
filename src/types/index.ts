@@ -1793,6 +1793,50 @@ export interface ChatQuerySettings {
   history_cap?: number;
 }
 
+export type ChatProfileIcon =
+  | 'eye'
+  | 'broadcast'
+  | 'shield'
+  | 'lightning'
+  | 'sparkle'
+  | 'sliders';
+
+export interface ChatProfileOverrides {
+  font_size?: number;
+  message_spacing?: number;
+  show_timestamps?: boolean;
+  show_badges?: boolean;
+  animate_emotes?: 'always' | 'hover' | 'never';
+  emote_words?: 'off' | 'under' | 'after' | 'chips';
+  deleted_message_style?: 'strikethrough' | 'hidden' | 'dimmed' | 'italic' | 'keep';
+  repeat_mode?: RepeatDisplayMode;
+  show_hype_train?: boolean;
+  highlight_display_style?: HighlightDisplayStyle;
+  hide_shared_chat?: boolean;
+  hidden_provider_events?: string[];
+  show_mod_messages?: boolean;
+  mod_line_buttons?: boolean;
+  mute_highlight_sounds?: boolean;
+  hide_bots?: boolean;
+  hide_commands?: boolean;
+  filter_preset?: string;
+}
+
+export interface ChatProfile {
+  id: string;
+  name: string;
+  icon: string;
+  color?: string | null;
+  builtin?: boolean;
+  overrides: ChatProfileOverrides;
+}
+
+export interface ChatProfilesSettings {
+  active_id: string | null;
+  auto_streaming_profile_id: string | null;
+  profiles: ChatProfile[];
+}
+
 // Which rows the chat user card shows. Everything defaults to on, so a user
 // who never opens this sees the card exactly as it has always looked.
 export interface UserCardSettings {
@@ -1968,6 +2012,7 @@ export interface Settings {
   automations?: Automations;
   /** Automation preferences, written field by field. */
   automation_prefs?: AutomationPrefs;
+  chat_profiles?: ChatProfilesSettings;
   /** The phones' Chats screen keeps the screen on while in front, until 30 min pass with no touch. Default on. */
   chats_keep_screen_on?: boolean;
   live_notifications?: LiveNotificationSettings;

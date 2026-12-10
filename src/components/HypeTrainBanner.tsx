@@ -10,6 +10,7 @@ import { formatShortCount } from '../utils/streamStats';
 import { fitHeaderDensity } from './chat/fitHeaderDensity';
 import { GLAZE_BANNER } from './ui/glazeButtons';
 import { useAppStore } from '../stores/AppStore';
+import { useEffectiveChatSettings } from './chat/chatProfileContextStore';
 import { usePerformanceQuiet } from '../utils/lowPower';
 import { parseBadges } from '../services/twitchBadges';
 import { confettiColors, justStarted, lookName, namesTrain, paletteStyle, trainPalette } from '../utils/hypeTrainLook';
@@ -249,9 +250,7 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
   const shown = isLevelUpCelebration ? 100 : percentage;
   // The top row makes way for crossing words: a level-up's, or a kickoff's.
   const wordsUp = isLevelUpCelebration || !!kickoff;
-  const hypeConfettiEnabled = useAppStore(
-    (s) => s.settings.chat_design?.show_hype_train !== false && s.settings.chat_design?.hype_confetti !== false,
-  );
+  const { hypeConfettiEnabled } = useEffectiveChatSettings();
 
   return (
     <>

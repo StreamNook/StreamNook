@@ -17,6 +17,7 @@ const TAB_FILES: Record<string, string[]> = {
   Interface: ['InterfaceSettings', 'CompactViewSettings'],
   Chat: [
     'ChatSettings',
+    'ChatProfilesSettings',
     'ImageUploadSettings',
     'HighlightAppearanceSettings',
     'CustomSoundsSettings',
