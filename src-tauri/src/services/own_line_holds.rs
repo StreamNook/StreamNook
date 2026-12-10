@@ -20,8 +20,8 @@ pub const KEEP_FOR: Duration = Duration::from_secs(10 * 60);
 /// At most this many settled message ids per room.
 pub const MAX_SETTLED: usize = 32;
 
-pub const DENIED_REASON: &str = "A moderator didn't approve this message.";
-pub const INVALID_REASON: &str = "This message can't be posted.";
+pub const DENIED_REASON: &str = "a moderator didn't approve it";
+pub const INVALID_REASON: &str = "it can't be posted";
 
 /// A line AutoMod is holding, as the send knew it.
 #[derive(Debug, Clone, Copy)]
@@ -32,6 +32,9 @@ pub struct HeldLine<'a> {
     pub local_id: &'a str,
     pub text: &'a str,
     pub reply: bool,
+    /// The line as written on this IRC connection, which gets no echo: an
+    /// approval records it. None for a Helix send, whose echo records it.
+    pub wire: Option<&'a str>,
 }
 
 #[derive(Debug, Clone)]
@@ -41,7 +44,23 @@ struct Pending {
     sender_id: String,
     text: String,
     reply: bool,
+    wire: Option<String>,
     at: Instant,
+}
+
+/// A moderator's decision, matched to its line: the frame for its row, and
+/// the line to record when an approved line will get no echo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HoldDecision {
+    pub frame: OwnLineFrame,
+    /// `(channel, wire)` for the chat log, history and plugins.
+    pub record: Option<(String, String)>,
+}
+
+impl HoldDecision {
+    pub fn local_id(&self) -> &str {
+        self.frame.local_id()
+    }
 }
 
 #[derive(Debug, Default)]
@@ -124,6 +143,7 @@ impl OwnLineHolds {
             sender_id: line.sender_id.to_string(),
             text: typed_text(line.text).to_string(),
             reply: line.reply,
+            wire: line.wire.map(str::to_string),
             at: now,
         });
         while room.pending.len() > MAX_PER_ROOM {
@@ -132,8 +152,8 @@ impl OwnLineHolds {
         first
     }
 
-    /// A `channel.chat.user_message_update` event: the frame for the line it
-    /// settles, or None when it matches no pending line.
+    /// A `channel.chat.user_message_update` event: the decision for the line
+    /// it settles, or None when it matches no pending line.
     pub fn on_update(
         &mut self,
         room_id: &str,
@@ -142,7 +162,7 @@ impl OwnLineHolds {
         message_id: &str,
         text: &str,
         now: Instant,
-    ) -> Option<OwnLineFrame> {
+    ) -> Option<HoldDecision> {
         let room = self.rooms.get_mut(room_id)?;
         room.purge(now);
         if room.settled(message_id) {
@@ -157,21 +177,28 @@ impl OwnLineHolds {
         let line = room.take_match(user_id, text)?;
         room.settle(message_id, now);
         Some(match (code, reason) {
-            (Some(code), Some(reason)) => OwnLineFrame::Refused {
-                channel: line.channel,
-                local_id: line.local_id,
-                kind: RefusalKind::Refused,
-                code: code.to_string(),
-                reason: reason.to_string(),
-                text: line.text,
-                reply_parent_id: None,
-                slow_mode_wait_ms: None,
+            (Some(code), Some(reason)) => HoldDecision {
+                frame: OwnLineFrame::Refused {
+                    channel: line.channel,
+                    local_id: line.local_id,
+                    kind: RefusalKind::Refused,
+                    code: code.to_string(),
+                    reason: reason.to_string(),
+                    text: line.text,
+                    reply_parent_id: None,
+                    slow_mode_wait_ms: None,
+                    overrides_message_id: None,
+                },
+                record: None,
             },
-            _ => OwnLineFrame::Accepted {
-                channel: line.channel,
-                local_id: line.local_id,
-                message_id: message_id.to_string(),
-                approved: true,
+            _ => HoldDecision {
+                record: line.wire.map(|wire| (line.channel.clone(), wire)),
+                frame: OwnLineFrame::Accepted {
+                    channel: line.channel,
+                    local_id: line.local_id,
+                    message_id: message_id.to_string(),
+                    approved: true,
+                },
             },
         })
     }
@@ -266,6 +293,7 @@ mod tests {
             local_id,
             text,
             reply,
+            wire: None,
         }
     }
 
@@ -296,7 +324,7 @@ mod tests {
             .on_update("r1", "me", "approved", "m-a", "one", now)
             .unwrap();
         assert_eq!(
-            approved,
+            approved.frame,
             OwnLineFrame::Accepted {
                 channel: "room".into(),
                 local_id: "l-a".into(),
@@ -308,19 +336,49 @@ mod tests {
             .on_update("r1", "me", "denied", "m-b", "two", now)
             .unwrap();
         assert!(
-            matches!(denied, OwnLineFrame::Refused { local_id, code, reason, kind: RefusalKind::Refused, .. }
-            if local_id == "l-b" && code == "automod_denied" && reason == DENIED_REASON)
+            matches!(denied.frame, OwnLineFrame::Refused { local_id, code, reason, kind: RefusalKind::Refused, .. }
+            if local_id == "l-b" && code == "automod_denied" && reason == "a moderator didn't approve it")
         );
         let invalid = h
             .on_update("r1", "me", "invalid", "m-c", "three", now)
             .unwrap();
         assert!(
-            matches!(invalid, OwnLineFrame::Refused { local_id, reason, .. } if local_id == "l-c" && reason == INVALID_REASON)
+            matches!(invalid.frame, OwnLineFrame::Refused { local_id, reason, .. } if local_id == "l-c" && reason == "it can't be posted")
+        );
+        assert_eq!(
+            (approved.record, denied.record, invalid.record),
+            (None, None, None),
+            "a Helix line's echo records it"
         );
         assert!(
             h.rooms(now).is_empty(),
             "a room with nothing pending leaves the set"
         );
+    }
+
+    #[test]
+    fn an_approved_irc_line_is_recorded_and_a_denied_one_is_not() {
+        let now = Instant::now();
+        let mut h = OwnLineHolds::new();
+        fn irc<'a>(local_id: &'a str, text: &'a str) -> HeldLine<'a> {
+            HeldLine {
+                wire: Some(text),
+                ..line("r1", "room", local_id, text, false)
+            }
+        }
+        h.add(irc("l-ok", "fine words"), now);
+        h.add(irc("l-no", "bad words"), now);
+        let approved = h
+            .on_update("r1", "me", "approved", "m-1", "fine words", now)
+            .unwrap();
+        assert_eq!(
+            approved.record,
+            Some(("room".to_string(), "fine words".to_string()))
+        );
+        let denied = h
+            .on_update("r1", "me", "denied", "m-2", "bad words", now)
+            .unwrap();
+        assert_eq!(denied.record, None);
     }
 
     #[test]

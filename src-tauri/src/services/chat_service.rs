@@ -699,6 +699,7 @@ impl ChatService {
                     local_id,
                     text: message,
                     reply: reply_parent_msg_id.is_some(),
+                    wire: None,
                 });
             }
         }

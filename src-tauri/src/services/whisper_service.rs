@@ -428,8 +428,9 @@ impl HoldSubs {
     }
 }
 
-/// A decision on a held line: the frame for its row, when it matches one.
-fn hold_update_frame(event: &serde_json::Value) -> Option<crate::services::own_line_slot::OwnLineFrame> {
+/// A decision on a held line, when it matches one: the frame for its row,
+/// and the approved line to record.
+fn hold_update_decision(event: &serde_json::Value) -> Option<crate::services::own_line_holds::HoldDecision> {
     let field = |key: &str| event[key].as_str().unwrap_or_default();
     crate::services::own_line_holds::with_holds(|h| {
         h.on_update(
@@ -816,10 +817,13 @@ fn handle_text(text: &str, user_id: &str, app_handle: &AppHandle, seen: &mut See
                 return None;
             }
             if ws_msg.payload["subscription"]["type"].as_str() == Some(HOLD_UPDATE_TYPE) {
-                if let Some(frame) = ws_msg.payload.get("event").and_then(hold_update_frame) {
+                if let Some(decision) = ws_msg.payload.get("event").and_then(hold_update_decision) {
                     hold_rooms_changed();
                     tauri::async_runtime::spawn(async move {
-                        crate::services::irc_service::send_own_line_frame(&frame).await;
+                        if let Some((channel, wire)) = &decision.record {
+                            crate::services::irc_service::record_approved_own_line(channel, wire).await;
+                        }
+                        crate::services::irc_service::send_own_line_frame(&decision.frame).await;
                     });
                 }
                 return None;
@@ -1168,7 +1172,7 @@ mod tests {
 
     fn hold_in(room_id: &str, channel: &str, local_id: &str, text: &str) {
         with_holds(|h| {
-            h.add(HeldLine { room_id, channel, sender_id: "100", local_id, text, reply: false }, tokio::time::Instant::now())
+            h.add(HeldLine { room_id, channel, sender_id: "100", local_id, text, reply: false, wire: None }, tokio::time::Instant::now())
         });
     }
 
@@ -1224,7 +1228,7 @@ mod tests {
         hold_in("902", "roomb", "l-2", "two");
         subs.sync("S1", "T").await;
         let denied = serde_json::json!({ "broadcaster_user_id": "901", "user_id": "100", "status": "denied", "message_id": "m1", "message": { "text": "one" } });
-        assert_eq!(hold_update_frame(&denied).map(|f| f.local_id().to_string()), Some("l-1".to_string()));
+        assert_eq!(hold_update_decision(&denied).map(|f| f.local_id().to_string()), Some("l-1".to_string()));
         subs.sync("S1", "T").await;
         assert_eq!(deletes(&seen).len(), 1, "the settled room leaves");
         crate::services::own_line_holds::forget_channel("roomb");
@@ -1378,17 +1382,21 @@ mod tests {
         let update = |status: &str, id: &str| {
             serde_json::json!({ "broadcaster_user_id": "913", "user_id": "100", "status": status, "message_id": id, "message": { "text": "same" } })
         };
-        let first = hold_update_frame(&update("approved", "m1")).unwrap();
-        assert!(matches!(&first, crate::services::own_line_slot::OwnLineFrame::Accepted { local_id, approved: true, .. } if local_id == "l-1"));
-        let second = hold_update_frame(&update("denied", "m2")).unwrap();
-        assert!(matches!(&second, crate::services::own_line_slot::OwnLineFrame::Refused { local_id, code, .. } if local_id == "l-2" && code == "automod_denied"));
+        let first = hold_update_decision(&update("approved", "m1")).unwrap();
+        assert!(matches!(&first.frame, crate::services::own_line_slot::OwnLineFrame::Accepted { local_id, approved: true, .. } if local_id == "l-1"));
+        let second = hold_update_decision(&update("denied", "m2")).unwrap();
+        assert!(matches!(&second.frame, crate::services::own_line_slot::OwnLineFrame::Refused { local_id, code, .. } if local_id == "l-2" && code == "automod_denied"));
         let other = serde_json::json!({ "broadcaster_user_id": "913", "user_id": "999", "status": "denied", "message_id": "m3", "message": { "text": "same" } });
-        assert!(hold_update_frame(&other).is_none());
+        assert!(hold_update_decision(&other).is_none());
         let src = include_str!("whisper_service.rs");
         let handler = &src[src.find("fn handle_text(").unwrap()..];
         let route = handler.find("Some(HOLD_UPDATE_TYPE)").expect("the hold route");
         let whisper = handler.find("event.get(\"whisper\")").expect("the whisper arm");
         assert!(route < whisper, "decisions are routed before the whisper parse");
+        assert!(
+            handler[route..whisper].contains("record_approved_own_line(channel, wire)"),
+            "an approved line written on IRC is recorded"
+        );
         reset_holds();
     }
 

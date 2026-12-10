@@ -117,7 +117,7 @@ const REFUSALS: &[(&str, RefusalKind, &str)] = &[
     (
         "msg_rejected_mandatory",
         RefusalKind::Refused,
-        "Twitch refused it",
+        "it has words this chat doesn't allow",
     ),
 ];
 
@@ -148,6 +148,9 @@ pub enum OwnLineFrame {
         text: String,
         reply_parent_id: Option<String>,
         slow_mode_wait_ms: Option<u64>,
+        /// The real id an accept already stamped on the row, when this
+        /// refusal overrides that accept.
+        overrides_message_id: Option<String>,
     },
     Accepted {
         channel: String,
@@ -190,6 +193,7 @@ impl OwnLineFrame {
                 text,
                 reply_parent_id,
                 slow_mode_wait_ms,
+                overrides_message_id,
             } => {
                 let mut frame = serde_json::json!({
                     "type": "OWN_LINE_REFUSED",
@@ -203,6 +207,9 @@ impl OwnLineFrame {
                 });
                 if let Some(ms) = slow_mode_wait_ms {
                     frame["slow_mode_wait_ms"] = serde_json::json!(ms);
+                }
+                if let Some(id) = overrides_message_id {
+                    frame["message_id"] = serde_json::json!(id);
                 }
                 frame
             }
@@ -240,6 +247,7 @@ pub enum Settled {
         local_id: String,
         text: String,
         reply: bool,
+        wire: String,
     },
 }
 
@@ -257,10 +265,26 @@ struct Entry {
 #[derive(Debug, Default)]
 struct ChannelSlot {
     live: Option<Entry>,
-    /// When each line retired without an answer was written, for 10 s.
+    /// When each line that retired still owing its own answer was written,
+    /// oldest first, for 10 s. A late answer is taken to be the oldest one's.
     retired: Vec<Instant>,
-    /// The last accepted line, while a refusal may still override it.
-    accepted: Option<(Entry, Instant)>,
+    /// The last accepted line, its real id and when, while a refusal may
+    /// still override it.
+    accepted: Option<(Entry, String, Instant)>,
+}
+
+impl ChannelSlot {
+    /// A late answer arrived while a newer line is live: it is the oldest
+    /// retired line's, and makes the live line's own answer ambiguous.
+    fn explain_late_answer(&mut self, channel: &str) -> Vec<Settled> {
+        self.retired.remove(0);
+        let live = self.live.as_mut().expect("live");
+        if live.ambiguous {
+            return Vec::new();
+        }
+        live.ambiguous = true;
+        unconfirmed_frame(channel, live).into_iter().collect()
+    }
 }
 
 /// Every channel's unanswered own line. Pure: the caller passes the time.
@@ -279,13 +303,14 @@ impl OwnLineSlots {
         Self::default()
     }
 
-    /// Whether a line that started waiting at `since` may go now.
+    /// Whether a line that started waiting at `since` may go now. A live line
+    /// already marked "May not have posted" holds nothing back.
     pub fn gate_open(&self, channel: &str, since: Instant, now: Instant) -> bool {
         let live = self
             .channels
             .get(&key(channel))
             .and_then(|c| c.live.as_ref());
-        live.is_none() || now.saturating_duration_since(since) >= GATE_WAIT
+        live.is_none_or(|e| e.ambiguous) || now.saturating_duration_since(since) >= GATE_WAIT
     }
 
     /// Whether a line is waiting on its answer in `channel`.
@@ -314,7 +339,9 @@ impl OwnLineSlots {
         slot.accepted = None;
         let mut out = Vec::new();
         if let Some(old) = slot.live.take() {
-            slot.retired.push(old.written_at);
+            if !old.ambiguous {
+                slot.retired.push(old.written_at);
+            }
             out.extend(retire_unanswered(&channel, old));
         }
         slot.live = Some(Entry {
@@ -353,16 +380,14 @@ impl OwnLineSlots {
         };
         slot.retired
             .retain(|at| now.saturating_duration_since(*at) < ANSWER_WAIT);
-        let Some(live) = slot.live.as_mut() else {
+        if slot.live.is_none() {
+            if !slot.retired.is_empty() {
+                slot.retired.remove(0);
+            }
             return Vec::new();
-        };
-        if live.ambiguous {
-            let entry = slot.live.take().expect("live");
-            return vec![record(&channel, &entry)];
         }
         if !slot.retired.is_empty() {
-            live.ambiguous = true;
-            return unconfirmed_frame(&channel, live).into_iter().collect();
+            return slot.explain_late_answer(&channel);
         }
         let entry = slot.live.take().expect("live");
         let mut out = Vec::new();
@@ -375,7 +400,7 @@ impl OwnLineSlots {
             }));
         }
         out.push(record(&channel, &entry));
-        slot.accepted = Some((entry, now));
+        slot.accepted = Some((entry, message_id.to_string(), now));
         out
     }
 
@@ -397,20 +422,28 @@ impl OwnLineSlots {
         };
         slot.retired
             .retain(|at| now.saturating_duration_since(*at) < ANSWER_WAIT);
-        let refused = if let Some(live) = slot.live.as_mut() {
-            if live.ambiguous {
-                let entry = slot.live.take().expect("live");
-                return vec![record(&channel, &entry)];
-            }
+        let (refused, overrides_message_id) = if let Some(live) = slot.live.as_ref() {
             if !slot.retired.is_empty() {
-                live.ambiguous = true;
-                return unconfirmed_frame(&channel, live).into_iter().collect();
+                return slot.explain_late_answer(&channel);
             }
-            slot.live.take().expect("live")
+            if live.ambiguous {
+                slot.live = None;
+                return Vec::new();
+            }
+            (slot.live.take().expect("live"), None)
         } else {
             match slot.accepted.take() {
-                Some((entry, at)) if now.saturating_duration_since(at) < ACCEPT_OVERRIDE => entry,
-                _ => return Vec::new(),
+                Some((entry, message_id, at))
+                    if now.saturating_duration_since(at) < ACCEPT_OVERRIDE =>
+                {
+                    (entry, Some(message_id))
+                }
+                _ => {
+                    if !slot.retired.is_empty() {
+                        slot.retired.remove(0);
+                    }
+                    return Vec::new();
+                }
             }
         };
         let text = typed_text(&refused.wire).to_string();
@@ -422,6 +455,7 @@ impl OwnLineSlots {
                     local_id: local_id.clone(),
                     text: text.clone(),
                     reply: refused.reply_parent_id.is_some(),
+                    wire: refused.wire.clone(),
                 });
             }
             out.push(Settled::Frame(OwnLineFrame::Refused {
@@ -437,6 +471,7 @@ impl OwnLineSlots {
                 } else {
                     None
                 },
+                overrides_message_id,
             }));
         }
         out
@@ -454,7 +489,9 @@ impl OwnLineSlots {
             _ => return Vec::new(),
         }
         let entry = slot.live.take().expect("live");
-        slot.retired.push(entry.written_at);
+        if !entry.ambiguous {
+            slot.retired.push(entry.written_at);
+        }
         retire_unanswered(&channel, entry)
     }
 
@@ -538,6 +575,93 @@ pub async fn wait_turn(channel: &str, deadline: Instant) -> tokio::sync::OwnedMu
     guard
 }
 
+/// Where an own line is written: the IRC connection's writer, or a test's fake.
+pub(crate) trait LineSink {
+    fn send_line(
+        &mut self,
+        line: &str,
+    ) -> impl std::future::Future<Output = std::io::Result<()>> + Send;
+}
+
+/// One own line on its way out.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OwnLine<'a> {
+    pub channel: &'a str,
+    pub message: &'a str,
+    pub reply_parent_id: Option<&'a str>,
+    pub local_id: Option<&'a str>,
+}
+
+impl OwnLine<'_> {
+    /// Slash commands other than /me are not chat lines and never wait.
+    pub fn is_command(&self) -> bool {
+        self.message.starts_with('/') && !self.message.starts_with("/me ")
+    }
+
+    fn privmsg(&self) -> String {
+        match self.reply_parent_id {
+            Some(parent) => format!(
+                "@reply-parent-msg-id={} PRIVMSG #{} :{}\r\n",
+                parent, self.channel, self.message
+            ),
+            None => format!("PRIVMSG #{} :{}\r\n", self.channel, self.message),
+        }
+    }
+}
+
+/// Writes one own line. A chat line first waits its turn in its channel
+/// (before the writer lock), then enters the slot and is written under the
+/// lock; a slash command is written at once. What the slot settled on the
+/// way (a previous line retired unanswered) goes to `deliver`, whether the
+/// write succeeds or not. Returns the chat line's number for its answer timer.
+pub(crate) async fn write_own_line<W, WF, D, DF>(
+    line: OwnLine<'_>,
+    writer: WF,
+    deliver: D,
+) -> anyhow::Result<Option<u64>>
+where
+    W: LineSink,
+    WF: std::future::Future<Output = Option<Arc<tokio::sync::Mutex<W>>>>,
+    D: FnOnce(Vec<Settled>) -> DF,
+    DF: std::future::Future<Output = ()>,
+{
+    let turn = if line.is_command() {
+        None
+    } else {
+        Some(wait_turn(line.channel, Instant::now() + GATE_WAIT).await)
+    };
+    let writer = writer
+        .await
+        .ok_or_else(|| anyhow::anyhow!("IRC connection not established"))?;
+    let mut w = writer.lock().await;
+    let begun = turn.is_some().then(|| {
+        with_slots(|s| {
+            s.begin(
+                line.channel,
+                line.local_id,
+                line.message,
+                line.reply_parent_id,
+                Instant::now(),
+            )
+        })
+    });
+    let written = w.send_line(&line.privmsg()).await;
+    drop(w);
+    drop(turn);
+    let (seq, settled) = match begun {
+        Some((seq, settled)) => (Some(seq), settled),
+        None => (None, Vec::new()),
+    };
+    if written.is_err() {
+        if let Some(seq) = seq {
+            with_slots(|s| s.write_failed(line.channel, seq));
+        }
+    }
+    deliver(settled).await;
+    written?;
+    Ok(seq)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -594,8 +718,8 @@ mod tests {
             "a held line is not in chat"
         );
         assert_eq!(
-            refusal_of("msg_rejected_mandatory").map(|r| r.0),
-            Some(RefusalKind::Refused)
+            refusal_of("msg_rejected_mandatory"),
+            Some((RefusalKind::Refused, "it has words this chat doesn't allow"))
         );
     }
 
@@ -774,10 +898,119 @@ mod tests {
             }]
         );
         assert!(s.has_live("room"), "line 2 stays live");
-        assert!(
-            frames(&s.on_userstate("room", Some("who"), now + ms(2_400))).is_empty(),
-            "never settles as posted"
+        assert_eq!(
+            frames(&s.on_userstate("room", Some("real-2"), now + ms(2_400))),
+            vec![OwnLineFrame::Accepted {
+                channel: "room".into(),
+                local_id: "local-2".into(),
+                message_id: "real-2".into(),
+                approved: false
+            }],
+            "the late notice was line 1's, so this answer is line 2's own"
         );
+        assert!(!s.has_live("room"));
+    }
+
+    #[test]
+    fn the_ledger_is_drained_by_the_answers_it_explains() {
+        let now = t0();
+        let mut s = OwnLineSlots::new();
+        s.begin("room", Some("local-1"), "one", None, now);
+        let (_, retired) = s.begin("room", Some("local-2"), "two", None, now + ms(2_000));
+        assert_eq!(frames(&retired).len(), 1, "line 1 retires unconfirmed");
+        let late = frames(&s.on_userstate("room", Some("real-1"), now + ms(2_100)));
+        assert_eq!(
+            late,
+            vec![OwnLineFrame::Unconfirmed {
+                channel: "room".into(),
+                local_id: "local-2".into()
+            }]
+        );
+        assert!(
+            s.gate_open("room", now + ms(2_150), now + ms(2_150)),
+            "a row already marked holds nothing back"
+        );
+        let own = s.on_userstate("room", Some("real-2"), now + ms(2_200));
+        assert!(
+            matches!(&frames(&own)[..], [OwnLineFrame::Accepted { local_id, message_id, .. }]
+            if local_id == "local-2" && message_id == "real-2")
+        );
+        assert!(own
+            .iter()
+            .any(|o| matches!(o, Settled::Record { wire, .. } if wire == "two")));
+        let (_, before_three) = s.begin("room", Some("local-3"), "three", None, now + ms(2_300));
+        assert!(frames(&before_three).is_empty(), "line 3 retires nothing");
+        assert!(s.has_live("room"), "line 3 is live");
+        let third = frames(&s.on_userstate("room", Some("real-3"), now + ms(2_400)));
+        assert!(
+            matches!(&third[..], [OwnLineFrame::Accepted { local_id, .. }] if local_id == "local-3")
+        );
+    }
+
+    #[test]
+    fn a_line_retired_while_ambiguous_leaves_nothing_owed_in_the_ledger() {
+        let now = t0();
+        let mut s = OwnLineSlots::new();
+        s.begin("room", Some("local-1"), "one", None, now);
+        s.begin("room", Some("local-2"), "two", None, now + ms(2_000));
+        s.on_userstate("room", Some("real-1"), now + ms(2_100));
+        assert!(
+            s.gate_open("room", now + ms(2_200), now + ms(2_200)),
+            "ambiguous line 2 does not hold line 3 back"
+        );
+        let (_, out) = s.begin("room", Some("local-3"), "three", None, now + ms(2_200));
+        assert!(frames(&out).is_empty(), "line 2's row is already final");
+        let third = frames(&s.on_userstate("room", Some("real-3"), now + ms(2_300)));
+        assert!(
+            matches!(&third[..], [OwnLineFrame::Accepted { local_id, .. }] if local_id == "local-3"),
+            "{third:?}"
+        );
+    }
+
+    #[test]
+    fn a_late_answer_while_nothing_is_live_drains_the_retired_ledger() {
+        let now = t0();
+        let mut s = OwnLineSlots::new();
+        s.begin("room", Some("local-1"), "one", None, now);
+        let (seq2, _) = s.begin("room", Some("local-2"), "two", None, now + ms(2_000));
+        s.write_failed("room", seq2);
+        assert!(!s.has_live("room"));
+        assert!(s
+            .on_userstate("room", Some("real-1"), now + ms(2_100))
+            .is_empty());
+        s.begin("room", Some("local-3"), "three", None, now + ms(2_200));
+        let third = frames(&s.on_userstate("room", Some("real-3"), now + ms(2_300)));
+        assert!(
+            matches!(&third[..], [OwnLineFrame::Accepted { local_id, message_id, .. }]
+                if local_id == "local-3" && message_id == "real-3"),
+            "late userstate after write_failed drained retired: {third:?}"
+        );
+
+        let mut s = OwnLineSlots::new();
+        s.begin("room", Some("local-1"), "one", None, now);
+        let (seq2, _) = s.begin("room", Some("local-2"), "two", None, now + ms(2_000));
+        s.write_failed("room", seq2);
+        assert!(s
+            .on_notice("room", "msg_ratelimit", || None, now + ms(2_100))
+            .is_empty());
+        s.begin("room", Some("local-3"), "three", None, now + ms(2_200));
+        let third = frames(&s.on_userstate("room", Some("real-3"), now + ms(2_300)));
+        assert!(
+            matches!(&third[..], [OwnLineFrame::Accepted { local_id, message_id, .. }]
+                if local_id == "local-3" && message_id == "real-3"),
+            "late notice after write_failed drained retired: {third:?}"
+        );
+    }
+
+    #[test]
+    fn a_refusal_on_the_ambiguous_path_is_never_recorded() {
+        let now = t0();
+        let mut s = OwnLineSlots::new();
+        s.begin("room", Some("local-1"), "one", None, now);
+        s.begin("room", Some("local-2"), "two", None, now + ms(2_000));
+        s.on_notice("room", "msg_ratelimit", || None, now + ms(2_100));
+        let out = s.on_notice("room", "msg_ratelimit", || None, now + ms(2_200));
+        assert!(out.is_empty(), "{out:?}");
         assert!(!s.has_live("room"));
     }
 
@@ -809,6 +1042,11 @@ mod tests {
             refused("local-1", "msg_ratelimit")(&out[0]),
             "500 ms after the accept the refusal wins"
         );
+        assert!(
+            matches!(&out[0], OwnLineFrame::Refused { overrides_message_id: Some(id), .. } if id == "real-1"),
+            "the refusal names the id the accept stamped"
+        );
+        assert_eq!(out[0].to_json()["message_id"], "real-1");
 
         let mut s = OwnLineSlots::new();
         s.begin("room", Some("local-1"), "one", None, now);
@@ -913,7 +1151,7 @@ mod tests {
             third_went.duration_since(arrived + ms(10)) <= GATE_WAIT,
             "waits never chain"
         );
-        with_slots(|s| s.teardown());
+        with_slots(|s| s.channels.remove(channel));
     }
 
     #[test]
@@ -923,5 +1161,154 @@ mod tests {
             "same"
         );
         assert_eq!(typed_text("plain"), "plain");
+    }
+
+    struct FakeWire {
+        lines: Vec<String>,
+        fail: bool,
+    }
+
+    impl LineSink for FakeWire {
+        fn send_line(
+            &mut self,
+            line: &str,
+        ) -> impl std::future::Future<Output = std::io::Result<()>> + Send {
+            self.lines.push(line.to_string());
+            let fail = self.fail;
+            async move {
+                if fail {
+                    Err(std::io::Error::other("socket closed"))
+                } else {
+                    Ok(())
+                }
+            }
+        }
+    }
+
+    type Delivered = Arc<Mutex<Vec<Settled>>>;
+
+    fn wire(fail: bool) -> Arc<tokio::sync::Mutex<FakeWire>> {
+        Arc::new(tokio::sync::Mutex::new(FakeWire {
+            lines: Vec::new(),
+            fail,
+        }))
+    }
+
+    async fn write(
+        writer: &Arc<tokio::sync::Mutex<FakeWire>>,
+        delivered: &Delivered,
+        channel: &'static str,
+        message: &'static str,
+    ) -> anyhow::Result<Option<u64>> {
+        let writer = writer.clone();
+        let delivered = delivered.clone();
+        write_own_line(
+            OwnLine {
+                channel,
+                message,
+                reply_parent_id: None,
+                local_id: Some("local-w"),
+            },
+            async move { Some(writer) },
+            |settled| async move { delivered.lock().unwrap().extend(settled) },
+        )
+        .await
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_slash_command_never_waits_and_never_enters_the_slot() {
+        let channel = "write-command-room";
+        with_slots(|s| s.begin(channel, Some("local-0"), "pending", None, Instant::now()));
+        let (writer, delivered) = (wire(false), Delivered::default());
+        let started = Instant::now();
+        for cmd in ["/mods", "/clear", "/ban someone"] {
+            let seq = write(&writer, &delivered, channel, cmd).await.unwrap();
+            assert_eq!(seq, None, "{cmd} skips the slot");
+        }
+        assert_eq!(Instant::now(), started, "no wait for slash commands");
+        assert_eq!(
+            writer.lock().await.lines,
+            vec![
+                "PRIVMSG #write-command-room :/mods\r\n",
+                "PRIVMSG #write-command-room :/clear\r\n",
+                "PRIVMSG #write-command-room :/ban someone\r\n",
+            ]
+        );
+        assert!(
+            delivered.lock().unwrap().is_empty(),
+            "the pending line is untouched"
+        );
+
+        let me_sending = {
+            let (writer, delivered) = (writer.clone(), delivered.clone());
+            tokio::spawn(async move { write(&writer, &delivered, channel, "/me hello").await })
+        };
+        tokio::time::sleep(ms(200)).await;
+        assert_eq!(writer.lock().await.lines.len(), 3, "/me waits on the gate");
+        with_slots(|s| s.on_userstate(channel, Some("real-0"), Instant::now()));
+        let me_seq = me_sending.await.unwrap().unwrap();
+        assert!(me_seq.is_some(), "/me enters the slot");
+        assert_eq!(
+            writer.lock().await.lines.last().map(String::as_str),
+            Some("PRIVMSG #write-command-room :/me hello\r\n")
+        );
+        with_slots(|s| s.channels.remove(channel));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_chat_line_waits_for_its_turn_before_the_writer_lock() {
+        let channel = "write-wait-room";
+        with_slots(|s| s.begin(channel, Some("local-0"), "pending", None, Instant::now()));
+        let (writer, delivered) = (wire(false), Delivered::default());
+        let sending = {
+            let (writer, delivered) = (writer.clone(), delivered.clone());
+            tokio::spawn(async move { write(&writer, &delivered, channel, "hello").await })
+        };
+        tokio::time::sleep(ms(500)).await;
+        {
+            let held = writer
+                .try_lock()
+                .expect("the waiting line does not hold the writer");
+            assert!(held.lines.is_empty(), "nothing written while it waits");
+        }
+        with_slots(|s| s.on_userstate(channel, Some("real-0"), Instant::now()));
+        let seq = sending.await.unwrap().unwrap();
+        assert!(seq.is_some());
+        assert_eq!(
+            writer.lock().await.lines,
+            vec!["PRIVMSG #write-wait-room :hello\r\n"]
+        );
+        assert!(with_slots(|s| s.has_live(channel)));
+        with_slots(|s| s.channels.remove(channel));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_write_still_delivers_the_previous_lines_settlement() {
+        let channel = "write-fail-room";
+        with_slots(|s| s.begin(channel, Some("local-0"), "unanswered", None, Instant::now()));
+        let (writer, delivered) = (wire(true), Delivered::default());
+        let result = write(&writer, &delivered, channel, "lost").await;
+        assert!(result.is_err());
+        let settled = delivered.lock().unwrap();
+        let got = frames(&settled);
+        assert_eq!(
+            got,
+            vec![OwnLineFrame::Unconfirmed {
+                channel: channel.into(),
+                local_id: "local-0".into()
+            }],
+            "the line it retired still reads May not have posted"
+        );
+        assert!(
+            settled
+                .iter()
+                .any(|s| matches!(s, Settled::Record { wire, .. } if wire == "unanswered")),
+            "the retired line is also recorded"
+        );
+        assert!(
+            !with_slots(|s| s.has_live(channel)),
+            "the failed line is forgotten"
+        );
+        with_slots(|s| s.channels.remove(channel));
     }
 }

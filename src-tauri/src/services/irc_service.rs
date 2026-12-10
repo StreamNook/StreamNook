@@ -822,6 +822,12 @@ async fn send_to_bridge(msg: impl Into<BridgeFrame>, queue_on_fail: bool) -> boo
     delivered
 }
 
+impl own_line_slot::LineSink for IrcWriter {
+    fn send_line(&mut self, line: &str) -> impl std::future::Future<Output = std::io::Result<()>> + Send {
+        IrcWriter::send_line(self, line)
+    }
+}
+
 /// Tells the window holding an own line's row what became of it.
 pub(crate) async fn send_own_line_frame(frame: &own_line_slot::OwnLineFrame) {
     send_to_bridge(BridgeFrame::channel(frame.channel(), frame.to_json().to_string()), false).await;
@@ -834,7 +840,7 @@ async fn deliver_own_line(settled: Vec<own_line_slot::Settled>) {
         match item {
             own_line_slot::Settled::Frame(frame) => send_own_line_frame(&frame).await,
             own_line_slot::Settled::Record { channel, wire } => IrcService::record_own_sent_line(&channel, &wire).await,
-            own_line_slot::Settled::Held { channel, local_id, text, reply } => {
+            own_line_slot::Settled::Held { channel, local_id, text, reply, wire } => {
                 let sender_id = get_own_identity().lock().await.as_ref().map(|(_, id)| id.clone()).unwrap_or_default();
                 let room_id = crate::services::chat_send_limiter::room_id_of(&channel).unwrap_or_default();
                 crate::services::own_line_holds::hold(crate::services::own_line_holds::HeldLine {
@@ -844,10 +850,17 @@ async fn deliver_own_line(settled: Vec<own_line_slot::Settled>) {
                     local_id: &local_id,
                     text: &text,
                     reply,
+                    wire: Some(&wire),
                 });
             }
         }
     }
+}
+
+/// A moderator approved an own line written on this connection: it is in
+/// chat now, and gets no echo, so it goes into the records here.
+pub(crate) async fn record_approved_own_line(channel: &str, wire: &str) {
+    IrcService::record_own_sent_line(channel, wire).await;
 }
 
 /// The writer is gone: no own line still waiting can be answered now, so
@@ -3830,50 +3843,13 @@ impl IrcService {
             }
         }
 
-        let is_command = message.starts_with('/') && !message.starts_with("/me ");
-        let turn = if is_command {
-            None
-        } else {
-            let deadline = tokio::time::Instant::now() + own_line_slot::GATE_WAIT;
-            Some(own_line_slot::wait_turn(&channel, deadline).await)
-        };
-
-        let writer_lock = get_irc_writer().lock().await;
-        let writer = writer_lock
-            .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("IRC connection not established"))?
-            .clone();
-        drop(writer_lock);
-
-        let mut w = writer.lock().await;
-
-        // Format message with reply if needed
-        let formatted_message = if let Some(parent_id) = reply_parent_msg_id {
-            format!(
-                "@reply-parent-msg-id={} PRIVMSG #{} :{}\r\n",
-                parent_id, channel, message
-            )
-        } else {
-            format!("PRIVMSG #{} :{}\r\n", channel, message)
-        };
-
-        let line = turn.is_some().then(|| {
-            own_line_slot::with_slots(|s| s.begin(&channel, local_id, message, reply_parent_msg_id, tokio::time::Instant::now()))
-        });
         debug!("[IRC Chat] Sending message: {}", message);
-        if let Err(e) = w.send_line(&formatted_message).await {
-            if let Some((seq, _)) = &line {
-                own_line_slot::with_slots(|s| s.write_failed(&channel, *seq));
-            }
-            return Err(e.into());
-        }
-        drop(w);
-        drop(turn);
+        let line = own_line_slot::OwnLine { channel: &channel, message, reply_parent_id: reply_parent_msg_id, local_id };
+        let seq = own_line_slot::write_own_line(line, async { get_irc_writer().lock().await.clone() }, deliver_own_line).await?;
 
         // A line written on this connection gets no IRC echo. It reaches the
         // chat log, history and plugins once Twitch has not refused it.
-        if let Some((seq, settled)) = line {
-            deliver_own_line(settled).await;
+        if let Some(seq) = seq {
             let channel = channel.clone();
             tokio::spawn(async move {
                 tokio::time::sleep(own_line_slot::ANSWER_WAIT).await;
@@ -9092,5 +9068,57 @@ mod command_by_token_tests {
             ),
             "moderator/1,subscriber/12"
         );
+    }
+}
+
+#[cfg(test)]
+mod own_line_wiring_tests {
+    const SRC: &str = include_str!("irc_service.rs");
+
+    /// The source above these tests, so their own string literals never match.
+    fn code() -> &'static str {
+        &SRC[..SRC.find("mod own_line_wiring_tests").expect("this module")]
+    }
+
+    fn body_of(start: &str) -> &'static str {
+        let code = code();
+        let rest = &code[code.find(start).expect(start) + start.len()..];
+        let end = rest
+            .match_indices("\n    }")
+            .find(|(at, close)| matches!(rest.as_bytes().get(at + close.len()), Some(b'\r' | b'\n')))
+            .expect("end of the function")
+            .0;
+        &rest[..end]
+    }
+
+    #[test]
+    fn the_read_loop_hands_userstate_and_notice_to_the_slot() {
+        let read = body_of("async fn handle_irc_message(");
+        let userstate = read.find("command == \"USERSTATE\" || command == \"GLOBALUSERSTATE\"").expect("the USERSTATE arm");
+        let notice = read.find("command == \"NOTICE\"").expect("the NOTICE arm");
+        let ack = read.find("s.on_userstate(ch, id.as_deref()").expect("USERSTATE reaches the slot");
+        let refusal = read.find("s.on_notice(").expect("NOTICE reaches the slot");
+        assert!(userstate < ack && ack < notice, "the ack hook sits in the USERSTATE arm");
+        assert!(notice < refusal, "the refusal hook sits in the NOTICE arm");
+        assert_eq!(read.matches("deliver_own_line(settled).await;").count(), 2);
+    }
+
+    #[test]
+    fn every_writer_teardown_retires_the_waiting_lines() {
+        let code = code();
+        let clears: Vec<usize> = code.match_indices("*get_irc_writer().lock().await = None;").map(|(at, _)| at).collect();
+        assert!(clears.len() >= 4, "the writer is torn down in {} places", clears.len());
+        for at in clears {
+            let next = code[at..].lines().nth(1).unwrap_or_default().trim();
+            assert_eq!(next, "retire_own_lines().await;", "a teardown at byte {at} leaves its lines waiting");
+        }
+    }
+
+    #[test]
+    fn send_message_writes_through_the_slot_and_arms_the_answer_timer() {
+        let send = body_of("pub async fn send_message(");
+        assert!(send.contains("own_line_slot::write_own_line(line, async { get_irc_writer().lock().await.clone() }, deliver_own_line)"));
+        assert!(send.contains("s.expire(&channel, seq,"));
+        assert!(!send.contains("send_line("), "no write bypasses the slot");
     }
 }
