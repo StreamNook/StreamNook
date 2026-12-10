@@ -62,11 +62,25 @@ describe('a campaign that needs a linked game account', () => {
 
   it('never counts a watched reward as one to claim', () => {
     const html = render([item({ link: LINK, have: 60, needs: true })]);
-    expect(html).not.toContain('to claim</span>');
+    expect(html).not.toMatch(ONE_TO_CLAIM);
     expect(html).not.toContain('Claim All');
+    expect(html).toContain('>0</div><div class="text-xs text-textSecondary">Ready to Claim</div>');
     expect(html).toContain('Connect account');
     // Linked, the same reward is one to claim.
     expect(render([item({ linked: true, link: LINK, have: 60 })])).toMatch(ONE_TO_CLAIM);
+  });
+
+  it('shows a quiet link-to-claim pill beside Connect account for a 100%-watched needs_link drop while keeping Ready to Claim at 0', () => {
+    const watchedUnlinked = item({ link: LINK, have: 60, needs: true });
+    const html = render([watchedUnlinked]);
+    expect(html).toMatch(/1(<!-- -->)? link to claim/);
+    expect(html).toContain('Connect account');
+    expect(html).toContain('>0</div><div class="text-xs text-textSecondary">Ready to Claim</div>');
+    expect(html).not.toContain('Claim All');
+    expect(html).not.toMatch(ONE_TO_CLAIM);
+
+    const lockedHtml = render([watchedUnlinked], { t1: 'Needs earlier badge first' });
+    expect(lockedHtml).not.toMatch(/link to claim/);
   });
 
   it('leaves badge and emote campaigns, and ones with no page to link, as they were', () => {

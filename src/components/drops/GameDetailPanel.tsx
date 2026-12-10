@@ -504,7 +504,7 @@ export default function GameDetailPanel({
             {/* Centered modal shell. Matches the app's modal primitive (cf. ChannelPickerModal). */}
             <div className="relative w-full max-w-lg max-h-[85vh] bg-background rounded-xl shadow-2xl border border-borderLight overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200">
                 {/* Header */}
-                <div className="flex items-center gap-3 px-5 py-4 border-b border-borderSubtle bg-backgroundSecondary">
+                <div className="flex items-start gap-3 px-5 py-4 border-b border-borderSubtle bg-backgroundSecondary">
                     <img
                         src={boxArtUrl}
                         alt={game.name}
@@ -519,36 +519,35 @@ export default function GameDetailPanel({
                         </p>
                         {(() => {
                             const connectUrl = linkFirstCampaign?.account_link;
-                            if (!connectUrl) return null;
+                            const linkPrompt = linkFirstCampaign?.link_prompt;
+                            if (!connectUrl && !linkPrompt) return null;
                             return (
                                 <>
-                                {linkFirstCampaign?.link_prompt && (
-                                    <p className="text-xs text-textSecondary mt-1">{linkFirstCampaign.link_prompt}</p>
+                                {linkPrompt && (
+                                    <p className="text-xs text-textSecondary mt-1">{linkPrompt}</p>
                                 )}
-                                <Tooltip content="Open the account-connection page in your browser, where you're already signed in to Twitch and the game.">
-                                    <button
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            // The link page is a publisher-side flow (game login + Twitch
-                                            // OAuth), not a twitch.tv-cookie op, so it opens in the real
-                                            // browser rather than the in-app Twitch overlay. Signal the
-                                            // Drops Center to re-check status when the app regains focus.
-                                            invoke('open_browser_url', { url: connectUrl }).catch(() => {});
-                                            window.dispatchEvent(new CustomEvent('drops-connect-initiated'));
-                                        }}
-                                        className="glass-button px-2.5 py-1 mt-1 text-xs font-semibold text-accent flex items-center gap-1.5"
-                                    >
-                                        <Link2 size={12} />
-                                        Connect account
-                                    </button>
-                                </Tooltip>
+                                {connectUrl && (
+                                    <Tooltip content="Open the account-connection page in your browser, where you're already signed in to Twitch and the game.">
+                                        <button
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                invoke('open_browser_url', { url: connectUrl }).catch(() => {});
+                                                window.dispatchEvent(new CustomEvent('drops-connect-initiated'));
+                                            }}
+                                            className="glass-button px-2.5 py-1 mt-1 text-xs font-semibold text-accent flex items-center gap-1.5"
+                                        >
+                                            <Link2 size={12} />
+                                            Connect account
+                                        </button>
+                                    </Tooltip>
+                                )}
                                 </>
                             );
                         })()}
                     </div>
                     <button
                         onClick={onClose}
-                        className="p-2 text-textSecondary hover:text-textPrimary hover:bg-surface rounded-lg transition-all"
+                        className="-mt-1 p-2 text-textSecondary hover:text-textPrimary hover:bg-surface rounded-lg transition-all"
                     >
                         <X size={18} />
                     </button>

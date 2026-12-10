@@ -67,4 +67,28 @@ describe('DynamicIsland gives way to layers', () => {
     act(() => useAppStore.setState({ isCommandPaletteOpen: true }));
     expect(door().getAttribute('aria-expanded')).toBe('false');
   });
+
+  it('drops zIndex immediately when Drops opens 30ms after outside mousedown collapses the island', () => {
+    vi.useFakeTimers();
+    try {
+      openIsland();
+      const surface = host.querySelector<HTMLElement>('.fixed');
+      expect(surface).not.toBeNull();
+      expect(surface!.style.zIndex).toContain('9999');
+
+      act(() => {
+        document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      });
+      expect(door().getAttribute('aria-expanded')).toBe('false');
+      expect(surface!.style.zIndex).toContain('9999');
+
+      act(() => {
+        vi.advanceTimersByTime(30);
+        useAppStore.setState({ showDropsOverlay: true });
+      });
+      expect(surface!.style.zIndex).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

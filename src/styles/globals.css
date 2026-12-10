@@ -3926,7 +3926,8 @@ html[data-motion="reduced"] .sub-progress-fill {
     opacity 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.25);
 }
 
-.glass-input:focus {
+.glass-input:focus,
+.glass-input:focus-within {
   /* Maintain the exact same background and borders */
   background: var(--color-surface);
   outline: none;
@@ -7656,6 +7657,10 @@ html[data-fs-chat-push="left"] .video-player-container:has(.plyr--fullscreen-fal
 .automation-pulse--silver > svg {
   color: #e8e8e8;
   filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.5));
+}
+html[data-theme-tone="light"] .automation-pulse--silver > svg {
+  color: var(--color-text-primary);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--color-text-primary) 35%, transparent));
 }
 .automation-pulse--gold > svg {
   color: #ffd700;

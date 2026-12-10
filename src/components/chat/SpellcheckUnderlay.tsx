@@ -70,11 +70,9 @@ export const SpellcheckUnderlay: React.FC<SpellcheckUnderlayProps> = ({
       aria-hidden="true"
       className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words ${className}`}
       style={{
+        border: '1px solid transparent',
         ...style,
         color: 'transparent',
-        // Matches the textarea's `glass-input` border so both boxes lay out
-        // their content from the same origin.
-        border: '1px solid transparent',
       }}
     >
       {segments}

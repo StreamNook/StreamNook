@@ -84,3 +84,25 @@ it('unfolded, the header is as it was: the row inside the measured chrome, no gl
     ui.done();
   }
 });
+
+it('folded, there is one status dot on the glance line and clicking it pins the header open', async () => {
+  const ui = await mount(slice(true));
+  try {
+    const dots = ui.host.querySelectorAll('.chat-header-dot');
+    expect(dots).toHaveLength(1);
+    expect(dots[0].closest('[data-chat-glance]')).not.toBeNull();
+    expect(ui.host.querySelector('.chat-header-row .chat-header-dot')).toBeNull();
+
+    const glance = ui.host.querySelector<HTMLElement>('[data-chat-glance]')!;
+    const revealRow = ui.host.querySelector<HTMLElement>('[data-chat-reveal-row]')!;
+    expect(glance.className).toContain('cursor-pointer');
+    expect(revealRow.style.transform).toContain('-100%');
+
+    await act(async () => {
+      glance.click();
+    });
+    expect(revealRow.style.transform).toMatch(/^translateY\(0(px)?\)$/);
+  } finally {
+    ui.done();
+  }
+});

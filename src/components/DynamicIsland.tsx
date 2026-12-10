@@ -2174,7 +2174,7 @@ const DynamicIsland = () => {
     const [layersWereOpen, setLayersWereOpen] = useState(openLayers);
     if (layersWereOpen !== openLayers) {
         setLayersWereOpen(openLayers);
-        if (islandCollapsesOn({ wasOpen: layersWereOpen, open: openLayers, expanded: isExpanded })) {
+        if (islandCollapsesOn({ wasOpen: layersWereOpen, open: openLayers, expanded: isExpanded || layerHeld })) {
             setIsExpanded(false);
             setLayerHeld(false);
         }

@@ -164,6 +164,7 @@ import {
   composerInputLook,
   composerLook,
   composerPaddingLeft as composerPaddingLeftFor,
+  composerShellLook,
   sendButtonClass,
 } from './chat/composerParts';
 import { ComposerDeck } from './chat/ComposerDeck';
@@ -1743,7 +1744,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     active: headerTucked,
     triggerRef: glanceRef,
     panelRef: revealRowRef,
-    menuSelector: '[aria-haspopup][aria-expanded="true"]',
+    menuSelector: '[aria-expanded="true"]',
   });
   // The header row compacts in place instead of pushing its last controls past
   // the edge, where the header clips them (a moderator's Chat / Mods switch is
@@ -4840,37 +4841,24 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     [showComposerEmotePreview, messageInput, emotes],
   );
 
-  const [composerMultiline, setComposerMultiline] = useState(false);
   const showLengthCounter = composerLengthCounterShows(composerLength);
-  const composerClearance = composerMultiline && showLengthCounter;
-  const composerPaddingBottom = composerClearance ? '20px' : '8px';
+  const composerPaddingBottom = showLengthCounter ? '4px' : '8px';
 
   useEffect(() => {
     const textarea = inputRef.current;
     if (!textarea) return;
 
-    // Temporarily set overflow hidden to get accurate scrollHeight
     textarea.style.overflow = 'hidden';
-    textarea.style.height = 'auto'; // Reset to calculate new height
-    // An empty field is one line tall whatever its placeholder: a placeholder
-    // wrapped by a narrow column counts toward scrollHeight and grew the field
-    // a line per word.
+    textarea.style.height = 'auto';
     const placeholder = textarea.value ? '' : textarea.placeholder;
     if (placeholder) textarea.placeholder = '';
     const fontPx = composerFontSizePx ?? 14;
-    const extraBottom = composerClearance ? 12 : 0;
-    const singleLineCeiling = Math.ceil(fontPx * 1.4) + 22;
-    const nextMultiline = !!textarea.value && textarea.scrollHeight - extraBottom > singleLineCeiling;
-    const maxHeight = Math.max(120, fontPx * 6); // ~5-6 lines max
+    const maxHeight = Math.max(120, fontPx * 6);
     const newHeight = Math.min(textarea.scrollHeight, maxHeight);
     if (placeholder) textarea.placeholder = placeholder;
     textarea.style.height = `${newHeight}px`;
-    // Enable scrolling only if we hit max height
     textarea.style.overflow = newHeight >= maxHeight ? 'auto' : 'hidden';
-    if (nextMultiline !== composerMultiline) {
-      setComposerMultiline(nextMultiline);
-    }
-  }, [messageInput, composerFontSizePx, composerMultiline, composerClearance]);
+  }, [messageInput, composerFontSizePx]);
 
   // Handle input changes and detect @ mentions
   // The composer's insert-at-caret, for uploads that finish after a render.
@@ -6009,10 +5997,8 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
               ref={glanceRef}
               data-chat-glance=""
               {...headerReveal.triggerProps}
-              onClick={pinnedMessages.length > 0 ? togglePinned : undefined}
-              className={`pointer-events-auto flex h-[18px] items-center gap-1.5 border-b border-borderSubtle px-3 backdrop-blur-ultra ${
-                pinnedMessages.length > 0 ? 'cursor-pointer' : ''
-              }`}
+              onClick={pinnedMessages.length > 0 ? togglePinned : headerReveal.click}
+              className="pointer-events-auto flex h-[18px] cursor-pointer items-center gap-1.5 border-b border-borderSubtle px-3 backdrop-blur-ultra"
               style={{ backgroundColor: 'color-mix(in srgb, var(--color-background) calc(100% - 10% * var(--glass-strength, 1)), transparent)' }}
             >
               <span className={`chat-header-dot ${isConnected ? '' : 'chat-header-dot--off'}`} aria-hidden />
@@ -6041,7 +6027,9 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                 className={`chat-header-row flex items-center gap-2 ${pinnedMessages.length > 0 ? 'pointer-events-auto cursor-pointer' : ''}`}
                 onClick={pinnedMessages.length > 0 ? togglePinned : undefined}
               >
-                <span className={`chat-header-dot ${isConnected ? '' : 'chat-header-dot--off'}`} aria-hidden />
+                {!headerTucked && (
+                  <span className={`chat-header-dot ${isConnected ? '' : 'chat-header-dot--off'}`} aria-hidden />
+                )}
                 {/* MultiChat panes: show which platform this chat is from, so split
                     columns are identifiable at a glance. */}
                 {channelOverride && !isMainSurface && (
@@ -6881,51 +6869,6 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                 {/* Input container with emoji button inset on the left and
                     the room's chat-mode chip inset on the right. */}
                 <div className="sn-composer-field relative flex-1 min-w-0 flex items-center">
-                  {/* The emote button (the deck), inset left inside the input,
-                      and the empty box's teaching hints over the field. */}
-                  <ComposerDeck
-                    showButton={showEmoteButton && !chatRestriction}
-                    open={showEmotePicker}
-                    room={emoteMatchTarget.channel ? { provider, channel: emoteMatchTarget.channel } : null}
-                    smiley={smiley.currentSmiley}
-                    label={isTwitch ? 'Emotes, GIFs and commands' : 'Emotes and commands'}
-                    slash
-                    // A GIF sends nothing an emote-only room accepts.
-                    gifs={gifsOffered && !emoteOnlyRoom}
-                    text={messageInput}
-                    gate={hintGate}
-                    layerClassName="text-sm leading-[1.4] text-textSecondary"
-                    // The field's padding plus its 1px border, so the hints
-                    // sit exactly where its own placeholder does.
-                    layerStyle={{
-                      paddingTop: '9px',
-                      paddingLeft: `calc(${composerPaddingLeft} + 1px)`,
-                      paddingRight: 'calc(var(--sn-room-pad, 12px) + 1px)',
-                      ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
-                    }}
-                    buttonRef={emoteButtonRef}
-                    onClick={() => {
-                      // Twitch only. A non-Twitch pane legitimately has an empty
-                      // `twitch` slot, so without this gate every picker open on
-                      // a Kick or YouTube pane refetched the MAIN window's Twitch
-                      // emotes and flashed the panel's loading state over the
-                      // grid it was supposed to be showing.
-                      if (!showEmotePicker && isTwitch && emotes && emotes.twitch.length <= 15) {
-                        Logger.warn('[ChatWidget] Detected fallback emotes only. Retrying fetch before opening picker...');
-                        if (currentStream) {
-                           loadEmotes(currentStream.user_login, currentStream.user_id);
-                        }
-                      }
-                      setShowEmotePicker(!showEmotePicker);
-                    }}
-                    onMouseLeave={smiley.cycleEmoteSmiley}
-                  />
-                  {/* Send-as account picker, just right of the emote button */}
-                  {showSendAsPicker && (
-                    <div className="absolute left-8 top-1/2 -translate-y-1/2 z-10">
-                      <SendAsPicker />
-                    </div>
-                  )}
                   {/* @ Mention Autocomplete */}
                   {showMentionAutocomplete && (
                     <MentionAutocomplete
@@ -6941,8 +6884,6 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                   {/* Emote list (":" plus a letter or digit, or Tab) */}
                   <AnimatePresence>
                     {emoteList &&
-                      // A colon list stays out of the way until something matches;
-                      // one opened with Tab also says when nothing does.
                       (emoteList.rows.length > 0 ||
                         !emoteList.ready ||
                         (emoteList.source === 'tab' && !emoteList.pending)) &&
@@ -6972,139 +6913,170 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
                       />
                     )}
                   </AnimatePresence>
-                  {remindOverlayActive && (
-                    <div
-                      ref={remindBackdropRef}
-                      aria-hidden="true"
-                      className="glass-input pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-sm leading-[1.4]"
-                      style={{
-                        paddingTop: '8px',
-                        paddingBottom: composerPaddingBottom,
-                        paddingLeft: composerPaddingLeft,
-                        paddingRight: 'var(--sn-room-pad, 12px)',
-                        color: 'var(--color-text-primary)',
-                        wordSpacing: '0.4em',
-                        ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
-                      }}
-                    >
-                      {remindOverlay!.map((s, i) =>
-                        s.chip ? (
-                          <span key={i} style={remindChipStyle(s.kind)}>{s.text}</span>
-                        ) : (
-                          <span key={i}>{s.text}</span>
-                        ),
+                  <div
+                    {...composerShellLook({
+                      watchStreak: isWatchStreakMode,
+                      commandValid: commandState.isValid,
+                      isCommand: commandState.isCommand,
+                    })}
+                  >
+                    <div className="relative flex w-full items-center">
+                      <ComposerDeck
+                        showButton={showEmoteButton && !chatRestriction}
+                        open={showEmotePicker}
+                        room={emoteMatchTarget.channel ? { provider, channel: emoteMatchTarget.channel } : null}
+                        smiley={smiley.currentSmiley}
+                        label={isTwitch ? 'Emotes, GIFs and commands' : 'Emotes and commands'}
+                        slash
+                        gifs={gifsOffered && !emoteOnlyRoom}
+                        text={messageInput}
+                        gate={hintGate}
+                        layerClassName="text-sm leading-[1.4] text-textSecondary"
+                        layerStyle={{
+                          paddingTop: '8px',
+                          paddingLeft: composerPaddingLeft,
+                          paddingRight: 'var(--sn-room-pad, 12px)',
+                          ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
+                        }}
+                        buttonRef={emoteButtonRef}
+                        onClick={() => {
+                          if (!showEmotePicker && isTwitch && emotes && emotes.twitch.length <= 15) {
+                            Logger.warn('[ChatWidget] Detected fallback emotes only. Retrying fetch before opening picker...');
+                            if (currentStream) {
+                              loadEmotes(currentStream.user_login, currentStream.user_id);
+                            }
+                          }
+                          setShowEmotePicker(!showEmotePicker);
+                        }}
+                        onMouseLeave={smiley.cycleEmoteSmiley}
+                      />
+                      {showSendAsPicker && (
+                        <div className="absolute left-8 top-1/2 -translate-y-1/2 z-10">
+                          <SendAsPicker />
+                        </div>
+                      )}
+                      {remindOverlayActive && (
+                        <div
+                          ref={remindBackdropRef}
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-sm leading-[1.4]"
+                          style={{
+                            paddingTop: '8px',
+                            paddingBottom: composerPaddingBottom,
+                            paddingLeft: composerPaddingLeft,
+                            paddingRight: 'var(--sn-room-pad, 12px)',
+                            color: 'var(--color-text-primary)',
+                            wordSpacing: '0.4em',
+                            ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
+                          }}
+                        >
+                          {remindOverlay!.map((s, i) =>
+                            s.chip ? (
+                              <span key={i} style={remindChipStyle(s.kind)}>{s.text}</span>
+                            ) : (
+                              <span key={i}>{s.text}</span>
+                            ),
+                          )}
+                        </div>
+                      )}
+                      <textarea
+                        id="chat-compose-input"
+                        ref={inputRef}
+                        value={messageInput}
+                        onChange={handleInputChange}
+                        onKeyDown={handleKeyPress}
+                        aria-describedby={composerRestriction ? restrictionNoticeId : undefined}
+                        aria-autocomplete="list"
+                        aria-expanded={!!emoteList && emoteList.rows.length > 0}
+                        aria-controls={emoteList ? emoteListId : undefined}
+                        aria-activedescendant={
+                          emoteList && emoteList.rows.length > 0 ? emoteOptionId(emoteListId, emoteList.selected) : undefined
+                        }
+                        onPaste={(e) => void handlePaste(e)}
+                        onFocus={() => {
+                          composerFocusedRef.current = true;
+                          clearBlurHides();
+                          warmSpellcheck();
+                        }}
+                        onSelect={handleInputSelect}
+                        spellCheck={false}
+                        data-spellcheck={spellcheckEnabled ? 'true' : undefined}
+                        data-spellcheck-emotes={spellEmoteKey ?? undefined}
+                        onScroll={(e) => {
+                          if (remindBackdropRef.current) {
+                            remindBackdropRef.current.scrollTop = e.currentTarget.scrollTop;
+                            remindBackdropRef.current.scrollLeft = e.currentTarget.scrollLeft;
+                          }
+                          if (spellUnderlayRef.current) {
+                            spellUnderlayRef.current.scrollTop = e.currentTarget.scrollTop;
+                            spellUnderlayRef.current.scrollLeft = e.currentTarget.scrollLeft;
+                          }
+                        }}
+                        placeholder={visiblePlaceholder}
+                        data-placeholder-wide={visiblePlaceholder}
+                        data-placeholder-narrow={visiblePlaceholderNarrow}
+                        data-hint-layer={hintGate.layer ? '' : undefined}
+                        // glass-exempt: the input is clear on purpose; the enclosing shell carries the glass-input surface.
+                        {...(() => {
+                          const inputLook = composerInputLook({
+                            remindOverlay: remindOverlayActive,
+                            watchStreak: isWatchStreakMode,
+                            commandValid: commandState.isValid,
+                            isCommand: commandState.isCommand,
+                            paddingLeft: composerPaddingLeft,
+                            inShell: true,
+                          });
+                          return {
+                            ...inputLook,
+                            style: {
+                              ...inputLook.style,
+                              paddingBottom: composerPaddingBottom,
+                              ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
+                            },
+                          };
+                        })()}
+                        rows={1}
+                        disabled={isInputDisabled}
+                        onBlur={(e) => {
+                          if (!e.currentTarget.disabled) composerFocusedRef.current = false;
+                          clearBlurHides();
+                          blurHideTimersRef.current.push(
+                            window.setTimeout(() => setShowMentionAutocomplete(false), 150),
+                            window.setTimeout(() => setShowCommandAutocomplete(false), 150),
+                          );
+                          setEmoteTabState(null);
+                          if (emoteList) closeEmoteList();
+                        }}
+                      />
+                      {look.roomModesChip && <RoomModeIndicator view={look.roomModesChip} />}
+                      {spellRanges.length > 0 && (
+                        <SpellcheckUnderlay
+                          innerRef={spellUnderlayRef}
+                          text={messageInput}
+                          ranges={spellRanges}
+                          className="text-sm leading-[1.4]"
+                          style={{
+                            border: 0,
+                            paddingTop: '8px',
+                            paddingBottom: composerPaddingBottom,
+                            paddingLeft: composerPaddingLeft,
+                            paddingRight: 'var(--sn-room-pad, 12px)',
+                            ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
+                          }}
+                        />
                       )}
                     </div>
-                  )}
-                  <textarea
-                    id="chat-compose-input"
-                    ref={inputRef}
-                    value={messageInput}
-                    onChange={handleInputChange}
-                    onKeyDown={handleKeyPress}
-                    aria-describedby={composerRestriction ? restrictionNoticeId : undefined}
-                    aria-autocomplete="list"
-                    aria-expanded={!!emoteList && emoteList.rows.length > 0}
-                    aria-controls={emoteList ? emoteListId : undefined}
-                    aria-activedescendant={
-                      emoteList && emoteList.rows.length > 0 ? emoteOptionId(emoteListId, emoteList.selected) : undefined
-                    }
-                    onPaste={(e) => void handlePaste(e)}
-                    onFocus={() => {
-                      composerFocusedRef.current = true;
-                      // Back in the box before the blur's delayed hide ran: the
-                      // hide must not close a popup opened after refocusing.
-                      clearBlurHides();
-                      warmSpellcheck();
-                    }}
-                    onSelect={handleInputSelect}
-                    // Ours replaces the webview's built-in checker entirely.
-                    // Leaving the native one on would draw a second set of
-                    // squiggles that disagrees with these (it flags every emote
-                    // name), and WebView2 also pops its own spelling menu on a
-                    // plain click in a misspelled word.
-                    spellCheck={false}
-                    data-spellcheck={spellcheckEnabled ? 'true' : undefined}
-                    data-spellcheck-emotes={spellEmoteKey ?? undefined}
-                    onScroll={(e) => {
-                      if (remindBackdropRef.current) {
-                        remindBackdropRef.current.scrollTop = e.currentTarget.scrollTop;
-                        remindBackdropRef.current.scrollLeft = e.currentTarget.scrollLeft;
-                      }
-                      if (spellUnderlayRef.current) {
-                        spellUnderlayRef.current.scrollTop = e.currentTarget.scrollTop;
-                        spellUnderlayRef.current.scrollLeft = e.currentTarget.scrollLeft;
-                      }
-                    }}
-                    placeholder={visiblePlaceholder}
-                    data-placeholder-wide={visiblePlaceholder}
-                    data-placeholder-narrow={visiblePlaceholderNarrow}
-                    data-hint-layer={hintGate.layer ? '' : undefined}
-                    // glass-exempt: the input is clear on purpose; the highlight layer under it carries the surface.
-                    {...(() => {
-                      const inputLook = composerInputLook({
-                        remindOverlay: remindOverlayActive,
-                        watchStreak: isWatchStreakMode,
-                        commandValid: commandState.isValid,
-                        isCommand: commandState.isCommand,
-                        paddingLeft: composerPaddingLeft,
-                      });
-                      return {
-                        ...inputLook,
-                        style: {
-                          ...inputLook.style,
-                          paddingBottom: composerPaddingBottom,
-                          ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
-                        },
-                      };
-                    })()}
-                    rows={1}
-                    disabled={isInputDisabled}
-                    onBlur={(e) => {
-                      // Focus lost to the box being disabled (a reconnect) is
-                      // not the viewer leaving it.
-                      if (!e.currentTarget.disabled) composerFocusedRef.current = false;
-                      // Delay hiding to allow click on autocomplete
-                      clearBlurHides();
-                      blurHideTimersRef.current.push(
-                        window.setTimeout(() => setShowMentionAutocomplete(false), 150),
-                        window.setTimeout(() => setShowCommandAutocomplete(false), 150),
-                      );
-                      setEmoteTabState(null);
-                      // Picking a row never blurs (rows act on mousedown), so a
-                      // blur means the viewer left the field.
-                      if (emoteList) closeEmoteList();
-                    }}
-                  />
-                  {/* The room's chat modes as one chip at the field's right edge. */}
-                  {look.roomModesChip && <RoomModeIndicator view={look.roomModesChip} />}
-                  {/* Length label, bottom-right of the field, clear of the chip. */}
-                  {showLengthCounter && (
-                    <span
-                      className="pointer-events-none absolute bottom-1 z-10 flex items-center text-[10px] tabular-nums text-textSecondary/70"
-                      style={{ right: 'calc(var(--sn-room-pad, 12px) - 4px)' }}
-                    >
-                      <span className={composerLength > CHAT_MESSAGE_LIMIT ? 'text-error' : ''}>{composerLength}/{CHAT_MESSAGE_LIMIT}</span>
-                    </span>
-                  )}
-                  {/* Squiggles go over the textarea, not under it — the input's
-                      own background would hide them. Same padding as above so
-                      the mirrored text lands on the real text. */}
-                  {spellRanges.length > 0 && (
-                    <SpellcheckUnderlay
-                      innerRef={spellUnderlayRef}
-                      text={messageInput}
-                      ranges={spellRanges}
-                      className="text-sm leading-[1.4]"
-                      style={{
-                        paddingTop: '8px',
-                        paddingBottom: composerPaddingBottom,
-                        paddingLeft: composerPaddingLeft,
-                        paddingRight: 'var(--sn-room-pad, 12px)',
-                        ...(composerFontSizePx ? { fontSize: `${composerFontSizePx}px` } : {}),
-                      }}
-                    />
-                  )}
+                    {showLengthCounter && (
+                      <div
+                        data-composer-length-footer=""
+                        className="flex shrink-0 select-none items-center justify-end px-3 pb-1.5 pt-0.5 text-[10px] leading-none tabular-nums text-textSecondary/70"
+                      >
+                        <span className={composerLength > CHAT_MESSAGE_LIMIT ? 'text-error' : ''}>
+                          {composerLength}/{CHAT_MESSAGE_LIMIT}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <Tooltip
                   content={

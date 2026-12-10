@@ -15,8 +15,10 @@ function Harness() {
   const reveal = useTuckReveal({ active: true, triggerRef, panelRef, publishHeld: true });
   return (
     <>
-      <button ref={triggerRef} data-trigger {...reveal.triggerProps} />
-      <div ref={panelRef} data-panel data-shown={reveal.shown ? 'yes' : 'no'} />
+      <button ref={triggerRef} data-trigger onClick={reveal.click} {...reveal.triggerProps} />
+      <div ref={panelRef} data-panel data-shown={reveal.shown ? 'yes' : 'no'}>
+        <button data-panel-btn type="button">Action</button>
+      </div>
     </>
   );
 }
@@ -61,6 +63,45 @@ it('a timer that fires with the clock reading early still reveals, hides and end
     });
     expect(shown()).toBe('no');
     expect(useTuckHeldStore.getState().held).toBe(false);
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+  }
+});
+
+it('Escape dismisses a pinned panel, restores focus to trigger when focus is inside, and ignores defaultPrevented', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<Harness />));
+    const trigger = host.querySelector<HTMLButtonElement>('[data-trigger]')!;
+    const panelBtn = host.querySelector<HTMLButtonElement>('[data-panel-btn]')!;
+    const shown = () => host.querySelector('[data-panel]')!.getAttribute('data-shown');
+
+    await act(async () => {
+      trigger.click();
+    });
+    expect(shown()).toBe('yes');
+
+    await act(async () => {
+      panelBtn.focus();
+    });
+    expect(document.activeElement).toBe(panelBtn);
+
+    await act(async () => {
+      const prevented = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      prevented.preventDefault();
+      window.dispatchEvent(prevented);
+    });
+    expect(shown()).toBe('yes');
+    expect(document.activeElement).toBe(panelBtn);
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    });
+    expect(shown()).toBe('no');
+    expect(document.activeElement).toBe(trigger);
   } finally {
     act(() => root.unmount());
     host.remove();

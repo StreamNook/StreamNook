@@ -77,6 +77,7 @@ export default function DropsInventoryTab({
             totalDrops: number;
             claimedDrops: number;
             claimableDrops: number;
+            linkToClaimDrops: number;
             connectUrl?: string;
             linkFirst: boolean;
             linkPrompt?: string;
@@ -97,6 +98,7 @@ export default function DropsInventoryTab({
                     totalDrops: 0,
                     claimedDrops: 0,
                     claimableDrops: 0,
+                    linkToClaimDrops: 0,
                     linkFirst: false,
                     inProgressDrops: 0,
                     hasExpired: false
@@ -123,6 +125,17 @@ export default function DropsInventoryTab({
 
             item.campaign.time_based_drops.forEach(drop => {
                 const dropProgress = drop.progress || progress.find(p => p.drop_id === drop.id);
+                const isCompleteUnclaimed = dropProgress
+                    ? dropProgress.twitch_progress
+                        ? !dropProgress.is_claimed && dropProgress.twitch_progress.ready_to_claim
+                        : isDropCollectible(drop) &&
+                          !dropProgress.is_claimed &&
+                          (dropProgress.required_minutes_watched || drop.required_minutes_watched) > 0 &&
+                          dropProgress.current_minutes_watched >= (dropProgress.required_minutes_watched || drop.required_minutes_watched)
+                    : false;
+                if (drop.needs_link && !lockedDrops[drop.id] && isCompleteUnclaimed) {
+                    group.linkToClaimDrops++;
+                }
                 if (dropProgress?.twitch_progress) {
                     if (!dropProgress.is_claimed && !dropProgress.twitch_progress.ready_to_claim) {
                         group.inProgressDrops++;
@@ -494,6 +507,11 @@ export default function DropsInventoryTab({
                                     {/* Status Indicators */}
                                     <div className="flex items-center gap-2 shrink-0">
                                         {group.connectUrl && <ConnectButton url={group.connectUrl} />}
+                                        {group.linkToClaimDrops > 0 && (
+                                            <span className="px-2 py-1 text-xs font-medium rounded-lg bg-surface text-textSecondary border border-borderLight">
+                                                {group.linkToClaimDrops} link to claim
+                                            </span>
+                                        )}
                                         {group.claimableDrops > 0 && (
                                             <>
                                                 <span className="px-2 py-1 text-xs font-bold rounded-lg bg-warning/20 text-warning border border-warning/30 animate-pulse sn-decor">

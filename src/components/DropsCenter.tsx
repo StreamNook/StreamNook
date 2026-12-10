@@ -508,20 +508,30 @@ export default function DropsCenter() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [dropsSearchTerm, unifiedGames]);
 
-    // The "Connect account" button opens the publisher's link page in the external browser, so
-    // there's no in-app close event to hang a refresh on. Instead: when the user clicks Connect we
-    // arm a pending flag, and re-check connection status the next time the app regains focus (they've
-    // come back from the browser). Gated by the flag so we don't refetch on every alt-tab.
-    const pendingConnectRef = useRef(false);
+    const CONNECT_WATCH_WINDOW_MS = 3 * 60_000;
+    const CONNECT_REFRESH_MIN_GAP_MS = 5_000;
+    const connectWatchUntilRef = useRef(0);
+    const lastConnectRefreshRef = useRef(0);
 
-    // Re-check status without a full reload. loadDropsData() here would blank the panel behind a
-    // spinner AND clear the backend's live progress map (see handleClaimDrop); instead we fetch fresh
-    // campaigns via a command that skips the progress sync, then patch the is_account_connected /
-    // account_link flags in place — on both the grid and the open panel (selectedGame is a snapshot,
-    // not a live reference into unifiedGames).
+    const hasUnlinkedCampaign = useMemo(
+        () =>
+            unifiedGames.some(g => g.active_campaigns.some(c => c.needs_link)) ||
+            inventoryItems.some(i => i.campaign.needs_link),
+        [unifiedGames, inventoryItems],
+    );
+
+    useEffect(() => {
+        if (!hasUnlinkedCampaign) {
+            connectWatchUntilRef.current = 0;
+        }
+    }, [hasUnlinkedCampaign]);
+
     const refreshConnectionStatus = useCallback(async () => {
         const fresh = await invoke<DropCampaign[]>('refresh_drops_connection_status').catch(() => null);
         if (!fresh) return;
+        if (!fresh.some(c => c.needs_link)) {
+            connectWatchUntilRef.current = 0;
+        }
         const byId = new Map(fresh.map(c => [c.id, c]));
         const patchGame = (g: UnifiedGame): UnifiedGame => patchGameConnection(g, byId);
         setUnifiedGames(prev => prev.map(patchGame));
@@ -555,20 +565,28 @@ export default function DropsCenter() {
     }, [fetchOverview]);
 
     useEffect(() => {
-        const arm = () => { pendingConnectRef.current = true; };
+        const arm = () => {
+            connectWatchUntilRef.current = Date.now() + CONNECT_WATCH_WINDOW_MS;
+            lastConnectRefreshRef.current = 0;
+        };
         window.addEventListener('drops-connect-initiated', arm);
-        // The subscription resolves asynchronously; if this effect is cleaned
-        // up first (StrictMode's double invoke, or a dependency change) the
-        // late-arriving handle must be released, not stored, or the listener
-        // outlives the effect.
         let cancelled = false;
         let unlisten: (() => void) | undefined;
         getCurrentWindow()
             .onFocusChanged(({ payload: focused }) => {
-                if (focused && pendingConnectRef.current) {
-                    pendingConnectRef.current = false;
-                    refreshConnectionStatus();
+                if (!focused) return;
+                if (!useAppStore.getState().showDropsOverlay) {
+                    connectWatchUntilRef.current = 0;
+                    return;
                 }
+                const now = Date.now();
+                if (now >= connectWatchUntilRef.current) {
+                    connectWatchUntilRef.current = 0;
+                    return;
+                }
+                if (now - lastConnectRefreshRef.current < CONNECT_REFRESH_MIN_GAP_MS) return;
+                lastConnectRefreshRef.current = now;
+                refreshConnectionStatus();
             })
             .then(u => {
                 if (cancelled) u();
@@ -577,6 +595,7 @@ export default function DropsCenter() {
             .catch(() => {});
         return () => {
             cancelled = true;
+            connectWatchUntilRef.current = 0;
             window.removeEventListener('drops-connect-initiated', arm);
             unlisten?.();
         };
@@ -889,7 +908,7 @@ export default function DropsCenter() {
                     <button
                         onClick={() => setActiveTab('games')}
                         className={`group relative flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-300 whitespace-nowrap ${activeTab === 'games'
-                            ? 'text-white'
+                            ? 'text-textPrimary'
                             : 'text-textSecondary hover:text-textPrimary'
                             }`}
                     >
@@ -908,7 +927,7 @@ export default function DropsCenter() {
                     <button
                         onClick={() => setActiveTab('inventory')}
                         className={`group relative flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-300 whitespace-nowrap ${activeTab === 'inventory'
-                            ? 'text-white'
+                            ? 'text-textPrimary'
                             : 'text-textSecondary hover:text-textPrimary'
                             }`}
                     >
@@ -927,7 +946,7 @@ export default function DropsCenter() {
                     <button
                         onClick={() => setActiveTab('stats')}
                         className={`group relative flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-300 whitespace-nowrap ${activeTab === 'stats'
-                            ? 'text-white'
+                            ? 'text-textPrimary'
                             : 'text-textSecondary hover:text-textPrimary'
                             }`}
                     >
@@ -947,7 +966,7 @@ export default function DropsCenter() {
                     <button
                         onClick={() => setActiveTab('settings')}
                         className={`group relative flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-300 whitespace-nowrap ${activeTab === 'settings'
-                            ? 'text-white'
+                            ? 'text-textPrimary'
                             : 'text-textSecondary hover:text-textPrimary'
                             }`}
                     >

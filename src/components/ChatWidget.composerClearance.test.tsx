@@ -22,6 +22,7 @@ vi.mock('@tauri-apps/api/event', async (importOriginal) => ({
 }));
 
 const twoLineHeight = 80;
+const scrolledHeight = 260;
 const scrollHeight = vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get');
 
 afterEach(() => {
@@ -30,6 +31,7 @@ afterEach(() => {
 
 async function mount() {
   scrollHeight.mockImplementation(function (this: HTMLTextAreaElement) {
+    if (this.value.length >= 400) return scrolledHeight;
     return this.value.includes('\n') ? twoLineHeight : 36;
   });
   mockWindows('multichat-default');
@@ -58,20 +60,35 @@ it('two short lines keep the box padding small and show no length label', async 
     await ui.type('first line\nsecond line');
     expect(ui.box.style.paddingBottom).toBe('8px');
     expect(ui.host.textContent).not.toMatch(/\d+\/500/);
+    expect(ui.host.querySelector('[data-composer-length-footer]')).toBeNull();
   } finally {
     ui.done();
     useAppStore.setState({ currentUser: previous });
   }
 });
 
-it('a long message on two lines makes room under the text for the length label', async () => {
+it('a 416+ char scrolled message renders the length label in a non-overlay footer outside the scrolling textarea', async () => {
   const previous = useAppStore.getState().currentUser;
   const ui = await mount();
   try {
-    const long = `${'a'.repeat(210)}\n${'b'.repeat(210)}`;
+    const long = Array.from({ length: 8 }, (_, i) => `${i + 1}: ${'x'.repeat(50)}`).join('\n');
+    expect(long.length).toBeGreaterThanOrEqual(416);
     await ui.type(long);
-    expect(ui.box.style.paddingBottom).toBe('20px');
-    expect(ui.host.textContent).toContain(`${long.length}/500`);
+
+    expect(ui.box.style.height).toBe('120px');
+    expect(ui.box.style.overflow).toBe('auto');
+    expect(ui.box.style.paddingBottom).toBe('4px');
+
+    const footer = ui.host.querySelector<HTMLElement>('[data-composer-length-footer]');
+    expect(footer).not.toBeNull();
+    expect(footer!.textContent).toBe(`${long.length}/500`);
+    expect(footer!.className).not.toContain('absolute');
+    const textareaWrapper = ui.box.parentElement!;
+    expect(textareaWrapper.contains(footer!)).toBe(false);
+    const shell = textareaWrapper.parentElement!;
+    expect(shell.className).toContain('glass-input');
+    expect(shell.className).toContain('flex-col');
+    expect(footer!.parentElement).toBe(shell);
   } finally {
     ui.done();
     useAppStore.setState({ currentUser: previous });

@@ -421,6 +421,20 @@ export function useTuckReveal({
     return () => window.removeEventListener('pointerdown', onDown, { capture: true });
   }, [engaged, panelRef, triggerRef]);
 
+  const escDismissible = active && (state.pinned || state.holds.focus);
+  useEffect(() => {
+    if (!escDismissible) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (panelRef.current?.contains(document.activeElement)) {
+        triggerRef.current?.focus();
+      }
+      dispatch({ type: 'outside-down', now: performance.now() });
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [escDismissible, panelRef, triggerRef]);
+
   useLayoutEffect(() => {
     if (shown) return;
     const panel = panelRef.current;

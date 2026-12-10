@@ -133,9 +133,13 @@ export default function MultiNookLayoutPicker() {
       if (r) setMenuPos({ top: r.bottom + 8, right: Math.max(8, window.innerWidth - r.right) });
     };
     place();
+    const frame = requestAnimationFrame(place);
     window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
-  }, [isOpen]);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', place);
+    };
+  }, [isOpen, tuckBars, layout.mode]);
 
   useEffect(() => {
     if (!isOpen) return;

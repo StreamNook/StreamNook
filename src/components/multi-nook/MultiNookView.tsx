@@ -575,7 +575,7 @@ export const MultiNookView: React.FC = () => {
               <span
                 aria-hidden
                 className={`relative mt-[2px] h-[3px] w-9 rounded-full transition-colors ${
-                  dockedCount > 0 ? 'bg-accent' : 'bg-white/30 group-hover:bg-white/60'
+                  dockedCount > 0 ? 'bg-accent' : 'bg-textPrimary/25 group-hover:bg-textPrimary/55'
                 }`}
               >
                 {dockedCount > 0 && (
