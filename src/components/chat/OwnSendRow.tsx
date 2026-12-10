@@ -1,7 +1,8 @@
 // The quiet line under one of your own chat lines while Twitch has not simply
 // taken it: still on its way, unanswered long enough that it may not have
 // posted (Restore puts it back in the chat box), or refused with why (Resend
-// sends it again through the normal send, Put in box hands it back).
+// sends it again through the normal send, Put in box hands it back). A line
+// a moderator turned down offers Put in box only.
 import { memo, useState } from 'react';
 import { WarningCircle } from 'phosphor-react';
 import type { OwnSendState } from '../../services/twitchChat';
@@ -48,7 +49,7 @@ function OwnSendRow({ rowId, own }: OwnSendRowProps) {
       <span className="min-w-0 flex-1 text-textSecondary">
         {refused ? `Not sent: ${own.reason || 'Twitch did not post it'}` : 'May not have posted'}
       </span>
-      {refused && (
+      {refused && !own.putOnly && (
         <button
           type="button"
           disabled={busy}

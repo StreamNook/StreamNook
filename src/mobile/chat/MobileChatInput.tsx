@@ -681,7 +681,7 @@ const MobileChatInputImpl: React.FC<Props> = ({
       }
       // A line Twitch may have posted is never offered for Retry: its row
       // waits in chat for the echo and says so if none comes.
-      if (outcome.is_sent === false && !outcome.unconfirmed) {
+      if (outcome.is_sent === false && !outcome.unconfirmed && !outcome.held) {
         if ((outcome.slow_mode_wait_ms ?? 0) > 0) setFailureFor(key, null);
         else failed(outcome.drop_reason || 'the room refused it');
         return;

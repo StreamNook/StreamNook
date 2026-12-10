@@ -74,6 +74,10 @@ async function sendSpecial(channel: string, text: string, replyTo: string | unde
       if (pin) addToast('Twitch has not confirmed the message yet, so nothing was pinned', 'warning');
       return;
     }
+    if (outcome.held) {
+      if (pin) addToast('AutoMod is holding the message for review, so nothing was pinned', 'warning');
+      return;
+    }
     if (!outcome.is_sent) {
       throwIfSlowModeRefused(outcome);
       if (IS_MOBILE && outcome.drop_reason) addToast(`Not sent: ${outcome.drop_reason}`, 'error');

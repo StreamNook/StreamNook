@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { droppedOutcome, sentOutcome, slowedOutcome, unconfirmedOutcome } from '../test/fixtures/sendOutcome';
+import { droppedOutcome, heldOutcome, sentOutcome, slowedOutcome, unconfirmedOutcome } from '../test/fixtures/sendOutcome';
 
 // A line Twitch refused comes back to the user in the room it was sent to,
 // and a line Twitch may have posted waits for its echo instead of coming back.
@@ -58,7 +58,7 @@ type Row = {
   content?: string;
   username?: string;
   own_optimistic?: boolean;
-  own_send?: { state: string; reason?: string; text: string };
+  own_send?: { state: string; reason?: string; text: string; putOnly?: boolean };
 };
 let answers: Record<string, Answer> = {};
 const viewer = { userId: '123', username: 'viewer', displayName: 'Viewer' };
@@ -82,6 +82,15 @@ async function openRooms(...rooms: string[]) {
 
 function frame(payload: unknown) {
   FakeSocket.opened[0].onmessage?.({ data: JSON.stringify(payload) });
+}
+
+/** The row id the store gave its `n`th send. */
+function localIdOf(n: number): string {
+  return String((calls('send_chat_message')[n][1] as { localId?: string }).localId);
+}
+
+function refusedFrame(channel: string, localId: string, code: string, reason: string, extra: Record<string, unknown> = {}) {
+  frame({ type: 'OWN_LINE_REFUSED', channel, local_id: localId, kind: 'refused', code, reason, text: '', reply_parent_id: null, ...extra });
 }
 
 async function rows(room: string) {
@@ -131,7 +140,7 @@ afterEach(async () => {
 });
 
 describe('a refused line', () => {
-  it('a refusal NOTICE for one room touches only that room, and says why there', async () => {
+  it('a refused frame hands back only the row it names, and the NOTICE says why in that room only', async () => {
     const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
     await openRooms('rooma', 'roomb');
     const handed: string[] = [];
@@ -143,12 +152,16 @@ describe('a refused line', () => {
       put: () => false,
     });
     try {
+      await sendChannelMessage('rooma', 'first a', viewer);
       await sendChannelMessage('rooma', 'hello a', viewer);
       await sendChannelMessage('roomb', 'hello b', viewer);
+      const [first] = await ownRows('rooma');
+      expect(localIdOf(0)).toBe(first.id);
+      refusedFrame('rooma', localIdOf(0), 'msg_ratelimit', 'you are sending messages too quickly');
       frame({ type: 'NOTICE', channel: 'rooma', msg_id: 'msg_ratelimit', message: 'Your message was not sent because you are sending messages too quickly.' });
 
-      expect(handed).toEqual(['rooma:hello a:you are sending messages too quickly']);
-      expect(await ownRows('rooma')).toHaveLength(0);
+      expect(handed).toEqual(['rooma:first a:you are sending messages too quickly']);
+      expect((await ownRows('rooma')).map((m) => m.content)).toEqual(['hello a']);
       expect((await ownRows('roomb')).map((m) => m.content)).toEqual(['hello b']);
       const said = (room: string) => rows(room).then((r) => r.filter((m) => m?.username === 'System').map((m) => m.content));
       expect(await said('rooma')).toEqual(['Your message was not sent because you are sending messages too quickly.']);
@@ -158,16 +171,34 @@ describe('a refused line', () => {
     }
   });
 
-  it('a slow-mode NOTICE starts the countdown again', async () => {
+  it('a slow-mode refusal starts the countdown again from the wait Rust sends', async () => {
     const { sendChannelMessage } = await import('./chatConnectionStore');
     const { slowModeDeadline, useChatSlowModeStore } = await import('./chatSlowModeStore');
     await openRooms('slowa');
     await sendChannelMessage('slowa', 'too soon', viewer);
-    frame({ type: 'NOTICE', channel: 'slowa', msg_id: 'msg_slowmode', message: 'This room is in slow mode and you are sending messages too quickly. You will be able to talk again in 7 seconds.' });
+    refusedFrame('slowa', localIdOf(0), 'msg_slowmode', 'slow mode is on', { slow_mode_wait_ms: 7000 });
     const left = slowModeDeadline(useChatSlowModeStore.getState().deadlines, 'slowa', '123') - Date.now();
     expect(left).toBe(7000);
     const [row] = await ownRows('slowa');
     expect(row.own_send).toMatchObject({ state: 'refused', reason: 'slow mode is on', text: 'too soon' });
+  });
+
+  it('a NOTICE alone never touches an own row, and a frame for a row this window does not hold does nothing', async () => {
+    const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
+    await openRooms('noguess');
+    const refused = vi.fn(() => 'restored' as const);
+    const off = subscribeOwnLines({ refused, put: () => false });
+    try {
+      await sendChannelMessage('noguess', 'still mine', viewer);
+      frame({ type: 'NOTICE', channel: 'noguess', msg_id: 'msg_ratelimit', message: 'You are sending messages too quickly.' });
+      refusedFrame('noguess', 'local-held-by-another-window', 'msg_ratelimit', 'you are sending messages too quickly');
+      expect(refused).not.toHaveBeenCalled();
+      const [row] = await ownRows('noguess');
+      expect(row.own_send).toBeUndefined();
+      expect(row.id).toBe(localIdOf(0));
+    } finally {
+      off();
+    }
   });
 
   it('a Helix drop goes back into an empty chat box, and the send reads as not sent', async () => {
@@ -351,6 +382,39 @@ describe('a refused line', () => {
     }
   });
 
+  it('an accepted frame stamps the real id on its row only, and the echo then upgrades it in place', async () => {
+    const { sendChannelMessage } = await import('./chatConnectionStore');
+    await openRooms('stamp');
+    await sendChannelMessage('stamp', 'first', viewer);
+    await sendChannelMessage('stamp', 'second', viewer);
+    frame({ type: 'OWN_LINE_ACCEPTED', channel: 'stamp', local_id: localIdOf(1), message_id: 'real-2', approved: false });
+    expect((await ownRows('stamp')).map((m) => [m.content, m.id])).toEqual([
+      ['first', localIdOf(0)],
+      ['second', 'real-2'],
+    ]);
+    frame({ id: 'real-2', channel: 'stamp', user_id: '123', username: 'viewer', display_name: 'Viewer', content: 'second', timestamp: String(Date.now()), badges: [], tags: {} });
+    expect((await rows('stamp')).filter((m) => m?.content === 'second')).toHaveLength(1);
+  });
+
+  it('an unconfirmed frame marks its row May not have posted at once and hands nothing back', async () => {
+    const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
+    await openRooms('unsure');
+    const refused = vi.fn(() => 'restored' as const);
+    const off = subscribeOwnLines({ refused, put: () => false });
+    try {
+      await sendChannelMessage('unsure', 'one', viewer);
+      await sendChannelMessage('unsure', 'two', viewer);
+      frame({ type: 'OWN_LINE_UNCONFIRMED', channel: 'unsure', local_id: localIdOf(0) });
+      expect((await ownRows('unsure')).map((m) => [m.content, m.own_send?.state])).toEqual([
+        ['one', 'unconfirmed'],
+        ['two', undefined],
+      ]);
+      expect(refused).not.toHaveBeenCalled();
+    } finally {
+      off();
+    }
+  });
+
   it('a line sent while the room is not connected goes back to an empty box with the reason', async () => {
     const { sendChannelMessage, subscribeOwnLines, useChatConnectionStore } = await import('./chatConnectionStore');
     await openRooms('offline1');
@@ -413,23 +477,25 @@ describe('a refused line', () => {
     }
   });
 
-  it('a msg_rejected NOTICE leaves the line held for review, never handed back', async () => {
-    const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
+  it('a held frame leaves its line held for review, never handed back, with no Resend', async () => {
+    const { sendChannelMessage, subscribeOwnLines, resendOwnLine } = await import('./chatConnectionStore');
     await openRooms('automod');
     const refused = vi.fn(() => 'restored' as const);
     const off = subscribeOwnLines({ refused, put: () => false });
     try {
       await sendChannelMessage('automod', 'checked by mods', viewer);
-      frame({ type: 'NOTICE', channel: 'automod', msg_id: 'msg_rejected', message: 'Your message is being checked by mods and has not been sent.' });
+      frame({ type: 'OWN_LINE_REFUSED', channel: 'automod', local_id: localIdOf(0), kind: 'held', code: 'msg_rejected', reason: 'held for moderator review', text: 'checked by mods', reply_parent_id: null });
       expect(refused).not.toHaveBeenCalled();
       const [row] = await ownRows('automod');
       expect(row.own_send).toMatchObject({ state: 'held', text: 'checked by mods' });
+      await resendOwnLine('automod', row.id);
+      expect(calls('send_chat_message')).toHaveLength(1);
     } finally {
       off();
     }
   });
 
-  it('a second msg_rejected NOTICE never reaches past a held line to an older one', async () => {
+  it('a held frame for the older line never touches the newer one', async () => {
     const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
     await openRooms('automod2');
     const refused = vi.fn(() => 'restored' as const);
@@ -437,20 +503,20 @@ describe('a refused line', () => {
     try {
       await sendChannelMessage('automod2', 'older line', viewer);
       await sendChannelMessage('automod2', 'newer line', viewer);
-      const notice = { type: 'NOTICE', channel: 'automod2', msg_id: 'msg_rejected', message: 'Your message is being checked by mods and has not been sent.' };
-      frame(notice);
-      frame(notice);
+      const held = { type: 'OWN_LINE_REFUSED', channel: 'automod2', local_id: localIdOf(0), kind: 'held', code: 'msg_rejected', reason: 'held for moderator review', text: 'older line', reply_parent_id: null };
+      frame(held);
+      frame(held);
       expect(refused).not.toHaveBeenCalled();
       expect((await ownRows('automod2')).map((m) => [m.content, m.own_send?.state])).toEqual([
-        ['older line', undefined],
-        ['newer line', 'held'],
+        ['older line', 'held'],
+        ['newer line', undefined],
       ]);
     } finally {
       off();
     }
   });
 
-  it('a msg_rejected_mandatory NOTICE still hands the line back', async () => {
+  it('a msg_rejected_mandatory refusal still hands the line back', async () => {
     const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
     await openRooms('mandatory');
     const handed: string[] = [];
@@ -463,11 +529,19 @@ describe('a refused line', () => {
     });
     try {
       await sendChannelMessage('mandatory', 'blocked words', viewer);
-      frame({ type: 'NOTICE', channel: 'mandatory', msg_id: 'msg_rejected_mandatory', message: 'Your message was not sent.' });
+      refusedFrame('mandatory', localIdOf(0), 'msg_rejected_mandatory', 'Twitch refused it');
       expect(handed).toEqual(['blocked words']);
     } finally {
       off();
     }
+  });
+
+  it('the old guess and its word list are gone from the store', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('./chatConnectionStore.ts', import.meta.url), 'utf8');
+    expect(src).not.toContain('REFUSAL_WORDS');
+    expect(src).not.toContain('msg_ratelimit');
+    expect(src).not.toMatch(/Date\.now\(\) - 5_000/);
   });
 
   it('a refused line in a room no box shows is parked as its draft', async () => {
@@ -482,6 +556,75 @@ describe('a refused line', () => {
     await sendChannelMessage('hidden', 'later', viewer);
     expect(parked).toEqual(['hidden:later']);
     expect(await ownRows('hidden')).toHaveLength(0);
+  });
+});
+
+describe('a line AutoMod holds', () => {
+  const echo = (room: string, id: string, content: string) =>
+    frame({ id, channel: room, user_id: '123', username: 'viewer', display_name: 'Viewer', content, timestamp: String(Date.now()), badges: [], tags: {} });
+
+  it('a held Helix answer draws the held row, offers no Send again, and hands nothing back', async () => {
+    const { sendChannelMessage, subscribeOwnLines, throwIfLineRefused } = await import('./chatConnectionStore');
+    await openRooms('heldh');
+    answers.send_chat_message = () => heldOutcome();
+    const refused = vi.fn(() => 'restored' as const);
+    const off = subscribeOwnLines({ refused, put: () => false });
+    try {
+      const outcome = await sendChannelMessage('heldh', 'check me', viewer);
+      expect(() => throwIfLineRefused(outcome)).not.toThrow();
+      const [row] = await ownRows('heldh');
+      expect(row.own_send).toMatchObject({ state: 'held', text: 'check me' });
+      expect(refused).not.toHaveBeenCalled();
+    } finally {
+      off();
+    }
+  });
+
+  it('an approval clears the held mark, and an echo with another id then leaves one row', async () => {
+    const { sendChannelMessage } = await import('./chatConnectionStore');
+    await openRooms('approve');
+    answers.send_chat_message = () => heldOutcome();
+    await sendChannelMessage('approve', 'let it through', viewer);
+    frame({ type: 'OWN_LINE_ACCEPTED', channel: 'approve', local_id: localIdOf(0), message_id: 'flagged-1', approved: true });
+    const [row] = await ownRows('approve');
+    expect(row.own_send).toBeUndefined();
+    expect(row.id).toBe(localIdOf(0));
+    echo('approve', 'echo-other-id', 'let it through');
+    expect((await rows('approve')).filter((m) => m?.content === 'let it through').map((m) => m.id)).toEqual(['echo-other-id']);
+  });
+
+  it('an echo before the approval leaves one row, and the late approval draws nothing', async () => {
+    const { sendChannelMessage } = await import('./chatConnectionStore');
+    await openRooms('echofirst');
+    answers.send_chat_message = () => heldOutcome();
+    await sendChannelMessage('echofirst', 'quick mods', viewer);
+    echo('echofirst', 'echo-1', 'quick mods');
+    frame({ type: 'OWN_LINE_ACCEPTED', channel: 'echofirst', local_id: localIdOf(0), message_id: 'echo-1', approved: true });
+    expect((await rows('echofirst')).filter((m) => m?.content === 'quick mods').map((m) => m.id)).toEqual(['echo-1']);
+  });
+
+  it('a denial marks the row with Put in box only and leaves the box untouched', async () => {
+    const { sendChannelMessage, subscribeOwnLines, resendOwnLine } = await import('./chatConnectionStore');
+    await openRooms('deny');
+    answers.send_chat_message = () => heldOutcome();
+    const refused = vi.fn(() => 'restored' as const);
+    const off = subscribeOwnLines({ refused, put: () => false });
+    try {
+      await sendChannelMessage('deny', 'not allowed', viewer);
+      await sendChannelMessage('deny', 'also held', viewer);
+      frame({ type: 'OWN_LINE_REFUSED', channel: 'deny', local_id: localIdOf(0), kind: 'refused', code: 'automod_denied', reason: "A moderator didn't approve this message.", text: 'not allowed', reply_parent_id: null });
+      expect(refused).not.toHaveBeenCalled();
+      const rowsNow = await ownRows('deny');
+      expect(rowsNow.map((m) => [m.content, m.own_send?.state])).toEqual([
+        ['not allowed', 'refused'],
+        ['also held', 'held'],
+      ]);
+      expect(rowsNow[0].own_send).toMatchObject({ reason: "A moderator didn't approve this message.", putOnly: true });
+      await resendOwnLine('deny', rowsNow[0].id);
+      expect(calls('send_chat_message')).toHaveLength(2);
+    } finally {
+      off();
+    }
   });
 });
 

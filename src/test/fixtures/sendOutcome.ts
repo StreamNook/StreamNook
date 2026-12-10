@@ -29,6 +29,10 @@ export function slowedOutcome(waitMs: number): SendChannelOutcome {
   };
 }
 
+export function heldOutcome(dropReason = 'AutoMod is holding the message for review'): SendChannelOutcome {
+  return { message_id: null, is_sent: false, drop_reason: dropReason, unconfirmed: false, held: true };
+}
+
 export function unconfirmedOutcome(): SendChannelOutcome {
   return { message_id: null, is_sent: false, drop_reason: null, unconfirmed: true };
 }

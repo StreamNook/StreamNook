@@ -157,6 +157,8 @@ export interface OwnSendState {
   text: string;
   /** The message it replied to, or null. */
   replyTo: string | null;
+  /** A moderator turned it down: the row offers Put in box, never Resend. */
+  putOnly?: boolean;
 }
 
 export interface BackendChatMessage {
