@@ -139,19 +139,23 @@ const VENDOR_EMOJI_CDN: Record<string, string> = {
 
 /**
  * The image for an emoji in a chosen vendor set, or null for the system style
- * (draw the glyph) or an unknown style. Twitter renders from Twemoji's SVG,
- * whose filenames drop FE0F; the raster sets keep it.
+ * (draw the glyph) or an unknown style. Twemoji SVG keeps FE0F inside ZWJ
+ * sequences and drops it on non-ZWJ single emoji; raster sets keep FE0F with
+ * 4-digit hex padding.
  */
 export function vendorEmojiUrl(emoji: string, style: string): string | null {
     if (style === 'system') return null;
     const cps = [...emoji].map((c) => c.codePointAt(0)!);
     if (style === 'twitter') {
-        const cp = cps.filter((c) => c !== 0xfe0f).map((c) => c.toString(16)).join('-');
+        const keepFe0f = emoji.includes('\u200d');
+        const cp = (keepFe0f ? cps : cps.filter((c) => c !== 0xfe0f))
+            .map((c) => c.toString(16))
+            .join('-');
         return `https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/svg/${cp}.svg`;
     }
     const base = VENDOR_EMOJI_CDN[style];
     if (!base) return null;
-    return `${base}/${cps.map((c) => c.toString(16)).join('-')}.png`;
+    return `${base}/${cps.map((c) => c.toString(16).padStart(4, '0')).join('-')}.png`;
 }
 
 /**

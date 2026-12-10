@@ -33,6 +33,7 @@ const GROUP_PROVIDER: Record<string, EmoteProviderId> = {
   FFZ: 'ffz',
   Kick: 'kick',
   YouTube: 'youtube',
+  Emoji: 'emoji',
 };
 
 const Kbd: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -168,7 +169,7 @@ const EmoteSearchList: React.FC<EmoteSearchListProps> = ({
                   <span className="flex-1 min-w-0 truncate text-[13px] text-textPrimary/80">
                     <RowName row={row} />
                   </span>
-                  <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/[0.05] text-[10px] leading-none text-white/55">
+                  <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-textPrimary/[0.06] text-[10px] leading-none text-textMuted">
                     <EmoteProviderLogo provider={row.provider} tinted className="w-3 h-3" />
                     {row.sourceDetail}
                   </span>

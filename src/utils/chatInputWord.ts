@@ -1,3 +1,5 @@
+import type { EmoteProviderId } from '../components/chat/EmoteProviderLogo';
+
 /**
  * Find the start/end indices of the word at the cursor position in a string.
  * A word is a contiguous run of non-space characters.
@@ -78,7 +80,7 @@ export interface EmoteTabCandidate {
     name: string;
     url: string;
     localUrl?: string;
-    provider: 'twitch' | 'bttv' | '7tv' | 'ffz' | 'kick' | 'youtube';
+    provider: EmoteProviderId;
     isZeroWidth?: boolean;
     /** FFZ modifier bitmask; present only on FFZ modifier emotes */
     modifierFlags?: number;

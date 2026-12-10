@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const invoke = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 
-import { parseEmojisProxied, parseEmojisSync } from './emojiService';
+import { parseEmojisProxied, parseEmojisSync, vendorEmojiUrl } from './emojiService';
 
 // Brazil's flag: regional indicators B (1F1E7) and R (1F1F7).
 const BRAZIL = '\u{1F1E7}\u{1F1F7}';
@@ -69,5 +69,33 @@ describe('shortcode conversion', () => {
     expect(batches[0][1]).toEqual({ texts: ['a :fire: b', 'c :: d'] });
     expect(a.map((s) => s.content).join('')).toBe('a \u{1F525} b');
     expect(b.map((s) => s.content).join('')).toBe('c :: d');
+  });
+});
+
+describe('vendorEmojiUrl', () => {
+  it('zero-pads raster vendor codepoints and preserves FE0F', () => {
+    expect(vendorEmojiUrl('0\uFE0F\u20E3', 'apple')).toBe(
+      'https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/0030-fe0f-20e3.png',
+    );
+    expect(vendorEmojiUrl('\u00A9\uFE0F', 'apple')).toBe(
+      'https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/00a9-fe0f.png',
+    );
+    expect(vendorEmojiUrl('\u2764\uFE0F', 'google')).toBe(
+      'https://cdn.jsdelivr.net/npm/emoji-datasource-google@15.1.2/img/google/64/2764-fe0f.png',
+    );
+  });
+
+  it('keeps FE0F in Twemoji ZWJ sequences and strips it on non-ZWJ singles', () => {
+    expect(vendorEmojiUrl('\u2764\uFE0F\u200D\u{1F525}', 'twitter')).toBe(
+      'https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/svg/2764-fe0f-200d-1f525.svg',
+    );
+    expect(vendorEmojiUrl('\u2764\uFE0F', 'twitter')).toBe(
+      'https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/svg/2764.svg',
+    );
+  });
+
+  it('returns null for system or unknown styles', () => {
+    expect(vendorEmojiUrl('\u{1F525}', 'system')).toBeNull();
+    expect(vendorEmojiUrl('\u{1F525}', 'unknown')).toBeNull();
   });
 });

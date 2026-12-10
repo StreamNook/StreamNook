@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type EmoteProviderId = 'twitch' | 'bttv' | '7tv' | 'ffz' | 'kick' | 'youtube';
+export type EmoteProviderId = 'twitch' | 'bttv' | '7tv' | 'ffz' | 'kick' | 'youtube' | 'emoji';
 
 // The marks the emote picker tabs use, shared so every emote surface shows the
 // same logo for a provider. Single-colour, drawn in currentColor.
@@ -23,10 +23,18 @@ const MARKS: Record<EmoteProviderId, { viewBox: string; paths: React.ReactNode }
   'ffz': { viewBox: '-0.5 -0.5 40 30', paths: (
     <><path d="M 15.5,-0.5 C 17.8333,-0.5 20.1667,-0.5 22.5,-0.5C 24.6552,3.13905 26.8218,6.80572 29,10.5C 29.691,7.40943 31.5243,6.24276 34.5,7C 36.585,9.68221 38.2517,12.5155 39.5,15.5C 39.5,17.5 39.5,19.5 39.5,21.5C 34.66,25.2533 29.3267,27.92 23.5,29.5C 20.5,29.5 17.5,29.5 14.5,29.5C 9.11466,27.3005 4.11466,24.3005 -0.5,20.5C -0.5,17.5 -0.5,14.5 -0.5,11.5C 4.17691,4.45967 7.34358,5.12633 9,13.5C 10.6047,10.3522 11.6047,7.01889 12,3.5C 12.6897,1.64977 13.8564,0.316435 15.5,-0.5 Z" /></>
   ) },
+  'emoji': { viewBox: '0 0 24 24', paths: (
+    <>
+      <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Z" />
+      <circle cx="9" cy="10" r="1.4" />
+      <circle cx="15" cy="10" r="1.4" />
+      <path d="M8.2 14.3a1 1 0 0 1 1.38.32 3.1 3.1 0 0 0 4.84 0 1 1 0 1 1 1.66 1.12 5.1 5.1 0 0 1-8.2 0 1 1 0 0 1 .32-1.44Z" />
+    </>
+  ) },
 };
 
 // Brand colours, matching the picker's active tab tints.
-const BRAND: Record<EmoteProviderId, string> = {
+const BRAND: Partial<Record<EmoteProviderId, string>> = {
   twitch: '#9147ff',
   bttv: '#d50014',
   '7tv': '#29b6f6',
@@ -45,13 +53,18 @@ const EmoteProviderLogo: React.FC<{ provider: EmoteProviderId; className?: strin
   tinted,
 }) => {
   const mark = MARKS[provider];
+  const tintClass =
+    tinted && provider === 'emoji'
+      ? 'text-[#f59e0b] [html[data-theme-tone=light]_&]:text-[#92400e]'
+      : undefined;
+  const svgClass = [tintClass, className].filter(Boolean).join(' ') || undefined;
   return (
     <svg
-      className={className}
+      className={svgClass}
       viewBox={mark.viewBox}
       fill="currentColor"
       aria-hidden="true"
-      style={tinted ? { color: BRAND[provider] } : undefined}
+      style={tinted && BRAND[provider] ? { color: BRAND[provider] } : undefined}
     >
       {mark.paths}
     </svg>

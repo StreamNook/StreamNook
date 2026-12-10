@@ -16,6 +16,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { User } from 'phosphor-react';
 import EmoteProviderLogo from '../../components/chat/EmoteProviderLogo';
+import EmoteThumb from '../../components/chat/EmoteThumb';
 import { inlineEmoteTier, sevenTvTierUrl } from '../../services/emoteService';
 import type { EmoteTabCandidate } from '../../utils/chatInputWord';
 
@@ -34,6 +35,9 @@ const Thumb: React.FC<{ tok: EmoteTabCandidate }> = ({ tok }) => {
         {tok.name}
       </span>
     );
+  }
+  if (emote.provider === 'emoji' && tok.insertText) {
+    return <EmoteThumb emote={{ ...emote, insertText: tok.insertText }} size={36} />;
   }
   const tier = inlineEmoteTier();
   const src =
