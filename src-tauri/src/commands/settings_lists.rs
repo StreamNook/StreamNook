@@ -224,6 +224,27 @@ fn new_entry(kind: Entries) -> Value {
     }
 }
 
+fn clean_highlight_sound_fields(entry: &mut Map<String, Value>) {
+    if let Some(cooldown) = entry.get("cooldown_seconds") {
+        let seconds = cooldown
+            .as_f64()
+            .filter(|s| s.is_finite())
+            .map(|s| s.round().clamp(0.0, 60.0) as u64)
+            .unwrap_or(3);
+        entry.insert("cooldown_seconds".into(), json!(seconds));
+    }
+    if let Some(volume) = entry.get("sound_volume") {
+        match volume.as_f64().filter(|n| n.is_finite()) {
+            Some(n) => {
+                entry.insert("sound_volume".into(), json!(n.round().clamp(0.0, 200.0) as u64));
+            }
+            None => {
+                entry.remove("sound_volume");
+            }
+        }
+    }
+}
+
 /// The clean-up a typed field needs before it is stored.
 fn clean_entry(kind: Entries, entry: &mut Map<String, Value>) {
     let text = |entry: &Map<String, Value>, key: &str| entry.get(key).and_then(Value::as_str).map(str::to_string);
@@ -232,11 +253,13 @@ fn clean_entry(kind: Entries, entry: &mut Map<String, Value>) {
             if let Some(name) = text(entry, "username") {
                 entry.insert("username".into(), json!(name.trim().to_lowercase()));
             }
+            clean_highlight_sound_fields(entry);
         }
         Entries::HighlightBadges => {
             if let Some(key) = text(entry, "badge_key") {
                 entry.insert("badge_key".into(), json!(key.trim()));
             }
+            clean_highlight_sound_fields(entry);
         }
         Entries::UserCommands => {
             if let Some(trigger) = text(entry, "trigger") {
@@ -244,10 +267,7 @@ fn clean_entry(kind: Entries, entry: &mut Map<String, Value>) {
             }
         }
         Entries::HighlightPhrases => {
-            if let Some(cooldown) = entry.get("cooldown_seconds") {
-                let seconds = cooldown.as_f64().map(|s| s.round().clamp(0.0, 60.0) as u64).unwrap_or(3);
-                entry.insert("cooldown_seconds".into(), json!(seconds));
-            }
+            clean_highlight_sound_fields(entry);
         }
         Entries::CardActions => {
             if let Some(label) = text(entry, "label") {
@@ -794,5 +814,64 @@ mod tests {
         assert!(writer.contains("badge_order::apply_order_op(&design.badge_order, &op)?"));
         assert!(writer.contains("hidden_badges_after(&design.hidden_badge_providers, edit)?"));
         assert!(writer.contains("badge_order::order_answer(outcome, &settings.chat_design.badge_order, badge_order::rev())"));
+    }
+
+    #[test]
+    fn highlight_lists_clamp_sound_volume_and_cooldown() {
+        for path in [
+            "chat_highlights.phrases",
+            "chat_highlights.users",
+            "chat_highlights.badges",
+        ] {
+            let list = run(path, json!([]), json!({ "op": "add" })).unwrap();
+            let id = list[0]["id"].as_str().unwrap().to_string();
+
+            let added_null = run(
+                path,
+                json!([]),
+                json!({ "op": "add", "item": { "sound_volume": null } }),
+            )
+            .unwrap();
+            assert_eq!(added_null[0].get("sound_volume"), None, "path={path} add null");
+
+            for (raw, expected) in [
+                (json!(0), Some(json!(0))),
+                (json!(150), Some(json!(150))),
+                (json!(250), Some(json!(200))),
+                (json!(-10), Some(json!(0))),
+                (json!(75.5), Some(json!(76))),
+                (json!(100.0), Some(json!(100))),
+                (json!("100"), None),
+                (json!(true), None),
+                (json!(null), None),
+            ] {
+                let updated = run(
+                    path,
+                    Value::Array(list.clone()),
+                    json!({ "op": "update", "id": id, "patch": { "sound_volume": raw } }),
+                )
+                .unwrap();
+                assert_eq!(
+                    updated[0].get("sound_volume"),
+                    expected.as_ref(),
+                    "path={path} raw={raw}"
+                );
+            }
+
+            for (raw, expected) in [
+                (json!(-5), json!(0)),
+                (json!(30.6), json!(31)),
+                (json!(99), json!(60)),
+                (json!("bad"), json!(3)),
+            ] {
+                let updated = run(
+                    path,
+                    Value::Array(list.clone()),
+                    json!({ "op": "update", "id": id, "patch": { "cooldown_seconds": raw } }),
+                )
+                .unwrap();
+                assert_eq!(updated[0]["cooldown_seconds"], expected, "path={path} raw={raw}");
+            }
+        }
     }
 }

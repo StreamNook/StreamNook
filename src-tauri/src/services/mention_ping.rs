@@ -372,7 +372,10 @@ fn resolve_verdict_tone(
     if is_mention_or_reply && room_muted {
         return None;
     }
-    let mut t = tone(Some(&hs.sound_id), None)?;
+    let mut t = tone(Some(&hs.sound_id), hs.sound_volume)?;
+    if t.volume == 0 {
+        return None;
+    }
     if t.sound.starts_with("file:") {
         t.path = custom_sounds.get(&t.sound).cloned();
     }
@@ -658,6 +661,7 @@ mod tests {
             rule_id: "p1".into(),
             sound_id: "file:bell".into(),
             cooldown_ms: 3000,
+            sound_volume: None,
         };
         let custom = HashMap::from([("file:bell".into(), "C:/sounds/bell.wav".into())]);
         let mut m_last = (None, HashMap::new());
@@ -722,5 +726,50 @@ mod tests {
             &mut h_last,
         )
         .is_none());
+    }
+
+    #[test]
+    fn highlight_sound_volume_forwards_clamps_mutes_and_keeps_custom_path() {
+        let custom = HashMap::from([("file:bell".into(), "C:/sounds/bell.wav".into())]);
+        let t0 = Instant::now();
+
+        let pick = |sound_id: &str, sound_volume: Option<u32>, h_last: &mut HashMap<String, Instant>| {
+            let hs = crate::services::chat_rules::HighlightSound {
+                rule_id: "r1".into(),
+                sound_id: sound_id.into(),
+                cooldown_ms: 3000,
+                sound_volume,
+            };
+            let mut m_last = (None, HashMap::new());
+            resolve_verdict_tone(
+                None,
+                &custom,
+                false,
+                false,
+                false,
+                Some(&hs),
+                "chan",
+                Some(1000),
+                1500,
+                t0,
+                &mut m_last,
+                h_last,
+            )
+        };
+
+        assert_eq!(pick("boop", None, &mut HashMap::new()).unwrap().volume, 100);
+        assert_eq!(pick("boop", Some(65), &mut HashMap::new()).unwrap().volume, 65);
+        assert_eq!(pick("boop", Some(150), &mut HashMap::new()).unwrap().volume, 150);
+        assert_eq!(pick("boop", Some(250), &mut HashMap::new()).unwrap().volume, 200);
+
+        let mut h_last = HashMap::new();
+        assert!(pick("boop", Some(0), &mut h_last).is_none());
+        assert!(h_last.is_empty());
+
+        let mut h_last_custom = HashMap::new();
+        let custom_tone = pick("file:bell", Some(140), &mut h_last_custom).unwrap();
+        assert_eq!(custom_tone.sound, "file:bell");
+        assert_eq!(custom_tone.path.as_deref(), Some("C:/sounds/bell.wav"));
+        assert_eq!(custom_tone.volume, 140);
     }
 }

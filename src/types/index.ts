@@ -546,6 +546,7 @@ export interface HighlightPhrase {
   color: string;
   // Optional sound played when the phrase matches. null/undefined = silent.
   sound_id?: string | null;
+  sound_volume?: number;
   // Per-phrase cooldown for the sound, in seconds. Default 3.
   cooldown_seconds?: number;
   // Keep tinted: hold the color behind the row while it is on screen, like
@@ -593,6 +594,7 @@ export interface HighlightUser {
   username: string; // Twitch login, lowercased on save
   color: string;
   sound_id?: string | null;
+  sound_volume?: number;
   cooldown_seconds?: number;
   hold?: boolean; // Keep tinted, as on HighlightPhrase
 }
@@ -608,6 +610,7 @@ export interface HighlightBadge {
   label?: string; // optional display name for the settings UI
   color: string;
   sound_id?: string | null;
+  sound_volume?: number;
   cooldown_seconds?: number;
   hold?: boolean; // Keep tinted, as on HighlightPhrase
 }

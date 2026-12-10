@@ -1328,7 +1328,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Chat',
     section: 'Highlight Phrases',
     title: 'Highlight Phrases',
-    description: 'Highlight chat messages that match specific words, names, or patterns, with a flash or, with Keep tinted, a color that stays. Mentions of your own name and replies to you are always highlighted; these are extra.'
+    description: 'Highlight chat messages that match specific words, names, or patterns, with a flash or, with Keep tinted, a color that stays. Mentions of your own name and replies to you are always highlighted; these are extra. Supports per-phrase sound, volume, and cooldown.'
   },
   {
     tab: 'Chat',
@@ -1364,13 +1364,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Chat',
     section: 'Username Highlights',
     title: 'Username Highlights',
-    description: 'Always highlight messages from specific users by login. Match is case-insensitive.'
+    description: 'Always highlight messages from specific users by login. Match is case-insensitive. Supports per-user sound, volume, and cooldown.'
   },
   {
     tab: 'Chat',
     section: 'Badge Highlights',
     title: 'Badge Highlights',
-    description: 'Highlight every message from users carrying a specific Twitch badge. Use name/version (e.g. moderator/1) or name/* to match any version.'
+    description: 'Highlight every message from users carrying a specific Twitch badge. Use name/version (e.g. moderator/1) or name/* to match any version. Supports per-badge sound, volume, and cooldown.'
   },
   {
     tab: 'Chat',

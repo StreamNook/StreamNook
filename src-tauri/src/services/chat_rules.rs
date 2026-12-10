@@ -56,6 +56,8 @@ struct HighlightPhrase {
     color: String,
     #[serde(default)]
     sound_id: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_sound_volume")]
+    sound_volume: Option<u32>,
     #[serde(default)]
     cooldown_seconds: Option<f64>,
     #[serde(default)]
@@ -74,6 +76,8 @@ struct HighlightUser {
     color: String,
     #[serde(default)]
     sound_id: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_sound_volume")]
+    sound_volume: Option<u32>,
     #[serde(default)]
     cooldown_seconds: Option<f64>,
     #[serde(default)]
@@ -92,6 +96,8 @@ struct HighlightBadge {
     color: String,
     #[serde(default)]
     sound_id: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_sound_volume")]
+    sound_volume: Option<u32>,
     #[serde(default)]
     cooldown_seconds: Option<f64>,
     #[serde(default)]
@@ -199,6 +205,16 @@ fn default_true() -> bool {
     true
 }
 
+fn deserialize_sound_volume<'de, D>(d: D) -> Result<Option<u32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let val = Option::<serde_json::Value>::deserialize(d)?;
+    Ok(val
+        .and_then(|v| v.as_f64().filter(|n| n.is_finite()))
+        .map(|n| n.round().clamp(0.0, 200.0) as u32))
+}
+
 const DEFAULT_COOLDOWN_SECONDS: f64 = 3.0;
 /// The built-in tones; `BUILT_IN_SOUNDS` in src/utils/notificationSound.ts
 /// lists the same ids (checked by its test).
@@ -235,6 +251,7 @@ struct RuleMeta {
     id: String,
     color: String,
     sound_id: Option<String>,
+    sound_volume: Option<u32>,
     cooldown_ms: u64,
     hold: bool,
 }
@@ -393,6 +410,7 @@ impl CompiledRules {
                         id: p.id.clone(),
                         color: p.color.clone(),
                         sound_id: normalize_sound(&p.sound_id),
+                        sound_volume: p.sound_volume.map(|v| v.min(200)),
                         cooldown_ms: cooldown_ms(p.cooldown_seconds),
                         hold: p.hold,
                     });
@@ -434,6 +452,7 @@ impl CompiledRules {
                 id: u.id.clone(),
                 color: u.color.clone(),
                 sound_id: normalize_sound(&u.sound_id),
+                sound_volume: u.sound_volume.map(|v| v.min(200)),
                 cooldown_ms: cooldown_ms(u.cooldown_seconds),
                 hold: u.hold,
             });
@@ -459,6 +478,7 @@ impl CompiledRules {
                     id: b.id.clone(),
                     color: b.color.clone(),
                     sound_id: normalize_sound(&b.sound_id),
+                    sound_volume: b.sound_volume.map(|v| v.min(200)),
                     cooldown_ms: cooldown_ms(b.cooldown_seconds),
                     hold: b.hold,
                 },
@@ -1017,6 +1037,7 @@ pub struct HighlightSound {
     pub rule_id: String,
     pub sound_id: String,
     pub cooldown_ms: u64,
+    pub sound_volume: Option<u32>,
 }
 
 pub struct Verdict {
@@ -1537,6 +1558,7 @@ impl ChatRules {
                     rule_id: m.id.clone(),
                     sound_id: sound_id.clone(),
                     cooldown_ms: m.cooldown_ms,
+                    sound_volume: m.sound_volume,
                 })
             })
         } else {
@@ -3469,5 +3491,83 @@ mod tests {
         assert!(!v_self.mentioned);
         assert!(v_self.highlight_sound.is_none());
         ChatRules::set_own_identity("", "");
+    }
+
+    #[test]
+    fn highlight_sound_carries_volume_for_phrase_user_and_badge_rules() {
+        let rules = rules_from(
+            r##"{
+                "phrases":[{"id":"p1","pattern":"alpha","enabled":true,"color":"#111","sound_id":"boop","sound_volume":65}],
+                "users":[{"id":"u1","username":"alice","enabled":true,"color":"#222","sound_id":"tick","sound_volume":150}],
+                "badges":[{"id":"b1","badge_key":"subscriber/*","enabled":true,"color":"#333","sound_id":"gentle","sound_volume":0}]
+            }"##,
+            "{}",
+            "{}",
+        );
+
+        let mut phrase_msg = msg("carol", "alpha here");
+        phrase_msg.badges.clear();
+        let vp = eval_with(&rules, &mut phrase_msg);
+        assert_eq!(vp.highlight_sound.as_ref().and_then(|h| h.sound_volume), Some(65));
+
+        let mut user_msg = msg("alice", "plain text");
+        user_msg.badges.clear();
+        let vu = eval_with(&rules, &mut user_msg);
+        assert_eq!(vu.highlight_sound.as_ref().and_then(|h| h.sound_volume), Some(150));
+
+        let mut badge_msg = msg("carol", "plain text");
+        let vb = eval_with(&rules, &mut badge_msg);
+        assert_eq!(vb.highlight_sound.as_ref().and_then(|h| h.sound_volume), Some(0));
+    }
+
+    #[test]
+    fn lenient_sound_volume_deserialization_keeps_all_rules_intact() {
+        let rules = rules_from(
+            r##"{
+                "phrases":[
+                    {"id":"p_float","pattern":"f75","enabled":true,"color":"#111","sound_id":"boop","sound_volume":75.5},
+                    {"id":"p_whole","pattern":"f100","enabled":true,"color":"#111","sound_id":"boop","sound_volume":100.0},
+                    {"id":"p_neg","pattern":"fneg","enabled":true,"color":"#111","sound_id":"boop","sound_volume":-10},
+                    {"id":"p_over","pattern":"fover","enabled":true,"color":"#111","sound_id":"boop","sound_volume":250},
+                    {"id":"p_str","pattern":"fstr","enabled":true,"color":"#111","sound_id":"boop","sound_volume":"100"},
+                    {"id":"p_null","pattern":"fnull","enabled":true,"color":"#111","sound_id":"boop","sound_volume":null}
+                ],
+                "users":[
+                    {"id":"u_bad","username":"badvol","enabled":true,"color":"#222","sound_id":"tick","sound_volume":true},
+                    {"id":"u_good","username":"goodvol","enabled":true,"color":"#222","sound_id":"tick","sound_volume":120}
+                ],
+                "badges":[
+                    {"id":"b_bad","badge_key":"moderator/1","enabled":true,"color":"#333","sound_id":"gentle","sound_volume":{}},
+                    {"id":"b_good","badge_key":"subscriber/*","enabled":true,"color":"#333","sound_id":"gentle","sound_volume":85.4}
+                ]
+            }"##,
+            "{}",
+            "{}",
+        );
+
+        let check_phrase = |text: &str, expected: Option<u32>| {
+            let mut m = msg("carol", text);
+            m.badges.clear();
+            let v = eval_with(&rules, &mut m);
+            let hs = v.highlight_sound.expect("phrase sound should still compile");
+            assert_eq!(hs.sound_volume, expected, "phrase text={text}");
+        };
+        check_phrase("f75", Some(76));
+        check_phrase("f100", Some(100));
+        check_phrase("fneg", Some(0));
+        check_phrase("fover", Some(200));
+        check_phrase("fstr", None);
+        check_phrase("fnull", None);
+
+        let mut u_bad = msg("badvol", "hi");
+        u_bad.badges.clear();
+        assert_eq!(eval_with(&rules, &mut u_bad).highlight_sound.unwrap().sound_volume, None);
+
+        let mut u_good = msg("goodvol", "hi");
+        u_good.badges.clear();
+        assert_eq!(eval_with(&rules, &mut u_good).highlight_sound.unwrap().sound_volume, Some(120));
+
+        let mut b_good = msg("carol", "hi");
+        assert_eq!(eval_with(&rules, &mut b_good).highlight_sound.unwrap().sound_volume, Some(85));
     }
 }
