@@ -603,36 +603,22 @@ body[data-window-blurred="true"] .glaze-inset::after {
   padding: 0 9px;
   position: relative;
 }
-/* Search beside the standalone door (SN-758): a real field with the door's
-   height and padding, the magnifier, the text and, at rest, its key at the far
-   end. A fixed width, so typing never pushes the door sideways. Folded (a
-   narrow bar) it is the magnifier alone, the door's size at rest. Only while
-   the door stands alone: joined into Home's strip, the strip's own search is
-   right there and its slot is empty. */
 .sn-bar-search {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   height: 34px;
   padding: 0 9px;
   color: var(--color-text-muted);
-  cursor: text;
-  transition: color 150ms ease;
-}
-.sn-bar-search--folded {
   cursor: pointer;
+  transition: color 150ms ease;
 }
 .sn-bar-search:hover,
 .sn-bar-search:focus-visible {
   color: var(--color-text-secondary);
 }
-/* Typing in it: lit like a pressed control, the magnifier in the accent. */
-.sn-bar-search.is-focused {
-  --glaze-lift: 7%;
-  --glaze-ring: 17%;
-  --glaze-inner: 10%;
-  --glaze-spec: 46%;
-  --glaze-spec-soft: 19%;
+.sn-bar-search:focus-visible {
+  outline: none;
 }
 .sn-bar-search-glyph {
   flex: none;
@@ -640,35 +626,23 @@ body[data-window-blurred="true"] .glaze-inset::after {
   transition: color 150ms ease;
 }
 .sn-bar-search:hover .sn-bar-search-glyph,
-.sn-bar-search.is-focused .sn-bar-search-glyph {
+.sn-bar-search:focus-visible .sn-bar-search-glyph {
   color: var(--color-accent);
 }
 .sn-bar-search-label {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  width: 152px;
+  gap: 10px;
   white-space: nowrap;
 }
-.sn-bar-search-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  font: inherit;
+.sn-bar-search-placeholder {
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--color-text-primary);
-  caret-color: var(--color-accent);
-}
-.sn-bar-search-input::placeholder {
   color: var(--color-text-muted);
-  opacity: 1;
+  transition: color 150ms ease;
 }
-.sn-bar-search:hover .sn-bar-search-input::placeholder {
+.sn-bar-search:hover .sn-bar-search-placeholder,
+.sn-bar-search:focus-visible .sn-bar-search-placeholder {
   color: var(--color-text-secondary);
 }
 /* A channel result's live preview fades in when it arrives instead of
