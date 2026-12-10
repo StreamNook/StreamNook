@@ -1,5 +1,4 @@
 [
-  { "id": "left-handed-swipes", "what": "Left-handed swipes: moderate to the left, reply to the right", "landedAt": "2026-11-08" },
   { "id": "badge-tap-card", "what": "Tapping a badge in chat opens its card", "landedAt": "2026-11-08" },
   { "id": "composer-hint-and-emote-of-moment", "what": "The message box teaching hint and the emote-of-the-moment face on the emote button", "landedAt": "2026-11-12" },
   { "id": "watch-streak-reask", "what": "The watch-streak banner drops a stale milestone (asks again every 2 minutes)", "landedAt": "2026-12-05" },
@@ -8,6 +7,5 @@
   { "id": "badge-added-date", "what": "Badge cards show their Added date and sort by it", "landedAt": "2026-11-14" },
   { "id": "badge-category-links", "what": "Badge and category links open their sheet or screen", "landedAt": "2026-11-14" },
   { "id": "notice-switches", "what": "Each small notice (Welcome back, Drop claimed, Copied) can be switched off", "landedAt": "2026-11-11" },
-  { "id": "unfollow-second-press", "what": "Unfollow asks for a second press", "landedAt": "2026-11-08" },
   { "id": "kick-follows-refresh", "what": "Kick follow changes show without signing in again", "landedAt": "2026-11-23" }
 ]
