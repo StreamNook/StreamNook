@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { Dropdown } from '../ui/Dropdown';
 import { useSoundOptions } from '../../hooks/useSoundOptions';
@@ -32,24 +32,43 @@ export function HighlightSoundRow({
   const savedVolume = soundVolume ?? 100;
   const [draftVolume, setDraftVolume] = useState<number | null>(null);
   const draggingRef = useRef(false);
-  const commitSeqRef = useRef(0);
+  const commitBusyRef = useRef(false);
+  const queuedVolumeRef = useRef<number | null>(null);
+  const onVolumeCommitRef = useRef(onVolumeCommit);
   const liveVolume = draftVolume ?? savedVolume;
+
+  useLayoutEffect(() => {
+    onVolumeCommitRef.current = onVolumeCommit;
+  });
 
   const handleVolumeChange = (next: number) => {
     draggingRef.current = true;
+    queuedVolumeRef.current = null;
     setDraftVolume(next);
   };
 
   const handleVolumeCommit = async (next: number) => {
     draggingRef.current = false;
-    const seq = ++commitSeqRef.current;
     setDraftVolume(next);
+    queuedVolumeRef.current = next;
+    if (commitBusyRef.current) return;
+    commitBusyRef.current = true;
     try {
-      await onVolumeCommit(next);
-    } catch {
-      return;
+      while (queuedVolumeRef.current !== null) {
+        const target = queuedVolumeRef.current;
+        queuedVolumeRef.current = null;
+        try {
+          const result = onVolumeCommitRef.current(target);
+          if (result != null && typeof result.then === 'function') {
+            await result;
+          }
+        } catch {
+          continue;
+        }
+      }
     } finally {
-      if (commitSeqRef.current === seq && !draggingRef.current) {
+      commitBusyRef.current = false;
+      if (!draggingRef.current && queuedVolumeRef.current === null) {
         setDraftVolume(null);
       }
     }
@@ -59,7 +78,7 @@ export function HighlightSoundRow({
     <div
       className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${IS_MOBILE ? 'pl-0' : 'pl-11'} text-xs text-textSecondary`}
     >
-      <label className="inline-flex min-w-0 max-w-full items-center gap-2">
+      <div className="inline-flex min-w-0 max-w-full items-center gap-2">
         <span className="shrink-0">Sound</span>
         <Dropdown
           value={soundId ?? ''}
@@ -68,7 +87,7 @@ export function HighlightSoundRow({
           className="min-w-0 max-w-full"
           options={soundOptions}
         />
-      </label>
+      </div>
 
       {soundId && (
         <>

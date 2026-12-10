@@ -57,6 +57,11 @@ const dispatchNativeChange = (input: HTMLInputElement) =>
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
 
+const dispatchKeyDown = (el: HTMLElement, key: string) =>
+  act(() => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  });
+
 const dispatchKeyUp = (el: HTMLElement, key: string) =>
   act(() => {
     el.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
@@ -111,6 +116,7 @@ describe('HighlightSoundRow', () => {
     );
 
     const trigger = host.querySelector('button[aria-haspopup="listbox"]') as HTMLButtonElement;
+    expect(trigger.closest('label')).toBeNull();
     expect(trigger.textContent).toContain('None');
     expect(getPreviewButton()).toBeNull();
     expect(getSlider()).toBeNull();
@@ -334,6 +340,144 @@ describe('HighlightSoundRow', () => {
     expect(onVolumeCommit).toHaveBeenCalledWith(60);
     expect(playSoundMock).not.toHaveBeenCalled();
     root = createRoot(host);
+  });
+
+  it('defers native change while a value key is held and commits + previews once on keyup', () => {
+    const onVolumeCommit = vi.fn();
+
+    act(() =>
+      root.render(
+        <HighlightSoundRow
+          soundId="boop"
+          soundVolume={100}
+          cooldownSeconds={3}
+          onSoundChange={vi.fn()}
+          onVolumeCommit={onVolumeCommit}
+          onCooldownSave={vi.fn(async () => '3')}
+          labelPrefix="Phrase highlight"
+        />,
+      ),
+    );
+
+    const slider = getSlider()!;
+    dispatchKeyDown(slider, 'ArrowRight');
+    for (const next of [105, 110, 115]) {
+      setRangeValue(slider, next);
+      dispatchNativeChange(slider);
+    }
+    expect(onVolumeCommit).not.toHaveBeenCalled();
+    expect(playSoundMock).not.toHaveBeenCalled();
+
+    dispatchKeyUp(slider, 'ArrowRight');
+    expect(onVolumeCommit).toHaveBeenCalledTimes(1);
+    expect(onVolumeCommit).toHaveBeenCalledWith(115);
+    expect(playSoundMock).toHaveBeenCalledTimes(1);
+    expect(playSoundMock).toHaveBeenCalledWith('boop', 115);
+  });
+
+  it('coalesces overlapping commits single-flight and keeps draft volume until the queue drains', async () => {
+    const resolvers: Array<() => void> = [];
+    const onVolumeCommit = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+
+    const renderRow = (soundVolume: number) =>
+      act(() =>
+        root.render(
+          <HighlightSoundRow
+            soundId="boop"
+            soundVolume={soundVolume}
+            cooldownSeconds={3}
+            onSoundChange={vi.fn()}
+            onVolumeCommit={onVolumeCommit}
+            onCooldownSave={vi.fn(async () => '3')}
+            labelPrefix="Phrase highlight"
+          />,
+        ),
+      );
+
+    renderRow(100);
+    const slider = getSlider()!;
+
+    setRangeValue(slider, 120);
+    dispatchPointer(slider, 'pointerup');
+    setRangeValue(slider, 150);
+    dispatchPointer(slider, 'pointerup');
+    setRangeValue(slider, 180);
+    dispatchPointer(slider, 'pointerup');
+
+    expect(onVolumeCommit).toHaveBeenCalledTimes(1);
+    expect(onVolumeCommit).toHaveBeenCalledWith(120);
+    expect(host.textContent).toContain('180%');
+    expect(slider.value).toBe('180');
+
+    await act(async () => {
+      resolvers.shift()!();
+    });
+
+    expect(onVolumeCommit).toHaveBeenCalledTimes(2);
+    expect(onVolumeCommit).toHaveBeenNthCalledWith(2, 180);
+    renderRow(95);
+    expect(host.textContent).toContain('180%');
+    expect(slider.value).toBe('180');
+
+    await act(async () => {
+      resolvers.shift()!();
+    });
+    expect(host.textContent).toContain('95%');
+    expect(slider.value).toBe('95');
+
+    setRangeValue(slider, 140);
+    dispatchPointer(slider, 'pointerup');
+    setRangeValue(slider, 165);
+    await act(async () => {
+      resolvers.shift()!();
+    });
+    expect(host.textContent).toContain('165%');
+    expect(slider.value).toBe('165');
+  });
+
+  it('commits 0% silently, skips preview on clean 0% pointerup, and exposes aria-valuetext and aria-hidden readout', () => {
+    const onVolumeCommit = vi.fn();
+
+    const renderRow = (soundVolume: number) =>
+      act(() =>
+        root.render(
+          <HighlightSoundRow
+            soundId="boop"
+            soundVolume={soundVolume}
+            cooldownSeconds={3}
+            onSoundChange={vi.fn()}
+            onVolumeCommit={onVolumeCommit}
+            onCooldownSave={vi.fn(async () => '3')}
+            labelPrefix="Phrase highlight"
+          />,
+        ),
+      );
+
+    renderRow(100);
+    const slider = getSlider()!;
+    const readout = slider.nextElementSibling as HTMLElement;
+    expect(slider.getAttribute('aria-valuetext')).toBe('100%');
+    expect(readout.getAttribute('aria-hidden')).toBe('true');
+
+    setRangeValue(slider, 0);
+    expect(slider.getAttribute('aria-valuetext')).toBe('0%, muted');
+    dispatchPointer(slider, 'pointerup');
+    expect(onVolumeCommit).toHaveBeenCalledTimes(1);
+    expect(onVolumeCommit).toHaveBeenCalledWith(0);
+    expect(playSoundMock).not.toHaveBeenCalled();
+
+    renderRow(0);
+    onVolumeCommit.mockClear();
+    playSoundMock.mockClear();
+    expect(slider.getAttribute('aria-valuetext')).toBe('0%, muted');
+    dispatchPointer(slider, 'pointerup');
+    expect(onVolumeCommit).not.toHaveBeenCalled();
+    expect(playSoundMock).not.toHaveBeenCalled();
   });
 });
 

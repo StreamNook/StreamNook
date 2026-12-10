@@ -32,6 +32,7 @@ export function SoundVolume({
   const inputRef = useRef<HTMLInputElement>(null);
   const liveRef = useRef(value);
   const dirtyRef = useRef(false);
+  const keyDownRef = useRef(false);
   const soundRef = useRef(sound);
   const onCommitRef = useRef(onCommit);
 
@@ -52,7 +53,10 @@ export function SoundVolume({
   useEffect(() => {
     const input = inputRef.current;
     if (!input) return;
-    const onNativeChange = () => commitIfDirty(input.valueAsNumber, true);
+    const onNativeChange = () => {
+      if (keyDownRef.current) return;
+      commitIfDirty(input.valueAsNumber, true);
+    };
     input.addEventListener('change', onNativeChange);
     return () => {
       input.removeEventListener('change', onNativeChange);
@@ -86,16 +90,26 @@ export function SoundVolume({
           }
         }}
         onPointerCancel={(e) => commitIfDirty(e.currentTarget.valueAsNumber, false)}
+        onKeyDown={(e) => {
+          if (VALUE_KEYS.has(e.key)) keyDownRef.current = true;
+        }}
         onKeyUp={(e) => {
           if (VALUE_KEYS.has(e.key)) {
+            keyDownRef.current = false;
             commitIfDirty(e.currentTarget.valueAsNumber, true);
           }
         }}
-        onBlur={() => commitIfDirty(liveRef.current, false)}
+        onBlur={() => {
+          keyDownRef.current = false;
+          commitIfDirty(liveRef.current, false);
+        }}
         className={IS_MOBILE ? 'min-w-0 flex-1 basis-28 touch-none accent-accent' : 'w-32 accent-accent'}
         aria-label={label}
+        aria-valuetext={value === 0 ? '0%, muted' : `${value}%`}
       />
-      <span className="w-11 text-right text-[12px] tabular-nums text-textMuted">{value}%</span>
+      <span aria-hidden="true" className="w-11 text-right text-[12px] tabular-nums text-textMuted">
+        {value}%
+      </span>
     </div>
   );
 }
