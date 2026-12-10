@@ -3122,6 +3122,8 @@ export interface TimeBasedDrop {
   obtains_container?: boolean;
   /** Drops of the same campaign that must be claimed first (Twitch's `preconditionDrops`); Rust lists an unmet chain in `locked_drops`. */
   precondition_drops?: string[];
+  /** Rust: Twitch grants it only once the campaign's game account is linked; its minutes still count. */
+  needs_link?: boolean;
 }
 
 /** One reward a draw can give: a pool member. */
@@ -3161,6 +3163,10 @@ export interface DropCampaign {
   has_category?: boolean;
   /** Every category a stream can be live in to credit this drop; empty means `game_id` alone. */
   category_ids?: string[];
+  /** Rust: not linked, with a page to link it, and a reward that needs it. */
+  needs_link?: boolean;
+  /** Rust: the line shown beside Connect when `needs_link`. */
+  link_prompt?: string | null;
 }
 
 export type CampaignStatus = 'Active' | 'Upcoming' | 'Expired';

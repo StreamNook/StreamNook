@@ -12,7 +12,7 @@ use crate::models::drops::{
 };
 use crate::services::drop_words;
 use crate::services::game_suggest::sized_box_art;
-use crate::services::watch_drops::{needs_linked_account, WATCHED_LINK_TO_CLAIM};
+use crate::services::watch_drops::{link_prompt, needs_linked_account, WATCHED_LINK_TO_CLAIM};
 use serde::Serialize;
 use std::sync::Mutex;
 
@@ -69,9 +69,11 @@ pub struct CampaignCard {
     pub detail: String,
     /// The game account is not linked, `link_url` is set, and a reward not yet
     /// claimed here is one Twitch grants only to a linked account: the sheet
-    /// says so with the link before any minutes are in, and the campaign
-    /// sorts after the ones that can be earned now.
+    /// says so with the link before any minutes are in. Its minutes still
+    /// count, so it keeps its place in the list.
     pub needs_link: bool,
+    /// `watch_drops::link_prompt` for the game when `needs_link`; None otherwise.
+    pub link_prompt: Option<String>,
     /// The publisher's account-link page, when Twitch gave one.
     pub link_url: Option<String>,
     /// Sheet meta, right side: "2/5 claimed" or "3 rewards".
@@ -319,8 +321,8 @@ fn game_label(campaign: &DropCampaign) -> String {
 }
 
 /// Group rows by game: busiest game first, then by name, so the list never
-/// reshuffles between reads. Inside a game, a campaign that can be earned now
-/// comes before one that needs the game account linked first.
+/// reshuffles between reads. Inside a game, campaigns keep the order they came
+/// in.
 fn group(section: &str, rows: Vec<(String, String, CampaignCard)>) -> Vec<DropsGroup> {
     let mut groups: Vec<DropsGroup> = Vec::new();
     for (game, art, card) in rows {
@@ -337,7 +339,6 @@ fn group(section: &str, rows: Vec<(String, String, CampaignCard)>) -> Vec<DropsG
     }
     groups.sort_by(|a, b| b.campaigns.len().cmp(&a.campaigns.len()).then_with(|| a.game.cmp(&b.game)));
     for g in &mut groups {
-        g.campaigns.sort_by_key(|c| c.needs_link);
         g.count_label = plural(g.campaigns.len(), "campaign", "campaigns");
     }
     groups
@@ -428,6 +429,7 @@ fn card(campaign: &DropCampaign, item: Option<&InventoryItem>, now_ms: i64) -> C
     let link_url = campaign.account_link.clone().filter(|u| !u.is_empty());
     let unlinked = !campaign.is_account_connected && link_url.is_some();
     let rows: Vec<DropRow> = drops.iter().map(|d| drop_row(d, unlinked, now_ms)).collect();
+    let needs_link = rows.iter().any(|r| r.needs_link);
     CampaignCard {
         id: campaign.id.clone(),
         name: campaign.name.clone(),
@@ -437,7 +439,8 @@ fn card(campaign: &DropCampaign, item: Option<&InventoryItem>, now_ms: i64) -> C
         claimed_label: item.map(|i| format!("{} of {} claimed", i.claimed_drops, i.total_drops)).unwrap_or_default(),
         percent: item.map(|i| i.progress_percentage.clamp(0.0, 100.0)).unwrap_or(0.0),
         detail,
-        needs_link: rows.iter().any(|r| r.needs_link),
+        needs_link,
+        link_prompt: needs_link.then(|| link_prompt(&campaign.game_name)),
         link_url,
         meta_label: match item {
             Some(i) => format!("{} of {} claimed", i.claimed_drops, i.total_drops),
@@ -635,6 +638,7 @@ mod tests {
             obtains_container: false,
             precondition_drops: Vec::new(),
             holds_container: false,
+            needs_link: false,
         }
     }
 
@@ -657,6 +661,8 @@ mod tests {
             separate_progress: false,
             has_category: true,
             category_ids: vec![],
+            needs_link: false,
+            link_prompt: None,
         }
     }
 
@@ -846,6 +852,7 @@ mod tests {
         assert_eq!(card.meta_label, "4 rewards");
         assert_eq!(card.channels_label, "Earn on 1 channel");
         assert!(card.needs_link);
+        assert_eq!(card.link_prompt.as_deref(), Some("Link your Rust account to get these rewards"));
         assert_eq!(card.art, "img-late");
         let ids: Vec<&str> = card.drops.iter().map(|d| d.id.as_str()).collect();
         assert_eq!(ids, ["event", "got", "first", "late"]);
@@ -884,6 +891,7 @@ mod tests {
         for kind in ["BADGE", "EMOTE"] {
             let c = link_case(Some(kind), 60, false);
             assert!(!c.needs_link && !c.drops[0].needs_link, "{kind}: exempt");
+            assert_eq!(c.link_prompt, None, "{kind}");
             assert_eq!(c.drops[0].status, "Ready", "{kind}");
             assert!(c.drops[0].done, "{kind}");
         }
@@ -910,15 +918,78 @@ mod tests {
     }
 
     #[test]
-    fn a_campaign_needing_a_link_sorts_after_one_that_can_be_earned() {
+    fn a_campaign_needing_a_link_keeps_its_end_date_place() {
         let mut linked = campaign("L", "Rust", 18, vec![drop("a", 60, None, false)]);
         linked.is_account_connected = false;
         linked.account_link = Some("https://link".into());
         let open = campaign("E", "Rust", 25, vec![drop("b", 60, None, false)]);
-        let view = build(None, &[linked, open], "", now());
+        let view = build(None, &[open, linked], "", now());
         let ids: Vec<&str> = view.available[0].campaigns.iter().map(|c| c.id.as_str()).collect();
-        assert_eq!(ids, ["E", "L"], "the one that can be had comes first, even ending later");
-        assert!(view.available[0].campaigns[1].needs_link);
+        assert_eq!(ids, ["L", "E"], "soonest to end first; its minutes count while unlinked");
+        assert!(view.available[0].campaigns[0].needs_link);
+        assert!(!view.available[0].campaigns[1].needs_link);
+    }
+
+    /// A campaign whose one tier per entry of `kinds` gives a reward of that kind, stamped as the
+    /// Drops page gets it.
+    fn page_campaign(id: &str, connected: bool, link: Option<&str>, kinds: &[Option<&str>]) -> DropCampaign {
+        let drops = kinds
+            .iter()
+            .enumerate()
+            .map(|(n, kind)| {
+                let mut d = drop(&format!("{id}-t{n}"), 60, None, false);
+                d.benefit_edges[0].distribution_type = kind.map(str::to_string);
+                d
+            })
+            .collect();
+        let mut c = campaign(id, "Rust", 20, drops);
+        c.is_account_connected = connected;
+        c.account_link = link.map(str::to_string);
+        c
+    }
+
+    fn stamped(mut c: DropCampaign) -> DropCampaign {
+        crate::services::drops_service::stamp_link_needs(&mut c);
+        c
+    }
+
+    #[test]
+    fn the_drops_page_copy_is_stamped_for_a_game_item_on_an_unlinked_campaign_with_a_page() {
+        for kind in [None, Some("DIRECT_ENTITLEMENT")] {
+            let c = stamped(page_campaign("c", false, Some("https://link"), &[kind]));
+            assert!(c.needs_link && c.time_based_drops[0].needs_link, "{kind:?}");
+            assert_eq!(c.link_prompt.as_deref(), Some("Link your Rust account to get these rewards"));
+        }
+        let c = stamped(page_campaign("c", false, Some("https://link"), &[Some("BADGE"), None]));
+        assert!(c.needs_link, "one game item is enough");
+        assert!(!c.time_based_drops[0].needs_link && c.time_based_drops[1].needs_link);
+    }
+
+    #[test]
+    fn the_drops_page_copy_of_a_badge_emote_linked_or_no_page_campaign_needs_nothing() {
+        let cases = [
+            page_campaign("c", false, Some("https://link"), &[Some("BADGE")]),
+            page_campaign("c", false, Some("https://link"), &[Some("EMOTE")]),
+            page_campaign("c", true, Some("https://link"), &[None]),
+            page_campaign("c", false, None, &[None]),
+            page_campaign("c", false, Some(""), &[None]),
+        ];
+        for c in cases {
+            let c = stamped(c);
+            assert!(!c.needs_link && !c.time_based_drops[0].needs_link, "{:?}", c.account_link);
+            assert_eq!(c.link_prompt, None);
+        }
+    }
+
+    #[test]
+    fn an_inventory_copy_is_stamped_once_its_link_is_filled() {
+        crate::services::drops_service::remember_account_link("rewards-link-stamp", "https://link");
+        let mut items = vec![item(page_campaign("rewards-link-stamp", false, None, &[None]), CampaignStatus::Active, 1)];
+        crate::services::drops_service::fill_account_links(&mut items);
+        let c = &items[0].campaign;
+        assert_eq!(c.account_link.as_deref(), Some("https://link"));
+        assert!(c.needs_link && c.time_based_drops[0].needs_link);
+        assert!(c.link_prompt.is_some());
     }
 
     #[test]

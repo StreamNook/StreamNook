@@ -18,7 +18,10 @@ vi.mock('../../utils/openExternal', () => ({ openExternal: vi.fn() }));
 import DropsChatBar, { barLine, drawerAfter, DropsChatBarView, DropsHairline, DropsPeekView, PREVIEW_LINE, showsHere } from './DropsChatBar';
 import DropsDrawer, { rewardRows } from './DropsDrawer';
 import { splitStatus } from './dropsStatusText';
-import { linkPrompt, type HereDrop, type WatchDrops } from '../../stores/watchDropsStore';
+import { type HereDrop, type WatchDrops } from '../../stores/watchDropsStore';
+
+/** Rust's `watch_drops::link_prompt` for Rust, as it arrives on a campaign. */
+const PROMPT = 'Link your Rust account to get these rewards';
 
 const view = (over: Partial<WatchDrops> = {}): WatchDrops => ({
   channel_id: '111', login: 'Shroud', game_id: 'g1', game_name: 'Rust', lead: null, more: 0, more_art: [], campaigns: [],
@@ -70,7 +73,7 @@ describe('DropsDrawer', () => {
         view={view({
           campaigns: [{
             id: 'c', name: 'Rust Drops', game_name: 'Rust', art: '', box_art: '', ends: '', claimed_label: '0 of 1 claimed', started: true,
-            link_url: 'https://example.com/link', needs_link: true, cumulative_minutes: drop.current_minutes, drops: [drop],
+            link_url: 'https://example.com/link', needs_link: true, link_prompt: PROMPT, cumulative_minutes: drop.current_minutes, drops: [drop],
           }],
         })}
         maxHeight={300}
@@ -96,13 +99,6 @@ describe('DropsDrawer', () => {
     expect(html).not.toContain('>Claim<');
     expect(html).not.toContain('is-ready');
     expect(html.match(/>Connect<svg/g)?.length).toBe(1);
-  });
-});
-
-describe('linkPrompt', () => {
-  it('names the game, or says the account when there is none', () => {
-    expect(linkPrompt('Rust')).toBe('Link your Rust account to get these rewards');
-    expect(linkPrompt('')).toBe('Link your account to get these rewards');
   });
 });
 
@@ -145,25 +141,25 @@ describe('barLine', () => {
   });
   it('says up front when the campaign needs a linked game account, with where to link it', () => {
     const row = { ...tier, id: 'b', lead: true, status: '30m to watch', bar: 75, current_minutes: 45 };
-    const campaign = { ...notStarted, id: 'c1', started: true, link_url: 'https://game.example/link', needs_link: true, drops: [row] };
-    const notice = { text: 'Link your Rust account to get these rewards', url: 'https://game.example/link' };
+    const campaign = { ...notStarted, id: 'c1', started: true, link_url: 'https://game.example/link', needs_link: true, link_prompt: PROMPT, drops: [row] };
+    const notice = { text: PROMPT, url: 'https://game.example/link' };
     expect(barLine(view({ lead, campaigns: [campaign] }))).toMatchObject({ status: '30m to watch', percent: 75, connectUrl: null, linkNotice: notice });
     // A campaign not started yet says it too.
-    expect(barLine(view({ campaigns: [{ ...notStarted, link_url: 'https://game.example/link', needs_link: true }] }))?.linkNotice).toEqual(notice);
+    expect(barLine(view({ campaigns: [{ ...notStarted, link_url: 'https://game.example/link', needs_link: true, link_prompt: PROMPT }] }))?.linkNotice).toEqual(notice);
     // Linked, badge-only, or nowhere to link: nothing said.
     expect(barLine(view({ lead, campaigns: [{ ...campaign, needs_link: false }] }))?.linkNotice).toBeNull();
     expect(barLine(view({ lead, campaigns: [{ ...campaign, link_url: null }] }))?.linkNotice).toBeNull();
   });
   it('speaks the link cue in place of the progress when the lead reward needs a link', () => {
     const row = { ...tier, id: 'b', lead: true, needs_link: true, status: '30m to watch', bar: 75, current_minutes: 45 };
-    const campaign = { ...notStarted, id: 'c1', started: true, link_url: 'https://game.example/link', needs_link: true, drops: [row] };
+    const campaign = { ...notStarted, id: 'c1', started: true, link_url: 'https://game.example/link', needs_link: true, link_prompt: PROMPT, drops: [row] };
     expect(barLine(view({ lead, campaigns: [campaign] }))?.spoken).toBe('Hoodie, link account to claim');
     expect(barLine(view({ lead, campaigns: [{ ...campaign, needs_link: false }] }))?.spoken).toBe('Hoodie, 30 minutes left');
   });
   it('keeps the progress for a badge lead in a campaign that needs a link, and cues a game-item lead', () => {
     const badge = { ...tier, id: 'b', lead: true, needs_link: false, status: '30m to watch', bar: 75, current_minutes: 45 };
     const item = { ...tier, id: 'i', name: 'Rifle', needs_link: true };
-    const mixed = { ...notStarted, id: 'c1', started: true, link_url: 'https://game.example/link', needs_link: true, drops: [badge, item] };
+    const mixed = { ...notStarted, id: 'c1', started: true, link_url: 'https://game.example/link', needs_link: true, link_prompt: PROMPT, drops: [badge, item] };
     const badgeLine = barLine(view({ lead, campaigns: [mixed] }));
     expect(badgeLine).toMatchObject({ linkCue: false, spoken: 'Hoodie, 30 minutes left' });
     expect(badgeLine?.linkNotice).not.toBeNull();
@@ -174,7 +170,7 @@ describe('barLine', () => {
     expect(renderToStaticMarkup(<DropsChatBarView line={itemLine!} open={false} />)).toContain('>Link account to claim</span>');
   });
   it('cues the link on a waiting campaign only when its first reward is the game item', () => {
-    const unlinked = { ...notStarted, link_url: 'https://game.example/link', needs_link: true };
+    const unlinked = { ...notStarted, link_url: 'https://game.example/link', needs_link: true, link_prompt: PROMPT };
     const badgeFirst = { ...unlinked, drops: [{ ...tier, needs_link: false }, { ...tier, id: 'i', name: 'Rifle', needs_link: true }] };
     expect(barLine(view({ campaigns: [badgeFirst] }))).toMatchObject({ linkCue: false });
     expect(barLine(view({ campaigns: [badgeFirst] }))?.linkNotice).not.toBeNull();

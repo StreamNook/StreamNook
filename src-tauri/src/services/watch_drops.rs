@@ -66,6 +66,17 @@ const GAMES_CAP: usize = 8;
 /// account is linked.
 pub(crate) const WATCHED_LINK_TO_CLAIM: &str = "Watched · link to claim";
 
+/// The line every surface shows beside Connect on a campaign whose rewards
+/// need a linked game account.
+pub(crate) fn link_prompt(game: &str) -> String {
+    let game = game.trim();
+    if game.is_empty() {
+        "Link your account to get these rewards".to_string()
+    } else {
+        format!("Link your {game} account to get these rewards")
+    }
+}
+
 // ---- The contract ------------------------------------------------------------
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
@@ -157,6 +168,8 @@ pub struct HereCampaign {
     /// one Twitch grants only to a linked account: surfaces say so with
     /// Connect before any minutes are in.
     pub needs_link: bool,
+    /// `link_prompt` for the game when `needs_link`; None otherwise.
+    pub link_prompt: Option<String>,
     /// The campaign clock (a per-reward campaign: its furthest reward).
     pub cumulative_minutes: i32,
     /// Watch-time rewards, fewest required minutes first.
@@ -689,7 +702,11 @@ fn rows<'a>(
             // Twitch will not grant it until the game account is linked: one
             // whose minutes are in while Twitch says the account is not
             // linked, or one it already took but did not grant.
-            let connect = !own && !pending && locked.is_none() && link && (ungranted || (needs_link && earned));
+            let connect = !own
+                && !pending
+                && locked.is_none()
+                && link
+                && (ungranted || (needs_link && earned && needs_linked_account(d)));
             // Not granted, with no page to link anything; the auto-claim
             // tries it again later.
             let watched = !own && !pending && !connect && locked.is_none() && ungranted;
@@ -1039,6 +1056,7 @@ pub fn build(i: &Inputs) -> WatchDrops {
         .enumerate()
         .map(|(bi, b)| {
             let owned_count = b.rows.iter().filter(|r| r.owned).count();
+            let needs_link = b.rows.iter().any(|r| r.link_first);
             HereCampaign {
                 id: b.c.id.clone(),
                 name: b.c.name.clone(),
@@ -1067,7 +1085,8 @@ pub fn build(i: &Inputs) -> WatchDrops {
                 },
                 started: b.started,
                 link_url: b.link.clone(),
-                needs_link: b.rows.iter().any(|r| r.link_first),
+                needs_link,
+                link_prompt: needs_link.then(|| link_prompt(&b.c.game_name)),
                 cumulative_minutes: b.clock,
                 drops: b
                     .rows
@@ -2291,6 +2310,8 @@ mod tests {
         let c = &view.campaigns[0];
         assert!(c.needs_link, "said up front, with nothing earned yet");
         assert_eq!(c.link_url.as_deref(), Some("https://example.test/link"));
+        assert_eq!(c.link_prompt, Some(link_prompt(&c.game_name)));
+        assert!(c.link_prompt.as_deref().is_some_and(|p| p.starts_with("Link your ") && p.ends_with(" account to get these rewards")));
         let tier = &c.drops[0];
         assert!(tier.needs_link && !tier.connect && !tier.ready);
         // Twitch's own minutes stay, bar and all.
@@ -2326,8 +2347,9 @@ mod tests {
             let (list, inv) = unlinked(Some(60), Some(kind));
             let view = build(&Inputs::bare(&place, &list, Some(&inv), now_ms()));
             let tier = &view.campaigns[0].drops[0];
-            assert!(tier.connect && !tier.ready, "{kind}");
-            assert_eq!(tier.status, "Connect", "{kind}");
+            assert!(tier.ready && !tier.connect, "{kind}: its minutes are in, so Claim");
+            assert_eq!(tier.status, "Ready", "{kind}");
+            assert_eq!(view.campaigns[0].link_prompt, None, "{kind}");
         }
     }
 
@@ -2343,10 +2365,16 @@ mod tests {
         }
         let view = build(&Inputs::bare(&place, &list, Some(&inv), now_ms()));
         let c = &view.campaigns[0];
-        assert!(!c.needs_link && c.link_url.is_none());
+        assert!(!c.needs_link && c.link_url.is_none() && c.link_prompt.is_none());
         let tier = &c.drops[0];
         assert!(!tier.needs_link && !tier.connect && tier.ready);
         assert_eq!(tier.status, "Ready");
+    }
+
+    #[test]
+    fn the_link_prompt_names_the_game_or_reads_plain_without_one() {
+        assert_eq!(link_prompt("Rust"), "Link your Rust account to get these rewards");
+        assert_eq!(link_prompt("  "), "Link your account to get these rewards");
     }
 
     #[test]
@@ -3409,6 +3437,7 @@ mod tests {
                 "ends",
                 "game_name",
                 "id",
+                "link_prompt",
                 "link_url",
                 "name",
                 "needs_link",

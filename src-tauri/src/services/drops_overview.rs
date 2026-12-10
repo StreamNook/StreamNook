@@ -685,6 +685,7 @@ mod tests {
             obtains_container: false,
             precondition_drops: Vec::new(),
             holds_container: false,
+            needs_link: false,
         }
     }
 
@@ -707,6 +708,8 @@ mod tests {
             separate_progress: false,
             has_category: true,
             category_ids: Vec::new(),
+            needs_link: false,
+            link_prompt: None,
         }
     }
 

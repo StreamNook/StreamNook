@@ -130,16 +130,33 @@ pub(crate) fn remember_account_link(campaign_id: &str, link: &str) {
 }
 
 /// Gives each unlinked inventory campaign its connect link, when a campaign
-/// list read has seen one. A connected campaign, or one Twitch names no link
-/// for (badge campaigns report not connected too), is left as it is.
+/// list read has seen one, then stamps what needs that link. A connected
+/// campaign, or one Twitch names no link for (badge campaigns report not
+/// connected too), keeps its link as it is.
 pub(crate) fn fill_account_links(items: &mut [InventoryItem]) {
-    let Ok(links) = ACCOUNT_LINKS.lock() else { return };
-    for item in items.iter_mut() {
-        let c = &mut item.campaign;
-        if !c.is_account_connected && c.account_link.as_deref().is_none_or(str::is_empty) {
-            c.account_link = links.get(&c.id).cloned();
+    if let Ok(links) = ACCOUNT_LINKS.lock() {
+        for item in items.iter_mut() {
+            let c = &mut item.campaign;
+            if !c.is_account_connected && c.account_link.as_deref().is_none_or(str::is_empty) {
+                c.account_link = links.get(&c.id).cloned();
+            }
         }
     }
+    for item in items.iter_mut() {
+        stamp_link_needs(&mut item.campaign);
+    }
+}
+
+/// Marks each reward Twitch grants only to a linked game account, and the
+/// campaign holding one, while the account is not linked and Twitch names a
+/// page to link it; the campaign gets the line shown beside Connect.
+pub(crate) fn stamp_link_needs(c: &mut DropCampaign) {
+    let unlinked = !c.is_account_connected && c.account_link.as_deref().is_some_and(|u| !u.is_empty());
+    for d in c.time_based_drops.iter_mut() {
+        d.needs_link = unlinked && crate::services::watch_drops::needs_linked_account(d);
+    }
+    c.needs_link = c.time_based_drops.iter().any(|d| d.needs_link);
+    c.link_prompt = c.needs_link.then(|| crate::services::watch_drops::link_prompt(&c.game_name));
 }
 
 fn claim_confirmed(after: Option<&DropProgress>) -> bool {
@@ -953,6 +970,7 @@ impl DropsService {
                         obtains_container: false,
                         precondition_drops: precondition_ids(drop_json),
                         holds_container: false,
+                        needs_link: false,
                     });
                 }
             }
@@ -992,6 +1010,8 @@ impl DropsService {
                 separate_progress: false,
                 has_category,
                 category_ids: Vec::new(),
+                needs_link: false,
+                link_prompt: None,
             };
 
             items.push(InventoryItem {
@@ -1502,6 +1522,7 @@ impl DropsService {
                             obtains_container: false,
                             precondition_drops: precondition_ids(drop_json),
                             holds_container: false,
+                            needs_link: false,
                         });
                     }
                 }
@@ -1554,7 +1575,7 @@ impl DropsService {
                         crate::services::reward_drops::first_reward_image(&time_based_drops);
                 }
 
-                result.push(DropCampaign {
+                let mut listed = DropCampaign {
                     id: campaign_json["id"].as_str().unwrap_or("").to_string(),
                     name: campaign_json["name"].as_str().unwrap_or("").to_string(),
                     game_id,
@@ -1577,7 +1598,11 @@ impl DropsService {
                     separate_progress: false,
                     has_category,
                     category_ids: Vec::new(),
-                });
+                    needs_link: false,
+                    link_prompt: None,
+                };
+                stamp_link_needs(&mut listed);
+                result.push(listed);
             }
         }
 
@@ -2726,6 +2751,7 @@ impl DropsService {
                         obtains_container: false,
                         precondition_drops: Vec::new(),
                         holds_container: false,
+                        needs_link: false,
                     }
                 })
                 .collect();
@@ -2756,6 +2782,8 @@ impl DropsService {
                 separate_progress: false,
                 has_category: true,
                 category_ids: Vec::new(),
+                needs_link: false,
+                link_prompt: None,
             });
         }
 

@@ -40,6 +40,8 @@ export interface CampaignCard {
   /** "3 rewards · 2d left". */
   detail: string;
   needs_link: boolean;
+  /** Rust's line shown with the link page when `needs_link`; null otherwise. */
+  link_prompt: string | null;
   link_url: string | null;
   meta_label: string;
   channels: CampaignChannel[];

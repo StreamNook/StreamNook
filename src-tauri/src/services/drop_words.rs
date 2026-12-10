@@ -185,6 +185,7 @@ mod tests {
             obtains_container: false,
             precondition_drops: Vec::new(),
             holds_container: false,
+            needs_link: false,
         }
     }
 

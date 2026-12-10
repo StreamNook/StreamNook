@@ -10,7 +10,7 @@ import ChannelPickerModal, { type PickableChannel } from './ChannelPickerModal';
 
 import { Logger } from '../../utils/logger';
 import { claimLabel, dropPercent, dropRequirementText, obtainsContainer, twitchProgressLine } from '../../utils/dropRequirement';
-import { campaignNeedsLink, linkPrompt, tierNeedsLink, WATCHED_LINK_TO_CLAIM } from '../../stores/watchDropsStore';
+import { WATCHED_LINK_TO_CLAIM } from '../../stores/watchDropsStore';
 // Helper to check if a drop is collectible
 // Uses the is_collectible field from backend, with fallback to checking required_minutes_watched
 // Also checks inventory data as a secondary source since it has more accurate progress info
@@ -314,9 +314,9 @@ export default function GameDetailPanel({
     // is linked: watched, never ready or collected.
     const linkWaitIds = new Set<string>(
         [...game.active_campaigns, ...game.inventory_items.map(item => item.campaign)]
-            .flatMap(c => c.time_based_drops.filter(d => tierNeedsLink(c, d)).map(d => d.id))
+            .flatMap(c => c.time_based_drops.filter(d => d.needs_link).map(d => d.id))
     );
-    const linkFirstCampaign = game.active_campaigns.find(c => campaignNeedsLink(c));
+    const linkFirstCampaign = game.active_campaigns.find(c => c.needs_link);
 
     // Rewards/drops the user has genuinely EARNED, used to mark a reward as already
     // owned when the active campaign instance hasn't synced the claim. Built from
@@ -528,8 +528,8 @@ export default function GameDetailPanel({
                             if (!connectUrl) return null;
                             return (
                                 <>
-                                {linkFirstCampaign && (
-                                    <p className="text-xs text-textSecondary mt-1">{linkPrompt(game.name)}</p>
+                                {linkFirstCampaign?.link_prompt && (
+                                    <p className="text-xs text-textSecondary mt-1">{linkFirstCampaign.link_prompt}</p>
                                 )}
                                 <Tooltip content="Open the account-connection page in your browser, where you're already signed in to Twitch and the game.">
                                     <button
@@ -1564,7 +1564,7 @@ function CampaignCard({
             isLocked,
             isInProgress: progressPercent > 0 && progressPercent < 100 && !dropProgress?.is_claimed,
             // Twitch grants it only once the game account is linked.
-            waitsOnLink: tierNeedsLink(campaign, drop),
+            waitsOnLink: !!drop.needs_link,
             isCollectible: isDropCollectible(drop, inventoryItems), // Track if drop is collectible - check inventory as fallback
             isGloballyCompleted, // Track if this drop was earned from a previous/expired campaign
         };
@@ -1745,7 +1745,7 @@ function CampaignCard({
                                 : 'Not started');
                         const percent = dropPercent(dp, drop);
                         const claimed = !!dp?.is_claimed;
-                        const waitsOnLink = !lockedWords && !!t?.ready_to_claim && tierNeedsLink(campaign, drop);
+                        const waitsOnLink = !lockedWords && !!t?.ready_to_claim && !!drop.needs_link;
                         const ready = !lockedWords && !!t?.ready_to_claim && !waitsOnLink;
                         if (lockedWords) {
                             // Out of reach for now: reads like a reward that can't be

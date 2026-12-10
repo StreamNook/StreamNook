@@ -48,6 +48,7 @@ import { Logger } from '../../utils/logger';
 import type { TwitchCategory } from '../../types';
 import { resolveWatchPlaces, type PlaceChannel, type WatchPlaces } from '../../services/watchPlaces';
 import { PlaceCategoryCard, PlaceChannelCard } from '../rewards/WatchPlaceCards';
+import { CampaignLinkMark, CampaignLinkToClaim } from '../rewards/CampaignLinkMarks';
 
 type RewardsTab = 'drops' | 'badges';
 const REWARDS_TABS: { value: RewardsTab; label: string }[] = [
@@ -763,6 +764,7 @@ export const RewardsScreen: React.FC = () => {
                                     style={{ width: `${card.percent}%` }}
                                   />
                                 </div>
+                                <CampaignLinkToClaim card={card} />
                               </div>
                             </div>
                           ))}
@@ -812,7 +814,7 @@ export const RewardsScreen: React.FC = () => {
                                 <div className="flex-1 min-w-0 flex flex-col justify-center">
                                   <div className="flex items-center gap-2">
                                     <span className="text-[13.5px] font-medium text-textPrimary truncate">{card.name}</span>
-                                    {card.needs_link && <Warning size={14} className="text-warning shrink-0" />}
+                                    <CampaignLinkMark card={card} />
                                   </div>
                                   <div className="text-[11.5px] text-textMuted mt-1">{card.detail}</div>
                                 </div>
@@ -996,10 +998,7 @@ export const RewardsScreen: React.FC = () => {
               </div>
             </div>
 
-            {/* Twitch will not credit watch time until the game account is
-                linked, so saying this up front is the difference between a
-                wasted evening and a working one. */}
-            {campaignDetail.needs_link && (
+            {campaignDetail.needs_link && campaignDetail.link_prompt && (
               <button
                 onClick={() => {
                   const url = campaignDetail.link_url;
@@ -1013,7 +1012,7 @@ export const RewardsScreen: React.FC = () => {
               >
                 <Warning size={16} className="text-warning shrink-0" />
                 <span className="flex-1 text-[12.5px] text-textSecondary leading-snug">
-                  Your game account is not linked, so this campaign will not earn yet.
+                  {campaignDetail.link_prompt}
                 </span>
                 {campaignDetail.link_url && <ArrowSquareOut size={14} className="text-textMuted shrink-0" />}
               </button>

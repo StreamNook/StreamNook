@@ -6,7 +6,7 @@ import { Tooltip } from '../ui/Tooltip';
 import { Dropdown } from '../ui/Dropdown';
 import { Toggle } from '../ui/Toggle';
 import { claimLabel, dropRequirementText, twitchProgressLine } from '../../utils/dropRequirement';
-import { campaignNeedsLink, linkPrompt, tierNeedsLink, WATCHED_LINK_TO_CLAIM } from '../../stores/watchDropsStore';
+import { WATCHED_LINK_TO_CLAIM } from '../../stores/watchDropsStore';
 
 // Helper to check if a drop is collectible (time-based with watch requirement)
 // Drops with required_minutes_watched = 0 are event-based, gift-based, or sub-based
@@ -110,6 +110,8 @@ export default function DropsInventoryTab({
             connectUrl?: string;
             /** A campaign here grants its rewards only to a linked game account. */
             linkFirst: boolean;
+            /** Rust's line for the first such campaign. */
+            linkPrompt?: string;
             inProgressDrops: number;
             hasExpired: boolean;
         }>();
@@ -145,9 +147,10 @@ export default function DropsInventoryTab({
 
             const link = connectLink(item);
             const claimableBefore = group.claimableDrops;
-            if (link && campaignNeedsLink(item.campaign)) {
+            if (link && item.campaign.needs_link) {
                 group.linkFirst = true;
                 group.connectUrl ??= link;
+                group.linkPrompt ??= item.campaign.link_prompt ?? undefined;
             }
 
             // Count claimable and in-progress drops
@@ -158,7 +161,7 @@ export default function DropsInventoryTab({
                 const collectible = isDropCollectible(drop);
                 // Watched, but Twitch grants it only once the game account is
                 // linked: nothing to claim yet.
-                const waitsOnLink = tierNeedsLink(item.campaign, drop);
+                const waitsOnLink = !!drop.needs_link;
 
                 if (dropProgress?.twitch_progress) {
                     // Twitch says outright when these are earned (subscription
@@ -562,10 +565,10 @@ export default function DropsInventoryTab({
                                             <span className="text-xs text-textSecondary">
                                                 {group.claimedDrops}/{group.totalDrops} drops claimed
                                             </span>
-                                            {group.linkFirst && (
+                                            {group.linkFirst && group.linkPrompt && (
                                                 <>
                                                     <span className="text-xs text-textMuted">•</span>
-                                                    <span className="text-xs text-textSecondary">{linkPrompt(group.gameName)}</span>
+                                                    <span className="text-xs text-textSecondary">{group.linkPrompt}</span>
                                                 </>
                                             )}
                                         </div>
@@ -671,7 +674,7 @@ function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, lockedDr
     );
     const isExpired = item.status === 'Expired';
     const link = connectLink(item);
-    const linkFirst = !!link && campaignNeedsLink(campaign);
+    const linkFirst = !!link && !!campaign.needs_link;
 
     // Format dates
     const formatDate = (dateString: string | Date) => {
@@ -698,7 +701,7 @@ function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, lockedDr
 
             {link && linkFirst && (
                 <div className="flex items-center justify-between gap-3 mb-3">
-                    <span className="text-xs text-textSecondary">{linkPrompt(campaign.game_name)}</span>
+                    <span className="text-xs text-textSecondary">{campaign.link_prompt}</span>
                     <ConnectButton url={link} />
                 </div>
             )}
@@ -747,7 +750,7 @@ function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, lockedDr
                     const isClaimable = !lockedWords && (twitch ? twitch.ready_to_claim && !isClaimed : isComplete && !isClaimed && collectible);
                     // Watched, but Twitch grants it only once the game account
                     // is linked: never drawn as ready.
-                    const watchedNeedsLink = isClaimable && tierNeedsLink(campaign, drop);
+                    const watchedNeedsLink = isClaimable && !!drop.needs_link;
                     const readyLook = isClaimable && !watchedNeedsLink;
                     const progressPercent = requiredMinutes > 0 ? (currentMinutes / requiredMinutes) * 100 : 0;
 

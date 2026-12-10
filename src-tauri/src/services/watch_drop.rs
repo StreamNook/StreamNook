@@ -183,6 +183,7 @@ mod tests {
             obtains_container: false,
             precondition_drops: Vec::new(),
             holds_container: false,
+            needs_link: false,
         }
     }
 
@@ -207,6 +208,8 @@ mod tests {
                 separate_progress: false,
                 has_category: true,
                 category_ids: vec![],
+                needs_link: false,
+                link_prompt: None,
             },
             status: CampaignStatus::Active,
             progress_percentage: 0.0,

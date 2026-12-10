@@ -11,18 +11,21 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) })
 // The filter menu portals into document.body, which a server render has none of.
 vi.mock('../ui/Dropdown', () => ({ Dropdown: () => null }));
 
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import DropsInventoryTab from './DropsInventoryTab';
-import { campaignNeedsLink, tierNeedsLink } from '../../stores/watchDropsStore';
 import type { InventoryItem } from '../../types';
 
-const item = (over: { linked?: boolean; link?: string; kind?: string; have: number }): InventoryItem =>
+/** A campaign as Rust sends it: `needs` is the link stamp `drops_service::stamp_link_needs` sets. */
+const item = (over: { linked?: boolean; link?: string; kind?: string; have: number; needs?: boolean }): InventoryItem =>
   ({
     campaign: {
       id: 'c1', name: 'Rust Drops', game_id: 'g1', game_name: 'Rust', description: '', image_url: '',
       start_at: '2026-01-01T00:00:00Z', end_at: '2099-01-01T00:00:00Z',
       is_account_connected: over.linked ?? false, allowed_channels: [], is_acl_based: false, account_link: over.link,
+      needs_link: !!over.needs, link_prompt: over.needs ? 'Link your Rust account to get these rewards' : null,
       time_based_drops: [{
-        id: 't1', name: 'Hoodie', required_minutes_watched: 60, is_collectible: true,
+        id: 't1', name: 'Hoodie', required_minutes_watched: 60, is_collectible: true, needs_link: !!over.needs,
         benefit_edges: [{ id: 'b1', name: 'Hoodie', image_url: '', distribution_type: over.kind }],
         progress: {
           campaign_id: 'c1', drop_id: 't1', current_minutes_watched: over.have, required_minutes_watched: 60,
@@ -51,13 +54,13 @@ const ONE_TO_CLAIM = /1(<!-- -->)? to claim/;
 
 describe('a campaign that needs a linked game account', () => {
   it('says so with Connect before any reward is earned', () => {
-    const html = render([item({ link: LINK, have: 10 })]);
+    const html = render([item({ link: LINK, have: 10, needs: true })]);
     expect(html).toContain('Link your Rust account to get these rewards');
     expect(html).toContain('Connect account');
   });
 
   it('never counts a watched reward as one to claim', () => {
-    const html = render([item({ link: LINK, have: 60 })]);
+    const html = render([item({ link: LINK, have: 60, needs: true })]);
     expect(html).not.toContain('to claim</span>');
     expect(html).not.toContain('Claim All');
     expect(html).toContain('Connect account');
@@ -75,16 +78,25 @@ describe('a campaign that needs a linked game account', () => {
   });
 });
 
-describe('the link rule', () => {
-  it('needs a link only for a game item on an unlinked campaign with a page to link it', () => {
-    const c = (linked: boolean, link: string | undefined, kind?: string) => item({ linked, link, kind, have: 0 }).campaign;
-    expect(campaignNeedsLink(c(false, LINK))).toBe(true);
-    expect(campaignNeedsLink(c(false, LINK, 'DIRECT_ENTITLEMENT'))).toBe(true);
-    expect(campaignNeedsLink(c(false, LINK, 'BADGE'))).toBe(false);
-    expect(campaignNeedsLink(c(false, LINK, 'EMOTE'))).toBe(false);
-    expect(campaignNeedsLink(c(false, undefined))).toBe(false);
-    expect(campaignNeedsLink(c(true, LINK))).toBe(false);
-    const campaign = c(false, LINK);
-    expect(tierNeedsLink(campaign, campaign.time_based_drops[0])).toBe(true);
+describe('the link rule and its line live in Rust', () => {
+  const src = resolve(__dirname, '..', '..');
+  const sources = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) return sources(path);
+      return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
+    });
+  const text = sources(src).map((path) => [path, readFileSync(path, 'utf8')] as const);
+
+  it('no frontend source works out whether a reward needs a link', () => {
+    for (const helper of ['tierNeedsLink', 'campaignNeedsLink', 'rewardsNeedLinkedAccount', 'linkPrompt(']) {
+      expect(text.filter(([, body]) => body.includes(helper)).map(([path]) => path), helper).toEqual([]);
+    }
+  });
+
+  it('no frontend source writes the link line itself', () => {
+    for (const words of ['to get these rewards', 'will not earn yet']) {
+      expect(text.filter(([, body]) => body.includes(words)).map(([path]) => path), words).toEqual([]);
+    }
   });
 });

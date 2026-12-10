@@ -454,6 +454,7 @@ fn group_drop(
         obtains_container: false,
         precondition_drops: Vec::new(),
         holds_container,
+        needs_link: false,
     }
 }
 
@@ -616,6 +617,8 @@ pub fn build(
             separate_progress: true,
             has_category: group.has_category,
             category_ids,
+            needs_link: false,
+            link_prompt: None,
         });
     }
     disambiguate_names(&mut out, &firsts);

@@ -38,6 +38,14 @@ pub struct DropCampaign {
     /// count in 21). Empty means `game_id` alone.
     #[serde(default)]
     pub category_ids: Vec<String>,
+    /// The game account is not linked, `account_link` is set, and a reward
+    /// here is one Twitch grants only to a linked account. Set by
+    /// `drops_service::stamp_link_needs`.
+    #[serde(default)]
+    pub needs_link: bool,
+    /// The line shown with Connect when `needs_link`; None otherwise.
+    #[serde(default)]
+    pub link_prompt: Option<String>,
 }
 
 impl DropCampaign {
@@ -152,6 +160,11 @@ pub struct TimeBasedDrop {
     /// account's earned rewards under the tier's own reward id.
     #[serde(default)]
     pub holds_container: bool,
+    /// Twitch grants it only once the campaign's game account is linked (a
+    /// reward that is not a badge or emote, on a campaign that `needs_link`).
+    /// Its minutes still count. Set by `drops_service::stamp_link_needs`.
+    #[serde(default)]
+    pub needs_link: bool,
 }
 
 /// One reward a draw can give: a pool member.

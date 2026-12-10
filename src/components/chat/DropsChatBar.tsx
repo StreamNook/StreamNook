@@ -11,7 +11,7 @@ import { useAppStore } from '../../stores/AppStore';
 import { setChatCover } from '../../utils/chatCovers';
 import { Logger } from '../../utils/logger';
 import { Tooltip } from '../ui/Tooltip';
-import { linkPrompt, useWatchDrops, type HereCampaign, type HereDrop, type WatchDrops } from '../../stores/watchDropsStore';
+import { useWatchDrops, type HereCampaign, type HereDrop, type WatchDrops } from '../../stores/watchDropsStore';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { usePerformanceQuiet } from '../../utils/lowPower';
 import { ACCENT_BUTTON, GLAZE_BANNER, SUCCESS_FILL } from '../ui/glazeButtons';
@@ -61,8 +61,8 @@ export interface BarLine {
 }
 
 function linkNoticeOf(campaign: HereCampaign | undefined): BarLine['linkNotice'] {
-  if (!campaign?.needs_link || !campaign.link_url) return null;
-  return { text: linkPrompt(campaign.game_name), url: campaign.link_url };
+  if (!campaign?.needs_link || !campaign.link_url || !campaign.link_prompt) return null;
+  return { text: campaign.link_prompt, url: campaign.link_url };
 }
 
 /** What the lip says in place of the progress while the lead reward needs a linked game account. */

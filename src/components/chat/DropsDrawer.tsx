@@ -8,7 +8,7 @@
 import { Fragment } from 'react';
 import { motion } from 'framer-motion';
 import { Check } from 'phosphor-react';
-import { linkPrompt, type HereCampaign, type HereDrop, type WatchDrops } from '../../stores/watchDropsStore';
+import { type HereCampaign, type HereDrop, type WatchDrops } from '../../stores/watchDropsStore';
 import { ACCENT_BUTTON, SUCCESS_FILL } from '../ui/glazeButtons';
 import { Tooltip } from '../ui/Tooltip';
 import { ConnectButton } from './DropsConnectButton';
@@ -144,10 +144,10 @@ function CampaignHeader({ campaign }: { campaign: HereCampaign }) {
 /** A campaign whose rewards Twitch grants only to a linked game account says
  *  so up front, with Connect, before any minutes are in. */
 function LinkNotice({ campaign }: { campaign: HereCampaign }) {
-  if (!campaign.needs_link || !campaign.link_url) return null;
+  if (!campaign.needs_link || !campaign.link_url || !campaign.link_prompt) return null;
   return (
     <div className="mt-2.5 flex min-w-0 items-center justify-between gap-2.5">
-      <span className="min-w-0 text-[11px] leading-[14px] text-textSecondary">{linkPrompt(campaign.game_name)}</span>
+      <span className="min-w-0 text-[11px] leading-[14px] text-textSecondary">{campaign.link_prompt}</span>
       <ConnectButton url={campaign.link_url} className="min-w-[64px] shrink-0" />
     </div>
   );
