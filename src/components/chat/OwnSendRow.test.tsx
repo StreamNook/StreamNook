@@ -45,8 +45,8 @@ it('May not have posted offers Restore only, which puts it in the box', async ()
 });
 
 it('A line a moderator turned down says why and offers Put in box only', async () => {
-  const row = await draw({ ...base, state: 'refused', reason: "A moderator didn't approve this message.", putOnly: true });
-  expect(row.host.textContent).toContain("Not sent: A moderator didn't approve this message.");
+  const row = await draw({ ...base, state: 'refused', reason: "a moderator didn't approve it", putOnly: true });
+  expect(row.host.textContent).toContain("Not sent: a moderator didn't approve it");
   expect(row.button('Resend')).toBeUndefined();
   expect(row.button('Put in box')).toBeDefined();
   row.done();

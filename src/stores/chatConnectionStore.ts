@@ -3185,6 +3185,7 @@ function setOwnSend(slice: ChannelSlice, rowId: string, own: OwnSendState | null
 function dropOwnRow(slice: ChannelSlice, rowId: string): void {
   slice.messages = slice.messages.filter((m) => (typeof m === 'string' ? !m.includes(`id=${rowId}`) : (m as any)?.id !== rowId));
   slice.seenMessageIds.delete(rowId);
+  slice.pendingUpgradeIds.delete(rowId);
   ownLineSources.delete(rowId);
 }
 
@@ -3411,11 +3412,12 @@ function handleNotice(parsed: any) {
   }
 }
 
-/** A refusal a moderator decided (AutoMod held the line, then it was denied
- *  or can't be posted): the same words would be held again, so the row
- *  offers Put in box only and never refills the box by itself. */
-function isModeratorDecision(code: unknown): boolean {
-  return code === 'automod_denied' || code === 'automod_invalid';
+/** A refusal of the words themselves (a moderator denied the held line, it
+ *  can't be posted, or it has words the chat blocks): the same words would
+ *  be refused again, so the row offers Put in box only and never refills
+ *  the box by itself. */
+function isWordsRefusal(code: unknown): boolean {
+  return code === 'automod_denied' || code === 'automod_invalid' || code === 'msg_rejected_mandatory';
 }
 
 /** Rust's word on one of your own lines (`OWN_LINE_REFUSED`,
@@ -3424,37 +3426,43 @@ function isModeratorDecision(code: unknown): boolean {
 function handleOwnLineFrame(parsed: Record<string, unknown>): void {
   const channel = typeof parsed.channel === 'string' ? parsed.channel.replace(/^#/, '') : '';
   const localId = typeof parsed.local_id === 'string' ? parsed.local_id : '';
+  const overrideId = typeof parsed.message_id === 'string' ? parsed.message_id : '';
   const slice = channel && localId ? getSlice(channel) : undefined;
-  const row = slice?.messages.find((m) => isOwnOptimistic(m) && m.id === localId) as BackendChatMessage | undefined;
+  const row = slice?.messages.find(
+    (m) => isOwnOptimistic(m) && (m.id === localId || (!!overrideId && m.id === overrideId)),
+  ) as BackendChatMessage | undefined;
   if (!slice || !row) return;
+  const rowId = row.id;
 
   if (parsed.type === 'OWN_LINE_ACCEPTED') {
     if (parsed.approved) {
-      if (row.own_send?.state === 'held' && setOwnSend(slice, localId, null)) bumpRevisionFor([slice.channel]);
+      if (row.own_send?.state === 'held' && setOwnSend(slice, rowId, null)) bumpRevisionFor([slice.channel]);
       return;
     }
-    if (typeof parsed.message_id === 'string' && parsed.message_id) stampOwnRow(slice, localId, parsed.message_id);
+    if (overrideId) stampOwnRow(slice, rowId, overrideId);
+    else if (row.own_send && setOwnSend(slice, rowId, null)) bumpRevisionFor([slice.channel]);
     return;
   }
 
   if (parsed.type === 'OWN_LINE_UNCONFIRMED') {
     const line = ownLineOf(slice.channel, row, '');
-    setOwnSend(slice, localId, { state: 'unconfirmed', channel: line.key, text: line.text, replyTo: line.replyTo });
+    setOwnSend(slice, rowId, { state: 'unconfirmed', channel: line.key, text: line.text, replyTo: line.replyTo });
     bumpRevisionFor([slice.channel]);
     return;
   }
 
+  slice.pendingUpgradeIds.delete(rowId);
   const reason = typeof parsed.reason === 'string' && parsed.reason ? parsed.reason : 'Twitch did not post it';
   const line = ownLineOf(slice.channel, row, reason);
   rearmSlowMode(slice, row.user_id, parsed.slow_mode_wait_ms);
   Logger.info(`[Chat] send ${parsed.kind === 'held' ? 'held' : 'refused'}: channel=${slice.channel} path=irc code=${parsed.code}`);
   if (parsed.kind === 'held') {
-    setOwnSend(slice, localId, { state: 'held', channel: line.key, text: line.text, replyTo: line.replyTo });
+    setOwnSend(slice, rowId, { state: 'held', channel: line.key, text: line.text, replyTo: line.replyTo });
     bumpRevisionFor([slice.channel]);
     return;
   }
-  if (isModeratorDecision(parsed.code)) {
-    setOwnSend(slice, localId, { state: 'refused', reason, channel: line.key, text: line.text, replyTo: line.replyTo, putOnly: true });
+  if (isWordsRefusal(parsed.code)) {
+    setOwnSend(slice, rowId, { state: 'refused', reason, channel: line.key, text: line.text, replyTo: line.replyTo, putOnly: true });
     bumpRevisionFor([slice.channel]);
     return;
   }
@@ -3467,14 +3475,13 @@ function stampOwnRow(slice: ChannelSlice, tempId: string, realId: string): void 
   const idx = slice.messages.findIndex((m) => isOwnOptimistic(m) && m.id === tempId);
   if (idx === -1) return;
   const own = slice.messages[idx] as BackendChatMessage;
-  // The id lives in the row's tags too, and that copy is the one reply,
-  // delete and pin read (parseMessage builds tags from them). Stamping
-  // only `id` left replies to your own message pointing at the local id.
-  replaceMessageAt(slice, idx, { ...own, id: realId, tags: { ...own.tags, id: realId } });
+  const next: BackendChatMessage = { ...own, id: realId, tags: { ...own.tags, id: realId } };
+  delete next.own_send;
+  replaceMessageAt(slice, idx, next);
   slice.seenMessageIds.delete(tempId);
+  const source = ownLineSources.get(tempId);
   ownLineSources.delete(tempId);
-  // Arm the echo-upgrade fast path for this id. Defensive cap: a stamped
-  // row whose echo never arrives costs one stale entry, never growth.
+  if (source) rememberOwnLine(realId, source.text, source.replyTo);
   slice.pendingUpgradeIds.add(realId);
   if (slice.pendingUpgradeIds.size > 32) {
     const oldest = slice.pendingUpgradeIds.values().next().value;

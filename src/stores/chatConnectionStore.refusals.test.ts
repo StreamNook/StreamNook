@@ -516,24 +516,74 @@ describe('a refused line', () => {
     }
   });
 
-  it('a msg_rejected_mandatory refusal still hands the line back', async () => {
-    const { sendChannelMessage, subscribeOwnLines } = await import('./chatConnectionStore');
+  it('a line with words the chat blocks offers Put in box only and never refills the box', async () => {
+    const { sendChannelMessage, subscribeOwnLines, resendOwnLine } = await import('./chatConnectionStore');
     await openRooms('mandatory');
-    const handed: string[] = [];
+    const refused = vi.fn(() => 'restored' as const);
+    const off = subscribeOwnLines({ refused, put: () => false });
+    try {
+      await sendChannelMessage('mandatory', 'blocked words', viewer);
+      refusedFrame('mandatory', localIdOf(0), 'msg_rejected_mandatory', "it has words this chat doesn't allow");
+      expect(refused).not.toHaveBeenCalled();
+      const [row] = await ownRows('mandatory');
+      expect(row.own_send).toMatchObject({ state: 'refused', reason: "it has words this chat doesn't allow", putOnly: true });
+      await resendOwnLine('mandatory', row.id);
+      expect(calls('send_chat_message')).toHaveLength(1);
+    } finally {
+      off();
+    }
+  });
+
+  it('a refusal that overrides an accept reaches the row the accept stamped', async () => {
+    const { sendChannelMessage, subscribeOwnLines, useChatConnectionStore } = await import('./chatConnectionStore');
+    await openRooms('override');
+    const off = subscribeOwnLines({ refused: () => 'kept', put: () => false });
+    try {
+      await sendChannelMessage('override', 'too fast', viewer);
+      await sendChannelMessage('override', 'next one', viewer);
+      frame({ type: 'OWN_LINE_ACCEPTED', channel: 'override', local_id: localIdOf(0), message_id: 'real-1', approved: false });
+      expect(useChatConnectionStore.getState().channels.get('override')?.pendingUpgradeIds.has('real-1')).toBe(true);
+      refusedFrame('override', localIdOf(0), 'msg_ratelimit', 'you are sending messages too quickly', { message_id: 'real-1' });
+      expect((await ownRows('override')).map((m) => [m.content, m.id, m.own_send?.state])).toEqual([
+        ['too fast', 'real-1', 'refused'],
+        ['next one', localIdOf(1), undefined],
+      ]);
+      expect(useChatConnectionStore.getState().channels.get('override')?.pendingUpgradeIds.has('real-1')).toBe(false);
+    } finally {
+      off();
+    }
+  });
+
+  it('an override refusal with an empty box restores the stamped row with its reply target', async () => {
+    const { sendChannelMessage, subscribeOwnLines, useChatConnectionStore } = await import('./chatConnectionStore');
+    await openRooms('override2');
+    const handed: Array<{ text: string; replyTo: string | null; reason: string }> = [];
     const off = subscribeOwnLines({
       refused: (line) => {
-        handed.push(line.text);
+        handed.push({ text: line.text, replyTo: line.replyTo, reason: line.reason });
         return 'restored';
       },
       put: () => false,
     });
     try {
-      await sendChannelMessage('mandatory', 'blocked words', viewer);
-      refusedFrame('mandatory', localIdOf(0), 'msg_rejected_mandatory', 'Twitch refused it');
-      expect(handed).toEqual(['blocked words']);
+      await sendChannelMessage('override2', 'replied too fast', viewer, 'parent-9');
+      frame({ type: 'OWN_LINE_ACCEPTED', channel: 'override2', local_id: localIdOf(0), message_id: 'real-2', approved: false });
+      refusedFrame('override2', localIdOf(0), 'msg_ratelimit', 'you are sending messages too quickly', { message_id: 'real-2' });
+      expect(handed).toEqual([{ text: 'replied too fast', replyTo: 'parent-9', reason: 'you are sending messages too quickly' }]);
+      expect(await ownRows('override2')).toHaveLength(0);
+      expect(useChatConnectionStore.getState().channels.get('override2')?.pendingUpgradeIds.has('real-2')).toBe(false);
     } finally {
       off();
     }
+  });
+
+  it('an accept after May not have posted clears the mark and stamps the id', async () => {
+    const { sendChannelMessage } = await import('./chatConnectionStore');
+    await openRooms('lateok');
+    await sendChannelMessage('lateok', 'did it land', viewer);
+    frame({ type: 'OWN_LINE_UNCONFIRMED', channel: 'lateok', local_id: localIdOf(0) });
+    frame({ type: 'OWN_LINE_ACCEPTED', channel: 'lateok', local_id: localIdOf(0), message_id: 'real-late', approved: false });
+    expect((await ownRows('lateok')).map((m) => [m.id, m.own_send])).toEqual([['real-late', undefined]]);
   });
 
   it('the old guess and its word list are gone from the store', async () => {
@@ -612,14 +662,14 @@ describe('a line AutoMod holds', () => {
     try {
       await sendChannelMessage('deny', 'not allowed', viewer);
       await sendChannelMessage('deny', 'also held', viewer);
-      frame({ type: 'OWN_LINE_REFUSED', channel: 'deny', local_id: localIdOf(0), kind: 'refused', code: 'automod_denied', reason: "A moderator didn't approve this message.", text: 'not allowed', reply_parent_id: null });
+      frame({ type: 'OWN_LINE_REFUSED', channel: 'deny', local_id: localIdOf(0), kind: 'refused', code: 'automod_denied', reason: "a moderator didn't approve it", text: 'not allowed', reply_parent_id: null });
       expect(refused).not.toHaveBeenCalled();
       const rowsNow = await ownRows('deny');
       expect(rowsNow.map((m) => [m.content, m.own_send?.state])).toEqual([
         ['not allowed', 'refused'],
         ['also held', 'held'],
       ]);
-      expect(rowsNow[0].own_send).toMatchObject({ reason: "A moderator didn't approve this message.", putOnly: true });
+      expect(rowsNow[0].own_send).toMatchObject({ reason: "a moderator didn't approve it", putOnly: true });
       await resendOwnLine('deny', rowsNow[0].id);
       expect(calls('send_chat_message')).toHaveLength(2);
     } finally {
