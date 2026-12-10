@@ -6,7 +6,7 @@
 // path each through a draft that settles by its own write number.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act } from 'react';
+import { act, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MotionGlobalConfig } from 'framer-motion';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -80,6 +80,7 @@ vi.mock('./ChatPreview', async (o) => ({
 }));
 
 import ChatSettings from './ChatSettings';
+import { setPrimitiveTranslator } from './_primitives';
 import { useSettingsFieldDraft } from './useSettingsFieldDraft';
 import { useAppStore } from '../../stores/AppStore';
 import { useClientCapabilities } from '../../stores/clientCapabilitiesStore';
@@ -88,6 +89,7 @@ import type { ChatRenderSettings, Settings } from '../../types';
 let host: HTMLElement;
 let root: Root;
 const loadSettings = vi.fn(async () => {});
+const DEFAULT_TRANSLATE = (_id: string, fallback: string) => fallback;
 
 const setRender = (render: Partial<ChatRenderSettings>) =>
   act(() =>
@@ -100,7 +102,13 @@ beforeEach(() => {
   writes.length = 0;
   loadSettings.mockClear();
   useAppStore.setState({ loadSettings });
-  setRender({ pause_on: 'scroll', pause_resume_ms: 750, smooth_scroll_on_resume: true, message_buffer_cap: 100 });
+  setRender({
+    pause_on: 'scroll',
+    pause_resume_ms: 750,
+    pause_hold_while_hovered: false,
+    smooth_scroll_on_resume: true,
+    message_buffer_cap: 100,
+  });
   act(() => useClientCapabilities.setState({ hover_pause: true }));
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -110,6 +118,10 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  setPrimitiveTranslator(
+    () => () => {},
+    () => DEFAULT_TRANSLATE,
+  );
   vi.restoreAllMocks();
 });
 
@@ -158,6 +170,58 @@ describe('the Hover pause row', () => {
     const option = Array.from(row('Hover pause')!.querySelectorAll('button')).find((b) => b.textContent === '2.5s')!;
     click(option);
     expect(writes.at(-1)?.changes).toEqual({ 'chat_render.pause_resume_ms': 2500 });
+  });
+
+  it('hides Stay paused while hovered while Hover pause is off, writes its path on toggle, and flips dynamic descriptions with live en-US.ftl', () => {
+    const ftl = readFileSync(resolve(__dirname, '../../../src-tauri/crates/sn-i18n/locales/en-US.ftl'), 'utf8');
+    const catalog = new Map<string, string>();
+    for (const line of ftl.split(/\r?\n/)) {
+      const m = /^([a-z0-9-]+)\s*=\s*(.+)$/.exec(line);
+      if (m) catalog.set(m[1], m[2]);
+    }
+    const translate = (id: string, fallback: string) => catalog.get(id) ?? fallback;
+    setPrimitiveTranslator(
+      () => () => {},
+      () => translate,
+    );
+
+    mount();
+    expect(row('Stay paused while hovered')).toBeNull();
+    expect(row('Hover pause')!.textContent).toContain('once you move away or keep still.');
+
+    setRender({ pause_on: 'hover', pause_hold_while_hovered: false });
+    expect(row('Stay paused while hovered')).not.toBeNull();
+    expect(checked('Stay paused while hovered')).toBe('false');
+    expect(row('Hover pause')!.textContent).toContain('once you move away or keep still.');
+    expect(row('Resume after')!.textContent).toContain('after your mouse stops or leaves before it moves again.');
+
+    click(toggle('Stay paused while hovered'));
+    expect(writes.at(-1)?.changes).toEqual({ 'chat_render.pause_hold_while_hovered': true });
+    expect(checked('Stay paused while hovered')).toBe('true');
+    expect(row('Hover pause')!.textContent).toContain('then picks up again once you move away.');
+    expect(row('Hover pause')!.textContent).not.toContain('or keep still');
+    expect(row('Resume after')!.textContent).toContain('after your mouse leaves before it moves again.');
+    expect(row('Resume after')!.textContent).not.toContain('stops or leaves');
+  });
+
+  it('prefers descKey over slug keys on SubControl so dynamic descriptions never get shadowed', () => {
+    const ftl = readFileSync(resolve(__dirname, '../../../src-tauri/crates/sn-i18n/locales/en-US.ftl'), 'utf8');
+    const catalog = new Map<string, string>();
+    for (const line of ftl.split(/\r?\n/)) {
+      const m = /^([a-z0-9-]+)\s*=\s*(.+)$/.exec(line);
+      if (m) catalog.set(m[1], m[2]);
+    }
+    catalog.set('settings-sub-resume-after-desc', 'SHADOWED_SLUG_DESC');
+    const translate = (id: string, fallback: string) => catalog.get(id) ?? fallback;
+    setPrimitiveTranslator(
+      () => () => {},
+      () => translate,
+    );
+
+    setRender({ pause_on: 'hover', pause_hold_while_hovered: true });
+    mount();
+    expect(row('Resume after')!.textContent).toContain('after your mouse leaves before it moves again.');
+    expect(row('Resume after')!.textContent).not.toContain('SHADOWED_SLUG_DESC');
   });
 });
 
@@ -223,7 +287,10 @@ describe('drafts settle by write number', () => {
 describe('the draft hook', () => {
   let hook: { draft: number | null; write: (value: number) => void } | null = null;
   function Probe() {
-    hook = useSettingsFieldDraft<number>('chat_render.message_buffer_cap');
+    const value = useSettingsFieldDraft<number>('chat_render.message_buffer_cap');
+    useLayoutEffect(() => {
+      hook = value;
+    });
     return null;
   }
 
@@ -262,6 +329,7 @@ describe('no group writes in Chat Behavior', () => {
     expect(page).not.toContain('setRender');
     for (const path of [
       'chat_render.pause_on',
+      'chat_render.pause_hold_while_hovered',
       'chat_render.pause_resume_ms',
       'chat_render.smooth_scroll_on_resume',
       'chat_render.message_buffer_cap',

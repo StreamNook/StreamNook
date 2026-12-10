@@ -16,6 +16,7 @@ export type { PauseOn };
 export interface HoverPauseConfig {
   mode: PauseOn;
   resumeMs: number;
+  holdWhileHovered: boolean;
 }
 
 /** Why chat holds still: the mouse over it, or something the viewer opened. */
@@ -31,7 +32,16 @@ export interface HoverPauseView {
  *  hold per open strip or card, by its anchor; the others are on or off.
  *  `userCard` is the in-window user card, apart from the selection `menu`, so
  *  closing one never lets go of the other. */
-export type HoldToken = 'picker' | 'fold' | 'userCard' | 'card' | 'press' | 'select' | 'menu';
+export type HoldToken =
+  | 'picker'
+  | 'fold'
+  | 'userCard'
+  | 'card'
+  | 'badgeCard'
+  | 'emoteSpotlight'
+  | 'press'
+  | 'select'
+  | 'menu';
 
 export interface HoldAnchor {
   readonly isConnected: boolean;
@@ -63,6 +73,7 @@ export interface HoverPauseController {
   /** A mouse move, by its screen point (a still pointer's repeated point is no move). */
   move(screenX: number, screenY: number): void;
   leave(): void;
+  reenter(): void;
   /** A wheel inside the list: counts as movement. */
   activity(): void;
   /** The window lost focus or hid: a leave, and any press is over. */
@@ -118,7 +129,7 @@ export function createHoverPause(deps: HoverPauseDeps = {}): HoverPauseControlle
       return () => clearInterval(id);
     });
 
-  let cfg: HoverPauseConfig = { mode: 'scroll', resumeMs: DEFAULT_RESUME_MS };
+  let cfg: HoverPauseConfig = { mode: 'scroll', resumeMs: DEFAULT_RESUME_MS, holdWhileHovered: false };
   let ops: HoverPauseOps | null = null;
   let frozen = false;
   let ownerPausedNow = false;
@@ -136,19 +147,32 @@ export function createHoverPause(deps: HoverPauseDeps = {}): HoverPauseControlle
   let view: HoverPauseView = IDLE_VIEW;
   const listeners = new Set<() => void>();
 
-  // Holds that block the thaw. A selection counts only while the mouse is over
-  // the list; a menu counts wherever the mouse is (it floats outside the list).
+  const hoveredHold = (): boolean => cfg.holdWhileHovered && inside;
   const holding = (): boolean =>
-    counted.size > 0 || flags.has('card') || flags.has('press') || flags.has('menu') || (flags.has('select') && inside);
-  // Holds that read as "Taking action". A press does not: every click would flash it.
+    counted.size > 0 ||
+    flags.has('card') ||
+    flags.has('badgeCard') ||
+    flags.has('emoteSpotlight') ||
+    flags.has('press') ||
+    flags.has('menu') ||
+    (flags.has('select') && inside);
   const acting = (): boolean =>
-    counted.size > 0 || flags.has('card') || flags.has('menu') || (flags.has('select') && inside);
+    counted.size > 0 ||
+    flags.has('card') ||
+    flags.has('badgeCard') ||
+    flags.has('emoteSpotlight') ||
+    flags.has('menu') ||
+    (flags.has('select') && inside);
 
   const emit = (t: number) => {
     let next: HoverPauseView = IDLE_VIEW;
     if (frozen) {
       const reason: HoverPauseReason = acting() ? 'action' : 'hover';
-      const counting = reason === 'hover' && !holding() && (!inside || t - quietFrom >= COUNTDOWN_SHOW_AFTER_MS);
+      const counting =
+        reason === 'hover' &&
+        !holding() &&
+        !hoveredHold() &&
+        (!inside || t - quietFrom >= COUNTDOWN_SHOW_AFTER_MS);
       next = { reason, countdown: counting ? { startedAt: quietFrom, ms: cfg.resumeMs } : null };
     }
     const same =
@@ -187,7 +211,7 @@ export function createHoverPause(deps: HoverPauseDeps = {}): HoverPauseControlle
     const t = now();
     sweep(t);
     if (!frozen) return;
-    if (!holding() && t >= quietFrom + cfg.resumeMs) {
+    if (!holding() && !hoveredHold() && t >= quietFrom + cfg.resumeMs) {
       thaw('timer');
       return;
     }
@@ -224,10 +248,17 @@ export function createHoverPause(deps: HoverPauseDeps = {}): HoverPauseControlle
 
   return {
     configure(next) {
-      if (next.mode === cfg.mode && next.resumeMs === cfg.resumeMs) return;
-      cfg = { mode: next.mode, resumeMs: next.resumeMs };
+      if (next.mode === cfg.mode && next.resumeMs === cfg.resumeMs && next.holdWhileHovered === cfg.holdWhileHovered) {
+        return;
+      }
+      const prevHold = cfg.holdWhileHovered;
+      const t = now();
+      cfg = { mode: next.mode, resumeMs: next.resumeMs, holdWhileHovered: next.holdWhileHovered };
+      if (prevHold && !cfg.holdWhileHovered && frozen && inside && !holding()) {
+        quietFrom = t;
+      }
       if (cfg.mode === 'scroll') thaw('config');
-      else emit(now());
+      else emit(t);
     },
     connect(next) {
       ops = next;
@@ -259,6 +290,11 @@ export function createHoverPause(deps: HoverPauseDeps = {}): HoverPauseControlle
       suppressed = false;
       emit(t);
     },
+    reenter() {
+      if (!frozen || inside) return;
+      inside = true;
+      emit(now());
+    },
     activity() {
       const t = now();
       quietFrom = t;
@@ -269,6 +305,7 @@ export function createHoverPause(deps: HoverPauseDeps = {}): HoverPauseControlle
       const t = now();
       inside = false;
       quietFrom = t;
+      suppressed = false;
       emit(t);
     },
     hold,
@@ -331,7 +368,11 @@ function snapResumeMs(value: unknown): number {
 /** The viewer's setting as the controller takes it. Any mode but `'hover'`
  *  reads `'scroll'` (an older `'key'` included); a stored `pause_key` is ignored. */
 export function readHoverPauseConfig(raw: ChatRenderSettings | undefined): HoverPauseConfig {
-  return { mode: raw?.pause_on === 'hover' ? 'hover' : 'scroll', resumeMs: snapResumeMs(raw?.pause_resume_ms) };
+  return {
+    mode: raw?.pause_on === 'hover' ? 'hover' : 'scroll',
+    resumeMs: snapResumeMs(raw?.pause_resume_ms),
+    holdWhileHovered: raw?.pause_hold_while_hovered === true,
+  };
 }
 
 /** The band reserved under a list's rows for the chip: only where hover pause

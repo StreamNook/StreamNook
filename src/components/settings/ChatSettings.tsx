@@ -546,11 +546,13 @@ const ChatSettings = ({
   // group, which a popout's stale copy would write back): what the viewer just
   // chose shows until that write is answered.
   const hoverPauseDraft = useSettingsFieldDraft<PauseOn>('chat_render.pause_on');
+  const hoverHoldDraft = useSettingsFieldDraft<boolean>('chat_render.pause_hold_while_hovered');
   const resumeAfterDraft = useSettingsFieldDraft<number>('chat_render.pause_resume_ms');
   const smoothDraft = useSettingsFieldDraft<boolean>('chat_render.smooth_scroll_on_resume');
   const scrollbackDraft = useSettingsFieldDraft<number>('chat_render.message_buffer_cap');
   const hoverCfg = readHoverPauseConfig(settings.chat_render);
   const hoverOn = (hoverPauseDraft.draft ?? hoverCfg.mode) === 'hover';
+  const hoverHold = hoverHoldDraft.draft ?? hoverCfg.holdWhileHovered;
   const resumeAfter = resumeAfterDraft.draft ?? hoverCfg.resumeMs;
   const smoothOn = smoothDraft.draft ?? settings.chat_render?.smooth_scroll_on_resume ?? true;
   const scrollbackMax = IS_MOBILE ? 300 : 1000;
@@ -3719,15 +3721,29 @@ const ChatSettings = ({
           <SettingsRow
             title="Hover pause"
             onReset={resetFor(['chat_render.pause_on', 'scroll']) && (() => hoverPauseDraft.write('scroll'))}
-            description="Chat also pauses while your mouse is over it, then picks up again on its own once you move away or keep still. Scrolling up always pauses chat."
+            description={
+              hoverOn && hoverHold
+                ? 'Chat also pauses while your mouse is over it, then picks up again once you move away. Scrolling up always pauses chat.'
+                : 'Chat also pauses while your mouse is over it, then picks up again on its own once you move away or keep still. Scrolling up always pauses chat.'
+            }
             control={<Toggle enabled={hoverOn} onChange={() => hoverPauseDraft.write(hoverOn ? 'scroll' : 'hover')} />}
           >
             {hoverOn && (
               <SubControls>
                 <SubControl
+                  title="Stay paused while hovered"
+                  onReset={resetFor(['chat_render.pause_hold_while_hovered', false]) && (() => hoverHoldDraft.write(false))}
+                  description="Keep chat paused for as long as your mouse stays over it, and only start the resume countdown once your pointer leaves."
+                  control={<Toggle enabled={hoverHold} onChange={() => hoverHoldDraft.write(!hoverHold)} />}
+                />
+                <SubControl
                   title="Resume after"
                   onReset={resetFor(['chat_render.pause_resume_ms', 750]) && (() => resumeAfterDraft.write(750))}
-                  description="How long chat waits after your mouse stops or leaves before it moves again."
+                  description={
+                    hoverHold
+                      ? 'How long chat waits after your mouse leaves before it moves again.'
+                      : 'How long chat waits after your mouse stops or leaves before it moves again.'
+                  }
                   stacked
                   control={
                     <SegmentedSelect<string>

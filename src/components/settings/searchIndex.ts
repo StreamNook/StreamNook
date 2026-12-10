@@ -1140,6 +1140,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Chat',
     section: 'Chat Behavior',
+    title: 'Stay paused while hovered',
+    parent: 'Hover pause',
+    description: 'Keep chat paused for as long as your mouse stays over it, and only start the resume countdown once your pointer leaves. Until mouse leaves, hold while hovered.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Chat Behavior',
     title: 'Resume after',
     parent: 'Hover pause',
     description: 'How long chat waits after your mouse stops or leaves before it moves again. Hover delay, resume delay.'

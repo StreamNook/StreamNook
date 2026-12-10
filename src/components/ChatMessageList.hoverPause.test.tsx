@@ -574,6 +574,30 @@ describe('the thaw', () => {
     frameAll();
     expect(drawn()).toEqual(ids(6, 55));
   });
+
+  it('stays frozen past resumeMs while hovered when pause_hold_while_hovered is enabled, then thaws after leave', () => {
+    setRender({ pause_on: 'hover', pause_resume_ms: 750, pause_hold_while_hovered: true });
+    mount(props());
+    settle();
+    hover();
+    mount(props({ messages: rows(6, 55) }));
+    wait(3000);
+    expect(chip()).not.toBeNull();
+    expect(drawn()).toEqual(ids(1, 50));
+
+    act(() => {
+      listRoot().dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+    });
+    wait(700);
+    expect(chip()).not.toBeNull();
+    expect(drawn()).toEqual(ids(1, 50));
+
+    wait(100);
+    expect(chip()).toBeNull();
+    expect(drawn()).toEqual(ids(1, 55));
+    frameAll();
+    expect(drawn()).toEqual(ids(6, 55));
+  });
 });
 
 describe('the owner', () => {

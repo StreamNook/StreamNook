@@ -21,7 +21,7 @@ import {
   type ThawCause,
 } from './hoverPause';
 
-const HOVER: HoverPauseConfig = { mode: 'hover', resumeMs: 750 };
+const HOVER: HoverPauseConfig = { mode: 'hover', resumeMs: 750, holdWhileHovered: false };
 
 /** A controller on a fake clock and timer, connected to recording view calls. */
 function rig(opts: { freeze?: () => boolean; cfg?: HoverPauseConfig } = {}) {
@@ -136,7 +136,7 @@ describe('freezing and thawing', () => {
 
   // Fails if hover pause runs for everyone.
   it('ignores every move while it is off', () => {
-    const r = rig({ cfg: { mode: 'scroll', resumeMs: 750 } });
+    const r = rig({ cfg: { mode: 'scroll', resumeMs: 750, holdWhileHovered: false } });
     r.move(0);
     r.move(10);
     expect(r.freeze).not.toHaveBeenCalled();
@@ -166,7 +166,7 @@ describe('freezing and thawing', () => {
         events.push(['freeze', now]);
         return true;
       },
-      cfg: { mode: 'hover', resumeMs: 250 },
+      cfg: { mode: 'hover', resumeMs: 250, holdWhileHovered: false },
     });
     for (now = 0; now <= 10_000; now += 10) {
       if (now % 400 < 100) r.move(now);
@@ -488,14 +488,14 @@ describe('settings and lifetime', () => {
   it('thaws when hover pause is turned off, and re-bases a running countdown on a new delay', () => {
     const r = rig();
     r.move(0);
-    r.c.configure({ mode: 'scroll', resumeMs: 750 });
+    r.c.configure({ mode: 'scroll', resumeMs: 750, holdWhileHovered: false });
     expect(r.thaws).toEqual(['config']);
 
     const s = rig();
     s.move(0);
     s.at(10);
     s.c.leave();
-    s.c.configure({ mode: 'hover', resumeMs: 2500 });
+    s.c.configure({ mode: 'hover', resumeMs: 2500, holdWhileHovered: false });
     expect(s.c.getSnapshot().countdown).toEqual({ startedAt: 10, ms: 2500 });
     s.tick(770);
     expect(s.thaws).toEqual([]);
@@ -513,7 +513,7 @@ describe('settings and lifetime', () => {
     expect(r.thaws).toEqual([]);
     expect(r.c.isFrozen()).toBe(true);
     expect(r.c.getSnapshot().reason).toBe('hover');
-    r.c.configure({ mode: 'scroll', resumeMs: 750 });
+    r.c.configure({ mode: 'scroll', resumeMs: 750, holdWhileHovered: false });
     expect(r.thaws).toEqual(['config']);
   });
 
@@ -545,18 +545,26 @@ describe('the settings it reads', () => {
       expect(readHoverPauseConfig({ pause_on: mode as never }).mode, String(mode)).toBe('scroll');
     }
     expect(readHoverPauseConfig({ pause_on: 'hover' }).mode).toBe('hover');
-    expect(readHoverPauseConfig({ pause_on: 'hover', pause_key: 'alt' } as never)).toEqual({ mode: 'hover', resumeMs: 750 });
+    expect(readHoverPauseConfig({ pause_on: 'hover', pause_key: 'alt' } as never)).toEqual({
+      mode: 'hover',
+      resumeMs: 750,
+      holdWhileHovered: false,
+    });
     const ms = (v: unknown) => readHoverPauseConfig({ pause_resume_ms: v as never }).resumeMs;
     expect([0, 600, 625, 99999, '750', 'abc'].map(ms)).toEqual([250, 500, 500, 5000, 750, 750]);
-    expect(readHoverPauseConfig(undefined)).toEqual({ mode: 'scroll', resumeMs: 750 });
+    expect(readHoverPauseConfig(undefined)).toEqual({ mode: 'scroll', resumeMs: 750, holdWhileHovered: false });
+    expect(readHoverPauseConfig({ pause_hold_while_hovered: true }).holdWhileHovered).toBe(true);
+    for (const v of [false, undefined, 'true', 1, null]) {
+      expect(readHoverPauseConfig({ pause_hold_while_hovered: v as never }).holdWhileHovered, String(v)).toBe(false);
+    }
   });
 
   // Fails if everyone gets a band, or hover mode gets none.
   it('reserves the band only where hover pause is offered and on', () => {
     expect(HOVER_BAND_PX).toBe(26);
-    expect(hoverBandPx({ mode: 'hover', resumeMs: 750 }, true)).toBe(26);
-    expect(hoverBandPx({ mode: 'scroll', resumeMs: 750 }, true)).toBe(0);
-    expect(hoverBandPx({ mode: 'hover', resumeMs: 750 }, false)).toBe(0);
+    expect(hoverBandPx({ mode: 'hover', resumeMs: 750, holdWhileHovered: false }, true)).toBe(26);
+    expect(hoverBandPx({ mode: 'scroll', resumeMs: 750, holdWhileHovered: false }, true)).toBe(0);
+    expect(hoverBandPx({ mode: 'hover', resumeMs: 750, holdWhileHovered: false }, false)).toBe(0);
   });
 
   // Fails if the drain restarts full, moves under Reduced, or the chip names the wrong reason.
@@ -614,5 +622,148 @@ describe('joining a held view to live', () => {
     expect(newerThan(base, [row('6'), row('7')], idOf)).toBe(0);
     expect(newerThan(base, [row('2'), row('3')], idOf)).toBe(0);
     expect(newerThan([row('1'), row('2'), row(null)], [row('2'), row(null), row('5')], idOf)).toBe(2);
+  });
+});
+
+describe('hold while hovered', () => {
+  const HOLD: HoverPauseConfig = { mode: 'hover', resumeMs: 750, holdWhileHovered: true };
+
+  it('holds indefinitely while inside without countdown, then counts down on leave or blur', () => {
+    const r = rig({ cfg: HOLD });
+    r.move(0);
+    for (let ms = 50; ms <= 10_000; ms += 50) r.tick(ms);
+    expect(r.thaws).toEqual([]);
+    expect(r.c.isFrozen()).toBe(true);
+    expect(r.c.getSnapshot()).toEqual({ reason: 'hover', countdown: null });
+
+    r.at(10_000);
+    r.c.leave();
+    expect(r.c.getSnapshot()).toEqual({ reason: 'hover', countdown: { startedAt: 10_000, ms: 750 } });
+    r.tick(10_740);
+    expect(r.thaws).toEqual([]);
+    r.tick(10_760);
+    expect(r.thaws).toEqual(['timer']);
+
+    const b = rig({ cfg: HOLD });
+    b.move(0);
+    b.tick(5000);
+    expect(b.thaws).toEqual([]);
+    b.at(5000);
+    b.c.blur();
+    expect(b.c.getSnapshot()).toEqual({ reason: 'hover', countdown: { startedAt: 5000, ms: 750 } });
+    b.tick(5740);
+    expect(b.thaws).toEqual([]);
+    b.tick(5760);
+    expect(b.thaws).toEqual(['timer']);
+  });
+
+  it('resets quietFrom when holdWhileHovered turns off while frozen and inside', () => {
+    const r = rig({ cfg: HOLD });
+    r.move(0);
+    r.tick(5000);
+    expect(r.c.isFrozen()).toBe(true);
+
+    r.at(5000);
+    r.c.configure({ mode: 'hover', resumeMs: 750, holdWhileHovered: false });
+    expect(r.c.getSnapshot()).toEqual({ reason: 'hover', countdown: null });
+    r.tick(5200);
+    expect(r.thaws).toEqual([]);
+    expect(r.c.getSnapshot()).toEqual({ reason: 'hover', countdown: { startedAt: 5000, ms: 750 } });
+    r.tick(5740);
+    expect(r.thaws).toEqual([]);
+    r.tick(5760);
+    expect(r.thaws).toEqual(['timer']);
+  });
+
+  it('keeps resume suppression active across continuous moves and clears on leave, blur, or rest', () => {
+    for (const trigger of ['click', 'owner'] as const) {
+      const r = rig({ cfg: HOLD });
+      r.move(0);
+      if (trigger === 'click') {
+        r.at(100);
+        r.c.resumeClick();
+      } else {
+        r.at(100);
+        r.c.ownerPaused(true);
+        r.at(200);
+        r.c.ownerPaused(false);
+      }
+      const before = r.freeze.mock.calls.length;
+      r.move(300);
+      r.move(600);
+      r.move(900);
+      expect(r.freeze.mock.calls.length, `${trigger}-continuous`).toBe(before);
+
+      r.move(1700);
+      expect(r.freeze.mock.calls.length, `${trigger}-rest`).toBe(before + 1);
+    }
+
+    const byLeave = rig({ cfg: HOLD });
+    byLeave.move(0);
+    byLeave.at(100);
+    byLeave.c.resumeClick();
+    byLeave.move(200);
+    expect(byLeave.freeze).toHaveBeenCalledTimes(1);
+    byLeave.at(250);
+    byLeave.c.leave();
+    byLeave.move(300);
+    expect(byLeave.freeze).toHaveBeenCalledTimes(2);
+
+    const byBlur = rig({ cfg: HOLD });
+    byBlur.move(0);
+    byBlur.at(100);
+    byBlur.c.resumeClick();
+    byBlur.move(200);
+    expect(byBlur.freeze).toHaveBeenCalledTimes(1);
+    byBlur.at(250);
+    byBlur.c.blur();
+    byBlur.move(300);
+    expect(byBlur.freeze).toHaveBeenCalledTimes(2);
+  });
+
+  it('reenter restores inside when frozen and does nothing when not frozen', () => {
+    const r = rig({ cfg: HOLD });
+    r.c.reenter();
+    expect(r.c.isFrozen()).toBe(false);
+    expect(r.freeze).not.toHaveBeenCalled();
+
+    r.move(0);
+    r.at(100);
+    r.c.leave();
+    expect(r.c.getSnapshot()).toEqual({ reason: 'hover', countdown: { startedAt: 100, ms: 750 } });
+    r.at(200);
+    r.c.reenter();
+    expect(r.c.getSnapshot()).toEqual({ reason: 'hover', countdown: null });
+    r.tick(5000);
+    expect(r.thaws).toEqual([]);
+  });
+
+  it('holds for badgeCard and emoteSpotlight independently of card', () => {
+    const r = rig();
+    r.move(0);
+    r.c.hold('card');
+    r.c.hold('badgeCard');
+    r.c.hold('emoteSpotlight');
+    expect(r.c.getSnapshot()).toEqual({ reason: 'action', countdown: null });
+
+    r.at(100);
+    r.c.release('card');
+    r.tick(3000);
+    expect(r.thaws).toEqual([]);
+    expect(r.c.getSnapshot().reason).toBe('action');
+
+    r.at(3000);
+    r.c.release('badgeCard');
+    r.tick(6000);
+    expect(r.thaws).toEqual([]);
+    expect(r.c.getSnapshot().reason).toBe('action');
+
+    r.at(6000);
+    r.c.release('emoteSpotlight');
+    expect(r.c.getSnapshot().reason).toBe('hover');
+    r.tick(6740);
+    expect(r.thaws).toEqual([]);
+    r.tick(6760);
+    expect(r.thaws).toEqual(['timer']);
   });
 });

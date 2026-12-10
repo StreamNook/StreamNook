@@ -2171,6 +2171,25 @@
   {
    "page": "chat",
    "section": "Chat Behavior",
+   "title": "Stay paused while hovered",
+   "paths": [
+    "chat_render.pause_hold_while_hovered"
+   ],
+   "nested": true,
+   "logo": null,
+   "detail": "Keep chat paused for as long as your mouse stays over it, and only start the resume countdown once your pointer leaves.",
+   "aliases": [
+    "stay paused",
+    "hold while hovered",
+    "until mouse leaves",
+    "keep paused on hover",
+    "pause chat while hovered"
+   ],
+   "needs": "hover_pause"
+  },
+  {
+   "page": "chat",
+   "section": "Chat Behavior",
    "title": "Resume after",
    "paths": [
     "chat_render.pause_resume_ms"

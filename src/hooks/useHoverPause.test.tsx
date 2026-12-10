@@ -28,6 +28,8 @@ import { useHoverPauseInput } from './useHoverPause';
 import { CHAT_HOLD_EVENT, chatHold, createHoverPause, HOVER_PAUSE_ROOT_ATTR, type HoverPauseController } from '../utils/hoverPause';
 import { PICKER_EVENT } from '../services/moderation';
 import { THAW_BACKSTOP_MS } from '../components/chat/chatHold';
+import { useAppStore } from '../stores/AppStore';
+import { useBadgeSpotlightStore } from '../stores/badgeSpotlightStore';
 import { useEmoteCardStore } from '../stores/emoteCardStore';
 import { useContextMenuStore } from '../stores/contextMenuStore';
 
@@ -44,6 +46,7 @@ function recorder() {
     connect: () => () => {},
     move: say('move'),
     leave: say('leave'),
+    reenter: say('reenter'),
     activity: say('activity'),
     blur: say('blur'),
     hold: say('hold'),
@@ -73,6 +76,7 @@ function Host(props: {
 
 const OURS = [
   'pointermove',
+  'pointerenter',
   'pointerleave',
   'wheel',
   'pointerdown',
@@ -110,6 +114,8 @@ afterEach(() => {
   list.remove();
   mountAt.remove();
   document.getSelection()?.removeAllRanges();
+  useBadgeSpotlightStore.setState({ badge: null, fromBadges: false });
+  useAppStore.setState({ emoteSpotlight: null });
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -357,7 +363,7 @@ describe('holds', () => {
       },
     });
     real.connect({ freeze: () => true, unfreeze: () => {} });
-    real.configure({ mode: 'hover', resumeMs: 750 });
+    real.configure({ mode: 'hover', resumeMs: 750, holdWhileHovered: false });
     render(real);
     real.move(1, 1);
     for (let i = 0; i < 20; i += 1) fire(document, new Event('selectionchange'));
@@ -393,5 +399,114 @@ describe('lifetime', () => {
     expect(calls).toEqual(['inputGone']);
     unmountHost();
     expect(calls).toEqual(['inputGone', 'detach']);
+  });
+});
+
+describe('spotlight holds and hover recheck', () => {
+  const sampleBadge = {
+    provider: 'bttv',
+    id: 'b1',
+    title: 'VIP',
+    art: [{ url: 'https://example.invalid/b.png' }],
+  };
+
+  it('holds for BadgeSpotlight on direct hover or open fold strip, reenters on close, and ignores fromBadges', () => {
+    let rafCb: FrameRequestCallback | null = null;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafCb = cb;
+      return 1;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {
+      rafCb = null;
+    });
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+
+    const { c, calls } = recorder();
+    render(c);
+
+    const matches = vi.spyOn(list, 'matches').mockReturnValue(true);
+    act(() => useBadgeSpotlightStore.getState().open(sampleBadge));
+    expect(calls).toEqual(['hold:badgeCard']);
+
+    act(() => useBadgeSpotlightStore.getState().close());
+    expect(calls).toEqual(['hold:badgeCard', 'release:badgeCard']);
+    act(() => rafCb?.(16));
+    expect(calls).toEqual(['hold:badgeCard', 'release:badgeCard', 'reenter']);
+
+    calls.length = 0;
+    matches.mockReturnValue(false);
+    let releaseFold = () => {};
+    act(() => {
+      releaseFold = chatHold(child, 'fold');
+    });
+    act(() => useBadgeSpotlightStore.getState().open(sampleBadge));
+    expect(calls).toEqual(['hold:fold:<row1>', 'hold:badgeCard']);
+    act(() => useBadgeSpotlightStore.getState().close());
+    act(() => releaseFold());
+    expect(calls).toEqual(['hold:fold:<row1>', 'hold:badgeCard', 'release:badgeCard', 'release:fold:<row1>']);
+
+    calls.length = 0;
+    matches.mockReturnValue(true);
+    act(() => useBadgeSpotlightStore.getState().open(sampleBadge, { fromBadges: true }));
+    act(() => useBadgeSpotlightStore.getState().close());
+    expect(calls).toEqual([]);
+  });
+
+  it('holds for AppStore emoteSpotlight while hovered and reenters on close', () => {
+    let rafCb: FrameRequestCallback | null = null;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafCb = cb;
+      return 1;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {
+      rafCb = null;
+    });
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+
+    const { c, calls } = recorder();
+    render(c);
+
+    const matches = vi.spyOn(list, 'matches').mockReturnValue(true);
+    act(() => useAppStore.setState({ emoteSpotlight: { id: 'e1', name: 'KEKW' } }));
+    expect(calls).toEqual(['hold:emoteSpotlight']);
+    act(() => useAppStore.setState({ emoteSpotlight: null }));
+    expect(calls).toEqual(['hold:emoteSpotlight', 'release:emoteSpotlight']);
+    act(() => rafCb?.(16));
+    expect(calls).toEqual(['hold:emoteSpotlight', 'release:emoteSpotlight', 'reenter']);
+
+    calls.length = 0;
+    matches.mockReturnValue(false);
+    act(() => useAppStore.setState({ emoteSpotlight: { id: 'e2', name: 'POG' } }));
+    act(() => useAppStore.setState({ emoteSpotlight: null }));
+    expect(calls).toEqual([]);
+  });
+
+  it('skips recheckHover reenter after blur or when document lacks focus', () => {
+    let rafCb: FrameRequestCallback | null = null;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafCb = cb;
+      return 1;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {
+      rafCb = null;
+    });
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+
+    const { c, calls } = recorder();
+    render(c);
+    vi.spyOn(list, 'matches').mockReturnValue(true);
+
+    act(() => useAppStore.setState({ emoteSpotlight: { id: 'e1', name: 'KEKW' } }));
+    act(() => useAppStore.setState({ emoteSpotlight: null }));
+    fire(window, new Event('blur'));
+    expect(rafCb).toBeNull();
+    expect(calls).toEqual(['hold:emoteSpotlight', 'release:emoteSpotlight', 'blur']);
+
+    calls.length = 0;
+    hasFocus.mockReturnValue(false);
+    act(() => useAppStore.setState({ emoteSpotlight: { id: 'e2', name: 'LUL' } }));
+    act(() => useAppStore.setState({ emoteSpotlight: null }));
+    act(() => rafCb?.(16));
+    expect(calls).toEqual(['hold:emoteSpotlight', 'release:emoteSpotlight']);
   });
 });

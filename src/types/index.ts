@@ -1190,6 +1190,7 @@ export interface ChatRenderSettings {
   // How long chat waits after the mouse stops or leaves before it moves again,
   // in ms: 250, 500, 750, 1000, 2500 or 5000. Default 750. A number.
   pause_resume_ms?: number;
+  pause_hold_while_hovered?: boolean;
 }
 
 /** What pauses chat: scrolling up only, or also a mouse moving over it. */

@@ -1558,8 +1558,12 @@ const ChatMessageList = memo(function ChatMessageList({
   // Hover pause turned off (or click-through on) ends a freeze with a join
   // before paint; the input listeners go after it.
   useLayoutEffect(() => {
-    controller.configure({ mode: freezeActive ? hoverCfg.mode : 'scroll', resumeMs: hoverCfg.resumeMs });
-  }, [controller, freezeActive, hoverCfg.mode, hoverCfg.resumeMs]);
+    controller.configure({
+      mode: freezeActive ? hoverCfg.mode : 'scroll',
+      resumeMs: hoverCfg.resumeMs,
+      holdWhileHovered: hoverCfg.holdWhileHovered,
+    });
+  }, [controller, freezeActive, hoverCfg.mode, hoverCfg.resumeMs, hoverCfg.holdWhileHovered]);
 
   // A new join glides once its rows are on the page (measured after this
   // commit, never before it, or the glide has nowhere to go and snaps).

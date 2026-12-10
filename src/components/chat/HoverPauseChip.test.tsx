@@ -24,7 +24,7 @@ function driven() {
   let t = 0;
   const c = createHoverPause({ now: () => t, every: () => () => {} });
   c.connect({ freeze: () => true, unfreeze: () => {} });
-  c.configure({ mode: 'hover', resumeMs: 750 });
+  c.configure({ mode: 'hover', resumeMs: 750, holdWhileHovered: false });
   return { c, at: (ms: number) => (t = ms) };
 }
 
@@ -142,7 +142,7 @@ describe('the drain', () => {
     const d = counting();
     mount(d.c);
     const first = runs.slice();
-    act(() => d.c.configure({ mode: 'hover', resumeMs: 2500 }));
+    act(() => d.c.configure({ mode: 'hover', resumeMs: 2500, holdWhileHovered: false }));
     for (const run of first) expect(run.cancel).toHaveBeenCalledTimes(1);
     expect(runs.filter((r) => r.keyframes[0]?.transform === 'scaleX(1)').at(-1)?.options.duration).toBe(2500);
   });

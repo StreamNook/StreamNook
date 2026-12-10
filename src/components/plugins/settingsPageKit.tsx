@@ -234,8 +234,9 @@ export function SubControl({
     shownTitle ?? (secSlug && rowSlug ? pt(`settings-sub-${secSlug}-${rowSlug}-${subSlug}`, rowScopedTitle) : rowScopedTitle);
   const displayDescription = description
     ? (() => {
-        const contentFb = pt(descKey(description), description);
-        const fb = pt(`settings-sub-${subSlug}-desc`, pt(`settings-row-${subSlug}-desc`, contentFb));
+        const byContent = pt(descKey(description), '');
+        if (byContent && !byContent.includes('{$')) return byContent;
+        const fb = pt(`settings-sub-${subSlug}-desc`, pt(`settings-row-${subSlug}-desc`, description));
         const rs = rowSlug ? pt(`settings-sub-${rowSlug}-${subSlug}-desc`, fb) : fb;
         return secSlug && rowSlug ? pt(`settings-sub-${secSlug}-${rowSlug}-${subSlug}-desc`, rs) : rs;
       })()

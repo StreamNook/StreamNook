@@ -71,6 +71,7 @@ pub fn frontend_owned_defaults() -> Value {
             // Hover pause: off until chosen, with FFZ's resume delay (a number, in ms).
             "pause_on": "scroll",
             "pause_resume_ms": 750,
+            "pause_hold_while_hovered": false,
         },
         "moderation": {
             "timeout_presets": [1, 600, 3600, 86400],
@@ -443,6 +444,7 @@ mod tests {
         let render = &defaults["chat_render"];
         assert_eq!(render["pause_on"], json!("scroll"));
         assert_eq!(render["pause_resume_ms"], json!(750));
+        assert_eq!(render["pause_hold_while_hovered"], json!(false));
         assert!(render["pause_resume_ms"].is_u64(), "a number, never a string");
         assert!(render.get("pause_key").is_none(), "there is no key mode");
         assert_eq!(render["smooth_scroll_on_resume"], json!(true), "the group's other fields stay");
