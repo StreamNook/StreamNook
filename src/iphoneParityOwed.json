@@ -1,6 +1,3 @@
 [
-  { "id": "composer-hint-and-emote-of-moment", "what": "The message box teaching hint and the emote-of-the-moment face on the emote button", "landedAt": "2026-11-12" },
-  { "id": "watch-streak-reask", "what": "The watch-streak banner drops a stale milestone (asks again every 2 minutes)", "landedAt": "2026-12-05" },
-  { "id": "notice-switches", "what": "Each small notice (Welcome back, Drop claimed, Copied) can be switched off", "landedAt": "2026-11-11" },
-  { "id": "kick-follows-refresh", "what": "Kick follow changes show without signing in again", "landedAt": "2026-11-23" }
+  { "id": "notice-switches", "what": "Each small notice (Welcome back, Drop claimed, Copied) can be switched off", "landedAt": "2026-11-11" }
 ]
