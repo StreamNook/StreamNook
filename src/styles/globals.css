@@ -1668,15 +1668,6 @@ html[data-theme-tone="light"] .sn-unread-capsule {
   box-shadow: 0 0 4px color-mix(in srgb, var(--color-live) 70%, transparent);
 }
 
-/* The same dot at avatar size (the sidebar's live mark, ~9px): the chip's dot
-   scaled whole, glow included. What makes the chip's dot read as a lit LED is
-   its glow reaching about two thirds of its own width (4px on 6px); keeping
-   that 4px on a 9px dot left a flat red sticker. Flat fill, no gloss, no
-   ring: a specular made it a bead and a ring made it a different mark. */
-.blend-live-dot--led {
-  box-shadow: 0 0 6px 0.5px color-mix(in srgb, var(--color-live) 75%, transparent);
-}
-
 .blend-chip {
   display: inline-flex;
   align-items: center;
