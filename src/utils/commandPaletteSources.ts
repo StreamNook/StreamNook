@@ -1874,7 +1874,10 @@ export function pushRecentChannel(item: PaletteItem): void {
       login: item.channel.login,
       verified: item.channel.provider === 'twitch' && item.channel.verified,
     };
-    const next = loadRecentChannels().filter((c) => c.id !== snap.id);
+    const nextKey = channelDedupeKey(item);
+    const next = loadRecentChannels().filter(
+      (c) => c.id !== snap.id && channelDedupeKey(recentChannelToItem(c)) !== nextKey,
+    );
     next.unshift(snap);
     localStorage.setItem(RECENT_CHANNELS_KEY, JSON.stringify(next.slice(0, RECENT_MAX)));
   } catch {
@@ -1883,9 +1886,10 @@ export function pushRecentChannel(item: PaletteItem): void {
 }
 
 export function recentChannelToItem(snap: StoredRecentChannel): PaletteItem {
+  const ytChannelId = snap.provider === 'youtube' ? snap.channelId : undefined;
   const minimalStream: TwitchStream = {
-    id: snap.twitchUserId || snap.channelId || snap.login,
-    user_id: snap.twitchUserId || snap.channelId || '',
+    id: snap.twitchUserId || ytChannelId || snap.login,
+    user_id: snap.twitchUserId || ytChannelId || '',
     user_login: snap.login,
     user_name: snap.title,
     title: '',
@@ -1907,8 +1911,8 @@ export function recentChannelToItem(snap: StoredRecentChannel): PaletteItem {
     startedAt: '',
     verified: snap.provider === 'twitch' && snap.verified,
   };
-  if (snap.provider === 'youtube' && snap.channelId) {
-    channel.channelId = snap.channelId;
+  if (ytChannelId) {
+    channel.channelId = ytChannelId;
   }
   return {
     id: snap.id,
@@ -1928,7 +1932,7 @@ export function recentChannelToItem(snap: StoredRecentChannel): PaletteItem {
         if (store.isHomeActive) store.toggleHome();
         return store.startOfflineChat(snap.login, minimalStream);
       }
-      return useAppStore.getState().startStream(snap.channelId || snap.login, minimalStream);
+      return useAppStore.getState().startStream(ytChannelId || snap.login, minimalStream);
     },
   };
 }

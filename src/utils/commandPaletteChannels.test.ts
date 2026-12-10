@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
   followed: [] as unknown[],
   liveByKey: {} as Record<string, unknown>,
+  settings: {} as Record<string, unknown>,
   startStream: vi.fn(),
   startOfflineChat: vi.fn(),
   toggleHome: vi.fn(),
@@ -32,6 +33,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@tauri-apps/api/core', () => ({
+  Channel: class MockChannel<T> {
+    onmessage: ((msg: T) => void) | null = null;
+  },
   invoke: (...a: unknown[]) => mocks.invoke(...a) ?? Promise.resolve(undefined),
 }));
 vi.mock('@tauri-apps/api/event', () => ({
@@ -45,7 +49,7 @@ vi.mock('../stores/AppStore', () => ({
       currentMediaType: null,
       followedStreams: mocks.followed,
       currentUser: null,
-      settings: {},
+      settings: mocks.settings,
       isHomeActive: mocks.isHomeActive,
       startStream: mocks.startStream,
       startOfflineChat: mocks.startOfflineChat,
@@ -91,6 +95,7 @@ import {
   loadRecentChannels,
   pushRecentChannel,
   recentChannelToItem,
+  searchAllChannels,
   searchTwitchChannels,
 } from './commandPaletteSources';
 
@@ -117,6 +122,7 @@ beforeEach(() => {
   mocks.invoke.mockResolvedValue(undefined);
   mocks.followed = [];
   mocks.liveByKey = {};
+  mocks.settings = {};
   mocks.startStream.mockReset();
   mocks.startOfflineChat.mockReset();
   mocks.toggleHome.mockReset();
@@ -289,6 +295,22 @@ describe('channel rows', () => {
       'UC1234567890123456789012',
       expect.objectContaining({ provider: 'youtube' }),
     );
+
+    mocks.startStream.mockReset();
+    const malformedKickRecent = recentChannelToItem({
+      id: 'streamer.kick:xqc',
+      title: 'xQc',
+      provider: 'kick',
+      login: 'xqc',
+      channelId: 'UCmalformedNonYouTubeId',
+      verified: false,
+    });
+    expect(malformedKickRecent.channel?.channelId).toBeUndefined();
+    await malformedKickRecent.run();
+    expect(mocks.startStream).toHaveBeenCalledWith(
+      'xqc',
+      expect.objectContaining({ id: 'xqc', user_id: '', provider: 'kick' }),
+    );
   });
 
   it('persists StoredRecentChannel snapshots and matches live followed rows via channelDedupeKey', async () => {
@@ -305,6 +327,71 @@ describe('channel rows', () => {
     mocks.followed = [stream({})];
     const [liveFollowed] = getFollowedItems();
     expect(channelDedupeKey(hydrated)).toBe(channelDedupeKey(liveFollowed));
+
+    pushRecentChannel(liveFollowed);
+    const afterUpgrade = loadRecentChannels();
+    expect(afterUpgrade).toHaveLength(1);
+    expect(afterUpgrade[0].id).toBe('stream.26490481');
+  });
+
+  it('filters hidden platforms via suggest_platforms_off and streams progressive merged batches in searchAllChannels', async () => {
+    mocks.settings = { suggest_platforms_off: ['youtube', 'tiktok'] };
+    const progressSnapshots: string[][] = [];
+
+    mocks.invoke.mockImplementation(async (cmd: string, args: Record<string, unknown>) => {
+      if (cmd !== 'search_platforms') return undefined;
+      expect(args.query).toBe('xqc');
+      expect(args.providers).toEqual(['twitch', 'kick']);
+      const onBatch = args.onBatch as { onmessage: ((b: unknown) => void) | null };
+      onBatch.onmessage?.({
+        provider: 'kick',
+        streams: [
+          stream({
+            provider: 'kick',
+            user_id: '77',
+            user_login: 'xqc',
+            user_name: 'xQc',
+            is_live: true,
+            viewer_count: 24000,
+          }),
+        ],
+        ranks: [0],
+        error: null,
+      });
+      onBatch.onmessage?.({
+        provider: 'twitch',
+        streams: [
+          stream({
+            provider: 'twitch',
+            user_id: '71092938',
+            user_login: 'xqc',
+            user_name: 'xQc',
+            is_live: true,
+            viewer_count: 32000,
+          }),
+        ],
+        ranks: [0],
+        error: null,
+      });
+      return undefined;
+    });
+
+    const finalRows = await searchAllChannels('xqc', (items) => {
+      progressSnapshots.push(items.map((item) => item.id));
+    });
+
+    expect(mocks.invoke).toHaveBeenCalledWith(
+      'search_platforms',
+      expect.objectContaining({ query: 'xqc', providers: ['twitch', 'kick'] }),
+    );
+    expect(progressSnapshots).toEqual([
+      ['streamer.kick:xqc'],
+      ['streamer.71092938', 'streamer.kick:xqc'],
+    ]);
+    expect(finalRows.map((row) => [row.id, row.channel?.provider])).toEqual([
+      ['streamer.71092938', 'twitch'],
+      ['streamer.kick:xqc', 'kick'],
+    ]);
   });
 
   it('builds direct URL jump rows and excludes reserved platform path segments', () => {

@@ -50,7 +50,7 @@ vi.mock('../utils/openInMultiNook', () => ({
 }));
 
 import { useAppStore } from '../stores/AppStore';
-import { enrichStreamerDescription } from '../utils/commandPaletteSources';
+import { enrichStreamerDescription, loadRecentChannels, loadRecentCommandIds } from '../utils/commandPaletteSources';
 import CommandPalette from './CommandPalette';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -271,6 +271,7 @@ describe('CommandPalette unified overhaul', () => {
     });
 
     expect(host.textContent).toContain('MultiNook');
+    expect(host.querySelector('button[aria-label="Add to MultiNook"]')).not.toBeNull();
 
     const dialog = host.querySelector('[role="dialog"]') as HTMLElement;
     await act(async () => {
@@ -281,5 +282,112 @@ describe('CommandPalette unified overhaul', () => {
     });
 
     expect(mocks.openStreamInMultiNook).toHaveBeenCalledTimes(1);
+
+    mocks.openStreamInMultiNook.mockReset();
+    mocks.isMainWindow = false;
+    await act(async () => {
+      useAppStore.setState({
+        followedStreams: [liveTwitchStream],
+        currentStream: null,
+        isCommandPaletteOpen: true,
+        commandPaletteSeed: 'summit1g',
+        commandPaletteOpenedAt: 124,
+      });
+      root.render(React.createElement(CommandPalette));
+    });
+
+    expect(host.textContent).not.toContain('MultiNook');
+    expect(host.querySelector('button[aria-label="Add to MultiNook"]')).toBeNull();
+
+    const nonMainDialog = host.querySelector('[role="dialog"]') as HTMLElement;
+    await act(async () => {
+      nonMainDialog.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(mocks.openStreamInMultiNook).not.toHaveBeenCalled();
+  });
+
+  it('dedupes Recent stream.* and streamer.* pairs for the same channel while live and offline', async () => {
+    mocks.invoke.mockImplementation((cmd: unknown) => {
+      if (cmd === 'search_channels') {
+        return Promise.resolve([{ ...liveTwitchStream, is_live: false, viewer_count: 0, started_at: '' }]);
+      }
+      return Promise.resolve(null);
+    });
+
+    const summitOptions = () =>
+      Array.from(host.querySelectorAll('[role="option"]')).filter((el) => el.textContent?.includes('summit1g'));
+
+    const openPalette = async (
+      followedStreams: (typeof liveTwitchStream)[],
+      seed: string,
+      openedAt: number,
+    ) => {
+      await act(async () => {
+        useAppStore.setState({ isCommandPaletteOpen: false });
+      });
+      await act(async () => {
+        useAppStore.setState({
+          followedStreams,
+          currentStream: null,
+          isCommandPaletteOpen: true,
+          commandPaletteSeed: seed,
+          commandPaletteOpenedAt: openedAt,
+        });
+        root.render(React.createElement(CommandPalette));
+      });
+    };
+
+    await openPalette([], 'summit1g', 201);
+    await act(async () => {
+      vi.advanceTimersByTime(260);
+      await Promise.resolve();
+    });
+
+    const searchedRow = summitOptions()[0] as HTMLElement | undefined;
+    expect(searchedRow).toBeDefined();
+    await act(async () => {
+      searchedRow?.click();
+      await Promise.resolve();
+    });
+    expect(loadRecentCommandIds()).toEqual(['streamer.26490481']);
+
+    await openPalette([liveTwitchStream], '', 202);
+    const upgradedRow = summitOptions()[0] as HTMLElement | undefined;
+    expect(summitOptions()).toHaveLength(1);
+    expect(upgradedRow?.textContent).toContain('watching');
+    await act(async () => {
+      upgradedRow?.click();
+      await Promise.resolve();
+    });
+
+    expect(loadRecentCommandIds()).toEqual(['stream.26490481', 'streamer.26490481']);
+    expect(loadRecentChannels()).toHaveLength(1);
+
+    await openPalette([liveTwitchStream], '', 203);
+    expect(summitOptions()).toHaveLength(1);
+
+    await openPalette([], '', 204);
+    expect(summitOptions()).toHaveLength(1);
+
+    await openPalette([], 'summit1g', 205);
+    await act(async () => {
+      vi.advanceTimersByTime(260);
+      await Promise.resolve();
+    });
+
+    const searchedAgainRow = summitOptions()[0] as HTMLElement | undefined;
+    expect(searchedAgainRow).toBeDefined();
+    await act(async () => {
+      searchedAgainRow?.click();
+      await Promise.resolve();
+    });
+    expect(loadRecentCommandIds()).toEqual(['streamer.26490481', 'stream.26490481']);
+
+    await openPalette([liveTwitchStream], '', 206);
+    expect(summitOptions()).toHaveLength(1);
   });
 });

@@ -247,18 +247,24 @@ function CommandPaletteDialog() {
       const recentChannelsById = new Map(loadRecentChannels().map((c) => [c.id, c]));
 
       const recentItems: PaletteItem[] = [];
+      const seenRecent = new Set<string>();
       for (const id of recentIds) {
         const known = allKnown.get(id);
+        let resolved: PaletteItem | undefined;
         if (known) {
-          recentItems.push({ ...known, section: 'Recent' });
-          continue;
+          resolved = known;
+        } else {
+          const snap = recentChannelsById.get(id);
+          if (snap) {
+            const hydrated = recentChannelToItem(snap);
+            resolved = followedByDedupeKey.get(channelDedupeKey(hydrated)) ?? hydrated;
+          }
         }
-        const snap = recentChannelsById.get(id);
-        if (snap) {
-          const hydrated = recentChannelToItem(snap);
-          const liveHit = followedByDedupeKey.get(channelDedupeKey(hydrated));
-          recentItems.push({ ...(liveHit ?? hydrated), section: 'Recent' });
-        }
+        if (!resolved) continue;
+        const key = channelDedupeKey(resolved);
+        if (seenRecent.has(key)) continue;
+        seenRecent.add(key);
+        recentItems.push({ ...resolved, section: 'Recent' });
       }
 
       const nowPlayingItems: PaletteItem[] = currentStream
