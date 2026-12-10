@@ -751,8 +751,7 @@
    "nested": false,
    "logo": null,
    "detail": "One 'gifting N subs' row with the recipients attached when someone gifts a batch, instead of a row per gift.",
-   "aliases": [],
-   "hidden_on_ios": true
+   "aliases": []
   },
   {
    "page": "chat",
@@ -768,8 +767,7 @@
     "gift sub recipients",
     "expand gift subs",
     "gift bomb names"
-   ],
-   "hidden_on_ios": true
+   ]
   },
   {
    "page": "chat",
