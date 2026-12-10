@@ -13,7 +13,8 @@ vi.mock('../ui/Dropdown', () => ({ Dropdown: () => null }));
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import DropsInventoryTab from './DropsInventoryTab';
+import DropsInventoryTab, { CampaignSection } from './DropsInventoryTab';
+import { collectClaimableDrops } from './inventoryClaimable';
 import type { InventoryItem } from '../../types';
 
 /** A campaign as Rust sends it: `needs` is the link stamp `drops_service::stamp_link_needs` sets. */
@@ -76,6 +77,75 @@ describe('a campaign that needs a linked game account', () => {
     }
     expect(render([item({ have: 60 })])).not.toContain('Link your');
   });
+
+  it('lets earned badges claim in a mixed unlinked campaign while keeping the game item link-gated', () => {
+    const mixed = {
+      campaign: {
+        id: 'c-mixed', name: 'Rust Mixed Drops', game_id: 'g1', game_name: 'Rust', description: '', image_url: '',
+        start_at: '2026-01-01T00:00:00Z', end_at: '2099-01-01T00:00:00Z',
+        is_account_connected: false, allowed_channels: [], is_acl_based: false, account_link: LINK,
+        needs_link: true, link_prompt: 'Link your Rust account to get these rewards',
+        time_based_drops: [
+          {
+            id: 'badge-1', name: 'Event Badge', required_minutes_watched: 60, is_collectible: true, needs_link: false,
+            benefit_edges: [{ id: 'b-badge', name: 'Event Badge', image_url: '', distribution_type: 'BADGE' }],
+            progress: {
+              campaign_id: 'c-mixed', drop_id: 'badge-1', current_minutes_watched: 60, required_minutes_watched: 60,
+              is_claimed: false, last_updated: '',
+            },
+          },
+          {
+            id: 'item-1', name: 'Hoodie', required_minutes_watched: 60, is_collectible: true, needs_link: true,
+            benefit_edges: [{ id: 'b-item', name: 'Hoodie', image_url: '', distribution_type: 'DIRECT_ENTITLEMENT' }],
+            progress: {
+              campaign_id: 'c-mixed', drop_id: 'item-1', current_minutes_watched: 60, required_minutes_watched: 60,
+              is_claimed: false, last_updated: '',
+            },
+          },
+        ],
+      },
+      status: 'Active', progress_percentage: 0, total_drops: 2, claimed_drops: 0, drops_in_progress: 0,
+    } as unknown as InventoryItem;
+
+    const tabHtml = render([mixed]);
+    expect(tabHtml).toMatch(ONE_TO_CLAIM);
+    expect(tabHtml).toContain('Claim All');
+    expect(tabHtml).not.toContain('cursor-not-allowed');
+    expect(tabHtml).toContain('Connect account');
+
+    expect(collectClaimableDrops([mixed], [], {})).toEqual([{ dropId: 'badge-1', dropInstanceId: undefined }]);
+    expect(collectClaimableDrops([mixed], [], { 'badge-1': 'Needs earlier badge first' })).toEqual([]);
+
+    const sectionHtml = renderToStaticMarkup(
+      <CampaignSection
+        item={mixed}
+        progress={[]}
+        onClaimDrop={() => {}}
+        getStatusBadge={() => <span />}
+        lockedDrops={{}}
+      />,
+    );
+    expect(sectionHtml).toContain('Ready to claim!');
+    expect(sectionHtml).toContain('Watched · link to claim');
+    expect(sectionHtml).not.toContain('Ready once your game account is connected');
+    expect(sectionHtml).not.toContain('disabled=""');
+    expect(sectionHtml.match(/>Claim<\/button>/g)).toHaveLength(1);
+  });
+
+  it('omits the campaign link prompt banner when link_prompt is null', () => {
+    const noPrompt = item({ link: LINK, have: 10, needs: true });
+    noPrompt.campaign.link_prompt = null;
+    const sectionHtml = renderToStaticMarkup(
+      <CampaignSection
+        item={noPrompt}
+        progress={[]}
+        onClaimDrop={() => {}}
+        getStatusBadge={() => <span />}
+        lockedDrops={{}}
+      />,
+    );
+    expect(sectionHtml).not.toContain('<span class="text-xs text-textSecondary"></span>');
+  });
 });
 
 describe('the link rule and its line live in Rust', () => {
@@ -97,6 +167,13 @@ describe('the link rule and its line live in Rust', () => {
   it('no frontend source writes the link line itself', () => {
     for (const words of ['to get these rewards', 'will not earn yet']) {
       expect(text.filter(([, body]) => body.includes(words)).map(([path]) => path), words).toEqual([]);
+    }
+  });
+
+  it('DropsInventoryTab and GameDetailPanel never branch on is_account_connected', () => {
+    for (const file of ['DropsInventoryTab.tsx', 'GameDetailPanel.tsx']) {
+      const body = readFileSync(resolve(__dirname, file), 'utf8');
+      expect(body, file).not.toContain('is_account_connected');
     }
   });
 });

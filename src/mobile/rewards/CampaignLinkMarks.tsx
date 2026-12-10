@@ -17,9 +17,9 @@ export function CampaignLinkMark({ card }: { card: Pick<CampaignCard, 'needs_lin
 /** An in-progress campaign that needs a linked game account: the mark and
  *  the words, under its progress bar. Its minutes still count. */
 export function CampaignLinkToClaim({ card }: { card: Pick<CampaignCard, 'needs_link' | 'link_prompt'> }) {
-  if (!card.needs_link) return null;
+  if (!card.needs_link || !card.link_prompt) return null;
   return (
-    <div className="flex items-center gap-1 mt-1.5 text-[11.5px] text-textSecondary" title={card.link_prompt ?? undefined}>
+    <div className="flex items-center gap-1 mt-1.5 text-[11.5px] text-textSecondary" title={card.link_prompt}>
       <Warning size={12} className="text-warning shrink-0" aria-hidden="true" />
       <span>{LINK_TO_CLAIM}</span>
     </div>

@@ -18,6 +18,7 @@ import GameCard from './drops/GameCard';
 import GameDetailPanel from './drops/GameDetailPanel';
 import DropsStatsTab from './drops/DropsStatsTab';
 import DropsInventoryTab from './drops/DropsInventoryTab';
+import { patchGameConnection, syncGameInventoryFromOverview } from './drops/dropsConnectionPatch';
 
 import { Logger } from '../utils/logger';
 import { stopArgs, stopToast } from '../utils/dropsStop';
@@ -518,22 +519,16 @@ export default function DropsCenter() {
         const fresh = await invoke<DropCampaign[]>('refresh_drops_connection_status').catch(() => null);
         if (!fresh) return;
         const byId = new Map(fresh.map(c => [c.id, c]));
-        const patchGame = (g: UnifiedGame): UnifiedGame => ({
-            ...g,
-            active_campaigns: g.active_campaigns.map(c => {
-                const f = byId.get(c.id);
-                return f
-                    ? { ...c, is_account_connected: f.is_account_connected, account_link: f.account_link }
-                    : c;
-            }),
-        });
+        const patchGame = (g: UnifiedGame): UnifiedGame => patchGameConnection(g, byId);
         setUnifiedGames(prev => prev.map(patchGame));
         setSelectedGame(prev => (prev ? patchGame(prev) : prev));
-        // The Inventory tab's Connect: a fresh inventory carries the new
-        // isAccountConnected, so its Claim buttons light up. The campaigns
-        // just read are reused.
         invoke<DropsOverview>('get_drops_overview', { reuseCampaigns: true })
-            .then(overview => setInventoryItems(overview.inventory_items))
+            .then(overview => {
+                setInventoryItems(overview.inventory_items);
+                const syncInventory = (g: UnifiedGame): UnifiedGame => syncGameInventoryFromOverview(g, overview);
+                setUnifiedGames(prev => prev.map(syncInventory));
+                setSelectedGame(prev => (prev ? syncInventory(prev) : prev));
+            })
             .catch(() => {});
     }, []);
 

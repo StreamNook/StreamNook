@@ -1,43 +1,17 @@
 import { useState, useMemo, useCallback, type JSX } from 'react';
 import { Package, Gift, Check, Clock, AlertCircle, ChevronDown, ChevronRight, Search, Filter, Sparkles, Ban, Star, Link2 } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
-import type { InventoryItem, DropProgress, CampaignStatus, CompletedDrop, TimeBasedDrop } from '../../types';
+import type { InventoryItem, DropProgress, CampaignStatus, CompletedDrop } from '../../types';
 import { Tooltip } from '../ui/Tooltip';
 import { Dropdown } from '../ui/Dropdown';
 import { Toggle } from '../ui/Toggle';
 import { claimLabel, dropRequirementText, twitchProgressLine } from '../../utils/dropRequirement';
 import { WATCHED_LINK_TO_CLAIM } from '../../stores/watchDropsStore';
+import { collectClaimableDrops, isDropCollectible } from './inventoryClaimable';
 
-// Helper to check if a drop is collectible (time-based with watch requirement)
-// Drops with required_minutes_watched = 0 are event-based, gift-based, or sub-based
-function isDropCollectible(drop: TimeBasedDrop): boolean {
-    // If is_collectible is explicitly set, use it
-    if (typeof drop.is_collectible === 'boolean') {
-        return drop.is_collectible;
-    }
-    
-    // Check if required_minutes_watched is set and > 0
-    if (drop.required_minutes_watched > 0) {
-        return true;
-    }
-    
-    // Check if the drop has progress data with required_minutes
-    if (drop.progress && drop.progress.required_minutes_watched > 0) {
-        return true;
-    }
-    
-    // Default: not collectible if we can't determine watch time requirement
-    return false;
-}
-
-// The publisher's "connect account" page for a campaign whose rewards Twitch
-// grants only once the game account is linked; none when it is linked, or when
-// Twitch names no link (badge campaigns report not connected too).
 function connectLink(item: InventoryItem): string | undefined {
-    return !item.campaign.is_account_connected && item.campaign.account_link ? item.campaign.account_link : undefined;
+    return item.campaign.needs_link && item.campaign.account_link ? item.campaign.account_link : undefined;
 }
-
-const CONNECT_FIRST = 'Connect your game account first';
 
 // Opens the link page in the real browser (a publisher-side sign-in, not a
 // twitch.tv cookie flow), and asks the Drops page to re-check the link when
@@ -103,14 +77,8 @@ export default function DropsInventoryTab({
             totalDrops: number;
             claimedDrops: number;
             claimableDrops: number;
-            /** Ready drops that wait on a linked game account. */
-            blockedDrops: number;
-            /** The first such campaign's connect page, or the first one whose
-             *  rewards need a linked game account. */
             connectUrl?: string;
-            /** A campaign here grants its rewards only to a linked game account. */
             linkFirst: boolean;
-            /** Rust's line for the first such campaign. */
             linkPrompt?: string;
             inProgressDrops: number;
             hasExpired: boolean;
@@ -129,7 +97,6 @@ export default function DropsInventoryTab({
                     totalDrops: 0,
                     claimedDrops: 0,
                     claimableDrops: 0,
-                    blockedDrops: 0,
                     linkFirst: false,
                     inProgressDrops: 0,
                     hasExpired: false
@@ -146,8 +113,7 @@ export default function DropsInventoryTab({
             }
 
             const link = connectLink(item);
-            const claimableBefore = group.claimableDrops;
-            if (link && item.campaign.needs_link) {
+            if (link) {
                 group.linkFirst = true;
                 group.connectUrl ??= link;
                 group.linkPrompt ??= item.campaign.link_prompt ?? undefined;
@@ -183,10 +149,6 @@ export default function DropsInventoryTab({
                     }
                 }
             });
-            if (link && group.claimableDrops > claimableBefore) {
-                group.blockedDrops += group.claimableDrops - claimableBefore;
-                group.connectUrl ??= link;
-            }
         });
 
         return Array.from(groups.values()).sort((a, b) => {
@@ -237,41 +199,10 @@ export default function DropsInventoryTab({
         });
     };
 
-    // Get all claimable drops for a game group (only collectible drops)
-    const getClaimableDropsForGame = useCallback((group: typeof gameGroups[0]) => {
-        const claimableDrops: { dropId: string; dropInstanceId?: string }[] = [];
-
-        group.items.forEach(item => {
-            // Twitch keeps these unclaimed until the game account is linked.
-            if (connectLink(item)) return;
-            item.campaign.time_based_drops.forEach(drop => {
-                const dropProgress = drop.progress || progress.find(p => p.drop_id === drop.id);
-                // Twitch marks these earned itself, subscription rewards included.
-                if (dropProgress?.twitch_progress) {
-                    if (dropProgress.twitch_progress.ready_to_claim && !dropProgress.is_claimed) {
-                        claimableDrops.push({ dropId: drop.id, dropInstanceId: dropProgress.drop_instance_id });
-                    }
-                    return;
-                }
-                // Only include collectible (time-based) drops
-                const collectible = isDropCollectible(drop);
-                if (!collectible) return;
-
-                if (dropProgress) {
-                    const requiredMins = dropProgress.required_minutes_watched || drop.required_minutes_watched;
-                    const isComplete = requiredMins > 0 && dropProgress.current_minutes_watched >= requiredMins;
-                    if (isComplete && !dropProgress.is_claimed) {
-                        claimableDrops.push({
-                            dropId: drop.id,
-                            dropInstanceId: dropProgress.drop_instance_id
-                        });
-                    }
-                }
-            });
-        });
-
-        return claimableDrops;
-    }, [progress]);
+    const getClaimableDropsForGame = useCallback(
+        (group: typeof gameGroups[0]) => collectClaimableDrops(group.items, progress, lockedDrops),
+        [progress, lockedDrops],
+    );
 
     // Claim all drops for a game (with delay between claims)
     const [claimingGameId, setClaimingGameId] = useState<string | null>(null);
@@ -582,13 +513,8 @@ export default function DropsInventoryTab({
                                                 <span className="px-2 py-1 text-xs font-bold rounded-lg bg-warning/20 text-warning border border-warning/30 animate-pulse sn-decor">
                                                     {group.claimableDrops} to claim
                                                 </span>
-                                                {/* Claim All Button: greyed while every ready drop waits on a linked account */}
                                                 <Tooltip
-                                                    content={
-                                                        group.blockedDrops >= group.claimableDrops
-                                                            ? CONNECT_FIRST
-                                                            : `Claim all ${group.claimableDrops - group.blockedDrops} drops for ${group.gameName}`
-                                                    }
+                                                    content={`Claim all ${group.claimableDrops} drops for ${group.gameName}`}
                                                     delay={200}
                                                     side="top"
                                                 >
@@ -597,11 +523,9 @@ export default function DropsInventoryTab({
                                                         e.stopPropagation();
                                                         handleClaimAllForGame(group.gameId, group.gameName);
                                                     }}
-                                                    disabled={claimingGameId === group.gameId || group.blockedDrops >= group.claimableDrops}
+                                                    disabled={claimingGameId === group.gameId}
                                                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all shadow-md shrink-0
-                                                        ${group.blockedDrops >= group.claimableDrops
-                                                            ? 'bg-success/30 text-white/60 cursor-not-allowed shadow-none'
-                                                            : claimingGameId === group.gameId
+                                                        ${claimingGameId === group.gameId
                                                             ? 'bg-success/50 text-white cursor-wait'
                                                             : 'bg-success hover:bg-success/80 active:bg-success/70 text-white hover:shadow-lg hover:shadow-green-500/20 transform hover:scale-105 active:scale-95'
                                                         }`}
@@ -666,17 +590,14 @@ interface CampaignSectionProps {
     lockedDrops: Record<string, string>;
 }
 
-function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, lockedDrops }: CampaignSectionProps) {
+export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, lockedDrops }: CampaignSectionProps) {
     const campaign = item.campaign;
-    // Out-of-reach rewards sit after everything still earnable.
     const drops = [...campaign.time_based_drops].sort(
         (a, b) => Number(a.id in lockedDrops) - Number(b.id in lockedDrops),
     );
     const isExpired = item.status === 'Expired';
     const link = connectLink(item);
-    const linkFirst = !!link && !!campaign.needs_link;
 
-    // Format dates
     const formatDate = (dateString: string | Date) => {
         const date = new Date(dateString);
         return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -684,14 +605,12 @@ function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, lockedDr
 
     return (
         <div className={`rounded-lg border ${isExpired ? 'border-borderSubtle bg-surface/20' : 'border-borderLight bg-surface/30'} p-3`}>
-            {/* Campaign Header */}
             <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2 min-w-0">
                     <h4 className="font-semibold text-sm text-textPrimary truncate">
                         {campaign.name}
                     </h4>
                     {getStatusBadge(item.status)}
-                    {link && !linkFirst && <ConnectButton url={link} />}
                 </div>
                 <div className="flex items-center gap-2 text-xs text-textMuted shrink-0">
                     <Clock size={12} />
@@ -699,7 +618,7 @@ function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, lockedDr
                 </div>
             </div>
 
-            {link && linkFirst && (
+            {link && campaign.link_prompt && (
                 <div className="flex items-center justify-between gap-3 mb-3">
                     <span className="text-xs text-textSecondary">{campaign.link_prompt}</span>
                     <ConnectButton url={link} />
@@ -829,8 +748,6 @@ function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, lockedDr
                                         </span>
                                     ) : isClaimed ? (
                                         <span className="text-[10px] text-success font-medium">Claimed</span>
-                                    ) : isClaimable && link ? (
-                                        <span className="text-[10px] text-textSecondary font-medium">Ready once your game account is connected</span>
                                     ) : isClaimable ? (
                                         <span className="text-[10px] text-warning font-semibold animate-pulse sn-decor">Ready to claim!</span>
                                     ) : !collectible ? (
@@ -856,19 +773,7 @@ function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, lockedDr
                                 </div>
                             </div>
 
-                            {/* Claim Button - only for collectible drops that are complete */}
-                            {watchedNeedsLink ? null : isClaimable && link ? (
-                                // Twitch keeps it unclaimed until the game account is linked.
-                                <Tooltip content={CONNECT_FIRST} delay={200} side="top">
-                                    <button
-                                        type="button"
-                                        disabled
-                                        className="px-3 py-1.5 bg-success/30 text-white/60 text-xs font-bold rounded-lg shrink-0 cursor-not-allowed"
-                                    >
-                                        {claimLabel(drop, dropProgress)}
-                                    </button>
-                                </Tooltip>
-                            ) : isClaimable ? (
+                            {watchedNeedsLink ? null : isClaimable ? (
                                 <button
                                     onClick={(e) => {
                                         e.stopPropagation();

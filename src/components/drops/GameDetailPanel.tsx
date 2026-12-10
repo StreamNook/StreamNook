@@ -518,13 +518,7 @@ export default function GameDetailPanel({
                             {game.active_campaigns.length} campaign{game.active_campaigns.length !== 1 ? 's' : ''} active
                         </p>
                         {(() => {
-                            // Twitch marks a campaign as needing an account link (accountLinkURL)
-                            // that credits drops only once the viewer connects; self.isAccountConnected
-                            // mirrors what Twitch's own rewards page shows. We surface the connect
-                            // action only when Twitch reports not-connected (same rule as Twitch), and
-                            // show nothing once it's satisfied — no permanent stamp.
-                            const connectUrl = linkFirstCampaign?.account_link ?? game.active_campaigns
-                                .find(c => c.account_link && !c.is_account_connected)?.account_link;
+                            const connectUrl = linkFirstCampaign?.account_link;
                             if (!connectUrl) return null;
                             return (
                                 <>

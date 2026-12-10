@@ -20,6 +20,10 @@ describe('an in-progress campaign that needs a linked game account', () => {
   it('shows nothing when no link is needed', () => {
     expect(renderToStaticMarkup(<CampaignLinkToClaim card={fine} />)).toBe('');
   });
+
+  it('shows nothing when link_prompt is missing', () => {
+    expect(renderToStaticMarkup(<CampaignLinkToClaim card={{ needs_link: true, link_prompt: null }} />)).toBe('');
+  });
 });
 
 describe('the available campaign mark', () => {

@@ -298,7 +298,7 @@ fn build_with_locked(
                         .any(|b| owned.benefit_ids.contains(&b.id) || owned_by_name(&b.name)));
             if is_owned {
                 owned_count += 1;
-            } else if !locked.contains_key(&drop.id) && p.is_some_and(|p| {
+            } else if !locked.contains_key(&drop.id) && !drop.needs_link && p.is_some_and(|p| {
                 p.required_minutes_watched > 0 && p.current_minutes_watched >= p.required_minutes_watched
             }) {
                 game.has_claimable = true;
@@ -1015,5 +1015,27 @@ mod tests {
         // A near name is not the badge.
         assert!(untyped_reward_for(&campaigns, "Gast").is_none());
         assert!(untyped_reward_for(&campaigns, "").is_none());
+    }
+
+    #[test]
+    fn has_claimable_skips_link_blocked_drops_but_keeps_earned_badges() {
+        let mut game_item = drop("d-item", 60, "Hoodie");
+        game_item.needs_link = true;
+        let mut badge = drop("d-badge", 60, "Event Badge");
+        badge.benefit_edges[0].distribution_type = Some("BADGE".to_string());
+        badge.needs_link = false;
+
+        let blocked_only = vec![campaign("1", "Rust", 1, vec![game_item.clone()])];
+        let games = build(&blocked_only, &[progress("d-item", 60, 60, false)], None, &HashSet::new());
+        assert!(!games[0].has_claimable);
+
+        let mixed = vec![campaign("2", "Rust", 1, vec![game_item, badge])];
+        let games = build(
+            &mixed,
+            &[progress("d-item", 60, 60, false), progress("d-badge", 60, 60, false)],
+            None,
+            &HashSet::new(),
+        );
+        assert!(games[0].has_claimable);
     }
 }
