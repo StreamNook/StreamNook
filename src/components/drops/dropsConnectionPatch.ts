@@ -1,4 +1,4 @@
-import type { DropCampaign, DropsOverview, UnifiedGame } from '../../types';
+import type { DropCampaign, DropsOverview, InventoryItem, UnifiedGame } from '../../types';
 
 function patchCampaignConnection(
     campaign: DropCampaign,
@@ -23,6 +23,16 @@ function patchCampaignConnection(
     };
 }
 
+export function patchInventoryItemsConnection(
+    items: InventoryItem[],
+    freshById: ReadonlyMap<string, DropCampaign>,
+): InventoryItem[] {
+    return items.map(item => ({
+        ...item,
+        campaign: patchCampaignConnection(item.campaign, freshById),
+    }));
+}
+
 export function patchGameConnection(
     game: UnifiedGame,
     freshById: ReadonlyMap<string, DropCampaign>,
@@ -32,10 +42,7 @@ export function patchGameConnection(
         active_campaigns: game.active_campaigns.map(campaign =>
             patchCampaignConnection(campaign, freshById),
         ),
-        inventory_items: game.inventory_items.map(item => ({
-            ...item,
-            campaign: patchCampaignConnection(item.campaign, freshById),
-        })),
+        inventory_items: patchInventoryItemsConnection(game.inventory_items, freshById),
     };
 }
 
@@ -47,7 +54,11 @@ export function syncGameInventoryFromOverview(
     const matchedGame = (game.id ? overview.games.find(g => g.id === game.id) : undefined)
         ?? overview.games.find(g => g.name.toLowerCase() === lowerName);
     if (matchedGame) {
-        return { ...game, inventory_items: matchedGame.inventory_items };
+        return {
+            ...game,
+            inventory_items: matchedGame.inventory_items,
+            has_claimable: matchedGame.has_claimable,
+        };
     }
     const matchingItems = overview.inventory_items.filter(
         item =>

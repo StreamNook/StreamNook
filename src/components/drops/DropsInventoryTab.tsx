@@ -119,32 +119,18 @@ export default function DropsInventoryTab({
                 group.linkPrompt ??= item.campaign.link_prompt ?? undefined;
             }
 
-            // Count claimable and in-progress drops
+            group.claimableDrops += collectClaimableDrops([item], progress, lockedDrops).length;
+
             item.campaign.time_based_drops.forEach(drop => {
                 const dropProgress = drop.progress || progress.find(p => p.drop_id === drop.id);
-
-                // Only count collectible (time-based) drops for claimable/in-progress stats
-                const collectible = isDropCollectible(drop);
-                // Watched, but Twitch grants it only once the game account is
-                // linked: nothing to claim yet.
-                const waitsOnLink = !!drop.needs_link;
-
                 if (dropProgress?.twitch_progress) {
-                    // Twitch says outright when these are earned (subscription
-                    // rewards have no minutes to compare).
-                    if (dropProgress.is_claimed) {
-                        // counted with the claimed drops
-                    } else if (dropProgress.twitch_progress.ready_to_claim) {
-                        if (!waitsOnLink) group.claimableDrops++;
-                    } else {
+                    if (!dropProgress.is_claimed && !dropProgress.twitch_progress.ready_to_claim) {
                         group.inProgressDrops++;
                     }
-                } else if (dropProgress && collectible) {
+                } else if (dropProgress && isDropCollectible(drop)) {
                     const requiredMins = dropProgress.required_minutes_watched || drop.required_minutes_watched;
                     const isComplete = requiredMins > 0 && dropProgress.current_minutes_watched >= requiredMins;
-                    if (isComplete && !dropProgress.is_claimed) {
-                        if (!waitsOnLink) group.claimableDrops++;
-                    } else if (!isComplete && dropProgress.current_minutes_watched > 0) {
+                    if (!isComplete && dropProgress.current_minutes_watched > 0) {
                         group.inProgressDrops++;
                     }
                 }
@@ -156,7 +142,7 @@ export default function DropsInventoryTab({
             if (a.claimableDrops !== b.claimableDrops) return b.claimableDrops - a.claimableDrops;
             return a.gameName.localeCompare(b.gameName);
         });
-    }, [inventoryItems, progress]);
+    }, [inventoryItems, progress, lockedDrops]);
 
     // Filter games based on search and status filter
     const filteredGroups = useMemo(() => {

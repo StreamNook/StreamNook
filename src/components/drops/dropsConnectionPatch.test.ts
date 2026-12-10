@@ -2,7 +2,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { patchGameConnection, syncGameInventoryFromOverview } from './dropsConnectionPatch';
+import {
+    patchGameConnection,
+    patchInventoryItemsConnection,
+    syncGameInventoryFromOverview,
+} from './dropsConnectionPatch';
 import type { DropCampaign, DropsOverview, InventoryItem, UnifiedGame } from '../../types';
 
 const LINK = 'https://game.example/link';
@@ -142,8 +146,49 @@ describe('patchGameConnection', () => {
     });
 });
 
+describe('patchInventoryItemsConnection', () => {
+    it('patches top-level inventory_items link flags while preserving progress and untouched campaigns', () => {
+        const stale = makeCampaign({
+            connected: false,
+            needsLink: true,
+            linkPrompt: PROMPT,
+            accountLink: LINK,
+            withProgress: true,
+        });
+        const untouched = makeCampaign({
+            id: 'c-other',
+            connected: false,
+            needsLink: true,
+            linkPrompt: PROMPT,
+            accountLink: LINK,
+            withProgress: true,
+        });
+        const fresh = makeCampaign({
+            connected: true,
+            needsLink: false,
+            linkPrompt: null,
+            accountLink: undefined,
+            withProgress: false,
+        });
+
+        const patched = patchInventoryItemsConnection(
+            [makeInventoryItem(stale), makeInventoryItem(untouched)],
+            new Map([[fresh.id, fresh]]),
+        );
+
+        expect(patched[0].campaign.is_account_connected).toBe(true);
+        expect(patched[0].campaign.needs_link).toBe(false);
+        expect(patched[0].campaign.link_prompt).toBeNull();
+        expect(patched[0].campaign.time_based_drops.map(d => d.needs_link)).toEqual([false, false]);
+        expect(patched[0].campaign.time_based_drops[0].progress?.current_minutes_watched).toBe(60);
+
+        expect(patched[1].campaign.needs_link).toBe(true);
+        expect(patched[1].campaign.link_prompt).toBe(PROMPT);
+    });
+});
+
 describe('syncGameInventoryFromOverview', () => {
-    it('replaces game inventory_items from overview.games so linkWaitIds clears', () => {
+    it('replaces game inventory_items and has_claimable from overview.games so linkWaitIds clears', () => {
         const stale = makeCampaign({
             connected: false,
             needsLink: true,
@@ -159,8 +204,12 @@ describe('syncGameInventoryFromOverview', () => {
             withProgress: true,
         });
         const game = makeGame([fresh], [makeInventoryItem(stale)]);
+        const freshGame: UnifiedGame = {
+            ...makeGame([fresh], [makeInventoryItem(fresh)]),
+            has_claimable: true,
+        };
         const overview: Pick<DropsOverview, 'games' | 'inventory_items'> = {
-            games: [makeGame([fresh], [makeInventoryItem(fresh)])],
+            games: [freshGame],
             inventory_items: [makeInventoryItem(fresh)],
         };
 
@@ -171,6 +220,39 @@ describe('syncGameInventoryFromOverview', () => {
         );
         expect(linkWaitIds.size).toBe(0);
         expect(synced.inventory_items[0].campaign.is_account_connected).toBe(true);
+        expect(synced.has_claimable).toBe(true);
+    });
+
+    it('keeps needs_link false when patchGameConnection is re-applied after syncing a stale fallback overview', () => {
+        const stale = makeCampaign({
+            connected: false,
+            needsLink: true,
+            linkPrompt: PROMPT,
+            accountLink: LINK,
+            withProgress: true,
+        });
+        const fresh = makeCampaign({
+            connected: true,
+            needsLink: false,
+            linkPrompt: null,
+            accountLink: undefined,
+            withProgress: false,
+        });
+        const byId = new Map([[fresh.id, fresh]]);
+        const game = patchGameConnection(makeGame([stale], [makeInventoryItem(stale)]), byId);
+        const staleFallbackOverview: Pick<DropsOverview, 'games' | 'inventory_items'> = {
+            games: [makeGame([stale], [makeInventoryItem(stale)])],
+            inventory_items: [makeInventoryItem(stale)],
+        };
+
+        const reapplied = patchGameConnection(
+            syncGameInventoryFromOverview(game, staleFallbackOverview),
+            byId,
+        );
+        expect(reapplied.active_campaigns[0].needs_link).toBe(false);
+        expect(reapplied.active_campaigns[0].time_based_drops.map(d => d.needs_link)).toEqual([false, false]);
+        expect(reapplied.inventory_items[0].campaign.needs_link).toBe(false);
+        expect(reapplied.inventory_items[0].campaign.time_based_drops.map(d => d.needs_link)).toEqual([false, false]);
     });
 
     it('falls back to matching overview.inventory_items when the game is absent from overview.games', () => {
@@ -207,5 +289,14 @@ describe('DropsCenter connection refresh wiring', () => {
         expect(source).toContain('syncGameInventoryFromOverview(g, overview)');
         expect(source).toContain('setUnifiedGames(prev => prev.map(syncInventory))');
         expect(source).toContain('setSelectedGame(prev => (prev ? syncInventory(prev) : prev))');
+    });
+
+    it('routes every get_drops_overview invoke through fetchOverview and re-applies byId plus cache sync', () => {
+        const source = readFileSync(resolve(__dirname, '..', 'DropsCenter.tsx'), 'utf8');
+        const directOverviewCalls = source.match(/invoke\s*(?:<[^>]+>)?\s*\(\s*['"]get_drops_overview['"]/g) ?? [];
+        expect(directOverviewCalls).toHaveLength(1);
+        expect(source).toContain('patchGameConnection(syncGameInventoryFromOverview(g, overview), byId)');
+        expect(source).toContain('patchInventoryItemsConnection(overview.inventory_items, byId)');
+        expect(source).toContain('dropsCenterCache.overview = {');
     });
 });

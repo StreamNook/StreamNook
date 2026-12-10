@@ -18,7 +18,11 @@ import GameCard from './drops/GameCard';
 import GameDetailPanel from './drops/GameDetailPanel';
 import DropsStatsTab from './drops/DropsStatsTab';
 import DropsInventoryTab from './drops/DropsInventoryTab';
-import { patchGameConnection, syncGameInventoryFromOverview } from './drops/dropsConnectionPatch';
+import {
+    patchGameConnection,
+    patchInventoryItemsConnection,
+    syncGameInventoryFromOverview,
+} from './drops/dropsConnectionPatch';
 
 import { Logger } from '../utils/logger';
 import { stopArgs, stopToast } from '../utils/dropsStop';
@@ -254,13 +258,13 @@ export default function DropsCenter() {
     // refresh landing after a claim's rebuild would put the claimed reward
     // back), so each is numbered as it starts and an answer older than one
     // already drawn is dropped (counters in `overviewReads`, module scope).
-    const fetchOverview = async (reuseCampaigns: boolean): Promise<DropsOverview | null> => {
+    const fetchOverview = useCallback(async (reuseCampaigns: boolean): Promise<DropsOverview | null> => {
         const seq = ++overviewReads.started;
         const overview = await invoke<DropsOverview>('get_drops_overview', { reuseCampaigns });
         if (seq < overviewReads.drawn) return null;
         overviewReads.drawn = seq;
         return overview;
-    };
+    }, []);
 
     // Take the Drops model Rust built (services/drops_overview.rs). The open
     // detail panel holds a snapshot of one game, so it is re-picked by id.
@@ -522,15 +526,33 @@ export default function DropsCenter() {
         const patchGame = (g: UnifiedGame): UnifiedGame => patchGameConnection(g, byId);
         setUnifiedGames(prev => prev.map(patchGame));
         setSelectedGame(prev => (prev ? patchGame(prev) : prev));
-        invoke<DropsOverview>('get_drops_overview', { reuseCampaigns: true })
+        setInventoryItems(prev => patchInventoryItemsConnection(prev, byId));
+        if (dropsCenterCache.overview) {
+            dropsCenterCache.overview = {
+                ...dropsCenterCache.overview,
+                games: dropsCenterCache.overview.games.map(patchGame),
+                inventory_items: patchInventoryItemsConnection(dropsCenterCache.overview.inventory_items, byId),
+            };
+        }
+        fetchOverview(true)
             .then(overview => {
-                setInventoryItems(overview.inventory_items);
-                const syncInventory = (g: UnifiedGame): UnifiedGame => syncGameInventoryFromOverview(g, overview);
+                if (!overview) return;
+                const patchedInventory = patchInventoryItemsConnection(overview.inventory_items, byId);
+                setInventoryItems(patchedInventory);
+                const syncInventory = (g: UnifiedGame): UnifiedGame =>
+                    patchGameConnection(syncGameInventoryFromOverview(g, overview), byId);
                 setUnifiedGames(prev => prev.map(syncInventory));
                 setSelectedGame(prev => (prev ? syncInventory(prev) : prev));
+                if (dropsCenterCache.overview) {
+                    dropsCenterCache.overview = {
+                        ...dropsCenterCache.overview,
+                        games: dropsCenterCache.overview.games.map(syncInventory),
+                        inventory_items: patchedInventory,
+                    };
+                }
             })
             .catch(() => {});
-    }, []);
+    }, [fetchOverview]);
 
     useEffect(() => {
         const arm = () => { pendingConnectRef.current = true; };

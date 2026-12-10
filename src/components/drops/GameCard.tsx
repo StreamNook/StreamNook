@@ -162,8 +162,7 @@ export default function GameCard({
                 totalMinutesWatched += Math.min(current, required);
             }
 
-            // Claimable = 100% watched but not claimed
-            if (!prog.is_claimed && required > 0 && current >= required) {
+            if (!prog.is_claimed && !drop.needs_link && required > 0 && current >= required) {
                 claimableCount++;
             } else if (!prog.is_claimed && current > 0 && required > 0 && current < required) {
                 inProgressCount++;

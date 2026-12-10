@@ -37,7 +37,7 @@ const item = (over: { linked?: boolean; link?: string; kind?: string; have: numb
     status: 'Active', progress_percentage: 0, total_drops: 1, claimed_drops: 0, drops_in_progress: 1,
   }) as unknown as InventoryItem;
 
-const render = (items: InventoryItem[]) =>
+const render = (items: InventoryItem[], lockedDrops: Record<string, string> = {}) =>
   renderToStaticMarkup(
     <DropsInventoryTab
       inventoryItems={items}
@@ -46,7 +46,7 @@ const render = (items: InventoryItem[]) =>
       onClaimDrop={() => {}}
       autoClaim={false}
       onAutoClaimChange={() => {}}
-      lockedDrops={{}}
+      lockedDrops={lockedDrops}
     />,
   );
 
@@ -130,6 +130,18 @@ describe('a campaign that needs a linked game account', () => {
     expect(sectionHtml).not.toContain('Ready once your game account is connected');
     expect(sectionHtml).not.toContain('disabled=""');
     expect(sectionHtml.match(/>Claim<\/button>/g)).toHaveLength(1);
+  });
+
+  it('omits Claim All and to claim for a 100%-watched drop that is locked', () => {
+    const unlocked = item({ linked: true, link: LINK, have: 60 });
+    const unlockedHtml = render([unlocked], {});
+    expect(unlockedHtml).toMatch(ONE_TO_CLAIM);
+    expect(unlockedHtml).toContain('Claim All');
+
+    const lockedHtml = render([unlocked], { t1: 'Needs earlier badge first' });
+    expect(lockedHtml).not.toContain('Claim All');
+    expect(lockedHtml).not.toContain('to claim</span>');
+    expect(lockedHtml).toContain('>0</div><div class="text-xs text-textSecondary">Ready to Claim</div>');
   });
 
   it('omits the campaign link prompt banner when link_prompt is null', () => {
