@@ -61,7 +61,9 @@ import { ChatDockPanel, ChatDockSwitcher, ChatDockTabs } from './chat/ChatDock';
 import { useDockSwitcherFloor } from '../hooks/useChatDock';
 import ChatHeaderMenu, { type ChatHeaderMenuItem } from './chat/ChatHeaderMenu';
 import { dockChat, setDockPanelOpen, undockChat, useChatDockStore } from '../stores/chatDockStore';
-import { passesLocalViews, useLocalViewFilterIds } from '../stores/localChatViewStore';
+import { passesLocalViews, useLocalR9kActive, useLocalViewFilterIds } from '../stores/localChatViewStore';
+import { projectMessageRepeats } from '../utils/messageRepeat';
+import { isHiddenEvent } from '../utils/chatEvents';
 import { PlatformAccountChip } from './PlatformAccountChip';
 import { PlatformLoginButton } from './PlatformLoginButton';
 import { useAccountRosterStore } from '../stores/accountRosterStore';
@@ -554,6 +556,7 @@ interface ChatMessagesPanelProps {
   sharedRoomsRef: React.RefObject<Set<string>>;
   processedIdsRef: React.RefObject<Set<string>>;
   messagesRef: React.RefObject<(string | BackendChatMessage)[]>;
+  visibleMessagesRef: React.RefObject<(string | BackendChatMessage)[]>;
   /** Replay-mode snapshot; null in live mode. */
   override: ChatMessagesPanelSource | null;
   isPaused: boolean;
@@ -618,6 +621,7 @@ const ChatMessagesPanel = ({
   sharedRoomsRef,
   processedIdsRef,
   messagesRef,
+  visibleMessagesRef,
   override,
   isPaused,
   onPauseIntent,
@@ -658,7 +662,44 @@ const ChatMessagesPanel = ({
   // Local views (/localmod, /localsub, /localascii) narrow it further, on the
   // built-in ids the same engine stamps on every message.
   const localViewKey = useLocalViewFilterIds(channelKey).join(',');
-  const shownMessages = useMemo(() => {
+  const localR9k = useLocalR9kActive(channelKey);
+  const repeatSettings = useAppStore((s) => s.settings.message_repeat);
+  const currentUser = useAppStore((s) => s.currentUser);
+  const deletedStyle = useAppStore((s) => s.settings.chat_design?.deleted_message_style ?? 'strikethrough');
+  const hideSharedChat = useAppStore((s) => s.settings.chat_design?.hide_shared_chat ?? false);
+  const hiddenEvents = useAppStore((s) => s.settings.chat_events?.hidden_provider_events);
+  const streamerModeActive = useStreamerMode((st) => st.active);
+  const connectedKickLogin = usePlatformAccountStore((s) =>
+    s.kick.connected ? (s.kick.name?.toLowerCase() ?? null) : null,
+  );
+  const isRowHidden = useCallback(
+    (m: BackendChatMessage): boolean => {
+      if (isHiddenEvent(m, hiddenEvents)) return true;
+      if (m.id && hiddenMessageIds?.has(m.id)) return true;
+      if (deletedStyle === 'hidden' && m.id) {
+        if (src.deletedMessageIds.has(m.id)) return true;
+        const entry = m.user_id ? src.clearedUserContexts.get(m.user_id) : undefined;
+        if (entry?.affectedMessageIds.has(m.id)) return true;
+      }
+      if (streamerModeActive && m.metadata?.suspicious === 'restricted') return true;
+      if (hideSharedChat) {
+        const srcRoom = m.tags?.['source-room-id'];
+        const curRoom = m.tags?.['room-id'];
+        if (srcRoom && curRoom && srcRoom !== curRoom) return true;
+      }
+      return false;
+    },
+    [
+      hiddenEvents,
+      hiddenMessageIds,
+      deletedStyle,
+      src.deletedMessageIds,
+      src.clearedUserContexts,
+      streamerModeActive,
+      hideSharedChat,
+    ],
+  );
+  const filteredMessages = useMemo(() => {
     const base = filterId
       ? src.messages.filter(
           (m) => typeof m !== 'string' && !!m.metadata?.filter_ids?.includes(filterId),
@@ -668,6 +709,22 @@ const ChatMessagesPanel = ({
     const required = localViewKey.split(',');
     return base.filter((m) => passesLocalViews(m, required));
   }, [src.messages, filterId, localViewKey]);
+  const viewerUserId = currentUser?.user_id ?? null;
+  const viewerLogin = (currentUser?.login || currentUser?.username)?.toLowerCase() ?? null;
+  const repeatProjection = useMemo(
+    () =>
+      projectMessageRepeats(filteredMessages, {
+        settings: repeatSettings,
+        localR9k,
+        isModerator,
+        viewerUserId,
+        viewerLogin,
+        kickViewerLogin: connectedKickLogin,
+        isRowHidden,
+      }),
+    [filteredMessages, repeatSettings, localR9k, isModerator, viewerUserId, viewerLogin, connectedKickLogin, isRowHidden],
+  );
+  const { visible: shownMessages, repeats: repeatMap } = repeatProjection;
   const addUser = useChatUserStore((state) => state.addUser);
   /** Consecutive Twitch messages seen with no source-room-id tag. Drives the
    *  shared-chat session-end detection below. */
@@ -678,6 +735,10 @@ const ChatMessagesPanel = ({
   useEffect(() => {
     messagesRef.current = src.messages;
   }, [src.messages, src.renderToken, messagesRef]);
+
+  useEffect(() => {
+    visibleMessagesRef.current = shownMessages;
+  }, [shownMessages, visibleMessagesRef]);
 
   // Process new messages for user history tracking.
   //
@@ -942,6 +1003,7 @@ const ChatMessagesPanel = ({
             hoverPause
             viewKey={`${channelKey ?? ''}|${filterId ?? ''}|${localViewKey}|${viewEpoch}`}
             drawnRef={drawnRef}
+            repeatMap={repeatMap}
           />
         </ErrorBoundary>
       )}
@@ -1903,6 +1965,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   const [modFocusId, setModFocusId] = useState<string | null>(null);
   const modFocusIdRef = useRef<string | null>(null);
   const messagesRef = useRef<(string | BackendChatMessage)[]>([]);
+  const visibleMessagesRef = useRef<(string | BackendChatMessage)[]>([]);
   const isModeratorRef = useRef(isModerator);
   const broadcasterIdRef = useRef<string | undefined>(undefined);
   const [isSharedChat, setIsSharedChat] = useState<boolean>(false);
@@ -2699,8 +2762,11 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
   // a new view, and so is switching between the merged feed and live chat.
   const replaySessionId = useVodReplayStore((s) => s.sessionId);
   const replayResets = useVodReplayStore((s) => s.resets);
-  const viewEpoch =
+  const localR9k = useLocalR9kActive(panelChannelKey);
+  const repeatSettings = useAppStore((s) => s.settings.message_repeat);
+  const baseEpoch =
     isVodReplay && chatMode === 'replay' ? `replay:${replaySessionId}:${replayResets}` : blendOverride ? 'blend' : 'live';
+  const viewEpoch = `${baseEpoch}|r:${localR9k ? 1 : 0}:${repeatSettings?.mode ?? 'off'}:${repeatSettings?.match ?? 'normalized'}:${repeatSettings?.threshold ?? 2}:${repeatSettings?.window_seconds ?? 60}:${repeatSettings?.exempt_privileged !== false ? 1 : 0}:${repeatSettings?.keep_all_when_moderator !== false ? 1 : 0}`;
   useEffect(() => {
     setKickModDetected(false);
   }, [panelChannelKey]);
@@ -3976,7 +4042,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
     interface ModMsg { id: string; deleteId: string; userId: string; username: string; displayName: string }
     const list = (): ModMsg[] => {
       const out: ModMsg[] = [];
-      for (const m of messagesRef.current) {
+      for (const m of visibleMessagesRef.current) {
         if (typeof m === 'string') continue;
         const bm = m as BackendChatMessage;
         if (!bm.id || !bm.user_id) continue;
@@ -6577,6 +6643,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
             sharedRoomsRef={sharedRoomsSeenRef}
             processedIdsRef={processedMessageIdsRef}
             messagesRef={messagesRef}
+            visibleMessagesRef={visibleMessagesRef}
             override={panelOverride}
             isPaused={isPaused}
             onPauseIntent={handlePauseIntent}

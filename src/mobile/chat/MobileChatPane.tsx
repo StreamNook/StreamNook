@@ -18,6 +18,10 @@ import {
   useChannelEmotes,
 } from '../../stores/chatConnectionStore';
 import { useAppStore } from '../../stores/AppStore';
+import { useLocalR9kActive } from '../../stores/localChatViewStore';
+import { projectMessageRepeats } from '../../utils/messageRepeat';
+import { isHiddenEvent } from '../../utils/chatEvents';
+import { useStreamerMode } from '../../utils/streamerMode';
 import { useChatUserStore } from '../../stores/chatUserStore';
 import { parseMessage } from '../../services/twitchChat';
 import type { BackendChatMessage } from '../../services/twitchChat';
@@ -727,7 +731,34 @@ export const MobileChatPane: React.FC<{
     if (heldKey) void useAutomodStore.getState().seed(heldKey);
   }, [heldKey]);
   const heldMessages = useMemo(() => heldRows(heldNow, decidedNow).map(heldRowMessage), [heldNow, decidedNow]);
-  const shownMessages = useMemo(() => {
+  const localR9k = useLocalR9kActive(activeChannel);
+  const repeatSettings = useAppStore((s) => s.settings.message_repeat);
+  const connectedKickLogin = usePlatformAccountStore((s) =>
+    s.kick.connected ? (s.kick.name?.toLowerCase() ?? null) : null,
+  );
+  const deletedStyle = useAppStore((s) => s.settings.chat_design?.deleted_message_style ?? 'strikethrough');
+  const hideSharedChat = useAppStore((s) => s.settings.chat_design?.hide_shared_chat ?? false);
+  const hiddenEvents = useAppStore((s) => s.settings.chat_events?.hidden_provider_events);
+  const streamerModeActive = useStreamerMode((st) => st.active);
+  const isRowHidden = useCallback(
+    (m: BackendChatMessage): boolean => {
+      if (isHiddenEvent(m, hiddenEvents)) return true;
+      if (deletedStyle === 'hidden' && m.id) {
+        if (deletedMessageIds.has(m.id)) return true;
+        const entry = m.user_id ? clearedUserContexts.get(m.user_id) : undefined;
+        if (entry?.affectedMessageIds.has(m.id)) return true;
+      }
+      if (streamerModeActive && m.metadata?.suspicious === 'restricted') return true;
+      if (hideSharedChat) {
+        const srcRoom = m.tags?.['source-room-id'];
+        const curRoom = m.tags?.['room-id'];
+        if (srcRoom && curRoom && srcRoom !== curRoom) return true;
+      }
+      return false;
+    },
+    [hiddenEvents, deletedStyle, deletedMessageIds, clearedUserContexts, streamerModeActive, hideSharedChat],
+  );
+  const filteredMessages = useMemo(() => {
     const visible =
       !hiddenRows || hiddenRows.channel !== activeChannel
         ? messages
@@ -737,13 +768,29 @@ export const MobileChatPane: React.FC<{
           });
     return mergeHeld(visible, heldMessages);
   }, [hiddenRows, activeChannel, messages, getMessageId, heldMessages]);
+  const viewerUserId = currentUser?.user_id ?? null;
+  const viewerLogin = (currentUser?.login || currentUser?.username)?.toLowerCase() ?? null;
+  const repeatProjection = useMemo(
+    () =>
+      projectMessageRepeats(filteredMessages, {
+        settings: repeatSettings,
+        localR9k,
+        isModerator,
+        viewerUserId,
+        viewerLogin,
+        kickViewerLogin: connectedKickLogin,
+        isRowHidden,
+      }),
+    [filteredMessages, repeatSettings, localR9k, isModerator, viewerUserId, viewerLogin, connectedKickLogin, isRowHidden],
+  );
+  const { visible: shownMessages, repeats: repeatMap } = repeatProjection;
 
   const openThreadSheet = useCallback(
     (rootId: string, parentMsgId: string, context?: ReplyClickContext, resolvedRoot?: ReplyThreadEntry) => {
       if (!activeChannel) return;
       const root =
         resolvedRoot ??
-        readReplyThread(shownMessages, parentMsgId, context, (id) => !isHeldRowId(id)).view.root;
+        readReplyThread(filteredMessages, parentMsgId, context, (id) => !isHeldRowId(id)).view.root;
       setOpenThread({ channelKey: activeChannel, rootId, parentMsgId, context });
       const canReplyToRoot = !noSend && replyEnabled && isRealMessageId(root.id);
       const draft = draftStateRef.current?.(activeRoomKey) ?? { isEmpty: true, edits: 0 };
@@ -763,12 +810,12 @@ export const MobileChatPane: React.FC<{
         };
       }
     },
-    [activeChannel, shownMessages, noSend, replyEnabled, activeRoomKey, replyTo],
+    [activeChannel, filteredMessages, noSend, replyEnabled, activeRoomKey, replyTo],
   );
 
   useEffect(() => {
     replyClickRef.current = (parentMsgId: string, context?: ReplyClickContext) => {
-      const { view } = readReplyThread(shownMessages, parentMsgId, context, (id) => !isHeldRowId(id));
+      const { view } = readReplyThread(filteredMessages, parentMsgId, context, (id) => !isHeldRowId(id));
       if (view.shouldOpenDrawer) {
         openThreadSheet(view.rootId, parentMsgId, context, view.root);
         return;
@@ -787,7 +834,7 @@ export const MobileChatPane: React.FC<{
   const describeMessage = useCallback(
     (messageId: string) => {
       if (isHeldRowId(messageId)) return null;
-      for (const message of shownMessages) {
+      for (const message of filteredMessages) {
         if (getMessageId(message) !== messageId) continue;
         try {
           const parsed = parseMessage(message as string | BackendChatMessage);
@@ -813,7 +860,7 @@ export const MobileChatPane: React.FC<{
               },
             };
           } else {
-            const repliedRoot = repliedThreadRootOf(shownMessages, messageId, (id) => !isHeldRowId(id));
+            const repliedRoot = repliedThreadRootOf(filteredMessages, messageId, (id) => !isHeldRowId(id));
             if (repliedRoot) {
               threadContext = {
                 rootId: repliedRoot,
@@ -842,7 +889,7 @@ export const MobileChatPane: React.FC<{
       }
       return null;
     },
-    [shownMessages, getMessageId],
+    [filteredMessages, getMessageId],
   );
 
   // Suppress the synthesized contextmenu entirely: the fan-out owns the hold now,
@@ -1325,6 +1372,7 @@ export const MobileChatPane: React.FC<{
           <ChatMessageList
             scrollToBottomRef={listScrollToBottomRef}
             messages={shownMessages}
+            repeatMap={repeatMap}
             emptyNote={replayOn ? replayError : historyLoaded ? 'No recent messages' : null}
             renderToken={renderToken}
             isPaused={isPaused}

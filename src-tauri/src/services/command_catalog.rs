@@ -175,6 +175,8 @@ pub static BUILTINS: &[Builtin] = &[
     cmd("localsuboff", &[], "Everyone", "/localsuboff", "Turn off the subscriber-only view", "", &[], LOCAL | DESKTOP_ONLY),
     cmd("localascii", &[], "Everyone", "/localascii", "Show only messages in plain ASCII text (only for you)", "Hides messages with emoji or non-Latin text. Turn it off with /localasciioff.", &[], LOCAL | DESKTOP_ONLY),
     cmd("localasciioff", &[], "Everyone", "/localasciioff", "Turn off the ASCII-only view", "", &[], LOCAL | DESKTOP_ONLY),
+    cmd("localr9k", &[], "Everyone", "/localr9k", "Collapse repeated identical messages in this chat (only for you)", "Turn it off with /localr9koff. Existing messages re-evaluate immediately, and it lasts until you close StreamNook.", &[], LOCAL),
+    cmd("localr9koff", &[], "Everyone", "/localr9koff", "Turn off local repeat collapsing for this chat", "", &[], LOCAL),
     cmd("search", &[], "Everyone", "/search", "Search this chat (same as Ctrl+F)", "", &[], LOCAL | DESKTOP_ONLY),
     cmd("favorite", &[], "Everyone", "/favorite [channel]", "Add this (or another) channel to your favorites", "", &[], LOCAL),
     cmd("unfavorite", &[], "Everyone", "/unfavorite [channel]", "Remove a channel from your favorites", "", &[], LOCAL),

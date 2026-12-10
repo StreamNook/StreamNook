@@ -41,7 +41,7 @@ import {
   selectVisibleGiftRecipients,
   useGiftBombRecipients,
 } from '../stores/giftBombStore';
-import { useMessageRepeat } from '../stores/messageRepeatStore';
+import { REPEAT_DEFAULT_COLOR, sameRepeatEntry, type RepeatEntry } from '../utils/messageRepeat';
 import { ChannelPointsIcon } from './ChannelPointsIcon';
 import { useUserColor } from '../services/userColorCache';
 import { memberIdFor } from '../utils/memberIdentity';
@@ -635,6 +635,7 @@ interface ChatMessageProps {
    *  channel and has them on; null otherwise. One shared array for every
    *  row, so it only changes when the setting does. */
   modLine?: LineButton[] | null;
+  repeat?: RepeatEntry;
 }
 
 /**
@@ -852,6 +853,7 @@ const chatMessageAreEqual = (prevProps: ChatMessageProps, nextProps: ChatMessage
   // a stable reference from the module-level emoteCache, so this only trips when
   // the set is genuinely replaced (first load, /refresh, 7TV EventAPI update).
   if (prevProps.emotes !== nextProps.emotes) return false;
+  if (!sameRepeatEntry(prevProps.repeat, nextProps.repeat)) return false;
 
   // All other props (callbacks) can be ignored for re-render decisions
   // since they don't affect the visual output of the message
@@ -998,7 +1000,7 @@ function UsernameWithCosmetics({
   );
 }
 
-const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsernameClick, onReplyClick, isHighlighted = false, moderationContext = null, onEmoteRightClick, onEmoteOpen, onMessageCopy, onUsernameRightClick, onBadgeClick, emotes, isModerator = false, broadcasterId, homeProvider = 'twitch', sourceMark, modLine = null }: ChatMessageProps) {
+const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsernameClick, onReplyClick, isHighlighted = false, moderationContext = null, onEmoteRightClick, onEmoteOpen, onMessageCopy, onUsernameRightClick, onBadgeClick, emotes, isModerator = false, broadcasterId, homeProvider = 'twitch', sourceMark, modLine = null, repeat }: ChatMessageProps) {
   // Field selectors, NOT a whole-store subscription. This component is mounted
   // once per chat row, so subscribing to the entire store made every row
   // re-render on every unrelated store tick (hours-watched, viewer count, etc.).
@@ -1070,21 +1072,18 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   const expandGiftSubRecipients = useAppStore((s) => s.settings.expand_gift_sub_recipients ?? true);
   const [giftRecipientsExpanded, setGiftRecipientsExpanded] = useState(false);
 
-  // Repeat run: how many copies of this message the ingest path folded into it.
-  // Same shape as the gift bomb above — subscribing here, inside the row, is
-  // what lets an already-mounted message update its count without new props.
-  const repeat = useMessageRepeat(typeof message === 'string' ? undefined : message.id);
   const repeatSettings = useAppStore((s) => s.settings.message_repeat);
-  const repeatThreshold = Math.max(2, repeatSettings?.threshold ?? 2);
-  const showRepeatCount = repeat.count >= repeatThreshold;
+  const repeatCount = repeat?.count ?? 0;
+  const repeatParticipants = repeat?.participants;
+  const showRepeatCount = repeatCount >= 2;
   const repeatTooltip = useMemo(() => {
-    if (!showRepeatCount) return '';
-    const names = repeat.participants.map((p) => p.displayName).filter(Boolean);
-    if (names.length === 0) return `Sent ${repeat.count} times`;
+    if (!showRepeatCount || !repeatParticipants) return '';
+    const names = repeatParticipants.map((p) => p.displayName).filter(Boolean);
+    if (names.length === 0) return `Sent ${repeatCount} times`;
     const shown = names.slice(0, 10).join(', ');
-    const hidden = repeat.count - 1 - Math.min(names.length, 10);
+    const hidden = repeatCount - 1 - Math.min(names.length, 10);
     return hidden > 0 ? `Also sent by ${shown} and ${hidden} more` : `Also sent by ${shown}`;
-  }, [showRepeatCount, repeat.count, repeat.participants]);
+  }, [showRepeatCount, repeatCount, repeatParticipants]);
 
   // PHASE 3.1 - THE ENDGAME: Use pre-formatted timestamps from Rust
   // Zero Date parsing on main thread!
@@ -4313,9 +4312,15 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                     <Tooltip content={repeatTooltip} side="top">
                       <span
                         className="ml-1.5 text-xs font-semibold tabular-nums cursor-default"
-                        style={{ color: repeatSettings?.color || 'var(--color-text-secondary)' }}
+                        style={{
+                          color:
+                            repeatSettings?.color &&
+                            repeatSettings.color.trim().toLowerCase() !== REPEAT_DEFAULT_COLOR
+                              ? repeatSettings.color
+                              : 'var(--color-text-secondary)',
+                        }}
                       >
-                        x{repeat.count}
+                        x{repeatCount}
                       </span>
                     </Tooltip>
                   )}

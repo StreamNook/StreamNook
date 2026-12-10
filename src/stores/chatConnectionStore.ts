@@ -48,8 +48,6 @@ import { Logger } from '../utils/logger';
 import { useAppStore } from './AppStore';
 import { useGiftBombStore, type GiftRecipient } from './giftBombStore';
 import { giftBombOriginOf, isGiftBombAnnouncement, isGiftBombChild, isGiftToViewer } from '../utils/giftBombCollapse';
-import { useMessageRepeatStore, type RepeatParticipant } from './messageRepeatStore';
-import { normalizeForRepeat, isPrivilegedChatter } from '../utils/messageRepeat';
 import type { SongMatch } from '../utils/songId';
 import type { SeventvEmoteChange } from '../components/overlay/overlayConfig';
 import type { BackendChatMessage, OwnSendState } from '../services/twitchChat';
@@ -485,56 +483,6 @@ const emoteSubscribers = new Map<string, Set<() => void>>();
 // through the shared matchers in giftBombCollapse.
 const announcedGiftBombOrigins = new Set<string>();
 const MAX_TRACKED_BOMB_ORIGINS = 200;
-
-// Open repeat runs per channel: normalized message text -> the run's anchor.
-// `pushSeq` is the value of that channel's push counter when the anchor landed,
-// so we can tell whether the anchor has since been trimmed out of the buffer
-// without scanning it. A run whose anchor is gone must not swallow later copies,
-// or they'd vanish with nothing on screen carrying their count.
-interface RepeatRun {
-  anchorId: string;
-  /** Last time a copy joined. Slides, so a sustained wave stays one run. */
-  atMs: number;
-  pushSeq: number;
-  /** Messages in the run, including the anchor. */
-  count: number;
-  participants: RepeatParticipant[];
-}
-const openRepeatRuns = new Map<string, Map<string, RepeatRun>>();
-// Monotonic count of messages pushed per channel. Only ever incremented and
-// compared, so wraparound isn't a practical concern.
-const channelPushSeq = new Map<string, number>();
-const MAX_OPEN_RUNS_PER_CHANNEL = 200;
-
-function pruneRepeatRuns(runs: Map<string, RepeatRun>, nowMs: number, windowMs: number): void {
-  for (const [key, run] of runs) {
-    if (nowMs - run.atMs > windowMs) runs.delete(key);
-  }
-  while (runs.size > MAX_OPEN_RUNS_PER_CHANNEL) {
-    const oldest = runs.keys().next().value as string | undefined;
-    if (oldest === undefined) break;
-    runs.delete(oldest);
-  }
-}
-
-/** Whether the logged-in user moderates the channel this slice belongs to.
- *  Reads the badges already cached on the slice, so it costs nothing. */
-function isModeratorOfSlice(slice: ChannelSlice): boolean {
-  const badges = slice.userBadges ?? slice.userBadgesFromIrc ?? '';
-  if (!badges) return false;
-  return /\bmoderator\/|\bbroadcaster\/|\bglobal_mod\//.test(badges);
-}
-
-/** Forget every open run for a channel (channel switch, disconnect, clear). */
-export function resetRepeatRuns(channelKey?: string): void {
-  if (channelKey) {
-    openRepeatRuns.delete(channelKey.toLowerCase());
-    channelPushSeq.delete(channelKey.toLowerCase());
-    return;
-  }
-  openRepeatRuns.clear();
-  channelPushSeq.clear();
-}
 
 // Extract the gift-bomb origin + recipient from a buffered message, if it is a
 // (non-suppressed, out-of-order) gift child. Raw-string rows and non-gift rows
@@ -3592,105 +3540,13 @@ function appendStructuredMessage(slice: ChannelSlice, parsed: any) {
     }
   }
 
-  // Repeat collapse: fold a run of the same message into the first one's
-  // counter. Cross-user by design — the noisy case is many people posting one
-  // thing, not one person repeating (Twitch already rejects that).
-  let repeatSuppressed = false;
-  if (slice.channel) {
-    // Counts every message that gets this far, events included, so the
-    // "has the anchor been trimmed yet" distance below can't undercount.
-    const chKey = slice.channel.toLowerCase();
-    const seq = (channelPushSeq.get(chKey) ?? 0) + 1;
-    channelPushSeq.set(chKey, seq);
-
-    const rp = useAppStore.getState().settings.message_repeat;
-    // Opt-in: a user who never touched the setting gets every message, like
-    // Twitch's own chat. Folding cross-user spam is a choice, not a default.
-    const mode = rp?.mode ?? 'off';
-    // Moderators need every message actionable, so runs stay expanded in
-    // channels they moderate unless they opt out.
-    const moderatingHere = (rp?.keep_all_when_moderator ?? true) && isModeratorOfSlice(slice);
-    const privileged = (rp?.exempt_privileged ?? true) && isPrivilegedChatter(parsed.badges);
-    // A first-time chatter's message is high-signal for the streamer and is
-    // typically a generic greeting, exactly what matches an open repeat run;
-    // never fold it away. Tag first, metadata fallback (backfill and future
-    // paths may deliver one without the other). Tags here are a plain object,
-    // not the Map ChatMessage sees.
-    const rawTags = (parsed.tags ?? {}) as Record<string, string>;
-    const firstTimeChatter =
-      rawTags['first-msg'] === '1' || parsed.metadata?.is_first_message === true;
-
-    if (
-      mode !== 'off' &&
-      !giftBombChildSuppressed &&
-      !parsed.metadata?.msg_type &&
-      !moderatingHere &&
-      !privileged &&
-      !firstTimeChatter
-    ) {
-      const key = normalizeForRepeat(parsed.content ?? '', rp?.match ?? 'normalized');
-      if (key) {
-        const windowMs = Math.max(1, rp?.window_seconds ?? 60) * 1000;
-        const now = Date.now();
-        let runs = openRepeatRuns.get(chKey);
-        if (!runs) {
-          runs = new Map();
-          openRepeatRuns.set(chKey, runs);
-        }
-        pruneRepeatRuns(runs, now, windowMs);
-
-        // The anchor has scrolled out once more than a full buffer's worth of
-        // messages have been pushed since it landed. A run whose anchor is gone
-        // must not swallow copies, or they'd disappear with nothing carrying
-        // their count.
-        const bufferCap = getActiveHistoryMax() + CHAT_BUFFER_SIZE;
-        const existing = runs.get(key);
-        const anchorLive = !!existing && seq - existing.pushSeq < bufferCap;
-
-        if (existing && anchorLive && now - existing.atMs <= windowMs) {
-          existing.count += 1;
-          existing.atMs = now;
-          if (existing.participants.length < 20) {
-            existing.participants.push({
-              userId: parsed.user_id,
-              displayName: parsed.display_name || parsed.username,
-            });
-          }
-          // Collapse folds the count onto the first row and hides this one.
-          // Label leaves every row on screen and numbers THIS one, so the
-          // chat reads x2, x3, x4 going down.
-          const rowId = mode === 'collapse' ? existing.anchorId : messageId;
-          useMessageRepeatStore
-            .getState()
-            .noteRun(rowId, existing.count, existing.participants);
-          // The threshold ("show the count from N copies") gates the FOLD,
-          // not just the badge: copies below it render as their own rows, and
-          // hiding starts only once the run is big enough to earn its counter.
-          // Mirrors ChatMessage's display gate exactly; below-threshold copies
-          // still count into the run so the anchor's badge is the true total.
-          const threshold = Math.max(2, rp?.threshold ?? 2);
-          repeatSuppressed = mode === 'collapse' && existing.count >= threshold;
-        } else {
-          runs.set(key, {
-            anchorId: messageId,
-            atMs: now,
-            pushSeq: seq,
-            count: 1,
-            participants: [],
-          });
-        }
-      }
-    }
-  }
-
   // TikTok likes are high-frequency engagement, not conversation. Keep them OUT of
   // the chat feed (they'd bury real chat) but still feed the activity panel below
   // (the producer reads `parsed` directly, not the slice, so skipping the queue is
   // safe). Follows / gifts stay inline like every other platform's events.
   const activityOnly =
     (parsed.provider === 'tiktok' && parsed.metadata?.msg_type === 'tiktok_like') ||
-    giftBombChildSuppressed ||
-    repeatSuppressed;
+    giftBombChildSuppressed;
 
   if (!activityOnly) {
     noteChatPerfRow(slice, parsed);
@@ -4253,8 +4109,6 @@ async function finishRelease(key: string, channel: string, provider: ProviderId)
   // its component-driven unsubscribe lifecycle.
   pendingByChannel.delete(key);
   emoteCache.delete(key);
-  // Open repeat runs point at message ids in the buffer we just dropped.
-  resetRepeatRuns(key);
   inflightEmoteFetches.delete(key);
   try {
     if (provider === 'twitch') {

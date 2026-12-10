@@ -28,6 +28,7 @@ import { stripesFor, type StripeRow } from '../utils/chatStripes';
 import { createHoverPause, hoverBandPx, joinView, newerThan, type ThawCause } from '../utils/hoverPause';
 import { useHoverPauseConfig, useHoverPauseInput } from '../hooks/useHoverPause';
 import { HoverPauseChip } from './chat/HoverPauseChip';
+import { sameRepeatEntry, type RepeatEntry } from '../utils/messageRepeat';
 
 /**
  * How many of the newest rows always paint (see MessageRow). Enough to fill
@@ -142,6 +143,7 @@ interface MessageRowProps {
   homeProvider?: ProviderId;
   /** The line buttons, one shared array for every row (null when off). */
   modLine: LineButton[] | null;
+  repeat?: RepeatEntry;
   onUsernameClick: ChatMessageListProps['onUsernameClick'];
   onReplyClick: ChatMessageListProps['onReplyClick'];
   onMessageCopy?: ChatMessageListProps['onMessageCopy'];
@@ -184,6 +186,7 @@ const messageRowAreEqual = (prev: MessageRowProps, next: MessageRowProps): boole
   if (prev.broadcasterId !== next.broadcasterId) return false;
   if (prev.homeProvider !== next.homeProvider) return false;
   if (prev.modLine !== next.modLine) return false;
+  if (!sameRepeatEntry(prev.repeat, next.repeat)) return false;
   return true;
 };
 
@@ -203,6 +206,7 @@ const MessageRow = memo(function MessageRow({
   broadcasterId,
   homeProvider,
   modLine,
+  repeat,
   onUsernameClick,
   onReplyClick,
   onMessageCopy,
@@ -291,6 +295,7 @@ const MessageRow = memo(function MessageRow({
         homeProvider={homeProvider}
         sourceMark={sourceProvider}
         modLine={modLine}
+        repeat={repeat}
       />
       )}
       {typeof message !== 'string' && message.own_send && <OwnSendRow rowId={message.id} own={message.own_send} />}
@@ -394,6 +399,7 @@ interface ChatMessageListProps {
   /** Filled with "is this message id drawn now", for an owner's jump to a row
    *  a long hover pause still shows after the store trimmed it. */
   drawnRef?: React.RefObject<((id: string) => boolean) | null>;
+  repeatMap?: ReadonlyMap<string, RepeatEntry>;
 }
 
 /**
@@ -441,6 +447,7 @@ const ChatMessageList = memo(function ChatMessageList({
   hoverPauseOff,
   viewKey,
   drawnRef,
+  repeatMap,
 }: ChatMessageListProps) {
   // The spacer at the top of the list: how much of it the floating chrome (the
   // header, the top-of-chat stack) covers. A host that measured it says so with
@@ -1824,6 +1831,7 @@ const ChatMessageList = memo(function ChatMessageList({
                 broadcasterId={broadcasterId}
                 homeProvider={homeProvider}
                 modLine={modLine}
+                repeat={messageId ? repeatMap?.get(messageId) : undefined}
                 onUsernameClick={onUsernameClick}
                 onReplyClick={onReplyClick}
                 onMessageCopy={onMessageCopy}

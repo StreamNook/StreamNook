@@ -7,16 +7,16 @@
 
 import { create } from 'zustand';
 
-export type LocalView = 'mod' | 'sub' | 'ascii';
+export type RustLocalView = 'mod' | 'sub' | 'ascii';
+export type LocalView = RustLocalView | 'r9k';
 
-export const LOCAL_VIEW_FILTER_ID: Record<LocalView, string> = {
+export const LOCAL_VIEW_FILTER_ID: Record<RustLocalView, string> = {
   mod: 'local:mod',
   sub: 'local:sub',
   ascii: 'local:ascii',
 };
 
 interface LocalChatViewState {
-  /** channel key (bare lowercase login) -> views in force */
   views: Record<string, LocalView[]>;
   setView: (channel: string, view: LocalView, on: boolean) => void;
 }
@@ -34,10 +34,17 @@ export const useLocalChatViewStore = create<LocalChatViewState>((set) => ({
     }),
 }));
 
-/** The filter ids a row must carry to show in `channel`, [] when no view is on. */
 export function useLocalViewFilterIds(channel: string | null | undefined): string[] {
   const views = useLocalChatViewStore((s) => (channel ? s.views[channel.toLowerCase()] : undefined) ?? EMPTY);
-  return views.map((v) => LOCAL_VIEW_FILTER_ID[v]);
+  return views.flatMap((v) =>
+    v in LOCAL_VIEW_FILTER_ID ? [LOCAL_VIEW_FILTER_ID[v as RustLocalView]] : [],
+  );
+}
+
+export function useLocalR9kActive(channel: string | null | undefined): boolean {
+  return useLocalChatViewStore((s) =>
+    channel ? (s.views[channel.toLowerCase()] ?? EMPTY).includes('r9k') : false,
+  );
 }
 
 /** Whether a row passes the local views. Rows the rule engine never judged

@@ -2198,7 +2198,7 @@ pub const PLATFORM_NEUTRAL: &[&str] = &[
     "help", "copy", "echo", "say", "tts", "shrug", "lurk", "squishy", "barrelroll", "party", "exporttext", "openfile",
     "proc", "screenshot", "setting", "timer", "chain", "foreach", "debug-env", "debug-chat", "debug-eventsub",
     "debug-logs", "debug-logging", "openstreamhighlights", "song", "songs", "favorite", "unfavorite",
-    "automations", "afk", "back",
+    "automations", "afk", "back", "localr9k", "localr9koff",
 ];
 
 const SQUISHY: &str =
@@ -2878,7 +2878,7 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
         }
         "squishy" => o.send = Some(SQUISHY.to_string()),
         "barrelroll" | "party" => o.ui = Some(Ui::WindowEffect { effect: c.command.to_string() }),
-        "localmod" | "localmodoff" | "localsub" | "localsuboff" | "localascii" | "localasciioff" => {
+        "localmod" | "localmodoff" | "localsub" | "localsuboff" | "localascii" | "localasciioff" | "localr9k" | "localr9koff" => {
             if login.is_empty() {
                 o.err("Open a channel first");
                 return Ok(true);
@@ -2889,7 +2889,9 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
                 "localsub" => ("sub", true, "Showing only messages from subscribers, moderators and the broadcaster"),
                 "localsuboff" => ("sub", false, "Subscriber-only view off"),
                 "localascii" => ("ascii", true, "Showing only messages written in plain ASCII"),
-                _ => ("ascii", false, "ASCII-only view off"),
+                "localasciioff" => ("ascii", false, "ASCII-only view off"),
+                "localr9k" => ("r9k", true, "Collapsing repeated messages in this chat"),
+                _ => ("r9k", false, "Local repeat collapsing off"),
             };
             o.ui = Some(Ui::LocalView { view: view.to_string(), on });
             o.say(format!("{label}. Only you see this."));

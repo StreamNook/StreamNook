@@ -22,7 +22,7 @@ export type SlashUi =
   | { kind: 'open_chat_window'; window: 'overlay' | 'multichat'; channel: string; channel_id: string | null }
   | { kind: 'open_channel_points'; channel: string }
   | { kind: 'open_search' }
-  | { kind: 'local_view'; view: 'mod' | 'sub' | 'ascii'; on: boolean }
+  | { kind: 'local_view'; view: 'mod' | 'sub' | 'ascii' | 'r9k'; on: boolean }
   | { kind: 'dock_join'; login: string; channel_id: string; display_name: string; avatar_url: string | null }
   | { kind: 'dock_part'; login: string }
   | { kind: 'speak'; text: string }

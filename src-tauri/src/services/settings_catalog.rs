@@ -870,4 +870,23 @@ mod tests {
             assert_eq!(search_on("hide bits balance", 3, ios, &nothing)[0].title, "Hide bits balance");
         }
     }
+
+    #[test]
+    fn repeated_messages_rows_show_on_ios() {
+        let repeat_rows: Vec<_> = rows()
+            .iter()
+            .filter(|r| r.paths.iter().any(|p| p.starts_with("message_repeat.")))
+            .collect();
+        assert_eq!(repeat_rows.len(), 7);
+        for row in &repeat_rows {
+            assert!(!row.hidden_on_ios, "{} is hidden on iOS", row.paths[0]);
+        }
+        for ios in [false, true] {
+            for query in ["repeated", "copypasta"] {
+                let hit = search_on(query, 3, ios, &nothing);
+                assert_eq!(hit[0].paths, ["message_repeat.mode"], "{query} on ios={ios}");
+                assert_eq!(hit[0].title, "Collapse repeats", "{query} on ios={ios}");
+            }
+        }
+    }
 }

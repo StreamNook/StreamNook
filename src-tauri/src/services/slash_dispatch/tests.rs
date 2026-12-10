@@ -1650,3 +1650,24 @@ fn the_engines_title_limit_is_the_stream_managers() {
     // equality is asserted here, where both are in reach.
     assert_eq!(crate::services::account_automations::command::TITLE_MAX, crate::services::stream_manager::TITLE_MAX);
 }
+
+#[tokio::test]
+async fn localr9k_toggles_local_view_on_twitch_and_kick() {
+    let fake = Fake::new();
+    for channel in ["chan", "kick:slug"] {
+        let on = run_in(&fake, channel, "/localr9k").await;
+        assert!(on.handled, "{channel} /localr9k");
+        assert_eq!(on.ui, Some(Ui::LocalView { view: "r9k".into(), on: true }), "{channel} /localr9k");
+        assert_eq!(on.notices, vec!["Collapsing repeated messages in this chat. Only you see this."], "{channel}");
+
+        let off = run_in(&fake, channel, "/localr9koff").await;
+        assert!(off.handled, "{channel} /localr9koff");
+        assert_eq!(off.ui, Some(Ui::LocalView { view: "r9k".into(), on: false }), "{channel} /localr9koff");
+        assert_eq!(off.notices, vec!["Local repeat collapsing off. Only you see this."], "{channel}");
+    }
+    for platform in [Platform::Ios, Platform::Android] {
+        let on = dispatch(ctx(&fake, "chan", platform), "/localr9k".into(), 0).await;
+        assert!(on.handled, "{platform:?}");
+        assert_eq!(on.ui, Some(Ui::LocalView { view: "r9k".into(), on: true }), "{platform:?}");
+    }
+}

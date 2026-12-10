@@ -29,6 +29,10 @@ import { useChatRestrictions } from '../../hooks/useChatRestriction';
 import { useTwitchSlowModes } from '../../hooks/useTwitchSlowMode';
 import { isPacedChatLine, TwitchSlowModeError } from '../../stores/chatSlowModeStore';
 import { useAppStore } from '../../stores/AppStore';
+import { useLocalChatViewStore } from '../../stores/localChatViewStore';
+import { projectMessageRepeats } from '../../utils/messageRepeat';
+import { isHiddenEvent } from '../../utils/chatEvents';
+import { useStreamerMode } from '../../utils/streamerMode';
 import { initializeBadgeCache } from '../../services/twitchBadges';
 import { usePlatformAccountStore } from '../../stores/platformAccountStore';
 import { ChatOverlayStack } from '../chat/ChatOverlayStack';
@@ -146,6 +150,84 @@ export function BlendedChatPane({
   }, [stackBottom]);
   const showHypeTrain = useAppStore((s) => s.settings.chat_design?.show_hype_train !== false);
   const trainList = useMemo(() => [...hypeTrains.values()], [hypeTrains]);
+  const localViews = useLocalChatViewStore((s) => s.views);
+  const repeatSettings = useAppStore((s) => s.settings.message_repeat);
+  const currentUser = useAppStore((s) => s.currentUser);
+  const connectedKickLogin = usePlatformAccountStore((s) =>
+    s.kick.connected ? (s.kick.name?.toLowerCase() ?? null) : null,
+  );
+  const deletedStyle = useAppStore((s) => s.settings.chat_design?.deleted_message_style ?? 'strikethrough');
+  const hideSharedChat = useAppStore((s) => s.settings.chat_design?.hide_shared_chat ?? false);
+  const hiddenEvents = useAppStore((s) => s.settings.chat_events?.hidden_provider_events);
+  const streamerModeActive = useStreamerMode((st) => st.active);
+  const blendedSliceKeys = useMemo(
+    () => channels.map((c) => sliceLookupKey(provOf(c), c.channel)),
+    [channels],
+  );
+  const modSliceKeysSig = useChatConnectionStore((s) =>
+    blendedSliceKeys
+      .filter((key) => {
+        const slice = s.channels.get(key);
+        const badges = slice?.userBadges ?? slice?.userBadgesFromIrc ?? '';
+        return /\bmoderator\/|\bbroadcaster\/|\bglobal_mod\//.test(badges);
+      })
+      .join('\0'),
+  );
+  const modSliceKeys = useMemo(
+    () => new Set(modSliceKeysSig ? modSliceKeysSig.split('\0') : []),
+    [modSliceKeysSig],
+  );
+  const isModeratorForChannel = useCallback(
+    (channelKey: string) => modSliceKeys.has(channelKey),
+    [modSliceKeys],
+  );
+  const isLocalR9kForChannel = useCallback(
+    (channelKey: string) => (localViews[channelKey] ?? []).includes('r9k'),
+    [localViews],
+  );
+  const isRowHidden = useCallback(
+    (m: BackendChatMessage): boolean => {
+      if (isHiddenEvent(m, hiddenEvents)) return true;
+      if (deletedStyle === 'hidden' && m.id) {
+        if (deletedMessageIds.has(m.id)) return true;
+        const entry = m.user_id ? clearedUserContexts.get(m.user_id) : undefined;
+        if (entry?.affectedMessageIds.has(m.id)) return true;
+      }
+      if (streamerModeActive && m.metadata?.suspicious === 'restricted') return true;
+      if (hideSharedChat) {
+        const srcRoom = m.tags?.['source-room-id'];
+        const curRoom = m.tags?.['room-id'];
+        if (srcRoom && curRoom && srcRoom !== curRoom) return true;
+      }
+      return false;
+    },
+    [hiddenEvents, deletedStyle, deletedMessageIds, clearedUserContexts, streamerModeActive, hideSharedChat],
+  );
+  const viewerUserId = currentUser?.user_id ?? null;
+  const viewerLogin = (currentUser?.login || currentUser?.username)?.toLowerCase() ?? null;
+  const repeatProjection = useMemo(
+    () =>
+      projectMessageRepeats(messages, {
+        settings: repeatSettings,
+        perChannel: true,
+        isModeratorForChannel,
+        isLocalR9kForChannel,
+        viewerUserId,
+        viewerLogin,
+        kickViewerLogin: connectedKickLogin,
+        isRowHidden,
+      }),
+    [
+      messages,
+      repeatSettings,
+      isModeratorForChannel,
+      isLocalR9kForChannel,
+      viewerUserId,
+      viewerLogin,
+      connectedKickLogin,
+      isRowHidden,
+    ],
+  );
 
   // Stable view of the current feed + source map for the row callbacks, so those
   // callbacks keep a fixed identity (they read the ref) and don't defeat the row
@@ -823,7 +905,8 @@ export function BlendedChatPane({
     <div ref={paneRef} className={`flex h-full min-h-0 min-w-0 flex-1 flex-col ${transparent ? 'bg-transparent' : 'bg-secondary'}`}>
       <div ref={setFeedEl} className="relative min-h-0 flex-1 overflow-hidden">
         <ChatMessageList
-          messages={messages}
+          messages={repeatProjection.visible}
+          repeatMap={repeatProjection.repeats}
           renderToken={revision}
           isPaused={paused}
           onScroll={onScroll}

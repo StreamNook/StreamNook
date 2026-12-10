@@ -153,6 +153,8 @@ export const COMMAND_DEFINITIONS: CommandDefinition[] = [
   { name: 'localsuboff', usage: '/localsuboff', description: 'Turn off the subscriber-only view', category: 'Everyone' , local: true, desktopOnly: true },
   { name: 'localascii', usage: '/localascii', description: 'Show only messages in plain ASCII text (only for you)', category: 'Everyone' , local: true, desktopOnly: true, details: 'Hides messages with emoji or non-Latin text. Turn it off with /localasciioff.' },
   { name: 'localasciioff', usage: '/localasciioff', description: 'Turn off the ASCII-only view', category: 'Everyone' , local: true, desktopOnly: true },
+  { name: 'localr9k', usage: '/localr9k', description: 'Collapse repeated identical messages in this chat (only for you)', category: 'Everyone' , local: true, details: 'Turn it off with /localr9koff. Existing messages re-evaluate immediately, and it lasts until you close StreamNook.' },
+  { name: 'localr9koff', usage: '/localr9koff', description: 'Turn off local repeat collapsing for this chat', category: 'Everyone' , local: true },
   { name: 'search', usage: '/search', description: 'Search this chat (same as Ctrl+F)', category: 'Everyone' , local: true, desktopOnly: true },
   { name: 'favorite', usage: '/favorite [channel]', description: 'Add this (or another) channel to your favorites', category: 'Everyone' , local: true },
   { name: 'unfavorite', usage: '/unfavorite [channel]', description: 'Remove a channel from your favorites', category: 'Everyone' , local: true },
