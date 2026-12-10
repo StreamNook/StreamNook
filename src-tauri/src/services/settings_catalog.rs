@@ -674,7 +674,7 @@ mod tests {
 
     #[test]
     fn notice_rows_follow_the_notice_list() {
-        for platform in ["desktop", "android"] {
+        for platform in ["desktop", "android", "ios"] {
             for notice in crate::services::notice_types::for_platform(platform) {
                 let row = rows().iter().find(|r| r.paths.contains(&notice.setting)).unwrap_or_else(|| panic!("no row for {}", notice.id));
                 assert_eq!((row.page.as_str(), row.section.as_str(), row.title.as_str()), ("notifications", "Small notices", notice.title.as_str()));
@@ -689,6 +689,16 @@ mod tests {
         };
         assert!(titles(&search_on("copied", 5, false, &android)).contains(&"Copied"));
         assert!(!titles(&search_on("welcome back", 5, false, &android)).contains(&"Welcome back"));
+        let iphone = |n: &str| match n.strip_prefix("notice:") {
+            Some(id) => crate::services::notice_types::shows_on(id, "ios"),
+            None => true,
+        };
+        for title in ["Drop claimed", "Copied"] {
+            assert!(titles(&search_on(&title.to_lowercase(), 5, true, &iphone)).contains(&title), "{title} on iPhone");
+        }
+        for title in ["Welcome back", "Quality changes", "Stream restarted", "Resumed video"] {
+            assert!(!titles(&search_on(&title.to_lowercase(), 5, true, &iphone)).contains(&title), "{title} on iPhone");
+        }
     }
 
     #[test]

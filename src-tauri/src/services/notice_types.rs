@@ -103,7 +103,8 @@ mod tests {
         // The phone greets nobody on launch and its player raises none of the
         // quality, restart or resume notices.
         assert_eq!(ids_on("android"), ["drop_claimed", "copied"]);
-        assert!(ids_on("ios").is_empty());
+        assert_eq!(ids_on("ios"), ["drop_claimed", "copied"]);
+        assert!(shows_on("drop_claimed", "ios") && shows_on("copied", "ios") && !shows_on("welcome_back", "ios"));
         assert!(shows_on("copied", "android") && !shows_on("welcome_back", "android"));
     }
 
