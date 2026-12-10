@@ -303,14 +303,13 @@ impl OwnLineSlots {
         Self::default()
     }
 
-    /// Whether a line that started waiting at `since` may go now. A live line
-    /// already marked "May not have posted" holds nothing back.
+    /// Whether a line that started waiting at `since` may go now.
     pub fn gate_open(&self, channel: &str, since: Instant, now: Instant) -> bool {
         let live = self
             .channels
             .get(&key(channel))
             .and_then(|c| c.live.as_ref());
-        live.is_none_or(|e| e.ambiguous) || now.saturating_duration_since(since) >= GATE_WAIT
+        live.is_none() || now.saturating_duration_since(since) >= GATE_WAIT
     }
 
     /// Whether a line is waiting on its answer in `channel`.
@@ -339,9 +338,7 @@ impl OwnLineSlots {
         slot.accepted = None;
         let mut out = Vec::new();
         if let Some(old) = slot.live.take() {
-            if !old.ambiguous {
-                slot.retired.push(old.written_at);
-            }
+            slot.retired.push(old.written_at);
             out.extend(retire_unanswered(&channel, old));
         }
         slot.live = Some(Entry {
@@ -489,9 +486,7 @@ impl OwnLineSlots {
             _ => return Vec::new(),
         }
         let entry = slot.live.take().expect("live");
-        if !entry.ambiguous {
-            slot.retired.push(entry.written_at);
-        }
+        slot.retired.push(entry.written_at);
         retire_unanswered(&channel, entry)
     }
 
@@ -647,7 +642,6 @@ where
     });
     let written = w.send_line(&line.privmsg()).await;
     drop(w);
-    drop(turn);
     let (seq, settled) = match begun {
         Some((seq, settled)) => (Some(seq), settled),
         None => (None, Vec::new()),
@@ -657,6 +651,7 @@ where
             with_slots(|s| s.write_failed(line.channel, seq));
         }
     }
+    drop(turn);
     deliver(settled).await;
     written?;
     Ok(seq)
@@ -927,10 +922,14 @@ mod tests {
             }]
         );
         assert!(
-            s.gate_open("room", now + ms(2_150), now + ms(2_150)),
-            "a row already marked holds nothing back"
+            !s.gate_open("room", now + ms(2_150), now + ms(2_150)),
+            "an ambiguous live line still holds the gate until its own answer lands"
         );
         let own = s.on_userstate("room", Some("real-2"), now + ms(2_200));
+        assert!(
+            s.gate_open("room", now + ms(2_150), now + ms(2_200)),
+            "the gate opens once line 2's own answer clears the slot"
+        );
         assert!(
             matches!(&frames(&own)[..], [OwnLineFrame::Accepted { local_id, message_id, .. }]
             if local_id == "local-2" && message_id == "real-2")
@@ -948,22 +947,113 @@ mod tests {
     }
 
     #[test]
-    fn a_line_retired_while_ambiguous_leaves_nothing_owed_in_the_ledger() {
+    fn an_ambiguous_live_line_holds_the_gate_until_its_refusal_clears_it() {
         let now = t0();
         let mut s = OwnLineSlots::new();
         s.begin("room", Some("local-1"), "one", None, now);
         s.begin("room", Some("local-2"), "two", None, now + ms(2_000));
-        s.on_userstate("room", Some("real-1"), now + ms(2_100));
-        assert!(
-            s.gate_open("room", now + ms(2_200), now + ms(2_200)),
-            "ambiguous line 2 does not hold line 3 back"
+        let late = frames(&s.on_userstate("room", Some("real-1"), now + ms(2_100)));
+        assert_eq!(
+            late,
+            vec![OwnLineFrame::Unconfirmed {
+                channel: "room".into(),
+                local_id: "local-2".into()
+            }]
         );
-        let (_, out) = s.begin("room", Some("local-3"), "three", None, now + ms(2_200));
-        assert!(frames(&out).is_empty(), "line 2's row is already final");
-        let third = frames(&s.on_userstate("room", Some("real-3"), now + ms(2_300)));
         assert!(
-            matches!(&third[..], [OwnLineFrame::Accepted { local_id, .. }] if local_id == "local-3"),
-            "{third:?}"
+            !s.gate_open("room", now + ms(2_050), now + ms(2_100)),
+            "ambiguous line 2 still holds the gate before the 2 s cap"
+        );
+        let refused_two = s.on_notice("room", "msg_ratelimit", || None, now + ms(2_200));
+        assert!(refused_two.is_empty(), "{refused_two:?}");
+        assert!(!s.has_live("room"));
+        assert!(s.gate_open("room", now + ms(2_050), now + ms(2_200)));
+        s.begin("room", Some("local-3"), "three", None, now + ms(2_200));
+        let third = frames(&s.on_userstate("room", Some("real-3"), now + ms(2_300)));
+        assert_eq!(
+            third,
+            vec![OwnLineFrame::Accepted {
+                channel: "room".into(),
+                local_id: "local-3".into(),
+                message_id: "real-3".into(),
+                approved: false,
+            }]
+        );
+    }
+
+    #[test]
+    fn retiring_an_ambiguous_line_at_the_cap_still_accounts_for_its_late_answer() {
+        let now = t0();
+
+        let mut s = OwnLineSlots::new();
+        s.begin("room", Some("local-1"), "one", None, now);
+        s.begin("room", Some("local-2"), "two", None, now + ms(2_000));
+        assert_eq!(
+            frames(&s.on_userstate("room", Some("real-1"), now + ms(2_100))),
+            vec![OwnLineFrame::Unconfirmed {
+                channel: "room".into(),
+                local_id: "local-2".into()
+            }]
+        );
+        assert!(s.gate_open("room", now + ms(2_100), now + ms(4_100)));
+        let (_, retired_two) = s.begin("room", Some("local-3"), "three", None, now + ms(4_100));
+        assert!(
+            frames(&retired_two).is_empty(),
+            "no duplicate unconfirmed frame for line 2"
+        );
+        let late_refusal = frames(&s.on_notice("room", "msg_ratelimit", || None, now + ms(4_200)));
+        assert_eq!(
+            late_refusal,
+            vec![OwnLineFrame::Unconfirmed {
+                channel: "room".into(),
+                local_id: "local-3".into()
+            }],
+            "line 2's late refusal must not refuse line 3"
+        );
+        let own_three = frames(&s.on_userstate("room", Some("real-3"), now + ms(4_300)));
+        assert_eq!(
+            own_three,
+            vec![OwnLineFrame::Accepted {
+                channel: "room".into(),
+                local_id: "local-3".into(),
+                message_id: "real-3".into(),
+                approved: false,
+            }]
+        );
+
+        let mut s = OwnLineSlots::new();
+        s.begin("room", Some("local-1"), "one", None, now);
+        s.begin("room", Some("local-2"), "two", None, now + ms(2_000));
+        assert_eq!(
+            frames(&s.on_userstate("room", Some("real-1"), now + ms(2_100))),
+            vec![OwnLineFrame::Unconfirmed {
+                channel: "room".into(),
+                local_id: "local-2".into()
+            }]
+        );
+        let (_, retired_two) = s.begin("room", Some("local-3"), "three", None, now + ms(4_100));
+        assert!(
+            frames(&retired_two).is_empty(),
+            "no duplicate unconfirmed frame for line 2"
+        );
+        let late_accept = frames(&s.on_userstate("room", Some("real-2"), now + ms(4_200)));
+        assert_eq!(
+            late_accept,
+            vec![OwnLineFrame::Unconfirmed {
+                channel: "room".into(),
+                local_id: "local-3".into()
+            }],
+            "line 2's late userstate must not stamp line 3 with real-2"
+        );
+        let own_three = frames(&s.on_userstate("room", Some("real-3"), now + ms(4_300)));
+        assert_eq!(
+            own_three,
+            vec![OwnLineFrame::Accepted {
+                channel: "room".into(),
+                local_id: "local-3".into(),
+                message_id: "real-3".into(),
+                approved: false,
+            }]
         );
     }
 
