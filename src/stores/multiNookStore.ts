@@ -207,6 +207,7 @@ interface MultiNookState {
    *  the same as a Twitch tile whose channel went offline. Matched by slot id,
    *  never by login. */
   markSlotEnded: (slotId: string) => void;
+  patchSlotMeta: (slotId: string, patch: { startedAt?: string; title?: string; gameName?: string }) => void;
   loadPresetChannels: (channels: MultiNookPresetChannel[], mode: 'replace' | 'append', presetId?: string) => Promise<void>;
   /** Tag the current grid with the preset it was loaded from (null = no equipped preset). Persisted. */
   setActivePresetId: (id: string | null) => Promise<void>;
@@ -290,7 +291,15 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
           }
           set((state) => ({
             slots: state.slots.map((s) =>
-              s.id === slot.id ? { ...s, streamUrl: url, loadError: false, startedCap: cap } : s,
+              s.id === slot.id
+                ? {
+                    ...s,
+                    streamUrl: url,
+                    loadError: false,
+                    offline: slotProvider !== 'twitch' ? false : s.offline === true ? undefined : s.offline,
+                    startedCap: cap,
+                  }
+                : s,
             ),
           }));
         } catch (err) {
@@ -353,6 +362,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       const tags = !m.live ? undefined : m.tags == null ? s.tags : sameTags(s.tags, m.tags) ? s.tags : m.tags;
       const gameName = m.game_name ?? s.gameName;
       const broadcasterType = m.broadcaster_type ?? s.broadcasterType;
+      const startedAt = m.live ? (m.started_at || s.startedAt) : undefined;
       // The saved identity: a fresh avatar (Twitch CDN URLs expire), and an id
       // or name the slot never captured.
       const profileImageUrl = m.profile_image_url ?? s.profileImageUrl;
@@ -366,6 +376,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
         s.tags === tags &&
         s.gameName === gameName &&
         s.broadcasterType === broadcasterType &&
+        s.startedAt === startedAt &&
         s.profileImageUrl === profileImageUrl &&
         s.channelId === channelId &&
         s.channelName === channelName
@@ -375,7 +386,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
         identityChanged = true;
       }
       changed = true;
-      return { ...s, offline, streamUrl, loadError, title, tags, gameName, broadcasterType, profileImageUrl, channelId, channelName };
+      return { ...s, offline, streamUrl, loadError, title, tags, gameName, broadcasterType, startedAt, profileImageUrl, channelId, channelName };
     });
     if (!changed) return;
     set({ slots: next });
@@ -387,15 +398,27 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
   markSlotEnded: (slotId) => {
     const slot = get().slots.find((s) => s.id === slotId);
     if (!slot) return;
-    if (slot.offline === true && slot.loadError === true && !slot.streamUrl) return;
+    if (slot.offline === true && slot.loadError === true && !slot.streamUrl && !slot.startedAt) return;
     clearTileOnEnd(slotId);
     if (slot.streamUrl) {
       void invoke('stop_multi_nook', { streamId: slot.id }).catch(() => {});
     }
     set((state) => ({
       slots: state.slots.map((s) =>
-        s.id === slotId ? { ...s, offline: true, streamUrl: undefined, loadError: true } : s,
+        s.id === slotId ? { ...s, offline: true, streamUrl: undefined, loadError: true, startedAt: undefined } : s,
       ),
+    }));
+  },
+
+  patchSlotMeta: (slotId, patch) => {
+    const current = get().slots.find((s) => s.id === slotId);
+    if (!current || current.offline || current.loadError) return;
+    const startedAt = patch.startedAt ? patch.startedAt : current.startedAt;
+    const title = patch.title ? patch.title : current.title;
+    const gameName = patch.gameName ? patch.gameName : current.gameName;
+    if (current.startedAt === startedAt && current.title === title && current.gameName === gameName) return;
+    set((state) => ({
+      slots: state.slots.map((s) => (s.id === slotId ? { ...s, startedAt, title, gameName } : s)),
     }));
   },
 
@@ -551,7 +574,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       game_name: keep.gameName || '',
       thumbnail_url: '',
       profile_image_url: keep.profileImageUrl || '',
-      started_at: new Date().toISOString(),
+      started_at: keep.offline || keep.loadError ? '' : (keep.startedAt || ''),
       ...(provider === 'twitch' ? {} : { provider }),
     };
 
@@ -825,6 +848,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     let resolvedGameName = '';
     let resolvedTitle = '';
     let resolvedBroadcasterType = '';
+    let resolvedStartedAt = '';
     // Twitch identity for a Twitch channel ONLY. Asking helix/users about a Kick
     // slug returns the TWITCH account of that name, which is how a provider tile
     // ended up wearing a stranger's avatar and display name. A provider tile gets
@@ -839,12 +863,15 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
           profile_image_url?: string;
           game_name?: string;
           title?: string;
+          started_at?: string;
+          is_live?: boolean;
         }>('provider_channel_meta', { provider, channel: channelLogin });
         resolvedId = meta?.user_id ?? '';
         resolvedName = meta?.user_name ?? '';
         resolvedImage = meta?.profile_image_url ?? '';
         resolvedGameName = meta?.game_name ?? '';
         resolvedTitle = meta?.title ?? '';
+        resolvedStartedAt = meta?.is_live !== false && meta?.started_at ? meta.started_at : '';
       } catch (e) {
         // A tile with no metadata still plays; it just shows its login until the
         // next poll. Falling back to Twitch here is what must never happen.
@@ -861,6 +888,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       resolvedBroadcasterType = row.broadcaster_type || '';
       resolvedGameName = row.game_name || '';
       resolvedTitle = row.title || '';
+      resolvedStartedAt = row.started_at || '';
     } catch (e) {
       Logger.warn('[multiNookStore] Failed to resolve channel details for', channelLogin, e);
     }
@@ -887,6 +915,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       gameName: resolvedGameName || undefined,
       title: resolvedTitle || undefined,
       broadcasterType: resolvedBroadcasterType || undefined,
+      startedAt: resolvedStartedAt || undefined,
       volume: tileStartVolume(),
       muted: slots.length > 0, // Auto-mute if it's not the first one
       isFocused: slots.length === 0, // First slot is focused by default
@@ -1315,6 +1344,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
             delete cleaned.loadError;
             delete cleaned.offline;
             delete cleaned.title;
+            delete cleaned.startedAt;
             return cleaned as MultiNookSlot;
           });
         // Seed the chat selection so a restored grid opens with chat loading,
@@ -1347,6 +1377,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       delete cleaned.tags;
       delete cleaned.broadcasterType;
       delete cleaned.raid;
+      delete cleaned.startedAt;
       return cleaned as MultiNookSlot;
     });
     

@@ -1245,7 +1245,7 @@ const ChatWidget = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp
           viewer_count: 0,
           // Unknown here; the header's uptime reads Rust's channel state for
           // Twitch. Faking "now" restarted the clock on every chat switch.
-          started_at: '',
+          started_at: activeSlot.offline || activeSlot.loadError ? '' : (activeSlot.startedAt || ''),
           language: 'en',
           thumbnail_url: '',
           tag_ids: [],

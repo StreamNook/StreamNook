@@ -69,6 +69,7 @@ interface MultiNookCellProps {
   /** How much chrome fits the tile's size (nookLayout's tiers): everything,
    *  a trimmed set, or the least. */
   sizeTier?: SizeTier;
+  hideUptime?: boolean;
   /** One of a main layout's small tiles: offer to make it the main one. */
   canMakeMain?: boolean;
   /** While the toolbar is tucked: how far the top controls move down to clear it (0 when clear). Absent otherwise. */
@@ -98,10 +99,11 @@ const clearPendingTileClick = () => {
  *  full screen itself). */
 const openTagFromTile = (tag: string) => useAppStore.getState().openTagPage([tag]);
 
-const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, gridSpanClass = '', customStyle = {}, isMaximized = false, sizeTier = 'full', canMakeMain = false, tuckOverlap }) => {
+const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, gridSpanClass = '', customStyle = {}, isMaximized = false, sizeTier = 'full', hideUptime, canMakeMain = false, tuckOverlap }) => {
   const tuckFlip = useTuckHeldStore((s) => s.flip);
   const full = sizeTier === 'full';
   const mini = sizeTier === 'mini';
+  const resolvedHideUptime = hideUptime ?? (!isMaximized && !full);
   const { id, provider, channelLogin, channelName, channelId, volume, muted, isFocused, streamUrl, isMinimized = false, loadError, profileImageUrl, title, tags, broadcasterType, raid } = slot;
   // Actions only, so read them without subscribing. A bare `usemultiNookStore()`
   // here subscribed this tile to the WHOLE store, which meant any mutation
@@ -150,6 +152,8 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, grid
     volume,
     muted: muted || isAllMuted || mediaHeld,
     isMinimized,
+    startedAt: slot.offline || slot.loadError ? undefined : slot.startedAt,
+    hideUptime: resolvedHideUptime,
   });
 
   // StreamNook watch time: Rust registers this tile as a source when its
@@ -669,7 +673,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, grid
         game_name: slot.gameName || '',
         thumbnail_url: '',
         profile_image_url: profileImageUrl || '',
-        started_at: new Date().toISOString(),
+        started_at: slot.offline || slot.loadError ? '' : (slot.startedAt || ''),
         ...((provider ?? 'twitch') === 'twitch' ? {} : { provider }),
       },
       id,
@@ -1170,6 +1174,7 @@ export const MultiNookCell = React.memo(MultiNookCellInner, (prev, next) => {
   if (prev.gridSpanClass !== next.gridSpanClass) return false;
   if (prev.isMaximized !== next.isMaximized) return false;
   if (prev.sizeTier !== next.sizeTier || prev.canMakeMain !== next.canMakeMain) return false;
+  if (prev.hideUptime !== next.hideUptime) return false;
   if (prev.tuckOverlap !== next.tuckOverlap) return false;
   return sameStyle(prev.customStyle, next.customStyle);
 });

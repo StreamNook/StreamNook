@@ -1568,6 +1568,7 @@ export interface MultiNookTileMeta {
   user_id: string | null;
   display_name: string | null;
   profile_image_url: string | null;
+  started_at?: string | null;
 }
 
 /** How MultiNook arranges its tiles (Rust: models/settings.rs MultiNookLayoutMode). */
@@ -1614,6 +1615,7 @@ export interface MultiNookSlot {
   broadcasterType?: string;  // Ephemeral: 'partner' | 'affiliate' | ''. Drives the verified mark on the tile. Resolved from helix/users, which every slot-creating path already calls.
   raid?: MultiNookRaid;      // Ephemeral: the channel this tile's streamer raided. Covers the tile with a card until dismissed. Not persisted.
   startedCap?: number | null; // Ephemeral: the small-tile cap this tile's stream was started under (null = its own quality). A change means a restart. Not persisted.
+  startedAt?: string;
   audioBoost?: AudioBoostSettings; // This tile's own Audio Boost. Absent: the tile uses the player's video_player.audio_boost until it is changed on the tile. Named on the Rust MultiNookSlot too.
 }
 

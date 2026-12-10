@@ -69,7 +69,7 @@ export const MultiNookView: React.FC = () => {
   // any store mutation at all.
   const slots = usemultiNookStore((s) => s.slots);
   const maximizedSlotId = usemultiNookStore((s) => s.maximizedSlotId);
-  const { reorderSlots, dockSlot, undockSlot, batchLoadMissingStreams, setMaximizedSlot, makeMainSlot, reconcileTileCaps } =
+  const { reorderSlots, dockSlot, undockSlot, batchLoadMissingStreams, setMaximizedSlot, makeMainSlot, reconcileTileCaps, patchSlotMeta } =
     usemultiNookStore.getState();
   // Grid, one main tile with the rest small, or slices that each carry their
   // own chat (a setting Rust keeps).
@@ -244,6 +244,39 @@ export const MultiNookView: React.FC = () => {
       void unlisten.then((fn) => fn());
     };
   }, []);
+
+  const hydratedNonTwitchRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const byId = new Map(slots.map((s) => [s.id, s]));
+    for (const id of Array.from(hydratedNonTwitchRef.current)) {
+      const slot = byId.get(id);
+      if (!slot || slot.offline || slot.loadError) {
+        hydratedNonTwitchRef.current.delete(id);
+      }
+    }
+    for (const s of slots) {
+      if ((s.provider ?? 'twitch') !== 'twitch' && !s.offline && !s.loadError && !s.startedAt && !hydratedNonTwitchRef.current.has(s.id)) {
+        hydratedNonTwitchRef.current.add(s.id);
+        const slotId = s.id;
+        void invoke<{ started_at?: string; is_live?: boolean; title?: string; game_name?: string }>(
+          'provider_channel_meta',
+          { provider: s.provider, channel: s.channelLogin },
+        )
+          .then((meta) => {
+            if (meta?.is_live !== false) {
+              patchSlotMeta(slotId, {
+                startedAt: meta?.started_at || undefined,
+                title: meta?.title || undefined,
+                gameName: meta?.game_name || undefined,
+              });
+            }
+          })
+          .catch((err) => {
+            Logger.warn('[MultiNook] provider channel meta hydration failed:', err);
+          });
+      }
+    }
+  }, [slots, patchSlotMeta]);
 
   // The tile whose chat is shown carries the watch EventSub socket, drops
   // monitoring and the predictions set; a second playing Twitch tile carries
@@ -633,6 +666,7 @@ export const MultiNookView: React.FC = () => {
                         customStyle={cellStyle}
                         isMaximized={isThisMaximized}
                         sizeTier={isThisMaximized ? 'full' : (place?.tier ?? 'full')}
+                        hideUptime={!isThisMaximized && (place ? place.w < 395 : false)}
                         canMakeMain={mainLayout && !isMaximizing && !!place && !place.main}
                         tuckOverlap={tucked ? (tileOverlaps[slot.id] ?? 0) : undefined}
                       />

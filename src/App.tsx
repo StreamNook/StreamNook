@@ -2272,6 +2272,7 @@ function App() {
           title: activeTile.title,
           profile_image_url: activeTile.profileImageUrl,
           game_name: activeTile.gameName,
+          started_at: activeTile.offline || activeTile.loadError ? undefined : activeTile.startedAt,
         }}
       />
     ) : dockedChat ? (

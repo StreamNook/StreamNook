@@ -6103,6 +6103,11 @@ html[data-fs-chat-available] .video-player-container .plyr--fullscreen-fallback 
   font-variant-numeric: tabular-nums;
 }
 
+.video-player-container .sn-live-uptime {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 /* At the live edge .plyr__time--current is [hidden]: suppress Plyr's "/"
    separator before the live uptime so it reads "11:04:38  LIVE" at the edge
    and "10:54:16 / 11:04:38  LIVE" whenever scrubbed behind live (SN-789). */

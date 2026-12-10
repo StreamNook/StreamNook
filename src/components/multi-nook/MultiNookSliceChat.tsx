@@ -136,7 +136,7 @@ const SliceChatBody = memo(function SliceChatBody({ slot, headerTucked }: { slot
       title: state?.title ?? slot.title,
       game_name: state?.game_name ?? slot.gameName,
       viewer_count: state?.viewer_count ?? undefined,
-      started_at: state?.started_at ?? undefined,
+      started_at: state?.started_at ?? (slot.offline || slot.loadError ? undefined : slot.startedAt),
       // Rust's grid live check until the channel state answers.
       is_live: isTwitch && answered ? live : slot.offline !== true,
       is_active: isActive,
@@ -153,6 +153,8 @@ const SliceChatBody = memo(function SliceChatBody({ slot, headerTucked }: { slot
       slot.title,
       slot.gameName,
       slot.offline,
+      slot.loadError,
+      slot.startedAt,
       state?.title,
       state?.game_name,
       state?.viewer_count,
