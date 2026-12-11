@@ -1368,7 +1368,10 @@ const MobileChatPaneInner: React.FC<{
           if (!id) break;
           const store = useChatTranslationStore.getState();
           const existing = store.entries.get(id);
-          if (existing?.status === 'translated') {
+          if (
+            existing?.status === 'translated' &&
+            existing.requestedTarget === translationTargetLang
+          ) {
             store.toggleShowOriginal(id);
           } else {
             const { textSpans } = extractTranslatableTextSpans(buildTranslatableSegments(row, emotes));
@@ -1724,12 +1727,20 @@ const MobileChatPaneInner: React.FC<{
               type="button"
               data-mobile-auto-translate-pill=""
               onClick={() => {
+                const onError = () => {
+                  useAppStore.getState().addToast('Could not update auto-translate setting', 'error');
+                };
                 if (globalAutoTranslate) {
-                  void setSettingsFields({ 'chat_translation.auto_translate_global': false });
+                  void setSettingsFields({ 'chat_translation.auto_translate_global': false }).catch(
+                    onError,
+                  );
                 } else {
                   const key = normalizeAutoTranslateKey(activeChannel);
                   if (key) {
-                    void invoke('toggle_channel_auto_translate', { channel: key, enabled: false });
+                    void invoke('toggle_channel_auto_translate', {
+                      channel: key,
+                      enabled: false,
+                    }).catch(onError);
                   }
                 }
               }}

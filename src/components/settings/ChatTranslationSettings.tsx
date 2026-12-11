@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Check, Eye, EyeSlash, Key, Trash, X } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
+import { useChatTranslationStore } from '../../stores/chatTranslationStore';
 import type { ChatTranslationEngine, ChatTranslationSettings as ChatTranslationSettingsShape } from '../../types';
 import { BLENDED_AUTO_TRANSLATE_KEY, TARGET_LANGUAGE_OPTIONS, langLabel } from '../../utils/chatTranslation';
-import { setSettingsFields } from '../../utils/settingsFields';
+import { fieldsIn, setSettingsFields } from '../../utils/settingsFields';
 import { Dropdown } from '../ui/Dropdown';
 import { Toggle } from '../ui/Toggle';
 import { SettingsRow, SettingsSection } from './_primitives';
 import { sectionIdFromLabel } from './sectionId';
-import { useSettingReset } from './settingReset';
+import { thenRun, useSettingReset } from './settingReset';
 
 interface TranslationProviderStatus {
   has_deepl_key: boolean;
@@ -75,11 +76,14 @@ export default function ChatTranslationSettings() {
   }, [cfg.target_language, cfg.engine]);
 
   const updateFields = (patch: Partial<ChatTranslationSettingsShape>) => {
-    const merged: ChatTranslationSettingsShape = {
-      ...cfg,
-      ...patch,
-    };
-    void setSettingsFields({ chat_translation: merged });
+    void setSettingsFields(fieldsIn('chat_translation', patch as Record<string, unknown>)).catch(
+      () => {
+        useAppStore.getState().addToast('Could not save translation setting', 'error');
+      },
+    );
+    if ('target_language' in patch || 'engine' in patch || 'custom_endpoint' in patch) {
+      useChatTranslationStore.getState().resetAll();
+    }
   };
 
   const handleSaveApiKey = async (provider: 'deepl' | 'libretranslate') => {
@@ -92,15 +96,12 @@ export default function ChatTranslationSettings() {
         apiKey: trimmed,
       });
       setApiKeyDraft('');
-      setStatus((prev) =>
-        prev
-          ? {
-              ...prev,
-              has_deepl_key: provider === 'deepl' ? saved : prev.has_deepl_key,
-              has_libre_key: provider === 'libretranslate' ? saved : prev.has_libre_key,
-            }
-          : prev,
-      );
+      setStatus((prev) => ({
+        has_deepl_key: provider === 'deepl' ? saved : (prev?.has_deepl_key ?? false),
+        has_libre_key: provider === 'libretranslate' ? saved : (prev?.has_libre_key ?? false),
+        resolved_target_lang: prev?.resolved_target_lang ?? '',
+        rate_limited_secs: prev?.rate_limited_secs ?? 0,
+      }));
       useAppStore.getState().addToast('Saved translation API key', 'success');
     } catch {
       useAppStore.getState().addToast('Could not save translation API key', 'error');
@@ -117,15 +118,12 @@ export default function ChatTranslationSettings() {
         apiKey: '',
       });
       setApiKeyDraft('');
-      setStatus((prev) =>
-        prev
-          ? {
-              ...prev,
-              has_deepl_key: provider === 'deepl' ? false : prev.has_deepl_key,
-              has_libre_key: provider === 'libretranslate' ? false : prev.has_libre_key,
-            }
-          : prev,
-      );
+      setStatus((prev) => ({
+        has_deepl_key: provider === 'deepl' ? false : (prev?.has_deepl_key ?? false),
+        has_libre_key: provider === 'libretranslate' ? false : (prev?.has_libre_key ?? false),
+        resolved_target_lang: prev?.resolved_target_lang ?? '',
+        rate_limited_secs: prev?.rate_limited_secs ?? 0,
+      }));
       useAppStore.getState().addToast('Removed translation API key', 'info');
     } catch {
       useAppStore.getState().addToast('Could not remove translation API key', 'error');
@@ -181,7 +179,9 @@ export default function ChatTranslationSettings() {
 
       <SettingsRow
         title="Target language"
-        onReset={resetFor(['chat_translation.target_language', 'auto'])}
+        onReset={thenRun(resetFor(['chat_translation.target_language', 'auto']), () => {
+          useChatTranslationStore.getState().resetAll();
+        })}
         description={
           resolvedNote
             ? `Language to translate chat messages into. ${resolvedNote}`
@@ -200,8 +200,11 @@ export default function ChatTranslationSettings() {
 
       <SettingsRow
         title="Auto-translate all chats"
-        onReset={resetFor(['chat_translation.auto_translate_global', false])}
-        description="Automatically translate newly arriving messages in every open chat. You can also toggle auto-translate per chat from the chat filter menu."
+        onReset={resetFor(
+          ['chat_translation.auto_translate_global', false],
+          ['chat_translation.auto_translate_channels', []],
+        )}
+        description="Automatically translate newly arriving messages in every open chat. You can also toggle auto-translate per chat from each chat's menu."
         control={
           <Toggle
             enabled={cfg.auto_translate_global}
@@ -230,7 +233,15 @@ export default function ChatTranslationSettings() {
 
       <SettingsRow
         title="Translation engine"
-        onReset={resetFor(['chat_translation.engine', 'google_gtx'])}
+        onReset={thenRun(
+          resetFor(
+            ['chat_translation.engine', 'google_gtx'],
+            ['chat_translation.custom_endpoint', ''],
+          ),
+          () => {
+            useChatTranslationStore.getState().resetAll();
+          },
+        )}
         description="Google Translate works out of the box with no setup. Switch to DeepL or a self-hosted LibreTranslate instance if you prefer your own key."
         control={
           <div className="w-56">
@@ -262,6 +273,9 @@ export default function ChatTranslationSettings() {
                 onChange={(e) =>
                   setEndpointDraft({ base: cfg.custom_endpoint, value: e.target.value })
                 }
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur();
+                }}
                 onBlur={() => {
                   const trimmed = displayedEndpoint.trim();
                   setEndpointDraft(null);

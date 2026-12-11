@@ -96,7 +96,7 @@ const NON_ENGLISH_DIACRITICS: &[char] = &[
 ];
 
 static MARKER_REGEX: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?:\s*⟦\s*SN(\d+)\s*⟧\s*)").expect("valid marker regex"));
+    LazyLock::new(|| Regex::new(r"(?:\s*⟦\s*SN\s*(\d+)\s*⟧\s*)").expect("valid marker regex"));
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct TranslationApiKeys {
@@ -844,6 +844,19 @@ fn parse_gtx_payload(body: &str) -> Result<(String, String), String> {
     Ok((translated, detected))
 }
 
+fn parse_gtx_response_or_trip(
+    runtime: &TranslateRuntime,
+    body: &str,
+) -> Result<(String, String), UpstreamError> {
+    match parse_gtx_payload(body) {
+        Ok(parsed) => Ok(parsed),
+        Err(_) => {
+            let backoff = runtime.trip_breaker();
+            Err(UpstreamError::RateLimited(backoff))
+        }
+    }
+}
+
 async fn call_google_gtx(
     runtime: &TranslateRuntime,
     joined: &str,
@@ -882,13 +895,7 @@ async fn call_google_gtx(
         .await
         .map_err(|_| UpstreamError::Failed("Could not read translation response.".to_string()))?;
 
-    match parse_gtx_payload(&text) {
-        Ok(parsed) => Ok(parsed),
-        Err(_) => {
-            let backoff = runtime.trip_breaker();
-            Err(UpstreamError::RateLimited(backoff))
-        }
-    }
+    parse_gtx_response_or_trip(runtime, &text)
 }
 
 async fn call_libretranslate(
@@ -1203,6 +1210,16 @@ where
                 .await
                 .map_err(|_| "Translation worker unavailable.".to_string())?;
 
+            let breaker_rem = runtime.rate_limited_secs();
+            if breaker_rem > 0 {
+                drop(permit);
+                return Ok(rate_limited_response(
+                    &request.text_spans,
+                    &canonical_target,
+                    breaker_rem,
+                ));
+            }
+
             if let Some(cached) = runtime.cache_get(&key) {
                 return Ok(build_response_from_cached(
                     &request.text_spans,
@@ -1330,6 +1347,16 @@ where
             .await
             .map_err(|_| "Translation worker unavailable.".to_string())?;
 
+        let breaker_rem = runtime.rate_limited_secs();
+        if breaker_rem > 0 {
+            let _ = tx.send(Some(Err(UpstreamError::RateLimited(breaker_rem))));
+            return Ok(rate_limited_response(
+                &request.text_spans,
+                &canonical_target,
+                breaker_rem,
+            ));
+        }
+
         let stitched = stitch_active_spans(&trimmed_spans);
         let upstream_result = fetch(stitched, canonical_target.clone(), engine.clone()).await;
 
@@ -1429,6 +1456,10 @@ mod tests {
 
         let split = split_stitched_translation("Hello\n⟦SN0⟧\nfriend", 2);
         assert_eq!(split, vec!["Hello", "friend"]);
+        assert_eq!(
+            split_stitched_translation("Hello\n⟦ SN 0 ⟧\nfriend", 2),
+            vec!["Hello", "friend"]
+        );
 
         let expanded = expand_active_spans(&orig, &active, &split);
         assert_eq!(expanded, vec!["Hello ", " ", " friend"]);
@@ -1550,13 +1581,22 @@ mod tests {
 
     #[test]
     fn gtx_html_sorry_response_fails_parse_and_trips_breaker() {
-        assert!(parse_gtx_payload("<html><body>Sorry...</body></html>").is_err());
-        let (text, lang) = parse_gtx_payload(
+        let runtime = TranslateRuntime::new();
+        assert_eq!(runtime.rate_limited_secs(), 0);
+        let sorry =
+            parse_gtx_response_or_trip(&runtime, "<html><body>Sorry...</body></html>");
+        assert!(matches!(sorry, Err(UpstreamError::RateLimited(15))));
+        assert!(runtime.rate_limited_secs() > 0);
+
+        let clean_runtime = TranslateRuntime::new();
+        let (text, lang) = parse_gtx_response_or_trip(
+            &clean_runtime,
             r#"[[["Hello ","Hola ",null,null,10],[null,null],["friend","amigo"]],null,"es"]"#,
         )
         .unwrap();
         assert_eq!(text, "Hello friend");
         assert_eq!(lang, "es");
+        assert_eq!(clean_runtime.rate_limited_secs(), 0);
     }
 
     #[tokio::test]
@@ -1831,6 +1871,115 @@ mod tests {
         assert_eq!(second.status, "rate_limited");
         assert!(second.retry_after_secs.unwrap_or(0) >= 1);
         assert_eq!(called.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn queued_auto_task_sees_open_breaker_after_semaphore_acquire() {
+        let runtime = Arc::new(TranslateRuntime::new());
+        let settings = test_settings();
+        let entered = Arc::new(AtomicUsize::new(0));
+        let release_first = Arc::new(Notify::new());
+        let release_second = Arc::new(Notify::new());
+
+        let rt1 = Arc::clone(&runtime);
+        let s1 = settings.clone();
+        let entered1 = Arc::clone(&entered);
+        let rel1 = Arc::clone(&release_first);
+        let task1 = tokio::spawn(async move {
+            let rt_fetch = Arc::clone(&rt1);
+            translate_with_runtime(
+                rt1,
+                TranslateRequest {
+                    text_spans: vec!["Hola uno".to_string()],
+                    target_language: Some("en".to_string()),
+                    is_auto: true,
+                },
+                &s1,
+                move |_, _, _| {
+                    let e = Arc::clone(&entered1);
+                    let r = Arc::clone(&rel1);
+                    let rt_inner = Arc::clone(&rt_fetch);
+                    async move {
+                        e.fetch_add(1, Ordering::SeqCst);
+                        r.notified().await;
+                        Err(UpstreamError::RateLimited(rt_inner.trip_breaker()))
+                    }
+                },
+            )
+            .await
+        });
+
+        let rt2 = Arc::clone(&runtime);
+        let s2 = settings.clone();
+        let entered2 = Arc::clone(&entered);
+        let rel2 = Arc::clone(&release_second);
+        let task2 = tokio::spawn(async move {
+            translate_with_runtime(
+                rt2,
+                TranslateRequest {
+                    text_spans: vec!["Hola dos".to_string()],
+                    target_language: Some("en".to_string()),
+                    is_auto: true,
+                },
+                &s2,
+                move |_, _, _| {
+                    let e = Arc::clone(&entered2);
+                    let r = Arc::clone(&rel2);
+                    async move {
+                        e.fetch_add(1, Ordering::SeqCst);
+                        r.notified().await;
+                        Ok(("Hello two".to_string(), "es".to_string()))
+                    }
+                },
+            )
+            .await
+        });
+
+        while entered.load(Ordering::SeqCst) < 2 {
+            tokio::task::yield_now().await;
+        }
+
+        let task3_fetched = Arc::new(AtomicUsize::new(0));
+        let task3_fetched_clone = Arc::clone(&task3_fetched);
+        let rt3 = Arc::clone(&runtime);
+        let s3 = settings.clone();
+        let task3 = tokio::spawn(async move {
+            translate_with_runtime(
+                rt3,
+                TranslateRequest {
+                    text_spans: vec!["Hola tres".to_string()],
+                    target_language: Some("en".to_string()),
+                    is_auto: true,
+                },
+                &s3,
+                move |_, _, _| {
+                    let c = Arc::clone(&task3_fetched_clone);
+                    async move {
+                        c.fetch_add(1, Ordering::SeqCst);
+                        Ok(("Hello three".to_string(), "es".to_string()))
+                    }
+                },
+            )
+            .await
+        });
+
+        for _ in 0..10 {
+            tokio::task::yield_now().await;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+
+        release_first.notify_one();
+        let res1 = task1.await.unwrap().unwrap();
+        assert_eq!(res1.status, "rate_limited");
+
+        let res3 = task3.await.unwrap().unwrap();
+        assert_eq!(res3.status, "rate_limited");
+        assert!(res3.retry_after_secs.unwrap_or(0) >= 1);
+        assert_eq!(task3_fetched.load(Ordering::SeqCst), 0);
+        assert_eq!(runtime.auto_window.lock().unwrap().len(), 2);
+
+        release_second.notify_one();
+        let _ = task2.await.unwrap().unwrap();
     }
 
     #[test]

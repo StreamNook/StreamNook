@@ -633,6 +633,7 @@ interface ChatMessagesPanelProps {
   viewEpoch: string;
   /** Filled by the list: whether it still draws a message id (scrollToMessage). */
   drawnRef: React.RefObject<((id: string) => boolean) | null>;
+  isReplay?: boolean;
 }
 
 /** How many consecutive untagged messages end the shared-chat indicator. */
@@ -684,6 +685,7 @@ const ChatMessagesPanel = ({
   listeningPill,
   viewEpoch,
   drawnRef,
+  isReplay,
 }: ChatMessagesPanelProps) => {
   const live = useChannelChat(override ? null : channelKey);
   const src: ChatMessagesPanelSource = override ?? live;
@@ -774,6 +776,7 @@ const ChatMessagesPanel = ({
     messages: shownMessages,
     channelKey,
     emotes,
+    disabled: Boolean(isReplay || isPaused),
   });
   const addUser = useChatUserStore((state) => state.addUser);
   /** Consecutive Twitch messages seen with no source-room-id tag. Drives the
@@ -6926,6 +6929,7 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
             messagesRef={messagesRef}
             visibleMessagesRef={visibleMessagesRef}
             override={panelOverride}
+            isReplay={isVodReplay && chatMode === 'replay'}
             isPaused={isPaused}
             onPauseIntent={handlePauseIntent}
             onResumeIntent={handleResumeIntent}

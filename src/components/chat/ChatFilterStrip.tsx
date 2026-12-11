@@ -75,15 +75,18 @@ export default function ChatFilterStrip({
   };
 
   const handleDisableAutoTranslate = () => {
+    const onError = () => {
+      useAppStore.getState().addToast('Could not update auto-translate setting', 'error');
+    };
     if (globalAutoTranslate) {
-      void setSettingsFields({ 'chat_translation.auto_translate_global': false });
+      void setSettingsFields({ 'chat_translation.auto_translate_global': false }).catch(onError);
       return;
     }
     if (resolvedAutoKey) {
       void invoke('toggle_channel_auto_translate', {
         channel: resolvedAutoKey,
         enabled: false,
-      });
+      }).catch(onError);
     }
   };
 

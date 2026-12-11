@@ -248,6 +248,54 @@ describe('chatTranslationStore & memo isolation', () => {
     expect(host.querySelector('[data-row="a"]')?.textContent).toBe('Hello');
     expect(host.querySelector('[data-row="b"]')?.textContent).toBe('orig');
   });
+
+  it('re-translates instead of returning a stale entry when target language changes and resets on settings change', async () => {
+    invokeMock
+      .mockResolvedValueOnce({
+        translated_spans: ['Hello'],
+        detected_lang: 'es',
+        target_lang: 'en',
+        status: 'translated',
+      })
+      .mockResolvedValueOnce({
+        translated_spans: ['Bonjour'],
+        detected_lang: 'es',
+        target_lang: 'fr',
+        status: 'translated',
+      });
+
+    await useChatTranslationStore.getState().translateMessage('msg-lang', ['Hola'], {
+      targetLanguage: 'en',
+      isAuto: false,
+    });
+    expect(useChatTranslationStore.getState().entries.get('msg-lang')?.translatedSpans).toEqual(['Hello']);
+    expect(useChatTranslationStore.getState().entries.get('msg-lang')?.requestedTarget).toBe('en');
+
+    await useChatTranslationStore.getState().translateMessage('msg-lang', ['Hola'], {
+      targetLanguage: 'fr',
+      isAuto: false,
+    });
+    expect(invokeMock).toHaveBeenCalledTimes(2);
+    expect(useChatTranslationStore.getState().entries.get('msg-lang')?.translatedSpans).toEqual(['Bonjour']);
+    expect(useChatTranslationStore.getState().entries.get('msg-lang')?.requestedTarget).toBe('fr');
+
+    const prevSettings = useAppStore.getState().settings;
+    useAppStore.setState({
+      settings: {
+        ...prevSettings,
+        chat_translation: {
+          target_language: 'de',
+          engine: 'google_gtx',
+          custom_endpoint: '',
+          auto_translate_global: false,
+          auto_translate_channels: [],
+          show_translate_button: true,
+        },
+      },
+    });
+    expect(useChatTranslationStore.getState().entries.size).toBe(0);
+    useAppStore.setState({ settings: prevSettings });
+  });
 });
 
 describe('useAutoTranslateFeed', () => {

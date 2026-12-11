@@ -3625,6 +3625,15 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     hasTranslatableText &&
     !!translationKey;
 
+  const isTranslatedForTarget =
+    translation?.status === 'translated' &&
+    translation.requestedTarget === translationTargetLang;
+  const translateActionLabel = isTranslatedForTarget
+    ? translation.showOriginal
+      ? 'Show translation'
+      : 'Show original'
+    : 'Translate message';
+
   const translationBadge =
     translationKey && translation?.status === 'translated' ? (
       <Tooltip
@@ -3659,6 +3668,23 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       >
         Translating...
       </span>
+    ) : translationKey && translation?.status === 'same_language' && translation.manual ? (
+      <Tooltip content="Dismiss" side="top">
+        <button
+          type="button"
+          data-translation-same-language=""
+          data-no-drag="true"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            useChatTranslationStore.getState().clearTranslation(translationKey);
+          }}
+          aria-label={`Dismiss: already ${langLabel(translation.targetLang)}`}
+          className="ml-1.5 inline-flex items-center rounded-full border border-borderSubtle bg-surface/70 px-1.5 py-[1px] align-middle text-[10px] font-medium leading-tight text-textSecondary transition-colors hover:text-textPrimary"
+        >
+          {`Already ${langLabel(translation.targetLang)}`}
+        </button>
+      </Tooltip>
     ) : translationKey && translation?.status === 'error' && translation.error ? (
       <Tooltip content={translation.error} side="top">
         <button
@@ -4400,24 +4426,14 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
             </Tooltip>
           )}
           {showNonModDockButtons && canTranslate && (
-            <Tooltip
-              content={
-                translation?.status === 'translated'
-                  ? translation.showOriginal
-                    ? 'Show translation'
-                    : 'Show original'
-                  : 'Translate message'
-              }
-              side="top"
-              requirePointerMove
-            >
+            <Tooltip content={translateActionLabel} side="top" requirePointerMove>
               <button
                 type="button"
-                aria-label="Translate message"
+                aria-label={translateActionLabel}
                 onClick={(e) => {
                   e.preventDefault();
                   if (!translationKey) return;
-                  if (translation?.status === 'translated') {
+                  if (isTranslatedForTarget) {
                     useChatTranslationStore.getState().toggleShowOriginal(translationKey);
                   } else {
                     void useChatTranslationStore
@@ -4429,7 +4445,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                   }
                 }}
                 className={`p-1 rounded-md transition-colors ${
-                  translation?.status === 'translated' && !translation.showOriginal
+                  isTranslatedForTarget && !translation.showOriginal
                     ? 'text-accent hover:bg-accent/15'
                     : 'text-textSecondary hover:text-textPrimary hover:bg-surface-hover'
                 }`}

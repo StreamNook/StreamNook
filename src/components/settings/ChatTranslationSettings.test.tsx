@@ -17,7 +17,8 @@ vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
   invoke: invokeMock,
 }));
 
-vi.mock('../../utils/settingsFields', () => ({
+vi.mock('../../utils/settingsFields', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/settingsFields')>()),
   setSettingsFields: setSettingsFieldsMock,
 }));
 

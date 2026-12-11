@@ -129,6 +129,7 @@ describe('ChatMessage translation UI', () => {
     expect(host.textContent).toContain('Hello friend');
     const badge = host.querySelector<HTMLButtonElement>('[data-translation-badge]');
     expect(badge?.textContent).toBe('ES -> EN');
+    expect(host.querySelector<HTMLButtonElement>('button[aria-label="Show original"]')).toBeTruthy();
 
     const copyChatboxBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Copy to chatbox"]');
     const copyClipboardBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Copy to clipboard"]');
@@ -144,6 +145,50 @@ describe('ChatMessage translation UI', () => {
     });
     expect(host.textContent).toContain('Hola amigo');
     expect(host.querySelector('[data-translation-badge]')?.textContent).toBe('Original');
+    expect(host.querySelector<HTMLButtonElement>('button[aria-label="Show translation"]')).toBeTruthy();
+  });
+
+  it('shows dismissible Already EN pill for manual same_language and stays silent for auto same_language', async () => {
+    invokeMock.mockResolvedValue({
+      translated_spans: ['Hello already'],
+      detected_lang: 'en',
+      target_lang: 'en',
+      status: 'same_language',
+    });
+
+    const manualRow = makeRow('msg-same-manual', 'Hello already');
+    await act(async () => {
+      root!.render(<ChatMessage message={manualRow} />);
+    });
+    await act(async () => {
+      await useChatTranslationStore.getState().translateMessage('msg-same-manual', ['Hello already'], {
+        targetLanguage: 'en',
+        isAuto: false,
+      });
+    });
+
+    const samePill = host.querySelector<HTMLButtonElement>('[data-translation-same-language]');
+    expect(samePill?.textContent).toBe('Already EN');
+
+    await act(async () => {
+      samePill!.click();
+    });
+    expect(host.querySelector('[data-translation-same-language]')).toBeNull();
+    expect(useChatTranslationStore.getState().entries.has('msg-same-manual')).toBe(false);
+
+    const autoRow = makeRow('msg-same-auto', 'Hello auto');
+    await act(async () => {
+      root!.render(<ChatMessage message={autoRow} />);
+    });
+    await act(async () => {
+      await useChatTranslationStore.getState().translateMessage('msg-same-auto', ['Hello auto'], {
+        targetLanguage: 'en',
+        isAuto: true,
+      });
+    });
+
+    expect(host.querySelector('[data-translation-same-language]')).toBeNull();
+    expect(host.textContent).not.toContain('Already EN');
   });
 
   it('renders inline translation badge on /me action rows and gigantified emote rows', async () => {

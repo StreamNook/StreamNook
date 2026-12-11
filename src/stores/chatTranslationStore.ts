@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
+import { useAppStore } from './AppStore';
 
 export interface TranslateResponse {
   translated_spans: string[];
@@ -14,6 +15,8 @@ export interface MessageTranslationEntry {
   translatedSpans: string[];
   detectedLang: string;
   targetLang: string;
+  requestedTarget?: string;
+  manual?: boolean;
   showOriginal: boolean;
   error?: string;
 }
@@ -69,20 +72,29 @@ export const useChatTranslationStore = create<ChatTranslationState>((set, get) =
 
   translateMessage: async (id, textSpans, options) => {
     const isAuto = options?.isAuto === true;
+    const requestedTarget = options?.targetLanguage ?? undefined;
     if (!id || textSpans.length === 0) return;
 
     const existing = get().entries.get(id);
     if (existing) {
       if (existing.status === 'loading') return;
       if (existing.status === 'translated') {
-        if (!isAuto && existing.showOriginal) {
-          set((s) => ({
-            entries: setBoundedEntry(s.entries, id, { ...existing, showOriginal: false }),
-          }));
+        const targetMismatch =
+          !isAuto && requestedTarget !== undefined && existing.requestedTarget !== requestedTarget;
+        if (!targetMismatch) {
+          if (!isAuto && existing.showOriginal) {
+            set((s) => ({
+              entries: setBoundedEntry(s.entries, id, { ...existing, showOriginal: false }),
+            }));
+          }
+          return;
         }
-        return;
       }
-      if (isAuto && existing.status === 'same_language') return;
+      if (isAuto && existing.status === 'same_language') {
+        const targetMismatch =
+          requestedTarget !== undefined && existing.requestedTarget !== requestedTarget;
+        if (!targetMismatch) return;
+      }
     }
 
     if (!isAuto) {
@@ -92,6 +104,8 @@ export const useChatTranslationStore = create<ChatTranslationState>((set, get) =
           translatedSpans: [],
           detectedLang: '',
           targetLang: options?.targetLanguage ?? '',
+          requestedTarget,
+          manual: true,
           showOriginal: false,
         }),
       }));
@@ -115,21 +129,28 @@ export const useChatTranslationStore = create<ChatTranslationState>((set, get) =
           useChatTranslationStore.setState({ rateLimitedUntilMs: 0 });
         }, secs * 1000);
         set((s) => {
-          const nextEntries = new Map(s.entries);
           if (isAuto) {
+            if (!s.entries.has(id)) {
+              return { rateLimitedUntilMs: until };
+            }
+            const nextEntries = new Map(s.entries);
             nextEntries.delete(id);
-          } else {
-            nextEntries.set(id, {
+            return {
+              entries: nextEntries,
+              rateLimitedUntilMs: until,
+            };
+          }
+          return {
+            entries: setBoundedEntry(s.entries, id, {
               status: 'error',
               translatedSpans: [],
               detectedLang: '',
               targetLang: response.target_lang,
+              requestedTarget,
+              manual: true,
               showOriginal: true,
               error: `Rate limited. Try again in ${secs}s.`,
-            });
-          }
-          return {
-            entries: nextEntries,
+            }),
             rateLimitedUntilMs: until,
           };
         });
@@ -147,27 +168,17 @@ export const useChatTranslationStore = create<ChatTranslationState>((set, get) =
       }
 
       if (response.status === 'same_language') {
-        if (isAuto) {
-          set((s) => ({
-            entries: setBoundedEntry(s.entries, id, {
-              status: 'same_language',
-              translatedSpans: response.translated_spans,
-              detectedLang: response.detected_lang,
-              targetLang: response.target_lang,
-              showOriginal: true,
-            }),
-          }));
-        } else {
-          set((s) => ({
-            entries: setBoundedEntry(s.entries, id, {
-              status: 'same_language',
-              translatedSpans: response.translated_spans,
-              detectedLang: response.detected_lang,
-              targetLang: response.target_lang,
-              showOriginal: true,
-            }),
-          }));
-        }
+        set((s) => ({
+          entries: setBoundedEntry(s.entries, id, {
+            status: 'same_language',
+            translatedSpans: response.translated_spans,
+            detectedLang: response.detected_lang,
+            targetLang: response.target_lang,
+            requestedTarget,
+            manual: !isAuto,
+            showOriginal: true,
+          }),
+        }));
         return;
       }
 
@@ -177,6 +188,8 @@ export const useChatTranslationStore = create<ChatTranslationState>((set, get) =
           translatedSpans: response.translated_spans,
           detectedLang: response.detected_lang,
           targetLang: response.target_lang,
+          requestedTarget,
+          manual: !isAuto,
           showOriginal: false,
         }),
       }));
@@ -195,6 +208,8 @@ export const useChatTranslationStore = create<ChatTranslationState>((set, get) =
             translatedSpans: [],
             detectedLang: '',
             targetLang: options?.targetLanguage ?? '',
+            requestedTarget,
+            manual: true,
             showOriginal: true,
             error: message,
           }),
@@ -232,9 +247,26 @@ export const useChatTranslationStore = create<ChatTranslationState>((set, get) =
 
   resetAll: () => {
     clearRateLimitTimer();
-    set({ entries: new Map(), rateLimitedUntilMs: 0 });
+    set((s) =>
+      s.entries.size === 0 && s.rateLimitedUntilMs === 0
+        ? s
+        : { entries: new Map(), rateLimitedUntilMs: 0 },
+    );
   },
 }));
+
+useAppStore.subscribe((state, prev) => {
+  const nextCfg = state.settings?.chat_translation;
+  const prevCfg = prev.settings?.chat_translation;
+  if (nextCfg === prevCfg) return;
+  if (
+    (nextCfg?.target_language ?? 'auto') !== (prevCfg?.target_language ?? 'auto') ||
+    (nextCfg?.engine ?? 'google_gtx') !== (prevCfg?.engine ?? 'google_gtx') ||
+    (nextCfg?.custom_endpoint ?? '') !== (prevCfg?.custom_endpoint ?? '')
+  ) {
+    useChatTranslationStore.getState().resetAll();
+  }
+});
 
 export function useMessageTranslation(id: string | null | undefined): MessageTranslationEntry | null {
   return useChatTranslationStore((s) => (id ? s.entries.get(id) ?? EMPTY_TRANSLATION : EMPTY_TRANSLATION));
