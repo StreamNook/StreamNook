@@ -2116,13 +2116,14 @@ async fn refresh_followed(inner: &Inner) {
             // successful followed poll, so a Home that mounted at launch (before
             // this poll could run) is not left with a spinner until the offline
             // and drops timers happen to line up with a signed-in state.
-            if offline_never {
+            let account_changed = *inner.streaks_owner() != primary_user_id();
+            if offline_never || account_changed {
                 refresh_offline(inner).await;
             }
             if drops_never && crate::services::window_visibility::ui_exists(&inner.app) {
                 refresh_drops(inner).await;
             }
-            if streaks_stale {
+            if streaks_stale || account_changed {
                 refresh_streaks(inner).await;
             }
         }
@@ -2564,6 +2565,13 @@ mod tests {
         let clear = begin.find("watch_streaks.clear()").expect("an account change clears the shown streaks");
         let tell = begin.find("HomeUpdate::WatchStreaks").expect("and tells the shells at once");
         assert!(clear < tell, "the clear lands before the shells are told");
+        let followed = fn_body("async fn refresh_followed(inner: &Inner) {");
+        assert!(
+            followed.contains("let account_changed = *inner.streaks_owner() != primary_user_id();"),
+            "every followed poll notices an account change"
+        );
+        assert!(followed.contains("if streaks_stale || account_changed {"), "an account change starts a streak read");
+        assert!(followed.contains("if offline_never || account_changed {"), "and reloads the offline follows");
     }
 
     #[test]
