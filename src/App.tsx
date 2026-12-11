@@ -938,11 +938,11 @@ function App() {
   // Ad auto-pivot: the backend escapes a leaked ad by re-resolving through a
   // clean proxy region and emitting `ad-pivot` with the fresh player URL.
   useEffect(() => {
-    const unlistenPromise = listen<{ url: string; region?: string; channel?: string }>(
+    const unlistenPromise = listen<{ url: string; region?: string; channel?: string; mode?: string; entitled?: boolean }>(
       'ad-pivot',
       (event) => {
-        const { url, region } = event.payload;
-        if (url) useAppStore.getState().applyAdPivot(url, region);
+        const { url, region, mode, entitled } = event.payload;
+        if (url) useAppStore.getState().applyAdPivot(url, region, { mode, entitled });
       }
     );
     return () => {

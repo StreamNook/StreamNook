@@ -786,7 +786,7 @@ export interface AppState {
   applyTransientQuality: (quality: string) => Promise<void>;
   /** Apply a backend ad auto-pivot: the relay already hot-swapped to a clean
    *  region, so point the player at the fresh URL to resync cleanly. */
-  applyAdPivot: (url: string, region?: string) => void;
+  applyAdPivot: (url: string, region?: string, source?: { mode?: string; entitled?: boolean }) => void;
   /** Follow Rust's link governor for the solo player: show the rendition
    *  "Auto" plays, and reload when the relay restarted on another one. */
   applyLinkAdapt: (adapt: PlaybackAdapt) => void;
@@ -3368,17 +3368,22 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  applyAdPivot: (url, region) => {
+  applyAdPivot: (url, region, source) => {
     // A pivot for a stream that is already closed must not revive it.
     if (!get().streamUrl) return;
-    // A resolution-owning plugin already swapped the relay's upstream
-    // (set_upstream); pointing the player at the fresh localhost URL re-inits
-    // hls.js on the clean source (same mechanism as a quality change).
+    // The relay's upstream was already swapped; pointing the player at the
+    // fresh localhost URL re-inits hls.js on the new source (same mechanism as
+    // a quality change). A swap that names its source replaces the note's
+    // source; otherwise the note keeps its own, and a stream with none gets none.
     const cur = get().adSource;
     Logger.info(`[AdPivot] reloading player on the swapped upstream${region ? ` (${region})` : ''}`);
     set({
       streamUrl: url,
-      adSource: cur ? { ...cur, region } : { mode: 'plugin', entitled: false, region },
+      adSource: source?.mode
+        ? { mode: source.mode, entitled: !!source.entitled, region }
+        : cur
+          ? { ...cur, region }
+          : null,
     });
   },
 

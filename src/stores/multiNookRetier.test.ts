@@ -35,6 +35,30 @@ beforeEach(() => {
   usemultiNookStore.setState({ slots: [], maximizedSlotId: null, activeChatChannelId: null });
 });
 
+describe('restartSlotStream', () => {
+  it('stops a tile the host asked to restart and starts it again once, leaving the others', async () => {
+    invoke.mockImplementation((cmd: string) =>
+      Promise.resolve(cmd === 'start_multi_nook' ? 'http://localhost/a-again' : undefined),
+    );
+    usemultiNookStore.setState({
+      slots: [slot('a', { streamUrl: 'http://localhost/a' }), slot('b', { streamUrl: 'http://localhost/b' })],
+    });
+
+    await usemultiNookStore.getState().restartSlotStream('a');
+    await vi.waitFor(() => expect(byId('a').streamUrl).toBe('http://localhost/a-again'));
+
+    expect(invoke.mock.calls.filter(([c]) => c === 'stop_multi_nook').map(([, a]) => a.streamId)).toEqual(['a']);
+    expect(starts().map(([, a]) => a.streamId)).toEqual(['a']);
+    expect(byId('b').streamUrl).toBe('http://localhost/b');
+  });
+
+  it('ignores a tile with nothing playing', async () => {
+    usemultiNookStore.setState({ slots: [slot('a')] });
+    await usemultiNookStore.getState().restartSlotStream('a');
+    expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
 describe('reconcileTileCaps', () => {
   it('starts a tile a recovery cleared while its quality change was running, once', async () => {
     let finishRetier: (outcome: 'swapped') => void = () => {};

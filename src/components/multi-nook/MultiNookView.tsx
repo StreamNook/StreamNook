@@ -282,6 +282,15 @@ export const MultiNookView: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    const unlisten = listen<{ slotId: string }>('multi-nook://tile-restart', (e) => {
+      void usemultiNookStore.getState().restartSlotStream(e.payload.slotId);
+    });
+    return () => {
+      void unlisten.then((fn) => fn());
+    };
+  }, []);
+
+  useEffect(() => {
     const unlistenClosed = listen<{ slotId: string }>('nook-popout-closed', (e) => {
       if (e.payload?.slotId) {
         usemultiNookStore.getState().markSlotPoppedIn(e.payload.slotId);

@@ -290,6 +290,7 @@ interface MultiNookState {
   toggleChatPinned: () => void;
   toggleChatHidden: () => void;
   batchLoadMissingStreams: () => Promise<void>;
+  restartSlotStream: (slotId: string) => Promise<void>;
   /** Apply what Rust reports about the Twitch tiles' channels (services/
    *  multi_nook_meta: one batched poll for the grid, sent on change). All of
    *  it is ephemeral view data: this never writes to settings. */
@@ -425,6 +426,21 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       }),
     );
     void get().reconcileTileCaps();
+  },
+
+  restartSlotStream: async (slotId: string) => {
+    const cur = get().slots.find((s) => s.id === slotId);
+    if (!cur?.streamUrl || inFlightStarts.has(slotId)) return;
+    const expectedKey = slotKey(cur);
+    await invoke('stop_multi_nook', { streamId: slotId }).catch((e: unknown) =>
+      Logger.warn(`[MultiNook] Failed to stop ${slotId} before restarting it`, e),
+    );
+    set((state) => ({
+      slots: state.slots.map((s) =>
+        s.id === slotId && slotKey(s) === expectedKey ? { ...s, streamUrl: undefined, loadError: false } : s,
+      ),
+    }));
+    void get().batchLoadMissingStreams();
   },
 
   replaceSlotInPlace: async (slotId: string, stream: TwitchStream) => {
