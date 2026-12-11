@@ -39,6 +39,7 @@ interface Props {
   thirdParty: readonly ThirdPartyBadge[];
   displayName: string;
   paint: SevenTVPaint | null;
+  chatColor?: string | null;
   emotes: PreviewEmote[];
 }
 
@@ -65,6 +66,7 @@ export function ProfileChatPreview({
   thirdParty,
   displayName,
   paint,
+  chatColor,
   emotes,
 }: Props) {
   const hovered = useHoveredTheme();
@@ -240,7 +242,13 @@ export function ProfileChatPreview({
           <span
             key={paintId}
             className={`align-middle font-semibold ${fresh.has(paintId) ? 'sn-cosmetic-swap sn-cosmetic-swap--name' : ''}`}
-            style={paint ? paintSwapStyle(computePaintStyle(paint as never, '#9146FF', shadowMode)) : undefined}
+            style={
+              paint
+                ? paintSwapStyle(computePaintStyle(paint as never, chatColor || '#9146FF', shadowMode))
+                : chatColor
+                  ? { color: chatColor }
+                  : undefined
+            }
           >
             {displayName}
           </span>

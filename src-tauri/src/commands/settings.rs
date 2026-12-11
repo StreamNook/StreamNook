@@ -189,9 +189,13 @@ pub(crate) fn commit_settings_patch(
     write_settings_to_disk(&settings)?;
     flush_now_if_phone_idle();
     let stream_queue_touched = keys.iter().any(|k| k == "stream_queue");
+    let cosmetics_touched = keys.iter().any(|k| k == "cosmetics");
     let _ = app.emit(SETTINGS_UPDATED_EVENT, SettingsUpdated { source, keys });
     if stream_queue_touched {
         let _ = app.emit(crate::services::stream_queue::STREAM_QUEUE_CHANGED, &settings.stream_queue);
+    }
+    if cosmetics_touched {
+        let _ = app.emit(crate::services::cosmetic_closet::COSMETICS_CLOSET_CHANGED, &settings.cosmetics.looks);
     }
     if role_art_changed {
         // Every window's channel badge sets were built with the old choice.
@@ -392,6 +396,20 @@ fn keep_absent_vertical_view(incoming: &serde_json::Map<String, serde_json::Valu
         .is_some();
     if !named {
         imported.video_player.vertical_view = current.video_player.vertical_view;
+    }
+}
+
+fn keep_absent_cosmetic_looks(
+    incoming: &serde_json::Map<String, serde_json::Value>,
+    current: &Settings,
+    imported: &mut Settings,
+) {
+    let named = incoming
+        .get("cosmetics")
+        .and_then(|group| group.get("looks"))
+        .is_some();
+    if !named {
+        imported.cosmetics.looks = current.cosmetics.looks.clone();
     }
 }
 
@@ -1251,6 +1269,7 @@ pub(crate) fn apply_imported_settings(
     imported.lift_custom_theme_muted();
     imported.map_legacy_event_keys();
     keep_absent_vertical_view(incoming_obj, &current, &mut imported);
+    keep_absent_cosmetic_looks(incoming_obj, &current, &mut imported);
     favorite_channels::repair(&mut imported);
     keep_this_machines_drops_fields(&current, &mut imported);
     imported.chat_translation.engine = "google_gtx".into();
@@ -1286,9 +1305,13 @@ pub(crate) fn apply_imported_settings(
     // right after this returns and must find the imported file on disk.
     write_settings_to_disk_sync(&imported)?;
     let stream_queue_touched = keys.iter().any(|k| k == "stream_queue");
+    let cosmetics_touched = keys.iter().any(|k| k == "cosmetics");
     let _ = app.emit(SETTINGS_UPDATED_EVENT, SettingsUpdated { source: None, keys });
     if stream_queue_touched {
         let _ = app.emit(crate::services::stream_queue::STREAM_QUEUE_CHANGED, &imported.stream_queue);
+    }
+    if cosmetics_touched {
+        let _ = app.emit(crate::services::cosmetic_closet::COSMETICS_CLOSET_CHANGED, &imported.cosmetics.looks);
     }
     if let Some(rev) = order_rev {
         let order = crate::services::badge_order::resolve(&imported.chat_design.badge_order);
@@ -1917,6 +1940,33 @@ mod patch_tests {
         let import = &src[src.find("pub(crate) fn apply_imported_settings(").unwrap()..];
         let import = &import[..import.find("\n}\n").unwrap()];
         assert!(import.contains("keep_absent_vertical_view(incoming_obj, &current, &mut imported);"));
+        assert!(import.contains("keep_absent_cosmetic_looks(incoming_obj, &current, &mut imported);"));
+    }
+
+    #[test]
+    fn an_import_without_cosmetic_looks_keeps_existing_looks() {
+        let mut current = Settings::default();
+        current.cosmetics.looks = vec![crate::models::settings::CosmeticLook {
+            id: "keep-me".into(),
+            name: "Keep Me".into(),
+            twitch_badge: Default::default(),
+            seventv_badge: Default::default(),
+            seventv_paint: Default::default(),
+            chat_color: Default::default(),
+            streamnook_badge: Default::default(),
+            created_at_ms: 1,
+            updated_at_ms: 2,
+        }];
+        let mut imported = Settings::default();
+        let without = json!({ "cosmetics": { "profile_picture_source": "seventv" } });
+        keep_absent_cosmetic_looks(without.as_object().unwrap(), &current, &mut imported);
+        assert_eq!(imported.cosmetics.looks.len(), 1);
+        assert_eq!(imported.cosmetics.looks[0].id, "keep-me");
+
+        let mut imported = Settings::default();
+        let with = json!({ "cosmetics": { "looks": [] } });
+        keep_absent_cosmetic_looks(with.as_object().unwrap(), &current, &mut imported);
+        assert!(imported.cosmetics.looks.is_empty());
     }
 
     #[test]

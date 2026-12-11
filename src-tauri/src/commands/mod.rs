@@ -28,6 +28,7 @@ pub mod moderation_tools;
 pub mod image_upload;
 pub mod components;
 pub mod cosmetics_cache;
+pub mod cosmetic_closet;
 pub mod diagnostic_logging;
 // Desktop-only feature commands, excluded from the phone app (watch/earn/chat only).
 #[cfg(desktop)]

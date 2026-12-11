@@ -2081,6 +2081,160 @@ impl Default for ImageUploaderSettings {
     }
 }
 
+pub const MAX_CLOSET_LOOKS: usize = 25;
+const MAX_CLOSET_LOOK_ID_LEN: usize = 64;
+const MAX_CLOSET_LOOK_NAME_LEN: usize = 40;
+
+fn default_keep<T>() -> ClosetChoice<T> {
+    ClosetChoice::Keep
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "mode", content = "value", rename_all = "camelCase")]
+pub enum ClosetChoice<T> {
+    Keep,
+    Clear,
+    Set(T),
+}
+
+impl<T> Default for ClosetChoice<T> {
+    fn default() -> Self {
+        Self::Keep
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ClosetTwitchBadge {
+    pub set_id: String,
+    pub version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ClosetSeventvCosmetic {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CosmeticLook {
+    pub id: String,
+    pub name: String,
+    #[serde(default = "default_keep")]
+    pub twitch_badge: ClosetChoice<ClosetTwitchBadge>,
+    #[serde(default = "default_keep")]
+    pub seventv_badge: ClosetChoice<ClosetSeventvCosmetic>,
+    #[serde(default = "default_keep")]
+    pub seventv_paint: ClosetChoice<ClosetSeventvCosmetic>,
+    #[serde(default = "default_keep")]
+    pub chat_color: ClosetChoice<String>,
+    #[serde(default = "default_keep")]
+    pub streamnook_badge: ClosetChoice<String>,
+    #[serde(default)]
+    pub created_at_ms: u64,
+    #[serde(default)]
+    pub updated_at_ms: u64,
+}
+
+fn trim_non_empty(raw: Option<String>) -> Option<String> {
+    raw.and_then(|s| {
+        let t = s.trim();
+        if t.is_empty() { None } else { Some(t.to_string()) }
+    })
+}
+
+fn sanitize_seventv_choice(choice: ClosetChoice<ClosetSeventvCosmetic>) -> ClosetChoice<ClosetSeventvCosmetic> {
+    match choice {
+        ClosetChoice::Keep => ClosetChoice::Keep,
+        ClosetChoice::Clear => ClosetChoice::Clear,
+        ClosetChoice::Set(mut c) => {
+            c.id = c.id.trim().to_string();
+            if c.id.is_empty() {
+                ClosetChoice::Keep
+            } else {
+                c.name = trim_non_empty(c.name);
+                c.image_url = trim_non_empty(c.image_url);
+                ClosetChoice::Set(c)
+            }
+        }
+    }
+}
+
+pub fn sanitize_cosmetic_look(mut look: CosmeticLook) -> Option<CosmeticLook> {
+    let id: String = look.id.trim().chars().take(MAX_CLOSET_LOOK_ID_LEN).collect();
+    let name: String = look.name.trim().chars().take(MAX_CLOSET_LOOK_NAME_LEN).collect();
+    if id.is_empty() || name.is_empty() {
+        return None;
+    }
+    look.id = id;
+    look.name = name;
+    look.twitch_badge = match look.twitch_badge {
+        ClosetChoice::Keep | ClosetChoice::Clear => ClosetChoice::Keep,
+        ClosetChoice::Set(mut b) => {
+            b.set_id = b.set_id.trim().to_string();
+            b.version = b.version.trim().to_string();
+            if b.set_id.is_empty() {
+                ClosetChoice::Keep
+            } else {
+                b.title = trim_non_empty(b.title);
+                b.image_url = trim_non_empty(b.image_url);
+                ClosetChoice::Set(b)
+            }
+        }
+    };
+    look.seventv_badge = sanitize_seventv_choice(look.seventv_badge);
+    look.seventv_paint = sanitize_seventv_choice(look.seventv_paint);
+    look.chat_color = match look.chat_color {
+        ClosetChoice::Keep | ClosetChoice::Clear => ClosetChoice::Keep,
+        ClosetChoice::Set(raw) => {
+            let normalized = crate::services::profile_view::normalize_twitch_chat_color(&raw);
+            if normalized.is_empty() {
+                ClosetChoice::Keep
+            } else {
+                ClosetChoice::Set(normalized)
+            }
+        }
+    };
+    look.streamnook_badge = match look.streamnook_badge {
+        ClosetChoice::Keep => ClosetChoice::Keep,
+        ClosetChoice::Clear => ClosetChoice::Clear,
+        ClosetChoice::Set(slug) => {
+            let trimmed = slug.trim().to_string();
+            if trimmed.is_empty() {
+                ClosetChoice::Keep
+            } else {
+                ClosetChoice::Set(trimmed)
+            }
+        }
+    };
+    Some(look)
+}
+
+pub fn sanitize_cosmetic_looks(looks: Vec<CosmeticLook>) -> Vec<CosmeticLook> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::with_capacity(looks.len().min(MAX_CLOSET_LOOKS));
+    for raw in looks {
+        if out.len() >= MAX_CLOSET_LOOKS {
+            break;
+        }
+        if let Some(clean) = sanitize_cosmetic_look(raw) {
+            if seen.insert(clean.id.clone()) {
+                out.push(clean);
+            }
+        }
+    }
+    out
+}
+
 /// 7TV cosmetic display. Mirrors the frontend `CosmeticsSettings`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(from = "CosmeticsSettingsFile")]
@@ -2095,6 +2249,8 @@ pub struct CosmeticsSettings {
     /// When a 7TV picture moves: "always", "hover" (focal surfaces move,
     /// lists on hover) or "never". Separate from the Motion setting.
     pub profile_picture_animation: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub looks: Vec<CosmeticLook>,
     /// Keys the frontend adds to this group before this struct names them.
     #[serde(flatten)]
     pub extra: HashMap<String, serde_json::Value>,
@@ -2116,6 +2272,7 @@ impl Default for CosmeticsSettings {
             paint_shadows: None,
             profile_picture_source: PROFILE_PICTURE_SOURCE_SEVENTV.to_string(),
             profile_picture_animation: "always".to_string(),
+            looks: Vec::new(),
             extra: HashMap::new(),
         }
     }
@@ -2131,12 +2288,14 @@ struct CosmeticsSettingsFile {
     profile_picture_source: Option<String>,
     seventv_profile_pictures: Option<bool>,
     profile_picture_animation: Option<String>,
+    #[serde(default)]
+    looks: Vec<serde_json::Value>,
     #[serde(flatten)]
     extra: HashMap<String, serde_json::Value>,
 }
 
 impl From<CosmeticsSettingsFile> for CosmeticsSettings {
-    fn from(file: CosmeticsSettingsFile) -> Self {
+    fn from(mut file: CosmeticsSettingsFile) -> Self {
         let defaults = Self::default();
         let source = match file.profile_picture_source.as_deref() {
             Some(PROFILE_PICTURE_SOURCE_TWITCH) => PROFILE_PICTURE_SOURCE_TWITCH,
@@ -2144,10 +2303,18 @@ impl From<CosmeticsSettingsFile> for CosmeticsSettings {
             None if file.seventv_profile_pictures == Some(false) => PROFILE_PICTURE_SOURCE_TWITCH,
             None => PROFILE_PICTURE_SOURCE_SEVENTV,
         };
+        file.extra.remove("looks");
+        let parsed_looks: Vec<CosmeticLook> = file
+            .looks
+            .into_iter()
+            .filter_map(|v| serde_json::from_value::<CosmeticLook>(v).ok())
+            .collect();
+        let looks = sanitize_cosmetic_looks(parsed_looks);
         Self {
             paint_shadows: file.paint_shadows,
             profile_picture_source: source.to_string(),
             profile_picture_animation: file.profile_picture_animation.unwrap_or(defaults.profile_picture_animation),
+            looks,
             extra: file.extra,
         }
     }
@@ -3264,6 +3431,7 @@ impl Settings {
         self.chat_design.badge_order = authoritative.chat_design.badge_order.clone();
         self.chat_design.hidden_badge_providers = authoritative.chat_design.hidden_badge_providers.clone();
         self.stream_queue.items = authoritative.stream_queue.items.clone();
+        self.cosmetics.looks = authoritative.cosmetics.looks.clone();
     }
 
     /// The Pin mentions stamp (SN-284): set to `now_ms` when the saved switch
@@ -4926,6 +5094,49 @@ mod backup_persistence_tests {
         fr["app_language"] = serde_json::json!(" fr ");
         let s: Settings = serde_json::from_value(fr).expect("valid language loads");
         assert_eq!(s.app_language.as_deref(), Some("fr"));
+    }
+
+    #[test]
+    fn cosmetics_looks_round_trip_sanitize_and_protect() {
+        let default_json = serde_json::to_value(Settings::default()).unwrap();
+        assert!(default_json["cosmetics"].get("looks").is_none());
+
+        let look = CosmeticLook {
+            id: "look-1".into(),
+            name: "Neon Night".into(),
+            twitch_badge: ClosetChoice::Set(ClosetTwitchBadge {
+                set_id: "glhf-pledge".into(),
+                version: "1".into(),
+                title: Some("GLHF".into()),
+                image_url: None,
+            }),
+            seventv_badge: ClosetChoice::Clear,
+            seventv_paint: ClosetChoice::Set(ClosetSeventvCosmetic {
+                id: "paint-1".into(),
+                name: Some("Neon".into()),
+                image_url: None,
+            }),
+            chat_color: ClosetChoice::Set("#1E90FF".into()),
+            streamnook_badge: ClosetChoice::Set("founder".into()),
+            created_at_ms: 100,
+            updated_at_ms: 200,
+        };
+        let mut s = Settings::default();
+        s.cosmetics.looks = vec![look];
+        let mut v = serde_json::to_value(&s).unwrap();
+        v["cosmetics"]["looks"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({ "broken": true }));
+        let parsed: Settings = serde_json::from_value(v).expect("malformed entry never fails load");
+        assert_eq!(parsed.cosmetics.looks.len(), 1);
+        assert_eq!(parsed.cosmetics.looks[0].id, "look-1");
+        assert_eq!(parsed.cosmetics.looks[0].chat_color, ClosetChoice::Set("dodger_blue".into()));
+        assert!(!parsed.cosmetics.extra.contains_key("looks"));
+
+        let mut stale = Settings::default();
+        stale.adopt_backend_owned(&parsed);
+        assert_eq!(stale.cosmetics.looks, parsed.cosmetics.looks);
     }
 }
 

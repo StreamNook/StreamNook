@@ -1779,6 +1779,37 @@ pub fn named_chat_colors() -> Vec<NamedColor> {
         .collect()
 }
 
+pub fn normalize_twitch_chat_color(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    for &(label, value, hex) in NAMED_CHAT_COLORS {
+        if lower == hex || lower == value || lower == label.to_ascii_lowercase() {
+            return value.to_string();
+        }
+    }
+    lower
+}
+
+pub fn twitch_chat_color_hex(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    for &(label, value, hex) in NAMED_CHAT_COLORS {
+        if lower == value || lower == hex || lower == label.to_ascii_lowercase() {
+            return Some(hex.to_string());
+        }
+    }
+    if lower.starts_with('#') && lower.len() == 7 && lower[1..].chars().all(|c| c.is_ascii_hexdigit()) {
+        return Some(lower);
+    }
+    None
+}
+
 pub async fn external_picker(user_id: &str, login: &str) -> ExternalPicker {
     let status = crate::commands::seventv_cosmetics::get_seventv_auth_status().await;
     let (inventory, badges, drops, colors, resolved) = tokio::join!(
@@ -1845,14 +1876,8 @@ async fn drops_signed_in() -> bool {
     crate::services::drops_auth_service::DropsAuthService::is_authenticated().await
 }
 
-#[cfg(mobile)]
 async fn selectable_twitch_badges(login: &str) -> Vec<ChatIdentityBadge> {
-    crate::commands::chat_identity::fetch_chat_identity_badges_gql(login.to_string()).await.unwrap_or_default()
-}
-
-#[cfg(not(mobile))]
-async fn selectable_twitch_badges(_login: &str) -> Vec<ChatIdentityBadge> {
-    Vec::new()
+    crate::commands::chat_identity::gql_badge_fetch_for_picker(login).await
 }
 
 #[cfg(test)]
@@ -2789,5 +2814,17 @@ mod tests {
             own.contains("badges: rank_worn(&worn, &rank),") && own.contains("worn_all: worn,"),
             "the file keeps the capped row and the uncapped one"
         );
+    }
+
+    #[test]
+    fn normalize_twitch_chat_color_maps_named_hexes_and_preserves_custom() {
+        assert_eq!(normalize_twitch_chat_color("#1E90FF"), "dodger_blue");
+        assert_eq!(normalize_twitch_chat_color("#8a2be2"), "blue_violet");
+        assert_eq!(normalize_twitch_chat_color("dodger_blue"), "dodger_blue");
+        assert_eq!(normalize_twitch_chat_color("Golden Rod"), "golden_rod");
+        assert_eq!(normalize_twitch_chat_color("#A1B2C3"), "#a1b2c3");
+        assert_eq!(normalize_twitch_chat_color("   "), "");
+        assert_eq!(twitch_chat_color_hex("dodger_blue").as_deref(), Some("#1e90ff"));
+        assert_eq!(twitch_chat_color_hex("#A1B2C3").as_deref(), Some("#a1b2c3"));
     }
 }

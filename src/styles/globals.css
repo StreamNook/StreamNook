@@ -1412,6 +1412,9 @@ html[data-theme-tone="light"] .sn-unread-capsule {
   line-height: 1;
   white-space: nowrap;
 }
+.chat-header-identity .chat-header-pill {
+  padding: 0 7px;
+}
 
 /* The moderator's Chat / Mods switch. Words at rest, icons when the header is
    at its narrowest. */

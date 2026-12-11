@@ -26,6 +26,7 @@ import { ModLogsWidget } from '../chat/ModLogsWidget';
 import { ActivityFeedWidget } from '../activity/ActivityFeedWidget';
 import { startActivityNormalizer, stopActivityNormalizer } from '../../services/activityNormalizer';
 import { useActivityStore } from '../../stores/activityStore';
+import { ensureCosmeticsClosetStarted } from '../../stores/cosmeticsClosetStore';
 import { makeKey, parseKey, sliceLookupKey } from '../../utils/providerKey';
 import GlobalChatSearchModal from '../chat/GlobalChatSearchModal';
 import { routeMultiChatSearchHit } from '../chat/globalSearchRouting';
@@ -451,6 +452,7 @@ export default function MultiChatWindow() {
   useAutomationNotify();
   useEffect(() => {
     startSnippetSync();
+    ensureCosmeticsClosetStarted();
   }, []);
   const [params] = useState<ParsedMultiChatParams>(() => parseMultiChatParams());
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);

@@ -87,6 +87,15 @@ import { RecapProfileSeason } from '../recap/RecapShelf';
 import { useBadgeProgress } from '../../services/badgeProgress';
 import { BadgeProgressBar, BadgeProgressLines } from '../badge/BadgeProgressBar';
 import { ProfileChatPreview } from './profile/ProfileChatPreview';
+import { ClosetSection } from './profile/ClosetSection';
+import {
+  NAMED_TWITCH_CHAT_COLORS,
+  normalizeTwitchChatColor,
+  twitchChatColorHex,
+  type ClosetApplyResult,
+} from '../../stores/cosmeticsClosetStore';
+import { usePicksStore } from '../../mobile/profile/picksStore';
+import type { ExternalPickerView, NamedChatColor, StreamNookPickerView } from '../../types/profileView';
 import { BADGE_GRID, CardTitle, CosmeticSearch, CustomizeGroup, PAINT_GRID, SubTitle } from './profile/CustomizeParts';
 import { matchesCosmetic } from './profile/cosmeticSearch';
 import { setHoveredTheme } from './profile/profilePreview';
@@ -173,6 +182,33 @@ const ProfileSettings = () => {
   // Inner Profile sub-tab. Overview (stats showcase) is the default landing
   // view; Customize holds the identity editor that used to be the whole pane.
   const [profileTab, setProfileTab] = useState<'overview' | 'customize'>('overview');
+  const settingsInitialSection = useAppStore((s) => s.settingsInitialSection);
+  const settingsNavSeq = useAppStore((s) => s.settingsNavSeq);
+  const lastHandledSeqRef = useRef(-1);
+  useEffect(() => {
+    if (!settingsInitialSection?.startsWith('customize')) return;
+    if (lastHandledSeqRef.current === settingsNavSeq) return;
+    lastHandledSeqRef.current = settingsNavSeq;
+    const targetId = settingsInitialSection;
+    setProfileTab('customize');
+    useAppStore.setState({ settingsInitialSection: null });
+    requestAnimationFrame(() => {
+      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, [settingsInitialSection, settingsNavSeq]);
+  const picksExt = usePicksStore((s) => s.ext);
+  const picksSn = usePicksStore((s) => s.sn);
+  const [localChatColor, setLocalChatColor] = useState<string | null>(null);
+  const twitchChatColor = localChatColor ?? picksExt?.chat_color ?? null;
+  const [updatingChatColor, setUpdatingChatColor] = useState<string | null>(null);
+  useEffect(() => {
+    if (profileTab !== 'customize' || !currentUser?.user_id) return;
+    void usePicksStore.getState().loadPicks({
+      userId: currentUser.user_id,
+      login: currentUser.login || currentUser.username || '',
+      displayName: currentUser.display_name || currentUser.login || '',
+    });
+  }, [profileTab, currentUser?.user_id, currentUser?.login, currentUser?.username, currentUser?.display_name]);
   // Capture-progress UI state. `captureStage` drives which sub-component
   // shows: 'recording' = determinate bar tied to elapsed/estimated; one
   // 'finalizing' = indeterminate spinner once the wall-clock has caught
@@ -848,6 +884,124 @@ const ProfileSettings = () => {
       if (mountedRef.current) setUpdatingSeventvBadgeId(null);
     }
   };
+
+  const handleSelectChatColor = async (named: NamedChatColor) => {
+    if (!currentUser?.user_id || updatingChatColor) return;
+    if (twitchChatColor?.toLowerCase() === named.hex.toLowerCase()) return;
+    const prev = twitchChatColor;
+    setLocalChatColor(named.hex);
+    setUpdatingChatColor(named.value);
+    usePicksStore.getState().patchExt((e) => ({ ...e, chat_color: named.hex }));
+    try {
+      await invoke('update_user_chat_color', {
+        targetUserId: currentUser.user_id,
+        color: normalizeTwitchChatColor(named.value),
+      });
+    } catch (err) {
+      setLocalChatColor(prev);
+      usePicksStore.getState().patchExt((e) => ({ ...e, chat_color: prev ?? undefined }));
+      addToast(`Could not update chat color: ${String(err)}`, 'error');
+    } finally {
+      if (mountedRef.current) setUpdatingChatColor(null);
+    }
+  };
+
+  const handleClosetApplied = (res: ClosetApplyResult) => {
+    if (res.twitchBadge) {
+      const tb = res.twitchBadge;
+      setChatIdentityBadges((prev) =>
+        prev.map((b) => ({
+          ...b,
+          is_selected: b.id === tb.setId && b.version === tb.version,
+        })),
+      );
+    }
+    if (res.seventvPaint.status === 'cleared') {
+      setSeventvPaint(null);
+      setAllSeventvPaints((prev) => prev.map((p) => ({ ...p, selected: false })));
+    } else if (res.seventvPaint.status === 'set') {
+      const pid = res.seventvPaint.id;
+      const found = allSeventvPaints.find((p) => p.id === pid) ?? (res.seventvPaint.def as SevenTVPaint | undefined) ?? null;
+      if (found) setSeventvPaint(found);
+      setAllSeventvPaints((prev) => prev.map((p) => ({ ...p, selected: p.id === pid })));
+    }
+    if (res.seventvBadge.status === 'cleared') {
+      setSeventvBadges((prev) => prev.map((b) => ({ ...b, selected: false })));
+      updateProfilePreview({ bumpBadges: true });
+    } else if (res.seventvBadge.status === 'set') {
+      const bid = res.seventvBadge.id;
+      setSeventvBadges((prev) => prev.map((b) => ({ ...b, selected: b.id === bid })));
+      updateProfilePreview({ bumpBadges: true });
+    }
+    if (res.chatColor) {
+      const hex = twitchChatColorHex(res.chatColor) ?? res.chatColor;
+      setLocalChatColor(hex);
+    }
+  };
+
+  const closetExtView: ExternalPickerView = {
+    seventv_signed_in: seventvAuthConnected || Boolean(picksExt?.seventv_signed_in),
+    seventv_user_id: seventvUserId ?? picksExt?.seventv_user_id,
+    paints:
+      allSeventvPaints.length > 0
+        ? allSeventvPaints.map((p) => ({
+            id: p.id,
+            name: p.name,
+            def: p as never,
+            worn: Boolean((p as { selected?: boolean }).selected || seventvPaint?.id === p.id),
+            cannot_wear: !canWear(p),
+          }))
+        : (picksExt?.paints ?? []),
+    seventv_badges:
+      seventvBadges.length > 0
+        ? seventvBadges.map((b) => ({
+            badge: {
+              id: b.id,
+              name: b.name,
+              title: b.tooltip || b.name,
+              url: getBadgeImageUrls(b as never).url4x || '',
+              fallbacks: getBadgeFallbackUrls(b.id).slice(1),
+            },
+            worn: Boolean((b as { selected?: boolean }).selected),
+            cannot_wear: !canWear(b),
+          }))
+        : (picksExt?.seventv_badges ?? []),
+    drops_signed_in: picksExt?.drops_signed_in ?? chatIdentityBadges.length > 0,
+    twitch_selectable:
+      chatIdentityBadges.length > 0 ? chatIdentityBadges : (picksExt?.twitch_selectable ?? []),
+    twitch_earned: picksExt?.twitch_earned ?? [],
+    chat_clients: picksExt?.chat_clients ?? [],
+    chat_color: twitchChatColor ?? undefined,
+    named_colors:
+      picksExt?.named_colors && picksExt.named_colors.length > 0
+        ? picksExt.named_colors
+        : [...NAMED_TWITCH_CHAT_COLORS],
+  };
+
+  const closetSnView: StreamNookPickerView | null = picksSn
+    ? {
+        ...picksSn,
+        badge_hidden: snBadgeOff,
+        badges: picksSn.badges.map((b) => ({
+          ...b,
+          worn: !snBadgeOff && b.slug === wornSnSlug,
+        })),
+      }
+    : streamNookUserNumber !== null
+      ? {
+          badges: ownedBadges.map((c) => ({
+            slug: c.slug,
+            name: c.name,
+            image_url: resolveCosmeticAsset(c, { chatSize: true }) ?? undefined,
+            worn: !snBadgeOff && c.slug === wornSnSlug,
+          })),
+          badge_hidden: snBadgeOff,
+          atmospheres: [],
+          theme: profileTheme,
+          show_chat_toggle: true,
+          chat_atmosphere: chatAtmosphere,
+        }
+      : null;
 
   const handleOpen7TVCosmetics = async () => {
     if (!seventvUserId) return;
@@ -1579,6 +1733,7 @@ const ProfileSettings = () => {
               thirdParty={shownThirdParty}
               displayName={currentUser.display_name || currentUser.login || ''}
               paint={seventvPaint}
+              chatColor={twitchChatColor}
               emotes={previewEmotes}
             />
             {/* The sections, a jump away, with the one in view lit: a big
@@ -1588,6 +1743,16 @@ const ProfileSettings = () => {
             </div>
           </aside>
           <div className="min-w-0 space-y-4 xl:order-1">
+      {currentUser?.user_id && (
+        <ClosetSection
+          userId={currentUser.user_id}
+          login={currentUser.login || currentUser.username || ''}
+          ext={closetExtView}
+          sn={closetSnView}
+          isMember={streamNookUserNumber !== null}
+          onApplied={handleClosetApplied}
+        />
+      )}
       <CustomizeGroup
         title="Badges and paints"
         note="Pick what shows beside your name in chat."
@@ -1876,6 +2041,49 @@ const ProfileSettings = () => {
             {isFetchingIdentity ? 'Loading badges...' : 'No badges available'}
           </p>
         )}
+
+        <div className="mt-4 border-t border-borderSubtle pt-3">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-textMuted">
+              Chat color
+            </span>
+            {twitchChatColor &&
+              !NAMED_TWITCH_CHAT_COLORS.some((c) => c.hex.toLowerCase() === twitchChatColor.toLowerCase()) && (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-textSecondary">
+                  <span
+                    className="inline-block h-3 w-3 rounded-full border border-borderSubtle"
+                    style={{ backgroundColor: twitchChatColor }}
+                  />
+                  Custom {twitchChatColor}
+                </span>
+              )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {(picksExt?.named_colors && picksExt.named_colors.length > 0
+              ? picksExt.named_colors
+              : NAMED_TWITCH_CHAT_COLORS
+            ).map((named) => {
+              const selected = twitchChatColor?.toLowerCase() === named.hex.toLowerCase();
+              return (
+                <Tooltip key={named.value} content={named.label} side="top">
+                  <button
+                    type="button"
+                    disabled={Boolean(updatingChatColor)}
+                    onClick={() => void handleSelectChatColor(named)}
+                    aria-label={named.label}
+                    aria-pressed={selected}
+                    className={`h-6 w-6 rounded-full border transition-transform hover:scale-110 ${
+                      selected
+                        ? 'ring-2 ring-accent ring-offset-2 ring-offset-surface'
+                        : 'border-borderSubtle'
+                    }`}
+                    style={{ backgroundColor: named.hex }}
+                  />
+                </Tooltip>
+              );
+            })}
+          </div>
+        </div>
       </section>
       )}
 

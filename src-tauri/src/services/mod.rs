@@ -286,6 +286,7 @@ pub mod follow_lookup;
 pub mod streamnook_backend;
 pub mod css_fill;
 pub mod cosmetics_registry;
+pub mod cosmetic_closet;
 pub mod member_profile;
 pub mod member_rewards;
 pub mod member_signin;

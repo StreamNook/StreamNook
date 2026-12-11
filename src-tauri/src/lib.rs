@@ -3082,6 +3082,11 @@ pub fn run() {
             grant_own_accolade,
             cosmetics_picker_state,
             external_cosmetics_state,
+            commands::cosmetic_closet::cosmetics_closet_get,
+            commands::cosmetic_closet::cosmetics_closet_save,
+            commands::cosmetic_closet::cosmetics_closet_delete,
+            commands::cosmetic_closet::cosmetics_closet_reorder,
+            commands::cosmetic_closet::cosmetics_closet_apply,
             // Server-controlled client switches
             get_client_config,
             // Drops page model

@@ -38,21 +38,30 @@ fn create_gql_headers(token: &str) -> HeaderMap {
     headers
 }
 
-/// Try to update badge via direct GQL mutation (fast path)
-/// Returns Ok(true) if successful, Ok(false) if should fallback, Err on actual error
-async fn try_gql_badge_update(badge_id: &str, badge_version: &str) -> Result<bool, String> {
-    // Try to get drops token - if not available, return false to trigger fallback
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum GqlBadgeUpdateOutcome {
+    Ok,
+    NoDropsAuth,
+    GqlError(String),
+    Http(u16),
+    Network(String),
+}
+
+pub(crate) async fn gql_badge_update_checked(
+    badge_id: &str,
+    badge_version: &str,
+) -> GqlBadgeUpdateOutcome {
     let token = match DropsAuthService::get_token().await {
         Ok(t) => t,
         Err(_) => {
-            debug!("[ChatIdentity] No drops auth token available, will use browser fallback");
-            return Ok(false);
+            debug!("[ChatIdentity] No drops auth token available");
+            return GqlBadgeUpdateOutcome::NoDropsAuth;
         }
     };
 
     debug!(
-        "[ChatIdentity] Attempting fast GQL badge update for '{}'",
-        badge_id
+        "[ChatIdentity] Attempting fast GQL badge update for '{}/{}'",
+        badge_id, badge_version
     );
 
     let client = crate::services::http::client().clone();
@@ -81,51 +90,55 @@ async fn try_gql_badge_update(badge_id: &str, badge_version: &str) -> Result<boo
     {
         Ok(r) => r,
         Err(e) => {
-            debug!(
-                "[ChatIdentity] GQL request failed: {}, will use browser fallback",
-                e
-            );
-            return Ok(false);
+            debug!("[ChatIdentity] GQL request failed: {}", e);
+            return GqlBadgeUpdateOutcome::Network(e.to_string());
         }
     };
 
     let status = response.status();
-
     if !status.is_success() {
-        debug!(
-            "[ChatIdentity] GQL returned {}, will use browser fallback",
-            status
-        );
-        return Ok(false);
+        debug!("[ChatIdentity] GQL returned {}", status);
+        return GqlBadgeUpdateOutcome::Http(status.as_u16());
     }
 
     let response_text = match response.text().await {
         Ok(t) => t,
         Err(e) => {
-            debug!(
-                "[ChatIdentity] Failed to read GQL response: {}, will use browser fallback",
-                e
-            );
-            return Ok(false);
+            debug!("[ChatIdentity] Failed to read GQL response: {}", e);
+            return GqlBadgeUpdateOutcome::Network(e.to_string());
         }
     };
 
-    // Check for GraphQL errors
     if let Ok(json) = serde_json::from_str::<serde_json::Value>(&response_text) {
-        if json.get("errors").is_some() {
-            debug!("[ChatIdentity] GQL returned errors, will use browser fallback");
-            return Ok(false);
+        if let Some(errors) = json.get("errors") {
+            let msg = errors
+                .as_array()
+                .and_then(|arr| arr.first())
+                .and_then(|e| e.get("message"))
+                .and_then(|m| m.as_str())
+                .unwrap_or("GraphQL error")
+                .to_string();
+            debug!("[ChatIdentity] GQL returned errors: {}", msg);
+            return GqlBadgeUpdateOutcome::GqlError(msg);
         }
 
         if json.get("data").is_some() {
             debug!("[ChatIdentity] GQL badge update successful!");
-            return Ok(true);
+            return GqlBadgeUpdateOutcome::Ok;
         }
     }
 
-    // Unexpected response format
-    debug!("[ChatIdentity] Unexpected GQL response format, will use browser fallback");
-    Ok(false)
+    debug!("[ChatIdentity] Unexpected GQL response format");
+    GqlBadgeUpdateOutcome::GqlError("Unexpected GQL response format".to_string())
+}
+
+/// Try to update badge via direct GQL mutation (fast path)
+/// Returns Ok(true) if successful, Ok(false) if should fallback, Err on actual error
+async fn try_gql_badge_update(badge_id: &str, badge_version: &str) -> Result<bool, String> {
+    match gql_badge_update_checked(badge_id, badge_version).await {
+        GqlBadgeUpdateOutcome::Ok => Ok(true),
+        _ => Ok(false),
+    }
 }
 
 // ============================================================================
@@ -197,6 +210,51 @@ struct GQLBadge {
     image_4x: Option<String>,
 }
 
+fn map_gql_badges(
+    available_badges: Vec<GQLBadge>,
+    selected_badge: Option<(String, String)>,
+) -> Vec<ChatIdentityBadge> {
+    let badges: Vec<ChatIdentityBadge> = available_badges
+        .into_iter()
+        .map(|b| {
+            let is_selected = selected_badge
+                .as_ref()
+                .is_some_and(|(sel_id, sel_ver)| sel_id == &b.set_id && sel_ver == &b.version);
+            ChatIdentityBadge {
+                id: b.set_id.clone(),
+                version: b.version,
+                title: b.title.unwrap_or_else(|| b.set_id.clone()),
+                image_url: b.image_4x.or(b.image_2x).or(b.image_1x).unwrap_or_else(|| {
+                    format!("https://static-cdn.jtvnw.net/badges/v1/{}/3", b.set_id)
+                }),
+                is_selected,
+            }
+        })
+        .collect();
+
+    let mut seen = std::collections::HashSet::new();
+    let mut sorted_badges: Vec<ChatIdentityBadge> = badges
+        .into_iter()
+        .filter(|b| seen.insert((b.id.clone(), b.version.clone())))
+        .collect();
+
+    sorted_badges.sort_by(|a, b| {
+        if a.is_selected && !b.is_selected {
+            std::cmp::Ordering::Less
+        } else if !a.is_selected && b.is_selected {
+            std::cmp::Ordering::Greater
+        } else {
+            a.title.to_lowercase().cmp(&b.title.to_lowercase())
+        }
+    });
+
+    sorted_badges
+}
+
+pub(crate) async fn gql_badge_fetch_for_picker(username: &str) -> Vec<ChatIdentityBadge> {
+    try_gql_badge_fetch(username).await.ok().flatten().unwrap_or_default()
+}
+
 /// Try to fetch badges via GQL (fast path)
 /// Returns Ok(Some(badges)) if successful, Ok(None) if should fallback
 async fn try_gql_badge_fetch(username: &str) -> Result<Option<Vec<ChatIdentityBadge>>, String> {
@@ -205,8 +263,6 @@ async fn try_gql_badge_fetch(username: &str) -> Result<Option<Vec<ChatIdentityBa
         username
     );
 
-    // Get drops auth token - this is required for GQL to work properly
-    // Falls back to browser if user hasn't enabled drops feature
     let token = match DropsAuthService::get_token().await {
         Ok(t) => t,
         Err(_) => {
@@ -217,8 +273,7 @@ async fn try_gql_badge_fetch(username: &str) -> Result<Option<Vec<ChatIdentityBa
 
     let client = crate::services::http::client().clone();
 
-    // ChatSettings_Badges returns both availableBadges AND selectedBadge in one query
-    let (available_badges, selected_badge_id) =
+    let (available_badges, selected_badge) =
         match fetch_badge_collection(&client, username, &token).await {
             Ok(result) => result,
             Err(e) => {
@@ -235,41 +290,7 @@ async fn try_gql_badge_fetch(username: &str) -> Result<Option<Vec<ChatIdentityBa
         return Ok(None);
     }
 
-    // Convert to ChatIdentityBadge format with selection state
-    let badges: Vec<ChatIdentityBadge> = available_badges
-        .into_iter()
-        .map(|b| {
-            let is_selected = selected_badge_id
-                .as_ref()
-                .is_some_and(|sel| sel == &b.set_id);
-            ChatIdentityBadge {
-                id: b.set_id.clone(),
-                version: b.version,
-                title: b.title.unwrap_or_else(|| b.set_id.clone()),
-                image_url: b.image_4x.or(b.image_2x).or(b.image_1x).unwrap_or_else(|| {
-                    format!("https://static-cdn.jtvnw.net/badges/v1/{}/3", b.set_id)
-                }),
-                is_selected,
-            }
-        })
-        .collect();
-
-    // Twitch has been seen listing a badge twice; one tile per set and version.
-    let mut seen = std::collections::HashSet::new();
-    let badges: Vec<ChatIdentityBadge> =
-        badges.into_iter().filter(|b| seen.insert((b.id.clone(), b.version.clone()))).collect();
-
-    // Sort: selected first, then alphabetically by title
-    let mut sorted_badges = badges;
-    sorted_badges.sort_by(|a, b| {
-        if a.is_selected && !b.is_selected {
-            std::cmp::Ordering::Less
-        } else if !a.is_selected && b.is_selected {
-            std::cmp::Ordering::Greater
-        } else {
-            a.title.to_lowercase().cmp(&b.title.to_lowercase())
-        }
-    });
+    let sorted_badges = map_gql_badges(available_badges, selected_badge);
 
     debug!(
         "[ChatIdentity] GQL fetch successful! Found {} badges",
@@ -296,12 +317,12 @@ pub(crate) async fn fetch_badge_collection_ids(
 }
 
 /// Fetch available badges and selected badge via ChatSettings_Badges query
-/// Returns (available_badges, selected_badge_set_id)
+/// Returns (available_badges, selected_badge_set_id_and_version)
 async fn fetch_badge_collection(
     client: &Client,
     username: &str,
     token: &str,
-) -> Result<(Vec<GQLBadge>, Option<String>), String> {
+) -> Result<(Vec<GQLBadge>, Option<(String, String)>), String> {
     let request = BadgeCollectionRequest {
         operation_name: "ChatSettings_Badges".to_string(),
         variables: BadgeCollectionVariables {
@@ -343,8 +364,8 @@ async fn fetch_badge_collection(
 
     match current_user {
         Some(user) => {
-            let selected_id = user.selected_badge.map(|b| b.set_id);
-            Ok((user.available_badges, selected_id))
+            let selected = user.selected_badge.map(|b| (b.set_id, b.version));
+            Ok((user.available_badges, selected))
         }
         None => Err("No currentUser in response - user may not be authenticated".to_string()),
     }
@@ -1041,5 +1062,33 @@ mod tests {
                 "https://static-cdn.jtvnw.net/badges/v1/a/3".to_string()
             )]
         );
+    }
+
+    #[test]
+    fn selected_badge_matches_set_id_and_version_exactly() {
+        let gql = |set_id: &str, version: &str, title: &str| GQLBadge {
+            set_id: set_id.into(),
+            version: version.into(),
+            title: Some(title.into()),
+            image_1x: Some(format!("https://cdn/{set_id}-{version}-1x")),
+            image_2x: None,
+            image_4x: None,
+        };
+        let mapped = map_gql_badges(
+            vec![
+                gql("predictions", "blue-1", "Predictions Blue"),
+                gql("predictions", "pink-2", "Predictions Pink"),
+                gql("glhf-pledge", "1", "GLHF Pledge"),
+            ],
+            Some(("predictions".into(), "pink-2".into())),
+        );
+        let selected: Vec<(&str, &str)> = mapped
+            .iter()
+            .filter(|b| b.is_selected)
+            .map(|b| (b.id.as_str(), b.version.as_str()))
+            .collect();
+        assert_eq!(selected, vec![("predictions", "pink-2")]);
+        assert_eq!(mapped[0].id, "predictions");
+        assert_eq!(mapped[0].version, "pink-2");
     }
 }

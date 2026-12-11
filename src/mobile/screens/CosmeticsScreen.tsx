@@ -21,7 +21,17 @@
 // through Helix (`update_user_chat_color`).
 import React, { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { ArrowLeft, Lock, Prohibit } from 'phosphor-react';
+import { ArrowLeft, CircleNotch, FloppyDisk, Lock, Plus, Prohibit, WarningCircle } from 'phosphor-react';
+import {
+  buildLookFromPickerState,
+  diagnoseLookIssues,
+  ensureCosmeticsClosetStarted,
+  formatClosetApplySummary,
+  MAX_CLOSET_LOOKS,
+  twitchChatColorHex,
+  useCosmeticsClosetStore,
+} from '../../stores/cosmeticsClosetStore';
+import { computePaintStyle } from '../../services/seventvService';
 import { useAppStore } from '../../stores/AppStore';
 import { setOwnThemeHiddenInChat } from '../../stores/chatUserStore';
 import { useMobileNavStore } from '../navStore';
@@ -383,7 +393,10 @@ export const CosmeticsScreen: React.FC = () => {
     const before = ext;
     patchExt((e) => ({
       ...e,
-      twitch_selectable: e.twitch_selectable.map((b) => ({ ...b, is_selected: b.id === badge.id })),
+      twitch_selectable: e.twitch_selectable.map((b) => ({
+        ...b,
+        is_selected: b.id === badge.id && b.version === badge.version,
+      })),
     }));
     try {
       await invoke('update_chat_identity_gql', { badgeId: badge.id, badgeVersion: badge.version });
@@ -416,6 +429,47 @@ export const CosmeticsScreen: React.FC = () => {
   const chatHex = ext?.chat_color?.toLowerCase();
   const currentColor = ext?.named_colors.find((c) => c.hex.toLowerCase() === chatHex);
   const previewBadges = wornPreviewBadges(sn, ext);
+  const closetLooks = useCosmeticsClosetStore((s) => s.looks);
+  const applyingLookId = useCosmeticsClosetStore((s) => s.applyingLookId);
+  const shadowMode = useAppStore((s) => s.settings.cosmetics?.paint_shadows) ?? 'all';
+  const [savingClosetOpen, setSavingClosetOpen] = useState(false);
+  const [closetDraftName, setClosetDraftName] = useState('');
+  const [savingCloset, setSavingCloset] = useState(false);
+
+  React.useEffect(() => {
+    ensureCosmeticsClosetStarted();
+  }, []);
+
+  const handleSaveClosetLook = async () => {
+    const trimmed = closetDraftName.trim();
+    if (!trimmed || savingCloset) return;
+    setSavingCloset(true);
+    try {
+      const draft = buildLookFromPickerState(trimmed, ext, sn);
+      await useCosmeticsClosetStore.getState().saveLook(draft);
+      setClosetDraftName('');
+      setSavingClosetOpen(false);
+      addToast(`Saved "${draft.name}" to your Closet.`, 'success');
+    } catch (err) {
+      addToast(String(err), 'error');
+    } finally {
+      setSavingCloset(false);
+    }
+  };
+
+  const handleApplyClosetLook = async (lookId: string) => {
+    if (!userId || applyingLookId) return;
+    try {
+      const res = await useCosmeticsClosetStore.getState().applyLook(lookId, userId, login);
+      const summary = formatClosetApplySummary(res);
+      addToast(
+        summary.message,
+        summary.kind === 'error' ? 'error' : summary.kind === 'warning' ? 'warning' : 'success',
+      );
+    } catch (err) {
+      addToast(String(err), 'error');
+    }
+  };
 
   return (
     <DrillInScreen
@@ -491,6 +545,107 @@ export const CosmeticsScreen: React.FC = () => {
         className="flex-1 min-h-0 overflow-y-auto px-4"
         style={{ paddingBottom: 'calc(var(--sn-safe-b, 0px) + 32px)' }}
       >
+        {userId && (
+          <div className="mb-3">
+            <div className="flex items-center gap-2 overflow-x-auto scrollbar-none -mx-4 px-4 py-1">
+              <button
+                type="button"
+                disabled={closetLooks.length >= MAX_CLOSET_LOOKS}
+                onClick={() => setSavingClosetOpen((v) => !v)}
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-accent/40 bg-accent/15 px-3 text-xs font-semibold text-accent disabled:opacity-45"
+              >
+                <Plus size={14} weight="bold" aria-hidden />
+                Save look
+              </button>
+              {closetLooks.map((look) => {
+                const issues = diagnoseLookIssues(look, ext, sn);
+                const busy = applyingLookId === look.id;
+                const paintVal = look.seventvPaint.mode === 'set' ? look.seventvPaint.value : null;
+                const lookPaint = paintVal
+                  ? ext?.paints.find((p) => p.id === paintVal.id) ?? null
+                  : null;
+                const lookColorHex =
+                  look.chatColor.mode === 'set'
+                    ? twitchChatColorHex(look.chatColor.value) ?? color
+                    : color;
+                const twVal = look.twitchBadge.mode === 'set' ? look.twitchBadge.value : null;
+                const twUrl = twVal
+                  ? twVal.imageUrl ||
+                    ext?.twitch_selectable.find(
+                      (b) => b.id === twVal.setId && b.version === twVal.version,
+                    )?.image_url
+                  : undefined;
+                const stvVal = look.seventvBadge.mode === 'set' ? look.seventvBadge.value : null;
+                const stvUrl = stvVal
+                  ? stvVal.imageUrl ||
+                    ext?.seventv_badges.find((b) => b.badge.id === stvVal.id)?.badge.url
+                  : undefined;
+                return (
+                  <button
+                    key={look.id}
+                    type="button"
+                    disabled={Boolean(applyingLookId)}
+                    onClick={() => void handleApplyClosetLook(look.id)}
+                    className="inline-flex min-h-[44px] max-w-[180px] shrink-0 items-center gap-1.5 rounded-full border border-borderSubtle bg-tertiary px-3 text-xs font-semibold disabled:opacity-50"
+                  >
+                    {busy ? (
+                      <CircleNotch size={13} className="shrink-0 animate-spin text-accent" aria-hidden />
+                    ) : (
+                      <>
+                        {twUrl && <img src={twUrl} alt="" className="h-3.5 w-3.5 shrink-0 object-contain" />}
+                        {stvUrl && <img src={stvUrl} alt="" className="h-3.5 w-3.5 shrink-0 object-contain" />}
+                      </>
+                    )}
+                    <span
+                      className="min-w-0 truncate"
+                      style={
+                        lookPaint
+                          ? computePaintStyle(lookPaint.def as never, lookColorHex, shadowMode)
+                          : { color: lookColorHex }
+                      }
+                    >
+                      {look.name}
+                    </span>
+                    {issues.length > 0 && (
+                      <WarningCircle size={13} weight="bold" className="shrink-0 text-warning" aria-hidden />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {savingClosetOpen && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleSaveClosetLook();
+                }}
+                className="mt-2 flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={closetDraftName}
+                  onChange={(e) => setClosetDraftName(e.target.value)}
+                  maxLength={40}
+                  placeholder="Look name..."
+                  aria-label="Closet look name"
+                  className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-borderSubtle bg-tertiary px-3 text-sm text-textPrimary placeholder:text-textMuted focus:border-accent/60 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!closetDraftName.trim() || savingCloset}
+                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/15 px-3.5 text-xs font-semibold text-accent disabled:opacity-45"
+                >
+                  {savingCloset ? (
+                    <CircleNotch size={14} className="animate-spin" aria-hidden />
+                  ) : (
+                    <FloppyDisk size={14} weight="bold" aria-hidden />
+                  )}
+                  Save
+                </button>
+              </form>
+            )}
+          </div>
+        )}
         {userId && (
           <>
             <SectionHeader title="Profile" brand="twitch" className="mt-2 mb-3" />

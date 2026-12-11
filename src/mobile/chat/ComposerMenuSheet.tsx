@@ -1,7 +1,7 @@
 // The menu behind the composer's trailing button when there is nothing to send.
 // Send and this share one slot, so the composer never carries a dead button.
 import React, { useMemo, useRef, useState } from 'react';
-import { ArrowsClockwise, ArrowsLeftRight, Bell, BellSlash, BookmarkSimple, Tray, CaretRight, ChatsCircle, Funnel, GearSix, Heart, HeartBreak, MagnifyingGlass, PencilSimpleLine, PushPin, ShieldCheck, SlidersHorizontal, Terminal, Translate, X } from 'phosphor-react';
+import { ArrowsClockwise, ArrowsLeftRight, Bell, BellSlash, BookmarkSimple, Tray, CaretRight, ChatsCircle, Funnel, GearSix, Heart, HeartBreak, MagnifyingGlass, Palette, PencilSimpleLine, PushPin, ShieldCheck, SlidersHorizontal, Terminal, Translate, X } from 'phosphor-react';
 import { invoke } from '@tauri-apps/api/core';
 import {
   Fingerprint as ModeUnique,
@@ -22,7 +22,9 @@ import { useChatTabsStore } from './chatTabsStore';
 import { ChatFromSheet } from './ChatFromSheet';
 import { ChatSettingsSheet } from './ChatSettingsSheet';
 import { MobileChatFilterSheet } from './MobileChatFilterSheet';
+import { MobileChatIdentitySheet } from './MobileChatIdentitySheet';
 import { MobileChatSearchSheet } from './MobileChatSearchSheet';
+import { useMobileNavStore } from '../navStore';
 import {
   useActiveLocalViews,
   useSavedChatFilterId,
@@ -123,7 +125,9 @@ export const ComposerMenuSheet: React.FC<Props> = ({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const pendingSheetRef = useRef<'filters' | 'search' | 'profiles' | null>(null);
+  const [identityOpen, setIdentityOpen] = useState(false);
+  const pendingSheetRef = useRef<'filters' | 'search' | 'profiles' | 'identity' | null>(null);
+  const currentUser = useAppStore((s) => s.currentUser);
   const { profile: activeProfile } = useChatProfileControl();
 
   const effectiveSliceKey =
@@ -251,6 +255,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
         if (next === 'filters') setFilterOpen(true);
         else if (next === 'search') setSearchOpen(true);
         else if (next === 'profiles') onOpenProfiles?.();
+        else if (next === 'identity') setIdentityOpen(true);
       }}
       title={activeLabel ?? 'Chat'}
       maxHeightFraction={0.5}
@@ -458,6 +463,19 @@ export const ComposerMenuSheet: React.FC<Props> = ({
           </GroupRow>
         )}
 
+        {provider === 'twitch' && Boolean(currentUser?.user_id) && (
+          <GroupRow
+            onClick={() => {
+              pendingSheetRef.current = 'identity';
+              onClose();
+            }}
+            icon={<Palette size={ICON} className="text-textSecondary" />}
+            trailing={<CaretRight size={16} className="text-textMuted" />}
+          >
+            Chat identity & Closet
+          </GroupRow>
+        )}
+
         {onOpenProfiles && (
           <GroupRow
             onClick={() => {
@@ -630,6 +648,11 @@ export const ComposerMenuSheet: React.FC<Props> = ({
       onClose={() => setSearchOpen(false)}
       sliceKey={effectiveSliceKey}
       channelLabel={activeLabel}
+    />
+    <MobileChatIdentitySheet
+      open={identityOpen}
+      onClose={() => setIdentityOpen(false)}
+      onManageInEditProfile={() => useMobileNavStore.getState().setCosmeticsOpen(true)}
     />
     {streamTab && (
       <ChatFromSheet

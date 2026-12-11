@@ -765,6 +765,7 @@ export interface CosmeticsSettings {
   // When a 7TV picture moves: 'always', 'hover' (focal surfaces move, lists
   // on hover) or 'never'. Default 'always'. Separate from motion_mode.
   profile_picture_animation?: 'always' | 'hover' | 'never';
+  looks?: import('./cosmeticCloset').CosmeticLook[];
 }
 
 // Account automations. Mirrored in models/automations.rs. Rust owns every

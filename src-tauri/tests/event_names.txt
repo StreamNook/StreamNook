@@ -46,6 +46,8 @@ chat-rebuilt
 chat-restriction-changed
 chat-tabs
 clip-session://changed
+cosmetics-closet://applied
+cosmetics-closet://changed
 discord-presence://changed
 discord-presence://page
 drop-claimed

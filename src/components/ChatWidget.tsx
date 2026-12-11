@@ -14,6 +14,7 @@ import {
 import ChatFilterPopover from './chat/ChatFilterPopover';
 import ChatFilterStrip from './chat/ChatFilterStrip';
 import ChatProfilePopover from './chat/ChatProfilePopover';
+import ChatIdentityPopover from './chat/ChatIdentityPopover';
 import { ChatProfileProvider } from './chat/ChatProfileContext';
 import {
   useChatProfileControl,
@@ -6691,6 +6692,9 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
                   )}
                   {activeView !== 'modroom' && (
                     <>
+                  {isTwitch && isAuthenticated && Boolean(currentUser?.user_id) && (
+                    <ChatIdentityPopover variant="header" />
+                  )}
                   <ChatProfilePopover />
                   <ChatFilterPopover
                     channelKey={panelChannelKey}

@@ -45,6 +45,7 @@ import { registerChatSearchController } from '../../keybindings/chatSearchContro
 import ChatFilterPopover from '../chat/ChatFilterPopover';
 import ChatFilterStrip from '../chat/ChatFilterStrip';
 import ChatProfilePopover from '../chat/ChatProfilePopover';
+import ChatIdentityPopover from '../chat/ChatIdentityPopover';
 import { ChatProfileProvider } from '../chat/ChatProfileContext';
 import {
   useChatProfileControl,
@@ -810,6 +811,7 @@ function BlendedChatPaneInner({
   const isOn = useCallback((c: BlendedChannel) => !deselected.has(sourceKey(c)), [deselected]);
   const selected = useMemo(() => channels.filter(isOn), [channels, isOn]);
   const accountId = useAppStore((s) => s.currentUser?.user_id);
+  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const twitchRooms = useMemo(
     () => readOnly ? [] : channels.filter((c) => provOf(c) === 'twitch').map((c) => c.channel),
     [channels, readOnly],
@@ -1147,6 +1149,7 @@ function BlendedChatPaneInner({
               Blended chat · {channels.length} {channels.length === 1 ? 'room' : 'rooms'}
             </span>
             <div className="flex shrink-0 items-center gap-1.5">
+              {isAuthenticated && Boolean(accountId) && <ChatIdentityPopover variant="bar" />}
               <ChatProfilePopover variant="bar" />
               <ChatFilterPopover
                 channelKey="blended"
