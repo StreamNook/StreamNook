@@ -6,35 +6,33 @@ import fixture from '../themes/chatBackgroundStrength.fixture.json';
 import {
   CHAT_BACKGROUND_LAYERS,
   CHAT_BACKGROUND_PRESETS,
+  FINE_PATTERN_MAX_STRENGTH,
   MAX_CHAT_BACKGROUND_STRENGTH,
+  TEXT_FLOOR,
   chatBackgroundContrasts,
+  chatBackgroundFallbackStrengths,
+  chatBackgroundFaint,
   chatBackgroundGrounds,
-  chatBackgroundStrength,
-  chatBackgroundSteps,
+  chatBackgroundLightness,
+  chatBackgroundLimit,
+  chatBackgroundStrengths,
+  minLightnessSteps,
   type ChatBackgroundLayer,
   type ChatBackgroundPreset,
+  type ChatBackgroundStrengths,
 } from '../themes/chatBackgroundStrength';
 import { CHAT_BACKGROUND_OPTIONS, chatBackgroundAttr, normalizeChatBackground } from './chatBackground';
 
 const css = readFileSync(join(__dirname, '../styles/globals.css'), 'utf8');
-const themeIndexSource = readFileSync(join(__dirname, '../themes/index.ts'), 'utf8');
 const LIGHT_THEMES = new Set(['solarized-sand', 'catppuccin-latte']);
-const MIN_STEPS = 3;
-const STRENGTH_FIXTURE = fixture as Record<string, number>;
+const STRENGTH_FIXTURE = fixture as Record<string, ChatBackgroundStrengths>;
 
-const TIGHT_THEMES: Record<string, { reason: string; floors: Partial<Record<ChatBackgroundPreset, number>> }> = {
-  'catppuccin-latte': {
-    reason: 'light ground whose secondary text leaves almost no contrast headroom above 4.5:1',
-    floors: { gradient: 1.5, dots: 1, grid: 1, mesh: 1.5 },
-  },
-  nord: {
-    reason: 'secondary text sits just above 4.5:1 on its grounds',
-    floors: { gradient: 2.4, dots: 2.5, grid: 2.5, mesh: 2.5 },
-  },
-  everforest: {
-    reason: 'secondary text sits just above 4.5:1 on its grounds',
-    floors: { gradient: 2.7, dots: 2.5, grid: 2.5, mesh: 2.7 },
-  },
+const TIGHT_THEMES: Record<string, ChatBackgroundPreset[]> = {
+  dracula: ['gradient', 'mesh'],
+  nord: ['gradient', 'dots', 'grid', 'mesh'],
+  monokai: ['gradient', 'mesh'],
+  'catppuccin-latte': ['gradient', 'dots', 'grid', 'mesh', 'vignette'],
+  everforest: ['gradient', 'dots', 'grid', 'mesh'],
 };
 
 const PRESETS = CHAT_BACKGROUND_OPTIONS.map((o) => o.value).filter((v) => v !== 'default') as ChatBackgroundPreset[];
@@ -46,24 +44,31 @@ function ruleBody(selector: string): string {
   return match[1];
 }
 
-const FACTOR = '(?:var\\(--chat-bg-strength, 1\\)|min\\(var\\(--chat-bg-strength, 1\\), ([\\d.]+)\\))';
+const FACTOR =
+  '(?:var\\(--chat-bg-strength-([a-z]+), 1\\)|min\\(var\\(--chat-bg-strength-([a-z]+), 1\\), ([\\d.]+)\\))';
 const MIX = new RegExp(`color-mix\\(in srgb, var\\(--color-([a-z-]+)\\) calc\\(([\\d.]+)% \\* ${FACTOR}\\), transparent\\)`, 'g');
 const BLACK = new RegExp(`rgba\\(0, 0, 0, calc\\(([\\d.]+) \\* ${FACTOR}\\)\\)`, 'g');
 
-function layersOf(body: string): ChatBackgroundLayer[] {
-  const layers: ChatBackgroundLayer[] = [];
+interface PaintedLayer extends ChatBackgroundLayer {
+  variable: string;
+}
+
+function layersOf(body: string): PaintedLayer[] {
+  const layers: PaintedLayer[] = [];
   for (const m of body.matchAll(MIX)) {
     layers.push({
       token: m[1] as ChatBackgroundLayer['token'],
       alpha: parseFloat(m[2]) / 100,
-      maxStrength: m[3] ? parseFloat(m[3]) : MAX_CHAT_BACKGROUND_STRENGTH,
+      maxStrength: m[5] ? parseFloat(m[5]) : MAX_CHAT_BACKGROUND_STRENGTH,
+      variable: m[3] ?? m[4],
     });
   }
   for (const m of body.matchAll(BLACK)) {
     layers.push({
       token: 'black',
       alpha: parseFloat(m[1]),
-      maxStrength: m[2] ? parseFloat(m[2]) : MAX_CHAT_BACKGROUND_STRENGTH,
+      maxStrength: m[4] ? parseFloat(m[4]) : MAX_CHAT_BACKGROUND_STRENGTH,
+      variable: m[2] ?? m[3],
     });
   }
   const expressions = body.match(/color-mix\(|rgba?\(|hsla?\(|hwb\(|oklch\(|oklab\(|lab\(|lch\(|color\(|#[0-9a-f]{3,8}\b/gi) ?? [];
@@ -79,6 +84,7 @@ function cssLayers(preset: string, light: boolean): ChatBackgroundLayer[] {
       ? layersOf(ruleBody('html[data-theme-tone="light"] [data-chat-bg="vignette"]'))
       : layersOf(ruleBody(`[data-chat-bg="${preset}"]`));
   expect(found.length, `${preset} has no parsed layer`).toBeGreaterThan(0);
+  for (const layer of found) expect(layer.variable, `${preset} reads its own strength`).toBe(preset);
   const strongest = new Map<string, ChatBackgroundLayer>();
   for (const layer of found) {
     const seen = strongest.get(layer.token);
@@ -143,8 +149,11 @@ describe('chat background styles', () => {
     expect(() =>
       layersOf('background-image: linear-gradient(color-mix(in srgb, var(--color-accent) 4%, transparent), transparent);'),
     ).toThrow();
-    expect(
+    expect(() =>
       layersOf('background-image: linear-gradient(rgba(0, 0, 0, calc(0.35 * var(--chat-bg-strength, 1))), transparent);'),
+    ).toThrow();
+    expect(
+      layersOf('background-image: linear-gradient(rgba(0, 0, 0, calc(0.35 * var(--chat-bg-strength-vignette, 1))), transparent);'),
     ).toHaveLength(1);
   });
 });
@@ -158,54 +167,125 @@ describe('chat background strength per theme', () => {
     }
   });
 
-  it('matches the committed fixture the phones mirror', () => {
+  it('matches the committed fixture the phones mirror: theme, then style, then strength', () => {
     for (const theme of themes.themes) {
-      expect(chatBackgroundStrength(theme), theme.id).toBe(STRENGTH_FIXTURE[theme.id]);
+      expect(Object.keys(STRENGTH_FIXTURE[theme.id]).sort(), theme.id).toEqual([...CHAT_BACKGROUND_PRESETS].sort());
+      expect(chatBackgroundStrengths(theme), theme.id).toEqual(STRENGTH_FIXTURE[theme.id]);
     }
   });
 
   it('keeps primary and secondary text at 4.5:1 for every style on every ground that reads at 4.5:1 without one, striped rows included', () => {
+    const scaled = (k: ChatBackgroundStrengths, fraction: number): ChatBackgroundStrengths => ({
+      gradient: k.gradient * fraction,
+      dots: k.dots * fraction,
+      grid: k.grid * fraction,
+      mesh: k.mesh * fraction,
+      vignette: k.vignette * fraction,
+    });
     let checked = 0;
     for (const theme of themes.themes) {
       const k = STRENGTH_FIXTURE[theme.id];
       for (const reading of chatBackgroundContrasts(theme.palette, k)) {
-        expect(reading.ratio, `${theme.id} ${reading.preset} ${reading.token} ${reading.ground} ${reading.text}`).toBeGreaterThanOrEqual(4.5);
+        expect(reading.ratio, `${theme.id} ${reading.preset} ${reading.token} ${reading.ground} ${reading.text}`).toBeGreaterThanOrEqual(TEXT_FLOOR);
         checked += 1;
       }
       for (const fraction of [0, 0.25, 0.5, 0.75]) {
-        for (const reading of chatBackgroundContrasts(theme.palette, k * fraction)) {
-          expect(reading.ratio, `${theme.id} at ${fraction} of its strength`).toBeGreaterThanOrEqual(4.5);
+        for (const reading of chatBackgroundContrasts(theme.palette, scaled(k, fraction))) {
+          expect(reading.ratio, `${theme.id} at ${fraction} of its strength`).toBeGreaterThanOrEqual(TEXT_FLOOR);
         }
       }
     }
     expect(checked).toBeGreaterThan(0);
   });
 
-  it('shows every style on every theme by at least 3 of 255 steps, bar the listed tight themes', () => {
+  it('gives each style the most it can carry alone, so the tightest style never dims the others', () => {
     for (const theme of themes.themes) {
       const k = STRENGTH_FIXTURE[theme.id];
-      const tight = TIGHT_THEMES[theme.id];
       for (const preset of PRESETS) {
-        const steps = chatBackgroundSteps(theme.palette, preset, k);
-        const floor = tight?.floors[preset];
-        if (floor === undefined) {
-          expect(steps, `${theme.id} ${preset}`).toBeGreaterThanOrEqual(MIN_STEPS);
-        } else {
-          expect(steps, `${theme.id} ${preset} (${tight.reason})`).toBeGreaterThanOrEqual(floor);
-          expect(steps, `${theme.id} ${preset} no longer tight`).toBeLessThan(MIN_STEPS);
-        }
+        const top = Math.max(...CHAT_BACKGROUND_LAYERS[preset][chatBackgroundGrounds(theme.palette).light ? 'light' : 'dark'].map((l) => l.maxStrength));
+        if (k[preset] >= top) continue;
+        const more = { ...k, [preset]: k[preset] + 0.01 };
+        const worst = Math.min(...chatBackgroundContrasts(theme.palette, more).filter((c) => c.preset === preset).map((c) => c.ratio));
+        expect(worst, `${theme.id} ${preset} has room left`).toBeLessThan(TEXT_FLOOR);
+      }
+    }
+    const latte = chatBackgroundStrengths(themes.themes.find((t) => t.id === 'catppuccin-latte')!);
+    expect(latte.dots).toBeGreaterThan(latte.vignette);
+    expect(latte.gradient).toBeGreaterThan(latte.vignette);
+    const sand = chatBackgroundStrengths(themes.themes.find((t) => t.id === 'solarized-sand')!);
+    expect(sand.gradient).toBeGreaterThan(sand.mesh);
+  });
+
+  it('shows every style on every theme by its perceived lightness change, bar the computed tight list', () => {
+    const tightFound: Record<string, ChatBackgroundPreset[]> = {};
+    for (const theme of themes.themes) {
+      for (const preset of PRESETS) {
+        const change = chatBackgroundLightness(theme.palette, preset, STRENGTH_FIXTURE[theme.id][preset]);
+        if (change < minLightnessSteps(preset)) (tightFound[theme.id] ??= []).push(preset);
+      }
+    }
+    expect(tightFound).toEqual(TIGHT_THEMES);
+  });
+
+  it('explains every tight theme by the layer and ground that stop it', () => {
+    for (const [id, presets] of Object.entries(TIGHT_THEMES)) {
+      const theme = themes.themes.find((t) => t.id === id)!;
+      for (const preset of presets) {
+        const limit = chatBackgroundLimit(theme.palette, preset, STRENGTH_FIXTURE[id][preset]);
+        const reason = limit
+          ? `${id} ${preset}: ${limit.token} on ${limit.ground} with ${limit.text} reaches ${limit.ratio.toFixed(2)}:1`
+          : `${id} ${preset}: not limited by contrast`;
+        expect(limit, reason).not.toBeNull();
+        expect(limit!.ratio, reason).toBeLessThan(TEXT_FLOOR);
+        expect(limit!.ratio, reason).toBeGreaterThan(TEXT_FLOOR - 0.5);
       }
     }
   });
 
-  it('reads an unreadable palette as strength 1 and never throws', () => {
-    const base = themes.themes[0].palette;
-    expect(chatBackgroundStrength({ palette: { ...base, background: 'not-a-color' } })).toBe(1);
-    expect(chatBackgroundStrength({ palette: { ...base, textSecondary: '' } })).toBe(1);
-    expect(chatBackgroundStrength({ palette: { ...base, accent: 'var(--x)' } })).toBe(1);
+  it('shows the vignette past a 1x lift on a near-black theme', () => {
+    const glass = themes.themes.find((t) => t.id === 'winters-glass')!;
+    const k = STRENGTH_FIXTURE['winters-glass'].vignette;
+    expect(k).toBeGreaterThan(1);
+    expect(chatBackgroundLightness(glass.palette, 'vignette', k)).toBeGreaterThan(
+      chatBackgroundLightness(glass.palette, 'vignette', 1) + 1,
+    );
+    expect(chatBackgroundLightness(glass.palette, 'vignette', k)).toBeGreaterThanOrEqual(minLightnessSteps('vignette') * 3);
   });
 
-  it('is written to the root once per theme apply', () => {
-    expect(themeIndexSource).toContain("root.style.setProperty('--chat-bg-strength', String(chatBackgroundStrength(theme)));");
+  it('caps the fine patterns at 2x and the vignette edge at 1x', () => {
+    for (const preset of ['dots', 'grid'] as const) {
+      for (const tone of ['dark', 'light'] as const) {
+        for (const l of CHAT_BACKGROUND_LAYERS[preset][tone]) expect(l.maxStrength).toBe(FINE_PATTERN_MAX_STRENGTH);
+      }
+      expect(cssLayers(preset, false)[0].maxStrength).toBe(FINE_PATTERN_MAX_STRENGTH);
+      for (const theme of themes.themes) expect(STRENGTH_FIXTURE[theme.id][preset]).toBeLessThanOrEqual(FINE_PATTERN_MAX_STRENGTH);
+    }
+    for (const preset of ['gradient', 'mesh'] as const) {
+      for (const l of CHAT_BACKGROUND_LAYERS[preset].dark) expect(l.maxStrength).toBe(MAX_CHAT_BACKGROUND_STRENGTH);
+    }
+    for (const tone of ['dark', 'light'] as const) {
+      const edge = CHAT_BACKGROUND_LAYERS.vignette[tone].find((l) => l.token === 'black')!;
+      expect(edge.maxStrength).toBe(1);
+    }
+    expect(CHAT_BACKGROUND_LAYERS.vignette.dark.find((l) => l.token === 'text-primary')!.maxStrength).toBe(MAX_CHAT_BACKGROUND_STRENGTH);
+  });
+
+  it('reads an unreadable palette as the smallest built-in strength of each style and never throws', () => {
+    const base = themes.themes[0].palette;
+    const smallest = chatBackgroundFallbackStrengths();
+    for (const preset of PRESETS) {
+      expect(smallest[preset], preset).toBe(Math.min(...Object.values(STRENGTH_FIXTURE).map((k) => k[preset])));
+    }
+    expect(chatBackgroundStrengths({ palette: { ...base, background: 'not-a-color' } })).toEqual(smallest);
+    expect(chatBackgroundStrengths({ palette: { ...base, textSecondary: '' } })).toEqual(smallest);
+    expect(chatBackgroundStrengths({ palette: { ...base, accent: 'var(--x)' } })).toEqual(smallest);
+  });
+
+  it('calls a style faint exactly where its lightness change falls under the threshold', () => {
+    const nord = themes.themes.find((t) => t.id === 'nord')!;
+    const glass = themes.themes.find((t) => t.id === 'winters-glass')!;
+    expect(chatBackgroundFaint(nord.palette, 'gradient', STRENGTH_FIXTURE.nord.gradient)).toBe(true);
+    expect(chatBackgroundFaint(glass.palette, 'gradient', STRENGTH_FIXTURE['winters-glass'].gradient)).toBe(false);
+    expect(chatBackgroundFaint({ ...glass.palette, background: 'not-a-color' }, 'gradient', 1)).toBe(false);
   });
 });

@@ -1,10 +1,14 @@
-// How strongly a theme can carry the chat background styles. One table holds
-// the designed look of every style at strength 1; a theme's strength is the
-// largest multiplier at which every style keeps primary and secondary text at
-// 4.5:1 on every ground the chat paints. applyTheme writes it once per theme as
-// --chat-bg-strength and the CSS multiplies each layer's alpha by it.
+// How strongly a theme can carry each chat background style. One table holds
+// the designed look of every style at strength 1; a theme's strength for a
+// style is the largest multiplier at which that style alone keeps primary and
+// secondary text at 4.5:1 on every ground the chat paints. applyTheme writes
+// each one once per theme as --chat-bg-strength-<style> and the CSS multiplies
+// that style's layer alphas by it.
+
+import fixture from './chatBackgroundStrength.fixture.json';
 
 export type ChatBackgroundPreset = 'gradient' | 'dots' | 'grid' | 'mesh' | 'vignette';
+export type ChatBackgroundStrengths = Record<ChatBackgroundPreset, number>;
 export type ChatBackgroundToken = 'accent' | 'text-primary' | 'black';
 
 export interface ChatBackgroundLayer {
@@ -27,7 +31,14 @@ export type Rgba = [number, number, number, number];
 export const MAX_CHAT_BACKGROUND_STRENGTH = 3;
 export const TEXT_FLOOR = 4.5;
 export const STRIPED_FLOOR = 4.6;
+export const FINE_PATTERN_MAX_STRENGTH = 2;
+export const WASH_MIN_STEPS = 2;
+export const FINE_MIN_STEPS = 1.5;
 export const CHAT_BACKGROUND_PRESETS: ChatBackgroundPreset[] = ['gradient', 'dots', 'grid', 'mesh', 'vignette'];
+export const FINE_PATTERNS: ChatBackgroundPreset[] = ['dots', 'grid'];
+
+export const minLightnessSteps = (preset: ChatBackgroundPreset): number =>
+  FINE_PATTERNS.includes(preset) ? FINE_MIN_STEPS : WASH_MIN_STEPS;
 
 const layer = (token: ChatBackgroundToken, alpha: number, maxStrength = MAX_CHAT_BACKGROUND_STRENGTH): ChatBackgroundLayer => ({
   token,
@@ -37,13 +48,19 @@ const layer = (token: ChatBackgroundToken, alpha: number, maxStrength = MAX_CHAT
 
 export const CHAT_BACKGROUND_LAYERS: Record<ChatBackgroundPreset, { dark: ChatBackgroundLayer[]; light: ChatBackgroundLayer[] }> = {
   gradient: { dark: [layer('accent', 0.04)], light: [layer('accent', 0.04)] },
-  dots: { dark: [layer('text-primary', 0.03)], light: [layer('text-primary', 0.03)] },
-  grid: { dark: [layer('text-primary', 0.03)], light: [layer('text-primary', 0.03)] },
+  dots: {
+    dark: [layer('text-primary', 0.03, FINE_PATTERN_MAX_STRENGTH)],
+    light: [layer('text-primary', 0.03, FINE_PATTERN_MAX_STRENGTH)],
+  },
+  grid: {
+    dark: [layer('text-primary', 0.03, FINE_PATTERN_MAX_STRENGTH)],
+    light: [layer('text-primary', 0.03, FINE_PATTERN_MAX_STRENGTH)],
+  },
   mesh: {
     dark: [layer('accent', 0.04), layer('text-primary', 0.03)],
     light: [layer('accent', 0.04), layer('text-primary', 0.03)],
   },
-  vignette: { dark: [layer('accent', 0.02, 1), layer('black', 0.35, 1)], light: [layer('black', 0.05, 1)] },
+  vignette: { dark: [layer('text-primary', 0.03), layer('black', 0.35, 1)], light: [layer('black', 0.05, 1)] },
 };
 
 export const chatBackgroundLayers = (preset: ChatBackgroundPreset, light: boolean): ChatBackgroundLayer[] =>
@@ -161,31 +178,48 @@ function readings(palette: ChatBackgroundPalette, grounds: ChatBackgroundGrounds
   return found;
 }
 
-export function chatBackgroundContrasts(palette: ChatBackgroundPalette, strength: number): ChatBackgroundContrast[] {
-  const grounds = chatBackgroundGrounds(palette);
-  const checks = readings(palette, grounds);
+function presetContrasts(
+  grounds: ChatBackgroundGrounds,
+  checks: Reading[],
+  preset: ChatBackgroundPreset,
+  strength: number,
+): ChatBackgroundContrast[] {
   const results: ChatBackgroundContrast[] = [];
-  for (const preset of CHAT_BACKGROUND_PRESETS) {
-    for (const l of chatBackgroundLayers(preset, grounds.light)) {
-      const color = grounds.tokens[l.token];
-      const ink: Rgba = [color[0], color[1], color[2], effectiveAlpha(l, strength)];
-      for (const check of checks) {
-        const painted = over(ink, check.base);
-        const ground = check.striped ? over(grounds.surface, painted) : painted;
-        results.push({
-          preset,
-          token: l.token,
-          ground: check.name,
-          text: check.text,
-          ratio: contrast(over(check.textColor, ground), ground),
-        });
-      }
+  for (const l of chatBackgroundLayers(preset, grounds.light)) {
+    const color = grounds.tokens[l.token];
+    const ink: Rgba = [color[0], color[1], color[2], effectiveAlpha(l, strength)];
+    for (const check of checks) {
+      const painted = over(ink, check.base);
+      const ground = check.striped ? over(grounds.surface, painted) : painted;
+      results.push({
+        preset,
+        token: l.token,
+        ground: check.name,
+        text: check.text,
+        ratio: contrast(over(check.textColor, ground), ground),
+      });
     }
   }
   return results;
 }
 
-export function chatBackgroundSteps(
+export function chatBackgroundContrasts(
+  palette: ChatBackgroundPalette,
+  strength: number | ChatBackgroundStrengths,
+): ChatBackgroundContrast[] {
+  const grounds = chatBackgroundGrounds(palette);
+  const checks = readings(palette, grounds);
+  return CHAT_BACKGROUND_PRESETS.flatMap((preset) =>
+    presetContrasts(grounds, checks, preset, typeof strength === 'number' ? strength : strength[preset]),
+  );
+}
+
+const lightness = ([r, g, b]: Rgba): number => {
+  const y = luminance([r, g, b, 1]);
+  return y > 216 / 24389 ? 116 * Math.cbrt(y) - 16 : (24389 / 27) * y;
+};
+
+export function chatBackgroundLightness(
   palette: ChatBackgroundPalette,
   preset: ChatBackgroundPreset,
   strength: number,
@@ -197,29 +231,83 @@ export function chatBackgroundSteps(
     for (const l of chatBackgroundLayers(preset, grounds.light)) {
       const color = grounds.tokens[l.token];
       const painted = over([color[0], color[1], color[2], effectiveAlpha(l, strength)], base);
-      strongest = Math.max(strongest, ...[0, 1, 2].map((i) => Math.abs(painted[i] - base[i])));
+      strongest = Math.max(strongest, Math.abs(lightness(painted) - lightness(base)));
     }
     least = Math.min(least, strongest);
   }
   return least;
 }
 
-const holds = (palette: ChatBackgroundPalette, strength: number): boolean =>
-  chatBackgroundContrasts(palette, strength).every((c) => c.ratio >= TEXT_FLOOR);
+export interface ChatBackgroundLimit {
+  token: ChatBackgroundToken;
+  ground: string;
+  text: string;
+  ratio: number;
+}
 
-export function chatBackgroundStrength(theme: { palette: ChatBackgroundPalette }): number {
+const topStrength = (preset: ChatBackgroundPreset, light: boolean): number =>
+  Math.max(...chatBackgroundLayers(preset, light).map((l) => l.maxStrength));
+
+const searchStrength = (
+  grounds: ChatBackgroundGrounds,
+  checks: Reading[],
+  preset: ChatBackgroundPreset,
+): number => {
+  const holds = (k: number): boolean => presetContrasts(grounds, checks, preset, k).every((c) => c.ratio >= TEXT_FLOOR);
+  const top = topStrength(preset, grounds.light);
+  if (holds(top)) return top;
+  let low = 0;
+  let high = top;
+  for (let i = 0; i < 16; i += 1) {
+    const mid = (low + high) / 2;
+    if (holds(mid)) low = mid;
+    else high = mid;
+  }
+  return Math.floor(low * 1000) / 1000;
+};
+
+const builtInFloor = (preset: ChatBackgroundPreset): number =>
+  Math.min(...Object.values(fixture as Record<string, ChatBackgroundStrengths>).map((s) => s[preset]));
+
+export function chatBackgroundFallbackStrengths(): ChatBackgroundStrengths {
+  const [gradient, dots, grid, mesh, vignette] = CHAT_BACKGROUND_PRESETS.map(builtInFloor);
+  return { gradient, dots, grid, mesh, vignette };
+}
+
+export function chatBackgroundStrengths(theme: { palette: ChatBackgroundPalette }): ChatBackgroundStrengths {
   try {
-    const { palette } = theme;
-    if (holds(palette, MAX_CHAT_BACKGROUND_STRENGTH)) return MAX_CHAT_BACKGROUND_STRENGTH;
-    let low = 0;
-    let high = MAX_CHAT_BACKGROUND_STRENGTH;
-    for (let i = 0; i < 16; i += 1) {
-      const mid = (low + high) / 2;
-      if (holds(palette, mid)) low = mid;
-      else high = mid;
-    }
-    return Math.floor(low * 1000) / 1000;
+    const grounds = chatBackgroundGrounds(theme.palette);
+    const checks = readings(theme.palette, grounds);
+    const [gradient, dots, grid, mesh, vignette] = CHAT_BACKGROUND_PRESETS.map((preset) =>
+      searchStrength(grounds, checks, preset),
+    );
+    return { gradient, dots, grid, mesh, vignette };
   } catch {
-    return 1;
+    return chatBackgroundFallbackStrengths();
+  }
+}
+
+export function chatBackgroundLimit(
+  palette: ChatBackgroundPalette,
+  preset: ChatBackgroundPreset,
+  strength: number,
+): ChatBackgroundLimit | null {
+  const grounds = chatBackgroundGrounds(palette);
+  if (strength >= topStrength(preset, grounds.light)) return null;
+  const checks = readings(palette, grounds);
+  const probe = Math.min(strength + 0.01, topStrength(preset, grounds.light));
+  const tightest = presetContrasts(grounds, checks, preset, probe).reduce((a, b) => (b.ratio < a.ratio ? b : a));
+  return { token: tightest.token, ground: tightest.ground, text: tightest.text, ratio: tightest.ratio };
+}
+
+export function chatBackgroundFaint(
+  palette: ChatBackgroundPalette,
+  preset: ChatBackgroundPreset,
+  strength: number,
+): boolean {
+  try {
+    return chatBackgroundLightness(palette, preset, strength) < minLightnessSteps(preset);
+  } catch {
+    return false;
   }
 }

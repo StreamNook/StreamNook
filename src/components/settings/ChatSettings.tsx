@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useSyncExternalStore } from 'react';
+import { isChatBackgroundFaint, subscribeTheme, themeVersion } from '../../themes';
 import { LiveChatPreview } from './LiveChatPreview';
 import { useRequestSettingsWide } from './settingsWide';
 import type { ChatSubpage } from './settingsTree';
@@ -608,6 +609,7 @@ const ChatSettings = ({
   const [entranceHover, setEntranceHover] = useState<'none' | 'fade' | 'slide' | 'rise' | null>(null);
   const [paddingStyleHover, setPaddingStyleHover] = useState<ChatPaddingStyle | null>(null);
   const [backgroundHover, setBackgroundHover] = useState<ChatBackgroundStyle | null>(null);
+  useSyncExternalStore(subscribeTheme, themeVersion, themeVersion);
   // Hovering a mention-style option previews it before it is chosen.
   const [mentionHover, setMentionHover] = useState<Partial<MentionLook>>({});
   const hoverMention = <K extends keyof MentionLook>(key: K) => (value: MentionLook[K] | null) =>
@@ -650,6 +652,8 @@ const ChatSettings = ({
     void editSettingsList('chat_filters.command_filters', { op: 'remove', index });
 
   const stored = settings.chat_design;
+  const shownBackground = normalizeChatBackground(backgroundHover ?? stored?.chat_background);
+  const backgroundIsFaint = shownBackground !== 'default' && isChatBackgroundFaint(shownBackground);
   const cd = {
     show_dividers: stored?.show_dividers ?? true,
     alternating_backgrounds: stored?.alternating_backgrounds ?? false,
@@ -1854,6 +1858,9 @@ const ChatSettings = ({
             ariaLabel="Chat background"
             options={CHAT_BACKGROUND_OPTIONS}
           />
+          <p className="mt-1.5 min-h-4 text-[12px] leading-4 text-textSecondary" aria-live="polite">
+            {backgroundIsFaint ? 'Faint on this theme, so chat text stays easy to read.' : ''}
+          </p>
         </SettingsRow>
 
         <SettingsRow

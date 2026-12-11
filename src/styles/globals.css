@@ -3310,15 +3310,15 @@ html[data-theme-tone='light'] .settings-card {
 /* Themed chat backgrounds (`chat_design.chat_background`): a pattern or wash
    painted once on the chat surface, never per row. Only background-image and
    background-size are set, so the surface keeps its own ground color. Every
-   layer's alpha is its designed value times --chat-bg-strength, which
-   applyTheme sets per theme so primary and secondary text hold 4.5:1 on every
-   ground (themes/chatBackgroundStrength.ts; chatBackground.test.ts pins these
-   values to its table). Over-video overlays switch the pattern off further
-   down. */
+   layer's alpha is its designed value times its own style's
+   --chat-bg-strength-<style>, which applyTheme sets per theme so primary and
+   secondary text hold 4.5:1 on every ground (themes/chatBackgroundStrength.ts;
+   chatBackground.test.ts pins these values to its table). Over-video overlays
+   switch the pattern off further down. */
 [data-chat-bg="gradient"] {
   background-image: radial-gradient(
     120% 80% at 0% 0%,
-    color-mix(in srgb, var(--color-accent) calc(4% * var(--chat-bg-strength, 1)), transparent),
+    color-mix(in srgb, var(--color-accent) calc(4% * var(--chat-bg-strength-gradient, 1)), transparent),
     transparent 65%
   );
   background-size: 100% 100%;
@@ -3326,7 +3326,7 @@ html[data-theme-tone='light'] .settings-card {
 [data-chat-bg="dots"] {
   background-image: radial-gradient(
     circle at 50% 50%,
-    color-mix(in srgb, var(--color-text-primary) calc(3% * var(--chat-bg-strength, 1)), transparent) 0.75px,
+    color-mix(in srgb, var(--color-text-primary) calc(3% * min(var(--chat-bg-strength-dots, 1), 2)), transparent) 0.75px,
     transparent 1px
   );
   background-size: 18px 18px;
@@ -3335,12 +3335,12 @@ html[data-theme-tone='light'] .settings-card {
   background-image:
     linear-gradient(
       to right,
-      color-mix(in srgb, var(--color-text-primary) calc(3% * var(--chat-bg-strength, 1)), transparent) 1px,
+      color-mix(in srgb, var(--color-text-primary) calc(3% * min(var(--chat-bg-strength-grid, 1), 2)), transparent) 1px,
       transparent 1px
     ),
     linear-gradient(
       to bottom,
-      color-mix(in srgb, var(--color-text-primary) calc(3% * var(--chat-bg-strength, 1)), transparent) 1px,
+      color-mix(in srgb, var(--color-text-primary) calc(3% * min(var(--chat-bg-strength-grid, 1), 2)), transparent) 1px,
       transparent 1px
     );
   background-size: 24px 24px;
@@ -3349,12 +3349,12 @@ html[data-theme-tone='light'] .settings-card {
   background-image:
     radial-gradient(
       90% 70% at 0% 0%,
-      color-mix(in srgb, var(--color-accent) calc(4% * var(--chat-bg-strength, 1)), transparent),
+      color-mix(in srgb, var(--color-accent) calc(4% * var(--chat-bg-strength-mesh, 1)), transparent),
       transparent 70%
     ),
     radial-gradient(
       90% 70% at 100% 100%,
-      color-mix(in srgb, var(--color-text-primary) calc(3% * var(--chat-bg-strength, 1)), transparent),
+      color-mix(in srgb, var(--color-text-primary) calc(3% * var(--chat-bg-strength-mesh, 1)), transparent),
       transparent 70%
     );
   background-size: 100% 100%;
@@ -3363,13 +3363,13 @@ html[data-theme-tone='light'] .settings-card {
   background-image:
     radial-gradient(
       ellipse at 50% 50%,
-      color-mix(in srgb, var(--color-accent) calc(2% * min(var(--chat-bg-strength, 1), 1)), transparent),
+      color-mix(in srgb, var(--color-text-primary) calc(3% * var(--chat-bg-strength-vignette, 1)), transparent),
       transparent 60%
     ),
     radial-gradient(
       ellipse at 50% 50%,
       transparent 45%,
-      rgba(0, 0, 0, calc(0.35 * min(var(--chat-bg-strength, 1), 1))) 100%
+      rgba(0, 0, 0, calc(0.35 * min(var(--chat-bg-strength-vignette, 1), 1))) 100%
     );
   background-size: 100% 100%;
 }
@@ -3377,7 +3377,7 @@ html[data-theme-tone="light"] [data-chat-bg="vignette"] {
   background-image: radial-gradient(
     ellipse at 50% 50%,
     transparent 55%,
-    rgba(0, 0, 0, calc(0.05 * min(var(--chat-bg-strength, 1), 1))) 100%
+    rgba(0, 0, 0, calc(0.05 * min(var(--chat-bg-strength-vignette, 1), 1))) 100%
   );
 }
 
