@@ -330,20 +330,21 @@ pub(crate) async fn fetch_auth_master(channel: &str, oauth_token: Option<&str>) 
 /// on the same token, fetched alongside v1 rather than after it. Only a
 /// phone's solo start asks: tiles, Cast, the ad pivot, the soaks and the
 /// desktop never fetch v2. The v1 master is byte-identical either way.
+/// Debug-build switch `STREAMNOOK_FORCE_ANON_PLAYBACK=1`: playback is fetched
+/// anonymously and the Turbo/sub check is skipped, so an ad-free account
+/// (Turbo or a sub) sees what un-entitled viewers get and the Ad-Free plugin
+/// path can be exercised. Release builds never honor it.
+pub(crate) fn force_anon_playback() -> bool {
+    cfg!(debug_assertions)
+        && std::env::var("STREAMNOOK_FORCE_ANON_PLAYBACK").is_ok_and(|v| v != "0" && !v.is_empty())
+}
+
 pub(crate) async fn fetch_auth_masters(
     channel: &str,
     oauth_token: Option<&str>,
     want_dual: bool,
 ) -> Result<(String, Option<DualFetch>)> {
-    // Dev switch: drop the viewer credential so the playback token carries no
-    // entitlement. Lets an ad-free account (Turbo/sub) reproduce what un-
-    // entitled viewers receive — server-side ad splices in particular — which
-    // is otherwise untestable from such an account. Set
-    // STREAMNOOK_FORCE_ANON_PLAYBACK=1 in the dev shell; never set in release.
-    let oauth_token = if std::env::var("STREAMNOOK_FORCE_ANON_PLAYBACK")
-        .map(|v| v != "0" && !v.is_empty())
-        .unwrap_or(false)
-    {
+    let oauth_token = if force_anon_playback() {
         warn!("[AuthProxy] STREAMNOOK_FORCE_ANON_PLAYBACK set: requesting {channel} anonymously");
         None
     } else {

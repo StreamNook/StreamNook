@@ -1020,7 +1020,7 @@ pub async fn resolve_live_with(
 
     // Entitlement-first (only when logged in).
     let mut entitlement_unknown = false;
-    if let Some(token) = oauth_token {
+    if let Some(token) = oauth_token.filter(|_| !auth_proxy::force_anon_playback()) {
         let turbo = auth_proxy::account_turbo(token).await;
         let sub = if turbo == Verdict::Yes {
             Verdict::No
