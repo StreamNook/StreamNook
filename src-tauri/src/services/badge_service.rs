@@ -208,6 +208,93 @@ impl BadgeProvider {
     }
 }
 
+/// Where each provider's badge art may load from, as (host, path prefix),
+/// measured from every live feed on 2026-12-11. A badge whose art points
+/// anywhere else is dropped, so a hijacked feed cannot send chat images to a
+/// host of its choosing.
+fn badge_art_origins(provider: &BadgeProvider) -> &'static [(&'static str, &'static str)] {
+    match provider {
+        BadgeProvider::Twitch => &[("static-cdn.jtvnw.net", "/")],
+        BadgeProvider::FFZ => &[("cdn.frankerfacez.com", "/")],
+        BadgeProvider::BTTV => &[("cdn.betterttv.net", "/")],
+        BadgeProvider::Chatterino => &[("fourtf.com", "/")],
+        BadgeProvider::Homies => &[("itzalex.github.io", "/"), ("cdn.chatterinohomies.com", "/")],
+        BadgeProvider::Chatsen => &[("raw.githubusercontent.com", "/chatsen/"), ("api.chatsen.app", "/")],
+        BadgeProvider::Chatty => &[("cdn.frankerfacez.com", "/"), ("api.ffzap.com", "/"), ("tduva.com", "/")],
+        BadgeProvider::DankChat => &[("api.dank.chat", "/"), ("flxrs.com", "/")],
+        BadgeProvider::Moltorino => &[("api.moltorino.com", "/")],
+        BadgeProvider::Limerino => &[("api.limerino.com", "/")],
+        BadgeProvider::JilChat => &[("api.jil.chat", "/")],
+        BadgeProvider::BChat => &[("itsbr0dyy.dev", "/"), ("www.itsbr0dyy.dev", "/")],
+        BadgeProvider::BadgeHQ => &[("www.badgehq.xyz", "/"), ("badgehq.xyz", "/"), ("badgehq.jessekettle.xyz", "/")],
+        BadgeProvider::Chatlee => &[("api.chatlee.lol", "/")],
+    }
+}
+
+/// Whether one badge image URL is plain HTTPS on one of the provider's own
+/// hosts, with no credentials or custom port.
+fn badge_art_allowed(provider: &BadgeProvider, url: &str) -> bool {
+    let Ok(parsed) = reqwest::Url::parse(url) else { return false };
+    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() || parsed.port().is_some() {
+        return false;
+    }
+    let Some(host) = parsed.host_str() else { return false };
+    badge_art_origins(provider)
+        .iter()
+        .any(|(allowed, prefix)| host.eq_ignore_ascii_case(allowed) && parsed.path().starts_with(prefix))
+}
+
+fn badge_images_allowed(provider: &BadgeProvider, images: [&str; 3]) -> bool {
+    images.iter().all(|url| badge_art_allowed(provider, url))
+}
+
+/// The largest body any third-party badge feed may send. The Homies custom
+/// list (about 4 MB in 2026-12) has its own, larger cap.
+const MAX_FEED_BYTES: usize = 2 * 1024 * 1024;
+const HOMIES_CUSTOM_MAX_BYTES: usize = 16 * 1024 * 1024;
+
+/// A response body read in chunks and refused the moment it passes `cap`, so a
+/// feed can never make us hold more than that in memory.
+async fn read_capped(mut response: reqwest::Response, cap: usize) -> Option<Vec<u8>> {
+    if response.content_length().is_some_and(|len| len > cap as u64) {
+        return None;
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.ok()? {
+        if body.len().saturating_add(chunk.len()) > cap {
+            return None;
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Some(body)
+}
+
+async fn read_capped_json<T: serde::de::DeserializeOwned>(response: reqwest::Response, cap: usize) -> Option<T> {
+    serde_json::from_slice(&read_capped(response, cap).await?).ok()
+}
+
+/// Two hosts are one site when they differ at most by a leading `www.`.
+fn same_site(from: &str, to: &str) -> bool {
+    let bare = |host: &str| host.strip_prefix("www.").unwrap_or(host).to_ascii_lowercase();
+    bare(from) == bare(to)
+}
+
+/// Badge requests follow a redirect only over HTTPS and only within the site
+/// that was asked (bChat's feed moves to its `www.` host), never to another one.
+fn badge_redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        let within_site = match (attempt.previous().last().and_then(|u| u.host_str()), attempt.url().host_str()) {
+            (Some(from), Some(to)) => same_site(from, to),
+            _ => false,
+        };
+        if attempt.previous().len() < 5 && attempt.url().scheme() == "https" && within_site {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    })
+}
+
 /// The one order every surface draws third-party badges in, by provider key:
 /// the order the chat index below walks its feeds in. A member's loadout
 /// chooses which badges show, never where they sit, so every chatter's badges
@@ -693,6 +780,9 @@ fn homies_custom_index(feed: HomiesCustomBadgesResponse) -> HashMap<String, Arc<
         }
         let x2 = if entry.image2.trim().is_empty() { x1 } else { entry.image2.trim() };
         let x4 = if entry.image3.trim().is_empty() { x2 } else { entry.image3.trim() };
+        if !badge_images_allowed(&BadgeProvider::Homies, [x1, x2, x4]) {
+            continue;
+        }
         let title = match entry.tooltip.trim() {
             "" => "Homies Badge".to_string(),
             t => t.to_string(),
@@ -1769,8 +1859,6 @@ fn chatlee_gallery_tiles(feed: &ChatleeBadgesResponse, viewer_user_id: Option<&s
         .collect()
 }
 
-const MAX_FEED_BYTES: usize = 2 * 1024 * 1024;
-
 /// How one own-clock feed's refresh went.
 enum SmallFeedFetch<T> {
     Fresh(T, Option<String>),
@@ -1798,27 +1886,11 @@ async fn fetch_etag_feed<T: serde::de::DeserializeOwned>(
     }
     match req.send().await {
         Ok(r) if r.status() == reqwest::StatusCode::NOT_MODIFIED => SmallFeedFetch::Unchanged,
-        Ok(mut r) if r.status().is_success() => {
-            if r.content_length().is_some_and(|len| len > MAX_FEED_BYTES as u64) {
-                return SmallFeedFetch::Failed;
-            }
+        Ok(r) if r.status().is_success() => {
             let etag = r.headers().get(reqwest::header::ETAG).and_then(|v| v.to_str().ok()).map(str::to_string);
-            let mut body = Vec::new();
-            loop {
-                match r.chunk().await {
-                    Ok(Some(chunk)) => {
-                        if body.len().saturating_add(chunk.len()) > MAX_FEED_BYTES {
-                            return SmallFeedFetch::Failed;
-                        }
-                        body.extend_from_slice(&chunk);
-                    }
-                    Ok(None) => break,
-                    Err(_) => return SmallFeedFetch::Failed,
-                }
-            }
-            match serde_json::from_slice::<T>(&body) {
-                Ok(feed) => SmallFeedFetch::Fresh(feed, etag),
-                Err(_) => SmallFeedFetch::Failed,
+            match read_capped_json::<T>(r, MAX_FEED_BYTES).await {
+                Some(feed) => SmallFeedFetch::Fresh(feed, etag),
+                None => SmallFeedFetch::Failed,
             }
         }
         _ => SmallFeedFetch::Failed,
@@ -2462,9 +2534,22 @@ impl ThirdPartyCache {
             }
         }
 
+        let mut art_verdicts: HashMap<*const UserBadge, bool> = HashMap::new();
         by_user
             .into_iter()
-            .map(|(uid, ranked)| (uid, ranked.into_iter().map(|(badge, _)| badge).collect()))
+            .filter_map(|(uid, ranked)| {
+                let kept: Vec<Arc<UserBadge>> = ranked
+                    .into_iter()
+                    .map(|(badge, _)| badge)
+                    .filter(|badge| {
+                        *art_verdicts.entry(Arc::as_ptr(badge)).or_insert_with(|| {
+                            let info = &badge.badge_info;
+                            badge_images_allowed(&badge.provider, [&info.image_1x, &info.image_2x, &info.image_4x])
+                        })
+                    })
+                    .collect();
+                (!kept.is_empty()).then_some((uid, kept))
+            })
             .collect()
     }
 }
@@ -2679,6 +2764,9 @@ fn third_party_gallery_tiles(tp: &ThirdPartyCache, viewer_user_id: Option<&str>)
     let mut deduped: Vec<ThirdPartyGalleryBadge> = Vec::with_capacity(out.len());
     let mut index: HashMap<(String, String), usize> = HashMap::new();
     for badge in out {
+        if !badge_images_allowed(&badge.provider, [&badge.image_1x, &badge.image_2x, &badge.image_4x]) {
+            continue;
+        }
         let key = (badge.provider.as_key().to_string(), badge.title.clone());
         if let Some(&i) = index.get(&key) {
             deduped[i].user_count += badge.user_count;
@@ -2961,7 +3049,8 @@ fn badge_detail_from_cache(
                 });
             if let Some((idx, entry)) = matched {
                 detail.description = non_empty(&entry.item.description);
-                if tile.is_none() {
+                let art_allowed = badge_images_allowed(&BadgeProvider::BadgeHQ, [&entry.urls.0, &entry.urls.1, &entry.urls.2]);
+                if tile.is_none() && art_allowed {
                     detail.title = non_empty(&entry.title);
                     detail.image_1x = non_empty(&entry.urls.0);
                     detail.image_2x = non_empty(&entry.urls.1);
@@ -3099,6 +3188,7 @@ impl BadgeService {
             http_client: reqwest::Client::builder()
                 .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                 .timeout(Duration::from_secs(30))
+                .redirect(badge_redirect_policy())
                 .build()
                 .unwrap(),
         }
@@ -3269,7 +3359,7 @@ impl BadgeService {
                 .send()
                 .await
             {
-                Ok(r) if r.status().is_success() => r.json::<FFZBadgesResponse>().await.ok(),
+                Ok(r) if r.status().is_success() => read_capped_json::<FFZBadgesResponse>(r, MAX_FEED_BYTES).await,
                 _ => None,
             }
         };
@@ -3281,7 +3371,7 @@ impl BadgeService {
                 .send()
                 .await
             {
-                Ok(r) if r.status().is_success() => r.json::<Vec<BttvBadge>>().await.ok(),
+                Ok(r) if r.status().is_success() => read_capped_json::<Vec<BttvBadge>>(r, MAX_FEED_BYTES).await,
                 _ => None,
             }
         };
@@ -3293,7 +3383,7 @@ impl BadgeService {
                 .send()
                 .await
             {
-                Ok(r) if r.status().is_success() => r.json::<ChatterinoBadgesResponse>().await.ok(),
+                Ok(r) if r.status().is_success() => read_capped_json::<ChatterinoBadgesResponse>(r, MAX_FEED_BYTES).await,
                 _ => None,
             }
         };
@@ -3313,12 +3403,16 @@ impl BadgeService {
                 return None;
             }
             match self.http_client.get(HOMIES_CUSTOM_BADGES_URL).send().await {
-                Ok(response) if response.status().is_success() => response
-                    .json::<HomiesCustomBadgesResponse>()
-                    .await
-                    .map_err(|e| log::warn!("[BadgeService] Homies custom badge list did not parse: {e}"))
-                    .ok()
-                    .map(homies_custom_index),
+                Ok(response) if response.status().is_success() => {
+                    let Some(body) = read_capped(response, HOMIES_CUSTOM_MAX_BYTES).await else {
+                        log::warn!("[BadgeService] Homies custom badge list was cut off or larger than {HOMIES_CUSTOM_MAX_BYTES} bytes");
+                        return None;
+                    };
+                    serde_json::from_slice::<HomiesCustomBadgesResponse>(&body)
+                        .map_err(|e| log::warn!("[BadgeService] Homies custom badge list did not parse: {e}"))
+                        .ok()
+                        .map(homies_custom_index)
+                }
                 Ok(response) => {
                     log::warn!("[BadgeService] Homies custom badge list returned {}", response.status());
                     None
@@ -3339,7 +3433,7 @@ impl BadgeService {
                 .send()
                 .await
             {
-                Ok(r) if r.status().is_success() => r.json::<Vec<ChatsenBadge>>().await.ok(),
+                Ok(r) if r.status().is_success() => read_capped_json::<Vec<ChatsenBadge>>(r, MAX_FEED_BYTES).await,
                 _ => None,
             }
         };
@@ -3352,7 +3446,7 @@ impl BadgeService {
                 .send()
                 .await
             {
-                Ok(r) if r.status().is_success() => r.json::<Vec<ChattyBadge>>().await.ok(),
+                Ok(r) if r.status().is_success() => read_capped_json::<Vec<ChattyBadge>>(r, MAX_FEED_BYTES).await,
                 _ => None,
             }
         };
@@ -3365,7 +3459,7 @@ impl BadgeService {
                 .send()
                 .await
             {
-                Ok(r) if r.status().is_success() => r.json::<Vec<DankChatBadge>>().await.ok(),
+                Ok(r) if r.status().is_success() => read_capped_json::<Vec<DankChatBadge>>(r, MAX_FEED_BYTES).await,
                 _ => None,
             }
         };
@@ -3399,9 +3493,9 @@ impl BadgeService {
                 .send()
                 .await
             {
-                Ok(r) if r.status().is_success() => match r.json::<Vec<JilChatBadge>>().await {
-                    Ok(feed) => SmallFeedFetch::Fresh(feed, None),
-                    Err(_) => SmallFeedFetch::Failed,
+                Ok(r) if r.status().is_success() => match read_capped_json::<Vec<JilChatBadge>>(r, MAX_FEED_BYTES).await {
+                    Some(feed) => SmallFeedFetch::Fresh(feed, None),
+                    None => SmallFeedFetch::Failed,
                 },
                 _ => SmallFeedFetch::Failed,
             }
@@ -3576,7 +3670,7 @@ impl BadgeService {
 
         if let Ok(response) = result1 {
             if response.status().is_success() {
-                if let Ok(data) = response.json::<HomiesBadgesResponse>().await {
+                if let Some(data) = read_capped_json::<HomiesBadgesResponse>(response, MAX_FEED_BYTES).await {
                     all_badges.extend(data.badges);
                 }
             }
@@ -3584,7 +3678,7 @@ impl BadgeService {
 
         if let Ok(response) = result2 {
             if response.status().is_success() {
-                if let Ok(data) = response.json::<HomiesBadgesResponse>().await {
+                if let Some(data) = read_capped_json::<HomiesBadgesResponse>(response, MAX_FEED_BYTES).await {
                     // Kept apart from `/badges`: Homies draws a holder's
                     // badge from each list separately, so a user listed in both
                     // wears one of each.
@@ -4288,14 +4382,14 @@ impl BadgeService {
             (key, color.clone())
         };
 
+        if !badge_art_allowed(&BadgeProvider::Chatty, url) {
+            return None;
+        }
         let response = self.http_client.get(url).send().await.ok()?;
         if !response.status().is_success() {
             return None;
         }
-        let bytes = response.bytes().await.ok()?;
-        if bytes.len() > BACKDROP_SOURCE_MAX_BYTES {
-            return None;
-        }
+        let bytes = read_capped(response, BACKDROP_SOURCE_MAX_BYTES).await?;
         let data_uri = badge_with_backdrop(&bytes, &color)?;
 
         let mut cache = self.cache.write().await;
@@ -4480,7 +4574,7 @@ mod tests {
         users.insert("3".to_string(), vec![11111u32]);
 
         let mut urls = HashMap::new();
-        urls.insert("1".to_string(), "https://example.test/badge/1".to_string());
+        urls.insert("1".to_string(), "https://cdn.frankerfacez.com/badge/3/1".to_string());
 
         let third_party = ThirdPartyCache {
             ffz: Some(FFZBadgesResponse {
@@ -5077,7 +5171,11 @@ mod tests {
 
     // One badge per wear category in chat.
 
-    fn empty_cache() -> ThirdPartyCache {
+    fn ffz_cdn_urls(id: u32) -> HashMap<String, String> {
+        HashMap::from([("1".to_string(), format!("https://cdn.frankerfacez.com/badge/{id}/1"))])
+    }
+
+    pub(super) fn empty_cache() -> ThirdPartyCache {
         ThirdPartyCache {
             ffz: None,
             bttv: None,
@@ -5118,11 +5216,11 @@ mod tests {
         }
     }
 
-    fn titles(badges: &[UserBadge]) -> Vec<&str> {
+    pub(super) fn titles(badges: &[UserBadge]) -> Vec<&str> {
         badges.iter().map(|b| b.badge_info.title.as_str()).collect()
     }
 
-    fn owned(index: &HashMap<String, Vec<Arc<UserBadge>>>, uid: &str) -> Vec<UserBadge> {
+    pub(super) fn owned(index: &HashMap<String, Vec<Arc<UserBadge>>>, uid: &str) -> Vec<UserBadge> {
         index.get(uid).map(|v| v.iter().map(|e| (**e).clone()).collect()).unwrap_or_default()
     }
 
@@ -5219,7 +5317,7 @@ mod tests {
             id,
             title: Some(title.to_string()),
             name: None,
-            urls: HashMap::new(),
+            urls: ffz_cdn_urls(id),
             slot: Some(slot),
         };
         let mut users = HashMap::new();
@@ -5244,8 +5342,8 @@ mod tests {
         cache.chatterino = Some(
             serde_json::from_str(
                 r#"{"badges":[
-                  {"tooltip":"Chatterino Supporter","image1":"a","image2":null,"image3":null,"users":["7"]},
-                  {"tooltip":"Chatterino Contributor","image1":"b","image2":null,"image3":null,"users":["7"]}
+                  {"tooltip":"Chatterino Supporter","image1":"https://fourtf.com/chatterino/badges/a.png","image2":null,"image3":null,"users":["7"]},
+                  {"tooltip":"Chatterino Contributor","image1":"https://fourtf.com/chatterino/badges/b.png","image2":null,"image3":null,"users":["7"]}
                 ]}"#,
             )
             .unwrap(),
@@ -5259,8 +5357,8 @@ mod tests {
         let mut cache = empty_cache();
         cache.dankchat = Some(
             serde_json::from_str(
-                r#"[{"type":"DankChat Supporter","url":"d","users":["95700563"]},
-                    {"type":"DankChat Contributor","url":"c","users":["95700563"]}]"#,
+                r#"[{"type":"DankChat Supporter","url":"https://api.dank.chat/badges/d.png","users":["95700563"]},
+                    {"type":"DankChat Contributor","url":"https://api.dank.chat/badges/c.png","users":["95700563"]}]"#,
             )
             .unwrap(),
         );
@@ -5281,7 +5379,7 @@ mod tests {
                 id: 3,
                 title: Some("FFZ Supporter".to_string()),
                 name: Some("supporter".to_string()),
-                urls: HashMap::new(),
+                urls: ffz_cdn_urls(3),
                 slot: Some(5),
             }],
             users: ffz_users,
@@ -5315,7 +5413,7 @@ mod tests {
                 id: 3,
                 title: Some("FFZ Supporter".to_string()),
                 name: Some("supporter".to_string()),
-                urls: HashMap::new(),
+                urls: ffz_cdn_urls(3),
                 slot: Some(5),
             }],
             users: ffz_users,
@@ -6071,5 +6169,115 @@ mod third_party_refresh_tests {
         drop(running);
         let answered = tokio::time::timeout(Duration::from_millis(200), service.fetch_third_party_badges()).await;
         assert!(matches!(answered, Ok(Ok(()))));
+    }
+
+    #[test]
+    fn badge_art_stays_on_each_providers_own_hosts() {
+        let live = [
+            (BadgeProvider::FFZ, "https://cdn.frankerfacez.com/badge/2/4/rounded"),
+            (BadgeProvider::BTTV, "https://cdn.betterttv.net/badges/developer.svg"),
+            (BadgeProvider::Chatterino, "https://fourtf.com/chatterino/badges/supporter.png"),
+            (BadgeProvider::Homies, "https://cdn.chatterinohomies.com/badges/a.png"),
+            (BadgeProvider::Chatsen, "https://raw.githubusercontent.com/chatsen/resources/master/assets/a.png"),
+            (BadgeProvider::Chatty, "https://api.ffzap.com/v1/user/badge/1/3"),
+            (BadgeProvider::DankChat, "https://api.dank.chat/badges/dank.png"),
+            (BadgeProvider::Moltorino, "https://api.moltorino.com/badges/assets/a.webp"),
+            (BadgeProvider::Limerino, "https://api.limerino.com/badges/a/4x.webp"),
+            (BadgeProvider::JilChat, "https://api.jil.chat/badges/a.png"),
+            (BadgeProvider::BChat, "https://www.itsbr0dyy.dev/badges/a.webp"),
+            (BadgeProvider::BadgeHQ, "https://www.badgehq.xyz/badges/a.webp"),
+            (BadgeProvider::Chatlee, "https://api.chatlee.lol/badges/a.webp"),
+        ];
+        for (provider, url) in &live {
+            assert!(badge_art_allowed(provider, url), "{url} is {provider:?}'s own art");
+            assert!(!badge_art_allowed(provider, &url.replacen("https://", "http://", 1)), "{url} over plain http");
+        }
+        let refused = [
+            (BadgeProvider::JilChat, "https://evil.test/a.png"),
+            (BadgeProvider::FFZ, "https://cdn.frankerfacez.com.evil.test/badge/1"),
+            (BadgeProvider::FFZ, "https://evil@cdn.frankerfacez.com/badge/1"),
+            (BadgeProvider::FFZ, "https://cdn.frankerfacez.com:8443/badge/1"),
+            (BadgeProvider::Chatsen, "https://raw.githubusercontent.com/someone-else/repo/a.png"),
+            (BadgeProvider::BChat, "https://api.jil.chat/a.png"),
+            (BadgeProvider::Chatlee, "javascript:alert(1)"),
+            (BadgeProvider::Chatlee, ""),
+        ];
+        for (provider, url) in &refused {
+            assert!(!badge_art_allowed(provider, url), "{url} is refused for {provider:?}");
+        }
+    }
+
+    #[test]
+    fn a_badge_with_foreign_art_never_reaches_chat_or_the_gallery() {
+        use super::tests::{empty_cache, owned, titles};
+        let mut cache = empty_cache();
+        cache.dankchat = Some(
+            serde_json::from_str(
+                r#"[
+                  {"type":"Planted","url":"https://evil.test/track.png","users":["11"]},
+                  {"type":"DankChat Supporter","url":"https://api.dank.chat/badges/dank.png","users":["11","22"]}
+                ]"#,
+            )
+            .unwrap(),
+        );
+        let index = cache.build_by_user_index();
+        assert_eq!(titles(&owned(&index, "11")), ["DankChat Supporter"]);
+        assert_eq!(titles(&owned(&index, "22")), ["DankChat Supporter"]);
+        let gallery: Vec<String> = third_party_gallery_tiles(&cache, None).into_iter().map(|t| t.title).collect();
+        assert_eq!(gallery, ["DankChat Supporter"]);
+
+        let mut only_planted = empty_cache();
+        only_planted.dankchat =
+            Some(serde_json::from_str(r#"[{"type":"Planted","url":"https://evil.test/track.png","users":["33"]}]"#).unwrap());
+        assert!(!only_planted.build_by_user_index().contains_key("33"), "a holder of only foreign art has no entry");
+    }
+
+    #[test]
+    fn redirects_stay_within_the_site_that_was_asked() {
+        assert!(same_site("itsbr0dyy.dev", "www.itsbr0dyy.dev"));
+        assert!(same_site("www.badgehq.xyz", "badgehq.xyz"));
+        assert!(same_site("API.limerino.com", "api.limerino.com"));
+        assert!(!same_site("api.jil.chat", "evil.test"));
+        assert!(!same_site("itsbr0dyy.dev", "itsbr0dyy.dev.evil.test"));
+        assert!(!same_site("api.chatlee.lol", "chatlee.lol"), "a sibling subdomain is another host");
+    }
+
+    #[tokio::test]
+    async fn a_feed_body_past_its_cap_is_refused_without_being_kept() {
+        use warp::Filter;
+        let route = warp::path!("feed" / usize).map(|n: usize| format!("[{}]", "1,".repeat(n) + "1"));
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(warp::serve(route).incoming(listener).run());
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let get = |n: usize| client.get(format!("http://127.0.0.1:{port}/feed/{n}")).send();
+
+        let small: Option<Vec<u8>> = read_capped_json(get(10).await.unwrap(), 1024).await;
+        assert_eq!(small.map(|v| v.len()), Some(11));
+        let large: Option<Vec<u8>> = read_capped_json(get(2000).await.unwrap(), 1024).await;
+        assert_eq!(large, None, "a 4 KB body is refused under a 1 KB cap");
+    }
+
+    #[test]
+    fn every_third_party_read_goes_through_the_caps_and_the_redirect_rule() {
+        let src = include_str!("badge_service.rs").replace("\r\n", "\n");
+        let body = |signature: &str| {
+            let start = src.find(signature).unwrap_or_else(|| panic!("{signature} is present"));
+            let end = src[start..].find("\n    }\n").expect("method end");
+            src[start..start + end].to_string()
+        };
+        for signature in [
+            "pub async fn fetch_third_party_badges(&self)",
+            "async fn merge_homies_responses(",
+            "async fn painted_badge_image(&self, url: &str)",
+        ] {
+            let text = body(signature);
+            let uncapped = [".json::<", ".json()", ".bytes()", ".text()"];
+            for read in uncapped {
+                assert!(!text.contains(read), "{signature} reads a body with `{read}` instead of a capped read");
+            }
+        }
+        assert!(body("async fn painted_badge_image(&self, url: &str)").contains("badge_art_allowed(&BadgeProvider::Chatty, url)"));
+        assert!(src.contains(".redirect(badge_redirect_policy())"), "the badge client follows redirects only within a site");
     }
 }

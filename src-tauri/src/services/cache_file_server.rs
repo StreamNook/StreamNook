@@ -325,10 +325,17 @@ async fn serve(root: PathBuf, dir: String, file: String, if_none_match: Option<S
             .body(bytes::Bytes::new())
             .unwrap_or_else(|_| status(StatusCode::INTERNAL_SERVER_ERROR)),
         Ok(Some(Found::File { bytes, etag, ext })) => {
+            let content_type = sniff(&bytes, &ext);
             let builder = Response::builder()
                 .status(StatusCode::OK)
-                .header("Content-Type", sniff(&bytes, &ext))
+                .header("Content-Type", content_type)
+                .header("X-Content-Type-Options", "nosniff")
                 .header("Access-Control-Allow-Origin", "*");
+            let builder = if content_type == "image/svg+xml" {
+                builder.header("Content-Security-Policy", INERT_SVG_POLICY)
+            } else {
+                builder
+            };
             let builder = match etag {
                 // The file can be replaced under the same name, so the WebView
                 // revalidates instead of keeping its copy.
@@ -342,6 +349,11 @@ async fn serve(root: PathBuf, dir: String, file: String, if_none_match: Option<S
         _ => status(StatusCode::NOT_FOUND),
     }
 }
+
+/// Sent with every SVG: an image tag never runs an SVG's script anyway, and
+/// this keeps a cached third-party SVG inert even if it is ever opened as a
+/// page (no script, no network, sandboxed).
+const INERT_SVG_POLICY: &str = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox";
 
 /// The file a request names, only when it is a plain file inside one of the
 /// cache's image folders.
@@ -603,6 +615,22 @@ mod tests {
         assert_eq!(status_of(&c, &format!("{base}/cache/emotes/a@1x.webp")).await, 404, "no token segment");
         assert_eq!(status_of(&c, &format!("{base}/cache/wrong/ping")).await, 404);
         assert_eq!(status_of(&c, &format!("{base}/emotes/a@1x.webp")).await, 404, "no cache prefix");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn a_cached_svg_stays_inert_if_opened_as_a_page() {
+        let root = temp_root("svg-policy");
+        std::fs::write(root.join("emotes").join("b.svg"), b"<svg xmlns='http://www.w3.org/2000/svg'><script>1</script></svg>").unwrap();
+        let (base, token) = spawn_server(root.clone()).await;
+        let c = client();
+        let svg = c.get(format!("{base}/cache/{token}/emotes/b.svg")).send().await.unwrap();
+        assert_eq!(svg.headers()["content-type"], "image/svg+xml");
+        assert_eq!(svg.headers()["content-security-policy"], INERT_SVG_POLICY);
+        assert_eq!(svg.headers()["x-content-type-options"], "nosniff");
+        let webp = c.get(format!("{base}/cache/{token}/emotes/a@1x.webp")).send().await.unwrap();
+        assert!(webp.headers().get("content-security-policy").is_none(), "raster images need no policy");
+        assert_eq!(webp.headers()["x-content-type-options"], "nosniff");
         let _ = std::fs::remove_dir_all(&root);
     }
 
