@@ -558,9 +558,6 @@ let floorSeq = 0;
 // for a frame on every repaint.
 let flooredThemeId: string | null = null;
 
-// The chat background strengths on screen: one per style, from the palette's
-// text as painted (Rust's lifted secondary text once it lands), so the settings
-// can tell when a style is faint on the theme in use.
 let paintedChatBackground: {
     base: ChatBackgroundPalette;
     palette: ChatBackgroundPalette;
@@ -581,6 +578,9 @@ const paintChatBackgroundStrengths = (root: HTMLElement, base: ChatBackgroundPal
 export const isChatBackgroundFaint = (preset: ChatBackgroundPreset): boolean =>
     paintedChatBackground !== null &&
     chatBackgroundFaint(paintedChatBackground.palette, preset, paintedChatBackground.strengths[preset]);
+
+/** Whether any chat background style is faint on the theme painted now, so the settings keep room for the note. */
+export const anyChatBackgroundFaint = (): boolean => CHAT_BACKGROUND_PRESETS.some(isChatBackgroundFaint);
 
 const paintFloors = (root: HTMLElement, values: Partial<Record<FlooredKey, unknown>>): void => {
     let changed = false;

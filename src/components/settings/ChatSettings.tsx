@@ -1,5 +1,6 @@
 import { useState, useEffect, useSyncExternalStore } from 'react';
-import { isChatBackgroundFaint, subscribeTheme, themeVersion } from '../../themes';
+import { anyChatBackgroundFaint, isChatBackgroundFaint, subscribeTheme, themeVersion } from '../../themes';
+import { CHAT_BACKGROUND_FAINT_NOTE } from '../../themes/chatBackgroundStrength';
 import { LiveChatPreview } from './LiveChatPreview';
 import { useRequestSettingsWide } from './settingsWide';
 import type { ChatSubpage } from './settingsTree';
@@ -652,8 +653,9 @@ const ChatSettings = ({
     void editSettingsList('chat_filters.command_filters', { op: 'remove', index });
 
   const stored = settings.chat_design;
-  const shownBackground = normalizeChatBackground(backgroundHover ?? stored?.chat_background);
-  const backgroundIsFaint = shownBackground !== 'default' && isChatBackgroundFaint(shownBackground);
+  const chosenBackground = normalizeChatBackground(stored?.chat_background);
+  const backgroundIsFaint = chosenBackground !== 'default' && isChatBackgroundFaint(chosenBackground);
+  const roomForFaintNote = anyChatBackgroundFaint();
   const cd = {
     show_dividers: stored?.show_dividers ?? true,
     alternating_backgrounds: stored?.alternating_backgrounds ?? false,
@@ -1858,9 +1860,11 @@ const ChatSettings = ({
             ariaLabel="Chat background"
             options={CHAT_BACKGROUND_OPTIONS}
           />
-          <p className="mt-1.5 min-h-4 text-[12px] leading-4 text-textSecondary" aria-live="polite">
-            {backgroundIsFaint ? 'Faint on this theme, so chat text stays easy to read.' : ''}
-          </p>
+          {roomForFaintNote && (
+            <p className="mt-1.5 min-h-4 text-[12px] leading-4 text-textSecondary" aria-live="polite">
+              {backgroundIsFaint ? CHAT_BACKGROUND_FAINT_NOTE : ''}
+            </p>
+          )}
         </SettingsRow>
 
         <SettingsRow

@@ -300,12 +300,17 @@ export function chatBackgroundLimit(
   return { token: tightest.token, ground: tightest.ground, text: tightest.text, ratio: tightest.ratio };
 }
 
+/** Shown under the chat background setting when the chosen style is faint; the phones show the same words. */
+export const CHAT_BACKGROUND_FAINT_NOTE = 'Kept faint here so chat stays readable.';
+
+/** Faint only when text contrast holds the style back, so the note's reason is always true. */
 export function chatBackgroundFaint(
   palette: ChatBackgroundPalette,
   preset: ChatBackgroundPreset,
   strength: number,
 ): boolean {
   try {
+    if (strength >= topStrength(preset, chatBackgroundGrounds(palette).light)) return false;
     return chatBackgroundLightness(palette, preset, strength) < minLightnessSteps(preset);
   } catch {
     return false;

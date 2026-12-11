@@ -13,7 +13,7 @@ vi.mock('../utils/platform', async (original) => ({
   IS_MOBILE: false,
 }));
 
-import { applyTheme, getThemeById, isChatBackgroundFaint } from './index';
+import { anyChatBackgroundFaint, applyTheme, getThemeById, isChatBackgroundFaint } from './index';
 
 const STRENGTHS = fixture as Record<string, ChatBackgroundStrengths>;
 const painted = (preset: string): string => document.documentElement.style.getPropertyValue(`--chat-bg-strength-${preset}`);
@@ -38,6 +38,20 @@ describe('applyTheme writes the chat background strengths', () => {
     expect(isChatBackgroundFaint('gradient')).toBe(true);
     expect(isChatBackgroundFaint('vignette')).toBe(false);
     applyTheme(getThemeById('winters-glass')!);
+    expect(isChatBackgroundFaint('gradient')).toBe(false);
+  });
+
+  it('keeps room for the faint note only on a theme where some style is faint', () => {
+    applyTheme(getThemeById('nord')!);
+    expect(anyChatBackgroundFaint()).toBe(true);
+    applyTheme(getThemeById('winters-glass')!);
+    expect(anyChatBackgroundFaint()).toBe(false);
+  });
+
+  it('never calls a style faint when text contrast is not what holds it back', () => {
+    const glass = getThemeById('winters-glass')!;
+    applyTheme({ ...glass, id: 'custom-dark-accent', palette: { ...glass.palette, accent: '#4a148c' } });
+    expect(painted('gradient')).toBe('3');
     expect(isChatBackgroundFaint('gradient')).toBe(false);
   });
 
