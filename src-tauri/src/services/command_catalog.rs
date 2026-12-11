@@ -20,7 +20,7 @@ const SEVENTV_EDITOR: u8 = 32;
 pub struct Builtin {
     pub name: &'static str,
     pub aliases: &'static [&'static str],
-    /// "Everyone" | "Moderator" | "Chat Flow" | "Engagement" | "Channel" | "Broadcaster"
+    /// "Everyone" | "Moderator" | "Chat Flow" | "Engagement" | "Channel" | "Broadcaster" | "7TV editor"
     pub category: &'static str,
     pub usage: &'static str,
     pub description: &'static str,
@@ -194,9 +194,9 @@ pub static BUILTINS: &[Builtin] = &[
     cmd("openstreamhighlights", &[], "Everyone", "/openstreamhighlights", "Open your stream highlights file", "", &[], LOCAL | DESKTOP_ONLY),
     cmd("emoteinfo", &["ffz", "ffzglobal", "bttv", "bttvemotes", "seventv", "twitchemotes"], "Everyone", "/emoteinfo", "Count the emotes loaded for this channel, per provider", "/ffz, /bttv and /seventv show just that provider.", &[], LOCAL),
     cmd("7tv", &[], "Everyone", "/7tv <search|add|remove|rename|alias> ...", "Find 7TV emotes, or edit this channel's set if you are its 7TV editor", "Adding, removing and renaming need a 7TV account that edits this channel.", &["/7tv search peepo", "/7tv add 01F6MQ33FG000FFJ97ZB8MWV52", "/7tv rename Okayeg OKEG", "/7tv alias Okayeg OKEG", "/7tv remove OKEG"], 0),
-    cmd("add", &[], "Everyone", "/add <link|id|name> [alias]", "Add a 7TV emote to this channel's set", "Shortcut for /7tv add. Available when your 7TV account can edit this channel's emotes.", &["/add 01F6MQ33FG000FFJ97ZB8MWV52", "/add peepoHey"], SEVENTV_EDITOR),
-    cmd("remove", &[], "Everyone", "/remove <name>", "Remove a 7TV emote from this channel's set", "Shortcut for /7tv remove. Available when your 7TV account can edit this channel's emotes.", &["/remove OKEG"], SEVENTV_EDITOR),
-    cmd("alias", &[], "Everyone", "/alias <old> <new>", "Rename a 7TV emote in this channel's set", "Shortcut for /7tv alias. Available when your 7TV account can edit this channel's emotes.", &["/alias Okayeg OKEG"], SEVENTV_EDITOR),
+    cmd("add", &[], "7TV editor", "/add <link|id|name> [alias]", "Add a 7TV emote to this channel's set", "Shortcut for /7tv add. Available when your 7TV account can edit this channel's emotes.", &["/add 01F6MQ33FG000FFJ97ZB8MWV52", "/add peepoHey"], SEVENTV_EDITOR),
+    cmd("remove", &[], "7TV editor", "/remove <name>", "Remove a 7TV emote from this channel's set", "Shortcut for /7tv remove. Available when your 7TV account can edit this channel's emotes.", &["/remove OKEG"], SEVENTV_EDITOR),
+    cmd("alias", &[], "7TV editor", "/alias <old> <new>", "Rename a 7TV emote in this channel's set", "Shortcut for /7tv alias. Available when your 7TV account can edit this channel's emotes.", &["/alias Okayeg OKEG"], SEVENTV_EDITOR),
     cmd("streamlink", &["livestreamer"], "Everyone", "/streamlink [quality]", "Open this stream in Streamlink", "Needs Streamlink installed and on your PATH.", &["/streamlink", "/streamlink 720p60"], LOCAL | DESKTOP_ONLY),
     cmd("exporttext", &[], "Everyone", "/exporttext <file> <text>", "Add a line of text to a file in StreamNook's exports folder", "Text files only: the name ends in .txt, .csv, .log, .md or .json, and no ending means .txt.", &["/exporttext ideas next stream: speedrun"], LOCAL | DESKTOP_ONLY),
     cmd("openfile", &[], "Everyone", "/openfile [file]", "Show a file from the exports folder, or open the folder", "A file is shown selected in its folder, never run.", &[], LOCAL | DESKTOP_ONLY),
@@ -276,18 +276,20 @@ pub fn category_label(category: &str) -> &'static str {
         "Engagement" => "Engagement",
         "Channel" => "Channel",
         "Broadcaster" => "Broadcaster",
+        "7TV editor" => "7TV editor",
         _ => "Your commands",
     }
 }
 
 /// Everyone and custom commands never lock; Channel commands never lock either
 /// (editors run them, and chat cannot tell an editor: Rust refuses in words
-/// when the account may not); Broadcaster commands need the broadcaster
+/// when the account may not), and 7TV editor commands are listed only to a 7TV
+/// editor; Broadcaster commands need the broadcaster
 /// (Twitch takes them only on the channel owner's own token, so a moderator is
 /// refused too); the rest need a moderator or the broadcaster.
 pub fn lock_for(category: &str, is_moderator: bool, is_broadcaster: bool) -> Option<&'static str> {
     match category {
-        "Everyone" | "Custom" | "Channel" => None,
+        "Everyone" | "Custom" | "Channel" | "7TV editor" => None,
         "Broadcaster" if !is_broadcaster => Some("Needs the broadcaster in this channel"),
         _ if !is_moderator && !is_broadcaster => Some("Needs moderator status in this channel"),
         _ => None,
@@ -525,8 +527,10 @@ mod tests {
         let editor = catalog(true, false, false, true, &[], "");
         for name in ["add", "remove", "alias"] {
             let row = editor.iter().find(|r| r.name == name).unwrap_or_else(|| panic!("{name} missing for editor"));
-            assert_eq!(row.category, "Everyone");
+            assert_eq!(row.category, "7TV editor");
+            assert_eq!(row.label, "7TV editor");
             assert_eq!(row.lock, None);
         }
+        assert_eq!(editor.iter().find(|r| r.name == "7tv").unwrap().label, "Everyone");
     }
 }
