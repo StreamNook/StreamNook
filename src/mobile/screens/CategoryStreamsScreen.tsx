@@ -38,6 +38,7 @@ import { Tooltip } from '../../components/ui/Tooltip';
 import { copyCategoryShareLink } from '../../utils/shareLink';
 import { getLinkedCategory, resolveLinkedCategory, useLinkedCategory } from '../../utils/linkedCategory';
 import { shareText } from '../nativeBridge';
+import { isTwitchStream } from '../../utils/streamProvider';
 
 type Category = NonNullable<ReturnType<typeof useMobileNavStore.getState>['browseCategory']>;
 
@@ -431,7 +432,7 @@ const CategoryStreamsList: React.FC<{ category: Category }> = ({ category }) => 
                     // Neither of these was passed, so a card here was missing
                     // identity the same card carries on Following and Browse.
                     hypeTrain={activeHypeTrainChannels.get(s.user_id) ?? undefined}
-                    watchStreak={watchStreaks[s.user_id]}
+                    watchStreak={isTwitchStream(s) ? watchStreaks[s.user_id] : undefined}
                     onPress={(stream) => void startStream(stream.user_login, stream)}
                     // The screen's title already names the category.
                     showCategory={false}
