@@ -44,10 +44,11 @@ const flushForwardQueue = (): void => {
     }
     if (forwardQueue.length === 0) return;
     const entries = forwardQueue.splice(0);
-    invoke('log_messages_batch', { entries }).catch((err) => {
-        // Silent fail - don't log errors about logging
-        originalConsole.warn('[LogService] Failed to forward log batch to Rust:', err);
-    });
+    Promise.resolve()
+        .then(() => invoke('log_messages_batch', { entries }))
+        .catch((err) => {
+            originalConsole.warn('[LogService] Failed to forward log batch to Rust:', err);
+        });
 };
 
 try {
