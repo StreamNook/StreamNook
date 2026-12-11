@@ -89,14 +89,6 @@ export function resolveGlobalProfileId(
   return findChatProfile(profiles, candidate)?.id ?? null;
 }
 
-export function isProfileHighlightSoundsMuted(): boolean {
-  const chatProfiles = useAppStore.getState().settings.chat_profiles;
-  const effectiveId = resolveGlobalProfileId(chatProfiles);
-  if (!effectiveId) return false;
-  const profile = findChatProfile(getProfilesList(chatProfiles), effectiveId);
-  return profile?.overrides?.mute_highlight_sounds === true;
-}
-
 export async function switchActiveChatProfile(profileId: string | null): Promise<void> {
   const normalized = profileId?.trim() || null;
   const prevRuntimeState = useChatProfileStore.getState();
