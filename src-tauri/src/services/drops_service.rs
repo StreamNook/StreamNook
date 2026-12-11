@@ -6,6 +6,7 @@ use log::{debug, error, info, warn};
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, AUTHORIZATION};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::Arc;
 use crate::rt::AppHandle;
@@ -13,6 +14,166 @@ use tauri::Emitter;
 use tokio::sync::RwLock;
 use tokio::time::Duration;
 use uuid::Uuid;
+
+pub(crate) fn is_earnable_drop(d: &TimeBasedDrop) -> bool {
+    let has_progress = d.progress.as_ref().is_some_and(|p| {
+        p.is_claimed || p.current_minutes_watched > 0 || p.twitch_progress.is_some()
+    });
+    !d.obtains_container && (d.required_minutes_watched > 0 || d.required_subs > 0 || has_progress)
+}
+
+const INVENTORY_CACHE_FILE: &str = "drops_inventory_cache.json";
+const INVENTORY_CACHE_MAX_AGE_MS: i64 = 24 * 60 * 60 * 1000;
+
+struct CachedInventoryRam {
+    epoch: u64,
+    account_key: String,
+    fetched_at_ms: i64,
+    inventory: InventoryResponse,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+struct CachedInventoryDisk {
+    account_key: String,
+    fetched_at_ms: i64,
+    inventory: InventoryResponse,
+}
+
+static INVENTORY_CACHE: std::sync::Mutex<Option<CachedInventoryRam>> = std::sync::Mutex::new(None);
+
+pub(crate) fn inventory_account_key(token: &str) -> String {
+    Sha256::digest(token.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn inventory_cache_path() -> Option<std::path::PathBuf> {
+    crate::services::cache_service::get_cache_dir()
+        .ok()
+        .map(|dir| dir.join(INVENTORY_CACHE_FILE))
+}
+
+fn save_cached_inventory_to(
+    path: &std::path::Path,
+    account_key: &str,
+    fetched_at_ms: i64,
+    inventory: &InventoryResponse,
+) {
+    let payload = CachedInventoryDisk {
+        account_key: account_key.to_string(),
+        fetched_at_ms,
+        inventory: inventory.clone(),
+    };
+    if let Ok(bytes) = serde_json::to_vec(&payload) {
+        let _ = crate::services::token_vault::write_file_atomic(path, &bytes);
+    }
+}
+
+fn load_cached_inventory_from(
+    path: &std::path::Path,
+    account_key: &str,
+    now_ms: i64,
+) -> Option<(InventoryResponse, DateTime<Utc>)> {
+    let contents = std::fs::read_to_string(path).ok()?;
+    let disk: CachedInventoryDisk = serde_json::from_str(&contents).ok()?;
+    if disk.account_key != account_key {
+        return None;
+    }
+    if now_ms.saturating_sub(disk.fetched_at_ms) > INVENTORY_CACHE_MAX_AGE_MS {
+        return None;
+    }
+    let fetched_at = DateTime::<Utc>::from_timestamp_millis(disk.fetched_at_ms)?;
+    Some((disk.inventory, fetched_at))
+}
+
+fn store_inventory_cache(
+    epoch: u64,
+    account_key: &str,
+    fetched_at_ms: i64,
+    inventory: &InventoryResponse,
+) {
+    {
+        let mut guard = INVENTORY_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        if DropsAuthService::token_epoch() != epoch {
+            return;
+        }
+        *guard = Some(CachedInventoryRam {
+            epoch,
+            account_key: account_key.to_string(),
+            fetched_at_ms,
+            inventory: inventory.clone(),
+        });
+    }
+    if DropsAuthService::token_epoch() == epoch {
+        if let Some(path) = inventory_cache_path() {
+            save_cached_inventory_to(&path, account_key, fetched_at_ms, inventory);
+        }
+    }
+}
+
+pub fn cached_inventory_snapshot_for(
+    epoch: u64,
+    account_key: &str,
+) -> Option<(InventoryResponse, DateTime<Utc>)> {
+    if DropsAuthService::token_epoch() != epoch {
+        return None;
+    }
+    {
+        let guard = INVENTORY_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(ram) = guard.as_ref() {
+            if ram.epoch == epoch && ram.account_key == account_key {
+                if let Some(dt) = DateTime::<Utc>::from_timestamp_millis(ram.fetched_at_ms) {
+                    return Some((ram.inventory.clone(), dt));
+                }
+            }
+        }
+    }
+    let path = inventory_cache_path()?;
+    let (inv, fetched_at) =
+        load_cached_inventory_from(&path, account_key, Utc::now().timestamp_millis())?;
+    {
+        let mut guard = INVENTORY_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        if DropsAuthService::token_epoch() == epoch && guard.is_none() {
+            *guard = Some(CachedInventoryRam {
+                epoch,
+                account_key: account_key.to_string(),
+                fetched_at_ms: fetched_at.timestamp_millis(),
+                inventory: inv.clone(),
+            });
+        }
+    }
+    Some((inv, fetched_at))
+}
+
+pub fn clear_inventory_cache() {
+    {
+        let mut guard = INVENTORY_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        *guard = None;
+    }
+    if let Some(path) = inventory_cache_path() {
+        let _ = std::fs::remove_file(path);
+    }
+    crate::services::rewards_drops::clear_cache();
+}
+
+fn fallback_inventory_on_error(
+    result: Result<InventoryResponse>,
+    epoch: u64,
+    account_key: &str,
+) -> Result<(InventoryResponse, bool)> {
+    match result {
+        Ok(inv) => Ok((inv, false)),
+        Err(err) => {
+            if let Some((inv, _fetched_at)) = cached_inventory_snapshot_for(epoch, account_key) {
+                warn!("[Drops] inventory fetch failed ({err}); serving cached snapshot");
+                Ok((inv, true))
+            } else {
+                Err(err)
+            }
+        }
+    }
+}
 
 /// Channels per `campaign_eligible_channels` request: one alias each.
 pub(crate) const ELIGIBILITY_BATCH: usize = crate::services::twitch_limits::GQL_MAX_ALIASES;
@@ -672,6 +833,13 @@ impl DropsService {
         .0)
     }
 
+    pub async fn fetch_inventory_with_fallback(&self) -> Result<(InventoryResponse, bool)> {
+        let token = DropsAuthService::get_token().await?;
+        let epoch = DropsAuthService::token_epoch();
+        let account_key = inventory_account_key(&token);
+        fallback_inventory_on_error(self.fetch_inventory().await, epoch, &account_key)
+    }
+
     /// `fetch_inventory` from owned values, for `services::watch_drops` (the
     /// app's one inventory reader), with the per-drop progress overlay the
     /// monitoring loop's auto-claim reads, parsed from the same answer.
@@ -693,6 +861,8 @@ impl DropsService {
                 return Err(e);
             }
         };
+        let epoch = DropsAuthService::token_epoch();
+        let account_key = inventory_account_key(&token);
 
         // Use the exact same GQL operation as the Twitch web client
         let response = client
@@ -1094,17 +1264,22 @@ impl DropsService {
             completed_drops.len()
         );
 
-        Ok((
-            InventoryResponse {
-                items,
-                total_campaigns,
-                active_campaigns: active_count,
-                upcoming_campaigns: upcoming_count,
-                expired_campaigns: expired_count,
-                completed_drops,
-            },
-            progress_overlay,
-        ))
+        let inventory_response = InventoryResponse {
+            items,
+            total_campaigns,
+            active_campaigns: active_count,
+            upcoming_campaigns: upcoming_count,
+            expired_campaigns: expired_count,
+            completed_drops,
+        };
+        store_inventory_cache(
+            epoch,
+            &account_key,
+            Utc::now().timestamp_millis(),
+            &inventory_response,
+        );
+
+        Ok((inventory_response, progress_overlay))
     }
 
     /// Get all active campaigns with smart caching (for UI display)
@@ -3247,5 +3422,68 @@ mod shared_inventory_tests {
         assert!(body.contains("watch_drops::inventory_newer_than("));
         assert!(!body.contains("\"operationName\": \"Inventory\""));
         assert!(body.contains("settle_unconfirmed("));
+    }
+
+    fn sample_inventory(total_campaigns: i32) -> InventoryResponse {
+        InventoryResponse {
+            items: Vec::new(),
+            total_campaigns,
+            active_campaigns: total_campaigns,
+            upcoming_campaigns: 0,
+            expired_campaigns: 0,
+            completed_drops: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn inventory_cache_fallback_returns_stale_snapshot_on_error_and_respects_account_and_ttl() {
+        clear_inventory_cache();
+        let epoch = DropsAuthService::token_epoch();
+        let key_a = inventory_account_key("token-account-a");
+        let key_b = inventory_account_key("token-account-b");
+        let fetched_ms = Utc::now().timestamp_millis() - 5_000;
+        store_inventory_cache(epoch, &key_a, fetched_ms, &sample_inventory(3));
+
+        let (inv, stale) =
+            fallback_inventory_on_error(Err(anyhow::anyhow!("service error")), epoch, &key_a)
+                .expect("cached snapshot should satisfy fallback");
+        assert!(stale);
+        assert_eq!(inv.total_campaigns, 3);
+
+        let (_, fetched_at) = cached_inventory_snapshot_for(epoch, &key_a).unwrap();
+        assert_eq!(fetched_at.timestamp_millis(), fetched_ms);
+
+        assert!(
+            fallback_inventory_on_error(Err(anyhow::anyhow!("service error")), epoch, &key_b)
+                .is_err()
+        );
+        assert!(
+            fallback_inventory_on_error(Err(anyhow::anyhow!("service error")), epoch + 1, &key_a)
+                .is_err()
+        );
+
+        let temp_path = std::env::temp_dir().join(format!(
+            "streamnook-inv-cache-test-{}.json",
+            Uuid::new_v4()
+        ));
+        let now_ms = Utc::now().timestamp_millis();
+        save_cached_inventory_to(&temp_path, &key_a, now_ms - 60_000, &sample_inventory(7));
+        let (from_disk, disk_at) = load_cached_inventory_from(&temp_path, &key_a, now_ms).unwrap();
+        assert_eq!(from_disk.total_campaigns, 7);
+        assert_eq!(disk_at.timestamp_millis(), now_ms - 60_000);
+        assert!(load_cached_inventory_from(&temp_path, &key_b, now_ms).is_none());
+        assert!(load_cached_inventory_from(
+            &temp_path,
+            &key_a,
+            now_ms + INVENTORY_CACHE_MAX_AGE_MS
+        )
+        .is_none());
+        let _ = std::fs::remove_file(&temp_path);
+
+        clear_inventory_cache();
+        assert!(
+            fallback_inventory_on_error(Err(anyhow::anyhow!("service error")), epoch, &key_a)
+                .is_err()
+        );
     }
 }

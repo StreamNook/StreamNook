@@ -53,7 +53,7 @@ import PluginUiHost from './plugins-ui/PluginUiHost';
 import PluginUpdatesChecker from './components/plugins/PluginUpdatesChecker';
 import PluginOverlayOutlet from './plugins-ui/PluginOverlayOutlet';
 import { usemultiNookStore } from './stores/multiNookStore';
-import { setChatCover } from './utils/chatCovers';
+import { setChatCover, setMentionChatHidden } from './utils/chatCovers';
 import { readStoredChatSize, writeStoredChatSize } from './utils/chatTriageHelpers';
 import { isSoloAdapt, type PlaybackAdapt } from './utils/linkAdapt';
 import LoadingWidget from './components/LoadingWidget';
@@ -622,9 +622,22 @@ function App() {
   // A collapsed hover-reveal column is not in front of the viewer (the pinned
   // mentions' `chatSurfaceShown` rule).
   useEffect(() => {
-    setChatCover('hover-reveal', autoHideActive && !chatRevealed);
-    return () => setChatCover('hover-reveal', false);
+    const collapsed = autoHideActive && !chatRevealed;
+    setChatCover('hover-reveal', collapsed);
+    setMentionChatHidden('hover-reveal', collapsed);
+    return () => {
+      setChatCover('hover-reveal', false);
+      setMentionChatHidden('hover-reveal', false);
+    };
   }, [autoHideActive, chatRevealed]);
+  useEffect(() => {
+    setMentionChatHidden('fs-chat-hidden', fsChatHidden);
+    return () => setMentionChatHidden('fs-chat-hidden', false);
+  }, [fsChatHidden]);
+  useEffect(() => {
+    setMentionChatHidden('nook-slices-have-chat', isMultiNookActive && nookSlicesHaveChat);
+    return () => setMentionChatHidden('nook-slices-have-chat', false);
+  }, [isMultiNookActive, nookSlicesHaveChat]);
   // Collapse + drop any pending timer whenever auto-hide stops applying.
   useEffect(() => {
     if (!autoHideActive) setChatRevealed(false);

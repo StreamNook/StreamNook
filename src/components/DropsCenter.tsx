@@ -18,11 +18,13 @@ import GameCard from './drops/GameCard';
 import GameDetailPanel from './drops/GameDetailPanel';
 import DropsStatsTab from './drops/DropsStatsTab';
 import DropsInventoryTab from './drops/DropsInventoryTab';
+import { InventoryStalePill } from './drops/InventoryStalePill';
 import {
     patchGameConnection,
     patchInventoryItemsConnection,
     syncGameInventoryFromOverview,
 } from './drops/dropsConnectionPatch';
+import { campaignHasMineableDrop, deriveSelectedGame } from './drops/dropsSelection';
 
 import { Logger } from '../utils/logger';
 import { stopArgs, stopToast } from '../utils/dropsStop';
@@ -65,18 +67,6 @@ interface DropsSettings {
     collect_missing_badges?: boolean;
 }
 
-// A campaign has something mineable if any of its drops is watch-time earnable.
-// Event/paid/sub/gift-only campaigns (no watch-time drop) are non-mineable; they
-// only show when the grid's "All drops" view is on.
-function campaignHasMineableDrop(c: DropCampaign): boolean {
-    return (c.time_based_drops || []).some(d =>
-        typeof d.is_collectible === 'boolean'
-            ? d.is_collectible
-            : (d.required_minutes_watched || 0) > 0 ||
-              (d.progress?.required_minutes_watched || 0) > 0
-    );
-}
-
 // Module-level SWR cache so reopening Drops paints the last overview on frame 1
 // without flashing the sign-in wall while get_cached_drops_overview resolves.
 const dropsCenterCache: {
@@ -116,6 +106,7 @@ export default function DropsCenter() {
         () => new Set(seededOverview?.known_badge_titles ?? []),
     );
     const [lockedDrops, setLockedDrops] = useState<Record<string, string>>(() => seededOverview?.locked_drops ?? {});
+    const [inventoryStale, setInventoryStale] = useState<boolean>(() => Boolean(seededOverview?.inventory_stale));
     const [isLoading, setIsLoading] = useState(() => !cacheHit);
     const [, setError] = useState<string | null>(null);
 
@@ -152,7 +143,7 @@ export default function DropsCenter() {
     // grid (mirrors the Inventory tab's Completed Drops section) instead of
     // sinking to the bottom of the active grid.
     const [showCompletedGames, setShowCompletedGames] = useState(false);
-    const [selectedGame, setSelectedGame] = useState<UnifiedGame | null>(null);
+    const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
     const [, setIsLoadingGameDetail] = useState(false);
     const { addToast, setShowDropsOverlay, setDropsSearchTerm, loginToTwitch } = useAppStore.getState();
     const dropsSearchTerm = useAppStore((s) => s.dropsSearchTerm);
@@ -254,6 +245,11 @@ export default function DropsCenter() {
         });
     }, [unifiedGames, searchTerm, dropsSettings?.favorite_games, modelFavorites, sortMode, dropProgress, showAllDrops]);
 
+    const selectedGame = useMemo(
+        () => deriveSelectedGame(selectedGameId, filteredGames, unifiedGames, showAllDrops),
+        [selectedGameId, filteredGames, unifiedGames, showAllDrops],
+    );
+
     // Overview reads in flight can answer out of order (a slow background
     // refresh landing after a claim's rebuild would put the claimed reward
     // back), so each is numbered as it starts and an answer older than one
@@ -281,9 +277,9 @@ export default function DropsCenter() {
         setEarnedBadgeTitles(new Set(overview.earned_badge_titles));
         setKnownBadgeTitles(new Set(overview.known_badge_titles));
         setLockedDrops(overview.locked_drops ?? {});
+        setInventoryStale(Boolean(overview.inventory_stale));
         if (overview.favorite_games) setModelFavorites(overview.favorite_games);
         setUnifiedGames(overview.games);
-        setSelectedGame(prev => (prev ? overview.games.find(g => g.id === prev.id) ?? prev : prev));
     };
 
     // ---- Authentication Logic ----
@@ -429,7 +425,7 @@ export default function DropsCenter() {
 
     const handleStreamClick = (channelName: string, streamInfo?: TwitchStream) => {
         setShowDropsOverlay(false);
-        setSelectedGame(null);
+        setSelectedGameId(null);
         // Pass the live stream object (carries game_name) just like a stream card
         // click does, so the drop-progress badge lights up; without it the controller
         // can start with an empty category and never match the campaign.
@@ -464,14 +460,14 @@ export default function DropsCenter() {
     // Handle game selection - polls inventory for fresh progress data
     const handleGameSelect = async (game: UnifiedGame | null) => {
         // If deselecting (clicking same game), just close
-        if (game === null || (selectedGame && selectedGame.id === game.id)) {
-            setSelectedGame(null);
+        if (game === null || selectedGameId === game.id) {
+            setSelectedGameId(null);
             return;
         }
 
         // Set loading state and selected game
         setIsLoadingGameDetail(true);
-        setSelectedGame(game);
+        setSelectedGameId(game.id);
 
         try {
             // Fresh inventory, rebuilt into the model without re-fetching campaigns.
@@ -532,7 +528,6 @@ export default function DropsCenter() {
         const byId = new Map(fresh.map(c => [c.id, c]));
         const patchGame = (g: UnifiedGame): UnifiedGame => patchGameConnection(g, byId);
         setUnifiedGames(prev => prev.map(patchGame));
-        setSelectedGame(prev => (prev ? patchGame(prev) : prev));
         setInventoryItems(prev => patchInventoryItemsConnection(prev, byId));
         if (dropsCenterCache.overview) {
             dropsCenterCache.overview = {
@@ -546,15 +541,16 @@ export default function DropsCenter() {
                 if (!overview) return;
                 const patchedInventory = patchInventoryItemsConnection(overview.inventory_items, byId);
                 setInventoryItems(patchedInventory);
+                setInventoryStale(Boolean(overview.inventory_stale));
                 const syncInventory = (g: UnifiedGame): UnifiedGame =>
                     patchGameConnection(syncGameInventoryFromOverview(g, overview), byId);
                 setUnifiedGames(prev => prev.map(syncInventory));
-                setSelectedGame(prev => (prev ? syncInventory(prev) : prev));
                 if (dropsCenterCache.overview) {
                     dropsCenterCache.overview = {
                         ...dropsCenterCache.overview,
                         games: dropsCenterCache.overview.games.map(syncInventory),
                         inventory_items: patchedInventory,
+                        inventory_stale: overview.inventory_stale,
                     };
                 }
             })
@@ -1015,6 +1011,7 @@ export default function DropsCenter() {
                                 { value: 'oldest', label: 'Oldest' },
                             ]}
                         />
+                        {inventoryStale && <InventoryStalePill />}
                     </div>
                     <div className="relative">
                         <input
@@ -1205,11 +1202,12 @@ export default function DropsCenter() {
                                 knownBadgeTitles={knownBadgeTitles}
                                 lockedDrops={lockedDrops}
                                 dropProgress={dropProgress}
+                                inventoryStale={inventoryStale}
                                 onClaimDrop={handleClaimDrop}
                                 onWatchChannel={handleStreamClick}
 
                                 isOpen={!!selectedGame}
-                                onClose={() => setSelectedGame(null)}
+                                onClose={() => setSelectedGameId(null)}
                                 onStopAutomation={handleStopAutomation}
                             />
                         )}

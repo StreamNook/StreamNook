@@ -1473,7 +1473,7 @@ async fn refresh_drops(inner: &Inner) {
         // one round-trip instead of two sequential GQL requests.
         let (campaigns_res, inv_res) = tokio::join!(
             drops.get_all_active_campaigns_cached(),
-            drops.fetch_inventory(),
+            drops.fetch_inventory_with_fallback(),
         );
         let campaigns = match campaigns_res {
             Ok(c) => c,
@@ -1486,7 +1486,7 @@ async fn refresh_drops(inner: &Inner) {
         // Sidebar indicator keyed on those. Best effort: an inventory failure
         // keeps the campaign list and an empty active set.
         let mut names: Vec<String> = match inv_res {
-            Ok(inv) => inv
+            Ok((inv, _)) => inv
                 .items
                 .iter()
                 .filter(|item| matches!(item.status, CampaignStatus::Active))

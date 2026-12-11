@@ -182,24 +182,33 @@ export default function GameCard({
         ? Math.max(0, collectProgress.required - collectProgress.current)
         : 0;
 
-    // Count total active drops and categorize by type
     let timeBasedDropCount = 0;
     let paidDropCount = 0;
+    let earnableCampaignCount = 0;
     game.active_campaigns.forEach(campaign => {
+        let campaignHasEarnable = false;
         campaign.time_based_drops.forEach(drop => {
+            if (drop.obtains_container) return;
+            const prog = getProgressForDrop(drop.id, drop.progress);
             const required = drop.required_minutes_watched || 0;
+            const requiredSubs = drop.required_subs ?? 0;
+            const hasProgress = Boolean(
+                prog && (prog.is_claimed || prog.current_minutes_watched > 0 || prog.twitch_progress),
+            );
             if (required > 0) {
                 timeBasedDropCount++;
-            } else {
-                // Drops with 0 required minutes are subscription/paid drops
+                campaignHasEarnable = true;
+            } else if (requiredSubs > 0) {
                 paidDropCount++;
+                campaignHasEarnable = true;
+            } else if (hasProgress) {
+                campaignHasEarnable = true;
             }
         });
+        if (campaignHasEarnable) earnableCampaignCount++;
     });
     const totalActiveDrops = timeBasedDropCount + paidDropCount;
-
-    // Count campaigns
-    const campaignCount = game.active_campaigns.length;
+    const eventOnlyCampaignCount = earnableCampaignCount === 0 ? game.active_campaigns.length : 0;
 
     // Dynamic font sizing effect - shrinks font to fit without wrapping.
     // Measures the title's own (flex) box, which already excludes the favorite
@@ -372,15 +381,18 @@ export default function GameCard({
                             </span>
                         ) : (
                         <div className="flex items-center gap-2 text-textSecondary text-xs min-w-0">
-                            {/* Campaign count */}
-                            {campaignCount > 0 && (
+                            {earnableCampaignCount > 0 && (
                                 <span className="text-accent">
-                                    {campaignCount} campaign{campaignCount !== 1 ? 's' : ''}
+                                    {earnableCampaignCount} campaign{earnableCampaignCount !== 1 ? 's' : ''}
+                                </span>
+                            )}
+                            {eventOnlyCampaignCount > 0 && (
+                                <span className="text-textMuted">
+                                    {eventOnlyCampaignCount} event
                                 </span>
                             )}
 
-                            {/* Active drops count */}
-                            {totalActiveDrops > 0 && campaignCount > 0 && (
+                            {totalActiveDrops > 0 && earnableCampaignCount > 0 && (
                                 <span className="text-textMuted">•</span>
                             )}
                             {totalActiveDrops > 0 && (

@@ -219,6 +219,7 @@ import { SegmentedSelect } from './settings/_primitives';
 import type { TwitchStream, HypeTrainData, MentionEntry, MentionPin } from '../types';
 import { DesktopPins } from './mentions/DesktopPins';
 import { setChatCover } from '../utils/chatCovers';
+import { useDesktopMentionChatShown } from '../hooks/useChatSurfaceShown';
 import type { PinRoomRef } from '../utils/pinSurfaces';
 
 import { Logger } from '../utils/logger';
@@ -4163,7 +4164,8 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
   // flash it; if it is not loaded yet, wait for the join history, then ask for
   // the history once more; if it is older than that, pin the entry on top.
   const mentionRooms = activeView === 'chat' && !(isVodReplay && chatMode === 'replay') ? pausedCountKeys : '';
-  useVisibleMentionRooms(isMainSurface ? mentionRooms : '');
+  const mainChatVisibleForMentions = useDesktopMentionChatShown();
+  useVisibleMentionRooms(isMainSurface && mainChatVisibleForMentions ? mentionRooms : '');
   const [mentionCard, setMentionCard] = useState<{ rooms: string; entry: MentionEntry } | null>(null);
   const mentionChannelId = isTwitch ? currentStream?.user_id : undefined;
   const mentionScrollRef = useRef(scrollToMessage);

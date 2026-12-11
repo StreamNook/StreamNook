@@ -94,6 +94,7 @@ export interface WatchDrops {
   stall_episode: number;
   /** The viewer tucked the lip away; Rust clears it when something is worth showing. */
   lip_hidden: boolean;
+  inventory_stale?: boolean;
 }
 
 export interface WatchDropsSnapshot {

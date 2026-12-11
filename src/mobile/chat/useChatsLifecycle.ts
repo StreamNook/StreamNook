@@ -14,6 +14,24 @@ import { useMobileNavStore } from '../navStore';
 import { streamProvider } from '../../utils/streamProvider';
 import { useChatTabsStore } from './chatTabsStore';
 import { watchLayerUp } from '../ui/coveredSurface';
+import { useVodReplayStore } from '../../stores/vodReplayStore';
+import { useAnySheetOpen } from './PhonePins';
+
+export function mobileMentionChatShown(input: {
+  pageVisible: boolean;
+  hasActiveChannel: boolean;
+  sheetOpen: boolean;
+  playerFull: boolean;
+  watchChatVisible: boolean;
+  replayShown: boolean;
+  activeTab: string;
+  inPip: boolean;
+}): boolean {
+  const surfaceVisible = input.playerFull
+    ? input.watchChatVisible && !input.replayShown
+    : input.activeTab === 'chats' && !input.inPip;
+  return input.pageVisible && input.hasActiveChannel && !input.sheetOpen && surfaceVisible;
+}
 
 export function useChatsLifecycle(): void {
   const currentStream = useAppStore((s) => s.currentStream);
@@ -72,8 +90,21 @@ export function useChatsLifecycle(): void {
   }, []);
   // The watch layer's own rule: a stream still loading at full size covers the tabs too.
   const isLoading = useAppStore((s) => s.isLoading);
+  const watchChatVisible = useMobileNavStore((s) => s.watchChatVisible);
+  const inPip = useMobileNavStore((s) => s.inPip);
+  const replayShown = useVodReplayStore((s) => s.active && s.showing === 'replay');
+  const sheetOpen = useAnySheetOpen();
   const playerFull = watchLayerUp(playerMode, streamUrl, isLoading);
-  const shown = pageVisible && !!activeChannel && (playerFull || activeTab === 'chats');
+  const shown = mobileMentionChatShown({
+    pageVisible,
+    hasActiveChannel: !!activeChannel,
+    sheetOpen,
+    playerFull,
+    watchChatVisible,
+    replayShown,
+    activeTab,
+    inPip,
+  });
   const onScreen = shown ? activeChannel : null;
   useEffect(() => {
     void invoke('chat_tabs_visible', { rooms: onScreen ? [onScreen] : [] }).catch(() => {});

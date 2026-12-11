@@ -11,6 +11,7 @@ import ChannelPickerModal, { type PickableChannel } from './ChannelPickerModal';
 import { Logger } from '../../utils/logger';
 import { claimLabel, dropPercent, dropRequirementText, obtainsContainer, twitchProgressLine } from '../../utils/dropRequirement';
 import { WATCHED_LINK_TO_CLAIM } from '../../stores/watchDropsStore';
+import { InventoryStalePill } from './InventoryStalePill';
 // Helper to check if a drop is collectible
 // Uses the is_collectible field from backend, with fallback to checking required_minutes_watched
 // Also checks inventory data as a secondary source since it has more accurate progress info
@@ -182,6 +183,7 @@ interface GameDetailPanelProps {
      *  reach: dimmed, no bar, after the rest, never in progress or ready. */
     lockedDrops: Record<string, string>;
     dropProgress: DropProgressStatus | null;
+    inventoryStale?: boolean;
 
     isOpen: boolean;
     onClose: () => void;
@@ -247,6 +249,7 @@ export default function GameDetailPanel({
     knownBadgeTitles,
     lockedDrops,
     dropProgress,
+    inventoryStale = false,
 
     isOpen,
     onClose,
@@ -427,6 +430,20 @@ export default function GameDetailPanel({
         if (required <= 0) return false; // reward isn't earned by watching
         return (dp?.current_minutes_watched || 0) < required; // not yet 100% → still earnable
     };
+
+    const incompleteCampaigns = listedCampaigns.filter(campaign =>
+        campaign.time_based_drops.some(isDropEarnable)
+    );
+    const completedCampaigns = listedCampaigns.filter(campaign => {
+        const hasEarnableReward = campaign.time_based_drops.some(drop => {
+            const dp = drop.progress || progress.find(p => p.drop_id === drop.id);
+            return (dp?.required_minutes_watched || drop.required_minutes_watched || 0) > 0
+                || (drop.required_subs ?? 0) > 0;
+        });
+        if (!hasEarnableReward) return false;
+        return !campaign.time_based_drops.some(isDropEarnable);
+    });
+    const earnableCampaignCount = incompleteCampaigns.length + completedCampaigns.length;
     // Check if automation this game
     // Use current_drop.game_name OR current_channel.game_name as fallback (current_drop may not be set immediately)
     const isProgressingThisGame = dropProgress?.active && (
@@ -515,8 +532,13 @@ export default function GameDetailPanel({
                             {game.name}
                         </h3>
                         <p className="text-xs text-textSecondary mt-0.5">
-                            {game.active_campaigns.length} campaign{game.active_campaigns.length !== 1 ? 's' : ''} active
+                            {earnableCampaignCount > 0
+                                ? `${earnableCampaignCount} campaign${earnableCampaignCount !== 1 ? 's' : ''} active`
+                                : game.active_campaigns.length > 0
+                                    ? `${game.active_campaigns.length} event campaign${game.active_campaigns.length !== 1 ? 's' : ''}`
+                                    : '0 campaigns active'}
                         </p>
+                        {inventoryStale && <InventoryStalePill className="mt-1.5" />}
                         {(() => {
                             const connectUrl = linkFirstCampaign?.account_link;
                             const linkPrompt = linkFirstCampaign?.link_prompt;
@@ -596,6 +618,8 @@ export default function GameDetailPanel({
                                         const kind = poolRewardKind(m.kind);
                                         const held = m.held || (kind === 'badge' && matchesEarnedBadge(m.name, earnedBadgeTitles));
                                         const memberLocked = held ? null : locked;
+                                        const isEarnable =
+                                            isCollectible || (drop.required_subs ?? 0) > 0 || held || !!dp?.twitch_progress;
                                         return {
                                             key: m.id,
                                             dropId: drop.id,
@@ -610,6 +634,7 @@ export default function GameDetailPanel({
                                             isInProgress: false,
                                             locked: memberLocked,
                                             isCollectible,
+                                            isEarnable,
                                             kind,
                                             requirement: !isCollectible && !held && !memberLocked
                                                 ? dropRequirementText(drop) ?? unlockRequirementText(m.name, campaignDescription)
@@ -617,6 +642,14 @@ export default function GameDetailPanel({
                                         };
                                     });
                                 }
+                                const isInProgress = !isClaimed && !isReady && percent > 0;
+                                const isEarnable =
+                                    isCollectible ||
+                                    (drop.required_subs ?? 0) > 0 ||
+                                    isClaimed ||
+                                    isInProgress ||
+                                    isReady ||
+                                    !!dp?.twitch_progress;
                                 return [{
                                     key: drop.id,
                                     dropId: drop.id,
@@ -628,9 +661,10 @@ export default function GameDetailPanel({
                                     isClaimed,
                                     isReady,
                                     waitsOnLink,
-                                    isInProgress: !isClaimed && !isReady && percent > 0,
+                                    isInProgress,
                                     locked,
                                     isCollectible,
+                                    isEarnable,
                                     kind: getRewardKind(benefit, knownBadgeTitles),
                                     // Only locked, unearned rewards need a "how to unlock" hint.
                                     // The reward name is the strongest signal (e.g. "Gifted Sub Drop"),
@@ -656,104 +690,131 @@ export default function GameDetailPanel({
                             });
 
                         if (rewards.length === 0) return null;
-                        const earnedCount = rewards.filter(r => r.isClaimed).length;
+                        const earnableRewards = rewards.filter(r => r.isEarnable);
+                        const eventRewards = rewards.filter(r => !r.isEarnable);
+                        const earnedCount = earnableRewards.filter(r => r.isClaimed).length;
+                        const renderRewardTile = (r: (typeof rewards)[number]) => (
+                            <Tooltip
+                                key={r.key}
+                                content={
+                                    r.requirement
+                                        ? (
+                                            <div className="text-left max-w-[15rem]">
+                                                <div className="font-semibold text-textPrimary">{r.name}</div>
+                                                <div className="mt-1 flex items-center gap-1 text-warning text-[10px] font-semibold uppercase tracking-wide">
+                                                    <Ban size={9} /> How to unlock
+                                                </div>
+                                                <div className="mt-0.5 font-normal text-textSecondary leading-snug">{r.requirement}</div>
+                                            </div>
+                                        )
+                                        : r.locked
+                                            ? (
+                                                <div className="text-left max-w-[15rem]">
+                                                    <div className="font-semibold text-textPrimary">{r.name}</div>
+                                                    <div className="mt-0.5 font-normal text-textSecondary leading-snug">{r.locked}</div>
+                                                </div>
+                                            )
+                                            : r.from
+                                                ? `${r.name} · ${rewardKindLabel(r.kind)} · from ${r.from}`
+                                                : `${r.name} · ${rewardKindLabel(r.kind)}${r.requiredMinutes > 0 ? ` · ${r.requiredMinutes}m` : ''}${r.waitsOnLink ? ` · ${WATCHED_LINK_TO_CLAIM}` : ''}`
+                                }
+                                delay={200}
+                                side="top"
+                            >
+                                <div className="min-w-0">
+                                    <div className="relative aspect-square">
+                                        <div className="absolute inset-0 rounded-lg border border-borderLight bg-background overflow-hidden">
+                                            {r.image ? (
+                                                <img
+                                                    src={r.image}
+                                                    alt={r.name}
+                                                    loading="lazy"
+                                                    className={`w-full h-full object-contain p-1.5 ${r.isClaimed ? 'opacity-40' : r.locked ? 'opacity-40 grayscale' : ''}`}
+                                                />
+                                            ) : (
+                                                <div className="w-full h-full flex items-center justify-center">
+                                                    <Gift size={20} className="text-textMuted" />
+                                                </div>
+                                            )}
+
+                                            {r.isClaimed && (
+                                                <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-success flex items-center justify-center border border-background">
+                                                    <Check size={9} className="text-white" />
+                                                </div>
+                                            )}
+
+                                            {r.isReady && (
+                                                <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-warning flex items-center justify-center border border-background">
+                                                    <span className="text-[8px] font-bold text-black">!</span>
+                                                </div>
+                                            )}
+
+                                            {!r.isCollectible && !r.isClaimed && !r.isReady && !r.locked && (
+                                                <div className="absolute top-1 left-1 text-warning">
+                                                    <Ban size={11} />
+                                                </div>
+                                            )}
+
+                                            {(r.isInProgress || r.isReady) && (
+                                                <div className="absolute inset-x-0 bottom-0 h-1 bg-background/70">
+                                                    <div className="h-full bg-accent" style={{ width: `${r.percent}%` }} />
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 z-10">
+                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-background border border-borderLight shadow-sm ${r.locked ? 'text-textMuted' : r.kind === 'badge' ? 'text-accent' : r.kind === 'emote' ? 'text-textSecondary' : 'text-textMuted'}`}>
+                                                {rewardKindLabel(r.kind)}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className={`mt-3.5 px-0.5 text-center text-[11px] leading-tight line-clamp-2 break-words ${r.isClaimed || r.locked ? 'text-textMuted' : 'text-textSecondary'}`}>
+                                        {r.name}
+                                    </div>
+                                </div>
+                            </Tooltip>
+                        );
 
                         return (
                             <div className="glass-panel p-4">
-                                <div className="flex items-center gap-2 mb-3">
-                                    <Gift size={16} className="text-accent" />
-                                    <h4 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary">Rewards</h4>
-                                    <span className="text-[10px] font-mono text-textMuted bg-background/50 px-2 py-0.5 rounded ml-auto">
-                                        {earnedCount}/{rewards.length} earned
-                                    </span>
-                                </div>
-                                <div className="grid grid-cols-4 sm:grid-cols-5 gap-x-2.5 gap-y-5">
-                                    {rewards.map(r => (
-                                        <Tooltip
-                                            key={r.key}
-                                            content={
-                                                r.requirement
-                                                    ? (
-                                                        <div className="text-left max-w-[15rem]">
-                                                            <div className="font-semibold text-textPrimary">{r.name}</div>
-                                                            <div className="mt-1 flex items-center gap-1 text-warning text-[10px] font-semibold uppercase tracking-wide">
-                                                                <Ban size={9} /> How to unlock
-                                                            </div>
-                                                            <div className="mt-0.5 font-normal text-textSecondary leading-snug">{r.requirement}</div>
-                                                        </div>
-                                                    )
-                                                    : r.locked
-                                                        ? (
-                                                            <div className="text-left max-w-[15rem]">
-                                                                <div className="font-semibold text-textPrimary">{r.name}</div>
-                                                                <div className="mt-0.5 font-normal text-textSecondary leading-snug">{r.locked}</div>
-                                                            </div>
-                                                        )
-                                                        : r.from
-                                                            ? `${r.name} · ${rewardKindLabel(r.kind)} · from ${r.from}`
-                                                            : `${r.name} · ${rewardKindLabel(r.kind)}${r.requiredMinutes > 0 ? ` · ${r.requiredMinutes}m` : ''}${r.waitsOnLink ? ` · ${WATCHED_LINK_TO_CLAIM}` : ''}`
-                                            }
-                                            delay={200}
-                                            side="top"
-                                        >
-                                            <div className="min-w-0">
-                                                <div className="relative aspect-square">
-                                                    {/* Clipped art box. overflow-hidden lives here so the kind
-                                                        plate below can hang off the bottom border unclipped. */}
-                                                    <div className="absolute inset-0 rounded-lg border border-borderLight bg-background overflow-hidden">
-                                                        {r.image ? (
-                                                            <img
-                                                                src={r.image}
-                                                                alt={r.name}
-                                                                loading="lazy"
-                                                                className={`w-full h-full object-contain p-1.5 ${r.isClaimed ? 'opacity-40' : r.locked ? 'opacity-40 grayscale' : ''}`}
-                                                            />
-                                                        ) : (
-                                                            <div className="w-full h-full flex items-center justify-center">
-                                                                <Gift size={20} className="text-textMuted" />
-                                                            </div>
-                                                        )}
-
-                                                        {r.isClaimed && (
-                                                            <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-success flex items-center justify-center border border-background">
-                                                                <Check size={9} className="text-white" />
-                                                            </div>
-                                                        )}
-
-                                                        {r.isReady && (
-                                                            <div className="absolute top-1 right-1 w-4 h-4 rounded-full bg-warning flex items-center justify-center border border-background">
-                                                                <span className="text-[8px] font-bold text-black">!</span>
-                                                            </div>
-                                                        )}
-
-                                                        {!r.isCollectible && !r.isClaimed && !r.isReady && !r.locked && (
-                                                            <div className="absolute top-1 left-1 text-warning">
-                                                                <Ban size={11} />
-                                                            </div>
-                                                        )}
-
-                                                        {(r.isInProgress || r.isReady) && (
-                                                            <div className="absolute inset-x-0 bottom-0 h-1 bg-background/70">
-                                                                <div className="h-full bg-accent" style={{ width: `${r.percent}%` }} />
-                                                            </div>
-                                                        )}
-                                                    </div>
-
-                                                    {/* Reward kind plate, straddling the bottom border like a name tag */}
-                                                    <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 z-10">
-                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-background border border-borderLight shadow-sm ${r.locked ? 'text-textMuted' : r.kind === 'badge' ? 'text-accent' : r.kind === 'emote' ? 'text-textSecondary' : 'text-textMuted'}`}>
-                                                            {rewardKindLabel(r.kind)}
-                                                        </span>
-                                                    </div>
+                                {earnableRewards.length > 0 ? (
+                                    <>
+                                        <div className="flex items-center gap-2 mb-3">
+                                            <Gift size={16} className="text-accent" />
+                                            <h4 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary">Rewards</h4>
+                                            <span className="text-[10px] font-mono text-textMuted bg-background/50 px-2 py-0.5 rounded ml-auto">
+                                                {earnedCount}/{earnableRewards.length} earned
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-4 sm:grid-cols-5 gap-x-2.5 gap-y-5">
+                                            {earnableRewards.map(renderRewardTile)}
+                                        </div>
+                                        {eventRewards.length > 0 && (
+                                            <div className="mt-4 pt-3 border-t border-borderSubtle">
+                                                <div className="flex items-center gap-2 mb-3">
+                                                    <h5 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-textMuted">
+                                                        Event / Special
+                                                    </h5>
                                                 </div>
-                                                {/* What the reward is, under its plate. */}
-                                                <div className={`mt-3.5 px-0.5 text-center text-[11px] leading-tight line-clamp-2 break-words ${r.isClaimed || r.locked ? 'text-textMuted' : 'text-textSecondary'}`}>
-                                                    {r.name}
+                                                <div className="grid grid-cols-4 sm:grid-cols-5 gap-x-2.5 gap-y-5 opacity-80">
+                                                    {eventRewards.map(renderRewardTile)}
                                                 </div>
                                             </div>
-                                        </Tooltip>
-                                    ))}
-                                </div>
+                                        )}
+                                    </>
+                                ) : (
+                                    <>
+                                        <div className="flex items-center gap-2 mb-3">
+                                            <Gift size={16} className="text-textMuted" />
+                                            <h4 className="text-[12px] font-semibold uppercase tracking-[0.14em] text-textSecondary">
+                                                Event / Special
+                                            </h4>
+                                        </div>
+                                        <div className="grid grid-cols-4 sm:grid-cols-5 gap-x-2.5 gap-y-5">
+                                            {eventRewards.map(renderRewardTile)}
+                                        </div>
+                                    </>
+                                )}
                             </div>
                         );
                     })()}
@@ -1027,103 +1088,66 @@ export default function GameDetailPanel({
                     })()}
 
                     {/* Active Campaigns Section */}
-                    {(()=> {
-                        // Merge progress from inventory into campaigns for accurate status checking
-                        const mergedCampaigns = listedCampaigns;
+                    {incompleteCampaigns.length > 0 && (
+                        <div>
+                            <h4 className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary mb-3">
+                                <Gift size={16} className="text-accent" />
+                                Active Campaigns
+                                <span className="text-[10px] font-mono text-textMuted bg-background/50 px-2 py-0.5 rounded ml-auto">
+                                    {incompleteCampaigns.length} remaining
+                                </span>
+                            </h4>
 
-                        // A campaign is Active while ANY of its watch-time rewards
-                        // is still earnable under the panel's single ownership rule.
-                        const incompleteCampaigns = mergedCampaigns.filter(campaign =>
-                            campaign.time_based_drops.some(isDropEarnable)
-                        );
-
-                        if (incompleteCampaigns.length === 0) return null;
-
-                        return (
-                            <div>
-                                <h4 className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary mb-3">
-                                    <Gift size={16} className="text-accent" />
-                                    Active Campaigns
-                                    <span className="text-[10px] font-mono text-textMuted bg-background/50 px-2 py-0.5 rounded ml-auto">
-                                        {incompleteCampaigns.length} remaining
-                                    </span>
-                                </h4>
-
-                                <div className="space-y-4">
-                                    {incompleteCampaigns.map(campaign => (
-                                        <CampaignCard
-                                            key={campaign.id}
-                                            campaign={campaign}
-                                            inventoryItems={game.inventory_items}
-                                            progress={progress}
-                                            isDropOwned={isDropOwned}
-                                            lockedDrops={lockedDrops}
-                                            dropProgress={dropProgress}
-                                            onClaimDrop={onClaimDrop}
-                                            onWatch={() => openWatchPicker(campaign)}
-                                            pickChannel={() => requestPickChannel(campaign)}
-                                            canMineSeparate={canMineSeparate}
-                                        />
-                                    ))}
-                                </div>
+                            <div className="space-y-4">
+                                {incompleteCampaigns.map(campaign => (
+                                    <CampaignCard
+                                        key={campaign.id}
+                                        campaign={campaign}
+                                        inventoryItems={game.inventory_items}
+                                        progress={progress}
+                                        isDropOwned={isDropOwned}
+                                        lockedDrops={lockedDrops}
+                                        dropProgress={dropProgress}
+                                        onClaimDrop={onClaimDrop}
+                                        onWatch={() => openWatchPicker(campaign)}
+                                        pickChannel={() => requestPickChannel(campaign)}
+                                        canMineSeparate={canMineSeparate}
+                                    />
+                                ))}
                             </div>
-                        );
-                    })()}
+                        </div>
+                    )}
 
                     {/* Completed Campaigns Section */}
-                    {(() => {
-                        // Use merged campaigns for accurate status
-                        const mergedCampaigns = listedCampaigns;
+                    {completedCampaigns.length > 0 && (
+                        <div>
+                            <h4 className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary mb-3">
+                                <Check size={16} className="text-success" />
+                                Completed Campaigns
+                                <span className="text-[10px] font-mono text-success bg-success/10 px-2 py-0.5 rounded ml-auto">
+                                    {completedCampaigns.length} done
+                                </span>
+                            </h4>
 
-                        // A campaign is Completed when it's the exact complement of
-                        // Active: it has at least one watch-time reward, and NONE of
-                        // its watch-time rewards are still earnable (all owned, claimed,
-                        // or 100% watched). Using the same isDropEarnable rule as Active
-                        // is what stops a fully-earned campaign from vanishing — the old
-                        // check demanded per-drop progress data a reissued/earned
-                        // campaign never carries, so it showed in neither section.
-                        const completedCampaigns = mergedCampaigns.filter(campaign => {
-                            const hasWatchTimeReward = campaign.time_based_drops.some(drop => {
-                                const dp = drop.progress || progress.find(p => p.drop_id === drop.id);
-                                return (dp?.required_minutes_watched || drop.required_minutes_watched || 0) > 0
-                                    || (drop.required_subs ?? 0) > 0;
-                            });
-                            if (!hasWatchTimeReward) return false;
-                            return !campaign.time_based_drops.some(isDropEarnable);
-                        });
-
-                        if (completedCampaigns.length === 0) return null;
-
-                        return (
-                            <div>
-                                <h4 className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary mb-3">
-                                    <Check size={16} className="text-success" />
-                                    Completed Campaigns
-                                    <span className="text-[10px] font-mono text-success bg-success/10 px-2 py-0.5 rounded ml-auto">
-                                        {completedCampaigns.length} done
-                                    </span>
-                                </h4>
-
-                                <div className="space-y-4">
-                                    {completedCampaigns.map(campaign => (
-                                        <CampaignCard
-                                            key={campaign.id}
-                                            campaign={campaign}
-                                            inventoryItems={game.inventory_items}
-                                            progress={progress}
-                                            isDropOwned={isDropOwned}
-                                            lockedDrops={lockedDrops}
-                                            dropProgress={dropProgress}
-                                            onClaimDrop={onClaimDrop}
-                                            onWatch={() => openWatchPicker(campaign)}
-                                            pickChannel={() => requestPickChannel(campaign)}
-                                            canMineSeparate={canMineSeparate}
-                                        />
-                                    ))}
-                                </div>
+                            <div className="space-y-4">
+                                {completedCampaigns.map(campaign => (
+                                    <CampaignCard
+                                        key={campaign.id}
+                                        campaign={campaign}
+                                        inventoryItems={game.inventory_items}
+                                        progress={progress}
+                                        isDropOwned={isDropOwned}
+                                        lockedDrops={lockedDrops}
+                                        dropProgress={dropProgress}
+                                        onClaimDrop={onClaimDrop}
+                                        onWatch={() => openWatchPicker(campaign)}
+                                        pickChannel={() => requestPickChannel(campaign)}
+                                        canMineSeparate={canMineSeparate}
+                                    />
+                                ))}
                             </div>
-                        );
-                    })()}
+                        </div>
+                    )}
 
                     {/* No Active Campaigns */}
                     {game.active_campaigns.length === 0 && (

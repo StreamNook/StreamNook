@@ -103,4 +103,18 @@ describe('GameCard READY chip', () => {
         expect(html).toMatch(/1(<!-- -->)? READY/);
         expect(html).not.toMatch(/2(<!-- -->)? READY/);
     });
+
+    it('renders event-only campaigns without a paid badge or blank chin', () => {
+        const eventDrop: TimeBasedDrop = {
+            id: 'ev-1',
+            name: 'Event Emblem',
+            required_minutes_watched: 0,
+            required_subs: 0,
+            is_collectible: false,
+            benefit_edges: [{ id: 'b-ev', name: 'Event Emblem', image_url: '' }],
+        };
+        const html = renderCard(makeGame([eventDrop]));
+        expect(html).toMatch(/1(<!-- -->)? event/);
+        expect(html).not.toContain('subscription/paid drop');
+    });
 });

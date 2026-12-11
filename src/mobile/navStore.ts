@@ -67,6 +67,9 @@ interface MobileNavState {
   verticalChat: VerticalChatState;
   setVerticalTall: (tall: boolean) => void;
   setVerticalChat: (state: VerticalChatState) => void;
+  watchChatVisible: boolean;
+  inPip: boolean;
+  setWatchChatSurface: (surface: { watchChatVisible: boolean; inPip: boolean }) => void;
   /** Campaign the Activity screen should scroll to and flash, set when you
    *  tap the live drop progress while watching. Cleared once consumed. */
   focusDropCampaignId: string | null;
@@ -210,6 +213,14 @@ export const useMobileNavStore = create<MobileNavState>((set, get) => ({
   verticalChat: 'lower',
   setVerticalTall: (tall) => set((s) => (s.verticalTall === tall ? s : { verticalTall: tall })),
   setVerticalChat: (state) => set((s) => (s.verticalChat === state ? s : { verticalChat: state })),
+  watchChatVisible: false,
+  inPip: false,
+  setWatchChatSurface: ({ watchChatVisible, inPip }) =>
+    set((s) =>
+      s.watchChatVisible === watchChatVisible && s.inPip === inPip
+        ? s
+        : { watchChatVisible, inPip },
+    ),
   focusDropCampaignId: null,
   badgeLinkKey: null,
   linkSheetSeq: 0,

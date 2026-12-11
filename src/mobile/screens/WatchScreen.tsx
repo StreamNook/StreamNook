@@ -1919,6 +1919,10 @@ export const WatchScreen: React.FC = () => {
     sideBySide,
   });
   const chatOutOfSight = pinSurface.chatOutOfSight;
+  const setWatchChatSurface = useMobileNavStore((s) => s.setWatchChatSurface);
+  useEffect(() => {
+    setWatchChatSurface({ watchChatVisible: !chatOutOfSight, inPip: pip });
+  }, [chatOutOfSight, pip, setWatchChatSurface]);
   const mentionPins = usePhonePins({
     surfaceId: 'phone-watch',
     room: activeChatRoom ?? null,

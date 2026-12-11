@@ -109,6 +109,7 @@ pub struct WatchDrops {
     /// message box instead. Cleared on its own by anything worth showing (see
     /// `tuck_holds`).
     pub lip_hidden: bool,
+    pub inventory_stale: bool,
 }
 
 /// The lip tucked away, and what it was showing then.
@@ -1295,6 +1296,7 @@ struct State {
     list: Vec<DropCampaign>,
     gate_open: bool,
     snapshot: Option<Arc<InvSnapshot>>,
+    inventory_stale: bool,
     /// Campaigns kept from the read before because the newest read left them out.
     carried: HashSet<String>,
     overlay: HashMap<String, (i32, DateTime<Utc>)>,
@@ -1446,6 +1448,7 @@ fn rebuild(s: &mut State) -> Option<WatchDropsSnapshot> {
     };
     view.stalled = s.stall.observe(&inputs, Instant::now());
     view.stall_episode = s.stall.episode;
+    view.inventory_stale = s.inventory_stale && s.snapshot.is_some();
     let ready: HashSet<String> = view
         .campaigns
         .iter()
@@ -1494,6 +1497,7 @@ fn set_place(s: &mut State, place: Option<Place>) -> Option<WatchDropsSnapshot> 
 fn clear_account(s: &mut State) {
     s.user_id = None;
     s.snapshot = None;
+    s.inventory_stale = false;
     s.carried.clear();
     s.overlay.clear();
     s.instances.clear();
@@ -1591,6 +1595,7 @@ fn store_snapshot(s: &mut State, snap: Arc<InvSnapshot>) -> Option<WatchDropsSna
         None => snap,
     };
     s.snapshot = Some(kept);
+    s.inventory_stale = false;
     s.overlay.retain(|_, (_, pushed)| *pushed > started);
     let settle = chrono::Duration::seconds(CLAIM_SETTLE_SECS);
     s.claims
@@ -1607,7 +1612,8 @@ fn store_snapshot(s: &mut State, snap: Arc<InvSnapshot>) -> Option<WatchDropsSna
 }
 
 fn fresh(t: DateTime<Utc>, epoch: u64) -> Option<Arc<InvSnapshot>> {
-    with_state(|s| s.snapshot.clone()).filter(|x| x.epoch == epoch && x.read_started_at >= t)
+    with_state(|s| (!s.inventory_stale).then(|| s.snapshot.clone()).flatten())
+        .filter(|x| x.epoch == epoch && x.read_started_at >= t)
 }
 
 /// An inventory read that started at or after `t`: the newest one when it
@@ -1942,13 +1948,43 @@ async fn step(app: &AppHandle, h: &Handles) -> Option<Duration> {
         if let Err(e) =
             inventory_newer_than(Utc::now(), &h.client, &h.device_id, &h.session_id).await
         {
-            let first = with_state(|s| {
+            let needs_cold_fallback = with_state(|s| s.snapshot.is_none());
+            let fallback = if needs_cold_fallback {
+                match DropsAuthService::get_token().await {
+                    Ok(token) => {
+                        let account_key =
+                            crate::services::drops_service::inventory_account_key(&token);
+                        crate::services::drops_service::cached_inventory_snapshot_for(
+                            epoch,
+                            &account_key,
+                        )
+                    }
+                    Err(_) => None,
+                }
+            } else {
+                None
+            };
+            let (out, first) = with_state(|s| {
                 s.failures += 1;
-                // The phones get the view as it stands rather than wait on a retry.
                 s.read_wanted = false;
+                if s.snapshot.is_some() {
+                    s.inventory_stale = true;
+                } else if let Some((inventory, fetched_at)) = fallback {
+                    if s.epoch == Some(epoch) {
+                        s.snapshot = Some(Arc::new(InvSnapshot {
+                            read_started_at: fetched_at,
+                            epoch,
+                            inventory,
+                            progress_overlay: HashMap::new(),
+                        }));
+                        s.inventory_stale = true;
+                    }
+                }
+                let out = rebuild(s);
                 s.verdict_gen = s.place_gen;
-                s.failures == 1
+                (out, s.failures == 1)
             });
+            send(out);
             VERDICT.notify_waiters();
             if first {
                 log::warn!("[WatchDrops] inventory read failed: {e}");
@@ -3405,6 +3441,7 @@ mod tests {
                 "complete",
                 "game_id",
                 "game_name",
+                "inventory_stale",
                 "lead",
                 "lip_hidden",
                 "login",
@@ -3530,5 +3567,53 @@ mod tests {
         assert_eq!(view2.campaigns.len(), 1);
         assert_eq!(view2.campaigns[0].drops.len(), 1);
         assert_eq!(view2.campaigns[0].drops[0].id, "d_ready");
+    }
+
+    #[test]
+    fn stale_snapshot_is_never_reused_as_fresh_and_clears_on_store_or_account_switch() {
+        let now = Utc::now();
+        let epoch = 42;
+        let snap = Arc::new(InvSnapshot {
+            read_started_at: now,
+            epoch,
+            inventory: InventoryResponse {
+                items: vec![],
+                total_campaigns: 0,
+                active_campaigns: 0,
+                upcoming_campaigns: 0,
+                expired_campaigns: 0,
+                completed_drops: vec![],
+            },
+            progress_overlay: HashMap::new(),
+        });
+
+        with_state(|s| {
+            clear_account(s);
+            s.epoch = Some(epoch);
+            s.snapshot = Some(snap.clone());
+            s.inventory_stale = true;
+            let _ = rebuild(s);
+            assert!(s.view.inventory_stale);
+        });
+        assert!(fresh(now - chrono::Duration::seconds(1), epoch).is_none());
+
+        with_state(|s| {
+            let fresh_snap = Arc::new(InvSnapshot {
+                read_started_at: now + chrono::Duration::seconds(1),
+                epoch,
+                inventory: snap.inventory.clone(),
+                progress_overlay: HashMap::new(),
+            });
+            let _ = store_snapshot(s, fresh_snap);
+            assert!(!s.inventory_stale);
+            assert!(!s.view.inventory_stale);
+        });
+        assert!(fresh(now, epoch).is_some());
+
+        with_state(|s| {
+            s.inventory_stale = true;
+            clear_account(s);
+            assert!(!s.inventory_stale);
+        });
     }
 }

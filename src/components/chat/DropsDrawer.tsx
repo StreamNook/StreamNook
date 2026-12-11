@@ -14,6 +14,7 @@ import { Tooltip } from '../ui/Tooltip';
 import { ConnectButton } from './DropsConnectButton';
 import { DropArt } from './DropArt';
 import { splitStatus } from './dropsStatusText';
+import { InventoryStalePill } from '../drops/InventoryStalePill';
 
 const EASE = [0.2, 0.8, 0.2, 1] as const;
 
@@ -54,6 +55,7 @@ export function DrawerBody({ view, claimingId, onClaim }: Pick<Props, 'view' | '
   const one = view.campaigns.length === 1 ? view.campaigns[0] : null;
   return (
     <>
+        {view.inventory_stale && <InventoryStalePill className="mb-2" />}
         {one ? (
           <>
             <CampaignHeader campaign={one} />

@@ -118,8 +118,8 @@ pub async fn get(
         decided(&place, &format!("nothing earnable here among {} campaigns", campaigns.len()));
         return None;
     }
-    let inventory = match service.fetch_inventory().await {
-        Ok(inv) => inv,
+    let inventory = match service.fetch_inventory_with_fallback().await {
+        Ok((inv, _)) => inv,
         Err(e) => {
             log::warn!("[DropProgress] inventory read failed: {e}");
             return None;

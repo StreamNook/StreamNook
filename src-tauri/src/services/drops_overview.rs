@@ -112,6 +112,7 @@ pub struct DropsOverview {
     /// model sorts favourites first before its settings read lands (the grid
     /// would otherwise reshuffle a moment after opening).
     pub favorite_games: Vec<String>,
+    pub inventory_stale: bool,
 }
 
 fn normalize(name: &str) -> String {
@@ -260,7 +261,11 @@ fn build_with_locked(
 
     for (key, campaign) in entries {
         let game = games.get_mut(&key).expect("created above");
-        game.total_active_drops += campaign.time_based_drops.len();
+        game.total_active_drops += campaign
+            .time_based_drops
+            .iter()
+            .filter(|d| crate::services::drops_service::is_earnable_drop(d))
+            .count();
         game.release_ms = game.release_ms.max(campaign.start_at.timestamp_millis());
         for drop in campaign.time_based_drops.iter().filter(|d| !locked.contains_key(&d.id)) {
             if let Some(p) = &drop.progress {
@@ -280,7 +285,12 @@ fn build_with_locked(
     for game in games.values_mut() {
         let mut total = 0;
         let mut owned_count = 0;
-        for drop in game.active_campaigns.iter().flat_map(|c| &c.time_based_drops) {
+        for drop in game
+            .active_campaigns
+            .iter()
+            .flat_map(|c| &c.time_based_drops)
+            .filter(|d| crate::services::drops_service::is_earnable_drop(d))
+        {
             total += 1;
             let p = drop.progress.as_ref();
             let watching = p.is_some_and(|p| p.current_minutes_watched > 0 || p.is_claimed);
@@ -641,6 +651,7 @@ pub fn overview(
         known_badge_titles: sorted(titles.known),
         locked_drops,
         favorite_games: Vec::new(),
+        inventory_stale: false,
     }
 }
 
@@ -1037,5 +1048,26 @@ mod tests {
             &HashSet::new(),
         );
         assert!(games[0].has_claimable);
+    }
+
+    #[test]
+    fn non_earnable_event_drop_does_not_inflate_active_count_or_block_all_claimed() {
+        let watch_drops: Vec<TimeBasedDrop> = (1..=5)
+            .map(|i| drop(&format!("w{i}"), 30, &format!("reward-{i}")))
+            .collect();
+        let mut event_drop = drop("ev1", 0, "special");
+        event_drop.progress = Some(progress("ev1", 0, 0, false));
+        let campaigns = vec![
+            campaign("c-watch", "The Game Awards", 1, watch_drops),
+            campaign("c-event", "The Game Awards", 2, vec![event_drop]),
+        ];
+        let live: Vec<DropProgress> = (1..=5)
+            .map(|i| progress(&format!("w{i}"), 30, 30, true))
+            .collect();
+        let games = build(&campaigns, &live, None, &HashSet::new());
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].active_campaigns.len(), 2);
+        assert_eq!(games[0].total_active_drops, 5);
+        assert!(games[0].all_drops_claimed);
     }
 }

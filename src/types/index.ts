@@ -3191,6 +3191,7 @@ export interface DropsOverview {
   /** The favourite games when it was built: the grid's favourites-first sort
    *  before the page's own settings read lands. */
   favorite_games?: string[];
+  inventory_stale?: boolean;
 }
 
 // Drops inventory types

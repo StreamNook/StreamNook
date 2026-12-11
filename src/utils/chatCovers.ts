@@ -9,6 +9,8 @@ import { useSyncExternalStore } from 'react';
 
 const covers = new Set<string>();
 const listeners = new Set<() => void>();
+const hiddenChatKeys = new Set<string>();
+const hiddenChatListeners = new Set<() => void>();
 
 export function setChatCover(key: string, on: boolean): void {
   if (on === covers.has(key)) return;
@@ -33,8 +35,32 @@ export function useChatCovered(): boolean {
   return useSyncExternalStore(subscribe, isChatCovered, isChatCovered);
 }
 
+export function setMentionChatHidden(key: string, on: boolean): void {
+  if (on === hiddenChatKeys.has(key)) return;
+  if (on) hiddenChatKeys.add(key);
+  else hiddenChatKeys.delete(key);
+  hiddenChatListeners.forEach((fn) => fn());
+}
+
+export function isMentionChatHidden(): boolean {
+  return hiddenChatKeys.size > 0;
+}
+
+const subscribeHiddenChat = (fn: () => void) => {
+  hiddenChatListeners.add(fn);
+  return () => {
+    hiddenChatListeners.delete(fn);
+  };
+};
+
+export function useMentionChatHidden(): boolean {
+  return useSyncExternalStore(subscribeHiddenChat, isMentionChatHidden, isMentionChatHidden);
+}
+
 /** Test seam. */
 export function resetChatCovers(): void {
   covers.clear();
+  hiddenChatKeys.clear();
   listeners.forEach((fn) => fn());
+  hiddenChatListeners.forEach((fn) => fn());
 }

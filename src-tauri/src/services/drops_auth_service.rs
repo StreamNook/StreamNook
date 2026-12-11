@@ -86,6 +86,7 @@ impl DropsAuthService {
         let path = Self::get_token_file_path()?;
         token_vault::store_json(&path, token)?;
         TOKEN_EPOCH.fetch_add(1, Ordering::SeqCst);
+        crate::services::drops_service::clear_inventory_cache();
         debug!("[DROPS_AUTH] Token sealed to {:?}", path);
         crate::services::account_roster::notify();
         crate::services::watch_drops::drops_auth_changed();
@@ -95,6 +96,7 @@ impl DropsAuthService {
     fn delete_token_file() -> Result<()> {
         let result = token_vault::remove(&Self::get_token_file_path()?);
         TOKEN_EPOCH.fetch_add(1, Ordering::SeqCst);
+        crate::services::drops_service::clear_inventory_cache();
         crate::services::account_roster::notify();
         crate::services::watch_drops::drops_auth_changed();
         result
@@ -298,6 +300,7 @@ impl DropsAuthService {
         // claimed, which fails silently because a skipped drop looks identical
         // to one already collected.
         crate::services::drops_service::clear_attempted_claims();
+        crate::services::drops_service::clear_inventory_cache();
         debug!("[DROPS_AUTH] Drops logout complete - all tokens cleared");
         Ok(())
     }

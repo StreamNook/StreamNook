@@ -1521,6 +1521,15 @@ fn sent_at_ms(msg: &ChatMessage) -> Option<i64> {
     msg.tags.get("tmi-sent-ts").and_then(|t| t.parse::<i64>().ok())
 }
 
+fn arrival_at_ms(msg: &ChatMessage) -> Option<i64> {
+    msg.received_at_ms.filter(|&v| v > 0).or_else(|| sent_at_ms(msg))
+}
+
+fn is_live_arrival_fresh(msg: &ChatMessage, now_ms: i64) -> bool {
+    !msg.metadata.from_backfill
+        && arrival_at_ms(msg).is_none_or(|t| now_ms - t <= NOTIFY_MAX_AGE_MS)
+}
+
 pub fn entry_for(msg: &ChatMessage, kind: MentionKind, now_ms: i64) -> MentionEntry {
     let open = open_key(&msg.provider, &msg.channel);
     let channel_login = open.split_once(':').map(|(_, c)| c.to_string()).unwrap_or_else(|| open.clone());
@@ -2265,18 +2274,20 @@ pub fn on_verdict_raw(msg: &ChatMessage, verdict: &Verdict, raw: Option<&str>) {
     if (visible && !gift) || crate::services::streamer_mode::StreamerMode::is_active() {
         return;
     }
-    let fresh = sent_at_ms(msg).is_none_or(|t| now_ms() - t <= NOTIFY_MAX_AGE_MS);
+    let now = now_ms();
+    let arrival = arrival_at_ms(msg);
+    let fresh = is_live_arrival_fresh(msg, now);
     if fresh {
         if let Some(app) = crate::services::providers::app_handle() {
             let avatar = avatar_of(&entry, &avatars_for(std::iter::once(&entry)));
             let _ = app.emit(ARRIVED_EVENT, Arrival { entry: entry.clone(), avatar, pin_surface });
         }
     }
-    if !cfg.notify {
+    if !cfg.notify || msg.metadata.from_backfill {
         return;
     }
     let fire = match NOTIFY_LAST.get_or_init(|| Mutex::new(HashMap::new())).lock() {
-        Ok(mut last) => should_notify(&entry.room, sent_at_ms(msg), now_ms(), Instant::now(), &mut last),
+        Ok(mut last) => should_notify(&entry.room, arrival, now, Instant::now(), &mut last),
         Err(_) => false,
     };
     if !fire {
@@ -4053,5 +4064,38 @@ mod tests {
         assert!(!inbox.mark_read_filtered(InboxFilter::Mentions));
         assert!(inbox.mark_read_filtered(InboxFilter::Highlights));
         assert!(inbox.entries.iter().find(|e| e.id == "w1").unwrap().read);
+    }
+
+    #[test]
+    fn live_message_with_skewed_server_timestamp_notifies_and_backfill_is_suppressed() {
+        let now = 1_750_000_000_000i64;
+        let mut live = ChatMessage {
+            id: "skew-1".into(),
+            user_id: "2".into(),
+            username: "fan".into(),
+            display_name: "Fan".into(),
+            color: None,
+            badges: vec![],
+            timestamp: "0".into(),
+            content: "@cackai hi".into(),
+            provider: "twitch".into(),
+            channel: "#xqc".into(),
+            emotes: vec![],
+            tags: HashMap::new(),
+            layout: Default::default(),
+            segments: vec![],
+            metadata: Default::default(),
+            received_at_ms: Some(now),
+            badges_resolved: false,
+        };
+        live.tags.insert("tmi-sent-ts".into(), (now - 60_000).to_string());
+        assert!(is_live_arrival_fresh(&live, now));
+        let mut last = HashMap::new();
+        assert!(should_notify("xqc", arrival_at_ms(&live), now, Instant::now(), &mut last));
+
+        let mut backfill = live.clone();
+        backfill.id = "backfill-1".into();
+        backfill.metadata.from_backfill = true;
+        assert!(!is_live_arrival_fresh(&backfill, now));
     }
 }

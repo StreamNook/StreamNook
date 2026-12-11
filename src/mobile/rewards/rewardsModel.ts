@@ -90,6 +90,7 @@ export interface RewardsDrops {
   /** `Nothing matches “rust”.` when a search left every list empty (no
    *  sections are drawn then); empty otherwise. */
   no_match: string;
+  inventory_stale?: boolean;
 }
 
 /** `refresh` reads Twitch again; otherwise Rust re-filters its last read by `query`. */

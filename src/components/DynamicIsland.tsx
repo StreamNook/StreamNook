@@ -22,6 +22,7 @@ import {
     type NoticeDeps,
 } from '../utils/noticeReport';
 import { MENTION_NOTIFY_EVENT, toggleMentionChatMuted, useInboxCounts } from '../stores/mentionInboxStore';
+import { dispatchMentionNotification, type MentionNotifyPayload } from './inbox/mentionNotifyDispatch';
 import { useInboxView } from './inbox/useInboxView';
 import { useIslandHistory } from './inbox/useIslandHistory';
 import { CHIP_LABEL, emptyWords } from '../mobile/mentions/inboxText';
@@ -34,7 +35,6 @@ import {
     mergeIslandHistory,
     readRows,
     rowUnread,
-    toMentionItem,
     toWhisperItem,
     type IslandItem,
     type MentionItem,
@@ -682,12 +682,12 @@ const DynamicIsland = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isExpanded]);
 
-    // Opening a mention: Rust marks it read, its chat opens and scrolls to it.
-    const openMention = (entry: MentionEntry) => {
-        inbox.patch((rows) => readRows(rows, [entry.id]));
+    const patchInbox = inbox.patch;
+    const openMention = useCallback((entry: MentionEntry) => {
+        patchInbox((rows) => readRows(rows, [entry.id]));
         setIsExpanded(false);
         void openMentionInMain(entry.id, entry.open_key || entry.room);
-    };
+    }, [patchInbox]);
 
     const markMentionRead = (item: MentionItem, e: React.MouseEvent) => {
         e.stopPropagation();
@@ -921,25 +921,23 @@ const DynamicIsland = () => {
     })();
     useEffect(() => {
         if (IS_MOBILE) return;
-        const unlisten = listen<MentionEntry>(MENTION_NOTIFY_EVENT, (event) => {
-            if (!notificationsEnabled || !useDynamicIsland) return;
-            const entry = event.payload;
-            if (!entry?.id) return;
-            showPreviewOf(toMentionItem(entry));
-            if (soundEnabled) {
-                const handledByPing =
-                    entry.kind === 'reply'
-                        ? replySoundConfigured
-                        : entry.kind === 'mention' || entry.kind === 'gift'
-                        ? mentionSoundConfigured
-                        : false;
-                if (!handledByPing) {
-                    playNotificationSound();
-                }
-            }
+        const unlisten = listen<MentionNotifyPayload>(MENTION_NOTIFY_EVENT, (event) => {
+            dispatchMentionNotification({
+                entry: event.payload,
+                notificationsEnabled,
+                useDynamicIsland,
+                useToast,
+                soundEnabled,
+                mentionSoundConfigured,
+                replySoundConfigured,
+                showPreviewOf,
+                playNotificationSound,
+                addToast,
+                openMention,
+            });
         });
         return () => { unlisten.then((fn) => fn()); };
-    }, [notificationsEnabled, useDynamicIsland, showPreviewOf, soundEnabled, mentionSoundConfigured, replySoundConfigured, playNotificationSound]);
+    }, [notificationsEnabled, useDynamicIsland, useToast, addToast, openMention, showPreviewOf, soundEnabled, mentionSoundConfigured, replySoundConfigured, playNotificationSound]);
 
     // Mirror action-feedback toasts (fired from anywhere via AppStore.addToast)
     // into the notification center: these are notifications too, so they leave a

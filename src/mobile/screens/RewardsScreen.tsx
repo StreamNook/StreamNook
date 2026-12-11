@@ -49,6 +49,7 @@ import type { TwitchCategory } from '../../types';
 import { resolveWatchPlaces, type PlaceChannel, type WatchPlaces } from '../../services/watchPlaces';
 import { PlaceCategoryCard, PlaceChannelCard } from '../rewards/WatchPlaceCards';
 import { CampaignLinkMark, CampaignLinkToClaim } from '../rewards/CampaignLinkMarks';
+import { InventoryStalePill } from '../../components/drops/InventoryStalePill';
 
 type RewardsTab = 'drops' | 'badges';
 const REWARDS_TABS: { value: RewardsTab; label: string }[] = [
@@ -718,6 +719,7 @@ export const RewardsScreen: React.FC = () => {
                 placeholder="Search games or campaigns"
                 className="mb-1"
               />
+              {drops.inventory_stale && <InventoryStalePill className="mt-2" />}
 
               {drops.no_match ? (
                 // A search that found nothing anywhere says so once, rather
