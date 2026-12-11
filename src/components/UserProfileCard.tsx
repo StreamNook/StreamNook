@@ -447,6 +447,8 @@ const THIRD_PARTY_PROVIDER_GROUPS: { key: string; label: string }[] = [
   { key: 'chatsen', label: 'Chatsen' },
   { key: 'chatty', label: 'Chatty' },
   { key: 'dankchat', label: 'DankChat' },
+  { key: 'badgehq', label: 'BadgeHQ' },
+  { key: 'chatlee', label: 'Chatlee' },
 ];
 const providerGroupKey = (provider: unknown): string =>
   typeof provider === 'string' ? provider.toLowerCase() : '';

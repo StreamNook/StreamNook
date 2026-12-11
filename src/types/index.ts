@@ -454,7 +454,7 @@ export interface ChatDesignSettings {
   show_third_party_badges?: boolean;
   // Add-on badge providers to leave out (lowercase ids: 'streamnook', '7tv',
   // 'ffz', 'bttv', 'chatterino', 'homies', 'moltorino', 'chatsen', 'chatty',
-  // 'dankchat', 'limerino', 'jilchat', 'bchat'). Default none.
+  // 'dankchat', 'limerino', 'jilchat', 'bchat', 'badgehq', 'chatlee'). Default none.
   hidden_badge_providers?: string[];
   // The viewer's badge order (SN-296): badge tier ids, left to right
   // ('platform', '7tv', the chat clients, 'streamnook';

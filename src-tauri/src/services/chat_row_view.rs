@@ -2498,21 +2498,21 @@ mod tests {
 
     // ---- The viewer's badge order (SN-296) ----
 
-    const DEFAULT_ORDER: [&str; 15] = [
+    const DEFAULT_ORDER: [&str; 17] = [
         "platform", "7tv", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat",
-        "chatsen", "chatty", "dankchat", "streamnook",
+        "chatsen", "chatty", "dankchat", "badgehq", "chatlee", "streamnook",
     ];
-    const SEVEN_FIRST: [&str; 15] = [
+    const SEVEN_FIRST: [&str; 17] = [
         "7tv", "platform", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat",
-        "chatsen", "chatty", "dankchat", "streamnook",
+        "chatsen", "chatty", "dankchat", "badgehq", "chatlee", "streamnook",
     ];
-    const SN_FIRST: [&str; 15] = [
+    const SN_FIRST: [&str; 17] = [
         "streamnook", "platform", "7tv", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino",
-        "jilchat", "bchat", "chatsen", "chatty", "dankchat",
+        "jilchat", "bchat", "chatsen", "chatty", "dankchat", "badgehq", "chatlee",
     ];
-    const HOMIES_FIRST: [&str; 15] = [
+    const HOMIES_FIRST: [&str; 17] = [
         "platform", "7tv", "ffz", "bttv", "chatterino", "homies", "homies-custom", "moltorino", "limerino", "jilchat", "bchat",
-        "chatsen", "chatty", "dankchat", "streamnook",
+        "chatsen", "chatty", "dankchat", "badgehq", "chatlee", "streamnook",
     ];
 
     /// The ranks of a full order (every tier once), checked to resolve to itself.
@@ -2678,8 +2678,8 @@ mod tests {
         let member: serde_json::Value = serde_json::from_str(&member_frame(&theme)).unwrap();
         let alias: serde_json::Value = serde_json::from_str(&alias_frame("kick:676", "90214", &theme)).unwrap();
         set_for_test(&[], vec![], &[], &[], vec![]);
-        assert_eq!((member["badge"]["source"].as_str(), member["badge"]["rank"].as_u64()), (Some("streamnook"), Some(28)));
-        assert_eq!((alias["badge"]["source"].as_str(), alias["badge"]["rank"].as_u64()), (Some("streamnook"), Some(28)));
+        assert_eq!((member["badge"]["source"].as_str(), member["badge"]["rank"].as_u64()), (Some("streamnook"), Some(32)));
+        assert_eq!((alias["badge"]["source"].as_str(), alias["badge"]["rank"].as_u64()), (Some("streamnook"), Some(32)));
         assert_eq!(badge_order_frame(&BadgeRank::default()), BadgeRank::default().frame());
     }
 

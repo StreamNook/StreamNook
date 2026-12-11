@@ -72,6 +72,8 @@ import dankchatLogo from '../../assets/dankchat-logo.png';
 import limerinoLogo from '../../assets/limerino-logo.png';
 import jilchatLogo from '../../assets/jilchat-logo.png';
 import bchatLogo from '../../assets/bchat-logo.png';
+import badgehqLogo from '../../assets/badgehq-logo.png';
+import chatleeLogo from '../../assets/chatlee-logo.png';
 import { badgeFoldLimit } from '../../utils/badgeFold';
 import { BadgeOrderSettings } from './BadgeOrderSettings';
 import { resetBadgeVisibility, useBadgeOrderResetArrow } from './badgeOrderEditor';
@@ -477,6 +479,8 @@ const SERVICE_ICONS: Record<string, string> = {
   chatsen: chatsenLogo,
   chatty: chattyLogo,
   dankchat: dankchatLogo,
+  badgehq: badgehqLogo,
+  chatlee: chatleeLogo,
 };
 
 /** A badge service's or emote provider's mark, drawn beside its name. The

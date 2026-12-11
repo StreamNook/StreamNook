@@ -433,7 +433,7 @@ fn sheet_twitch_badges(resp: &UserBadgesResponse, in_room: bool) -> Vec<ProfileB
 /// the name each is shown under. A provider this list does not know falls into
 /// "Other", so a new Rust-side provider can never vanish. The desktop card's
 /// `THIRD_PARTY_PROVIDER_GROUPS` is pinned to this list by a test.
-pub const PROVIDER_GROUPS: [(&str, &str); 11] = [
+pub const PROVIDER_GROUPS: [(&str, &str); 13] = [
     ("ffz", "FrankerFaceZ"),
     ("bttv", "BetterTTV"),
     ("chatterino", "Chatterino"),
@@ -445,6 +445,8 @@ pub const PROVIDER_GROUPS: [(&str, &str); 11] = [
     ("chatsen", "Chatsen"),
     ("chatty", "Chatty"),
     ("dankchat", "DankChat"),
+    ("badgehq", "BadgeHQ"),
+    ("chatlee", "Chatlee"),
 ];
 
 /// The loadout key a member's BetterTTV Pro badge is stored under. It spells the
@@ -2146,6 +2148,8 @@ mod tests {
         assert_eq!(keys, crate::services::badge_service::THIRD_PARTY_ORDER.to_vec());
         assert_eq!(PROVIDER_GROUPS[0], ("ffz", "FrankerFaceZ"));
         assert_eq!(PROVIDER_GROUPS[10], ("dankchat", "DankChat"));
+        assert_eq!(PROVIDER_GROUPS[11], ("badgehq", "BadgeHQ"));
+        assert_eq!(PROVIDER_GROUPS[12], ("chatlee", "Chatlee"));
     }
 
     #[test]
@@ -2599,21 +2603,21 @@ mod tests {
 
     // ---- The viewer's badge order (SN-296) ----
 
-    const SN_FIRST: [&str; 15] = [
+    const SN_FIRST: [&str; 17] = [
         "streamnook", "platform", "7tv", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino",
-        "jilchat", "bchat", "chatsen", "chatty", "dankchat",
+        "jilchat", "bchat", "chatsen", "chatty", "dankchat", "badgehq", "chatlee",
     ];
-    const SEVEN_LAST: [&str; 15] = [
+    const SEVEN_LAST: [&str; 17] = [
         "platform", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino", "limerino", "jilchat", "bchat",
-        "chatsen", "chatty", "dankchat", "streamnook", "7tv",
+        "chatsen", "chatty", "dankchat", "badgehq", "chatlee", "streamnook", "7tv",
     ];
-    const DANKCHAT_EARLY: [&str; 15] = [
+    const DANKCHAT_EARLY: [&str; 17] = [
         "streamnook", "dankchat", "7tv", "platform", "ffz", "bttv", "chatterino", "homies-custom", "homies", "moltorino",
-        "limerino", "jilchat", "bchat", "chatsen", "chatty",
+        "limerino", "jilchat", "bchat", "chatsen", "chatty", "badgehq", "chatlee",
     ];
-    const HOMIES_CUSTOM_EARLY: [&str; 15] = [
+    const HOMIES_CUSTOM_EARLY: [&str; 17] = [
         "streamnook", "homies-custom", "platform", "7tv", "ffz", "bttv", "chatterino", "homies", "moltorino", "limerino",
-        "jilchat", "bchat", "chatsen", "chatty", "dankchat",
+        "jilchat", "bchat", "chatsen", "chatty", "dankchat", "badgehq", "chatlee",
     ];
 
     /// The ranks of a full order (every tier once), checked to resolve to itself.

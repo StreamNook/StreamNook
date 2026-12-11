@@ -29,6 +29,8 @@ import ffzLogo from '../assets/ffz-logo.png';
 import dankchatLogo from '../assets/dankchat-logo.png';
 import chatsenLogo from '../assets/chatsen-logo.png';
 import chattyLogo from '../assets/chatty-logo.png';
+import badgehqLogo from '../assets/badgehq-logo.png';
+import chatleeLogo from '../assets/chatlee-logo.png';
 import { Logger } from '../utils/logger';
 import { openBadgeSpotlight } from '../stores/badgeSpotlightStore';
 import { thirdPartyBadgeRef } from '../utils/badgeSpotlight';
@@ -44,7 +46,9 @@ export type ChatClientProvider =
   | 'bchat'
   | 'chatsen'
   | 'chatty'
-  | 'dankchat';
+  | 'dankchat'
+  | 'badgehq'
+  | 'chatlee';
 
 /** One distinct third-party chat-client badge (mirrors Rust ThirdPartyGalleryBadge). */
 export interface ChatClientBadge {
@@ -140,6 +144,20 @@ const PROVIDERS: ProviderMeta[] = [
     blurb: 'Chatty supporter colours, plus the FrankerFaceZ badges it re-hosts.',
     homepage: 'https://chatty.github.io',
     logo: chattyLogo,
+  },
+  {
+    key: 'badgehq',
+    label: 'BadgeHQ',
+    blurb: 'Supporter, seasonal and community badges from BadgeHQ.',
+    homepage: 'https://www.badgehq.xyz',
+    logo: badgehqLogo,
+  },
+  {
+    key: 'chatlee',
+    label: 'Chatlee',
+    blurb: 'Supporter and event badges from the Chatlee client.',
+    homepage: 'https://chatlee.lol',
+    logo: chatleeLogo,
   },
 ];
 

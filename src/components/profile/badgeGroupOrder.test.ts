@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { badgeGroupRank, orderBadgeGroups, orderHeroBadges, sortGroupBadges } from './badgeGroupOrder';
 import { BADGE_TIER_DEFAULT_ORDER, DEFAULT_BADGE_ORDER_RANK, badgeTierId, moveTier, rankForStored } from '../../utils/badgeOrder';
 
-const GROUPS = ['platform', '7tv', 'ffz', 'bttv', 'chatterino', 'homies', 'moltorino', 'limerino', 'jilchat', 'bchat', 'chatsen', 'chatty', 'dankchat', 'other', 'streamnook'].map(
+const GROUPS = ['platform', '7tv', 'ffz', 'bttv', 'chatterino', 'homies', 'moltorino', 'limerino', 'jilchat', 'bchat', 'chatsen', 'chatty', 'dankchat', 'badgehq', 'chatlee', 'other', 'streamnook'].map(
   (key) => ({ key }),
 );
 const keys = (list: { key: string }[]) => list.map((g) => g.key);
@@ -25,7 +25,7 @@ describe('orderBadgeGroups', () => {
     const out = keys(orderBadgeGroups(GROUPS, rank));
     expect(out.slice(0, 3)).toEqual(['streamnook', 'platform', '7tv']);
     // Other stays right after the rightmost chat client.
-    expect(out.indexOf('other')).toBe(out.indexOf('dankchat') + 1);
+    expect(out.indexOf('other')).toBe(out.indexOf('chatlee') + 1);
   });
 
   it('places Homies at the smaller rank of its role and custom tiers', () => {
@@ -34,7 +34,7 @@ describe('orderBadgeGroups', () => {
     expect(keys(orderBadgeGroups(GROUPS, customFirst))[0]).toBe('homies');
     expect(badgeGroupRank('homies', customFirst)).toBe(0);
     // Homies roles moved last: the group still sits where the custom tier does.
-    const rolesLast = rankForStored(moveTier(BADGE_TIER_DEFAULT_ORDER, 'homies', 14));
+    const rolesLast = rankForStored(moveTier(BADGE_TIER_DEFAULT_ORDER, 'homies', 16));
     expect(badgeGroupRank('homies', rolesLast)).toBe(rolesLast.rankOf('homies-custom'));
   });
 

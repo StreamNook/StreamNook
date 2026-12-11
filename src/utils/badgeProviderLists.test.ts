@@ -32,6 +32,8 @@ describe('badge provider lists', () => {
     expect(keys).toContain('limerino');
     expect(keys).toContain('jilchat');
     expect(keys).toContain('bchat');
+    expect(keys).toContain('badgehq');
+    expect(keys).toContain('chatlee');
   });
 
   for (const file of LISTS) {

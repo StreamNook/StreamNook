@@ -634,13 +634,15 @@ export const THIRD_PARTY_BADGE_PROVIDERS: { id: string; label: string }[] = [
   { id: 'chatsen', label: 'Chatsen' },
   { id: 'chatty', label: 'Chatty' },
   { id: 'dankchat', label: 'DankChat' },
+  { id: 'badgehq', label: 'BadgeHQ' },
+  { id: 'chatlee', label: 'Chatlee' },
 ];
 
 // Badge providers added after overlays were in use start OFF: an overlay shows
 // one only once its streamer switches it on (shownBadgeProviders), so a saved
 // overlay never gains badges it was not built with. Every new provider goes
 // here; the older ones show unless hidden (hiddenBadgeProviders).
-export const OPT_IN_BADGE_PROVIDERS: ReadonlySet<string> = new Set(['limerino', 'jilchat', 'bchat']);
+export const OPT_IN_BADGE_PROVIDERS: ReadonlySet<string> = new Set(['limerino', 'jilchat', 'bchat', 'badgehq', 'chatlee']);
 
 /** Whether a badge provider (a badge's `source`) is switched off in this overlay. */
 export function badgeProviderHidden(style: Pick<OverlayStyle, 'hiddenBadgeProviders' | 'shownBadgeProviders'>, id: string): boolean {

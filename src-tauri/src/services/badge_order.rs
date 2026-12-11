@@ -411,10 +411,10 @@ mod tests {
     #[test]
     fn default_order_is_todays_draw() {
         let d = default_order();
-        assert_eq!(d.len(), 15);
-        assert_eq!((d[0].as_str(), d[1].as_str(), d[14].as_str()), ("platform", "7tv", "streamnook"));
+        assert_eq!(d.len(), 17);
+        assert_eq!((d[0].as_str(), d[1].as_str(), d[16].as_str()), ("platform", "7tv", "streamnook"));
         let clients: Vec<&str> = d.iter().map(String::as_str).filter(|t| is_chat_client(t)).collect();
-        assert_eq!(clients.len(), 12);
+        assert_eq!(clients.len(), 14);
         let without_custom: Vec<&str> = clients.iter().copied().filter(|t| *t != HOMIES_CUSTOM_TIER).collect();
         assert_eq!(without_custom, crate::services::badge_service::THIRD_PARTY_ORDER.to_vec());
         let group_keys: Vec<&str> = crate::services::profile_view::PROVIDER_GROUPS.iter().map(|(k, _)| *k).collect();
@@ -428,13 +428,13 @@ mod tests {
         let rank = BadgeRank::default();
         assert!(rank.is_default());
         assert_eq!(rank.rank("platform"), 0);
-        assert_eq!(rank.rank("streamnook"), 28);
-        assert_eq!(rank.unknown(), 27);
-        assert_eq!(rank.rank("some-new-client"), 27);
+        assert_eq!(rank.rank("streamnook"), 32);
+        assert_eq!(rank.unknown(), 31);
+        assert_eq!(rank.rank("some-new-client"), 31);
         let moved = BadgeRank::from_stored(&strings(&["platform", "7tv", "streamnook", "ffz"]));
         assert!(!moved.is_default());
         assert_eq!(moved.rank("streamnook"), 4);
-        assert_eq!(moved.unknown(), 29, "after dankchat, now last");
+        assert_eq!(moved.unknown(), 33, "after chatlee, now last");
     }
 
     #[test]
@@ -443,14 +443,14 @@ mod tests {
         let frame: serde_json::Value = serde_json::from_str(&rank.frame()).unwrap();
         assert_eq!(frame["type"], "ROW_BADGE_ORDER");
         let order: Vec<&str> = frame["order"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
-        assert_eq!(order.len(), 15);
+        assert_eq!(order.len(), 17);
         assert_eq!(&order[..3], ["streamnook", "platform", "7tv"]);
         let ranks = frame["ranks"].as_object().unwrap();
-        assert_eq!(ranks.len(), 15);
+        assert_eq!(ranks.len(), 17);
         for (i, id) in order.iter().enumerate() {
             assert_eq!(ranks[*id], (2 * i) as u64, "{id}");
         }
-        assert_eq!(frame["unknown"], 29, "after dankchat, last");
+        assert_eq!(frame["unknown"], 33, "after chatlee, last");
     }
 
     #[test]
@@ -498,6 +498,6 @@ mod tests {
         let answer = order_answer(OrderOutcome::Stale, &[], 9);
         assert_eq!(answer["outcome"], "stale");
         assert_eq!(answer["rev"], 9);
-        assert_eq!(answer["order"].as_array().unwrap().len(), 15);
+        assert_eq!(answer["order"].as_array().unwrap().len(), 17);
     }
 }

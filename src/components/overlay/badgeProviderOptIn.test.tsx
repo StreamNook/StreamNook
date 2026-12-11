@@ -20,7 +20,7 @@ import {
 } from './overlayConfig';
 
 const extra = (source: string) => ({ url: `https://example.com/${source}.png`, title: `${source} badge`, source });
-const SOURCES = ['ffz', 'moltorino', 'limerino', 'jilchat', 'bchat'];
+const SOURCES = ['ffz', 'moltorino', 'limerino', 'jilchat', 'bchat', 'badgehq', 'chatlee'];
 const template = SAMPLE_MESSAGES.find((m) => (m.provider ?? 'twitch') === 'twitch')!;
 const row: OverlayMessage = { ...template, id: 'opt-in', badges: [], extraBadges: SOURCES.map(extra) };
 
@@ -33,7 +33,7 @@ describe('opt-in badge providers in the overlay', () => {
   it('names only providers the Services list has', () => {
     const ids = new Set(THIRD_PARTY_BADGE_PROVIDERS.map((p) => p.id));
     for (const id of OPT_IN_BADGE_PROVIDERS) expect(ids.has(id), id).toBe(true);
-    expect([...OPT_IN_BADGE_PROVIDERS].sort()).toEqual(['bchat', 'jilchat', 'limerino']);
+    expect([...OPT_IN_BADGE_PROVIDERS].sort()).toEqual(['badgehq', 'bchat', 'chatlee', 'jilchat', 'limerino']);
   });
 
   it('leaves the new providers off by default and the older ones on', () => {

@@ -20,4 +20,6 @@ export const BADGE_PROVIDERS: readonly { id: string; label: string }[] = [
   { id: 'chatsen', label: 'Chatsen' },
   { id: 'chatty', label: 'Chatty' },
   { id: 'dankchat', label: 'DankChat' },
+  { id: 'badgehq', label: 'BadgeHQ' },
+  { id: 'chatlee', label: 'Chatlee' },
 ];

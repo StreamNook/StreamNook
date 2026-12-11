@@ -109,6 +109,7 @@ export function wearCategory(b: { provider?: string; id?: string; category?: str
   if (provider === 'moltorino' && b.category === 'moltorino-owned') return 'moltorino:moltorino';
   if (b.category) return `${provider}:${b.category.toLowerCase()}`;
   if (provider === 'homies' && b.id === HOMIES_CUSTOM_ID) return `homies:${HOMIES_CUSTOM_ID}`;
+  if (provider === 'badgehq' && b.id) return `badgehq:${b.id.toLowerCase()}`;
   return `${provider}:${provider}`;
 }
 
