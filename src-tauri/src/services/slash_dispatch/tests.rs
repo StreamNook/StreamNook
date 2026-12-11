@@ -1669,7 +1669,7 @@ async fn seventv_distinguishes_signed_out_from_expired_and_forwards_account_id()
         default_answer(cmd, a)
     });
     let signed_out = run(&fake, "/add peepoHey").await;
-    assert_eq!(toast(&signed_out, ToastKind::Error), vec!["Sign in to 7TV in Settings to manage emotes."]);
+    assert_eq!(toast(&signed_out, ToastKind::Error), vec!["Sign in to 7TV to manage emotes."]);
 
     fake.answer(|cmd, a| {
         if cmd == "seventv_graphql_authed" {
@@ -1689,7 +1689,7 @@ async fn seventv_distinguishes_signed_out_from_expired_and_forwards_account_id()
         0,
     )
     .await;
-    assert_eq!(toast(&alt_out, ToastKind::Error), vec!["Sign in to 7TV in Settings to manage emotes."]);
+    assert_eq!(toast(&alt_out, ToastKind::Error), vec!["Sign in to 7TV to manage emotes."]);
     assert_eq!(fake.calls("seventv_graphql_authed").last().unwrap()["accountId"], json!("alt-55"));
 
     fake.answer(|cmd, a| {

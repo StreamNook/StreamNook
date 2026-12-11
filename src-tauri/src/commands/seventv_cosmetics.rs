@@ -365,6 +365,7 @@ pub async fn is_seventv_editor_for_channel(
     ) {
         return hit;
     }
+    let generation = crate::services::seventv_auth_service::editor_cache_generation();
     let is_authed = match account_id {
         Some(id) if !is_primary_account(id) => {
             SevenTVAuthService::get_auth_status_for(id)
@@ -385,6 +386,7 @@ pub async fn is_seventv_editor_for_channel(
     )
     .await
     else {
+        crate::services::seventv_auth_service::note_editor_lookup_failed(account_id, generation);
         return false;
     };
     if res
@@ -392,6 +394,7 @@ pub async fn is_seventv_editor_for_channel(
         .and_then(|e| e.as_array())
         .is_some_and(|arr| !arr.is_empty())
     {
+        crate::services::seventv_auth_service::note_editor_lookup_failed(account_id, generation);
         return false;
     }
     let editable = crate::services::slash_dispatch::seventv_editable(&res["data"]);
@@ -409,8 +412,46 @@ pub async fn is_seventv_editor_for_channel(
         (!login.is_empty() && ch.username == login)
             || (cid.is_some() && ch.twitch_id.as_deref() == cid)
     });
-    crate::services::seventv_auth_service::set_editor_cache(account_id, entries);
+    crate::services::seventv_auth_service::set_editor_cache(account_id, entries, generation);
     matched
+}
+
+const CATALOG_EDITOR_WAIT: std::time::Duration = std::time::Duration::from_millis(1200);
+
+lazy_static::lazy_static! {
+    static ref CATALOG_EDITOR_LOOKUPS: std::sync::Mutex<std::collections::HashSet<String>> =
+        std::sync::Mutex::new(std::collections::HashSet::new());
+}
+
+struct CatalogLookupSlot(String);
+
+impl Drop for CatalogLookupSlot {
+    fn drop(&mut self) {
+        if let Ok(mut inflight) = CATALOG_EDITOR_LOOKUPS.lock() {
+            inflight.remove(&self.0);
+        }
+    }
+}
+
+pub async fn seventv_editor_for_catalog(login: &str) -> bool {
+    if let Some(hit) = crate::services::seventv_auth_service::get_cached_editor_match(None, login, None) {
+        return hit;
+    }
+    let slot = {
+        let Ok(mut inflight) = CATALOG_EDITOR_LOOKUPS.lock() else {
+            return false;
+        };
+        if !inflight.insert(login.to_string()) {
+            return false;
+        }
+        CatalogLookupSlot(login.to_string())
+    };
+    let key = login.to_string();
+    let lookup = tauri::async_runtime::spawn(async move {
+        let _slot = slot;
+        is_seventv_editor_for_channel(&key, None, None).await
+    });
+    matches!(tokio::time::timeout(CATALOG_EDITOR_WAIT, lookup).await, Ok(Ok(true)))
 }
 
 #[tauri::command]

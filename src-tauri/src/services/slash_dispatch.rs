@@ -3271,7 +3271,7 @@ async fn set_favorite(
 
 // ─────────────────────────────── /7tv ───────────────────────────────
 
-const SEVENTV_SIGN_IN: &str = "Sign in to 7TV in Settings to manage emotes.";
+const SEVENTV_SIGN_IN: &str = "Sign in to 7TV to manage emotes.";
 const SEVENTV_EXPIRED: &str = "Your 7TV session has expired. Reconnect your 7TV account.";
 const SEVENTV_IDENTITY: &str =
     "id mainConnection { platform platformId platformUsername platformDisplayName platformAvatarUrl } style { activeEmoteSetId }";
@@ -3489,6 +3489,7 @@ async fn seventv(c: &Call<'_>, o: &mut Outcome, verb: &str, arg_offset: usize, c
         return Ok(());
     }
     let editable = seventv_editable_channels_query();
+    let cache_generation = crate::services::seventv_auth_service::editor_cache_generation();
     let channels = seventv_editable(&seventv_gql(b, account_id, editable, Value::Null, "EditableChannels").await?);
     let cache_entries: Vec<crate::services::seventv_auth_service::SevenTvEditableEntry> = channels
         .iter()
@@ -3498,12 +3499,12 @@ async fn seventv(c: &Call<'_>, o: &mut Outcome, verb: &str, arg_offset: usize, c
             username: ch.username.to_lowercase(),
         })
         .collect();
-    crate::services::seventv_auth_service::set_editor_cache(account_id, cache_entries);
+    crate::services::seventv_auth_service::set_editor_cache(account_id, cache_entries, cache_generation);
     let target = channels
         .into_iter()
         .find(|ch| ch.username.to_lowercase() == login || (!c.id().is_empty() && ch.twitch_id.as_deref() == Some(c.id())));
     let Some(target) = target.filter(|t| t.manage_emotes) else {
-        o.err(format!("You can't edit {login}'s 7TV emotes. Sign in to 7TV with an editor account in Settings"));
+        o.err(format!("You can't edit {login}'s 7TV emotes. Sign in to 7TV with an editor account."));
         return Ok(());
     };
     let Some(set_id) = target.active_set.clone() else {

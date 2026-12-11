@@ -1379,7 +1379,7 @@ pub async fn command_catalog(
     let key = trimmed.to_lowercase();
     let role = crate::services::chat_send_limiter::budget(&key).role;
     let is_seventv_editor = if is_twitch {
-        crate::commands::seventv_cosmetics::is_seventv_editor_for_channel(&key, None, None).await
+        crate::commands::seventv_cosmetics::seventv_editor_for_catalog(&key).await
     } else {
         false
     };
