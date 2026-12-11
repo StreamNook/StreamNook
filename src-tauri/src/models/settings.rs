@@ -1225,61 +1225,125 @@ pub struct CompactViewSettings {
     pub custom_presets: Vec<CompactViewPreset>,
 }
 
-/// How MultiNook arranges its tiles.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum MultiNookLayoutMode {
-    /// Every tile the same size.
     #[default]
     Grid,
-    /// The first tile large, the rest in a strip below it.
     MainRow,
-    /// The first tile large, the rest in a strip beside it.
     MainColumn,
-    /// Every tile a slice with its own chat under it.
     Sliced,
+    Pip,
 }
 
-/// The MultiNook layout. Read leniently (see its `Deserialize`): settings load
-/// as ONE parse, so a value this build does not know must never fail the file.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct MultiNookPipRect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+}
+
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct MultiNookLayout {
     pub mode: MultiNookLayoutMode,
-    /// The small tiles' strip as a share of the stage: its height for
-    /// `MainRow`, its width for `MainColumn`.
     pub strip_share: f64,
-    /// Small tiles play at about this height at most (480 = 480p), or their
-    /// own quality when `None`. Main layouts only.
     pub small_quality_cap: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub col_weights: Option<Vec<f64>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub row_weights: Option<Vec<f64>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slice_video_share: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pip_rects: Option<std::collections::BTreeMap<String, MultiNookPipRect>>,
 }
 
 impl MultiNookLayout {
     pub const MIN_SHARE: f64 = 0.15;
-    pub const MAX_SHARE: f64 = 0.40;
+    pub const MAX_SHARE: f64 = 0.60;
     pub const DEFAULT_SHARE: f64 = 0.25;
-    /// The heights the small-tile cap may take.
     pub const CAPS: [u32; 3] = [720, 480, 360];
+    pub const MIN_TRACK_WEIGHT: f64 = 0.12;
+    pub const MAX_TRACKS: usize = 12;
+    pub const MIN_SLICE_VIDEO_SHARE: f64 = 0.08;
+    pub const MAX_SLICE_VIDEO_SHARE: f64 = 0.75;
+    pub const MIN_PIP_W: f64 = 0.04;
+    pub const MAX_PIP_W: f64 = 0.65;
+    pub const MAX_PIP_RECTS: usize = 25;
 
-    /// Whether a tile in this spot plays under the cap. Grid and Sliced have
-    /// no small tiles.
     pub fn caps_small_tiles(&self) -> Option<u32> {
         match self.mode {
             MultiNookLayoutMode::Grid | MultiNookLayoutMode::Sliced => None,
             _ => self.small_quality_cap,
         }
     }
+
+    pub fn project_weights(raw: &[f64]) -> Option<Vec<f64>> {
+        let n = raw.len();
+        if n < 2 || n > Self::MAX_TRACKS || raw.iter().any(|x| !x.is_finite() || *x <= 0.0) {
+            return None;
+        }
+        let min_w = Self::MIN_TRACK_WEIGHT.min(0.5 / n as f64);
+        let sum: f64 = raw.iter().sum();
+        if !sum.is_finite() || sum <= 0.0 {
+            return None;
+        }
+        let mut w: Vec<f64> = if (sum - 1.0).abs() <= 1e-15 {
+            raw.to_vec()
+        } else {
+            raw.iter().map(|x| x / sum).collect()
+        };
+        let mut pinned = vec![false; n];
+        for _ in 0..n {
+            let mut newly_pinned = false;
+            for i in 0..n {
+                if !pinned[i] && w[i] <= min_w + 1e-12 {
+                    pinned[i] = true;
+                    w[i] = min_w;
+                    newly_pinned = true;
+                }
+            }
+            if !newly_pinned {
+                break;
+            }
+            let pinned_count = pinned.iter().filter(|&&p| p).count();
+            let rem = 1.0 - (pinned_count as f64) * min_w;
+            let unpinned_sum: f64 = (0..n).filter(|&i| !pinned[i]).map(|i| w[i]).sum();
+            if !unpinned_sum.is_finite() || unpinned_sum <= 0.0 {
+                break;
+            }
+            let scale = rem / unpinned_sum;
+            for i in 0..n {
+                if !pinned[i] {
+                    w[i] *= scale;
+                }
+            }
+        }
+        Some(w)
+    }
+
+    fn parse_weights(val: Option<&serde_json::Value>) -> Option<Vec<f64>> {
+        let arr = val?.as_array()?;
+        let nums: Option<Vec<f64>> = arr.iter().map(|x| x.as_f64()).collect();
+        Self::project_weights(&nums?)
+    }
 }
 
 impl Default for MultiNookLayout {
     fn default() -> Self {
-        Self { mode: MultiNookLayoutMode::Grid, strip_share: Self::DEFAULT_SHARE, small_quality_cap: None }
+        Self {
+            mode: MultiNookLayoutMode::Grid,
+            strip_share: Self::DEFAULT_SHARE,
+            small_quality_cap: None,
+            col_weights: None,
+            row_weights: None,
+            slice_video_share: None,
+            pip_rects: None,
+        }
     }
 }
 
 impl<'de> Deserialize<'de> for MultiNookLayout {
-    /// Field by field, each falling back on its own: an unknown mode (a newer
-    /// build's, or a hand edit) reads as Grid, a share is clamped, a cap that
-    /// is not one of `CAPS` reads as none.
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let v = serde_json::Value::deserialize(d)?;
         let mut out = Self::default();
@@ -1294,6 +1358,45 @@ impl<'de> Deserialize<'de> for MultiNookLayout {
             .and_then(|x| x.as_u64())
             .and_then(|x| u32::try_from(x).ok())
             .filter(|x| Self::CAPS.contains(x));
+        out.col_weights = Self::parse_weights(v.get("col_weights"));
+        out.row_weights = Self::parse_weights(v.get("row_weights"));
+        out.slice_video_share = v
+            .get("slice_video_share")
+            .and_then(|x| x.as_f64())
+            .filter(|x| x.is_finite())
+            .map(|x| x.clamp(Self::MIN_SLICE_VIDEO_SHARE, Self::MAX_SLICE_VIDEO_SHARE));
+        if let Some(obj) = v.get("pip_rects").and_then(|x| x.as_object()) {
+            let mut map = std::collections::BTreeMap::new();
+            for (k, val) in obj {
+                if map.len() >= Self::MAX_PIP_RECTS {
+                    break;
+                }
+                if k.is_empty() {
+                    continue;
+                }
+                let Some(rect_obj) = val.as_object() else {
+                    continue;
+                };
+                let (Some(x), Some(y), Some(w)) = (
+                    rect_obj.get("x").and_then(|n| n.as_f64()).filter(|n| n.is_finite()),
+                    rect_obj.get("y").and_then(|n| n.as_f64()).filter(|n| n.is_finite()),
+                    rect_obj.get("w").and_then(|n| n.as_f64()).filter(|n| n.is_finite()),
+                ) else {
+                    continue;
+                };
+                map.insert(
+                    k.clone(),
+                    MultiNookPipRect {
+                        x: x.clamp(0.0, 1.0),
+                        y: y.clamp(0.0, 1.0),
+                        w: w.clamp(Self::MIN_PIP_W, Self::MAX_PIP_W),
+                    },
+                );
+            }
+            if !map.is_empty() {
+                out.pip_rects = Some(map);
+            }
+        }
         Ok(out)
     }
 }
@@ -4348,6 +4451,7 @@ mod backup_persistence_tests {
             mode: MultiNookLayoutMode::MainColumn,
             strip_share: 0.3,
             small_quality_cap: Some(480),
+            ..Default::default()
         };
         let json = serde_json::to_string(&s).unwrap();
         assert!(json.contains("\"mode\":\"main_column\""));
@@ -4375,13 +4479,118 @@ mod backup_persistence_tests {
     #[test]
     fn a_sliced_layout_round_trips_and_caps_nothing() {
         let mut s = Settings::default();
-        s.multi_nook_layout =
-            MultiNookLayout { mode: MultiNookLayoutMode::Sliced, strip_share: 0.25, small_quality_cap: Some(360) };
+        s.multi_nook_layout = MultiNookLayout {
+            mode: MultiNookLayoutMode::Sliced,
+            strip_share: 0.25,
+            small_quality_cap: Some(360),
+            ..Default::default()
+        };
         let json = serde_json::to_string(&s).unwrap();
         assert!(json.contains("\"mode\":\"sliced\""));
         let back: Settings = serde_json::from_str(&json).unwrap();
         assert_eq!(back.multi_nook_layout.mode, MultiNookLayoutMode::Sliced);
         assert_eq!(back.multi_nook_layout.caps_small_tiles(), None, "slices are all the same size");
+    }
+
+    #[test]
+    fn multi_nook_layout_pip_round_trips_and_caps_small_tiles() {
+        let mut pip_rects = std::collections::BTreeMap::new();
+        pip_rects.insert("twitch:alpha".to_string(), MultiNookPipRect { x: 0.72, y: 0.68, w: 0.24 });
+        let mut s = Settings::default();
+        s.multi_nook_layout = MultiNookLayout {
+            mode: MultiNookLayoutMode::Pip,
+            strip_share: 0.55,
+            small_quality_cap: Some(480),
+            pip_rects: Some(pip_rects),
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&s).unwrap();
+        assert!(json.contains("\"mode\":\"pip\""));
+        let back: Settings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.multi_nook_layout, s.multi_nook_layout);
+        assert_eq!(back.multi_nook_layout.caps_small_tiles(), Some(480));
+        assert_eq!(MultiNookLayout::MAX_SHARE, 0.60);
+    }
+
+    #[test]
+    fn multi_nook_layout_default_serializes_no_extra_keys() {
+        let v = serde_json::to_value(Settings::default()).unwrap();
+        let obj = v["multi_nook_layout"].as_object().unwrap();
+        let mut keys: Vec<&str> = obj.keys().map(|k| k.as_str()).collect();
+        keys.sort();
+        assert_eq!(keys, vec!["mode", "small_quality_cap", "strip_share"]);
+    }
+
+    #[test]
+    fn multi_nook_layout_water_filling_weights_floor_and_idempotency() {
+        let extreme = vec![0.001, 0.001, 0.001, 0.002, 0.995];
+        let once = MultiNookLayout::project_weights(&extreme).expect("valid extreme weights");
+        let twice = MultiNookLayout::project_weights(&once).expect("idempotent");
+        let min_w = MultiNookLayout::MIN_TRACK_WEIGHT.min(0.5 / 5.0);
+        assert!((once.iter().sum::<f64>() - 1.0).abs() < 1e-9);
+        for (a, b) in once.iter().zip(twice.iter()) {
+            assert!(*a >= min_w - 1e-12, "weight {a} below floor {min_w}");
+            assert!((a - b).abs() < 1e-12, "not idempotent: {a} vs {b}");
+        }
+
+        let cascading = vec![0.01, 0.13, 0.86];
+        let proj = MultiNookLayout::project_weights(&cascading).expect("valid cascading weights");
+        assert!((proj.iter().sum::<f64>() - 1.0).abs() < 1e-9);
+        for w in &proj {
+            assert!(*w >= MultiNookLayout::MIN_TRACK_WEIGHT - 1e-12);
+        }
+        let proj2 = MultiNookLayout::project_weights(&proj).expect("idempotent cascading");
+        for (a, b) in proj.iter().zip(proj2.iter()) {
+            assert!((a - b).abs() < 1e-12);
+        }
+
+        let seven: Vec<f64> = vec![1.0; 7];
+        assert_eq!(MultiNookLayout::project_weights(&seven).unwrap().len(), 7);
+        let twelve: Vec<f64> = vec![1.0; 12];
+        assert_eq!(MultiNookLayout::project_weights(&twelve).unwrap().len(), 12);
+        let thirteen: Vec<f64> = vec![1.0; 13];
+        assert!(MultiNookLayout::project_weights(&thirteen).is_none());
+        assert!(MultiNookLayout::project_weights(&[1.0]).is_none());
+        assert!(MultiNookLayout::project_weights(&[0.5, -0.5]).is_none());
+        assert!(MultiNookLayout::project_weights(&[0.5, f64::NAN]).is_none());
+    }
+
+    #[test]
+    fn multi_nook_layout_clamps_slice_share_and_isolates_bad_pip_rects() {
+        let mut v = serde_json::to_value(Settings::default()).unwrap();
+        v["multi_nook_layout"] = serde_json::json!({
+            "mode": "sliced",
+            "strip_share": 0.60,
+            "slice_video_share": 0.99,
+            "col_weights": [0.001, 0.001, 0.001, 0.002, 0.995],
+            "row_weights": [0.3, 0.7],
+            "pip_rects": {
+                "twitch:good": { "x": -0.2, "y": 1.5, "w": 0.01 },
+                "twitch:wide": { "x": 0.25, "y": 0.25, "w": 0.95 },
+                "twitch:bad": { "x": "oops", "y": 0.2, "w": 0.2 },
+                "": { "x": 0.1, "y": 0.1, "w": 0.2 }
+            }
+        });
+        let parsed: Settings = serde_json::from_value(v).unwrap();
+        assert_eq!(parsed.multi_nook_layout.strip_share, 0.60);
+        assert_eq!(parsed.multi_nook_layout.slice_video_share, Some(MultiNookLayout::MAX_SLICE_VIDEO_SHARE));
+        assert_eq!(parsed.multi_nook_layout.col_weights.as_ref().unwrap().len(), 5);
+        assert_eq!(parsed.multi_nook_layout.row_weights.as_ref().unwrap().len(), 2);
+        let rects = parsed.multi_nook_layout.pip_rects.as_ref().unwrap();
+        assert_eq!(rects.len(), 2);
+        assert_eq!(rects.get("twitch:good"), Some(&MultiNookPipRect { x: 0.0, y: 1.0, w: MultiNookLayout::MIN_PIP_W }));
+        assert_eq!(rects.get("twitch:wide"), Some(&MultiNookPipRect { x: 0.25, y: 0.25, w: MultiNookLayout::MAX_PIP_W }));
+        assert!(rects.get("twitch:bad").is_none());
+
+        let mut v2 = serde_json::to_value(Settings::default()).unwrap();
+        v2["multi_nook_layout"] = serde_json::json!({
+            "mode": "sliced",
+            "slice_video_share": 0.01,
+            "pip_rects": { "bad": "not-an-object" }
+        });
+        let parsed2: Settings = serde_json::from_value(v2).unwrap();
+        assert_eq!(parsed2.multi_nook_layout.slice_video_share, Some(MultiNookLayout::MIN_SLICE_VIDEO_SHARE));
+        assert!(parsed2.multi_nook_layout.pip_rects.is_none());
     }
 
     #[test]

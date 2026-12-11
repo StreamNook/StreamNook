@@ -29,15 +29,24 @@ import MultiNookToolbar from './MultiNookToolbar';
 import { MultiNookTutorial } from './MultiNookTutorial';
 import { MultiNookTileMenu } from './MultiNookTileMenu';
 import { MultiNookSliceChats, type SliceChat } from './MultiNookSliceChat';
-import { activeChatSlot, usemultiNookStore } from '../../stores/multiNookStore';
+import { MultiNookSplitGutters } from './MultiNookSplitGutters';
+import { activeChatSlot, currentNookLayout, usemultiNookStore } from '../../stores/multiNookStore';
 import { useTutorialStore } from '../../stores/tutorialStore';
 import { acquireChannel, releaseChannel } from '../../stores/chatConnectionStore';
 import { Logger } from '../../utils/logger';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { DEFAULT_MULTI_NOOK_LAYOUT, type MultiNookRaid, type MultiNookTileMeta } from '../../types';
+import { DEFAULT_MULTI_NOOK_LAYOUT, type MultiNookPipRect, type MultiNookRaid, type MultiNookSlot, type MultiNookTileMeta } from '../../types';
 import { useAppStore } from '../../stores/AppStore';
-import { nookLayout } from './nookLayout';
+import {
+  GAP,
+  MAX_PIP_W_FRAC,
+  MIN_PIP_W_PX,
+  PIP_EDGE_PAD,
+  RATIO,
+  nookLayout,
+  type TilePlace,
+} from './nookLayout';
 import {
   dockBandPlacement,
   holdOverlaps,
@@ -55,9 +64,9 @@ import { Tooltip } from '../ui/Tooltip';
 import { useT } from '../../i18n';
 
 const DOCK_DROP_ID = 'dock-drop-zone';
-/** The stage's padding (p-2): a tile's top in stage coordinates is this plus its layout y. */
 const STAGE_PAD = 8;
 const UNDOCK_DROP_ID = 'undock-drop-zone';
+const PIP_SNAP_THRESHOLD = 12;
 
 // Prefix for draggable docked pill IDs to distinguish from sortable grid cells
 const DOCKED_PREFIX = 'docked::';
@@ -69,17 +78,41 @@ export const MultiNookView: React.FC = () => {
   // any store mutation at all.
   const slots = usemultiNookStore((s) => s.slots);
   const maximizedSlotId = usemultiNookStore((s) => s.maximizedSlotId);
-  const { reorderSlots, dockSlot, undockSlot, batchLoadMissingStreams, setMaximizedSlot, makeMainSlot, reconcileTileCaps, patchSlotMeta } =
-    usemultiNookStore.getState();
-  // Grid, one main tile with the rest small, or slices that each carry their
-  // own chat (a setting Rust keeps).
+  const draftShare = usemultiNookStore((s) => s.draftShare);
+  const draftColWeights = usemultiNookStore((s) => s.draftColWeights);
+  const draftRowWeights = usemultiNookStore((s) => s.draftRowWeights);
+  const draftSliceVideoShare = usemultiNookStore((s) => s.draftSliceVideoShare);
+  const draftPipRects = usemultiNookStore((s) => s.draftPipRects);
+  const isResizingLayout = usemultiNookStore((s) => s.isResizingLayout);
+  const pipOverlaysHidden = usemultiNookStore((s) => s.pipOverlaysHidden);
+  const pipZOrder = usemultiNookStore((s) => s.pipZOrder);
+  const {
+    reorderSlots,
+    dockSlot,
+    undockSlot,
+    batchLoadMissingStreams,
+    setMaximizedSlot,
+    makeMainSlot,
+    reconcileTileCaps,
+    patchSlotMeta,
+    setLayout,
+    setDraftPipRects,
+    setResizingLayout,
+    bringPipToFront,
+  } = usemultiNookStore.getState();
   const layout = useAppStore((s) => s.settings.multi_nook_layout) ?? DEFAULT_MULTI_NOOK_LAYOUT;
   const mainLayout = layout.mode === 'main_row' || layout.mode === 'main_column';
-  // The slider's live value while it is being dragged, else the saved one.
-  const draftShare = usemultiNookStore((s) => s.draftShare);
   const stripShare = draftShare ?? layout.strip_share;
+  const colWeights = draftColWeights ?? layout.col_weights ?? null;
+  const rowWeights = draftRowWeights ?? layout.row_weights ?? null;
+  const sliceVideoShare = draftSliceVideoShare ?? layout.slice_video_share ?? null;
+  const pipRects = draftPipRects ?? layout.pip_rects ?? null;
   const visibleSlots = useMemo(() => slots.filter((s) => !s.isMinimized), [slots]);
   const minimizedSlots = useMemo(() => slots.filter((s) => s.isMinimized), [slots]);
+  const slotKeys = useMemo(
+    () => visibleSlots.map((s) => makeKey(s.provider ?? 'twitch', s.channelLogin)),
+    [visibleSlots],
+  );
 
   // A maximized tile only counts while it's still a visible slot — guards against
   // a stale id (e.g. the tile was docked/removed) painting an empty overlay.
@@ -424,14 +457,13 @@ export const MultiNookView: React.FC = () => {
     setDragId(null);
   };
 
-  // ResizeObserver for Dynamic Flexbox Grid Math
   const containerRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
 
   useEffect(() => {
     if (!containerRef.current) return;
     const observer = new ResizeObserver((entries) => {
-      // Use requestAnimationFrame to avoid "ResizeObserver loop limit exceeded" warning
       window.requestAnimationFrame(() => {
         if (!Array.isArray(entries) || !entries.length) return;
         setDimensions({
@@ -442,15 +474,216 @@ export const MultiNookView: React.FC = () => {
     });
     observer.observe(containerRef.current);
     return () => observer.disconnect();
-  }, [visibleSlots.length]); // re-bind if the entire component shifts dramatically
+  }, [visibleSlots.length]);
 
-  // Where each visible tile goes for the stage's size (components/multi-nook/
-  // nookLayout.ts). One engine for Grid and the main layouts, so switching is
-  // a restyle and never moves a node.
   const placeById = useMemo(() => {
-    const places = nookLayout(dimensions.width, dimensions.height, visibleSlots.length, layout.mode, stripShare);
+    const places = nookLayout(
+      dimensions.width,
+      dimensions.height,
+      visibleSlots.length,
+      layout.mode,
+      stripShare,
+      GAP,
+      {
+        colWeights,
+        rowWeights,
+        sliceVideoShare,
+        slotKeys,
+        pipRects,
+      },
+    );
     return new Map(visibleSlots.map((s, i) => [s.id, places[i]]));
-  }, [visibleSlots, dimensions, layout.mode, stripShare]);
+  }, [
+    visibleSlots,
+    dimensions,
+    layout.mode,
+    stripShare,
+    colWeights,
+    rowWeights,
+    sliceVideoShare,
+    slotKeys,
+    pipRects,
+  ]);
+
+  const dimensionsRef = useRef(dimensions);
+  const placeByIdRef = useRef<Map<string, TilePlace>>(placeById);
+  const visibleSlotsRef = useRef<MultiNookSlot[]>(visibleSlots);
+  const pipDragCleanupRef = useRef<(() => void) | null>(null);
+
+  useLayoutEffect(() => {
+    dimensionsRef.current = dimensions;
+    placeByIdRef.current = placeById;
+    visibleSlotsRef.current = visibleSlots;
+  }, [dimensions, placeById, visibleSlots]);
+
+  useEffect(() => {
+    return () => {
+      pipDragCleanupRef.current?.();
+      pipDragCleanupRef.current = null;
+    };
+  }, []);
+
+  const handlePipMoveStart = useCallback(
+    (slotId: string, e: React.PointerEvent) => {
+      if (e.button !== 0) return;
+      const slot = visibleSlotsRef.current.find((s) => s.id === slotId);
+      const place = placeByIdRef.current.get(slotId);
+      const { width: stageW, height: stageH } = dimensionsRef.current;
+      if (!slot || !place || stageW <= 0 || stageH <= 0) return;
+
+      e.preventDefault();
+      pipDragCleanupRef.current?.();
+      bringPipToFront(slotId);
+      setResizingLayout(true);
+
+      const key = makeKey(slot.provider ?? 'twitch', slot.channelLogin);
+      const baseRects: Record<string, MultiNookPipRect> = { ...(currentNookLayout().pip_rects ?? {}) };
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const originX = place.x;
+      const originY = place.y;
+      const tileW = place.w;
+      const tileH = place.h;
+      const pad = PIP_EDGE_PAD;
+      const maxX = Math.max(pad, stageW - tileW - pad);
+      const maxY = Math.max(pad, stageH - tileH - pad);
+      let latestRect: MultiNookPipRect | null = null;
+
+      const onMove = (ev: PointerEvent) => {
+        let nx = Math.min(maxX, Math.max(pad, originX + (ev.clientX - startX)));
+        let ny = Math.min(maxY, Math.max(pad, originY + (ev.clientY - startY)));
+        if (!ev.altKey) {
+          if (Math.abs(nx - pad) <= PIP_SNAP_THRESHOLD) nx = pad;
+          else if (Math.abs(nx - maxX) <= PIP_SNAP_THRESHOLD) nx = maxX;
+          if (Math.abs(ny - pad) <= PIP_SNAP_THRESHOLD) ny = pad;
+          else if (Math.abs(ny - maxY) <= PIP_SNAP_THRESHOLD) ny = maxY;
+        }
+        latestRect = { x: nx / stageW, y: ny / stageH, w: tileW / stageW };
+        setDraftPipRects({ ...baseRects, [key]: latestRect });
+      };
+
+      const finish = () => {
+        cleanup();
+        setResizingLayout(false);
+        if (latestRect) {
+          const next = { ...baseRects, [key]: latestRect };
+          void setLayout({ pip_rects: next }).finally(() => setDraftPipRects(null));
+        } else {
+          setDraftPipRects(null);
+        }
+      };
+
+      const cleanup = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        if (pipDragCleanupRef.current === abort) pipDragCleanupRef.current = null;
+      };
+
+      const abort = () => {
+        cleanup();
+        setResizingLayout(false);
+        setDraftPipRects(null);
+      };
+
+      pipDragCleanupRef.current = abort;
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
+    },
+    [bringPipToFront, setDraftPipRects, setLayout, setResizingLayout],
+  );
+
+  const handlePipResizeStart = useCallback(
+    (slotId: string, corner: 'se' | 'sw', e: React.PointerEvent) => {
+      if (e.button !== 0) return;
+      const slot = visibleSlotsRef.current.find((s) => s.id === slotId);
+      const place = placeByIdRef.current.get(slotId);
+      const { width: stageW, height: stageH } = dimensionsRef.current;
+      if (!slot || !place || stageW <= 0 || stageH <= 0) return;
+
+      e.preventDefault();
+      pipDragCleanupRef.current?.();
+      bringPipToFront(slotId);
+      setResizingLayout(true);
+
+      const key = makeKey(slot.provider ?? 'twitch', slot.channelLogin);
+      const baseRects: Record<string, MultiNookPipRect> = { ...(currentNookLayout().pip_rects ?? {}) };
+      const startX = e.clientX;
+      const originX = place.x;
+      const originY = place.y;
+      const originW = place.w;
+      const originRight = originX + originW;
+      const pad = PIP_EDGE_PAD;
+      const maxW = Math.floor(
+        Math.min(stageW * MAX_PIP_W_FRAC, stageW - 2 * pad, Math.max(1, (stageH - 2 * pad) * RATIO)),
+      );
+      const minW = Math.min(MIN_PIP_W_PX, maxW);
+      let latestRect: MultiNookPipRect | null = null;
+
+      const onMove = (ev: PointerEvent) => {
+        const dx = ev.clientX - startX;
+        const rawW = corner === 'se' ? originW + dx : originW - dx;
+        let nextW = Math.round(Math.min(maxW, Math.max(minW, rawW)));
+        let nextH = Math.max(1, Math.round(nextW / RATIO));
+        if (nextH > stageH - 2 * pad) {
+          nextH = Math.max(1, Math.floor(stageH - 2 * pad));
+          nextW = Math.max(1, Math.floor(nextH * RATIO));
+        }
+        const rawX = corner === 'se' ? originX : originRight - nextW;
+        const nextX = Math.min(Math.max(pad, stageW - nextW - pad), Math.max(pad, rawX));
+        const nextY = Math.min(Math.max(pad, stageH - nextH - pad), Math.max(pad, originY));
+        latestRect = { x: nextX / stageW, y: nextY / stageH, w: nextW / stageW };
+        setDraftPipRects({ ...baseRects, [key]: latestRect });
+      };
+
+      const finish = () => {
+        cleanup();
+        setResizingLayout(false);
+        if (latestRect) {
+          const next = { ...baseRects, [key]: latestRect };
+          void setLayout({ pip_rects: next }).finally(() => setDraftPipRects(null));
+        } else {
+          setDraftPipRects(null);
+        }
+      };
+
+      const cleanup = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        if (pipDragCleanupRef.current === abort) pipDragCleanupRef.current = null;
+      };
+
+      const abort = () => {
+        cleanup();
+        setResizingLayout(false);
+        setDraftPipRects(null);
+      };
+
+      pipDragCleanupRef.current = abort;
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
+    },
+    [bringPipToFront, setDraftPipRects, setLayout, setResizingLayout],
+  );
+
+  const handlePipResetSize = useCallback(
+    (slotId: string) => {
+      const slot = visibleSlotsRef.current.find((s) => s.id === slotId);
+      if (!slot) return;
+      const key = makeKey(slot.provider ?? 'twitch', slot.channelLogin);
+      const cur = currentNookLayout().pip_rects;
+      if (!cur || !(key in cur)) return;
+      const next = { ...cur };
+      delete next[key];
+      const cleaned = Object.keys(next).length > 0 ? next : undefined;
+      setDraftPipRects(null);
+      void setLayout({ pip_rects: cleaned });
+    },
+    [setDraftPipRects, setLayout],
+  );
 
   // Sliced: each visible tile's chat rectangle, in tile order.
   const sliceChats = useMemo(
@@ -636,7 +869,7 @@ export const MultiNookView: React.FC = () => {
                 <UndockDropZone dropId={UNDOCK_DROP_ID} />
               )}
 
-              <div className="relative w-full h-full">
+              <div ref={stageRef} className="relative w-full h-full">
                 <SortableContext
                   items={visibleSlots.map((s) => s.id)}
                   strategy={mainLayout ? rectSwappingStrategy : rectSortingStrategy}
@@ -644,15 +877,24 @@ export const MultiNookView: React.FC = () => {
                   {stableDomSlots.map((slot) => {
                     const isThisMaximized = isMaximizing && slot.id === maximizedSlotId;
                     const place = placeById.get(slot.id);
+                    const isPipOverlay = !isMaximizing && !!place?.pip;
+                    const pipIdx = isPipOverlay ? pipZOrder.indexOf(slot.id) : -1;
+                    const pipZIndex = isPipOverlay ? (pipIdx === -1 ? 15 : 16 + pipIdx) : undefined;
 
-                    // Each tile sits at its rectangle. While one tile fills the
-                    // space it is restyled IN PLACE to a full-bleed overlay (no
-                    // remount, so HLS keeps running and framer's `layout`
-                    // animates the zoom) and the rest collapse to display:none,
-                    // still mounted, so their players keep buffering.
                     let cellStyle: React.CSSProperties = place
-                      ? { position: 'absolute', left: place.x, top: place.y, width: place.w, height: place.h, margin: 0 }
+                      ? {
+                          position: 'absolute',
+                          left: place.x,
+                          top: place.y,
+                          width: place.w,
+                          height: place.h,
+                          margin: 0,
+                          ...(pipZIndex !== undefined ? { zIndex: pipZIndex } : {}),
+                        }
                       : { display: 'none' };
+                    if (isPipOverlay && pipOverlaysHidden) {
+                      cellStyle = { display: 'none' };
+                    }
                     if (isMaximizing) {
                       cellStyle = isThisMaximized
                         ? { position: 'absolute', inset: 0, width: '100%', height: '100%', zIndex: 30, margin: 0 }
@@ -667,18 +909,42 @@ export const MultiNookView: React.FC = () => {
                         isMaximized={isThisMaximized}
                         sizeTier={isThisMaximized ? 'full' : (place?.tier ?? 'full')}
                         hideUptime={!isThisMaximized && (place ? place.w < 395 : false)}
-                        canMakeMain={mainLayout && !isMaximizing && !!place && !place.main}
+                        canMakeMain={(mainLayout || layout.mode === 'pip') && !isMaximizing && !!place && !place.main}
                         tuckOverlap={tucked ? (tileOverlaps[slot.id] ?? 0) : undefined}
+                        snapLayout={isResizingLayout}
+                        isPipOverlay={isPipOverlay}
+                        onPipMoveStart={handlePipMoveStart}
+                        onPipResizeStart={handlePipResizeStart}
+                        onPipResetSize={handlePipResetSize}
+                        onPipBringToFront={bringPipToFront}
                       />
                     );
                   })}
                 </SortableContext>
 
-                {/* Sliced: each tile's own chat under it. Beside the tiles, not
-                    inside them, so a tile is the same node in every layout and
-                    switching to or from Sliced rebuilds no player. */}
+                {!isMaximizing && layout.mode !== 'pip' && dragSource === null && (
+                  <MultiNookSplitGutters
+                    stageRef={stageRef}
+                    stageW={dimensions.width}
+                    stageH={dimensions.height}
+                    count={visibleSlots.length}
+                    mode={layout.mode}
+                    share={stripShare}
+                    colWeights={colWeights}
+                    rowWeights={rowWeights}
+                    sliceVideoShare={sliceVideoShare}
+                  />
+                )}
+
                 <AnimatePresence>
-                  {!isMaximizing && sliceChats.length > 0 && <MultiNookSliceChats key="slice-chats" slices={sliceChats} snap={tuckFlip} headerTucked={tucked} />}
+                  {!isMaximizing && sliceChats.length > 0 && (
+                    <MultiNookSliceChats
+                      key="slice-chats"
+                      slices={sliceChats}
+                      snap={tuckFlip || isResizingLayout}
+                      headerTucked={tucked}
+                    />
+                  )}
                 </AnimatePresence>
 
                 {/* Keep minimized streams mounted in the DOM to avoid HLS cold-start buffering */}
@@ -710,7 +976,7 @@ const UndockDropZone: React.FC<{ dropId: string }> = ({ dropId }) => {
     <div
       ref={setNodeRef}
       className={`
-        absolute inset-0 z-20 flex items-center justify-center rounded-xl pointer-events-auto
+        absolute inset-0 z-[26] flex items-center justify-center rounded-xl pointer-events-auto
         transition-[background-color,border-color,transform] duration-300 ease-out backdrop-blur-sm
         ${isOver
           ? 'bg-transparent border-2 border-accent/60 shadow-[0_0_20px_rgba(var(--color-accent-rgb),0.1)_inset]'

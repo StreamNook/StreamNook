@@ -64,16 +64,17 @@ interface MultiNookCellProps {
   cssOrder?: number;
   gridSpanClass?: string;
   customStyle?: React.CSSProperties;
-  /** True when this tile is filling the whole grid area (solo-like). */
   isMaximized?: boolean;
-  /** How much chrome fits the tile's size (nookLayout's tiers): everything,
-   *  a trimmed set, or the least. */
   sizeTier?: SizeTier;
   hideUptime?: boolean;
-  /** One of a main layout's small tiles: offer to make it the main one. */
   canMakeMain?: boolean;
-  /** While the toolbar is tucked: how far the top controls move down to clear it (0 when clear). Absent otherwise. */
   tuckOverlap?: number;
+  snapLayout?: boolean;
+  isPipOverlay?: boolean;
+  onPipMoveStart?: (slotId: string, e: React.PointerEvent) => void;
+  onPipResizeStart?: (slotId: string, corner: 'se' | 'sw', e: React.PointerEvent) => void;
+  onPipResetSize?: (slotId: string) => void;
+  onPipBringToFront?: (slotId: string) => void;
 }
 
 /** A single pending "unfocus" (focus toggle-off) shared across all tiles. Clicking
@@ -99,7 +100,24 @@ const clearPendingTileClick = () => {
  *  full screen itself). */
 const openTagFromTile = (tag: string) => useAppStore.getState().openTagPage([tag]);
 
-const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, gridSpanClass = '', customStyle = {}, isMaximized = false, sizeTier = 'full', hideUptime, canMakeMain = false, tuckOverlap }) => {
+const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
+  slot,
+  cssOrder,
+  gridSpanClass = '',
+  customStyle = {},
+  isMaximized = false,
+  sizeTier = 'full',
+  hideUptime,
+  canMakeMain = false,
+  tuckOverlap,
+  snapLayout = false,
+  isPipOverlay = false,
+  onPipMoveStart,
+  onPipResizeStart,
+  onPipResetSize,
+  onPipBringToFront,
+}) => {
+  const showPipChrome = isPipOverlay && !isMaximized;
   const tuckFlip = useTuckHeldStore((s) => s.flip);
   const full = sizeTier === 'full';
   const mini = sizeTier === 'mini';
@@ -541,7 +559,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, grid
     setNodeRef,
     transform,
     isDragging,
-  } = useSortable({ id });
+  } = useSortable({ id, disabled: isPipOverlay });
 
   // Merge dnd-kit's node ref with our own so we can attach a native listener.
   const cellRef = useRef<HTMLDivElement | null>(null);
@@ -686,10 +704,12 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, grid
     <motion.div
       layout
       animate={{ x, y, scale }}
-      transition={isDragging || tuckFlip ? { duration: 0 } : { type: 'spring', stiffness: 350, damping: 30 }}
+      transition={isDragging || tuckFlip || snapLayout ? { duration: 0 } : { type: 'spring', stiffness: 350, damping: 30 }}
       ref={setRefs}
       data-nook-tile={id}
+      data-pip-overlay={showPipChrome ? 'true' : undefined}
       style={combinedStyle}
+      onPointerDownCapture={showPipChrome ? () => onPipBringToFront?.(id) : undefined}
       onContextMenu={handleContextMenu}
       onClick={(e) => {
         // Buttons, tools and plyr control sliders are not the picture. The
@@ -730,6 +750,10 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, grid
       }}
       className={`${gridSpanClass} relative w-full h-full overflow-hidden ${
         isMaximized ? '' : 'rounded-lg border border-white/5'
+      } ${
+        showPipChrome
+          ? 'shadow-[0_12px_36px_rgba(0,0,0,0.58)] ring-1 ring-white/15 [html[data-theme-tone=light]_&]:ring-black/15'
+          : ''
       } ${
         isFocused && !isMaximized ? 'media-glow-focus' : ''
       } ${
@@ -873,10 +897,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, grid
       >
         <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/20 to-transparent pointer-events-none" />
         <div className={`relative flex items-start justify-between ${full ? 'px-3 pt-2 pb-6' : 'px-2 pt-1.5 pb-4'}`}>
-          {/* Absolute Center Grab Handle — hidden while maximized (nothing to
-              reorder) and on the smallest tiles, which move with Make main or
-              the right-click menu instead. */}
-          {!isMaximized && !mini && (
+          {!isMaximized && !mini && !showPipChrome && (
             <div className="absolute left-1/2 -translate-x-1/2 top-1.5 z-20">
               <Tooltip content="Drag to reposition stream" delay={500} side="top">
                 <div
@@ -891,11 +912,55 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, grid
             </div>
           )}
 
-          {/* Left: channel identity, then the stream title beneath it */}
+          {showPipChrome && !mini && (
+            <div className="absolute left-1/2 -translate-x-1/2 top-1.5 z-20">
+              <Tooltip content="Drag to move · Double-click to reset" describe suppressPointerFocus delay={500} side="top">
+                <button
+                  type="button"
+                  data-no-wheel-volume
+                  aria-label="Drag to move overlay"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    onPipMoveStart?.(id, e);
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    onPipResetSize?.(id);
+                  }}
+                  className={`cursor-grab active:cursor-grabbing flex items-center justify-center ${full ? 'px-3 py-1' : 'px-2 py-0.5'} chrome-glaze chrome-glaze--control chrome-glaze--frosted text-emerald-300 hover:text-emerald-200 active:scale-95 touch-none`}
+                  style={{ backgroundImage: 'linear-gradient(rgb(16 185 129 / 0.2), rgb(16 185 129 / 0.2))' }}
+                >
+                  <GripHorizontal className={`${full ? 'w-5 h-5' : 'w-4 h-4'} drop-shadow-md`} />
+                </button>
+              </Tooltip>
+            </div>
+          )}
+
           <div className={`flex-1 min-w-0 z-10 ${mini ? 'pr-2' : 'pr-12'}`}>
-            {/* Sized to match the full player's identity row. No live ring on the
-                avatar though — a tile can be offline. */}
             <div className={`flex items-center min-w-0 ${full ? 'gap-2 mt-1' : 'gap-1.5 mt-0.5'}`}>
+              {showPipChrome && mini && (
+                <Tooltip content="Drag to move · Double-click to reset" describe suppressPointerFocus delay={500} side="top">
+                  <button
+                    type="button"
+                    data-no-wheel-volume
+                    aria-label="Drag to move overlay"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      onPipMoveStart?.(id, e);
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      onPipResetSize?.(id);
+                    }}
+                    className="cursor-grab active:cursor-grabbing shrink-0 flex items-center justify-center px-1.5 py-0.5 chrome-glaze chrome-glaze--control chrome-glaze--frosted text-emerald-300 hover:text-emerald-200 touch-none"
+                    style={{ backgroundImage: 'linear-gradient(rgb(16 185 129 / 0.2), rgb(16 185 129 / 0.2))' }}
+                  >
+                    <GripHorizontal className="w-3.5 h-3.5 drop-shadow-md" />
+                  </button>
+                </Tooltip>
+              )}
               {mini ? null : profileImageUrl ? (
                 <SevenTvAvatar
                   cosmeticsId={slotSevenTvId(slot)}
@@ -1150,6 +1215,49 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, grid
       </AnimatePresence>
 
       <PlayerVolumeOsd osd={osd} boost={resolvedBoost.enabled && AUDIO_GRAPH_SUPPORTED ? resolvedBoost.gain : 1} />
+
+      {showPipChrome && (
+        <>
+          <Tooltip content="Drag to resize · Double-click to reset" describe suppressPointerFocus side="top">
+            <button
+              type="button"
+              data-no-wheel-volume
+              aria-label="Resize overlay"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                onPipResizeStart?.(id, 'sw', e);
+              }}
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                onPipResetSize?.(id);
+              }}
+              className="absolute bottom-0 left-0 z-50 flex h-[14px] w-[14px] cursor-nesw-resize items-end justify-start p-[2px] opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 touch-none"
+            >
+              <span aria-hidden className="h-2 w-2 rounded-bl-[3px] border-b-2 border-l-2 border-white/80 drop-shadow" />
+            </button>
+          </Tooltip>
+          <Tooltip content="Drag to resize · Double-click to reset" describe suppressPointerFocus side="top">
+            <button
+              type="button"
+              data-no-wheel-volume
+              aria-label="Resize overlay"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                onPipResizeStart?.(id, 'se', e);
+              }}
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                onPipResetSize?.(id);
+              }}
+              className="absolute bottom-0 right-0 z-50 flex h-[14px] w-[14px] cursor-nwse-resize items-end justify-end p-[2px] opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 touch-none"
+            >
+              <span aria-hidden className="h-2 w-2 rounded-br-[3px] border-b-2 border-r-2 border-white/80 drop-shadow" />
+            </button>
+          </Tooltip>
+        </>
+      )}
     </motion.div>
   );
 };
@@ -1176,5 +1284,7 @@ export const MultiNookCell = React.memo(MultiNookCellInner, (prev, next) => {
   if (prev.sizeTier !== next.sizeTier || prev.canMakeMain !== next.canMakeMain) return false;
   if (prev.hideUptime !== next.hideUptime) return false;
   if (prev.tuckOverlap !== next.tuckOverlap) return false;
+  if (prev.snapLayout !== next.snapLayout) return false;
+  if (prev.isPipOverlay !== next.isPipOverlay) return false;
   return sameStyle(prev.customStyle, next.customStyle);
 });

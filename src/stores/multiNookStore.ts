@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { patchSettings } from '../utils/settingsBroadcast';
 import { registerMultiNookExitHook, useAppStore, type StreamStartResult } from './AppStore';
-import { DEFAULT_MULTI_NOOK_LAYOUT, type AudioBoostSettings, MultiNookLayout, MultiNookSlot, MultiNookPresetChannel, MultiNookRaid, MultiNookTileMeta, TwitchStream } from '../types';
+import { DEFAULT_MULTI_NOOK_LAYOUT, type AudioBoostSettings, MultiNookLayout, type MultiNookPipRect, MultiNookSlot, MultiNookPresetChannel, MultiNookRaid, MultiNookTileMeta, TwitchStream } from '../types';
 import type { ProviderId } from '../types/providers';
 import { makeKey, parseKey } from '../utils/providerKey';
 import { canGridProvider, gridRefusal } from '../types/providers';
@@ -31,6 +31,32 @@ let slotIdSeq = 0;
 /** The layout setting, with the default for a settings object that predates it. */
 export function currentNookLayout(): MultiNookLayout {
   return useAppStore.getState().settings.multi_nook_layout ?? DEFAULT_MULTI_NOOK_LAYOUT;
+}
+
+const EPHEMERAL_LAYOUT_RESET = {
+  draftShare: null as number | null,
+  draftColWeights: null as number[] | null,
+  draftRowWeights: null as number[] | null,
+  draftSliceVideoShare: null as number | null,
+  draftPipRects: null as Record<string, MultiNookPipRect> | null,
+  isResizingLayout: false,
+  pipOverlaysHidden: false,
+  pipZOrder: [] as string[],
+};
+
+function cleanLayout(layout: MultiNookLayout): MultiNookLayout {
+  const out: MultiNookLayout = {
+    mode: layout.mode,
+    strip_share: layout.strip_share,
+    small_quality_cap: layout.small_quality_cap,
+  };
+  if (layout.col_weights !== undefined) out.col_weights = layout.col_weights;
+  if (layout.row_weights !== undefined) out.row_weights = layout.row_weights;
+  if (layout.slice_video_share !== undefined) out.slice_video_share = layout.slice_video_share;
+  if (layout.pip_rects !== undefined && Object.keys(layout.pip_rects).length > 0) {
+    out.pip_rects = layout.pip_rects;
+  }
+  return out;
 }
 
 /**
@@ -173,14 +199,25 @@ interface MultiNookState {
    *  shows, because Rust reads the cap when a tile starts; the strip size shows
    *  at once and is saved a moment later. */
   setLayout: (patch: Partial<MultiNookLayout>) => Promise<void>;
-  /** Bring every tile's stream to the quality its role wants: swapped in
-   *  place by Rust where it can, else restarted. */
+  replaceLayout: (layout: MultiNookLayout) => Promise<void>;
+  resetLayoutSizing: () => Promise<void>;
   reconcileTileCaps: () => Promise<void>;
-  /** The strip size while its slider is being dragged; null otherwise. Kept
-   *  here, not in settings, so a drag re-lays the grid without touching the
-   *  app-wide settings object every frame. */
   draftShare: number | null;
   setDraftShare: (share: number | null) => void;
+  draftColWeights: number[] | null;
+  setDraftColWeights: (weights: number[] | null) => void;
+  draftRowWeights: number[] | null;
+  setDraftRowWeights: (weights: number[] | null) => void;
+  draftSliceVideoShare: number | null;
+  setDraftSliceVideoShare: (share: number | null) => void;
+  draftPipRects: Record<string, MultiNookPipRect> | null;
+  setDraftPipRects: (rects: Record<string, MultiNookPipRect> | null) => void;
+  isResizingLayout: boolean;
+  setResizingLayout: (resizing: boolean) => void;
+  pipOverlaysHidden: boolean;
+  togglePipOverlaysHidden: () => void;
+  pipZOrder: string[];
+  bringPipToFront: (slotId: string) => void;
   /** Toggle a tile filling the whole grid area. Maximizing also focuses the tile
    *  (takes over audio + chat) so it behaves like the solo player. Passing the
    *  already-maximized id, or any id while it is maximized, restores the grid. */
@@ -249,6 +286,26 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
   materializingKey: null,
   draftShare: null,
   setDraftShare: (share) => set({ draftShare: share }),
+  draftColWeights: null,
+  setDraftColWeights: (weights) => set({ draftColWeights: weights }),
+  draftRowWeights: null,
+  setDraftRowWeights: (weights) => set({ draftRowWeights: weights }),
+  draftSliceVideoShare: null,
+  setDraftSliceVideoShare: (share) => set({ draftSliceVideoShare: share }),
+  draftPipRects: null,
+  setDraftPipRects: (rects) => set({ draftPipRects: rects }),
+  isResizingLayout: false,
+  setResizingLayout: (resizing) => set({ isResizingLayout: resizing }),
+  pipOverlaysHidden: false,
+  togglePipOverlaysHidden: () => set((state) => ({ pipOverlaysHidden: !state.pipOverlaysHidden })),
+  pipZOrder: [],
+  bringPipToFront: (slotId) => {
+    const prev = get().pipZOrder;
+    const active = new Set(get().slots.map((s) => s.id));
+    const next = [...prev.filter((x) => x !== slotId && active.has(x)), slotId].slice(-8);
+    if (next.length === prev.length && next.every((v, i) => v === prev[i])) return;
+    set({ pipZOrder: next });
+  },
 
   batchLoadMissingStreams: async () => {
     const slots = get().slots;
@@ -502,7 +559,14 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     // streamUrl is intentionally left undefined: MultiNookView's missing-stream
     // loader picks these up and concurrently starts the proxies on the next frame.
     // Tag the grid with the preset it came from (replace mode = the grid IS this preset).
-    set({ slots: newSlots, activeChatChannelId: pickActiveChatChannel(newSlots), isChatPinned: false, activePresetId: presetId ?? null, maximizedSlotId: null });
+    set({
+      ...EPHEMERAL_LAYOUT_RESET,
+      slots: newSlots,
+      activeChatChannelId: pickActiveChatChannel(newSlots),
+      isChatPinned: false,
+      activePresetId: presetId ?? null,
+      maximizedSlotId: null,
+    });
 
     for (const slot of newSlots) {
       if (slot.channelId) {
@@ -597,6 +661,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       });
     }
     set({
+      ...EPHEMERAL_LAYOUT_RESET,
       isMultiNookActive: false,
       slots: [],
       activeChatChannelId: null,
@@ -636,7 +701,15 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
         invoke('unregister_active_channel', { channelId: slot.channelId }).catch(() => {});
       }
     }
-    set({ slots: [], activeChatChannelId: null, isChatPinned: false, activePresetId: null, maximizedSlotId: null, isAllMuted: false });
+    set({
+      ...EPHEMERAL_LAYOUT_RESET,
+      slots: [],
+      activeChatChannelId: null,
+      isChatPinned: false,
+      activePresetId: null,
+      maximizedSlotId: null,
+      isAllMuted: false,
+    });
     await get().saveSlots();
   },
 
@@ -809,7 +882,14 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       // restores from that copy, so bring it up to date before clearing.
       if (currentSlots.length > 0) await get().saveSlots();
 
-      set({ activeChatChannelId: null, isChatPinned: false, slots: [], maximizedSlotId: null, isAllMuted: false }); // Maintain chat hidden state
+      set({
+        ...EPHEMERAL_LAYOUT_RESET,
+        activeChatChannelId: null,
+        isChatPinned: false,
+        slots: [],
+        maximizedSlotId: null,
+        isAllMuted: false,
+      });
 
       // Restore Home view if no single stream is playing
       if (!useAppStore.getState().streamUrl) {
@@ -1065,34 +1145,97 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     const main = slots.find((s) => !s.isMinimized);
     if (!slot || !main || slot.isMinimized) return;
     const next = [...slots];
+    let transferredPipRects: Record<string, MultiNookPipRect> | null = null;
     if (main.id !== id) {
       const a = next.findIndex((s) => s.id === main.id);
       const b = next.findIndex((s) => s.id === id);
       [next[a], next[b]] = [next[b], next[a]];
+      const layout = currentNookLayout();
+      if (layout.mode === 'pip' && layout.pip_rects) {
+        const promotedKey = slotKey(slot);
+        const demotedMainKey = slotKey(main);
+        const promotedRect = layout.pip_rects[promotedKey];
+        if (promotedRect) {
+          const updated: Record<string, MultiNookPipRect> = { ...layout.pip_rects };
+          delete updated[promotedKey];
+          updated[demotedMainKey] = { ...promotedRect };
+          transferredPipRects = updated;
+        }
+      }
     }
-    // Sound and chat follow, like Spotlight: this tile unmuted, the rest muted.
-    // Set, never toggled: making the focused tile main must not unfocus it.
     const focused = next.map((s) => {
       const isFocused = s.id === id;
       const muted = s.id !== id || !!s.heldMuted;
       if (s.isFocused === isFocused && s.muted === muted) return s;
       return { ...s, isFocused, muted };
     });
-    set(get().isChatPinned ? { slots: focused } : { slots: focused, activeChatChannelId: slotKey(slot) });
+    set({
+      slots: focused,
+      ...(get().isChatPinned ? {} : { activeChatChannelId: slotKey(slot) }),
+      ...(transferredPipRects ? { draftPipRects: transferredPipRects } : {}),
+    });
     saveSlots();
+    if (transferredPipRects) {
+      void get()
+        .setLayout({ pip_rects: transferredPipRects })
+        .finally(() => get().setDraftPipRects(null));
+    }
   },
 
   setLayout: async (patch) => {
-    const next: MultiNookLayout = { ...currentNookLayout(), ...patch };
-    // Saved before it shows: Rust reads the mode and the cap when a tile
-    // starts, so the page must not act on a layout Rust has not seen yet.
+    const prev = currentNookLayout();
+    const modeChanged = patch.mode !== undefined && patch.mode !== prev.mode;
+    const merged: MultiNookLayout = { ...prev, ...patch };
+    if (modeChanged && (prev.mode === 'grid' || prev.mode === 'sliced' || patch.mode === 'grid' || patch.mode === 'sliced')) {
+      if (!('col_weights' in patch)) delete merged.col_weights;
+      if (!('row_weights' in patch)) delete merged.row_weights;
+    }
+    const next = cleanLayout(merged);
     try {
       await patchSettings({ multi_nook_layout: next });
     } catch (e) {
       Logger.error('[MultiNook] Failed to save the layout', e);
       return;
     }
+    if (modeChanged) {
+      set({ ...EPHEMERAL_LAYOUT_RESET });
+    }
     useAppStore.setState((st) => ({ settings: { ...st.settings, multi_nook_layout: next } }));
+  },
+
+  replaceLayout: async (layout) => {
+    const next = cleanLayout({ ...DEFAULT_MULTI_NOOK_LAYOUT, ...layout });
+    try {
+      await patchSettings({ multi_nook_layout: next });
+    } catch (e) {
+      Logger.error('[MultiNook] Failed to replace the layout', e);
+      return;
+    }
+    set({ ...EPHEMERAL_LAYOUT_RESET });
+    useAppStore.setState((st) => ({ settings: { ...st.settings, multi_nook_layout: next } }));
+  },
+
+  resetLayoutSizing: async () => {
+    const mode = currentNookLayout().mode;
+    if (mode === 'main_row' || mode === 'main_column') {
+      set({ draftShare: null });
+      await get().setLayout({ strip_share: DEFAULT_MULTI_NOOK_LAYOUT.strip_share });
+      return;
+    }
+    if (mode === 'grid') {
+      set({ draftColWeights: null, draftRowWeights: null });
+      await get().setLayout({ col_weights: undefined, row_weights: undefined });
+      return;
+    }
+    if (mode === 'sliced') {
+      set({ draftColWeights: null, draftRowWeights: null, draftSliceVideoShare: null });
+      await get().setLayout({ col_weights: undefined, row_weights: undefined, slice_video_share: undefined });
+      return;
+    }
+    if (mode === 'pip') {
+      set({ draftPipRects: null });
+      await get().setLayout({ pip_rects: undefined });
+    }
   },
 
   reconcileTileCaps: async () => {

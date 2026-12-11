@@ -5808,6 +5808,7 @@ html[data-theme-tone='light'] .hype-train-type {
   font-family: "Satoshi", -apple-system, BlinkMacSystemFont, sans-serif;
   width: 100%;
   height: 100%;
+  min-width: 0;
 }
 
 .video-player-container .plyr--video {
@@ -5877,6 +5878,11 @@ body[data-player-covered="true"] .video-player-container[data-immersive="true"] 
     inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
     0 -0.5px 0 0 rgba(0, 0, 0, 0.4);
   padding: 10px;
+}
+
+.video-player-container[data-pip-overlay="true"] .plyr__controls {
+  padding-left: 20px;
+  padding-right: 20px;
 }
 
 /* Big play button */

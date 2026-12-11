@@ -6,7 +6,7 @@ import { useTutorialStore } from '../../stores/tutorialStore';
 import { MultiNookSlot } from '../../types';
 import { makeKey } from '../../utils/providerKey';
 import { GRID_PICKER_PROVIDERS, gridRefusal } from '../../types/providers';
-import { Plus, Maximize2, Minimize2, MessageSquare, MessageSquareOff, Loader2, X, ArrowLeft, RefreshCcw, ShieldCheck, Search, Radio, Volume2, VolumeX } from 'lucide-react';
+import { Plus, Maximize2, Minimize2, MessageSquare, MessageSquareOff, Loader2, X, ArrowLeft, RefreshCcw, ShieldCheck, Search, Radio, Volume2, VolumeX, Eye, EyeOff } from 'lucide-react';
 import { Tooltip } from '../ui/Tooltip';
 import { useAppStore } from '../../stores/AppStore';
 import { ChannelItem, useChannelSearch, itemKey, parseTypedChannel } from './channelSearch';
@@ -45,17 +45,15 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
   tuck,
   tuckSlideRef,
 }) => {
-  const { slots, addSlot, undockSlot, swapDockedSlot, isChatHidden, toggleChatHidden, toggleMultiNook, resyncAllSlots, isAllMuted, toggleAllMuted, maximizedSlotId } = usemultiNookStore();
+  const { slots, addSlot, undockSlot, swapDockedSlot, isChatHidden, toggleChatHidden, toggleMultiNook, resyncAllSlots, isAllMuted, toggleAllMuted, maximizedSlotId, pipOverlaysHidden, togglePipOverlaysHidden } = usemultiNookStore();
   const minimizedSlots = slots.filter(s => s.isMinimized);
+  const visibleCount = slots.length - minimizedSlots.length;
+  const isMaximizing = maximizedSlotId != null && slots.some((s) => s.id === maximizedSlotId && !s.isMinimized);
   const { isDocked: isTutorialDocked, setIsDocked: setTutorialDocked } = useTutorialStore();
 
-  // Mod-view (Moderator Logs pane) visibility — the global, now-persisted setting.
   const showModLogs = useAppStore((s) => s.settings.show_mod_logs ?? false);
-  // Sliced puts a chat under every stream; the shared panel is only back
-  // while one tile fills the space.
-  const sliced =
-    useAppStore((s) => s.settings.multi_nook_layout?.mode === 'sliced') &&
-    !slots.some((s) => s.id === maximizedSlotId && !s.isMinimized);
+  const layoutMode = useAppStore((s) => s.settings.multi_nook_layout?.mode ?? 'grid');
+  const sliced = layoutMode === 'sliced' && !isMaximizing;
   const toggleModLogs = useCallback(() => {
     const st = useAppStore.getState();
     st.updateSettings({ ...st.settings, show_mod_logs: !(st.settings.show_mod_logs ?? false) });
@@ -459,6 +457,23 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
           {/* Layout: Grid, or one main stream with the rest small. */}
           <MultiNookLayoutPicker />
 
+          {layoutMode === 'pip' && visibleCount > 1 && !isMaximizing && (
+            <Tooltip
+              content={pipOverlaysHidden ? 'Show floating streams' : 'Hide floating streams'}
+              delay={200}
+              side="bottom"
+            >
+              <button
+                onClick={togglePipOverlaysHidden}
+                aria-pressed={pipOverlaysHidden}
+                aria-label={pipOverlaysHidden ? 'Show floating streams' : 'Hide floating streams'}
+                className={`titlebar-icon-btn ${pipOverlaysHidden ? 'is-active !text-accent' : 'hover:!text-accent'}`}
+              >
+                {pipOverlaysHidden ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </Tooltip>
+          )}
+
           <span className="mx-0.5 h-4 w-px bg-borderSubtle" aria-hidden />
 
           {/* Resync: line every playing tile up at one delay behind live, in
@@ -542,7 +557,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
       <div
         ref={tuck ? tuckSlideRef : undefined}
         data-tuck-slide={tuck ? '' : undefined}
-        className={tuck ? 'pointer-events-none absolute inset-x-0 top-0 z-30' : 'relative z-10'}
+        className={tuck ? 'pointer-events-none absolute inset-x-0 top-0 z-30' : 'relative z-[35]'}
         style={tuck ? tuckSlideStyle(tuck) : ({ WebkitAppRegion: 'no-drag' } as React.CSSProperties)}
       >
         {strip}

@@ -39,6 +39,21 @@ function newId(): string {
   return `preset-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 }
 
+function cloneLayout(layout: MultiNookLayout): MultiNookLayout {
+  return {
+    ...layout,
+    ...(layout.col_weights ? { col_weights: [...layout.col_weights] } : {}),
+    ...(layout.row_weights ? { row_weights: [...layout.row_weights] } : {}),
+    ...(layout.pip_rects
+      ? {
+          pip_rects: Object.fromEntries(
+            Object.entries(layout.pip_rects).map(([k, r]) => [k, { ...r }]),
+          ),
+        }
+      : {}),
+  };
+}
+
 interface MultiNookPresetsState {
   presets: MultiNookPreset[];
   /** True once the in-memory list has been seeded from persisted settings. */
@@ -102,7 +117,7 @@ export const useMultiNookPresetsStore = create<MultiNookPresetsState>((set, get)
       name: name.trim() || 'New preset',
       channels: dedupeChannels(channels),
       ...(icon ? { icon } : {}),
-      ...(layout ? { layout } : {}),
+      ...(layout ? { layout: cloneLayout(layout) } : {}),
       createdAt: now,
       updatedAt: now,
     };
@@ -148,6 +163,7 @@ export const useMultiNookPresetsStore = create<MultiNookPresetsState>((set, get)
       name: `${src.name} (copy)`,
       channels: src.channels.map((ch) => ({ ...ch })),
       ...(src.icon ? { icon: { ...src.icon } } : {}),
+      ...(src.layout ? { layout: cloneLayout(src.layout) } : {}),
       createdAt: now,
       updatedAt: now,
     };
@@ -182,7 +198,7 @@ export const useMultiNookPresetsStore = create<MultiNookPresetsState>((set, get)
     if (mode === 'replace') {
       // Its layout first, so its tiles start at the right size and quality. A
       // preset saved without one keeps the layout you have.
-      if (preset.layout) await usemultiNookStore.getState().setLayout(preset.layout);
+      if (preset.layout) await usemultiNookStore.getState().replaceLayout(preset.layout);
       // The grid becomes exactly this preset, so tag it as the equipped preset.
       await usemultiNookStore.getState().loadPresetChannels(preset.channels, 'replace', id);
     } else {

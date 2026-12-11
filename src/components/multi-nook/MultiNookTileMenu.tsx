@@ -14,6 +14,7 @@ import {
   Loader2,
   Radio,
   ArrowLeftRight,
+  PictureInPicture2,
 } from 'lucide-react';
 import { useContextMenuStore } from '../../stores/contextMenuStore';
 import { usemultiNookStore } from '../../stores/multiNookStore';
@@ -24,6 +25,17 @@ import { LiveAlertMenuRow } from '../LiveAlertMenuRow';
 
 const ROW =
   'flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-white';
+
+function findTileVideo(slotId: string): HTMLVideoElement | null {
+  if (typeof document === 'undefined') return null;
+  const tiles = document.querySelectorAll<HTMLElement>('[data-nook-tile]');
+  for (const el of tiles) {
+    if (el.getAttribute('data-nook-tile') === slotId) {
+      return el.querySelector('video');
+    }
+  }
+  return null;
+}
 
 /**
  * Right-click menu for one MultiNook tile.
@@ -106,7 +118,7 @@ const MultiNookTileMenuOpen: React.FC = () => {
   // the pointer whatever height it ends up being. A tile menu is opened near the
   // bottom of the grid often enough for this to matter on every other click.
   const MENU_WIDTH = 210;
-  const ESTIMATED_HEIGHT = 430;
+  const ESTIMATED_HEIGHT = 468;
   const EDGE_GAP = 8;
   const viewportWidth = typeof window === 'undefined' ? 0 : window.innerWidth;
   const viewportHeight = typeof window === 'undefined' ? 0 : window.innerHeight;
@@ -139,11 +151,22 @@ const MultiNookTileMenuOpen: React.FC = () => {
 
   const isMaximized = maximizedSlotId === slotId;
   const isDocked = !!slot.isMinimized;
-  // In a main layout, a small tile can take the large spot.
   const canMakeMain =
-    (layoutMode === 'main_row' || layoutMode === 'main_column') &&
+    (layoutMode === 'main_row' || layoutMode === 'main_column' || layoutMode === 'pip') &&
     !isDocked &&
     slots.find((s) => !s.isMinimized)?.id !== slotId;
+  const tileVideo = !isDocked ? findTileVideo(slotId) : null;
+  const canNativePip =
+    typeof document !== 'undefined' &&
+    document.pictureInPictureEnabled &&
+    !isDocked &&
+    !!slot.streamUrl &&
+    !slot.loadError &&
+    !!tileVideo &&
+    tileVideo.readyState >= 1 &&
+    typeof tileVideo.requestPictureInPicture === 'function';
+  const isThisTileInNativePip =
+    !!tileVideo && typeof document !== 'undefined' && document.pictureInPictureElement === tileVideo;
   const label = slot.channelName || slot.channelLogin;
   // "Close the others" only means something when there ARE others.
   const hasOthers = slots.length > 1;
@@ -164,6 +187,22 @@ const MultiNookTileMenuOpen: React.FC = () => {
     e.stopPropagation();
     dismiss();
     void promoteSlotToSolo(slotId);
+  };
+
+  const handleNativePip = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    dismiss();
+    if (!tileVideo) return;
+    try {
+      if (document.pictureInPictureElement === tileVideo) {
+        await document.exitPictureInPicture();
+      } else {
+        await tileVideo.requestPictureInPicture();
+      }
+    } catch (err) {
+      Logger.warn('[MultiNookTileMenu] Picture in Picture failed:', err);
+      useAppStore.getState().addToast('Could not toggle Picture in Picture for this stream', 'error');
+    }
   };
 
   const handlePopOutChat = async (e: React.MouseEvent) => {
@@ -268,6 +307,13 @@ const MultiNookTileMenuOpen: React.FC = () => {
               {isMaximized ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
               <span>{isMaximized ? 'Back to grid' : 'Spotlight'}</span>
             </button>
+
+            {canNativePip && (
+              <button onClick={(e) => void handleNativePip(e)} className={ROW}>
+                <PictureInPicture2 size={16} />
+                <span>{isThisTileInNativePip ? 'Exit Picture in Picture' : 'Picture in Picture'}</span>
+              </button>
+            )}
 
             {!slot.isFocused && (
               <button onClick={run(() => toggleFocusSlot(slotId))} className={ROW}>

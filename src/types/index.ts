@@ -1571,16 +1571,22 @@ export interface MultiNookTileMeta {
   started_at?: string | null;
 }
 
-/** How MultiNook arranges its tiles (Rust: models/settings.rs MultiNookLayoutMode). */
-export type MultiNookLayoutMode = 'grid' | 'main_row' | 'main_column' | 'sliced';
+export type MultiNookLayoutMode = 'grid' | 'main_row' | 'main_column' | 'sliced' | 'pip';
 
-/** The MultiNook layout (Rust: MultiNookLayout). */
+export interface MultiNookPipRect {
+  x: number;
+  y: number;
+  w: number;
+}
+
 export interface MultiNookLayout {
   mode: MultiNookLayoutMode;
-  /** The small tiles' strip as a share of the stage, 0.15 to 0.40. */
   strip_share: number;
-  /** Small tiles play at about this height at most (720, 480 or 360); null keeps each tile's own quality. */
   small_quality_cap: number | null;
+  col_weights?: number[];
+  row_weights?: number[];
+  slice_video_share?: number;
+  pip_rects?: Record<string, MultiNookPipRect>;
 }
 
 export const DEFAULT_MULTI_NOOK_LAYOUT: MultiNookLayout = { mode: 'grid', strip_share: 0.25, small_quality_cap: null };
