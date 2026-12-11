@@ -549,7 +549,7 @@ describe('SplitInputRouter', () => {
     });
     expect(slash).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
-    expect(host.textContent).toContain('Slash commands require a single target pane');
+    expect(host.textContent).toContain('Slash commands work in one chat at a time.');
 
     await act(async () => {
       routerRef.current?.setExternalReply({
@@ -682,13 +682,19 @@ describe('SplitInputRouter', () => {
   });
 });
 
-function makeBridge(init: { armed?: ArmedShare | null; channelId?: string; submit?: boolean } = {}) {
+function makeBridge(
+  init: { armed?: ArmedShare | null; channelId?: string; submit?: boolean; moderator?: boolean } = {},
+) {
   const state = { armed: init.armed ?? null };
   const bridge: PaneComposerBridge = {
     armedShare: vi.fn(() => state.armed),
     submitShare: vi.fn(async (_text: string) => init.submit ?? true),
+    cancelShare: vi.fn(() => {
+      state.armed = null;
+    }),
     completeEmoteWord: vi.fn(async (_word: string, _step?: number): Promise<string | null> => null),
     channelId: vi.fn(() => init.channelId ?? ''),
+    isModerator: vi.fn(() => init.moderator ?? false),
   };
   return { bridge, state };
 }
@@ -722,7 +728,7 @@ function RetargetHarness({ routerRef }: { routerRef: React.Ref<SplitInputRouterH
   );
 }
 
-describe('Fix-1 shared composer router', () => {
+describe('shared composer router behavior', () => {
   it.each<ArmedShare>(['resub', 'streak'])(
     'sends an armed %s share through the pane bridge and never through sendToSource',
     async (kind) => {
@@ -978,8 +984,14 @@ describe('Fix-1 shared composer router', () => {
       { paneKey: 'kick:gamma', entryKey: 'kick:gamma', entry: kickGamma },
       { paneKey: 'youtube:ytchan', entryKey: 'youtube:ytchan', entry: youtubeEntry },
     ];
+    const moderatorBridge = makeBridge({ moderator: true }).bridge;
     const Host = ({ target }: { target: string }) => (
-      <SplitInputRouter panes={panes} targetPaneKey={target} onSelectPane={vi.fn()} />
+      <SplitInputRouter
+        panes={panes}
+        targetPaneKey={target}
+        onSelectPane={vi.fn()}
+        getPaneBridge={() => moderatorBridge}
+      />
     );
     await act(async () => {
       root.render(<Host target="kick:gamma" />);
@@ -1221,5 +1233,352 @@ describe('Fix-1 shared composer router', () => {
     } finally {
       Reflect.deleteProperty(HTMLTextAreaElement.prototype, 'scrollHeight');
     }
+  });
+});
+
+describe('shared composer router locks, moderation and edge paths', () => {
+  const kickPane: VisibleSplitPane = { paneKey: 'kick:gamma', entryKey: 'kick:gamma', entry: kickGamma };
+  const tiktokPane: VisibleSplitPane = { paneKey: 'tiktok:delta', entryKey: 'tiktok:delta', entry: tiktokDelta };
+
+  it('lets a reply cancel an armed share, then sends a reply line and never the share', async () => {
+    const send = vi.spyOn(outgoing, 'sendToSource').mockResolvedValue(undefined);
+    const { bridge } = makeBridge({ armed: 'resub' });
+    const routerRef = createRef<SplitInputRouterHandle>();
+    await act(async () => {
+      root.render(
+        <SplitInputRouter
+          routerRef={routerRef}
+          panes={alphaBetaPanes}
+          targetPaneKey="twitch:alpha"
+          onSelectPane={vi.fn()}
+          getPaneBridge={(key) => (key === 'twitch:alpha' ? bridge : undefined)}
+        />,
+      );
+    });
+    const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
+    expect(textarea.placeholder).toContain('Add a message to your resub in #Alpha');
+
+    await act(async () => {
+      routerRef.current?.setExternalReply({
+        messageId: 'p-1',
+        username: 'bob',
+        paneKey: 'twitch:alpha',
+        channel: alpha,
+        row: null,
+      });
+    });
+    expect(bridge.cancelShare).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('[data-router-reply-banner]')).not.toBeNull();
+    expect(textarea.placeholder).toContain('Reply to @bob');
+
+    await setTextareaValue(textarea, 'hello bob');
+    await enterKey(textarea);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(bridge.submitShare).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][2]).toEqual({ parentId: 'p-1', parentUser: 'bob' });
+  });
+
+  it('lets an armed share clear a reply, then sends the share and never a reply line', async () => {
+    const send = vi.spyOn(outgoing, 'sendToSource').mockResolvedValue(undefined);
+    const { bridge, state } = makeBridge();
+    const routerRef = createRef<SplitInputRouterHandle>();
+    await act(async () => {
+      root.render(
+        <SplitInputRouter
+          routerRef={routerRef}
+          panes={alphaBetaPanes}
+          targetPaneKey="twitch:alpha"
+          onSelectPane={vi.fn()}
+          getPaneBridge={(key) => (key === 'twitch:alpha' ? bridge : undefined)}
+        />,
+      );
+    });
+    await act(async () => {
+      routerRef.current?.setExternalReply({
+        messageId: 'p-2',
+        username: 'bob',
+        paneKey: 'twitch:alpha',
+        channel: alpha,
+        row: null,
+      });
+    });
+    expect(host.querySelector('[data-router-reply-banner]')).not.toBeNull();
+
+    state.armed = 'streak';
+    await act(async () => {
+      routerRef.current?.notifyShareArmed();
+    });
+    expect(host.querySelector('[data-router-reply-banner]')).toBeNull();
+    const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
+    await setTextareaValue(textarea, 'streak words');
+    await enterKey(textarea);
+    expect(bridge.submitShare).toHaveBeenCalledWith('streak words');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('clears a lingering reply when a share is sent from the box', async () => {
+    const { bridge, state } = makeBridge();
+    const routerRef = createRef<SplitInputRouterHandle>();
+    await act(async () => {
+      root.render(
+        <SplitInputRouter
+          routerRef={routerRef}
+          panes={alphaBetaPanes}
+          targetPaneKey="twitch:alpha"
+          onSelectPane={vi.fn()}
+          getPaneBridge={() => bridge}
+        />,
+      );
+    });
+    await act(async () => {
+      routerRef.current?.setExternalReply({
+        messageId: 'p-3',
+        username: 'bob',
+        paneKey: 'twitch:alpha',
+        channel: alpha,
+        row: null,
+      });
+    });
+    state.armed = 'resub';
+    const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
+    await setTextareaValue(textarea, 'both locks');
+    await enterKey(textarea);
+    expect(bridge.submitShare).toHaveBeenCalledWith('both locks');
+    expect(host.querySelector('[data-router-reply-banner]')).toBeNull();
+  });
+
+  it('follows the pane when its armed share is cancelled, sent or dismissed', async () => {
+    const { bridge, state } = makeBridge({ armed: 'streak' });
+    const routerRef = createRef<SplitInputRouterHandle>();
+    await act(async () => {
+      root.render(
+        <SplitInputRouter
+          routerRef={routerRef}
+          panes={alphaBetaPanes}
+          targetPaneKey="twitch:alpha"
+          onSelectPane={vi.fn()}
+          getPaneBridge={() => bridge}
+        />,
+      );
+    });
+    const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
+    const chip = host.querySelector<HTMLButtonElement>('[data-router-all-chip]')!;
+    expect(textarea.placeholder).toContain('watch streak in #Alpha');
+    expect(chip.disabled).toBe(true);
+
+    state.armed = null;
+    await act(async () => {
+      routerRef.current?.notifyShareDisarmed();
+    });
+    expect(textarea.placeholder).toBe('Message #Alpha...');
+    expect(chip.disabled).toBe(false);
+  });
+
+  it('refuses moderation from a pane that does not report the viewer as a moderator', async () => {
+    const send = vi.spyOn(outgoing, 'sendToSource').mockResolvedValue(undefined);
+    const moderate = vi.spyOn(moderation, 'moderateChatter');
+    const prev = usePlatformAccountStore.getState();
+    usePlatformAccountStore.setState({ kick: { ...prev.kick, connected: true, name: 'viewer' } });
+    const channels = new Map(useChatConnectionStore.getState().channels);
+    channels.set('kick:gamma', {
+      ...makeSlice('gamma', true),
+      provider: 'kick',
+      messages: [{ id: 'k-1', user_id: '9', username: 'x', display_name: 'x', content: 'hi' }],
+    } as unknown as StoreSlice);
+    useChatConnectionStore.setState({ channels });
+    const { bridge } = makeBridge({ moderator: false });
+    const panes = [alphaBetaPanes[0], kickPane];
+    const renderWith = (getPaneBridge?: (key: string) => PaneComposerBridge | undefined) =>
+      act(async () => {
+        root.render(
+          <SplitInputRouter
+            panes={panes}
+            targetPaneKey="kick:gamma"
+            onSelectPane={vi.fn()}
+            getPaneBridge={getPaneBridge}
+          />,
+        );
+      });
+
+    await renderWith((key) => (key === 'kick:gamma' ? bridge : undefined));
+    const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
+    await setTextareaValue(textarea, '/ban x');
+    await enterKey(textarea);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(moderate).not.toHaveBeenCalled();
+    expect(host.textContent).toContain("You don't have moderator permissions in this channel.");
+
+    await renderWith(undefined);
+    await setTextareaValue(textarea, '/ban x');
+    await enterKey(textarea);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(moderate).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('never lets a TikTok slash command reach moderation, even from a moderator pane', async () => {
+    const send = vi.spyOn(outgoing, 'sendToSource').mockResolvedValue(undefined);
+    const moderate = vi.spyOn(moderation, 'moderateChatter');
+    const prev = usePlatformAccountStore.getState();
+    usePlatformAccountStore.setState({ tiktok: { ...prev.tiktok, connected: true, name: 'viewer' } });
+    const channels = new Map(useChatConnectionStore.getState().channels);
+    channels.set('tiktok:delta', {
+      ...makeSlice('delta', true),
+      provider: 'tiktok',
+      messages: [{ id: 't-1', user_id: '9', username: 'x', display_name: 'x', content: 'hi' }],
+    } as unknown as StoreSlice);
+    useChatConnectionStore.setState({ channels });
+    const { bridge } = makeBridge({ moderator: true });
+    await act(async () => {
+      root.render(
+        <SplitInputRouter
+          panes={[alphaBetaPanes[0], tiktokPane]}
+          targetPaneKey="tiktok:delta"
+          onSelectPane={vi.fn()}
+          getPaneBridge={(key) => (key === 'tiktok:delta' ? bridge : undefined)}
+        />,
+      );
+    });
+    const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
+    await setTextareaValue(textarea, '/ban x');
+    await enterKey(textarea);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(moderate).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(host.textContent).toContain("You don't have moderator permissions in this channel.");
+  });
+
+  it('drops the reply from a Twitch slash line that no command handled', async () => {
+    const send = vi.spyOn(outgoing, 'sendToSource').mockResolvedValue(undefined);
+    vi.spyOn(cmdHandler, 'handleSlashCommand').mockResolvedValue(false);
+    const routerRef = createRef<SplitInputRouterHandle>();
+    await act(async () => {
+      root.render(
+        <SplitInputRouter
+          routerRef={routerRef}
+          panes={alphaBetaPanes}
+          targetPaneKey="twitch:alpha"
+          onSelectPane={vi.fn()}
+        />,
+      );
+    });
+    await act(async () => {
+      routerRef.current?.setExternalReply({
+        messageId: 'p-9',
+        username: 'bob',
+        paneKey: 'twitch:beta',
+        channel: beta,
+        row: null,
+      });
+    });
+    const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
+    await setTextareaValue(textarea, '/me waves');
+    await enterKey(textarea);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0].channel).toBe('beta');
+    expect(send.mock.calls[0][1]).toBe('/me waves');
+    expect(send.mock.calls[0][2]).toBeUndefined();
+    expect(host.querySelector('[data-router-reply-banner]')).toBeNull();
+  });
+
+  it('restores the draft and says why when a Kick command expansion send is refused', async () => {
+    const prev = usePlatformAccountStore.getState();
+    usePlatformAccountStore.setState({ kick: { ...prev.kick, connected: true, name: 'viewer' } });
+    vi.spyOn(cmdHandler, 'runSlashCommand').mockResolvedValue({
+      handled: true,
+      send: 'expanded line',
+      clear_draft: true,
+      toasts: [],
+      notices: [],
+      ui: null,
+    });
+    vi.spyOn(outgoing, 'sendToSource').mockRejectedValue(new Error('boom'));
+    await act(async () => {
+      root.render(
+        <SplitInputRouter
+          panes={[alphaBetaPanes[0], kickPane]}
+          targetPaneKey="kick:gamma"
+          onSelectPane={vi.fn()}
+        />,
+      );
+    });
+    const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
+    await setTextareaValue(textarea, '/hi');
+    await enterKey(textarea);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(textarea.value).toBe('/hi');
+    expect(host.textContent).toContain('Not sent: boom');
+  });
+
+  it('lights only the rooms an All send reaches', async () => {
+    const lit: ReadonlySet<string>[] = [];
+    await act(async () => {
+      root.render(
+        <SplitInputRouter
+          panes={[...alphaBetaPanes, kickPane]}
+          targetPaneKey="twitch:alpha"
+          onSelectPane={vi.fn()}
+          onBroadcastLitChange={(rooms) => lit.push(rooms)}
+        />,
+      );
+    });
+    expect(lit.at(-1)?.size).toBe(0);
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-router-all-chip]')!.click();
+    });
+    expect([...lit.at(-1)!].sort()).toEqual(['twitch:alpha', 'twitch:beta']);
+  });
+
+  it('returns focus to the box after Shift+Click on Send raises the All confirmation', async () => {
+    const send = vi.spyOn(outgoing, 'sendToSource').mockResolvedValue(undefined);
+    await act(async () => {
+      root.render(
+        <SplitInputRouter panes={alphaBetaPanes} targetPaneKey="twitch:alpha" onSelectPane={vi.fn()} />,
+      );
+    });
+    const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
+    await setTextareaValue(textarea, 'to everyone');
+    const sendButton = host.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!;
+    sendButton.focus();
+    await act(async () => {
+      sendButton.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    });
+    expect(host.querySelector('[data-router-all-confirm]')).not.toBeNull();
+    expect(document.activeElement).toBe(textarea);
+    await enterKey(textarea);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('lights the armed chip with the tone-aware ink and keeps one shape armed or not', async () => {
+    await act(async () => {
+      root.render(
+        <SplitInputRouter panes={alphaBetaPanes} targetPaneKey="twitch:alpha" onSelectPane={vi.fn()} />,
+      );
+    });
+    const chip = host.querySelector<HTMLButtonElement>('[data-router-all-chip]')!;
+    const sharedShape = ['border', 'h-9', 'px-2.5'];
+    for (const cls of sharedShape) expect(chip.classList.contains(cls)).toBe(true);
+    await act(async () => {
+      chip.click();
+    });
+    for (const cls of sharedShape) expect(chip.classList.contains(cls)).toBe(true);
+    expect(chip.classList.contains('sn-armed-chip')).toBe(true);
+    expect(chip.classList.contains('sn-armed-chip-ink')).toBe(true);
+    expect(chip.classList.contains('text-textPrimary')).toBe(false);
+    expect(chip.classList.contains('bg-accent')).toBe(false);
   });
 });

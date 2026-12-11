@@ -383,6 +383,32 @@ describe('ChatMessageList sync-scroll DOM contract', () => {
     }
   });
 
+  it('counts a key pressed inside a row as real input for the scroll that follows', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    const now = vi.spyOn(Date, 'now');
+    try {
+      const { scroller, onUserScrollTimestamp } = mountList();
+      const row = host.querySelector<HTMLElement>('.chat-message-row')!;
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+
+      now.mockReturnValue(20_000);
+      act(() => {
+        row.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp', bubbles: true }));
+      });
+      now.mockReturnValue(20_100);
+      scroller.scrollTop = 520;
+      act(() => {
+        scroller.dispatchEvent(new Event('scroll'));
+      });
+      expect(onUserScrollTimestamp).toHaveBeenCalledTimes(1);
+    } finally {
+      now.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('leaves the follow-the-bottom guard alone on a wheel down and drops it on a wheel up', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
     try {

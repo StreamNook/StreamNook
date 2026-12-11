@@ -418,6 +418,7 @@ export interface ChatWidgetProps {
   onUserScrollTimestamp?: (anchorTs: number | null, atBottom: boolean) => void;
   onUserResumeLive?: () => void;
   onExternalShareArmed?: () => void;
+  onExternalShareDisarmed?: () => void;
   onRegisterComposerBridge?: (
     bridge: PaneComposerBridge | null,
     expected?: PaneComposerBridge | null,
@@ -1134,6 +1135,7 @@ const ChatWidgetInner = ({
   onUserScrollTimestamp,
   onUserResumeLive,
   onExternalShareArmed,
+  onExternalShareDisarmed,
   onRegisterComposerBridge,
 }: ChatWidgetProps = {}) => {
   const hideComposerRef = useRef(hideComposer);
@@ -1141,6 +1143,7 @@ const ChatWidgetInner = ({
   const onExternalInsertTextRef = useRef(onExternalInsertText);
   const onUserResumeLiveRef = useRef(onUserResumeLive);
   const onExternalShareArmedRef = useRef(onExternalShareArmed);
+  const onExternalShareDisarmedRef = useRef(onExternalShareDisarmed);
   const listScrollSyncRef = useRef<ChatListScrollSyncApi | null>(null);
   const preFillCommandRef = useRef<(cmdText: string) => void>(() => {});
   useLayoutEffect(() => {
@@ -1149,6 +1152,7 @@ const ChatWidgetInner = ({
     onExternalInsertTextRef.current = onExternalInsertText;
     onUserResumeLiveRef.current = onUserResumeLive;
     onExternalShareArmedRef.current = onExternalShareArmed;
+    onExternalShareDisarmedRef.current = onExternalShareDisarmed;
   });
   const effectiveChat = useEffectiveChatSettings();
   const { profile: activeProfile, onPaneOverrideChange } = useChatProfileControl();
@@ -1524,7 +1528,7 @@ const ChatWidgetInner = ({
         label: 'Restore',
         onClick: () => {
           if (hideComposerRef.current && onExternalInsertTextRef.current) {
-            onExternalInsertTextRef.current(text, 'replace');
+            onExternalInsertTextRef.current(text, 'append');
             return;
           }
           setMessageInput((prev) => (prev.trim() ? `${prev} ${text}` : text));
@@ -4641,9 +4645,6 @@ const ChatWidgetInner = ({
   // bypass-duplicate feature, keyed by the chat the line went to.
   const lastSentRef = useRef<Map<string, string>>(new Map());
 
-  // This pane's own channel, not the main window's stream: in a MultiChat
-  // popout those differ, and moderating the wrong channel is the failure mode
-  // this whole pass exists to remove.
   const handleProviderSlashCommand = (raw: string, depth = 0) =>
     runProviderSlashCommand(
       raw,
@@ -5980,6 +5981,7 @@ const ChatWidgetInner = ({
     submitArmedShare,
     channelId: '',
     emoteMatchTarget,
+    isModerator,
   });
   useLayoutEffect(() => {
     bridgeStateRef.current = {
@@ -5987,6 +5989,7 @@ const ChatWidgetInner = ({
       submitArmedShare,
       channelId: (channelOverride ? channelOverride.user_id : currentStream?.user_id) ?? '',
       emoteMatchTarget,
+      isModerator,
     };
   });
   useEffect(() => {
@@ -5994,7 +5997,12 @@ const ChatWidgetInner = ({
     const bridge: PaneComposerBridge = {
       armedShare: () => bridgeStateRef.current.armedShareKind,
       submitShare: async (text) => (await bridgeStateRef.current.submitArmedShare(text)) === 'shared',
+      cancelShare: () => {
+        setIsResubMode(false);
+        setIsWatchStreakMode(false);
+      },
       channelId: () => bridgeStateRef.current.channelId,
+      isModerator: () => bridgeStateRef.current.isModerator,
       completeEmoteWord: async (word, step = 0) => {
         const res = await matchEmotes(bridgeStateRef.current.emoteMatchTarget, word, 'cycle');
         const matches = rowsToTabCandidates(res.rows);
@@ -6006,8 +6014,13 @@ const ChatWidgetInner = ({
     onRegisterComposerBridge(bridge);
     return () => onRegisterComposerBridge(null, bridge);
   }, [onRegisterComposerBridge]);
+  const previousShareKindRef = useRef<ArmedShare | null>(null);
   useEffect(() => {
-    if (armedShareKind && hideComposer) onExternalShareArmedRef.current?.();
+    const previous = previousShareKindRef.current;
+    previousShareKindRef.current = armedShareKind;
+    if (!hideComposer) return;
+    if (armedShareKind) onExternalShareArmedRef.current?.();
+    else if (previous) onExternalShareDisarmedRef.current?.();
   }, [armedShareKind, hideComposer]);
 
   /**

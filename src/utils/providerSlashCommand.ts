@@ -42,7 +42,7 @@ export async function runProviderSlashCommand(
         outcome,
         ctx.providerKey,
         '',
-        (msg) => void ctx.sendMessage(msg),
+        (msg) => ctx.sendMessage(msg),
         ctx.paneSource,
       );
       return;
@@ -71,7 +71,7 @@ export async function runProviderSlashCommand(
     seconds: number | null,
     typed: string | null = null,
   ) => {
-    if (!ctx.isModerator) {
+    if (!ctx.isModerator || (ctx.provider !== 'kick' && ctx.provider !== 'youtube')) {
       ctx.notice(`You don't have moderator permissions in this channel.`);
       return;
     }

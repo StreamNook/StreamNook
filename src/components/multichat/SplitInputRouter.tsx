@@ -48,6 +48,7 @@ import { varyRepeat } from '../../utils/sentContent';
 import { wordBeforeCaret } from '../../utils/chatInputWord';
 import { isImeComposing } from '../../utils/imeComposing';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { useT } from '../../i18n';
 import { Logger } from '../../utils/logger';
 import { PROVIDERS } from '../../types/providers';
 import { ACCENT_BUTTON, ACCENT_FILL } from '../ui/glazeButtons';
@@ -75,6 +76,7 @@ export interface SplitInputRouterHandle {
   insertExternalText: (text: string, mode: 'append' | 'replace') => void;
   disarmAll: () => void;
   notifyShareArmed: () => void;
+  notifyShareDisarmed: () => void;
 }
 
 export interface SplitInputRouterProps {
@@ -83,7 +85,7 @@ export interface SplitInputRouterProps {
   onSelectPane: (paneKey: string) => void;
   routerRef?: React.Ref<SplitInputRouterHandle>;
   getPaneBridge?: (paneKey: string) => PaneComposerBridge | undefined;
-  onBroadcastArmedChange?: (armed: boolean) => void;
+  onBroadcastLitChange?: (litRooms: ReadonlySet<string>) => void;
 }
 
 interface EmoteTabCycle {
@@ -96,6 +98,7 @@ interface EmoteTabCycle {
 }
 
 const COMPOSER_MAX_HEIGHT_PX = 120;
+const NO_LIT_ROOMS: ReadonlySet<string> = new Set();
 
 function refusalWords(reason: unknown): string {
   const words =
@@ -125,8 +128,9 @@ export function SplitInputRouter({
   onSelectPane,
   routerRef,
   getPaneBridge,
-  onBroadcastArmedChange,
+  onBroadcastLitChange,
 }: SplitInputRouterProps) {
+  const t = useT();
   const [text, setText] = useState('');
   const [broadcastAll, setBroadcastAll] = useState(false);
   const [seenTargetPaneKey, setSeenTargetPaneKey] = useState(targetPaneKey);
@@ -145,10 +149,12 @@ export function SplitInputRouter({
 
   const textRef = useRef(text);
   const openPanesRef = useRef(panes);
+  const getPaneBridgeRef = useRef(getPaneBridge);
   useLayoutEffect(() => {
     textRef.current = text;
     openPanesRef.current = panes;
-  }, [text, panes]);
+    getPaneBridgeRef.current = getPaneBridge;
+  }, [text, panes, getPaneBridge]);
   useLayoutEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
@@ -324,9 +330,14 @@ export function SplitInputRouter({
         textareaRef.current?.focus({ preventScroll: true });
       },
       setExternalReply: (reply: SplitRouterReply) => {
+        for (const pane of openPanesRef.current) {
+          const bridge = getPaneBridgeRef.current?.(pane.paneKey);
+          if (bridge?.armedShare()) bridge.cancelShare();
+        }
         reviseDraft();
         setBroadcastAll(false);
         setReplyingTo(reply);
+        setShareTick((tick) => tick + 1);
         focusCaretAtEnd();
       },
       disarmAll: () => {
@@ -339,6 +350,9 @@ export function SplitInputRouter({
         setReplyingTo(null);
         setShareTick((tick) => tick + 1);
         focusCaretAtEnd();
+      },
+      notifyShareDisarmed: () => {
+        setShareTick((tick) => tick + 1);
       },
       insertExternalText: (incoming: string, mode: 'append' | 'replace') => {
         setBroadcastAll(false);
@@ -441,10 +455,11 @@ export function SplitInputRouter({
     return [];
   }, [armedShare, activeReply, effectiveBroadcast, uniqueSendablePanes, activePane, canSendTo]);
 
+  const litRoomsSig = effectiveBroadcast ? uniqueSendablePanes.map((p) => p.entryKey).join('\0') : '';
   useEffect(() => {
-    onBroadcastArmedChange?.(effectiveBroadcast);
-  }, [effectiveBroadcast, onBroadcastArmedChange]);
-  useEffect(() => () => onBroadcastArmedChange?.(false), [onBroadcastArmedChange]);
+    onBroadcastLitChange?.(litRoomsSig ? new Set(litRoomsSig.split('\0')) : NO_LIT_ROOMS);
+  }, [litRoomsSig, onBroadcastLitChange]);
+  useEffect(() => () => onBroadcastLitChange?.(NO_LIT_ROOMS), [onBroadcastLitChange]);
 
   const targets = useMemo(
     () =>
@@ -677,6 +692,7 @@ export function SplitInputRouter({
         if (isPacedChatLine(trimmedBody) && slowWait > 0) return;
         submitInFlightRef.current = true;
         const submittedVersion = ++draftVersionRef.current;
+        setReplyingTo(null);
         setText('');
         textRef.current = '';
         setRefusedNote(null);
@@ -698,8 +714,9 @@ export function SplitInputRouter({
       if (!trimmedBody) return;
 
       const isBroadcast = requestBroadcast && !activeReply;
-      if (isBroadcast && trimmedBody.startsWith('/')) {
-        setCommandError('Slash commands require a single target pane');
+      const isSlashLine = trimmedBody.startsWith('/');
+      if (isBroadcast && isSlashLine) {
+        setCommandError('Slash commands work in one chat at a time.');
         setPendingAllConfirm(null);
         return;
       }
@@ -712,7 +729,6 @@ export function SplitInputRouter({
         const hasNoSlashUserCommand = Boolean(
           userCommands?.some((c) => c.enabled && c.require_slash === false),
         );
-        const isSlashLine = trimmedBody.startsWith('/');
         if (isSlashLine || hasNoSlashUserCommand) {
           const slashBridge = slashPaneKey ? getPaneBridge?.(slashPaneKey) : undefined;
           const roomAccount = prov === 'twitch' ? senderAccountForTwitch : undefined;
@@ -742,7 +758,7 @@ export function SplitInputRouter({
                 providerKey,
                 broadcasterId: slashBridge?.channelId() || slashEntry.channelId || undefined,
                 channelSlug: slashEntry.channel.toLowerCase(),
-                isModerator: true,
+                isModerator: slashBridge?.isModerator() ?? false,
                 paneSource,
                 recentMessages: () =>
                   useChatConnectionStore.getState().channels.get(providerKey)?.messages ?? [],
@@ -799,7 +815,9 @@ export function SplitInputRouter({
         return;
       }
 
-      dispatchToTargets(resolvedTargets, rawDraft, trimmedBody, activeReply);
+      const replyForLine = isSlashLine ? null : activeReply;
+      if (activeReply && !replyForLine) setReplyingTo(null);
+      dispatchToTargets(resolvedTargets, rawDraft, trimmedBody, replyForLine);
     },
     [
       getPaneBridge,
@@ -958,7 +976,9 @@ export function SplitInputRouter({
 
   const placeholder = activeReply
     ? `Reply to @${activeReply.username} in #${activeReply.channel.channelName}...`
-    : effectiveBroadcast
+    : armedShare
+      ? `${t(armedShare === 'streak' ? 'chat-watch-streak' : 'chat-resub')} in #${activePane.entry.channelName}`
+      : effectiveBroadcast
       ? uniqueSendablePanes.length === 0
         ? 'No connected split panes to broadcast to...'
         : `Broadcast to all ${uniqueSendablePanes.length} ${uniqueSendablePanes.length === 1 ? 'channel' : 'channels'}...`
@@ -1187,10 +1207,10 @@ export function SplitInputRouter({
               setPendingAllConfirm(null);
               setBroadcastAll((prev) => !prev);
             }}
-            className={`flex h-9 shrink-0 items-center gap-1.5 px-2.5 text-xs font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+            className={`flex h-9 shrink-0 items-center gap-1.5 border px-2.5 text-xs font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
               effectiveBroadcast
-                ? 'chrome-glaze chrome-glaze--tinted text-textPrimary'
-                : 'rounded-md border border-borderSubtle bg-surface text-textSecondary hover:border-accent/60 hover:text-textPrimary'
+                ? 'chrome-glaze chrome-glaze--tinted sn-armed-chip sn-armed-chip-ink border-transparent'
+                : 'rounded-md border-borderSubtle bg-surface text-textSecondary hover:border-accent/60 hover:text-textPrimary'
             }`}
           >
             <Broadcast size={14} weight={effectiveBroadcast ? 'fill' : 'bold'} aria-hidden />
@@ -1219,7 +1239,10 @@ export function SplitInputRouter({
             aria-label="Send"
             aria-describedby={describedBy}
             disabled={sendDisabled}
-            onClick={(e) => void handleSubmit(effectiveBroadcast || e.shiftKey)}
+            onClick={(e) => {
+              void handleSubmit(effectiveBroadcast || e.shiftKey);
+              if (e.shiftKey) textareaRef.current?.focus({ preventScroll: true });
+            }}
             style={ACCENT_FILL}
             className={`${ACCENT_BUTTON} flex h-9 w-9 shrink-0 items-center justify-center disabled:cursor-not-allowed`}
           >

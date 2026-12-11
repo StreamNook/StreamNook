@@ -54,11 +54,13 @@ export interface MultiChatPaneProps {
   onUserScrollTimestamp?: (anchorTs: number | null, atBottom: boolean) => void;
   onUserResumeLive?: () => void;
   onExternalShareArmed?: () => void;
+  onExternalShareDisarmed?: () => void;
   onRegisterComposerBridge?: (
     bridge: PaneComposerBridge | null,
     expected?: PaneComposerBridge | null,
   ) => void;
   onPaneExternalShareArmed?: (paneKey: string) => void;
+  onPaneExternalShareDisarmed?: (paneKey: string) => void;
   onRegisterPaneComposerBridge?: (
     paneKey: string,
     bridge: PaneComposerBridge | null,
@@ -102,6 +104,7 @@ function TwitchChatPane({
   onUserScrollTimestamp,
   onUserResumeLive,
   onExternalShareArmed,
+  onExternalShareDisarmed,
   onRegisterComposerBridge,
 }: MultiChatPaneProps) {
   const channelKey = channel.toLowerCase();
@@ -198,6 +201,7 @@ function TwitchChatPane({
       onUserScrollTimestamp={onUserScrollTimestamp}
       onUserResumeLive={onUserResumeLive}
       onExternalShareArmed={onExternalShareArmed}
+      onExternalShareDisarmed={onExternalShareDisarmed}
       onRegisterComposerBridge={onRegisterComposerBridge}
     />
   );
@@ -250,6 +254,7 @@ function ProviderViaChatWidget({
   onUserScrollTimestamp,
   onUserResumeLive,
   onExternalShareArmed,
+  onExternalShareDisarmed,
   onRegisterComposerBridge,
 }: MultiChatPaneProps) {
   const slug = channel.toLowerCase();
@@ -338,6 +343,7 @@ function ProviderViaChatWidget({
       onUserScrollTimestamp={onUserScrollTimestamp}
       onUserResumeLive={onUserResumeLive}
       onExternalShareArmed={onExternalShareArmed}
+      onExternalShareDisarmed={onExternalShareDisarmed}
       onRegisterComposerBridge={onRegisterComposerBridge}
     />
   );
@@ -358,8 +364,10 @@ export function MultiChatPane(props: MultiChatPaneProps) {
     onPaneScrollTimestamp,
     onPaneResumeLive,
     onExternalShareArmed,
+    onExternalShareDisarmed,
     onRegisterComposerBridge,
     onPaneExternalShareArmed,
+    onPaneExternalShareDisarmed,
     onRegisterPaneComposerBridge,
   } = props;
 
@@ -367,6 +375,10 @@ export function MultiChatPane(props: MultiChatPaneProps) {
     if (onExternalShareArmed) onExternalShareArmed();
     else if (paneKey && onPaneExternalShareArmed) onPaneExternalShareArmed(paneKey);
   }, [paneKey, onExternalShareArmed, onPaneExternalShareArmed]);
+  const boundExternalShareDisarmed = useCallback(() => {
+    if (onExternalShareDisarmed) onExternalShareDisarmed();
+    else if (paneKey && onPaneExternalShareDisarmed) onPaneExternalShareDisarmed(paneKey);
+  }, [paneKey, onExternalShareDisarmed, onPaneExternalShareDisarmed]);
   const boundRegisterComposerBridge = useCallback(
     (bridge: PaneComposerBridge | null, expected?: PaneComposerBridge | null) => {
       if (onRegisterComposerBridge) onRegisterComposerBridge(bridge, expected);
@@ -435,6 +447,10 @@ export function MultiChatPane(props: MultiChatPaneProps) {
     onExternalShareArmed:
       onExternalShareArmed || (paneKey && onPaneExternalShareArmed)
         ? boundExternalShareArmed
+        : undefined,
+    onExternalShareDisarmed:
+      onExternalShareDisarmed || (paneKey && onPaneExternalShareDisarmed)
+        ? boundExternalShareDisarmed
         : undefined,
     onRegisterComposerBridge:
       onRegisterComposerBridge || (paneKey && onRegisterPaneComposerBridge)

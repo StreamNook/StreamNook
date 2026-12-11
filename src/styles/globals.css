@@ -1075,6 +1075,16 @@ html[data-theme-tone="light"] .sn-unread-capsule {
   color: #991b1b;
 }
 
+.sn-armed-chip {
+  border-radius: 0.375rem;
+}
+.sn-armed-chip-ink {
+  color: #ffffff;
+}
+html[data-theme-tone="light"] .sn-armed-chip-ink {
+  color: #111114;
+}
+
 /* The glaze's pseudo-element layers position against this element, so it has to
    be a containing block — but only when nothing else has already made it one.
 

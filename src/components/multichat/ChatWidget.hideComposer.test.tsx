@@ -47,6 +47,15 @@ vi.mock('@tauri-apps/api/event', async (importOriginal) => ({
   listen: vi.fn(async () => () => {}),
 }));
 
+vi.mock('../../services/imageUploadService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/imageUploadService')>()),
+  imagesTabOn: () => true,
+  firstDropOf: () => true,
+  uploadIntoBox: async (_source: unknown, insert: { current: (text: string) => void }) => {
+    insert.current('https://img.example/pic.png');
+  },
+}));
+
 const initialAddToast = useAppStore.getState().addToast;
 
 afterEach(() => {
@@ -137,7 +146,93 @@ it('sends a Restore for an unconfirmed YouTube line to the shared composer, neve
     });
     const action = addToast.mock.calls[0][2] as { onClick: () => void };
     act(() => action.onClick());
-    expect(onExternalInsertText).toHaveBeenCalledWith('lost words', 'replace');
+    expect(onExternalInsertText).toHaveBeenCalledWith('lost words', 'append');
+  } finally {
+    view.unmount();
+  }
+});
+
+it('tells the shared composer when its armed share is cancelled and reports moderator status itself', async () => {
+  const onExternalShareArmed = vi.fn();
+  const onExternalShareDisarmed = vi.fn();
+  let bridge: PaneComposerBridge | null = null;
+  const view = await mount(
+    <ChatWidget
+      channelOverride={{ user_login: 'room', user_id: '2' }}
+      hideComposer
+      onExternalShareArmed={onExternalShareArmed}
+      onExternalShareDisarmed={onExternalShareDisarmed}
+      onRegisterComposerBridge={(next) => {
+        if (next) bridge = next;
+      }}
+    />,
+  );
+  try {
+    expect(bridge!.isModerator()).toBe(false);
+    const share = Array.from(view.host.querySelectorAll('button')).find((b) => b.textContent === 'Share')!;
+    await act(async () => {
+      share.click();
+    });
+    expect(bridge!.armedShare()).toBe('resub');
+    expect(onExternalShareDisarmed).not.toHaveBeenCalled();
+
+    await act(async () => {
+      bridge!.cancelShare();
+    });
+    expect(bridge!.armedShare()).toBeNull();
+    expect(onExternalShareDisarmed).toHaveBeenCalledTimes(1);
+  } finally {
+    view.unmount();
+  }
+});
+
+it('tells the shared composer when a share was sent', async () => {
+  const onExternalShareDisarmed = vi.fn();
+  let bridge: PaneComposerBridge | null = null;
+  const view = await mount(
+    <ChatWidget
+      channelOverride={{ user_login: 'room', user_id: '2' }}
+      hideComposer
+      onExternalShareDisarmed={onExternalShareDisarmed}
+      onRegisterComposerBridge={(next) => {
+        if (next) bridge = next;
+      }}
+    />,
+  );
+  try {
+    const share = Array.from(view.host.querySelectorAll('button')).find((b) => b.textContent === 'Share')!;
+    await act(async () => {
+      share.click();
+    });
+    await act(async () => {
+      await bridge!.submitShare('thanks');
+    });
+    expect(onExternalShareDisarmed).toHaveBeenCalledTimes(1);
+  } finally {
+    view.unmount();
+  }
+});
+
+it('sends a dropped picture link to the shared composer, never into a hidden box', async () => {
+  const onExternalInsertText = vi.fn();
+  const view = await mount(
+    <ChatWidget
+      channelOverride={{ user_login: 'room', user_id: '2' }}
+      hideComposer
+      onExternalInsertText={onExternalInsertText}
+    />,
+  );
+  try {
+    const surface = view.host.querySelector<HTMLElement>('[data-chat-surface]')!;
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', {
+      value: { files: [{ type: 'image/png', name: 'pic.png' }], items: [] },
+    });
+    await act(async () => {
+      surface.dispatchEvent(drop);
+      await Promise.resolve();
+    });
+    expect(onExternalInsertText).toHaveBeenCalledWith('https://img.example/pic.png', 'append');
   } finally {
     view.unmount();
   }

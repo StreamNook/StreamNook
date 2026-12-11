@@ -26,7 +26,7 @@ export interface SplitLayoutProps {
   /** Label for the "follow the active tab" choice. */
   activeLabel: string;
   focusedLeafId: string | null;
-  litAll?: boolean;
+  litLeafIds?: ReadonlySet<string>;
   onFocusLeaf: (id: string) => void;
   renderLeaf: (leaf: SplitLeaf) => ReactNode;
 }
@@ -104,7 +104,7 @@ function Branch({ branch, ...ctx }: SplitLayoutProps & { branch: SplitBranch }) 
 }
 
 function LeafSlot({ leaf, ...ctx }: SplitLayoutProps & { leaf: SplitLeaf }) {
-  const focused = Boolean(ctx.litAll) || ctx.focusedLeafId === leaf.id;
+  const focused = Boolean(ctx.litLeafIds?.has(leaf.id)) || ctx.focusedLeafId === leaf.id;
   const pickerOptions: DropdownOption<string>[] = [{ value: FOLLOW, label: ctx.activeLabel }, ...ctx.options];
   return (
     <div

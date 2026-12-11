@@ -47,8 +47,6 @@ export interface ChatListScrollSyncApi {
  */
 const NEWEST_ROWS_PAINTED = 40;
 
-/** A scroll counts as the person's own only this soon after a wheel, key,
- *  touch or scrollbar input; anchoring, resizes and late row sizing do not. */
 const USER_SCROLL_INPUT_WINDOW_MS = 250;
 
 /** On the phone the list meets the player band at its top edge: rows fade in
@@ -932,8 +930,8 @@ const ChatMessageList = memo(function ChatMessageList({
   }, [onPauseIntent, endFreezeForScroll, cancelAutoScrollTimers, clearProgrammaticGuard]);
 
   const handleScrollKey = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget || e.altKey || e.metaKey) return;
     lastUserScrollInputAtRef.current = Date.now();
+    if (e.target !== e.currentTarget || e.altKey || e.metaKey) return;
     if (e.key === 'PageUp' || e.key === 'Home' || e.key === 'ArrowUp') {
       clearProgrammaticGuard();
       const unseen = endFreezeForScroll();
