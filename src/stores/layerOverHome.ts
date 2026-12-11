@@ -50,7 +50,6 @@ export function layerOverHomeOpen(s: LayerFields, spotlightOpen: boolean): boole
   );
 }
 
-/** `layerOverHomeOpen` as a hook over both stores. */
 export function useLayerOverHomeOpen(): boolean {
   const app = useAppStore((s) => layerOverHomeOpen(s, false));
   const spotlight = useBadgeSpotlightStore((s) => s.badge !== null);

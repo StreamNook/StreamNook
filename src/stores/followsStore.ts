@@ -1,16 +1,6 @@
-// In-app follows for platforms whose own follow list we can't read.
-//
-// Twitch follows come from Helix and live in AppStore.followedStreams. Kick and
-// TikTok expose no followed-channels API to us, and YouTube's subscriptions are
-// only readable while a cookie session exists — so StreamNook keeps its own
-// per-platform follow list, persisted by the backend in
-// `Settings.provider_follows` (a TYPED Rust field, because the who's-live
-// poller reads it too).
-//
-// Liveness arrives two ways, both feeding `liveByKey`: the backend poller's
-// `provider-live-update` event, and an initial `get_provider_followed_live`
-// pull at startup. Consumers read the merged view through
-// `useUnifiedFollowedLive`.
+// In-app follows for Kick, TikTok and YouTube, whose own follow lists we can't read.
+// Persisted by the backend in `Settings.provider_follows` (a TYPED Rust field, because the who's-live poller reads it too).
+// Liveness feeds `liveByKey` from the poller's `provider-live-update` event and an initial pull at startup.
 
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
@@ -30,39 +20,29 @@ interface FollowsState {
   follows: ProviderFollow[];
   /** Live rows keyed by composite `provider:channel`. */
   liveByKey: Record<string, ProviderStreamRow>;
-  /** True once the follow list has been read from the backend. */
   hydrated: boolean;
 
   hydrate: () => Promise<void>;
   follow: (provider: ProviderId, channel: string, displayName?: string) => Promise<void>;
   unfollow: (provider: ProviderId, channel: string) => Promise<void>;
   isFollowed: (provider: ProviderId, channel: string) => boolean;
-  /** True when the user subscribes to this channel on the platform. */
   isSubscribed: (provider: ProviderId, channel: string) => boolean;
-  /** Import the real follow + subscription list from a Kick website session.
-   *  `interactive` opens the sign-in window; otherwise it silently re-syncs an
-   *  existing session. Returns how many channels were imported. */
+  /** `interactive` opens the sign-in window; otherwise it silently re-syncs an
+   *  existing session. */
   syncKick: (interactive: boolean) => Promise<{ imported: number; subscribed: number }>;
-  /** Import the signed-in YouTube account's subscriptions as follows. */
   syncYouTube: () => Promise<{ imported: number }>;
-  /** Back-fill follows for a connected platform that has none imported yet. */
   importMissingFollows: () => Promise<void>;
-  /** Replace the live snapshot for one provider (from a poller event). */
   setProviderLive: (provider: ProviderId, streams: ProviderStreamRow[]) => void;
-  /** Forget everything about a platform whose account just went away. */
   clearProvider: (provider: ProviderId) => void;
   /** Drop only a platform's LIVE rows, keeping its follow list. For sessions
    *  that died on their own where liveness can no longer be swept (YouTube):
    *  stale "live" rows would be a false reading, but the follows are still real. */
   clearProviderLive: (provider: ProviderId) => void;
-  /** Pull the current who's-live snapshot for every provider. */
   refreshLive: () => Promise<void>;
 }
 
 /** Canonical form to STORE and send. Case policy is per-platform and lives in
- *  `providerKey`; this used to be a blanket `.toLowerCase()`, which meant that
- *  however carefully the backend preserved a YouTube `UC` id, the frontend had
- *  already flattened it before the call. */
+ *  `providerKey`, so a YouTube `UC` id keeps its case. */
 const norm = (provider: ProviderId, channel: string) =>
   normalizeChannel(provider, channel.trim());
 
@@ -95,7 +75,6 @@ export const useFollowsStore = create<FollowsState>((set, get) => ({
       const follows = await invoke<ProviderFollow[]>('get_provider_follows');
       set({ follows: follows ?? [], hydrated: true });
     } catch (e) {
-      // The commands land with the Kick phase; until then this is a no-op.
       Logger.debug('[follows] hydrate skipped:', e);
       set({ hydrated: true });
     }
@@ -119,7 +98,6 @@ export const useFollowsStore = create<FollowsState>((set, get) => ({
       const { imported } = await get().syncYouTube();
       Logger.info(`[follows] back-filled ${imported} YouTube subscription(s)`);
     } catch (e) {
-      // Never fatal: the app works fine with an un-imported connection.
       Logger.debug('[follows] back-fill skipped:', e);
     }
   },
@@ -127,7 +105,6 @@ export const useFollowsStore = create<FollowsState>((set, get) => ({
   follow: async (provider, channel, displayName) => {
     const ch = norm(provider, channel);
     if (!ch || get().isFollowed(provider, ch)) return;
-    // Optimistic: the row appears immediately, and a failed write rolls back.
     const optimistic: ProviderFollow = {
       provider,
       channel: ch,
@@ -150,8 +127,7 @@ export const useFollowsStore = create<FollowsState>((set, get) => ({
   unfollow: async (provider, channel) => {
     const ch = norm(provider, channel);
     const previous = get().follows;
-    // Loose match so a legacy lowercased row is actually removed. Exact matching
-    // here is what made unfollowing an imported YouTube channel a silent no-op.
+    // Loose match so a legacy lowercased row is actually removed.
     set((s) => ({
       follows: s.follows.filter((f) => !(f.provider === provider && sameChannel(f.channel, ch))),
     }));
@@ -201,8 +177,6 @@ export const useFollowsStore = create<FollowsState>((set, get) => ({
   setProviderLive: (provider, streams) => {
     liveFromEvent.add(provider);
     set((s) => {
-      // Replace this provider's slice wholesale so channels that went offline
-      // drop out, and leave every other provider's rows untouched.
       const next: Record<string, ProviderStreamRow> = {};
       for (const [key, row] of Object.entries(s.liveByKey)) {
         if (row.provider !== provider) next[key] = row;
@@ -215,15 +189,9 @@ export const useFollowsStore = create<FollowsState>((set, get) => ({
   },
 
   /**
-   * Drop a platform's follows AND its live rows.
-   *
-   * Disconnecting used to leave the live snapshot untouched, so signing out of
-   * Kick and switching to All platforms still showed every Kick channel that
-   * had been live at the moment you signed out. `hydrate` did not help: it
-   * replaces `follows`, and the sidebar and Home read `liveByKey`. Nor did the
-   * poller, because with no follows left to sweep it has no reason to emit an
-   * update for that platform, so the stale rows had nothing to clear them until
-   * the next app start.
+   * Drop a platform's follows AND its live rows. The poller has no reason to
+   * emit an update for a platform with no follows left, so nothing else would
+   * clear its stale live rows.
    *
    * `liveFromEvent` is cleared too, otherwise a later reconnect would find the
    * platform still marked as "already delivered by an event" and `refreshLive`
@@ -263,7 +231,6 @@ export const useFollowsStore = create<FollowsState>((set, get) => ({
         for (const [key, row] of Object.entries(s.liveByKey)) {
           if (liveFromEvent.has(row.provider)) next[key] = row;
         }
-        // Fill in only the providers still waiting on their first event.
         for (const row of rows ?? []) {
           if (liveFromEvent.has(row.provider)) continue;
           next[row.key || makeKey(row.provider, row.user_login)] = row;

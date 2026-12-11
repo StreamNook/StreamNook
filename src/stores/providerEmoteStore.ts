@@ -3,20 +3,9 @@ import type { Emote } from '../services/emoteService';
 import type { MessageSegment } from '../services/twitchChat';
 
 /**
- * Custom emotes learned from the messages of a provider channel.
- *
- * YouTube publishes no channel emote-set endpoint the way Twitch and Kick do —
- * `get_kick_channel_emotes` has no YouTube counterpart because there is nothing
- * to call. What it DOES do is ship each custom emoji inline with every message
- * that uses one (`youtube.rs` turns `shortcuts`/`emojiId` into an Emote segment
- * carrying the name and the image url). So the set is discoverable, just not
- * enumerable: we learn it by watching chat.
- *
- * The consequence, stated plainly because it is user-visible: the picker fills in
- * as a channel uses its emotes rather than being complete the moment you join. An
- * emote nobody has posted yet cannot be there. That is a real limitation of the
- * platform, not something to paper over — but a picker that grows is far better
- * than no picker, and in a busy channel it populates within seconds.
+ * Custom emotes learned from the messages of a provider channel. YouTube has no
+ * channel emote-set endpoint, so the set is learned by watching chat and the
+ * picker fills in as a channel uses its emotes.
  */
 
 /** Per channel, so a big channel can't push a small one out of the picker. */
@@ -27,14 +16,10 @@ interface ProviderEmoteState {
    *  makes de-duplication by name free; the same emote arrives on every message
    *  that uses it. */
   byChannel: Record<string, Map<string, Emote>>;
-  /** Learn any custom emotes carried by one message. */
   harvest: (channelKey: string, segments: MessageSegment[]) => void;
-  /** Install the channel's real emoji set (from the live_chat page). Seeded
-   *  entries win over harvested ones, since they carry the canonical shortcut. */
+  /** Seeded entries win over harvested ones, since they carry the canonical shortcut. */
   seed: (channelKey: string, emotes: Emote[]) => void;
-  /** Everything learned for a channel, in the order first seen. */
   emotesFor: (channelKey: string) => Emote[];
-  /** Forget a channel — called when its chat is released. */
   clear: (channelKey: string) => void;
 }
 

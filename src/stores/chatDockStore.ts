@@ -32,7 +32,6 @@ interface ChatDockMirror {
 }
 
 interface ChatDockState extends ChatDockMirror {
-  /** The chat list is open. */
   panelOpen: boolean;
 }
 
@@ -40,8 +39,8 @@ export const useChatDockStore = create<ChatDockState>(() => ({ chats: [], active
 
 let started = false;
 
-/** Load the dock and follow Rust's updates. Main window only, once. Docked
- *  Kick / YouTube / TikTok chats' live lines live in `tabLiveStore`. */
+/** Main window only, once. Docked Kick / YouTube / TikTok chats' live lines
+ *  live in `tabLiveStore`. */
 export function startChatDock(): void {
   if (started) return;
   started = true;
@@ -66,7 +65,6 @@ export function undockChat(key: string): Promise<void> {
   return apply(invoke<ChatDockMirror>('undock_chat', { key }));
 }
 
-/** Show a docked chat, or the watched stream's with null. */
 export function showDockedChat(key: string | null): Promise<void> {
   return apply(invoke<ChatDockMirror>('show_docked_chat', { key }));
 }
@@ -83,7 +81,6 @@ export function setDockPanelOpen(open: boolean): void {
   useChatDockStore.setState({ panelOpen: open });
 }
 
-/** The channel a chat shows, as far as docking cares. */
 export interface ChatChannel {
   provider: ProviderId;
   login: string;
@@ -96,7 +93,6 @@ export function chatKey(c: ChatChannel): string {
 export interface DockView {
   /** The dock is in play (it sleeps under MultiNook). */
   held: boolean;
-  /** The docked chat on screen; null means the watched stream's chat. */
   shown: DockedChat | null;
   /** Docked chats other than the watched stream's own. */
   others: DockedChat[];

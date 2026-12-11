@@ -86,14 +86,12 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-/** Await `p` while the fake clock runs, since the socket opens on a timer. */
 async function withClock<T>(p: Promise<T>): Promise<T> {
   await settle();
   return p;
 }
 
 async function settle() {
-  // Let the connect's awaits and the fake socket's open run.
   for (let i = 0; i < 10; i += 1) await vi.advanceTimersByTimeAsync(10);
 }
 
@@ -140,7 +138,6 @@ describe('each chat channel connects on its own', () => {
     const youtube = Array.from(channels.values()).find((s) => s.provider === 'youtube');
     expect(youtube?.isConnected).toBe(false);
     expect(youtube?.error).toMatch(/isn't live/);
-    // One socket for the window, whatever the YouTube channel did.
     expect(FakeSocket.opened).toHaveLength(1);
   });
 
@@ -186,7 +183,6 @@ describe('each chat channel connects on its own', () => {
     const tiktok = Array.from(useChatConnectionStore.getState().channels.values()).find((s) => s.provider === 'tiktok');
     expect(tiktok?.isConnected).toBe(true);
 
-    // Connected: nothing further is scheduled.
     await vi.advanceTimersByTimeAsync(600_000);
     expect(calls('provider_chat_connect')).toHaveLength(3);
   });

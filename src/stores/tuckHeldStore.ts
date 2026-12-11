@@ -27,17 +27,14 @@ export function openTuckMenu(): () => void {
   return () => useTuckHeldStore.setState((s) => ({ menus: Math.max(0, s.menus - 1) }));
 }
 
-/** The sliding MultiNook toolbar, while it is tucked. */
 export function tuckSlideEl(): HTMLElement | null {
   return typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('[data-tuck-slide]');
 }
 
-/** Whether `node` is inside the tucked toolbar. */
 export function insideTuckSlide(node: EventTarget | null): boolean {
   return node instanceof Node && !!tuckSlideEl()?.contains(node);
 }
 
-/** Whether the pointer is on the tucked toolbar's own pixels. */
 export function tuckSlideHovered(): boolean {
   return !!tuckSlideEl()?.matches(':hover');
 }

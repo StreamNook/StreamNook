@@ -1,8 +1,6 @@
-// Per-channel Twitch chat state, owned by a single shared WebSocket bridge to
-// the Rust IRC service. Multiple consumers (the main app's ChatWidget plus N
-// MultiChat tab widgets) acquire channels through this store; the store
-// reference-counts subscribers so we hold exactly one IRC connection regardless
-// of how many UI surfaces are viewing the same channel.
+// Per-channel Twitch chat state, owned by one shared WebSocket bridge to the Rust IRC service.
+// Consumers (ChatWidget, MultiChat tabs) acquire channels here; subscribers are reference-counted,
+// so one IRC connection serves every surface viewing the same channel.
 //
 // Wire-format contract with the Rust backend (`src-tauri/src/services/irc_service.rs`):
 //   • Native IRC frames (PRIVMSG / USERNOTICE / etc.) carry `#channel` in their
@@ -57,9 +55,7 @@ import { countNew, countsAsNew } from '../utils/countableRow';
 import { setSettingNeed } from '../utils/settingNeeds';
 import type { OwnSmilies, SmileyStyle, SmileySwap } from '../components/settings/smileyStyle';
 
-// Hard caps borrowed from the prior single-channel hook. Keeping them as
-// per-channel limits means a 5-channel MultiChat caps memory at 5x the
-// historical single-channel ceiling — bounded and predictable.
+// Per-channel limits: a 5-channel MultiChat caps memory at 5x the single-channel ceiling.
 const CHAT_HISTORY_MAX = 100;
 const CHAT_MAX_WITH_BUFFER = CHAT_HISTORY_MAX + CHAT_BUFFER_SIZE;
 
@@ -68,7 +64,6 @@ const CHAT_MAX_WITH_BUFFER = CHAT_HISTORY_MAX + CHAT_BUFFER_SIZE;
 // early attempts name the delay, later ones just say we are still trying.
 const RECONNECT_QUIET_ATTEMPTS = 3;
 const WS_OPEN_RETRY_ATTEMPTS = 5;
-/** How often a socket retry's wait checks whether anyone still wants it. */
 const WS_RETRY_STEP_MS = 100;
 const HEALTH_CHECK_INTERVAL_MS = 30_000;
 const STALE_WARNING_MS = 2 * 60_000;
@@ -89,8 +84,6 @@ export function staleWarningDue(now: number, lastFrameAt: number, lastHeartbeatA
   const silent = connectionSilentMs(now, lastFrameAt, lastHeartbeatAt);
   return silent > STALE_WARNING_MS && silent <= STALE_RECONNECT_MS;
 }
-
-// --- Public types -----------------------------------------------------------
 
 export interface ModerationContext {
   type: 'timeout' | 'ban' | 'deleted';
@@ -145,7 +138,6 @@ export interface RoomMode {
   compact: string;
   /** "Followers 10m" */
   short: string;
-  /** One sentence on what the mode does. */
   detail: string;
   /** false: this mode does not hold you back. null: not known. */
   applies_to_you: boolean | null;
@@ -206,7 +198,6 @@ export interface SendUserInfo {
   badges?: string;
 }
 
-/** Identity of a chosen secondary account to send a message AS. */
 export interface SendAsAccount {
   userId: string;
   login: string;
@@ -229,7 +220,6 @@ interface ChannelSlice {
   userBadges: string | null;
   deletedMessageIds: Set<string>;
   clearedUserContexts: Map<string, ClearedUserEntry>;
-  /** Currently pinned message (provider-driven; e.g. Kick's pin event). */
   pinnedMessage: any | null;
   refCount: number;
   /** How many of `refCount` are background holds (a MultiNook tile, the chat
@@ -264,12 +254,11 @@ interface ChannelSlice {
    *  or replying to the signed-in user. Never decremented or reset, so a
    *  "last seen" baseline stays valid after the rows themselves are trimmed. */
   liveMentionCount: number;
-  // Internals (not surfaced via the per-channel hook):
   seenMessageIds: Set<string>;
   /** Real Helix ids stamped onto our own optimistic rows, still awaiting their
    *  IRC echo. Gates the per-message own-echo upgrade scan: only these ids can
    *  ever match it, so every other incoming message skips the O(buffer)
-   *  findIndex it used to pay. Consumed on echo (hit or miss - a miss means
+   *  findIndex. Consumed on echo (hit or miss - a miss means
    *  the content-match reconciliation already replaced the row). */
   pendingUpgradeIds: Set<string>;
   inFlightOwnSends: Array<{ tempId: string; userId: string; content: string; matchedEchoId: string | null }>;
@@ -302,7 +291,7 @@ interface ChatConnectionState {
   revision: number;
   /** Per-channel change counters ALONGSIDE the global revision. Channel-scoped
    *  consumers (useChannelChat and the tab counters) subscribe to their own
-   *  key so a flood in one channel no longer re-renders every mounted pane;
+   *  key so a flood in one channel does not re-render every mounted pane;
    *  cross-channel consumers (BlendedChatPane sources, LiveOverlayFeed,
    *  useChannelSocial) keep the global signal. */
   revisionByChannel: Record<string, number>;
@@ -314,12 +303,6 @@ export const useChatConnectionStore = create<ChatConnectionState>(() => ({
   revision: 0,
   revisionByChannel: {},
 }));
-
-// --- Module-scope mutable bridge state --------------------------------------
-//
-// The WebSocket and its associated timers live outside the Zustand state
-// because (a) they are not React-reactive values, and (b) keeping them in
-// closures avoids subtle issues with stale references inside the WS callbacks.
 
 let ws: WebSocket | null = null;
 // The in-flight bridge connect, or null. This is the ONE source of truth for
@@ -376,7 +359,7 @@ let reconnectAttempts = 0;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let healthCheckTimer: ReturnType<typeof setInterval> | null = null;
 let lastMessageTime = Date.now();
-/** When the backend's last HEARTBEAT arrived (0 = none on this socket yet). */
+/** 0 = no backend HEARTBEAT on this socket yet. */
 let lastHeartbeatTime = 0;
 let intentionalDisconnect = false;
 let currentUserId: string | null = null;
@@ -485,9 +468,6 @@ const emoteSubscribers = new Map<string, Set<() => void>>();
 const announcedGiftBombOrigins = new Set<string>();
 const MAX_TRACKED_BOMB_ORIGINS = 200;
 
-// Extract the gift-bomb origin + recipient from a buffered message, if it is a
-// (non-suppressed, out-of-order) gift child. Raw-string rows and non-gift rows
-// return null. Used to retroactively fold early children into the card.
 function bufferedGiftChildInfo(m: any): { origin: string; recipient?: GiftRecipient } | null {
   if (!m || typeof m !== 'object') return null;
   const mt = m.metadata?.msg_type || m.tags?.['msg-id'];
@@ -544,8 +524,6 @@ function notifyEmoteSubscribers(channelKey: string) {
   }
 }
 
-/** Subscribe to emote-cache changes for a specific channel. Returns an
- *  unsubscribe function. Used by `useChannelEmotes` to drive re-renders. */
 export function subscribeChannelEmotes(channel: string, cb: () => void): () => void {
   const key = channel.toLowerCase();
   let set = emoteSubscribers.get(key);
@@ -563,15 +541,11 @@ export function subscribeChannelEmotes(channel: string, cb: () => void): () => v
   };
 }
 
-/** Returns the cached EmoteSet for a channel if present, else null. Does NOT
- *  fetch — call `ensureChannelEmotes` first or alongside. */
+/** Cache read only: it never fetches, so call `ensureChannelEmotes` first or alongside. */
 export function getChannelEmotes(channel: string, provider: ProviderId = 'twitch'): EmoteSet | null {
   return emoteCache.get(emoteCacheKey(channel, provider)) ?? null;
 }
 
-/** Fetch the channel's emote set if not already cached. Coalesces concurrent
- *  callers via inflight tracking so 3 ChatWidget instances mounting the same
- *  channel all share one network round-trip. */
 /**
  * Force re-fetch emotes for a channel by busting the frontend cache and
  * re-running the fetch pipeline. Used by /refresh. The Rust-side emote cache
@@ -582,15 +556,10 @@ export function getChannelEmotes(channel: string, provider: ProviderId = 'twitch
 export async function refreshChannelEmotes(
   channel: string,
   channelId: string,
-  // Without this the provider defaulted to twitch, so a YouTube channel id was
-  // sent to Twitch's Helix emote API, which answers 400 ("broadcaster_id must be
-  // numeric"). Absent still means twitch, so Twitch callers are unchanged.
   provider: ProviderId = 'twitch',
 ): Promise<EmoteSet | null> {
   // The cache is keyed by emoteCacheKey (provider-namespaced for Kick and
-  // YouTube). Busting the bare login here missed those entries, so a live 7TV
-  // change on a Kick or YouTube channel never reached the picker: the stale set
-  // was handed straight back (2026-09-07).
+  // YouTube), so busting the bare login would miss those entries.
   const key = emoteCacheKey(channel, provider);
   emoteCache.delete(key);
   inflightEmoteFetches.delete(key);
@@ -685,7 +654,6 @@ export async function ensureChannelEmotes(
   return promise;
 }
 
-// --- Your smiley set ---------------------------------------------------------
 // Twitch draws an account's text faces (:) ;) <3 R) ...) in the set the account
 // picked. Rust decides which rows leave and which arrive and sends them as a
 // swap; this window applies it to the Twitch emote sets it holds and to every
@@ -767,8 +735,6 @@ function listenForOwnSmilies(): void {
 }
 listenForOwnSmilies();
 
-// --- Helpers ----------------------------------------------------------------
-
 function bumpRevision() {
   useChatConnectionStore.setState((state) => ({ revision: state.revision + 1 }));
 }
@@ -794,8 +760,6 @@ function bumpAllChannels() {
 
 
 
-// --- Coalesced render flush ---------------------------------------------------
-//
 // Player and chat share one webview main thread, and hls.js appends to the
 // video buffer from it. Rendering once per message pins that thread under fast
 // chat and starves the appends, which stalls playback.
@@ -856,11 +820,8 @@ function ensureBatchSubscription(): void {
   });
 }
 
-// Live chat timing for the log (see chatPerfSampler): row age, the wait from a
-// row's arrival to its flush, and the long frames in between.
 const chatPerf = createChatPerfSampler();
 let chatPerfWatching = false;
-/** When the oldest row still waiting for a flush was queued. */
 let firstQueuedAt: number | null = null;
 
 function chatPerfLabel(): string {
@@ -944,8 +905,6 @@ function scheduleFlush(immediate = false, channelKey?: string): void {
   }
 }
 
-// Event retention and post-resume decay live in chatBufferTrim.ts (pure, unit-tested).
-
 // Deletion marks (CLEARMSG) accumulate one id per moderation event for the
 // life of the slice. A mark may only be dropped when it is provably inert:
 // the id is still in seenMessageIds (so a backfill re-insert is DEDUPED away
@@ -989,7 +948,6 @@ function trimSeenIds(slice: ChannelSlice): void {
 
 function flushPending(): void {
   const state = useChatConnectionStore.getState();
-  // Ids of the rows this flush commits, timed to their paint below.
   const committedIds: string[] = [];
   for (const [key, queued] of pendingByChannel) {
     if (queued.length === 0) continue;
@@ -1028,8 +986,6 @@ function flushPending(): void {
   const touched = Array.from(touchedSet);
   pendingByChannel.clear();
   dirtyRevisionChannels.clear();
-  // flushPending only runs when something called scheduleFlush(), so a render is
-  // always warranted (covers both new-message appends and in-place upgrades).
   bumpRevisionFor(touched);
   // Timed at the next frame, which draws the committed rows. A hidden window
   // runs no frames, so its rows are not timed.
@@ -1038,9 +994,6 @@ function flushPending(): void {
   }
 }
 
-// Drain any queued messages into their slices immediately, outside the scheduled
-// frame. Used by paths that scan slice.messages and must see just-arrived
-// messages (e.g. a CLEARCHAT computing which messages a ban affects).
 function flushPendingNow(): void {
   // A caller that must see every arrived row (a CLEARCHAT computing which
   // messages it covers) ends any join hold first.
@@ -1052,8 +1005,6 @@ function flushPendingNow(): void {
   if (released.length) bumpRevisionFor(released);
 }
 
-// Queue a brand-new message for the next coalesced flush instead of rendering it
-// immediately. Dedup + reconciliation have already run on the caller's side.
 function queueMessage(channelKey: string, msg: any, immediate = false): void {
   if (firstQueuedAt === null) firstQueuedAt = performance.now();
   let q = pendingByChannel.get(channelKey);
@@ -1220,8 +1171,6 @@ function emptySlice(
  *  NOT the same as the message-routing key: routing lowercases a whole composite
  *  string, this folds (provider, channel). Both land on lowercase because storage
  *  is lowercase. Do not unify them by making either side case-preserving. */
-// sliceLookupKey lives in utils/providerKey (pure, testable without this store)
-// and is re-exported so every existing importer keeps working.
 export { sliceLookupKey };
 
 /** Stores a slice, lowercasing the key unconditionally, which makes storage the
@@ -1310,8 +1259,6 @@ function insertChronological(slice: ChannelSlice, incoming: any[]): void {
   slice.messages = out;
 }
 
-// --- Copy-on-write for slice.messages ----------------------------------------
-//
 // React treats array identity as the change signal, and so does React
 // Compiler's memoization. Mutating the row array in place and leaning on
 // renderToken is the shape the compiler cannot see through: a compiled consumer
@@ -1326,7 +1273,6 @@ function replaceMessageAt(slice: ChannelSlice, index: number, msg: any): void {
   slice.messages = next;
 }
 
-// --- Join backfill ---------------------------------------------------------
 // Rust fetches and parses the recent-messages mirror in one call
 // (load_channel_history, commands/chat.rs). Started at acquire time so it runs
 // alongside the IRC connect instead of after it, while the slice holds the
@@ -1404,8 +1350,6 @@ function pushMessage(slice: ChannelSlice, msg: any) {
   // now: end the join hold rather than park it.
   releaseHistoryHold(slice);
   const limit = liveAppendLimit(slice, getActiveHistoryMax());
-  // Monotonic — counts the append regardless of any trim below. Drives the
-  // accurate "N new since paused" badge.
   slice.liveMessageCount++;
   if (countsAsNew(msg, hiddenChatEvents())) slice.liveCountableCount++;
   if (isMentionOfMe(msg)) slice.liveMentionCount++;
@@ -1620,7 +1564,6 @@ function applyHistorySegments(channel: string, rows: unknown[]): void {
   pendingHistorySegments.set(key, { at: now, rows: held });
 }
 
-/** The re-stamps waiting for `key`'s backlog, taken once. */
 function takePendingHistorySegments(key: string): Map<string, HistorySegmentsRow> | null {
   const held = pendingHistorySegments.get(key);
   if (!held) return null;
@@ -1646,7 +1589,6 @@ function setAllChannelsError(error: string | null) {
   bumpAllChannels();
 }
 
-// Extract the lowercase channel from an IRC line by locating the ` #` segment.
 function extractChannelFromIrc(line: string): string | null {
   const idx = line.indexOf(' #');
   if (idx === -1) return null;
@@ -1655,8 +1597,6 @@ function extractChannelFromIrc(line: string): string | null {
   const name = end === -1 ? after : after.slice(0, end);
   return name ? name.toLowerCase() : null;
 }
-
-// --- WebSocket lifecycle ----------------------------------------------------
 
 /** Opens the bridge socket, retrying. Resolves null once `isStale` says
  *  nobody wants this connect any more. */
@@ -1715,10 +1655,8 @@ async function openWebSocketWithRetry(port: number, isStale: () => boolean): Pro
 function startHealthCheck() {
   if (healthCheckTimer) clearInterval(healthCheckTimer);
   healthCheckTimer = setInterval(() => {
-    // A dead socket is the case this watchdog exists for. It used to return
-    // here whenever the socket was not OPEN, which disabled the entire ladder
-    // below at exactly the moment it was needed and left chat silent forever.
-    // Now: if nothing is already working on it, revive it.
+    // A dead socket is the case this watchdog exists for, so the ladder below
+    // must not be skipped for it: if nothing is already working on it, revive it.
     if (!ws || ws.readyState !== WebSocket.OPEN) {
       if (useChatConnectionStore.getState().channels.size === 0) return;
       if (reconnectTimer || reconnectInFlight || wsConnectPromise) return;
@@ -1743,8 +1681,8 @@ function startHealthCheck() {
       // its channels; a healthy connection re-acks (a ROOMSTATE frame arrives,
       // which resets lastMessageTime and clears staleNudgeAtMs), while a deaf
       // socket or lost JOIN stays silent — and only then, after a SECOND full
-      // stale window, does stage 2 below reconnect/escalate. Quiet channels no
-      // longer trigger teardowns, and lost JOINs recover without one.
+      // stale window, does stage 2 below reconnect/escalate. Quiet channels do
+      // not trigger teardowns, and lost JOINs recover without one.
       const hasTwitchSlice = Array.from(
         useChatConnectionStore.getState().channels.values(),
       ).some((s) => s.provider === 'twitch');
@@ -1900,9 +1838,8 @@ async function reconnectAllInner() {
       firstSlice.provider,
       parseKey(first).channel,
     );
-    // The ladder verifies its own result. Returning without an open socket is
-    // the failure that used to end reconnection silently, so treat it as an
-    // error and let the catch below schedule the next attempt.
+    // Returning without an open socket would end reconnection silently, so
+    // treat it as an error and let the catch below schedule the next attempt.
     if (!socketIsOpen()) {
       throw new Error('[ChatStore] reconnect finished without an open socket');
     }
@@ -2036,8 +1973,6 @@ export async function hardRefreshChannel(
   const slice = useChatConnectionStore.getState().channels.get(key);
   if (!slice) return;
 
-  // Visibly reset the channel so the reconnect repopulates it from scratch:
-  // empty buffer, cleared dedup set, no lingering moderation overlays.
   // liveMessageCount resets so the "N new since paused" baseline starts clean.
   withSlice(key, (s) => {
     s.messages = [];
@@ -2051,8 +1986,7 @@ export async function hardRefreshChannel(
   });
   pendingByChannel.delete(key);
 
-  // Bust the emote cache and re-fetch. Fire-and-forget — the picker re-renders
-  // via its subscription when the fresh set lands; chat doesn't block on it.
+  // Not awaited: the picker re-renders via its subscription when the fresh set lands.
   if (channelId) void refreshChannelEmotes(key, channelId, slice?.provider ?? 'twitch');
 
   // Tear down + reconnect the IRC bridge. connectBridgeForFirstChannel re-runs
@@ -2062,8 +1996,7 @@ export async function hardRefreshChannel(
   await reconnectAll(true);
 }
 
-// [ChatPerf] Instrumentation for the "chat blank for ~30s on join" hunt.
-// Brackets the connect path so a single repro names where the time goes:
+// [ChatPerf] Brackets the connect path to name where join time goes:
 // start_chat (Rust IRC connect + bridge spawn), WS open, or first relayed frame.
 let chatConnectStartedAt = 0;
 let chatFirstFrameLogged = true;
@@ -2208,12 +2141,9 @@ async function connectBridgeInner(
       setAllChannelsConnected(false);
       if (intentionalDisconnect) return;
       if (useChatConnectionStore.getState().channels.size === 0) return;
-      // EVERY close code reconnects, and the ladder never gives up. Gating on
-      // 1006/1001 left any other code (1000, 1005, 1011) with no retry at all,
-      // and the old attempt cap ended in a terminal "refresh chat" state that a
-      // flaky connection reached in about four minutes, after which chat stayed
-      // dead for the rest of the session. Backoff still caps at 30s, and a
-      // successful open resets the counter.
+      // EVERY close code reconnects, and the ladder never gives up: a terminal
+      // state leaves chat dead for the rest of the session on a flaky connection.
+      // Backoff caps at 30s, and a successful open resets the counter.
       reconnectAttempts++;
       const delay = Math.min(1_000 * 2 ** (reconnectAttempts - 1), 30_000);
       Logger.debug(
@@ -2231,8 +2161,7 @@ async function connectBridgeInner(
     startHealthCheck();
 
     if (provider === 'twitch') {
-      // After first-channel connect, pre-load recent messages (Twitch-only: the
-      // badge cache + history backfill don't apply to other providers).
+      // Twitch-only: the badge cache and history backfill do not apply to other providers.
       if (firstFailure === null) void preloadChannel(channel, channelId);
       else channelConnectFailed(channel, 'twitch', channel, firstFailure);
     } else {
@@ -2244,9 +2173,7 @@ async function connectBridgeInner(
 }
 
 // A channel whose own connect failed retries alone, on its own clock, while the
-// window's socket and every other channel carry on. Without this the only
-// retry was a reconnect of the whole window, and only ever for its first
-// channel.
+// window's socket and every other channel carry on.
 const CHANNEL_RETRY_BASE_MS = 30_000;
 const CHANNEL_RETRY_MAX_MS = 300_000;
 const channelRetryTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -2265,7 +2192,6 @@ function clearAllChannelRetries() {
   channelRetryAttempts.clear();
 }
 
-/** Mark one channel's connect as failed and schedule its own retry. */
 function channelConnectFailed(key: string, provider: ProviderId, bareChannel: string, err: unknown) {
   Logger.error(`[ChatStore] ${provider} connect failed for ${key}:`, err);
   withSlice(key, (s) => {
@@ -2333,10 +2259,8 @@ async function connectChannel(
   return true;
 }
 
-// Populate the Twitch badge metadata cache for a given channel. Without this,
-// `parseBadges()` returns `{info:null}` and ChatMessage renders no badge image.
-// Idempotent — initializeBadgeCache deduplicates on its end. Safe to call again
-// when a channelId arrives late.
+// Without the badge metadata cache, `parseBadges()` returns `{info:null}` and
+// ChatMessage renders no badge image. Safe to call again when a channelId arrives late.
 async function initializeBadgesForChannel(channelId: string | null): Promise<void> {
   if (!channelId) return;
   try {
@@ -2375,7 +2299,6 @@ function backfillLimit(afterMs: number | null): number {
  *  the whole backlog (up to 1000) mounting, decoding and loading at once. */
 const FIRST_PAINT_HISTORY_ROWS = 30;
 
-/** Runs `fn` after the next frame has painted. */
 function afterNextFrame(fn: () => void): void {
   if (typeof requestAnimationFrame === 'function') {
     requestAnimationFrame(() => setTimeout(fn, 0));
@@ -2393,13 +2316,10 @@ async function preloadChannel(
   const mode = opts?.mode ?? 'initial';
   const key = channel.toLowerCase();
   const __t = performance.now();
-  // The older history rows of an initial load, and the slice they belong to.
   const deferred: { slice: ChannelSlice | null; rows: ChannelSlice['messages'] } = { slice: null, rows: [] };
   try {
-    // Badges and history in parallel. The backfill used to wait behind the
-    // badge cache init and then the page fetched the mirror itself; now Rust
-    // fetches and parses it, and for an initial load the call already started
-    // at acquire time.
+    // Badges and history in parallel; for an initial load the history call
+    // already started at acquire time.
     const pendingHistory =
       mode === 'backfill'
         ? loadHistory(key, {
@@ -2461,7 +2381,6 @@ async function preloadChannel(
       if (mode === 'backfill') {
         insertChronological(slice, filtered);
       } else {
-        // Only the newest rows commit now; the rest follow after a paint.
         const newest = filtered.slice(-FIRST_PAINT_HISTORY_ROWS);
         deferred.rows = filtered.slice(0, filtered.length - newest.length);
         deferred.slice = slice;
@@ -2498,14 +2417,10 @@ async function preloadChannel(
   }
 }
 
-/** MultiChat: a Twitch pane resolves its channelId after the pane mounts (the
- *  stream-info poll runs post-render). When a channel was acquired WITHOUT an id
- *  (a Go Live seed, or a saved source stored without one), the acquire-time
- *  preload bailed — so an OFFLINE channel, which has no live messages arriving,
- *  shows an empty pane even though the core app shows its recent chat. Once the
- *  pane has the id it calls this to run the one-time recent-history backfill.
- *  preloadChannel dedups against what's already in the slice, so this is safe
- *  even if a backfill already ran. */
+/** MultiChat: a Twitch pane resolves its channelId after it mounts. A channel
+ *  acquired without an id skipped the acquire-time preload, so an OFFLINE
+ *  channel would show an empty pane; the pane calls this once it has the id.
+ *  preloadChannel dedups against the slice, so a repeat is safe. */
 export async function ensureChannelHistory(
   channel: string,
   channelId: string | null,
@@ -2513,8 +2428,6 @@ export async function ensureChannelHistory(
   if (!channelId) return;
   await preloadChannel(channel.toLowerCase(), channelId);
 }
-
-// --- Incoming message routing ----------------------------------------------
 
 // Per-channel throttle for the no-slice drop warning (see handleWsMessage).
 const NO_SLICE_WARN_INTERVAL_MS = 60_000;
@@ -2717,8 +2630,6 @@ function handleWsMessage(raw: string) {
       withSlice(channel, (slice) => {
         slice.userBadgesFromIrc = badges;
         slice.userBadges = badges;
-        // Repaint any already-sent own messages that were built before this
-        // USERSTATE landed (withSlice bumps the render revision for us).
         repaintOwnBadges(slice, badges);
       });
     } else {
@@ -2738,8 +2649,6 @@ function handleWsMessage(raw: string) {
   }
 
   // USER_COLOR:#<channel>:<color>  (legacy: USER_COLOR:<color>)
-  // The connected user's own chat color from USERSTATE. Cache it and repaint
-  // any own messages already sent with the build-time default.
   if (raw.startsWith('USER_COLOR:')) {
     const payload = raw.slice('USER_COLOR:'.length);
     let channel: string | null = null;
@@ -2775,7 +2684,6 @@ function handleWsMessage(raw: string) {
     return;
   }
 
-  // Channel-tagged JSON events
   if (raw.startsWith('{')) {
     try {
       const parsed = JSON.parse(raw);
@@ -3054,15 +2962,10 @@ function handleWsMessage(raw: string) {
         return;
       }
 
-      // Structured ChatMessage (from Rust parser) — route by parsed.channel if
-      // present (future server change), else by content.
+      // Structured ChatMessage from the Rust parser: routed by parsed.channel,
+      // else the only acquired channel.
       const messageId = parsed.id;
       if (messageId) {
-        // Determine target channel: ChatMessage carries no explicit channel
-        // field today, but the channel was used at parse time. Fall back to
-        // the only acquired channel when ambiguous. For multi-channel
-        // operation we may want Rust to emit a channel field on ChatMessage —
-        // tracked as a follow-up.
         const channels = useChatConnectionStore.getState().channels;
         let targetChannel: string | null = null;
         if (parsed.channel) {
@@ -3113,7 +3016,6 @@ function handleWsMessage(raw: string) {
     }
   }
 
-  // Raw IRC string — route by the `#channel` in the line.
   handleRawIrcString(raw);
 }
 
@@ -3431,7 +3333,6 @@ function handleNotice(parsed: any) {
       slice.seenMessageIds.add(sysMsgId);
       slice.error = parsed.message;
       bumpRevisionFor([slice.channel]);
-      // Auto-clear the surfaced error after 3s
       setTimeout(() => {
         withSlice(slice.channel, (s) => {
           if (s.error === parsed.message) s.error = null;
@@ -3603,8 +3504,6 @@ function appendStructuredMessage(slice: ChannelSlice, parsed: any) {
     }
   }
   slice.seenMessageIds.add(messageId);
-  // Cap the dedup set on the structured (production) path too (amortized,
-  // backfill-safe - see trimSeenIds).
   trimSeenIds(slice);
   // Gift-bomb collapse: keep only the announcement row and fold the individual
   // gifts into its recipient list. Handles anon variants and out-of-order arrival
@@ -3617,8 +3516,6 @@ function appendStructuredMessage(slice: ChannelSlice, parsed: any) {
     const mt = parsed.metadata?.msg_type || t['msg-id'];
     const origin = giftBombOriginOf(t);
     if (origin && isGiftBombAnnouncement(mt)) {
-      // Track the announcement so its children collapse (bounded by count), seed
-      // the card, and reclaim any children that arrived ahead of it.
       announcedGiftBombOrigins.add(origin);
       if (announcedGiftBombOrigins.size > MAX_TRACKED_BOMB_ORIGINS) {
         const oldest = announcedGiftBombOrigins.values().next().value;
@@ -3780,7 +3677,6 @@ function appendStructuredMessage(slice: ChannelSlice, parsed: any) {
 }
 
 function handleRawIrcString(raw: string) {
-  // USERNOTICE → dispatch global subscription event (for the badge/sub tracker)
   if (raw.includes('USERNOTICE')) {
     const loginMatch = raw.match(/(?:^|;)login=([^;]+)/);
     const msgIdMatch = raw.match(/(?:^|;)msg-id=([^;]+)/);
@@ -3842,7 +3738,6 @@ function handleRawIrcString(raw: string) {
       }
     }
     const contentMatch = raw.match(/PRIVMSG #\w+ :(.+)$/);
-    // Whitespace-tolerant, same reason as the structured path above.
     const serverContent = contentMatch?.[1];
     if (serverContent) {
       const withoutMention = serverContent.replace(/^@\S+\s+/, '');
@@ -3871,9 +3766,9 @@ function handleRawIrcString(raw: string) {
         pending.matchedEchoId = messageId || 'raw-echo';
       }
     }
-    // Primary with no matching optimistic: queue once here (prior behavior, e.g.
-    // a message the user sent from another device). Secondaries fall through to
-    // the generic id-deduped queue below so they still appear exactly once.
+    // Primary with no matching optimistic (e.g. a message sent from another
+    // device): queue once here. Secondaries fall through to the generic
+    // id-deduped queue below so they still appear exactly once.
     if (userId === currentUserId) {
       if (messageId) slice.seenMessageIds.add(messageId);
       queueMessage(slice.channel, raw, true);
@@ -3894,8 +3789,6 @@ function handleRawIrcString(raw: string) {
   }
 }
 
-// --- What this window receives -----------------------------------------------
-//
 // The bridge sends a window only the channels it holds (src-tauri
 // services/chat_bridge_route.rs). The window says which over its own socket:
 // the full list when the socket opens, then each change. A channel held only by
@@ -3921,7 +3814,6 @@ function holdCap(slice: ChannelSlice): number {
   return currentBufferLimit(slice, getActiveHistoryMax());
 }
 
-/** Hold the channel back, or bring it back, to match who holds and shows it. */
 function reviewHold(key: string): void {
   const slice = getSlice(key);
   if (!slice) return;
@@ -3979,7 +3871,6 @@ function scheduleParkedEmoteRelease(key: string, held: boolean): void {
   );
 }
 
-/** The whole route, for a socket that just opened. */
 function sendRouteSnapshot(): void {
   const { channels } = useChatConnectionStore.getState();
   // A new socket has no replay in flight, so no PARK_END is coming for these.
@@ -4010,10 +3901,7 @@ export function useSliceViewers(keys: readonly string[]): void {
   }, [joined]);
 }
 
-// --- Public API -------------------------------------------------------------
-
-/** Acquire a chat connection for `channel`. Idempotent — if the channel is
- *  already acquired, just increments the ref count. */
+/** Idempotent: an already-acquired channel only gets its ref count incremented. */
 export async function acquireChannel(
   channel: string,
   channelId: string | null,
@@ -4022,11 +3910,10 @@ export async function acquireChannel(
    *  `reviewHold`). Release it with the same flag. */
   opts?: { background?: boolean },
 ): Promise<void> {
-  // Twitch keeps bare-login keys (byte-identical to before); non-Twitch sources
-  // get a "provider:channel" composite key. MultiChat only.
-  // Folded to the STORED form. This used to build the case-preserving composite
-  // and then miss its own slice for every mixed-case YouTube id, so the ref count
-  // never rose and each acquire silently replaced the previous slice.
+  // Twitch keeps bare-login keys; non-Twitch sources get a "provider:channel"
+  // composite key (MultiChat only). Folded to the STORED form: the
+  // case-preserving composite misses its own slice for a mixed-case YouTube id,
+  // so the ref count never rises and each acquire replaces the previous slice.
   const key = sliceLookupKey(provider, channel);
   if (provider === 'twitch') ensureRoomModLogListener();
   ensureMentionInboxReadListener();
@@ -4092,8 +3979,7 @@ export async function acquireChannel(
   }
 
   // Arm the watchdog as soon as a channel exists, not only after a successful
-  // connect. It used to start only inside connectBridgeForFirstChannel, so a
-  // user whose FIRST connect failed had no safety net at all. Idempotent: it
+  // connect, so a failed FIRST connect still has a safety net. Idempotent: it
   // clears any existing timer first.
   startHealthCheck();
 
@@ -4110,7 +3996,7 @@ export async function acquireChannel(
     // non-Twitch provider first - START the Twitch IRC on the shared bridge,
     // since join_chat_channel would have nothing to join. The WS is already open
     // so it isn't reopened. (In an all-Twitch session another Twitch slice always
-    // exists here, so this stays join_chat_channel: byte-identical to before.)
+    // exists here, so this stays join_chat_channel.)
     // A first room's connect, or a rebuild, still running (several chats
     // joining at once, a tab opened on the return): both start the Twitch
     // side fresh and sweep the window's claims, so a join that lands first is
@@ -4158,10 +4044,8 @@ export async function releaseChannel(
   provider: ProviderId = 'twitch',
   opts?: { background?: boolean },
 ): Promise<void> {
-  // Same fold as acquire. Before this, a mixed-case YouTube id missed here and hit
-  // the early return below, so the channel was never PARTed and its slice never
-  // freed: the connection outlived the tile and kept delivering into a grid that
-  // no longer had a slice for it.
+  // Same fold as acquire: a mixed-case YouTube id would miss here and hit the
+  // early return below, so the channel is never PARTed and its slice never freed.
   const key = sliceLookupKey(provider, channel);
   const slice = useChatConnectionStore.getState().channels.get(key);
   if (!slice) return;
@@ -4197,7 +4081,6 @@ export async function releaseChannel(
   await finishRelease(key, channel, provider);
 }
 
-/** How long the last release of a non-Twitch source waits before it tears down. */
 const RELEASE_GRACE_MS = 15_000;
 /** Non-Twitch channels whose last consumer let go, still inside the grace. */
 const pendingReleases = new Map<string, { timer: ReturnType<typeof setTimeout>; at: number }>();
@@ -4379,13 +4262,11 @@ export async function sendChannelMessage(
 ): Promise<SendChannelOutcome | null> {
   // Trailing whitespace never survives the round trip: Twitch's echo comes
   // back without it (and the Rust parser trim_end()s the payload), while the
-  // emote picker always leaves "name " in the compose box. An optimistic row
-  // carrying that space failed the content match whenever the IRC echo beat
-  // the Helix id stamp, so the echo was appended as a second copy of your own
-  // message until the stamp landed and the duplicate id got collapsed: two
-  // identical rows on screen for a beat, then one vanished. Send what Twitch
-  // will echo. (The duplicate-bypass suffix ends in U+E0000, which is not
-  // whitespace, so it is untouched.)
+  // emote picker always leaves "name " in the compose box. A row carrying that
+  // space fails the content match when the IRC echo beats the Helix id stamp,
+  // so your own message shows twice for a beat. Send what Twitch will echo.
+  // (The duplicate-bypass suffix ends in U+E0000, which is not whitespace, so
+  // it is untouched.)
   const text = rawText.trimEnd();
   if (!text.trim()) return null;
   const key = channel.toLowerCase();
@@ -4488,8 +4369,6 @@ export async function sendChannelMessage(
     },
     () => null,
   );
-  // A slow send in the log, whichever way it ended: how long your row took to
-  // show, and how long Twitch took to answer.
   const noteSend = () => {
     const sendMs = performance.now() - sendT0;
     if (rowMs < 0 || rowMs > 300 || sendMs > 1500) {
@@ -4545,7 +4424,6 @@ export async function sendChannelMessage(
       return result;
     }
 
-    // Twitch refused the line outright: it goes back to the user with why.
     if (result && result.is_sent === false && !result.cheer && result.slow_mode_wait_ms == null) {
       const reason = result.drop_reason || 'Twitch did not post it';
       Logger.info(`[Chat] send refused: channel=${key} path=helix code=dropped`);
@@ -4605,9 +4483,6 @@ export async function sendChannelMessage(
   }
 }
 
-/** Inject a system message into the channel (mirrors the `twitch-system-message`
- *  custom event the old hook listened for). Used by `/mods` and similar local
- *  command results. */
 /** The platform label/color for a system row on this channel key, so a notice on
  *  a Kick or YouTube channel isn't attributed to Twitch. */
 export function systemSourceFor(channelKey: string): { label: string; color: string } | undefined {
@@ -4670,8 +4545,6 @@ function replaceSystemRow(slice: ChannelSlice, rowId: string, message: string): 
   return true;
 }
 
-// --- Moderator names on moderation (EventSub room-mod-log) -------------------
-//
 // IRC tells every viewer that a chatter was timed out, banned or had a message
 // deleted, but not by whom. A moderator's EventSub feed (Rust room_mod_log.rs,
 // pushed as `room-mod-log` to every window) names the moderator and the reason.
@@ -4735,7 +4608,6 @@ function modJoinKeyFor(entry: RoomModLogEntry): string | null {
   return null;
 }
 
-/** Rust's line, with the reason after it when there is one. */
 function namedModLine(entry: RoomModLogEntry): string {
   return entry.reason ? `${entry.line}: ${entry.reason}` : entry.line;
 }
@@ -4871,8 +4743,6 @@ export function emptySliceForTest(channel: string, channelId: string | null, pro
 export function setChannelPaused(channel: string, paused: boolean): void {
   withSlice(channel, (slice) => {
     if (!paused && slice.isPausedForBuffer) {
-      // Record how far above the cap the paused buffer got; flushPending
-      // releases it gradually from there.
       slice.resumeOverflow = resumeOverflowFor(slice.messages.length, getActiveHistoryMax());
     }
     slice.isPausedForBuffer = paused;
@@ -4883,9 +4753,6 @@ export function setChannelPaused(channel: string, paused: boolean): void {
   });
 }
 
-// --- React hooks ------------------------------------------------------------
-
-/** Snapshot shape consumed by ChatWidget / MultiChat tabs. */
 export interface ChannelChatSnapshot {
   messages: any[];
   isConnected: boolean;
@@ -4894,22 +4761,15 @@ export interface ChannelChatSnapshot {
   userBadges: string | null;
   deletedMessageIds: Set<string>;
   clearedUserContexts: Map<string, ClearedUserEntry>;
-  /** Monotonic count of live messages received (see ChannelSlice). */
   liveMessageCount: number;
-  /** Currently pinned message (provider-driven, e.g. Kick's pin event), or null.
-   *  Shaped like ChatWidget's PinnedMessage so it can feed the same banner. */
+  /** Shaped like ChatWidget's PinnedMessage so it can feed the same banner. */
   pinnedMessage: any | null;
   /**
-   * Changes whenever anything about this channel's chat changed. Pass it to the
-   * memoized message list as its re-render trigger.
-   *
-   * Since the copy-on-write change in the store, `messages`,
-   * `deletedMessageIds` and `clearedUserContexts` also change identity with
-   * their content (flushPending, pushMessage, the own-echo upgrades, the
-   * repaints and the moderation marks all write a fresh container), so array
-   * identity is a truthful signal again. The token is kept as the second,
-   * channel-wide signal: it also covers changes to the fields above that are
-   * not part of the list's props. Keep passing it.
+   * Changes whenever anything about this channel's chat changed: the re-render
+   * trigger for the memoized message list. `messages`, `deletedMessageIds` and
+   * `clearedUserContexts` also change identity with their content (every write
+   * makes a fresh container), but the token additionally covers fields that
+   * are not part of the list's props. Keep passing it.
    */
   renderToken: number;
 }
@@ -4927,7 +4787,6 @@ const EMPTY_SNAPSHOT: ChannelChatSnapshot = {
   renderToken: 0,
 };
 
-/** React hook returning the live message count for a channel. */
 export function useChannelMessageCount(channel: string | null | undefined): number {
   const key = channel ? channel.toLowerCase() : null;
   useChatConnectionStore((state) => (key ? state.revisionByChannel[key] ?? 0 : state.revision));
@@ -4944,11 +4803,9 @@ export function useChannelCountableCount(channel: string | null | undefined, on:
   return useChatConnectionStore((state) => (key ? (state.channels.get(key)?.liveCountableCount ?? 0) : null));
 }
 
-/** React hook returning the monotonic count of live messages in a channel that
- *  mention or reply to the signed-in user. Used by the MultiChat popout's tab
- *  strip to drive @-mention unread indicators: comparing this count against a
- *  per-tab "last seen" snapshot reveals new mentions that arrived while the tab
- *  wasn't visible. Rerenders only when the count changes, not per message. */
+/** Monotonic count of a channel's live messages that mention or reply to the
+ *  signed-in user; compared against a per-tab "last seen" snapshot it drives the
+ *  MultiChat tab strip's @-mention unread indicators. */
 export function useChannelMentionCount(
   provider: ProviderId,
   channel: string | null | undefined,
@@ -4980,7 +4837,6 @@ export interface HeldEntry {
   light: boolean;
 }
 
-/** Mentions collected across these hidden chats since each was last shown. */
 export function useHeldMentionTotal(entries: readonly HeldEntry[]): number {
   return useChatConnectionStore((state) => {
     let n = 0;
@@ -4992,7 +4848,6 @@ export function useHeldMentionTotal(entries: readonly HeldEntry[]): number {
   });
 }
 
-/** Whether any of these hidden chats that mark new messages has some. */
 export function useAnyHeldNew(entries: readonly HeldEntry[]): boolean {
   return useChatConnectionStore((state) =>
     entries.some((e) => {
@@ -5003,7 +4858,6 @@ export function useAnyHeldNew(entries: readonly HeldEntry[]): boolean {
   );
 }
 
-/** The mentions a held-back channel collected since it was last shown. */
 export function useChannelHeldMentions(provider: ProviderId, channel: string | null | undefined): number {
   const key = channel ? sliceLookupKey(provider, channel) : null;
   return useChatConnectionStore((state) => {
@@ -5012,8 +4866,7 @@ export function useChannelHeldMentions(provider: ProviderId, channel: string | n
   });
 }
 
-/** React hook returning the shared per-channel emote set. Multiple components
- *  consuming the same channel share one EmoteSet reference (no duplication
+/** Components on the same channel share one EmoteSet reference (no duplication
  *  across split panes). Returns null until the fetch lands. */
 export function useChannelEmotes(
   channel: string | null | undefined,
@@ -5031,14 +4884,10 @@ export function useChannelEmotes(
     return unsubscribe;
   }, [key, channel, channelId, provider]);
 
-  // Re-read on each version bump
   void version;
   return key ? emoteCache.get(key) ?? null : null;
 }
 
-/** React hook returning the per-channel snapshot. Pass `null` while no channel
- *  is acquired — the hook returns an empty snapshot in that case so callers
- *  don't need to null-guard the entire return object. */
 export type ChatConnectionStatus = 'connected' | 'connecting' | 'reconnecting' | 'disconnected';
 
 /**
@@ -5090,11 +4939,10 @@ export function useChannelChat(channel: string | null | undefined): ChannelChatS
   // also handed back as `renderToken` (see ChannelChatSnapshot) so memoized
   // consumers have a change signal that in-place message mutations can't hide.
   // No key means the caller is showing something this store does not own (a VOD
-  // replay, or a merged feed that subscribes to its own sources). Falling back to
-  // the GLOBAL revision there subscribed it to every channel in the app — every
-  // MultiNook tile and MultiChat pane — so an unrelated flush re-rendered the
-  // message list. That is the one hot path the incremental-merge work exists to
-  // keep quiet. A constant subscribes to nothing.
+  // replay, or a merged feed that subscribes to its own sources). The GLOBAL
+  // revision there would subscribe it to every channel in the app, so an
+  // unrelated flush would re-render the message list. A constant subscribes to
+  // nothing.
   const renderToken = useChatConnectionStore((state) =>
     key ? state.revisionByChannel[key] ?? 0 : 0,
   );
@@ -5117,13 +4965,11 @@ export function useChannelChat(channel: string | null | undefined): ChannelChatS
   };
 }
 
-// Listen for visibility regain to nudge a reconnect if the WS died while hidden
 if (typeof document !== 'undefined') {
   onWindowVisibility(() => {
     if (isWindowHidden()) return;
-    // Only a healthy socket is a reason to do nothing. The old `!ws ||` bailed
-    // when the socket was GONE, which is precisely the state this handler was
-    // written to rescue.
+    // Only a healthy socket is a reason to do nothing: a GONE socket is the
+    // state this handler exists to rescue.
     if (ws && ws.readyState === WebSocket.OPEN) return;
     if (useChatConnectionStore.getState().channels.size === 0) return;
     Logger.debug('[ChatStore] Visibility regained, scheduling reconnect');
@@ -5144,7 +4990,6 @@ if (typeof window !== 'undefined') {
   });
 }
 
-// Listen for locally emitted system messages (matches the prior hook contract)
 if (typeof window !== 'undefined') {
   window.addEventListener('twitch-system-message', ((e: CustomEvent) => {
     const message = e.detail?.message;
@@ -5163,8 +5008,6 @@ if (typeof window !== 'undefined') {
   }) as EventListener);
 }
 
-// --- Dev-only chat flood injector -------------------------------------------
-//
 // window.__snChatFlood(channel, perSecond = 400, seconds = 10) pushes synthetic
 // structured messages through the real ingestion path (queueMessage ->
 // flushPending), so the rAF coalescer, the buffer policy and the message list

@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// How restartStream treats overlapping and stale asks: one restart runs at a
-// time, and a restart for a stream that has since been replaced does nothing.
-
 const invokeMock = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
 vi.mock('@tauri-apps/api/event', () => ({
@@ -18,7 +15,6 @@ const stream = { user_login: 'chan', user_name: 'Chan', user_id: '1' };
 
 const calls = (cmd: string) => invokeMock.mock.calls.filter(([c]) => c === cmd);
 
-/** Rust answers a start with a fresh relay URL. */
 function answerStarts() {
   let n = 0;
   invokeMock.mockImplementation(async (cmd: string) =>

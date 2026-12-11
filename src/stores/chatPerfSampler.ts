@@ -1,8 +1,7 @@
 // Live chat timing for the log: how old a Twitch row is when this window
-// queues it (Twitch's send time to here), the longest wait for the next
-// paint, and the long frames that held the page up, by the script behind
-// them. Quiet while chat is healthy: a line when something was slow, and a
-// baseline every ten minutes.
+// queues it, the longest wait for the next paint, and the long frames that
+// held the page up, by the script behind them. Logs a line when something
+// was slow, and a baseline every ten minutes.
 
 const WINDOW_MS = 60_000;
 const BASELINE_EVERY_MS = 10 * 60_000;
@@ -10,7 +9,6 @@ const RESERVOIR = 1000;
 const SLOW_SPREAD_MS = 1000;
 const SLOW_PAINT_MS = 500;
 const LONG_FRAME_MS = 200;
-/** Frames shorter than this are not reported at all. */
 const REPORTED_FRAME_MS = 100;
 
 export type ChatPerfSampler = ReturnType<typeof createChatPerfSampler>;

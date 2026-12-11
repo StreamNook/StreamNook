@@ -22,10 +22,6 @@ export const WHISPER_ARCHIVE_CHANGED_EVENT = 'whisper-archive-changed';
 /** A sender's picture landed in Rust's cache. */
 export const CHANNEL_AVATARS_EVENT = 'channel-avatars';
 
-// ---------------------------------------------------------------------------
-// The inbox counts
-// ---------------------------------------------------------------------------
-//
 // Rust's one count emitter publishes every count with a revision, and a view
 // answer carries the same snapshot. Whichever arrives, the higher revision
 // wins, so a slow answer never puts an older count back.
@@ -41,7 +37,6 @@ export function newerCounts(prev: InboxCounts | null, next: InboxCounts): InboxC
   return prev;
 }
 
-/** Take counts from a push or a view answer. */
 export function acceptInboxCounts(next: InboxCounts): void {
   const kept = newerCounts(counts, next);
   if (kept === counts) return;
@@ -65,7 +60,6 @@ const subscribeCounts = (fn: () => void) => {
 };
 const readCounts = () => counts;
 
-/** The inbox counts this window last heard, or null before the first. */
 export function useInboxCounts(): InboxCounts | null {
   useEffect(() => {
     listenForCounts();
@@ -89,10 +83,6 @@ export async function toggleMentionChatMuted(room: string): Promise<void> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Which chats this window has on screen
-// ---------------------------------------------------------------------------
-//
 // Rust reads mentions in an on-screen chat as read, and does not notify for
 // them. A chat counts as on screen only while its window is focused and
 // visible: a window behind a game is not being looked at. Each surface
@@ -137,8 +127,7 @@ function startListening(): void {
   document.addEventListener('visibilitychange', onChange);
 }
 
-/** Report `rooms` (room keys) as on screen while this component is mounted.
- *  Pass a stable string (`a|b`) or array; an empty value reports nothing. */
+/** Pass a stable string (`a|b`) of room keys; an empty value reports nothing. */
 export function useVisibleMentionRooms(rooms: string): void {
   useEffect(() => {
     const list = rooms ? rooms.split('|').filter(Boolean) : [];

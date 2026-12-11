@@ -47,8 +47,6 @@ beforeEach(() => {
 });
 
 describe('openMentionInMain reports that it opened', () => {
-  // Fails without the change: `opened` is never called, or is called only
-  // after the awaited open_mention, so the count right after the call is 0.
   it('calls opened once, before open_mention answers', async () => {
     let answer!: (v: unknown) => void;
     h.invoke.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
@@ -61,8 +59,6 @@ describe('openMentionInMain reports that it opened', () => {
     expect(opened).toHaveBeenCalledTimes(1);
   });
 
-  // Fails without the change for the same reason, and fails if a rejected
-  // open_mention is made to skip the report (the channel still opens).
   it('reports when open_mention rejects, and still opens the channel', async () => {
     h.invoke.mockRejectedValue(new Error('gone'));
     const opened = vi.fn();
@@ -95,7 +91,6 @@ describe('openMentionInMain reports that it opened', () => {
     expect(h.startStream).not.toHaveBeenCalled();
   });
 
-  // The Island row passes no callback; the old two-argument call must work.
   it('works with no callback', async () => {
     h.invoke.mockResolvedValue(entry);
     await expect(openMentionInMain('m1', 'xqc')).resolves.toBeUndefined();

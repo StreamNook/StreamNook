@@ -34,15 +34,11 @@ interface PendingConsent {
 }
 
 interface PluginUpdatesState {
-  /** Installed plugins with a newer version available. */
   updates: PluginUpdate[];
   setUpdates: (updates: PluginUpdate[]) => void;
-  /** Ids being installed or updated right now. */
   updating: string[];
-  /** Rust's download and verify progress per plugin id while one is installing. */
   progress: Record<string, InstallProgress>;
   setProgress: (progress: InstallProgress) => void;
-  /** Plugins updated this session: id to the version they were updated to. */
   updated: Record<string, string>;
   /** Bumped after every commit so lists and the checker re-read the registry. */
   revision: number;
@@ -56,12 +52,10 @@ interface PluginUpdatesState {
   cancelConsent: () => Promise<void>;
 }
 
-/** The updates the title bar badge counts: what Rust's catalog says can be installed here. */
 export function updatesFromCatalog(updates: CatalogUpdate[]): PluginUpdate[] {
   return updates.map((u) => ({ id: u.id, name: u.name, version: u.version }));
 }
 
-/** What a button reads while its plugin installs. */
 export function installProgressLabel(progress: InstallProgress | undefined): string {
   if (!progress) return 'Waiting for you';
   if (progress.phase === 'downloading') {
@@ -70,7 +64,6 @@ export function installProgressLabel(progress: InstallProgress | undefined): str
   return progress.phase === 'checking' ? 'Checking' : 'Installing';
 }
 
-/** The toast a finished install or update shows, and the action it carries. */
 export function installToast(
   result: PluginInfo,
   before: PluginInfo | undefined
@@ -93,7 +86,6 @@ export function installToast(
   return { message: `${result.name} is on` };
 }
 
-/** The title bar tooltip: names and versions of what is ready. */
 export function describePluginUpdatesReady(updates: PluginUpdate[]): string {
   const named = updates.map((u) => `${u.name} ${u.version}`);
   if (named.length === 0) return 'Marketplace';
@@ -107,13 +99,11 @@ const unmarkUpdating = (ids: string[], id: string) => ids.filter((x) => x !== id
 
 type ConsentSlots = Pick<PluginUpdatesState, 'consent' | 'consentQueue'>;
 
-/** Shows the consent now when none is up, otherwise lines it up behind the one showing. */
 export function queueConsent(state: ConsentSlots, next: PendingConsent): ConsentSlots {
   if (!state.consent) return { consent: next, consentQueue: state.consentQueue };
   return { consent: state.consent, consentQueue: [...state.consentQueue, next] };
 }
 
-/** Takes the showing consent away and brings up the next one in line. */
 export function advanceConsent(state: ConsentSlots): ConsentSlots {
   const [next, ...rest] = state.consentQueue;
   return { consent: next ?? null, consentQueue: rest };

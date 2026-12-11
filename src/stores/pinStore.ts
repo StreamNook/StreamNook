@@ -1,16 +1,11 @@
 import { create } from 'zustand';
 
-// Shared pinned-chat state so any component can both READ which messages are
-// currently pinned (to flip a Pin control into Unpin) and REQUEST an immediate
-// refetch after a pin/unpin action — instead of waiting for the 30s poll.
-//
-// ChatWidget owns the actual fetch (`get_pinned_chat_messages`); it pushes the
-// underlying message ids here after each fetch and re-runs the fetch whenever
-// `refreshNonce` changes. Pin/unpin action sites call `requestRefresh()`.
+// Shared pinned-chat state: any component can READ which messages are pinned and
+// REQUEST an immediate refetch after a pin/unpin instead of waiting for the 30s poll.
+// ChatWidget owns the fetch (`get_pinned_chat_messages`), pushes the ids here and
+// re-runs it whenever `refreshNonce` changes.
 interface PinState {
-  /** Underlying chat message ids that are currently pinned (one at a time today). */
   pinnedIds: string[];
-  /** Bumped by any pin/unpin action to make ChatWidget refetch right away. */
   refreshNonce: number;
   setPinnedIds: (ids: string[]) => void;
   requestRefresh: () => void;

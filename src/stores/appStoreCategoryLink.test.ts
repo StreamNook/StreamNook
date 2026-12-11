@@ -100,9 +100,6 @@ afterEach(() => {
 
 describe('openStreamCategory and full screen', () => {
   it('leaves full screen through the window exit, once, and never toggles it', () => {
-    // Fails against the old store, which called the player's toggleFullscreen:
-    // that misses a MultiNook tile and re-enters full screen when the exit has
-    // just run and the store flag has not caught up.
     const toggle = vi.fn();
     registerPlayerControls(playerWith(toggle));
     useAppStore.setState({ isPlayerFullscreen: true });
@@ -120,7 +117,6 @@ describe('openStreamCategory and full screen', () => {
   });
 
   it('logs a nameless category by its id', () => {
-    // Fails against the old store, which logged "Opened category: " with nothing after it.
     get().openStreamCategory({ kind: 'twitch', category: bare('509658') });
     expect(activity).toHaveBeenCalledWith('Opened category: 509658');
     get().openStreamCategory({ kind: 'twitch', category: { id: '1', name: 'Rust', box_art_url: '' } });
@@ -130,7 +126,6 @@ describe('openStreamCategory and full screen', () => {
 
 describe('openCategoryFromLink', () => {
   it('opens the nameless category synchronously, on its Live tab, with Home up', () => {
-    // Fails against the old store: the action does not exist.
     get().openCategoryFromLink('509658');
     expect(get().homeSelectedCategory).toEqual(bare('509658'));
     expect(get().homeActiveTab).toBe('category');
@@ -257,7 +252,6 @@ describe('fillLinkedCategory', () => {
   const named = { id: '1', name: 'Rust', box_art_url: 'https://img.example/rust.jpg' };
 
   it('names each nameless copy of the id in one write', () => {
-    // Fails against the old store: the action does not exist.
     useAppStore.setState({
       homeSelectedCategory: bare('1'),
       homeLastExitedCategory: bare('1'),
@@ -364,7 +358,6 @@ describe('a late answer reaches the store without any screen asking', () => {
   });
 });
 
-/** The text of one store action, from its key to the next one at the same indent. */
 function actionBody(name: string): string {
   const text = readFileSync(resolve(__dirname, 'AppStore.ts'), 'utf8').replace(/\r\n/g, '\n');
   // The interface declares each action first; the implementation is the last match.

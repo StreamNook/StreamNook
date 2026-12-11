@@ -1,16 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Rust keeps a Twitch channel JOINed while any window has claimed it, and a
-// window claims with start_chat / join_chat_channel and lets go with
-// leave_chat_channel. These drive the real store with the Tauri calls and the
-// socket faked, replay the window's calls the way Rust applies them, and check
-// that a channel the window still holds is still claimed at the end.
-//
-// The case that broke: the window's first channel is released and taken back
-// while its first connect is still in flight (a remount does exactly this).
-// The release reached Rust after the connect's claim and PARTed the channel,
-// and the re-acquire rode the in-flight connect without claiming again, so the
-// window held a channel nobody had JOINed and showed no live rows.
+// Rust keeps a Twitch channel JOINed while any window has claimed it. These
+// drive the real store with the Tauri calls and the socket faked, replay the
+// window's start_chat / join_chat_channel / leave_chat_channel calls the way
+// Rust applies them, and check a channel the window still holds stays claimed.
 
 const invokeMock = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
@@ -114,7 +107,6 @@ describe("a window's Twitch claim survives a release and re-acquire", () => {
   it('keeps the first channel claimed when a remount releases and re-takes it mid-connect', async () => {
     const { acquireChannel, releaseChannel, useChatConnectionStore } = await import('./chatConnectionStore');
 
-    // Mount, cleanup, mount again, with nothing awaited in between.
     const mount = acquireChannel('caseoh_', '123', 'twitch');
     const cleanup = releaseChannel('caseoh_', 'twitch');
     const remount = acquireChannel('caseoh_', '123', 'twitch');
@@ -123,7 +115,6 @@ describe("a window's Twitch claim survives a release and re-acquire", () => {
 
     expect(useChatConnectionStore.getState().channels.get('caseoh_')?.refCount).toBe(1);
     expect(rustHolds('caseoh_')).toBe(true);
-    // Still one socket for the window.
     expect(FakeSocket.opened).toHaveLength(1);
   });
 
@@ -178,11 +169,9 @@ describe("a window's Twitch claim survives a release and re-acquire", () => {
     });
     const startCalls = () => invokeMock.mock.calls.filter(([c]) => c === 'start_chat').length;
 
-    // Opened, then closed while its socket is still failing to open.
     const opened = acquireChannel('xqc', '71092938', 'twitch');
     await vi.advanceTimersByTimeAsync(10);
     const closed = releaseChannel('xqc', 'twitch');
-    // Opened again at once.
     const reopened = acquireChannel('xqc', '71092938', 'twitch');
     await vi.advanceTimersByTimeAsync(300);
 
@@ -203,20 +192,17 @@ describe('recent history when a channel is opened before its id is known', () =>
     const { acquireChannel } = await import('./chatConnectionStore');
     const historyCalls = () => invokeMock.mock.calls.filter(([c]) => c === 'load_channel_history');
 
-    // The chat dock (or a blended companion) opens it first, id unknown.
     const first = acquireChannel('lynka', null, 'twitch', { background: true });
     await settle();
     await first;
     expect(historyCalls()).toHaveLength(0);
 
-    // The main chat opens the same channel with its id.
     const main = acquireChannel('lynka', '42', 'twitch');
     await settle();
     await main;
     expect(historyCalls()).toHaveLength(1);
     expect(historyCalls()[0][1]).toMatchObject({ channel: 'lynka' });
 
-    // A third open changes nothing: the id is already known.
     const again = acquireChannel('lynka', '42', 'twitch');
     await settle();
     await again;

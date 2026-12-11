@@ -1,6 +1,5 @@
 // The Recap story's store state (PLAN 7.0, D22) and the Home card's revision
-// rule (T3-1, S2-m6). Every action is called as `?.()` so this file runs
-// against the store before the change and fails on its assertions there.
+// rule (T3-1, S2-m6).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const invokeMock = vi.fn();
@@ -53,7 +52,6 @@ describe('the story state', () => {
     expect(toggle).toHaveBeenCalledTimes(1);
     expect(get().recapStory).toEqual({ year: 2026 });
   });
-  // Catches: today nothing opens a story and Compact View stays on.
 
   it('openRecapStory leaves the window mode alone outside Compact View', () => {
     const toggle = vi.fn();
@@ -62,7 +60,6 @@ describe('the story state', () => {
     expect(toggle).not.toHaveBeenCalled();
     expect(get().recapStory).toEqual({ year: 2025 });
   });
-  // Catches: today `recapStory` stays unset.
 
   it('openRecapStory puts away the layers over Home and brings Home forward', () => {
     const closeSettings = vi.fn(() => useAppStore.setState({ isSettingsOpen: false }));
@@ -72,7 +69,6 @@ describe('the story state', () => {
     expect(get().isHomeActive).toBe(true);
     expect(get().recapStory).toEqual({ year: 2026 });
   });
-  // Catches: from Settings > Profile the story opened under Settings and closed at once.
 
   it('closeRecapStory clears the story and the hold in one write (D22)', () => {
     useAppStore.setState({ recapStory: { year: 2026 }, recapAudioHeld: true });
@@ -82,7 +78,6 @@ describe('the story state', () => {
     off();
     expect(writes).toEqual([[null, false]]);
   });
-  // Catches: today nothing closes the story or releases the hold.
 
   it('the hold is taken only while a story is open', () => {
     useAppStore.setState({ recapStory: { year: 2026 }, recapAudioHeld: false });
@@ -94,7 +89,6 @@ describe('the story state', () => {
     get().setRecapAudioHeld?.(true);
     expect(get().recapAudioHeld).toBe(false);
   });
-  // Catches: today the thank-you video has no hold to set.
 
   it('closeLayersOverHome closes the story and releases its hold', () => {
     useAppStore.setState({ recapStory: { year: 2026 }, recapAudioHeld: true });
@@ -102,7 +96,6 @@ describe('the story state', () => {
     expect(get().recapStory).toBeNull();
     expect(get().recapAudioHeld).toBe(false);
   });
-  // Catches: today a link leaves the story open over the new screen, holding the stream's sound.
 
   it('a held thank-you video writes no setting: a muted viewer stays muted (S2-M2)', () => {
     const settings = get().settings;
@@ -114,7 +107,6 @@ describe('the story state', () => {
     expect(get().settings).toBe(settings);
     expect(invokeMock.mock.calls.filter(([cmd]) => cmd === 'save_settings')).toEqual([]);
   });
-  // Catches: today the hold cannot be taken at all (the first assertion fails).
 });
 
 describe('the Home card follows the revision rule', () => {
@@ -128,7 +120,6 @@ describe('the Home card follows the revision rule', () => {
     snapshot(card(2026), 3);
     expect(get().recapHomeCard).toEqual(card(2026));
   });
-  // Catches: today neither the snapshot nor the push carries the card.
 
   it('a snapshot with recap null clears the card (S2-m6)', () => {
     push(4, card(2026));
@@ -137,7 +128,6 @@ describe('the Home card follows the revision rule', () => {
     expect(get().recapHomeCard).toBeNull();
     expect(get().recapRev).toBe(4);
   });
-  // Catches: today the push is ignored, so the card never shows.
 
   it('a push applies only when newer than the revision held', () => {
     push(5, card(2026));
@@ -147,7 +137,6 @@ describe('the Home card follows the revision rule', () => {
     push(6, null);
     expect(get().recapHomeCard).toBeNull();
   });
-  // Catches: today the push is ignored.
 
   it('a snapshot from a build without the section leaves the card alone', () => {
     push(2, card(2026));
@@ -155,5 +144,4 @@ describe('the Home card follows the revision rule', () => {
     expect(get().recapHomeCard).toEqual(card(2026));
     expect(get().recapRev).toBe(2);
   });
-  // Catches: today the push is ignored, so the first card never arrives.
 });

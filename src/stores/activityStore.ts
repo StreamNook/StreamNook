@@ -11,7 +11,6 @@ import { Logger } from '../utils/logger';
 // can't evict another's history. This store holds only the events the open
 // feed is showing, and drops whatever Rust's caps evict.
 
-/** Where each window used to keep its own copy, moved into Rust once. */
 const LEGACY_STORAGE_KEY = 'sn-activity-history-v1';
 
 interface Appended {
@@ -19,7 +18,6 @@ interface Appended {
   evicted: string[];
 }
 
-/** Hand a window's pre-Rust localStorage history to Rust, then forget it. */
 async function importLegacyHistory(): Promise<void> {
   let raw: string | null = null;
   try {
@@ -42,14 +40,11 @@ async function importLegacyHistory(): Promise<void> {
 interface ActivityState {
   events: ActivityEvent[];
   addEvent: (event: ActivityEvent) => void;
-  /** Purge the stored history for the given composite source keys (in-memory + disk). */
   purgeChannels: (sourceKeys: string[]) => void;
-  /** Purge ALL stored activity. */
   clear: () => void;
   /** Drop the in-memory events to free RAM when the panel closes, WITHOUT touching
    *  the persisted copy. `hydrate()` restores them on reopen. */
   release: () => void;
-  /** Reload events from the persisted store (on panel open, after a release). */
   hydrate: () => void;
 }
 

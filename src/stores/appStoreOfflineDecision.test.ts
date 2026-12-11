@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// What the view does with the answer to "did the stream end": a confirmed end
-// drops the stream's pause and the own-channel memory, any other answer leaves
-// them alone.
-
 const invokeMock = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
 vi.mock('@tauri-apps/api/event', () => ({
@@ -18,7 +14,6 @@ import { clearPauseIntent, forgetOwnChannel, heldPause, holdOwnChannel, notePaus
 
 const stream = { user_login: 'chan', user_name: 'Chan' };
 
-/** A paused own-channel stream, as the player leaves it. */
 function holdStream() {
   forgetOwnChannel();
   clearPauseIntent('main');

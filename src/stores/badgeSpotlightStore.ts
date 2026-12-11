@@ -1,9 +1,7 @@
-// The badge the spotlight card is showing, per window. Every Tauri window has
-// its own JS context, so a click in a popout opens the card in that popout.
-// Twitch, 7TV and StreamNook badges skip the card: they have a full page in the
-// Badges overlay, so a click goes straight there (in main; a popout raises it).
-// Third-party and Kick / YouTube / TikTok badges have no such page, so the card
-// is where their details live.
+// The badge the spotlight card is showing, per window (each Tauri window has its
+// own JS context, so a popout click opens the card in that popout). Badges with
+// a page in the Badges overlay (Twitch, 7TV, StreamNook) skip the card; the
+// rest (third-party, Kick, YouTube, TikTok) show their details here.
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from './AppStore';

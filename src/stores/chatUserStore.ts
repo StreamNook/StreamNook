@@ -37,12 +37,6 @@ import { onePerCategory } from '../utils/chatterBadges';
 import { IS_MOBILE } from '../utils/platform';
 
 /**
- * Represents a user who has chatted in the current channel.
- * Used for @ mention autocomplete suggestions and as the canonical store for
- * a user's 7TV paint + 7TV badge + third-party chat-client badges.
- * Per-message components subscribe to these instead of each maintaining its
- * own useState + fetch effect.
- *
  * Third-party chat-client badges (FFZ / Chatterino / Homies / Chatsen / Chatty /
  * DankChat / BTTV) are resolved here ONCE per unique chatter. For StreamNook
  * members it is their curated loadout (resolved + ownership-checked by the
@@ -56,11 +50,8 @@ export interface ChatUser {
   username: string;
   displayName: string;
   color: string;
-  /** Timestamp of last message - used for sorting by recency */
   lastSeen: number;
-  /** 7TV paint data if available (for decorated display) */
   paint?: any;
-  /** Currently-selected 7TV badge if available */
   seventvBadge?: any;
   /** Third-party chat-client badges resolved to images: a member's curated
    *  loadout, or a non-member's real provider badges. Undefined until resolved;
@@ -80,31 +71,22 @@ export interface ChatUser {
 }
 
 interface ChatUserStore {
-  /** Map of userId -> ChatUser for O(1) lookups */
   users: Map<string, ChatUser>;
-  /** Map of lowercase username -> userId for fast username lookups */
   /** Keyed by `usernameKey`, NOT by the bare name: two platforms can both have
    *  a chatter called "bob" and they are different people. */
   usernameToId: Map<string, string>;
   
-  /**
-   * Add or update a user when they send a message. channelContext is accepted
-   * for call-site compatibility but no longer used (third-party badges are
-   * resolved by twitch_user_id through the Identity API, not by channel).
-   */
   addUser: (
     user: Omit<ChatUser, 'lastSeen' | 'paint' | 'seventvBadge' | 'thirdPartyBadges' | 'atmosphereId' | 'cologne'>,
     channelContext?: { channelId: string; channelName: string },
   ) => void;
   
-  /** Get a user by username (case-insensitive) */
   getUserByUsername: (username: string, provider?: ProviderId) => ChatUser | undefined;
   
   /** Get users matching a search query (prefix match on username/displayName),
    *  `lead` (the room's streamer) first when it matches too */
   getMatchingUsers: (query: string, limit?: number, lead?: ChatUser | null) => ChatUser[];
   
-  /** Clear all users (call when switching channels) */
   clearUsers: () => void;
 }
 
@@ -264,7 +246,7 @@ function ensureThirdPartyResolved(userId: string | undefined) {
   // Chatterino, Homies, Moltorino, Chatsen, Chatty and DankChat all publish
   // Twitch ids and nothing else, and the Rust index is built from them. A
   // namespaced key can therefore only ever miss, so a Kick or YouTube chatter
-  // used to cost one IPC round trip per session to be told nothing.
+  // would cost one IPC round trip per session to be told nothing.
   if (userId.includes(':')) return;
 
   if (isStreamNookUser(userId)) {
@@ -323,7 +305,7 @@ function mergeBttvPro(userId: string, badge: ThirdPartyBadge) {
     const u = state.users.get(userId);
     if (!u) return {};
     const existing = u.thirdPartyBadges ?? [];
-    if (existing.some((b) => b.id === badge.id)) return {}; // already present
+    if (existing.some((b) => b.id === badge.id)) return {};
     // One badge per category: BetterTTV draws a member's other BetterTTV badge
     // before Pro, so that one is the badge they wear.
     if (existing.some((b) => (b.provider ?? '').toLowerCase() === 'bttv')) return {};
@@ -384,7 +366,7 @@ const RESOLVE_TTL_MS = 120_000;
  *     as `kick:12345` has no row under their Twitch id.
  *
  * So the push helpers take both. For a Twitch chatter the two are the same
- * string, which is what keeps every Twitch path byte-identical to before.
+ * string.
  */
 
 // ── Cross-platform identity ──────────────────────────────────────────────────

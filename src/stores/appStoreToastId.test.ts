@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// How addToast treats an id that is already showing: the new toast replaces it
-// in place, and a toast with a different id or none still appends.
-
 const { emit } = vi.hoisted(() => ({ emit: vi.fn(async (_event: string, _payload?: unknown) => {}) }));
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -62,10 +59,8 @@ describe('addToast with an id', () => {
     add('first', 5);
     vi.advanceTimersByTime(4000);
     add('second', 5);
-    // The first toast's deadline passes; the replacement is still showing.
     vi.advanceTimersByTime(1500);
     expect(messages()).toEqual(['second']);
-    // The replacement leaves at its own deadline.
     vi.advanceTimersByTime(4000);
     expect(messages()).toEqual([]);
   });

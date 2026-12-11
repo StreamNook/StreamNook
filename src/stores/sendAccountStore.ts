@@ -16,7 +16,6 @@ interface SendAccountState {
   setSendAsId: (id: string | null) => void;
 }
 
-// The chosen "send as" account persists across restarts so it acts as a default.
 const SEND_AS_KEY = 'streamnook:sendAsAccountId';
 
 function readPersistedSendAsId(): string | null {
@@ -43,7 +42,6 @@ export const useSendAccountStore = create<SendAccountState>((set, get) => ({
     try {
       const accounts = await listAccounts();
       const { sendAsId } = get();
-      // Drop a stale selection if that account was unlinked.
       const stillValid = sendAsId !== null && accounts.some((a) => a.user_id === sendAsId);
       if (!stillValid && sendAsId !== null) persistSendAsId(null);
       set({ accounts, sendAsId: stillValid ? sendAsId : null });

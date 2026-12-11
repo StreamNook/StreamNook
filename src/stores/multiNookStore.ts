@@ -75,7 +75,6 @@ let slotIdSeq = 0;
  *  would destroy a case-sensitive id (utils/providerKey.ts documents which
  *  providers those are). Absent provider means Twitch, so every grid saved
  *  before providers existed keys exactly as it always did. */
-/** The layout setting, with the default for a settings object that predates it. */
 export function currentNookLayout(): MultiNookLayout {
   return useAppStore.getState().settings.multi_nook_layout ?? DEFAULT_MULTI_NOOK_LAYOUT;
 }
@@ -127,7 +126,6 @@ function slotKey(slot: Pick<MultiNookSlot, 'provider' | 'channelLogin'>): string
   return makeKey(slot.provider ?? 'twitch', slot.channelLogin);
 }
 
-/** Same, for a (channel, provider) pair that is not a slot yet. */
 function channelKey(channelLogin: string, provider: ProviderId = 'twitch'): string {
   return makeKey(provider, channelLogin);
 }
@@ -212,8 +210,7 @@ interface MultiNookState {
   recallAnimation: { sourceX: number; sourceY: number; targetX: number; targetY: number; id: number } | null;
   /** Composite key (makeKey) of the card playing the recall animation. */
   materializingKey: string | null;
-  
-  // Actions
+
   toggleMultiNook: () => void;
   triggerAddAnimation: (x: number, y: number, channelLogin: string, provider?: ProviderId) => void;
   triggerRecallAnimation: (channelLogin: string, cardX: number, cardY: number, provider?: ProviderId) => void;
@@ -270,11 +267,9 @@ interface MultiNookState {
    *  (takes over audio + chat) so it behaves like the solo player. Passing the
    *  already-maximized id, or any id while it is maximized, restores the grid. */
   toggleMaximizeSlot: (id: string) => void;
-  /** Directly set (or clear with null) the maximized tile. Used by Esc / teardown. */
   setMaximizedSlot: (id: string | null) => void;
   /** Toggle mute-all on/off. Per-slot muted flags are deliberately left alone. */
   toggleAllMuted: () => void;
-  /** Directly set mute-all. Used by the tile-level break-out (user unmutes a tile by hand). */
   setAllMuted: (muted: boolean) => void;
   dockSlot: (id: string) => void;
   undockSlot: (id: string) => void;
@@ -302,9 +297,7 @@ interface MultiNookState {
   markSlotEnded: (slotId: string) => void;
   patchSlotMeta: (slotId: string, patch: { startedAt?: string; title?: string; gameName?: string }) => void;
   loadPresetChannels: (channels: MultiNookPresetChannel[], mode: 'replace' | 'append', presetId?: string) => Promise<void>;
-  /** Tag the current grid with the preset it was loaded from (null = no equipped preset). Persisted. */
   setActivePresetId: (id: string | null) => Promise<void>;
-  /** Stop and tear down every tile, leaving an empty grid (used by "Stop preset"). Stays in MultiNook. */
   clearAllSlots: () => Promise<void>;
   /** Close every other tile and leave the grid watching this one channel in the
    *  ordinary single-stream player.
@@ -317,11 +310,9 @@ interface MultiNookState {
    *  serves its own relay and never registers) falls back to an ordinary start,
    *  which still works and merely costs the usual load. */
   promoteSlotToSolo: (id: string) => Promise<void>;
-  
-  // Synchronization
+
   resyncAllSlots: () => void;
-  
-  // Persistence
+
   loadStoredSlots: () => void;
   saveSlots: () => Promise<void>;
 }
@@ -707,9 +698,8 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       return;
     }
 
-    // --- replace mode ---
-    // Tear down every live proxy/HLS for the outgoing grid BEFORE swapping slots so
-    // nothing is left running (no orphaned proxies = no leak from loading presets).
+    // Tear down the outgoing grid's proxies before swapping slots, so a loaded
+    // preset leaves none running.
     const outgoing = get().slots;
     void invoke('close_all_nook_popout_windows').catch(() => {});
     try {
@@ -732,9 +722,6 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       );
     }
 
-    // Build fresh slots from the preset's cached metadata, with no per-channel Twitch
-    // round-trip, so a preset opens instantly. First tile is focused/unmuted; the
-    // rest start muted, matching how a normal grid fills in.
     const base = Date.now();
     const newSlots: MultiNookSlot[] = capped.map((ch, i) => ({
       id: `cell-${base}-${i}`,
@@ -752,7 +739,6 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
 
     // streamUrl is intentionally left undefined: MultiNookView's missing-stream
     // loader picks these up and concurrently starts the proxies on the next frame.
-    // Tag the grid with the preset it came from (replace mode = the grid IS this preset).
     set({
       ...EPHEMERAL_LAYOUT_RESET,
       slots: newSlots,
@@ -883,9 +869,6 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
   },
 
   clearAllSlots: async () => {
-    // Stop every live proxy/HLS and drop the grid, but stay in MultiNook (empty
-    // grid). Used by "Stop preset": closes out everything the preset opened
-    // without deleting the preset, and clears the equipped-preset tag.
     const current = get().slots;
     void invoke('close_all_nook_popout_windows').catch(() => {});
     try {
@@ -912,20 +895,16 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
 
   triggerAddAnimation: (x: number, y: number, channelLogin: string, provider: ProviderId = 'twitch') => {
     const id = Date.now();
-    // Start suck-up immediately, delay flying dot until card dissolve finishes (350ms)
     const key = channelKey(channelLogin, provider);
     set({ suckUpKey: key });
-    // Spawn flying dot after suck-up animation completes
     setTimeout(() => {
       set({ flyingAnimation: { x, y, id } });
     }, 350);
-    // Clear suckUpLogin after suck-up animation finishes so card transitions to ghost
     setTimeout(() => {
       if (get().suckUpKey === key) {
         set({ suckUpKey: null });
       }
     }, 400);
-    // Clear flying animation after it completes so it doesn't replay on component remounts
     setTimeout(() => {
       if (get().flyingAnimation?.id === id) {
         set({ flyingAnimation: null });
@@ -936,8 +915,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
   triggerRecallAnimation: (channelLogin: string, cardX: number, cardY: number, provider: ProviderId = 'twitch') => {
     const id = Date.now();
     const key = channelKey(channelLogin, provider);
-    
-    // Get the MultiNook badge position as the flying dot source
+
     const badgeBtn = document.getElementById('multinook-return-button');
     const badgeRect = badgeBtn?.getBoundingClientRect();
     const sourceX = badgeRect ? badgeRect.right - 10 : window.innerWidth / 2;
@@ -948,18 +926,15 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     
     // Then remove the slot — card is no longer "queued" but materializingLogin keeps it in animation mode
     get().removeSlotByLogin(channelLogin, provider);
-    
-    // Spawn reverse flying dot from badge → card position
+
     set({ recallAnimation: { sourceX, sourceY, targetX: cardX, targetY: cardY, id } });
-    
-    // Clean up flying dot after it arrives
+
     setTimeout(() => {
       if (get().recallAnimation?.id === id) {
         set({ recallAnimation: null });
       }
     }, 550);
-    
-    // Clear materializing after animation-delay (550ms) + animation duration (350ms) completes
+
     setTimeout(() => {
       if (get().materializingKey === key) {
         set({ materializingKey: null });
@@ -1010,7 +985,6 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
   },
 
   retrySlot: (id: string) => {
-    // Clear the offline flag and URL so the loader effect re-attempts this proxy.
     set((state) => ({
       slots: state.slots.map((s) => (s.id === id ? { ...s, streamUrl: undefined, loadError: false } : s)),
     }));
@@ -1043,12 +1017,10 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
         set({ activeChatChannelId: pickActiveChatChannel(slotsNow), isChatPinned: false });
       }
 
-      // Ensure Home view is hidden
       if (useAppStore.getState().isHomeActive) {
         useAppStore.getState().toggleHome();
       }
       
-      // Register restored slots for channel points after a short delay
       setTimeout(() => {
         const currentSlots = get().slots;
         if (currentSlots.length > 0) {
@@ -1089,7 +1061,6 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
         isAllMuted: false,
       });
 
-      // Restore Home view if no single stream is playing
       if (!useAppStore.getState().streamUrl) {
         useAppStore.setState({ isHomeActive: true });
       }
@@ -1174,8 +1145,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
 
     // Capture latest state AFTER async operations to prevent race conditions from concurrent adds
     const { slots, saveSlots } = get();
-    
-    // Double check it wasn't added concurrently while we were fetching
+
     if (slots.some((s) => slotKey(s) === addKey)) {
       return;
     }
@@ -1195,15 +1165,13 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       broadcasterType: resolvedBroadcasterType || undefined,
       startedAt: resolvedStartedAt || undefined,
       volume: tileStartVolume(),
-      muted: slots.length > 0, // Auto-mute if it's not the first one
-      isFocused: slots.length === 0, // First slot is focused by default
+      muted: slots.length > 0,
+      isFocused: slots.length === 0,
     };
 
     const newSlots = [...slots, newSlot];
     set({ slots: newSlots });
 
-    // Keep a chat selected: if nothing valid is selected yet (first slot, or the
-    // previous selection is gone), focus the slot we just added.
     if (!isActiveChatValid(newSlots, get().activeChatChannelId)) {
        set({ activeChatChannelId: slotKey(newSlot) });
     }
@@ -1245,8 +1213,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     }
 
     const newSlots = slots.filter(s => s.id !== id);
-    
-    // If we removed the focused slot, all visible slots should unmute since there's no longer a focused slot
+
     if (slotToRemove?.isFocused && newSlots.length > 0) {
       newSlots.forEach(s => {
         if (isGridVisible(s)) {
@@ -1255,17 +1222,12 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       });
     }
     
-    // Removing the maximized tile drops back to the grid.
     if (get().maximizedSlotId === id) {
       set({ maximizedSlotId: null });
     }
 
-    // Removing the last tile also un-equips the preset (the grid is now empty).
     set(newSlots.length === 0 ? { slots: newSlots, activePresetId: null } : { slots: newSlots });
 
-    // Always keep a valid selection: if the active chat is now gone (or was
-    // never set), fall back to the focused/first remaining slot so chat keeps
-    // loading. Resolves to null only when no slots remain.
     if (!isActiveChatValid(newSlots, get().activeChatChannelId)) {
       set({ activeChatChannelId: pickActiveChatChannel(newSlots), isChatPinned: false });
     }
@@ -1333,9 +1295,6 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       }
     }
 
-    // Persist the new quality and clear the URL. MultiNookView's missing-stream
-    // loader re-invokes start_multi_nook at slot.quality and the cell remounts
-    // on the new URL, the same path retrySlot uses.
     set(state => ({
       slots: state.slots.map(s => (s.id === id ? { ...s, quality, streamUrl: undefined, loadError: false } : s)),
     }));
@@ -1771,7 +1730,6 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     const appSettings = useAppStore.getState().settings;
     if (appSettings) {
       if (appSettings.multi_nook_slots && Array.isArray(appSettings.multi_nook_slots)) {
-        // Clean up old minimized state on load - anything that was explicitly minimized
         const cleanedSlots = appSettings.multi_nook_slots
           // The gate applies to what comes BACK off disk too. A grid saved while
           // a platform was allowed, or edited by hand, must not restore a tile
@@ -1788,8 +1746,6 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
             delete cleaned.poppedOut;
             return cleaned as MultiNookSlot;
           });
-        // Seed the chat selection so a restored grid opens with chat loading,
-        // not blank. Restore the equipped-preset tag so the toolbar icon matches.
         set({
           slots: cleanedSlots,
           activeChatChannelId: pickActiveChatChannel(cleanedSlots),
@@ -1806,7 +1762,6 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
   },
 
   saveSlots: async () => {
-    // Save to settings.json via AppStore
     // Strip ephemeral fields (proxy URL, load state, and the live stream title,
     // which would be stale the moment the streamer edits it)
     const cleanSlots = get().slots.map(s => {

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // A chat tab that is not shown holds its frames in Rust. When more arrived than
-// Rust kept, the window used to empty the tab; it now keeps the rows it showed
-// and fills the span between them and the backlog from recent history.
+// Rust kept, the window keeps the rows it showed and fills the span between
+// them and the backlog from recent history.
 
 const invokeMock = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
@@ -52,7 +52,6 @@ class FakeSocket {
   close() {
     this.readyState = FakeSocket.CLOSED;
   }
-  /** A frame from Rust. */
   frame(data: string) {
     this.onmessage?.({ data });
   }

@@ -30,7 +30,7 @@ export const useChannelStateStore = create<ChannelStateStore>((set, get) => ({
     // line until its numbers next changed. A channel this window is watching
     // takes the update even before its first state arrives.
     const current = get().channels.get(login) ?? (localWatchers.has(login) ? emptyState(login) : null);
-    if (!current) return; // not watched from this window
+    if (!current) return;
     const next: ChannelState = { ...current };
     switch (update.section) {
       case 'viewers':

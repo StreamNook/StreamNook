@@ -43,7 +43,6 @@ describe('Rust-owned chat_design fields in the store', () => {
     expect(invokeMock).toHaveBeenCalledWith('patch_settings', expect.anything());
   });
 
-  // Fails without the change: the action does not exist.
   it('setRustOwnedChatDesign sets only the Rust-owned fields and invokes nothing', () => {
     hold({ hidden_badge_providers: [], font_size: 14 });
     useAppStore.getState().setRustOwnedChatDesign({ hidden_badge_providers: ['dankchat'], font_size: 30 } as never);

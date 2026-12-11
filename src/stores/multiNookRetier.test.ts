@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { MultiNookLayout, MultiNookSlot } from '../types';
 
-// Rust is the other side of every call here; each test says what it answers.
 const invoke = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invoke(...a) }));
 const appState: { settings: { multi_nook_layout?: MultiNookLayout }; addToast: () => void } = {

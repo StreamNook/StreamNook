@@ -19,35 +19,28 @@ import type { BackendChatMessage } from '../services/twitchChat';
 import { EMPTY_ROOM_STATE } from './chatConnectionStore';
 import { Logger } from '../utils/logger';
 
-/** What Rust answers a tick with (`ReplayStep`). */
 interface ReplayStep {
   /** Drop every replay row before adding `rows` (a seek, or the first rows). */
   reset: boolean;
   rows: BackendChatMessage[];
-  /** Chat for this point is still being fetched. */
   loading: boolean;
   error: string | null;
 }
 
-const VISIBLE_MAX = 200; // rendered-message cap (headroom for scroll-back)
-const TICK_MS = 750; // playhead report interval
+const VISIBLE_MAX = 200;
+const TICK_MS = 750;
 // A seek the buffer cannot answer is fetched on the first report after the
-// scrubbing stops. Reporting again this soon after one keeps the old settle time.
+// scrubbing stops.
 const SEEK_SETTLE_MS = 400;
 
-/** Which chat a VOD shows: its replay, or the channel's live chat. */
 export type ReplayShowing = 'replay' | 'live';
 
 interface ReplayStore {
-  /** True while a VOD replay session is active (drives the VOD Chat / Live Chat switch). */
   active: boolean;
-  /** Bumped on each `beginVodReplay`. */
   sessionId: number;
-  /** Bumped whenever `messages` changes; the list memo keys off this. */
   version: number;
   messages: BackendChatMessage[];
   error: string | null;
-  /** The VOD Chat / Live Chat switch. A new session always starts on replay. */
   showing: ReplayShowing;
   /** Bumped on every reset step (a seek, or a session's first rows), so a chat
    *  list's hover pause takes the new rows for a new view. */
@@ -64,14 +57,13 @@ export const useVodReplayStore = create<ReplayStore>(() => ({
   resets: 0,
 }));
 
-/** The VOD Chat / Live Chat switch. Replay keeps running underneath live, so
- *  switching back catches up to the playhead at once. */
+/** Replay keeps running underneath live, so switching back catches up to the
+ *  playhead at once. */
 export function setVodReplayShowing(showing: ReplayShowing): void {
   useVodReplayStore.setState({ showing });
   if (showing === 'replay') tick();
 }
 
-// --- session state (module-scoped, non-reactive) -----------------------------
 interface Session {
   id: string;
   login: string;
@@ -137,7 +129,6 @@ function apply(step: ReplayStep): void {
     if (useVodReplayStore.getState().error !== error) useVodReplayStore.setState({ error });
     return;
   }
-  // A fresh array, so the list memo re-renders.
   const messages = visible;
   useVodReplayStore.setState((s) => ({
     messages,
@@ -176,7 +167,6 @@ function tick(): void {
     });
 }
 
-/** Ends the session on this side; the caller tells Rust when it should. */
 function resetLocal(): void {
   if (ticker) {
     clearInterval(ticker);
@@ -216,7 +206,6 @@ export function clipReplayWindow(
   return { startOffset: Math.max(0, vodOffset), endOffset: vodOffset + (durationSeconds ?? 60) };
 }
 
-/** What a replay session needs to be recreated. See `snapshotReplaySession`. */
 export interface ReplaySession {
   id: string;
   login: string;
@@ -236,7 +225,7 @@ export interface BeginReplayOptions {
   getTime?: () => number | null;
 }
 
-/** Start a replay session. `login` keys the channel's third-party emote set for parsing.
+/** `login` keys the channel's third-party emote set for parsing.
  *  Safe to call over an existing session (Rust's begin replaces it). */
 export function beginVodReplay(id: string, login: string, opts?: BeginReplayOptions): void {
   resetLocal();
@@ -272,7 +261,6 @@ export function beginVodReplay(id: string, login: string, opts?: BeginReplayOpti
     });
 }
 
-/** Tear down the active replay session (called on stopStream / VOD swap). */
 export function stopVodReplay(): void {
   const had = session !== null;
   resetLocal();
@@ -280,9 +268,7 @@ export function stopVodReplay(): void {
   useVodReplayStore.setState({ active: false, messages: [], error: null });
 }
 
-/** The session currently driving replay, or null when nothing is running.
- *
- *  There is one session at a time, so a surface that takes it over temporarily (the
+/** There is one session at a time, so a surface that takes it over temporarily (the
  *  clip modal opening on top of a VOD the user is already watching) has to be able to
  *  put back what it interrupted. Without this, closing that modal leaves the VOD playing
  *  with dead chat. */
@@ -291,8 +277,7 @@ export function snapshotReplaySession(): ReplaySession | null {
   return { ...session };
 }
 
-/** Put back a session captured with `snapshotReplaySession`. Null just stops replay.
- *  Re-seeds from the player's current position, the same way a seek resync does, so the
+/** Null just stops replay. Re-seeds from the player's current position, the same way a seek resync does, so the
  *  restored VOD picks up where it now is rather than where it was. */
 export function restoreReplaySession(previous: ReplaySession | null): void {
   if (!previous) {

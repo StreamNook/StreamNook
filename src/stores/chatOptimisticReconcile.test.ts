@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { DUPLICATE_BYPASS_SUFFIX, sameSentContent, varyRepeat } from '../utils/sentContent';
 
 // The emote picker leaves "name " in the compose box; Twitch echoes "name".
-// Before this helper the optimistic row and the echo compared unequal whenever
-// the IRC echo beat the Helix id stamp, and your own message showed twice.
 describe('sameSentContent', () => {
   it('ignores the trailing space the emote picker leaves behind', () => {
     expect(sameSentContent('catJAM ', 'catJAM')).toBe(true);
@@ -27,9 +25,8 @@ describe('sameSentContent', () => {
   });
 });
 
-// Twitch refuses a line identical to the one right before it. Repeats used to
-// carry the suffix every time, so the third copy matched the second and was
-// dropped ("it only works for 2 messages").
+// Twitch refuses a line identical to the one right before it, so a repeat must
+// not carry the same suffix as the copy before it.
 describe('varyRepeat', () => {
   const varied = `hi${DUPLICATE_BYPASS_SUFFIX}`;
 

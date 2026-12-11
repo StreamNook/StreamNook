@@ -91,7 +91,6 @@ async function settle() {
   for (let i = 0; i < 10; i += 1) await vi.advanceTimersByTimeAsync(250);
 }
 
-/** Open the channel as a background hold (held back) with its emotes loaded. */
 async function openParked(channel: string) {
   const store = await import('./chatConnectionStore');
   const opening = store.acquireChannel(channel, '42', 'twitch', { background: true });

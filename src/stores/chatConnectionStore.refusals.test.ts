@@ -84,7 +84,6 @@ function frame(payload: unknown) {
   FakeSocket.opened[0].onmessage?.({ data: JSON.stringify(payload) });
 }
 
-/** The row id the store gave its `n`th send. */
 function localIdOf(n: number): string {
   return String((calls('send_chat_message')[n][1] as { localId?: string }).localId);
 }

@@ -117,7 +117,6 @@ describe('discord presence feed', () => {
   });
 
   it('a failed generation read does not stop the feed', async () => {
-    // The first invoke is the generation read (listening is not an invoke).
     h.invoke.mockImplementationOnce(async () => {
       throw new Error('ipc');
     });

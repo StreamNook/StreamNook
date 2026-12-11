@@ -78,7 +78,6 @@ beforeEach(() => {
 
 describe('closeLayersOverHome', () => {
   it.each(layers)('$name goes through its own closer, once', ({ open, closer, args }) => {
-    // Fails against the old store: the action does not exist.
     const spy = vi.fn();
     useAppStore.setState({ ...open, [closer]: spy });
     get().closeLayersOverHome();
@@ -239,7 +238,6 @@ describe('App overlay block', () => {
   }
 
   it('lists every root the block mounts, each classified', () => {
-    // Fails the moment App.tsx mounts a root that is not in ROOTS.
     const found = roots();
     expect(found.filter((n) => !(n in ROOTS))).toEqual([]);
   });

@@ -110,7 +110,6 @@ let readers = 0;
 let generation = 0;
 let unlisten: (() => void) | null = null;
 
-/** Takes `next` when it is newer than what is held. True when it was taken. */
 export function applyWatchDrops(next: WatchDropsSnapshot | null | undefined): boolean {
   if (!next || !next.view) return false;
   if (current && next.rev <= current.rev) return false;
@@ -174,16 +173,13 @@ const subscribeNothing = (): (() => void) => () => {};
  *  chat with the setting off holds no listener. */
 export const subscribeFor = (enabled: boolean) => (enabled ? subscribe : subscribeNothing);
 
-/** The drops model while `enabled`, else null. */
 export function useWatchDrops(enabled = true): WatchDropsSnapshot | null {
   const getter = enabled ? getWatchDrops : getNothing;
   return useSyncExternalStore(subscribeFor(enabled), getter, getter);
 }
 
-/** For tests: how many readers hold the listener. */
 export const watchDropsReaders = (): number => readers;
 
-/** For tests only. */
 export function resetWatchDropsForTest(): void {
   current = null;
   changeListeners.clear();

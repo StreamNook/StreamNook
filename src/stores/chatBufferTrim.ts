@@ -1,27 +1,7 @@
 /**
  * Chat buffer capping, kept pure so it can be unit-tested without the store.
- *
- * Every chat row (plain chat, subs, gift bombs, redemptions, raids) shares one
- * capped buffer per channel. Two rules shape the cap:
- *
- * 1. Event retention: a burst of low-value rows (a mass-gift's children, a
- *    sub-bot posting one line per sub, plain spam) must not evict the recent
- *    high-value events with it. `trimWithEventRetention` keeps the last `limit`
- *    rows AND rescues up to EVENT_RETAIN event rows from just before that
- *    window. A rescued row is re-pinned on every later trim until
- *    EVENT_LOOKBACK further live messages have arrived; after that it scrolls
- *    off like anything else. The buffer therefore never exceeds
- *    `limit + EVENT_RETAIN`.
- *
- * 2. Resume decay: while the user is scrolled up the buffer may hold
- *    CHAT_BUFFER_SIZE rows above the cap. On resume that overflow is released a
- *    few rows per flush (`resumeFlushLimit`) instead of in one cut, so the
- *    scrollback the user just read does not vanish mid-glide. The allowance is
- *    tracked as its own number and decays independently of the buffer length:
- *    deriving it from `messages.length` let rescued event rows feed back into
- *    the limit, and a channel with six or more pinned events then grew by one
- *    row per flush for the rest of the session (measured: 100 rows to 1,150 in
- *    six minutes on a busy channel, DOM nodes 3k to 29k, JS heap 33 MB to 80 MB).
+ * Event rows are rescued from a burst of low-value rows, so the buffer never exceeds `limit + EVENT_RETAIN`.
+ * The resume allowance decays on its own counter, never derived from `messages.length` (rescued rows fed back into the limit and the buffer grew without bound).
  */
 
 /** Extra rows allowed while a channel is paused (scrolled up). */
@@ -37,9 +17,7 @@ export const EVENT_RETAIN = 30;
  */
 export const EVENT_LOOKBACK = 600;
 
-// A copy of Rust's `chat_row_view::RETAINED_MSG_IDS`, pinned by the Rust test
-// `the_web_retention_list_matches`. Rows the rule engine evaluated carry
-// `metadata.retain` instead, and only rows it never saw read this.
+// Rows the rule engine evaluated carry `metadata.retain` instead, and only rows it never saw read this.
 const EVENT_MSG_IDS = new Set([
   'sub', 'resub', 'subgift', 'submysterygift', 'anonsubgift', 'anonsubmysterygift',
   'raid', 'unraid', 'viewermilestone', 'announcement', 'bitsbadgetier', 'charitydonation',
@@ -84,17 +62,14 @@ export function trimWithEventRetention(messages: any[], limit: number, liveCount
     if (typeof liveCount === 'number') {
       const base = rescueBase.get(m);
       if (base === undefined) rescueBase.set(m, liveCount);
-      else if (liveCount - base > EVENT_LOOKBACK) continue; // had its extra time; let it go
-    }
+      else if (liveCount - base > EVENT_LOOKBACK) continue;    }
     rescued.push(m);
   }
   if (rescued.length === 0) return recentTail;
-  rescued.reverse(); // newest-first scan back to chronological order
+  rescued.reverse();
   return rescued.concat(recentTail);
 }
 
-/** The slice fields this module reads and updates. Kept structural so the
- *  policy can be exercised without constructing a whole store slice. */
 export interface ChatBufferState {
   isPausedForBuffer: boolean;
   resumeOverflow: number;
@@ -105,9 +80,7 @@ export interface ChatBufferState {
  * single direct push (own sends, NOTICEs, redemptions). Paused: the full
  * scrollback cushion. Not paused: the cap plus whatever post-resume allowance
  * is left, decayed one step as a side effect — so every live path drains the
- * cushion at the same gentle rate. A path that computed its own limit instead
- * (the old `pushMessage`) cut the whole cushion in one step, which is the
- * visible jump the decay exists to avoid.
+ * cushion at the same gentle rate.
  */
 export function liveAppendLimit(state: ChatBufferState, historyMax: number): number {
   if (state.isPausedForBuffer) return historyMax + CHAT_BUFFER_SIZE;
@@ -130,17 +103,11 @@ export function currentBufferLimit(state: ChatBufferState, historyMax: number): 
   return historyMax + cushion;
 }
 
-/** Overflow allowance to record when a channel resumes from paused. */
 export function resumeOverflowFor(bufferLength: number, historyMax: number): number {
   return Math.max(0, Math.min(CHAT_BUFFER_SIZE, bufferLength - historyMax));
 }
 
-/**
- * The cap for one flush of a channel that is not paused. Decays the remaining
- * post-resume allowance by RESUME_DECAY_PER_FLUSH and returns the limit plus
- * the allowance left for next time. Always at least `historyMax`, never more
- * than `historyMax + CHAT_BUFFER_SIZE`.
- */
+/** Always at least `historyMax`, never more than `historyMax + CHAT_BUFFER_SIZE`. */
 export function resumeFlushLimit(
   historyMax: number,
   resumeOverflow: number,

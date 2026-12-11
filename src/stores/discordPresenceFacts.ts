@@ -48,8 +48,7 @@ export interface GridInput {
   slots: MultiNookSlot[];
 }
 
-/** The grid's tiles, or null when the grid is closed or empty.
- *  `chatFocusedId` is the id of the slot whose chat the grid shows. */
+/** `chatFocusedId` is the id of the slot whose chat the grid shows. */
 export function gridFacts(input: GridInput, chatFocusedId: string | null): SlotFacts[] | null {
   if (!input.isMultiNookActive || input.slots.length === 0) return null;
   return input.slots.map((s) => ({
@@ -79,7 +78,6 @@ export interface MediaInput {
   > | null;
 }
 
-/** The player's facts while it shows a clip, a VOD or an offline room, else null. */
 export function mediaFacts(m: MediaInput): MediaFacts | null {
   const type = m.currentMediaType;
   if (type !== 'clip' && type !== 'video' && type !== 'offline_chat') return null;
@@ -99,11 +97,8 @@ export function mediaFacts(m: MediaInput): MediaFacts | null {
 }
 
 export interface SenderDeps {
-  /** Sends one value: `(gen, seq, value)` to the command. */
   send: (gen: number, seq: number, value: unknown) => Promise<WriteResult>;
-  /** The page generation now held. */
   gen: () => number;
-  /** Reads the page generation again from Rust. */
   refreshGen: () => Promise<void>;
   /** Schedules a retry; returns a cancel. Injected for tests. */
   later: (fn: () => void, ms: number) => () => void;
@@ -179,7 +174,6 @@ export function createSender<T>(deps: SenderDeps): Sender<T> {
       if (json === newest()) return;
       queued = { json, value };
       if (cancelRetry) {
-        // A change retries at once.
         cancelRetry();
         cancelRetry = null;
       }

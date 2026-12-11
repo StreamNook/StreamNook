@@ -17,7 +17,6 @@ export interface ResolvedPayload {
 }
 
 export interface PendingSend {
-  /** The encrypted body, kept for retry. */
   token: string;
   nonce: string;
   addedAt: number;
@@ -43,7 +42,6 @@ export interface RoomSession {
   lastReadTs: number;
   /** lastReadTs captured when the view was last entered (the "New" divider). */
   dividerTs: number;
-  /** Optimistic sends awaiting their server echo, keyed by local message id. */
   pending: Record<string, PendingSend>;
 }
 
@@ -70,7 +68,6 @@ export function emptySession(channelId: string, lastReadTs: number): RoomSession
 
 interface ModRoomStoreState {
   sessions: Record<string, RoomSession>;
-  /** Per-channel composer drafts, so toggling views or channels keeps them. */
   drafts: Record<string, string>;
   setDraft: (channelId: string, value: string) => void;
   /** Manager-only: create/replace a session wholesale. */

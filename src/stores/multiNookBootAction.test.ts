@@ -51,8 +51,6 @@ beforeEach(() => {
 
 describe('toggleMultiNook while the app boots', () => {
   it('entering the grid tells Rust the page acted, once, with the stamp it has heard', async () => {
-    // Fails against the old store: nothing in MultiNook notes the action, and
-    // the watch on the app store cannot see this store's flag.
     await usemultiNookStore.getState().toggleMultiNook();
     await noticeWorkSettled();
     expect(superseded()).toHaveLength(1);

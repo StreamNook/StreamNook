@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// A chat that opens commits its newest history rows first and the older ones a
-// frame later, so the first paint is a handful of rows rather than the whole
-// backlog mounting at once. A backfill after an outage stays a single step.
-
 const invokeMock = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}), emit: vi.fn() }));
@@ -54,7 +50,6 @@ class FakeSocket {
   close() {
     this.readyState = FakeSocket.CLOSED;
   }
-  /** A frame from Rust. */
   frame(data: string) {
     this.onmessage?.({ data });
   }
@@ -80,12 +75,10 @@ function row(id: string, at: number) {
 
 type Row = ReturnType<typeof row>;
 
-/** `count` history rows, oldest first: H001, H002, ... */
 function historyRows(count: number): Row[] {
   return Array.from({ length: count }, (_, i) => row(`H${String(i + 1).padStart(3, '0')}`, T0 + i * 100));
 }
 
-/** A promise the test settles by hand, standing in for Rust's answer. */
 function gate<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((r) => {
@@ -131,7 +124,6 @@ function ids(messages: unknown[]): string[] {
 const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => `H${String(from + i).padStart(3, '0')}`);
 
-/** Opens the channel with two live rows already held behind the history. */
 async function openWithLiveRows() {
   const { acquireChannel, useChatConnectionStore } = await import('./chatConnectionStore');
   const opening = acquireChannel('openroom', '42', 'twitch');

@@ -19,9 +19,7 @@ export interface TooltipState {
   /** Swap the text of the tooltip on screen when `id` owns it (a toggle's
    *  label right after its click). Does nothing for any other tooltip. */
   updateContent: (id: string, content: string, gap?: number) => void;
-  /** Whether `id` has a show pending or is the tooltip on screen now. */
   isArmed: (id: string) => boolean;
-  // A unique ID or ref to track which element triggered the tooltip
   triggerId: string | null;
 }
 
@@ -76,7 +74,6 @@ export const useTooltipStore = create<TooltipState>((set, get) => ({
       pendingShows.clear();
     }
     set((state) => {
-      // If an ID is provided, only hide if it matches the currently active triggerId.
       if (id && state.triggerId !== id) {
         return state;
       }

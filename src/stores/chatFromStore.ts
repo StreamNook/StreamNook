@@ -1,16 +1,7 @@
 // Which platform's chat a streamer's chat panel shows ("Chat from").
-//
-// Rust owns the choice (`ChannelLinkGroup.chat_from`) and validates it
-// (`channel_link_service::chat_from_of`: combined chat on, the member still in
-// the group, its platform not switched off in Settings). This store is only the
-// page's copy of the ANSWER, per channel it was asked from, so the app shell
-// (which picks the chat pane) and the chat header's menu read one value and
-// never disagree.
-//
-// Keyed by the channel the question was asked FROM, because the streamer is
-// addressed by any of their channels: asking from Twitch and from YouTube are
-// two entries with one answer. A change therefore re-asks every key it holds,
-// rather than patching only the one the click came from.
+// Rust owns the choice (`ChannelLinkGroup.chat_from`, validated by `channel_link_service::chat_from_of`);
+// this store is only the page's copy of the ANSWER, so the app shell and the chat header's menu never disagree.
+// Keyed by the channel the question was asked FROM, so a change re-asks every key it holds.
 
 import { useEffect } from 'react';
 import { create } from 'zustand';
@@ -21,8 +12,7 @@ import { Logger } from '../utils/logger';
 import type { ProviderId } from '../types/providers';
 import type { LinkMember } from '../types';
 
-/** The room the panel shows for this streamer, as Rust stored it. `channel` is
- *  verbatim (a YouTube id is case-sensitive). */
+/** `channel` is verbatim (a YouTube id is case-sensitive). */
 export interface ChatFromChoice {
   provider: ProviderId;
   channel: string;
@@ -66,7 +56,6 @@ async function ask(provider: ProviderId, channel: string): Promise<void> {
   }
 }
 
-/** Ask again for every channel this store has been asked about. */
 export function refreshChatFrom(): void {
   for (const key of Object.keys(useChatFromStore.getState().byKey)) {
     const i = key.indexOf(':');
@@ -84,8 +73,7 @@ useAppStore.subscribe((s, prev) => {
   settingsTimer = setTimeout(refreshChatFrom, 400);
 });
 
-/** Choose which linked platform's chat the panel shows for the streamer that
- *  owns (provider, channel); null goes back to Combined. */
+/** `member` null goes back to Combined. */
 export async function setChatFrom(
   provider: ProviderId,
   channel: string,
@@ -103,8 +91,7 @@ export async function setChatFrom(
   }
 }
 
-/** The room to show for the streamer behind (provider, channel), or null for
- *  Combined. Free while combined chat is off: nothing is asked of Rust. */
+/** Null means Combined. Free while combined chat is off: nothing is asked of Rust. */
 export function useChatFrom(provider: ProviderId, channel: string | null | undefined): ChatFromChoice | null {
   const enabled = useAppStore((s) => s.settings.chat_blend?.enabled === true);
   const key = enabled && channel ? makeKey(provider, channel) : '';

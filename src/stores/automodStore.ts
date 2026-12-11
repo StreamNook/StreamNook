@@ -26,25 +26,20 @@ export interface HeldMessage {
   label?: string;
 }
 
-/** A held message once decided: the row folds to Rust's one line. */
 export interface DecidedHeld {
   held: HeldMessage;
   status: string;
-  /** "Allowed Gus's held message". */
   line: string | null;
   moderator: string | null;
 }
 
-/** A held message as a chat row draws it. */
 export interface HeldRowData {
   held: HeldMessage;
-  /** The folded line once decided; null while it waits. */
+  /** Null while the message waits. */
   line: string | null;
-  /** The moderator who decided it. */
   by: string | null;
 }
 
-/** How many decided rows a channel keeps for its folded lines. */
 const DECIDED_CAP = 50;
 
 interface AutomodState {

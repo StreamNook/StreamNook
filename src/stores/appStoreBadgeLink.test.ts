@@ -33,7 +33,6 @@ describe('openTwitchBadge', () => {
   });
 
   it('sets no pending badge: the store holds no badge target and no way to take one', () => {
-    // Fails against the old store, which held the badge in a field and handed it out once.
     get().openTwitchBadge('clover', '2');
     expect(Object.keys(get())).not.toContain('badgesOverlayInitial' + 'TwitchBadge');
     expect(Object.keys(get())).not.toContain('consumeInitial' + 'TwitchBadge');

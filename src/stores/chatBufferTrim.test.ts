@@ -18,7 +18,6 @@ let seq = 0;
 const chat = () => ({ id: `m${++seq}`, content: 'hi' });
 const sub = () => ({ id: `e${++seq}`, metadata: { msg_type: 'resub', system_message: 'x resubscribed' } });
 
-/** Simulates flushPending for an unpaused channel: one flush per batch of `perFlush` live rows. */
 function runLive(messages: any[], flushes: number, perFlush: number, makeRow: () => any) {
   let liveCount = messages.length;
   let resumeOverflow = 0;
@@ -44,7 +43,6 @@ describe('isEventRow', () => {
   });
 
   it('reads the retention Rust stamped on an evaluated row', () => {
-    // The list would rescue a raid; the stamp says no.
     expect(isEventRow({ metadata: { rules_evaluated: true, msg_type: 'raid' } })).toBe(false);
     expect(isEventRow({ metadata: { rules_evaluated: true, retain: true } })).toBe(true);
   });
@@ -68,19 +66,16 @@ describe('trimWithEventRetention', () => {
     let messages: any[] = [pinned];
     for (let i = 0; i < HISTORY_MAX; i++) messages.push(chat());
     let liveCount = messages.length;
-    // First trim rescues it and dates the rescue.
     messages.push(chat());
     liveCount++;
     messages = trimWithEventRetention(messages, HISTORY_MAX, liveCount);
     expect(messages[0]).toBe(pinned);
-    // Still pinned while inside the lookback allowance.
     for (let i = 0; i < EVENT_LOOKBACK; i++) {
       messages.push(chat());
       liveCount++;
       messages = trimWithEventRetention(messages, HISTORY_MAX, liveCount);
     }
     expect(messages[0]).toBe(pinned);
-    // One more message past the allowance and it scrolls off.
     messages.push(chat());
     liveCount++;
     messages = trimWithEventRetention(messages, HISTORY_MAX, liveCount);
@@ -91,9 +86,6 @@ describe('trimWithEventRetention', () => {
 
 describe('unpaused live flushes stay bounded', () => {
   it('a channel with pinned events does not grow one row per flush (regression)', () => {
-    // Six events at the head is exactly the shape that used to grow forever:
-    // the old limit was max(historyMax, length - RESUME_DECAY_PER_FLUSH), so
-    // each flush dropped 5 rows and rescued 6 back.
     const messages: any[] = [];
     for (let i = 0; i < 6; i++) messages.push(sub());
     for (let i = 0; i < HISTORY_MAX; i++) messages.push(chat());
@@ -145,12 +137,6 @@ describe('resume decay', () => {
   });
 });
 
-/**
- * The store's own sequence, exercised through the shared policy: pause, let the
- * buffer grow into the cushion, resume, then keep appending. `kind` picks which
- * live path each step uses — a coalesced flush or a single direct push — because
- * the bug this covers was one path computing its own limit.
- */
 function runResumeSequence(kind: 'flush' | 'push' | 'mixed') {
   const state = { isPausedForBuffer: false, resumeOverflow: 0 };
   let messages: any[] = [];
@@ -161,12 +147,10 @@ function runResumeSequence(kind: 'flush' | 'push' | 'mixed') {
     liveCount += n;
     messages = trimWithEventRetention(messages, limit, liveCount);
   };
-  // Fill to the cap, then pause and grow into the cushion.
   append(HISTORY_MAX);
   state.isPausedForBuffer = true;
   for (let i = 0; i < CHAT_BUFFER_SIZE + 40; i++) append(1);
   const pausedLength = messages.length;
-  // Resume exactly as setChannelPaused does.
   state.resumeOverflow = resumeOverflowFor(messages.length, HISTORY_MAX);
   state.isPausedForBuffer = false;
   const lengths: number[] = [];
@@ -189,20 +173,17 @@ describe('the live-append policy is shared by every path', () => {
     (kind) => {
       const { pausedLength, lengths } = runResumeSequence(kind);
       expect(pausedLength).toBe(HISTORY_MAX + CHAT_BUFFER_SIZE);
-      // Never a one-step collapse: the biggest single drop is the decay step.
       let prev = pausedLength;
       for (const len of lengths) {
         expect(prev - len).toBeLessThanOrEqual(RESUME_DECAY_PER_FLUSH);
         prev = len;
       }
-      // ...and it does land back on the cap rather than hovering above it.
       expect(lengths[lengths.length - 1]).toBe(HISTORY_MAX);
     },
   );
 
   it('a direct push straight after a resume does not cut the cushion (regression)', () => {
     const state = { isPausedForBuffer: false, resumeOverflow: CHAT_BUFFER_SIZE };
-    // The old pushMessage used a bare historyMax here, dropping 150 rows at once.
     expect(liveAppendLimit(state, HISTORY_MAX)).toBe(
       HISTORY_MAX + CHAT_BUFFER_SIZE - RESUME_DECAY_PER_FLUSH,
     );
