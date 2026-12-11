@@ -94,6 +94,10 @@ multi-nook://tile-ended
 multichat-popout-closed
 my-clips://changed
 new-favorite-drops
+nook-popout-action
+nook-popout-audio
+nook-popout-closed
+nook-popout-sync
 notice-action-pending
 nuke://changed
 own-accolades-changed

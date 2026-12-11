@@ -2296,6 +2296,18 @@ pub fn run() {
             #[cfg(desktop)]
             open_multichat_window,
             #[cfg(desktop)]
+            open_nook_popout_window,
+            #[cfg(desktop)]
+            get_nook_popout_seed,
+            #[cfg(desktop)]
+            sync_nook_popout_seed,
+            #[cfg(desktop)]
+            close_nook_popout_window,
+            #[cfg(desktop)]
+            close_all_nook_popout_windows,
+            #[cfg(desktop)]
+            nook_popout_action,
+            #[cfg(desktop)]
             commands::notification_mirror::mirror_notification,
             #[cfg(desktop)]
             commands::notification_mirror::open_mirrored_notification,
@@ -3453,6 +3465,9 @@ pub fn run() {
                 services::chat_dock_live::release_window(&app_handle, &label);
                 // The emote menu closes with the chat window it types into.
                 commands::emote_palette::on_window_gone(&app_handle, &label);
+                if label.starts_with("nook-popout-") {
+                    commands::popout_window::on_nook_popout_destroyed(&app_handle, &label);
+                }
                 // Tell popouts the main window is gone so their Go Live control
                 // flips to "Live Chat" (standalone). Mirrors `main-ready`, which
                 // the main window emits when it boots.
@@ -3470,6 +3485,7 @@ pub fn run() {
                     let _ = app_handle.emit("main-closed", ());
                     #[cfg(target_os = "linux")]
                     commands::twitch::linux_overlays::close_with_main(&app_handle);
+                    commands::popout_window::close_all_nook_popouts(&app_handle);
                     // Always: the teardown stops the stream and the grid and, for a
                     // keep-alive close, ends the watch session.
                     services::background_mode::note_main_destroyed(&app_handle);
@@ -3549,6 +3565,7 @@ pub fn run() {
                                 let _ = main_win.emit("main-hiding-to-tray", ());
                                 // A hidden owner does not hide its owned windows.
                                 commands::emote_palette::on_window_gone(&app_handle, "main");
+                                commands::popout_window::close_all_nook_popouts(&app_handle);
                                 #[cfg(target_os = "linux")]
                                 commands::twitch::linux_overlays::hide_with_main(&app_handle);
                                 let _ = main_win.hide();

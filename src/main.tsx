@@ -22,6 +22,7 @@ const MultiChatWindow = lazy(() => import('./components/multichat/MultiChatWindo
 const ChatOverlayWindow = lazy(() => import('./components/multichat/ChatOverlayWindow'));
 const PluginWindowHost = lazy(() => import('./plugins-ui/PluginWindowHost.tsx'));
 const EmotePaletteWindow = lazy(() => import('./components/chat/EmotePaletteWindow.tsx'));
+const NookPopoutWindow = lazy(() => import('./components/multi-nook/NookPopoutWindow.tsx'));
 // Linux only (see the mount below); lazy so the other desktops never load it.
 const LinuxResizeEdges = lazy(() => import('./components/LinuxResizeEdges.tsx'));
 // Popout-window and tray plumbing. These used to be unconditional side-effect
@@ -100,31 +101,22 @@ localStorage.removeItem('streamnook_whatsnew_cache_v2');
 // it renders; a reloaded page must not keep the old page's claim.
 void import('./utils/whisperClaim').then((m) => m.clearWhisperClaim());
 
-// Pinned mentions (SN-284): while the setting is on, this window reports its
-// input and its chat stacks to Rust; while it is off nothing is sent. The emote
-// palette reports input only (Rust credits it to the window it serves).
-void import('./utils/pinPresence').then((m) =>
-  m.startPinPresence({ surfaces: !window.location.hash.startsWith('#/emote-palette') }),
-);
-
-// A plain target="_blank" link nothing else handled opens in the browser.
-void import('./utils/externalLinkNet').then((m) => m.installExternalLinkNet());
-
-// Route based on URL hash. Profile-card windows, the StreamNook MultiChat
-// popout, and ui-plugin popout windows share the same bundle as the main App;
-// main.tsx picks the root component to render.
 const hash = window.location.hash;
 const isProfileCard = hash.startsWith('#/profile');
 const isMultiChat = hash.startsWith('#/multichat');
 const isChatOverlay = hash.startsWith('#/chat-overlay');
 const isPluginWindow = hash.startsWith('#/plugin/');
 const isEmotePalette = hash.startsWith('#/emote-palette');
+const isNookPopout = hash.startsWith('#/nook-popout');
 
-// The main window beats so a page that freezes leaves a [PageHang] line.
-if (!IS_MOBILE && !isProfileCard && !isMultiChat && !isChatOverlay && !isPluginWindow && !isEmotePalette) {
+void import('./utils/pinPresence').then((m) =>
+  m.startPinPresence({ surfaces: !isEmotePalette && !isNookPopout }),
+);
+
+void import('./utils/externalLinkNet').then((m) => m.installExternalLinkNet());
+
+if (!IS_MOBILE && !isProfileCard && !isMultiChat && !isChatOverlay && !isPluginWindow && !isEmotePalette && !isNookPopout) {
   void import('./utils/pageHeartbeat').then((m) => m.startPageHeartbeat());
-  // The main window listens for the song a window with no player asks about
-  // (/song in a MultiChat window or a chat popout), from its first moment.
   void import('./utils/songListening').then((m) => m.installSongIdentifyHost());
 }
 
@@ -216,7 +208,7 @@ const paint = () => root.render(
   <React.StrictMode>
     <MotionScope>
       <Suspense fallback={null}>
-        {isEmotePalette ? <EmotePaletteWindow /> : isChatOverlay ? <ChatOverlayWindow /> : isMultiChat ? <MultiChatWindow /> : isPluginWindow ? <PluginWindowHost /> : isProfileCard ? <ProfileCardPage /> : useNextMobileShell ? <MobileApp /> : <App />}
+        {isEmotePalette ? <EmotePaletteWindow /> : isNookPopout ? <NookPopoutWindow /> : isChatOverlay ? <ChatOverlayWindow /> : isMultiChat ? <MultiChatWindow /> : isPluginWindow ? <PluginWindowHost /> : isProfileCard ? <ProfileCardPage /> : useNextMobileShell ? <MobileApp /> : <App />}
         {/* Linux: the borderless windows' resize border, which the X11
             window has none of (LinuxResizeEdges says why). Every window page
             gets it; a window that cannot be resized renders nothing. */}

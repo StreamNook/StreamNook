@@ -15,7 +15,7 @@ import { Columns3, LayoutGrid, PanelBottom, PanelRight, PictureInPicture2 } from
 import { Tooltip } from '../ui/Tooltip';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 import { useAppStore } from '../../stores/AppStore';
-import { usemultiNookStore } from '../../stores/multiNookStore';
+import { isGridVisible, usemultiNookStore } from '../../stores/multiNookStore';
 import { DEFAULT_MULTI_NOOK_LAYOUT, type MultiNookLayoutMode } from '../../types';
 import { nookLayout } from './nookLayout';
 import { useTuckHold } from './tuckReveal';
@@ -127,7 +127,7 @@ function LayoutPreview({ mode, count, share }: { mode: MultiNookLayoutMode; coun
 
 export default function MultiNookLayoutPicker() {
   const layout = useAppStore((s) => s.settings.multi_nook_layout) ?? DEFAULT_MULTI_NOOK_LAYOUT;
-  const visibleCount = usemultiNookStore((s) => s.slots.filter((x) => !x.isMinimized).length);
+  const visibleCount = usemultiNookStore((s) => s.slots.filter(isGridVisible).length);
   const draftShare = usemultiNookStore((s) => s.draftShare);
   const { setLayout, setDraftShare, resetLayoutSizing } = usemultiNookStore.getState();
   const [isOpen, setIsOpen] = useState(false);

@@ -9,7 +9,7 @@ import { useContextMenuStore } from '../../stores/contextMenuStore';
 import { useAppStore } from '../../stores/AppStore';
 import { useMediaHeld } from '../../utils/mediaHold';
 import { buildProviderUrl } from '../../utils/streamProvider';
-import { qualityLabel } from '../../utils/quality';
+import { attachPlyrQualityMenu, updatePlyrQualityLabel } from './plyrQualityMenu';
 import { prepareSettingsMenu } from '../../utils/plyrSettingsMenu';
 import { liveStillUrl, useMediaGlow } from '../../utils/mediaGlow';
 import { useFlat } from '../../utils/lowPower';
@@ -35,7 +35,7 @@ import { TwitchVerifiedMark } from '../ui/TwitchGlyph';
 import { ProviderLogo } from '../ProviderLogo';
 import { OfflineCard } from '../OfflineRoomScreen';
 import { useOfflineRoom } from '../../hooks/useOfflineRoom';
-import { ArrowLeftRight, GripHorizontal, Undo2, Loader2, Maximize2, Minimize2, Plus, Check, Radio, CircleAlert } from 'lucide-react';
+import { ArrowLeftRight, ExternalLink, GripHorizontal, Undo2, Loader2, Maximize2, Minimize2, Plus, Check, Radio, CircleAlert } from 'lucide-react';
 import type { SizeTier } from './nookLayout';
 import { Heart, HeartBreak, X as XIcon } from 'phosphor-react';
 import { Logger } from '../../utils/logger';
@@ -127,7 +127,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
   // here subscribed this tile to the WHOLE store, which meant any mutation
   // (including a volume drag on a sibling tile) re-rendered every tile in the
   // grid. Zustand actions keep the same identity for the store's lifetime.
-  const { toggleFocusSlot, toggleMaximizeSlot, makeMainSlot, dockSlot, removeSlot, changeSlotQuality, setSlotAudioBoost, retrySlot, addSlot, dismissSlotRaid } =
+  const { toggleFocusSlot, toggleMaximizeSlot, makeMainSlot, dockSlot, popOutSlot, removeSlot, changeSlotQuality, setSlotAudioBoost, retrySlot, addSlot, dismissSlotRaid } =
     usemultiNookStore.getState();
 
   // The raid card offers the raided channel as a new tile, never in place of
@@ -351,116 +351,25 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
     };
   }, [streamUrl, id, channelLogin, provider]);
 
-  // Inject a Quality submenu into this tile's Plyr settings gear — mirrors the
-  // single player. Selecting a quality restarts only this tile's proxy via
-  // changeSlotQuality (which briefly reloads the cell at the new quality).
   const updateQualityMenu = useCallback(() => {
     const player = playerRef.current as unknown as { elements?: { container?: HTMLElement } } | null;
     const container = player?.elements?.container;
     if (!container || availableQualities.length === 0) return;
 
-    const settingsMenu = container.querySelector('.plyr__menu');
-    if (!settingsMenu) return;
-
-    // Remove any previously injected quality menu/button before re-adding
-    settingsMenu.querySelector('[data-quality-menu]')?.remove();
-    settingsMenu.querySelector('[data-plyr="quality"]')?.remove();
-
-    const settingsHome = settingsMenu.querySelector('[role="menu"]');
-    if (!settingsHome) return;
-
-    const displayedQuality = slot.quality || 'best';
-    // "Auto" names the rendition Rust's link governor has this tile on.
-    const autoNow = usemultiNookStore.getState().tileAutoQuality[id];
-    // A small tile under the small-tile cap plays below the quality it keeps
-    // for when it is large again; say so rather than show a quality it is not
-    // playing.
-    const capNote = slot.startedCap ? ` · ${slot.startedCap}p while small` : '';
-
-    const qualityMenuItem = document.createElement('button');
-    qualityMenuItem.className = 'plyr__control plyr__control--forward';
-    qualityMenuItem.setAttribute('data-plyr', 'quality');
-    qualityMenuItem.setAttribute('type', 'button');
-    qualityMenuItem.setAttribute('role', 'menuitem');
-    qualityMenuItem.innerHTML = `<span>Quality<span class="plyr__menu__value">${qualityLabel(displayedQuality, autoNow)}${capNote}</span></span>`;
-    qualityMenuItem.addEventListener('click', () => {
-      const submenu = settingsMenu.querySelector('[data-quality-menu]');
-      if (submenu) {
-        settingsHome.setAttribute('hidden', '');
-        submenu.removeAttribute('hidden');
-      }
-    });
-
-    const speedOption = settingsHome.querySelector('[data-plyr="speed"]');
-    if (speedOption) {
-      settingsHome.insertBefore(qualityMenuItem, speedOption);
-    } else {
-      settingsHome.appendChild(qualityMenuItem);
-    }
-
-    const qualitySubmenu = document.createElement('div');
-    qualitySubmenu.setAttribute('role', 'menu');
-    qualitySubmenu.setAttribute('data-quality-menu', '');
-    qualitySubmenu.setAttribute('hidden', '');
-    qualitySubmenu.innerHTML = `
-      <button class="plyr__control plyr__control--back" type="button" data-plyr="back">
-        <span>Quality</span>
-      </button>
-      ${availableQualities
-        .map(
-          (quality) => `
-        <button
-          class="plyr__control"
-          type="button"
-          data-quality="${quality}"
-          role="menuitemradio"
-          aria-checked="${quality.toLowerCase() === displayedQuality.toLowerCase() ? 'true' : 'false'}"
-        >
-          <span>${qualityLabel(quality)}</span>
-        </button>`
-        )
-        .join('')}
-    `;
-
-    const menuContainer = settingsMenu.querySelector('.plyr__menu__container');
-    menuContainer?.appendChild(qualitySubmenu);
-
-    qualitySubmenu.querySelector('[data-plyr="back"]')?.addEventListener('click', () => {
-      qualitySubmenu.setAttribute('hidden', '');
-      settingsHome.removeAttribute('hidden');
-    });
-
-    qualitySubmenu.querySelectorAll('[data-quality]').forEach((btn) => {
-      if (btn.getAttribute('data-plyr') === 'back') return;
-      btn.addEventListener('click', () => {
-        const selected = btn.getAttribute('data-quality');
-        if (!selected) return;
-
-        qualitySubmenu.querySelectorAll('[data-quality]').forEach((b) => {
-          if (b.getAttribute('data-plyr') !== 'back') b.setAttribute('aria-checked', 'false');
-        });
-        btn.setAttribute('aria-checked', 'true');
-
-        const valueSpan = settingsHome.querySelector('[data-plyr="quality"] .plyr__menu__value');
-        if (valueSpan) valueSpan.textContent = qualityLabel(selected);
-
-        qualitySubmenu.setAttribute('hidden', '');
-        settingsHome.removeAttribute('hidden');
-
-        changeSlotQuality(id, selected);
-      });
+    attachPlyrQualityMenu({
+      container,
+      availableQualities,
+      currentQuality: slot.quality,
+      autoQuality: usemultiNookStore.getState().tileAutoQuality[id],
+      startedCap: slot.startedCap,
+      onSelectQuality: (selected) => changeSlotQuality(id, selected),
     });
   }, [availableQualities, slot.quality, slot.startedCap, id, changeSlotQuality, playerRef]);
 
-  // Rust moved this tile's "Auto" to another rendition: only the label
-  // changes, so an open menu stays where it is.
   const tileAuto = usemultiNookStore((s) => s.tileAutoQuality[id]);
   useEffect(() => {
     const player = playerRef.current as unknown as { elements?: { container?: HTMLElement } } | null;
-    const value = player?.elements?.container?.querySelector('[data-plyr="quality"] .plyr__menu__value');
-    if (!value) return;
-    const capNote = slot.startedCap ? ` · ${slot.startedCap}p while small` : '';
-    value.textContent = `${qualityLabel(slot.quality || 'best', tileAuto)}${capNote}`;
+    updatePlyrQualityLabel(player?.elements?.container, slot.quality, tileAuto, slot.startedCap);
   }, [tileAuto, slot.quality, slot.startedCap, playerRef]);
 
   // Add the quality submenu once this tile knows its qualities.
@@ -1021,7 +930,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
           </div>
 
           {/* Controls Overlay - Top Right */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 z-20">
             {/* Live alerts, left of Follow so its arrival never moves Follow. */}
             {showFollowButton && (
               <LiveAlertBell
@@ -1126,6 +1035,19 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
                   aria-label="Make main"
                 >
                   <ArrowLeftRight className={`${full ? 'w-4 h-4' : 'w-3.5 h-3.5'} text-white`} />
+                </button>
+              </Tooltip>
+            )}
+
+            {full && (
+              <Tooltip content="Pop out to window" delay={200} side="top">
+                <button
+                  type="button"
+                  aria-label="Pop out to window"
+                  onClick={() => void popOutSlot(id)}
+                  className={glassButton}
+                >
+                  <ExternalLink className="w-4 h-4 text-white" />
                 </button>
               </Tooltip>
             )}

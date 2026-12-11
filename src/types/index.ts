@@ -1623,7 +1623,36 @@ export interface MultiNookSlot {
   startedCap?: number | null; // Ephemeral: the small-tile cap this tile's stream was started under (null = its own quality). A change means a restart. Not persisted.
   startedAt?: string;
   audioBoost?: AudioBoostSettings; // This tile's own Audio Boost. Absent: the tile uses the player's video_player.audio_boost until it is changed on the tile. Named on the Rust MultiNookSlot too.
+  poppedOut?: boolean;
 }
+
+export interface NookPopoutSeed {
+  slotId: string;
+  provider: ProviderId;
+  channelLogin: string;
+  channelId?: string;
+  channelName?: string;
+  profileImageUrl?: string;
+  title?: string;
+  gameName?: string;
+  broadcasterType?: string;
+  streamUrl?: string;
+  volume: number;
+  muted: boolean;
+  allMuted: boolean;
+  quality?: string;
+  startedAt?: string;
+  offline?: boolean;
+  loadError?: boolean;
+  raid?: MultiNookRaid;
+}
+
+export type NookPopoutAction =
+  | { kind: 'remove' }
+  | { kind: 'retry' }
+  | { kind: 'change_quality'; quality: string }
+  | { kind: 'add_raid_target' }
+  | { kind: 'dismiss_raid' };
 
 /** A raid out of a MultiNook tile, as Rust emits it on `multi-nook://raid`
  *  (services/multi_nook_raids.rs). `source_id` is the tile's channel. */

@@ -22,7 +22,7 @@ import {
   rectSortingStrategy,
   rectSwappingStrategy,
 } from '@dnd-kit/sortable';
-import { ArrowUpFromLine } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpFromLine, ExternalLink } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
 import { MultiNookCell } from './MultiNookCell';
 import MultiNookToolbar from './MultiNookToolbar';
@@ -30,13 +30,13 @@ import { MultiNookTutorial } from './MultiNookTutorial';
 import { MultiNookTileMenu } from './MultiNookTileMenu';
 import { MultiNookSliceChats, type SliceChat } from './MultiNookSliceChat';
 import { MultiNookSplitGutters } from './MultiNookSplitGutters';
-import { activeChatSlot, currentNookLayout, usemultiNookStore } from '../../stores/multiNookStore';
+import { activeChatSlot, currentNookLayout, isGridVisible, usemultiNookStore } from '../../stores/multiNookStore';
 import { useTutorialStore } from '../../stores/tutorialStore';
 import { acquireChannel, releaseChannel } from '../../stores/chatConnectionStore';
 import { Logger } from '../../utils/logger';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { DEFAULT_MULTI_NOOK_LAYOUT, type MultiNookPipRect, type MultiNookRaid, type MultiNookSlot, type MultiNookTileMeta } from '../../types';
+import { DEFAULT_MULTI_NOOK_LAYOUT, type MultiNookPipRect, type MultiNookRaid, type MultiNookSlot, type MultiNookTileMeta, type NookPopoutAction } from '../../types';
 import { useAppStore } from '../../stores/AppStore';
 import {
   GAP,
@@ -99,6 +99,7 @@ export const MultiNookView: React.FC = () => {
     setDraftPipRects,
     setResizingLayout,
     bringPipToFront,
+    popInSlot,
   } = usemultiNookStore.getState();
   const layout = useAppStore((s) => s.settings.multi_nook_layout) ?? DEFAULT_MULTI_NOOK_LAYOUT;
   const mainLayout = layout.mode === 'main_row' || layout.mode === 'main_column';
@@ -107,8 +108,9 @@ export const MultiNookView: React.FC = () => {
   const rowWeights = draftRowWeights ?? layout.row_weights ?? null;
   const sliceVideoShare = draftSliceVideoShare ?? layout.slice_video_share ?? null;
   const pipRects = draftPipRects ?? layout.pip_rects ?? null;
-  const visibleSlots = useMemo(() => slots.filter((s) => !s.isMinimized), [slots]);
+  const visibleSlots = useMemo(() => slots.filter(isGridVisible), [slots]);
   const minimizedSlots = useMemo(() => slots.filter((s) => s.isMinimized), [slots]);
+  const poppedOutSlots = useMemo(() => slots.filter((s) => s.poppedOut), [slots]);
   const slotKeys = useMemo(
     () => visibleSlots.map((s) => makeKey(s.provider ?? 'twitch', s.channelLogin)),
     [visibleSlots],
@@ -150,7 +152,8 @@ export const MultiNookView: React.FC = () => {
       string,
       { channel: string; provider: ProviderId; channelId: string | null }
     >();
-    for (const s of visibleSlots) {
+    for (const s of slots) {
+      if (s.isMinimized) continue;
       const provider = s.provider ?? 'twitch';
       desired.set(makeKey(provider, s.channelLogin), {
         channel: s.channelLogin,
@@ -174,7 +177,7 @@ export const MultiNookView: React.FC = () => {
         );
       }
     }
-  }, [visibleSlots]);
+  }, [slots]);
 
   // Release every background connection when leaving MultiNook.
   useEffect(() => {
@@ -275,6 +278,58 @@ export const MultiNookView: React.FC = () => {
     });
     return () => {
       void unlisten.then((fn) => fn());
+    };
+  }, []);
+
+  useEffect(() => {
+    const unlistenClosed = listen<{ slotId: string }>('nook-popout-closed', (e) => {
+      if (e.payload?.slotId) {
+        usemultiNookStore.getState().markSlotPoppedIn(e.payload.slotId);
+      }
+    });
+    const unlistenAudio = listen<{ slotId: string; volume: number; muted: boolean }>(
+      'nook-popout-audio',
+      (e) => {
+        if (e.payload?.slotId) {
+          usemultiNookStore
+            .getState()
+            .applyPopoutAudio(e.payload.slotId, e.payload.volume, e.payload.muted);
+        }
+      },
+    );
+    const unlistenAction = listen<{ slotId: string; action: NookPopoutAction }>(
+      'nook-popout-action',
+      (e) => {
+        const payload = e.payload;
+        if (!payload?.slotId || !payload.action) return;
+        const store = usemultiNookStore.getState();
+        switch (payload.action.kind) {
+          case 'remove':
+            void store.removeSlot(payload.slotId);
+            break;
+          case 'retry':
+            store.retrySlot(payload.slotId);
+            break;
+          case 'change_quality':
+            void store.changeSlotQuality(payload.slotId, payload.action.quality);
+            break;
+          case 'add_raid_target': {
+            const slot = store.slots.find((s) => s.id === payload.slotId);
+            if (slot?.raid?.target_login) {
+              void store.addSlot(slot.raid.target_login);
+            }
+            break;
+          }
+          case 'dismiss_raid':
+            store.dismissSlotRaid(payload.slotId);
+            break;
+        }
+      },
+    );
+    return () => {
+      void unlistenClosed.then((fn) => fn());
+      void unlistenAudio.then((fn) => fn());
+      void unlistenAction.then((fn) => fn());
     };
   }, []);
 
@@ -698,7 +753,7 @@ export const MultiNookView: React.FC = () => {
   // With a small-tile quality cap, a tile that changes role (made main, moved
   // to the strip, spotlighted, docked) restarts at its new size's quality.
   // Without one this finds nothing to do.
-  const roleKey = `${layout.mode}|${layout.small_quality_cap ?? ''}|${maximizedSlotId ?? ''}|${visibleSlots.map((s) => s.id).join(',')}`;
+  const roleKey = `${layout.mode}|${layout.small_quality_cap ?? ''}|${maximizedSlotId ?? ''}|${visibleSlots.map((s) => s.id).join(',')}|${poppedOutSlots.map((s) => s.id).join(',')}`;
   useEffect(() => {
     void reconcileTileCaps();
   }, [roleKey, reconcileTileCaps]);
@@ -796,6 +851,18 @@ export const MultiNookView: React.FC = () => {
   }, [flipping, dimensions]);
 
   const dockedCount = minimizedSlots.length;
+  const poppedOutCount = poppedOutSlots.length;
+  const trayCount = dockedCount + poppedOutCount;
+  const tuckTooltip =
+    poppedOutCount > 0 && dockedCount > 0
+      ? `${dockedCount} docked, ${poppedOutCount} popped out`
+      : poppedOutCount > 0
+        ? poppedOutCount === 1
+          ? '1 stream popped out'
+          : `${poppedOutCount} streams popped out`
+        : dockedCount === 1
+          ? t('multinook-tuck-docked-one')
+          : t('multinook-tuck-docked-many', { count: dockedCount });
 
   return (
     <div className="flex flex-col h-full bg-background relative overflow-hidden">
@@ -820,14 +887,10 @@ export const MultiNookView: React.FC = () => {
 
         {tucked && (
           <Tooltip
-            content={
-              dockedCount === 1
-                ? t('multinook-tuck-docked-one')
-                : t('multinook-tuck-docked-many', { count: dockedCount })
-            }
+            content={tuckTooltip}
             side="bottom"
             delay={300}
-            disabled={dockedCount === 0 || reveal.shown}
+            disabled={trayCount === 0 || reveal.shown}
           >
             <button
               ref={bandRef}
@@ -841,12 +904,12 @@ export const MultiNookView: React.FC = () => {
               <span
                 aria-hidden
                 className={`relative mt-[2px] h-[3px] w-9 rounded-full transition-colors ${
-                  dockedCount > 0 ? 'bg-accent' : 'bg-textPrimary/25 group-hover:bg-textPrimary/55'
+                  trayCount > 0 ? 'bg-accent' : 'bg-textPrimary/25 group-hover:bg-textPrimary/55'
                 }`}
               >
-                {dockedCount > 0 && (
+                {trayCount > 0 && (
                   <span className="absolute left-full top-1/2 ml-1.5 -translate-y-1/2 text-[9px] font-bold leading-none tabular-nums text-accent">
-                    {dockedCount}
+                    {trayCount}
                   </span>
                 )}
               </span>
@@ -861,10 +924,41 @@ export const MultiNookView: React.FC = () => {
           onPointerLeave={tucked ? () => setPointerTile(null) : undefined}
         >
           {visibleSlots.length === 0 && !showUndockZone ? (
-            <MultiNookTutorial />
+            poppedOutSlots.length > 0 ? (
+              <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.04] ring-1 ring-white/10">
+                  <ExternalLink size={20} className="text-accent" />
+                </div>
+                <div className="space-y-1">
+                  <h2 className="text-base font-semibold text-textPrimary">
+                    {minimizedSlots.length > 0
+                      ? 'Streams are popped out or docked'
+                      : 'All streams are popped out'}
+                  </h2>
+                  <p className="text-xs text-textSecondary">
+                    {poppedOutSlots.length === 1
+                      ? '1 stream is open in its own window.'
+                      : `${poppedOutSlots.length} streams are open in their own windows.`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    for (const s of poppedOutSlots) {
+                      void popInSlot(s.id);
+                    }
+                  }}
+                  className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold chrome-glaze chrome-glaze--control text-textPrimary hover:text-white"
+                >
+                  <ArrowDownLeft size={14} />
+                  Pop all back in
+                </button>
+              </div>
+            ) : (
+              <MultiNookTutorial />
+            )
           ) : (
             <div className="w-full h-full relative">
-              {/* Undock drop zone — overlays the grid when dragging a docked pill */}
               {showUndockZone && (
                 <UndockDropZone dropId={UNDOCK_DROP_ID} />
               )}
@@ -946,16 +1040,15 @@ export const MultiNookView: React.FC = () => {
                     />
                   )}
                 </AnimatePresence>
-
-                {/* Keep minimized streams mounted in the DOM to avoid HLS cold-start buffering */}
-                {minimizedSlots.map((slot) => (
-                  <div key={slot.id} className="hidden">
-                    <MultiNookCell slot={slot} />
-                  </div>
-                ))}
               </div>
             </div>
           )}
+
+          {minimizedSlots.map((slot) => (
+            <div key={slot.id} className="hidden">
+              <MultiNookCell slot={slot} />
+            </div>
+          ))}
         </div>
       </DndContext>
 

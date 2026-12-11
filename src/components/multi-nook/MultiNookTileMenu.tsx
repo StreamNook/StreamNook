@@ -14,10 +14,11 @@ import {
   Loader2,
   Radio,
   ArrowLeftRight,
+  ExternalLink,
   PictureInPicture2,
 } from 'lucide-react';
 import { useContextMenuStore } from '../../stores/contextMenuStore';
-import { usemultiNookStore } from '../../stores/multiNookStore';
+import { isGridVisible, usemultiNookStore } from '../../stores/multiNookStore';
 import { useAppStore } from '../../stores/AppStore';
 import { shareLinkFor } from '../../utils/shareLink';
 import { Logger } from '../../utils/logger';
@@ -118,7 +119,7 @@ const MultiNookTileMenuOpen: React.FC = () => {
   // the pointer whatever height it ends up being. A tile menu is opened near the
   // bottom of the grid often enough for this to matter on every other click.
   const MENU_WIDTH = 210;
-  const ESTIMATED_HEIGHT = 468;
+  const ESTIMATED_HEIGHT = 504;
   const EDGE_GAP = 8;
   const viewportWidth = typeof window === 'undefined' ? 0 : window.innerWidth;
   const viewportHeight = typeof window === 'undefined' ? 0 : window.innerHeight;
@@ -144,6 +145,7 @@ const MultiNookTileMenuOpen: React.FC = () => {
     toggleMaximizeSlot,
     dockSlot,
     undockSlot,
+    popOutSlot,
     removeSlot,
     toggleFocusSlot,
     makeMainSlot,
@@ -154,7 +156,7 @@ const MultiNookTileMenuOpen: React.FC = () => {
   const canMakeMain =
     (layoutMode === 'main_row' || layoutMode === 'main_column' || layoutMode === 'pip') &&
     !isDocked &&
-    slots.find((s) => !s.isMinimized)?.id !== slotId;
+    slots.find(isGridVisible)?.id !== slotId;
   const tileVideo = !isDocked ? findTileVideo(slotId) : null;
   const canNativePip =
     typeof document !== 'undefined' &&
@@ -337,6 +339,16 @@ const MultiNookTileMenuOpen: React.FC = () => {
         )}
 
         <div className="mx-2 my-1 h-px bg-white/[0.06]" />
+
+        {!slot.poppedOut && (
+          <button
+            onClick={run(() => void popOutSlot(slotId))}
+            className={`${ROW} hover:!text-accent`}
+          >
+            <ExternalLink size={16} />
+            <span>Pop out stream</span>
+          </button>
+        )}
 
         <button onClick={handlePopOutChat} className={`${ROW} hover:!text-accent`}>
           <MessageSquarePlus size={16} />

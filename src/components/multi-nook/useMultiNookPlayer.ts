@@ -76,6 +76,10 @@ interface UseMultiNookPlayerProps {
   isMinimized: boolean;
   startedAt?: string;
   hideUptime?: boolean;
+  isAllMuted?: boolean;
+  onAudioChange?: (patch: { volume: number; muted?: boolean; liftAllMuted?: boolean }) => void;
+  onRetry?: () => void;
+  disableKeyboard?: boolean;
 }
 
 export const useMultiNookPlayer = ({
@@ -86,6 +90,10 @@ export const useMultiNookPlayer = ({
   isMinimized,
   startedAt,
   hideUptime,
+  isAllMuted,
+  onAudioChange,
+  onRetry,
+  disableKeyboard,
 }: UseMultiNookPlayerProps) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
@@ -123,8 +131,19 @@ export const useMultiNookPlayer = ({
   // needs to read have to arrive through a ref or it keeps a stale value.
   const isMinimizedRef = useRef(isMinimized);
   isMinimizedRef.current = isMinimized;
+  const onAudioChangeRef = useRef(onAudioChange);
+  const onRetryRef = useRef(onRetry);
+  const isAllMutedRef = useRef(Boolean(isAllMuted));
+  const disableKeyboardRef = useRef(Boolean(disableKeyboard));
   const startedAtRef = useRef(startedAt);
   const hideUptimeRef = useRef(Boolean(hideUptime));
+
+  useEffect(() => {
+    onAudioChangeRef.current = onAudioChange;
+    onRetryRef.current = onRetry;
+    isAllMutedRef.current = Boolean(isAllMuted);
+    disableKeyboardRef.current = Boolean(disableKeyboard);
+  }, [onAudioChange, onRetry, isAllMuted, disableKeyboard]);
 
   // The player build below runs once per stream URL, when the manifest (or the native metadata)
   // arrives, and reads the mute and volume through these, so a mute or a hold that changed after
@@ -347,6 +366,29 @@ export const useMultiNookPlayer = ({
     // here: nothing while the media is held (read now, when the event arrives), and the mute only
     // when it was the viewer's (utils/mediaHold.ts, syncTileVolume).
     const saveTileVolume = (player: Plyr) => {
+      if (onAudioChangeRef.current) {
+        const sync = syncTileVolume(
+          { volume: player.volume, muted: player.muted },
+          {
+            held: false,
+            slot: { isMinimized: false },
+            isAllMuted: isAllMutedRef.current,
+            appliedMuted: appliedMutedRef.current,
+          },
+        );
+        appliedMutedRef.current = sync.appliedMuted;
+        if (
+          sync.patch &&
+          (sync.patch.muted !== undefined || sync.patch.volume !== volumeRef.current)
+        ) {
+          onAudioChangeRef.current({
+            volume: sync.patch.volume ?? player.volume,
+            muted: sync.patch.muted,
+            liftAllMuted: sync.liftAllMuted,
+          });
+        }
+        return;
+      }
       const store = usemultiNookStore.getState();
       const sync = syncTileVolume(
         { volume: player.volume, muted: player.muted },
@@ -538,6 +580,7 @@ export const useMultiNookPlayer = ({
             // true OS fullscreen (see syncTauriWindowFullscreen). Without this a
             // tile's fullscreen only fills the borderless window up to the taskbar.
             fullscreen: { enabled: true, fallback: 'force', iosNative: false },
+            ...(disableKeyboardRef.current ? { keyboard: { focused: false, global: false } } : {}),
             i18n: PLYR_FULLSCREEN_I18N,
             storage: { enabled: false }
           });
@@ -671,7 +714,8 @@ export const useMultiNookPlayer = ({
                 if (hlsRef.current !== hls) return; // the tile moved on meanwhile
                 if (restart) {
                   Logger.warn(`[MultiNook-${streamId}] codec failed to decode; restarting on a tier this device plays`);
-                  usemultiNookStore.getState().retrySlot(streamId);
+                  if (onRetryRef.current) onRetryRef.current();
+                  else usemultiNookStore.getState().retrySlot(streamId);
                 } else if (unsupported) {
                   setError(CODEC_UNPLAYABLE);
                 } else {
@@ -797,7 +841,8 @@ export const useMultiNookPlayer = ({
         },
         restart: (why: string) => {
           Logger.warn(`[MultiNook-${streamId}] ${why}`);
-          usemultiNookStore.getState().retrySlot(streamId);
+          if (onRetryRef.current) onRetryRef.current();
+          else usemultiNookStore.getState().retrySlot(streamId);
         },
       });
       video.addEventListener('playing', () => {
@@ -864,6 +909,7 @@ export const useMultiNookPlayer = ({
             // true OS fullscreen (see syncTauriWindowFullscreen). Without this a
             // tile's fullscreen only fills the borderless window up to the taskbar.
             fullscreen: { enabled: true, fallback: 'force', iosNative: false },
+            ...(disableKeyboardRef.current ? { keyboard: { focused: false, global: false } } : {}),
             i18n: PLYR_FULLSCREEN_I18N,
             storage: { enabled: false }
           });

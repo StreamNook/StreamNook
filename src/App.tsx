@@ -15,7 +15,7 @@ import DynamicIsland from './components/DynamicIsland';
 import ChannelAboutReveal from './components/ChannelAboutReveal';
 import ChatWidget from './components/ChatWidget';
 import MainProviderChat from './components/MainProviderChat';
-import { activeChatSlot } from './stores/multiNookStore';
+import { activeChatSlot, isGridVisible } from './stores/multiNookStore';
 import { streamProvider } from './utils/streamProvider';
 import { useFollowsStore, type ProviderStreamRow } from './stores/followsStore';
 import type { ProviderFollow } from './types';
@@ -455,7 +455,7 @@ function App() {
   // Sliced gives every tile its own chat under it, so the shared panel steps
   // aside; it is back while one tile fills the space, which has no slice chat.
   const nookSlicesHaveChat = usemultiNookStore(
-    (s) => !s.slots.some((x) => x.id === s.maximizedSlotId && !x.isMinimized),
+    (s) => s.slots.some(isGridVisible) && !s.slots.some((x) => x.id === s.maximizedSlotId && isGridVisible(x)),
   ) && settings.multi_nook_layout?.mode === 'sliced';
   const userChatHidden = usemultiNookStore((s) => s.isChatHidden);
   const isChatHidden = userChatHidden || nookSlicesHaveChat;
@@ -640,7 +640,7 @@ function App() {
   const multiNookSlots = usemultiNookStore((s) => s.slots);
   const activeChatChannelId = usemultiNookStore((s) => s.activeChatChannelId);
   const slots = usemultiNookStore((s) => s.slots);
-  const visibleSlotsLength = slots.filter((s) => !s.isMinimized).length;
+  const visibleSlotsLength = slots.filter(isGridVisible).length;
   const [isResizing, setIsResizing] = useState(false);
   const [isResizingModLogs, setIsResizingModLogs] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);

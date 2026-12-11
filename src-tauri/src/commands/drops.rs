@@ -839,10 +839,15 @@ pub async fn update_monitoring_channel(
 /// (services/earning_gate.rs): `playing`, `paused`, `paused_now`, `hidden` or
 /// `teardown`. `slot` names a MultiNook tile's player instead of the main one.
 #[tauri::command]
-pub async fn report_player_state(app: AppHandle, state: String, slot: Option<String>) -> Result<(), String> {
+pub async fn report_player_state(
+    app: AppHandle,
+    window: crate::rt::Window,
+    state: String,
+    slot: Option<String>,
+) -> Result<(), String> {
     let parsed = crate::services::earning_gate::PlayerState::parse(&state)
         .ok_or_else(|| format!("Unknown player state: {state}"))?;
-    crate::services::earning_gate::report(&app, slot, parsed);
+    crate::services::earning_gate::report(&app, window.label(), slot, parsed);
     Ok(())
 }
 

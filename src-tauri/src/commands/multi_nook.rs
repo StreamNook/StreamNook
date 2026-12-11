@@ -1,6 +1,6 @@
 use crate::commands::streaming::StreamStartResult;
 use crate::models::settings::{AppState, AudioBoostSettings};
-use crate::rt::AppHandle;
+use crate::rt::{AppHandle, Window};
 use crate::services::multi_nook_server::{
     MultiNookServer, PromotionTarget, TileProfile, TilePromotion, TileRefresher,
 };
@@ -11,7 +11,7 @@ use crate::services::providers::source::PlaybackKind;
 use crate::services::providers::watch_urls::WatchTarget;
 use crate::services::twitch_resolver as tr;
 use log::debug;
-use tauri::State;
+use tauri::{Emitter, State};
 
 /// Maximum number of concurrent streams allowed
 const MAX_STREAMS: usize = 25;
@@ -1178,22 +1178,38 @@ pub async fn set_multi_nook_sync_delay(seconds: Option<f64>) -> Result<(), Strin
 /// every open window re-read its settings, once per scroll notch.
 #[tauri::command]
 pub fn set_multi_nook_slot_audio(
+    app: AppHandle,
+    window: Window,
     slot_id: String,
     volume: f32,
     muted: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let mut settings = state.settings.lock().map_err(|e| e.to_string())?;
-    let Some(slot) = settings.multi_nook_slots.iter_mut().find(|s| s.id == slot_id) else {
-        return Ok(());
-    };
-    let volume = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { slot.volume };
-    if slot.volume == volume && slot.muted == muted {
-        return Ok(());
+    let mut clamped_volume = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { 1.0 };
+    {
+        let mut settings = state.settings.lock().map_err(|e| e.to_string())?;
+        if let Some(slot) = settings.multi_nook_slots.iter_mut().find(|s| s.id == slot_id) {
+            clamped_volume = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { slot.volume };
+            if slot.volume != clamped_volume || slot.muted != muted {
+                slot.volume = clamped_volume;
+                slot.muted = muted;
+                crate::commands::settings::write_settings_to_disk(&settings)?;
+            }
+        }
     }
-    slot.volume = volume;
-    slot.muted = muted;
-    crate::commands::settings::write_settings_to_disk(&settings)
+    if window.label().starts_with("nook-popout-") {
+        crate::commands::popout_window::note_nook_popout_audio(&slot_id, clamped_volume, muted);
+        let _ = app.emit_to(
+            "main",
+            "nook-popout-audio",
+            serde_json::json!({
+                "slotId": slot_id,
+                "volume": clamped_volume,
+                "muted": muted,
+            }),
+        );
+    }
+    Ok(())
 }
 
 /// One tile's own Audio Boost, written into the saved grid in place the same

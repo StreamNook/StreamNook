@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useDroppable, useDraggable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import { usemultiNookStore } from '../../stores/multiNookStore';
+import { isGridVisible, usemultiNookStore } from '../../stores/multiNookStore';
 import { useTutorialStore } from '../../stores/tutorialStore';
 import { MultiNookSlot } from '../../types';
 import { makeKey } from '../../utils/providerKey';
 import { GRID_PICKER_PROVIDERS, gridRefusal } from '../../types/providers';
-import { Plus, Maximize2, Minimize2, MessageSquare, MessageSquareOff, Loader2, X, ArrowLeft, RefreshCcw, ShieldCheck, Search, Radio, Volume2, VolumeX, Eye, EyeOff } from 'lucide-react';
+import { Plus, Maximize2, Minimize2, MessageSquare, MessageSquareOff, Loader2, X, ArrowLeft, ArrowDownLeft, ExternalLink, RefreshCcw, ShieldCheck, Search, Radio, Volume2, VolumeX, Eye, EyeOff } from 'lucide-react';
 import { Tooltip } from '../ui/Tooltip';
 import { useAppStore } from '../../stores/AppStore';
 import { ChannelItem, useChannelSearch, itemKey, parseTypedChannel } from './channelSearch';
@@ -45,15 +45,16 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
   tuck,
   tuckSlideRef,
 }) => {
-  const { slots, addSlot, undockSlot, swapDockedSlot, isChatHidden, toggleChatHidden, toggleMultiNook, resyncAllSlots, isAllMuted, toggleAllMuted, maximizedSlotId, pipOverlaysHidden, togglePipOverlaysHidden } = usemultiNookStore();
+  const { slots, addSlot, undockSlot, swapDockedSlot, popInSlot, focusPopoutSlot, isChatHidden, toggleChatHidden, toggleMultiNook, resyncAllSlots, isAllMuted, toggleAllMuted, maximizedSlotId, pipOverlaysHidden, togglePipOverlaysHidden } = usemultiNookStore();
   const minimizedSlots = slots.filter(s => s.isMinimized);
-  const visibleCount = slots.length - minimizedSlots.length;
-  const isMaximizing = maximizedSlotId != null && slots.some((s) => s.id === maximizedSlotId && !s.isMinimized);
+  const poppedOutSlots = slots.filter(s => s.poppedOut);
+  const visibleCount = slots.filter(isGridVisible).length;
+  const isMaximizing = maximizedSlotId != null && slots.some((s) => s.id === maximizedSlotId && isGridVisible(s));
   const { isDocked: isTutorialDocked, setIsDocked: setTutorialDocked } = useTutorialStore();
 
   const showModLogs = useAppStore((s) => s.settings.show_mod_logs ?? false);
   const layoutMode = useAppStore((s) => s.settings.multi_nook_layout?.mode ?? 'grid');
-  const sliced = layoutMode === 'sliced' && !isMaximizing;
+  const sliced = layoutMode === 'sliced' && !isMaximizing && visibleCount > 0;
   const toggleModLogs = useCallback(() => {
     const st = useAppStore.getState();
     st.updateSettings({ ...st.settings, show_mod_logs: !(st.settings.show_mod_logs ?? false) });
@@ -206,7 +207,12 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
         ref={tuck ? undefined : setDockRef}
         className={`relative flex h-11 items-center justify-between bg-transparent px-3 ${tuck ? 'pointer-events-none' : ''}`}
       >
-        {isDragging && !tuck && <DockDropOutline isOver={isOver} labelled={minimizedSlots.length === 0} />}
+        {isDragging && !tuck && (
+          <DockDropOutline
+            isOver={isOver}
+            labelled={minimizedSlots.length === 0 && poppedOutSlots.length === 0}
+          />
+        )}
 
         {/* Leaving the grid, either way round: Browse keeps every tile playing
             behind Home, Exit stops them. Two ways out of one surface, so they
@@ -250,7 +256,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
           {/* Docked streams live between the two clusters, scrolling if there
               are more of them than fit. Still mounted and still playing; the
               pill is how you bring one back. */}
-          {(minimizedSlots.length > 0 || (slots.length === 0 && isTutorialDocked)) && (
+          {(minimizedSlots.length > 0 || poppedOutSlots.length > 0 || (slots.length === 0 && isTutorialDocked)) && (
             <div className="flex items-center gap-2 flex-1 overflow-x-auto scrollbar-none mask-edges py-1 pointer-events-auto">
                 {minimizedSlots.map((slot) => (
                   <DraggableDockPill
@@ -259,6 +265,15 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
                     dockedPrefix={dockedPrefix}
                     onSwap={() => swapDockedSlot(slot.id)}
                     onUndock={() => undockSlot(slot.id)}
+                  />
+                ))}
+
+                {poppedOutSlots.map((slot) => (
+                  <PoppedOutPill
+                    key={slot.id}
+                    slot={slot}
+                    onFocus={() => void focusPopoutSlot(slot.id)}
+                    onPopIn={() => void popInSlot(slot.id)}
                   />
                 ))}
                 
@@ -551,7 +566,12 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
           className="pointer-events-none absolute inset-x-0 z-[29] h-11"
           style={{ top: tuck.dockTop }}
         >
-          {isDragging && <DockDropOutline isOver={isOver} labelled={minimizedSlots.length === 0} />}
+          {isDragging && (
+            <DockDropOutline
+              isOver={isOver}
+              labelled={minimizedSlots.length === 0 && poppedOutSlots.length === 0}
+            />
+          )}
         </div>
       ) : null}
       <div
@@ -750,6 +770,48 @@ const TutorialDockPill: React.FC<{
   </Tooltip>
   );
 };
+
+const PoppedOutPill: React.FC<{
+  slot: MultiNookSlot;
+  onFocus: () => void;
+  onPopIn: () => void;
+}> = ({ slot, onFocus, onPopIn }) => (
+  <div className="group flex h-[30px] items-center gap-1 pl-1 pr-1 chrome-glaze chrome-glaze--control shrink-0">
+    <Tooltip content="Focus stream window" delay={300} side="bottom">
+      <button
+        type="button"
+        onClick={onFocus}
+        className="flex items-center gap-1.5 opacity-85 hover:opacity-100 transition-opacity pr-1"
+      >
+        {slot.profileImageUrl ? (
+          <SevenTvAvatar
+            cosmeticsId={slotSevenTvId(slot)}
+            px={20}
+            src={slot.profileImageUrl}
+            alt=""
+            className="w-5 h-5 rounded-full object-cover shadow-sm bg-black/20"
+          />
+        ) : (
+          <div className="w-2 h-2 ml-2 rounded-full bg-accent animate-pulse sn-decor" />
+        )}
+        <span className="text-xs font-semibold text-textPrimary truncate max-w-[100px] select-none">
+          {slot.channelName || slot.channelLogin}
+        </span>
+        <ExternalLink size={11} className="text-accent shrink-0" />
+      </button>
+    </Tooltip>
+    <Tooltip content="Pop back into grid" delay={200} side="bottom">
+      <button
+        type="button"
+        aria-label={`Pop ${slot.channelName || slot.channelLogin} back into grid`}
+        onClick={onPopIn}
+        className="w-5 h-5 flex items-center justify-center rounded-full bg-accent/10 text-accent hover:bg-accent hover:text-white transition-all"
+      >
+        <ArrowDownLeft size={11} strokeWidth={2.5} />
+      </button>
+    </Tooltip>
+  </div>
+);
 
 export default MultiNookToolbar;
 

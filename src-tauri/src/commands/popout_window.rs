@@ -25,7 +25,7 @@ use crate::platform::writing_tools::{build_on_main, without_writing_tools};
 use crate::rt::{AppHandle, WebviewWindow, WebviewWindowBuilder, Window};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -34,6 +34,7 @@ use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, Window
 
 /// Chat overlays open at once. Each is its own renderer (about 150 MB).
 const MAX_CHAT_OVERLAYS: usize = 4;
+const MAX_NOOK_POPOUTS: usize = 8;
 /// Saved rects kept. Past this the least recently opened is dropped, so a
 /// viewer who floats many channels over time does not grow the file forever.
 const MAX_SAVED: usize = 32;
@@ -44,6 +45,7 @@ enum Kind {
     MultiChat,
     Plugin,
     EmotePalette,
+    NookPopout,
 }
 
 /// The popped-out emote menu. One at a time, so the label is fixed.
@@ -57,16 +59,15 @@ impl Kind {
             Kind::ChatOverlay => (380.0, 520.0),
             Kind::MultiChat => (402.0, 620.0),
             Kind::Plugin => (420.0, 560.0),
-            // The in-chat menu's height, at a chat column's width.
             Kind::EmotePalette => (360.0, 520.0),
+            Kind::NookPopout => (854.0, 480.0),
         }
     }
 
-    /// Logical distance each further window of this kind steps off the last.
     fn step(self) -> f64 {
         match self {
             Kind::ChatOverlay => 32.0,
-            Kind::MultiChat | Kind::Plugin => 36.0,
+            Kind::MultiChat | Kind::Plugin | Kind::NookPopout => 36.0,
             Kind::EmotePalette => 0.0,
         }
     }
@@ -77,13 +78,13 @@ impl Kind {
             Kind::MultiChat => "multichat-",
             Kind::Plugin => "plugin-",
             Kind::EmotePalette => EMOTE_PALETTE_LABEL,
+            Kind::NookPopout => "nook-popout-",
         }
     }
 }
 
-/// Whether this module places and remembers the window with this label.
 pub fn is_placed_label(label: &str) -> bool {
-    [Kind::ChatOverlay, Kind::MultiChat, Kind::Plugin, Kind::EmotePalette]
+    [Kind::ChatOverlay, Kind::MultiChat, Kind::Plugin, Kind::EmotePalette, Kind::NookPopout]
         .iter()
         .any(|k| label.starts_with(k.prefix()))
 }
@@ -129,6 +130,379 @@ struct Saved {
 static SAVED: Lazy<Mutex<HashMap<String, Saved>>> = Lazy::new(|| Mutex::new(load()));
 static DIRTY: AtomicBool = AtomicBool::new(false);
 static FLUSH_TASK: AtomicBool = AtomicBool::new(false);
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NookPopoutSeed {
+    pub slot_id: String,
+    pub provider: String,
+    pub channel_login: String,
+    #[serde(default)]
+    pub channel_id: Option<String>,
+    #[serde(default)]
+    pub channel_name: Option<String>,
+    #[serde(default)]
+    pub profile_image_url: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub game_name: Option<String>,
+    #[serde(default)]
+    pub broadcaster_type: Option<String>,
+    #[serde(default)]
+    pub stream_url: Option<String>,
+    pub volume: f32,
+    pub muted: bool,
+    #[serde(default)]
+    pub all_muted: bool,
+    #[serde(default)]
+    pub quality: Option<String>,
+    #[serde(default)]
+    pub started_at: Option<String>,
+    #[serde(default)]
+    pub offline: Option<bool>,
+    #[serde(default)]
+    pub load_error: Option<bool>,
+    #[serde(default)]
+    pub raid: Option<serde_json::Value>,
+}
+
+impl NookPopoutSeed {
+    fn merge_non_audio(&mut self, incoming: &NookPopoutSeed) {
+        self.provider = incoming.provider.clone();
+        self.channel_login = incoming.channel_login.clone();
+        self.channel_id = incoming.channel_id.clone();
+        self.channel_name = incoming.channel_name.clone();
+        self.profile_image_url = incoming.profile_image_url.clone();
+        self.title = incoming.title.clone();
+        self.game_name = incoming.game_name.clone();
+        self.broadcaster_type = incoming.broadcaster_type.clone();
+        self.stream_url = incoming.stream_url.clone();
+        self.all_muted = incoming.all_muted;
+        self.quality = incoming.quality.clone();
+        self.started_at = incoming.started_at.clone();
+        self.offline = incoming.offline;
+        self.load_error = incoming.load_error;
+        self.raid = incoming.raid.clone();
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum NookPopoutAction {
+    Remove,
+    Retry,
+    ChangeQuality { quality: String },
+    AddRaidTarget,
+    DismissRaid,
+}
+
+struct NookPopoutEntry {
+    slot_id: String,
+    geometry_key: String,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct NookPopoutClosedPayload {
+    slot_id: String,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct NookPopoutActionEvent {
+    slot_id: String,
+    action: NookPopoutAction,
+}
+
+static NOOK_POPOUT_SEEDS: Lazy<Mutex<HashMap<String, NookPopoutSeed>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
+static NOOK_POPOUT_LABELS: Lazy<Mutex<HashMap<String, NookPopoutEntry>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
+static NOOK_POPOUT_IN_FLIGHT: Lazy<Mutex<HashSet<String>>> =
+    Lazy::new(|| Mutex::new(HashSet::new()));
+
+struct NookPopoutInFlightGuard(String);
+
+impl Drop for NookPopoutInFlightGuard {
+    fn drop(&mut self) {
+        if let Ok(mut set) = NOOK_POPOUT_IN_FLIGHT.lock() {
+            set.remove(&self.0);
+        }
+    }
+}
+
+fn is_nook_slot_id(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 128
+        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+fn next_nook_geometry_key(labels: &HashMap<String, NookPopoutEntry>) -> Option<String> {
+    (0..MAX_NOOK_POPOUTS)
+        .map(|i| format!("nook-popout-slot-{i}"))
+        .find(|key| !labels.values().any(|e| e.geometry_key == *key))
+}
+
+fn geometry_key_for_label(label: &str) -> String {
+    if label.starts_with(Kind::NookPopout.prefix()) {
+        if let Ok(labels) = NOOK_POPOUT_LABELS.lock() {
+            if let Some(entry) = labels.get(label) {
+                return entry.geometry_key.clone();
+            }
+        }
+    }
+    label.to_string()
+}
+
+fn sync_nook_popout_seed_in(
+    seeds: &mut HashMap<String, NookPopoutSeed>,
+    incoming: &NookPopoutSeed,
+) -> Option<NookPopoutSeed> {
+    let entry = seeds.get_mut(&incoming.slot_id)?;
+    entry.merge_non_audio(incoming);
+    Some(entry.clone())
+}
+
+#[tauri::command]
+pub async fn open_nook_popout_window(
+    app: AppHandle,
+    window: Window,
+    seed: NookPopoutSeed,
+) -> Result<PopoutOutcome, String> {
+    if !is_nook_slot_id(&seed.slot_id) {
+        return Err(format!("not a valid MultiNook slot id: {}", seed.slot_id));
+    }
+    let label = format!("{}{}", Kind::NookPopout.prefix(), seed.slot_id);
+    if let Some(open) = app.get_webview_window(&label) {
+        let updated = {
+            let mut seeds = NOOK_POPOUT_SEEDS.lock().map_err(|e| e.to_string())?;
+            if let Some(entry) = seeds.get_mut(&seed.slot_id) {
+                entry.merge_non_audio(&seed);
+                entry.clone()
+            } else {
+                seeds.insert(seed.slot_id.clone(), seed.clone());
+                seed.clone()
+            }
+        };
+        bring_forward(&open);
+        let _ = app.emit_to(&label, "nook-popout-sync", &updated);
+        return Ok(PopoutOutcome::Focused);
+    }
+
+    {
+        let mut in_flight = NOOK_POPOUT_IN_FLIGHT.lock().map_err(|e| e.to_string())?;
+        if !in_flight.insert(seed.slot_id.clone()) {
+            return Ok(PopoutOutcome::Focused);
+        }
+    }
+    let _in_flight_guard = NookPopoutInFlightGuard(seed.slot_id.clone());
+
+    if let Some(open) = app.get_webview_window(&label) {
+        bring_forward(&open);
+        return Ok(PopoutOutcome::Focused);
+    }
+
+    let open_count = count_open(&app, Kind::NookPopout);
+    let geometry_key = {
+        let mut labels = NOOK_POPOUT_LABELS.lock().map_err(|e| e.to_string())?;
+        if open_count.max(labels.len()) >= MAX_NOOK_POPOUTS {
+            return Ok(PopoutOutcome::LimitReached);
+        }
+        let Some(key) = next_nook_geometry_key(&labels) else {
+            return Ok(PopoutOutcome::LimitReached);
+        };
+        labels.insert(
+            label.clone(),
+            NookPopoutEntry {
+                slot_id: seed.slot_id.clone(),
+                geometry_key: key.clone(),
+            },
+        );
+        key
+    };
+    {
+        let mut seeds = NOOK_POPOUT_SEEDS.lock().map_err(|e| e.to_string())?;
+        seeds.insert(seed.slot_id.clone(), seed.clone());
+    }
+
+    let placement = placement(
+        &app,
+        &window,
+        &geometry_key,
+        Kind::NookPopout,
+        open_count as u32,
+        Kind::NookPopout.default_size(),
+    );
+    let display_name = seed
+        .channel_name
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&seed.channel_login)
+        .to_string();
+    let url = app_route(&app, &format!("/nook-popout?slotId={}", seed.slot_id));
+    let (w, h) = placement.initial;
+    let build_label = label.clone();
+    let built = build_on_main(&app, move |app| {
+        without_writing_tools(WebviewWindowBuilder::new(app, &build_label, url))
+            .title(format!("{display_name} - StreamNook"))
+            .decorations(false)
+            .resizable(true)
+            .minimizable(true)
+            .maximizable(true)
+            .min_inner_size(320.0, 180.0)
+            .disable_drag_drop_handler()
+            .inner_size(w, h)
+            .visible(false)
+            .build()
+    })
+    .await;
+
+    let win = match built {
+        Ok(win) => win,
+        Err(e) => {
+            if let Ok(mut labels) = NOOK_POPOUT_LABELS.lock() {
+                labels.remove(&label);
+            }
+            if let Ok(mut seeds) = NOOK_POPOUT_SEEDS.lock() {
+                seeds.remove(&seed.slot_id);
+            }
+            return Err(e);
+        }
+    };
+    settle(win, placement);
+    Ok(PopoutOutcome::Opened)
+}
+
+#[tauri::command]
+pub fn get_nook_popout_seed(slot_id: String) -> Option<NookPopoutSeed> {
+    NOOK_POPOUT_SEEDS.lock().ok()?.get(&slot_id).cloned()
+}
+
+#[tauri::command]
+pub fn sync_nook_popout_seed(app: AppHandle, seed: NookPopoutSeed) -> Result<(), String> {
+    if !is_nook_slot_id(&seed.slot_id) {
+        return Err(format!("not a valid MultiNook slot id: {}", seed.slot_id));
+    }
+    let updated = {
+        let mut seeds = NOOK_POPOUT_SEEDS.lock().map_err(|e| e.to_string())?;
+        sync_nook_popout_seed_in(&mut seeds, &seed)
+    };
+    if let Some(updated) = updated {
+        let label = format!("{}{}", Kind::NookPopout.prefix(), seed.slot_id);
+        if app.get_webview_window(&label).is_some() {
+            let _ = app.emit_to(&label, "nook-popout-sync", &updated);
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn close_nook_popout_window(app: AppHandle, slot_id: String) -> Result<bool, String> {
+    if !is_nook_slot_id(&slot_id) {
+        return Err(format!("not a valid MultiNook slot id: {slot_id}"));
+    }
+    let label = format!("{}{}", Kind::NookPopout.prefix(), slot_id);
+    if let Some(win) = app.get_webview_window(&label) {
+        let _ = win.close();
+        return Ok(true);
+    }
+    if let Ok(mut labels) = NOOK_POPOUT_LABELS.lock() {
+        labels.remove(&label);
+    }
+    if let Ok(mut seeds) = NOOK_POPOUT_SEEDS.lock() {
+        seeds.remove(&slot_id);
+    }
+    Ok(false)
+}
+
+#[tauri::command]
+pub fn close_all_nook_popout_windows(app: AppHandle) -> Result<(), String> {
+    close_all_nook_popouts(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn nook_popout_action(
+    app: AppHandle,
+    slot_id: String,
+    action: NookPopoutAction,
+) -> Result<(), String> {
+    if !is_nook_slot_id(&slot_id) {
+        return Err(format!("not a valid MultiNook slot id: {slot_id}"));
+    }
+    let label = format!("{}{}", Kind::NookPopout.prefix(), slot_id);
+    let is_remove = matches!(action, NookPopoutAction::Remove);
+    if is_remove {
+        if let Ok(mut labels) = NOOK_POPOUT_LABELS.lock() {
+            labels.remove(&label);
+        }
+        if let Ok(mut seeds) = NOOK_POPOUT_SEEDS.lock() {
+            seeds.remove(&slot_id);
+        }
+    }
+    if app.get_webview_window("main").is_some() {
+        let _ = app.emit_to(
+            "main",
+            "nook-popout-action",
+            NookPopoutActionEvent {
+                slot_id: slot_id.clone(),
+                action,
+            },
+        );
+    }
+    if is_remove {
+        if let Some(win) = app.get_webview_window(&label) {
+            let _ = win.close();
+        }
+    }
+    Ok(())
+}
+
+pub fn note_nook_popout_audio(slot_id: &str, volume: f32, muted: bool) {
+    if let Ok(mut seeds) = NOOK_POPOUT_SEEDS.lock() {
+        if let Some(entry) = seeds.get_mut(slot_id) {
+            entry.volume = volume;
+            entry.muted = muted;
+        }
+    }
+}
+
+pub fn on_nook_popout_destroyed(app: &AppHandle, label: &str) {
+    if app.get_webview_window(label).is_some() {
+        return;
+    }
+    crate::services::earning_gate::release_window(app, label);
+    let removed = NOOK_POPOUT_LABELS
+        .lock()
+        .ok()
+        .and_then(|mut labels| labels.remove(label));
+    let Some(entry) = removed else { return };
+    if let Ok(mut seeds) = NOOK_POPOUT_SEEDS.lock() {
+        seeds.remove(&entry.slot_id);
+    }
+    if app.get_webview_window("main").is_some() {
+        let _ = app.emit_to(
+            "main",
+            "nook-popout-closed",
+            NookPopoutClosedPayload {
+                slot_id: entry.slot_id,
+            },
+        );
+    }
+}
+
+pub fn close_all_nook_popouts(app: &AppHandle) {
+    let windows: Vec<WebviewWindow> = app
+        .webview_windows()
+        .into_iter()
+        .filter(|(label, _)| label.starts_with(Kind::NookPopout.prefix()))
+        .map(|(_, win)| win)
+        .collect();
+    for win in windows {
+        let _ = win.close();
+    }
+}
 
 /// Float one channel's chat over other apps. The overlay's label is the
 /// channel, so a second request for it brings the open one forward.
@@ -440,9 +814,9 @@ pub fn note_geometry(window: &Window, event: &WindowEvent) {
         return;
     }
     let maximized = window.is_maximized().unwrap_or(false);
+    let geo_key = geometry_key_for_label(window.label());
     let Ok(mut map) = SAVED.lock() else { return };
-    // Only windows opened through here have an entry; `settle` writes it.
-    let Some(entry) = map.get_mut(window.label()) else { return };
+    let Some(entry) = map.get_mut(&geo_key) else { return };
     entry.maximized = maximized;
     if !maximized {
         if let Some(p) = moved {
@@ -573,7 +947,7 @@ fn placement(
     // theirs, so their plugin-saved rects still apply.
     let saved = saved_rect(label).or_else(|| match kind {
         Kind::MultiChat | Kind::Plugin => from_window_state_file(app, label),
-        Kind::ChatOverlay | Kind::EmotePalette => None,
+        Kind::ChatOverlay | Kind::EmotePalette | Kind::NookPopout => None,
     });
     let scale = from.scale_factor().unwrap_or(1.0);
     let home = from
@@ -645,8 +1019,7 @@ fn fresh_rect(
     let (x, y) = match caller {
         Some(c) => match kind {
             Kind::ChatOverlay => (c.x + c.w as i32 - w - px(24.0), c.y + px(64.0)),
-            Kind::MultiChat | Kind::Plugin => (c.x + c.w as i32 + px(10.0), c.y),
-            // Beside the chat it types into, bottom-aligned with the chat box.
+            Kind::MultiChat | Kind::Plugin | Kind::NookPopout => (c.x + c.w as i32 + px(10.0), c.y),
             Kind::EmotePalette => (c.x + c.w as i32 + px(10.0), c.y + c.h as i32 - h),
         },
         None => (home.x + (home.w as i32 - w) / 2, home.y + (home.h as i32 - h) / 2),
@@ -734,8 +1107,9 @@ fn apply(window: &Window, placement: &Placement) -> tauri::Result<bool> {
     let (w, h) = (fitted.w.saturating_sub(frame_w), fitted.h.saturating_sub(frame_h));
     window.set_size(PhysicalSize::new(w, h))?;
     let maximized = placement.saved.is_some_and(|s| s.maximized);
+    let geo_key = geometry_key_for_label(window.label());
     remember(
-        window.label(),
+        &geo_key,
         Saved { x: fitted.x, y: fitted.y, width: w, height: h, maximized, used: now() },
     );
     if fitted != want {
@@ -1092,7 +1466,13 @@ mod tests {
                 None => *p == label,
             })
         };
-        for kind in [Kind::ChatOverlay, Kind::MultiChat, Kind::Plugin, Kind::EmotePalette] {
+        for kind in [
+            Kind::ChatOverlay,
+            Kind::MultiChat,
+            Kind::Plugin,
+            Kind::EmotePalette,
+            Kind::NookPopout,
+        ] {
             // A label of the kind: the prefix, plus a name for the glob kinds.
             let label = if kind.prefix().ends_with('-') {
                 format!("{}x", kind.prefix())
@@ -1229,5 +1609,80 @@ mod tests {
         assert!(!is_multichat_id("w1"));
         assert!(!is_multichat_id("w10"));
         assert!(!is_multichat_id("main"));
+    }
+
+    fn sample_nook_seed(slot_id: &str, volume: f32, muted: bool) -> NookPopoutSeed {
+        NookPopoutSeed {
+            slot_id: slot_id.to_string(),
+            provider: "twitch".to_string(),
+            channel_login: "streamer".to_string(),
+            channel_id: Some("123".to_string()),
+            channel_name: Some("Streamer".to_string()),
+            profile_image_url: None,
+            title: Some("Old Title".to_string()),
+            game_name: Some("Old Game".to_string()),
+            broadcaster_type: Some("partner".to_string()),
+            stream_url: Some("http://127.0.0.1:4000/stream.m3u8".to_string()),
+            volume,
+            muted,
+            all_muted: false,
+            quality: Some("best".to_string()),
+            started_at: None,
+            offline: Some(false),
+            load_error: Some(false),
+            raid: None,
+        }
+    }
+
+    #[test]
+    fn nook_popout_slot_ids_are_validated() {
+        assert!(is_nook_slot_id("cell-1700000000-0"));
+        assert!(is_nook_slot_id("abc_DEF-123"));
+        assert!(!is_nook_slot_id(""));
+        assert!(!is_nook_slot_id("bad/id"));
+        assert!(!is_nook_slot_id("bad id"));
+        assert!(!is_nook_slot_id(&"a".repeat(129)));
+    }
+
+    #[test]
+    fn nook_geometry_keys_reuse_lowest_free_slot_up_to_cap() {
+        let mut labels = HashMap::new();
+        for i in 0..MAX_NOOK_POPOUTS {
+            let key = next_nook_geometry_key(&labels).expect("slot available");
+            assert_eq!(key, format!("nook-popout-slot-{i}"));
+            labels.insert(
+                format!("nook-popout-cell-{i}"),
+                NookPopoutEntry {
+                    slot_id: format!("cell-{i}"),
+                    geometry_key: key,
+                },
+            );
+        }
+        assert_eq!(next_nook_geometry_key(&labels), None);
+        labels.remove("nook-popout-cell-2");
+        assert_eq!(next_nook_geometry_key(&labels).as_deref(), Some("nook-popout-slot-2"));
+    }
+
+    #[test]
+    fn sync_nook_popout_seed_preserves_audio_and_never_inserts_absent_slots() {
+        let mut seeds = HashMap::new();
+        let incoming = sample_nook_seed("cell-1", 0.25, true);
+        assert!(sync_nook_popout_seed_in(&mut seeds, &incoming).is_none());
+        assert!(!seeds.contains_key("cell-1"));
+
+        seeds.insert("cell-1".to_string(), sample_nook_seed("cell-1", 0.72, false));
+        let mut update = sample_nook_seed("cell-1", 0.1, true);
+        update.title = Some("New Title".to_string());
+        update.game_name = Some("New Game".to_string());
+        update.all_muted = true;
+        update.stream_url = Some("http://127.0.0.1:4001/stream.m3u8".to_string());
+
+        let synced = sync_nook_popout_seed_in(&mut seeds, &update).expect("existing seed updates");
+        assert_eq!(synced.volume, 0.72);
+        assert!(!synced.muted);
+        assert_eq!(synced.title.as_deref(), Some("New Title"));
+        assert_eq!(synced.game_name.as_deref(), Some("New Game"));
+        assert!(synced.all_muted);
+        assert_eq!(synced.stream_url.as_deref(), Some("http://127.0.0.1:4001/stream.m3u8"));
     }
 }
