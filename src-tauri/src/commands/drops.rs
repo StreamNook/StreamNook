@@ -116,19 +116,19 @@ pub(crate) async fn build_drops_overview(
     // the last whole model stays, so a refresh never blanks the page, is never
     // kept for the next open, and never resets the favourites' seen list (an
     // empty list there made the next good read announce every campaign).
-    let complete = campaigns.is_some() && inventory.is_some();
-    if !complete {
-        if let Some(last) = drops_overview::last() {
-            return last;
-        }
-    }
+    let (campaigns_ok, inventory_ok) = (campaigns.is_some(), inventory.is_some());
+    let complete = campaigns_ok && inventory_ok;
     let campaigns = campaigns.unwrap_or_default();
-    let mut overview = drops_overview::overview(&campaigns, progress, inventory, statistics, known, &locked);
-    overview.favorite_games = favorites.clone();
-    overview.inventory_stale = inventory_stale;
+    let build = || {
+        let mut built = drops_overview::overview(&campaigns, progress, inventory, statistics, known, &locked);
+        built.favorite_games = favorites.clone();
+        built.inventory_stale = inventory_stale;
+        built
+    };
     if !complete {
-        return overview;
+        return drops_overview::for_incomplete_read(drops_overview::last(), campaigns_ok, inventory_ok, build);
     }
+    let overview = build();
     if announce {
         let show = state
             .settings

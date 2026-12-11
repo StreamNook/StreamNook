@@ -92,6 +92,38 @@ pub struct DropGame {
     pub release_ms: i64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PartialCause {
+    Inventory,
+    Campaigns,
+}
+
+pub fn partial_cause(campaigns_ok: bool, inventory_ok: bool) -> Option<PartialCause> {
+    match (campaigns_ok, inventory_ok) {
+        (true, true) => None,
+        (true, false) => Some(PartialCause::Inventory),
+        (false, _) => Some(PartialCause::Campaigns),
+    }
+}
+
+/// The answer for a read that came back incomplete: the last whole model
+/// when there is one, else the model built from what arrived, marked with
+/// what Twitch left out so the page can say so and read again.
+pub fn for_incomplete_read(
+    last: Option<DropsOverview>,
+    campaigns_ok: bool,
+    inventory_ok: bool,
+    build: impl FnOnce() -> DropsOverview,
+) -> DropsOverview {
+    if let Some(last) = last {
+        return last;
+    }
+    let mut built = build();
+    built.partial = partial_cause(campaigns_ok, inventory_ok);
+    built
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct DropsOverview {
     pub games: Vec<DropGame>,
@@ -113,6 +145,9 @@ pub struct DropsOverview {
     /// would otherwise reshuffle a moment after opening).
     pub favorite_games: Vec<String>,
     pub inventory_stale: bool,
+    /// Set only on a read that came back incomplete with no earlier whole
+    /// model to show: what Twitch left out. The page never keeps such a model.
+    pub partial: Option<PartialCause>,
 }
 
 fn normalize(name: &str) -> String {
@@ -652,6 +687,7 @@ pub fn overview(
         locked_drops,
         favorite_games: Vec::new(),
         inventory_stale: false,
+        partial: None,
     }
 }
 
@@ -778,6 +814,32 @@ mod tests {
         assert_eq!(link("acct-expired").as_deref(), Some("https://publisher.example/link"));
         assert_eq!(link("acct-linked"), None, "a connected campaign needs no Connect");
         assert_eq!(link("acct-badge"), None);
+    }
+
+    fn blank() -> DropsOverview {
+        overview(&[], vec![], None, None, BadgeTitles::default(), &HashMap::new())
+    }
+
+    #[test]
+    fn partial_names_what_twitch_left_out_and_both_failing_reads_as_campaigns() {
+        assert_eq!(partial_cause(true, true), None);
+        assert_eq!(partial_cause(true, false), Some(PartialCause::Inventory));
+        assert_eq!(partial_cause(false, true), Some(PartialCause::Campaigns));
+        assert_eq!(partial_cause(false, false), Some(PartialCause::Campaigns));
+    }
+
+    #[test]
+    fn partial_is_set_only_when_no_earlier_whole_model_exists() {
+        let fresh = for_incomplete_read(None, true, false, blank);
+        assert_eq!(fresh.partial, Some(PartialCause::Inventory));
+
+        let mut kept = blank();
+        kept.earned_badge_titles = vec!["kept".to_string()];
+        let answered = for_incomplete_read(Some(kept), false, false, || {
+            panic!("a kept model is returned without building another")
+        });
+        assert_eq!(answered.partial, None);
+        assert_eq!(answered.earned_badge_titles, vec!["kept".to_string()]);
     }
 
     #[test]

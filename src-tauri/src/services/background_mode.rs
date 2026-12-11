@@ -84,8 +84,73 @@ static LAST_STATUS: Mutex<Option<Value>> = Mutex::new(None);
 /// Per-plugin live drops-mining activity reported on `drops.status`, tracked
 /// for every `drops.automation` plugin (including versions without
 /// `drops.missing-badges`) so MultiNook can yield its second points slot.
-static ACTIVE_MINERS: Lazy<Mutex<std::collections::HashMap<String, bool>>> =
+static ACTIVE_MINERS: Lazy<Mutex<std::collections::HashMap<String, MinerNote>>> =
     Lazy::new(|| Mutex::new(std::collections::HashMap::new()));
+
+/// What a `drops.automation` plugin last said it is doing.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MinerNote {
+    pub active: bool,
+    pub channel_login: Option<String>,
+    pub game_name: Option<String>,
+}
+
+/// Pure: the miner's note from its `drops.status` value.
+pub fn miner_note(status: &Value) -> MinerNote {
+    let text = |key: &str| {
+        status
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    MinerNote {
+        active: status_is_active(status),
+        channel_login: text("channel_login"),
+        game_name: text("game_name"),
+    }
+}
+
+/// Pure: Autopilot started, stopped or moved to another channel, which is when
+/// the on-screen stream's drop report is judged again.
+pub fn miner_slot_changed(prev: Option<&MinerNote>, next: Option<&MinerNote>) -> bool {
+    let held = |n: Option<&MinerNote>| n.filter(|n| n.active).and_then(|n| n.channel_login.clone());
+    held(prev) != held(next)
+}
+
+/// Stores (or, with `None`, removes) a miner's note; true when the slot it
+/// holds changed.
+fn record_miner(plugin_id: &str, note: Option<MinerNote>) -> bool {
+    let mut miners = ACTIVE_MINERS.lock().unwrap_or_else(|e| e.into_inner());
+    let prev = match note {
+        Some(note) => miners.insert(plugin_id.to_string(), note),
+        None => miners.remove(plugin_id),
+    };
+    miner_slot_changed(prev.as_ref(), miners.get(plugin_id))
+}
+
+fn wake_follow() {
+    if let Some(state) = APP.get().and_then(|app| app.try_state::<AppState>()) {
+        state.watch_heartbeat.wake_follow();
+    }
+}
+
+/// What the on-screen stream's drop report is judged against: whether the
+/// `drops.automation` plugin is collecting now, on which channel, in which game.
+pub async fn autopilot_slot(app: &AppHandle) -> MinerNote {
+    let Some(state) = app.try_state::<AppState>() else {
+        return MinerNote::default();
+    };
+    let Some(plugin_id) = state.plugin_host.provides("drops.automation").await else {
+        return MinerNote::default();
+    };
+    ACTIVE_MINERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&plugin_id)
+        .cloned()
+        .unwrap_or_default()
+}
 /// Linux: a tray host owns `org.kde.StatusNotifierWatcher` on the session bus.
 /// Starts false (no host, today's quit) and follows the bus.
 #[cfg(target_os = "linux")]
@@ -142,10 +207,9 @@ pub fn note_registry(registry: &Registry) {
 
 /// A plugin process ended. Whatever status the provider sent no longer holds.
 pub fn note_provider_stopped(plugin_id: &str) {
-    ACTIVE_MINERS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(plugin_id);
+    if record_miner(plugin_id, None) {
+        wake_follow();
+    }
     if !is_provider(plugin_id) {
         return;
     }
@@ -160,10 +224,9 @@ pub fn note_provider_stopped(plugin_id: &str) {
 /// keep-alive; every `drops.automation` plugin's active flag is recorded so
 /// MultiNook yields slot 2 while a background drop is running.
 pub fn note_drops_status(plugin_id: &str, value: &Value) {
-    ACTIVE_MINERS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(plugin_id.to_string(), status_is_active(value));
+    if record_miner(plugin_id, Some(miner_note(value))) {
+        wake_follow();
+    }
     if !is_provider(plugin_id) {
         return;
     }
@@ -193,8 +256,7 @@ pub async fn autopilot_using_background_slot(app: &AppHandle) -> bool {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .get(&plugin_id)
-        .copied()
-        .unwrap_or(false);
+        .is_some_and(|note| note.active);
     autopilot_uses_slot(true, points_enabled, mining_active)
 }
 
@@ -414,6 +476,14 @@ pub fn status_is_paused(status: &Value) -> bool {
         .unwrap_or(false)
 }
 
+/// Pure: the provider's last status says the viewer stopped it.
+pub fn status_is_stopped(status: &Value) -> bool {
+    status
+        .get("stopped")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
 /// Pure: a `drops.status` payload says the plugin is actively mining a drop.
 pub fn status_is_active(status: &Value) -> bool {
     status
@@ -531,6 +601,10 @@ pub fn told_flag_should_save(delivered: Option<&str>, system_granted: bool) -> b
 
 /// Pure: the tray's one-line state from the provider's status in a specific translator.
 pub fn tray_line_in(status: &Value, provider_name: &str, tr: &sn_i18n::Translator) -> String {
+    let automation = status
+        .get("automation_enabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let working = status
         .get("is_active")
         .and_then(Value::as_bool)
@@ -558,6 +632,9 @@ pub fn tray_line_in(status: &Value, provider_name: &str, tr: &sn_i18n::Translato
                 ],
             )
         }
+        _ if automation && (status_is_paused(status) || status_is_stopped(status)) => {
+            tr.t("tray-bg-autopilot-paused")
+        }
         _ if status_is_paused(status) => tr.t("tray-bg-paused"),
         _ => match status.get("blocked").and_then(Value::as_str) {
             Some("signed_out") => tr.t("tray-bg-signed-out"),
@@ -565,6 +642,7 @@ pub fn tray_line_in(status: &Value, provider_name: &str, tr: &sn_i18n::Translato
                 "tray-bg-consent",
                 &[("provider", sn_i18n::FluentValue::from(provider_name))],
             ),
+            _ if automation => tr.t("tray-bg-autopilot-waiting"),
             _ => tr.t("tray-bg-waiting"),
         },
     };
@@ -1146,11 +1224,32 @@ fn current_line_in(tr: &sn_i18n::Translator) -> String {
         .unwrap_or_else(|e| e.into_inner())
         .clone()
         .unwrap_or_else(|| "Autopilot".to_string());
-    let status = LAST_STATUS.lock().unwrap_or_else(|e| e.into_inner());
-    match status.as_ref() {
-        Some(value) => tray_line_in(value, &name, tr),
-        None => tray_line_in(&Value::Null, &name, tr),
+    let automation = APP
+        .get()
+        .and_then(|app| app.try_state::<AppState>())
+        .map(|state| {
+            state
+                .settings
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .drops
+                .automation_enabled
+        })
+        .unwrap_or(false);
+    let mut status = LAST_STATUS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .unwrap_or(Value::Null);
+    if automation {
+        if status.is_null() {
+            status = serde_json::json!({});
+        }
+        if let Some(map) = status.as_object_mut() {
+            map.insert("automation_enabled".to_string(), Value::Bool(true));
+        }
     }
+    tray_line_in(&status, &name, tr)
 }
 
 fn desired_tray(app: &AppHandle, tr: &sn_i18n::Translator) -> TrayView {
@@ -1663,6 +1762,72 @@ mod tests {
     }
 
     #[test]
+    fn tray_says_autopilot_only_while_automation_is_on() {
+        let on = |v: Value| {
+            let mut v = v;
+            v["automation_enabled"] = json!(true);
+            v
+        };
+        let off = |v: Value| {
+            let mut v = v;
+            v["automation_enabled"] = json!(false);
+            v
+        };
+        for status in [json!({ "paused": true }), json!({ "stopped": true })] {
+            assert_eq!(tray_line(&on(status), "Autopilot"), "Autopilot paused");
+        }
+        assert_eq!(tray_line(&on(json!({ "is_active": false })), "Autopilot"), "Waiting for a drop");
+        assert_eq!(tray_line(&on(Value::Object(Default::default())), "Autopilot"), "Waiting for a drop");
+        assert_eq!(
+            tray_line(&on(json!({ "blocked": "signed_out" })), "Autopilot"),
+            "Sign in to Drops to collect badges"
+        );
+        let working = json!({ "is_active": true, "drop_name": "Frog", "current_minutes": 1, "required_minutes": 2 });
+        assert_eq!(tray_line(&on(working), "Autopilot"), "Collecting Frog, 1 of 2 min");
+
+        assert_eq!(tray_line(&off(json!({ "paused": true })), "Autopilot"), "Missing badges paused");
+        assert_eq!(tray_line(&off(json!({ "stopped": true })), "Autopilot"), "Waiting for missing badges");
+        assert_eq!(tray_line(&off(json!({ "is_active": false })), "Autopilot"), "Waiting for missing badges");
+        assert_eq!(tray_line(&json!({ "stopped": true }), "Autopilot"), "Waiting for missing badges");
+    }
+
+    #[test]
+    fn a_miner_note_reads_the_status_and_only_a_slot_move_counts() {
+        let working = miner_note(&json!({ "is_active": true, "channel_login": "evilgood_ttv", "game_name": "Fallout 76" }));
+        assert_eq!(
+            working,
+            MinerNote {
+                active: true,
+                channel_login: Some("evilgood_ttv".into()),
+                game_name: Some("Fallout 76".into())
+            }
+        );
+        let moved = miner_note(&json!({ "is_active": true, "channel_login": "kaicenat" }));
+        let idle = miner_note(&json!({ "is_active": false }));
+        let same_channel_new_minutes = miner_note(&json!({
+            "is_active": true, "channel_login": "evilgood_ttv", "game_name": "Fallout 76", "current_minutes": 9
+        }));
+        assert!(miner_slot_changed(None, Some(&working)));
+        assert!(miner_slot_changed(Some(&working), Some(&idle)));
+        assert!(miner_slot_changed(Some(&working), Some(&moved)));
+        assert!(miner_slot_changed(Some(&working), None));
+        assert!(!miner_slot_changed(Some(&working), Some(&same_channel_new_minutes)));
+        assert!(!miner_slot_changed(Some(&idle), Some(&idle)));
+        assert!(!miner_slot_changed(None, Some(&idle)));
+    }
+
+    #[test]
+    fn autopilot_starting_stopping_or_moving_wakes_the_followers() {
+        let id = "wake-test-plugin";
+        let working = |login: &str| miner_note(&json!({ "is_active": true, "channel_login": login }));
+        assert!(record_miner(id, Some(working("a"))));
+        assert!(!record_miner(id, Some(working("a"))));
+        assert!(record_miner(id, Some(working("b"))));
+        assert!(record_miner(id, None));
+        assert!(!record_miner(id, None));
+    }
+
+    #[test]
     fn menu_text_doubles_ampersands() {
         assert_eq!(
             menu_text("Collecting Fish & Chips, 1 of 2 min"),
@@ -1874,6 +2039,14 @@ mod pins {
 
     fn has(text: &str, part: &str) -> bool {
         text.contains(&squash(part))
+    }
+
+    #[test]
+    fn both_stop_paths_wake_the_followers() {
+        let stopped = fn_text(THIS_RS, "pub fn note_provider_stopped(");
+        let status = fn_text(THIS_RS, "pub fn note_drops_status(");
+        assert!(has(&stopped, "if record_miner(plugin_id, None) { wake_follow(); }"));
+        assert!(has(&status, "if record_miner(plugin_id, Some(miner_note(value))) { wake_follow(); }"));
     }
 
     const EXIT_REQUESTED_START: &str =

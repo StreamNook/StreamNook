@@ -137,6 +137,8 @@ pub mod discord_look;
 #[cfg(target_os = "macos")]
 pub mod discord_ipc_macos;
 pub mod drop_playback;
+#[cfg(desktop)]
+pub mod drop_slot;
 pub mod drops_auth_service;
 pub mod drop_words;
 pub mod drops_overview;

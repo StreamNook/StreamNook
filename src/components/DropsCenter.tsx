@@ -19,6 +19,8 @@ import GameDetailPanel from './drops/GameDetailPanel';
 import DropsStatsTab from './drops/DropsStatsTab';
 import DropsInventoryTab from './drops/DropsInventoryTab';
 import { InventoryStalePill } from './drops/InventoryStalePill';
+import { PartialNotice } from './drops/PartialNotice';
+import { usePartialRetry } from './drops/partialRetry';
 import {
     patchGameConnection,
     patchInventoryItemsConnection,
@@ -27,7 +29,7 @@ import {
 import { campaignHasMineableDrop, deriveSelectedGame } from './drops/dropsSelection';
 
 import { Logger } from '../utils/logger';
-import { stopArgs, stopToast } from '../utils/dropsStop';
+import { DROPS_PAGE_STOP_TOAST, stopArgs, stopToast } from '../utils/dropsStop';
 import { getWatchDrops, overlayWatchTiers } from '../stores/watchDropsStore';
 // Twitch SVG Icon Component
 const TwitchIcon = ({ size = 20 }: { size?: number }) => (
@@ -264,10 +266,15 @@ export default function DropsCenter() {
 
     // Take the Drops model Rust built (services/drops_overview.rs). The open
     // detail panel holds a snapshot of one game, so it is re-picked by id.
+    const partialRetry = usePartialRetry(() => void loadDropsData(true), activeUserId);
+    const acceptOverview = partialRetry.accept;
+
     const applyOverview = (overview: DropsOverview) => {
-        dropsCenterCache.userId = useAppStore.getState().currentUser?.user_id ?? null;
-        dropsCenterCache.overview = overview;
-        dropsCenterCache.isAuthenticated = true;
+        if (acceptOverview(overview)) {
+            dropsCenterCache.userId = useAppStore.getState().currentUser?.user_id ?? null;
+            dropsCenterCache.overview = overview;
+            dropsCenterCache.isAuthenticated = true;
+        }
         // The overview's per-drop counters zero a claimed tier; the campaign
         // earning here takes the model's clock, the numbers the badge shows.
         setProgress(overlayWatchTiers(overview.progress, getWatchDrops()?.view));
@@ -400,7 +407,7 @@ export default function DropsCenter() {
 
             // Then call the backend to actually stop
             await stopAutomation(stoppedCampaignId);
-            addToast(stopToast(dropsSettings ?? useAppStore.getState().settings?.drops, 'Automation stopped'), 'info');
+            addToast(stopToast(dropsSettings ?? useAppStore.getState().settings?.drops, DROPS_PAGE_STOP_TOAST), 'info');
         } catch (err) {
             Logger.error('Failed to stop automation:', err);
         }
@@ -538,7 +545,7 @@ export default function DropsCenter() {
         }
         fetchOverview(true)
             .then(overview => {
-                if (!overview) return;
+                if (!overview || !acceptOverview(overview)) return;
                 const patchedInventory = patchInventoryItemsConnection(overview.inventory_items, byId);
                 setInventoryItems(patchedInventory);
                 setInventoryStale(Boolean(overview.inventory_stale));
@@ -555,7 +562,7 @@ export default function DropsCenter() {
                 }
             })
             .catch(() => {});
-    }, [fetchOverview]);
+    }, [fetchOverview, acceptOverview]);
 
     useEffect(() => {
         const arm = () => {
@@ -1025,6 +1032,8 @@ export default function DropsCenter() {
                     </div>
                 </div>
             )}
+
+            <PartialNotice retry={partialRetry} className="mx-4 mt-3 shrink-0" />
 
             {/* Content Area */}
             <div className="flex-1 overflow-hidden relative">

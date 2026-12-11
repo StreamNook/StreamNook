@@ -1648,6 +1648,8 @@ pub async fn inventory_newer_than(
     });
     let out = with_state(|s| store_snapshot(s, snap.clone()));
     send(out);
+    #[cfg(desktop)]
+    crate::services::drop_slot::model_rebuilt();
     Ok(snap)
 }
 
@@ -1807,6 +1809,51 @@ pub async fn answer_for(
         }
         let _ = tokio::time::timeout((deadline - now).min(Duration::from_millis(250)), wait).await;
     }
+}
+
+/// Pure: any reward row here, started or not, that watching can earn now: not
+/// claimed, not locked, and not ready, pending, waiting on a link or watched
+/// already. A reward that needs a linked account counts (its minutes bank
+/// toward the claim); the lead is never consulted.
+#[cfg(desktop)]
+pub fn earns_here(view: &WatchDrops) -> bool {
+    view.campaigns.iter().flat_map(|c| c.drops.iter()).any(|d| {
+        !d.claimed && !d.locked && !(d.ready || d.pending || d.connect || d.watched)
+    })
+}
+
+#[cfg(desktop)]
+fn answered_in(s: &State, channel_id: &str) -> Option<bool> {
+    let place = s.place.as_ref()?;
+    let has_game = !place.game_id.is_empty() || !place.game_name.is_empty();
+    (place.channel_id == channel_id
+        && has_game
+        && s.verdict_gen == s.place_gen
+        && s.view.channel_id == channel_id)
+        .then(|| earns_here(&s.view))
+}
+
+/// Whether the model says `channel_id` earns something now. `None` until the
+/// model has answered for it: its verdict is in and the place has a game.
+#[cfg(desktop)]
+pub fn answered_for(channel_id: &str) -> Option<bool> {
+    with_state(|s| answered_in(s, channel_id))
+}
+
+/// The channel the model follows and its answer for it, for the flip check.
+#[cfg(desktop)]
+pub fn place_answer() -> (String, Option<bool>) {
+    with_state(|s| {
+        let channel_id = s.place.as_ref().map(|p| p.channel_id.clone()).unwrap_or_default();
+        let answer = answered_in(s, &channel_id);
+        (channel_id, answer)
+    })
+}
+
+/// The channel id the view is drawn for.
+#[cfg(desktop)]
+pub fn view_channel_id() -> String {
+    with_state(|s| s.view.channel_id.clone())
 }
 
 // ---- The watcher -------------------------------------------------------------
@@ -1999,6 +2046,8 @@ async fn step(app: &AppHandle, h: &Handles) -> Option<Duration> {
         rebuild(s)
     });
     send(out);
+    #[cfg(desktop)]
+    crate::services::drop_slot::model_rebuilt();
     // While a stream plays here the stall clock needs a look each minute, and
     // with nothing to earn here yet, a campaign that just opened for it does.
     Some(with_state(|s| {
@@ -2177,6 +2226,129 @@ mod tests {
 
     fn now_ms() -> i64 {
         Utc::now().timestamp_millis()
+    }
+
+    fn row(id: &str, edit: impl FnOnce(&mut HereDrop)) -> HereDrop {
+        let mut d = HereDrop {
+            id: id.into(),
+            instance_id: None,
+            name: id.into(),
+            image: String::new(),
+            claimed: false,
+            ready: false,
+            pending: false,
+            connect: false,
+            needs_link: false,
+            watched: false,
+            locked: false,
+            lead: false,
+            status: String::new(),
+            detail: None,
+            bar: None,
+            current_minutes: 0,
+            required_minutes: 60,
+            claim_label: String::new(),
+        };
+        edit(&mut d);
+        d
+    }
+
+    fn here(drops: Vec<HereDrop>, started: bool) -> HereCampaign {
+        HereCampaign {
+            id: "c1".into(),
+            name: "c1".into(),
+            game_name: "Game".into(),
+            art: String::new(),
+            box_art: String::new(),
+            ends: String::new(),
+            claimed_label: String::new(),
+            started,
+            link_url: None,
+            needs_link: false,
+            link_prompt: None,
+            cumulative_minutes: 0,
+            drops,
+        }
+    }
+
+    fn view_of(campaigns: Vec<HereCampaign>) -> WatchDrops {
+        WatchDrops {
+            channel_id: "42".into(),
+            login: "streamer".into(),
+            game_name: "Game".into(),
+            campaigns,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn earning_here_is_any_row_watching_can_still_earn() {
+        let open = |edit: fn(&mut HereDrop)| view_of(vec![here(vec![row("d", edit)], true)]);
+        assert!(earns_here(&open(|_| {})));
+        assert!(!earns_here(&open(|d| d.claimed = true)));
+        assert!(!earns_here(&open(|d| d.locked = true)));
+        assert!(!earns_here(&open(|d| d.ready = true)));
+        assert!(!earns_here(&open(|d| d.pending = true)));
+        assert!(!earns_here(&open(|d| d.connect = true)));
+        assert!(!earns_here(&open(|d| d.watched = true)));
+        assert!(!earns_here(&view_of(vec![])));
+    }
+
+    #[test]
+    fn a_campaign_not_started_yet_opens_the_gate() {
+        let view = view_of(vec![here(vec![row("d", |_| {})], false)]);
+        assert!(view.lead.is_none());
+        assert!(earns_here(&view));
+    }
+
+    #[test]
+    fn a_needs_link_reward_still_counts_and_a_later_row_counts_past_a_blocked_one() {
+        let linked_only = view_of(vec![here(vec![row("d", |d| d.needs_link = true)], true)]);
+        assert!(earns_here(&linked_only));
+        let mixed = view_of(vec![here(
+            vec![row("a", |d| d.claimed = true), row("b", |d| d.ready = true), row("c", |_| {})],
+            true,
+        )]);
+        assert!(earns_here(&mixed));
+    }
+
+    fn state_for(channel: &str, game: &str, verdict_in: bool, view: WatchDrops) -> State {
+        State {
+            place: Some(Place {
+                channel_id: channel.into(),
+                login: "streamer".into(),
+                game_id: String::new(),
+                game_name: game.into(),
+            }),
+            place_gen: 3,
+            verdict_gen: if verdict_in { 3 } else { 2 },
+            view,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_model_has_answered_only_with_its_verdict_in_and_a_game_for_this_channel() {
+        let earning = || view_of(vec![here(vec![row("d", |_| {})], true)]);
+        assert_eq!(answered_in(&state_for("42", "Game", true, earning()), "42"), Some(true));
+        assert_eq!(answered_in(&state_for("42", "Game", true, view_of(vec![])), "42"), Some(false));
+        assert_eq!(answered_in(&state_for("42", "Game", false, earning()), "42"), None);
+        assert_eq!(answered_in(&state_for("42", "", true, earning()), "42"), None);
+        assert_eq!(answered_in(&state_for("42", "Game", true, earning()), "43"), None);
+        let mut other_view = earning();
+        other_view.channel_id = "7".into();
+        assert_eq!(answered_in(&state_for("42", "Game", true, other_view), "42"), None);
+        assert_eq!(answered_in(&State::default(), "42"), None);
+    }
+
+    #[test]
+    fn the_flip_check_runs_after_the_verdict_is_set() {
+        let src = include_str!("watch_drops.rs").replace("\r\n", "\n");
+        let step = &src[src.find("async fn step(").unwrap()..src.find("pub fn start(app").unwrap()];
+        let verdict = step.rfind("s.verdict_gen = s.place_gen;").unwrap();
+        let flip = step.rfind("drop_slot::model_rebuilt()").unwrap();
+        assert!(verdict < flip, "a rebuild must not wake on a stale verdict");
+        assert!(src.contains("drop_slot::model_rebuilt();\n    Ok(snap)"));
     }
 
     #[test]

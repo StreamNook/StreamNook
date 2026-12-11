@@ -34,6 +34,8 @@ tray-bg-waiting = Waiting for missing badges
 tray-bg-collecting = Collecting { $name }, { $cur } of { $req } min
 # Status line when background badge collection is paused by the user.
 tray-bg-paused = Missing badges paused
+tray-bg-autopilot-paused = Autopilot paused
+tray-bg-autopilot-waiting = Waiting for a drop
 tray-bg-signed-out = Sign in to Drops to collect badges
 tray-bg-consent = { $provider } needs your OK to use Twitch
 tray-bg-update-ready = Update ready

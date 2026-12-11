@@ -3224,7 +3224,11 @@ export interface DropsOverview {
    *  before the page's own settings read lands. */
   favorite_games?: string[];
   inventory_stale?: boolean;
+  /** Set only on an incomplete read with no earlier whole model: what Twitch left out. */
+  partial?: PartialCause | null;
 }
+
+export type PartialCause = 'inventory' | 'campaigns';
 
 // Drops inventory types
 export interface DropBenefit {
