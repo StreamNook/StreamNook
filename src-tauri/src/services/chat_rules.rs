@@ -3789,10 +3789,10 @@ mod tests {
 
     #[test]
     fn streamnook_tier_highlights_stamps_ethereal_and_mythic_only_with_strict_guards() {
+        let _own = ChatRules::own_identity_test_lock();
         let _reg = crate::services::cosmetics_registry::TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let _own = ChatRules::own_identity_test_lock();
         ChatRules::set_own_identity("viewer", "500");
         crate::services::cosmetics_registry::set_for_test(
             &[("101", 1), ("102", 10), ("103", 11), ("500", 2)],

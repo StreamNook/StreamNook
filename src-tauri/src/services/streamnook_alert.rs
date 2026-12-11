@@ -627,10 +627,10 @@ mod tests {
     #[test]
     fn enforces_all_gates_and_emits_clean_payload() {
         let _lock = TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        let _own = ChatRules::own_identity_test_lock();
         let _reg = cosmetics_registry::TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let _own = ChatRules::own_identity_test_lock();
         let _sm_guard = crate::services::streamer_mode::TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
@@ -741,10 +741,10 @@ mod tests {
     #[test]
     fn sound_mode_respects_chat_profile_mute_and_preserves_youtube_case() {
         let _lock = TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        let _own = ChatRules::own_identity_test_lock();
         let _reg = cosmetics_registry::TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let _own = ChatRules::own_identity_test_lock();
         let _sm_guard = crate::services::streamer_mode::TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
@@ -871,10 +871,10 @@ mod tests {
     #[test]
     fn finalize_pending_alert_enforces_visibility_mute_badge_off_and_cooldown() {
         let _lock = TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        let _own = ChatRules::own_identity_test_lock();
         let _reg = cosmetics_registry::TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let _own = ChatRules::own_identity_test_lock();
         let _sm_guard = crate::services::streamer_mode::TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
@@ -995,10 +995,10 @@ mod tests {
     #[test]
     fn streamer_mode_suppresses_evaluate_live_alert_and_restores_cleanly() {
         let _lock = TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        let _own = ChatRules::own_identity_test_lock();
         let _reg = cosmetics_registry::TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let _own = ChatRules::own_identity_test_lock();
         let _sm_guard = crate::services::streamer_mode::TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
