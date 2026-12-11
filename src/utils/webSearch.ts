@@ -15,7 +15,7 @@ export function normalizeWebSearchQuery(raw: string): string {
 }
 
 export function buildWebSearchUrl(raw: string): string | null {
-    const normalized = normalizeWebSearchQuery(raw);
+    const normalized = normalizeWebSearchQuery(stripBidiControls(raw));
     if (!normalized) return null;
 
     const direct = `${GOOGLE_SEARCH_PREFIX}${encodeURIComponent(normalized)}`;

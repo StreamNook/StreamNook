@@ -101,7 +101,9 @@ vi.mock('../../services/emoteMatch', () => ({
     personalEmoteOverrides: vi.fn(async () => new Map()),
 }));
 
+import { renderToStaticMarkup } from 'react-dom/server';
 import { useAppStore } from '../../stores/AppStore';
+import { useTooltipStore } from '../../stores/TooltipStore';
 import { EmotePickerPanel } from './EmotePickerPanel';
 
 describe('EmotePickerPanel unlisted 7TV blur', () => {
@@ -143,6 +145,8 @@ describe('EmotePickerPanel unlisted 7TV blur', () => {
     afterEach(() => {
         act(() => root.unmount());
         container.remove();
+        useTooltipStore.getState().hideTooltip();
+        useTooltipStore.setState({ content: null, triggerId: null, isVisible: false });
     });
 
     it('blurs unlisted 7TV thumbnails in the picker grid while leaving listed ones sharp', async () => {
@@ -192,5 +196,21 @@ describe('EmotePickerPanel unlisted 7TV blur', () => {
         expect(listedImg).not.toBeNull();
         expect(unlistedImg!.className).toContain('blur-[5px]');
         expect(listedImg!.className).not.toContain('blur-');
+
+        const unlistedTile = unlistedImg!.closest('div.group') as HTMLElement | null;
+        expect(unlistedTile).not.toBeNull();
+        act(() => {
+            unlistedTile!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+        });
+        await act(async () => {
+            await new Promise((r) => setTimeout(r, 260));
+        });
+
+        const unlistedTip = useTooltipStore.getState();
+        expect(unlistedTip.isVisible).toBe(true);
+        const unlistedTipHtml = renderToStaticMarkup(<>{unlistedTip.content}</>);
+        expect(unlistedTipHtml).toContain('blur-[8px]');
+        expect(unlistedTipHtml).toContain('overflow-hidden');
+        expect(unlistedTipHtml).not.toMatch(/<img(?![^>]*blur-\[8px\])[^>]*4x\./);
     });
 });

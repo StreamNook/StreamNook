@@ -551,8 +551,12 @@ pub fn text_row(entry: &MentionEntry) -> PinRow {
             .iter()
             .map(|p| match p {
                 MentionPart::Text { text } => serde_json::json!({ "type": "text", "content": text }),
-                MentionPart::Emote { name, url } => {
-                    serde_json::json!({ "type": "emote", "content": name, "emote_url": url })
+                MentionPart::Emote { name, url, is_unlisted } => {
+                    if *is_unlisted {
+                        serde_json::json!({ "type": "emote", "content": name, "emote_url": url, "is_unlisted": true })
+                    } else {
+                        serde_json::json!({ "type": "emote", "content": name, "emote_url": url })
+                    }
                 }
             })
             .collect()

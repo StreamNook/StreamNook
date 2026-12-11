@@ -291,7 +291,12 @@ pub struct PinCredit {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum MentionPart {
     Text { text: String },
-    Emote { name: String, url: String },
+    Emote {
+        name: String,
+        url: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        is_unlisted: bool,
+    },
 }
 
 /// The chat's segments as inbox parts: emotes (and cheers) as images, the
@@ -309,13 +314,13 @@ fn parts_for(segments: &[crate::models::chat_layout::MessageSegment]) -> Vec<Men
             break;
         }
         let (content, image) = match seg {
-            S::Emote { content, emote_url, is_zero_width, .. } => {
+            S::Emote { content, emote_url, is_zero_width, is_unlisted, .. } => {
                 if is_zero_width.unwrap_or(false) {
                     continue;
                 }
-                (content, Some(emote_url))
+                (content, Some((emote_url, *is_unlisted)))
             }
-            S::Cheermote { content, cheermote_url, .. } => (content, Some(cheermote_url)),
+            S::Cheermote { content, cheermote_url, .. } => (content, Some((cheermote_url, false))),
             S::Text { content }
             | S::Emoji { content, .. }
             | S::Link { content, .. }
@@ -323,10 +328,10 @@ fn parts_for(segments: &[crate::models::chat_layout::MessageSegment]) -> Vec<Men
             | S::Mention { content, .. } => (content, None),
         };
         match image {
-            Some(url) if !url.is_empty() => {
+            Some((url, is_unlisted)) if !url.is_empty() => {
                 any_emote = true;
                 budget = budget.saturating_sub(content.chars().count().max(1));
-                out.push(MentionPart::Emote { name: content.clone(), url: url.clone() });
+                out.push(MentionPart::Emote { name: content.clone(), url: url.clone(), is_unlisted });
             }
             _ => {
                 let piece: String = content.chars().take(budget).collect();
@@ -3555,12 +3560,62 @@ mod tests {
             parts_for(&segs),
             vec![
                 MentionPart::Text { text: "@you ".into() },
-                MentionPart::Emote { name: "Kappa".into(), url: "https://e/25".into() },
+                MentionPart::Emote { name: "Kappa".into(), url: "https://e/25".into(), is_unlisted: false },
                 MentionPart::Text { text: " hi x.com".into() },
             ]
         );
         // No emote: the text says it all.
         assert!(parts_for(&[S::Text { content: "plain".into() }]).is_empty());
+    }
+
+    #[test]
+    fn parts_for_propagates_unlisted_flag_and_omits_false_on_wire() {
+        use crate::models::chat_layout::MessageSegment as S;
+        let segs = vec![
+            S::Emote {
+                content: "Secret7tv".into(),
+                emote_id: Some("u1".into()),
+                emote_url: "https://cdn.7tv.app/emote/u1/2x.webp".into(),
+                is_zero_width: None,
+                modifier_flags: None,
+                is_personal: None,
+                local_path: None,
+                is_unlisted: true,
+            },
+            S::Text { content: " ".into() },
+            S::Emote {
+                content: "Public7tv".into(),
+                emote_id: Some("p1".into()),
+                emote_url: "https://cdn.7tv.app/emote/p1/2x.webp".into(),
+                is_zero_width: None,
+                modifier_flags: None,
+                is_personal: None,
+                local_path: None,
+                is_unlisted: false,
+            },
+        ];
+        let parts = parts_for(&segs);
+        assert_eq!(
+            parts,
+            vec![
+                MentionPart::Emote {
+                    name: "Secret7tv".into(),
+                    url: "https://cdn.7tv.app/emote/u1/2x.webp".into(),
+                    is_unlisted: true,
+                },
+                MentionPart::Text { text: " ".into() },
+                MentionPart::Emote {
+                    name: "Public7tv".into(),
+                    url: "https://cdn.7tv.app/emote/p1/2x.webp".into(),
+                    is_unlisted: false,
+                },
+            ]
+        );
+        let wire = serde_json::to_value(&parts).unwrap();
+        assert_eq!(wire[0]["is_unlisted"], serde_json::json!(true));
+        assert!(wire[2].get("is_unlisted").is_none());
+        let roundtrip: Vec<MentionPart> = serde_json::from_value(wire).unwrap();
+        assert_eq!(roundtrip, parts);
     }
 
     #[test]

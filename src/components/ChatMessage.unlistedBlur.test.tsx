@@ -16,6 +16,7 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({ WebviewWindow: class {}, getCu
 
 import ChatMessage from './ChatMessage';
 import { useAppStore } from '../stores/AppStore';
+import { useTooltipStore } from '../stores/TooltipStore';
 
 function makeMessage(segments: unknown[], extra: Record<string, unknown> = {}) {
     return {
@@ -67,6 +68,8 @@ describe('ChatMessage unlisted 7TV blur and selection right-click guard', () => 
     afterEach(() => {
         act(() => root.unmount());
         container.remove();
+        useTooltipStore.getState().hideTooltip();
+        useTooltipStore.setState({ content: null, triggerId: null, isVisible: false });
         vi.restoreAllMocks();
     });
 
@@ -201,6 +204,100 @@ describe('ChatMessage unlisted 7TV blur and selection right-click guard', () => 
             blurredReply!.click();
         });
         expect(container.querySelector('[data-unlisted-blurred="true"]')).toBeNull();
+    });
+
+    it('reveals a blurred reply-preview base when clicking a listed zero-width overlay on top', () => {
+        const onReplyClick = vi.fn();
+        const msg = makeMessage([{ type: 'text', content: 'replying' }], {
+            tags: {
+                'user-id': '1',
+                id: 'msg-1',
+                'reply-parent-msg-id': 'parent-1',
+                'reply-parent-user-login': 'alice',
+                'reply-parent-display-name': 'Alice',
+                'reply-parent-msg-body': 'UnlistedBase ListedOverlay',
+            },
+            metadata: {
+                is_action: false,
+                is_mentioned: false,
+                is_first_message: false,
+                is_from_shared_chat: false,
+                shown_name: 'Viewer',
+                reply_info: {
+                    parent_msg_id: 'parent-1',
+                    parent_user_id: '2',
+                    parent_user_login: 'alice',
+                    parent_display_name: 'Alice',
+                    parent_msg_body: 'UnlistedBase ListedOverlay',
+                    parent_segments: [
+                        {
+                            type: 'emote',
+                            content: 'UnlistedBase',
+                            emote_id: '60ae958e229664e8667aea38',
+                            emote_url: 'https://cdn.7tv.app/emote/60ae958e229664e8667aea38/2x.avif',
+                            is_unlisted: true,
+                        },
+                        { type: 'text', content: ' ' },
+                        {
+                            type: 'emote',
+                            content: 'ListedOverlay',
+                            emote_id: '60ae9b3b229664e866803d39',
+                            emote_url: 'https://cdn.7tv.app/emote/60ae9b3b229664e866803d39/2x.avif',
+                            is_zero_width: true,
+                            is_unlisted: false,
+                        },
+                    ],
+                },
+            },
+        });
+
+        act(() => {
+            root.render(<ChatMessage message={msg as never} onReplyClick={onReplyClick} />);
+        });
+
+        expect(container.querySelector('[data-unlisted-blurred="true"]')).not.toBeNull();
+        const topOverlay = container.querySelector('img[alt="ListedOverlay"]') as HTMLImageElement | null;
+        expect(topOverlay).not.toBeNull();
+
+        act(() => {
+            topOverlay!.click();
+        });
+
+        expect(onReplyClick).not.toHaveBeenCalled();
+        expect(container.querySelector('[data-unlisted-blurred="true"]')).toBeNull();
+    });
+
+    it('never renders unblurred 4x hover preview art for blurred unlisted 7TV emotes', async () => {
+        const msg = makeMessage([
+            {
+                type: 'emote',
+                content: 'SecretHover',
+                emote_id: '60ae958e229664e8667aea38',
+                emote_url: 'https://cdn.7tv.app/emote/60ae958e229664e8667aea38/2x.avif',
+                is_unlisted: true,
+            },
+        ]);
+
+        act(() => {
+            root.render(<ChatMessage message={msg as never} />);
+        });
+
+        const wrapper = container.querySelector('[data-unlisted-blurred="true"]') as HTMLElement | null;
+        expect(wrapper).not.toBeNull();
+
+        act(() => {
+            wrapper!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+            wrapper!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+        });
+        await act(async () => {
+            await new Promise((r) => setTimeout(r, 120));
+        });
+
+        const tip = useTooltipStore.getState();
+        expect(tip.isVisible).toBe(true);
+        expect(typeof tip.content).toBe('string');
+        expect(String(tip.content)).toContain('Unlisted 7TV emote');
+        expect(String(tip.content)).not.toContain('4x.');
     });
 
     it('lets right-click bubble when text selection spans username or emote', () => {

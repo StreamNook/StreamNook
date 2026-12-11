@@ -1168,6 +1168,8 @@ export interface SeventvEmoteChange {
   oldName?: string;
   /** The emote's image, when known. */
   emoteUrl?: string;
+  /** True when 7TV marks the emote unlisted (`listed === false`). */
+  isUnlisted?: boolean;
 }
 
 /** A 7TV emote's image by id, at the size the overlay draws emotes. */
@@ -1191,26 +1193,51 @@ export function seventvChangesFromDispatch(body: unknown): SeventvEmoteChange[] 
   type Row = { key?: unknown; value?: unknown; old_value?: unknown };
   const rows = (list: unknown): Row[] =>
     Array.isArray(list) ? (list as Row[]).filter((c) => c && c.key === 'emotes') : [];
-  const emote = (v: unknown): { id?: string; name?: string } => {
-    const e = v as { id?: unknown; name?: unknown; data?: { id?: unknown } } | null;
+  const emote = (v: unknown): { id?: string; name?: string; isUnlisted?: boolean } => {
+    const e = v as { id?: unknown; name?: unknown; data?: { id?: unknown; listed?: unknown } } | null;
     const id = typeof e?.id === 'string' ? e.id : typeof e?.data?.id === 'string' ? e.data.id : undefined;
-    return { id, name: typeof e?.name === 'string' ? e.name : undefined };
+    const isUnlisted = e?.data?.listed === false ? true : undefined;
+    return { id, name: typeof e?.name === 'string' ? e.name : undefined, isUnlisted };
   };
   const out: SeventvEmoteChange[] = [];
   for (const r of rows(b.pushed)) {
     const e = emote(r.value);
-    if (e.name) out.push({ action: 'added', actor, name: e.name, ...(e.id ? { emoteUrl: seventvEmoteImageUrl(e.id) } : {}) });
+    if (e.name) {
+      out.push({
+        action: 'added',
+        actor,
+        name: e.name,
+        ...(e.id ? { emoteUrl: seventvEmoteImageUrl(e.id) } : {}),
+        ...(e.isUnlisted ? { isUnlisted: true } : {}),
+      });
+    }
   }
   for (const r of rows(b.pulled)) {
     const e = emote(r.old_value);
-    if (e.name) out.push({ action: 'removed', actor, name: e.name, ...(e.id ? { emoteUrl: seventvEmoteImageUrl(e.id) } : {}) });
+    if (e.name) {
+      out.push({
+        action: 'removed',
+        actor,
+        name: e.name,
+        ...(e.id ? { emoteUrl: seventvEmoteImageUrl(e.id) } : {}),
+        ...(e.isUnlisted ? { isUnlisted: true } : {}),
+      });
+    }
   }
   for (const r of rows(b.updated)) {
     const before = emote(r.old_value);
     const after = emote(r.value);
     if (!after.name || !before.name || after.name === before.name) continue;
     const id = after.id ?? before.id;
-    out.push({ action: 'renamed', actor, name: after.name, oldName: before.name, ...(id ? { emoteUrl: seventvEmoteImageUrl(id) } : {}) });
+    const isUnlisted = after.isUnlisted ?? before.isUnlisted;
+    out.push({
+      action: 'renamed',
+      actor,
+      name: after.name,
+      oldName: before.name,
+      ...(id ? { emoteUrl: seventvEmoteImageUrl(id) } : {}),
+      ...(isUnlisted ? { isUnlisted: true } : {}),
+    });
   }
   return out;
 }

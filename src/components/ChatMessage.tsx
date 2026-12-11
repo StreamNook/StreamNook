@@ -4128,10 +4128,35 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                           .slice(1)
                           .reduce((acc, seg) => (memberContributes(seg) ? acc | (seg.modifierFlags ?? 0) : acc), 0);
                         const effectBits = aggFlags & ~MOD_NON_EFFECT_BITS;
+                        const rpBlurredStackKeys = item
+                          .map((seg, innerIndex) => {
+                            const hiddenModifier =
+                              innerIndex > 0 &&
+                              memberContributes(seg) &&
+                              ((seg.modifierFlags ?? 0) & MOD_HIDDEN) !== 0;
+                            if (hiddenModifier) return null;
+                            const rpKey = `rp-${i}-${innerIndex}`;
+                            return blurUnlisted7tv &&
+                              seg.type === 'emote' &&
+                              Boolean(seg.emoteUrl || seg.emojiUrl) &&
+                              Boolean(seg.isUnlisted) &&
+                              !revealedUnlistedKeys.has(rpKey)
+                              ? rpKey
+                              : null;
+                          })
+                          .filter((k): k is string => k !== null);
                         const gridSpan = (
                           <span
                             key={effectBits ? undefined : `rp-g-${i}`}
-                            className={`inline-grid items-center justify-items-center ${effectBits ? '' : 'align-middle mx-px'}`}
+                            className={`inline-grid items-center justify-items-center ${effectBits ? '' : 'align-middle mx-px'}${rpBlurredStackKeys.length > 0 ? ' cursor-pointer' : ''}`}
+                            onClick={
+                              rpBlurredStackKeys.length > 0
+                                ? (e) => {
+                                    e.stopPropagation();
+                                    revealUnlisted(rpBlurredStackKeys);
+                                  }
+                                : undefined
+                            }
                           >
                             {item.map((seg, innerIndex) => {
                               const hiddenModifier =
@@ -4158,13 +4183,13 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                                       style={{ gridArea: '1/1' }}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        revealUnlisted([rpKey]);
+                                        revealUnlisted(rpBlurredStackKeys);
                                       }}
                                       onKeyDown={(e) => {
                                         if (e.key === 'Enter' || e.key === ' ') {
                                           e.preventDefault();
                                           e.stopPropagation();
-                                          revealUnlisted([rpKey]);
+                                          revealUnlisted(rpBlurredStackKeys);
                                         }
                                       }}
                                     >

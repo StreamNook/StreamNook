@@ -56,7 +56,10 @@ const UNINDEXED: Record<
   Chat: {
     sections: ['Landscape Chat', 'Chats Tab'],
     titles: ['Vibration', 'Keep screen on', 'Inbox button', 'Only after a colon'],
-    nested: [{ title: 'Matching', parent: 'Chatter names' }],
+    nested: [
+      { title: 'Matching', parent: 'Chatter names' },
+      { title: 'Emote matching', parent: 'Emotes' },
+    ],
   },
   Player: { sections: ['Discover'], titles: ['Picture-in-picture', 'Background play', 'Zoom to fill', 'Brightness and volume swipes'] },
   Support: { sections: ['Devices'], titles: ['Log export'] },

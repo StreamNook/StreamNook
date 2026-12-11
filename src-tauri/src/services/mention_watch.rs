@@ -1069,7 +1069,11 @@ mod tests {
             open_key: String::new(),
             watch_url: String::new(),
             read: true,
-            parts: vec![MentionPart::Emote { name: "pog".into(), url: "https://cdn/pog.webp".into() }],
+            parts: vec![MentionPart::Emote {
+                name: "pog".into(),
+                url: "https://cdn/pog.webp".into(),
+                is_unlisted: false,
+            }],
         }
         .into_entry()
         .unwrap();

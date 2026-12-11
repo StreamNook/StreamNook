@@ -1151,7 +1151,9 @@ export interface MentionEntry {
 }
 
 /** One piece of a filed message (mention_inbox.rs `MentionPart`). */
-export type MentionPart = { type: 'text'; text: string } | { type: 'emote'; name: string; url: string };
+export type MentionPart =
+  | { type: 'text'; text: string }
+  | { type: 'emote'; name: string; url: string; is_unlisted?: boolean };
 
 /** The phones' inbox chips (mention_inbox.rs `InboxFilter`; `whispers` once
  *  the whisper store joins the view). */

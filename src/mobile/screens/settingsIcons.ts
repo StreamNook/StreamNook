@@ -291,6 +291,7 @@ const BY_TITLE: Record<string, LucideIcon> = {
   'Emoji style': Smile,
   'Smiley style': Smile,
   'Personal emotes': SmilePlus,
+  'Blur unlisted 7TV emotes': EyeOff,
   'Emote words': Captions,
   'Sentences only': WholeWord,
   'Word size': ALargeSmall,

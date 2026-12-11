@@ -688,6 +688,21 @@ mod tests {
         );
         let b = build(Some(&set), &c, Some(Tab::Bttv), "");
         assert!(b.sections[0].emotes[0].replaced_by.is_some());
+
+        let mut unlisted_mine = emote(EmoteProvider::SevenTV, "mine-unlisted", "buh");
+        unlisted_mine.is_unlisted = true;
+        let unlisted_personal: HashMap<String, Emote> = [("buh".to_string(), unlisted_mine)].into();
+        c.personal = Some(&unlisted_personal);
+        let unlisted_answer = build(Some(&set), &c, Some(Tab::SevenTv), "");
+        let chan_unlisted = unlisted_answer.sections[1].emotes.iter().find(|e| e.emote.id == "chan").unwrap();
+        assert_eq!(
+            chan_unlisted.replaced_by,
+            Some(ReplacedBy {
+                id: "mine-unlisted".into(),
+                url: "https://example.invalid/mine-unlisted".into(),
+                is_unlisted: true,
+            })
+        );
     }
 
     #[test]

@@ -248,7 +248,7 @@ export function EmoteText({
         if (part.kind === 'text') return <span key={`${keyPrefix}-${i}`}>{part.text}</span>;
         if (part.emotes.length === 1) {
           const emote = part.emotes[0];
-          const emoteKey = `${keyPrefix}-${i}-0`;
+          const emoteKey = `${keyPrefix}-${i}-0-${emote.id}`;
           const isBlurred = blurUnlisted && Boolean(emote.isUnlisted) && !revealed.has(emoteKey);
           if (isBlurred) {
             return (
@@ -295,7 +295,10 @@ export function EmoteText({
           );
         }
         const blurredMemberKeys = part.emotes
-          .map((e, j) => (blurUnlisted && Boolean(e.isUnlisted) && !revealed.has(`${keyPrefix}-${i}-${j}`) ? `${keyPrefix}-${i}-${j}` : null))
+          .map((e, j) => {
+            const memberKey = `${keyPrefix}-${i}-${j}-${e.id}`;
+            return blurUnlisted && Boolean(e.isUnlisted) && !revealed.has(memberKey) ? memberKey : null;
+          })
           .filter((k): k is string => k !== null);
         const anyBlurred = blurredMemberKeys.length > 0;
         const tooltipLabel = anyBlurred
@@ -333,10 +336,11 @@ export function EmoteText({
               }
             >
               {part.emotes.map((emote, j) => {
-                const memberBlurred = blurUnlisted && Boolean(emote.isUnlisted) && !revealed.has(`${keyPrefix}-${i}-${j}`);
+                const memberKey = `${keyPrefix}-${i}-${j}-${emote.id}`;
+                const memberBlurred = blurUnlisted && Boolean(emote.isUnlisted) && !revealed.has(memberKey);
                 return (
                   <img
-                    key={`${keyPrefix}-${i}-${j}`}
+                    key={memberKey}
                     src={emote.url}
                     alt={emote.name}
                     style={{

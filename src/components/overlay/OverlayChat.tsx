@@ -1214,7 +1214,12 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
   if (emoteChange) {
     const frame = eventFrame(style, SEVENTV_BLUE, 'sn-ev-seventv');
     const emoteSeg: MessageSegment | null = emoteChange.emoteUrl
-      ? { type: 'emote', content: emoteChange.name, emote_url: emoteChange.emoteUrl }
+      ? {
+          type: 'emote',
+          content: emoteChange.name,
+          emote_url: emoteChange.emoteUrl,
+          ...(emoteChange.isUnlisted ? { is_unlisted: true } : {}),
+        }
       : null;
     const strong = (text: string) => <span style={{ fontWeight: 700 }}>{text}</span>;
     const outcome =

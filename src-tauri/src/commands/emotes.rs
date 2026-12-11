@@ -931,6 +931,20 @@ mod tests {
                 is_unlisted: false,
             }]
         );
+
+        let mut unlisted_mine = emote(EmoteProvider::SevenTV, "mine-unlisted", "buh");
+        unlisted_mine.is_unlisted = true;
+        let unlisted_personal: HashMap<String, Emote> = [("buh".to_string(), unlisted_mine)].into_iter().collect();
+        let unlisted_found = overrides_in(&set, &unlisted_personal);
+        assert_eq!(
+            unlisted_found,
+            vec![PersonalOverride {
+                name: "buh".into(),
+                id: "mine-unlisted".into(),
+                url: "https://example.invalid/mine-unlisted".into(),
+                is_unlisted: true,
+            }]
+        );
     }
 
     fn row_emote(id: &str, url: &str) -> MessageSegment {

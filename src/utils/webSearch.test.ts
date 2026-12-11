@@ -12,10 +12,12 @@ describe('webSearch helpers', () => {
         expect(stripBidiControls(input)).toBe('helloworldtest');
     });
 
-    it('normalizes whitespace and rejects empty or whitespace-only queries', () => {
+    it('normalizes whitespace and rejects empty, whitespace-only, or BiDi-only queries', () => {
         expect(normalizeWebSearchQuery('  hello\n\t  world   ')).toBe('hello world');
         expect(normalizeWebSearchQuery('   \n\t  ')).toBe('');
         expect(buildWebSearchUrl('   \n\t  ')).toBeNull();
+        expect(buildWebSearchUrl('\u202E')).toBeNull();
+        expect(buildWebSearchUrl('\u202Ehello\u2066')).toBe('https://www.google.com/search?q=hello');
     });
 
     it('encodes normal queries into a Google search URL', () => {

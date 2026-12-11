@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { OverlayChat } from './OverlayChat';
 import { SAMPLE_MESSAGES, type OverlayMessage } from './sampleMessages';
-import { DEFAULT_OVERLAY_STYLE, clampOverlayStyle } from './overlayConfig';
+import { DEFAULT_OVERLAY_STYLE, clampOverlayStyle, seventvChangesFromDispatch } from './overlayConfig';
+import { seventvEmoteChanges } from '../../services/seventvEmoteChanges';
 
 const baseMsg = SAMPLE_MESSAGES[0];
 
@@ -57,5 +58,68 @@ describe('OverlayChat unlisted 7TV emote blur', () => {
         );
         expect(offHtml).not.toContain('data-unlisted-blurred');
         expect(offHtml).not.toContain('blur(6px)');
+    });
+
+    it('propagates unlisted state into seventvEmoteChange rows and blurs them when enabled', () => {
+        const dispatchChanges = seventvChangesFromDispatch({
+            actor: { display_name: 'mod' },
+            pushed: [
+                {
+                    key: 'emotes',
+                    value: { id: 'u1', name: 'SecretAdd', data: { id: 'u1', listed: false } },
+                },
+            ],
+            pulled: [
+                {
+                    key: 'emotes',
+                    old_value: { id: 'p1', name: 'ListedRem', data: { id: 'p1', listed: true } },
+                },
+            ],
+        });
+        expect(dispatchChanges[0].isUnlisted).toBe(true);
+        expect(dispatchChanges[1].isUnlisted).toBeUndefined();
+
+        const liveChanges = seventvEmoteChanges(
+            {
+                channel: 'chan',
+                channel_id: '1',
+                actor_name: 'mod',
+                added: ['SecretAdd'],
+                removed: ['SecretRem'],
+                renamed: [],
+                composed: {
+                    added: [
+                        { id: 'u1', name: 'SecretAdd', url: 'x', provider: '7tv', is_unlisted: true } as never,
+                    ],
+                    removed: [],
+                },
+            },
+            [{ id: 'u2', name: 'SecretRem', url: 'x', provider: '7tv', isUnlisted: true }],
+        );
+        expect(liveChanges[0].isUnlisted).toBe(true);
+        expect(liveChanges[1].isUnlisted).toBe(true);
+
+        const row: OverlayMessage = {
+            ...baseMsg,
+            id: '7tv-change-unlisted',
+            seventvEmoteChange: dispatchChanges[0],
+        };
+        const blurredHtml = renderToStaticMarkup(
+            <OverlayChat
+                messages={[row]}
+                style={{ ...DEFAULT_OVERLAY_STYLE, entrance: 'none', blurUnlisted7tvEmotes: true }}
+            />,
+        );
+        expect(blurredHtml).toContain('data-ov-7tv="added"');
+        expect(blurredHtml).toContain('data-unlisted-blurred="true"');
+        expect(blurredHtml).toContain('blur(6px)');
+
+        const unblurredHtml = renderToStaticMarkup(
+            <OverlayChat
+                messages={[row]}
+                style={{ ...DEFAULT_OVERLAY_STYLE, entrance: 'none', blurUnlisted7tvEmotes: false }}
+            />,
+        );
+        expect(unblurredHtml).not.toContain('data-unlisted-blurred');
     });
 });
