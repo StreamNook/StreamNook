@@ -156,6 +156,8 @@ pub struct PendingInstall {
 /// pushes again only when they changed.
 static SENT_LOCKED: std::sync::Mutex<Option<HashMap<String, String>>> = std::sync::Mutex::new(None);
 
+const SUPERVISOR_HANDOFF_POLLS: u32 = 150;
+
 /// How old Twitch's second drops list may be when a drops plugin is told which
 /// evolution lines it can't work; also how often that is re-checked.
 pub(crate) const LOCKS_LIST_MAX_AGE_SECS: u64 = 300;
@@ -389,13 +391,26 @@ impl HostInner {
             .is_some_and(|p| p.is_enabled())
     }
 
+    /// Starts the plugin's supervisor. When an earlier one still holds the slot
+    /// (it is finishing a shutdown), waits up to 15 s for it to let go and then
+    /// starts; the earlier one also restarts the plugin itself if it sees the
+    /// switch on again, and the slot keeps the two from ever running together.
     pub fn spawn_supervisor(self: &Arc<Self>, plugin_id: String) {
-        let Some(guard) = self.supervisors.claim(&plugin_id) else {
-            return;
-        };
         let inner = self.clone();
+        if let Some(guard) = self.supervisors.claim(&plugin_id) {
+            tauri::async_runtime::spawn(async move {
+                process::run_supervisor(inner, plugin_id, guard).await;
+            });
+            return;
+        }
         tauri::async_runtime::spawn(async move {
-            process::run_supervisor(inner, plugin_id, guard).await;
+            for _ in 0..SUPERVISOR_HANDOFF_POLLS {
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                if let Some(guard) = inner.supervisors.claim(&plugin_id) {
+                    process::run_supervisor(inner, plugin_id, guard).await;
+                    return;
+                }
+            }
         });
     }
 

@@ -203,7 +203,10 @@ type Writer = Arc<TokioMutex<ChildStdin>>;
 
 /// Outer supervision loop for one plugin: runs the process, restarts with
 /// backoff (1s, 5s, 25s; more than 3 restarts in 10 minutes disables the
-/// plugin), and exits when the plugin is disabled or the host shuts down.
+/// plugin), and exits when the plugin is disabled, a stop is requested or the
+/// host shuts down. After a clean shutdown it reads the saved switch again, so
+/// a plugin turned back on while it was stopping starts again instead of
+/// staying "on" with nothing running.
 pub async fn run_supervisor(host: Arc<HostInner>, plugin_id: String, guard: SupervisorGuard) {
     let generation = guard.generation();
     let mut restarts: Vec<Instant> = Vec::new();
@@ -230,7 +233,7 @@ pub async fn run_supervisor(host: Arc<HostInner>, plugin_id: String, guard: Supe
         crate::services::background_mode::note_provider_stopped(&plugin_id);
 
         match outcome {
-            RunOutcome::CleanShutdown => break,
+            RunOutcome::CleanShutdown => continue,
             RunOutcome::Crashed(reason) => {
                 warn!("[PluginHost] {} crashed: {}", plugin_id, reason);
                 if !host.shutting_down.load(Ordering::SeqCst) {
@@ -731,6 +734,18 @@ mod supervision_tests {
         let stop = &src[src.find("async fn stop_and_wait").unwrap()..src.find("fn announce_ui_state").unwrap()];
         assert!(stop.contains("is_supervised(plugin_id)"));
         assert!(stop.contains("request_stop(plugin_id)"));
+    }
+
+    #[test]
+    fn a_plugin_turned_back_on_while_it_stops_runs_again() {
+        let process = include_str!("process.rs").replace("\r\n", "\n");
+        assert!(process.contains("RunOutcome::CleanShutdown => continue,"));
+        let top = &process[process.find("pub async fn run_supervisor").unwrap()..process.find("let outcome = run_once").unwrap()];
+        assert!(top.contains("guard.stop_requested()"));
+        assert!(top.contains("r.may_run()"));
+        let host = include_str!("mod.rs").replace("\r\n", "\n");
+        let spawn = &host[host.find("pub fn spawn_supervisor").unwrap()..host.find("/// The first automatic launch retry").unwrap()];
+        assert!(spawn.contains("for _ in 0..SUPERVISOR_HANDOFF_POLLS"));
     }
 
     #[test]
