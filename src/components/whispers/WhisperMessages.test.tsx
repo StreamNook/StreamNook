@@ -3,6 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/plugin-shell', () => ({ open: vi.fn() }));
+vi.mock('../../stores/AppStore', () => ({
+  useAppStore: (selector: (s: { settings: { chat_design: { blur_unlisted_7tv_emotes: boolean } } }) => unknown) =>
+    selector({ settings: { chat_design: { blur_unlisted_7tv_emotes: false } } }),
+}));
 
 import { WhisperMessages } from './WhisperMessages';
 import type { StoredWhisperMessage, WhisperDelivery } from '../../types';

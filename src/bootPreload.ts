@@ -5,10 +5,11 @@ import { invoke } from '@tauri-apps/api/core';
 // Popout windows load their own state and skip the preload entirely.
 let pending: Promise<unknown | null> | null = null;
 
-const hash = window.location.hash;
+const hasWindow = typeof window !== 'undefined';
+const hash = hasWindow ? (window.location?.hash ?? '') : '';
 const isPopout =
   hash.startsWith('#/profile') || hash.startsWith('#/multichat') || hash.startsWith('#/plugin/');
-if (!isPopout) {
+if (hasWindow && !isPopout) {
   pending = invoke('load_settings').catch(() => null);
 }
 
