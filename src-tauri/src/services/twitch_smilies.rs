@@ -343,6 +343,7 @@ pub fn face_row(id: &str, face: &str) -> Emote {
         modifier_flags: None,
         ffz_sub_only: None,
         animated: Some(false),
+        is_unlisted: false,
     }
 }
 
@@ -627,6 +628,7 @@ mod tests {
             modifier_flags: None,
             ffz_sub_only: None,
             animated: None,
+            is_unlisted: false,
         }
     }
 

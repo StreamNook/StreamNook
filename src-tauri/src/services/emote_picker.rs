@@ -117,6 +117,8 @@ pub struct PickerEmote {
 pub struct ReplacedBy {
     pub id: String,
     pub url: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_unlisted: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -255,7 +257,7 @@ fn cell(
         replaced_by: is_channel_third_party
             .then(|| replaced.get(e.name.as_str()))
             .flatten()
-            .map(|mine| ReplacedBy { id: mine.id.clone(), url: mine.url.clone() }),
+            .map(|mine| ReplacedBy { id: mine.id.clone(), url: mine.url.clone(), is_unlisted: mine.is_unlisted }),
     }
 }
 
@@ -527,6 +529,7 @@ mod tests {
             modifier_flags: None,
             ffz_sub_only: None,
             animated: None,
+            is_unlisted: false,
         }
     }
 
@@ -680,7 +683,7 @@ mod tests {
         let chan = a.sections[1].emotes.iter().find(|e| e.emote.id == "chan").unwrap();
         assert_eq!(
             chan.replaced_by,
-            Some(ReplacedBy { id: "mine".into(), url: "https://example.invalid/mine".into() }),
+            Some(ReplacedBy { id: "mine".into(), url: "https://example.invalid/mine".into(), is_unlisted: false }),
             "the channel's buh shows as the personal one"
         );
         let b = build(Some(&set), &c, Some(Tab::Bttv), "");

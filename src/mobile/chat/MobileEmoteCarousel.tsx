@@ -18,6 +18,7 @@ import { User } from 'phosphor-react';
 import EmoteProviderLogo from '../../components/chat/EmoteProviderLogo';
 import EmoteThumb from '../../components/chat/EmoteThumb';
 import { inlineEmoteTier, sevenTvTierUrl } from '../../services/emoteService';
+import { useAppStore } from '../../stores/AppStore';
 import type { EmoteTabCandidate } from '../../utils/chatInputWord';
 
 // Tile plus its gap. The snap index is derived from this, so it has to match
@@ -27,6 +28,7 @@ const GAP = 6;
 const STRIDE = TILE + GAP;
 
 const Thumb: React.FC<{ tok: EmoteTabCandidate }> = ({ tok }) => {
+  const blurUnlisted = useAppStore((s) => s.settings.chat_design?.blur_unlisted_7tv_emotes ?? false);
   const emote = tok.emote;
   if (!emote) {
     // A chatter suggestion has no art, so it shows its name instead.
@@ -44,19 +46,28 @@ const Thumb: React.FC<{ tok: EmoteTabCandidate }> = ({ tok }) => {
     emote.provider === '7tv'
       ? emote.localUrl || sevenTvTierUrl(emote.id, tier)
       : emote.localUrl || emote.url;
-  return (
+  const shouldBlur = blurUnlisted && Boolean(emote.isUnlisted);
+  const img = (
     <img
       src={src}
       alt={emote.name}
       loading="lazy"
       draggable={false}
-      className="max-w-full max-h-full object-contain"
+      className={shouldBlur ? 'max-w-full max-h-full object-contain blur-[5px] scale-105' : 'max-w-full max-h-full object-contain'}
       onError={(e) => {
         const t = e.currentTarget;
         if (emote.localUrl && t.src !== emote.url) t.src = emote.url;
       }}
     />
   );
+  if (shouldBlur) {
+    return (
+      <span className="inline-flex max-w-full max-h-full items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
+        {img}
+      </span>
+    );
+  }
+  return img;
 };
 
 interface Props {

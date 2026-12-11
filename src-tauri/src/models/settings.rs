@@ -601,6 +601,8 @@ pub struct ChatDesignSettings {
     pub emoji_style: String, // system | apple | google | twitter | facebook
     #[serde(default = "default_true")]
     pub show_personal_emotes: bool,
+    #[serde(default)]
+    pub blur_unlisted_7tv_emotes: bool,
     #[serde(default = "default_giant_emote_align")]
     pub giant_emote_align: String, // left | center | right | inline
     #[serde(default = "default_true")]
@@ -914,6 +916,7 @@ impl Default for ChatDesignSettings {
             message_entrance: default_message_entrance(),
             emoji_style: default_emoji_style(),
             show_personal_emotes: true,
+            blur_unlisted_7tv_emotes: false,
             giant_emote_align: default_giant_emote_align(),
             show_avatars: true,
             show_at_sign: false,

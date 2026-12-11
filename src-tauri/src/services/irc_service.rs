@@ -4930,6 +4930,7 @@ impl IrcService {
                                 modifier_flags: emote.modifier_flags,
                                 is_personal: Some(true),
                                 local_path: None,
+                                is_unlisted: emote.is_unlisted,
                             }
                         }
                         None => segment.clone(),
@@ -5095,6 +5096,7 @@ impl IrcService {
                 modifier_flags: None,
                 is_personal: None,
                 local_path: None,
+                is_unlisted: false,
             });
 
             last_char_index = emote.end + 1;
@@ -5192,6 +5194,7 @@ impl IrcService {
                     modifier_flags: emote.modifier_flags,
                     is_personal: from_personal.then_some(true),
                     local_path: None,
+                    is_unlisted: emote.is_unlisted,
                 });
             } else {
                 // Convert emoji shortcodes first
@@ -7366,6 +7369,7 @@ mod personal_emote_tests {
             modifier_flags: None,
             ffz_sub_only: None,
             animated: None,
+            is_unlisted: false,
         }
     }
 
@@ -7747,6 +7751,7 @@ mod tests {
             modifier_flags: None,
             ffz_sub_only: None,
             animated: None,
+            is_unlisted: false,
         };
         let set = EmoteSet {
             twitch: Vec::new(),

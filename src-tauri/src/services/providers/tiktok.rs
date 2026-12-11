@@ -467,6 +467,7 @@ fn build_gift_message(m: &WebcastGiftMessage, channel_key: &str) -> Option<ChatM
             modifier_flags: None,
             is_personal: None,
             local_path: None,
+            is_unlisted: false,
         });
         segments.push(MessageSegment::Text {
             content: format!(" {}", phrase),
@@ -864,6 +865,7 @@ fn comment_segments(comment: &str, emotes: &[EmoteData]) -> Vec<MessageSegment> 
             modifier_flags: None,
             is_personal: None,
             local_path: None,
+            is_unlisted: false,
         });
     }
     if from < chars.len() {

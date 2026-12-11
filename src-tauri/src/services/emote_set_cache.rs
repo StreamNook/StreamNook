@@ -37,7 +37,7 @@ use crate::services::emote_service::EmoteSet;
 ///   are missing every channel alias the trending or global row won by id, so
 ///   they are strictly larger AND strictly wrong, which is exactly the case the
 ///   don't-shrink guard would otherwise defend forever.
-const DICTIONARY_VERSION: u32 = 2;
+const DICTIONARY_VERSION: u32 = 3;
 
 // Process-lifetime map of sanitized channel id -> (7TV emote count, format
 // version) of the stored set, so save()'s don't-shrink check does not need to

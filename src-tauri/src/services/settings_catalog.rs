@@ -942,4 +942,34 @@ mod tests {
             assert_eq!(hit[0].title, "Chat translation", "ios={ios}");
         }
     }
+
+    #[test]
+    fn emote_colon_match_mode_and_blur_unlisted_rows_are_cataloged() {
+        let colon_mode = rows()
+            .iter()
+            .find(|r| r.paths.iter().any(|p| p == "chat_input.emote_colon_match_mode"))
+            .expect("emote_colon_match_mode row");
+        assert!(colon_mode.nested);
+        assert_eq!(colon_mode.under.as_deref(), Some("Emotes"));
+        assert!(!colon_mode.hidden_on_ios);
+
+        let blur = rows()
+            .iter()
+            .find(|r| r.paths.iter().any(|p| p == "chat_design.blur_unlisted_7tv_emotes"))
+            .expect("blur_unlisted_7tv_emotes row");
+        assert!(!blur.nested);
+        assert!(!blur.hidden_on_ios);
+        let lower_detail = blur.detail.to_lowercase();
+        assert!(!lower_detail.contains("click"));
+        assert!(!lower_detail.contains("hover"));
+
+        let defaults = crate::commands::settings_fields::default_settings_value();
+        assert_eq!(defaults["chat_input"]["emote_colon_match_mode"], serde_json::json!("includes"));
+        assert_eq!(defaults["chat_design"]["blur_unlisted_7tv_emotes"], serde_json::json!(false));
+
+        for ios in [false, true] {
+            let hit = search_on("blur unlisted 7tv", 3, ios, &nothing);
+            assert_eq!(hit[0].paths, ["chat_design.blur_unlisted_7tv_emotes"], "ios={ios}");
+        }
+    }
 }

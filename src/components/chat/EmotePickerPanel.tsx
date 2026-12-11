@@ -97,7 +97,7 @@ const SEARCH_EMOJI_IN_ALL = 24;
  *  one built from the row (a personal 7TV emote is in no channel set). */
 function rowToEmote(row: EmoteMatchRow, held: Map<string, Emote>): Emote {
   const known = held.get(`${row.provider}:${row.id}`);
-  if (known) return known;
+  if (known) return row.isUnlisted && !known.isUnlisted ? { ...known, isUnlisted: true } : known;
   return {
     id: row.id,
     name: row.name,
@@ -113,6 +113,7 @@ function rowToEmote(row: EmoteMatchRow, held: Map<string, Emote>): Emote {
     animated: row.animated,
     insertText: row.insertText,
     ffzSubOnly: row.locked || undefined,
+    isUnlisted: row.isUnlisted,
   };
 }
 
@@ -130,7 +131,15 @@ function localSearch(emotes: EmoteSet | null, query: string): EmoteMatchResult {
         total++;
         counts[source] = (counts[source] ?? 0) + 1;
         if (rows.length < SEARCH_LIMIT) {
-          rows.push({ id: e.id, name: e.name, url: e.url, provider: source, sourceLabel: '', sourceDetail: '' });
+          rows.push({
+            id: e.id,
+            name: e.name,
+            url: e.url,
+            provider: source,
+            sourceLabel: '',
+            sourceDetail: '',
+            isUnlisted: e.isUnlisted,
+          });
         }
       }
     }
@@ -176,6 +185,7 @@ function SectionMark({ tab, sectionKey }: { tab: ProviderTab; sectionKey: string
 interface ReplacedBy {
   id: string;
   url: string;
+  is_unlisted?: boolean;
 }
 
 /** One picker cell as Rust sends it (`emote_picker.rs`), shaped for the page. */
@@ -266,6 +276,88 @@ const EmoteGridItem = memo(
       ? staticEmoteUrl(is7tv ? sevenTvTierUrl(emote.id, emoteTier) : emote.url)
       : liveSrc;
     const hoverPreviewSize = useAppStore((s) => s.settings.chat_design?.emote_hover_size) ?? 96;
+    const blurUnlisted7tv = useAppStore((s) => s.settings.chat_design?.blur_unlisted_7tv_emotes ?? false);
+    const isUnlistedBlurred = blurUnlisted7tv && Boolean(emote.isUnlisted);
+    const isReplacedByUnlistedBlurred = blurUnlisted7tv && Boolean(replacedBy?.is_unlisted);
+
+    const previewImg = (
+      <img
+        src={hoverImageUrl(emote)}
+        alt={emote.name}
+        className={`w-auto object-contain mx-auto drop-shadow-md${isUnlistedBlurred ? ' blur-[8px] scale-110' : ''}`}
+        style={{ height: hoverPreviewSize, maxWidth: hoverPreviewSize * 2, ...staticModifierStyle(emote.modifierFlags) }}
+        onError={(e) => {
+          const t = e.currentTarget;
+          if (emote.provider === 'twitch' && t.src !== emote.url) {
+            t.src = emote.url;
+            return;
+          }
+          if (emote.provider === '7tv') {
+            const ladder = ['4x', '3x', '2x', '1x'].flatMap((s) => [
+              `https://cdn.7tv.app/emote/${emote.id}/${s}.avif`,
+              `https://cdn.7tv.app/emote/${emote.id}/${s}.webp`,
+            ]);
+            let step = Number(t.dataset.fb || '0');
+            while (step < ladder.length && ladder[step] === t.src) step++;
+            if (step < ladder.length) {
+              t.dataset.fb = String(step + 1);
+              t.src = ladder[step];
+              return;
+            }
+            if (emote.localUrl && t.src !== emote.localUrl) t.src = emote.localUrl;
+          }
+        }}
+      />
+    );
+
+    const tileImg = (
+      <img
+        src={gridSrc}
+        srcSet={is7tv && !emote.localUrl && !showStill ? `https://cdn.7tv.app/emote/${emote.id}/1x.avif 1x, https://cdn.7tv.app/emote/${emote.id}/2x.avif 2x` : undefined}
+        alt={emote.name}
+        loading="lazy"
+        decoding={IMG_DECODING}
+        referrerPolicy="no-referrer"
+        className={`max-h-8 w-auto max-w-full object-contain ${
+          isModifier
+            ? 'drop-shadow-[0_0_3px_color-mix(in_srgb,#c084fc_60%,transparent)]'
+            : emote.isZeroWidth
+              ? 'drop-shadow-[0_0_3px_color-mix(in_srgb,var(--color-warning)_60%,transparent)]'
+              : ''
+        }${isUnlistedBlurred ? ' blur-[5px] scale-105' : ''}`}
+        onLoad={(e) => {
+          const t = e.currentTarget;
+          delete t.dataset.fb;
+          t.style.opacity = '';
+        }}
+        onError={(e) => {
+          const t = e.currentTarget;
+          if (showStill && t.src !== liveSrc) {
+            markNoStillFrame(emote.provider, emote.id);
+            t.src = liveSrc;
+            return;
+          }
+          if (is7tv) {
+            t.srcset = '';
+            const ladder = ['2x', '1x', '3x', '4x'].flatMap((s) => [
+              `https://cdn.7tv.app/emote/${emote.id}/${s}.avif`,
+              `https://cdn.7tv.app/emote/${emote.id}/${s}.webp`,
+            ]);
+            let step = Number(t.dataset.fb || '0');
+            while (step < ladder.length && ladder[step] === t.src) step++;
+            if (step < ladder.length) {
+              t.dataset.fb = String(step + 1);
+              t.src = ladder[step];
+              return;
+            }
+            t.style.opacity = '0.3';
+            return;
+          }
+          if (emote.localUrl && t.src !== emote.url) t.src = emote.url;
+          else t.style.opacity = '0.3';
+        }}
+      />
+    );
 
     return (
       <Tooltip
@@ -273,33 +365,13 @@ const EmoteGridItem = memo(
         delay={200}
         content={
           <div className="flex flex-col items-center gap-1.5 py-0.5">
-            <img
-              src={hoverImageUrl(emote)}
-              alt={emote.name}
-              className="w-auto object-contain mx-auto drop-shadow-md"
-              style={{ height: hoverPreviewSize, maxWidth: hoverPreviewSize * 2, ...staticModifierStyle(emote.modifierFlags) }}
-              onError={(e) => {
-                const t = e.currentTarget;
-                if (emote.provider === 'twitch' && t.src !== emote.url) {
-                  t.src = emote.url;
-                  return;
-                }
-                if (emote.provider === '7tv') {
-                  const ladder = ['4x', '3x', '2x', '1x'].flatMap((s) => [
-                    `https://cdn.7tv.app/emote/${emote.id}/${s}.avif`,
-                    `https://cdn.7tv.app/emote/${emote.id}/${s}.webp`,
-                  ]);
-                  let step = Number(t.dataset.fb || '0');
-                  while (step < ladder.length && ladder[step] === t.src) step++;
-                  if (step < ladder.length) {
-                    t.dataset.fb = String(step + 1);
-                    t.src = ladder[step];
-                    return;
-                  }
-                  if (emote.localUrl && t.src !== emote.localUrl) t.src = emote.localUrl;
-                }
-              }}
-            />
+            {isUnlistedBlurred ? (
+              <span className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
+                {previewImg}
+              </span>
+            ) : (
+              previewImg
+            )}
             <div className="text-center flex flex-col items-center gap-0.5">
               <span className="font-bold text-[13px] leading-tight">{emote.name}</span>
               <EmoteCreditLine
@@ -311,6 +383,11 @@ const EmoteGridItem = memo(
                 channelLogin={channelLogin}
                 channelId={channelId}
               />
+              {isUnlistedBlurred && (
+                <span className="text-[9px] font-bold tracking-wider uppercase text-textMuted mt-0.5">
+                  Unlisted
+                </span>
+              )}
               {isModifier ? (
                 <span className="text-[9px] font-bold tracking-wider uppercase text-purple-300 mt-0.5 mix-blend-screen drop-shadow-sm">
                   {isPrefixModifier
@@ -336,7 +413,13 @@ const EmoteGridItem = memo(
               )}
               {replacedBy && (
                 <span className="flex items-center gap-1 mt-1 text-[10px] leading-tight text-white/70">
-                  <img src={replacedBy.url} alt="" className="h-4 w-auto object-contain" />
+                  {isReplacedByUnlistedBlurred ? (
+                    <span className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
+                      <img src={replacedBy.url} alt="" className="h-4 w-auto object-contain blur-[4px] scale-110" />
+                    </span>
+                  ) : (
+                    <img src={replacedBy.url} alt="" className="h-4 w-auto object-contain" />
+                  )}
                   Your personal {emote.name} shows instead
                 </span>
               )}
@@ -361,55 +444,13 @@ const EmoteGridItem = memo(
                   : ''
             } ${lockedSub ? 'opacity-40 cursor-not-allowed' : replacedBy ? 'opacity-50' : ''}`}
           >
-            <img
-              src={gridSrc}
-              srcSet={is7tv && !emote.localUrl && !showStill ? `https://cdn.7tv.app/emote/${emote.id}/1x.avif 1x, https://cdn.7tv.app/emote/${emote.id}/2x.avif 2x` : undefined}
-              alt={emote.name}
-              loading="lazy"
-              decoding={IMG_DECODING}
-              referrerPolicy="no-referrer"
-              className={`max-h-8 w-auto max-w-full object-contain ${
-                isModifier
-                  ? 'drop-shadow-[0_0_3px_color-mix(in_srgb,#c084fc_60%,transparent)]'
-                  : emote.isZeroWidth
-                    ? 'drop-shadow-[0_0_3px_color-mix(in_srgb,var(--color-warning)_60%,transparent)]'
-                    : ''
-              }`}
-              onLoad={(e) => {
-                // A good load ends any fallback run, so failures from earlier
-                // scrolls never add up to a faded emote.
-                const t = e.currentTarget;
-                delete t.dataset.fb;
-                t.style.opacity = '';
-              }}
-              onError={(e) => {
-                const t = e.currentTarget;
-                if (showStill && t.src !== liveSrc) {
-                  // No first frame published: the emote does not animate.
-                  markNoStillFrame(emote.provider, emote.id);
-                  t.src = liveSrc;
-                  return;
-                }
-                if (is7tv) {
-                  t.srcset = '';
-                  const ladder = ['2x', '1x', '3x', '4x'].flatMap((s) => [
-                    `https://cdn.7tv.app/emote/${emote.id}/${s}.avif`,
-                    `https://cdn.7tv.app/emote/${emote.id}/${s}.webp`,
-                  ]);
-                  let step = Number(t.dataset.fb || '0');
-                  while (step < ladder.length && ladder[step] === t.src) step++;
-                  if (step < ladder.length) {
-                    t.dataset.fb = String(step + 1);
-                    t.src = ladder[step];
-                    return;
-                  }
-                  t.style.opacity = '0.3';
-                  return;
-                }
-                if (emote.localUrl && t.src !== emote.url) t.src = emote.url;
-                else t.style.opacity = '0.3';
-              }}
-            />
+            {isUnlistedBlurred ? (
+              <span className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
+                {tileImg}
+              </span>
+            ) : (
+              tileImg
+            )}
           </button>
           {lockedSub && (
             <Lock className="absolute bottom-0.5 right-0.5 w-3 h-3 text-white/60 pointer-events-none" />
@@ -687,6 +728,7 @@ function EmotePickerPanelView({
   }, [mounted]);
   const animateGrid = !lowPower && animateSetting === 'always' && scrollSettled;
   const hoverPreviewSize = useAppStore((s) => s.settings.chat_design?.emote_hover_size) ?? 96;
+  const blurUnlisted7tv = useAppStore((s) => s.settings.chat_design?.blur_unlisted_7tv_emotes ?? false);
 
   // ── Twitch chat GIFs ───────────────────────────────────────────────────────
   // Eligibility is Twitch's call (the server-side Tier 2/3 gate), so the tab
@@ -1595,10 +1637,40 @@ function EmotePickerPanelView({
                       {(still) =>
                         block.map((emote, idx) => {
                           const isFavorited = isFavoriteEmote(emote.id);
+                          const isUnlistedBlurred = blurUnlisted7tv && Boolean(emote.isUnlisted);
                           const drawStill = still && emote.animated !== false && !hasNoStillFrame(emote.provider, emote.id);
                           const liveSrc = drawStill
                             ? staticEmoteUrl(emote.url)
                             : getCachedEmoteUrl(emote.id, emote.provider) || emote.localUrl || emote.url;
+                          const hoverPreview = (
+                            <img
+                              src={hoverImageUrl(emote)}
+                              alt={emote.name}
+                              className={`w-auto object-contain mx-auto drop-shadow-md${isUnlistedBlurred ? ' blur-[8px] scale-110' : ''}`}
+                              style={{ height: hoverPreviewSize, maxWidth: hoverPreviewSize * 2 }}
+                              onError={(e) => {
+                                const t = e.currentTarget;
+                                if (t.src !== emote.url) t.src = emote.url;
+                              }}
+                            />
+                          );
+                          const cellImg = (
+                            <img
+                              src={liveSrc}
+                              alt={emote.name}
+                              loading="lazy"
+                              decoding={IMG_DECODING}
+                              referrerPolicy="no-referrer"
+                              crossOrigin="anonymous"
+                              className={`w-8 h-8 object-contain${isUnlistedBlurred ? ' blur-[5px] scale-105' : ''}`}
+                              onError={(e) => {
+                                const target = e.currentTarget;
+                                if (drawStill) markNoStillFrame(emote.provider, emote.id);
+                                if (target.src !== emote.url) target.src = emote.url;
+                                else target.style.display = 'none';
+                              }}
+                            />
+                          );
                           return (
                             <div key={`${groupKey}-${emote.provider}-${emote.id}-${idx}`} className="relative group">
                               <Tooltip
@@ -1606,16 +1678,13 @@ function EmotePickerPanelView({
                                 delay={200}
                                 content={
                                   <div className="flex flex-col items-center gap-1.5 py-0.5">
-                                    <img
-                                      src={hoverImageUrl(emote)}
-                                      alt={emote.name}
-                                      className="w-auto object-contain mx-auto drop-shadow-md"
-                                      style={{ height: hoverPreviewSize, maxWidth: hoverPreviewSize * 2 }}
-                                      onError={(e) => {
-                                        const t = e.currentTarget;
-                                        if (t.src !== emote.url) t.src = emote.url;
-                                      }}
-                                    />
+                                    {isUnlistedBlurred ? (
+                                      <span className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
+                                        {hoverPreview}
+                                      </span>
+                                    ) : (
+                                      hoverPreview
+                                    )}
                                     <div className="text-center flex flex-col items-center gap-0.5">
                                       <span className="font-bold text-[13px] leading-tight">{emote.name}</span>
                                       <EmoteCreditLine
@@ -1627,26 +1696,23 @@ function EmotePickerPanelView({
                                         channelLogin={channelLogin}
                                         channelId={channelId}
                                       />
+                                      {isUnlistedBlurred && (
+                                        <span className="text-[9px] font-bold tracking-wider uppercase text-textMuted mt-0.5">
+                                          Unlisted
+                                        </span>
+                                      )}
                                     </div>
                                   </div>
                                 }
                               >
                                 <button onClick={() => onInsert(emote.insertText ?? emote.name)} className="flex flex-col items-center gap-1 p-1.5 hover:bg-glass rounded transition-colors w-full">
-                                  <img
-                                    src={liveSrc}
-                                    alt={emote.name}
-                                    loading="lazy"
-                                    decoding={IMG_DECODING}
-                                    referrerPolicy="no-referrer"
-                                    crossOrigin="anonymous"
-                                    className="w-8 h-8 object-contain"
-                                    onError={(e) => {
-                                      const target = e.currentTarget;
-                                      if (drawStill) markNoStillFrame(emote.provider, emote.id);
-                                      if (target.src !== emote.url) target.src = emote.url;
-                                      else target.style.display = 'none';
-                                    }}
-                                  />
+                                  {isUnlistedBlurred ? (
+                                    <span className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
+                                      {cellImg}
+                                    </span>
+                                  ) : (
+                                    cellImg
+                                  )}
                                   {!IS_MOBILE && (
                                     <span className="text-xs text-textSecondary truncate w-full text-center">{emote.name}</span>
                                   )}

@@ -382,6 +382,8 @@ pub enum MessageSegment {
         /// row's first paint. Absent otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         local_path: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        is_unlisted: bool,
     },
     Emoji {
         content: String,
@@ -665,6 +667,8 @@ pub struct ViewEmote {
     /// A modifier that draws nothing itself and only lends its effect.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unlisted: bool,
     /// The emote's id on its service. Set together with `credit`, only when the core can say who
     /// made it: a native shell's tap on the emote asks `emote_credit` with both.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -787,6 +791,7 @@ mod tests {
             modifier_flags: None,
             is_personal: None,
             local_path: None,
+            is_unlisted: false,
         }
     }
 

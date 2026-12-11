@@ -9,7 +9,7 @@ import { inlineEmoteTier } from './emoteService';
 import type { ProviderId } from '../types/providers';
 import type { EmoteTabCandidate } from '../utils/chatInputWord';
 
-export type EmoteMatchProfile = 'cycle' | 'search' | 'fill';
+export type EmoteMatchProfile = 'cycle' | 'search' | 'fill' | 'suggest';
 
 export interface EmoteMatchRow {
   id: string;
@@ -44,6 +44,7 @@ export interface EmoteMatchRow {
   favorite?: boolean;
   /** An FFZ subscriber effect this account cannot use (picker mode only). */
   locked?: boolean;
+  isUnlisted?: boolean;
 }
 
 export interface EmoteMatchResult {
@@ -85,6 +86,7 @@ interface WireRow {
   width?: number;
   favorite?: boolean;
   locked?: boolean;
+  is_unlisted?: boolean;
   login?: string;
 }
 
@@ -138,6 +140,7 @@ export async function matchEmotes(
         width: r.width,
         favorite: r.favorite,
         locked: r.locked,
+        isUnlisted: Boolean(r.is_unlisted),
         chatterLogin: r.provider === 'user' ? (r.login ?? r.name.replace(/^@/, '')) : undefined,
       })),
     };
@@ -163,6 +166,7 @@ export interface PersonalOverride {
   name: string;
   id: string;
   url: string;
+  is_unlisted?: boolean;
 }
 
 /** Channel emote names the viewer's personal set replaces, keyed by name.
@@ -208,6 +212,7 @@ export function rowsToTabCandidates(rows: EmoteMatchRow[]): EmoteTabCandidate[] 
         provider: r.provider,
         isZeroWidth: r.isZeroWidth,
         modifierFlags: r.modifierFlags,
+        isUnlisted: r.isUnlisted,
       },
       sourceLabel: r.sourceLabel,
       sourceDetail: r.sourceDetail,

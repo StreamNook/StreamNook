@@ -4,7 +4,7 @@ import { inlineEmoteTier, sevenTvTierUrl } from '../../services/emoteService';
 import { useAppStore } from '../../stores/AppStore';
 import type { EmoteTabCandidate } from '../../utils/chatInputWord';
 
-type ThumbEmote = Pick<NonNullable<EmoteTabCandidate['emote']>, 'id' | 'name' | 'url' | 'localUrl' | 'provider'> & {
+type ThumbEmote = Pick<NonNullable<EmoteTabCandidate['emote']>, 'id' | 'name' | 'url' | 'localUrl' | 'provider' | 'isUnlisted'> & {
   insertText?: string;
 };
 
@@ -69,6 +69,7 @@ const EmojiThumb: React.FC<{ name: string; url: string; insertText: string; size
  * never blank.
  */
 const EmoteThumb: React.FC<{ emote: ThumbEmote; size: number }> = ({ emote, size }) => {
+  const blurUnlisted = useAppStore((s) => s.settings.chat_design?.blur_unlisted_7tv_emotes ?? false);
   if (emote.provider === 'emoji' && emote.insertText) {
     return <EmojiThumb name={emote.name} url={emote.url} insertText={emote.insertText} size={size} />;
   }
@@ -76,14 +77,15 @@ const EmoteThumb: React.FC<{ emote: ThumbEmote; size: number }> = ({ emote, size
   const src = emote.provider === '7tv'
     ? (emote.localUrl || sevenTvTierUrl(emote.id, tier))
     : (emote.localUrl || emote.url);
-  return (
+  const shouldBlur = blurUnlisted && Boolean(emote.isUnlisted);
+  const img = (
     <img
       src={src}
       alt={emote.name}
       loading="lazy"
       draggable={false}
       style={{ maxHeight: size, maxWidth: size }}
-      className="object-contain"
+      className={shouldBlur ? 'object-contain blur-[5px] scale-105' : 'object-contain'}
       onError={(e) => {
         const t = e.currentTarget;
         if (emote.provider === '7tv') {
@@ -101,6 +103,14 @@ const EmoteThumb: React.FC<{ emote: ThumbEmote; size: number }> = ({ emote, size
       }}
     />
   );
+  if (shouldBlur) {
+    return (
+      <span className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
+        {img}
+      </span>
+    );
+  }
+  return img;
 };
 
 export default EmoteThumb;

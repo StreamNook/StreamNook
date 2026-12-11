@@ -152,6 +152,15 @@ impl Request {
                 chatters: true,
             };
         }
+        if profile == Some("suggest") {
+            return Request {
+                profile: Profile::Search,
+                order: Order::Default,
+                limit: limit.unwrap_or(60),
+                typing: true,
+                chatters: false,
+            };
+        }
         let profile = match profile {
             Some("search") => Profile::Search,
             _ => Profile::Cycle,
@@ -170,6 +179,8 @@ impl Request {
 
 // "Contains" instead of "starts with", from chat_input.emote_tab_complete_match_mode.
 static CONTAINS_MODE: AtomicBool = AtomicBool::new(false);
+
+static COLON_CONTAINS_MODE: AtomicBool = AtomicBool::new(true);
 
 // Chatter names after the emotes in the Tab cycle and the phone strip, from
 // chat_input.emote_tab_complete_include_chatters (on unless turned off).
@@ -191,6 +202,13 @@ pub fn refresh_settings(settings: &Settings) {
         .and_then(|v| v.as_str())
         == Some("includes");
     CONTAINS_MODE.store(includes, AtomicOrdering::Relaxed);
+    let colon_includes = settings
+        .chat_input
+        .extra
+        .get("emote_colon_match_mode")
+        .and_then(|v| v.as_str())
+        != Some("starts_with");
+    COLON_CONTAINS_MODE.store(colon_includes, AtomicOrdering::Relaxed);
     let chatters = settings
         .chat_input
         .extra
@@ -346,6 +364,7 @@ pub fn chatter_rows(
             width: None,
             favorite: false,
             locked: false,
+            is_unlisted: false,
             login: Some(login.clone()),
         });
     }
@@ -438,6 +457,20 @@ pub fn contains_mode() -> bool {
     CONTAINS_MODE.load(AtomicOrdering::Relaxed)
 }
 
+pub fn colon_contains_mode() -> bool {
+    COLON_CONTAINS_MODE.load(AtomicOrdering::Relaxed)
+}
+
+pub fn contains_for(raw_profile: Option<&str>, picker: Option<bool>) -> bool {
+    if picker == Some(true) {
+        return true;
+    }
+    match raw_profile {
+        Some("fill") | Some("suggest") => colon_contains_mode(),
+        _ => contains_mode(),
+    }
+}
+
 /// How a name matched. Lower is better.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Kind {
@@ -487,6 +520,7 @@ pub struct Seed {
     pub original_name: Option<String>,
     pub animated: Option<bool>,
     pub width: Option<u32>,
+    pub is_unlisted: bool,
 }
 
 struct Hit {
@@ -566,6 +600,8 @@ pub struct Row {
     pub favorite: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_unlisted: bool,
     /// A chatter row's login (provider `user`); absent on emote rows.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub login: Option<String>,
@@ -628,7 +664,7 @@ impl<'a> Collector<'a> {
             ctx,
             profile: spec.profile,
             order,
-            contains: spec.contains || spec.profile == Profile::Search,
+            contains: spec.contains,
             limit,
             needle_lower: needle.to_lowercase(),
             needle,
@@ -801,6 +837,7 @@ impl<'a> Collector<'a> {
                 original_name: e.original_name.clone(),
                 animated: e.animated,
                 width: e.width,
+                is_unlisted: e.is_unlisted,
             }
         });
     }
@@ -993,6 +1030,7 @@ impl<'a> Collector<'a> {
                     width: h.seed.width,
                     favorite: h.favorite,
                     locked: h.locked,
+                    is_unlisted: h.seed.is_unlisted,
                     login: None,
                 }
             })
@@ -1214,6 +1252,7 @@ mod tests {
             modifier_flags: None,
             ffz_sub_only: None,
             animated: None,
+            is_unlisted: false,
         }
     }
 
@@ -1515,10 +1554,8 @@ mod tests {
     #[test]
     fn the_list_finds_channel_emotes_by_the_word_after_the_prefix() {
         let f = Fixture::new();
-        // Even with the "starts with" setting, the list looks inside names.
-        let (rows, _) = f.run(":lo", Profile::Search, Order::TwitchFirst, false);
+        let (rows, _) = f.run(":lo", Profile::Search, Order::TwitchFirst, true);
         let pos = |n: &str| rows.iter().position(|r| r.name == n).unwrap();
-        // Prefix matches, then the word inside a name, then plain contains.
         assert!(pos("lol") < pos("vulpLove"));
         assert!(pos("vulpLove") < pos("blobDance"));
         assert!(pos("tlouLol") < pos("blobDance"));
@@ -1527,7 +1564,7 @@ mod tests {
     #[test]
     fn rows_say_where_the_text_matched_and_what_kind_of_emote_it_is() {
         let f = Fixture::new();
-        let (rows, _) = f.run(":lo", Profile::Search, Order::TwitchFirst, false);
+        let (rows, _) = f.run(":lo", Profile::Search, Order::TwitchFirst, true);
         let row = |n: &str| rows.iter().find(|r| r.name == n).unwrap();
         assert_eq!((row("vulpLove").match_at, row("vulpLove").match_len), (Some(4), Some(2)));
         assert_eq!(row("lol").match_at, Some(0));
@@ -1958,6 +1995,7 @@ mod tests {
             width: None,
             favorite: false,
             locked: false,
+            is_unlisted: false,
             login: None,
         };
         let rows = chatter_rows("lul", std::slice::from_ref(&emote), false, &recent);
@@ -2150,5 +2188,66 @@ mod tests {
         let (rows, _, _) = c.finish_counted();
         let hankey = rows.iter().find(|r| r.provider == "emoji" && r.insert_text.as_deref() == Some("💩")).expect(":hankey:");
         assert_eq!(hankey.name, ":hankey:");
+    }
+
+    #[test]
+    fn search_respects_starts_with_when_contains_is_false() {
+        let f = Fixture::new();
+        let (rows, _) = f.run(":lo", Profile::Search, Order::TwitchFirst, false);
+        let got = names(&rows);
+        assert!(got.contains(&"lol"));
+        assert!(got.contains(&"Loading"));
+        assert!(!got.contains(&"vulpLove"));
+        assert!(!got.contains(&"blobDance"));
+    }
+
+    #[test]
+    fn suggest_profile_and_contains_routing_follow_caller_intent() {
+        let req = Request::resolve(Some("suggest"), None, None, None);
+        assert_eq!((req.profile, req.order, req.typing, req.chatters), (Profile::Search, Order::Default, true, false));
+        assert!(fill_gate(Some("suggest"), "pog", true));
+        assert!(!fill_gate(Some("fill"), "pog", true));
+
+        CONTAINS_MODE.store(false, AtomicOrdering::Relaxed);
+        COLON_CONTAINS_MODE.store(true, AtomicOrdering::Relaxed);
+        assert!(contains_for(Some("fill"), None));
+        assert!(contains_for(Some("suggest"), None));
+        assert!(!contains_for(Some("cycle"), None));
+        assert!(!contains_for(Some("search"), Some(false)));
+        assert!(contains_for(Some("search"), Some(true)));
+
+        COLON_CONTAINS_MODE.store(false, AtomicOrdering::Relaxed);
+        assert!(!contains_for(Some("fill"), None));
+        assert!(!contains_for(Some("suggest"), None));
+        assert!(contains_for(Some("search"), Some(true)));
+
+        let mut settings = Settings::default();
+        refresh_settings(&settings);
+        assert!(colon_contains_mode());
+        settings.chat_input.extra.insert("emote_colon_match_mode".into(), serde_json::json!("starts_with"));
+        refresh_settings(&settings);
+        assert!(!colon_contains_mode());
+        settings.chat_input.extra.insert("emote_colon_match_mode".into(), serde_json::json!("includes"));
+        refresh_settings(&settings);
+        assert!(colon_contains_mode());
+    }
+
+    #[test]
+    fn row_propagates_is_unlisted_from_emote() {
+        let mut s = EmoteSet::new();
+        let mut unlisted = emote(EmoteProvider::SevenTV, "u1", "UnlistedOne", None, None);
+        unlisted.is_unlisted = true;
+        let listed = emote(EmoteProvider::SevenTV, "l1", "ListedOne", None, None);
+        s.seven_tv = vec![unlisted, listed];
+        let favs = HashSet::new();
+        let globals = HashSet::new();
+        let mut c = Collector::new(
+            Spec { query: "", profile: Profile::Search, order: Order::Default, contains: true, limit: 10 },
+            Context { channel_id: None, favorites: &favs, seventv_globals: &globals, ffz_subwoofer: false },
+        );
+        c.offer_set(&s);
+        let (rows, _) = c.finish();
+        assert!(rows.iter().find(|r| r.name == "UnlistedOne").unwrap().is_unlisted);
+        assert!(!rows.iter().find(|r| r.name == "ListedOne").unwrap().is_unlisted);
     }
 }

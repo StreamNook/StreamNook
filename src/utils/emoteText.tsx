@@ -5,6 +5,7 @@ import type { Emote, EmoteSet } from '../services/emoteService';
 import type { MessageSegment } from '../services/twitchChat';
 import type { ProviderId } from '../types/providers';
 import { Tooltip } from '../components/ui/Tooltip';
+import { useAppStore } from '../stores/AppStore';
 import { listsByPrecedence } from './emotePrecedence';
 
 /** Which emote each word of one text shows, by word. */
@@ -105,11 +106,19 @@ export function emoteWordMap(segments: readonly MessageSegment[], emotes: EmoteS
     if (seg.type !== 'emote' || map.has(seg.content)) continue;
     const id = seg.emote_id ?? seg.content;
     const known = index?.get(setKey(seg.content, id));
+    const isUnlisted = Boolean(seg.is_unlisted || known?.isUnlisted);
     const resolved: Emote = known
-      ? seg.is_zero_width && !known.isZeroWidth
-        ? { ...known, isZeroWidth: true }
+      ? (seg.is_zero_width && !known.isZeroWidth) || (isUnlisted && !known.isUnlisted)
+        ? { ...known, isZeroWidth: known.isZeroWidth || seg.is_zero_width, isUnlisted }
         : known
-      : { id, name: seg.content, url: seg.emote_url, provider: providerOfUrl(seg.emote_url), isZeroWidth: seg.is_zero_width };
+      : {
+          id,
+          name: seg.content,
+          url: seg.emote_url,
+          provider: providerOfUrl(seg.emote_url),
+          isZeroWidth: seg.is_zero_width,
+          isUnlisted,
+        };
     map.set(seg.content, resolved);
   }
   return map;
@@ -221,13 +230,58 @@ export function EmoteText({
   keyPrefix = 'et',
   imgClassName = 'inline-block align-middle object-contain h-5 max-h-5',
 }: EmoteTextProps) {
+  const blurUnlisted = useAppStore((s) => s.settings.chat_design?.blur_unlisted_7tv_emotes ?? false);
+  const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   const parts = groupEmoteParts(emoteWords(text, emoteMap));
+
+  const revealKeys = (keys: string[]) => {
+    setRevealed((prev) => {
+      const next = new Set(prev);
+      for (const k of keys) next.add(k);
+      return next;
+    });
+  };
+
   return (
     <>
       {parts.map((part, i) => {
         if (part.kind === 'text') return <span key={`${keyPrefix}-${i}`}>{part.text}</span>;
         if (part.emotes.length === 1) {
           const emote = part.emotes[0];
+          const emoteKey = `${keyPrefix}-${i}-0`;
+          const isBlurred = blurUnlisted && Boolean(emote.isUnlisted) && !revealed.has(emoteKey);
+          if (isBlurred) {
+            return (
+              <Tooltip key={`${keyPrefix}-${i}`} content={`${emote.name} · Unlisted 7TV emote · Click to reveal`}>
+                <span
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Reveal unlisted 7TV emote ${emote.name}`}
+                  className="inline-flex items-center justify-center align-middle overflow-hidden rounded ring-1 ring-textPrimary/15 cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    revealKeys([emoteKey]);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      revealKeys([emoteKey]);
+                    }
+                  }}
+                >
+                  <img
+                    src={emote.url}
+                    alt={emote.name}
+                    className={imgClassName}
+                    style={{ filter: 'blur(6px)', transform: 'scale(1.08)' }}
+                    loading="lazy"
+                    draggable={false}
+                  />
+                </span>
+              </Tooltip>
+            );
+          }
           return (
             <Tooltip key={`${keyPrefix}-${i}`} content={emote.name}>
               <img
@@ -240,20 +294,61 @@ export function EmoteText({
             </Tooltip>
           );
         }
+        const blurredMemberKeys = part.emotes
+          .map((e, j) => (blurUnlisted && Boolean(e.isUnlisted) && !revealed.has(`${keyPrefix}-${i}-${j}`) ? `${keyPrefix}-${i}-${j}` : null))
+          .filter((k): k is string => k !== null);
+        const anyBlurred = blurredMemberKeys.length > 0;
+        const tooltipLabel = anyBlurred
+          ? `${part.emotes.map((e) => e.name).join(' + ')} · Unlisted 7TV emote · Click to reveal`
+          : part.emotes.map((e) => e.name).join(' + ');
         return (
-          <Tooltip key={`${keyPrefix}-${i}`} content={part.emotes.map((e) => e.name).join(' + ')}>
-            <span className="inline-grid items-center justify-items-center align-middle">
-              {part.emotes.map((emote, j) => (
-                <img
-                  key={`${keyPrefix}-${i}-${j}`}
-                  src={emote.url}
-                  alt={emote.name}
-                  style={{ gridArea: '1 / 1' }}
-                  className={imgClassName}
-                  loading="lazy"
-                  draggable={false}
-                />
-              ))}
+          <Tooltip key={`${keyPrefix}-${i}`} content={tooltipLabel}>
+            <span
+              role={anyBlurred ? 'button' : undefined}
+              tabIndex={anyBlurred ? 0 : undefined}
+              aria-label={anyBlurred ? `Reveal unlisted 7TV emotes` : undefined}
+              className={
+                anyBlurred
+                  ? 'inline-grid items-center justify-items-center align-middle overflow-hidden rounded ring-1 ring-textPrimary/15 cursor-pointer'
+                  : 'inline-grid items-center justify-items-center align-middle'
+              }
+              onClick={
+                anyBlurred
+                  ? (e) => {
+                      e.stopPropagation();
+                      revealKeys(blurredMemberKeys);
+                    }
+                  : undefined
+              }
+              onKeyDown={
+                anyBlurred
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        revealKeys(blurredMemberKeys);
+                      }
+                    }
+                  : undefined
+              }
+            >
+              {part.emotes.map((emote, j) => {
+                const memberBlurred = blurUnlisted && Boolean(emote.isUnlisted) && !revealed.has(`${keyPrefix}-${i}-${j}`);
+                return (
+                  <img
+                    key={`${keyPrefix}-${i}-${j}`}
+                    src={emote.url}
+                    alt={emote.name}
+                    style={{
+                      gridArea: '1 / 1',
+                      ...(memberBlurred ? { filter: 'blur(6px)', transform: 'scale(1.08)' } : {}),
+                    }}
+                    className={imgClassName}
+                    loading="lazy"
+                    draggable={false}
+                  />
+                );
+              })}
             </span>
           </Tooltip>
         );

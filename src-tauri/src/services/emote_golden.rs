@@ -35,6 +35,7 @@ fn emote(provider: EmoteProvider, id: &str, name: &str) -> Emote {
         modifier_flags: None,
         ffz_sub_only: None,
         animated: None,
+        is_unlisted: false,
     }
 }
 

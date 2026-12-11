@@ -1035,6 +1035,7 @@ mod tests {
             modifier_flags: None,
             ffz_sub_only: None,
             animated: None,
+            is_unlisted: false,
         };
         crate::services::irc_service::IrcService::set_personal_emotes("sn291-sender".into(), "sn291-set".into(), vec![mine])
             .await;

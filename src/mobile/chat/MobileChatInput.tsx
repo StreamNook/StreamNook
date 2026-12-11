@@ -761,7 +761,15 @@ const MobileChatInputImpl: React.FC<Props> = ({
       if (!suggestSeq.isCurrent(n)) return;
       setAnswered({ word, items: rowsToTabCandidates(res.rows) });
     });
-  }, [word, channel, channelId, provider, suggestSeq]);
+  }, [
+    word,
+    channel,
+    channelId,
+    provider,
+    suggestSeq,
+    chatInput?.emote_colon_match_mode,
+    chatInput?.emote_tab_complete_match_mode,
+  ]);
   const suggestions = word && answered.word === word ? answered.items : [];
 
   // What the empty field says: why you cannot send when a mode stops you, the

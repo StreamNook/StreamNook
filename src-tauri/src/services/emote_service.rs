@@ -266,10 +266,15 @@ fn parse_personal_emotes(arr: &[serde_json::Value]) -> Vec<Emote> {
                 modifier_flags: None,
                 ffz_sub_only: None,
                 animated,
+                is_unlisted: seventv_is_unlisted(data),
             });
         }
     }
     out
+}
+
+pub(crate) fn seventv_is_unlisted(data: &serde_json::Value) -> bool {
+    data.get("listed").and_then(|v| v.as_bool()) == Some(false)
 }
 
 /// Active emote-set id from a `/v3/users/:platform/:id` payload. Reads the
@@ -614,7 +619,11 @@ pub(crate) fn begin_refresh_window(channel_id: &str) -> RefreshWindow {
 /// onto rows that hold it changes nothing and moves nothing.
 fn unapplied_part(rows: &[Emote], delta: &SeventvSetDelta) -> SeventvSetDelta {
     let same = |a: &Emote, b: &Emote| {
-        a.id == b.id && a.name == b.name && a.url == b.url && a.is_zero_width == b.is_zero_width
+        a.id == b.id
+            && a.name == b.name
+            && a.url == b.url
+            && a.is_zero_width == b.is_zero_width
+            && a.is_unlisted == b.is_unlisted
     };
     SeventvSetDelta {
         added: delta
@@ -765,6 +774,7 @@ pub(crate) fn parse_seventv_active_emotes(items: &[serde_json::Value]) -> Vec<Em
                 modifier_flags: None,
                 ffz_sub_only: None,
                 animated,
+                is_unlisted: seventv_is_unlisted(emote_data),
             });
         }
     }
@@ -875,6 +885,8 @@ pub struct Emote {
     /// None means unknown and is treated as "may animate".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub animated: Option<bool>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_unlisted: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -1815,6 +1827,7 @@ impl EmoteService {
                             modifier_flags: None,
                             ffz_sub_only: None,
                             animated,
+                            is_unlisted: false,
                         });
                     }
                 }
@@ -1922,6 +1935,7 @@ impl EmoteService {
             modifier_flags,
             ffz_sub_only: None,
             animated,
+            is_unlisted: false,
         })
     }
 
@@ -2236,6 +2250,7 @@ impl EmoteService {
             modifier_flags,
             ffz_sub_only: if sub_only { Some(true) } else { None },
             animated: Some(item.get("animated").is_some_and(|v| !v.is_null())),
+            is_unlisted: false,
         })
     }
 
@@ -2389,6 +2404,7 @@ impl EmoteService {
                 modifier_flags: None,
                 ffz_sub_only: None,
                 animated: None,
+                is_unlisted: false,
             },
             Emote {
                 id: "354".to_string(),
@@ -2407,6 +2423,7 @@ impl EmoteService {
                 modifier_flags: None,
                 ffz_sub_only: None,
                 animated: None,
+                is_unlisted: false,
             },
             Emote {
                 id: "425618".to_string(),
@@ -2426,6 +2443,7 @@ impl EmoteService {
                 modifier_flags: None,
                 ffz_sub_only: None,
                 animated: None,
+                is_unlisted: false,
             },
             Emote {
                 id: "305954156".to_string(),
@@ -2445,6 +2463,7 @@ impl EmoteService {
                 modifier_flags: None,
                 ffz_sub_only: None,
                 animated: None,
+                is_unlisted: false,
             },
             Emote {
                 id: "88".to_string(),
@@ -2463,6 +2482,7 @@ impl EmoteService {
                 modifier_flags: None,
                 ffz_sub_only: None,
                 animated: None,
+                is_unlisted: false,
             },
             Emote {
                 id: "81273".to_string(),
@@ -2481,6 +2501,7 @@ impl EmoteService {
                 modifier_flags: None,
                 ffz_sub_only: None,
                 animated: None,
+                is_unlisted: false,
             },
             Emote {
                 id: "81248".to_string(),
@@ -2499,6 +2520,7 @@ impl EmoteService {
                 modifier_flags: None,
                 ffz_sub_only: None,
                 animated: None,
+                is_unlisted: false,
             },
             Emote {
                 id: "81249".to_string(),
@@ -2517,6 +2539,7 @@ impl EmoteService {
                 modifier_flags: None,
                 ffz_sub_only: None,
                 animated: None,
+                is_unlisted: false,
             },
             Emote {
                 id: "81274".to_string(),
@@ -2535,6 +2558,7 @@ impl EmoteService {
                 modifier_flags: None,
                 ffz_sub_only: None,
                 animated: None,
+                is_unlisted: false,
             },
             Emote {
                 id: "81997".to_string(),
@@ -2553,6 +2577,7 @@ impl EmoteService {
                 modifier_flags: None,
                 ffz_sub_only: None,
                 animated: None,
+                is_unlisted: false,
             },
             Emote {
                 id: "166266".to_string(),
@@ -2572,6 +2597,7 @@ impl EmoteService {
                 modifier_flags: None,
                 ffz_sub_only: None,
                 animated: None,
+                is_unlisted: false,
             },
             Emote {
                 id: "191762".to_string(),
@@ -2591,6 +2617,7 @@ impl EmoteService {
                 modifier_flags: None,
                 ffz_sub_only: None,
                 animated: None,
+                is_unlisted: false,
             },
             Emote {
                 id: "196892".to_string(),
@@ -2610,6 +2637,7 @@ impl EmoteService {
                 modifier_flags: None,
                 ffz_sub_only: None,
                 animated: None,
+                is_unlisted: false,
             },
             Emote {
                 id: "245".to_string(),
@@ -2628,6 +2656,7 @@ impl EmoteService {
                 modifier_flags: None,
                 ffz_sub_only: None,
                 animated: None,
+                is_unlisted: false,
             },
             Emote {
                 id: "1902".to_string(),
@@ -2646,6 +2675,7 @@ impl EmoteService {
                 modifier_flags: None,
                 ffz_sub_only: None,
                 animated: None,
+                is_unlisted: false,
             },
         ]
     }
@@ -2689,6 +2719,7 @@ mod tests {
                     modifier_flags: None,
                     ffz_sub_only: None,
                     animated: None,
+                    is_unlisted: false,
                 }],
                 ffz: Vec::new(),
                 kick: Vec::new(),
@@ -2940,6 +2971,7 @@ mod tests {
             modifier_flags: None,
             ffz_sub_only: None,
             animated: None,
+            is_unlisted: false,
         }
     }
 
@@ -3502,6 +3534,7 @@ mod keep_held_rows_tests {
             modifier_flags: None,
             ffz_sub_only: None,
             animated: None,
+            is_unlisted: false,
         }
     }
 
@@ -3547,6 +3580,36 @@ mod keep_held_rows_tests {
         // Nothing covered the failures, so the set must retry soon.
         assert!(!keep_held_rows(&mut fresh, set(&[], &[], &[]), false, false, true));
         assert_eq!(names(&fresh.bttv), ["globalOnly"]);
+    }
+
+    #[test]
+    fn seventv_parsers_extract_unlisted_flag() {
+        let items = vec![
+            serde_json::json!({
+                "id": "e1",
+                "name": "HiddenOne",
+                "data": { "id": "e1", "listed": false, "state": ["PERSONAL"] }
+            }),
+            serde_json::json!({
+                "id": "e2",
+                "name": "PublicOne",
+                "data": { "id": "e2", "listed": true, "state": ["PERSONAL"] }
+            }),
+            serde_json::json!({
+                "id": "e3",
+                "name": "DefaultOne",
+                "data": { "id": "e3", "state": ["PERSONAL"] }
+            }),
+        ];
+        let active = super::parse_seventv_active_emotes(&items);
+        assert!(active.iter().find(|e| e.name == "HiddenOne").unwrap().is_unlisted);
+        assert!(!active.iter().find(|e| e.name == "PublicOne").unwrap().is_unlisted);
+        assert!(!active.iter().find(|e| e.name == "DefaultOne").unwrap().is_unlisted);
+
+        let personal = super::parse_personal_emotes(&items);
+        assert!(personal.iter().find(|e| e.name == "HiddenOne").unwrap().is_unlisted);
+        assert!(!personal.iter().find(|e| e.name == "PublicOne").unwrap().is_unlisted);
+        assert!(!personal.iter().find(|e| e.name == "DefaultOne").unwrap().is_unlisted);
     }
 }
 

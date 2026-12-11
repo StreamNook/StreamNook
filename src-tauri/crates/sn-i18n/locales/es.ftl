@@ -342,6 +342,7 @@ chat-card-predict = Predecir
 chat-card-amount = Cantidad
 ctx-cut = Cortar
 ctx-copy = Copiar
+ctx-search-web-for = Buscar "{$query}" en la web
 ctx-paste = Pegar
 ctx-select-all = Seleccionar todo
 ctx-checking-spelling = Revisando ortografía...

@@ -371,6 +371,7 @@ chat-card-predict = 予想する
 chat-card-amount = ポイント数
 ctx-cut = 切り取り
 ctx-copy = コピー
+ctx-search-web-for = 「{$query}」をウェブで検索
 ctx-paste = 貼り付け
 ctx-select-all = すべて選択
 ctx-checking-spelling = スペルを確認中...

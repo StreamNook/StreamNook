@@ -289,6 +289,7 @@ pub(crate) struct Baked {
     pub id: String,
     pub url: String,
     pub zero_width: bool,
+    pub is_unlisted: bool,
 }
 
 /// Bakes 7TV words into `segments` with `lookup`: Text segments are scanned
@@ -323,11 +324,11 @@ pub(crate) fn bake(segments: Vec<MessageSegment>, lookup: impl Fn(&str) -> Optio
             continue;
         }
         let swapped = match &seg {
-            MessageSegment::Emote { content, emote_id, emote_url, is_personal, .. }
+            MessageSegment::Emote { content, emote_id, emote_url, is_personal, is_unlisted, .. }
                 if *is_personal != Some(true) && is_seventv_url(emote_url) =>
             {
                 lookup(content)
-                    .filter(|e| emote_id.as_deref() != Some(e.id.as_str()))
+                    .filter(|e| emote_id.as_deref() != Some(e.id.as_str()) || *is_unlisted != e.is_unlisted)
                     .map(|e| emote_segment(content, e))
             }
             _ => None,
@@ -356,6 +357,7 @@ fn emote_segment(word: &str, e: Baked) -> MessageSegment {
         modifier_flags: None,
         is_personal: None,
         local_path: None,
+        is_unlisted: e.is_unlisted,
     }
 }
 
@@ -406,13 +408,14 @@ mod tests {
             modifier_flags: None,
             is_personal: None,
             local_path: None,
+            is_unlisted: false,
         }
     }
 
     fn table(word: &str) -> Option<Baked> {
         match word {
-            "OMEGALUL" => Some(Baked { id: "chan1".into(), url: "https://cdn.7tv.app/emote/chan1/2x.webp".into(), zero_width: false }),
-            "EZ" => Some(Baked { id: "glob1".into(), url: "https://cdn.7tv.app/emote/glob1/2x.webp".into(), zero_width: false }),
+            "OMEGALUL" => Some(Baked { id: "chan1".into(), url: "https://cdn.7tv.app/emote/chan1/2x.webp".into(), zero_width: false, is_unlisted: false }),
+            "EZ" => Some(Baked { id: "glob1".into(), url: "https://cdn.7tv.app/emote/glob1/2x.webp".into(), zero_width: false, is_unlisted: false }),
             _ => None,
         }
     }
@@ -546,6 +549,7 @@ mod tests {
             modifier_flags: None,
             is_personal: None,
             local_path: None,
+            is_unlisted: false,
         };
         let personal = MessageSegment::Emote {
             content: "OMEGALUL".into(),
@@ -555,6 +559,7 @@ mod tests {
             modifier_flags: None,
             is_personal: Some(true),
             local_path: None,
+            is_unlisted: false,
         };
         let input = vec![seventv("OMEGALUL", "oldglobal"), text(" "), kick_native.clone(), text(" "), personal.clone(), text(" "), seventv("gone", "x")];
         let out = bake(input, table);
@@ -613,5 +618,22 @@ mod tests {
         assert_eq!(held.len("busy"), MAX_HELD);
         held.drop_key("busy");
         assert_eq!(held.len("busy"), 0);
+    }
+
+    #[test]
+    fn bake_updates_segment_when_unlisted_flag_changes_for_same_id() {
+        let input = vec![seventv("OMEGALUL", "chan1")];
+        let out = bake(input, |w| {
+            (w == "OMEGALUL").then(|| Baked {
+                id: "chan1".into(),
+                url: "https://cdn.7tv.app/emote/chan1/2x.webp".into(),
+                zero_width: false,
+                is_unlisted: true,
+            })
+        });
+        assert!(matches!(
+            &out[0],
+            MessageSegment::Emote { emote_id: Some(id), is_unlisted: true, .. } if id == "chan1"
+        ));
     }
 }

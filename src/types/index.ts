@@ -483,6 +483,7 @@ export interface ChatDesignSettings {
   emoji_style?: 'system' | 'apple' | 'google' | 'twitter' | 'facebook';
   // Show 7TV personal emotes (off renders their text). Default true.
   show_personal_emotes?: boolean;
+  blur_unlisted_7tv_emotes?: boolean;
   // Where a gigantified emote sits under the message; 'inline' keeps it in
   // the text at normal size. Default 'center'.
   giant_emote_align?: 'left' | 'center' | 'right' | 'inline';
@@ -1301,6 +1302,7 @@ export interface ChatInputSettings {
   // too (emote_match.rs).
   emote_tab_complete_enabled?: boolean;
   emote_tab_complete_match_mode?: 'starts_with' | 'includes';
+  emote_colon_match_mode?: 'starts_with' | 'includes';
   emote_tab_complete_include_chatters?: boolean;
   // Phones: suggestions only for a word that starts with ":" (emotes) or "@"
   // (chatters); a plain word gets none. Rust decides (emote_match.rs

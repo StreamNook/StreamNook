@@ -290,6 +290,7 @@ export interface OverlayStyle {
    *  channel has no 7TV emotes still sees them from chatters who do, which reads
    *  as emotes appearing from nowhere. Off renders the emote's name as text. */
   showPersonalEmotes: boolean;
+  blurUnlisted7tvEmotes: boolean;
   /** Custom wording per event category, replacing the platform's system message.
    *  Values are `{token}` templates; see renderEventTemplate. Absent/empty for a
    *  category = keep the platform's own wording. */
@@ -777,6 +778,7 @@ export const DEFAULT_OVERLAY_STYLE: OverlayStyle = {
   linkColor: '',
   linkUnderline: true,
   showPersonalEmotes: true,
+  blurUnlisted7tvEmotes: false,
   eventTemplates: {},
   firstTimeStyle: 'off',
   firstTimeFill: false,
@@ -1033,6 +1035,7 @@ export const clampOverlayStyle = (s: OverlayStyle): OverlayStyle => {
     linkColor: (s.linkColor || '').trim(),
     linkUnderline: s.linkUnderline !== false,
     showPersonalEmotes: s.showPersonalEmotes !== false,
+    blurUnlisted7tvEmotes: s.blurUnlisted7tvEmotes === true,
     eventTemplates: sanitizeEventTemplates(s.eventTemplates),
   };
 };

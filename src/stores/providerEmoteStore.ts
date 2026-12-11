@@ -58,6 +58,7 @@ export const useProviderEmoteStore = create<ProviderEmoteState>((set, get) => ({
         // third-party provider, and the picker only needs the url and name.
         provider: 'youtube' as unknown as Emote['provider'],
         isZeroWidth: seg.is_zero_width,
+        isUnlisted: seg.is_unlisted,
       });
     }
     if (!fresh) return;

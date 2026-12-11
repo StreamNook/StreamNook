@@ -244,6 +244,7 @@ pub async fn match_emote_tokens(
     }
     // `typing`: asked as the viewer types (the fill menu), not on Tab; a word
     // under `MIN_PREFIX_CHARS` finds only an exact emote name.
+    let contains = emote_match::contains_for(profile.as_deref(), picker);
     let request = emote_match::Request::resolve(profile.as_deref(), order.as_deref(), limit, typing);
     let (profile, order, limit, typing) = (request.profile, request.order, request.limit, request.typing);
     let tier = render_tier(tier.as_deref());
@@ -262,7 +263,7 @@ pub async fn match_emote_tokens(
             query: &query,
             profile,
             order,
-            contains: emote_match::contains_mode(),
+            contains,
             limit,
         },
         Context {
@@ -297,6 +298,7 @@ pub async fn match_emote_tokens(
                             original_name: e.original_name.clone(),
                             animated: e.animated,
                             width: e.width,
+                            is_unlisted: e.is_unlisted,
                         });
                     }
                 });
@@ -672,6 +674,8 @@ pub struct PersonalOverride {
     /// The personal emote that shows instead.
     pub id: String,
     pub url: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_unlisted: bool,
 }
 
 /// Names in a Twitch channel's third-party sets (7TV, BTTV, FFZ) that the
@@ -717,7 +721,12 @@ fn overrides_in(set: &EmoteSet, personal: &HashMap<String, Emote>) -> Vec<Person
             if mine.id == e.id || !seen.insert(e.name.clone()) {
                 return None;
             }
-            Some(PersonalOverride { name: e.name.clone(), id: mine.id.clone(), url: mine.url.clone() })
+            Some(PersonalOverride {
+                name: e.name.clone(),
+                id: mine.id.clone(),
+                url: mine.url.clone(),
+                is_unlisted: mine.is_unlisted,
+            })
         })
         .collect();
     out.sort_by(|a, b| a.name.cmp(&b.name));
@@ -741,6 +750,7 @@ fn offer_seventv_map<E: SeventvMapEntry>(collector: &mut Collector<'_>, map: &Ha
             width: None,
             global,
             own: !global,
+            is_unlisted: e.is_unlisted(),
         });
     }
 }
@@ -751,6 +761,7 @@ trait SeventvMapEntry {
     fn zero_width(&self) -> bool;
     fn owner_name(&self) -> Option<&str>;
     fn original_name(&self) -> Option<&str>;
+    fn is_unlisted(&self) -> bool;
 }
 
 impl SeventvMapEntry for kick_emotes::KickEmote {
@@ -769,6 +780,9 @@ impl SeventvMapEntry for kick_emotes::KickEmote {
     fn original_name(&self) -> Option<&str> {
         self.original_name.as_deref()
     }
+    fn is_unlisted(&self) -> bool {
+        self.is_unlisted
+    }
 }
 
 impl SeventvMapEntry for youtube_emotes::YouTubeEmote {
@@ -786,6 +800,9 @@ impl SeventvMapEntry for youtube_emotes::YouTubeEmote {
     }
     fn original_name(&self) -> Option<&str> {
         self.original_name.as_deref()
+    }
+    fn is_unlisted(&self) -> bool {
+        self.is_unlisted
     }
 }
 
@@ -886,6 +903,7 @@ mod tests {
             modifier_flags: None,
             ffz_sub_only: None,
             animated: None,
+            is_unlisted: false,
         }
     }
 
@@ -906,7 +924,12 @@ mod tests {
         // One entry per name; the identical glorp and Twitch's own Kappa are not overrides.
         assert_eq!(
             found,
-            vec![PersonalOverride { name: "buh".into(), id: "mine".into(), url: "https://example.invalid/mine".into() }]
+            vec![PersonalOverride {
+                name: "buh".into(),
+                id: "mine".into(),
+                url: "https://example.invalid/mine".into(),
+                is_unlisted: false,
+            }]
         );
     }
 
@@ -919,6 +942,7 @@ mod tests {
             modifier_flags: None,
             is_personal: None,
             local_path: None,
+            is_unlisted: false,
         }
     }
 

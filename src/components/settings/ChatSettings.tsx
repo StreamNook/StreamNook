@@ -701,6 +701,7 @@ const ChatSettings = ({
     message_entrance: (stored?.message_entrance ?? ENTRANCE_FALLBACK) as 'none' | 'fade' | 'slide' | 'rise',
     emoji_style: (stored?.emoji_style ?? 'apple') as 'system' | 'apple' | 'google' | 'twitter' | 'facebook',
     show_personal_emotes: stored?.show_personal_emotes ?? true,
+    blur_unlisted_7tv_emotes: stored?.blur_unlisted_7tv_emotes ?? false,
     giant_emote_align: (stored?.giant_emote_align ?? 'center') as 'left' | 'center' | 'right' | 'inline',
     show_avatars: stored?.show_avatars ?? true,
     show_at_sign: stored?.show_at_sign ?? false,
@@ -2855,6 +2856,19 @@ const ChatSettings = ({
         />
 
         <SettingsRow
+          title="Blur unlisted 7TV emotes"
+          logo={IS_MOBILE ? <ServiceMark id="7tv" size={14} /> : undefined}
+          onReset={resetFor(['chat_design.blur_unlisted_7tv_emotes', false])}
+          description="Blur 7TV emotes not approved for listing on 7tv.app. Select a blurred emote to reveal it."
+          control={
+            <Toggle
+              enabled={cd.blur_unlisted_7tv_emotes}
+              onChange={() => setDesign({ blur_unlisted_7tv_emotes: !cd.blur_unlisted_7tv_emotes })}
+            />
+          }
+        />
+
+        <SettingsRow
           title="Emote words"
           onReset={resetFor(
             ['chat_design.emote_words', 'off'],
@@ -3438,8 +3452,8 @@ const ChatSettings = ({
           }
           help={
             IS_MOBILE
-              ? 'Only after a colon: a plain word gets no suggestions. Start it with a colon, like :lul, to see matching emotes, or with @ to see chatters.'
-              : 'Style: Carousel puts the best match straight into your message, and each Tab after that swaps in the next one (Shift+Tab goes back; on an empty spot it starts with your favorites and this channel\'s emotes). List opens every emote you can use with where it comes from; arrows move, Tab or Enter inserts, Esc closes. Matching: Starts With needs the emote to begin with what you typed, Contains matches anywhere in the name. The : list and Suggest while typing always look anywhere inside names, so peepo finds widepeepoHappy.'
+              ? 'Only after a colon: a plain word gets no suggestions. Start it with a colon, like :lul, to see matching emotes, or with @ to see chatters. Emote matching: Starts With needs the emote to begin with what you typed; Contains matches it anywhere in the name.'
+              : 'Style: Carousel puts the best match straight into your message, and each Tab after that swaps in the next one (Shift+Tab goes back; on an empty spot it starts with your favorites and this channel\'s emotes). List opens every emote you can use with where it comes from; arrows move, Tab or Enter inserts, Esc closes. Matching: Starts With needs the emote to begin with what you typed, Contains matches anywhere in the name.'
           }
           control={
             <Toggle
@@ -3509,6 +3523,28 @@ const ChatSettings = ({
                   }
                 />
               )}
+              {IS_MOBILE && (
+                <SubControl
+                  title="Emote matching"
+                  onReset={
+                    (settings.chat_input?.emote_colon_match_mode ?? 'includes') !== 'includes'
+                      ? () => void setSettingsFields({ 'chat_input.emote_colon_match_mode': 'includes' }).catch(() => {})
+                      : undefined
+                  }
+                  control={
+                    <SegmentedSelect<'starts_with' | 'includes'>
+                      value={settings.chat_input?.emote_colon_match_mode ?? 'includes'}
+                      options={[
+                        { value: 'starts_with', label: 'Starts With' },
+                        { value: 'includes', label: 'Contains' },
+                      ]}
+                      onChange={(v) =>
+                        void setSettingsFields({ 'chat_input.emote_colon_match_mode': v }).catch(() => {})
+                      }
+                    />
+                  }
+                />
+              )}
             </SubControls>
           )}
         </SettingsRow>
@@ -3533,7 +3569,7 @@ const ChatSettings = ({
           <SettingsRow
             title="Suggest while typing"
             onReset={resetFor(['chat_input.emote_suggest_on_type', false])}
-            description="Shows matching emotes as soon as you type 3+ letters of an emote name (start or middle), without needing : first. Press Tab to complete."
+            description="Shows matching emotes as soon as you type 3+ letters of an emote name, without needing : first. Press Tab to complete."
             control={
               <Toggle
                 enabled={settings.chat_input?.emote_suggest_on_type ?? false}
@@ -3546,6 +3582,25 @@ const ChatSettings = ({
             }
           />
         )}
+        {!IS_MOBILE &&
+          ((settings.chat_input?.emote_colon_search_enabled ?? true) ||
+            (settings.chat_input?.emote_suggest_on_type ?? false)) && (
+            <SettingsRow
+              title="Colon & suggestion matching"
+              onReset={resetFor(['chat_input.emote_colon_match_mode', 'includes'])}
+              description="Starts With needs the emote to begin with what you typed; Contains matches it anywhere in the name."
+              control={
+                <SegmentedSelect<'starts_with' | 'includes'>
+                  value={settings.chat_input?.emote_colon_match_mode ?? 'includes'}
+                  options={[
+                    { value: 'starts_with', label: 'Starts With' },
+                    { value: 'includes', label: 'Contains' },
+                  ]}
+                  onChange={(v) => setInput({ emote_colon_match_mode: v })}
+                />
+              }
+            />
+          )}
 
         <SettingsRow
           title="Chatter names"
@@ -3571,8 +3626,6 @@ const ChatSettings = ({
             />
           }
         >
-          {/* On the phones the strip always looks inside emote names (the
-              desktop fill), so Matching only changes which chatters match. */}
           {IS_MOBILE &&
             (settings.chat_input?.emote_tab_complete_enabled ?? true) &&
             (settings.chat_input?.emote_tab_complete_include_chatters ?? true) && (

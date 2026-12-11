@@ -2262,6 +2262,7 @@ fn parse_segments(content: &str, slug: &str) -> (Vec<MessageSegment>, String) {
                     modifier_flags: None,
                     is_personal: None,
                     local_path: None,
+                    is_unlisted: false,
                 });
                 plain.push_str(name);
             } else {
@@ -2313,6 +2314,7 @@ fn push_text_run(segments: &mut Vec<MessageSegment>, plain: &mut String, text: &
                     modifier_flags: None,
                     is_personal: None,
                     local_path: None,
+                    is_unlisted: e.is_unlisted,
                 });
             }
             None => buf.push_str(&word),

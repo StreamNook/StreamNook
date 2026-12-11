@@ -159,7 +159,17 @@ const BadgeImg = ({
 };
 
 // Draws the first address that loads, else the emote's text code.
-const EmoteImg = ({ segment, emoteScale, giant = false }: { segment: Extract<MessageSegment, { type: 'emote' }>; emoteScale: number; giant?: boolean }) => {
+const EmoteImg = ({
+  segment,
+  emoteScale,
+  giant = false,
+  blurred = false,
+}: {
+  segment: Extract<MessageSegment, { type: 'emote' }>;
+  emoteScale: number;
+  giant?: boolean;
+  blurred?: boolean;
+}) => {
   const candidates = emoteCandidates(segment, giant);
   const key = candidates.join(' ');
   const [at, setAt] = useState(0);
@@ -171,21 +181,35 @@ const EmoteImg = ({ segment, emoteScale, giant = false }: { segment: Extract<Mes
   }
   const src = candidates[at];
   if (!src) return <span>{segment.content}</span>;
-  return (
+  const img = (
     <img
       src={src}
       alt={segment.content}
       loading="lazy"
       referrerPolicy="no-referrer"
       className="inline-block w-auto align-middle"
-      // A giant emote sits inline when the placement is 'inline'; hanging an 8em image
-      // at -0.35em drags the line box down and pushes the name off the top, so center
-      // it against the text instead. No-op in the block placements, where the giant is
-      // alone in a flex row and vertical-align does not apply.
-      style={{ height: `calc(${giant ? 8 : 2}em * ${emoteScale})`, maxWidth: `calc(${giant ? 24 : 9}em * ${emoteScale})`, margin: '0 0.125rem', verticalAlign: giant ? 'middle' : '-0.35em' }}
+      style={{
+        height: `calc(${giant ? 8 : 2}em * ${emoteScale})`,
+        maxWidth: `calc(${giant ? 24 : 9}em * ${emoteScale})`,
+        margin: blurred ? 0 : '0 0.125rem',
+        verticalAlign: giant ? 'middle' : '-0.35em',
+        ...(blurred ? { filter: 'blur(6px)', transform: 'scale(1.08)' } : {}),
+      }}
       onError={() => setAt((i) => i + 1)}
     />
   );
+  if (blurred) {
+    return (
+      <span
+        data-unlisted-blurred="true"
+        className="inline-flex items-center justify-center overflow-hidden rounded align-middle"
+        style={{ margin: '0 0.125rem', verticalAlign: giant ? 'middle' : '-0.35em' }}
+      >
+        {img}
+      </span>
+    );
+  }
+  return img;
 };
 
 // A plainly-typed image for badges/avatars/emoji/cheermotes (no id to rebuild from):
@@ -562,7 +586,14 @@ const OverlaySegment = ({ segment, style, emoteScale, giant = false, images = fa
     if (segment.is_personal && style.showPersonalEmotes === false) {
       return <span>{segment.content}</span>;
     }
-    return <EmoteImg segment={segment} emoteScale={scale} giant={giant} />;
+    return (
+      <EmoteImg
+        segment={segment}
+        emoteScale={scale}
+        giant={giant}
+        blurred={Boolean(segment.is_unlisted && style.blurUnlisted7tvEmotes)}
+      />
+    );
   }
   if (segment.type === 'emoji') {
     const uni = isUnicodeEmoji(segment.content);

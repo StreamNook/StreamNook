@@ -87,6 +87,38 @@ const SUGGESTION_OPEN_DEADLINE_MS = 80;
  * before the menu opens, so a right-click on an emote, a mention or a
  * non-composer input never pays for a round trip.
  */
+function snapshotInputSelection(element: HTMLElement): string | null {
+    const inputEl =
+        element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
+            ? element
+            : element.closest<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
+    if (inputEl) {
+        if (inputEl instanceof HTMLInputElement && inputEl.type === 'password') {
+            return null;
+        }
+        try {
+            const start = inputEl.selectionStart;
+            const end = inputEl.selectionEnd;
+            if (start !== null && end !== null && end > start) {
+                return inputEl.value.slice(start, end);
+            }
+        } catch {
+            return null;
+        }
+        return null;
+    }
+
+    const editableEl = element.closest('[contenteditable]');
+    if (editableEl) {
+        const sel = window.getSelection();
+        if (sel && !sel.isCollapsed && sel.containsNode(editableEl, true)) {
+            const text = sel.toString();
+            return text || null;
+        }
+    }
+    return null;
+}
+
 function spellTargetFor(element: HTMLElement, x: number, y: number): SpellToken | null {
     if (element.dataset.spellcheck !== 'true') return null;
     if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) return null;
@@ -213,6 +245,7 @@ export const useContextMenuStore = create<ContextMenuState>((set, get) => ({
 
         const x = e.clientX;
         const y = e.clientY;
+        const selectedInputText = snapshotInputSelection(element);
 
         element.focus();
         openGeneration++;
@@ -230,7 +263,7 @@ export const useContextMenuStore = create<ContextMenuState>((set, get) => ({
                 slotId: null,
                 stream: null,
                 inputElement: element,
-                selectionText: null,
+                selectionText: selectedInputText,
                 spellStatus,
                 spell,
                 isFollowing: null,

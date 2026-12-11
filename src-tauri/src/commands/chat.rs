@@ -1285,6 +1285,7 @@ mod history_tests {
                 modifier_flags: None,
                 is_personal: None,
                 local_path: None,
+                is_unlisted: false,
             }];
             let row = kick_history_row(m, &rules).expect("kept");
             assert!(row.metadata.from_backfill);

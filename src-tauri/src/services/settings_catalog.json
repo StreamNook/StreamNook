@@ -1775,6 +1775,23 @@
   {
    "page": "chat",
    "section": "Emotes",
+   "title": "Blur unlisted 7TV emotes",
+   "paths": [
+    "chat_design.blur_unlisted_7tv_emotes"
+   ],
+   "nested": false,
+   "logo": "7tv",
+   "detail": "Blur 7TV emotes not approved for listing on 7tv.app. Select a blurred emote to reveal it.",
+   "aliases": [
+    "unlisted emotes",
+    "blur 7tv",
+    "nsfw emotes",
+    "unapproved emotes"
+   ]
+  },
+  {
+   "page": "chat",
+   "section": "Emotes",
    "title": "Emote words",
    "paths": [
     "chat_design.emote_words"
@@ -2160,6 +2177,23 @@
     "colon",
     "as you type",
     "quiet suggestions"
+   ]
+  },
+  {
+   "page": "chat",
+   "section": "Autocomplete",
+   "title": "Emote matching",
+   "paths": [
+    "chat_input.emote_colon_match_mode"
+   ],
+   "nested": true,
+   "logo": null,
+   "detail": "Match emote names from the start or anywhere inside when typing or after a colon.",
+   "aliases": [
+    "starts with",
+    "contains",
+    "colon matching",
+    "suggestion matching"
    ]
   },
   {

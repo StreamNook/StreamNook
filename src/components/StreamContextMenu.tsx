@@ -14,13 +14,15 @@ import {
     queuedFromStream,
     useStreamQueueStore,
 } from '../stores/streamQueueStore';
-import { Queue } from 'phosphor-react';
+import { MagnifyingGlass, Queue } from 'phosphor-react';
 import { LayoutGrid, Heart, UserPlus, UserMinus, Loader2, Scissors, Copy, ClipboardPaste, Type, User, MessageSquarePlus, Share2, Check, SpellCheck, BookPlus, EyeOff, Eye } from 'lucide-react';
 import { Logger } from '../utils/logger';
 import { invoke } from '@tauri-apps/api/core';
 import { shareLinkFor } from '../utils/shareLink';
 import { replaceInputRange } from '../utils/chatInputWord';
 import { addToCustomDictionary } from '../utils/spellcheck';
+import { openExternal } from '../utils/openExternal';
+import { buildWebSearchUrl, truncateWebSearchPreview } from '../utils/webSearch';
 import { Tooltip } from './ui/Tooltip';
 import { gridRefusal } from '../types/providers';
 import { LiveAlertMenuRow } from './LiveAlertMenuRow';
@@ -90,6 +92,11 @@ const StreamContextMenuOpen: React.FC = () => {
     // the pointer. Anchoring `bottom` instead means the menu meets the pointer
     // at whatever height it happens to be, and grows away from it.
     const MENU_WIDTH = 200;
+    const webSearchUrl =
+        menuType === 'selection' || menuType === 'input'
+            ? buildWebSearchUrl(selectionText ?? '')
+            : null;
+    const menuWidth = webSearchUrl ? 260 : MENU_WIDTH;
     const queueItems = useStreamQueueStore((s) => s.items);
     const ESTIMATED_HEIGHT = menuType === 'input' ? 220 : 350;
     const EDGE_GAP = 8;
@@ -100,7 +107,7 @@ const StreamContextMenuOpen: React.FC = () => {
     // The estimate now only decides WHICH edge to pin, never where it lands, so
     // being off by a few rows costs nothing.
     const flipUp = y + ESTIMATED_HEIGHT > viewportHeight && y > viewportHeight - y;
-    const flipLeft = x + MENU_WIDTH > viewportWidth;
+    const flipLeft = x + menuWidth > viewportWidth;
 
     // Written out in full rather than assembled from fragments: Tailwind only
     // emits classes it can find as literal strings in the source.
@@ -117,6 +124,20 @@ const StreamContextMenuOpen: React.FC = () => {
     };
 
     if (!isOpen || typeof document === 'undefined') return null;
+
+    const handleSearchWeb = async (e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (!webSearchUrl) return;
+        closeMenu();
+        const ok = await openExternal(webSearchUrl);
+        if (!ok) {
+            useAppStore.getState().addToast('Could not open browser for web search.', 'error');
+        }
+    };
+
+    const webSearchLabel = webSearchUrl
+        ? t('ctx-search-web-for', { query: truncateWebSearchPreview(selectionText ?? '') })
+        : '';
 
     if (menuType === 'input' && inputElement) {
         const handleCut = (e: React.MouseEvent) => {
@@ -199,7 +220,7 @@ const StreamContextMenuOpen: React.FC = () => {
             >
                 <div
                     ref={menuRef}
-                    className={`absolute w-44 glass-flyout rounded-xl flex flex-col overflow-y-auto scrollbar-thin animate-in fade-in zoom-in-95 duration-150 ${transformOrigin}`}
+                    className={`absolute ${webSearchUrl ? 'w-[260px]' : 'w-44'} glass-flyout rounded-xl flex flex-col overflow-y-auto scrollbar-thin animate-in fade-in zoom-in-95 duration-150 ${transformOrigin}`}
                     style={placement}
                     onPointerDown={(e) => e.stopPropagation()}
                     onContextMenu={(e) => {
@@ -242,6 +263,12 @@ const StreamContextMenuOpen: React.FC = () => {
                         <Copy size={16} />
                         <span>{t('ctx-copy')}</span>
                     </button>
+                    {webSearchUrl && (
+                        <button onClick={handleSearchWeb} className={rowClass}>
+                            <MagnifyingGlass size={16} className="shrink-0" />
+                            <span className="min-w-0 truncate">{webSearchLabel}</span>
+                        </button>
+                    )}
                     <button onClick={handlePaste} className="flex items-center gap-2 px-2 py-2 rounded-lg text-sm font-medium text-textSecondary hover:text-white hover:bg-white/[0.06] transition-all">
                         <ClipboardPaste size={16} />
                         <span>{t('ctx-paste')}</span>
@@ -285,7 +312,7 @@ const StreamContextMenuOpen: React.FC = () => {
             >
                 <div
                     ref={menuRef}
-                    className={`absolute w-44 glass-flyout rounded-xl flex flex-col overflow-y-auto scrollbar-thin animate-in fade-in zoom-in-95 duration-150 ${transformOrigin}`}
+                    className={`absolute ${webSearchUrl ? 'w-[260px]' : 'w-44'} glass-flyout rounded-xl flex flex-col overflow-y-auto scrollbar-thin animate-in fade-in zoom-in-95 duration-150 ${transformOrigin}`}
                     style={placement}
                     onPointerDown={(e) => e.stopPropagation()}
                     onContextMenu={(e) => {
@@ -297,6 +324,12 @@ const StreamContextMenuOpen: React.FC = () => {
                         <Copy size={16} />
                         <span>{t('ctx-copy')}</span>
                     </button>
+                    {webSearchUrl && (
+                        <button onClick={handleSearchWeb} className="flex items-center gap-2 px-2 py-2 rounded-lg text-sm font-medium text-textSecondary hover:text-white hover:bg-white/[0.06] transition-all">
+                            <MagnifyingGlass size={16} className="shrink-0" />
+                            <span className="min-w-0 truncate">{webSearchLabel}</span>
+                        </button>
+                    )}
                 </div>
             </div>,
             document.body,

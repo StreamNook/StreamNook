@@ -1348,7 +1348,7 @@ fn spans_with(segments: &[MessageSegment], channel: &str, prefs: Prefs) -> Vec<V
             MessageSegment::Mention { content, login } => {
                 items.push(Item::Mention { text: content.clone(), login: login.clone() })
             }
-            MessageSegment::Emote { content, emote_id, emote_url, is_zero_width, modifier_flags, is_personal, .. } => {
+            MessageSegment::Emote { content, emote_id, emote_url, is_zero_width, modifier_flags, is_personal, is_unlisted, .. } => {
                 let (width, height) = crate::services::irc_service::emote_size_hint(channel, content, emote_url)
                     .map_or((None, None), |(w, h)| (Some(w), Some(h)));
                 let (id, credit) = emote_credit_ref(emote_url, emote_id.as_deref());
@@ -1360,6 +1360,7 @@ fn spans_with(segments: &[MessageSegment], channel: &str, prefs: Prefs) -> Vec<V
                         height,
                         personal: is_personal.unwrap_or(false),
                         hidden: false,
+                        unlisted: *is_unlisted,
                         id,
                         credit,
                     },
@@ -2118,6 +2119,7 @@ mod tests {
             modifier_flags: flags,
             is_personal: None,
             local_path: None,
+            is_unlisted: false,
         }
     }
 
@@ -2967,5 +2969,16 @@ mod tests {
         assert_eq!(member.id.as_deref(), Some(SUBSCRIBER_SLUG));
         assert!(member.url.ends_with("@chat"));
         assert_eq!(member.large_url.as_deref(), Some(member.url.trim_end_matches("@chat")));
+    }
+
+    #[test]
+    fn view_emote_carries_unlisted_flag_from_segment() {
+        let mut seg = emote("Secret7tv", false, None);
+        if let MessageSegment::Emote { is_unlisted, .. } = &mut seg {
+            *is_unlisted = true;
+        }
+        let spans = spans_with(&[seg, emote("Normal7tv", false, None)], "chan", Prefs::default());
+        assert!(matches!(&spans[0], ViewSpan::Emote { emote, .. } if emote.unlisted));
+        assert!(matches!(&spans[1], ViewSpan::Emote { emote, .. } if !emote.unlisted));
     }
 }

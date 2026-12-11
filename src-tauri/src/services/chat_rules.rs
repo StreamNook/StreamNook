@@ -2796,6 +2796,7 @@ mod tests {
                 modifier_flags: None,
                 is_personal: None,
                 local_path: None,
+                is_unlisted: false,
             }];
             m
         };

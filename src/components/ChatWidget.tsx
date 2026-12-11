@@ -2211,11 +2211,12 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
           ? { ...prev, source, query, pending: true, navigated: false }
           : { source, anchor, query, rows: [], total: 0, ready: true, pending: true, selected: 0, navigated: false },
       );
-      // The colon list is the emote fill menu the phones' strip shares.
       const ask =
         source === 'colon'
           ? matchEmoteFill(emoteMatchTarget, `:${query}`)
-          : matchEmotes(emoteMatchTarget, query, 'search', { limit: source === 'type' ? 80 : query ? 150 : 200 });
+          : matchEmotes(emoteMatchTarget, query, source === 'type' ? 'suggest' : 'search', {
+              limit: source === 'type' ? 80 : query ? 150 : 200,
+            });
       void ask.then((res) => {
         if (!emoteListSeq.isCurrent(n)) return;
         setEmoteList((prev) =>
@@ -2232,6 +2233,28 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
     emoteListSeq.next();
     setEmoteList(null);
   }, [emoteListSeq]);
+
+  const emoteColonMatchMode = settings.chat_input?.emote_colon_match_mode ?? 'includes';
+  const emoteTabMatchMode = settings.chat_input?.emote_tab_complete_match_mode ?? 'starts_with';
+  const emoteListRef = useRef(emoteList);
+  useEffect(() => {
+    emoteListRef.current = emoteList;
+  }, [emoteList]);
+  const prevMatchModesRef = useRef({ colon: emoteColonMatchMode, tab: emoteTabMatchMode });
+  useEffect(() => {
+    const prev = prevMatchModesRef.current;
+    const colonChanged = prev.colon !== emoteColonMatchMode;
+    const tabChanged = prev.tab !== emoteTabMatchMode;
+    prevMatchModesRef.current = { colon: emoteColonMatchMode, tab: emoteTabMatchMode };
+    const current = emoteListRef.current;
+    if (!current) return;
+    if (
+      (colonChanged && (current.source === 'colon' || current.source === 'type')) ||
+      (tabChanged && current.source === 'tab')
+    ) {
+      openEmoteList(current.source, current.anchor, current.query);
+    }
+  }, [emoteColonMatchMode, emoteTabMatchMode, openEmoteList]);
 
   // Sent-message history for arrow-key recall (Chatterino-style). Newest is at
   // the end. `historyIndex` is -1 when not navigating, otherwise the offset back
@@ -7234,16 +7257,36 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
                   aria-label="Typed emotes preview"
                   className="mb-1.5 flex items-center gap-1.5 flex-wrap px-2 py-1 rounded-lg border border-borderSubtle/60 bg-glass-raised/85"
                 >
-                  {composerEmotes.map(({ emote, key }) => (
-                    <Tooltip key={key} content={emote.name} side="top">
-                      <img
-                        src={emote.localUrl || emote.url}
-                        alt={emote.name}
-                        className="h-5 w-auto max-w-[44px] object-contain"
-                        loading="lazy"
-                      />
-                    </Tooltip>
-                  ))}
+                  {composerEmotes.map(({ emote, key }) => {
+                    const blurComposerEmote = Boolean(
+                      settings.chat_design?.blur_unlisted_7tv_emotes && emote.isUnlisted,
+                    );
+                    return (
+                      <Tooltip
+                        key={key}
+                        content={blurComposerEmote ? `${emote.name} · Unlisted 7TV emote` : emote.name}
+                        side="top"
+                      >
+                        {blurComposerEmote ? (
+                          <span className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
+                            <img
+                              src={emote.localUrl || emote.url}
+                              alt={emote.name}
+                              className="h-5 w-auto max-w-[44px] object-contain blur-[5px] scale-105"
+                              loading="lazy"
+                            />
+                          </span>
+                        ) : (
+                          <img
+                            src={emote.localUrl || emote.url}
+                            alt={emote.name}
+                            className="h-5 w-auto max-w-[44px] object-contain"
+                            loading="lazy"
+                          />
+                        )}
+                      </Tooltip>
+                    );
+                  })}
                 </div>
               )}
 

@@ -2658,6 +2658,7 @@ fn bake_seventv(segments: Vec<MessageSegment>, channel_key: &str) -> Vec<Message
                         modifier_flags: None,
                         is_personal: None,
                         local_path: None,
+                        is_unlisted: e.is_unlisted,
                     });
                 }
                 None => buf.push_str(word),
@@ -2751,6 +2752,7 @@ fn parse_runs(message: Option<&Value>) -> (Vec<MessageSegment>, String) {
                     modifier_flags: None,
                     is_personal: None,
                     local_path: None,
+                    is_unlisted: false,
                 });
             }
         }

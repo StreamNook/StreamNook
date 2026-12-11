@@ -3536,6 +3536,7 @@ mod tests {
                 modifier_flags: None,
                 is_personal: None,
                 local_path: None,
+                is_unlisted: false,
             },
             S::Emote {
                 content: "cvHazmat".into(),
@@ -3545,6 +3546,7 @@ mod tests {
                 modifier_flags: None,
                 is_personal: None,
                 local_path: None,
+                is_unlisted: false,
             },
             S::Text { content: " hi ".into() },
             S::Link { content: "x.com".into(), url: "https://x.com".into(), card: None, label: String::new() },

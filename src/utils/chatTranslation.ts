@@ -21,6 +21,7 @@ export interface EmoteSegment {
   isZeroWidth?: boolean;
   modifierFlags?: number;
   isPersonal?: boolean;
+  isUnlisted?: boolean;
   gifId?: string;
   gifUrl?: string;
 }
@@ -65,6 +66,7 @@ export function fromRustSegments(segments: MessageSegment[], isProvider: boolean
           isZeroWidth: seg.is_zero_width,
           modifierFlags: seg.modifier_flags,
           isPersonal: seg.is_personal,
+          isUnlisted: seg.is_unlisted,
         },
       ];
     }
@@ -137,7 +139,7 @@ export function parseTextWithEmoteSets(text: string, emotes?: EmoteSet | null): 
     if (i > 0) segments.push({ type: 'text', content: ' ' });
     const emote = emotes ? getEmoteLookup(emotes).byName.get(word) : undefined;
     if (emote) {
-      const legacy = emote as { is_zero_width?: boolean; modifier_flags?: number };
+      const legacy = emote as { is_zero_width?: boolean; modifier_flags?: number; is_unlisted?: boolean };
       segments.push({
         type: 'emote',
         content: emote.name,
@@ -145,6 +147,7 @@ export function parseTextWithEmoteSets(text: string, emotes?: EmoteSet | null): 
         emoteUrl: emote.url,
         isZeroWidth: emote.isZeroWidth || legacy.is_zero_width,
         modifierFlags: emote.modifierFlags ?? legacy.modifier_flags,
+        isUnlisted: Boolean(emote.isUnlisted ?? legacy.is_unlisted),
       });
     } else {
       parseEmojisSync(word).forEach((seg) => {

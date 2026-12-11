@@ -144,6 +144,7 @@ pub fn frontend_owned_defaults() -> Value {
             "hide_bits_balance": false,
             "emote_tab_complete_enabled": true,
             "emote_tab_complete_match_mode": "starts_with",
+            "emote_colon_match_mode": "includes",
             "emote_tab_complete_include_chatters": true,
             "emote_suggest_colon_only": false,
         },

@@ -84,7 +84,7 @@ export function PreviewComposer({
     return () => {
       live = false;
     };
-  }, [section, tabOn, tabStyle, channel, roomId, typed, emotesReady]);
+  }, [section, tabOn, tabStyle, channel, roomId, typed, emotesReady, prefs?.emote_tab_complete_match_mode]);
   const candidates = section === 'tab' && tabOn ? rowsToTabCandidates(tabRows) : [];
   const shown =
     tabStyle === 'carousel' && candidates.length > 0 ? `${typed.slice(0, typed.lastIndexOf(' ') + 1)}${candidates[0].name}` : typed;

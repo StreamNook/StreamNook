@@ -1147,7 +1147,14 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Autocomplete',
     sectionId: 'settings-section-emote-tab-completion',
     title: 'Suggest while typing',
-    description: 'Shows matching emotes as soon as you type 3 or more letters of an emote name (start or middle), without needing : first. Press Tab to complete. Emote suggestions, inline emote search.'
+    description: 'Shows matching emotes as soon as you type 3 or more letters of an emote name, without needing : first. Press Tab to complete. Emote suggestions, inline emote search.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Autocomplete',
+    sectionId: 'settings-section-emote-tab-completion',
+    title: 'Colon & suggestion matching',
+    description: 'Starts With needs the emote to begin with what you typed; Contains matches it anywhere in the name when typing after a colon or inline.'
   },
   {
     tab: 'Chat',
@@ -1790,6 +1797,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Emotes',
     title: 'Personal emotes',
     description: "Emotes from a chatter's own 7TV personal set; off shows the text they typed. 7TV personal emotes."
+  },
+  {
+    tab: 'Chat',
+    section: 'Emotes',
+    title: 'Blur unlisted 7TV emotes',
+    description: 'Blur 7TV emotes not approved for listing on 7tv.app. Select a blurred emote to reveal it. Unlisted emotes, blur 7tv, unapproved emotes.'
   },
   {
     tab: 'Chat',
@@ -2504,6 +2517,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Emotes & Badges',
     title: 'Personal emotes',
     description: "Show or hide 7TV personal emotes on the overlay. A subscriber's own set works in every channel, so chatters show emotes your channel never added. Unknown emotes, random emotes, emotes not in my channel. Previously \"7TV personal emotes\"."
+  },
+  {
+    tab: 'Overlay',
+    section: 'Emotes & Badges',
+    title: 'Blur unlisted 7TV emotes',
+    description: 'Blur 7TV emotes not approved for listing on 7tv.app on the stream overlay. Unlisted emotes, blur 7tv, unapproved emotes.'
   },
   {
     tab: 'Overlay',

@@ -86,6 +86,7 @@ export interface EmoteTabCandidate {
     modifierFlags?: number;
     /** FFZ effect composable only by FFZ subscribers */
     ffzSubOnly?: boolean;
+    isUnlisted?: boolean;
   };
   /** Set for chatter completions; the value is prefixed with @ if user typed @-prefix */
   chatter?: { username: string; displayName: string };

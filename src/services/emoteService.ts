@@ -39,6 +39,7 @@ export interface Emote {
   /** What to put in the composer when it differs from the display name. YouTube
    *  unicode emoji insert the literal character; everything else inserts `name`. */
   insertText?: string;
+  isUnlisted?: boolean;
 }
 
 export interface EmoteSet {
@@ -115,6 +116,7 @@ export function enhanceRustEmotes(emotes: any[], tier: EmoteTier = inlineEmoteTi
       isZeroWidth: zeroWidth,
       modifierFlags: emote.modifier_flags ?? emote.modifierFlags,
       ffzSubOnly: emote.ffz_sub_only ?? emote.ffzSubOnly,
+      isUnlisted: Boolean(emote.is_unlisted ?? emote.isUnlisted),
       localUrl: localPath ? cacheFileUrl(localPath) : undefined,
     } as Emote;
   });

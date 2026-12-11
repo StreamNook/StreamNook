@@ -113,6 +113,11 @@ async function attempt(fn: () => Promise<void>, onError: (err: unknown) => void)
     onError(err);
   }
 }
+
+function hasSelectionOver(node: Node): boolean {
+  const sel = window.getSelection();
+  return Boolean(sel && !sel.isCollapsed && sel.toString().trim() && sel.containsNode(node, true));
+}
 // 7TV cosmetics have complex dynamic structures that vary by API version
 // Using 'any' is pragmatic here given the API complexity
 type SevenTVPaintWithSelection = any;
@@ -958,6 +963,15 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   const { expected: giftExpected, recipients: giftRecipients } = useGiftBombRecipients(giftOriginId);
   const expandGiftSubRecipients = useAppStore((s) => s.settings.expand_gift_sub_recipients ?? true);
   const [giftRecipientsExpanded, setGiftRecipientsExpanded] = useState(false);
+  const blurUnlisted7tv = Boolean(chatDesign?.blur_unlisted_7tv_emotes);
+  const [revealedUnlistedKeys, setRevealedUnlistedKeys] = useState<Set<string>>(() => new Set());
+  const revealUnlisted = (keys: string[]) => {
+    setRevealedUnlistedKeys((prev) => {
+      const next = new Set(prev);
+      for (const k of keys) next.add(k);
+      return next;
+    });
+  };
 
   const repeatSettings = effectiveChat.messageRepeat;
   const repeatCount = repeat?.count ?? 0;
@@ -1550,6 +1564,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     // The images of the stack this one belongs to (the hidden modifiers left out): on a phone a
     // tap on any of them opens the stack, since a finger cannot aim between them.
     stack?: EmoteSegment[],
+    stackKeys?: string[],
   ) => {
     const gridStyle = inGrid ? { gridArea: '1/1' } : {};
     const marginClass = inGrid ? '' : 'mx-0.5';
@@ -1622,6 +1637,31 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       const displaySrc = wantStatic ? staticEmoteUrl(displayUrl) : cachedEmoteUrl || displayUrl;
       if (wantStatic) srcSet = is7TVEmote && segment.emoteId ? static7tvSrcSet(segment.emoteId) : undefined;
 
+      const isSegBlurred = blurUnlisted7tv && Boolean(segment.isUnlisted) && !revealedUnlistedKeys.has(key);
+      const blurredStackKeys =
+        stack && stackKeys
+          ? stack
+              .map((s, si) =>
+                blurUnlisted7tv && s.type === 'emote' && Boolean(s.isUnlisted) && !revealedUnlistedKeys.has(stackKeys[si])
+                  ? stackKeys[si]
+                  : null,
+              )
+              .filter((k): k is string => k !== null)
+          : isSegBlurred
+            ? [key]
+            : [];
+
+      const handleEmoteContextMenu = (e: React.MouseEvent<HTMLElement>) => {
+        if (hasSelectionOver(e.currentTarget)) return;
+        e.preventDefault();
+        if (onEmoteRightClick) {
+          const copyName = stack && stack.length > 1
+            ? stack.map((s) => s.content).join(' ')
+            : segment.content;
+          onEmoteRightClick(copyName);
+        }
+      };
+
       const imgProps: React.ImgHTMLAttributes<HTMLImageElement> = {
         src: displaySrc,
         srcSet,
@@ -1631,58 +1671,58 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         // because decoding="async" on animated images leaks one GCD
         // ImageFrameWorkQueue thread per emote and exhausts the 512-thread cap.
         decoding: IMG_DECODING,
-        className: `inline-block w-auto cursor-pointer ${inGrid ? '' : 'align-middle'} hover:scale-110 transition-transform ${isOverlay ? 'z-10 drop-shadow-[0_0_2px_rgba(0,0,0,0.5)] hover:drop-shadow-[0_0_4px_color-mix(in_srgb,var(--color-warning)_80%,transparent)]' : ''}`,
+        className: `inline-block w-auto cursor-pointer ${inGrid || isSegBlurred ? '' : 'align-middle'} ${isSegBlurred ? '' : 'hover:scale-110 transition-transform'} ${isOverlay && !isSegBlurred ? 'z-10 drop-shadow-[0_0_2px_rgba(0,0,0,0.5)] hover:drop-shadow-[0_0_4px_color-mix(in_srgb,var(--color-warning)_80%,transparent)]' : ''}`,
         style: {
-          ...gridStyle,
+          ...(isSegBlurred ? {} : gridStyle),
           // Sized in `em` so emotes scale with the message font. A stacked
           // group draws at the same size, so a base never shrinks when a
           // zero-width emote or modifier sits on it.
           height: giant ? GIANT_EMOTE_HEIGHT : INLINE_EMOTE_HEIGHT,
           maxWidth: giant ? GIANT_EMOTE_MAX_WIDTH : INLINE_EMOTE_MAX_WIDTH,
-          ...(inGrid ? {} : EMOTE_SIDE_MARGINS),
+          ...(inGrid || isSegBlurred ? {} : EMOTE_SIDE_MARGINS),
+          ...(isSegBlurred ? { filter: 'blur(6px)', transform: 'scale(1.08)' } : {}),
           // Must come last: a rotated emote is squared off first, exactly as
           // BetterTTV does it, so the turned image cannot spill vertically.
           ...(mods?.rotated ? { maxWidth: giant ? GIANT_EMOTE_HEIGHT : INLINE_EMOTE_HEIGHT } : {}),
         },
         referrerPolicy: 'no-referrer',
-        onClick: () => {
-          // The phone's sheet: any image of a stack opens the stack (its base, or its first
-          // member the core can credit).
-          if (onEmoteOpen) {
-            const targets = stackTargets(stack ?? [segment], creditRoom);
-            if (targets.length > 0) onEmoteOpen(targets[0], targets);
-            return;
-          }
-          if (!segment.emoteId) return;
-          // A 7TV emote opens the 7TV spotlight where this window has it (main:
-          // add to any channel you edit, creator chip). Everything creditable
-          // elsewhere, and every Twitch / BTTV / FFZ emote, opens the emote
-          // card with its creators. Kick and YouTube emotes have none to show.
-          const route = emoteClickRoute(source, useEmoteCardStore.getState().seventvSpotlight);
-          if (route === 'spotlight') {
-            useAppStore.getState().openEmoteSpotlight(segment.emoteId, segment.content);
-            return;
-          }
-          if (route === 'card' && source) {
-            openEmoteCard({
-              provider: source,
-              id: segment.emoteId,
-              name: segment.content ?? '',
-              url: emoteUrl,
-              channelLogin: creditRoom?.login,
-              channelId: creditRoom?.id,
-            });
-          }
-        },
-        onContextMenu: (e) => {
-          e.preventDefault();
-          if (onEmoteRightClick) {
-            const copyName = stack && stack.length > 1
-              ? stack.map((s) => s.content).join(' ')
-              : segment.content;
-            onEmoteRightClick(copyName);
-          }
-        },
+        onClick: isSegBlurred
+          ? undefined
+          : (e) => {
+              if (blurredStackKeys.length > 0) {
+                e.stopPropagation();
+                revealUnlisted(blurredStackKeys);
+                return;
+              }
+              // The phone's sheet: any image of a stack opens the stack (its base, or its first
+              // member the core can credit).
+              if (onEmoteOpen) {
+                const targets = stackTargets(stack ?? [segment], creditRoom);
+                if (targets.length > 0) onEmoteOpen(targets[0], targets);
+                return;
+              }
+              if (!segment.emoteId) return;
+              // A 7TV emote opens the 7TV spotlight where this window has it (main:
+              // add to any channel you edit, creator chip). Everything creditable
+              // elsewhere, and every Twitch / BTTV / FFZ emote, opens the emote
+              // card with its creators. Kick and YouTube emotes have none to show.
+              const route = emoteClickRoute(source, useEmoteCardStore.getState().seventvSpotlight);
+              if (route === 'spotlight') {
+                useAppStore.getState().openEmoteSpotlight(segment.emoteId, segment.content);
+                return;
+              }
+              if (route === 'card' && source) {
+                openEmoteCard({
+                  provider: source,
+                  id: segment.emoteId,
+                  name: segment.content ?? '',
+                  url: emoteUrl,
+                  channelLogin: creditRoom?.login,
+                  channelId: creditRoom?.id,
+                });
+              }
+            },
+        onContextMenu: isSegBlurred ? undefined : handleEmoteContextMenu,
         onError: (e) => {
           const t = e.currentTarget;
           // No first frame: the emote does not animate. It draws its normal
@@ -1752,7 +1792,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       };
       // BetterTTV's absolute stretch wins over FFZ's relative one when a
       // message stacks w! and ffzW on the same target.
-      const imgElement = (
+      const rawImgElement = (
         <RetryingEmoteImg
           imgProps={imgProps}
           kind={mods?.wideX ? 'wide' : mods?.growX ? 'growX' : 'plain'}
@@ -1762,14 +1802,67 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           tier={emoteTier}
           wantStatic={wantStatic}
           quiet={isOverlay}
-          placeholderStyle={{ ...gridStyle, ...(inGrid ? {} : EMOTE_SIDE_MARGINS) }}
+          placeholderStyle={isSegBlurred ? {} : { ...gridStyle, ...(inGrid ? {} : EMOTE_SIDE_MARGINS) }}
         />
+      );
+      const imgElement = isSegBlurred ? (
+        <span
+          role="button"
+          tabIndex={0}
+          data-unlisted-blurred="true"
+          aria-label={`Reveal unlisted 7TV emote ${segment.content}`}
+          className={`inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15 cursor-pointer ${inGrid ? '' : 'align-middle'} ${isOverlay ? 'z-10' : ''}`}
+          style={{ ...gridStyle, ...(inGrid ? {} : EMOTE_SIDE_MARGINS) }}
+          onClick={(e) => {
+            e.stopPropagation();
+            revealUnlisted(blurredStackKeys);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              revealUnlisted(blurredStackKeys);
+            }
+          }}
+          onContextMenu={handleEmoteContextMenu}
+        >
+          {rawImgElement}
+        </span>
+      ) : (
+        rawImgElement
       );
 
       // When this emote is part of a multi-member visual stack (base + zero-width
       // overlay(s)), renderGroup wraps the whole stack in one combined Tooltip
       // so hovering shows every emote in the combo instead of only the top layer.
       if (inGrid && (stack?.length ?? 0) > 1) {
+        if (isSegBlurred) {
+          return (
+            <span
+              key={key}
+              role="button"
+              tabIndex={0}
+              data-unlisted-blurred="true"
+              aria-label={`Reveal unlisted 7TV emote ${segment.content}`}
+              className={`inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15 cursor-pointer ${isOverlay ? 'z-10' : ''}`}
+              style={gridStyle}
+              onClick={(e) => {
+                e.stopPropagation();
+                revealUnlisted(blurredStackKeys);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  revealUnlisted(blurredStackKeys);
+                }
+              }}
+              onContextMenu={handleEmoteContextMenu}
+            >
+              {rawImgElement}
+            </span>
+          );
+        }
         return (
           <RetryingEmoteImg
             key={key}
@@ -1807,7 +1900,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       // from the original fixed 64px preview). maxWidth scales with it so wide
       // 7TV emotes aren't clipped in the card.
       const hoverPreviewSize = chatDesign?.emote_hover_size ?? 96;
-      const tooltipContent: React.ReactNode | string = isCompactTooltip
+      const tooltipContent: React.ReactNode | string = isSegBlurred
+        ? `${segment.content} · Unlisted 7TV emote · Click to reveal`
+        : isCompactTooltip
         ? segment.content
         : (
           <div className="flex flex-col items-center gap-1.5 py-0.5">
@@ -2215,10 +2310,14 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         .filter((s) => s.modifierFlags != null && memberContributes(s))
         .map((s) => s.content);
 
-      // The images a tap on any of them opens on a phone (hidden modifiers draw nothing).
-      const stackMembers = group.filter(
-        (seg, i) => !(i > 0 && memberContributes(seg) && ((seg.modifierFlags ?? 0) & MOD_HIDDEN) !== 0),
-      );
+      const stackMembersWithKeys = group
+        .map((seg, innerIndex) => ({ seg, segKey: `${index}-${innerIndex}`, innerIndex }))
+        .filter(
+          ({ seg, innerIndex }) =>
+            !(innerIndex > 0 && memberContributes(seg) && ((seg.modifierFlags ?? 0) & MOD_HIDDEN) !== 0),
+        );
+      const stackMembers = stackMembersWithKeys.map((m) => m.seg);
+      const stackMemberKeys = stackMembersWithKeys.map((m) => m.segKey);
       const hasComboTooltip = stackMembers.length > 1;
       const gridSpan = (
         <span
@@ -2247,6 +2346,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                 : undefined,
               giant,
               stackMembers,
+              stackMemberKeys,
             );
           })}
         </span>
@@ -2257,10 +2357,15 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         const isCompactTooltip = !!chatDesign?.compact_emote_tooltips;
         const hoverPreviewSize = chatDesign?.emote_hover_size ?? 96;
         const emojiStyle = chatDesign?.emoji_style ?? 'apple';
+        const anyStackBlurred = stackMembersWithKeys.some(
+          ({ seg, segKey }) => blurUnlisted7tv && seg.type === 'emote' && Boolean(seg.isUnlisted) && !revealedUnlistedKeys.has(segKey),
+        );
         const comboTooltipContent: React.ReactNode | string = isCompactTooltip
-          ? stackMembers.map((s) => s.content).join(' + ')
+          ? `${stackMembers.map((s) => s.content).join(' + ')}${anyStackBlurred ? ' · Unlisted 7TV emote · Click to reveal' : ''}`
           : (() => {
-              const memberMeta = stackMembers.map((seg) => {
+              const memberMeta = stackMembersWithKeys.map(({ seg, segKey }) => {
+                const memberBlurred =
+                  blurUnlisted7tv && seg.type === 'emote' && Boolean(seg.isUnlisted) && !revealedUnlistedKeys.has(segKey);
                 if (seg.type === 'emoji') {
                   const emojiSrc =
                     emojiStyle === 'system'
@@ -2268,7 +2373,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                       : emojiStyle === 'apple' && seg.emojiUrl
                         ? getCachedEmojiUrl(seg.content, seg.emojiUrl)
                         : (vendorEmojiUrl(seg.content, emojiStyle) ?? seg.emojiUrl ?? '');
-                  return { seg, is7TV: false, provider: undefined, cachedPreviewUrl: undefined, previewUrl: emojiSrc, inlineUrl: emojiSrc };
+                  return { seg, isBlurred: false, is7TV: false, provider: undefined, cachedPreviewUrl: undefined, previewUrl: emojiSrc, inlineUrl: emojiSrc };
                 }
                 const emoteUrl = seg.emoteUrl ||
                   (seg.emoteId ? `https://static-cdn.jtvnw.net/emoticons/v2/${seg.emoteId}/default/dark/2.0` : '');
@@ -2276,13 +2381,14 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                 const is7TV = source === '7tv';
                 const cachedPreviewUrl = is7TV && seg.emoteId ? getCachedEmoteUrl(seg.emoteId, '7tv', '4x') : undefined;
                 const previewUrl = cachedPreviewUrl ?? (is7TV && seg.emoteId ? `https://cdn.7tv.app/emote/${seg.emoteId}/4x.avif` : emoteUrl);
-                return { seg, is7TV, provider: source ?? undefined, cachedPreviewUrl, previewUrl, inlineUrl: emoteUrl };
+                return { seg, isBlurred: memberBlurred, is7TV, provider: source ?? undefined, cachedPreviewUrl, previewUrl, inlineUrl: emoteUrl };
               });
               const anyCreditable = memberMeta.some((m) => m.seg.type === 'emote' && canCredit(m.is7TV ? '7tv' : (m.provider ?? '')));
               const baseMeta = memberMeta[0];
-              const previewStack = (
+              const visiblePreviewMeta = memberMeta.filter((m) => !m.isBlurred);
+              const previewStack = visiblePreviewMeta.length > 0 ? (
                 <span className="inline-grid items-center justify-items-center">
-                  {memberMeta.map((m, mi) =>
+                  {visiblePreviewMeta.map((m, mi) =>
                     m.seg.type === 'emoji' && emojiStyle === 'system' ? (
                       <span
                         key={mi}
@@ -2324,10 +2430,10 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                     ),
                   )}
                 </span>
-              );
+              ) : null;
               return (
                 <div className="flex flex-col items-center gap-1.5 py-0.5 max-w-[260px]">
-                  {effectBits ? wrapWithEmoteEffects(previewStack, effectBits, `combo-preview-${index}`, false) : previewStack}
+                  {previewStack && (effectBits ? wrapWithEmoteEffects(previewStack, effectBits, `combo-preview-${index}`, false) : previewStack)}
                   <div className="text-center flex flex-col items-center gap-0.5">
                     <span className="font-bold text-[13px] leading-tight flex flex-wrap items-center justify-center gap-x-1">
                       {stackMembers.map((s, si) => (
@@ -2350,7 +2456,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                       <div className="inline-flex flex-col items-start gap-1">
                         {memberMeta.map((m, mi) => (
                           <span key={mi} className="inline-flex items-center gap-1.5 text-[11px] leading-tight text-white/80">
-                            {m.inlineUrl && (
+                            {m.inlineUrl && !m.isBlurred && (
                               <img
                                 src={m.inlineUrl}
                                 alt=""
@@ -2359,6 +2465,11 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                               />
                             )}
                             <span>{m.seg.content}</span>
+                            {m.isBlurred && (
+                              <span className="text-[9px] font-bold tracking-wider uppercase text-textMuted">
+                                Unlisted
+                              </span>
+                            )}
                             {m.seg.modifierFlags != null ? (
                               <span className="text-[9px] font-bold tracking-wider uppercase text-warning mix-blend-screen">
                                 Modifier
@@ -2385,7 +2496,11 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                       </span>
                     )}
                     <span className="text-[10px] text-white/50 mt-0.5">
-                      {anyCreditable ? 'Click for details · Right-click to copy' : 'Right-click to copy'}
+                      {anyStackBlurred
+                        ? 'Click to reveal · Right-click to copy'
+                        : anyCreditable
+                          ? 'Click for details · Right-click to copy'
+                          : 'Right-click to copy'}
                     </span>
                   </div>
                 </div>
@@ -3854,8 +3969,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     const messageId = parsed.tags.get('id');
     if (!messageId) return;
     if ((e.target as HTMLElement).closest('a, button, input, textarea')) return;
-    const selection = window.getSelection();
-    if (selection && !selection.isCollapsed && selection.toString().trim() && selection.containsNode(e.currentTarget, true)) return;
+    if (hasSelectionOver(e.currentTarget)) return;
     e.preventDefault();
     e.stopPropagation();
     onUsernameRightClick(messageId, parsed.username);
@@ -4026,9 +4140,46 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                                 ((seg.modifierFlags ?? 0) & MOD_HIDDEN) !== 0;
                               if (hiddenModifier) return null;
                               if ((seg.type === 'emote' || seg.type === 'emoji') && (seg.emoteUrl || seg.emojiUrl)) {
+                                const rpKey = `rp-${i}-${innerIndex}`;
+                                const rpBlurred =
+                                  blurUnlisted7tv &&
+                                  seg.type === 'emote' &&
+                                  Boolean(seg.isUnlisted) &&
+                                  !revealedUnlistedKeys.has(rpKey);
+                                if (rpBlurred) {
+                                  return (
+                                    <span
+                                      key={rpKey}
+                                      role="button"
+                                      tabIndex={0}
+                                      data-unlisted-blurred="true"
+                                      aria-label={`Reveal unlisted 7TV emote ${seg.content}`}
+                                      className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15 cursor-pointer"
+                                      style={{ gridArea: '1/1' }}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        revealUnlisted([rpKey]);
+                                      }}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                          e.preventDefault();
+                                          e.stopPropagation();
+                                          revealUnlisted([rpKey]);
+                                        }
+                                      }}
+                                    >
+                                      <img
+                                        src={seg.emoteUrl || seg.emojiUrl}
+                                        alt={seg.content}
+                                        className="inline-block"
+                                        style={{ height: '1.35em', filter: 'blur(5px)', transform: 'scale(1.08)' }}
+                                      />
+                                    </span>
+                                  );
+                                }
                                 return (
                                   <img
-                                    key={`rp-${i}-${innerIndex}`}
+                                    key={rpKey}
                                     src={seg.emoteUrl || seg.emojiUrl}
                                     alt={seg.content}
                                     className="inline-block"
@@ -4048,17 +4199,54 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                           ? wrapWithEmoteEffects(gridSpan, effectBits, `rp-g-${i}`, i > 0)
                           : gridSpan;
                       }
-                      return (item.type === 'emote' || item.type === 'emoji') && (item.emoteUrl || item.emojiUrl) ? (
-                        <img
-                          key={`rp-${i}`}
-                          src={item.emoteUrl || item.emojiUrl}
-                          alt={item.content}
-                          className="inline-block align-middle mx-px"
-                          style={{ height: '1.35em' }}
-                        />
-                      ) : (
-                        item.content
-                      );
+                      if ((item.type === 'emote' || item.type === 'emoji') && (item.emoteUrl || item.emojiUrl)) {
+                        const rpKey = `rp-${i}`;
+                        const rpBlurred =
+                          blurUnlisted7tv &&
+                          item.type === 'emote' &&
+                          Boolean(item.isUnlisted) &&
+                          !revealedUnlistedKeys.has(rpKey);
+                        if (rpBlurred) {
+                          return (
+                            <span
+                              key={rpKey}
+                              role="button"
+                              tabIndex={0}
+                              data-unlisted-blurred="true"
+                              aria-label={`Reveal unlisted 7TV emote ${item.content}`}
+                              className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15 cursor-pointer align-middle mx-px"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                revealUnlisted([rpKey]);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  revealUnlisted([rpKey]);
+                                }
+                              }}
+                            >
+                              <img
+                                src={item.emoteUrl || item.emojiUrl}
+                                alt={item.content}
+                                className="inline-block"
+                                style={{ height: '1.35em', filter: 'blur(5px)', transform: 'scale(1.08)' }}
+                              />
+                            </span>
+                          );
+                        }
+                        return (
+                          <img
+                            key={rpKey}
+                            src={item.emoteUrl || item.emojiUrl}
+                            alt={item.content}
+                            className="inline-block align-middle mx-px"
+                            style={{ height: '1.35em' }}
+                          />
+                        );
+                      }
+                      return item.content;
                     })
                   : parsed.replyInfo.parentMsgBody}</bdi>
               </span>
@@ -4202,6 +4390,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                       }
                     }}
                     onContextMenu={(e) => {
+                      if (hasSelectionOver(e.currentTarget)) return;
                       e.preventDefault();
                       const messageId = parsed.tags.get('id');
                       if (messageId && onUsernameRightClick) {
@@ -4256,6 +4445,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                     }
                   }}
                   onContextMenu={(e) => {
+                    if (hasSelectionOver(e.currentTarget)) return;
                     e.preventDefault();
                     const messageId = parsed.tags.get('id');
                     if (messageId && onUsernameRightClick) {

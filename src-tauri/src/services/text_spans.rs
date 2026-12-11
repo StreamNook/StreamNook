@@ -371,6 +371,7 @@ mod tests {
                 modifier_flags: None,
                 is_personal: None,
                 local_path: None,
+                is_unlisted: false,
             },
         ];
         apply(&mut segs, true);

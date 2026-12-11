@@ -33,6 +33,8 @@ pub struct KickEmote {
     /// The uploader's 7TV user id, for a link to their profile.
     #[serde(default)]
     pub owner_ref: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_unlisted: bool,
 }
 
 struct ChannelEmotes {
@@ -272,6 +274,7 @@ pub async fn channel_emote_set(slug: &str) -> EmoteSet {
                     animated: None,
                     width: None,
                     height: None,
+                    is_unlisted: e.is_unlisted,
                 })
                 .collect();
         }
@@ -299,6 +302,7 @@ pub async fn channel_emote_set(slug: &str) -> EmoteSet {
                     animated: None,
                     width: None,
                     height: None,
+                    is_unlisted: false,
                 })
                 .collect();
         }
@@ -533,7 +537,12 @@ async fn repair_rows(slug: &str, whole: bool) {
 }
 
 fn baked(table: &HashMap<String, KickEmote>, word: &str) -> Option<table_repair::Baked> {
-    table.get(word).map(|e| table_repair::Baked { id: e.id.clone(), url: e.url.clone(), zero_width: e.zero_width })
+    table.get(word).map(|e| table_repair::Baked {
+        id: e.id.clone(),
+        url: e.url.clone(),
+        zero_width: e.zero_width,
+        is_unlisted: e.is_unlisted,
+    })
 }
 
 fn collect_emotes(v: &Value, pointer: &str, map: &mut HashMap<String, KickEmote>) {
@@ -571,6 +580,7 @@ fn collect_emotes(v: &Value, pointer: &str, map: &mut HashMap<String, KickEmote>
                     .filter(|own| !own.is_empty() && *own != name)
                     .map(str::to_string),
                 owner_ref: e.pointer("/data/owner/id").and_then(|x| x.as_str()).map(str::to_string),
+                is_unlisted: emote_service::seventv_is_unlisted(e.get("data").unwrap_or(e)),
             },
         );
     }
@@ -653,6 +663,7 @@ mod tests {
                         owner_name: None,
                         original_name: None,
                         owner_ref: None,
+                        is_unlisted: false,
                     },
                 )
             })
@@ -683,6 +694,7 @@ mod tests {
                     modifier_flags: None,
                     is_personal: None,
                     local_path: None,
+                    is_unlisted: false,
                 });
             } else if let Some(e) = lookup(slug, word) {
                 if !sep.is_empty() {
@@ -696,6 +708,7 @@ mod tests {
                     modifier_flags: None,
                     is_personal: None,
                     local_path: None,
+                    is_unlisted: e.is_unlisted,
                 });
             } else {
                 segments.push(MessageSegment::Text { content: format!("{sep}{word}") });
@@ -827,6 +840,28 @@ mod tests {
         );
         // No stored set for the slug: pass the text through verbatim.
         assert_eq!(inline_native_emotes("never_resolved", "KEKW"), "KEKW");
+    }
+
+    #[test]
+    fn collect_emotes_extracts_unlisted_and_deserializes_legacy_seeds() {
+        let doc = serde_json::json!({
+            "emotes": [
+                { "id": "u1", "name": "UnlistedKick", "data": { "listed": false, "flags": 0 } },
+                { "id": "l1", "name": "ListedKick", "data": { "listed": true, "flags": 0 } }
+            ]
+        });
+        let mut map = HashMap::new();
+        collect_emotes(&doc, "/emotes", &mut map);
+        assert!(map.get("UnlistedKick").unwrap().is_unlisted);
+        assert!(!map.get("ListedKick").unwrap().is_unlisted);
+
+        let legacy: KickEmote = serde_json::from_value(serde_json::json!({
+            "id": "old1",
+            "url": "https://cdn.7tv.app/emote/old1/2x.webp",
+            "zero_width": false
+        }))
+        .unwrap();
+        assert!(!legacy.is_unlisted);
     }
 }
 
