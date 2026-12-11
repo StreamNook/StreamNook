@@ -32,6 +32,7 @@ import {
   type CosmeticLook,
 } from '../../../stores/cosmeticsClosetStore';
 import { computePaintStyle } from '../../../services/seventvService';
+import { useNameColorAdjust } from '../../../hooks/useNameColor';
 import { Tooltip } from '../../ui/Tooltip';
 import type { ExternalPickerView, StreamNookPickerView } from '../../../types/profileView';
 
@@ -61,7 +62,11 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
     ensureCosmeticsClosetStarted();
   }, []);
 
-  const activeColorHex = useMemo(() => twitchChatColorHex(ext?.chat_color) ?? '#9146ff', [ext]);
+  const adjustNameColor = useNameColorAdjust();
+  const activeColorHex = useMemo(
+    () => adjustNameColor(twitchChatColorHex(ext?.chat_color) ?? '#9146ff') ?? '#9146ff',
+    [ext, adjustNameColor],
+  );
 
   const handleSaveCurrent = async () => {
     const trimmed = newName.trim();
@@ -130,6 +135,14 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
     try {
       await useCosmeticsClosetStore.getState().deleteLook(look.id);
       if (editing?.id === look.id) setEditing(null);
+      useAppStore.getState().addToast(`Deleted '${look.name}'`, 'info', {
+        label: 'Undo',
+        onClick: () => {
+          void useCosmeticsClosetStore.getState().saveLook(look).catch((err) => {
+            useAppStore.getState().addToast(String(err), 'error');
+          });
+        },
+      });
     } catch (err) {
       useAppStore.getState().addToast(String(err), 'error');
     }
@@ -188,7 +201,7 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
         <button
           type="submit"
           disabled={!newName.trim() || savingNew || looks.length >= MAX_CLOSET_LOOKS}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/15 px-3 text-xs font-semibold text-accent-on-surface transition-colors hover:bg-accent/25 disabled:cursor-not-allowed disabled:opacity-45"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/15 px-3 text-xs font-semibold text-accent-on-surface transition-colors hover:bg-accent/25 disabled:cursor-not-allowed disabled:border-borderSubtle disabled:bg-textPrimary/[0.05] disabled:text-textMuted disabled:opacity-75"
         >
           {savingNew ? (
             <CircleNotch size={13} className="animate-spin" aria-hidden />
@@ -200,7 +213,7 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
       </form>
 
       {looks.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-borderSubtle px-4 py-5 text-center text-xs text-textMuted">
+        <div className="rounded-lg border border-dashed border-textMuted/30 px-4 py-5 text-center text-xs text-textMuted">
           No saved looks yet. Pick your favorite badges, paint, and color below, then save them here.
         </div>
       ) : (
@@ -214,10 +227,11 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
             const lookPaint = paintVal
               ? ext?.paints.find((p) => p.id === paintVal.id) ?? null
               : null;
-            const lookColorHex =
+            const rawLookColorHex =
               look.chatColor.mode === 'set'
                 ? twitchChatColorHex(look.chatColor.value) ?? activeColorHex
                 : activeColorHex;
+            const lookColorHex = adjustNameColor(rawLookColorHex) ?? rawLookColorHex;
             const twVal = look.twitchBadge.mode === 'set' ? look.twitchBadge.value : null;
             const twUrl = twVal
               ? twVal.imageUrl ||

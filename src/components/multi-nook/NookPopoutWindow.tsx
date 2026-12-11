@@ -9,17 +9,22 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { AnimatePresence } from 'framer-motion';
 import {
-  ArrowDownLeft,
   CircleAlert,
   Loader2,
-  MessageSquarePlus,
-  Pin,
-  PinOff,
   Plus,
   Radio,
-  Trash2,
 } from 'lucide-react';
-import { CornersIn, CornersOut, Minus, X } from 'phosphor-react';
+import {
+  ArrowDownLeft,
+  ChatText,
+  CornersIn,
+  CornersOut,
+  Minus,
+  PushPin,
+  PushPinSlash,
+  Trash,
+  X,
+} from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import {
   applyFont,
@@ -531,6 +536,15 @@ const NookPopoutWindow: React.FC = () => {
   return (
     <div
       ref={rootRef}
+      style={
+        {
+          '--color-background-tertiary': '#141418',
+          '--color-surface': '#1e1e24',
+          '--color-text-primary': '#f4f4f5',
+          '--color-text-secondary': '#a1a1aa',
+          '--color-text-muted': '#71717a',
+        } as React.CSSProperties
+      }
       className="video-player-container relative w-screen h-screen overflow-hidden bg-black flex items-center justify-center select-none [&_.plyr]:w-full [&_.plyr]:h-full [&_.plyr]:absolute [&_.plyr]:inset-0"
     >
       <video
@@ -701,7 +715,7 @@ const NookPopoutWindow: React.FC = () => {
                 onClick={() => void toggleAlwaysOnTop()}
                 className={`${glassButton} ${alwaysOnTop ? '!text-accent ring-1 ring-accent/50' : ''}`}
               >
-                {alwaysOnTop ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+                {alwaysOnTop ? <PushPinSlash size={14} weight="bold" /> : <PushPin size={14} weight="bold" />}
               </button>
             </Tooltip>
 
@@ -713,7 +727,7 @@ const NookPopoutWindow: React.FC = () => {
                   onClick={() => void handlePopOutChat()}
                   className={glassButton}
                 >
-                  <MessageSquarePlus className="w-3.5 h-3.5" />
+                  <ChatText size={14} weight="bold" />
                 </button>
               </Tooltip>
             )}
@@ -725,9 +739,11 @@ const NookPopoutWindow: React.FC = () => {
                 onClick={handleCloseWindow}
                 className={glassButton}
               >
-                <ArrowDownLeft className="w-3.5 h-3.5" />
+                <ArrowDownLeft size={14} weight="bold" />
               </button>
             </Tooltip>
+
+            <span className="mx-1 h-4 w-px bg-white/15" aria-hidden="true" />
 
             <Tooltip content="Remove stream" delay={200} side="bottom">
               <button
@@ -740,7 +756,7 @@ const NookPopoutWindow: React.FC = () => {
                     'linear-gradient(rgb(239 68 68 / 0.22), rgb(239 68 68 / 0.22))',
                 }}
               >
-                <Trash2 className="w-3.5 h-3.5 text-red-400" />
+                <Trash size={14} weight="bold" className="text-red-400" />
               </button>
             </Tooltip>
 

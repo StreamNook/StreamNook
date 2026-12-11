@@ -203,4 +203,37 @@ describe('ChatFilterPopover and ChatFilterStrip', () => {
     });
     expect(currentFilterId).toBeNull();
   });
+
+  it('highlights the trigger when per-channel auto-translate is enabled without showing Reset filters', async () => {
+    useAppStore.setState((s) => ({
+      settings: {
+        ...s.settings,
+        chat_translation: {
+          target_language: 'en',
+          engine: 'google_gtx',
+          custom_endpoint: '',
+          show_translate_button: true,
+          ...s.settings.chat_translation,
+          auto_translate_global: false,
+          auto_translate_channels: ['forsen'],
+        },
+      },
+    }));
+
+    await act(async () => {
+      root.render(
+        <ChatFilterPopover channelKey="forsen" surfaceId="main-chat" filterId={null} />,
+      );
+    });
+
+    const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Filter chat"]')!;
+    expect(trigger.className).toContain('text-accent-on-surface');
+
+    await act(async () => {
+      trigger.click();
+    });
+
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Chat filters"]')!;
+    expect(dialog.textContent).not.toContain('Reset filters');
+  });
 });

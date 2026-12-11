@@ -7,6 +7,7 @@ import { Queue } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import { usemultiNookStore } from '../../stores/multiNookStore';
 import { useStreamQueueStore } from '../../stores/streamQueueStore';
+import { useTooltipStore } from '../../stores/TooltipStore';
 import { Logger } from '../../utils/logger';
 import { fitCount } from '../../utils/fitNumber';
 import { Tooltip } from '../ui/Tooltip';
@@ -284,11 +285,14 @@ export const StreamQueueButton = () => {
 
     return (
         <>
-            <Tooltip content="Stream Queue" side="bottom" disabled={isOpen}>
+            <Tooltip content="Stream Queue" side="bottom" disabled={isOpen} suppressPointerFocus>
                 <button
                     ref={buttonRef}
                     type="button"
-                    onClick={toggleOpen}
+                    onClick={() => {
+                        if (!isOpen) useTooltipStore.getState().hideTooltip();
+                        toggleOpen();
+                    }}
                     aria-label="Stream Queue"
                     aria-expanded={isOpen}
                     aria-haspopup="dialog"
@@ -297,7 +301,7 @@ export const StreamQueueButton = () => {
                 >
                     <Queue size={17} />
                     {count > 0 && (
-                        <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full glass-button !bg-accent/30 text-[9px] font-extrabold text-white [html[data-theme-tone=light]_&]:text-textPrimary tabular-nums !shadow-[0_2px_10px_rgba(var(--color-accent-rgb),0.35),inset_0_1px_rgba(255,255,255,0.2)] z-50">
+                        <span className="absolute top-0 right-0 flex h-3.5 min-w-[14px] px-0.5 items-center justify-center rounded-full glass-button !bg-accent/30 text-[9px] font-extrabold text-white [html[data-theme-tone=light]_&]:text-textPrimary tabular-nums !shadow-[0_2px_10px_rgba(var(--color-accent-rgb),0.35),inset_0_1px_rgba(255,255,255,0.2)] z-50">
                             {fitCount(count, 9)}
                         </span>
                     )}

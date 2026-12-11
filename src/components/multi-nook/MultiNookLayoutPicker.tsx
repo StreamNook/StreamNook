@@ -13,6 +13,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { Columns3, LayoutGrid, PanelBottom, PanelRight, PictureInPicture2 } from 'lucide-react';
 import { Tooltip } from '../ui/Tooltip';
+import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { useTooltipStore } from '../../stores/TooltipStore';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 import { useAppStore } from '../../stores/AppStore';
 import { isGridVisible, usemultiNookStore } from '../../stores/multiNookStore';
@@ -139,6 +141,7 @@ export default function MultiNookLayoutPicker() {
   const hasPlacedRef = useRef(false);
   const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
   const close = useCallback(() => setIsOpen(false), []);
+  const markInside = useOutsidePress(isOpen, [containerRef, menuRef], close);
 
   const share = draftShare ?? layout.strip_share;
   const hasStripShare = layout.mode === 'main_row' || layout.mode === 'main_column';
@@ -195,21 +198,14 @@ export default function MultiNookLayoutPicker() {
 
   useEffect(() => {
     if (!isOpen) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (containerRef.current?.contains(t) || menuRef.current?.contains(t)) return;
-      close();
-    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         close();
       }
     };
-    document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };
   }, [isOpen, close]);
@@ -217,9 +213,12 @@ export default function MultiNookLayoutPicker() {
   return (
     <div ref={containerRef} className="relative">
       {/* Off while the menu is open: the tip would sit on the menu's header. */}
-      <Tooltip content="Layout" delay={200} side="bottom" disabled={isOpen}>
+      <Tooltip content="Layout" delay={200} side="bottom" disabled={isOpen} suppressPointerFocus>
         <button
-          onClick={() => setIsOpen((o) => !o)}
+          onClick={() => {
+            if (!isOpen) useTooltipStore.getState().hideTooltip();
+            setIsOpen((o) => !o);
+          }}
           aria-pressed={isOpen}
           aria-label="Layout"
           aria-haspopup="dialog"
@@ -238,8 +237,15 @@ export default function MultiNookLayoutPicker() {
           ref={menuRef}
           role="dialog"
           aria-label="Layout"
+          data-sn-owns-keys=""
+          onPointerDownCapture={markInside}
           className="glass-flyout w-[34.5rem] max-w-[calc(100vw-24px)] !p-3"
-          style={{ position: 'fixed', top: menuPos.top, right: menuPos.right, zIndex: 9999 }}
+          style={{
+            position: 'fixed',
+            top: menuPos.top,
+            right: menuPos.right,
+            zIndex: 'calc(var(--sn-z-over-player-lift, 0) + 9999)',
+          }}
         >
           <div className="mb-2.5 flex items-baseline justify-between gap-3">
             <p className="text-[13px] font-semibold text-textPrimary">Layout</p>

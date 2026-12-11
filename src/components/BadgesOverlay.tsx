@@ -1440,7 +1440,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 onClick={() => setActiveTab('chat-clients')}
                 className={`px-4 py-2 rounded-lg transition-all flex items-center gap-2 ${
                   activeTab === 'chat-clients'
-                    ? 'glass-button text-accent shadow-[0_0_15px_rgba(var(--color-accent-rgb),0.25)]'
+                    ? 'glass-button text-accent-on-surface shadow-[0_0_15px_rgba(var(--color-accent-rgb),0.25)]'
                     : 'text-textSecondary hover:text-textPrimary'
                 }`}
               >
@@ -1458,7 +1458,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={`Search ${activeTab === 'twitch-badges' ? 'badges' : activeTab === '7tv-badges' ? '7TV badges' : activeTab === 'bttv' ? 'BetterTTV badges' : activeTab === 'chat-clients' ? 'chat-client badges' : '7TV paints'}...`}
-                    className="w-48 pl-9 pr-3 py-2 glass-input text-sm text-textPrimary placeholder-textSecondary focus:outline-none transition-colors"
+                    className="w-56 pl-9 pr-3 py-2 glass-input text-sm text-textPrimary placeholder-textSecondary focus:outline-none transition-colors"
                   />
                 </div>
               )}
@@ -1513,15 +1513,19 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 )}
 
                 {/* Chat Clients Counter */}
-                {activeTab === 'chat-clients' && chatClientBadges.length > 0 && (
-                  <div className="flex items-center gap-2 px-3 py-1.5 glass-badge">
-                    <Check size={14} className="text-accent" />
-                    <span className="text-sm text-textPrimary">
-                      <span className="font-semibold text-accent">{chatClientBadges.filter(b => b.owned).length}</span>
-                      <span className="text-textSecondary"> / {chatClientBadges.length} owned</span>
-                    </span>
-                  </div>
-                )}
+                {activeTab === 'chat-clients' && (() => {
+                  const nonBttv = chatClientBadges.filter(b => b.provider !== 'bttv');
+                  if (nonBttv.length === 0) return null;
+                  return (
+                    <div className="flex items-center gap-2 px-3 py-1.5 glass-badge">
+                      <Check size={14} className="text-accent-on-surface" />
+                      <span className="text-sm text-textPrimary">
+                        <span className="font-semibold text-accent-on-surface">{nonBttv.filter(b => b.owned).length}</span>
+                        <span className="text-textSecondary"> / {nonBttv.length} owned</span>
+                      </span>
+                    </div>
+                  );
+                })()}
               </>
             )}
           </div>

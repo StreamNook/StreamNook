@@ -216,4 +216,28 @@ describe('streamQueueStore commands and events', () => {
     });
     expect(useStreamQueueStore.getState().items.map((i) => i.login)).toEqual(['b', 'a']);
   });
+
+  it('drops stale out-of-order refreshStatus responses', async () => {
+    useStreamQueueStore.setState({
+      items: [{ provider: 'twitch', login: 'shroud', userName: 'Shroud' }],
+    });
+
+    let resolveFirst!: (rows: unknown[]) => void;
+    let resolveSecond!: (rows: unknown[]) => void;
+    invoke
+      .mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }))
+      .mockImplementationOnce(() => new Promise((r) => { resolveSecond = r; }));
+
+    const first = useStreamQueueStore.getState().refreshStatus();
+    const second = useStreamQueueStore.getState().refreshStatus();
+
+    resolveSecond([{ key: 'shroud', isLive: true, viewerCount: 9001, gameName: 'CS2' }]);
+    await second;
+    expect(useStreamQueueStore.getState().statusByKey.shroud?.viewerCount).toBe(9001);
+
+    resolveFirst([{ key: 'shroud', isLive: false, viewerCount: 0, gameName: 'Old' }]);
+    await first;
+    expect(useStreamQueueStore.getState().statusByKey.shroud?.viewerCount).toBe(9001);
+    expect(useStreamQueueStore.getState().statusByKey.shroud?.isLive).toBe(true);
+  });
 });

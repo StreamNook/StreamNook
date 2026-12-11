@@ -226,7 +226,7 @@ export function ProfileChatPreview({
               : ''
           }`}
         >
-          <span className="mr-1.5 align-middle text-[11px] text-textMuted">3:45</span>
+          <span className={`mr-1.5 align-middle text-[11px] ${chatAtm ? 'text-white/55' : 'text-textMuted'}`}>3:45</span>
           <span className="sn-badge-strip mr-1.5">
             <ChatBadgeIcons
               twitchBadges={twitchBadges}
@@ -252,7 +252,7 @@ export function ProfileChatPreview({
           >
             {displayName}
           </span>
-          <span className="align-middle text-textSecondary">
+          <span className={`align-middle ${chatAtm ? 'text-white/90' : 'text-textSecondary'}`}>
             {' '}
             {customTrimmed
               ? customTokens.map((tok, i) =>

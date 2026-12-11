@@ -7,11 +7,12 @@ import { switchActiveChatProfile } from '../../stores/chatProfileStore';
 import { getProfilesList, summarizeChatProfile } from '../../utils/chatProfiles';
 import { sectionIdFromLabel } from '../settings/sectionId';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { useTooltipStore } from '../../stores/TooltipStore';
 import { Tooltip } from '../ui/Tooltip';
 import { useChatProfileControl, useManageProfiles } from './chatProfileContextStore';
 import { ChatProfileIconGlyph } from './ChatProfileIconGlyph';
 
-const POPOVER_WIDTH = 264;
+const POPOVER_WIDTH = 304;
 
 export interface ChatProfilePopoverProps {
   variant?: 'header' | 'bar';
@@ -53,11 +54,18 @@ export default function ChatProfilePopover({
 
   useEffect(() => {
     if (!open) return;
+    queueMicrotask(() => {
+      const el = popoverRef.current;
+      if (el && !el.contains(document.activeElement)) {
+        el.focus();
+      }
+    });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
         setOpen(false);
+        queueMicrotask(() => triggerRef.current?.focus());
       }
     };
     const updateCoords = () => {
@@ -90,6 +98,7 @@ export default function ChatProfilePopover({
   const handleToggleOpen = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     if (!open) {
+      useTooltipStore.getState().hideTooltip();
       setCoords(computeCoords(e.currentTarget));
     }
     setOpen((prev) => !prev);
@@ -138,7 +147,7 @@ export default function ChatProfilePopover({
     : 'Chat profile: Default';
 
   const triggerButton = (
-    <Tooltip content={tooltipLabel} side="bottom">
+    <Tooltip content={tooltipLabel} side="bottom" disabled={open} suppressPointerFocus>
       <button
         ref={triggerRef}
         type="button"
@@ -149,11 +158,11 @@ export default function ChatProfilePopover({
         className={
           variant === 'header'
             ? `chat-header-pill inline-flex items-center gap-1.5 !px-2 transition-colors ${
-                isActive || open ? 'text-accent' : 'text-textSecondary hover:text-textPrimary'
+                isActive || open ? 'text-accent-on-surface' : 'text-textSecondary hover:text-textPrimary'
               }`
             : `inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 text-xs font-medium transition-colors ${
                 isActive || open
-                  ? 'border-accent/40 bg-accent/10 text-accent'
+                  ? 'border-accent/40 bg-accent/10 text-accent-on-surface'
                   : 'border-borderSubtle bg-surface/50 text-textSecondary hover:bg-textPrimary/[0.06] hover:text-textPrimary'
               }`
         }
@@ -204,6 +213,7 @@ export default function ChatProfilePopover({
                 ref={popoverRef}
                 role="dialog"
                 aria-label="Chat profiles"
+                tabIndex={-1}
                 data-sn-owns-keys=""
                 onPointerDownCapture={markInside}
                 onClick={(e) => e.stopPropagation()}
@@ -218,7 +228,7 @@ export default function ChatProfilePopover({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -4, scale: 0.97 }}
                 transition={{ duration: 0.14, ease: 'easeOut' }}
-                className="glass-flyout rounded-xl border border-borderSubtle p-1.5 shadow-xl"
+                className="glass-flyout rounded-xl border border-borderSubtle p-1.5 shadow-xl outline-none"
               >
                 <div className="flex items-center justify-between px-2 py-1">
                   <span className="text-[10.5px] font-semibold uppercase tracking-wider text-textMuted">
@@ -247,7 +257,7 @@ export default function ChatProfilePopover({
                       onClick={handleSelectFollowGlobal}
                       className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors ${
                         followGlobalSelected
-                          ? 'bg-accent/[0.12] text-accent'
+                          ? 'bg-accent/[0.12] text-accent-on-surface'
                           : 'text-textPrimary hover:bg-textPrimary/[0.06]'
                       }`}
                     >
@@ -273,7 +283,7 @@ export default function ChatProfilePopover({
                     onClick={handleSelectDefault}
                     className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors ${
                       defaultSelected
-                        ? 'bg-accent/[0.12] text-accent'
+                        ? 'bg-accent/[0.12] text-accent-on-surface'
                         : 'text-textPrimary hover:bg-textPrimary/[0.06]'
                     }`}
                   >
@@ -303,7 +313,7 @@ export default function ChatProfilePopover({
                         onClick={() => handleSelectProfile(item.id)}
                         className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors ${
                           selected
-                            ? 'bg-accent/[0.12] text-accent'
+                            ? 'bg-accent/[0.12] text-accent-on-surface'
                             : 'text-textPrimary hover:bg-textPrimary/[0.06]'
                         }`}
                       >
@@ -313,7 +323,7 @@ export default function ChatProfilePopover({
                               icon={item.icon}
                               size={13}
                               weight={selected ? 'fill' : 'bold'}
-                              className={selected ? 'text-accent' : 'text-textSecondary'}
+                              className={selected ? 'text-accent-on-surface' : 'text-textSecondary'}
                               style={item.color ? { color: item.color } : undefined}
                             />
                           </span>
@@ -321,12 +331,12 @@ export default function ChatProfilePopover({
                             <span className="flex items-center gap-1.5">
                               <span className="truncate font-medium">{item.name}</span>
                               {itemAuto && (
-                                <span className="rounded bg-accent/15 px-1 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-accent">
+                                <span className="rounded bg-accent/15 px-1 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-accent-on-surface">
                                   Auto
                                 </span>
                               )}
                             </span>
-                            <span className="block truncate text-[10.5px] text-textMuted">
+                            <span className="line-clamp-2 text-[10.5px] leading-snug text-textMuted">
                               {summarizeChatProfile(item)}
                             </span>
                           </span>

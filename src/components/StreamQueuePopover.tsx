@@ -27,6 +27,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowsClockwise,
+  CircleNotch,
   DotsSixVertical,
   Play,
   Queue,
@@ -66,7 +67,7 @@ function computePopoverPosition(anchor: HTMLElement | null): PopoverPos {
   if (narrow) {
     return { top, right: VIEWPORT_MARGIN };
   }
-  const preferredLeft = rect.right - POPOVER_WIDTH;
+  const preferredLeft = rect.left;
   const maxLeft = Math.max(VIEWPORT_MARGIN, vw - POPOVER_WIDTH - VIEWPORT_MARGIN);
   const left = Math.min(Math.max(VIEWPORT_MARGIN, preferredLeft), maxLeft);
   return { top, left };
@@ -79,6 +80,8 @@ interface SortableQueueRowProps {
   total: number;
   status: QueuedStreamStatus | undefined;
   loadingStatus: boolean;
+  isPlayingNow: boolean;
+  anyPlayingNow: boolean;
   onPlayNow: (item: QueuedStream) => void;
   onMove: (index: number, delta: -1 | 1) => void;
   onRemove: (item: QueuedStream) => void;
@@ -91,6 +94,8 @@ const SortableQueueRow: React.FC<SortableQueueRowProps> = ({
   total,
   status,
   loadingStatus,
+  isPlayingNow,
+  anyPlayingNow,
   onPlayNow,
   onMove,
   onRemove,
@@ -179,14 +184,19 @@ const SortableQueueRow: React.FC<SortableQueueRowProps> = ({
       </div>
 
       <div className="flex shrink-0 items-center gap-0.5">
-        <Tooltip content={`Play ${displayName} now`} side="top">
+        <Tooltip content={`Play ${displayName} now`} side="top" disabled={anyPlayingNow}>
           <button
             type="button"
+            disabled={anyPlayingNow}
             onClick={() => onPlayNow(item)}
             aria-label={`Play ${displayName} now`}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-textSecondary hover:bg-accent/20 hover:text-accent transition-colors"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-textSecondary hover:bg-accent/20 hover:text-accent disabled:opacity-50 disabled:pointer-events-none transition-colors"
           >
-            <Play size={13} weight="fill" />
+            {isPlayingNow ? (
+              <CircleNotch size={13} className="animate-spin" />
+            ) : (
+              <Play size={13} weight="fill" />
+            )}
           </button>
         </Tooltip>
 
@@ -247,7 +257,7 @@ const FooterSwitchRow: React.FC<FooterSwitchRowProps> = ({ label, checked, onTog
     <span
       aria-hidden="true"
       className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
-        checked ? 'bg-accent' : 'bg-textPrimary/25'
+        checked ? 'bg-accent' : 'bg-textPrimary/15'
       }`}
     >
       <span
@@ -283,6 +293,8 @@ export const StreamQueuePopover: React.FC<StreamQueuePopoverProps> = ({ anchorRe
   const isCommandPaletteOpen = useAppStore((s) => s.isCommandPaletteOpen);
 
   const panelRef = useRef<HTMLDivElement>(null);
+  const playingKeyRef = useRef<string | null>(null);
+  const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [pos, setPos] = useState<PopoverPos>(() => computePopoverPosition(null));
 
   const close = useCallback(
@@ -345,17 +357,76 @@ export const StreamQueuePopover: React.FC<StreamQueuePopoverProps> = ({ anchorRe
     [itemKeys, reorder],
   );
 
-  const handlePlayNow = useCallback((item: QueuedStream) => {
-    void playNow(item);
-  }, [playNow]);
+  const handlePlayNow = useCallback(
+    (item: QueuedStream) => {
+      const key = queuedStreamKey(item);
+      if (playingKeyRef.current !== null) return;
+      playingKeyRef.current = key;
+      setPlayingKey(key);
+      void playNow(item).finally(() => {
+        playingKeyRef.current = null;
+        setPlayingKey(null);
+      });
+    },
+    [playNow],
+  );
 
   const handleMove = useCallback((index: number, delta: -1 | 1) => {
     void moveItem(index, delta);
   }, [moveItem]);
 
-  const handleRemove = useCallback((item: QueuedStream) => {
-    void remove(item.provider, item.login, item.userId);
-  }, [remove]);
+  const handleRemove = useCallback(
+    (item: QueuedStream) => {
+      const key = queuedStreamKey(item);
+      const prevIndex = items.findIndex((it) => queuedStreamKey(it) === key);
+      const label = statusByKey[key.toLowerCase()]?.userName || item.userName || item.login;
+      void remove(item.provider, item.login, item.userId).then(() => {
+        if (useStreamQueueStore.getState().items.some((it) => queuedStreamKey(it) === key)) return;
+        useAppStore.getState().addToast(`Removed ${label} from queue`, 'info', {
+          label: 'Undo',
+          onClick: () => {
+            void (async () => {
+              const store = useStreamQueueStore.getState();
+              const ok = await store.add(item);
+              if (!ok || prevIndex < 0) return;
+              const keys = useStreamQueueStore.getState().items.map(queuedStreamKey);
+              const addedIdx = keys.indexOf(key);
+              if (addedIdx >= 0 && addedIdx !== prevIndex) {
+                keys.splice(addedIdx, 1);
+                keys.splice(Math.min(prevIndex, keys.length), 0, key);
+                await store.reorder(keys);
+              }
+            })();
+          },
+        });
+      });
+    },
+    [items, statusByKey, remove],
+  );
+
+  const handleClear = useCallback(() => {
+    if (items.length === 0) return;
+    const snapshot = [...items];
+    const count = snapshot.length;
+    void clear().then(() => {
+      if (useStreamQueueStore.getState().items.length > 0) return;
+      useAppStore.getState().addToast(
+        `Cleared ${count} ${count === 1 ? 'stream' : 'streams'} from queue`,
+        'info',
+        {
+          label: 'Undo',
+          onClick: () => {
+            void (async () => {
+              const store = useStreamQueueStore.getState();
+              for (const it of snapshot) {
+                await store.add(it);
+              }
+            })();
+          },
+        },
+      );
+    });
+  }, [items, clear]);
 
   return createPortal(
     <AnimatePresence>
@@ -367,7 +438,7 @@ export const StreamQueuePopover: React.FC<StreamQueuePopoverProps> = ({ anchorRe
           tabIndex={-1}
           data-keeps-player-fullscreen
           onPointerDownCapture={markInside}
-          className="glass-flyout flex flex-col overflow-hidden outline-none"
+          className="glass-flyout !p-0 flex flex-col overflow-hidden outline-none"
           style={{
             position: 'fixed',
             top: pos.top,
@@ -377,7 +448,7 @@ export const StreamQueuePopover: React.FC<StreamQueuePopoverProps> = ({ anchorRe
             maxWidth: 'calc(100vw - 24px)',
             maxHeight: 'min(540px, calc(100vh - 64px))',
             zIndex: 'var(--sn-z-titlebar-menu)',
-            transformOrigin: 'top right',
+            transformOrigin: 'top left',
           }}
           initial={{ opacity: 0, scale: 0.96, y: -5 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -412,19 +483,22 @@ export const StreamQueuePopover: React.FC<StreamQueuePopoverProps> = ({ anchorRe
               </Tooltip>
 
               {items.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => void clear()}
-                  className="rounded-md px-2 py-1 text-xs font-medium text-textMuted hover:bg-error/15 hover:text-error transition-colors"
-                >
-                  Clear
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={handleClear}
+                    className="rounded-md px-2 py-1 text-xs font-medium text-textMuted hover:bg-error/15 hover:text-error transition-colors"
+                  >
+                    Clear
+                  </button>
+                  <span className="mx-0.5 h-3.5 w-px bg-borderSubtle" aria-hidden="true" />
+                </>
               )}
 
               <Tooltip content="Close Stream Queue" side="bottom">
                 <button
                   type="button"
-                  onClick={() => close(true)}
+                  onClick={() => close(false)}
                   aria-label="Close Stream Queue"
                   className="flex h-7 w-7 items-center justify-center rounded-md text-textMuted hover:bg-textPrimary/[0.08] hover:text-textPrimary transition-colors"
                 >
@@ -459,6 +533,8 @@ export const StreamQueuePopover: React.FC<StreamQueuePopoverProps> = ({ anchorRe
                           total={items.length}
                           status={status}
                           loadingStatus={loadingStatus}
+                          isPlayingNow={playingKey === key}
+                          anyPlayingNow={playingKey !== null}
                           onPlayNow={handlePlayNow}
                           onMove={handleMove}
                           onRemove={handleRemove}

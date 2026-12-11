@@ -89,6 +89,7 @@ export function isCurrentlyPlayingSoloStream(
 export type MultiNookPlayNowHook = (item: QueuedStream, forceKey: string) => Promise<boolean>;
 
 let multiNookPlayNowHook: MultiNookPlayNowHook | null = null;
+let statusSeq = 0;
 
 export function registerMultiNookPlayNowHook(fn: MultiNookPlayNowHook | null): void {
   multiNookPlayNowHook = fn;
@@ -165,6 +166,7 @@ export const useStreamQueueStore = create<StreamQueueState>((set, get) => ({
   },
 
   refreshStatus: async () => {
+    const seq = ++statusSeq;
     if (get().items.length === 0) {
       set({ statusByKey: {}, loadingStatus: false });
       return;
@@ -172,12 +174,14 @@ export const useStreamQueueStore = create<StreamQueueState>((set, get) => ({
     set({ loadingStatus: true });
     try {
       const rows = await invoke<QueuedStreamStatus[]>('stream_queue_status');
+      if (seq !== statusSeq) return;
       const next: Record<string, QueuedStreamStatus> = {};
       for (const row of rows) {
         next[row.key.toLowerCase()] = row;
       }
       set({ statusByKey: next, loadingStatus: false });
     } catch (err) {
+      if (seq !== statusSeq) return;
       Logger.warn('[StreamQueue] Failed to refresh queue status:', err);
       set({ loadingStatus: false });
     }
@@ -253,6 +257,7 @@ export const useStreamQueueStore = create<StreamQueueState>((set, get) => ({
   clear: async () => {
     try {
       const updated = await invoke<StreamQueueSettings>('stream_queue_clear');
+      statusSeq += 1;
       get().applySettings(updated);
       set({ statusByKey: {} });
     } catch (err) {

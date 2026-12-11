@@ -33,7 +33,9 @@ import {
 import { usePicksStore } from '../../mobile/profile/picksStore';
 import { applyLocalCosmeticSelection } from '../../services/cosmeticsCache';
 import { computePaintStyle } from '../../services/seventvService';
+import { useNameColorAdjust } from '../../hooks/useNameColor';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { useTooltipStore } from '../../stores/TooltipStore';
 import { openProfileCustomizeInMain } from '../../utils/openProfileCustomizeInMain';
 import { Tooltip } from '../ui/Tooltip';
 import { FallbackImage } from '../FallbackImage';
@@ -94,18 +96,25 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
 
   const close = useCallback(() => {
     setOpen(false);
+    setSwapQuery('');
   }, []);
 
   const markInside = useOutsidePress(open, [triggerRef, popoverRef], close);
 
   useEffect(() => {
     if (!open) return;
+    queueMicrotask(() => {
+      const el = popoverRef.current;
+      if (el && !el.contains(document.activeElement)) {
+        el.focus();
+      }
+    });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        setOpen(false);
-        triggerRef.current?.focus();
+        close();
+        queueMicrotask(() => triggerRef.current?.focus());
       }
     };
     const updateCoords = () => {
@@ -133,16 +142,20 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
       window.removeEventListener('resize', updateCoords);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [open]);
+  }, [open, close]);
 
   const handleToggleOpen = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     if (!open) {
+      useTooltipStore.getState().hideTooltip();
       setCoords(computeCoords(e.currentTarget));
+      setOpen(true);
+    } else {
+      close();
     }
-    setOpen((prev) => !prev);
   };
 
+  const adjustNameColor = useNameColorAdjust();
   const wornPaint = useMemo(() => ext?.paints.find((p) => p.worn) ?? null, [ext]);
   const wornSeventvBadge = useMemo(() => ext?.seventv_badges.find((b) => b.worn) ?? null, [ext]);
   const wornTwitchBadge = useMemo(
@@ -153,7 +166,10 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
     () => (sn && !sn.badge_hidden ? sn.badges.find((b) => b.worn) ?? null : null),
     [sn],
   );
-  const activeColorHex = useMemo(() => twitchChatColorHex(ext?.chat_color) ?? '#9146ff', [ext]);
+  const activeColorHex = useMemo(
+    () => adjustNameColor(twitchChatColorHex(ext?.chat_color) ?? '#9146ff') ?? '#9146ff',
+    [ext, adjustNameColor],
+  );
 
   const namedColors = useMemo<readonly NamedChatColor[]>(
     () => (ext?.named_colors && ext.named_colors.length > 0 ? ext.named_colors : NAMED_TWITCH_CHAT_COLORS),
@@ -193,7 +209,14 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
     if (!trimmed || saving) return;
     setSaving(true);
     try {
-      const draft = buildLookFromPickerState(trimmed, ext, sn);
+      let currentExt = usePicksStore.getState().ext;
+      let currentSn = usePicksStore.getState().sn;
+      if (currentExt === null && userId) {
+        await usePicksStore.getState().loadPicks({ userId, login, displayName });
+        currentExt = usePicksStore.getState().ext;
+        currentSn = usePicksStore.getState().sn;
+      }
+      const draft = buildLookFromPickerState(trimmed, currentExt, currentSn);
       await useCosmeticsClosetStore.getState().saveLook(draft);
       setNewLookName('');
       useAppStore.getState().addToast(`Saved "${draft.name}" to your Closet.`, 'success');
@@ -220,6 +243,14 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
   const handleDeleteLook = async (look: CosmeticLook) => {
     try {
       await useCosmeticsClosetStore.getState().deleteLook(look.id);
+      useAppStore.getState().addToast(`Deleted '${look.name}'`, 'info', {
+        label: 'Undo',
+        onClick: () => {
+          void useCosmeticsClosetStore.getState().saveLook(look).catch((err) => {
+            useAppStore.getState().addToast(String(err), 'error');
+          });
+        },
+      });
     } catch (err) {
       useAppStore.getState().addToast(String(err), 'error');
     }
@@ -323,12 +354,12 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
   };
 
   const handleManageCustomize = () => {
-    setOpen(false);
+    close();
     openProfileCustomizeInMain('customize-closet');
   };
 
   const triggerButton = (
-    <Tooltip content="Chat identity & Closet" side="bottom">
+    <Tooltip content="Chat identity & Closet" side="bottom" disabled={open} suppressPointerFocus>
       <button
         ref={triggerRef}
         type="button"
@@ -371,6 +402,7 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                 ref={popoverRef}
                 role="dialog"
                 aria-label="Chat identity and Closet"
+                tabIndex={-1}
                 data-keeps-player-fullscreen=""
                 data-sn-owns-keys=""
                 onPointerDownCapture={markInside}
@@ -387,7 +419,7 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -4, scale: 0.97 }}
                 transition={{ duration: 0.14, ease: 'easeOut' }}
-                className="glass-flyout rounded-xl border border-borderSubtle p-2.5 shadow-xl"
+                className="glass-flyout rounded-xl border border-borderSubtle p-2.5 shadow-xl outline-none"
               >
                 <div className="flex items-center justify-between gap-2 pb-2">
                   <div className="flex items-center gap-1.5 min-w-0">
@@ -398,10 +430,7 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      close();
-                      triggerRef.current?.focus();
-                    }}
+                    onClick={close}
                     aria-label="Close chat identity popover"
                     className="grid h-5 w-5 shrink-0 place-items-center rounded-md text-textSecondary transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary"
                   >
@@ -409,7 +438,13 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                   </button>
                 </div>
 
-                <div className="mb-2.5 flex items-center gap-1.5 rounded-lg border border-borderSubtle bg-textPrimary/[0.04] px-2.5 py-2 text-xs">
+                <div
+                  className={`mb-2.5 flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs ${
+                    wornPaint
+                      ? 'border-borderSubtle bg-textPrimary/[0.04] [html[data-theme-tone=light]_&]:border-white/10 [html[data-theme-tone=light]_&]:bg-[#141418]'
+                      : 'border-borderSubtle bg-textPrimary/[0.04]'
+                  }`}
+                >
                   {wornTwitchBadge && (
                     <img
                       src={wornTwitchBadge.image_url}
@@ -432,17 +467,27 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                       className="h-4 w-4 shrink-0 object-contain"
                     />
                   )}
-                  <span
-                    className="truncate font-semibold"
-                    style={
-                      wornPaint
-                        ? computePaintStyle(wornPaint.def as never, activeColorHex, shadowMode)
-                        : { color: activeColorHex }
-                    }
-                  >
-                    {displayName}
+                  <span className="min-w-0 truncate">
+                    <span
+                      className="font-semibold"
+                      style={
+                        wornPaint
+                          ? computePaintStyle(wornPaint.def as never, activeColorHex, shadowMode)
+                          : { color: activeColorHex }
+                      }
+                    >
+                      {displayName}
+                    </span>
+                    <span
+                      className={
+                        wornPaint
+                          ? 'text-textSecondary [html[data-theme-tone=light]_&]:text-white/80'
+                          : 'text-textSecondary'
+                      }
+                    >
+                      : looking sharp
+                    </span>
                   </span>
-                  <span className="truncate text-textSecondary">: looking sharp</span>
                 </div>
 
                 <div
@@ -509,7 +554,7 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                           type="submit"
                           disabled={!newLookName.trim() || saving || looks.length >= MAX_CLOSET_LOOKS}
                           aria-label="Save current look"
-                          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-accent/40 bg-accent/15 px-2.5 text-xs font-medium text-accent-on-surface transition-colors hover:bg-accent/25 disabled:cursor-not-allowed disabled:opacity-45"
+                          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-accent/40 bg-accent/15 px-2.5 text-xs font-medium text-accent-on-surface transition-colors hover:bg-accent/25 disabled:cursor-not-allowed disabled:border-borderSubtle disabled:bg-textPrimary/[0.05] disabled:text-textMuted disabled:opacity-75"
                         >
                           {saving ? (
                             <CircleNotch size={12} className="animate-spin" aria-hidden />
@@ -523,7 +568,7 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
 
                     <div className="custom-scrollbar max-h-64 space-y-1.5 overflow-y-auto pr-0.5">
                       {looks.length === 0 ? (
-                        <p className="rounded-lg border border-dashed border-borderSubtle px-3 py-4 text-center text-xs text-textMuted">
+                        <p className="rounded-lg border border-dashed border-textMuted/30 px-3 py-4 text-center text-xs text-textMuted">
                           Save your current badges, paint, and color as a 1-click Closet look.
                         </p>
                       ) : (
@@ -535,10 +580,11 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                           const lookPaint = paintVal
                             ? ext?.paints.find((p) => p.id === paintVal.id) ?? null
                             : null;
-                          const lookColorHex =
+                          const rawLookColorHex =
                             look.chatColor.mode === 'set'
                               ? twitchChatColorHex(look.chatColor.value) ?? activeColorHex
                               : activeColorHex;
+                          const lookColorHex = adjustNameColor(rawLookColorHex) ?? rawLookColorHex;
                           const twVal = look.twitchBadge.mode === 'set' ? look.twitchBadge.value : null;
                           const twUrl = twVal
                             ? twVal.imageUrl ||
@@ -665,8 +711,18 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                         onChange={(e) => setSwapQuery(e.target.value)}
                         placeholder="Search badges and paints..."
                         aria-label="Search badges and paints"
-                        className="w-full rounded-lg border border-borderSubtle bg-textPrimary/[0.04] py-1.5 pl-8 pr-2.5 text-xs text-textPrimary placeholder:text-textMuted focus:border-accent/60 focus:outline-none"
+                        className="w-full rounded-lg border border-borderSubtle bg-textPrimary/[0.04] py-1.5 pl-8 pr-7 text-xs text-textPrimary placeholder:text-textMuted focus:border-accent/60 focus:outline-none"
                       />
+                      {swapQuery.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSwapQuery('')}
+                          aria-label="Clear search"
+                          className="absolute right-1.5 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded text-textMuted transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary"
+                        >
+                          <X size={11} weight="bold" aria-hidden />
+                        </button>
+                      )}
                     </div>
 
                     <div className="custom-scrollbar max-h-72 space-y-3 overflow-y-auto pr-0.5">
@@ -701,7 +757,11 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                             ))}
                           </div>
                         ) : (
-                          <p className="text-[11px] text-textMuted">No matching Twitch badges.</p>
+                          <p className="text-[11px] text-textMuted">
+                            {filterTerm === '' && !ext?.drops_signed_in
+                              ? 'Sign in to Drops to pick a Twitch badge.'
+                              : 'No matching Twitch badges.'}
+                          </p>
                         )}
                       </div>
 

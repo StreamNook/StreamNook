@@ -8,6 +8,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { DotsThree } from 'phosphor-react';
 import { Tooltip } from '../ui/Tooltip';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { useTooltipStore } from '../../stores/TooltipStore';
 
 export interface ChatHeaderMenuItem {
   key: string;
@@ -46,6 +47,7 @@ export default function ChatHeaderMenu({ items }: { items: ChatHeaderMenuItem[] 
       if (e.key === 'Escape') {
         e.preventDefault();
         setOpen(false);
+        queueMicrotask(() => triggerRef.current?.focus());
       }
     };
     const onMove = () => place();
@@ -63,12 +65,13 @@ export default function ChatHeaderMenu({ items }: { items: ChatHeaderMenuItem[] 
 
   return (
     <>
-      <Tooltip content="More" side="bottom">
+      <Tooltip content="More" side="bottom" disabled={open} suppressPointerFocus>
         <button
           ref={triggerRef}
           type="button"
           onClick={(e) => {
             e.stopPropagation();
+            if (!open) useTooltipStore.getState().hideTooltip();
             setOpen((o) => !o);
           }}
           className={`chat-header-btn ${open ? 'is-active' : ''}`}

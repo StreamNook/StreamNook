@@ -1610,11 +1610,11 @@ const ProfileSettings = () => {
               cardInColumn ? 'col-start-2 row-start-1 justify-self-end min-w-[96px]' : 'min-w-[120px]'
             }`}
           >
-            <div className="text-[9px] uppercase tracking-[0.36em] font-medium text-white/35 mb-3">
+            <div className="text-[9px] uppercase tracking-[0.36em] font-medium text-textMuted/70 mb-3">
               StreamNook
             </div>
             <div className="flex items-baseline justify-center gap-1.5 mb-3">
-              <span className="text-[11px] text-white/30 font-light leading-none">Nº</span>
+              <span className="text-[11px] text-textMuted/70 font-light leading-none">Nº</span>
               <span className={tier.numberClassName}>{streamNookUserNumber}</span>
               <span className="text-[11px] font-light leading-none invisible" aria-hidden="true">
                 Nº
@@ -1637,7 +1637,7 @@ const ProfileSettings = () => {
           <button
             type="button"
             onClick={showLivePreview}
-            className="flex-shrink-0 inline-flex items-center rounded-md bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25"
+            className="flex-shrink-0 inline-flex items-center rounded-md bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25 [html[data-theme-tone=light]_&]:bg-emerald-600/15 [html[data-theme-tone=light]_&]:text-emerald-800 [html[data-theme-tone=light]_&]:hover:bg-emerald-600/25"
           >
             Show live preview
           </button>
@@ -1717,7 +1717,7 @@ const ProfileSettings = () => {
             <button
               type="button"
               onClick={showLivePreview}
-              className="flex-shrink-0 inline-flex items-center rounded-md bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25"
+              className="flex-shrink-0 inline-flex items-center rounded-md bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25 [html[data-theme-tone=light]_&]:bg-emerald-600/15 [html[data-theme-tone=light]_&]:text-emerald-800 [html[data-theme-tone=light]_&]:hover:bg-emerald-600/25"
             >
               Show live preview
             </button>

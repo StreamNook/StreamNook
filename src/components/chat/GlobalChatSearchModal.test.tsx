@@ -195,6 +195,95 @@ describe('GlobalChatSearchModal, keybindings, allowlist, and routing', () => {
     expect(onSelectHit).toHaveBeenCalledWith(sampleHit);
   });
 
+  it('shows Searching without flashing empty state during debounce, blocks stale Enter, and strips in: on pill click', async () => {
+    let resolveSearch!: (hits: ChatSearchHit[]) => void;
+    invokeMock.mockImplementation(
+      () =>
+        new Promise<ChatSearchHit[]>((resolve) => {
+          resolveSearch = resolve;
+        }),
+    );
+
+    const onClose = vi.fn();
+    const onSelectHit = vi.fn();
+
+    await act(async () => {
+      root.render(
+        <GlobalChatSearchModal
+          open
+          onClose={onClose}
+          openChannels={SAMPLE_CHANNELS}
+          onSelectHit={onSelectHit}
+        />,
+      );
+    });
+
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]')!;
+    const input = dialog.querySelector<HTMLInputElement>('input[aria-label="Search across all open chats"]')!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+
+    await act(async () => {
+      setter?.call(input, 'in:kick:xqc hello');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    expect(dialog.textContent).toContain('Searching...');
+    expect(dialog.textContent).not.toContain('Nothing in recent history matches.');
+
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(onSelectHit).not.toHaveBeenCalled();
+
+    const firstHit: ChatSearchHit = {
+      id: 'm-2',
+      channel: 'kick:xqc',
+      ts_ms: 1700000000000,
+      login: 'bob',
+      display_name: 'Bob',
+      user_id: '11',
+      content: 'hello there',
+      flags: 0,
+    };
+
+    await act(async () => {
+      vi.advanceTimersByTime(70);
+      resolveSearch([firstHit]);
+      await Promise.resolve();
+    });
+
+    expect(dialog.textContent).toContain('1 match');
+
+    const forsenPill = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes('Forsen'),
+    )!;
+    invokeMock.mockResolvedValueOnce([]);
+    await act(async () => {
+      forsenPill.click();
+    });
+
+    expect(input.value).toBe('hello');
+    expect(forsenPill.getAttribute('aria-pressed')).toBe('true');
+
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(onSelectHit).not.toHaveBeenCalled();
+
+    await act(async () => {
+      vi.advanceTimersByTime(70);
+      await Promise.resolve();
+    });
+
+    expect(invokeMock).toHaveBeenLastCalledWith('search_chat', {
+      channel: 'forsen',
+      query: 'hello',
+      limit: 150,
+      channels: ['forsen', 'kick:xqc'],
+    });
+    expect(dialog.textContent).toContain('Nothing in recent history matches.');
+  });
+
   it('builds mode-branched open-channel allowlists for MultiNook, Solo, and Home', () => {
     const home = collectAppOpenSearchChannels({
       isMultiNookActive: false,

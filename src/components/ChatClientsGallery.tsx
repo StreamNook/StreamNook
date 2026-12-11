@@ -13,7 +13,9 @@
 // the mark, and the only accent is the owned ring. ~46 tiles across seven
 // clients, so nothing collapses; search narrows within every section.
 
+import { useState } from 'react';
 import { Check, ExternalLink } from 'lucide-react';
+import { Medal } from 'phosphor-react';
 import { Tooltip } from './ui/Tooltip';
 // Each client's own mark, bundled like the Chatterino and BetterTTV logos
 // already were (sourced 2026-09-07 from each project's site or repo icon;
@@ -188,6 +190,11 @@ function ProviderMark({ meta }: { meta: ProviderMeta }) {
 }
 
 function BadgeTile({ badge }: { badge: ChatClientBadge }) {
+  const sources = [badge.image_4x, badge.image_2x, badge.image_1x].filter(
+    (url, idx, arr): url is string => Boolean(url) && arr.indexOf(url) === idx,
+  );
+  const [srcIndex, setSrcIndex] = useState(0);
+  const currentSrc = sources[srcIndex];
   const holders =
     badge.user_count > 0
       ? `${badge.user_count.toLocaleString()} holder${badge.user_count === 1 ? '' : 's'}`
@@ -216,17 +223,23 @@ function BadgeTile({ badge }: { badge: ChatClientBadge }) {
             <Check size={10} strokeWidth={3} className="text-background" />
           </div>
         )}
-        {/* A dead upstream image (it happens: DankChat's "Top Supporter" 404s
-            today) collapses to an empty box instead of the browser's broken
-            glyph, so the title still identifies the badge. */}
-        <img
-          src={badge.image_4x || badge.image_2x || badge.image_1x}
-          alt={badge.title}
-          className="h-12 w-12 object-contain"
-          loading="lazy"
-          draggable={false}
-          onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
-        />
+        {currentSrc ? (
+          <img
+            src={currentSrc}
+            alt={badge.title}
+            className="h-12 w-12 object-contain"
+            loading="lazy"
+            draggable={false}
+            onError={() => setSrcIndex((i) => i + 1)}
+          />
+        ) : (
+          <div
+            aria-hidden="true"
+            className="flex h-12 w-12 items-center justify-center rounded-lg border border-borderSubtle bg-textPrimary/[0.04] text-textMuted"
+          >
+            <Medal size={20} weight="duotone" />
+          </div>
+        )}
         {/* Some titles are one unbreakable word ("maxVerstappenOnHisWay...");
             overflow-wrap lets the clamp actually clamp them. */}
         <span

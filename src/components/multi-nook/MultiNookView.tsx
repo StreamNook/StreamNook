@@ -304,9 +304,21 @@ export const MultiNookView: React.FC = () => {
         if (!payload?.slotId || !payload.action) return;
         const store = usemultiNookStore.getState();
         switch (payload.action.kind) {
-          case 'remove':
+          case 'remove': {
+            const removed = store.slots.find((s) => s.id === payload.slotId);
             void store.removeSlot(payload.slotId);
+            if (removed) {
+              const { channelLogin, channelName, provider } = removed;
+              const label = channelName || channelLogin;
+              useAppStore.getState().addToast(`Removed ${label} from MultiNook`, 'info', {
+                label: 'Undo',
+                onClick: () => {
+                  void usemultiNookStore.getState().addSlot(channelLogin, provider);
+                },
+              });
+            }
             break;
+          }
           case 'retry':
             store.retrySlot(payload.slotId);
             break;

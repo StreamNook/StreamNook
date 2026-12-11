@@ -24,9 +24,16 @@ export interface GlobalChatSearchModalProps {
 }
 
 const LIMIT = 150;
-const DEBOUNCE_MS = 120;
+const DEBOUNCE_MS = 60;
 const F_DELETED = 1 << 15;
 const HAS_IN_PREDICATE = /(?:^|\s)!?in:/i;
+
+function stripInPredicates(raw: string): string {
+  return raw
+    .replace(/(?:^|\s)!?in:(?:"[^"]*"|\S+)/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 const HINTS: ReadonlyArray<{ label: string; insert: string; tip: string }> = [
   { label: 'from:', insert: 'from:', tip: 'Messages from a user (comma for several)' },
@@ -63,6 +70,7 @@ export default function GlobalChatSearchModal({
   const [query, setQuery] = useState('');
   const [selectedPillKey, setSelectedPillKey] = useState<string | null>(null);
   const [hits, setHits] = useState<ChatSearchHit[]>([]);
+  const [searchedKey, setSearchedKey] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -81,6 +89,11 @@ export default function GlobalChatSearchModal({
   const trimmedQuery = query.trim();
   const hasExplicitIn = HAS_IN_PREDICATE.test(trimmedQuery);
   const requestChannel = hasExplicitIn ? null : effectiveSelectedPill;
+  const requestKey =
+    open && trimmedQuery && openChannelKeys.length > 0
+      ? `${requestChannel ?? '*'}::${openChannelKeys.join(',')}::${trimmedQuery}`
+      : '';
+  const isSearching = requestKey !== '' && searchedKey !== requestKey;
 
   useEffect(() => {
     if (!open) return;
@@ -104,6 +117,7 @@ export default function GlobalChatSearchModal({
   useEffect(() => {
     if (!open || !trimmedQuery || openChannelKeys.length === 0) return;
     const mySeq = ++seqRef.current;
+    const myKey = requestKey;
     const timer = setTimeout(async () => {
       try {
         const res = await invoke<ChatSearchHit[]>('search_chat', {
@@ -116,15 +130,17 @@ export default function GlobalChatSearchModal({
         setHits(res);
         setError(null);
         setActiveIndex(0);
+        setSearchedKey(myKey);
       } catch (e) {
         if (seqRef.current !== mySeq) return;
         setHits([]);
         setError(typeof e === 'string' ? e : 'Search failed');
+        setSearchedKey(myKey);
         Logger.warn('[GlobalChatSearch] search_chat failed:', e);
       }
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [open, trimmedQuery, requestChannel, openChannelKeys]);
+  }, [open, trimmedQuery, requestChannel, openChannelKeys, requestKey]);
 
   const visibleHits = trimmedQuery && openChannelKeys.length > 0 ? hits : [];
   const visibleError = trimmedQuery && openChannelKeys.length > 0 ? error : null;
@@ -164,16 +180,18 @@ export default function GlobalChatSearchModal({
     }
     if (e.key === 'Enter') {
       e.preventDefault();
+      if (isSearching) return;
       const hit = visibleHits[clampedActive];
       if (hit) selectHit(hit);
     }
   };
 
-  const countLabel = !trimmedQuery
-    ? ''
-    : visibleHits.length >= LIMIT
-      ? `${LIMIT}+ matches`
-      : `${visibleHits.length} ${visibleHits.length === 1 ? 'match' : 'matches'}`;
+  const countLabel =
+    !trimmedQuery || isSearching
+      ? ''
+      : visibleHits.length >= LIMIT
+        ? `${LIMIT}+ matches`
+        : `${visibleHits.length} ${visibleHits.length === 1 ? 'match' : 'matches'}`;
 
   if (typeof document === 'undefined') return null;
 
@@ -232,7 +250,7 @@ export default function GlobalChatSearchModal({
             </div>
 
             <div className="px-4 pb-2.5 pt-3">
-              <label className="glass-input flex items-center gap-2.5 rounded-xl px-3 py-2 focus-within:border-accent/50">
+              <label className="glass-input flex items-center gap-2.5 rounded-xl px-3 py-2 focus-within:border-accent/50 [html[data-theme-tone=light]_&]:bg-white/75 [html[data-theme-tone=light]_&]:shadow-none">
                 <MagnifyingGlass size={15} weight="bold" className="shrink-0 text-textSecondary" aria-hidden />
                 <input
                   ref={inputRef}
@@ -250,6 +268,7 @@ export default function GlobalChatSearchModal({
                     onClick={() => {
                       setQuery('');
                       setHits([]);
+                      setSearchedKey('');
                       setError(null);
                       inputRef.current?.focus();
                     }}
@@ -272,12 +291,13 @@ export default function GlobalChatSearchModal({
                     type="button"
                     aria-pressed={effectiveSelectedPill === null || hasExplicitIn}
                     onClick={() => {
+                      if (hasExplicitIn) setQuery((prev) => stripInPredicates(prev));
                       setSelectedPillKey(null);
                       inputRef.current?.focus();
                     }}
                     className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                       effectiveSelectedPill === null || hasExplicitIn
-                        ? 'border-accent/45 bg-accent/15 text-accent'
+                        ? 'border-accent/45 bg-accent/15 text-accent-on-surface'
                         : 'border-borderSubtle bg-textPrimary/[0.04] text-textSecondary hover:bg-textPrimary/[0.08] hover:text-textPrimary'
                     }`}
                   >
@@ -291,12 +311,13 @@ export default function GlobalChatSearchModal({
                         type="button"
                         aria-pressed={active}
                         onClick={() => {
+                          if (hasExplicitIn) setQuery((prev) => stripInPredicates(prev));
                           setSelectedPillKey(ch.key);
                           inputRef.current?.focus();
                         }}
                         className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                           active
-                            ? 'border-accent/45 bg-accent/15 text-accent'
+                            ? 'border-accent/45 bg-accent/15 text-accent-on-surface'
                             : 'border-borderSubtle bg-textPrimary/[0.04] text-textSecondary hover:bg-textPrimary/[0.08] hover:text-textPrimary'
                         }`}
                       >
@@ -330,11 +351,15 @@ export default function GlobalChatSearchModal({
               <div className="border-t border-borderSubtle px-4 py-8 text-center text-xs text-textSecondary">
                 No open chats to search right now.
               </div>
-            ) : visibleError ? (
+            ) : visibleError && !isSearching ? (
               <div className="border-t border-borderSubtle px-4 py-4 text-xs text-error">
                 {visibleError}
               </div>
-            ) : trimmedQuery && visibleHits.length === 0 ? (
+            ) : trimmedQuery && visibleHits.length === 0 && isSearching ? (
+              <div className="border-t border-borderSubtle px-4 py-8 text-center text-xs text-textMuted">
+                Searching...
+              </div>
+            ) : trimmedQuery && !isSearching && visibleHits.length === 0 ? (
               <div className="border-t border-borderSubtle px-4 py-8 text-center text-xs text-textSecondary">
                 Nothing in recent history matches.
               </div>
@@ -342,7 +367,9 @@ export default function GlobalChatSearchModal({
               <ul
                 ref={listRef}
                 role="listbox"
-                className="custom-scrollbar min-h-0 flex-1 overflow-y-auto border-t border-borderSubtle p-1.5"
+                className={`custom-scrollbar min-h-0 flex-1 overflow-y-auto border-t border-borderSubtle p-1.5 transition-opacity ${
+                  isSearching ? 'opacity-60' : ''
+                }`}
               >
                 {visibleHits.map((hit, idx) => {
                   const chMeta = channelLabelMap.get(hit.channel);

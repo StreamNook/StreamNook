@@ -12,6 +12,7 @@ import {
   type RustLocalView,
 } from '../../stores/localChatViewStore';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { useTooltipStore } from '../../stores/TooltipStore';
 import { Tooltip } from '../ui/Tooltip';
 
 const POPOVER_WIDTH = 248;
@@ -106,11 +107,18 @@ export default function ChatFilterPopover({
 
   useEffect(() => {
     if (!open) return;
+    queueMicrotask(() => {
+      const el = popoverRef.current;
+      if (el && !el.contains(document.activeElement)) {
+        el.focus();
+      }
+    });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
         setOpen(false);
+        queueMicrotask(() => triggerRef.current?.focus());
       }
     };
     const updateCoords = () => {
@@ -143,6 +151,7 @@ export default function ChatFilterPopover({
   const handleToggleOpen = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     if (!open) {
+      useTooltipStore.getState().hideTooltip();
       setCoords(computeCoords(e.currentTarget));
     }
     setOpen((prev) => !prev);
@@ -169,10 +178,16 @@ export default function ChatFilterPopover({
   };
 
   const asciiActive = activePresets.includes('ascii');
-  const tooltipLabel = activeCount > 0 ? `Chat filters (${activeCount} active)` : 'Filter chat';
+  const isTriggerActive = activeCount > 0 || channelAutoTranslate;
+  const tooltipLabel =
+    activeCount > 0
+      ? `Chat filters (${activeCount} active)`
+      : channelAutoTranslate
+        ? 'Filter chat (auto-translate on)'
+        : 'Filter chat';
 
   const triggerButton = (
-    <Tooltip content={tooltipLabel} side="bottom">
+    <Tooltip content={tooltipLabel} side="bottom" disabled={open} suppressPointerFocus>
       <button
         ref={triggerRef}
         type="button"
@@ -183,16 +198,16 @@ export default function ChatFilterPopover({
         className={
           variant === 'header'
             ? `chat-header-pill inline-flex items-center gap-1.5 !px-2 transition-colors ${
-                activeCount > 0 || open ? 'text-accent' : 'text-textSecondary hover:text-textPrimary'
+                isTriggerActive || open ? 'text-accent-on-surface' : 'text-textSecondary hover:text-textPrimary'
               }`
             : `inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 text-xs font-medium transition-colors ${
-                activeCount > 0 || open
-                  ? 'border-accent/40 bg-accent/10 text-accent'
+                isTriggerActive || open
+                  ? 'border-accent/40 bg-accent/10 text-accent-on-surface'
                   : 'border-borderSubtle bg-surface/50 text-textSecondary hover:bg-textPrimary/[0.06] hover:text-textPrimary'
               }`
         }
       >
-        <Funnel size={11} weight={activeCount > 0 ? 'fill' : 'bold'} aria-hidden />
+        <Funnel size={11} weight={isTriggerActive ? 'fill' : 'bold'} aria-hidden />
         {activeLabel && (
           <span className="dropdown-label max-w-[108px] truncate text-[11px] font-medium">
             {activeLabel}
@@ -219,6 +234,7 @@ export default function ChatFilterPopover({
                 ref={popoverRef}
                 role="dialog"
                 aria-label="Chat filters"
+                tabIndex={-1}
                 data-sn-owns-keys=""
                 onPointerDownCapture={markInside}
                 onClick={(e) => e.stopPropagation()}
@@ -233,7 +249,7 @@ export default function ChatFilterPopover({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -4, scale: 0.97 }}
                 transition={{ duration: 0.14, ease: 'easeOut' }}
-                className="glass-flyout rounded-xl border border-borderSubtle p-1.5 shadow-xl"
+                className="glass-flyout rounded-xl border border-borderSubtle p-1.5 shadow-xl outline-none"
               >
                 <div className="flex items-center justify-between px-2 py-1">
                   <span className="text-[10.5px] font-semibold uppercase tracking-wider text-textMuted">
@@ -274,7 +290,7 @@ export default function ChatFilterPopover({
                             className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
                               checked
                                 ? 'border-accent bg-accent text-white'
-                                : 'border-borderSubtle bg-transparent text-transparent'
+                                : 'border-textMuted/55 bg-textPrimary/[0.04] text-transparent [html[data-theme-tone=light]_&]:border-textSecondary/50'
                             }`}
                           >
                             <Check size={10} weight="bold" aria-hidden />
@@ -322,10 +338,10 @@ export default function ChatFilterPopover({
                         onClick={() => onFilterIdChange(null)}
                         className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-textPrimary/[0.06]"
                       >
-                        <span className={!filterId ? 'font-medium text-accent' : 'text-textPrimary'}>
+                        <span className={!filterId ? 'font-medium text-accent-on-surface' : 'text-textPrimary'}>
                           All messages
                         </span>
-                        {!filterId && <Check size={12} weight="bold" className="text-accent" aria-hidden />}
+                        {!filterId && <Check size={12} weight="bold" className="text-accent-on-surface" aria-hidden />}
                       </button>
                       {savedFilters.map((f) => {
                         const selected = filterId === f.id;
@@ -339,12 +355,12 @@ export default function ChatFilterPopover({
                             className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-textPrimary/[0.06]"
                           >
                             <span
-                              className={`truncate ${selected ? 'font-medium text-accent' : 'text-textPrimary'}`}
+                              className={`truncate ${selected ? 'font-medium text-accent-on-surface' : 'text-textPrimary'}`}
                             >
                               {f.name || f.expr}
                             </span>
                             {selected && (
-                              <Check size={12} weight="bold" className="shrink-0 text-accent" aria-hidden />
+                              <Check size={12} weight="bold" className="shrink-0 text-accent-on-surface" aria-hidden />
                             )}
                           </button>
                         );
@@ -374,7 +390,7 @@ export default function ChatFilterPopover({
                         className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
                           autoTranslateChecked
                             ? 'border-accent bg-accent text-white'
-                            : 'border-borderSubtle bg-transparent text-transparent'
+                            : 'border-textMuted/55 bg-textPrimary/[0.04] text-transparent [html[data-theme-tone=light]_&]:border-textSecondary/50'
                         }`}
                       >
                         <Check size={10} weight="bold" aria-hidden />

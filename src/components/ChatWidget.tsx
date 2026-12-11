@@ -1880,11 +1880,11 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
   // the switch's words, the filter's label and the word "Together" become
   // their icons; the uptime goes; the viewer count goes; the pin switch keeps
   // only its pictures and the combine button waits.
-  // The first also runs to keep the title whole; the switch's words matter
-  // more than the title, so the rest wait for a real overflow. Written straight
+  // Steps 1 through 3 also run to keep the header title whole before
+  // truncating it; the rest wait for a real overflow. Written straight
   // to the element, so a resize never re-renders the chat.
   const [headerRowEl, setHeaderRowEl] = useState<HTMLDivElement | null>(null);
-  useEffect(() => (headerRowEl ? fitHeaderDensity(headerRowEl, 5, 1) : undefined), [headerRowEl]);
+  useEffect(() => (headerRowEl ? fitHeaderDensity(headerRowEl, 5, 3) : undefined), [headerRowEl]);
   // Rows scroll beneath the floating header, so the header takes pointer input
   // itself: a click on it must never land on a name hidden underneath. The
   // wheel is the one input that should still reach what it covers, so it is

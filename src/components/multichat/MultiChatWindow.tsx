@@ -4153,7 +4153,7 @@ function EmptyState({
           <button
             type="button"
             onClick={hasGoLive ? onApplyGoLive : onStartSetup}
-            className="flex w-full items-center justify-center gap-2 rounded-md bg-accent/15 px-4 py-2 text-sm font-semibold text-accent transition-colors hover:bg-accent/25"
+            className="flex w-full items-center justify-center gap-2 rounded-md bg-accent/15 px-4 py-2 text-sm font-semibold text-accent-on-surface transition-colors hover:bg-accent/25"
           >
             <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="2" />
@@ -4164,7 +4164,7 @@ function EmptyState({
           <div className="mt-1.5 text-[11px] leading-relaxed text-textMuted">
             {hasGoLive
               ? 'Loads your saved channels + filters, blended.'
-              : "We'll start with your Twitch — add your other platforms, then save the setup."}
+              : "We'll start with your Twitch. Add your other platforms, then save the setup."}
           </div>
         </div>
       </motion.div>
