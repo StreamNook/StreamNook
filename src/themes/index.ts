@@ -131,6 +131,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { CustomTheme, CustomThemeColor, CustomThemePalette } from '../types';
 import { IS_MOBILE } from '../utils/platform';
 import { Logger } from '../utils/logger';
+import { chatBackgroundStrength } from './chatBackgroundStrength';
 
 // Resolve a CustomThemeColor to a CSS-compatible string
 const resolveColor = (c: CustomThemeColor): string => {
@@ -642,6 +643,7 @@ export const applyTheme = (
     root.style.setProperty('--color-border', palette.border);
     root.style.setProperty('--color-border-light', palette.borderLight);
     root.style.setProperty('--color-border-subtle', palette.borderSubtle);
+    root.style.setProperty('--chat-bg-strength', String(chatBackgroundStrength(theme)));
 
     // Semantic colors
     root.style.setProperty('--color-success', palette.success);
