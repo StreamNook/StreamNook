@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// SN-298: the tag search hook asks once after the quiet time, never draws an
-// older text's answer as current, retries a failed read once per text, and
-// draws a rejected ask as failed.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -47,7 +44,6 @@ const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync
 
 describe('useStreamTagSearch', () => {
   it('asks once after 250 ms of quiet', async () => {
-    // Fails without the debounce: every keystroke reaches Twitch.
     vi.mocked(invoke).mockResolvedValue(ok(['Speedrun']));
     render('s');
     await wait(100);
@@ -72,7 +68,6 @@ describe('useStreamTagSearch', () => {
   });
 
   it('never draws a late answer for older text as current', async () => {
-    // Fails without the generation guard: Enter could pick from the answer for "sp".
     let answerOld!: (v: unknown) => void;
     vi.mocked(invoke)
       .mockImplementationOnce(() => new Promise((r) => (answerOld = r)))
@@ -94,7 +89,6 @@ describe('useStreamTagSearch', () => {
   });
 
   it('retries a failed read once for the same text, never twice', async () => {
-    // Fails without the retry step: a failed read showed nothing, or polled.
     vi.mocked(invoke).mockResolvedValue(failedRead('spee'));
     render('spee');
     await wait(250);
@@ -109,7 +103,6 @@ describe('useStreamTagSearch', () => {
   });
 
   it('draws a rejected ask as failed, with no labels and no offer', async () => {
-    // Fails without the catch branch: a broken IPC left the box waiting forever.
     vi.mocked(invoke).mockRejectedValue(new Error('ipc'));
     render('spee');
     await wait(250);

@@ -1,5 +1,3 @@
-// Channel panel data types for the streamer about section
-
 export interface ChannelPanel {
   id: string;
   panel_type: string; // "DEFAULT" | "EXTENSION"

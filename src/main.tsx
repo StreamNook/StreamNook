@@ -11,10 +11,6 @@ import './bootPreload';
 import { installI18n } from './i18n/tauriBridge';
 import { awaitCacheFileServer, waitsForCacheFileServer } from './utils/cacheFileUrl';
 
-// Route components are lazy so each window only downloads/parses the code it
-// actually renders. The MultiChat / profile / plugin popouts no longer pull in
-// App's whole tree (video player + hls.js/plyr, browse, settings) — a real
-// footprint + startup cut for the chat-only popout.
 const App = lazy(() => import('./App.tsx'));
 const MobileApp = lazy(() => import('./mobile/MobileApp.tsx'));
 const ProfileCardPage = lazy(() => import('./pages/ProfileCardPage.tsx'));
@@ -25,14 +21,9 @@ const EmotePaletteWindow = lazy(() => import('./components/chat/EmotePaletteWind
 const NookPopoutWindow = lazy(() => import('./components/multi-nook/NookPopoutWindow.tsx'));
 // Linux only (see the mount below); lazy so the other desktops never load it.
 const LinuxResizeEdges = lazy(() => import('./components/LinuxResizeEdges.tsx'));
-// Popout-window and tray plumbing. These used to be unconditional side-effect
-// imports, so they registered at module load on Android too, where there is no
-// tray and WebviewWindow.create() throws. Desktop-only now; the microtask delay
-// is irrelevant because both are driven by later user interaction.
+// Desktop only: Android has no tray and WebviewWindow.create() throws there.
 if (!IS_MOBILE) {
-  // registers `window.openMultiChatWindow` for popout spawning
   import('./utils/multichatWindow');
-  // listens for the tray's "Open MultiChat" menu event
   import('./utils/multichatTrayBridge');
 }
 // Linux on a floating desktop: the page draws the window's rounded frame, which
@@ -49,7 +40,6 @@ import './styles/globals.css';
 // Light treatment for the Prism theme. Separate from globals.css so the effect
 // is one self-contained sheet, and loaded after it so its selectors win.
 import './styles/theme-prism.css';
-// Winter aurora night and December cursors for the NookMas theme.
 import './styles/theme-nookmas.css';
 // Mobile layout layer. Every rule is scoped behind html[data-mobile="true"],
 // which is set just below, so importing it on desktop is inert.
@@ -85,16 +75,12 @@ if (IS_MOBILE) {
 }
 
 import { Logger } from './utils/logger';
-// Initialize log capture early to capture all console messages
 initLogCapture();
 Logger.debug('[App] StreamNook starting...');
 
-// Remove Plyr's localStorage - we manage player settings via Tauri backend
-// Plyr has built-in localStorage persistence that conflicts with our settings management
+// Plyr's own localStorage persistence conflicts with the player settings the backend owns.
 localStorage.removeItem('plyr');
 
-// The old release-list cache. Rust keeps that list on disk now, so this copy
-// is read by nothing.
 localStorage.removeItem('streamnook_whatsnew_cache_v2');
 
 // A page that just loaded shows no whisper conversation yet, whatever window

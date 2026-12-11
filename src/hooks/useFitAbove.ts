@@ -1,12 +1,7 @@
-// Keeps a menu that grows upward from the message box inside the room it has.
-//
-// The chat box's menus (the insert menu, Tools) open above the box at a fixed
-// tall height. In a short window, or with a banner such as the watch streak
-// pushing the box up, that height ran past the top of the chat column, whose
-// `overflow: hidden` cut the menu's top off: the search field and anything
-// pinned to the top went missing. This caps the menu's max-height at the space
-// between its bottom edge and the top of the nearest clipping ancestor, and
-// follows window and column resizes while the menu is open.
+// Keeps a menu that grows upward from the message box inside the room it has: caps
+// its max-height at the space between its bottom edge and the top of the nearest
+// clipping ancestor (the chat column's `overflow: hidden` would cut the top off),
+// and follows window and column resizes while the menu is open.
 import { useLayoutEffect, type RefObject } from 'react';
 
 /** Room kept clear above the menu, so it never touches the column's top edge. */

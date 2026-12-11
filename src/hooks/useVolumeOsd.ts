@@ -11,7 +11,6 @@ export interface VolumeOsdState {
   muted: boolean;
 }
 
-/** Shows the readout on demand and hides it again after a beat. */
 export function useVolumeOsd() {
   const [osd, setOsd] = useState<VolumeOsdState | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

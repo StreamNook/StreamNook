@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Run with: npm test
-//
 // SN-299: "Chat Paused (N new)" counts the rows a hover pause drew below the
 // reader before a scroll ended it, and counts as before without them.
 import { act } from 'react';
@@ -42,7 +40,6 @@ const live = (n: number) =>
 const show = (p: { paused: boolean; carried?: number }) => act(() => root.render(<Probe {...p} />));
 
 describe('the paused count', () => {
-  // Fails without `carried`: "Chat Paused" reads no count after a wheel-up during a freeze, though 5 rows came.
   it('counts the rows a hover pause carried as new from the pause on', () => {
     live(100);
     show({ paused: true, carried: 5 });
@@ -53,7 +50,6 @@ describe('the paused count', () => {
     expect(host.textContent).toBe('0');
   });
 
-  // Fails if the default changes today's count.
   it('counts from the pause edge without a carry, as before', () => {
     live(100);
     show({ paused: true });

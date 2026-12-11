@@ -10,35 +10,14 @@ import type { AccountRoster } from '../stores/accountRosterStore';
 import { setMemberAliases } from '../utils/memberIdentity';
 
 /**
- * Keeps `platformAccountStore` current without polling.
- *
- * Mount ONCE per window. Every surface that needs to know whether Kick or
- * YouTube is connected reads the store; none of them checks for itself. That is
- * the whole point — the previous arrangement had one 5-second poll per pane, so
- * a popout with six panes made six IPC calls every five seconds to read two
- * booleans that had not changed since the user last clicked something.
- *
- * Three triggers:
- *  - `platform-account-changed`, emitted by Rust whenever a token is stored or
- *    cleared, including in another window.
- *  - the window becoming visible, which catches anything that happened while it
- *    was hidden.
- *  - a slow backstop poll, below.
- *
- * The backstop matters. The original per-pane 5-second polls were wasteful, but
- * they were also SELF-HEALING: nothing could get permanently stuck, because the
- * next tick fixed it. An event-only design has single points of failure — a
- * listener that attaches after the emit, an emit path someone forgets to add to
- * a new code path, a backend that restarted. Any of those would leave the
- * composer disabled with no way back. So the events do the fast work and a slow
- * poll guarantees convergence.
+ * The events do the fast work; the slow backstop poll guarantees convergence
+ * when a listener attached after an emit, an emit path was missed, or the
+ * backend restarted. Any of those would otherwise leave the composer disabled
+ * with no way back.
  */
 
-/** Backstop cadence. Slow enough to be nearly free (one call per window, gated on
- *  visibility), frequent enough that nothing stays wrong for long. */
 const BACKSTOP_MS = 30_000;
 
-/** Guards against a second mount silently doubling the listeners. */
 let mounted = 0;
 
 export function usePlatformAccountSync(): void {
@@ -52,7 +31,6 @@ export function usePlatformAccountSync(): void {
 
     const refresh = () => void usePlatformAccountStore.getState().refresh();
 
-    // Paint the real state as soon as the window exists.
     refresh();
 
     let disposed = false;
@@ -86,8 +64,6 @@ export function usePlatformAccountSync(): void {
       if (provider === 'youtube') {
         useFollowsStore.getState().clearProviderLive(provider);
       }
-      // The reconnect runs from the toast itself: the same `connect` the
-      // account rows in Settings use, so there is still one sign-in flow.
       const accounts = usePlatformAccountStore.getState();
       const reconnect =
         (provider === 'kick' || provider === 'youtube' || provider === 'tiktok') && accounts[provider].canSignIn
@@ -129,7 +105,6 @@ export function usePlatformAccountSync(): void {
     };
   }, []);
 
-  // Backstop: converges on the truth even if every event above was missed.
   useVisibleInterval(() => {
     void usePlatformAccountStore.getState().refresh();
   }, BACKSTOP_MS);

@@ -40,7 +40,6 @@ export async function refreshAutomationStatus(): Promise<AutomationStatus | null
   }
 }
 
-/** Keeps this window's status current. Returns the stop. */
 export function startAutomationStatus(): () => void {
   let stopped = false;
   let unlisten: (() => void) | undefined;
@@ -65,7 +64,6 @@ export function useAutomationStatus(): void {
   useEffect(() => startAutomationStatus(), []);
 }
 
-/** The dot for a chat showing these rooms (composite or bare keys). */
 export function useAutomationDot(keys: readonly string[]): AutomationDotState | null {
   const joined = keys.join('\n');
   return useAutomationStatusStore((s) => dotStateFor(s.status, joined ? joined.split('\n') : []));

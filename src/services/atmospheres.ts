@@ -1,15 +1,7 @@
-// StreamNook Atmospheres: our own line of profile backdrops. Each one is
-// StreamNook IP (a designed gradient scene or a pre-rendered image), so it's
-// clean to sell. An Atmosphere themes the profile background AND signs the
-// member's chat messages with a matching wash, so the cosmetic follows them
-// everywhere they show up.
-//
-// The catalog is SERVER-DRIVEN: definitions live in the Supabase `atmospheres`
-// table and are fetched into an in-memory registry at startup (see
-// supabaseService.ts). So a new atmosphere ships as a DB row + an R2 asset, live
-// for every client with no desktop release, and a viewer on an older build can
-// still render a newer atmosphere. `getAtmosphere` / `listAtmospheres` below just
-// read that registry. This file owns only the shared `Atmosphere` shape.
+// StreamNook Atmospheres: our own line of profile backdrops. An Atmosphere themes
+// the profile background AND signs the member's chat messages with a matching wash.
+// The catalog is SERVER-DRIVEN (Supabase `atmospheres` table, loaded into a registry
+// at startup); this file owns only the shared `Atmosphere` shape.
 
 import { getAtmosphereEntry, listAtmosphereEntries } from './supabaseService';
 import { MAJOR_COLOGNE_THEME_ID, isCologneTheme } from './cologneEvent';
@@ -19,7 +11,6 @@ export interface Atmosphere {
   name: string;
   // Accent color as "r, g, b" for borders / tiles / the chat accent bar.
   accent: string;
-  // A representative CSS background for the picker swatch (small preview).
   swatch: string;
   // Solid base color (fixed; the animated layer(s) / image sit over it).
   baseColor: string;
@@ -77,9 +68,6 @@ export interface Atmosphere {
   chromeFrame?: string;
 }
 
-// Sync reads of the fetched catalog. Return null / empty until the registry has
-// loaded (consumers re-render via the version subscription); see supabaseService.
-//
 // The CS2 Major Cologne look is a catalog row like any other (kind:'cologne-chrome'
 // with R2 assets). Its APPLIED theme id can carry add-on suffix flags ('+coin' /
 // '+border', see cologneEvent), but the registry keys the row by its base id, so
@@ -106,7 +94,6 @@ const PUBLIC_ATMOSPHERE_UNLOCKS: Record<string, string> = {
 };
 
 export interface AtmosphereUnlock {
-  // 'subscriber' = paid tier reward; 'accolade' = earned via a badge.
   kind: 'subscriber' | 'accolade';
   // A secret challenge whose earn method must not be revealed.
   hidden: boolean;
@@ -114,12 +101,9 @@ export interface AtmosphereUnlock {
   // hidden). An accolade is an achievement medallion on the profile wall, not a
   // chat badge; user-facing copy must say "accolade".
   accoladeName?: string;
-  // One-line status for the library / tooltips.
   label: string;
 }
 
-// How an atmosphere is obtained, for the library and any "how did I get this"
-// surface. Keeps the hidden-challenge rule in one place.
 export const getAtmosphereUnlock = (a: Atmosphere): AtmosphereUnlock => {
   if (a.unlock?.kind === 'accolade') {
     const accoladeName = PUBLIC_ATMOSPHERE_UNLOCKS[a.unlock.accoladeId];

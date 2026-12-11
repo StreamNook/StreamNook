@@ -131,7 +131,6 @@ const fire = (target: EventTarget, event: Event) =>
   });
 
 describe('while hover pause is off', () => {
-  // Fails if every chat listens for everyone.
   it('attaches nothing and marks nothing', () => {
     const spies = [list, window, document].map((t) => vi.spyOn(t, 'addEventListener'));
     const { c } = recorder();
@@ -143,7 +142,6 @@ describe('while hover pause is off', () => {
     expect(list.hasAttribute(HOVER_PAUSE_ROOT_ATTR)).toBe(true);
   });
 
-  // Fails if key mode creeps back.
   it('listens for no key at all once on', () => {
     const spies = [list, window, document].map((t) => vi.spyOn(t, 'addEventListener'));
     render(recorder().c, true);
@@ -155,7 +153,6 @@ describe('while hover pause is off', () => {
 });
 
 describe('the mouse', () => {
-  // Fails if touch freezes chat, or a pending scroll pause is frozen over.
   it('passes mouse moves and leaves on, never touch moves, and none while a scroll pause is on its way', () => {
     const { c, calls } = recorder();
     render(c);
@@ -167,7 +164,6 @@ describe('the mouse', () => {
     expect(calls).toEqual(['move:5:6', 'leave']);
   });
 
-  // Fails if a line button's wheel (which stops its own event) extends nothing.
   it('counts a wheel the line buttons stop as activity', () => {
     const { c, calls } = recorder();
     render(c);
@@ -176,7 +172,6 @@ describe('the mouse', () => {
     expect(calls).toEqual(['activity']);
   });
 
-  // Fails if a selection drag that ends outside keeps the list "inside".
   it('takes a button-up outside the list for a leave', () => {
     const { c, calls } = recorder();
     render(c);
@@ -197,7 +192,6 @@ describe('the mouse', () => {
     expect(calls).toEqual(['leave']);
   });
 
-  // Fails if a press across Alt+Tab, or a hidden window, freezes chat.
   it('takes the window losing focus or hiding for a blur', () => {
     const { c, calls } = recorder();
     render(c);
@@ -213,7 +207,6 @@ describe('the mouse', () => {
 });
 
 describe('a press', () => {
-  // Fails if the thaw moves the button before its click lands.
   it('lets go one turn after its click, or at the backstop with no click', () => {
     vi.useFakeTimers();
     const { c, calls } = recorder();
@@ -234,7 +227,6 @@ describe('a press', () => {
     expect(calls.filter((x) => x === 'release:press')).toHaveLength(2);
   });
 
-  // Fails if a badge strip's stopped button-up or cancel holds chat.
   it('hears a button-up and a cancel that a strip stops, and lets a cancelled press go at once', () => {
     vi.useFakeTimers();
     const { c, calls } = recorder();
@@ -249,7 +241,6 @@ describe('a press', () => {
     expect(calls).toEqual(['hold:press', 'release:press', 'hold:press', 'release:press']);
   });
 
-  // Fails if a button-up lost outside the window leaves chat frozen.
   it('takes a buttonless move after a press for a lost button-up, but not while its thaw waits', () => {
     const { c, calls } = recorder();
     render(c);
@@ -267,7 +258,6 @@ describe('a press', () => {
 });
 
 describe('holds', () => {
-  // Fails if the picker's row slides away under it.
   it('holds for an open reason picker by its row, and lets that row go', () => {
     const { c, calls } = recorder();
     render(c);
@@ -276,7 +266,6 @@ describe('holds', () => {
     expect(calls).toEqual(['hold:picker:<row1>', 'release:picker:<row1>']);
   });
 
-  // Fails if a trimmed row's strip leaves chat frozen.
   it("lets a strip's hold go on the list even after its row is gone, once", () => {
     const { c, calls } = recorder();
     render(c);
@@ -290,8 +279,6 @@ describe('holds', () => {
     expect(calls).toEqual(['hold:fold:<row1>', 'release:fold:<row1>']);
   });
 
-  // Fails if turning hover pause off and on again drops a user card that stayed open,
-  // or brings back one that closed.
   it('takes up an open user card hold again when input comes back, and only while it is open', () => {
     const { c, calls } = recorder();
     render(c);
@@ -310,7 +297,6 @@ describe('holds', () => {
     expect(calls.filter((x) => x.startsWith('hold:userCard'))).toEqual([]);
   });
 
-  // Fails if one list's card holds every list, or none.
   it('holds for the emote card only in the list the mouse was over when it opened', () => {
     const { c, calls } = recorder();
     render(c);
@@ -325,7 +311,6 @@ describe('holds', () => {
     expect(calls).toEqual(['hold:card', 'release:card']);
   });
 
-  // Fails if a menu opened from this list does not hold it, or one opened elsewhere holds every list.
   it('holds for the selection menu only in the list the mouse was over when it opened', () => {
     const { c, calls } = recorder();
     render(c);
@@ -339,7 +324,6 @@ describe('holds', () => {
     expect(calls).toEqual(['hold:menu', 'release:menu']);
   });
 
-  // Fails if rows move under a selection, or twenty changes need twenty collapses.
   it('holds for a selection inside the list, and one collapse lets go after twenty changes', () => {
     const { c, calls } = recorder();
     render(c);
@@ -378,7 +362,6 @@ describe('holds', () => {
 });
 
 describe('lifetime', () => {
-  // Fails if a timer or snapshot outlives the list.
   it('detaches once on unmount and drops a pending press thaw', () => {
     vi.useFakeTimers();
     const { c, calls } = recorder();
@@ -391,7 +374,6 @@ describe('lifetime', () => {
     expect(calls).not.toContain('release:press');
   });
 
-  // Fails if the cleanup's detach skips the 'config' join (straight to live).
   it('takes hover pause turning off for input gone, not a detach', () => {
     const { c, calls } = recorder();
     render(c, true);

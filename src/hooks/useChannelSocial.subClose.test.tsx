@@ -1,10 +1,8 @@
 // @vitest-environment happy-dom
-// Run with: npm test
-//
 // The subscribe page closes itself when your sub shows up in chat. Rust hands
 // the page every Twitch USERNOTICE already parsed, and the chat store announces
-// a sub as `provider-activity-detected`; the hook listened only for the raw-line
-// event, which fires just when a notice fails to parse, so the page stayed open.
+// a sub as `provider-activity-detected`, not as the raw-line event, which fires
+// only when a notice fails to parse.
 
 import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';

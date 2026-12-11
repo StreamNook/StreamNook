@@ -1,11 +1,7 @@
 // Bridge to Rust `services/moderation.rs`, the one door for chat moderation.
-//
-// Every surface that bans, times out, lifts or deletes calls `moderateChatter`
-// with the chatter and the action; Rust picks the platform API, applies its
-// timeout rules (Kick's whole minutes, YouTube's single length, Twitch's 14-day
-// cap) and words the result. Nothing here decides any of that. The step cache
-// only remembers Rust's answer per provider and list, so hovering a row does
-// not ask again.
+// Rust picks the platform API, applies its timeout rules and words the result;
+// nothing here decides any of that. The step cache only remembers Rust's answer
+// per provider and list, so hovering a row does not ask again.
 
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useSyncExternalStore } from 'react';
@@ -24,16 +20,15 @@ export type ModAction =
 export interface ModRequest {
   /** 'twitch' (default), 'kick' or 'youtube'. */
   provider?: string | null;
-  /** The channel owner's id (Twitch, Kick). */
+  /** Twitch, Kick. */
   broadcasterId?: string | null;
-  /** The channel slug (YouTube); a `youtube:` prefix is fine. */
+  /** YouTube; a `youtube:` prefix is fine. */
   channel?: string | null;
   targetUserId?: string | null;
   /** For the words only. */
   targetName?: string | null;
   action: ModAction;
   reason?: string | null;
-  /** With no reason given, use the first saved ban reason. */
   useSavedReason?: boolean;
   /** The words after the name in a typed `/timeout`; Rust reads the length
    *  and reason from them. */
@@ -60,12 +55,11 @@ export const armedFor = (outcome: ModOutcome): number => Math.max(0, (outcome.co
 
 export interface ModStep {
   action: 'delete' | 'timeout' | 'ban';
-  /** The timeout as the platform applies it; null for Delete and Ban. */
+  /** Null for Delete and Ban. */
   seconds: number | null;
   label: string;
 }
 
-/** Which steps the slider offers; Rust draws them mildest first. */
 export interface SliderConfig {
   delete: boolean;
   timeouts: number[];
@@ -99,8 +93,7 @@ export function parseModTimeout(text: string): Promise<ModStep> {
   return invoke<ModStep>('parse_mod_timeout', { text });
 }
 
-/** Lengths offered when adding a timeout to the slider, the line buttons or
- *  the hover buttons. The menu's own wording; the chips show Rust's labels. */
+/** The menu's own wording; the chips show Rust's labels. */
 export const TIMEOUT_LENGTH_CHOICES: { value: number; label: string }[] = [
   { value: 1, label: '1s' },
   { value: 5, label: '5s' },
@@ -118,12 +111,10 @@ export const TIMEOUT_LENGTH_CHOICES: { value: number; label: string }[] = [
   { value: 1209600, label: '2w' },
 ];
 
-
 export function moderateChatter(request: ModRequest): Promise<ModOutcome> {
   return invoke<ModOutcome>('moderate_chatter', { request });
 }
 
-/** The request that reverses a ban or timeout. */
 export function liftRequest(request: ModRequest): ModRequest {
   return { ...request, action: { kind: 'unban', timeout: request.action.kind === 'timeout' }, reason: null };
 }
@@ -172,8 +163,6 @@ export async function moderateWithToast(
   }
 }
 
-// ---- Timeout steps ---------------------------------------------------------
-
 const stepsByKey = new Map<string, ModStep[]>();
 const inFlight = new Set<string>();
 const listeners = new Set<() => void>();
@@ -205,18 +194,13 @@ function useSteps(key: string, enabled: boolean, command: string, args: Record<s
   return steps;
 }
 
-/**
- * The hover dock's timeouts (then Ban) for `provider`, as Rust says that
- * platform applies them. Null until the first answer lands, or while
- * `enabled` is off.
- */
+/** Null until the first answer lands, or while `enabled` is off. */
 export function useModTimeoutSteps(provider: string, enabled: boolean): ModStep[] | null {
   const presets = useAppStore((s) => s.settings.moderation?.timeout_presets);
   const key = `dock|${provider}|${presets?.join(',') ?? ''}`;
   return useSteps(key, enabled, 'get_mod_timeout_steps', { provider, presets: presets ?? null });
 }
 
-/** The slider's setup as the viewer has it, with its defaults filled in. */
 export function useSliderConfig(): SliderConfig {
   const del = useAppStore((s) => s.settings.chat_design?.mod_slider_delete);
   const timeouts = useAppStore((s) => s.settings.chat_design?.mod_slider_timeouts);
@@ -224,11 +208,9 @@ export function useSliderConfig(): SliderConfig {
   return { delete: del !== false, timeouts: timeouts ?? DEFAULT_SLIDER_TIMEOUTS, ban: ban !== false };
 }
 
-/** The line buttons' timeouts by default (Rust's `DEFAULT_LINE_TIMEOUTS`). */
 export const DEFAULT_LINE_TIMEOUTS = [600];
 
-/** The line buttons' own list as the viewer has it, defaults filled in. Same
- *  shape as the slider's, so Rust builds both with `get_mod_slider_steps`. */
+/** Same shape as the slider's, so Rust builds both with `get_mod_slider_steps`. */
 export function useLineConfig(): SliderConfig {
   const del = useAppStore((s) => s.settings.chat_design?.mod_line_delete);
   const timeouts = useAppStore((s) => s.settings.chat_design?.mod_line_timeouts);
@@ -236,11 +218,7 @@ export function useLineConfig(): SliderConfig {
   return { delete: del !== false, timeouts: timeouts ?? DEFAULT_LINE_TIMEOUTS, ban: ban !== false };
 }
 
-/**
- * The slider's steps for `provider` and `config` (Delete, timeouts, Ban), as
- * Rust says that platform applies them. Null until the first answer lands.
- * The line buttons ask through here too, with their own list.
- */
+/** Null until the first answer lands. The line buttons ask through here too. */
 export function useModSliderSteps(provider: string, config: SliderConfig, enabled = true): ModStep[] | null {
   const key = `slider|${provider}|${config.delete ? 1 : 0}|${config.timeouts.join(',')}|${config.ban ? 1 : 0}`;
   return useSteps(key, enabled, 'get_mod_slider_steps', { provider, config });

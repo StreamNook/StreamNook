@@ -14,15 +14,10 @@ interface MentionPing {
   path?: string;
 }
 
-/** Rust's event that plays the sound, sent to every window that could play it. */
 const PING_EVENT = 'chat-mention-ping';
-/** True for the first page to claim a ping: that page plays it. */
 const CLAIM_COMMAND = 'mention_ping_claim';
 
-/**
- * Plays the mention pings Rust gives this window. Returns the stop. Never
- * throws: outside the app it does nothing.
- */
+/** Never throws: outside the app it does nothing. */
 export function startMentionPing(): () => void {
   let stopped = false;
   let unlisten: (() => void) | undefined;
@@ -52,11 +47,8 @@ export function startMentionPing(): () => void {
 }
 
 /**
- * Plays the mention sound Rust asks for. Rust decides when (the setting,
- * streamer mode, cooldowns, message age) across every joined chat, hidden and
- * docked ones included, and sends each ping to every window that could play
- * it: main, MultiChat and the chat overlay. The first page to claim it plays
- * it, so it plays once in whichever of them is alive and listening.
+ * Rust decides when to ping and sends each ping to every window that could play
+ * it; the first page to claim it plays it, so it plays once.
  *
  * Mount once per window, in main, MultiChat and the chat overlay.
  */

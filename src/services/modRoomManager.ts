@@ -1,9 +1,7 @@
 // Owns every mod-room connection in this window, independent of what is
-// rendered. Hosts refcount rooms in (ensureRoom/releaseRoom) for the channels
-// they have open; the pane is just a view over the store. The manager runs the
-// decrypt pipeline (mentions can only be detected client-side: the server never
-// sees plaintext), tracks unread against a persisted last-read watermark, and
-// reconciles optimistic sends via a nonce that travels inside the ciphertext.
+// rendered. Hosts refcount rooms in (ensureRoom/releaseRoom); the pane is just a
+// view over the store. Mentions can only be detected client-side: the server
+// never sees plaintext.
 
 import { connectModRoom, type ModRoomChat, type ModRoomController } from './modRoomService';
 import { decryptText, importRoomKey, isEncrypted } from './modRoomCrypto';
@@ -36,8 +34,6 @@ function ensureUser(userId: string, login: string) {
   ensureAtmosphereResolved(userId);
 }
 
-// ----- last-read persistence -------------------------------------------------
-
 function loadLastReadMap(): Record<string, number> {
   try {
     return JSON.parse(localStorage.getItem(LASTREAD_KEY) || '{}');
@@ -63,8 +59,6 @@ function saveLastRead(channelId: string, ts: number): void {
   }
 }
 
-// ----- helpers ----------------------------------------------------------------
-
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -78,7 +72,6 @@ function isReading(room: ManagedRoom): boolean {
   return room.viewing && windowFocused;
 }
 
-/** Mark everything in the room as seen and zero the counters. */
 export function markRead(channelId: string): void {
   let newestTs = 0;
   store().updateSession(channelId, (s) => {
@@ -89,9 +82,6 @@ export function markRead(channelId: string): void {
   if (newestTs > 0) saveLastRead(channelId, newestTs);
 }
 
-// ----- lifecycle ---------------------------------------------------------------
-
-/** Connect (or add a reference to) the room for a channel. */
 export function ensureRoom(channelId: string): void {
   if (!channelId) return;
   const existing = rooms.get(channelId);
@@ -144,7 +134,6 @@ function openRoom(channelId: string, refs: number): void {
         // awaiting their echo; re-append them after the server's list.
         const locals = s.messages.filter((m) => s.pending[m.id]);
         const messages = [...msgs, ...locals].slice(-MESSAGE_CAP);
-        // Prune decrypted entries for messages that no longer exist.
         const keep = new Set(messages.map((m) => m.id));
         const decrypted: Record<string, ResolvedPayload | null> = {};
         for (const [id, v] of Object.entries(s.decrypted)) {
@@ -209,7 +198,6 @@ function openRoom(channelId: string, refs: number): void {
   rooms.set(channelId, { refs, ctrl, viewing: false });
 }
 
-/** Drop a reference; the last release closes the connection. */
 export function releaseRoom(channelId: string): void {
   const room = rooms.get(channelId);
   if (!room) return;
@@ -220,7 +208,6 @@ export function releaseRoom(channelId: string): void {
   store().removeSession(channelId);
 }
 
-/** Tear down and reconnect (error Retry, or right after the consent lands). */
 export function retryRoom(channelId: string): void {
   const room = rooms.get(channelId);
   if (!room) return;
@@ -232,7 +219,6 @@ export function retryRoom(channelId: string): void {
   if (reopened) reopened.viewing = viewing;
 }
 
-/** The pane reports whether this channel's room is the visible view. */
 export function setViewing(channelId: string, viewing: boolean): void {
   const room = rooms.get(channelId);
   if (!room || room.viewing === viewing) return;
@@ -244,8 +230,6 @@ export function setViewing(channelId: string, viewing: boolean): void {
     markRead(channelId);
   }
 }
-
-// ----- decrypt pipeline ---------------------------------------------------------
 
 async function processDecrypts(channelId: string): Promise<void> {
   const s = store().sessions[channelId];
@@ -299,7 +283,6 @@ async function processDecrypts(channelId: string): Promise<void> {
         }
         continue;
       }
-      // Mention detection (only for messages still unseen).
       if (m.userId !== cur.myUserId && m.ts > lastReadTs && mentionsMe(payload.text, cur.myLogin)) {
         mentions += 1;
       }
@@ -317,9 +300,6 @@ async function processDecrypts(channelId: string): Promise<void> {
   if (readTs > 0) saveLastRead(channelId, readTs);
 }
 
-// ----- actions (pane -> room) ----------------------------------------------------
-
-/** Append an optimistic local message and send its ciphertext. */
 export function sendOptimistic(channelId: string, token: string, resolved: ResolvedPayload): void {
   const room = rooms.get(channelId);
   const s = store().sessions[channelId];
@@ -353,7 +333,6 @@ function armPendingTimeout(channelId: string, localId: string): void {
   }, PENDING_TIMEOUT_MS);
 }
 
-/** Re-send a failed optimistic message. */
 export function retryPending(channelId: string, localId: string): void {
   const room = rooms.get(channelId);
   const s = store().sessions[channelId];
@@ -366,7 +345,6 @@ export function retryPending(channelId: string, localId: string): void {
   armPendingTimeout(channelId, localId);
 }
 
-/** Give up on a failed optimistic message (the pane restores it to the draft). */
 export function discardPending(channelId: string, localId: string): void {
   store().updateSession(channelId, (cur) => {
     const pending = { ...cur.pending };
@@ -390,8 +368,6 @@ export function uploadAttachment(channelId: string, body: BodyInit, contentType:
   if (!room) return Promise.reject(new Error('room not connected'));
   return room.ctrl.upload(body, contentType);
 }
-
-// ----- window focus ---------------------------------------------------------------
 
 if (typeof window !== 'undefined') {
   window.addEventListener('focus', () => {

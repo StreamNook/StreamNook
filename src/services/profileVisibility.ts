@@ -1,14 +1,7 @@
 // What a member can hide from their public profile, one switch per stat, and
-// the rules for reading and saving those choices. The same list drives the app's
-// profile and Settings, the website's page and account settings, and the site's
-// server, which removes a hidden stat from what it serves.
-//
-// Stored in `user_profile_prefs.hidden_sections`. Older apps saved one key per
-// SECTION (roast, twitch, lifetime, emotes, accolades, views). Those keys still
-// work: a section key on its own hides the whole section. Once any stat of a
-// section is saved on its own, the section key only tells older apps (which know
-// nothing finer) to hide the section, so a viewer on an old version hides more
-// than was asked, never less.
+// the rules for reading and saving those choices. Stored in
+// `user_profile_prefs.hidden_sections`; older apps saved one key per SECTION, and
+// a section key on its own still hides the whole section.
 
 export type ProfileStatKey =
   | 'hours'
@@ -120,13 +113,11 @@ for (const g of PROFILE_VISIBILITY_GROUPS) {
   for (const i of g.items) if (i.key !== g.sectionKey) SECTION_OF.set(i.key, g.sectionKey);
 }
 
-/** Every key `hidden_sections` may hold: each stat, and each older section key. */
 export const PROFILE_VISIBILITY_KEYS: ReadonlySet<string> = new Set([
   ...PROFILE_VISIBILITY_GROUPS.flatMap((g) => g.items.map((i) => i.key)),
   ...STATS_OF.keys(),
 ]);
 
-/** Whether a stat is hidden, given what `hidden_sections` holds. */
 export function isStatHidden(stored: readonly string[], stat: ProfileStatKey): boolean {
   if (stored.includes(stat)) return true;
   const section = SECTION_OF.get(stat);
@@ -136,7 +127,6 @@ export function isStatHidden(stored: readonly string[], stat: ProfileStatKey): b
   return !(STATS_OF.get(section) ?? []).some((k) => stored.includes(k));
 }
 
-/** Every hidden stat, from what `hidden_sections` holds. */
 export function hiddenStats(stored: readonly string[]): Set<ProfileStatKey> {
   const out = new Set<ProfileStatKey>();
   for (const g of PROFILE_VISIBILITY_GROUPS) for (const i of g.items) if (isStatHidden(stored, i.key)) out.add(i.key);

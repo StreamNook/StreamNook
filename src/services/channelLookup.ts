@@ -10,9 +10,6 @@
 //   - A Kick name with `_` or `-`. Kick's API answers only the exact slug, and
 //     whether a username's underscores became hyphens in its slug depends on
 //     the account, so Rust tries both spellings and stores the one Kick reports.
-//
-// It also holds the one lookup needed after a channel is stored: the name of a
-// YouTube channel kept as a UC id, which otherwise reads as a string of letters.
 
 import { invoke } from '@tauri-apps/api/core';
 import { isYouTubeLegacyPath, kickSlugHasTwoSpellings } from '../utils/parseChannelInput';

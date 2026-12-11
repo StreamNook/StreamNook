@@ -127,7 +127,6 @@ export function emoteProviderLabel(provider: string): string {
   return PROVIDER_LABEL[provider] ?? 'Emote';
 }
 
-/** The two lines for a credit, as plain strings. */
 export function creditLines(provider: string, credit: EmoteCredit | null): [string, string] {
   const label = emoteProviderLabel(provider);
   if (!credit) return [label, ''];

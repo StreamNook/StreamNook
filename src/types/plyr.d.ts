@@ -45,8 +45,7 @@ declare module 'plyr' {
 
   class Plyr {
     constructor(target: HTMLElement | string, options?: Options);
-    
-    // Properties
+
     volume: number;
     muted: boolean;
     paused: boolean;
@@ -71,7 +70,6 @@ declare module 'plyr' {
       [key: string]: unknown;
     };
 
-    // Methods
     play(): Promise<void>;
     pause(): void;
     stop(): void;

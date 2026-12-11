@@ -22,8 +22,6 @@ function reread(order: string[] | undefined) {
 }
 
 describe('selectBadgeOrderRank', () => {
-  // Fails without the change: there is no selector (and a plain array selector
-  // would hand every subscriber a new value on every reread).
   it('a reread with an equal new array gives the same object', () => {
     const first = reread(['streamnook', 'platform']);
     const again = reread(['streamnook', 'platform']);

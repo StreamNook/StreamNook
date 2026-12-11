@@ -4,19 +4,14 @@ import { boundedSet } from '../utils/boundedMap';
 import { Logger } from '../utils/logger';
 
 /**
- * Batched cache of Twitch users' chosen name colors, keyed by user id.
- *
  * Twitch does not send a gift recipient's own color in the subgift tags (the
- * message `color` is the gifter's), so recipients otherwise fall back to a
- * default purple. This resolves each recipient's real color via the Helix
- * `chat/color` GET, coalescing all ids requested in the same tick into one
- * batched backend call (the command chunks to Helix's 100-id limit). Values
- * are cached; a `null` sentinel marks "fetched, no color set" so we never
- * refetch. The backend degrades to an empty map when unauthenticated, so
- * callers simply fall back to their default color.
+ * message `color` is the gifter's), so this resolves each recipient's real color
+ * via the Helix `chat/color` GET, coalescing all ids requested in the same tick
+ * into one batched backend call (the command chunks to Helix's 100-id limit).
+ * A `null` sentinel marks "fetched, no color set". The backend degrades to an
+ * empty map when unauthenticated.
  */
 
-// user_id -> hex color, or null once fetched with no color (avoids refetch).
 // Session-long; bounded so gift waves across many channels can't grow it forever.
 const colorCache = new Map<string, string | null>();
 const COLOR_CACHE_MAX = 2000;
@@ -64,15 +59,12 @@ function enqueue(id: string): void {
   }
 }
 
-/** Synchronous cache read. Returns undefined when unknown or when the user has
- *  no color set (the `null` sentinel), so callers fall back to their default. */
+/** Returns undefined when unknown or when the user has no color set (the `null` sentinel). */
 export function getUserColor(id: string | null | undefined): string | undefined {
   if (!id) return undefined;
   return colorCache.get(id) ?? undefined;
 }
 
-/** Hook variant: returns the cached color and enqueues a batched fetch on first
- *  miss, re-rendering when it resolves. Ignores empty ids. */
 export function useUserColor(id: string | null | undefined): string | undefined {
   const [, forceRender] = useState(0);
   useEffect(() => {

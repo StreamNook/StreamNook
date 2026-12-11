@@ -1,10 +1,7 @@
-// Keeping the 7TV session alive.
-//
-// 7TV mints 30-day session tokens and the app reads an expired one as signed
-// out, so without this every account "keeps getting signed out of 7TV" once a
-// month. The phone re-mints silently in a hidden overlay and this decides WHEN
-// to try, never more than once per window. Desktop keeps its sessions alive in
-// Rust (`spawn_seventv_keepalive` in commands/seventv_cosmetics.rs).
+// Keeping the 7TV session alive: 7TV mints 30-day session tokens and the app reads
+// an expired one as signed out. The phone re-mints silently in a hidden overlay and
+// this decides WHEN to try, never more than once per window. Desktop keeps its
+// sessions alive in Rust (`spawn_seventv_keepalive` in commands/seventv_cosmetics.rs).
 import { invoke } from '@tauri-apps/api/core';
 import { Logger } from '../utils/logger';
 

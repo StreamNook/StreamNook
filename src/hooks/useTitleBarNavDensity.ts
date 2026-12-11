@@ -3,19 +3,12 @@ import { useLayoutEffect, useRef, useState } from 'react';
 /** 0: full tabs. 1: tighter tabs, no count. 2: icon tabs. */
 export type NavDensity = 0 | 1 | 2;
 
-// Slack on the way back up, so a width that lands exactly on a boundary does
-// not flip the strip between two densities on every resize tick.
 const STEP_UP_SLACK_PX = 8;
 
 /**
- * How dense Home's tab strip has to be to fit in the title bar's centre,
- * between the two icon clusters, in one row.
- *
- * Each density's width is only known once it has been drawn, so the strip
- * steps down while it overflows and steps back up when the width it last had
- * one step up fits again. Both happen in a layout effect, so the correction
- * lands before paint. A remembered width that has gone stale (a count grew)
- * at worst costs one extra step up and straight back down, also before paint.
+ * Each density's width is only known once it has been drawn, so the strip steps
+ * down while it overflows and steps back up when the width it last had one step
+ * up fits again, in a layout effect so the correction lands before paint.
  */
 export function useTitleBarNavDensity(
   navSlot: HTMLElement | null,

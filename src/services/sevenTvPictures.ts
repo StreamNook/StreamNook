@@ -1,12 +1,8 @@
 // 7TV profile pictures, as the webview draws them.
 //
-// Rust resolves them (services/seventv_cosmetics_resolver.rs): which picture a
-// person wears rides the chatter cosmetics batch and cache, and Rust reduces it
-// to one still and one animated rendition per scale. What stays here is
+// Rust resolves them (services/seventv_cosmetics_resolver.rs); what stays here is
 // presentation: choosing a rendition for a box size and a motion budget, and
-// gathering the ids one render asks for into a single IPC call, because a list
-// mounts dozens of avatars in the same frame. Answers are memoized per window
-// for the resolver's own lifetime, so a re-render never asks again.
+// gathering the ids one render asks for into a single IPC call.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useCallback, useSyncExternalStore } from 'react';
@@ -173,8 +169,6 @@ export function pictureMovesNow(
   if (plan === 'hover') return hovered && !windowHidden;
   return false;
 }
-
-// ---- Per-window memo -------------------------------------------------------------
 
 /** The resolver's USER_TTL: a picture changed on 7TV shows within this. */
 const ANSWER_TTL_MS = 5 * 60_000;

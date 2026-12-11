@@ -1,8 +1,6 @@
-// The signed-in account's badge standing, built in Rust
-// (services/badge_standing.rs): what it owns, when every badge can be earned,
-// and what it is missing that is earnable right now. This module only fetches
-// it and turns it into words; the collection read, the window parsing and the
-// missing list all live in Rust.
+// The signed-in account's badge standing, built in Rust (services/badge_standing.rs):
+// what it owns, when every badge can be earned, and what it is missing that is
+// earnable right now. This module only fetches it and turns it into words.
 import { invoke } from '@tauri-apps/api/core';
 import type { BadgeWindowStatus } from '../utils/badgeWindow';
 
@@ -201,7 +199,6 @@ export function earnChipText(step: EarnStep): string {
   }
 }
 
-/** The longer form, for the chip's tooltip. */
 export function earnChipHint(step: EarnStep): string {
   switch (step.kind) {
     case 'watch':

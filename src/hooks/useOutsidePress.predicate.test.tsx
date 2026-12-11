@@ -57,7 +57,6 @@ describe('a predicate inside part', () => {
     await press('bar');
     expect(onOutside).not.toHaveBeenCalled();
   });
-  // Catches: today a function part is read as a ref (`part.current` is undefined), so the press closes.
 
   it('a press it refuses is outside, even inside the same element', async () => {
     await press('barbutton');

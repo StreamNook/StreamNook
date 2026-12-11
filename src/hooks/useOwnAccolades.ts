@@ -1,11 +1,7 @@
 // Your own accolade wall as Rust builds it (`own_accolades`), for desktop
-// Settings > Profile (the phones show no wall of your own). The wall Rust saved on
-// disk last time paints first (`own_accolades_cached`, a local read), then the
-// fresh one replaces it. Rust counts what every platform counts, saves what you
-// earn, and says `own-accolades-changed` after a save or a finished points walk;
-// this reads again then. `wall` is null while nothing has answered, and after an
-// answer of "no wall" (signed out, or not a member); `answered` is true once the
-// fresh answer is in, which tells the two apart.
+// Settings > Profile. The saved wall paints first, then the fresh one replaces it.
+// `wall` is null while nothing has answered and after an answer of "no wall";
+// `answered` is true once the fresh answer is in, which tells the two apart.
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -17,7 +13,6 @@ export function ownTzOffsetMin(now: Pick<Date, 'getTimezoneOffset'> = new Date()
   return 0 - now.getTimezoneOffset();
 }
 
-/** The event's payload: whose wall changed. */
 export interface OwnAccoladesChanged {
   user_id?: string;
 }
@@ -48,7 +43,6 @@ export function answerOnFailure(
  *  that a bigger wall would then push past. */
 const lastWall = new Map<string, AccoladeWallView>();
 
-/** Remembers what an account's wall is now (nothing for "no wall"). */
 function remember(userId: string, wall: AccoladeWallView | null): void {
   if (wall) lastWall.set(userId, wall);
   else lastWall.delete(userId);
@@ -66,7 +60,6 @@ export function useOwnAccolades(userId: string | null | undefined): {
     // Only the newest read may land, so a slow older answer never covers a newer one.
     let latest = 0;
     let freshArrived = false;
-    // The saved wall first: a local read, so the first frame has something to draw.
     invoke<AccoladeWallView | null>('own_accolades_cached')
       .then((saved) => {
         if (!cancelled && mayPaintSaved(freshArrived, saved)) {
@@ -86,8 +79,6 @@ export function useOwnAccolades(userId: string | null | undefined): {
         })
         .catch((err) => {
           Logger.debug('[OwnAccolades] wall unavailable:', err);
-          // A failed read is an answer too: the slot stops waiting and keeps
-          // whatever saved wall it already drew.
           if (cancelled || mine !== latest) return;
           freshArrived = true;
           setState((prev) => answerOnFailure(prev, userId));

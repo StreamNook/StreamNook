@@ -8,7 +8,6 @@ import { usemultiNookStore } from '../stores/multiNookStore';
 import { chatSurfaceShown } from '../utils/chatSurfaceShown';
 import { useChatCovered, useMentionChatHidden } from '../utils/chatCovers';
 
-/** `document.visibilityState === 'visible'`, following changes. */
 export function usePageVisible(): boolean {
   const [visible, setVisible] = useState(() => typeof document === 'undefined' || document.visibilityState === 'visible');
   useEffect(() => {

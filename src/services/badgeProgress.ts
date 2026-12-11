@@ -12,11 +12,10 @@ export interface BadgeProgress {
   badge: string;
   name: string;
   description: string | null;
-  /** The badge's art URL, for lists of badges not owned yet. */
   art: string | null;
   minutes: number;
   goal: number;
-  /** 0..1, for the bar. */
+  /** 0..1. */
   fraction: number;
   /** False: more watching is needed than the window has left. Drawn dimmed, no bar, last. */
   reachable: boolean;
@@ -31,7 +30,6 @@ export interface BadgeProgress {
  *  when signed out, and when the server cannot be reached. */
 export function useBadgeProgress(): ReadonlyMap<string, BadgeProgress> {
   const userId = useAppStore((s) => (s.isAuthenticated ? (s.currentUser?.user_id ?? null) : null));
-  // Kept with the account it was read for, so another account never sees it.
   const [read, setRead] = useState<{ userId: string; byBadge: ReadonlyMap<string, BadgeProgress> } | null>(null);
   useEffect(() => {
     if (!userId) return;

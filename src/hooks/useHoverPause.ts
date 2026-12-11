@@ -21,7 +21,6 @@ import {
   type HoverPauseView,
 } from '../utils/hoverPause';
 
-/** The viewer's hover pause setting, snapped to what the controller takes. */
 export function useHoverPauseConfig(): HoverPauseConfig {
   const mode = useAppStore((s) => s.settings.chat_render?.pause_on);
   const ms = useAppStore((s) => s.settings.chat_render?.pause_resume_ms);
@@ -32,7 +31,6 @@ export function useHoverPauseConfig(): HoverPauseConfig {
   );
 }
 
-/** What the chip shows; re-renders only when that changes. */
 export function useHoverPauseView(controller: HoverPauseController): HoverPauseView {
   return useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getServerSnapshot);
 }

@@ -117,9 +117,6 @@ import { installDiscordPresenceFeed } from './stores/discordPresenceFeed';
 import { ensureCacheFileServer } from './utils/cacheFileUrl';
 import { overlayLoaders } from './utils/menuPrefetch';
 
-// Heavy overlays load on first open instead of riding the boot bundle. Each
-// always-mounted one is gated behind an "ever opened" latch in the component
-// body; overlays App already mounts conditionally just gain a Suspense wrapper.
 const VideoPlayer = lazy(() => import('./components/VideoPlayer'));
 const SettingsDialog = lazy(overlayLoaders.settings);
 const OwnProfilePreview = lazy(overlayLoaders.ownProfile);
@@ -139,22 +136,16 @@ const SetupWizard = lazy(() => import('./components/SetupWizard'));
 const ClipModal = lazy(() => import('./components/ClipModal'));
 const ClipEditor = lazy(() => import('./components/ClipEditor'));
 
-// One-time migration flag for v4.9.1 webview features
-// This key is set after the force re-login to ensure it only happens once
 const WEBVIEW_RELOGIN_MIGRATION_KEY = 'streamnook-webview-relogin-v4.9.1';
 
-// One-time migration flag for v2.2.0 - force re-login with full webview data clear
 const V220_RELOGIN_MIGRATION_KEY = 'streamnook-relogin-v2.2.0';
 // Backstop for the first-run wizard. settings.setup_complete is the source of
 // truth, but it has been seen reverting to false between launches on Android, so
 // completion is also recorded here where nothing else writes it.
 const SETUP_COMPLETE_MARKER = 'streamnook-setup-complete';
 
-// Default sizes for different placements (outside component to avoid recreating on each render)
-const DEFAULT_CHAT_WIDTH = 402; // For 'right' placement
-const DEFAULT_CHAT_HEIGHT = 200; // For 'bottom' placement
-// Bumped to -v2 when the saved value switched from physical to logical pixels.
-// A stale physical value replayed as a LogicalSize would reopen the app oversized.
+const DEFAULT_CHAT_WIDTH = 402;
+const DEFAULT_CHAT_HEIGHT = 200;
 const COMPACT_SAVED_SIZE_KEY = 'streamnook-compact-saved-size-v2';
 
 /** Window geometry captured on the way into Compact View. `maximized` is the
@@ -194,7 +185,6 @@ const measureAspectChrome = (
 ): { targetAspectRatio: number; uiWidthOffset: number; uiHeightOffset: number } => {
   let targetAspectRatio = 16.0 / 9.0;
 
-  // Dynamically measure sidebar
   let uiWidthOffset = 64;
   const sidebarEl = document.querySelector('.border-r.border-borderSubtle.flex-shrink-0');
   if (sidebarEl) {
@@ -202,7 +192,6 @@ const measureAspectChrome = (
   }
   let uiHeightOffset = 0;
 
-  // Account for the chat resize separator
   if (chatPlacement === 'right') uiWidthOffset += 4;
   if (chatPlacement === 'bottom') uiHeightOffset += 4;
 
@@ -239,12 +228,8 @@ function App() {
   useRewardGrantedToast();
   // Main window only: one-time December 2026 switch to ASCII Eve with "Switch back".
   useNookmasAutoApply();
-  // The chat dock: loads the docked chats from Rust and keeps them joined.
   useChatDockHold();
-  // Plays the mention sound when Rust says a live message mentioned you.
   useMentionPing();
-  // Automations: the status every chat dot reads, and the toasts and sounds of
-  // the Notify actions this window wins.
   useAutomationStatus();
   useAutomationNotify();
   // Main window only: asks you to sign in to Twitch again, until you do, when
@@ -275,10 +260,9 @@ function App() {
       unlisten?.();
     };
   }, []);
-  // First-paint signal for the hidden-until-ready main window. The Rust
-  // command lands with the visibility-gate change; until then the invoke
-  // rejects and the catch keeps this a no-op. Runs on every App mount so the
-  // runtime-recreated main window flows through the same reveal path.
+  // First-paint signal for the hidden-until-ready main window. Runs on every
+  // App mount so the runtime-recreated main window flows through the same
+  // reveal path.
   useEffect(() => {
     requestAnimationFrame(() => requestAnimationFrame(() => {
       void invoke('reveal_main_window').catch(() => {});
@@ -358,7 +342,6 @@ function App() {
       unlistenFavorites?.();
     };
   }, []);
-  // Snippets live in settings; load them and follow saves from other windows.
   useEffect(() => {
     startSnippetSync();
   }, []);
@@ -374,10 +357,8 @@ function App() {
     });
   }, []);
   // Actions are stable for the store's lifetime, so read them without
-  // subscribing. State goes through a shallow-compared selector. Previously this
-  // was a bare `useAppStore()`, i.e. a subscription to the ENTIRE store — so
-  // every toast, every mod-log entry (which fires on the IRC hot path) and every
-  // 30s drops poll re-rendered the root and the whole tree under it.
+  // subscribing. State goes through a shallow-compared selector so a toast, a
+  // mod-log entry (IRC hot path) or a drops poll does not re-render the root.
   const { loadSettings, checkAuthStatus, addToast, setShowBadgesOverlay, setShowWhispersOverlay, updateSettings, loadActiveDropsCache, setProfileModalUser, openSettings } = useAppStore.getState();
   const { chatPlacement: storedChatPlacement, isLoading, isBooting, streamUrl, currentMediaType, showBadgesOverlay, badgesOverlayInitialPaintId, badgesOverlayInitialBadgeId, badgesOverlayInitialStreamNook, badgesOverlayInitialTarget, showWhispersOverlay, settings, isTheaterMode, isHomeActive, profileModalUser } = useAppStore(
     useShallow((s) => ({
@@ -398,9 +379,6 @@ function App() {
       profileModalUser: s.profileModalUser,
     })),
   );
-  // Channels owned by StreamNook MultiChat popouts. When the currently-watched
-  // channel is in here, the in-app chat panel collapses so the popout becomes
-  // the sole chat surface — no duplicate chat across windows.
   const channelsInPopouts = useAppStore((s) => s.channelsInPopouts);
   const currentStream = useAppStore((s) => s.currentStream);
   const activeChatChannelInPopout = !!(
@@ -431,7 +409,7 @@ function App() {
   const [fsDragWidth, setFsDragWidth] = useState<number | null>(null);
   const [isResizingFsChat, setIsResizingFsChat] = useState(false);
   const fsDragWidthRef = useRef<number | null>(null);
-  const [modLogsSize, setModLogsSize] = useState(300); // Default Mod Logs size
+  const [modLogsSize, setModLogsSize] = useState(300);
   // Chat "reveal on hover" (auto-hide). Only the side docks (left/right) support
   // it: the chat tucks to a thin edge handle and slides out on hover, with the
   // player flexing to make room (no window resize, the reveal lives inside the
@@ -473,14 +451,11 @@ function App() {
     setPanelSnap(panelSeen.sliced !== nookSlicesHaveChat);
     setPanelSeen({ sliced: nookSlicesHaveChat, user: userChatHidden });
   }
-  // Whether the chat panel is on screen at all: a placement other than Hidden,
-  // something with chat (live, offline chat, a replay with a channel, or a
-  // MultiNook grid), and not owned by a MultiChat popout. A channel open in a
-  // popout makes the popout its only chat surface, so the in-app panel
-  // collapses (no duplicate chat across windows). 'video' and 'clip' carry chat
-  // REPLAY; both are guarded on user_login, which playMedia only sets when
-  // there is a channel to replay, so a clip with no surviving source VOD gets
-  // no empty panel.
+  // A channel open in a MultiChat popout makes the popout its only chat surface,
+  // so the in-app panel collapses (no duplicate chat across windows). 'video'
+  // and 'clip' carry chat REPLAY; both are guarded on user_login, which
+  // playMedia only sets when there is a channel to replay, so a clip with no
+  // surviving source VOD gets no empty panel.
   const chatPanelShown =
     chatPlacement !== 'hidden' &&
     (currentMediaType === 'live' ||
@@ -573,8 +548,6 @@ function App() {
       root.style.removeProperty('--fs-chat-bottom');
     };
   }, [fsOverlayActive, streamUrl]);
-  // What lifts a chat panel node into the column. Shared by the docked panel
-  // and the hover-reveal panel, so chat comes up the same way from either.
   const fsPanelLift = fsOverlayActive
     ? {
         'data-fs-hidden': fsChatHidden ? 'true' : undefined,
@@ -639,7 +612,6 @@ function App() {
     setMentionChatHidden('nook-slices-have-chat', isMultiNookActive && nookSlicesHaveChat);
     return () => setMentionChatHidden('nook-slices-have-chat', false);
   }, [isMultiNookActive, nookSlicesHaveChat]);
-  // Collapse + drop any pending timer whenever auto-hide stops applying.
   useEffect(() => {
     if (!autoHideActive) setChatRevealed(false);
     return () => { if (chatRevealTimer.current) window.clearTimeout(chatRevealTimer.current); };
@@ -682,7 +654,6 @@ function App() {
     }),
     [setSelectedBadge],
   );
-  // Try again on a failed placeholder: a new read number, the placeholder back to loading, one more lookup.
   const selectedBadgeRef = useRef(selectedBadge);
   useEffect(() => {
     selectedBadgeRef.current = selectedBadge;
@@ -698,15 +669,12 @@ function App() {
     },
     [badgeLinkDeps, setSelectedBadge],
   );
-  // What a link to another screen closes first: the detail or its placeholder, the Badges list behind
-  // it and a badge spotlight card.
   const closeLinkSheet = useMemo(
     () => makeCloseLinkSheet({ setSelectedBadge, setShowBadgesOverlay }),
     [setSelectedBadge, setShowBadgesOverlay],
   );
   
-  // Persist savedWindowSize to localStorage so it survives app restarts. The
-  // optional `maximized` flag is additive, so a stored value written before it
+  // The optional `maximized` flag is additive: a stored value written before it
   // existed still parses (missing = it wasn't maximized) and needs no key bump.
   const [savedWindowSize, setSavedWindowSize] = useState<CompactSavedSize | null>(() => {
     try {
@@ -726,7 +694,6 @@ function App() {
   const changelogRecordsSeenRef = useRef(false);
   const [showSetupWizard, setShowSetupWizard] = useState(false);
 
-  // Narrow gate subscriptions for the lazy overlays below — never the whole store.
   const isSettingsOpen = useAppStore((s) => s.isSettingsOpen);
   const isProfileViewerOpen = useAppStore((s) => !!s.profileViewerUserId);
   const showDropsOverlay = useAppStore((s) => s.showDropsOverlay);
@@ -762,15 +729,12 @@ function App() {
   const [setupWizardEverOpened, setSetupWizardEverOpened] = useState(false);
   if (showSetupWizard && !setupWizardEverOpened) setSetupWizardEverOpened(true);
 
-  // Track previous placement and chat size to detect changes
   const prevChatPlacementRef = useRef(chatPlacement);
   const prevChatSizeRef = useRef(chatSize);
-  // Whether the last placement the handler saw came from Vertical screens.
   const prevVerticalRef = useRef(isVerticalLayout);
   // Read by the aspect-ratio lock's resize listener, which is set up once.
   const isVerticalLayoutRef = useRef(isVerticalLayout);
 
-  // Refs for aspect ratio lock to avoid stale closures
   const aspectRatioLockEnabledRef = useRef(false);
   const aspectBarReserveRef = useRef(aspectBarReserve);
   const chatSizeRef = useRef(chatSize);
@@ -808,7 +772,6 @@ function App() {
   // hidden for that calculation so the window shrinks to remove the bars.
   const activeChatChannelInPopoutRef = useRef(false);
 
-  // Handle placement changes - preserve video dimensions when moving chat around
   useEffect(() => {
     const handlePlacementChange = async () => {
       // Read before the early return, so a flip that leaves the placement as
@@ -823,7 +786,6 @@ function App() {
 
       Logger.debug('[ChatSize] Placement changed from', oldPlacement, 'to', chatPlacement);
 
-      // Restore the user's saved size for the new placement instead of resetting.
       const newSize = readStoredChatSize(
         chatPlacement,
         chatPlacement === 'bottom' ? DEFAULT_CHAT_HEIGHT : DEFAULT_CHAT_WIDTH,
@@ -872,7 +834,6 @@ function App() {
         try {
           const window = getCurrentWindow();
 
-          // Don't adjust if window is maximized
           const isMaximized = await window.isMaximized();
           if (isMaximized) {
             Logger.debug('[ChatSize] Window is maximized, skipping resize');
@@ -900,8 +861,7 @@ function App() {
           Logger.debug('[ChatSize] New layout:', chatPlacement, 'with chat size', newSize);
 
           let targetAspectRatio = 16.0 / 9.0;
-          
-          // Dynamically measure sidebar instead of hardcoding
+
           let uiWidthOffset = 64;
           const sidebarEl = document.querySelector('.border-r.border-borderSubtle.flex-shrink-0');
           if (sidebarEl) {
@@ -909,7 +869,6 @@ function App() {
           }
           let uiHeightOffset = 0;
 
-          // Account for the chat resize separator
           if (chatPlacement === 'right' || chatPlacement === 'left') uiWidthOffset += 4;
           if (chatPlacement === 'bottom') uiHeightOffset += 4;
 
@@ -918,7 +877,6 @@ function App() {
             uiWidthOffset += 16; // 8px padding on L/R
             uiHeightOffset += 16; // 8px padding on T/B
 
-            // Add inner gaps (8px each) based on grid matrix
             if (len === 2) { targetAspectRatio = 16.0 / 18.0; uiHeightOffset += 8; }
             else if (len >= 3 && len <= 4) { targetAspectRatio = 16.0 / 9.0; uiWidthOffset += 8; uiHeightOffset += 8; }
             else if (len >= 5 && len <= 6) { targetAspectRatio = 48.0 / 18.0; uiWidthOffset += 16; uiHeightOffset += 8; }
@@ -965,7 +923,6 @@ function App() {
     // early return on unchanged placement keeps a bare toggle a no-op here).
   }, [chatPlacement, isTheaterMode, autoHideActive, isVerticalLayout]);
 
-  // Listen for badge detail events from chat
   useEffect(() => {
     const handleBadgeDetail = (event: CustomEvent) => {
       const { badge, setId } = event.detail;
@@ -1014,8 +971,6 @@ function App() {
     const unlistenPromise = listen<{ tab?: SettingsTab; section?: string }>(
       'streamnook:open-settings',
       (event) => {
-        // The changelog used to be a settings tab; a plugin still asking for it
-        // gets the popup that replaced it.
         if ((event.payload.tab as string | undefined) === "What's New") {
           requestChangelog();
           return;
@@ -1085,10 +1040,7 @@ function App() {
 
   // The context-menu blocker lives in InputContextMenuHost (rendered below), so
   // MultiChat popouts get the same menu — they render MultiChatWindow, not App.
-  //
-  // Global Keydown Blocker for Developer Tools (F12, Ctrl+Shift+I, Cmd+Option+I)
   useEffect(() => {
-    // Disabled automatically in development environment
     const handleKeyDown = (e: KeyboardEvent) => {
         if (import.meta.env.DEV) return;
 
@@ -1106,7 +1058,6 @@ function App() {
     };
   }, []);
 
-  // Track presence in Supabase
   useEffect(() => {
     let cleanupPresence: (() => void) | null = null;
 
@@ -1123,7 +1074,6 @@ function App() {
         if (isAuthenticated && currentUser) {
           cleanupPresence = await trackPresence(currentUser.user_id, currentUser.display_name, appVersion);
         } else {
-          // Track anonymous presence
           cleanupPresence = await trackPresence(undefined, undefined, appVersion);
         }
       }
@@ -1161,10 +1111,8 @@ function App() {
       cleanupCosmetics = subscribeToCosmeticsRegistry();
       cleanupAtmospheres = subscribeToAtmospheresRegistry();
 
-      // When the user returns to the app (e.g. after finishing a purchase on
-      // streamnook.app in their browser), re-pull entitlements so a freshly
-      // granted badge/perk shows right away even if the realtime channel happened
-      // to miss the event. Throttled so rapid alt-tabbing doesn't spam the network.
+      // Returning from a purchase on streamnook.app re-pulls entitlements, in
+      // case the realtime channel missed the event. Throttled for alt-tabbing.
       let lastResync = 0;
       onFocus = () => {
         const now = Date.now();
@@ -1189,9 +1137,6 @@ function App() {
     let isMounted = true;
     const cleanupFunctions: (() => void)[] = [];
 
-    // Cross-window settings sync: when another window saves settings, refresh
-    // ours so user-edited values (highlights, custom commands, nicknames, etc.)
-    // show up everywhere without needing to reopen this window.
     let unlistenSettingsSync: (() => void) | undefined;
     void listenForSettingsUpdates(() => {
       void useAppStore.getState().loadSettings();
@@ -1217,9 +1162,6 @@ function App() {
         .catch((e) => Logger.warn('[Discord] presence feed did not start:', e));
     }
 
-    // Stagger helper scoped to this effect: schedules a task in a boot tier and
-    // wires its cancel into this effect's cleanup (mirroring the isMounted
-    // pattern the listeners below already use).
     const deferred = (tier: BootTier, task: () => void) => {
       const cancel = afterBoot(tier, task);
       if (isMounted) cleanupFunctions.push(cancel);
@@ -1235,31 +1177,23 @@ function App() {
       try {
         await Promise.allSettled([loadSettings(), checkAuthStatus()]);
       } finally {
-        // Auth is now resolved (logged in or confirmed logged out), or a boot
-        // step failed — either way drop the boot overlay so the home screen
-        // eases in instead of either flashing its logged-out state mid-check
-        // or hanging on the loader forever.
+        // Drop the boot overlay either way: otherwise home flashes its
+        // logged-out state mid-check or the loader hangs forever.
         useAppStore.setState({ isBooting: false });
       }
 
-      // Resume the stream (and automation) the user was on before an update restart.
-      // Consume-once and best-effort; runs after auth so startStream has a token.
+      // Runs after auth so startStream has a token.
       void import('./services/sessionResume').then(({ resumePreviousSession }) =>
         resumePreviousSession(),
       );
 
-      // Clean up orphaned localStorage from migrated services (one-time cleanup)
-      // Badge polling service moved to Rust - remove old localStorage keys
       localStorage.removeItem('streamnook_known_badges');
       localStorage.removeItem('streamnook_notified_available_badges');
 
-      // Load active drops cache on startup (cached for 1 hour)
       deferred(2000, () => {
         loadActiveDropsCache();
       });
 
-      // Auto-sync universal cache if stale (>24 hours since last sync)
-      // This downloads the latest badge manifest from GitHub in the background
       deferred(5000, () => {
         import('./services/universalCacheService').then(({ autoSyncUniversalCacheIfStale }) => {
           autoSyncUniversalCacheIfStale();
@@ -1269,7 +1203,6 @@ function App() {
       // The badge-drop feed (WebSocket + latest.json fallback) is Rust's
       // (services/badge_feed.rs): it must outlive this window.
 
-      // Pre-fetch cosmetics for current user
       const { currentUser, isAuthenticated } = useAppStore.getState();
       if (isAuthenticated && currentUser?.user_id) {
         Logger.debug('[App] Pre-fetching cosmetics for current user...');
@@ -1324,7 +1257,6 @@ function App() {
         });
       }
 
-      // Set up event listeners for drops and channel points
       const addListener = async <T,>(event: string, handler: (event: { payload: T }) => void) => {
         try {
           const unlistenFn = await listen<T>(event, handler);
@@ -1338,22 +1270,16 @@ function App() {
         }
       };
 
-      // Live 7TV emote-set updates (add/remove/rename) pushed from the shared
-      // EventAPI socket in Rust. Updates this window's emote cache + notices.
       await addListener<EmoteSetUpdatePayload>('7tv://emote-set-update', (event) => {
         void handleSeventvEmoteSetUpdate(event.payload);
       });
 
-      // Live 7TV cosmetics (paints/badges) for present users, delivered over the
-      // same EventAPI socket. Re-resolves via GQL into the shared cosmetics cache.
       await addListener<CosmeticUpdatePayload>('7tv://cosmetic-update', (event) => {
         void handleSeventvCosmeticUpdate(event.payload);
       });
 
-      // Moderator view: channel.moderate events from the dedicated, chat-tied
-      // moderation socket (Rust). Enriches the mod log with the acting
-      // moderator's identity. Mounted here (not per-stream) so it works in
-      // offline chat and MultiNook with no stream open.
+      // Mounted here (not per-stream) so the mod log works in offline chat and
+      // MultiNook with no stream open.
       await addListener<Record<string, unknown>>('eventsub://channel-moderate', (event) => {
         applyModerateEvent(event.payload);
       });
@@ -1362,7 +1288,6 @@ function App() {
         const claim = event.payload;
         addToast(`Claimed ${claim.points_earned} channel points!`, 'success');
 
-        // Track channel points in Supabase
         if (isSupabaseConfigured()) {
           const { currentUser, isAuthenticated } = useAppStore.getState();
           if (isAuthenticated && currentUser?.user_id) {
@@ -1371,32 +1296,26 @@ function App() {
         }
       });
 
-      // Listen for drops automation errors and report them to Discord via logService
       await addListener<{ category: string; message: string }>('drops-error', (event) => {
         const { category, message } = event.payload;
-        // Log as error - this will be picked up by logService and sent to Discord
         Logger.error(`[${category}] ${message}`);
       });
 
-      // Listen for start-whisper events from standalone profile windows
       await addListener<{ id: string; login: string; display_name: string; profile_image_url?: string }>('start-whisper', (event) => {
         Logger.debug('[App] Received start-whisper event:', event.payload);
         useAppStore.getState().openWhisperWithUser(event.payload);
       });
 
-      // Listen for refresh-following-list events (triggered by follow/unfollow automation)
       await addListener('refresh-following-list', () => {
         Logger.debug('[App] Received refresh-following-list event, refreshing...');
         useAppStore.getState().loadFollowedStreams();
       });
 
-      // Listen for automation status updates (for title bar gift box animation)
       await addListener<{ active: boolean }>('drop-progress', (event) => {
         Logger.debug('[App] Automation status update:', event.payload.active);
         useAppStore.getState().setDropProgressActive(event.payload.active);
       });
 
-      // Listen for reserved stream going offline (watch token allocation feature)
       await addListener('reserved-stream-offline', () => {
         Logger.debug('[App] Reserved stream went offline, clearing reservation');
         addToast('Reserved stream went offline - token returned to rotation', 'info');
@@ -1413,17 +1332,14 @@ function App() {
 
     initializeApp();
 
-    // Set up periodic auth check to detect session expiry while watching
-    // Check every 5 minutes
     const authCheckInterval = setInterval(async () => {
       const { isAuthenticated: wasAuthenticated, currentStream } = useAppStore.getState();
 
-      // Only check if we were authenticated and are currently watching a stream
       if (wasAuthenticated && currentStream) {
         Logger.debug('[App] Performing periodic auth check...');
         await checkAuthStatus();
       }
-    }, 5 * 60 * 1000); // 5 minutes
+    }, 5 * 60 * 1000);
 
     return () => {
       isMounted = false;
@@ -1433,7 +1349,6 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadSettings, checkAuthStatus]);
 
-  // Theme/glass/font application is shared with the mobile shell.
   useThemeBoot();
   // Tell CSS when a stream is actually on screen. Decorative chrome animations
   // (the title-bar gift pulse, the update pill's glow, the shared-chat shimmer)
@@ -1454,11 +1369,8 @@ function App() {
     }
   }, [streamUrl, isMultiNookActive, isHomeActive]);
 
-  // Check if we need to show the first-time setup wizard. Drive purely off
-  // setup_complete: if it's false, show the wizard. (Gate on `quality` only as a
-  // "settings have hydrated" signal.)
   useEffect(() => {
-    if (settings.quality === undefined) return; // wait until settings hydrate
+    if (settings.quality === undefined) return; // `quality` is the "settings have hydrated" signal
     if (settings.setup_complete) {
       // Mobile-only backstop: settings.setup_complete has been observed reverting
       // to false on Android between launches even after the wizard writes it
@@ -1486,9 +1398,6 @@ function App() {
     setShowSetupWizard(true);
   }, [settings.quality, settings.setup_complete]);
 
-  // Open the changelog on request: Settings, the command palette and the update
-  // notification ask through OPEN_CHANGELOG_EVENT, Ctrl+Shift+C directly. With
-  // no version given it opens on the installed one.
   useEffect(() => {
     const open = async (version?: string) => {
       try {
@@ -1517,11 +1426,9 @@ function App() {
     };
   }, []);
 
-  // Check if we need to show the changelog after an update (and force relogin if needed)
   useEffect(() => {
     const checkForVersionChange = async () => {
       try {
-        // Get the current app version
         const currentVersion = await getAppVersion();
         const { settings, logoutFromTwitch, isAuthenticated } = useAppStore.getState();
         const lastSeenVersion = settings.last_seen_version;
@@ -1529,61 +1436,48 @@ function App() {
         Logger.debug('[App] Version check - Current:', currentVersion, 'Last seen:', lastSeenVersion);
 
         // The two migrations below force a re-login for DESKTOP users upgrading
-        // from v4.9.1 and v2.2.0. They fire when localStorage lacks a marker key
-        // and the user is signed in. A fresh Android install has empty
-        // localStorage and has never run either version, so both would fire on
-        // first launch, log the user straight back out and re-open the setup
-        // wizard — every single launch, which is exactly what was happening.
-        // Mark them satisfied on mobile so they never run.
+        // from v4.9.1 and v2.2.0. A fresh Android install has empty localStorage
+        // and never ran either version, so both would fire on first launch and
+        // log the user straight back out. Mark them satisfied on mobile.
         if (IS_MOBILE) {
           localStorage.setItem(WEBVIEW_RELOGIN_MIGRATION_KEY, 'true');
           localStorage.setItem(V220_RELOGIN_MIGRATION_KEY, 'true');
         }
 
-        // One-time force re-login for v4.9.1 webview features
-        // This only triggers once per user, ever, and only if they're currently logged in
         const hasCompletedWebviewMigration = localStorage.getItem(WEBVIEW_RELOGIN_MIGRATION_KEY);
         if (!hasCompletedWebviewMigration && isAuthenticated) {
           Logger.debug('[App] One-time force re-login for webview features (v4.9.1)');
 
-          // Mark migration as complete BEFORE logout so it only happens once
+          // Marked BEFORE logout so it only happens once
           localStorage.setItem(WEBVIEW_RELOGIN_MIGRATION_KEY, 'true');
 
-          // Log the user out
           await logoutFromTwitch();
 
-          // Show a toast explaining why
           addToast(
             'Please log in again to enable new features (whisper import, follow/unfollow)',
             'info'
           );
 
-          // Update last seen version
           await updateSettings({ ...settings, last_seen_version: currentVersion });
 
-          // Show the setup wizard so they can log back in
           setShowSetupWizard(true);
           return;
         }
 
-        // Mark migration as complete for users who weren't logged in (no action needed)
         if (!hasCompletedWebviewMigration) {
           localStorage.setItem(WEBVIEW_RELOGIN_MIGRATION_KEY, 'true');
         }
 
-        // One-time force re-login for v2.2.0 with full webview data clear
-        // This ensures Twitch session cookies are fully cleared so user must re-login
         const hasCompletedV220Migration = localStorage.getItem(V220_RELOGIN_MIGRATION_KEY);
         if (!hasCompletedV220Migration && isAuthenticated) {
           Logger.debug('[App] One-time force re-login for v2.2.0 update');
 
-          // Mark migration as complete BEFORE logout so it only happens once
+          // Marked BEFORE logout so it only happens once
           localStorage.setItem(V220_RELOGIN_MIGRATION_KEY, 'true');
 
-          // Log the user out (clears app tokens)
           await logoutFromTwitch();
 
-          // Also clear WebView2 browsing data (cookies, cache) so Twitch session is fully cleared
+          // Twitch session cookies must be fully cleared so the user has to log in again
           try {
             await invoke('clear_webview_data');
             Logger.debug('[App] WebView2 data cleared successfully');
@@ -1591,33 +1485,27 @@ function App() {
             Logger.warn('[App] Failed to clear WebView2 data:', e);
           }
 
-          // Show a toast explaining why
           addToast(
             'Please log in again to continue using StreamNook',
             'info'
           );
 
-          // Update last seen version
           await updateSettings({ ...settings, last_seen_version: currentVersion });
 
-          // Show the setup wizard so they can log back in
           setShowSetupWizard(true);
           return;
         }
 
-        // Mark migration as complete for users who weren't logged in (no action needed)
         if (!hasCompletedV220Migration) {
           localStorage.setItem(V220_RELOGIN_MIGRATION_KEY, 'true');
         }
 
-        // If there's no last seen version (first run) or the version has changed
         if (lastSeenVersion && lastSeenVersion !== currentVersion) {
           Logger.debug('[App] Version changed, showing changelog');
           changelogRecordsSeenRef.current = true;
           setChangelogVersion(currentVersion);
           setShowChangelog(true);
         } else if (!lastSeenVersion) {
-          // First run - just update the last seen version without showing changelog
           Logger.debug('[App] First run, setting initial version');
           updateSettings({ ...settings, last_seen_version: currentVersion });
         }
@@ -1626,15 +1514,12 @@ function App() {
       }
     };
 
-    // Only run after settings are loaded
     if (settings.quality !== undefined) {
       checkForVersionChange();
     }
   }, [settings.quality, updateSettings, addToast]);
 
-  // Dev-only: after a simulated-update reload, pop the changelog for the version
-  // we "updated" to, mirroring how production shows it after a real update. The
-  // flag survives the webview reload via sessionStorage.
+  // Dev-only: the flag survives the simulated-update reload via sessionStorage.
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     const v = sessionStorage.getItem('streamnook-dev-changelog');
@@ -1646,7 +1531,6 @@ function App() {
     }
   }, []);
 
-  // Handle changelog close - update the last seen version
   const handleChangelogClose = async () => {
     setShowChangelog(false);
 
@@ -1664,23 +1548,20 @@ function App() {
     }
   };
 
-  // Handle theater mode - resize window to user's selected compact view preset
   useEffect(() => {
     const handleTheaterMode = async () => {
-      if (!streamUrl) return; // Only apply when a stream is playing
+      if (!streamUrl) return;
 
       try {
         const window = getCurrentWindow();
 
         if (isTheaterMode) {
-          // Entering theater mode - save current size and resize to selected preset
           if (!savedWindowSize) {
             // Logical pixels, matching the LogicalSize this is restored with below.
             const wasMaximized = await window.isMaximized();
             const currentSize = await getLogicalInnerSize(window);
             const sizeToSave = { width: currentSize.width, height: currentSize.height, maximized: wasMaximized };
             setSavedWindowSize(sizeToSave);
-            // Persist to localStorage so it survives app restart
             localStorage.setItem(COMPACT_SAVED_SIZE_KEY, JSON.stringify(sizeToSave));
             // Resizing a still-maximized window leaves Windows thinking it's
             // maximized, so the exit path restored pixel dimensions onto a
@@ -1689,7 +1570,6 @@ function App() {
             if (wasMaximized) await window.unmaximize();
           }
 
-          // Get the selected compact view preset
           const preset = getSelectedCompactViewPreset(
             settings.compact_view?.selectedPresetId,
             settings.compact_view?.customPresets
@@ -1699,10 +1579,8 @@ function App() {
           // Read from render, not the ref: the ref catches up in a later effect of
           // this same commit, so a setting change would size to the old value.
           const titleBarHeight = aspectBarReserve;
-          const windowBorderWidth = 2; // 1px border on each side
-          // Subtract borders so total window width matches the preset exactly
+          const windowBorderWidth = 2;
           const targetWidth = preset.width - windowBorderWidth;
-          // Recalculate height to maintain 16:9 aspect ratio based on adjusted width
           const videoHeight = Math.round(targetWidth / 16 * 9);
           let targetHeight = videoHeight + titleBarHeight;
           let windowWidth = targetWidth;
@@ -1738,12 +1616,10 @@ function App() {
           selfResizeUntilRef.current = Date.now() + 300;
           await window.setSize(new LogicalSize(windowWidth, targetHeight));
         } else if (savedWindowSize) {
-          // Exiting theater mode - restore previous size
           Logger.debug('Exiting compact view - restoring to:', savedWindowSize.maximized ? 'maximized' : `${savedWindowSize.width}x${savedWindowSize.height}`);
           selfResizeUntilRef.current = Date.now() + 300;
           await restoreFromCompact(window, savedWindowSize);
           setSavedWindowSize(null);
-          // Clear from localStorage
           localStorage.removeItem(COMPACT_SAVED_SIZE_KEY);
         }
       } catch (error) {
@@ -1767,11 +1643,9 @@ function App() {
       .catch((err) => Logger.error('[Window] Failed to set always on top:', err));
   }, [settings.keep_on_top_in_compact, isTheaterMode]);
 
-  // On app startup, if we have a saved window size from a previous session where the app
-  // closed while in compact view, restore it now (if not currently in theater mode)
+  // A saved size left over from a session that closed while in compact view.
   useEffect(() => {
     const restoreSavedWindowSize = async () => {
-      // Only restore if we have a saved size AND we're not in theater mode
       if (savedWindowSize && !isTheaterMode) {
         try {
           const window = getCurrentWindow();
@@ -1786,13 +1660,11 @@ function App() {
       }
     };
 
-    // Only run once on mount, with a small delay to ensure app is ready
     const timeout = setTimeout(restoreSavedWindowSize, 500);
     return () => clearTimeout(timeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Run only on mount
+  }, []);
 
-  // Keep refs in sync with current values for use in resize listener
   useEffect(() => {
     aspectRatioLockEnabledRef.current = settings.video_player?.lock_aspect_ratio ?? true;
   }, [settings.video_player?.lock_aspect_ratio]);
@@ -1833,12 +1705,6 @@ function App() {
   useEffect(() => {
     activeChatChannelInPopoutRef.current = activeChatChannelInPopout;
   }, [activeChatChannelInPopout]);
-
-  // Streams watched and the watch-to-earn reward claims are Rust's now
-  // (services/member_stats.rs, member_rewards.rs), counted where the watch
-  // session starts so every client counts the same; watch time itself is
-  // services/watch_minutes.rs.
-
 
   // Publish the current constraint to the native sizing hook, which applies it
   // INSIDE the OS resize loop: the dragged edge tracks the pointer and the
@@ -1893,15 +1759,9 @@ function App() {
     isVerticalLayout,
   ]);
 
-  // Handle aspect ratio locking when setting changes or chat is resized
   useEffect(() => {
     const adjustWindowForAspectRatio = async () => {
-      // Use refs for values that might be stale in closures
       const lockEnabled = aspectRatioLockEnabledRef.current;
-      // When the current channel's chat is owned by a MultiChat popout, the
-      // in-app chat panel JSX is gone — treat chat as effectively hidden so
-      // the resize calculation shrinks the window and the player fills it
-      // cleanly at 16:9 instead of growing wider than 16:9 with side bars.
       const chatHiddenByPopout = activeChatChannelInPopoutRef.current;
       const currentChatSize = chatHiddenByPopout ? 0 : chatSizeRef.current;
       const currentChatPlacement = chatHiddenByPopout ? 'hidden' : chatPlacementRef.current;
@@ -1910,8 +1770,8 @@ function App() {
       const currentIsMultiNookActive = isMultiNookActiveRef.current;
       const multiNookCount = multiNookSlotsLengthRef.current;
 
-      // Don't adjust if in theater mode - theater mode handles its own sizing.
-      // Vertical screens has no shape to hold (see the native constraint).
+      // Theater mode handles its own sizing; Vertical screens has no shape to
+      // hold (see the native constraint).
       if (theaterMode || !lockEnabled || isVerticalLayoutRef.current || (!currentStreamUrl && !currentIsMultiNookActive)) return;
 
       // Prevent re-entrant calls, and stand down while a placement change is
@@ -1925,7 +1785,6 @@ function App() {
       try {
         const window = getCurrentWindow();
 
-        // Don't adjust if window is maximized
         const isMaximized = await window.isMaximized();
         if (isMaximized) {
           Logger.debug('Window is maximized, skipping aspect ratio adjustment');
@@ -1970,7 +1829,6 @@ function App() {
 
         Logger.debug('[AspectRatio] Calculated new size:', newWidth, newHeight);
 
-        // Only resize if dimensions changed significantly (more than 5px difference)
         const clamped = await clampToWorkArea(newWidth, newHeight, scale);
         if (Math.abs(width - clamped.width) > 5 || Math.abs(height - clamped.height) > 5) {
           Logger.debug('[AspectRatio] Resizing window to:', clamped.width, clamped.height);
@@ -1986,7 +1844,6 @@ function App() {
       }
     };
 
-    // Initial adjustment when settings change
     adjustWindowForAspectRatio();
     // Placement changes are handled by the dedicated placement effect above
     // (which preserves video dimensions). This effect only reacts to chat-drag
@@ -1995,14 +1852,12 @@ function App() {
     // placement toggle and fight the placement handler.
   }, [settings.video_player?.lock_aspect_ratio, chatSize, streamUrl, isTheaterMode, isMultiNookActive, visibleSlotsLength, activeChatChannelInPopout, aspectBarReserve]);
 
-  // Separate effect for the resize listener - only set up once and use refs
   useEffect(() => {
     let debounceTimeout: NodeJS.Timeout | null = null;
     let isMounted = true;
     let unlistenFn: (() => void) | null = null;
 
     const adjustWindowForAspectRatio = async () => {
-      // Use refs for current values
       const lockEnabled = aspectRatioLockEnabledRef.current;
       const chatHiddenByPopout = activeChatChannelInPopoutRef.current;
       const currentChatSize = chatHiddenByPopout ? 0 : chatSizeRef.current;
@@ -2066,11 +1921,9 @@ function App() {
       }
     };
 
-    // Use Tauri API directly
     import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
       const window = getCurrentWindow();
       window.onResized(async () => {
-        // Debounce resize events
         if (debounceTimeout) {
           clearTimeout(debounceTimeout);
         }
@@ -2083,7 +1936,6 @@ function App() {
           // Never react to a resize we performed ourselves, nor to the
           // restore/move traffic of a titlebar drag still in the OS move loop.
           if (Date.now() < selfResizeUntilRef.current || isTitlebarDragActive()) return;
-          // Check refs for current state
           if (aspectRatioLockEnabledRef.current && !isTheaterModeRef.current && (streamUrlRef.current || isMultiNookActiveRef.current)) {
             await adjustWindowForAspectRatio();
           }
@@ -2101,7 +1953,7 @@ function App() {
         clearTimeout(debounceTimeout);
       }
     };
-  }, []); // Empty deps - set up once and use refs for current values
+  }, []);
 
   // The title-bar update indicator follows Rust's periodic check
   // (services/update_watch.rs): shortly after start, then every half hour.
@@ -2141,8 +1993,6 @@ function App() {
     };
   }, []);
 
-  // Page main-thread lateness in the log once a minute, the drawing mode and
-  // the restart offer after a GPU fallback, and the cached-art server's address.
   useEffect(() => {
     void ensureCacheFileServer();
     startPageHeartbeat();
@@ -2177,7 +2027,6 @@ function App() {
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
-      // Fullscreen Chat Resizing (SN-764)
       if (isResizingFsChat) {
         const rawWidth = fsChatSide === 'left' ? e.clientX : window.innerWidth - e.clientX;
         const maxWidth = Math.min(640, Math.max(240, window.innerWidth - 320));
@@ -2185,14 +2034,11 @@ function App() {
         fsDragWidthRef.current = clamped;
         setFsDragWidth(clamped);
       }
-      // Chat Resizing
       else if (isResizing && containerRef.current) {
         const container = containerRef.current;
         const containerRect = container.getBoundingClientRect();
 
         if (chatPlacement === 'right' || chatPlacement === 'left') {
-          // Left dock grows rightward from the left edge; right dock grows
-          // leftward from the right edge.
           const newWidth = chatPlacement === 'left'
             ? e.clientX - containerRect.left
             : containerRect.right - e.clientX;
@@ -2208,18 +2054,13 @@ function App() {
           writeStoredChatSize(chatPlacement, clampedHeight);
         }
       } 
-      // Mod Logs Resizing
       else if (isResizingModLogs) {
         // Mod Logs are always on the opposite side of chat.
-        // If chat is Right, Mod Logs is bottom.
-        // If chat is Bottom, Mod Logs is right.
         if (chatPlacement === 'right' || chatPlacement === 'left') {
-          // Mod logs is at the bottom
           const newHeight = window.innerHeight - e.clientY;
           const clampedHeight = Math.max(150, Math.min(window.innerHeight - 200, newHeight));
           setModLogsSize(clampedHeight);
         } else if (chatPlacement === 'bottom') {
-          // Mod logs is at the right
           const newWidth = window.innerWidth - e.clientX;
           const clampedWidth = Math.max(200, Math.min(800, newWidth));
           setModLogsSize(clampedWidth);
@@ -2269,13 +2110,9 @@ function App() {
     };
   }, [isResizing, isResizingModLogs, isResizingFsChat, fsChatSide, chatPlacement, updateSettings]);
 
-  // The chat pane, rendered identically at both docked layouts below. A
-  // non-Twitch stream routes through MainProviderChat, which feeds ChatWidget
-  // the same `channelOverride` seam MultiChat panes already use.
-  //
-  // MultiNook is the second caller: its active chat can be ANY tile, so the
-  // provider comes from that slot rather than from `currentStream` (which still
-  // describes whatever the solo player last had). Routing here, rather than
+  // MultiNook's active chat can be ANY tile, so the provider comes from that
+  // slot rather than from `currentStream` (which still describes whatever the
+  // solo player last had). Routing here, rather than
   // teaching ChatWidget about providers, is deliberate: a channelOverride inside
   // ChatWidget's MultiNook branch would also flip its hype-train source, its
   // VOD-replay gate and its popout header bits, none of which a grid tile wants.
@@ -2390,8 +2227,6 @@ function App() {
       <ChatWidget />
     );
 
-  // sn-app-shell: the hook a theme's light treatment paints onto (see
-  // styles/theme-prism.css); the room every glass surface sits in.
   return (
     <div className="sn-app-shell relative flex flex-col h-screen bg-background">
       <ErrorBoundary
@@ -2410,9 +2245,6 @@ function App() {
           </div>
         )}
       >
-        {/* The title bar is desktop window chrome: minimise/maximise/close, the
-            drag region and the update pill. None of it means anything on a phone,
-            and it costs ~40px of a screen that has little to spare. */}
         {!IS_MOBILE && <TitleBar />}
       </ErrorBoundary>
       {/* Dynamic Island lives at the app root (not inside the title bar) so it can
@@ -2468,7 +2300,6 @@ function App() {
             sidebar overlaid it stays flat and the drawer does the lifting
             instead. See `html[data-sn-sidebar]` in globals.css. */}
         <div className="sn-content-layer flex-1 relative overflow-hidden">
-          {/* Home View - shown when isHomeActive or no stream */}
           <AnimatePresence onExitComplete={onHomeExitComplete}>
             {(isHomeActive || (!streamUrl && !isLoading && !isMultiNookActive)) && (
               <motion.div
@@ -2512,7 +2343,6 @@ function App() {
             )}
           </AnimatePresence>
 
-          {/* Loading state when starting stream */}
           <AnimatePresence>
             {isLoading && !streamUrl && !isMultiNookActive && (
               <motion.div
@@ -2562,9 +2392,8 @@ function App() {
                     : (chatPlacement === 'bottom' ? 'flex-col' : 'flex-row')
                 } ${isHomeActive ? 'pointer-events-none' : ''}`}
               >
-                
-                {/* Video & Chat Container */}
-                <div 
+
+                <div
                   ref={containerRef}
                   // Marker for the mobile layout layer: on a phone in portrait
                   // the first child (the player) is pinned to a 16:9 band and the
@@ -2651,7 +2480,7 @@ function App() {
                         {/* Wider INVISIBLE hover-catch so the chat reveals before
                             you reach the very edge. Absolute (no reserved flex
                             space) and only while collapsed; it overlays the video
-                            edge. Tune the width to taste. */}
+                            edge. */}
                         {!chatRevealed && (
                           <div
                             aria-hidden="true"
@@ -2758,7 +2587,6 @@ function App() {
                         data-chat-panel="true"
                         {...fsPanelLift}
                         className={`flex-shrink-0 flex flex-col h-full overflow-hidden bg-background ${fsPanelClass}`}
-                        // Vertical screens: no drag size, chat fills the column.
                         style={fsPanelVars ?? (isVerticalLayout ? { height: 'auto', flex: '1 1 0%', minHeight: 0 } : { [isSideChat ? 'width' : 'height']: `${chatSize}px` })}
                       >
                         {fsOverlayActive && (
@@ -2788,7 +2616,6 @@ function App() {
                   )}
                 </div>
 
-                {/* Mod Logs Panel */}
                 <AnimatePresence>
                   {settings.show_mod_logs && (
                     <motion.div
@@ -2798,7 +2625,6 @@ function App() {
                       transition={isResizingModLogs ? { duration: 0 } : { type: 'spring', stiffness: 350, damping: 30 }}
                       className={`flex ${isSideChat ? 'flex-col' : 'flex-row'} flex-shrink-0 relative overflow-hidden`}
                     >
-                      {/* Resizer */}
                       <Tooltip content={isSideChat ? 'Drag to resize mod logs height' : 'Drag to resize mod logs width'} delay={100}>
                         {/* 4px invisible grab area keeps dragging easy; the
                             visible separator is a single 1px hairline. */}
@@ -2839,20 +2665,15 @@ function App() {
       </div>
       </NookStageShownContext.Provider>
       </ErrorBoundary>
-      {/* Bottom tab bar replaces the desktop Sidebar on phones. Rendered as a
-          sibling of the main content inside the h-screen column so it always
-          holds the bottom edge, and hidden while booting so it does not appear
-          over the splash. */}
+      {/* Hidden while booting so it does not appear over the splash. */}
       {IS_MOBILE && !isBooting && (
         <ErrorBoundary componentName="MobileNav">
           <MobileNav />
         </ErrorBoundary>
       )}
-      {/* Boot overlay — sits above the home screen from launch until the initial
-          auth check resolves, then fades out so home eases in. Without it the
-          logged-out nav and empty state flash for a beat before stored
-          credentials are verified. Starts below the 40px title bar so window
-          controls stay live while booting. */}
+      {/* Without the boot overlay the logged-out nav and empty state flash for a
+          beat before stored credentials are verified. It starts below the 40px
+          title bar so window controls stay live while booting. */}
       <AnimatePresence>
         {isBooting && (
           <motion.div

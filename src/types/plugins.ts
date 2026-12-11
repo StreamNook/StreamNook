@@ -9,7 +9,6 @@ export interface GrantedCaps {
   credentials: string[];
   network: string;
   ui: string[];
-  // Named hooks the plugin fills (see HOOKS.md).
   actions?: string[];
   status?: string[];
   provides?: string[];
@@ -46,14 +45,10 @@ export interface SourceInfo {
 }
 
 /**
- * One source's catalogue.
- *
- * `entries` is already filtered to plugins this platform can install, so the
- * UI never offers something that would fail at the final click. `unavailableHere`
- * is how many the filter removed, and it exists because the two empty states
- * need different words: "your sources are unreachable" and "nothing is built
- * for your platform yet" send a user to debug entirely different things, and
- * both otherwise arrive as an empty array.
+ * `entries` is already filtered to plugins this platform can install.
+ * `unavailableHere` is how many the filter removed: "your sources are
+ * unreachable" and "nothing is built for your platform yet" need different
+ * words, and both otherwise arrive as an empty array.
  */
 export interface SourceListing {
   entries: IndexEntry[];
@@ -73,7 +68,6 @@ export interface IndexEntry {
   released_at: string | null;
   author: { name: string; pubkey: string; previous_pubkeys?: string[]; verified?: boolean };
   artifact: { url: string; sha256: string; size?: number; signature_url: string };
-  // Marketplace metadata, all optional and presentation-only.
   icon_url?: string | null;
   banner_url?: string | null;
   readme_url?: string | null;
@@ -87,15 +81,12 @@ export interface IndexEntry {
   official?: boolean;
 }
 
-/** One section of a plugin's CHANGELOG.md, parsed by Rust (newest first). */
 export interface PluginRelease {
   version: string;
   date: string | null;
   body: string;
 }
 
-/** `plugins_fetch_changelog`: whether any source lists the plugin, whether it
- *  carries a changelog, the version the index offers, and the releases. */
 export interface ChangelogReply {
   listed: boolean;
   has_changelog: boolean;
@@ -103,9 +94,8 @@ export interface ChangelogReply {
   releases: PluginRelease[];
 }
 
-/** `plugins_begin_install`: the staged install plus what Rust decided about
- *  consent. `capabilities_changed` is true for a fresh install, an update that
- *  asks for more than the installed version was granted, or a new source. */
+/** `capabilities_changed` is true for a fresh install, an update that asks for
+ *  more than the installed version was granted, or a new source. */
 export interface InstallPreview {
   token: string;
   record: PluginInfo;
@@ -120,15 +110,12 @@ export interface ConsentSubject {
   version: string;
   tier: PluginTier;
   caps: GrantedCaps;
-  /// Source label, shown so the user knows where the add-on comes from.
   sourceName: string;
-  /// True for an unreviewed community source (adds a trust note).
+  /// An unreviewed community source (adds a trust note).
   community: boolean;
-  /// Verb on the confirm button.
   action: 'Install' | 'Enable' | 'Update';
   /// On an update: only what the new version adds, marked "New" in the list.
   newCaps?: GrantedCaps;
-  /// On an update: the offered build comes from a different source.
   sourceChanged?: boolean;
 }
 
@@ -145,8 +132,6 @@ export function compareVersions(a: string, b: string): number {
 
 export interface PanelField {
   key: string;
-  // Generic field types any plugin can declare. The host renders each one
-  // with a rich native control; the plugin never ships UI.
   type:
     | 'toggle'
     | 'number'
@@ -170,7 +155,6 @@ export interface PanelField {
   options?: { value: string; label: string }[];
 }
 
-/** One channel entry stored by a `channel_list` field. */
 export interface PanelChannel {
   channel_id: string;
   channel_login: string;
@@ -241,8 +225,6 @@ export function capabilityLines(caps: GrantedCaps): { text: string; warning: boo
   return lines;
 }
 
-// Neutral, capability-scope labels. The tier is quiet curation metadata, not
-// a risk rating.
 export const TIER_LABEL: Record<PluginTier, string> = {
   A: 'Standard',
   B: 'Extended',

@@ -10,9 +10,8 @@ import { Logger } from '../utils/logger';
 // this only declares the strip's channels and reads their rows back.
 
 export interface TabLive {
-  /** One row per source, in tab order. */
   stats: SourceLive[];
-  /** The same rows by tab key (`makeKey`). */
+  /** Keyed by `makeKey`. */
   byKey: Map<string, SourceLive>;
 }
 

@@ -1,6 +1,3 @@
-// Web-rendered rows (desktop, Android) pick previewable links here; phone rows
-// drawn natively get theirs from Rust (services/link_preview_cache.rs). Both must
-// expand the same hosts, so the two allowlists are held equal.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

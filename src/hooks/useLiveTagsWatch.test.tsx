@@ -95,7 +95,6 @@ const play = async (state: Record<string, unknown>) => {
 
 describe('useLiveTagsWatch', () => {
   it('watches a live Twitch channel live-only and lets go on unmount', async () => {
-    // Fails without the hook: with chat hidden or popped out nothing watched the channel and tag updates were dropped.
     await play({ currentStream: stream(), currentMediaType: 'live', offlineRoom: null });
     await mount();
     expect(calls('watch_channel_state')).toEqual([
@@ -106,7 +105,6 @@ describe('useLiveTagsWatch', () => {
   });
 
   it('takes no watch for Kick, a VOD, an offline room or a stream without its user id', async () => {
-    // Fails without the gate: a Kick login or a VOD row would be watched as a Twitch channel.
     for (const state of [
       { currentStream: stream({ provider: 'kick' }), currentMediaType: 'live', offlineRoom: null },
       { currentStream: stream(), currentMediaType: 'video', offlineRoom: null },
@@ -122,7 +120,6 @@ describe('useLiveTagsWatch', () => {
   });
 
   it('keeps the watch through a live rewind', async () => {
-    // Fails with a `!vodPlayback` gate: every live rewind dropped the watch and took it again.
     await play({ currentStream: stream(), currentMediaType: 'live', offlineRoom: null });
     await mount();
     await play({ vodPlayback: { video_id: '1' }, liveRewind: { channel: 'xqc', videoId: '1' } });
@@ -144,7 +141,6 @@ describe('useLiveTagsWatch', () => {
 
 describe('VideoPlayer wiring (source pins)', () => {
   it('calls the watch in its body and renders the tag line inside the info overlay', () => {
-    // Fails without the wiring: the hook and the leaf exist but nothing mounts them.
     const src = repo('src/components/VideoPlayer.tsx');
     const body = src.indexOf('const VideoPlayer = () => {');
     const hook = src.indexOf('\n  useLiveTagsWatch();\n');
@@ -164,7 +160,6 @@ describe('VideoPlayer wiring (source pins)', () => {
   });
 
   it('the watch gates on the media type, never on a VOD flag', () => {
-    // Fails with a `!vodPlayback` gate: a live rewind hid the chips and dropped the watch.
     const hook = repo('src/hooks/useLiveTagsWatch.ts');
     expect(hook).toContain('liveTagsApply(');
     expect(hook).not.toContain('vodPlayback');

@@ -10,7 +10,6 @@ interface CachedCosmetics {
   seventvUserId?: string;
 }
 
-// Full profile cache structure - includes all badge types
 export interface CachedProfile {
   userId: string;
   username: string;
@@ -37,10 +36,6 @@ export interface CachedProfile {
   wornAnswered?: boolean;
 }
 
-// Small bounded LRU. Touch-on-hit keeps recently-used entries warm; least-recently
-// used falls off when size exceeds maxSize. Designed to match the Map subset this
-// module needs (get / set / clear / size). Exported so other services (emojiService
-// for one) can reuse the same shape rather than re-implementing it.
 export class LruMap<K, V> {
   private map = new Map<K, V>();
   constructor(private maxSize: number) {}
@@ -65,13 +60,6 @@ export class LruMap<K, V> {
   get size(): number { return this.map.size; }
 }
 
-// Self-healing on transient 7TV failures. A "hard fail" (network error /
-// 5xx / retry-exhausted) used to live in cache for the whole session,
-// stranding the user without a paint until restart. We now mark hard-fail
-// results with a timestamp and re-fetch on the next read after the TTL.
-// Successful responses (including legitimate "user has no 7TV" answers) do
-// NOT get this mark — they ride the normal LRU indefinitely, since they're
-// stable answers that don't need to be re-asked.
 const HARD_FAIL_RETRY_MS = 30_000;
 const HARD_FAIL_MAX_ENTRIES = 2000;
 const hardFailTimestamps = new Map<string, number>();
@@ -110,12 +98,9 @@ const staleUsers = new Set<string>();
 // the whole session, defeating the 30s self-heal above.
 export const isUserCosmeticsHardFailed = (userId: string): boolean => hasHardFailMark(userId);
 
-// Whether the cached cosmetics are worth drawing: a real answer, or the kept
-// one standing in for a failure. A failure with nothing kept is not.
 export const isUserCosmeticsUsable = (userId: string): boolean =>
   !hasHardFailMark(userId) || staleUsers.has(userId);
 
-// A kept answer drawn on a row whose retry window has passed: ask 7TV again.
 export const isUserCosmeticsRecheckDue = (userId: string): boolean =>
   staleUsers.has(userId) && isHardFailExpired(userId);
 
@@ -148,8 +133,6 @@ function publishCosmetics(userId: string, cosmetics: CachedCosmetics, hardFail =
   } else {
     hardFailTimestamps.delete(userId);
     staleUsers.delete(userId);
-    // Persist OUR OWN accounts' cosmetics (never a hard-fail empty) so chat paints
-    // the right paint/badge on frame one next launch, per account we've added.
     if (ownCosmeticAccounts.has(userId)) persistOwnCosmetics(userId);
   }
   for (const listener of cosmeticsListeners) {
@@ -206,15 +189,8 @@ export function registerOwnCosmeticAccounts(userIds: string[]): void {
   }
 }
 
-/**
- * Drop a user's cached cosmetics so the next read fetches fresh.
- * Use when the user changes their own paint/badge — the LRU entry would
- * otherwise serve the stale selection until LRU eviction.
- */
 export function invalidateUserCosmetics(userId: string): void {
   inMemoryCosmeticsCache.delete(userId);
-  // The full-profile cache embeds the same paints/badges, so it must be cleared
-  // too or the profile overlay keeps serving the old paint after a change.
   inMemoryProfileCache.delete(userId);
   hardFailTimestamps.delete(userId);
   staleUsers.delete(userId);
@@ -369,9 +345,6 @@ export async function revalidateOwnCosmetics(userId: string): Promise<void> {
   }
 }
 
-// Caps sized for a heavy viewing session. Profile entries are the largest
-// (badges + paints + IVR), so cap them tighter. Cosmetic / badge entries are
-// smaller — 512 covers ~all active chatters in a busy channel.
 const inMemoryCosmeticsCache = new LruMap<string, CachedCosmetics>(512);
 const inMemoryThirdPartyBadgesCache = new LruMap<string, any[]>(512);
 const inMemoryTwitchBadgesCache = new LruMap<string, any[]>(512);
@@ -386,65 +359,45 @@ const compactTwitchBadges = (badges: any[]): any[] =>
 const compactThirdPartyBadges = (badges: any[]): any[] =>
   badges.map(({ link: _link, ...rest }) => rest);
 
-// Track pending requests to prevent duplicate fetches
 const pendingCosmeticsRequests = new Map<string, Promise<CosmeticsAnswer>>();
 const pendingThirdPartyBadgesRequests = new Map<string, Promise<any[]>>();
 const pendingTwitchBadgesRequests = new Map<string, Promise<any[]>>();
 const pendingProfileRequests = new Map<string, Promise<CachedProfile>>();
 
-/**
- * Get cosmetics from synchronous in-memory cache (instant, no async)
- * Returns null if not in memory cache - use this for initial state
- */
 export function getCosmeticsFromMemoryCache(userId: string): CachedCosmetics | null {
   const cached = inMemoryCosmeticsCache.get(userId);
   if (!cached) return null;
-  // Treat hard-failed entries as a miss once their retry TTL has elapsed,
-  // so the caller (chat addUser, autocomplete, etc.) re-fetches on demand.
   if (hasHardFailMark(userId) && isHardFailExpired(userId)) {
     return null;
   }
   return cached;
 }
 
-/** Cosmetics plus whether this very read hard-failed (decided with the read). */
 interface CosmeticsAnswer {
   data: CachedCosmetics;
   hardFail: boolean;
 }
 
-/**
- * Get cosmetics for a user - memory cache -> API fetch with deduplication
- * Image caching is handled by the seventvService internally
- */
 export async function getCosmeticsWithFallback(userId: string): Promise<CachedCosmetics> {
   return (await getCosmeticsAnswer(userId)).data;
 }
 
 async function getCosmeticsAnswer(userId: string): Promise<CosmeticsAnswer> {
-  // 1. Try in-memory cache first (instant, synchronous). A hard-failed entry
-  //    past its retry TTL is treated as a miss so a transient 7TV failure
-  //    earlier in the session doesn't strand the user without a paint.
   const memoryCached = inMemoryCosmeticsCache.get(userId);
   if (memoryCached && !(hasHardFailMark(userId) && isHardFailExpired(userId))) {
     return { data: memoryCached, hardFail: hasHardFailMark(userId) };
   }
 
-  // 2. Check if there's already a pending request for this user (dedupe)
   const pendingRequest = pendingCosmeticsRequests.get(userId);
   if (pendingRequest) {
     return pendingRequest;
   }
 
-  // 3. Create a new request and track it
   const request = (async (): Promise<CosmeticsAnswer> => {
     try {
-      // Fetch from API. seventvService returns a wrapper that flags hard
-      // failures vs. successful responses (including legitimate empties).
       const { getUserCosmetics } = await import('./seventvService');
       const { data, hardFail, stale } = await getUserCosmetics(userId);
 
-      // Publish so listeners (chatUserStore et al.) react.
       publishCosmetics(userId, data, hardFail, stale === true);
 
       return { data, hardFail };
@@ -457,9 +410,6 @@ async function getCosmeticsAnswer(userId: string): Promise<CosmeticsAnswer> {
   return request;
 }
 
-/**
- * Get Twitch badges for a user - memory cache -> API fetch with deduplication
- */
 export async function getTwitchBadgesWithFallback(
   userId: string,
   username: string,
@@ -468,19 +418,16 @@ export async function getTwitchBadgesWithFallback(
 ): Promise<any[]> {
   const cacheKey = `${userId}-${channelId}`;
 
-  // 1. Try in-memory cache first (instant, synchronous)
   const memoryCached = inMemoryTwitchBadgesCache.get(cacheKey);
   if (memoryCached) {
     return memoryCached;
   }
 
-  // 2. Check if there's already a pending request for this user (dedupe)
   const pendingRequest = pendingTwitchBadgesRequests.get(cacheKey);
   if (pendingRequest) {
     return pendingRequest;
   }
 
-  // 3. Create a new request and track it
   const request = (async (): Promise<any[]> => {
     try {
       const { getAllUserBadges } = await import('./badgeService');
@@ -488,12 +435,10 @@ export async function getTwitchBadgesWithFallback(
 
       const uniqueBadges = new Map<string, any>();
 
-      // Add display badges first
       badgeData.displayBadges.forEach((badge: any) => {
         uniqueBadges.set(badge.id, badge);
       });
 
-      // Add earned badges that aren't already displayed
       badgeData.earnedBadges.forEach((badge: any) => {
         if (!uniqueBadges.has(badge.id)) {
           uniqueBadges.set(badge.id, badge);
@@ -504,7 +449,6 @@ export async function getTwitchBadgesWithFallback(
 
       Logger.debug(`[cosmeticsCache] Resolved ${result.length} total Twitch badges for ${username}`);
 
-      // Store in memory cache for this session
       inMemoryTwitchBadgesCache.set(cacheKey, result);
 
       return result;
@@ -517,10 +461,6 @@ export async function getTwitchBadgesWithFallback(
   return request;
 }
 
-/**
- * Get full profile from synchronous in-memory cache (instant, no async)
- * Returns null if not in memory cache
- */
 export function getProfileFromMemoryCache(userId: string): CachedProfile | null {
   return inMemoryProfileCache.get(userId) || null;
 }
@@ -528,37 +468,28 @@ export function getProfileFromMemoryCache(userId: string): CachedProfile | null 
 /** Whether both 7TV reads of a cached profile answered (older entries have no flags). */
 const isFullyAnswered = (p: CachedProfile): boolean => p.inventoryAnswered !== false && p.wornAnswered !== false;
 
-/**
- * Get full profile data with cache-first strategy
- * Returns cached data immediately if available, then refreshes in background
- */
 export async function getFullProfileWithFallback(
   userId: string,
   username: string,
   channelId?: string,
   channelName?: string
 ): Promise<CachedProfile> {
-  // 1. Try in-memory cache first (instant, synchronous). A profile that 7TV
-  //    did not fully answer is kept only for the hard-fail retry window.
+  // A profile that 7TV did not fully answer is kept only for the hard-fail retry window.
   const memoryCached = inMemoryProfileCache.get(userId);
   if (memoryCached && (isFullyAnswered(memoryCached) || Date.now() - memoryCached.lastUpdated < HARD_FAIL_RETRY_MS)) {
     return memoryCached;
   }
 
-  // 2. Check if there's already a pending request for this user (dedupe)
   const pendingRequest = pendingProfileRequests.get(userId);
   if (pendingRequest) {
     return pendingRequest;
   }
 
-  // 3. Create a new request and track it
   const request = (async (): Promise<CachedProfile> => {
     try {
       const effectiveChannelId = channelId || userId;
       const effectiveChannelName = channelName || username;
 
-      // Fetch badge data from unified service and 7TV cosmetics in parallel
-      // Use getAllUserBadgesWithEarned for profile overlays to get full earned badge collection
       const { getAllUserBadgesWithEarned } = await import('./badgeService');
       // Profile surfaces LIST what an account owns (the cosmetics picker, the
       // attainables overlay), so this one path pays the full inventory query.
@@ -589,8 +520,6 @@ export async function getFullProfileWithFallback(
       });
       const twitchBadges = compactTwitchBadges(Array.from(uniqueTwitchBadges.values()));
 
-      // Third-party badges come from the unified service (FFZ, Chatterino, Homies)
-      // They're already in the correct format with imageUrl from badgeService.ts
       const thirdPartyBadges = compactThirdPartyBadges(badgeData.thirdPartyBadges || []);
 
       Logger.debug(`[cosmeticsCache] Fetched ${twitchBadges.length} Twitch badges and ${thirdPartyBadges.length} third-party badges for ${username}`);
@@ -609,12 +538,11 @@ export async function getFullProfileWithFallback(
         wornAnswered: sevenTv.wornAnswered,
       };
 
-      // Also cache individual components
       const twitchCacheKey = `${userId}-${effectiveChannelId}`;
       inMemoryTwitchBadgesCache.set(twitchCacheKey, twitchBadges);
       inMemoryThirdPartyBadgesCache.set(userId, thirdPartyBadges);
 
-      // Store in memory cache for this session. A profile 7TV failed for keeps
+      // A profile 7TV failed for keeps
       // its flags and is served only for the retry window (see the hit check
       // above), so a reopen after 7TV recovers reads again.
       inMemoryProfileCache.set(userId, profile);
@@ -629,9 +557,6 @@ export async function getFullProfileWithFallback(
   return request;
 }
 
-/**
- * Clear in-memory caches (useful for testing or channel switch)
- */
 export function clearCosmeticsMemoryCache(): void {
   inMemoryCosmeticsCache.clear();
   hardFailTimestamps.clear();

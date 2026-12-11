@@ -1,9 +1,6 @@
-// useCommandPaletteHotkey — window-level Ctrl/Cmd+K listener that toggles the
-// palette. Mount once per window (main App + each MultiChat popout). Listens at
-// the window level (capture phase) so it works even when focus is in a chat
-// input or settings dialog. Browser default for Ctrl+K is "focus the address
-// bar" — that's a no-op inside a Tauri WebView, but we preventDefault anyway
-// so embedded webviews behave consistently.
+// Window-level Ctrl/Cmd+K listener that toggles the palette. Mount once per
+// window (main App + each MultiChat popout). Listens in the capture phase so it
+// works even when focus is in a chat input or settings dialog.
 
 import { useEffect } from 'react';
 import { useAppStore } from '../stores/AppStore';

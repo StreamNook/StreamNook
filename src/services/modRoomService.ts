@@ -1,20 +1,15 @@
-// Mod-room WebSocket client. Trades the scoped Twitch token (held in Rust) for a
-// short-lived room token via the `modroom_get_room_token` command, opens the room
-// socket, and keeps it alive: it re-mints + reconnects before the token expires
-// (the token TTL is the server's revocation window) and on a server-side expiry
-// close (code 4001). A denial on (re)mint surfaces through `onDenied` so the UI
-// can prompt a reconnect or an upsell instead of silently dropping.
+// Mod-room WebSocket client: trades the scoped Twitch token (held in Rust) for a
+// short-lived room token, opens the room socket, and re-mints + reconnects before
+// the token expires (its TTL is the server's revocation window) or on a 4001 close.
+// A denial on (re)mint surfaces through `onDenied`.
 
 import { invoke } from '@tauri-apps/api/core';
 
 const WS_BASE = 'wss://modroom.streamnook.app/room';
 const HTTP_BASE = 'https://modroom.streamnook.app';
 
-// Re-mint this many ms before the token expires so the handoff never gaps.
 const REFRESH_LEAD_MS = 60_000;
 const RECONNECT_BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
-// Transient mint failures (network down, Twitch/Supabase blip) retry this many
-// times with backoff before surfacing the terminal error pane.
 const MAX_MINT_RETRIES = 6;
 const PING_INTERVAL_MS = 30_000;
 // The room auto-answers `ping` with `pong`, so silence this long means a
@@ -30,9 +25,8 @@ export interface ModRoomChat {
   login: string;
   role: ModRoomRole;
   body: string;
-  /** Image attachment URL (served by the worker /file route), if any. */
   attachment?: string;
-  /** Unix ms when last edited, if it has been. */
+  /** Unix ms. */
   editedAt?: number;
 }
 
@@ -40,7 +34,6 @@ export interface ModRoomMember {
   userId: string;
   login: string;
   role: ModRoomRole;
-  /** Whether any of this member's connections is actively viewing the room. */
   active?: boolean;
 }
 
@@ -52,9 +45,8 @@ export interface ModRoomHandlers {
   onState?: (state: ModRoomState) => void;
   /** The per-channel room key (base64), delivered with each (re)mint. */
   onKey?: (roomKeyB64: string) => void;
-  /** The caller's own identity (for "edit own message" + mention detection). */
   onIdentity?: (identity: { userId: string; login: string }) => void;
-  /** A message was edited (id, new ciphertext body, edited timestamp). */
+  /** The new ciphertext body and edited timestamp. */
   onEdit?: (id: string, body: string, editedAt: number) => void;
   onHistory?: (messages: ModRoomChat[]) => void;
   onChat?: (message: ModRoomChat) => void;
@@ -78,12 +70,10 @@ interface RoomTokenResp {
 
 export interface ModRoomController {
   send: (body: string, attachment?: string) => void;
-  /** Replace an existing message's ciphertext body (only the author's own). */
+  /** Only the author's own message. */
   edit: (id: string, body: string) => void;
   sendTyping: () => void;
-  /** Report whether this client is actively viewing the room (presence dot). */
   sendFocus: (active: boolean) => void;
-  /** Upload attachment bytes (encrypted or an image) and resolve to its URL. */
   upload: (body: BodyInit, contentType: string) => Promise<string>;
   close: () => void;
 }
@@ -93,7 +83,6 @@ export function connectModRoom(channelId: string, handlers: ModRoomHandlers): Mo
   let closed = false;
   let backoffIndex = 0;
   let mintFailures = 0;
-  // Latest room token, kept so uploads can authenticate without the WS.
   let currentToken = '';
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -113,8 +102,6 @@ export function connectModRoom(channelId: string, handlers: ModRoomHandlers): Mo
     }
   };
 
-  // Ping on a timer; if the room goes quiet, close the socket so the onclose
-  // path drives recovery.
   const startPinging = (socket: WebSocket) => {
     stopPinging();
     lastInboundAt = Date.now();
@@ -131,7 +118,7 @@ export function connectModRoom(channelId: string, handlers: ModRoomHandlers): Mo
       try {
         socket.send('ping');
       } catch {
-        // send failed; the liveness check recycles on the next tick
+        // the liveness check recycles on the next tick
       }
     }, PING_INTERVAL_MS);
   };
@@ -166,7 +153,6 @@ export function connectModRoom(channelId: string, handlers: ModRoomHandlers): Mo
       resp = await invoke<RoomTokenResp>('modroom_get_room_token', { channelId });
     } catch (e) {
       const reason = String(e);
-      // Authoritative denials are terminal until the user acts.
       if (reason === 'needs_connect' || reason === 'not_moderator' || reason === 'not_entitled') {
         handlers.onDenied?.(reason as ModRoomDenial);
         setState('closed');
@@ -179,8 +165,7 @@ export function connectModRoom(channelId: string, handlers: ModRoomHandlers): Mo
         setState('closed');
         return;
       }
-      // Transient (network down, twitch_unavailable, entitlement_unavailable...):
-      // retry with backoff before giving up on a terminal error pane.
+      // Transient (network down, twitch_unavailable, entitlement_unavailable...).
       if (!closed && mintFailures < MAX_MINT_RETRIES) {
         mintFailures += 1;
         scheduleReconnect();
@@ -219,7 +204,6 @@ export function connectModRoom(channelId: string, handlers: ModRoomHandlers): Mo
           }
         }
       }
-      // Re-mint ahead of expiry; the new socket replaces this one seamlessly.
       const lead = Math.max(5_000, resp.ttl * 1000 - REFRESH_LEAD_MS);
       refreshTimer = setTimeout(open, lead);
     };
@@ -227,7 +211,6 @@ export function connectModRoom(channelId: string, handlers: ModRoomHandlers): Mo
     socket.onmessage = (ev) => {
       lastInboundAt = Date.now();
       const raw = ev.data as string;
-      // Heartbeat reply from the room's auto-response; not JSON.
       if (raw === 'pong') return;
 
       let data: { t?: string; messages?: ModRoomChat[]; members?: ModRoomMember[] } & Partial<ModRoomChat> & {
@@ -269,8 +252,8 @@ export function connectModRoom(channelId: string, handlers: ModRoomHandlers): Mo
       // would spawn a redundant connect loop beside the healthy socket, and it
       // must not touch the current socket's ping timer either.
       if (closed || !isCurrent) return;
-      // 4001 = server closed because the room token expired. Re-mint immediately
-      // (this is also where a now-demoted user gets denied instead of let back in).
+      // 4001: the server closed because the room token expired. Re-minting is also
+      // where a now-demoted user gets denied instead of let back in.
       if (ev.code === 4001) {
         void open();
       } else {
@@ -279,7 +262,7 @@ export function connectModRoom(channelId: string, handlers: ModRoomHandlers): Mo
     };
 
     socket.onerror = () => {
-      // The close handler drives recovery; nothing extra needed here.
+      // The close handler drives recovery.
     };
   };
 
@@ -347,7 +330,6 @@ function loadModSet(): Record<string, true> {
 export function isCachedModerator(channelId?: string | null): boolean {
   return !!channelId && loadModSet()[channelId] === true;
 }
-/** Forget every cached "moderates here" flag (used on disconnect). */
 export function clearModeratedCache(): void {
   try {
     localStorage.removeItem(MOD_CACHE_KEY);
@@ -358,7 +340,7 @@ export function clearModeratedCache(): void {
 export function setCachedModerator(channelId: string | null | undefined, isMod: boolean): void {
   if (!channelId) return;
   const set = loadModSet();
-  if (isMod === (set[channelId] === true)) return; // no change
+  if (isMod === (set[channelId] === true)) return;
   if (isMod) set[channelId] = true;
   else delete set[channelId];
   try {
@@ -368,9 +350,6 @@ export function setCachedModerator(channelId: string | null | undefined, isMod: 
   }
 }
 
-// Listeners notified whenever the moderated-channel list is (re)resolved, so the
-// surfaces that cache it (the MultiChat Chat/Mods toggle + picker, the main chat
-// toggle) refresh the instant consent lands instead of waiting for a restart.
 type ModeratedListener = (ids: string[]) => void;
 const moderatedListeners = new Set<ModeratedListener>();
 export function subscribeModeratedChannels(fn: ModeratedListener): () => void {
@@ -380,9 +359,7 @@ export function subscribeModeratedChannels(fn: ModeratedListener): () => void {
   };
 }
 
-// The account's moderated channel ids (Helix, via the scoped token). Cached per
-// session; also seeds the per-channel cache so toggles resolve instantly. Returns
-// [] when not connected (caller falls back to per-channel detection).
+// Returns [] when not connected (the caller falls back to per-channel detection).
 let moderatedPromise: Promise<string[]> | null = null;
 export function loadModeratedChannelIds(force = false): Promise<string[]> {
   if (!moderatedPromise || force) {
@@ -409,10 +386,8 @@ export function loadModeratedChannelIds(force = false): Promise<string[]> {
   return moderatedPromise;
 }
 
-/** Run the one-time scoped consent. Resolves to the connected login on success.
- *  On success the moderated list is force-refreshed: the pre-consent fetch came
- *  back empty and was memoized, so without this the toggle/picker would stay
- *  hidden until the app restarts. Subscribers repopulate as soon as it resolves. */
+/** Resolves to the connected login. The moderated list is force-refreshed on
+ *  success because the pre-consent fetch came back empty and was memoized. */
 export async function connectModRoomConsent(): Promise<string | null> {
   const res = await invoke<{ connected: boolean; login: string | null }>('modroom_connect');
   if (res.connected) {

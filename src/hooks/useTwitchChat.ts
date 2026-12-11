@@ -1,18 +1,4 @@
-// Backwards-compatible thin wrapper around the per-channel chatConnectionStore.
-//
-// Historically this file owned ~1200 lines of WebSocket bridge code, message
-// routing, optimistic-send replacement, reconnect/health-check logic, and per-
-// channel cache state — all scoped to a single "current channel." That logic
-// now lives in `src/stores/chatConnectionStore.ts` and supports concurrent
-// channels (one IRC connection, N reference-counted subscribers).
-//
-// This hook preserves the exact return shape ChatWidget consumes so the main
-// app continues to work without any caller-side changes:
-//
-//   const { messages, connectChat, sendMessage, isConnected, error, setPaused,
-//           deletedMessageIds, clearedUserContexts, roomState, userBadges }
-//     = useTwitchChat();
-//
+// Thin wrapper around the per-channel chatConnectionStore for the main chat widget.
 // New code (MultiChat tabs, etc.) should call the store directly via
 // `useChannelChat(channel)` + `acquireChannel` / `releaseChannel`.
 
@@ -31,20 +17,15 @@ import {
 import { Logger } from '../utils/logger';
 import { throwIfSlowModeRefused } from '../stores/chatSlowModeStore';
 
-// Re-export the moderation type so existing imports (`useTwitchChat`-relative)
-// keep working: ChatWidget pulls this from various places.
 export type { ModerationContext, ClearedUserEntry, RoomState } from '../stores/chatConnectionStore';
 
-// C7 checkpoint C: the snapshot fields (messages, renderToken, deletion
-// marks, liveMessageCount) left this shape - the self-subscribing
-// ChatMessagesPanel and PausedNewCount own them now, so the widget's parent
-// no longer re-renders per chat flush. This hook returns actions + the
-// low-frequency meta the chrome renders.
+// The snapshot fields live in the self-subscribing ChatMessagesPanel and
+// PausedNewCount, so the widget's parent does not re-render per chat flush. This
+// hook returns actions + the low-frequency meta the chrome renders.
 export interface UseTwitchChatReturn {
   connectChat: (channel: string, roomId?: string) => Promise<void>;
   // `userInfo` is optional only so this shares a call signature with the
-  // provider send path (which needs no Twitch identity). The Twitch send below
-  // still requires it and bails without it, so no caller behavior changes.
+  // provider send path (which needs no Twitch identity).
   // Resolves `false` when nothing went out (no channel, no identity, the room
   // not connected), so the composer keeps the text instead of losing it.
   sendMessage: (
@@ -62,18 +43,16 @@ export interface UseTwitchChatReturn {
 }
 
 /**
- * The channel one chat surface holds, and the release that balances it.
+ * The channel is owned BEFORE its acquire is awaited, so an unmount while the
+ * first connect is still in flight (closing a stream or an offline room right
+ * after opening it) releases it instead of leaking the slice at one reference,
+ * which would make the next open take the store's "+1 ref" path and never
+ * connect.
  *
- * The channel is owned BEFORE its acquire is awaited. It used to be recorded
- * only once the acquire resolved, so an unmount while the first connect was
- * still in flight (closing a stream or an offline room right after opening
- * it) released nothing: the slice leaked at one reference, and the next open
- * of that channel took the store's "+1 ref" path and never connected.
- *
- * Owning it early means the unmount of StrictMode's replayed mount (setup,
- * cleanup, setup on the same instance, in dev) now really lets go, and the
- * widget never asks for the channel a second time. `resume` takes back what
- * that cleanup let go.
+ * Owning it early also means the unmount of StrictMode's replayed mount (setup,
+ * cleanup, setup on the same instance, in dev) really lets go, and the widget
+ * never asks for the channel a second time. `resume` takes back what that
+ * cleanup let go.
  */
 export function createChannelOwner() {
   let current: string | null = null;
@@ -86,10 +65,9 @@ export function createChannelOwner() {
       parked = null;
       const previous = current;
       if (previous === target) {
-        // Same channel: refresh the room id only if a new one was provided.
         // Acquiring again is idempotent (just bumps the ref count) but also
-        // updates the channelId if it was null before. Pair it with a release
-        // so the ref count stays balanced.
+        // updates the channelId if it was null before, so it is paired with a
+        // release to keep the ref count balanced.
         if (roomId) {
           currentRoomId = roomId;
           await acquireChannel(target, roomId);
@@ -97,8 +75,7 @@ export function createChannelOwner() {
         }
         return;
       }
-      // Switching channels: acquire the new one first (so the bridge stays up
-      // if it's the same Rust connection), then release the previous.
+      // Acquire the new channel first so the bridge stays up if it's the same Rust connection.
       current = target;
       currentRoomId = roomId ?? null;
       try {
@@ -126,10 +103,6 @@ export function createChannelOwner() {
 }
 
 export const useTwitchChat = (): UseTwitchChatReturn => {
-  // Which channel this hook instance owns. The shim acquires on connectChat()
-  // and releases on unmount or on switching channels, routed through the
-  // ref-counted store so multiple consumers (MultiChat + main app) share one
-  // underlying IRC connection.
   const [owner] = useState(createChannelOwner);
   // Render-side mirror of the owned channel: the meta selector needs it during
   // render. Set as soon as a switch starts, so a connect that fails shows its
@@ -165,8 +138,6 @@ export const useTwitchChat = (): UseTwitchChatReturn => {
         Logger.warn('[useTwitchChat] sendMessage called with no active channel');
         return false;
       }
-      // A Twitch send needs the sender identity for the optimistic echo, so a
-      // missing one is a caller bug rather than something to paper over.
       if (!userInfo) {
         Logger.warn('[useTwitchChat] sendMessage called without user info');
         return false;
@@ -191,8 +162,7 @@ export const useTwitchChat = (): UseTwitchChatReturn => {
     [owner],
   );
 
-  // Release on unmount so the store's ref count drops cleanly. StrictMode
-  // replays a mount on this same instance: the replayed setup takes back what
+  // StrictMode replays a mount on this same instance: the replayed setup takes back what
   // its cleanup let go, since the widget will not ask for the channel again.
   useEffect(() => {
     void owner.resume()?.catch((err: unknown) => Logger.error('[useTwitchChat] resume failed:', err));

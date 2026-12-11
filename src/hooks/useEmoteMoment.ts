@@ -1,9 +1,7 @@
 // The chat's emote of the moment, the emote button's face. Rust counts it
-// (`services/emote_moment.rs`) from every row any window receives and sends a
-// change as `emote-moment`; this hook asks once for its chat and then follows
-// the events for that chat's key. The key is Rust's, returned by the ask: the
-// page never builds one (two key spaces must never meet). Every ordering rule
-// lives in `createMomentHolder`, which is tested on its own.
+// (`services/emote_moment.rs`) and sends a change as `emote-moment`; this hook
+// asks once, then follows the events for the key the ask returns. The page
+// never builds a key (two key spaces must never meet).
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -63,11 +61,7 @@ export function createMomentHolder() {
   };
 }
 
-/**
- * The emote of the moment of the chat named by `provider` and `channel` (as
- * the composer names it to its emote matching), or null in a quiet chat.
- * Mounted inside the button, so a change re-renders only the button.
- */
+/** `provider` and `channel` name the chat as the composer names it to its emote matching; null in a quiet chat. */
 export function useEmoteMoment(provider: ProviderId | null, channel: string | null | undefined): MomentEmote | null {
   const asked = provider && channel ? `${provider}\n${channel}` : '';
   const [shown, setShown] = useState<{ asked: string; emote: MomentEmote | null }>({ asked: '', emote: null });

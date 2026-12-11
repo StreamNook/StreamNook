@@ -1,8 +1,7 @@
 // Hands images to Rust's disk-cache fill (services/asset_cache_queue.rs) and
-// hears back where they landed. Rust keeps one queue per kind for every window,
-// dedupes across them, and paces the downloads; this only batches a window's
-// requests into one call per tick and passes arrivals to the service that keeps
-// that kind's lookup map (emotes, 7TV cosmetics, Twitch badges, StreamNook art).
+// hears back where they landed. This batches a window's requests into one call
+// per tick and passes arrivals to the service that keeps that kind's lookup map
+// (emotes, 7TV cosmetics, Twitch badges, StreamNook art).
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
@@ -51,7 +50,6 @@ function ensureListening(): Promise<unknown> {
   return listening;
 }
 
-/** Where a kind's arrivals go: the service's own id -> path map. */
 export function onAssetsCached(kind: AssetKind, sink: Sink): void {
   sinks.set(kind, sink);
   void ensureListening();
@@ -72,11 +70,7 @@ async function flush(): Promise<void> {
   }
 }
 
-/**
- * Ask for a file to be cached on disk. Cheap to call on every render: repeats
- * within a window are dropped here, and repeats across windows in Rust.
- * Priority requests (search results, what the user is looking at) go first.
- */
+/** Cheap to call on every render: repeats within a window are dropped here, across windows in Rust. */
 export function requestAssetCaching(kind: AssetKind, id: string, url: string, priority = false): void {
   if (!features.assetDiskCache || !id || !url) return;
   const key = `${kind}:${id}`;
@@ -104,7 +98,6 @@ export function setAssetCacheBurst(active: boolean): void {
   invoke('asset_cache_set_burst', { active }).catch((e) => Logger.debug('[AssetCache] burst toggle failed:', e));
 }
 
-/** Forget what this window asked for, after a cache clear. */
 export function forgetAssetRequests(kind: AssetKind): void {
   const prefix = `${kind}:`;
   for (const key of requestedAt.keys()) {

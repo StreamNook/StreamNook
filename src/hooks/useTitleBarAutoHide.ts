@@ -30,7 +30,6 @@ export const useTitleBarAutoHide = (): boolean => {
   const hideWhileWatchingChosen = useAppStore(
     (s) => s.settings.video_player?.hide_title_bar_while_watching === true,
   );
-  // Vertical screens keeps only the video and chat on screen by default.
   const verticalHides = useVerticalHidesTitleBar();
   const hideWhileWatching = hideWhileWatchingChosen || verticalHides;
   const watching = useAppStore((s) =>

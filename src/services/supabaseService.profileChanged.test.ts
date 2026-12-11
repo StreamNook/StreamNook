@@ -1,13 +1,7 @@
-// Rust caches the member sheet and rebuilds it when told a member's profile
-// changed. One write still goes straight from the webview to Supabase instead of
-// through Rust: the hidden-sections fallback when the site API is unreachable. It
-// tells Rust once it has landed; a failed write tells nobody. (Accolades are no
-// longer written from here: Rust saves them and tells itself.)
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   upsertError: null as { message: string } | null,
-  /** Every command the webview invoked, with its arguments. */
   invoked: [] as Array<[string, unknown]>,
   /** What `streamnook_api_post` does: 'throw' sends the write to the direct fallback. */
   api: 'throw' as 'throw' | 'ok',

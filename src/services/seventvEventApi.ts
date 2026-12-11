@@ -1,16 +1,8 @@
 // Frontend side of the 7TV EventAPI bridge.
 //
-// The Rust seventv_eventapi service holds one shared WebSocket and emits
-// `7tv://emote-set-update` to every window when a channel's 7TV emote set
-// changes live. Each window applies it to ITS OWN per-window emote cache and
-// injects the in-chat notice into its own chat store, so main and any MultiChat
-// popout showing the channel both update independently.
-//
-// The payload carries the COMPOSED delta (rows to drop, rows to add), computed
-// once in Rust with the dictionary's precedence rules, so a window patches its
-// cached set in place and fetches nothing. The old path refetched the whole
-// channel document per change; on a large channel that is 14 MB, and when the
-// fetch failed the picker was left holding a globals-only set (2026-09-07).
+// Rust emits `7tv://emote-set-update` to every window when a channel's 7TV
+// emote set changes live; each window patches its own emote cache and injects
+// the in-chat notice into its own chat store.
 
 import {
   applyChannelEmoteDelta,
@@ -28,7 +20,7 @@ import { Logger } from '../utils/logger';
 
 export interface EmoteSetUpdatePayload {
   channel: string; // lowercase channel key (login / slug / identifier)
-  channel_id: string; // the platform's own channel id
+  channel_id: string;
   platform?: string; // 'twitch' (default) | 'kick' | 'youtube'
   actor_name: string;
   added: string[];
@@ -44,13 +36,7 @@ export interface EmoteSetUpdatePayload {
   switched_to?: string;
 }
 
-/**
- * Apply a live 7TV emote-set change to the current window: patch the channel's
- * cached set from the composed delta (so the picker, autocomplete, and the
- * local-echo fallback pick up the change) and, if enabled, drop a notice line in
- * chat for each add/remove/rename. Incoming chat needs nothing here: Rust
- * tokenizes it against a dictionary it already patched.
- */
+/** Incoming chat needs nothing here: Rust tokenizes it against a dictionary it already patched. */
 export async function handleSeventvEmoteSetUpdate(payload: EmoteSetUpdatePayload): Promise<void> {
   const { channel, channel_id, actor_name } = payload;
   // 7TV supports all three platforms, so an update can be for any of them. The
@@ -110,25 +96,14 @@ export interface CosmeticUpdatePayload {
   action: string;
 }
 
-/**
- * A present user's 7TV cosmetics changed (delivered live over the EventAPI).
- * We re-resolve the authoritative cosmetics through the existing v4 GQL path
- * (correct render shape, cached + coalesced), which publishes into the shared
- * cosmetics cache; the chatUserStore bridge then repaints their chat row if
- * they are visible, and a not-yet-seen user gets painted instantly on their
- * first message (the fetch pre-warmed the cache). The WS is the trigger; GQL
- * is the resolver.
- */
+/** The WS is the trigger; the v4 GQL path is the resolver. */
 export async function handleSeventvCosmeticUpdate(payload: CosmeticUpdatePayload): Promise<void> {
   const { twitch_id } = payload;
   if (!twitch_id) return;
 
-  // The WS says this user's cosmetics exist or just changed. Force a genuinely
-  // fresh resolve (clears BOTH cache layers, incl. the lower-level 7TV
+  // Force a fresh resolve (clears BOTH cache layers, incl. the lower-level 7TV
   // userCache) for every action: a 'create' can race a poisoned success-empty
-  // from an earlier fetch, and 'update'/'delete' changed the selection. A plain
-  // invalidate didn't reach the 7TV layer, so the stale entry was served for
-  // its TTL and the change never showed.
+  // from an earlier fetch, and 'update'/'delete' changed the selection.
   try {
     await forceRefreshCosmetics(twitch_id);
   } catch (e) {

@@ -2,13 +2,9 @@ import { useEffect, useState, type RefObject } from 'react';
 import type { VodChapter } from '../types';
 
 /**
- * Which chapter the playhead is currently inside, or null.
- *
- * Rides the `timeupdate` the media element already fires rather than adding a
- * timer, and commits state only when the CONTAINING CHAPTER changes, so an
- * hour-long chapter costs two renders instead of 4 Hz of them. Attaches no
- * listener at all with fewer than two chapters (one chapter is the category
- * the card already shows).
+ * Commits state only when the containing chapter changes, so an hour-long
+ * chapter costs two renders instead of 4 Hz of them. Attaches no listener with
+ * fewer than two chapters (one chapter is the category the card already shows).
  */
 export function useCurrentChapter(
   videoRef: RefObject<HTMLVideoElement | null>,
@@ -38,7 +34,5 @@ export function useCurrentChapter(
     };
   }, [videoRef, chapters]);
 
-  // Derived rather than stored: with too few chapters nothing can be active,
-  // so there is no stale state to clear in the effect body.
   return chapters.length < 2 ? null : active;
 }

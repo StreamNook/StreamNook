@@ -1,6 +1,4 @@
 // @vitest-environment node
-// Run with: npm test
-//
 // The chat menus' follow and subscribe state. While a chat is open on a Twitch
 // channel, Rust's channel state holds the viewer's relationship, so the very
 // first render already shows it: nothing fills in after a menu opens. A server

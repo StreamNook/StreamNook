@@ -1,9 +1,5 @@
-// Run with: npm test
-//
-// A merged feed (the floating chat overlay, MultiChat's blended pane, combined
-// chat) must never show a message again once it has left the feed. These drive
-// the real useBlendedChatSource with a fake store and a one-instance hook
-// runner (refs persist between "renders" by call order), and build the slices
+// Drives the real useBlendedChatSource with a fake store and a one-instance hook
+// runner (refs persist between "renders" by call order), building the slices
 // with the store's own trim policy, so what the hook sees is what a live slice
 // holds.
 
@@ -87,7 +83,6 @@ function render(channels: Array<{ channel: string; provider: 'twitch' }>): strin
   return messages.map((m) => (typeof m === 'string' ? m : m.id));
 }
 
-/** Records every render and reports each time an id comes back after leaving. */
 function reshowTracker() {
   const gone = new Set<string>();
   let shown = new Set<string>();
@@ -132,7 +127,6 @@ describe('a message that left the merged feed never comes back', () => {
       tracker.record(render(channels));
     }
     expect(tracker.reshows).toEqual([]);
-    // Still a live feed: the newest rows are on screen, the oldest are not.
     const ids = render(channels);
     expect(ids[ids.length - 1]).toBe('m119');
     expect(ids).not.toContain('m0');

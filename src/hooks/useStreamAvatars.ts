@@ -8,17 +8,6 @@
 //              (`profile_image_url`), but a game's category grid ships none, so
 //              those need the per-channel resolver.
 //  - Others  : whatever the row carried, else nothing.
-//
-// Rust owns the lookups and the cache (`services/channel_avatars.rs`), shared by
-// every window and kept across restarts. This asks for the rows it draws, gets
-// whatever is cached at once, and picks up the rest from the `channel-avatars`
-// broadcast as each platform answers. A card that scrolled away before its
-// answer arrived loses nothing: the answer is cached for the next ask.
-//
-// Results are keyed by the row's COMPOSITE key so a caller can look a card up
-// without knowing which platform produced it. Anything unresolved is simply
-// absent, so the caller keeps its own placeholder rather than drawing a broken
-// image.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
@@ -32,9 +21,6 @@ import { Logger } from '../utils/logger';
 const avatarKey = (provider: ProviderId, channelId: string) =>
   `${provider}:${channelId.toLowerCase()}`;
 
-// The avatar store this hook kept before Rust owned the cache. Handed over on
-// the first request of a session and then removed, so the faces it already
-// had are not fetched again.
 const LEGACY_STORE_KEY = 'streamnook.avatars.v1';
 let legacyHandedOver = false;
 
@@ -52,10 +38,8 @@ function takeLegacyStore(): Record<string, { url: string; t: number }> | null {
 }
 
 export function useStreamAvatars(streams: TwitchStream[]): Record<string, string> {
-  // Avatar per cache key, for the keys this grid asked about.
   const [avatars, setAvatars] = useState<Record<string, string>>({});
 
-  // What to ask for, and which rows each answer feeds.
   const wanted = useMemo(() => {
     const rowsByKey = new Map<string, string[]>();
     const channels: { provider: ProviderId; id: string }[] = [];

@@ -1,14 +1,10 @@
-// The 7TV paint → CSS engine, extracted from seventvService so it can run ANYWHERE
-// (the desktop app AND the hosted overlay page). Pure functions, zero Tauri/store
-// imports — this is the single source of truth for how a paint renders, so the
-// in-app chat, the overlay builder, and the hosted overlay page can never drift.
-//
-// (seventvService re-exports computePaintStyle + PaintShadowMode from here for
-// backward compatibility; existing imports are unchanged.)
+// The 7TV paint → CSS engine, runnable ANYWHERE (the desktop app AND the hosted
+// overlay page). Pure functions, zero Tauri/store imports: the single source of
+// truth for how a paint renders, so in-app chat, the overlay builder and the
+// hosted overlay page can never drift.
 
 import type { CSSProperties } from 'react';
 
-// ─── v4 GraphQL paint types ─────────────────────────────────────────────────
 export interface PaintLayer {
   id: string;
   ty: {
@@ -76,7 +72,6 @@ export interface PaintV4 {
   selected?: boolean;
 }
 
-// ─── Layer → CSS helpers ────────────────────────────────────────────────────
 const computeLinearGradientLayer = (layer: PaintLayer['ty'], opacity: number) => {
   if (layer.__typename !== 'PaintLayerTypeLinearGradient' || !layer.stops || layer.stops.length === 0) {
     return undefined;
@@ -178,11 +173,9 @@ const computeDropShadows = (shadows: PaintShadow[], mode: PaintShadowMode = 'all
     .join(' ');
 };
 
-// Bounded LRU memo for computePaintStyle. A chat with 100 visible messages from
-// 30 distinct chatters used to compute 100 paint styles per render pass; with
-// this cache it's at most one compute per unique (paint, color, shadowMode)
-// combo. Returning the same object reference across calls also lets React's
-// shallow prop comparison short-circuit downstream renders.
+// Bounded LRU memo for computePaintStyle: at most one compute per unique (paint,
+// color, shadowMode) combo. Returning the same object reference across calls also
+// lets React's shallow prop comparison short-circuit downstream renders.
 const PAINT_STYLE_CACHE_MAX = 256;
 const paintStyleCache = new Map<string, CSSProperties>();
 
@@ -231,7 +224,6 @@ export const computePaintStyleUncached = (
     color: 'transparent',
   };
 
-  // Only add backgroundImage if we have gradient/image layers
   if (backgroundImage) {
     style.backgroundImage = backgroundImage;
   }
@@ -260,7 +252,6 @@ export function paintSwapStyle(style: CSSProperties): CSSProperties {
   return { ...style, ...vars } as CSSProperties;
 }
 
-// Compute the full CSS style for a paint.
 // Memoized: same (paintId, userColor, shadowMode, still) returns the same object ref.
 // `still` (Battery Saver) draws an image paint's first frame.
 export const computePaintStyle = (
@@ -269,14 +260,13 @@ export const computePaintStyle = (
   shadowMode: PaintShadowMode = 'all',
   still = false,
 ): CSSProperties => {
-  // Defensive: anonymous/test paints without an id fall through uncached.
+  // Paints without an id (anonymous, test) skip the cache.
   if (!paint?.id) {
     return computePaintStyleUncached(paint, userColor, shadowMode, still);
   }
   const key = `${paint.id}|${userColor ?? ''}|${shadowMode}|${still ? 's' : ''}`;
   const cached = paintStyleCache.get(key);
   if (cached) {
-    // Touch-on-hit: re-insert to move to most-recent in Map iteration order.
     paintStyleCache.delete(key);
     paintStyleCache.set(key, cached);
     return cached;
@@ -284,7 +274,6 @@ export const computePaintStyle = (
   const style = computePaintStyleUncached(paint, userColor, shadowMode, still);
   paintStyleCache.set(key, style);
   if (paintStyleCache.size > PAINT_STYLE_CACHE_MAX) {
-    // Evict oldest (first key per insertion order).
     const oldest = paintStyleCache.keys().next().value;
     if (oldest !== undefined) paintStyleCache.delete(oldest);
   }

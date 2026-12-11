@@ -1,16 +1,11 @@
-// A press that asks to be pressed again before it acts: the first press arms
-// it, a second press within `windowMs` runs the action, and it disarms on its
-// own when the window passes or the caller calls `disarm` (the pointer left).
-// For the one-click actions that are hard to undo, like unfollowing a channel
-// someone has followed for years (SN-264). The control keeps its size while
-// armed, so nothing around it moves. A list of such controls (one per row)
-// passes each row's key, so only the row pressed is armed.
+// A press that arms on the first press and acts on a second within `windowMs`;
+// it disarms when the window passes or the caller calls `disarm`. For hard-to-undo
+// one-click actions. A list of controls passes each row's key, so only the row
+// pressed is armed.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export const CONFIRM_WINDOW_MS = 3000;
 
-/** An armed control's look: the same size, tinted red, so it reads "press
- *  again to do the destructive thing" without anything around it moving. */
 export const ARMED_DANGER_CLASS = '!bg-error/25 ring-1 ring-inset ring-error/70';
 
 export function useConfirmPress(windowMs = CONFIRM_WINDOW_MS) {

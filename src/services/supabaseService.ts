@@ -13,11 +13,9 @@ import {
 } from './streamnookArt';
 import { DEV_COSMETICS, isDevCosmetic, readDevActiveCosmetic, writeDevActiveCosmetic } from './devCosmetics';
 import type { ActiveEquipment, AssetManifest, CosmeticSlot } from './cosmetics/types';
-// Supabase client singleton
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-// Only initialize if credentials are provided
 const isConfigured = supabaseUrl && supabaseAnonKey &&
     supabaseUrl !== 'your_supabase_url_here' &&
     supabaseAnonKey !== 'your_supabase_anon_key_here';
@@ -31,39 +29,26 @@ if (isConfigured) {
     Logger.warn('[Supabase] Not configured - analytics features disabled. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to .env');
 }
 
-// Presence channel reference
 let presenceChannel: RealtimeChannel | null = null;
 let currentPresenceKey: string | null = null;
 let currentPresencePayload: PresenceState | null = null;
 let presenceReady = false;
 
-// Listeners that want to be notified whenever presenceState changes (sync/join/leave).
-// Stored as a Set so we can actually remove individual subscribers, unlike before.
 const onlineCountSubscribers = new Set<(snapshot: OnlinePresenceSnapshot) => void>();
 
-// Types for presence tracking
 interface PresenceState {
     online_at: string;
     user_id?: string;
     display_name?: string;
     app_version?: string;
-    /** 'android' or 'desktop'. Rides alongside app_version so any surface that
-     *  already reads presence can tell the mobile beta apart from the desktop
-     *  client without a schema change - presence payloads are just JSON. */
+    /** 'android', 'ios' or 'desktop'. */
     platform?: string;
 }
 
-/**
- * Rich snapshot of who is currently online via the global presence channel.
- * Deduped by user_id; anonymous keys counted separately so the surfaces can
- * show "N users + M anonymous" if they want.
- */
 export interface OnlinePresenceSnapshot {
     authedUserIds: Set<string>;
     anonKeyCount: number;
-    /** Total unique participants = authed users + anon sessions. */
     totalUnique: number;
-    /** Map of authed user_id -> richest known presence payload. */
     byUserId: Map<string, { display_name?: string; app_version?: string; platform?: string; online_at: string }>;
 }
 
@@ -99,7 +84,6 @@ const computeSnapshot = (): OnlinePresenceSnapshot => {
                     online_at: fresh.online_at,
                 });
             } else {
-                // Already counted; keep the freshest payload.
                 const existing = byUserId.get(fresh.user_id);
                 if (!existing || new Date(fresh.online_at).getTime() > new Date(existing.online_at).getTime()) {
                     byUserId.set(fresh.user_id, {
@@ -131,14 +115,8 @@ const notifyOnlineSubscribers = () => {
     }
 };
 
-/**
- * Get the Supabase client instance
- */
 export const getSupabaseClient = (): SupabaseClient | null => supabase;
 
-/**
- * Check if Supabase is configured and ready to use
- */
 export const isSupabaseConfigured = (): boolean => !!isConfigured;
 
 /**
@@ -156,14 +134,9 @@ const buildPayload = (userId?: string, displayName?: string, appVersion?: string
     ...(userId && { user_id: userId }),
     ...(displayName && { display_name: displayName }),
     ...(appVersion && { app_version: appVersion }),
-    // Derived here rather than threaded through every caller: it is a property
-    // of the running client, not of the call site.
-    //
-    // `clientPlatform()` rather than `IS_MOBILE ? 'android' : 'desktop'`: that
-    // expression labelled an iPhone 'android'. The persisted row and
-    // `record_client` are written by Rust (services/member_signin.rs), which
-    // names the client from its build target with the same three values, so
-    // presence and the row agree.
+    // The persisted row and `record_client` are written by Rust
+    // (services/member_signin.rs), which names the client from its build target
+    // with the same three values, so presence and the row agree.
     platform: clientPlatform(),
 });
 
@@ -181,14 +154,6 @@ const attachPresenceListeners = (channel: RealtimeChannel) => {
         });
 };
 
-/**
- * Track user presence in the app. Safe to call repeatedly — when called with
- * a different identity (e.g. anon -> authed) it tears down the old channel
- * and rejoins with the new key, so the global presence count never carries
- * the old anonymous session forward.
- *
- * @returns Unsubscribe function to clean up presence on unmount
- */
 export const trackPresence = async (
     userId?: string,
     displayName?: string,
@@ -204,14 +169,12 @@ export const trackPresence = async (
     try {
         const nextKey = buildPresenceKey(userId);
 
-        // If we are already tracking under the right key, just refresh the payload.
         if (presenceChannel && currentPresenceKey === nextKey) {
             currentPresencePayload = buildPayload(userId, displayName, appVersion);
             await presenceChannel.track(currentPresencePayload);
             return () => disposePresence();
         }
 
-        // Otherwise tear down the old channel and rejoin under the new key.
         if (presenceChannel) {
             try { await presenceChannel.untrack(); } catch { /* best effort */ }
             try { await presenceChannel.unsubscribe(); } catch { /* best effort */ }
@@ -234,9 +197,6 @@ export const trackPresence = async (
                     await presenceChannel?.track(currentPresencePayload);
                 }
                 Logger.debug('[Supabase] Presence tracking active as', currentPresenceKey);
-                // Push an immediate snapshot so subscribers that registered
-                // before SUBSCRIBED resolved get the first count without
-                // waiting for another sync event.
                 notifyOnlineSubscribers();
             } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
                 Logger.warn('[Supabase] Presence channel status:', status);
@@ -251,8 +211,6 @@ export const trackPresence = async (
     }
 };
 
-// The last identity trackPresence joined with, so a phone returning from the
-// background can rejoin as the same presence.
 let lastPresenceArgs: [string | undefined, string | undefined, string | undefined] | null = null;
 let presenceSuspended = false;
 
@@ -267,7 +225,6 @@ export const suspendPresence = (): void => {
     disposePresence();
 };
 
-/** Rejoin after suspendPresence, as the identity last tracked. */
 export const resumePresence = async (): Promise<void> => {
     if (!presenceSuspended || !lastPresenceArgs) return;
     presenceSuspended = false;
@@ -285,18 +242,12 @@ const disposePresence = () => {
     presenceReady = false;
 };
 
-/**
- * Update presence when the user logs in (or out). Re-keys the channel so the
- * authenticated user lands in their stable `user:<id>` slot. Safe to call
- * before trackPresence has finished — it will just defer until then.
- */
 export const updatePresence = async (userId: string, displayName: string, appVersion?: string): Promise<void> => {
     if (!supabase) {
         Logger.debug('[Supabase] Skipping presence update - not configured');
         return;
     }
 
-    // Re-key by delegating to trackPresence with the new identity.
     await trackPresence(userId, displayName, appVersion);
 };
 
@@ -315,52 +266,26 @@ const clientPlatform = (): string =>
         : 'desktop';
 
 
-/**
- * Get the current count of online users via presence. Deduped by user_id so a
- * user logged in on multiple machines counts as one; anonymous sessions each
- * count as one.
- */
 export const getOnlineCount = (): number => computeSnapshot().totalUnique;
 
-/**
- * Get the full presence snapshot (authed user_ids, anon count, per-user
- * payloads). Useful for the Settings panel and the dashboard.
- */
 export const getOnlinePresenceSnapshot = (): OnlinePresenceSnapshot => computeSnapshot();
 
-/**
- * Subscribe to presence snapshot changes. Works even before `trackPresence`
- * has finished initialising the channel — the callback will fire as soon as
- * the first sync arrives. Returns a real unsubscribe that removes only this
- * listener.
- */
 export const subscribeToOnlinePresence = (
     callback: (snap: OnlinePresenceSnapshot) => void
 ): (() => void) => {
     onlineCountSubscribers.add(callback);
-    // Push the current snapshot immediately so the caller always starts with
-    // *something* (zeros if the channel hasn't subscribed yet).
     try { callback(computeSnapshot()); } catch (e) { Logger.error('[Supabase] Online subscriber error:', e); }
     return () => { onlineCountSubscribers.delete(callback); };
 };
 
-/**
- * Back-compat helper that just wraps subscribeToOnlinePresence and emits the
- * deduped count. Existing call sites keep working.
- */
 export const subscribeToOnlineCount = (
     callback: (count: number) => void
 ): (() => void) => {
     return subscribeToOnlinePresence((snap) => callback(snap.totalUnique));
 };
 
-/**
- * True once the presence channel has received its first sync event.
- * Lets the UI distinguish "0 online" from "still connecting".
- */
 export const isPresenceReady = (): boolean => presenceReady;
 
-// Type for user data returned from database
 export interface SupabaseUser {
     id: string;
     username: string;
@@ -371,21 +296,16 @@ export interface SupabaseUser {
     app_version?: string;
 }
 
-// Type for user stats
 export interface UserStats {
     user_id: string;
     channel_points_collected: number;
     hours_watched: number;
     messages_sent: number;
     streams_watched: number;
-    // How many times other members have opened this member's public profile.
-    // Bumped by the `increment_profile_view` RPC; optional so older rows / a
-    // pre-migration DB don't break the read.
     profile_views?: number;
     // Twitch Recap from before the member joined, as counted by the server:
     // hours, chats sent, channel points earned in their top channels, and subs
-    // gifted. Added to the tracked stats for display; optional so a
-    // pre-migration DB does not break the read.
+    // gifted. Added to the tracked stats for display.
     recap_hours?: number;
     recap_messages?: number;
     recap_points?: number;
@@ -393,24 +313,16 @@ export interface UserStats {
     updated_at: string;
 }
 
-// Type for user with stats combined
 export interface UserWithStats extends SupabaseUser {
     stats?: UserStats;
 }
 
-// Type for global stats
 export interface GlobalStats {
     total_channel_points: number;
     total_hours_watched: number;
     total_messages_sent: number;
     total_streams_watched: number;
 }
-
-// ---------------------------------------------------------------------------
-// Stat increment health tracking
-// ---------------------------------------------------------------------------
-// The dashboard needs to know whether writes are actually landing. Without
-// this, a broken RLS policy or missing RPC silently zeros every chart.
 
 export type StatWriteIssue =
     | { kind: 'rpc_missing'; lastSeen: string }
@@ -435,12 +347,6 @@ export const subscribeToWriteIssues = (cb: (issue: StatWriteIssue | null) => voi
     return () => { writeIssueSubscribers.delete(cb); };
 };
 
-/**
- * Increment a user stat. Uses the `increment_user_stat` RPC when available
- * for atomicity; falls back to a manual upsert otherwise. Surfaces RLS /
- * permission failures via the write-issue subscription so the dashboard can
- * show a banner instead of silently zeroing the charts.
- */
 export const incrementStat = async (
     userId: string,
     stat: 'channel_points_collected' | 'hours_watched' | 'messages_sent' | 'streams_watched',
@@ -466,7 +372,6 @@ export const incrementStat = async (
 
         if (!error) {
             Logger.debug(`[Supabase] Incremented ${stat} by ${amount} for user ${userId}`);
-            // Successful write clears the last issue (recovered).
             if (lastWriteIssue) reportWriteIssue(null);
             return;
         }
@@ -582,11 +487,6 @@ const manualIncrementStat = async (
     }
 };
 
-/**
- * Get stats for a specific user
- * @param userId - User ID
- * @returns User stats or null
- */
 export const getUserStats = async (userId: string): Promise<UserStats | null> => {
     if (!supabase || !userId) {
         return null;
@@ -611,25 +511,15 @@ export const getUserStats = async (userId: string): Promise<UserStats | null> =>
     }
 };
 
-// Profiles already counted this app session, so reopening a member's profile in
-// the same session doesn't keep inflating their view count (deduped total).
 const countedProfileViews = new Set<string>();
 
-/**
- * Record a profile view: bump the VIEWED member's `profile_views` via the
- * `increment_profile_view` RPC (security definer, so a viewer can increment
- * someone else's count). Deduped per session. Returns the new total, or null if
- * it was deduped / the RPC isn't available yet (best-effort, never throws).
- */
 export const incrementProfileView = async (userId: string): Promise<number | null> => {
     if (!supabase || !userId) return null;
-    if (countedProfileViews.has(userId)) return null; // already counted this session
+    if (countedProfileViews.has(userId)) return null;
     countedProfileViews.add(userId);
     try {
         const { data, error } = await supabase.rpc('increment_profile_view', { p_user_id: userId });
         if (error) {
-            // Missing column / RPC (pre-migration DB): degrade silently. Drop the
-            // session mark so it can retry once the backend exists.
             countedProfileViews.delete(userId);
             Logger.debug('[Supabase] increment_profile_view unavailable:', error.message);
             return null;
@@ -642,11 +532,6 @@ export const incrementProfileView = async (userId: string): Promise<number | nul
     }
 };
 
-/**
- * Read a member's current `profile_views` count without incrementing (used when
- * we shouldn't count: own profile, the live preview, or an already-counted view).
- * Returns null if unavailable.
- */
 export const getProfileViews = async (userId: string): Promise<number | null> => {
     if (!supabase || !userId) return null;
     try {
@@ -678,17 +563,9 @@ export const getProfileViews = async (userId: string): Promise<number | null> =>
  */
 export const getAccolades = async (userId: string): Promise<string[]> => {
     if (!userId) return [];
-    // Rust reads them (services/profile_view.rs) and rejects on a failed read
-    // rather than answering an empty set, so lit medallions never blank.
     return invoke<string[]>('get_accolades', { userId });
 };
 
-/**
- * Read a member's active loadout (slot -> equipped cosmetic slug) from the new
- * user_cosmetic_equipment table. World-readable, so it resolves any member's
- * equipped slots for rendering. Returns {} until the Stage 3 migration is applied
- * (the table + sync triggers populate it from the existing badge/theme writes).
- */
 export const getActiveEquipment = async (userId: string): Promise<ActiveEquipment> => {
     if (!supabase || !userId) return {};
     try {
@@ -711,10 +588,6 @@ export const getActiveEquipment = async (userId: string): Promise<ActiveEquipmen
     }
 };
 
-// ---------------------------------------------------------------------------
-// Emote usage (most-used emotes from the member's own sent messages)
-// ---------------------------------------------------------------------------
-
 export interface EmoteUsage {
     emote_id: string;
     emote_name: string;
@@ -723,10 +596,6 @@ export interface EmoteUsage {
     count: number;
 }
 
-/**
- * Get a user's most-used emotes, highest count first. Returns [] when Supabase
- * is unconfigured or the table is missing.
- */
 export interface EmoteUsageSummary {
     top: EmoteUsage[];
     uniqueCount: number;
@@ -793,10 +662,6 @@ export const getEmoteUsageSummary = async (
     }
 };
 
-// ---------------------------------------------------------------------------
-// Per-channel watch time (drives the "favorite channel" stat)
-// ---------------------------------------------------------------------------
-
 export interface ChannelWatch {
     channel_id: string;
     channel_login: string;
@@ -804,7 +669,6 @@ export interface ChannelWatch {
     minutes: number;
 }
 
-/** The channel a user has spent the most time watching, or null. */
 export const getFavoriteChannel = async (userId: string): Promise<ChannelWatch | null> => {
     if (!supabase || !userId) return null;
     try {
@@ -831,8 +695,6 @@ export const getFavoriteChannel = async (userId: string): Promise<ChannelWatch |
 // ---------------------------------------------------------------------------
 
 export interface ProfilePrefs {
-    // True when the chosen theme is the 7TV paint (derived from profileTheme;
-    // kept for back-compat with existing callers).
     paintTheme: boolean;
     // The theme source: 'tier' (free default) | 'paint' (7TV paint) | an
     // Atmosphere id like 'void'. Source of truth for the profile background.
@@ -860,9 +722,6 @@ const defaultProfilePrefs = (): ProfilePrefs => ({
 
 export const getProfilePrefs = async (userId: string): Promise<ProfilePrefs> => {
     if (!userId) return defaultProfilePrefs();
-    // Read in Rust (services/member_theme.rs), with the same defaults and the
-    // legacy paint_theme derivation; a failed read answers the defaults with
-    // ok false.
     try {
         const prefs = await invoke<ProfilePrefs>('get_profile_prefs', { userId });
         return { ...prefs, ok: prefs.ok === true };
@@ -872,19 +731,6 @@ export const getProfilePrefs = async (userId: string): Promise<ProfilePrefs> => 
     }
 };
 
-/**
- * Send a privileged write through the StreamNook API instead of Supabase.
- *
- * Returns false when the caller should fall back to the legacy direct write:
- * either the switch is off, or the request never reached the server. A server
- * REFUSAL (4xx) returns true, because the server deciding "no" is a real answer
- * and must not be retried against a table that would happily accept it.
- *
- * Identity is not passed. The server derives the acting user from the bearer
- * token that `streamnook_api_post` attaches in Rust, which is the entire point:
- * these tables are world-writable by user id under the anon key, so a body-
- * supplied id is exactly the hole being closed.
- */
 interface ApiWriteResult {
     /** False means the legacy direct-Supabase path should run instead. */
     handled: boolean;
@@ -894,14 +740,10 @@ interface ApiWriteResult {
 }
 
 /**
- * Post to the StreamNook API, unconditionally.
- *
- * `writeViaApi` below adds the server-controlled kill switch on top of this. A
- * write that MIGRATED from direct-Supabase wants that switch, because it has a
- * legacy path to fall back to. A write with no legacy equivalent must not be
- * gated on it: the flag defaults to false and the manifest does not currently
- * carry it, so gating a brand-new endpoint behind it means the endpoint is never
- * called at all.
+ * Identity is not passed. The server derives the acting user from the bearer
+ * token that `streamnook_api_post` attaches in Rust: these tables are
+ * world-writable by user id under the anon key, so a body-supplied id is
+ * exactly the hole being closed.
  */
 const postToApi = async (path: string, body: Record<string, unknown>): Promise<ApiWriteResult> => {
     try {
@@ -930,18 +772,12 @@ const postToApi = async (path: string, body: Record<string, unknown>): Promise<A
     }
 };
 
-/**
- * Set the member's profile theme ('tier' | 'paint' | an atmosphere id). Rust
- * owns the write (services/member_theme.rs: the server path when switched on,
- * else the direct upsert) and repaints the member's chat rows at once in every
- * window through `member-theme-changed`. Rejects when the write did not land.
- */
+/** Rejects when the write did not land. */
 export const setProfileTheme = async (userId: string, theme: string): Promise<void> => {
     if (!userId) return;
     await invoke('set_profile_theme', { userId, theme });
 };
 
-/** Returns whether the change was saved, so the switch can undo itself. */
 export const setChatAtmosphere = async (userId: string, show: boolean): Promise<boolean> => {
     if (!userId) return false;
     return invoke<boolean>('set_chat_atmosphere', { userId, show }).catch(() => false);
@@ -969,40 +805,25 @@ export const setHiddenSections = async (userId: string, sections: string[]): Pro
     }
 };
 
-/**
- * Whether a member has an active StreamNook subscription, read from the
- * `stripe_subscriptions` table (the Stripe-backed support flow writes it). A
- * subscription counts when its latest row's status is 'active' or 'past_due' (the
- * payment-retry grace window). Requires the table to be SELECT-readable by the
- * anon key (the same way the cosmetics registry is).
- */
 export const isStripeSubscriber = async (userId: string): Promise<boolean> => {
     if (!userId) return false;
-    // Rust reads the latest row (active, past_due or trialing counts).
     return invoke<boolean>('is_stripe_subscriber', { userId }).catch(() => false);
 };
 
 /**
- * The member's own StreamNook membership facts for the profile Overview card:
- * current Stripe subscription state (status, renewal/end date, cancellation)
- * plus lifetime tenure (member since, total months). Both tables are
- * SELECT-readable under the anon key. Gifted (complimentary) memberships are
- * admin-only server-side, so a gifted member shows tenure without a billing
- * status here.
+ * Gifted (complimentary) memberships are admin-only server-side, so a gifted
+ * member shows tenure without a billing status here.
  */
 export interface StreamNookMembership {
     /** Stripe status of the latest subscription, or null when none exists. */
     status: string | null;
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
-    /** When the current subscription started. */
     startedAt: string | null;
-    /** When cancellation was requested (set while the sub runs out its paid period). */
+    /** Set while the sub runs out its paid period. */
     canceledAt: string | null;
-    /** When a canceled subscription actually ended. */
     endedAt: string | null;
     totalMonths: number;
-    /** First-ever paid month, the lifetime "member since" anchor. */
     firstSubscribedAt: string | null;
     lastPaidAt: string | null;
 }
@@ -1012,8 +833,6 @@ export const getStreamNookMembership = async (
 ): Promise<StreamNookMembership | null> => {
     if (!supabase || !userId) return null;
     try {
-        // select * so the read tolerates date columns that predate the
-        // subscription_dates migration instead of erroring.
         const [subRes, tenureRes] = await Promise.all([
             supabase
                 .from('stripe_subscriptions')
@@ -1052,16 +871,6 @@ export const getStreamNookMembership = async (
     }
 };
 
-// ============================================================================
-// StreamNook registries: members, cosmetics, atmospheres (held in Rust)
-// ============================================================================
-// Rust reads the member registry (`user_numbers`), the cosmetics catalog with
-// every member's grants and worn badge, and the atmosphere catalog once for
-// every window (services/cosmetics_registry.rs), keeps them fresh from its own
-// realtime socket, on focus and on resume, and keeps the last good copy when a
-// read fails. This is the page's copy of that answer, for the synchronous reads
-// render paths need; `sn-registry-changed` says when to read it again.
-
 interface RegistrySnapshot {
     version: number;
     membersLoaded: boolean;
@@ -1070,9 +879,7 @@ interface RegistrySnapshot {
     members: Record<string, number>;
     catalog: CosmeticCatalogEntry[];
     grants: Record<string, string[]>;
-    /** The badge each member wears, already checked against what they own. */
     worn: Record<string, string>;
-    /** Members who took their StreamNook badge off: nothing draws one. */
     badgeOff?: string[];
     atmospheres: Atmosphere[];
 }
@@ -1093,19 +900,16 @@ export interface CosmeticCatalogEntry {
     // Owner-only / staged cosmetics: kept out of the public "all badges"
     // collection. Still ownable and equippable by whoever has been granted it.
     hidden?: boolean;
-    // Set on Contributor badge tiers: the shipped contribution points that earn
-    // the tier. These are granted by the database, never bought.
+    // Contributor badge tiers only; granted by the database, never bought.
     contribution_min_points?: number | null;
-    // The art variants (animated, static, poster); Rust draws from it first,
-    // so every surface that resolves art passes it on.
     asset_manifest?: AssetManifest | null;
 }
 
 let snRegistry: Map<string, number> = new Map();
 let cosmeticsCatalog: Map<string, CosmeticCatalogEntry> = new Map();
-let cosmeticsEntitlements: Map<string, Set<string>> = new Map(); // twitch_user_id -> granted slugs
-let cosmeticsWorn: Map<string, string> = new Map();              // twitch_user_id -> worn badge slug
-let cosmeticsBadgeOff: Set<string> = new Set();                  // twitch_user_ids who took the badge off
+let cosmeticsEntitlements: Map<string, Set<string>> = new Map();
+let cosmeticsWorn: Map<string, string> = new Map();
+let cosmeticsBadgeOff: Set<string> = new Set();
 let atmospheresCatalog: Map<string, Atmosphere> = new Map();
 let snRegistryLoaded = false;
 let cosmeticsLoaded = false;
@@ -1184,8 +988,6 @@ const askAtmosphereArt = (id: string, withAddOns: boolean): void => {
     for (const url of values.flatMap(streamnookArtUrlsIn)) requestStreamnookArt(url);
 };
 
-// A copy landed (or the cache was cleared): repoint the catalog and repaint the
-// atmospheres whose art changed. Unchanged entries keep their identity.
 subscribeStreamnookArt(() => {
     if (atmosphereSources.size === 0) return;
     let changed = false;
@@ -1208,26 +1010,19 @@ subscribeStreamnookArt(() => {
 
 
 /**
- * Tell everything that reads "is this person a member" to look again.
- *
- * Exported for the cross-platform alias resolver, which answers the same
- * question for a Kick or YouTube chatter and lands asynchronously. Chat resolves
- * each chatter ONCE, so a member who spoke before their claim was known would be
- * classified as a non-member for the whole session; the re-resolve bridge in
- * `chatUserStore` already listens to this counter, so bumping it is the entire
- * fix rather than a second mechanism.
+ * Chat resolves each chatter ONCE, so a member who spoke before their claim was
+ * known (a Kick or YouTube chatter, resolved asynchronously by the alias
+ * resolver) would be classified as a non-member for the whole session. The
+ * re-resolve bridge in `chatUserStore` listens to this counter.
  */
 export const notifyMemberIdentityChanged = (): void => {
     bumpStreamNookRegistryVersion();
 };
 
-/** Takes Rust's answer into the maps the synchronous reads use. */
 const applySnapshot = (snap: RegistrySnapshot) => {
     snRegistry = new Map(Object.entries(snap.members ?? {}));
     const nextCatalog = new Map<string, CosmeticCatalogEntry>();
     for (const row of snap.catalog ?? []) nextCatalog.set(row.slug, row);
-    // Dev builds get candidate badge slots merged in after the live rows
-    // (see devCosmetics.ts). Tree-shaken out of production.
     if (import.meta.env.DEV) {
         for (const c of DEV_COSMETICS) nextCatalog.set(c.slug, c);
     }
@@ -1235,19 +1030,13 @@ const applySnapshot = (snap: RegistrySnapshot) => {
     cosmeticsEntitlements = new Map(Object.entries(snap.grants ?? {}).map(([id, slugs]) => [id, new Set(slugs)]));
     cosmeticsWorn = new Map(Object.entries(snap.worn ?? {}));
     cosmeticsBadgeOff = new Set(snap.badgeOff ?? []);
-    // A dev badge equipped locally is restored over the server's answer, since
-    // the server never heard about it. Dev builds only.
     const devActive = readDevActiveCosmetic();
     if (devActive) cosmeticsWorn.set(devActive.userId, devActive.slug);
     const nextAtmospheres = new Map<string, Atmosphere>();
     for (const a of snap.atmospheres ?? []) nextAtmospheres.set(a.id, a);
-    // Dev builds get candidate slots merged in after the live rows, so an asset
-    // can be judged in the real app before it ships (see devAtmospheres.ts).
     if (import.meta.env.DEV) {
         for (const a of DEV_ATMOSPHERES) nextAtmospheres.set(a.id, a);
     }
-    // Atmosphere art loads lazily at its render sites, and its disk copies
-    // follow the same rule: asked for on the first read (askAtmosphereArt).
     atmosphereSources = nextAtmospheres;
     atmosphereArtAsked.clear();
     atmospheresCatalog = new Map([...nextAtmospheres].map(([id, a]) => [id, withAtmosphereArtCopies(a)]));
@@ -1259,8 +1048,6 @@ const applySnapshot = (snap: RegistrySnapshot) => {
     bumpAtmospheresVersion();
 };
 
-/** Reads Rust's registries into this page. One read at a time; a change that
- *  lands mid-read queues exactly one more. */
 const loadSnapshot = (): Promise<void> => {
     if (snapshotLoading) { snapshotReloadQueued = true; return snapshotLoading; }
     snapshotLoading = (async () => {
@@ -1279,8 +1066,7 @@ const loadSnapshot = (): Promise<void> => {
     return snapshotLoading;
 };
 
-/** Reads the snapshot once and follows Rust's change event from then on. The
- *  listener goes on before the first read: Rust announces only a change, so a
+/** The listener goes on before the first read: Rust announces only a change, so a
  *  load that finished between a read and a late listener was never heard, and
  *  the page kept an empty member list (no StreamNook badges) for the session. */
 const ensureRegistries = (): void => {
@@ -1292,8 +1078,6 @@ const ensureRegistries = (): void => {
         .finally(() => { void loadSnapshot(); });
 };
 
-/** Re-reads a snapshot Rust answered before its registries had loaded, a few
- *  times with growing gaps, in case their change event is never heard. */
 const SNAPSHOT_RETRY_MS = [2000, 4000, 8000, 15000, 30000];
 let snapshotRetry = 0;
 const retryUnloadedSnapshot = (snap: RegistrySnapshot): void => {
@@ -1307,10 +1091,6 @@ const retryUnloadedSnapshot = (snap: RegistrySnapshot): void => {
     setTimeout(() => { void loadSnapshot(); }, wait);
 };
 
-/**
- * Subscribe to the StreamNook user registry. The first call reads Rust's copy;
- * the callback runs with the member map on every change. Returns an unsubscribe.
- */
 export const subscribeToStreamNookRegistry = (
     callback?: (map: Map<string, number>) => void
 ): (() => void) | null => {
@@ -1321,26 +1101,22 @@ export const subscribeToStreamNookRegistry = (
     return () => { snRegistryVersionSubscribers.delete(versionCb); };
 };
 
-/** Sync read: is this Twitch user in the registry? */
 export const isStreamNookUser = (userId: string | undefined | null): boolean => {
     if (!userId) return false;
     return snRegistry.has(userId);
 };
 
-/** Sync read: get the user number, or null if not registered. */
 export const getStreamNookUserNumber = (userId: string | undefined | null): number | null => {
     if (!userId) return null;
     return snRegistry.get(userId) ?? null;
 };
 
-/** For React useSyncExternalStore: subscribe to version bumps. */
 export const subscribeStreamNookRegistryVersion = (cb: () => void): (() => void) => {
     snRegistryVersionSubscribers.add(cb);
     ensureRegistries();
     return () => { snRegistryVersionSubscribers.delete(cb); };
 };
 
-/** For React useSyncExternalStore: read the current version. */
 export const getStreamNookRegistryVersion = (): number => snRegistryVersion;
 
 /** Whether the member list has actually loaded. Before it has, "not a member"
@@ -1348,10 +1124,6 @@ export const getStreamNookRegistryVersion = (): number => snRegistryVersion;
  *  page plate's reserved slot) asks this. */
 export const isStreamNookRegistryLoaded = (): boolean => snRegistryLoaded;
 
-/**
- * Subscribe to the cosmetics registry. The first call reads Rust's copy;
- * subsequent calls just register the listener.
- */
 export const subscribeToCosmeticsRegistry = (
     callback?: () => void,
 ): (() => void) | null => {
@@ -1362,32 +1134,27 @@ export const subscribeToCosmeticsRegistry = (
     return () => { cosmeticsVersionSubscribers.delete(cb); };
 };
 
-/** Sync read: catalog row by slug. */
 export const getCosmeticBySlug = (slug: string | undefined | null): CosmeticCatalogEntry | null => {
     if (!slug) return null;
     return cosmeticsCatalog.get(slug) ?? null;
 };
 
-/** Sync read: full catalog, sorted by sort_order. */
 export const getAllCosmetics = (): CosmeticCatalogEntry[] => {
     return Array.from(cosmeticsCatalog.values()).sort((a, b) => a.sort_order - b.sort_order);
 };
 
-/** Sync read: which slugs has this user been explicitly granted? Does NOT
- *  include `is_default` cosmetics that everyone can equip — use
+/** Does NOT include `is_default` cosmetics that everyone can equip: use
  *  `getOwnedCosmeticSlugs` for the rendering / picker check. */
 export const getUserCosmeticSlugs = (userId: string | undefined | null): Set<string> => {
     if (!userId) return new Set();
     return cosmeticsEntitlements.get(userId) ?? new Set();
 };
 
-/** Sync read: every slug this user can equip — explicit entitlements PLUS
- *  every `is_default` cosmetic (the rule Rust's `owned_slugs` applies). */
+/** Explicit entitlements PLUS every `is_default` cosmetic (the rule Rust's
+ *  `owned_slugs` applies). */
 export const getOwnedCosmeticSlugs = (userId: string | undefined | null): Set<string> => {
     const owned = new Set<string>();
     for (const cosmetic of cosmeticsCatalog.values()) {
-        // Dev-only candidate slots always count as owned on a dev build; that
-        // is what they are for. isDevCosmetic is always false in production.
         if (cosmetic.is_default || isDevCosmetic(cosmetic.slug)) owned.add(cosmetic.slug);
     }
     if (userId) {
@@ -1404,39 +1171,29 @@ export const getOwnedCosmeticSlugs = (userId: string | undefined | null): Set<st
  *  false. */
 export const isCosmeticsRegistryLoaded = (): boolean => cosmeticsLoaded && cosmeticsCatalog.size > 0;
 
-/** Sync read: which slug is this user currently displaying? Rust already
- *  dropped a worn slug the member no longer owns or that is not a badge. */
+/** Rust already dropped a worn slug the member no longer owns or that is not a badge. */
 export const getActiveCosmeticSlug = (userId: string | undefined | null): string | null => {
     if (!userId) return null;
     return cosmeticsWorn.get(userId) ?? null;
 };
 
-/** Sync read: did this member take their StreamNook badge off? Then no
- *  surface draws one for them, not even the plain mark. They stay a member. */
+/** Then no surface draws one for them, not even the plain mark. They stay a member. */
 export const isStreamNookBadgeOff = (userId: string | undefined | null): boolean => {
     if (!userId) return false;
     return cosmeticsBadgeOff.has(userId);
 };
 
-/** Sync read: does this member wear a StreamNook badge at all? A member, and
- *  not one who took the badge off. */
 export const wearsStreamNookBadge = (userId: string | undefined | null): boolean =>
     isStreamNookUser(userId) && !isStreamNookBadgeOff(userId);
 
-/** For React useSyncExternalStore: subscribe to version bumps. */
 export const subscribeCosmeticsVersion = (cb: () => void): (() => void) => {
     cosmeticsVersionSubscribers.add(cb);
     ensureRegistries();
     return () => { cosmeticsVersionSubscribers.delete(cb); };
 };
 
-/** For React useSyncExternalStore: read the current version. */
 export const getCosmeticsVersion = (): number => cosmeticsVersion;
 
-/**
- * Subscribe to the atmospheres registry. Serves the copy held now at once, and
- * asks Rust to re-read (a newly earned atmosphere appears without a relaunch).
- */
 export const subscribeToAtmospheresRegistry = (
     callback?: () => void,
 ): (() => void) | null => {
@@ -1448,10 +1205,6 @@ export const subscribeToAtmospheresRegistry = (
     return () => { atmospheresVersionSubscribers.delete(cb); };
 };
 
-// ─── Live profile-theme changes (cross-user) ────────────────────────────────
-// Rust follows `user_profile_prefs` on its realtime socket and resolves each
-// member's theme (services/member_theme.rs); `member-theme-changed` carries the
-// result. `chatAtmosphere` is false when the member keeps their theme off chat.
 type ProfileThemeSubscriber = (userId: string, profileTheme: string | null, chatAtmosphere?: boolean) => void;
 const profileThemeSubscribers = new Set<ProfileThemeSubscriber>();
 let profileThemeListening = false;
@@ -1484,7 +1237,6 @@ export const subscribeToProfileThemeChanges = (
     return () => { profileThemeSubscribers.delete(callback); };
 };
 
-/** Sync read: an atmosphere definition by id (null if unknown / not loaded). */
 export const getAtmosphereEntry = (id: string | undefined | null): Atmosphere | null => {
     if (!id) return null;
     const atmosphere = atmospheresCatalog.get(id) ?? null;
@@ -1492,13 +1244,11 @@ export const getAtmosphereEntry = (id: string | undefined | null): Atmosphere | 
     return atmosphere;
 };
 
-/** Sync read: the full catalog (already in sort_order from the load query). */
 export const listAtmosphereEntries = (): Atmosphere[] => {
     for (const id of atmospheresCatalog.keys()) askAtmosphereArt(id, false);
     return Array.from(atmospheresCatalog.values());
 };
 
-/** For React useSyncExternalStore: subscribe to / read the catalog version. */
 export const subscribeAtmospheresVersion = (cb: () => void): (() => void) => {
     atmospheresVersionSubscribers.add(cb);
     ensureRegistries();
@@ -1514,22 +1264,14 @@ export const whenAtmospheresReady = (): Promise<void> => {
     return snapshotLoading ?? loadSnapshot();
 };
 
-/**
- * Re-read the entitlement-bearing registries (cosmetics, members, atmospheres)
- * in Rust. Wired to window focus, so a purchase completed on streamnook.app
- * while realtime happened to be reconnecting still shows with no restart.
- */
 export const refreshEntitlementRegistries = (): void => {
     void invoke('sn_refresh_registries').catch(() => {});
 };
 
 /**
- * Set the worn StreamNook badge for a user. Pass null to revert to the default
- * (the plain StreamNook mark), or `{ off: true }` to take the StreamNook badge
- * off entirely (the picker's None tile). The page's copy flips at once so the picker
- * swaps instantly; Rust writes it (services/cosmetics_registry.rs: the server
- * path when switched on, else the direct upsert), flips its own registry, and
- * rolls both back through `sn-registry-changed` if the write is refused.
+ * Pass null to revert to the default (the plain StreamNook mark), or
+ * `{ off: true }` to take the StreamNook badge off entirely (the picker's None
+ * tile). Rust rolls back through `sn-registry-changed` if the write is refused.
  */
 export const setActiveCosmetic = async (
     userId: string,
@@ -1538,7 +1280,6 @@ export const setActiveCosmetic = async (
 ): Promise<{ ok: boolean; error?: string }> => {
     if (!userId) return { ok: false, error: 'no userId' };
 
-    // `off` is the picker's None: no StreamNook badge at all (the slug clears).
     const off = opts?.off === true;
     if (off) slug = null;
     const prev = cosmeticsWorn.get(userId) ?? null;
@@ -1592,7 +1333,6 @@ if (import.meta.env.DEV && typeof window !== 'undefined') {
     };
 }
 
-// Export default object for convenience
 export default {
     getSupabaseClient,
     isSupabaseConfigured,

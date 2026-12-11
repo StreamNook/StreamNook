@@ -1,6 +1,4 @@
 // @vitest-environment node
-// Run with: npm test
-//
 // A tab strip reads Rust's live rows by each tab's own key, in tab order. A
 // server render is the first paint, and zustand serves it the store's initial
 // state, so the mocked store starts with its rows.

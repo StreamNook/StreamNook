@@ -2,23 +2,13 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { MIN_DRAG_CLEARANCE_PX, TITLE_BAR_GIVE_WAY_STEPS, nextTitleBarGiveWay } from '../utils/titleBarGiveWay';
 
 export interface TitleBarGiveWay {
-  /** Compact View's viewers and uptime are hidden. */
   readoutsHidden: boolean;
-  /** The search field is folded to its magnifier. */
   searchFolded: boolean;
-  /** Secondary left-side pills are hidden to preserve drag clearance on narrow windows (SN-768). */
   secondaryChromeHidden: boolean;
-  /** Centre slot and account stack are hidden on tiny miniplayer widths (SN-768). */
   centreHidden: boolean;
 }
 
-/**
- * What the title bar gives up so its centre keeps room for the notification
- * door, its search, Home's strip, and a bare draggable strip (SN-757, SN-758,
- * SN-768; order and rule in utils/titleBarGiveWay.ts). Measured like
- * useTitleBarNavDensity: a layout effect and a ResizeObserver, so each step
- * lands before paint.
- */
+/** Order and rule in utils/titleBarGiveWay.ts (SN-757, SN-758, SN-768). */
 export function useTitleBarReadoutFit(barRef: RefObject<HTMLElement | null>): TitleBarGiveWay {
   const [level, setLevel] = useState(0);
   const freedRef = useRef<number[]>([]);
@@ -51,7 +41,6 @@ export function useTitleBarReadoutFit(barRef: RefObject<HTMLElement | null>): Ti
     const right = bar.querySelector<HTMLElement>('[data-titlebar-right]');
     const centre = bar.querySelector<HTMLElement>('[data-titlebar-centre]');
     if (!left || !right) return;
-    // What sits in the centre: the door's slot, its search, Home's strip.
     const centreItems = centre ? [...centre.children].filter((c): c is HTMLElement => c instanceof HTMLElement) : [];
 
     const gapOf = (el: Element) => parseFloat(getComputedStyle(el).columnGap) || 0;
@@ -60,7 +49,6 @@ export function useTitleBarReadoutFit(barRef: RefObject<HTMLElement | null>): Ti
       const barWidth = bar.clientWidth;
       const inner = barWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       const room = inner - left.offsetWidth - right.offsetWidth - 2 * gapOf(bar);
-      // Everything drawn in the centre, plus the guaranteed bare drag strip (SN-768).
       const shown = centreItems.map((c) => c.offsetWidth).filter((w) => w > 0);
       const contentNeed = shown.reduce((sum, w) => sum + w, 0) + Math.max(0, shown.length - 1) * (centre ? gapOf(centre) : 0);
       const need = contentNeed + MIN_DRAG_CLEARANCE_PX;
@@ -74,7 +62,6 @@ export function useTitleBarReadoutFit(barRef: RefObject<HTMLElement | null>): Ti
         ctx.preStepNeed = null;
         ctx.steppedTo = null;
       } else if (ctx.steppedTo === level && ctx.preStepRoom !== null && ctx.preStepNeed !== null && level > 0) {
-        // Reconcile estimated freed width with the actual headroom gained by stepping up.
         const gained = (room - need) - (ctx.preStepRoom - ctx.preStepNeed);
         if (gained > (freedRef.current[level - 1] ?? 0)) {
           freedRef.current[level - 1] = gained;
@@ -84,7 +71,6 @@ export function useTitleBarReadoutFit(barRef: RefObject<HTMLElement | null>): Ti
         ctx.steppedTo = null;
       }
 
-      // What each step gives back, read while its piece is still drawn.
       if (level < 1) {
         const readout = left.querySelector<HTMLElement>('[data-titlebar-readout]');
         freedRef.current[0] = readout && readout.offsetWidth > 0

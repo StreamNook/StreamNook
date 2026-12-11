@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // The window's badge id -> file map is capped, and an id that fell out of it
 // resolves exactly as one never cached: no disk URL, and it can be asked for again.
 

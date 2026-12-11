@@ -1,6 +1,3 @@
-// The composer's @ list is ranked in Rust (`mention_suggestions`, the streamer
-// first). This checks the desktop bridge asks that question and keeps Rust's
-// order; the ranking itself is proven by emote_match's Rust tests.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const invoke = vi.fn();

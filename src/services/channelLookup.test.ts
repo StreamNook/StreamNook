@@ -6,11 +6,6 @@ const { lookupError, resolveKickSlug, resolveYouTubeIdentifier, youTubeChannelTi
   './channelLookup'
 );
 
-/**
- * Only an input the text can't settle costs a round trip: a legacy YouTube
- * /c/ or /user/ path, or a Kick name with a second spelling. Everything else a
- * parser returns is already what gets stored, and must not wait on the network.
- */
 describe('resolveYouTubeIdentifier', () => {
   it('hands anything but a legacy path straight back, without asking Rust', async () => {
     vi.mocked(invoke).mockClear();

@@ -21,7 +21,6 @@ const MENTION_PALETTE = [
 ];
 
 const pickMentionPalette = (username: string) => {
-    // djb2-ish hash so same username -> same color across reloads.
     let h = 5381;
     for (let i = 0; i < username.length; i++) {
         h = ((h << 5) + h + username.charCodeAt(i)) >>> 0;
@@ -29,16 +28,11 @@ const pickMentionPalette = (username: string) => {
     return MENTION_PALETTE[h % MENTION_PALETTE.length];
 };
 
-/**
- * Parse inline markdown formatting and return React elements
- * Handles: **bold**, *italic*, `code`, [links](url), and <@username> mentions
- */
 export const parseInlineMarkdown = (text: string): React.ReactNode[] => {
     const elements: React.ReactNode[] = [];
     let currentIndex = 0;
     let keyIndex = 0;
 
-    // Combined regex for all inline markdown patterns.
     // Order matters:
     //   - `code` first so text inside backticks is consumed before anything
     //     else (otherwise `<@user>` inside backticks renders BOTH as a code
@@ -56,14 +50,12 @@ export const parseInlineMarkdown = (text: string): React.ReactNode[] => {
         { regex: /<@([\w][\w-]*)>/g, type: 'mention' },
     ];
 
-    // Find all matches and their positions
     const matches: { index: number; length: number; type: string; content: string; url?: string }[] = [];
 
     for (const { regex, type } of patterns) {
         let match;
         const regexCopy = new RegExp(regex.source, 'g');
         while ((match = regexCopy.exec(text)) !== null) {
-            // Check if this position is already covered by a previous match (e.g., ** vs *)
             const alreadyCovered = matches.some(
                 (m) => match!.index >= m.index && match!.index < m.index + m.length
             );
@@ -79,17 +71,13 @@ export const parseInlineMarkdown = (text: string): React.ReactNode[] => {
         }
     }
 
-    // Sort matches by position
     matches.sort((a, b) => a.index - b.index);
 
-    // Build elements array
     for (const match of matches) {
-        // Add plain text before this match
         if (match.index > currentIndex) {
             elements.push(text.substring(currentIndex, match.index));
         }
 
-        // Add the formatted element
         switch (match.type) {
             case 'bold':
                 elements.push(
@@ -137,11 +125,6 @@ export const parseInlineMarkdown = (text: string): React.ReactNode[] => {
                 );
                 break;
             case 'mention': {
-                // Discord-style credit pill. Used in changelog entries to thank
-                // community members who reported issues (syntax: `<@username>`).
-                // Color is hashed from the username so each person stays
-                // consistent across entries; different people get different
-                // pills. See MENTION_PALETTE above.
                 const palette = pickMentionPalette(match.content);
                 elements.push(
                     React.createElement(
@@ -163,12 +146,10 @@ export const parseInlineMarkdown = (text: string): React.ReactNode[] => {
         currentIndex = match.index + match.length;
     }
 
-    // Add remaining plain text
     if (currentIndex < text.length) {
         elements.push(text.substring(currentIndex));
     }
 
-    // If no matches found, return original text
     if (elements.length === 0) {
         return [text];
     }
