@@ -1026,3 +1026,16 @@ mod remint_tests {
         assert!(remint_due(-day, 0));
     }
 }
+
+#[cfg(test)]
+mod catalog_wait_tests {
+    #[test]
+    fn the_command_list_never_waits_on_an_untimed_7tv_lookup() {
+        let src = include_str!("chat.rs").replace("\r\n", "\n");
+        let start = src.find("pub async fn command_catalog(").expect("command_catalog not found");
+        let rest = &src[start..];
+        let body = &rest[..rest.find("\n}\n").expect("command_catalog has no end")];
+        assert!(body.contains("seventv_editor_for_catalog("));
+        assert!(!body.contains("is_seventv_editor_for_channel("));
+    }
+}

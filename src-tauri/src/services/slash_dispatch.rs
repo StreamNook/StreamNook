@@ -3446,7 +3446,25 @@ async fn refresh_channel_emotes(b: &dyn Backend, login: &str, channel_id: Option
     o.ui = Some(Ui::RefreshEmotes);
 }
 
+fn seventv_sign_in_place(platform: Platform) -> &'static str {
+    if platform.phone() {
+        "under You, Cosmetics"
+    } else {
+        "in Settings, Profile"
+    }
+}
+
 async fn seventv(c: &Call<'_>, o: &mut Outcome, verb: &str, arg_offset: usize, cmd_prefix: &str) -> Result<(), String> {
+    seventv_run(c, o, verb, arg_offset, cmd_prefix).await.map_err(|e| {
+        if e == SEVENTV_SIGN_IN {
+            format!("Sign in to 7TV {} to manage emotes.", seventv_sign_in_place(c.ctx.platform))
+        } else {
+            e
+        }
+    })
+}
+
+async fn seventv_run(c: &Call<'_>, o: &mut Outcome, verb: &str, arg_offset: usize, cmd_prefix: &str) -> Result<(), String> {
     let b = c.b();
     let account_id = c.ctx.account_id.as_deref();
     if verb == "search" {
@@ -3504,7 +3522,10 @@ async fn seventv(c: &Call<'_>, o: &mut Outcome, verb: &str, arg_offset: usize, c
         .into_iter()
         .find(|ch| ch.username.to_lowercase() == login || (!c.id().is_empty() && ch.twitch_id.as_deref() == Some(c.id())));
     let Some(target) = target.filter(|t| t.manage_emotes) else {
-        o.err(format!("You can't edit {login}'s 7TV emotes. Sign in to 7TV with an editor account."));
+        o.err(format!(
+            "You can't edit {login}'s 7TV emotes. Sign in to 7TV {} with an editor account.",
+            seventv_sign_in_place(c.ctx.platform)
+        ));
         return Ok(());
     };
     let Some(set_id) = target.active_set.clone() else {
