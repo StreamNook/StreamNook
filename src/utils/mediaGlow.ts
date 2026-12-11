@@ -1,8 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { isWindowHidden, onWindowVisibility } from './windowVisibility';
-// Is something full-screen sitting over the player? Shared with the moving
-// profile pictures, so both agree on what covers the window.
 import { coveredByOverlay } from './coverage';
 import { pausedFrameAlreadyRead } from './mediaGlowPaused';
 import { Logger } from './logger';
@@ -21,36 +19,20 @@ import {
   type Rgb,
 } from './mediaGlowColor';
 
-/** What Rust returns for one sampled thumbnail: the single colour that stream
- *  reads as, or null where the image had no colour worth borrowing. Edge
- *  colours are not asked for here — the light that needs them computes its own
- *  from the live frame (see `./mediaGlowColor`). */
 export interface Glow {
   overall: string | null;
 }
 
-/** A thumbnail is scaled to this before it is read. 16x9 is 144 pixels —
- *  enough to tell a stream's colour, small enough that the readback is
- *  measured in microseconds. Going bigger buys nothing: the answer is one
- *  colour either way. */
 const W = 16;
 const H = 9;
 
 /** Hosts worth ATTEMPTING a CORS read from, for the colour only.
  *
  *  A canvas cannot be read from a cross-origin image unless that image was
- *  requested with CORS, so there is no way to sample a thumbnail without asking
- *  for it. What there IS a choice about is which image carries the risk.
- *
- *  This list used to be applied to the visible `<img>`, and that was the bug: a
- *  host that does not answer with the header makes the request fail, `onError`
- *  fires, and the card shows its placeholder instead of the picture. The
- *  thumbnail is the content; a colour is decoration, and decoration does not
- *  get to break content.
- *
- *  It now only decides whether a SEPARATE, undisplayed image is worth fetching.
- *  A host that is not listed, or one that is listed and fails anyway, costs
- *  nothing but the tint.
+ *  requested with CORS, and a host that does not answer with the header makes
+ *  the request fail. This list therefore only decides whether a SEPARATE,
+ *  undisplayed image is worth fetching, so a failing host costs nothing but the
+ *  tint and never breaks the visible thumbnail.
  */
 const CORS_SAFE_THUMB_HOSTS = ['static-cdn.jtvnw.net', 'i.ytimg.com'];
 
@@ -62,12 +44,9 @@ function canTryCors(url: string): boolean {
   }
 }
 
-/** One canvas for every thumbnail ever sampled.
- *
- *  It used to be one per call, which on an infinite-scrolling grid is a canvas
- *  plus its backing store per card. Safe to share because everything that
- *  touches it happens synchronously between the decode and the invoke, so two
- *  samples can never interleave on it. */
+/** One canvas for every thumbnail sampled. Safe to share because everything
+ *  that touches it happens synchronously between the decode and the invoke, so
+ *  two samples can never interleave on it. */
 let thumbCanvas: HTMLCanvasElement | null = null;
 
 /**
@@ -153,15 +132,10 @@ async function sampleImageGlowInRust(url: string, target: HTMLElement): Promise<
  * covers Continue Watching, clips and VODs, and nothing else. The Following and
  * Browse grids never touch it.
  *
- * Sampled at most once per card, and the marker is what makes that true.
- *
- * A bare `ref` callback re-runs on every render, so the guard has to catch
- * every case — and "does this card already have a colour" does not. A genuinely
- * achromatic thumbnail correctly comes back with NO colour, sets no property,
- * and so passed that guard on every subsequent render: one IPC round trip per
- * grey card per render, for as long as the grid was on screen. The Home grids
- * re-render whenever viewer counts update, so that was a steady background
- * drip, invisible because each individual call worked exactly as designed.
+ * Sampled at most once per card, and the marker is what makes that true. A bare
+ * `ref` callback re-runs on every render, and "does this card already have a
+ * colour" is not a valid guard: an achromatic thumbnail comes back with no
+ * colour and would be re-sampled on every render.
  *
  * Marking the element rather than remembering URLs in a module-level Set keeps
  * it bounded for free: the mark dies with the card, and a card that comes back
@@ -174,8 +148,6 @@ export function glowThumbProps(url: string | undefined) {
     const card = el.closest<HTMLElement>('.media-card');
     if (!card || card.dataset.snGlow === url) return;
     card.dataset.snGlow = url;
-    // The canvas sampler everywhere but Linux, where Rust does the fetch and
-    // readback instead (see sampleImageGlowInRust).
     // Idle, so the second fetch never competes with thumbnails someone is
     // waiting on. The timeout stops it being starved forever on a busy page: a
     // colour that arrives late is fine, one that never arrives is not.
@@ -268,15 +240,10 @@ const WATCHDOG_MS = 2000;
  *  finished animating in, long enough to be free. */
 const COVER_CHECK_MS = 150;
 
-/** Publish it for the stylesheet.
- *
- *  An attribute rather than a `body:has(...)` rule, which is what this was
- *  first. `:has()` is live, and the selector keyed on `.backdrop-blur-md` — a
- *  class the badges overlay puts on every collected tile and every checkmark —
- *  so the engine had to consider it every time that menu opened, with immersive
- *  off and nothing playing. A feature that is switched off should cost nothing,
- *  and that did not. Set only while immersive is actually sampling, and removed
- *  on teardown. */
+/** Publish it for the stylesheet as an attribute, not a `body:has(...)` rule:
+ *  a live `:has()` selector is re-evaluated by the engine whenever matching
+ *  classes appear, even with immersive off. Set only while immersive is
+ *  sampling, and removed on teardown. */
 function publishCovered(covered: boolean) {
   if (covered) document.body.dataset.playerCovered = 'true';
   else delete document.body.dataset.playerCovered;
@@ -310,7 +277,6 @@ export function useMediaGlow(
   fast = false,
   still: string | null = null,
 ) {
-  // Held across renders so a re-render does not throw the canvas away.
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // The eased colours, which have to survive re-renders or the light restarts
   // from black every time React touches this component.
@@ -390,9 +356,9 @@ export function useMediaGlow(
       const dt = last === 0 ? gap : Math.min(now - last, 1000);
       last = now;
 
-      // The picture's aspect, republished from the decoder itself. It used to
-      // come from onLoadedMetadata, which never fires when the stream is
-      // already decoding by the time the handler attaches.
+      // The picture's aspect, republished from the decoder itself because
+      // onLoadedMetadata never fires when the stream is already decoding by the
+      // time the handler attaches.
       //
       // Twice, in two forms. The ratio shapes the invisible frame; the bare
       // NUMBER is what lets CSS work out the letterbox height on its own
@@ -400,10 +366,8 @@ export function useMediaGlow(
       // light to the gap it lives in at every pane size without this ever
       // measuring a layout box.
       //
-      // Guarded, because this used to run on every frame: a stream's aspect
-      // changes approximately never, and writing a custom property dirties
-      // style for the element and everything under it. Eighteen pointless
-      // invalidations a second, for two values that had not moved.
+      // Guarded: a stream's aspect changes approximately never, and writing a
+      // custom property dirties style for the element and everything under it.
       if (el.videoHeight > 0) {
         const ar = `${el.videoWidth} / ${el.videoHeight}`;
         if (ar !== lastAr) {
@@ -504,10 +468,8 @@ export function useMediaGlow(
 
       if (!announced.current && live.overall) {
         announced.current = true;
-        // Warn, not info: this app logs warnings and errors only (see the
-        // DiagnosticLogger line at startup), so an info line here would never
-        // reach streamnook.log — the mistake that made an earlier diagnostic
-        // useless.
+        // Warn, not info: this app logs warnings and errors only, so an info
+        // line here would never reach streamnook.log.
         Logger.warn(
           `[MediaGlow] sampling OK for ${key} (${calm ? 'calm' : 'live'}): ` +
             `overall=${cssColour(live.overall)} top=[${live.top.map((c) => (c ? cssColour(c) : '-')).join(',')}]`,

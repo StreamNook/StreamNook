@@ -43,10 +43,8 @@ export const MOD_BTTV_ROTATE_R = 1 << 21;
 export const MOD_BTTV_PARTY = 1 << 22;
 export const MOD_BTTV_SHAKE = 1 << 23; // BTTV's own step-start jitter
 
-/** Bits that only reroute or hide, and so never produce an effect wrapper. */
 export const MOD_NON_EFFECT_BITS = MOD_HIDDEN | MOD_PREFIX;
 
-/** Static `transform` pieces, composed in table order. */
 export const MODIFIER_TRANSFORMS: Array<[number, string]> = [
   [MOD_FLIP_X, 'scaleX(-1)'],
   [MOD_FLIP_Y, 'scaleY(-1)'],
@@ -55,7 +53,6 @@ export const MODIFIER_TRANSFORMS: Array<[number, string]> = [
   [MOD_BTTV_ROTATE_R, 'rotate(90deg)'],
 ];
 
-/** Static `filter` pieces, composed in table order. */
 export const MODIFIER_FILTERS: Array<[number, string]> = [
   [MOD_GREYSCALE, 'grayscale(1)'],
   [MOD_SEPIA, 'sepia(1)'],

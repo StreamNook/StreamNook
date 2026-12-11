@@ -25,12 +25,10 @@ const CATEGORY_OF: Record<string, EventCategory> = {
   tiktok_follow: 'follow', tiktok_share: 'follow', follow: 'follow', kick_follow: 'follow',
 };
 
-/** The category of a notice by its msg-id / msg_type, or null for a plain message. */
 export function categoryOf(msgType: string | undefined | null): EventCategory | null {
   return msgType ? (CATEGORY_OF[msgType] ?? null) : null;
 }
 
-/** The shape of a message as the chat list sees it; only what this needs. */
 export interface EventLikeMessage {
   provider?: string;
   metadata?: { msg_type?: string; bits_amount?: number; rules_evaluated?: boolean; event_key?: string | null };

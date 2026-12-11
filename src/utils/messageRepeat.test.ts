@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // The normalizer decides what counts as "the same message", so a mistake here
 // either folds messages that aren't the same or fails to fold a real wave.
 

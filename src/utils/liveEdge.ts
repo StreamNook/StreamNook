@@ -1,25 +1,8 @@
 // How far behind the live edge the playhead is, stated so it does not flicker.
-//
-// The naive measure, `buffered.end(last) - currentTime`, is a SAWTOOTH. HLS
-// appends whole segments, so the buffered end jumps forward by one segment
-// (~2 s here, up to targetDuration) and then sits still while `currentTime`
-// keeps advancing. The raw number therefore falls for a segment's worth of
-// time, jumps back up, and repeats, swinging by the segment duration forever
-// on a perfectly healthy stream.
-//
-// Two things were built on that raw number and both shook:
-//
-//   * the player's time display flipped between "LIVE" and a timestamp,
-//   * the broadcast timeline's playhead slid back and forth by seconds.
-//
-// The fix is to report the sawtooth's PEAK over a short window. The peak is
-// also the honest value: a segment's content was produced roughly one segment
-// duration before it appended, so the gap is widest, and truest, right after
-// an append. Taking the peak from real buffered samples keeps this grounded in
-// what has actually been downloaded. It deliberately does NOT extrapolate the
-// edge with wall-clock time: `hls.latency` already does that (it adds playlist
-// `age`) and a stale playlist inflates it by a second per second while playback
-// is fine, which is a reliable source of false latency diagnoses.
+// `buffered.end(last) - currentTime` is a sawtooth (HLS appends whole segments),
+// so this reports its peak over a short window, from real buffered samples. It
+// does not extrapolate with wall-clock time: a stale playlist inflates
+// `hls.latency` by a second per second while playback is fine.
 
 /** Peak window. Must exceed the largest expected segment duration so a whole
  *  sawtooth period is always in view; 6 s covers Twitch's 2 s segments and the
@@ -46,9 +29,8 @@ const MAX_SAMPLES = 64;
  * Show a timestamp instead of LIVE only past this. It sits deliberately ABOVE
  * normal operating latency: a healthy StreamNook stream rides 4-8 s behind
  * (`liveSyncDuration` 8, or 4 on the low-latency path, over a targetDuration
- * floor), so the old 5 s threshold sat INSIDE the normal band and a healthy
- * stream crossed it twice per segment. Anyone who has actually scrubbed back
- * is far past 15 s.
+ * floor), so a lower threshold would be crossed twice per segment on a healthy
+ * stream. Anyone who has actually scrubbed back is far past 15 s.
  */
 export const BEHIND_LIVE_EXIT_SECS = 15;
 

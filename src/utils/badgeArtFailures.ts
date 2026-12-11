@@ -96,7 +96,6 @@ export function failedAmong(urls: readonly string[]): string {
   return out;
 }
 
-/** Subscribes a row to its own badge urls; returns `failedAmong(urls)`. */
 export function useFailedBadgeArt(urls: readonly string[]): string {
   return useSyncExternalStore(subscribe, () => failedAmong(urls), () => '');
 }

@@ -34,7 +34,6 @@ export const useStreamerMode = create<Store>((set, get) => ({
   },
 }));
 
-/** Non-reactive read for utilities (sound throttle, etc). */
 export function isStreamerModeActive(): boolean {
   return useStreamerMode.getState().active;
 }

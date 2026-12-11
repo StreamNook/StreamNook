@@ -31,7 +31,6 @@ export function candidateUrls(id: string, preferredTier = '1x', animated?: boole
   );
 }
 
-/** Loads the URL in an image element; true when the browser can decode it. */
 export const imageProbe: EmoteImageProbe = (url) =>
   new Promise((resolve) => {
     if (typeof Image === 'undefined') {
@@ -73,7 +72,6 @@ interface Entry {
 export interface EmoteImageRetry {
   /** Starts or joins the emote's retry. Returns the function that leaves it. */
   subscribe: (emoteId: string, sub: EmoteImageSubscription) => () => void;
-  /** Rows currently waiting on an emote id (0 when idle). */
   subscriberCount: (emoteId: string) => number;
 }
 
@@ -111,7 +109,6 @@ export function createEmoteImageRetry(probe: EmoteImageProbe = imageProbe): Emot
     for (const l of listeners) l.onResolved(url);
   };
 
-  /** Tries each candidate in turn, one probe in flight at a time. */
   const sweep = async (id: string, entry: Entry): Promise<string | null> => {
     const first = [...entry.listeners.values()][0];
     for (const url of candidateUrls(id, first?.preferredTier, first?.animated)) {

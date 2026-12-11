@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // The input is the real Pichu badge copy. Its category list is the reason this
 // code exists: three of its entries contain commas or ampersands, and two of
 // the pieces "Animals, Aquariums, and Zoos" splits into are themselves real
@@ -75,7 +73,6 @@ test('reads every category the copy names, in order', () => {
   ]);
 });
 
-// The specific failure this ordering prevents.
 test('a name containing commas beats the real categories it starts with', () => {
   const got = readCategoryList(PICHU, exists);
   assert.ok(got.includes('Animals, Aquariums, and Zoos'));

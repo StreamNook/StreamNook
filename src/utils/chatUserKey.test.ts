@@ -1,12 +1,7 @@
-// Run with: npm test
-//
 // The chat-user store indexes chatters by name so a mention can render that
 // person's colour and cosmetics. Keyed by the bare name, two platforms' chatters
 // of the same name overwrite each other on every message, and whoever spoke last
 // decides whose cosmetics a mention paints — on a real person's row, silently.
-//
-// The ids themselves were always namespaced; only the name index was not, which
-// is why this survived: the store looked correct at every call site.
 
 import { test } from 'vitest';
 import assert from 'node:assert/strict';

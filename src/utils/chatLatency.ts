@@ -19,7 +19,6 @@ interface Pending {
   rustToPage: number | null;
 }
 
-/** The fields of a chat row frame this module reads. */
 export interface LatencyRow {
   id?: unknown;
   channel?: unknown;

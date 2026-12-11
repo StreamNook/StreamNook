@@ -18,8 +18,6 @@ export function getUserOverride(
   return overrides[userId];
 }
 
-// Returns the nickname when one is set, else falls back to the supplied
-// display name (typically the Twitch display-name tag or username).
 export function getDisplayedName(
   userId: string | null | undefined,
   fallback: string,
@@ -32,7 +30,6 @@ export function getDisplayedName(
   return fallback;
 }
 
-// Returns the color override when one is set, else null (caller falls back).
 export function getColorOverride(
   userId: string | null | undefined,
   overrides: OverrideMap | undefined,
@@ -75,7 +72,6 @@ export function setUserColor(userId: string, username: string, color: string | n
   writeOverride(userId, username, 'color', color);
 }
 
-// Drops the entire override entry for a user.
 export function clearUserOverride(userId: string): void {
   writeOverride(userId, null, null, null);
 }

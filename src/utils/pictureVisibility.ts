@@ -1,19 +1,7 @@
-// Whether a moving profile picture is actually seen, for every picture in the
-// window at once.
-//
-// A picture is in view when it is on screen (one shared IntersectionObserver),
-// drawn (no ancestor at `display: none`, `visibility: hidden` or opacity 0, and
-// not inside a container the app marks covered) and not under a covering layer
-// (an overlay, or the player in full screen; see ./coverage). Window hidden and
-// minimized are the caller's, through windowVisibility.
-//
-// Cheap by construction: one observer, one set of document listeners and one
-// store subscription for every picture, installed while at least one is
-// watched. Nothing samples per picture or per frame. Re-checks are driven by
-// the events that change what is covering (store flags for the overlays and
-// full screen, a click or key, the end of a show or hide transition) and are
-// coalesced into one pass at most every `MIN_GAP_MS`. The only timer runs
-// while something is covering, to notice it leave even when no event says so.
+// Whether a moving profile picture is actually seen: on screen, drawn and not
+// under a covering layer (see ./coverage). Window hidden is the caller's.
+// One observer, one set of listeners and one store subscription serve every
+// picture; re-checks are event-driven and coalesced into one pass per MIN_GAP_MS.
 import { useAppStore } from '../stores/AppStore';
 import { COVERED_CONTAINER_SELECTOR, coveringLayers, hiddenUnderLayer, layerStillCovers } from './coverage';
 import { isWindowHidden, onWindowVisibility } from './windowVisibility';
@@ -74,10 +62,6 @@ const COVERING_STATE_KEYS = [
   'streamUrl',
 ] as const;
 
-/**
- * The visibility decision for one picture, given what the observer and the
- * pass found. Exported for tests.
- */
 export function pictureInView({
   onScreen,
   drawn,
@@ -110,7 +94,6 @@ function isDrawn(el: Element): boolean {
   return check.call(el, { opacityProperty: true, visibilityProperty: true });
 }
 
-/** Under a covering layer at its centre (clamped to the part in the window). */
 function isCovered(el: Element): boolean {
   if (layers.length === 0) return false;
   const rect = el.getBoundingClientRect();

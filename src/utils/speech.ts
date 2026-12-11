@@ -46,7 +46,6 @@ export function speechAvailable(): Promise<boolean> {
   return probe;
 }
 
-/** Speak a line; true when it was handed to the speech engine. */
 export async function speakText(text: string): Promise<boolean> {
   const line = spokenLine(text);
   if (!line) return false;

@@ -49,7 +49,6 @@ export function islandOpenLayers(s: IslandLayerFields, spotlightOpen: boolean): 
   return open.join(',');
 }
 
-/** Whether any layer the island gives way to is open. */
 export function islandYieldsTo(s: IslandLayerFields, spotlightOpen: boolean): boolean {
   return islandOpenLayers(s, spotlightOpen) !== '';
 }

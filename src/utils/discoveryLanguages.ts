@@ -51,16 +51,13 @@ export const DISCOVERY_LANGUAGES: DiscoveryLanguage[] = [
   { value: 'other', label: 'Other' },
 ];
 
-/** The pick that turns the filter off. */
 export const ANY_LANGUAGE = 'any';
 
-/** Every choice the Languages row offers: "Any language" first. */
 export const DISCOVERY_LANGUAGE_OPTIONS: DiscoveryLanguage[] = [
   { value: ANY_LANGUAGE, label: 'Any language' },
   ...DISCOVERY_LANGUAGES,
 ];
 
-/** The empty setting's label: it follows the device language. */
 export const DEVICE_LANGUAGE_LABEL = 'Device language';
 
 /**

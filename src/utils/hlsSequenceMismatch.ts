@@ -1,7 +1,6 @@
 import Hls from 'hls.js';
 import type { ErrorData } from 'hls.js';
 
-/** The slice of an hls.js instance this recovery touches. */
 type HlsLike = Pick<Hls, 'config' | 'once' | 'startLoad'>;
 
 /**

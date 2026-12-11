@@ -15,7 +15,6 @@ interface RoastCase {
 }
 const file = cases as unknown as { v: number; cases: RoastCase[] };
 
-/** A random source that hands out the listed numbers in order and counts them. */
 const sequence = (values: number[]) => {
   const queue = [...values];
   return { rand: () => (queue.length ? (queue.shift() as number) : Number.NaN), left: () => queue.length };
@@ -64,7 +63,6 @@ describe('the roast pool', () => {
 });
 
 describe('pickHoursRoast', () => {
-  /** Every line the picker could return for these hours, rendered. */
   const reachable = (hours: number): Set<string> => {
     const out = new Set<string>();
     for (const r1 of [0.1, 0.7, 0.95]) {

@@ -5,8 +5,7 @@ import { PROVIDER_WATCH, type ProviderId } from '../types/providers';
  *
  * The LAYOUT owns the well's shape; the source only chooses how it fills it.
  *
- * - `cover`: a landscape well, cropped to fill. The long-standing card, and what
- *   every landscape platform keeps byte for byte.
+ * - `cover`: a landscape well, cropped to fill.
  * - `portrait`: a 9:16 well, for a grid that shows only portrait-first streams.
  *   The medium's own shape, which is the reason such a grid exists.
  * - `pillar`: a portrait picture inside a LANDSCAPE well, shown whole over a
@@ -20,7 +19,6 @@ export function thumbFitFor(provider: ProviderId, portraitGrid: boolean): ThumbF
   return portraitGrid ? 'portrait' : 'pillar';
 }
 
-/** Whether a grid scoped to `provider` should use portrait wells. */
 export function isPortraitGrid(provider: ProviderId | 'all' | null | undefined): boolean {
   if (!provider || provider === 'all') return false;
   return PROVIDER_WATCH[provider]?.thumbAspect === 'portrait';

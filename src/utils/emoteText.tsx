@@ -8,7 +8,6 @@ import { Tooltip } from '../components/ui/Tooltip';
 import { useAppStore } from '../stores/AppStore';
 import { listsByPrecedence } from './emotePrecedence';
 
-/** Which emote each word of one text shows, by word. */
 export type EmoteWordMap = ReadonlyMap<string, Emote>;
 
 const NO_WORDS: EmoteWordMap = new Map();
@@ -222,8 +221,6 @@ interface EmoteTextProps {
   imgClassName?: string;
 }
 
-// Render plain text, swapping whitespace-delimited words that are emotes for
-// inline emote images (stacking zero-width overlays onto the preceding emote).
 export function EmoteText({
   text,
   emoteMap,

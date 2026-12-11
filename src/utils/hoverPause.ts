@@ -1,13 +1,7 @@
-// Hover pause (SN-299): chat holds still while the mouse moves over it, and
-// moves again a short time after the mouse stops or leaves (FFZ's pause on
-// hover, with its delays).
-//
-// One controller per chat list, with no React and no DOM reads in it.
-// ChatMessageList makes it with no arguments and connects its two view calls:
-// a freeze is the list drawing the rows it already showed, so the owner's
-// pause, the store and the "N new" count never hear about it. Holds (a reason
-// picker, a badge strip, the emote card, a press, a selection, a menu) keep it
-// frozen past the delay; only a moved mouse ever starts a freeze.
+// Hover pause (SN-299): chat holds still while the mouse moves over it and moves again a
+// short time after the mouse stops or leaves. One controller per chat list, no React or DOM.
+// A freeze only redraws rows already shown, so the owner's pause, the store and the
+// "N new" count never hear about it; only a moved mouse starts one.
 
 import type { ChatRenderSettings, PauseOn } from '../types';
 
@@ -84,7 +78,6 @@ export interface HoverPauseController {
   scrollTook(): void;
   /** The owner's pause, at layout time. */
   ownerPaused(on: boolean): void;
-  /** The chip's click. */
   resumeClick(): void;
   /** The list stopped listening (hover pause off, click-through on): holds go, a freeze stays for `configure`. */
   inputGone(): void;
@@ -103,9 +96,7 @@ export const COUNTDOWN_SHOW_AFTER_MS = 150;
 export const DRAIN_FADE_MS = 150;
 export const HOVER_BAND_PX = 26;
 export const IDLE_VIEW: HoverPauseView = Object.freeze({ reason: null, countdown: null });
-/** Dispatched on a list's root by `chatHold`. */
 export const CHAT_HOLD_EVENT = 'sn-chat-hold';
-/** On a list's root while it takes hover input. */
 export const HOVER_PAUSE_ROOT_ATTR = 'data-hover-pause-root';
 
 export interface ChatHoldDetail {

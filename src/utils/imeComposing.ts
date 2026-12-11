@@ -10,8 +10,6 @@ interface KeyLike {
   keyCode?: number;
 }
 
-/** Whether a key event (a React event or a DOM one) is part of an IME
- *  composition. */
 export function isImeComposing(e: KeyLike | { nativeEvent: KeyLike }): boolean {
   const key = 'nativeEvent' in e ? e.nativeEvent : e;
   return !!key.isComposing || key.keyCode === 229;

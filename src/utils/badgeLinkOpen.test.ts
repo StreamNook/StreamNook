@@ -86,7 +86,6 @@ const stubDeps = (over: Partial<BadgeLinkDeps> = {}, log: string[] = []): BadgeL
 });
 
 describe('openBadgeLink', () => {
-  // Fails if the detail waits for the lookup: show must be logged before any read has been answered.
   it('shows the placeholder at once, before any read answers', () => {
     const log: string[] = [];
     openBadgeLink({ setId: 'clover', version: '2' }, stubDeps({}, log));
@@ -94,7 +93,6 @@ describe('openBadgeLink', () => {
     expect(calls).toEqual(['get_cached_global_badges']);
   });
 
-  // Fails if the answer carries a different read number than showBadgeLink returned.
   it('hands the lookup answer back with the key and the read number it was started for', async () => {
     const log: string[] = [];
     openBadgeLink({ setId: 'clover', version: '2' }, stubDeps({}, log));
@@ -123,7 +121,6 @@ describe('resolveBadgeLink', () => {
     return seen;
   };
 
-  // Fails if a cached hit still waits for the forced refresh.
   it('answers a cached hit without the refresh, carrying the set id Twitch spells', async () => {
     const seen = answers();
     ask('get_cached_global_badges').resolve(list('Clover', ['2']));
@@ -143,7 +140,6 @@ describe('resolveBadgeLink', () => {
     expect(seen).toEqual([{ kind: 'badge', badge: { ...version('2'), set_id: 'clover' }, setId: 'clover' }]);
   });
 
-  // Fails if a read that completed with no match is called failed (or the other way round).
   it('answers missing when both reads completed and neither has the badge', async () => {
     const seen = answers();
     ask('get_cached_global_badges').resolve(list('clover', ['1']));
@@ -153,7 +149,6 @@ describe('resolveBadgeLink', () => {
     expect(seen).toEqual([{ kind: 'link', key: 'clover/2', state: 'missing' }]);
   });
 
-  // Fails if an offline read is told as "not found".
   it('answers failed when the refresh is rejected, whether or not a cached list exists', async () => {
     const withList = answers();
     ask('get_cached_global_badges').resolve(list('clover', ['1']));
@@ -180,7 +175,6 @@ describe('resolveBadgeLink', () => {
     expect(seen.map((a) => a.kind)).toEqual(['badge']);
   });
 
-  // Fails if signed out still forces a refresh (it needs a token) or says "not found" with no list at all.
   it('signed out, answers from the cached list alone and never forces a refresh', async () => {
     auth.signedIn = false;
     const loaded = answers();
@@ -204,7 +198,6 @@ describe('resolveBadgeLink', () => {
     expect(seen.map((a) => a.kind)).toEqual(['badge']);
   });
 
-  // Fails if the timer cancels the read or the call settles once: the 8 s hit would never reach onAnswer.
   it('answers failed at 6 s without canceling the read, then answers the read whenever it lands', async () => {
     const seen = answers();
     ask('get_cached_global_badges').resolve(list('clover', ['1']));
@@ -219,7 +212,6 @@ describe('resolveBadgeLink', () => {
     expect(seen.map((a) => a.kind === 'link' ? a.state : a.kind)).toEqual(['failed', 'badge']);
   });
 
-  // Fails if the timer is left running after the read answered: a stray failed would follow the badge.
   it('stops the timer once the read has answered', async () => {
     const seen = answers();
     ask('get_cached_global_badges').resolve(list('clover', ['2']));
@@ -250,14 +242,12 @@ describe('applyBadgeAnswer', () => {
     expect(applyBadgeAnswer(loading, 'clover/2', 3, fail)).toEqual({ kind: 'link', key: 'clover/2', state: 'failed', read: 3 });
   });
 
-  // Fails if a late hit cannot fill a placeholder the 6 s timer already failed.
   it('a failed placeholder takes a late hit, and nothing else', () => {
     expect(applyBadgeAnswer(failed, 'clover/2', 3, hit)).toEqual({ kind: 'badge', badge: version('2'), setId: 'clover' });
     expect(applyBadgeAnswer(failed, 'clover/2', 3, miss)).toBe(failed);
     expect(applyBadgeAnswer(failed, 'clover/2', 3, fail)).toBe(failed);
   });
 
-  // Fails if an answer for another key or an older read can overwrite the placeholder the person sees.
   it('an answer for another key or an older read writes nothing', () => {
     expect(applyBadgeAnswer(loading, 'other/1', 3, hit)).toBe(loading);
     expect(applyBadgeAnswer(loading, 'clover/2', 2, hit)).toBe(loading);
@@ -265,14 +255,12 @@ describe('applyBadgeAnswer', () => {
     expect(applyBadgeAnswer(retry, 'clover/2', 3, hit)).toBe(retry);
   });
 
-  // Fails if a retry's link answer drops the Try again mark, or a plain read's answer gains one.
   it('a link answer keeps the slot\'s Try again mark and adds none', () => {
     const retrying: SelectedBadge = { kind: 'link', key: 'clover/2', state: 'loading', read: 3, retry: true };
     expect(applyBadgeAnswer(retrying, 'clover/2', 3, fail)).toStrictEqual({ kind: 'link', key: 'clover/2', state: 'failed', read: 3, retry: true });
     expect(applyBadgeAnswer(loading, 'clover/2', 3, fail)).toStrictEqual({ kind: 'link', key: 'clover/2', state: 'failed', read: 3 });
   });
 
-  // Fails if a closed or replaced slot is reopened by a late answer.
   it('writes nothing when the slot was closed or already shows a badge', () => {
     const shown: SelectedBadge = { kind: 'badge', badge: version('9'), setId: 'other' };
     expect(applyBadgeAnswer(null, 'clover/2', 3, hit)).toBeNull();
@@ -396,20 +384,17 @@ describe('shells use the one link door', () => {
 describe('App badge slot', () => {
   const app = src('src/App.tsx');
 
-  // Fails if App mounts a badge overlay of its own again, outside the slot the render tests cover.
   it('renders the slot and mounts no badge overlay itself', () => {
     expect(app).toContain('<BadgeDetailSlot');
     expect(app).not.toContain('<BadgesOverlay');
     expect(app).not.toContain('<BadgeDetailOverlay');
   });
 
-  // Fails if App spells a close of its own: the render tests then cover a copy, not the code App runs.
   it('builds its closeLinkSheet with makeCloseLinkSheet and spells no close body of its own', () => {
     expect(app).toContain('makeCloseLinkSheet({ setSelectedBadge, setShowBadgesOverlay })');
     expect(app).not.toContain('useBadgeSpotlightStore');
   });
 
-  // Fails if any writer of the slot leaves the kind tag off.
   it('every writer of selectedBadge writes a kind', () => {
     const writers = [
       ...app.matchAll(/setSelectedBadge\(\{[^}]*\}\)/g),
@@ -476,7 +461,6 @@ describe('phone sheets all listen for sn:dismiss-sheet', () => {
 describe('RewardsScreen link read', () => {
   const text = src('src/mobile/screens/RewardsScreen.tsx');
 
-  // Fails if the link forces a network read before trying the cache, or reads through the gallery store.
   it('reads the cached wall first and forces one refresh only on a miss, never through the store', () => {
     const cached = text.indexOf('cached = await getBadgeWall(sort(), false)');
     const refresh = text.indexOf("await invoke('force_refresh_global_badges')");
@@ -495,7 +479,6 @@ describe('RewardsScreen link read', () => {
     expect(text).toContain('const key = badgeLinkKey;');
   });
 
-  // Fails if the link effect gains a cleanup (it would cancel its own read) or shows a toast again.
   it('the link effect has no cleanup and no toast', () => {
     const start = text.indexOf('if (!badgeLinkKey) return;');
     const end = text.indexOf('}, [badgeLinkKey, startLinkRead]);');

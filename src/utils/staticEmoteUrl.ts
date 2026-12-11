@@ -64,7 +64,6 @@ export function markNoStillFrame(provider: string | undefined, id: string | unde
   noStillFrame.add(`${provider}:${id}`);
 }
 
-/** srcSet for a 7TV emote in static mode, mirroring the animated one. */
 export function static7tvSrcSet(emoteId: string): string {
   return sevenTvSrcSet(emoteId, 'avif', true);
 }

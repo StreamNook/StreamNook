@@ -5,7 +5,6 @@
 import type { DropChannel, DropProgressStatus } from '../types';
 import type { WatchDrops } from '../stores/watchDropsStore';
 
-/** The status that says nothing is being earned. */
 export const EMPTY_DROP_STATUS = (): DropProgressStatus => ({
   active: false,
   complete: false,

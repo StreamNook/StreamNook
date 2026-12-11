@@ -10,7 +10,6 @@ import file from './reservedSlugs.json';
 const LIST = 'src/lib/reservedSlugs.ts';
 const VALID_LOGIN = /^[a-z0-9_]{1,25}$/;
 
-/** The words in the site's RESERVED_SLUGS, in its order (the site's own build check reads it the same way). */
 const siteWords = (source: string): string[] => {
   const body = /new Set\(\[([\s\S]*?)\]\)/.exec(source)?.[1] ?? '';
   return [...body.replace(/\/\/.*$/gm, '').matchAll(/'([^']+)'/g)].map((m) => m[1]);

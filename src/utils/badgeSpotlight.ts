@@ -192,7 +192,6 @@ export function twitchRowBadgeRef(key: string, info: TwitchRowBadgeInfo, rowUrl?
   };
 }
 
-/** A 7TV badge as the cosmetics API returns it. */
 type SevenTvBadge = Parameters<typeof getBadgeImageUrls>[0];
 
 /** A 7TV badge (the selected one chatUserStore holds). */

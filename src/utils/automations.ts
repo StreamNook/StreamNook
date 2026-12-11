@@ -1,8 +1,7 @@
 // Account automations as the settings page, the chat dots and the command
 // palette read them. Rust owns every rule, check and write
-// (commands/account_automations.rs). This file names what those commands take
-// and answer, wraps them, and keeps the small pure helpers the surfaces share,
-// so each is tested once.
+// (commands/account_automations.rs). This file wraps those commands and keeps
+// the small pure helpers the surfaces share.
 
 import { invoke } from '@tauri-apps/api/core';
 import type {
@@ -30,14 +29,13 @@ export const AUTOMATION_STATUS_EVENT = 'automations://status';
 /** A Speak action's line, sent to the windows that could speak it (`emit_to`); the first to claim it speaks. */
 export const AUTOMATION_SPEAK_EVENT = 'automations://speak';
 
-/** Activity entries read per page. */
 export const ACTIVITY_PAGE = 100;
 /** Entries one view keeps (Rust keeps 500). */
 const ACTIVITY_KEPT = 500;
 /** What away says when no message was ever written. */
 export const DEFAULT_AWAY_MESSAGE = 'Back soon';
 
-/** A signed-in account the pickers offer (7.3a `AccountChoice`). */
+/** A signed-in account the pickers offer. */
 export interface AutomationAccount {
   id: string;
   login: string;
@@ -45,14 +43,14 @@ export interface AutomationAccount {
   main: boolean;
 }
 
-/** An account on another platform a rule can send as: the connected Kick account (7.3a `PlatformAccount`). */
+/** An account on another platform a rule can send as: the connected Kick account. */
 export interface AutomationPlatformAccount {
   provider: AutomationPlatform;
   id: string;
   login: string;
 }
 
-/** One stored rule, with what this device knows about it (7.3a `RuleStatus`). */
+/** One stored rule, with what this device knows about it. */
 export interface AutomationRuleStatus {
   id: string;
   name: string;
@@ -134,11 +132,11 @@ export interface AutomationStatus {
   platform_accounts: AutomationPlatformAccount[];
   /** This device runs rules right now. */
   foreground: boolean;
-  /** The Reminders group (P5), in the order the settings hold them. */
+  /** The Reminders group, in the order the settings hold them. */
   reminders?: ReminderSummary[];
 }
 
-/** `automations_save_rule` and `automations_add_template` (7.3a `SaveAnswer`). */
+/** `automations_save_rule` and `automations_add_template`. */
 export interface AutomationSaveResult {
   /** The rule as stored; with errors, what was tried. */
   rule: AutomationRule;
@@ -147,7 +145,6 @@ export interface AutomationSaveResult {
   saved: boolean;
 }
 
-/** 7.2 `TemplateView`. */
 export interface AutomationTemplate {
   id: string;
   name: string;
@@ -156,10 +153,8 @@ export interface AutomationTemplate {
   summary: string;
 }
 
-/** Where a variable may go (7.2 `VariableScope`). */
 export type AutomationVariableScope = 'any' | 'own_channel' | 'chatter' | 'badge';
 
-/** 7.2 `VariableRow`. */
 export interface AutomationVariable {
   /** Without braces: `['user', 'user.login', 'user.id']`; the first is inserted. */
   names: string[];
@@ -225,7 +220,7 @@ export interface AutomationTestResult {
 export type AutomationActivityKind = 'acted' | 'test' | 'skipped' | 'notice';
 export type AutomationActivityFilter = 'all' | 'acted' | 'test' | 'skipped';
 
-/** 7.2 `activity::Entry`; empty strings mean none. */
+/** Empty strings mean none. */
 export interface AutomationActivityEntry {
   id: number;
   /** The latest time (a folded skip's last repeat). */
@@ -244,7 +239,7 @@ export interface AutomationActivityEntry {
   replaces: number;
 }
 
-/** The `automations://activity` payload (batched, 7.3a decision 14). */
+/** The `automations://activity` payload, batched. */
 export interface AutomationActivityBatch {
   entries: AutomationActivityEntry[];
 }
@@ -286,7 +281,6 @@ export function rewardLabel(r: OwnReward): string {
   return `${title} (${r.cost.toLocaleString('en-US')} points${r.enabled ? '' : ', off'})`;
 }
 
-/** The automations commands, one wrapper each. */
 export const automationsApi = {
   status: () => invoke<AutomationStatus>('automations_status'),
   saveRule: (rule: AutomationRule, expectedUpdatedMs: number) =>
@@ -341,7 +335,6 @@ export function errorText(e: unknown): string {
   return "That didn't go through. Try again.";
 }
 
-/** The away message to set: what was typed, else the default. */
 export const awayMessageOr = (typed: string): string => typed.trim() || DEFAULT_AWAY_MESSAGE;
 
 /** Resume: back to Test or On, whichever was on before the pause. */
@@ -352,13 +345,10 @@ export async function resumeAutomations(): Promise<AutomationRunState> {
   return state;
 }
 
-/** Set away on this device with the last message written. */
 export async function setAwayNow(): Promise<void> {
   const status = await automationsApi.status();
   await automationsApi.setAway(awayMessageOr(status.last_away_message));
 }
-
-// ---------- The chat dot ----------------------------------------------------
 
 /** On: a Live rule can act in this chat. Waiting: it would, but StreamNook cannot be reached. */
 export type AutomationDotState = 'on' | 'waiting';
@@ -381,10 +371,7 @@ export function dotStateFor(
   return status.outage ? 'waiting' : 'on';
 }
 
-/** `#login` for a chat key. */
 export const chatLabel = (key: string): string => `#${parseKey(key).channel}`;
-
-// ---------- Activity --------------------------------------------------------
 
 function dayStart(ms: number): number {
   const d = new Date(ms);
@@ -419,9 +406,6 @@ export function applyEntry(
   return [entry, ...list.filter((e) => e.id !== entry.id && (entry.replaces === 0 || e.id !== entry.replaces))].slice(0, ACTIVITY_KEPT);
 }
 
-// ---------- The editor ------------------------------------------------------
-
-/** The first error at exactly this field. */
 export const errorAt = (errors: readonly AutomationFieldError[], path: string): string | null =>
   errors.find((e) => e.path === path)?.message ?? null;
 
@@ -689,7 +673,6 @@ export const accountRef = (a: AutomationAccount): AutomationAccountRef => ({
   name: a.login,
 });
 
-/** The connected Kick account as a rule's `send_as`. */
 export const platformAccountRef = (a: AutomationPlatformAccount): AutomationAccountRef => ({
   provider: a.provider,
   id: a.id,
@@ -722,7 +705,6 @@ export const PLATFORM_EVENT_KINDS: Record<AutomationPlatform, readonly Automatio
   tiktok: ['tiktok_gift', 'tiktok_follow', 'tiktok_share'],
 };
 
-/** Every event the named platforms have, without repeats. */
 export function eventsOn(platforms: readonly AutomationPlatform[]): AutomationEventKind[] {
   const out: AutomationEventKind[] = [];
   for (const platform of platforms) {
@@ -785,7 +767,6 @@ export function withPlatforms(
   };
 }
 
-/** A new rule's start: answers mentions of the owner with a reply. */
 export function blankRule(owner: AutomationAccountRef): AutomationRule {
   return {
     id: '',
@@ -952,7 +933,6 @@ export function eventSample(kind: AutomationEventKind, amount: number): Automati
   };
 }
 
-/** The name of an event's number, or null for an event without one. */
 export function amountLabel(kind: AutomationEventKind): string | null {
   switch (kind) {
     case 'resub':
@@ -968,8 +948,6 @@ export function amountLabel(kind: AutomationEventKind): string | null {
       return null;
   }
 }
-
-// ---------- Words for times -------------------------------------------------
 
 /** "just now", "3 min ago", "2 h ago", "yesterday", "4 days ago". */
 export function agoText(ms: number, now: number): string {
@@ -1024,7 +1002,6 @@ export const dayText = (ms: number): string =>
 
 const TIMEOUT_STEPS = [1, 10, 60, 300, 600, 1800, 3600, 21600, 86400, 259200, 604800, 1209600];
 
-/** The next preset Timeout step from `seconds`, up or down. */
 export function nextTimeout(seconds: number, dir: -1 | 1): number {
   if (dir > 0) return TIMEOUT_STEPS.find((s) => s > seconds) ?? 1_209_600;
   return [...TIMEOUT_STEPS].reverse().find((s) => s < seconds) ?? 1;

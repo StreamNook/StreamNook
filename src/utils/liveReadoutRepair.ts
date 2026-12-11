@@ -10,7 +10,6 @@ export interface ReadoutObserver {
   disconnect(): void;
 }
 
-/** Builds the observer; injected so tests run without a DOM. */
 export type ReadoutObserverFactory = (onChange: () => void) => ReadoutObserver;
 
 export interface LiveReadoutRepairOptions {

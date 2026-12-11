@@ -21,7 +21,6 @@ export interface ClipTarget {
   vodOffset?: number;
 }
 
-/** What the watching window knows about what plays. */
 export interface ClipWatchFacts {
   currentStream: TwitchStream | null;
   currentMediaType: string | null;

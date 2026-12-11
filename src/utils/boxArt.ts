@@ -1,13 +1,6 @@
-// Category box art comes back from Twitch in two different shapes depending on
-// which endpoint produced it, and only one of them is a template:
-//
-//   helix/games/top          -> ".../ttv-boxart/12345-{width}x{height}.jpg"
-//   helix/search/categories  -> ".../ttv-boxart/12345-52x72.jpg"
-//
-// A plain `{width}` replace therefore no-ops on search results and leaves a
-// 52x72 thumbnail to be stretched across a full card, which is why searched
-// categories used to look badly blurred while browsed ones looked fine.
-// Rewrite the baked-in size too.
+// Twitch box art comes in two shapes: helix/games/top is a ".../12345-{width}x{height}.jpg" template,
+// helix/search/categories bakes in ".../12345-52x72.jpg". A plain `{width}` replace no-ops on search
+// results and stretches a 52x72 thumbnail across a card, so the baked-in size is rewritten too.
 
 const BAKED_SIZE = /-\d+x\d+\.(jpg|jpeg|png)$/i;
 

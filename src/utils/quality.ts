@@ -21,10 +21,6 @@ export function isSymbolicQuality(q: string): boolean {
 }
 
 /**
- * Two quality strings refer to the same playable stream if they're either
- * the literal same string, or share the same resolution with compatible
- * framerates (one side has no explicit fps, or both fps values match).
- *
  * Examples of equivalent pairs: "480" ~ "480p" ~ "480p30" when the channel only
  * exposes one of those names; "best" ~ "best".
  *

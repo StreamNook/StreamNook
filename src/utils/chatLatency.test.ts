@@ -14,7 +14,6 @@ const {
   takeChatLatencyLine,
 } = await import('./chatLatency');
 
-/** A row Twitch stamped at `sent`, which Rust read at `read`. */
 const row = (id: string, channel: string, sent: number, read?: number) => ({
   id,
   channel,

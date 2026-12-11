@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // Hover pause's controller (SN-299): a moved mouse freezes the list, stillness
 // or leaving thaws it after the delay, holds keep it frozen, and nothing here
 // reaches the owner's pause. A fake clock and timer drive every case.
@@ -23,7 +21,6 @@ import {
 
 const HOVER: HoverPauseConfig = { mode: 'hover', resumeMs: 750, holdWhileHovered: false };
 
-/** A controller on a fake clock and timer, connected to recording view calls. */
 function rig(opts: { freeze?: () => boolean; cfg?: HoverPauseConfig } = {}) {
   let t = 0;
   let timer: (() => void) | null = null;
@@ -53,13 +50,11 @@ function rig(opts: { freeze?: () => boolean; cfg?: HoverPauseConfig } = {}) {
     at(ms: number) {
       t = ms;
     },
-    /** A move to a new point at `ms`. */
     move(ms: number) {
       t = ms;
       point += 1;
       c.move(point, point);
     },
-    /** The timer firing at `ms` (only while it runs). */
     tick(ms: number) {
       t = ms;
       timer?.();
@@ -69,7 +64,6 @@ function rig(opts: { freeze?: () => boolean; cfg?: HoverPauseConfig } = {}) {
 }
 
 describe('freezing and thawing', () => {
-  // Fails without the change: there is no controller.
   it('freezes on a move and thaws once the mouse has kept still for the delay', () => {
     const r = rig();
     r.move(0);
@@ -539,7 +533,7 @@ describe('settings and lifetime', () => {
 });
 
 describe('the settings it reads', () => {
-  // Fails if a round-1 or hand-edited value drives the controller.
+  // Fails if a legacy or hand-edited value drives the controller.
   it('snaps a stored mode and delay to what it takes', () => {
     for (const mode of ['key', 'hover_or_key', 'bogus', undefined]) {
       expect(readHoverPauseConfig({ pause_on: mode as never }).mode, String(mode)).toBe('scroll');
@@ -585,7 +579,7 @@ const idOf = (m: Row) => m.id;
 const ids = (rows: readonly Row[]) => rows.map((m) => m.id);
 
 describe('joining a held view to live', () => {
-  // Fails with the round-3 rule: [1,2,opt,real,4] (the echo duplicated) and base's stale objects.
+  // Fails if the echo is duplicated ([1,2,opt,real,4]) or base's stale objects survive.
   it('keeps the held rows up to the newest one live still has, then live, with live objects', () => {
     expect(ids(joinView([row('1'), row('2'), row('opt')], [row('1'), row('2'), row('real'), row('4')], idOf))).toEqual([
       '1',

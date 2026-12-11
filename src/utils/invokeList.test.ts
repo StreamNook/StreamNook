@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// zoox's empty "Notify me about": a first call to Rust that failed or never
-// answered left the list empty for the whole run.
-
 const invokeMock = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invokeMock(...a) }));
 vi.mock('./logger', () => ({ Logger: { info: vi.fn(), warn: vi.fn() } }));

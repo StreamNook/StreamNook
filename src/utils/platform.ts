@@ -1,15 +1,9 @@
-// Runtime platform detection for the mobile port.
-//
-// This deliberately reads the user agent rather than @tauri-apps/plugin-os.
-// The plugin would work, but it is an extra dependency AND an extra entry in
-// capabilities/*.json (platform() is denied by the ACL without `os:default`),
-// and it is async on some paths. The Android System WebView always reports
-// "Android" in its UA, so this is both simpler and synchronous, which matters
-// because the layout branch has to be correct on the very first render.
+// Runtime platform detection. It reads the user agent instead of
+// @tauri-apps/plugin-os, which needs an `os:default` ACL entry and is async on
+// some paths, while the layout branch has to be right on the first render.
 
 const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
 
-/** True inside the Android (and later iOS) builds, false on every desktop. */
 export const IS_MOBILE = /android|iphone|ipad|ipod/i.test(ua);
 
 export const IS_ANDROID = /android/i.test(ua);
@@ -98,7 +92,6 @@ const THIS_WINDOW_FRAME: WindowFrame = (() => {
   return label === 'main' ? 'rounded' : 'native';
 })();
 
-/** True when this page rounds and borders itself (see WINDOW_FRAME). */
 export const DRAWS_OWN_FRAME = THIS_WINDOW_FRAME === 'rounded';
 
 /**
@@ -159,7 +152,6 @@ export function isPortrait(): boolean {
   return window.innerHeight >= window.innerWidth;
 }
 
-/** Subscribe to orientation flips. Returns an unsubscribe. */
 export function onOrientationChange(fn: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
   window.addEventListener('resize', fn);

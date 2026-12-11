@@ -3,7 +3,6 @@
 // The viewer's badge order (SN-296): the resolver, ranks, tiers and the move /
 // swap projection run the shared cases in badgeTierOrder.json, which Rust's
 // services/badge_order.rs runs too, so the two sides can never disagree.
-// Fails without the change: none of these exports or the case file exist.
 import { describe, expect, it } from 'vitest';
 import tierOrder from './badgeTierOrder.json';
 import {

@@ -11,7 +11,6 @@ export const CHAT_BACKGROUND_OPTIONS: { value: ChatBackgroundStyle; label: strin
 
 const KNOWN = new Set<string>(CHAT_BACKGROUND_OPTIONS.map((o) => o.value));
 
-/** A stored chat background held to the known set: anything else reads as the plain ground. */
 export function normalizeChatBackground(value?: string | null): ChatBackgroundStyle {
   return value && KNOWN.has(value) ? (value as ChatBackgroundStyle) : 'default';
 }

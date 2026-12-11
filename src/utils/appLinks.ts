@@ -18,7 +18,6 @@ export async function appLinkTarget(url: string): Promise<AppLink | null> {
   }
 }
 
-/** Open the place a link names. */
 export function followAppLink(link: AppLink): void {
   const store = useAppStore.getState();
   if (link.kind === 'settings') {

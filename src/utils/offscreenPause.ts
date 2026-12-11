@@ -30,7 +30,6 @@ export function observeOffscreen(el: HTMLElement): () => void {
   };
 }
 
-/** Test seam. */
 export function resetOffscreenObserver(): void {
   observer?.disconnect();
   observer = null;

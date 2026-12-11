@@ -1,10 +1,4 @@
-// How the player's top row fits a narrow player (SN-757): the channel's
-// title block on the left, the action buttons (Follow, Subscribe, Donate,
-// Clips & VODs...) on the right. They used to share the top edge with no
-// room kept between them, so in a half-screen or portrait window the text
-// buttons wrapped ("Gift / Subs"), their badges spilled out, and the whole
-// row sat on top of the title.
-//
+// How the player's top row fits a narrow player (SN-757): title block left, action buttons right.
 // 0: every button with its label, the title kept clear of the row.
 // 1: the text buttons go icon-only (badge, charity logo, library icon).
 // 2: still too tight, so the title drops below the row and takes the width.
@@ -25,7 +19,6 @@ export const HEADER_DROP_GAP_PX = 8;
 // flip the row between two forms on every resize tick.
 const STEP_UP_SLACK_PX = 8;
 
-/** Width left for the title when the row is `rowWidth` wide. */
 export function headerTitleRoom(playerWidth: number, rowWidth: number): number {
   return playerWidth - HEADER_ROW_RIGHT_PX - rowWidth - HEADER_GAP_PX - HEADER_TITLE_LEFT_PX;
 }

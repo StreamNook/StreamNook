@@ -2,7 +2,6 @@
 // Each formatter has a fixed most-characters, so the slot is sized for that
 // once and the number never clips, whatever value arrives.
 
-/** The most characters any formatter here returns. */
 export const FIT_MAX_CHARS = 3;
 
 /**
@@ -31,7 +30,6 @@ export function fitCount(count: number, cap: 9 | 99 = 99): string {
   return n > cap ? `${cap}+` : String(n);
 }
 
-/** The most characters `fitAmount` returns. */
 export const FIT_AMOUNT_MAX_CHARS = 4;
 
 /**

@@ -10,8 +10,6 @@ const { RESYNC_WINDOW_MS, followLiveAfterResync } = await import('./liveResync')
 const { watchStalls } = await import('./stallWatchdog');
 const { RECOVERY_COOLDOWN_MS, RECOVERY_MAX_REARMS, createRecovery, playerStillStuck } = await import('./recovery');
 
-/** Just enough of hls.js for the resume check: listeners by event name and the
- *  start of the window the origin serves. */
 function fakeHls() {
   type Listener = (e?: string, data?: unknown) => void;
   const on = new Map<string, Set<Listener>>();
@@ -28,7 +26,6 @@ function fakeHls() {
   };
 }
 
-/** A media element whose playhead stays pinned unless a test moves it. */
 function fakeVideo() {
   const listeners = new Map<string, Set<() => void>>();
   return {

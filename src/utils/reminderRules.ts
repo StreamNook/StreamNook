@@ -7,11 +7,9 @@ import { create } from 'zustand';
 import { refreshAutomationStatus } from '../hooks/useAutomationStatus';
 import { automationsApi, type AutomationStatus, type ReminderChange, type ReminderConversion } from './automations';
 
-/** Said once on the Reminders group and its section. */
 export const REMINDERS_OWN_SWITCHES = 'Reminders follow their own switches, not the status above.';
 
 interface WhatChangesState {
-  /** "What changes" by the id of the rule made from a reminder. */
   byRule: Record<string, ReminderChange[]>;
 }
 
@@ -34,7 +32,6 @@ export async function convertReminder(id: string): Promise<ReminderConversion> {
   return answer;
 }
 
-/** "Turn back on": the reminder runs again, its rule is switched off. */
 export async function restoreReminder(id: string): Promise<void> {
   await automationsApi.restoreReminder(id);
   void refreshAutomationStatus();

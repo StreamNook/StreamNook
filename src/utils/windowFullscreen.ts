@@ -3,6 +3,11 @@ import { Logger } from './logger';
 import type Plyr from 'plyr';
 import { barClickExitsPlayerFullscreen } from './titleBarTuck';
 
+/** Plyr's tooltip wording for its full screen button, in the app's words
+ *  ("full screen", the same as the title bar and Settings). Merged into every
+ *  player's Plyr options. */
+export const PLYR_FULLSCREEN_I18N = { enterFullscreen: 'Full screen', exitFullscreen: 'Exit full screen' };
+
 /**
  * Put the window into full screen or take it out (no argument toggles), and
  * resolve to whether it is full screen afterwards.
@@ -14,11 +19,6 @@ import { barClickExitsPlayerFullscreen } from './titleBarTuck';
  * restores it on the way in and maximizes it again on the way out (never on
  * macOS, where AppKit owns an animated transition that refuses a zoom).
  */
-/** Plyr's tooltip wording for its full screen button, in the app's words
- *  ("full screen", the same as the title bar and Settings). Merged into every
- *  player's Plyr options. */
-export const PLYR_FULLSCREEN_I18N = { enterFullscreen: 'Full screen', exitFullscreen: 'Exit full screen' };
-
 export const setWindowFullscreen = (fullscreen?: boolean): Promise<boolean> =>
   invoke<boolean>('set_window_fullscreen', { fullscreen: fullscreen ?? null });
 

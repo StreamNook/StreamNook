@@ -54,7 +54,6 @@ export function matchingUsers(
     }
   }
 
-  // Sort by recency (most recent first)
   matches.sort((a, b) => b.lastSeen - a.lastSeen);
 
   return owner ? [owner, ...matches.slice(0, limit - 1)] : matches.slice(0, limit);

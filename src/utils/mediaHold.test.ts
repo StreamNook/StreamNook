@@ -1,6 +1,4 @@
-// Run with: npm test
-//
-// One media hold (D22): what holds the media, how the solo player keeps the viewer's saved mute
+// One media hold: what holds the media, how the solo player keeps the viewer's saved mute
 // through a hold, how a MultiNook tile's `volumechange` is saved (syncTileVolume), and the wiring
 // in the three players (source pins). The tile hook itself runs in mediaHold.render.test.tsx.
 

@@ -12,7 +12,6 @@ export interface BadgeLinkTarget {
   version: string;
 }
 
-/** One version of a Twitch badge set, as Twitch's list carries it. */
 export interface BadgeVersion {
   id: string;
   image_url_1x: string;
@@ -97,7 +96,6 @@ const hitAnswer = (hit: BadgeVersion & { set_id: string }): BadgeLinkAnswer => (
   setId: hit.set_id,
 });
 
-/** The list as already cached, or null when there is none (or the read was rejected). */
 async function readCachedList(): Promise<TwitchBadgeList | null> {
   try {
     return asList(await invoke<unknown>('get_cached_global_badges'));

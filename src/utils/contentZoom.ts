@@ -4,17 +4,9 @@ import { isWindowHidden } from './windowVisibility';
 import { Logger } from './logger';
 
 /**
- * Zoom a stream to the picture it actually carries.
- *
- * TikTok sends a 9:16 frame whatever is in it. When a LIVE goes to two people
- * (co-host), the two feeds sit in a band across the middle and the rest of the
- * frame is black, baked into the video. Shown whole at full height, the people
- * end up in a small box in the middle of the player. This finds the black bars
- * INSIDE the frame and scales the video so the picture fills the player again;
- * the bars are clipped away by the player. A frame with no bars is left alone.
- *
- * It reads pixels, so it has to live where the decoded frames are: a 36x64
- * sample when Rust says the layout is changing, and a slow safety net between.
+ * Zooms a stream to the picture it carries: finds the black bars baked into a
+ * TikTok co-host frame and scales the video so the picture fills the player.
+ * It reads pixels, so it lives where the decoded frames are.
  */
 
 /** Sample size. 9:16, like the streams this is for. */
@@ -120,7 +112,6 @@ export function zoomFor(box: Box, ew: number, eh: number, vw: number, vh: number
   const bh = (box.y1 - box.y0) * dh;
   const s = Math.min(ew / bw, eh / bh, MAX_ZOOM);
   if (s <= 1.02) return '';
-  // Move the picture's centre to the element's centre, then scale about it.
   const tx = -s * ((box.x0 + box.x1) / 2 - 0.5) * dw;
   const ty = -s * ((box.y0 + box.y1) / 2 - 0.5) * dh;
   return `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${s.toFixed(3)})`;
@@ -232,7 +223,6 @@ export function useContentZoom(
         burst();
         return;
       }
-      // Cheap until a frame exists: `read` checks readyState before drawing.
       after(50, first);
     };
     first();

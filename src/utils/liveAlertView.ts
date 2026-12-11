@@ -7,7 +7,7 @@
 // answer Rust gave.
 
 export interface LiveAlertView {
-  /** The channel the view describes (`provider|userId|userLogin`). */
+  /** `provider|userId|userLogin` */
   key: string;
   /** The newest request whose result the view reflects or waits for. */
   latest: number;

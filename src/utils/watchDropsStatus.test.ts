@@ -82,8 +82,6 @@ describe('tierUpdates', () => {
   });
 });
 
-// The old TypeScript picker and its 30 s poll are gone: the controller only
-// translates, and acts on a stall once per Rust episode.
 describe('DropProgressController', () => {
   const src = readFileSync(resolve(__dirname, '../components/plugins/DropProgressController.tsx'), 'utf8');
   it('has no picker or poll of its own', () => {

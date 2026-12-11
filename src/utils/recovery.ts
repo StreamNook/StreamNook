@@ -5,18 +5,12 @@ export const RECOVERY_MAX_REARMS = 3;
 
 const HAVE_FUTURE_DATA = 3;
 
-/** The media fields the stuck check reads. */
 export interface StuckMedia {
   paused: boolean;
   readyState: number;
   currentTime: number;
 }
 
-/**
- * Whether the player is still not playing: paused, short of data, or with
- * media buffered but its playhead where it was at `stoppedAt`, the time the
- * recovery's stop saved.
- */
 export function playerStillStuck(media: StuckMedia, stoppedAt: number | null): boolean {
   return media.paused || media.readyState < HAVE_FUTURE_DATA || (stoppedAt !== null && media.currentTime === stoppedAt);
 }
@@ -39,15 +33,12 @@ export function playerStillStuck(media: StuckMedia, stoppedAt: number | null): b
  * Returns whether this call started the restart.
  */
 export function createRecovery<A extends unknown[]>(o: {
-  /** Whether the player this guard belongs to is still the live one. */
   current: () => boolean;
   /** Whether a restart is not allowed right now (a swap or a switch is running). */
   refused: () => boolean;
-  /** Stops the player's own checks before the restart. */
   stop: () => void;
   /** Restarts the player; a returned promise settles when the restart is over. */
   restart: (...args: A) => void | Promise<unknown>;
-  /** Called once when the player is still stuck after every re-armed restart. */
   onGiveUp?: () => void;
   /**
    * Whether the player is still not playing. With it, a restart that left the

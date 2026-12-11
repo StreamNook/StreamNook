@@ -12,18 +12,14 @@
  * and a drop all agree.
  */
 
-/** Compression factor of each section, rightmost first. */
 export const SECTION_FACTORS: readonly number[] = [1, 2, 4, 8, 16];
 
 export interface BroadcastScale {
-  /** Bar fraction (0 = broadcast start, 1 = live) for a broadcast time. */
+  /** Bar fraction: 0 = broadcast start, 1 = live. */
   toFrac: (secs: number) => number;
-  /** Broadcast time for a bar fraction. */
   toSecs: (frac: number) => number;
-  /** Section boundaries as bar fractions with the seconds-behind-live each
-   *  boundary represents, left to right (excludes the two ends). */
+  /** Excludes the two ends. */
   ticks: Array<{ frac: number; behindSecs: number }>;
-  /** The sections themselves, left to right, with their compression factor. */
   bands: Array<{ fromFrac: number; toFrac: number; factor: number }>;
 }
 
@@ -83,7 +79,6 @@ export function broadcastScale(totalSecs: number): BroadcastScale {
   return { toFrac, toSecs, ticks, bands };
 }
 
-/** "8m" / "1h 02m" style label for a section boundary. */
 export function formatBehindShort(behindSecs: number): string {
   const s = Math.max(0, Math.round(behindSecs));
   const h = Math.floor(s / 3600);

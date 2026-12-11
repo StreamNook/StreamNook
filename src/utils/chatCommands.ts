@@ -13,7 +13,6 @@ export interface CommandDefinition {
   // refuses in words whoever Twitch does not let use them; never locked here.
   category: 'Everyone' | 'Moderator' | 'Chat Flow' | 'Engagement' | 'Broadcaster' | 'Channel' | '7TV editor' | 'Custom';
   usage: string;
-  // Optional fields used by the guided multi-step /remind flow autocomplete.
   insertText?: string; // text inserted on Tab/Enter (defaults to `name`)
   hint?: boolean; // a non-completing guidance row (Tab/Enter does nothing)
   badgeLabel?: string; // overrides the category text shown in the badge
@@ -29,7 +28,6 @@ export interface CommandDefinition {
 }
 
 export const COMMAND_DEFINITIONS: CommandDefinition[] = [
-  // Everyone
   { name: 'mods', usage: '/mods', description: 'Display a list of all chat moderators', category: 'Everyone' , local: true },
   { name: 'vips', usage: '/vips', description: 'Display a list of VIPs for this channel', category: 'Everyone' , local: true },
   { name: 'color', usage: '/color <colorname|hex>', description: 'Change the color of your username', category: 'Everyone' , examples: ['/color SpringGreen', '/color #ff69b4'], details: 'Twitch accepts the named colors from its own list, and Turbo or Prime users can use any hex value.' },
@@ -39,8 +37,7 @@ export const COMMAND_DEFINITIONS: CommandDefinition[] = [
   { name: 'w', aliases: ['whisper'], usage: '/w <username> <message>', description: 'Send a private whisper', category: 'Everyone' , examples: ['/w someuser hey, saw your stream earlier'], details: 'Whispers go through Twitch and land in their whispers inbox. The other person has to allow whispers from strangers.' },
   { name: 'gift', usage: '/gift [quantity]', description: 'Gift subs to this community', category: 'Everyone' , examples: ['/gift', '/gift 5'], details: "Opens this channel's sub page, where you choose Gift a sub. You pay on Twitch, never in StreamNook." },
   { name: 'vote', usage: '/vote <number|option>', description: 'Vote in the running poll', category: 'Everyone' , examples: ['/vote 1', '/vote Yes'], details: 'Pick an option by its number or its name. Works once the poll shows above chat.' },
-  
-  // Moderator / Utility
+
   { name: 'ban', aliases: ['b'], usage: '/ban <username> [reason]', description: 'Permanently ban a user', category: 'Moderator' , examples: ['/ban someuser', '/ban someuser spamming links', '/ban --channel otherchat,thirdchat someuser'], details: 'The ban lasts until a moderator lifts it with /unban. The reason is only visible to the mod team. Add --channel to ban in other chats you moderate instead of this one (--channel a,b or --channel a --channel b, up to 10).' },
   { name: 'timeout', usage: '/timeout <username> [seconds] [reason]', description: 'Temporarily ban a user', category: 'Moderator' , examples: ['/timeout someuser', '/timeout someuser 600 calm down', '/timeout --channel otherchat someuser 600'], details: 'Seconds default to 600 (ten minutes). The longest timeout Twitch allows is two weeks, 1209600 seconds. Add --channel to time out in other chats you moderate instead of this one.' },
   { name: 'unban', aliases: ['u'], usage: '/unban <username>', description: 'Lift a permanent ban or timeout', category: 'Moderator' , examples: ['/unban someuser', '/unban --channel otherchat someuser'], details: 'Clears both a permanent ban and a running timeout. Add --channel to unban in other chats you moderate instead of this one.' },
@@ -48,7 +45,6 @@ export const COMMAND_DEFINITIONS: CommandDefinition[] = [
   { name: 'unmonitor', usage: '/unmonitor <username>', description: 'Stop monitoring a user\'s messages', category: 'Moderator' },
   { name: 'restrict', usage: '/restrict <username>', description: 'Start restricting a user\'s messages', category: 'Moderator' , details: 'A restricted user still sees chat as normal, but their messages only reach moderators until someone approves them.' },
   { name: 'unrestrict', usage: '/unrestrict <username>', description: 'Stop restricting a user\'s messages', category: 'Moderator' },
-  // Chat Flow
   { name: 'clear', usage: '/clear', description: 'Wipe the chat history', category: 'Chat Flow' },
   { name: 'slow', usage: '/slow <seconds>', description: 'Set limit on how often users can send messages', category: 'Chat Flow' , examples: ['/slow 10', '/slow 120'], details: 'Everyone except mods and VIPs has to wait this many seconds between messages. Turn it off with /slowoff.' },
   { name: 'slowoff', usage: '/slowoff', description: 'Disable slow mode', category: 'Chat Flow' },
@@ -60,13 +56,11 @@ export const COMMAND_DEFINITIONS: CommandDefinition[] = [
   { name: 'uniquechatoff', aliases: ['r9kbetaoff'], usage: '/uniquechatoff', description: 'Disable uniquechat mode', category: 'Chat Flow' },
   { name: 'emoteonly', usage: '/emoteonly', description: 'Set chat to emotes only', category: 'Chat Flow' },
   { name: 'emoteonlyoff', usage: '/emoteonlyoff', description: 'Disable emote only mode', category: 'Chat Flow' },
-  
-  // Engagement
+
   { name: 'announce', usage: '/announce <message>', description: 'Highlight a message for chat\'s attention', category: 'Engagement' , examples: ['/announce Raffle winners in five minutes'], details: 'The message shows with a colored band in every viewer’s chat, the same as the Twitch /announce.' },
   { name: 'shoutout', usage: '/shoutout <username>', description: 'Share another streamer\'s channel', category: 'Engagement' , examples: ['/shoutout someone'], details: 'Posts an official Twitch shoutout with the channel card. Twitch allows one every two minutes, and the same person once per hour.' },
   { name: 'poll', usage: '/poll', description: 'Open the poll builder. Broadcaster, editors and moderators', category: 'Channel' },
-  
-  // Broadcaster
+
   { name: 'commercial', usage: '/commercial [seconds]', description: 'Run a commercial for all viewers (30-180s)', category: 'Broadcaster' , examples: ['/commercial', '/commercial 90'], details: 'Runs an ad break for viewers without ad-free status. Length must be 30, 60, 90, 120, 150 or 180 seconds.' },
   { name: 'goal', usage: '/goal', description: 'Make or edit a sub or follower goal', category: 'Broadcaster' , details: 'Opens your Creator Goals page on Twitch, the only place goals can be made or changed.' },
   { name: 'prediction', usage: '/prediction', description: 'Open the prediction builder. Broadcaster, editors and moderators', category: 'Channel' },
@@ -74,7 +68,6 @@ export const COMMAND_DEFINITIONS: CommandDefinition[] = [
   { name: 'unraid', aliases: ['raidcancel'], usage: '/unraid', description: 'Cancel the active raid', category: 'Broadcaster' },
   { name: 'marker', usage: '/marker [description]', description: 'Add a stream marker', category: 'Broadcaster' , examples: ['/marker', '/marker great play'], details: 'Adds a marker at the current point in the VOD so you can find the moment later in the highlighter.' },
 
-  // StreamNook-native QoL commands (no Twitch-server effect; client-side only)
   { name: 'clearmessages', aliases: ['clearchat'], usage: '/clearmessages', description: 'Hide messages currently shown in this chat. Visual only, not the moderator /clear.', category: 'Everyone' , local: true, details: 'Clears what you see in this pane. Nothing is deleted for anyone else.' },
   { name: 'openurl', usage: '/openurl <url>', description: 'Open a link in your default browser', category: 'Everyone' , local: true, examples: ['/openurl https://example.com'] },
   { name: 'popout', aliases: ['popoutchannel'], usage: '/popout [channel]', description: "Open this (or another) channel's popout chat in your browser", category: 'Everyone' , local: true, examples: ['/popout', '/popout someone'] },
@@ -108,7 +101,6 @@ export const COMMAND_DEFINITIONS: CommandDefinition[] = [
   { name: 'reload', usage: '/reload', description: 'Hard refresh: restart the stream and reconnect/reload chat (not just emotes)', category: 'Everyone' , local: true },
   { name: 'spam', usage: '/spam <count> <message>', description: 'Send a message several times in a row (up to 1000). /spam stop ends it early.', category: 'Everyone' , examples: ['/spam 5 Kappa', '/spam 20 GG --delay 200', '/spam stop'], details: 'Lines go out 1 second apart, or the speed set in Settings, Chat, Spam & Pyramid; add --delay <ms> at the end to change it for one run. Faster than Twitch allows for your role gets lines dropped and can silence you for an hour, and moderators may time you out for spam. One run per channel.' },
   { name: 'pyramid', usage: '/pyramid <height> <word>', description: 'Stack a word or emote 1, 2, 3... up to the height and back down (height up to 100). /pyramid stop ends it early.', category: 'Everyone' , examples: ['/pyramid 5 Kappa', '/pyramid 10 PogChamp --delay 300', '/pyramid stop'], details: 'Height N sends 2N-1 lines: /pyramid 5 Kappa sends 9, up to five and back down. Paced like /spam: the speed set in Settings, Chat, Spam & Pyramid, or --delay <ms> at the end. The widest row must fit the 500-character limit for one message. Going faster than Twitch allows for your role gets lines dropped and can silence you for an hour, and moderators may time you out for spam.' },
-  // Listed so they autocomplete and show in the menu (they always worked).
   { name: 'me', usage: '/me <message>', description: 'Send your message as an action, in your name color', category: 'Everyone' , examples: ['/me waves'] },
   { name: 'help', usage: '/help [command]', description: 'Show how a command works, or list them all', category: 'Everyone' , local: true, examples: ['/help', '/help timeout'] },
   { name: 'untimeout', usage: '/untimeout <username>', description: 'End a timeout early', category: 'Moderator' , examples: ['/untimeout someuser', '/untimeout --channel otherchat someuser'], details: 'Add --channel to end it in other chats you moderate instead of this one.' },
@@ -124,7 +116,6 @@ export const COMMAND_DEFINITIONS: CommandDefinition[] = [
   { name: 'vip', usage: '/vip <username>', description: 'Make someone a VIP', category: 'Broadcaster' , examples: ['/vip someuser'] },
   { name: 'unvip', usage: '/unvip <username>', description: 'Remove a VIP', category: 'Broadcaster' },
 
-  // Viewer info
   { name: 'rules', usage: '/rules [channel]', description: "Show the channel's chat rules", category: 'Everyone' , local: true, examples: ['/rules'] },
   { name: 'followage', aliases: ['followed'], usage: '/followage [user] [channel]', description: 'How long you (or someone) have followed this channel', category: 'Everyone' , local: true, examples: ['/followage', '/followage someuser', '/followage someuser otherchannel'] },
   { name: 'follows', usage: '/follows [channel]', description: "Show the channel's follower count", category: 'Everyone' , local: true },
@@ -135,7 +126,6 @@ export const COMMAND_DEFINITIONS: CommandDefinition[] = [
   { name: 'logs', usage: '/logs <user>', description: "Show someone's last messages in this chat", category: 'Everyone' , local: true, examples: ['/logs someuser'] },
   { name: 'sharedchat', usage: '/sharedchat', description: 'See who this chat is shared with', category: 'Everyone' , local: true, details: 'For the broadcaster it also opens Stream Manager, where a Shared Chat session starts.' },
 
-  // Chatting
   { name: 'reply', aliases: ['msgreply'], usage: '/reply <@user> <message>', description: "Reply to someone's last message", category: 'Everyone' , examples: ['/reply @someuser good point'] },
   { name: 'say', usage: '/say <text>', description: 'Send text exactly as typed, skipping your custom commands', category: 'Everyone' , examples: ['/say !discord'] },
   { name: 'shrug', usage: '/shrug [message]', description: 'Send your message with ¯\\_(ツ)_/¯ on the end', category: 'Everyone' , examples: ['/shrug', '/shrug no idea'] },
@@ -144,7 +134,6 @@ export const COMMAND_DEFINITIONS: CommandDefinition[] = [
   { name: 'redeem', usage: '/redeem', description: "Open this channel's rewards", category: 'Everyone' , local: true, desktopOnly: true },
   { name: 'reconnect', aliases: ['rejoin'], usage: '/reconnect', description: 'Reconnect this chat without restarting the stream', category: 'Everyone' , local: true },
 
-  // Your view
   { name: 'unignore', usage: '/unignore <user>', description: 'Show someone you hid with /ignore again', category: 'Everyone' , local: true, examples: ['/unignore someuser'] },
   { name: 'setcolor', usage: '/setcolor <user> <color|off>', description: "Show someone's name in a color you pick (only you see it)", category: 'Everyone' , local: true, examples: ['/setcolor someuser orange', '/setcolor someuser #ff8800', '/setcolor someuser off'] },
   { name: 'setname', usage: '/setname <user> <nickname|off>', description: 'Give someone a nickname only you see', category: 'Everyone' , local: true, examples: ['/setname someuser Bob', '/setname someuser off'] },
@@ -162,7 +151,6 @@ export const COMMAND_DEFINITIONS: CommandDefinition[] = [
   { name: 'join', usage: '/join <channel>', description: "Add a channel's chat to your chat dock", category: 'Everyone' , local: true, desktopOnly: true, examples: ['/join someone'] },
   { name: 'part', usage: '/part [channel]', description: 'Remove a chat from your chat dock', category: 'Everyone' , local: true, desktopOnly: true },
 
-  // Tools
   { name: 'echo', usage: '/echo <text>', description: 'Print a line in this chat that only you see', category: 'Everyone' , local: true },
   { name: 'copy', usage: '/copy <text>', description: 'Copy text to your clipboard', category: 'Everyone' , local: true, details: 'Handy inside your own commands, for example to copy a link you post often.' },
   { name: 'tts', aliases: ['espeak'], usage: '/tts <text>', description: 'Read text aloud on this device', category: 'Everyone' , local: true },
@@ -197,7 +185,6 @@ export const COMMAND_DEFINITIONS: CommandDefinition[] = [
   { name: 'afk', usage: '/afk [message]', description: 'Set yourself away on this device', category: 'Everyone' , local: true, examples: ['/afk', '/afk back in 20 minutes'], details: 'Away rules answer mentions with your message while you are away. Away is set on this device only. /back clears it.' },
   { name: 'back', usage: '/back', description: 'Clear your away on this device', category: 'Everyone' , local: true },
 
-  // Moderation
   { name: 'purge', aliases: ['p'], usage: '/purge <username> [reason]', description: "Clear someone's messages with a one-second timeout", category: 'Moderator' , examples: ['/purge someuser'] },
   { name: 'delete', usage: '/delete <message id | @user>', description: 'Delete one message, or someone’s last message', category: 'Moderator' , examples: ['/delete @someuser'] },
   { name: 'automod', aliases: ['automod_approve', 'automod_deny'], usage: '/automod <allow|deny> [message id]', description: 'Allow or deny the newest message AutoMod held', category: 'Moderator' , examples: ['/automod allow', '/automod deny'] },
@@ -205,7 +192,6 @@ export const COMMAND_DEFINITIONS: CommandDefinition[] = [
   { name: 'modlogs', usage: '/modlogs', description: 'Show or hide the moderation log', category: 'Moderator' , local: true, desktopOnly: true },
   { name: 'requests', usage: '/requests', description: 'Open the reward requests queue', category: 'Moderator' , details: "Opens Twitch's reward queue for this channel in your browser." },
 
-  // Broadcaster
   { name: 'raidbrowser', usage: '/raidbrowser', description: 'List live channels you follow to raid', category: 'Broadcaster' , local: true },
   { name: 'raidsend', usage: '/raidsend', description: 'Send the raid now instead of waiting for the countdown', category: 'Broadcaster' },
   { name: 'massunban', aliases: ['unbanall'], usage: '/massunban [stop]', description: 'Unban everyone in your channel', category: 'Broadcaster' , details: 'Lifts every permanent ban, about three a second, and asks you to confirm first. /massunban stop ends it. Timeouts run out by themselves.' },
@@ -224,12 +210,10 @@ if (!AUDIO_GRAPH_SUPPORTED) {
   }
 }
 
-/** Alias -> the command it runs (`b` -> `ban`). */
 export const COMMAND_ALIASES: ReadonlyMap<string, string> = new Map(
   COMMAND_DEFINITIONS.flatMap((c) => (c.aliases ?? []).map((a) => [a.toLowerCase(), c.name] as [string, string])),
 );
 
-/** The command a typed name runs: itself, or what its alias points at. */
 export function resolveCommandAlias(name: string): string {
   const n = name.toLowerCase();
   return COMMAND_ALIASES.get(n) ?? n;
@@ -297,7 +281,6 @@ export function rankCommandMatches(commands: CommandDefinition[], typed: string)
     .map((x) => x.c);
 }
 
-// Format a started_at ISO timestamp into "Hh Mm" / "Mm" — for {stream.uptime}.
 export function formatStreamUptime(startedAt: string | null | undefined): string {
   if (!startedAt) return '';
   const start = Date.parse(startedAt);
@@ -310,11 +293,8 @@ export function formatStreamUptime(startedAt: string | null | undefined): string
   return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
 }
 
-// Build CommandDefinition entries for the autocomplete from the user's
-// user-defined commands. Inferred usage scans the template for placeholders
-// and renders them as `<argN>` segments alongside the trigger. Commands that
-// have `require_slash: false` aren't shown in the slash autocomplete (they
-// fire from plain messages, not /-prefixed input).
+// Commands with `require_slash: false` are left out of the slash autocomplete: they
+// fire from plain messages, not /-prefixed input.
 const POSITIONAL_SINGLE_RE = /\{(\d+)\}/g;
 const POSITIONAL_REST_RE = /\{(\d+)\+\}/g;
 const ALL_REST_RE = /\{\*\}/g;

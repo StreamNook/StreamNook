@@ -4,8 +4,7 @@
 //   Pokémon FireRed/LeafGreen, Pokémon GO, Just Chatting, DJs, Art,
 //   Animals, Aquariums, and Zoos, Co-working & Studying, and Makers & Crafting
 //
-// That list is the most useful thing on the page and it was rendered as flat
-// prose. Turning it into real categories is not a split on commas, because a
+// Turning it into categories is not a split on commas, because a
 // category name can contain its own commas: "Animals, Aquariums, and Zoos" is
 // ONE Twitch category, and — measured against Twitch — "Animals" and
 // "Aquariums" are ALSO real categories in their own right. So a splitter that
@@ -96,8 +95,6 @@ export function stripLeadingAnd(name: string): string {
 /**
  * Reads the list using `exists`, which answers whether a name is a real
  * category. Returns the names in the order the copy wrote them, deduped.
- *
- * Kept separate from the resolving so it can be tested without the network.
  */
 export function readCategoryList(text: string, exists: (name: string) => boolean): string[] {
     const positions = categoryRuns(text);

@@ -1,23 +1,7 @@
-// Hours-watched "roast generator".
-//
-// A pool of one-liners that translate a member's lifetime watch hours into
-// something absurd (hoursRoasts.json, read by the phones' Rust code too).
-// Lines come in three tones and the picker weights them 60% roast, 30%
-// neutral, 10% cute, never repeating the line shown last.
-//
-// Two kinds of line:
-//   - templated: references exactly one derived unit token ({days}, {weeks},
-//     {movies}, {seasons}, {flights}). The line is only eligible when that unit
-//     rounds to 2 or more, so "0 full days" and "1 full days" are never printed.
-//   - flavor: no token, always eligible.
-//
-// Under `low_hours_max` hours the unit math reads silly, so a separate
-// low-hours set is used instead.
-//
-// The picker is pure: it takes its random source and the line shown last as
-// arguments. It draws once for the low-hours set, and twice otherwise (the tone,
-// then the line). Comparisons are brand-free and timeless on purpose (no show or
-// movie names).
+// Hours-watched roast generator: one-liners (hoursRoasts.json, also read by the
+// phones' Rust code) that turn a member's watch hours into something absurd.
+// The picker is pure. Comparisons are brand-free and timeless on purpose (no
+// show or movie names).
 import data from './hoursRoasts.json';
 
 export type RoastTone = 'roast' | 'neutral' | 'cute';
@@ -27,7 +11,6 @@ type Unit = 'days' | 'weeks' | 'movies' | 'seasons' | 'flights';
 interface RoastLine {
   tone: RoastTone;
   text: string;
-  // The single unit token this line interpolates. Omitted for flavor lines.
   requires?: Unit;
 }
 
@@ -65,7 +48,6 @@ const interpolate = (line: RoastLine, units: Record<Unit, number>): string => {
   return line.text.replace(`{${line.requires}}`, grouped.format(units[line.requires] ?? 0));
 };
 
-/** The entry a random draw in [0, 1) lands on. */
 const at = <T,>(list: T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))];
 
 /**

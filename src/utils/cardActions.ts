@@ -93,7 +93,6 @@ export function reasonFor(button: CardButton, typed?: string | null): string | n
   return text || null;
 }
 
-/** The request `moderate_chatter` takes for a pressed button. */
 export function requestFor(
   button: CardButton,
   target: { broadcasterId: string; userId: string; name: string },
@@ -151,7 +150,6 @@ export function shownHistory(history: ModHistory | null | undefined, open: boole
   return open ? history.entries : history.entries.slice(0, HISTORY_PREVIEW);
 }
 
-/** Changes the chatter's low-trust treatment in the channel. */
 export function setLowTrust(
   action: LowTrustAction,
   broadcasterId: string,

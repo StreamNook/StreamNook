@@ -26,7 +26,6 @@ export const IDENTIFY_EVENTS = [
 ] as const;
 const [REQUEST, STATE, LEVEL, RESULT, CANCEL] = IDENTIFY_EVENTS;
 
-/** The window that holds the player and listens for the others. */
 const MAIN = 'main';
 
 export interface Listening {
@@ -35,7 +34,7 @@ export interface Listening {
    *  when none was named (the strip then shows nowhere). */
   room: string | null;
   phase: 'listening' | 'finding';
-  /** This attempt (from 1) of `attempts`. */
+  /** Counts from 1. */
   attempt: number;
   attempts: number;
   /** How long each attempt listens. */
@@ -46,19 +45,16 @@ export interface Listening {
   /** The window at the other end: the one that asked (in the main window)
    *  or the one listening for this window. */
   remote: { window: string; id: string } | null;
-  /** The capture runs in this window (levels come from it). */
   local: boolean;
 }
 
 type Remote = { window: string; id: string };
 
-/** The listening that runs, until its capture has settled. */
 interface Active {
   id: string;
   local: boolean;
   remote: Remote | null;
   abort: AbortController;
-  /** A request's listeners and timers, released when it ends. */
   release: (() => void) | null;
 }
 
@@ -74,10 +70,8 @@ function show(next: Listening | null): void {
   for (const watch of [...watchers]) watch();
 }
 
-/** This window's listening, or null. */
 export const getListening = (): Listening | null => shown;
 
-/** For useSyncExternalStore (its server snapshot is `() => null`). */
 export function subscribeListening(cb: () => void): () => void {
   watchers.add(cb);
   return () => {
@@ -125,23 +119,15 @@ function send(target: string, event: string, payload: unknown): void {
   void emitTo(target, event, payload).catch((e: unknown) => Logger.warn(`[SongId] ${event} not sent:`, e));
 }
 
-// ---------------------------------------------------------------- a capture here
-
-/** A capture this window runs, as songId.ts drives it. */
 export interface ListenHandle {
   id: string;
   signal: AbortSignal;
-  /** The capture's progress. */
   update(patch: Partial<Pick<Listening, 'phase' | 'attempt' | 'startedAt'>>): void;
-  /** The stream's sound level now. */
   level(level: number): void;
-  /** Stop it as canceled (the player changed under it). */
   abort(): void;
-  /** The capture has settled: the window may listen again. */
   end(): void;
 }
 
-/** Whether a listening runs here (a new one would be busy). */
 export const isListening = (): boolean => active !== null;
 
 /**
@@ -231,10 +217,6 @@ export function cancelListening(): void {
   finishRequest(now);
 }
 
-// ---------------------------------------------------------------- asking the main window
-
-/** A window that holds no player and is not the main window listens through
- *  the main window's player. */
 export function listensRemotely(): boolean {
   return !IS_MOBILE && getActiveVideo() === null && windowLabel() !== MAIN;
 }
@@ -321,7 +303,6 @@ export async function requestRemoteIdentify(room: string | null): Promise<void> 
       const attempts = Math.max(1, payload.attempts);
       if (!heard) {
         heard = true;
-        // Every attempt's listening and its finding step.
         answerBy(asked + attempts * (payload.captureMs + FINDING_MS));
       } else if (payload.phase === 'finding' && shown.phase !== 'finding') {
         // The clip is sent: Shazam and the links have their full time from now.
@@ -346,7 +327,6 @@ export async function requestRemoteIdentify(room: string | null): Promise<void> 
       if (payload.id === id && live()) finishRequest(req, payload.result, room);
     }),
   );
-  // Hear the answer before asking.
   await Promise.all(stops).catch((e: unknown) => Logger.warn('[SongId] could not listen for the main window:', e));
   if (!live()) return;
   timers.push(
@@ -358,8 +338,6 @@ export async function requestRemoteIdentify(room: string | null): Promise<void> 
   );
   send(MAIN, REQUEST, { id, room, window: windowLabel() } satisfies IdentifyRequest);
 }
-
-// ---------------------------------------------------------------- the main window
 
 let hostInstalled = false;
 // Requests called off before their listening began (a late cancel), so the

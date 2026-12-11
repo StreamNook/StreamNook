@@ -1,16 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
 
-/// Probe what this machine can actually decode and tell the Rust resolver which
-/// video codecs it may select, most-preferred first. StreamNook resolves to a
-/// SINGLE variant (there's no in-player codec fallback like a browser doing ABR
-/// across the master), so resolving to a codec the GPU/OS can't decode would be a
-/// black screen. We therefore only allow a codec the player reports as supported,
-/// gated behind the user's `enhanced_codecs` setting, and always keep H.264 as the
-/// universal fallback.
-///
-/// AV1 and HEVC variants also happen to ship as CMAF, so preferring them routes
-/// low-latency channels through the LL-HLS origin (true ~2s) in addition to the
-/// bandwidth saving the setting promises.
 function canDecode(codec: string): boolean {
   try {
     return (
@@ -48,6 +37,17 @@ export function missingCodecsWords(missing: string[]): string {
   return `This build's video engine can't decode ${names}, which Twitch video uses, so streams stay black. A build made from source needs a CEF built with proprietary codecs (see the README).`;
 }
 
+/// Probe what this machine can actually decode and tell the Rust resolver which
+/// video codecs it may select, most-preferred first. StreamNook resolves to a
+/// SINGLE variant (there's no in-player codec fallback like a browser doing ABR
+/// across the master), so resolving to a codec the GPU/OS can't decode would be a
+/// black screen. We therefore only allow a codec the player reports as supported,
+/// gated behind the user's `enhanced_codecs` setting, and always keep H.264 as the
+/// universal fallback.
+///
+/// AV1 and HEVC variants also happen to ship as CMAF, so preferring them routes
+/// low-latency channels through the LL-HLS origin (true ~2s) in addition to the
+/// bandwidth saving the setting promises.
 export function reportCodecPreference(enhancedCodecs: boolean): void {
   const prefs: string[] = [];
   if (enhancedCodecs) {

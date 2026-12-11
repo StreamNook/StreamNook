@@ -1,7 +1,5 @@
 // @vitest-environment node
-// SN-298: the command palette's Tags section. Rust (search_stream_tags, limit
-// 3) names the tags; each becomes a "Streams tagged" row that opens the Tag
-// page, and Rust's typed offer is the one row when it names none.
+// SN-298: the command palette's Tags section.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -58,7 +56,6 @@ beforeEach(() => {
 
 describe('searchStreamTags', () => {
   it('maps each tag Rust names to a Tags row that opens the Tag page', async () => {
-    // Fails without searchStreamTags: the palette has no Tags section.
     mocks.invoke.mockResolvedValue(answer(['Speedrun', 'Speedrunner'], 'speedr'));
     const items = await searchStreamTags('  speedr ');
     expect(mocks.invoke).toHaveBeenCalledWith(COMMAND, { query: 'speedr', limit: 3 });
@@ -72,7 +69,6 @@ describe('searchStreamTags', () => {
   });
 
   it("offers Rust's typed offer when no tag is named, failed read included", async () => {
-    // Fails without the offer row: "dark souls" found nothing to open.
     mocks.invoke.mockResolvedValue(answer([], 'darksouls', 1500));
     const items = await searchStreamTags('dark souls');
     expect(items.map((i) => [i.id, i.title])).toEqual([['tag.open.darksouls', 'Streams tagged darksouls']]);
@@ -95,7 +91,6 @@ describe('searchStreamTags', () => {
   });
 
   it('a row always scores for the text it answered', async () => {
-    // Fails without the asked text in the keywords: a tag Twitch matched with an accent scored -1 and vanished.
     mocks.invoke.mockResolvedValue(answer(['Espa' + String.fromCodePoint(0xf1) + 'ol']));
     const [row] = await searchStreamTags('espanol');
     expect(scoreItem(row, 'espanol')).toBeGreaterThanOrEqual(0);
@@ -104,7 +99,6 @@ describe('searchStreamTags', () => {
 
 describe('the palette draws the Tags section', () => {
   it('orders Tags right after Categories', () => {
-    // Fails without the SECTION_ORDER entry: Tags rows are grouped but never drawn.
     const src = palette();
     const start = src.indexOf('const SECTION_ORDER: PaletteSection[] = [');
     const block = src.slice(start, src.indexOf('];', start));
@@ -112,7 +106,6 @@ describe('the palette draws the Tags section', () => {
   });
 
   it('runs a third debounced search with the same issued-query guard', () => {
-    // Fails without the effect: searchStreamTags exists but nothing calls it.
     const src = palette();
     expect(src).toContain('const TAG_DEBOUNCE_MS = 350;');
     const from = src.indexOf('// Debounced Twitch tag search');

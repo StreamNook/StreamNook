@@ -7,7 +7,6 @@ import {
   type AnnouncedStore,
 } from './clientAccolades';
 
-/** An announced store in memory, per account. */
 function memoryStore(): AnnouncedStore & { sets: Map<string, Set<string>> } {
   const sets = new Map<string, Set<string>>();
   return {
@@ -17,7 +16,6 @@ function memoryStore(): AnnouncedStore & { sets: Map<string, Set<string>> } {
   };
 }
 
-/** A grant the test settles by hand. */
 function pendingGrants() {
   const calls: Array<{ id: string; ok: (v: boolean) => void; fail: (e: Error) => void }> = [];
   return {

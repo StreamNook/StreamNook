@@ -56,7 +56,6 @@ export function formatRemaining(positionSecs: number, durationSecs: number): str
 /** What a media card is showing, for its corner pill. */
 export type MediaKind = 'clip' | 'vod' | 'highlight' | 'upload';
 
-/** Helix `type` on a video to the card's kind. */
 export function mediaKindOfVideo(type: string | undefined): MediaKind {
   if (type === 'highlight') return 'highlight';
   if (type === 'upload') return 'upload';

@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // A category label must open the right platform's category or nothing: a Kick
 // id sent to Twitch's lookup, or a clip's placeholder name, opens a wrong page.
 

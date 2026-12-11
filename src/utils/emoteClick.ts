@@ -55,7 +55,6 @@ export function validCreditId(source: EmoteSource, id: string): boolean {
   }
 }
 
-/** One image of a row's emote, or of a stack of them (a base and the zero-width ones over it). */
 export interface StackMember {
   emoteId?: string;
   emoteUrl?: string;

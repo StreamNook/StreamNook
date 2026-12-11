@@ -29,7 +29,6 @@ const BADGES: Record<string, string> = {
   subscriber,
 };
 
-/** The bundled image URL for a Kick global badge type, or undefined if unknown. */
 export function kickBadgeImage(type: string): string | undefined {
   return BADGES[type];
 }

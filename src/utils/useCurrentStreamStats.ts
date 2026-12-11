@@ -1,15 +1,7 @@
-// Keeps the watched stream's volatile stats fresh.
-//
-// `currentStream` is written once when playback starts and then never updated,
-// except by the `eventsub://channel-update` listener, which carries title,
-// category and game id — and nothing else. So the viewer count shown while
-// watching is whatever it happened to be the instant the stream was opened, for
-// the entire session. Both shells read the same frozen field.
-//
-// Polling on `useVisibleInterval` rather than a bare setInterval is what makes
-// this correct rather than merely present: it skips ticks while the window is
-// hidden, and fires immediately when it comes back, so returning to the app
-// shows a current number instead of a stale one until the next tick.
+// Keeps the watched stream's viewer count fresh: `currentStream` is written
+// once when playback starts, and the channel-update listener carries no viewer
+// count. Polls on `useVisibleInterval`, which skips ticks while the window is
+// hidden and fires at once when it returns.
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../stores/AppStore';
 import { useVisibleInterval } from './useVisibleInterval';

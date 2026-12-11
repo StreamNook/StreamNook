@@ -1,16 +1,7 @@
-// Every player's side of the core's link governor (Rust `link_adapt`).
-//
-// When the quality is "Auto", Rust decides which rendition plays, on every
-// platform and for every stream: the solo player and each MultiNook tile. A
-// player only reports what it saw and follows the answer:
-//
-//   - every whole segment it downloads itself (bytes, time), on the
-//     whole-segment path only. On the parts path it reads from the relay over
-//     loopback, which says nothing about the link, so Rust measures it there
-//     itself (and drops reports from any relay that serves from memory);
-//   - stalls, once a second while frozen and once when they end;
-//   - `playback-adapt` comes back naming the stream and the rendition now
-//     playing, with a URL when the relay restarted and the player reloads.
+// Every player's side of the core's link governor (Rust `link_adapt`): on "Auto"
+// quality Rust picks the rendition and a player only reports whole segments it
+// downloaded itself (never the loopback parts path, which says nothing about the
+// link) and stalls, then follows the `playback-adapt` answer.
 import { invoke } from '@tauri-apps/api/core';
 
 /** The solo player's stream id; MultiNook tiles use their cell ids. */
@@ -32,7 +23,6 @@ export function isSoloAdapt(event: PlaybackAdapt): boolean {
   return !event.streamId || event.streamId === SOLO_STREAM_ID;
 }
 
-/** What a player knows about the segment it downloaded. */
 export interface SegmentFacts {
   /** The segment's discontinuity counter (hls.js `frag.cc`). */
   cc: number;
@@ -78,12 +68,10 @@ export function reportLoad(streamId?: string): number {
   return loadCounter;
 }
 
-/** Load `loadId`'s first frame showed. */
 export function reportFirstFrame(loadId: number, streamId?: string): void {
   report('first_frame', null, 0, streamId, undefined, { loadId });
 }
 
-/** The phone's network is now `kind`. */
 export function reportNetwork(kind: 'wifi' | 'cellular' | 'unknown'): void {
   report('network', null, 0, undefined, undefined, { kind });
 }

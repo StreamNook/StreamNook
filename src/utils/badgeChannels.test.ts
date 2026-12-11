@@ -1,8 +1,5 @@
-// Run with: npm test
-//
 // Every input below is copied from a real badge's earn text. The possessive
-// case matters most: the previous pattern only accepted a straight apostrophe,
-// while 126 badges in the catalogue use the curly one, so it never matched.
+// case matters most: 126 badges in the catalogue use the curly apostrophe.
 
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
@@ -66,8 +63,7 @@ test('dedupes a channel named more than one way', () => {
 });
 
 // The panel chips these mentions inline, so a slash that is not a mention has
-// to stay prose. Both inputs are from the Pokémon chat-badge campaign copy,
-// which put chips on "LeafGreen", "Violet", "article" and "pokemon".
+// to stay prose. Both inputs are from the Pokémon chat-badge campaign copy.
 test('a slash inside a word is not a channel', () => {
   const text = [
     'Full list of eligible categories:',
@@ -102,9 +98,8 @@ test('a twitch.tv link chips as one whole mention', () => {
 });
 
 // From the Pichu badge. The list below "channels:" names the three sub badges,
-// not channels, and the old rule read it as one: it backtracked into the name
-// until its lookahead passed and offered the login "Bulbasau", which is a real
-// but unrelated channel, so the panel carded a stranger.
+// not channels; reading it as one would offer the login "Bulbasau", a real but
+// unrelated channel.
 test('a list below "channels:" is not a list of channels', () => {
   const text = [
     'The campaign also features three additional Pokémon Chat Badges that require',

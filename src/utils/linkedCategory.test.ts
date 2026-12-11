@@ -57,7 +57,6 @@ afterEach(() => {
 });
 
 describe('resolveLinkedCategory', () => {
-  // Catches a resolve that asks again for an id it already knows.
   it('stores found and makes no second call', async () => {
     h.invokeSpy.mockResolvedValue(found('509658', 'Just Chatting'));
     const record = await resolveLinkedCategory('509658');
@@ -71,7 +70,6 @@ describe('resolveLinkedCategory', () => {
     expect(h.invokeSpy).toHaveBeenCalledTimes(1);
   });
 
-  // Catches two screens for one nameless id making two lookups.
   it('two callers of one id share one call and one promise', async () => {
     const d = deferred();
     h.invokeSpy.mockReturnValue(d.promise);
@@ -84,8 +82,6 @@ describe('resolveLinkedCategory', () => {
     expect(h.invokeSpy).toHaveBeenCalledTimes(1);
   });
 
-  // Catches a rejected call or an unreadable answer escaping as a rejection
-  // instead of a failed record.
   it('a rejected call, an unreadable payload and an unreachable answer store failed', async () => {
     h.invokeSpy.mockRejectedValueOnce(new Error('ipc'));
     await expect(resolveLinkedCategory('1')).resolves.toEqual({ state: 'failed' });
@@ -97,7 +93,6 @@ describe('resolveLinkedCategory', () => {
     await expect(resolveLinkedCategory('4')).resolves.toEqual({ state: 'failed' });
   });
 
-  // Catches a failed record that asks again by itself, or a retry that does not.
   it('returns failed as it is, and asks again only with retry', async () => {
     h.invokeSpy.mockRejectedValueOnce(new Error('ipc'));
     await resolveLinkedCategory('1');
@@ -109,7 +104,6 @@ describe('resolveLinkedCategory', () => {
     expect(h.invokeSpy).toHaveBeenCalledTimes(2);
   });
 
-  // Catches a missing category being retried: a retry cannot change it.
   it('never asks again for missing, retry or not', async () => {
     h.invokeSpy.mockResolvedValueOnce({ state: 'missing' });
     await expect(resolveLinkedCategory('1')).resolves.toEqual({ state: 'missing' });
@@ -118,7 +112,6 @@ describe('resolveLinkedCategory', () => {
     expect(h.invokeSpy).toHaveBeenCalledTimes(1);
   });
 
-  // Catches a found record treated as a failure for a retry.
   it('retry on a found record changes nothing', async () => {
     h.invokeSpy.mockResolvedValue(found('1', 'Rust'));
     await resolveLinkedCategory('1');
@@ -128,8 +121,6 @@ describe('resolveLinkedCategory', () => {
 });
 
 describe('forgetFailedLinkedCategory', () => {
-  // Catches a forget that keeps a failed or missing record (the link would not
-  // be a fresh attempt) or drops a found one.
   it('drops failed and missing, never found', async () => {
     h.invokeSpy.mockRejectedValueOnce(new Error('x'));
     await resolveLinkedCategory('f');
@@ -145,7 +136,6 @@ describe('forgetFailedLinkedCategory', () => {
     expect(getLinkedCategory('k')?.state).toBe('found');
   });
 
-  // Catches a silent drop: every reader's effect would stay asleep.
   it('notifies when it drops something and only then', async () => {
     h.invokeSpy.mockRejectedValueOnce(new Error('x'));
     await resolveLinkedCategory('f');
@@ -159,8 +149,6 @@ describe('forgetFailedLinkedCategory', () => {
     unsubscribe();
   });
 
-  // Catches a forget that cancels a resolve in flight: it must change nothing,
-  // issue no token and notify nobody.
   it('on a loading record changes nothing', async () => {
     const d = deferred();
     h.invokeSpy.mockReturnValue(d.promise);
@@ -176,8 +164,6 @@ describe('forgetFailedLinkedCategory', () => {
 });
 
 describe('late answers', () => {
-  // Catches a late found being dropped: the first call is the only answer, so
-  // it names the category in place and reaches the store's copies.
   it('a hung call fails at 6 s and its found at 8 s fills the record and the listeners', async () => {
     const d = deferred();
     h.invokeSpy.mockReturnValue(d.promise);
@@ -200,8 +186,6 @@ describe('late answers', () => {
     expect(late).toHaveBeenCalledWith('1', { id: '1', name: 'Stale Name', box_art_url: 'art-1' });
   });
 
-  // Catches a late missing that is dropped, or a late unreachable that
-  // replaces the failed record.
   it('a late missing replaces failed and a late unreachable leaves it', async () => {
     const missing = deferred();
     const unreachable = deferred();
@@ -219,8 +203,6 @@ describe('late answers', () => {
     expect(late).not.toHaveBeenCalled();
   });
 
-  // Catches a retry that joins the dead promise, or an old answer that
-  // overwrites the retry's.
   it('a retry at 7 s makes a new call and the first call 8 s answer writes nothing', async () => {
     const first = deferred();
     const second = deferred();
@@ -237,7 +219,6 @@ describe('late answers', () => {
     expect(getLinkedCategory('1')).toMatchObject({ category: { name: 'Fresh Name' } });
   });
 
-  // Catches an old answer that lands over a retry still in flight.
   it('the first call answer while the retry is still loading writes nothing', async () => {
     const first = deferred();
     const second = deferred();
@@ -253,8 +234,6 @@ describe('late answers', () => {
     expect(getLinkedCategory('1')).toMatchObject({ category: { name: 'Fresh Name' } });
   });
 
-  // Catches a new link after the timeout joining the dead promise, or the old
-  // answer writing after the new link's call.
   it('a new link after the timeout makes a new call and the old answer writes nothing', async () => {
     const first = deferred();
     const second = deferred();
@@ -271,8 +250,6 @@ describe('late answers', () => {
     expect(getLinkedCategory('1')).toMatchObject({ category: { name: 'Fresh Name' } });
   });
 
-  // Catches a forget that issues a new token on a loading record: the first
-  // call's late found would then be refused and the header would stay failed.
   it('a repeat link at 2 s leaves the resolve alone and the 8 s found still fills', async () => {
     const d = deferred();
     h.invokeSpy.mockReturnValue(d.promise);
@@ -292,8 +269,6 @@ describe('late answers', () => {
     expect(late).toHaveBeenCalledTimes(1);
   });
 
-  // Catches a timer that stays armed after the answer: it would store failed
-  // over a found record.
   it('an answer at 5 s is stored and the timer later changes nothing', async () => {
     const d = deferred();
     h.invokeSpy.mockReturnValue(d.promise);
@@ -306,8 +281,6 @@ describe('late answers', () => {
     expect(linkedCategorySizesForTest().inFlight).toBe(0);
   });
 
-  // Catches an in-flight entry that survives a timeout: the next resolve would
-  // join the dead promise and make no call.
   it('a hung call fails at 6 s and a retry then makes a new call that stores found', async () => {
     const first = deferred();
     h.invokeSpy.mockReturnValueOnce(first.promise).mockResolvedValueOnce(found('1', 'Fresh Name'));
@@ -321,8 +294,6 @@ describe('late answers', () => {
     expect(getLinkedCategory('1')).toMatchObject({ category: { name: 'Fresh Name' } });
   });
 
-  // Catches a reset that drops the store's late listener, or an answer from a
-  // call made before the reset writing after it.
   it('a reset keeps the late listeners and ignores answers from before it', async () => {
     const before = deferred();
     const after = deferred();
@@ -341,8 +312,6 @@ describe('late answers', () => {
     expect(late).toHaveBeenCalledWith('2', expect.objectContaining({ name: 'After Reset' }));
   });
 
-  // Catches a listener that can be called after it unsubscribed, or one that
-  // breaks the rest when it throws.
   it('late listeners can be removed and one that throws does not stop the others', async () => {
     const d = deferred();
     h.invokeSpy.mockReturnValue(d.promise);
@@ -369,8 +338,6 @@ describe('the background re-ask', () => {
     await resolveLinkedCategory(id);
   }
 
-  // Catches a stale found that blocks the screen with a loading state, or one
-  // that does not ask again at all.
   it('a found record older than 1 hour answers at once, asks once and stays found', async () => {
     await foundAt('1', 'Old Name');
     const old = getLinkedCategory('1');
@@ -392,7 +359,6 @@ describe('the background re-ask', () => {
     });
   });
 
-  // Catches an age check that is off by one in either direction.
   it('a record exactly 1 hour old or younger makes no call', async () => {
     await foundAt('1', 'Name');
     vi.setSystemTime(1_000_000 + ONE_HOUR);
@@ -400,7 +366,6 @@ describe('the background re-ask', () => {
     expect(h.invokeSpy).toHaveBeenCalledTimes(1);
   });
 
-  // Catches a re-ask that replaces a good name with a failure or a miss.
   it('a re-ask that fails, is missing or is unreachable leaves the old found', async () => {
     for (const reply of [
       () => Promise.reject(new Error('x')),
@@ -422,8 +387,6 @@ describe('the background re-ask', () => {
     }
   });
 
-  // Catches a re-ask timer that stores failed over a good record, or leaves its
-  // in-flight entry behind.
   it('a re-ask that hangs past 6 s writes no record and leaves no entry', async () => {
     await foundAt('1', 'Old Name');
     const old = getLinkedCategory('1');
@@ -438,8 +401,6 @@ describe('the background re-ask', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  // Catches a later resolve that joins a hung re-ask's dead promise: after its
-  // 6 s the old record is stale again and asks once more.
   it('after a hung re-ask expires, a later resolve asks again', async () => {
     await foundAt('1', 'Old Name');
     vi.setSystemTime(1_000_000 + ONE_HOUR + 5);
@@ -461,7 +422,6 @@ describe('the record cap', () => {
     );
   }
 
-  // Catches a cap that is off by one or that evicts the newest record.
   it('holds 64 ids and the 65th evicts the oldest', async () => {
     answerEvery();
     for (let i = 1; i <= 64; i++) await resolveLinkedCategory(String(i));
@@ -473,8 +433,6 @@ describe('the record cap', () => {
     expect(getLinkedCategory('65')).toBeDefined();
   });
 
-  // Catches a read that reorders the LRU: a render must not change the store it
-  // reads. A resolve call, by contrast, is a use and moves its id to the end.
   it('reads leave the order alone and a resolve call moves the id to the end', async () => {
     answerEvery();
     for (let i = 1; i <= 64; i++) await resolveLinkedCategory(String(i));
@@ -492,8 +450,6 @@ describe('the record cap', () => {
     expect(getLinkedCategory('2')).toBeUndefined();
   });
 
-  // Catches an eviction that runs once: with every candidate in flight at the
-  // 65th write the map stays over the cap for good unless a later settle trims.
   it('64 hung calls and a 65th hold 65 until the oldest hung call settles, then 64', async () => {
     const hung = new Set(Array.from({ length: 64 }, (_, i) => String(i + 1)));
     answerEvery(hung);
@@ -510,8 +466,6 @@ describe('the record cap', () => {
     expect(getLinkedCategory('65')).toBeUndefined();
   });
 
-  // Catches an eviction of an id whose re-ask is in flight, or a settle that
-  // deletes another try's entry: the record would end loading or be lost.
   it('an id with a re-ask in flight is not evicted, and its answer ends found', async () => {
     answerEvery();
     await resolveLinkedCategory('A');
@@ -536,8 +490,6 @@ describe('the record cap', () => {
     expect(linkedCategorySizesForTest().inFlight).toBe(0);
   });
 
-  // Catches a token sweep that runs only while the map is over its cap: each
-  // forgotten id would leave a token behind for good.
   it('a forgotten record leaves no token behind after the next write', async () => {
     h.invokeSpy.mockRejectedValue(new Error('ipc'));
     for (let i = 1; i <= 10; i++) {
@@ -553,7 +505,6 @@ describe('the record cap', () => {
     expect(sizes.tokens).toBe(sizes.records + sizes.inFlight);
   });
 
-  // Catches an eviction that keeps the evicted id's token.
   it('an evicted id takes its token with it', async () => {
     answerEvery();
     for (let i = 1; i <= 65; i++) await resolveLinkedCategory(String(i));
@@ -569,8 +520,6 @@ function Probe({ id }: { id: string | null }) {
 }
 
 describe('useLinkedCategory and subscribers', () => {
-  // Catches a hook with no server snapshot: React throws when it renders on the
-  // server, and a screen reading the record needs one stable value either way.
   it('renders the record through a server snapshot', async () => {
     expect(renderToStaticMarkup(createElement(Probe, { id: '1' }))).toBe('<span>none</span>');
     expect(renderToStaticMarkup(createElement(Probe, { id: null }))).toBe('<span>none</span>');
@@ -579,14 +528,12 @@ describe('useLinkedCategory and subscribers', () => {
     expect(renderToStaticMarkup(createElement(Probe, { id: '1' }))).toBe('<span>found</span>');
   });
 
-  // Catches a snapshot that changes identity without a write, which would loop a render.
   it('returns the same record object until it is written again', async () => {
     h.invokeSpy.mockResolvedValue(found('1', 'Rust'));
     await resolveLinkedCategory('1');
     expect(getLinkedCategory('1')).toBe(getLinkedCategory('1'));
   });
 
-  // Catches a store that writes without telling the screens that read it.
   it('notifies on every write and keeps subscribers across a reset', async () => {
     const listener = vi.fn();
     const unsubscribe = subscribeLinkedCategories(listener);
@@ -609,7 +556,6 @@ describe('categoryAnswerOutcome', () => {
     at: 5,
   };
 
-  // Catches a fill that loses the copy's own fields or skips the art.
   it('fills a nameless copy of the same id with the name and the art', () => {
     expect(categoryAnswerOutcome({ id: '1', name: '' }, '1', record)).toEqual({
       id: '1',
@@ -618,8 +564,6 @@ describe('categoryAnswerOutcome', () => {
     });
   });
 
-  // Catches a fill that overwrites a named copy, fills another id's copy or
-  // reads a record that is not a found one.
   it('gives null for every other case', () => {
     expect(categoryAnswerOutcome({ id: '2', name: '' }, '1', record)).toBeNull();
     expect(categoryAnswerOutcome(null, '1', record)).toBeNull();
@@ -651,8 +595,6 @@ describe('where the lookup is called from', () => {
   // A call site: the word invoke, an optional type argument, then the quoted name.
   const callSite = new RegExp("(?<![.\\w])invoke(?:<[^()]*>)?\\(\\s*['\"`]" + name);
 
-  // Catches a second place that calls the lookup: the drain, the stores and
-  // the shells must read answers from this module, never ask Rust themselves.
   it('only linkedCategory.ts calls it, and no other source file spells it', () => {
     expect(files.length).toBeGreaterThan(0);
     const calls = files.filter((f) => callSite.test(readFileSync(f, 'utf8'))).map(posix);
@@ -664,7 +606,6 @@ describe('where the lookup is called from', () => {
     expect(spelled).toEqual(['utils/linkedCategory.ts']);
   });
 
-  // Catches a hook that loses its server snapshot in a refactor.
   it('useLinkedCategory passes a getServerSnapshot', () => {
     const source = readFileSync(resolve(__dirname, 'linkedCategory.ts'), 'utf8');
     expect(source).toContain('useSyncExternalStore(subscribeLinkedCategories, readRecord, readRecord)');

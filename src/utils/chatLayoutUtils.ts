@@ -1,10 +1,5 @@
-/**
- * Chat Layout Utilities
- *
- * Minimal utilities for chat message layout.
- * With native CSS virtualization (content-visibility: auto), the browser handles
- * all height calculations. Only padding calculation is needed.
- */
+// Padding only: native CSS virtualization (content-visibility: auto) leaves
+// the browser to calculate every row height.
 
 export type ChatPaddingStyle = 'cozy' | 'compact' | 'twitch';
 

@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // Lifetime of the per-element audio graph. Once an element has played through
 // its source node, only closing that node's AudioContext lets the element be
 // collected, so each element owns a context and the player hands it back on

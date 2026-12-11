@@ -1,7 +1,3 @@
-/**
- * Helpers for sanitizing, previewing, and encoding user-selected text into web search URLs.
- */
-
 const GOOGLE_SEARCH_PREFIX = 'https://www.google.com/search?q=';
 const MAX_WEB_SEARCH_URL_LENGTH = 2000;
 const BIDI_CONTROL_PATTERN = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;

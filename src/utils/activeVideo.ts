@@ -16,7 +16,6 @@ export function getActiveVideo(): HTMLVideoElement | null {
   if (activeVideo && activeVideo.isConnected && !activeVideo.paused) return activeVideo;
 
   const videos = Array.from(document.querySelectorAll('video'));
-  // Prefer a tile that's actually audible (playing and unmuted) for MultiNook.
   const audible = videos.find((v) => !v.paused && !v.muted && v.volume > 0);
   if (audible) return audible;
 
@@ -31,11 +30,8 @@ export interface PlayerSource {
   channel_login: string;
   channel_name: string | null;
   media: 'live' | 'video' | 'clip' | null;
-  /** The stream's, video's or clip's title. */
   title?: string | null;
-  /** Its category ("Just Chatting"). */
   category?: string | null;
-  /** The channel's picture. */
   avatar?: string | null;
   /** Seconds in: the broadcast's run time live, the video's own time on a VOD. */
   position_secs?: number | null;

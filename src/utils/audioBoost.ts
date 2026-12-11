@@ -2,12 +2,6 @@
 //
 //   <video> -> MediaElementSource -> DynamicsCompressor -> Gain -> destination
 //
-// The compressor levels out loud and quiet moments; the gain stage then pushes
-// the whole signal louder than the source without the harsh clipping you'd get
-// from simply raising volume past 100% (the peaks are already tamed). When the
-// feature is off, the element routes straight through (source -> destination),
-// which is sonically transparent.
-//
 // Two hard rules of the Web Audio API shape this module:
 //   1. An element can be tapped exactly once for its lifetime. A second
 //      createMediaElementSource() on the same element throws, so the per-element
@@ -15,10 +9,6 @@
 //   2. Once an element is tapped, it only makes sound if the source reaches the
 //      destination. So "off" is an explicit source -> destination passthrough,
 //      not a disconnect.
-//
-// Because of rule 1, the element is never tapped until the feature has been
-// enabled at least once: while it has always been off, this module leaves
-// playback completely untouched.
 //
 // A third rule is about lifetime: once a tapped element has played through its
 // source node, that node stays registered with its AudioContext, and holds the
@@ -47,13 +37,9 @@ import { DEFAULT_AUDIO_BOOST } from '../types';
  * This has to be a hard refusal rather than a graceful fallback because of rule
  * 1 above: once an element is tapped there is no untapping it, so the passthrough
  * that "off" relies on is already silent by then.
- *
- * iOS, when it ships, needs the same guard for the same reason - it is WebKit
- * too, and Song Identification reaches this file from the mobile player.
  */
 export const AUDIO_GRAPH_SUPPORTED = !IS_MAC;
 
-/** Plain-language reason, for the controls that have to explain themselves. */
 export const AUDIO_GRAPH_REFUSAL =
   "Not available on macOS: the system's video engine won't share stream audio with the app.";
 
@@ -64,8 +50,6 @@ interface MediaGraph {
   gain: GainNode;
 }
 
-// Per-element graphs, each with its own context (rule 3). The player releases
-// its element on unmount, so only the element on screen holds an open context.
 const graphs = new WeakMap<HTMLMediaElement, MediaGraph>();
 
 const clamp = (v: number, min: number, max: number) =>
@@ -100,7 +84,6 @@ function getOrCreateGraph(video: HTMLMediaElement): MediaGraph | null {
   try {
     source = ctx.createMediaElementSource(video);
   } catch (e) {
-    // Already tapped, or the element can't be routed. Leave playback untouched.
     Logger.warn('[AudioBoost] createMediaElementSource failed:', e);
     void ctx.close().catch(() => {});
     return null;
@@ -150,28 +133,18 @@ export function releaseAudioGraphOnceGone(video: HTMLMediaElement): void {
   }, 0);
 }
 
-// Fill in any missing fields from the defaults so callers can pass a possibly
-// partial / undefined settings object straight from persisted state.
 export function resolveAudioBoost(
   cfg: AudioBoostSettings | undefined | null,
 ): AudioBoostSettings {
   return { ...DEFAULT_AUDIO_BOOST, ...(cfg ?? {}) };
 }
 
-/**
- * Route the player's audio through the compressor + makeup-gain chain when
- * enabled, or straight through when not. Idempotent: safe to call on every
- * settings change. A no-op while the feature has never been on for this
- * element. The caller releases the element with `releaseAudioGraph` when it
- * discards it.
- */
 export function applyAudioBoost(
   video: HTMLMediaElement | null,
   cfg: AudioBoostSettings,
 ): void {
   if (!video) return;
   if (!AUDIO_GRAPH_SUPPORTED) return;
-  // Do no harm until the feature has actually been turned on at least once.
   if (!cfg.enabled && !graphs.has(video)) return;
 
   const graph = getOrCreateGraph(video);
@@ -191,7 +164,6 @@ export function applyAudioBoost(
   compressor.release.setValueAtTime(clamp(cfg.release, 0, 1), t);
   gain.gain.setValueAtTime(clamp(cfg.gain, 0, 4), t);
 
-  // Rewire from scratch so toggling never stacks duplicate connections.
   try {
     source.disconnect();
   } catch {
@@ -213,19 +185,16 @@ export function applyAudioBoost(
     compressor.connect(gain);
     gain.connect(ctx.destination);
   } else {
-    // Transparent passthrough (see rule 2 above).
     source.connect(ctx.destination);
   }
 }
 
-// ---------------------------------------------------------------------------
 // On-demand audio capture for song identification. It branches a short
 // recording tap off the SAME source node the boost graph uses (rule 1: an
 // element can only be tapped once), so it works whether or not boost is on and
 // never disturbs playback. The tap runs on the audio thread (AudioWorklet), not
 // the main thread, so a capture never competes with the player's video work.
 // Output is mono 16 kHz signed-16-bit PCM, the format the recognizer expects.
-// ---------------------------------------------------------------------------
 
 const CAPTURE_PROCESSOR_SOURCE = `
 class SnCaptureProcessor extends AudioWorkletProcessor {
@@ -260,8 +229,6 @@ function ensureCaptureWorklet(ctx: AudioContext): Promise<void> {
   return ready;
 }
 
-// Linear-resample a mono Float32 buffer to `outRate` and convert to signed 16
-// bit. Linear interpolation is plenty here: the fingerprint tolerates it.
 function toMono16kPcm(input: Float32Array, inRate: number, outRate: number): Int16Array {
   const clampToI16 = (sample: number) => {
     const s = Math.max(-1, Math.min(1, sample));
@@ -297,8 +264,6 @@ export interface CaptureOptions {
   onStart?: () => void;
 }
 
-/** Wait `ms`, or less when `signal` aborts first. Its abort listener goes
- *  either way. */
 export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal?.aborted) {
@@ -318,13 +283,10 @@ export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> 
 /** How long a capture waits for the audio context to wake, and then for its
  *  tap to load, before it gives up. */
 export const CAPTURE_START_MS = 3000;
-/** What a capture that could not start throws (songId shows it). */
 export const CAPTURE_FAILED = 'Could not capture the stream audio.';
 const ABORTED = Symbol('aborted');
 const TIMED_OUT = Symbol('timed out');
 
-/** `work`'s value, or ABORTED when `signal` aborts first, or TIMED_OUT once
- *  `ms` pass. A rejection passes through. Its timer and listener go either way. */
 function settleWithin<T>(
   work: Promise<T>,
   ms: number,
@@ -361,8 +323,6 @@ function settleWithin<T>(
   });
 }
 
-/** The RMS of what the tap heard since the last level, sent at most every
- *  LEVEL_MS. */
 function levelMeter(onLevel: (level: number) => void, now: () => number = Date.now) {
   let sum = 0;
   let frames = 0;
@@ -379,11 +339,6 @@ function levelMeter(onLevel: (level: number) => void, now: () => number = Date.n
   };
 }
 
-/**
- * Record `seconds` of the player's audio and return it as mono 16 kHz PCM, or
- * null if capture isn't possible or `signal` aborted it. Safe to call
- * regardless of the boost feature state; it leaves playback untouched.
- */
 export async function captureStreamSamples(
   video: HTMLMediaElement | null,
   seconds: number,
@@ -412,7 +367,6 @@ export async function captureStreamSamples(
   // Cancel stops either wait at once: a promise that never settles must not
   // hold the listening (and every identify after it) forever.
   if (ctx.state === 'suspended') {
-    // Best effort; a muted/paused element is handled by the caller.
     const woke = await settleWithin(ctx.resume().catch(() => {}), CAPTURE_START_MS, signal);
     if (woke === ABORTED) return null;
     if (woke === TIMED_OUT) {
@@ -426,7 +380,6 @@ export async function captureStreamSamples(
   try {
     loaded = await settleWithin(ensureCaptureWorklet(ctx), CAPTURE_START_MS, signal);
   } catch (e) {
-    // The next capture loads it again.
     captureWorkletReady.delete(ctx);
     Logger.warn('[AudioBoost] capture worklet load failed:', e);
     return null;
@@ -483,13 +436,9 @@ export async function captureStreamSamples(
   return toMono16kPcm(merged, ctx.sampleRate, 16000);
 }
 
-// ---------------------------------------------------------------------------
-// UI descriptors. Kept here (not in the .tsx that renders them) so the shared
-// fader component file only exports components. One descriptor per adjustable
-// parameter, in display order: Boost (makeup gain) first, then the five
-// compressor controls. `value`/`display` are pre-converted for the UI
+// Kept here (not in the .tsx that renders them) so the shared fader component
+// file only exports components. `value`/`display` are pre-converted for the UI
 // (attack/release shown in ms) and `apply` converts back to storage.
-// ---------------------------------------------------------------------------
 
 export interface AudioBoostFaderDef {
   key: keyof AudioBoostSettings;
@@ -572,9 +521,6 @@ export const audioBoostFaderDefs = (b: AudioBoostSettings): AudioBoostFaderDef[]
   },
 ];
 
-// The Audio Boost button injected into a Plyr control bar (the solo player's
-// and each MultiNook tile's). Static markup; `paintAudioBoostButton` writes the
-// state.
 export const AUDIO_BOOST_BUTTON_HTML = `
   <svg class="plyr__icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2"></path>
@@ -582,11 +528,6 @@ export const AUDIO_BOOST_BUTTON_HTML = `
   <span class="plyr__tooltip" role="tooltip">Audio Boost</span>
 `;
 
-/**
- * Paint an injected Audio Boost button on or off. The `is-active` class lights
- * it up as an accent chip (fill + inset rim, styled in globals.css, no outer
- * glow); off falls back to the normal control.
- */
 export function paintAudioBoostButton(btn: Element | null, on: boolean): void {
   if (!btn) return;
   const tip = btn.querySelector('.plyr__tooltip');
@@ -609,8 +550,6 @@ export function paintAudioBoostButton(btn: Element | null, on: boolean): void {
   if (tip) tip.textContent = on ? 'Audio Boost: On' : 'Audio Boost: Off';
 }
 
-// All adjustable params (Boost + the five compressor controls) reset to
-// defaults; the on/off state is left as-is.
 export const audioBoostResetPatch = (): Partial<AudioBoostSettings> => ({
   gain: DEFAULT_AUDIO_BOOST.gain,
   threshold: DEFAULT_AUDIO_BOOST.threshold,

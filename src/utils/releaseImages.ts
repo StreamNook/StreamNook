@@ -9,7 +9,6 @@ export function releaseImage(img: HTMLImageElement): void {
   img.removeAttribute('src');
 }
 
-/** Releases every image under `root`. */
 export function releaseImagesIn(root: ParentNode): void {
   for (const img of root.querySelectorAll('img')) releaseImage(img);
 }

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { releaseImage, releaseImagesIn, releaseRowImagesOnUnmount } from './releaseImages';
 
-/** An <img> stand-in that keeps its attributes in a map. */
 function fakeImg(attrs: Record<string, string>) {
   const map = new Map(Object.entries(attrs));
   return {
@@ -12,7 +11,6 @@ function fakeImg(attrs: Record<string, string>) {
   };
 }
 
-/** A row stand-in: connected or not, holding the images below it. */
 function fakeRow(imgs: ReturnType<typeof fakeImg>[], connected: boolean) {
   const row = {
     isConnected: connected,

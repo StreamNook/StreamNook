@@ -1,9 +1,6 @@
-// What the app itself puts over (or takes away from) the chat column, for the
-// pinned mentions' "is the stack in front of the viewer" rule (SN-284,
-// `chatSurfaceShown`). Each owner of such a thing sets its key while it is up:
-// the drops drawer, the emote picker, a collapsed hover-reveal column. A key
-// is app-wide on purpose: when one of them is up, no chat surface counts it as
-// in front.
+// What the app puts over (or takes away from) the chat column, for `chatSurfaceShown` (SN-284):
+// the drops drawer, the emote picker, a collapsed hover-reveal column. A key is app-wide on
+// purpose: while one is up, no chat surface counts as in front.
 
 import { useSyncExternalStore } from 'react';
 
@@ -30,7 +27,6 @@ const subscribe = (fn: () => void) => {
   };
 };
 
-/** Whether any cover is up. */
 export function useChatCovered(): boolean {
   return useSyncExternalStore(subscribe, isChatCovered, isChatCovered);
 }
@@ -57,7 +53,6 @@ export function useMentionChatHidden(): boolean {
   return useSyncExternalStore(subscribeHiddenChat, isMentionChatHidden, isMentionChatHidden);
 }
 
-/** Test seam. */
 export function resetChatCovers(): void {
   covers.clear();
   hiddenChatKeys.clear();

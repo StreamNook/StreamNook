@@ -9,7 +9,6 @@ import type { TwitchStream } from '../types';
  *  new array every render. */
 export const NO_TAGS: readonly string[] = Object.freeze([]);
 
-/** Adds the tag, or removes it when it is already picked (case does not matter). */
 export function toggleTag(selected: readonly string[], label: string): string[] {
   const tag = label.trim();
   if (!tag) return [...selected];
@@ -19,15 +18,13 @@ export function toggleTag(selected: readonly string[], label: string): string[] 
     : [...selected, tag];
 }
 
-/** Whether the tag is picked (case does not matter). Every screen draws a
- *  chip's selected state from this, never from Rust's answer. */
+/** Every screen draws a chip's selected state from this, never from Rust's answer. */
 export function hasTag(selected: readonly string[], label: string): boolean {
   const key = label.trim().toLowerCase();
   return selected.some((t) => t.toLowerCase() === key);
 }
 
-/** One key per set of picks, whatever their order or case. The separator keeps
- *  ["ab", "c"] and ["a", "bc"] apart. */
+/** The separator keeps ["ab", "c"] and ["a", "bc"] apart. */
 export function tagsKey(selected: readonly string[]): string {
   return selected
     .map((t) => t.trim().toLowerCase())
@@ -35,8 +32,7 @@ export function tagsKey(selected: readonly string[]): string {
     .join('\u001f');
 }
 
-/** A category's key for its picks: its name, trimmed and lowercased (the same
- *  key Rust files the category's tags under). */
+/** The same key Rust files the category's tags under. */
 export function categoryKey(name: string | null | undefined): string {
   return (name ?? '').trim().toLowerCase();
 }
@@ -54,7 +50,6 @@ export interface TagList {
   failed: boolean;
 }
 
-/** A fresh list for a new set of picks (`active` false: no picks). */
 export function newTagList(gen: number, active: boolean): TagList {
   return { gen, streams: [], cursor: null, hasMore: false, loading: active, loadingMore: false, failed: false };
 }
@@ -65,7 +60,6 @@ export function refreshTagList(list: TagList, gen: number): TagList {
   return { ...list, gen, hasMore: false, loading: false, loadingMore: false };
 }
 
-/** The next page is on its way. */
 export function beginMore(list: TagList, gen: number): TagList {
   if (gen !== list.gen) return list;
   return { ...list, loadingMore: true };
@@ -113,25 +107,21 @@ export function failPage(list: TagList, gen: number, append: boolean): TagList {
     : { ...list, hasMore: false, loading: false, failed: true };
 }
 
-/** What Rust answers `category_tag_suggestions` with. */
 export interface TagSuggestions {
   labels: string[];
   offer_typed: string | null;
   retry_after_ms: number | null;
 }
 
-/** An answer with the ask it belongs to. */
 export interface TagAnswer extends TagSuggestions {
   gameName: string;
   query: string;
 }
 
-/** Only the newest ask's answer is kept. */
 export function acceptAnswer(reqId: number, latestId: number): boolean {
   return reqId === latestId;
 }
 
-/** What a tag list draws. */
 export interface TagView {
   labels: string[];
   /** The "Filter by tag" text, or `null` for no such row. */
@@ -195,7 +185,6 @@ export function pillClick(steps: { stop: () => void; consumeHeld: () => boolean;
   steps.toggle();
 }
 
-/** The desktop's stored picks: one category's tags, kept while you are in it. */
 export interface StoredCategoryTags {
   key: string;
   tags: string[];

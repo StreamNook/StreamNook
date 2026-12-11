@@ -7,11 +7,9 @@
 import { getListening, subscribeListening } from './songListening';
 import type { RecognizeResult } from './songId';
 
-/** An answer worth showing: a song, nothing found, or why it could not try. */
 export type ShownAnswer = Exclude<RecognizeResult, { status: 'canceled' } | { status: 'busy' }>;
 
 export interface SongResult {
-  /** Told apart from the room's next answer. */
   id: number;
   room: string;
   result: ShownAnswer;
@@ -37,7 +35,6 @@ function changed(): void {
   for (const watch of [...watchers]) watch();
 }
 
-/** A listening starting in a room takes the place of its last answer. */
 function onListening(): void {
   const room = getListening()?.room;
   if (room && results.delete(room)) changed();
@@ -60,13 +57,11 @@ export function songResultFor(room: string | null | undefined, now: number = Dat
   return now - r.at <= ANSWER_MS || held.has(r.id) ? r : null;
 }
 
-/** Its card is held (under the pointer or the keyboard), or let go. */
 export function holdSongResult(id: number, on: boolean): void {
   if (on) held.add(id);
   else held.delete(id);
 }
 
-/** It has been seen (its time ran out, or it was dismissed). */
 export function dismissSongResult(id: number): void {
   held.delete(id);
   for (const [room, r] of results) {

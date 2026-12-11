@@ -14,14 +14,9 @@ export interface AutomationDisplay {
 /**
  * Single source of truth for "what drop is being collected, and how far along."
  *
- * The drops UI shows automation progress in three places that must never disagree:
- * the title-bar badge, the overlay game cards, and the game detail panel. Each
- * used to derive the number its own way, so they drifted apart — most visibly,
- * the detail panel (which reads the live progress[] array) stayed current while
- * the card and title bar (which read dropProgress.current_drop directly) lagged
- * or showed nothing. This helper is the shared rule they all run through.
+ * The title-bar badge, the overlay game cards and the game detail panel must
+ * never disagree, so they all run through this rule.
  *
- * Rule:
  *  - WHICH drop is shown is the backend's call, delivered via
  *    dropProgress.current_drop (the reward finishing first). We only derive the
  *    drop ourselves when current_drop is missing or points at a non-collectible

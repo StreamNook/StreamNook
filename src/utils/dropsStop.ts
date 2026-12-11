@@ -7,7 +7,6 @@
 export const AUTOPILOT_PAUSED_TOAST =
   'Autopilot is paused. Press Resume on its Right now card to carry on.';
 
-/** The toast of a plain stop on the Drops page. */
 export const DROPS_PAGE_STOP_TOAST = 'Autopilot stopped.';
 
 let autopilotResumes = false;
@@ -18,7 +17,6 @@ export function setAutopilotResumes(resumes: boolean): void {
   autopilotResumes = resumes;
 }
 
-/** The toast of a plain stop on a game's own control (Home, chat). */
 export function stoppedCollectingToast(game: string): string {
   return `Stopped collecting ${game} drops.`;
 }

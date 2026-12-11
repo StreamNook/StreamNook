@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // The covering decision as a pure function over the stack at a point, topmost
 // first: what `document.elementsFromPoint` hands it.
 import { describe, expect, it } from 'vitest';

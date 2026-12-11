@@ -1,12 +1,7 @@
 // Mouse-driven volume for the video player: wheel to change volume, middle click
-// to mute. Shared by the single player (VideoPlayer) and each MultiNook tile so
-// both surfaces feel identical.
-//
-// The wheel over the player is contested — Plyr binds its own wheel handler to
-// its volume slider, and ChannelAboutReveal binds one to the wrapper above the
-// player — so the guard below matters as much as the math.
+// to mute. Shared by the single player and each MultiNook tile.
+// The wheel is contested: Plyr and ChannelAboutReveal bind their own handlers.
 
-/** Anything with volume/muted: a Plyr instance or a bare <video> element. */
 export interface VolumeTarget {
   volume: number;
   muted: boolean;
@@ -15,7 +10,6 @@ export interface VolumeTarget {
 /** Volume moved per wheel notch when the user hasn't picked a step. */
 export const WHEEL_VOLUME_STEP = 0.05;
 
-/** The two scroll gestures that compete for the wheel over the player. */
 export interface PlayerScrollPrefs {
   scroll_volume?: boolean;
   scroll_about_reveal?: boolean;
@@ -76,7 +70,6 @@ export function createWheelAccumulator() {
   let last = 0;
 
   return (event: WheelEvent, now: number): number => {
-    // deltaMode: 0 = pixels, 1 = lines, 2 = pages. Normalize everything to pixels.
     const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1;
     // Natural-scroll inversion. Reported by WebKit only, so it matters on macOS
     // builds and is simply undefined everywhere else.
@@ -116,7 +109,6 @@ export function stepVolume(target: VolumeTarget, steps: number, step = WHEEL_VOL
   return { volume, muted };
 }
 
-/** Flip mute and report the resulting state, for the volume readout. */
 export function toggleVolumeMute(target: VolumeTarget) {
   target.muted = !target.muted;
   return { volume: target.volume, muted: target.muted };

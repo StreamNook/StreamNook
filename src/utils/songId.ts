@@ -222,14 +222,13 @@ function emitSongMessage(room: string | null, text: string, songCard?: SongMatch
   // belongs to a chat that is gone, so it is not posted anywhere else.
   if (room && room.toLowerCase() !== mainChatRoom()?.toLowerCase()) return false;
   // No room (a stream with no chat of its own), or the main view's room held
-  // elsewhere (its chat lives in a popout): the page's one open chat, as before.
+  // elsewhere (its chat lives in a popout): the page's one open chat.
   window.dispatchEvent(
     new CustomEvent('twitch-system-message', { detail: { message: text, songCard } }),
   );
   return true;
 }
 
-/** Post the answer in its chat. True when it was posted there. */
 export function announceSong(result: RecognizeResult, room: string | null = null): boolean {
   if (isQuietResult(result)) return false;
   const posted =

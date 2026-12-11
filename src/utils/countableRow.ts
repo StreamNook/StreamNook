@@ -5,7 +5,6 @@
 // The iPhone's twin is SNKit `ChatRoomBuffer.countsAsNew`.
 import { isHiddenEvent, type EventLikeMessage } from './chatEvents';
 
-/** The user id Twitch's own notices carry (chatConnectionStore's system rows). */
 const SYSTEM_USER = 'tw-system';
 
 function tagOf(tags: unknown, key: string): string | undefined {
@@ -14,7 +13,6 @@ function tagOf(tags: unknown, key: string): string | undefined {
   return undefined;
 }
 
-/** A row the cleared chat counts: shown in the list and not a system line. */
 export function countsAsNew(row: unknown, hidden: readonly string[] | undefined): boolean {
   if (typeof row === 'string') return row.length > 0;
   if (!row || typeof row !== 'object') return false;
@@ -23,7 +21,6 @@ export function countsAsNew(row: unknown, hidden: readonly string[] | undefined)
   return !isHiddenEvent(r, hidden);
 }
 
-/** How many of `rows` count. */
 export function countNew(rows: readonly unknown[], hidden: readonly string[] | undefined): number {
   let n = 0;
   for (const row of rows) if (countsAsNew(row, hidden)) n += 1;

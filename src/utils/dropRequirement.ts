@@ -22,7 +22,6 @@ export function obtainsContainer(drop: RequirementFields): boolean {
     return drop.obtains_container === true;
 }
 
-/** What the claim button says: "Open" for a ball, "Claim" for anything else. */
 export function claimLabel(drop: RequirementFields, progress?: DropProgress | null): string {
     return isDraw(drop, progress) ? 'Open' : 'Claim';
 }
@@ -46,7 +45,6 @@ export function dropRequirementText(drop: RequirementFields): string | null {
     return null;
 }
 
-/** "in 23h", "in 40m", "soon". */
 export function resetsInLabel(iso: string | null | undefined, now: number = Date.now()): string {
     if (!iso) return '';
     const left = new Date(iso).getTime() - now;
@@ -98,7 +96,6 @@ export function twitchProgressLine(
     return null;
 }
 
-/** Completion 0-100 of one drop, from its own progress. */
 export function dropPercent(progress: DropProgress | null | undefined, drop: RequirementFields): number {
     if (!progress) return 0;
     if (progress.is_claimed || progress.twitch_progress?.ready_to_claim) return 100;

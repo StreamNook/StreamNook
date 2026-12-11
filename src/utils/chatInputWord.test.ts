@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // These rules decide what the spell checker is even allowed to look at. Get
 // them wrong in one direction and every emote in the composer turns red; get
 // them wrong in the other and real typos slip through unflagged.
@@ -80,8 +78,6 @@ test('a single-word selection wins over the caret', () => {
   assert.equal(getSpellcheckTarget('i recieve teh', 2, 13), null);
 });
 
-// --- Emote list trigger ------------------------------------------------------
-
 test('a colon opening a word, then two characters, opens the emote list', () => {
   assert.deepEqual(emoteSearchTrigger(':lo', 3), { anchor: 0, query: 'lo' });
   assert.deepEqual(emoteSearchTrigger('hi :lo', 6), { anchor: 3, query: 'lo' });
@@ -103,8 +99,6 @@ test('times, emoticons, links and short queries never open it', () => {
   assert.equal(emoteSearchTrigger(':p', 2), null);
   assert.equal(emoteSearchTrigger('hi :lo', 2), null);
 });
-
-// --- Tab cycle ---------------------------------------------------------------
 
 test('wrapIndex wraps both ways', () => {
   assert.equal(wrapIndex(0, 1, 3), 1);

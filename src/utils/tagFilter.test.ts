@@ -191,7 +191,6 @@ describe('desktop picks', () => {
   });
 
   it('keeps them on a Tag page opened from the category, and only then', () => {
-    // Fails without tagReturnTab: the clear effect wiped the category's picks on the way to the Tag page.
     expect(
       categoryTagsFor({ activeTab: 'tag', searchReturnTab: 'following', categoryKey: 'art', stored, tagReturnTab: 'category' }),
     ).toEqual({ tags: ['English'], clear: false });
@@ -204,7 +203,6 @@ describe('desktop picks', () => {
 
 describe('the first page failure flag', () => {
   it('a failed first page sets it, a page clears it, a later page failure leaves it', () => {
-    // Fails without the flag: the Tag page could not tell a failure from an empty answer.
     expect(newTagList(1, true).failed).toBe(false);
     const failed = failPage(newTagList(1, true), 1, false);
     expect(failed.failed).toBe(true);

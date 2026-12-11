@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // The key rule here is the whole feature. A favourite that is keyed by anything
 // the platform's live check won't accept is a favourite that silently never
 // shows up as live, which is indistinguishable from the channel being offline.

@@ -14,8 +14,6 @@ function setup(seen: boolean) {
 }
 
 describe('makeCloseAppLayers', () => {
-  // Catches a close that keeps the changelog a person asked for open, or one
-  // that forgets the badge detail.
   it('closes a changelog opened on request and clears the badge detail', () => {
     const { close, setShowChangelog, setSelectedBadge } = setup(false);
     close();
@@ -34,8 +32,6 @@ describe('makeCloseAppLayers', () => {
     expect(setSelectedBadge).toHaveBeenCalledWith(null);
   });
 
-  // Catches a snapshot of the ref taken when the closer was built: the drain
-  // builds it once and calls it for the rest of the session.
   it('reads the ref at call time, not at build time', () => {
     const { ref, close, setShowChangelog } = setup(true);
     close();
@@ -47,8 +43,6 @@ describe('makeCloseAppLayers', () => {
 });
 
 describe('closeAppLayers source', () => {
-  // Catches a rewrite that goes through the changelog's own close handler,
-  // which saves settings, or one that drops a closer.
   it('reads the ref, calls both setters and saves nothing', () => {
     expect(source).toContain('changelogRecordsSeenRef.current');
     expect(source).toContain('setShowChangelog(false)');

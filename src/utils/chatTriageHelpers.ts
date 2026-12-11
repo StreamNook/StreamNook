@@ -2,10 +2,6 @@ import type { Emote, EmoteSet } from '../services/emoteService';
 import type { BackendChatMessage, MessageSegment } from '../services/twitchChat';
 import { listsByPrecedence } from './emotePrecedence';
 
-// ---------------------------------------------------------------------------
-// Chat panel width / height persistence (SN-764)
-// ---------------------------------------------------------------------------
-
 export const CHAT_WIDTH_STORAGE_KEY = 'streamnook_chat_width';
 export const CHAT_HEIGHT_STORAGE_KEY = 'streamnook_chat_height';
 
@@ -56,10 +52,6 @@ export function writeStoredChatSize(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Composer emote preview extraction (SN-764)
-// ---------------------------------------------------------------------------
-
 export interface ComposerEmoteMatch {
   emote: Emote;
   key: string;
@@ -67,11 +59,6 @@ export interface ComposerEmoteMatch {
 
 const MAX_COMPOSER_PREVIEW_EMOTES = 24;
 
-/**
- * Resolve every recognized emote token currently typed in the chat composer,
- * preserving order of appearance so the user sees immediate visual
- * confirmation that typed or tab-completed emotes matched.
- */
 export function extractComposerEmotes(
   input: string,
   emotes: EmoteSet | null | undefined,
@@ -79,8 +66,7 @@ export function extractComposerEmotes(
   if (!input.trim() || !emotes) return [];
 
   const lookup = new Map<string, Emote>();
-  // listsByPrecedence returns highest-priority lists first, so keep the first
-  // match seen for any duplicate name (matches how chat renders emotes).
+  // listsByPrecedence returns highest-priority lists first: the first match wins, as in chat rows.
   for (const list of listsByPrecedence(emotes)) {
     for (const emote of list) {
       if (!lookup.has(emote.name)) {
@@ -104,10 +90,6 @@ export function extractComposerEmotes(
   return matches;
 }
 
-// ---------------------------------------------------------------------------
-// Reply thread collection (SN-764)
-// ---------------------------------------------------------------------------
-
 export interface ReplyClickContext {
   threadParentMsgId?: string;
   parentDisplayName: string;
@@ -126,7 +108,6 @@ export interface ReplyThreadEntry {
   /** Rust's segments for `content`, when the row carried them: its emotes as
    *  the chat row draws them. Absent for raw IRC lines and stand-in roots. */
   segments?: readonly MessageSegment[];
-  /** True when the entry exists in the live scroll buffer and can be jumped to. */
   inHistory: boolean;
 }
 
@@ -198,12 +179,6 @@ function toThreadEntry(msg: BackendChatMessage | string): ReplyThreadEntry | nul
   };
 }
 
-/**
- * Gather a reply thread from the current in-memory chat buffer. When the
- * parent message has scrolled out of fast chat, reconstructs the root from the
- * IRC reply tags so clicking a reply header still shows context plus every
- * surviving reply in the thread.
- */
 export function collectReplyThread(
   messages: Array<BackendChatMessage | string>,
   parentMsgId: string,
@@ -273,11 +248,9 @@ export function collectReplyThread(
   };
 }
 
-/** Id prefix of the user's own row before Twitch has given it a real id. */
 export const LOCAL_MESSAGE_ID_PREFIX = 'local-';
 export const KICK_LOCAL_MESSAGE_ID_PREFIX = 'kick-local-';
 
-/** True for an id Twitch or Kick can take as a reply parent. */
 export function isRealMessageId(id: string | null | undefined): id is string {
   return (
     !!id &&

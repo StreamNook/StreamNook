@@ -15,7 +15,6 @@ import { getListening } from './songListening';
 
 export { noticeIn } from './slashUi';
 
-/** The answer of `run_slash_command`. */
 export interface SlashOutcome {
   /** False: not a command StreamNook runs; send the text as typed. */
   handled: boolean;

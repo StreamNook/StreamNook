@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // Slash commands run in Rust (services/slash_dispatch.rs, whose own tests
 // cover every command). These pin the page side: what is asked of Rust, and
 // how its answer is applied in the room the line was typed in. The command

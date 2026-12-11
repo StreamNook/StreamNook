@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import raw from './accolades.catalog.json';
 import { CATALOG, parseCatalog } from './accoladeCatalogData';
 
-/** A deep copy of the real file to break one thing in. */
 const copy = (): { accolades: Array<Record<string, unknown>>; [key: string]: unknown } => JSON.parse(JSON.stringify(raw));
 
 describe('parseCatalog', () => {

@@ -9,7 +9,6 @@
 import { isMainWindow } from './platform';
 import type { NoticeAction } from './notificationMirror';
 
-/** The one shape of Tauri's `invoke` this file needs. */
 export type InvokeFn = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
 
 /** How long notice work may hold the first take after boot. */
@@ -101,7 +100,6 @@ let pendingPeek: Promise<unknown> | null = null;
 // True while an automatic write runs: not a person's action.
 let automatic = false;
 
-/** Keep the highest stamp the page has seen. */
 export function noteLinkStamp(stamp: number): void {
   if (Number.isFinite(stamp) && stamp > lastSeen) lastSeen = stamp;
 }
@@ -111,7 +109,6 @@ export function lastSeenLinkStamp(): number {
   return lastSeen;
 }
 
-/** Keep `p` as the pending mount peek, track it, and return it. */
 export function trackLinkPeek<T>(p: Promise<T>): Promise<T> {
   pendingPeek = p;
   const clear = () => {
@@ -136,7 +133,6 @@ export function runAsAutomatic<T>(fn: () => T): T {
   }
 }
 
-/** True while `runAsAutomatic` is running. */
 export function isAutomatic(): boolean {
   return automatic;
 }
@@ -243,7 +239,6 @@ export function watchBootActions<S extends PageWatchState>(
   });
 }
 
-/** For tests: forget every tracked entry, stamp, peek and flag. */
 export function resetNoticeReportForTest(): void {
   work.clear();
   lastSeen = 0;

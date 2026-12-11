@@ -1,6 +1,3 @@
-/**
- * Unit tests for chat row padding geometry across Cozy, Compact, and Twitch presets.
- */
 import { describe, expect, it } from 'vitest';
 import {
   calculateChatRowPadding,

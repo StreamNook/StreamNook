@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // The "bare = twitch" convention is load-bearing: a Twitch row must keep
 // producing a BARE login key, because favorites, resume snapshots and chat
 // slices persisted before multi-platform browsing all store bare logins.

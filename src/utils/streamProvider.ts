@@ -1,14 +1,10 @@
 // Helpers for reading the platform off a stream row.
 //
-// A row with no `provider` is Twitch — the same "bare = twitch" convention the
-// composite-key codec uses (utils/providerKey), so every pre-existing producer
-// (Helix responses, persisted state) keeps working untouched.
+// A row with no `provider` is Twitch, the same "bare = twitch" convention the
+// composite-key codec uses (utils/providerKey).
 
 import type { TwitchStream } from '../types';
 import type { ProviderId } from '../types/providers';
-// Value imports carry the .ts extension (allowed by tsconfig's
-// allowImportingTsExtensions) so `node --test` can run the unit tests directly,
-// matching the convention the other tested utils use.
 import { DEFAULT_PROVIDER, providerLabel } from '../types/providers.ts';
 import { makeKey } from './providerKey.ts';
 
@@ -29,12 +25,11 @@ export function streamProvider(stream: Pick<TwitchStream, 'provider'> | null | u
  * subscriptions import stores, so following by it is also what makes the two
  * lists agree.
  *
- * Twitch and Kick have no such split: the login / slug IS the channel — so
- * only YouTube takes the `user_id` branch. The old `!isTwitchStream` guard
- * swallowed Kick too, keying its follows by the NUMERIC user id: an entry the
- * live check (which queries `slug=`) could never resolve and the followed
- * check (which compares logins) could never read back. Mixing the two key
- * spaces has caused this class of bug repeatedly; keep them distinct.
+ * Twitch and Kick have no such split: the login / slug IS the channel, so
+ * only YouTube takes the `user_id` branch. Keying a Kick follow by its numeric
+ * user id would give an entry the live check (which queries `slug=`) could
+ * never resolve and the followed check (which compares logins) could never
+ * read back.
  */
 export function followIdentifier(
   stream: Pick<TwitchStream, 'provider' | 'user_login' | 'user_id'>,
@@ -64,10 +59,7 @@ export function streamKey(stream: Pick<TwitchStream, 'provider' | 'user_login'>)
     : makeKey(provider, stream.user_login);
 }
 
-/**
- * Fill a thumbnail template. Twitch serves `{width}`/`%{width}` placeholders;
- * provider URLs are literal and pass through unchanged.
- */
+/** Twitch serves `{width}`/`%{width}` placeholders; provider URLs are literal. */
 export function streamThumbnail(stream: Pick<TwitchStream, 'thumbnail_url'>, width: number, height: number): string {
   const url = stream.thumbnail_url || '';
   if (!url.includes('{width}')) return url;
@@ -78,10 +70,7 @@ export function streamThumbnail(stream: Pick<TwitchStream, 'thumbnail_url'>, wid
     .replace('{height}', String(height));
 }
 
-/**
- * The canonical platform watch URL for a channel. This is what `start_stream`
- * dispatches on, and what "Open on <platform>" links to.
- */
+/** This is what `start_stream` dispatches on. */
 export function buildProviderUrl(provider: ProviderId, channel: string): string {
   switch (provider) {
     case 'kick':
@@ -102,7 +91,6 @@ export function buildProviderUrl(provider: ProviderId, channel: string): string 
   }
 }
 
-/** "Open on Kick" / "Open on YouTube" menu label. */
 export function openOnLabel(provider: ProviderId): string {
   return `Open on ${providerLabel(provider)}`;
 }

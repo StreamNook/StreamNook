@@ -50,8 +50,6 @@ function parkedBoot() {
 }
 
 describe('openNoticeAction calls opened once, where it opens', () => {
-  // Fails without the change: a case that never calls `opened`, or calls it
-  // before the open, gives a different list.
   it('whisper', () => {
     const { deps, calls, opened } = harness();
     openNoticeAction({ type: 'whisper', userId: '7', login: 'bob', name: 'Bob', avatar: null }, opened, deps);
@@ -85,8 +83,6 @@ describe('openNoticeAction calls opened once, where it opens', () => {
     expect(d.calls).toEqual(['changelog:', 'opened']);
   });
 
-  // Fails if `opened` is called before the allowed-tab check: the disallowed
-  // tab would then report a screen that never opened.
   it('settings reports only for an allowed tab', () => {
     const ok = harness();
     openNoticeAction({ type: 'settings', tab: 'Notifications' }, ok.opened, ok.deps);
@@ -96,8 +92,6 @@ describe('openNoticeAction calls opened once, where it opens', () => {
     expect(no.calls).toEqual([]);
   });
 
-  // Fails if the report is made when the click arrives instead of inside the
-  // deferred start: the report would reach Rust while boot still holds the link.
   it('watch reports when its start runs, after boot when boot defers it', () => {
     const now = harness();
     openNoticeAction({ type: 'watch', channel: 'xqc' }, now.opened, now.deps);
@@ -111,8 +105,6 @@ describe('openNoticeAction calls opened once, where it opens', () => {
     expect(later.calls).toEqual(['start:xqc', 'opened']);
   });
 
-  // Fails if the wallet-only branch skips `opened`, or reports for a channel
-  // that was not the one playing before its start ran.
   it('rewards: wallet only when the channel is playing, a start otherwise', () => {
     const playing = harness({ currentStreamLogin: () => 'XQC' });
     openNoticeAction({ type: 'rewards', channel: 'xqc' }, playing.opened, playing.deps);
@@ -130,9 +122,6 @@ describe('openNoticeAction calls opened once, where it opens', () => {
     expect(deferred.calls).toEqual(['wallet:xqc', 'start:xqc', 'opened']);
   });
 
-  // Fails if the mention case does not return the open's own promise (the take's
-  // tracking would end at once), or if `opened` waits for the open: it must
-  // have been called by the time openNoticeAction returns.
   it('mention returns its promise and has called opened before it settles', async () => {
     let finish!: () => void;
     const pending = new Promise<void>((resolveOpen) => { finish = resolveOpen; });
@@ -156,8 +145,6 @@ describe('a notice click reports only what opened', () => {
   const run = (deps: NoticeDeps) => (action: NoticeAction, opened: () => void) =>
     openNoticeAction(action, opened, deps);
 
-  // Fails if a disallowed settings tab reports (the click opened nothing, so a
-  // link stored before it must survive).
   it('a disallowed settings tab never reports', () => {
     const { deps } = harness();
     const report = vi.fn();
@@ -183,8 +170,6 @@ describe('a notice click reports only what opened', () => {
     expect(report).toHaveBeenCalledWith(4);
   });
 
-  // Fails if reportTaken or the mention case drops the promise: the take's
-  // tracking would end before the open does.
   it('the mention open reaches the caller as one promise', async () => {
     let finish!: () => void;
     const pending = new Promise<void>((resolveOpen) => { finish = resolveOpen; });
@@ -202,7 +187,6 @@ describe('a notice click reports only what opened', () => {
     await result;
   });
 
-  // The activate listener: a click with no stored closure opens nothing.
   it('a click whose closure is missing reports nothing, one with a closure reports its seq', () => {
     const report = vi.fn();
     reportActivated({ id: 'gone', seq: 3 }, new Map(), report);
@@ -221,7 +205,6 @@ describe('readTaken', () => {
     expect(readTaken({ action: { type: 'drops' }, seq: 6 })).toEqual({ action: { type: 'drops' }, seq: 6 });
   });
 
-  // Each of these would run a bad payload as an action if the reader let it by.
   it('refuses no answer and malformed answers', () => {
     expect(readTaken(null)).toBeNull();
     expect(readTaken(undefined)).toBeNull();

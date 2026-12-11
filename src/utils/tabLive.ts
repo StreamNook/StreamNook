@@ -62,12 +62,10 @@ export function liveStats(sources: LiveSource[], rows: Readonly<Record<string, L
   });
 }
 
-/** Total viewers across the live sources. */
 export function totalViewers(stats: SourceLive[]): number {
   return stats.reduce((sum, s) => sum + (s.isLive && s.count ? s.count : 0), 0);
 }
 
-/** The word a tab's tooltip and accessible label carry for its live state. */
 export function liveWord(live: SourceLive | undefined): 'Live' | 'Offline' | null {
   if (!live || !live.known) return null;
   return live.isLive ? 'Live' : 'Offline';

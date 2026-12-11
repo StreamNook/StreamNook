@@ -1,10 +1,7 @@
-// Recent searches shown under the main search bar. Persisted to localStorage so
-// the list survives restarts and is shared across windows, matching how other
-// lightweight view preferences are stored.
-//
-// History is kept SEPARATELY per scope (the view a search was launched from:
-// following / discover / categories) so each view has its own tidy list. The
-// stored shape is an object of `scope -> RecentSearch[]`.
+// Recent searches shown under the main search bar, persisted to localStorage so
+// the list is shared across windows. History is kept per scope (the view a
+// search was launched from: following / discover / categories) as an object of
+// `scope -> RecentSearch[]`.
 
 /** `'tags'` rows replay by opening the Tag page (SN-298); an older build skips them. */
 export type SearchMode = 'streamers' | 'categories' | 'tags';
@@ -59,9 +56,8 @@ export function loadRecentSearches(scope: string): RecentSearch[] {
   return loadStore()[scope] ?? [];
 }
 
-// Prepend a search to its scope, dropping any earlier duplicate (same text +
-// mode, case-insensitive) so the most recent use floats to the top. Returns the
-// new list for that scope.
+// An earlier duplicate (same text + mode, case-insensitive) is dropped so the
+// most recent use floats to the top.
 export function addRecentSearch(scope: string, query: string, mode: SearchMode): RecentSearch[] {
   const q = query.trim();
   const store = loadStore();
@@ -89,7 +85,6 @@ export function clearRecentSearches(scope: string): RecentSearch[] {
   return [];
 }
 
-// Wipe every scope's history at once (used by the command palette action).
 export function clearAllRecentSearches(): void {
   try {
     localStorage.removeItem(KEY);

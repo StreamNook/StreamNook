@@ -28,13 +28,11 @@ const ADVANCE_EPSILON = 0.01;
 /** Windows that may end stalled (short play or a still playhead) before the stream is stuck. */
 const MAX_STALLED_ENDS = 2;
 
-/** Where the buffered video ends, or the playhead when nothing is buffered. */
 function bufferedEnd(video: HTMLVideoElement): number {
   const b = video.buffered;
   return b.length > 0 ? b.end(b.length - 1) : video.currentTime;
 }
 
-/** Whether some buffered range holds `t`. */
 function buffers(video: HTMLVideoElement, t: number): boolean {
   const b = video.buffered;
   for (let i = 0; i < b.length; i++) {

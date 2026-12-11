@@ -2,7 +2,6 @@
 // without a page (songWords.test.ts).
 import type { PlayerSource } from './activeVideo';
 
-/** The channel a song was heard on, by its shown name. */
 export function channelOf(source: PlayerSource): string {
   return source.channel_name || source.channel_login;
 }
@@ -14,7 +13,6 @@ export function mediaMark(source: PlayerSource): 'VOD' | 'Clip' | null {
   return null;
 }
 
-/** A video time as players show it: "1:23:45", "4:05". */
 function clock(seconds: number): string {
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);

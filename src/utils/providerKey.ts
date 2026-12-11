@@ -9,8 +9,8 @@ import { DEFAULT_PROVIDER, isProviderId } from '../types/providers.ts';
 /** Platforms whose channel identifier is CASE-SENSITIVE and must never be
  *  normalised. A YouTube id addresses a specific video — `AGr94tpNVkw` and
  *  `agr94tpnvkw` are different things, and lowercasing one yields "This video is
- *  unavailable". Twitch logins and Kick slugs are case-insensitive, so those keep
- *  being lowercased and their keys stay byte-identical to before. */
+ *  unavailable". Twitch logins and Kick slugs are case-insensitive, so those are
+ *  lowercased. */
 const CASE_SENSITIVE: ProviderId[] = ['youtube'];
 
 export function normalizeChannel(provider: ProviderId, channel: string): string {

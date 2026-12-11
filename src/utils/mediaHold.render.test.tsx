@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Run with: npm test
-//
 // One media hold (D22) in render: useMediaHeld follows every part of the hold, and a MultiNook
 // tile driven by the real useMultiNookPlayer (fake hls.js and Plyr) never saves a hold's mute as
 // its own, starts muted when a hold turned on while it was being built, and still saves the

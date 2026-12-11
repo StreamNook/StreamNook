@@ -3,18 +3,10 @@
 // Used by the mobile shell so tapping a reply's "replying to" line jumps to the
 // message being replied to.
 //
-// WHY THIS IS NOT SHARED WITH DESKTOP: ChatWidget has its own inline copy of
-// this math (`scrollToMessage`). Extracting that and having both shells import
-// this would be the tidier repo, but the desktop build is FROZEN and that rule
-// explicitly outranks code reuse, so its copy is deliberately left alone. If
-// desktop ever unfreezes, collapse the two - do not "fix" the duplication by
-// editing ChatWidget in the meantime.
-//
 // Container-aware scrolling, NOT scrollIntoView. In a WebView scrollIntoView can
 // scroll the whole document rather than just the list, which on desktop shifts
 // the custom title bar and on a phone shifts the entire app frame under the
-// status bar. Desktop's copy carries the same warning; it was learned once
-// already.
+// status bar.
 
 export interface ScrollToMessageOptions {
   /** Where the message lands in the viewport. Default 'center'. */
@@ -80,7 +72,6 @@ export function targetFor(
   const offsetWithin = eRect.top - cRect.top + container.scrollTop;
 
   let target: number;
-  // The visible part of the list is what the stack leaves below it.
   const inset = Math.max(0, Math.min(topInset, container.clientHeight));
   if (align === 'start') {
     target = offsetWithin - inset;
@@ -93,8 +84,6 @@ export function targetFor(
 }
 
 /**
- * Scroll to the row carrying `data-message-id="<messageId>"`.
- *
  * Returns false when the message is no longer in the buffer or has not been
  * rendered, so the caller can tell the user rather than appearing to do nothing.
  *

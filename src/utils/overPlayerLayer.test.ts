@@ -21,7 +21,6 @@ const ISLAND_OVER_SETTINGS_BLUR = 55;
 const css = readFileSync(resolve(__dirname, '../styles/globals.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const player = readFileSync(resolve(__dirname, '../components/VideoPlayer.tsx'), 'utf8');
 
-/** The z class on the player's header row, where the Resubscribe chip sits. */
 function chipClass(): number {
   const value = Number(player.match(/className="subscribe-overlay [^"]*\bz-(\d+)\b/)?.[1]);
   expect(Number.isFinite(value), 'the Resubscribe chip row moved; point this test at it').toBe(true);

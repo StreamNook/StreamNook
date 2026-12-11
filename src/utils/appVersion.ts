@@ -54,7 +54,6 @@ export function getClientIdentitySync(): ClientIdentity | null {
   return resolved;
 }
 
-/** Warm the cache at startup so the first reporter does not pay the round trip. */
 export function primeClientIdentity(): void {
   void getClientIdentity().catch((e) => {
     Logger.warn('[ClientIdentity] could not read client identity:', e);

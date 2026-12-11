@@ -1,13 +1,7 @@
-// The accolade catalog (accolades.catalog.json), parsed once and typed: every
-// accolade the wall can show with its colors, rule, hints and window, the stat
-// tiles' labels and icons, the meme member numbers with their names, and the
-// section titles. The phones read the same file through Rust, and the member
-// page on streamnook.app runs the same shared cases against its own copy of the
-// rules.
-//
-// The parse is strict: an unknown key, a bad color or a duplicate id throws
-// when the module loads, so a bad edit to the file fails at once instead of
-// drawing a blank medallion.
+// The accolade catalog (accolades.catalog.json), parsed once and typed. The
+// phones read the same file through Rust, and streamnook.app runs the same
+// shared cases against its own copy of the rules. The parse is strict: an
+// unknown key, a bad color or a duplicate id throws when the module loads.
 import raw from './accolades.catalog.json';
 
 export type AccoladeKind = 'base' | 'secret' | 'offline' | 'seasonal' | 'cake' | 'event';

@@ -3,18 +3,11 @@ import { Logger } from './logger';
 // Display helpers for account facts that come from IVR. The facts themselves are
 // fetched and cached in Rust (services/ivr.rs, get_ivr_*_summary).
 
-/**
- * Formats a date string into a human-readable format
- * @param dateString - ISO date string
- * @param includeRelative - Whether to include relative time (e.g., "5 years ago")
- * @returns Formatted date string
- */
 export function formatIVRDate(dateString: string, includeRelative: boolean = true): string {
     try {
         const date = new Date(dateString);
         const now = new Date();
 
-        // Format the absolute date
         const absoluteDate = date.toLocaleDateString('en-US', {
             year: 'numeric',
             month: 'long',
@@ -25,7 +18,6 @@ export function formatIVRDate(dateString: string, includeRelative: boolean = tru
             return absoluteDate;
         }
 
-        // Calculate relative time
         const diffMs = now.getTime() - date.getTime();
         const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
         const diffMonths = Math.floor(diffDays / 30);
@@ -49,12 +41,6 @@ export function formatIVRDate(dateString: string, includeRelative: boolean = tru
     }
 }
 
-/**
- * Formats subscription tenure with streak and cumulative months
- * @param streak - Current streak months
- * @param cumulative - Total cumulative months
- * @returns Formatted tenure string
- */
 export function formatSubTenure(streak: number | null, cumulative: number | null): string {
     if (streak === null && cumulative === null) return '';
     if (streak === null) return `${cumulative} months`;

@@ -1,9 +1,7 @@
-// Whether a chat's pin stack is actually in front of the viewer (SN-284). A
-// pin's time counts only while it is on screen, and "drawn" is not enough: the
-// chat can be mounted under the Home veil, a settings page, a full-screen
-// player without its chat column, a collapsed hover-reveal column, a sheet. The
-// pins' observer would still see them intersecting the viewport, so the shell
-// says so itself, from one pure rule (unit tested) both platforms use.
+// Whether a chat's pin stack is actually in front of the viewer (SN-284). A pin's time counts
+// only while on screen, and a mounted chat can sit under the Home veil, a settings page or a
+// sheet while the pins' observer still sees it intersecting, so the shell decides by one pure
+// rule both platforms use.
 
 /** What a desktop chat surface knows about the window it sits in. */
 export interface DesktopShownInputs {

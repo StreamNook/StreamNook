@@ -2,10 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
 import { boundedSet } from './boundedMap';
 
-// Tiny avatar resolver: maps a Twitch login -> profile_image_url and user id,
-// fetched once via the existing get_user_by_login command and memoized
-// process-wide. Used by the mod log to show channel + moderator pictures
-// without re-fetching per row; the id is the person's 7TV cosmetics id.
+// Maps a Twitch login to its picture and user id, fetched once and memoized process-wide so
+// the mod log does not re-fetch per row; the id is the person's 7TV cosmetics id.
 
 interface TwitchIdentity {
   url: string | null;

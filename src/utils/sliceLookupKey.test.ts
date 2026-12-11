@@ -19,7 +19,6 @@ function sliceLookupKey(provider: 'twitch' | 'kick' | 'youtube', channel: string
   return (provider === 'twitch' ? channel : makeKey(provider, channel)).toLowerCase();
 }
 
-/** What setSlice does to whatever it is handed. */
 const asStored = (k: string) => k.toLowerCase();
 
 describe('slice lookup key matches what setSlice stores', () => {

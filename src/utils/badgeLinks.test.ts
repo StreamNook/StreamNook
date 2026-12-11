@@ -1,10 +1,7 @@
-// Run with: npm test
-//
 // The GTA Drop badge rendered its category card twice: the campaign supplied one
 // spelling and the prose parser another, the pre-resolve dedupe compared the
 // names as written and saw two different strings, and both then resolved to the
-// same Twitch id. The two cards were visibly separate, each fetching its own
-// viewer count ("48,291+ watching" above "48,293+ watching").
+// same Twitch id.
 
 import { test } from 'vitest';
 import assert from 'node:assert/strict';

@@ -35,7 +35,6 @@ function applyVisibility(hidden: boolean, away: boolean) {
   }
 }
 
-/** Register the Rust listener once per window. Safe to call repeatedly. */
 export function initWindowVisibility(): void {
   if (initialised || typeof window === 'undefined') return;
   initialised = true;
@@ -64,7 +63,6 @@ export function isWindowAway(): boolean {
   return rustAway;
 }
 
-/** Subscribe to away changes from Rust's window-visibility event. */
 export function onWindowAway(cb: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
   window.addEventListener('sn-nookmas-visibility', cb);
@@ -73,7 +71,6 @@ export function onWindowAway(cb: () => void): () => void {
   };
 }
 
-/** Subscribe to visibility changes from either source. Returns the unsubscribe. */
 export function onWindowVisibility(cb: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
   document.addEventListener('visibilitychange', cb);

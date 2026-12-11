@@ -1,10 +1,7 @@
-// Desktop Performance mode (Settings > Interface > Performance mode). Rust
-// decides when it is active (services::performance_mode: "In the background"
-// depends on whether ANY StreamNook window is in front, which no single page
-// can see) and tells every window through `performance-state`. This module
-// applies it to the window it runs in: decorative loops rest and CSS
-// animations finish at once (utils/lowPower), the backdrop blur goes (themes),
-// and with Freeze emotes the chat draws first frames. The video is untouched.
+// Desktop Performance mode. Rust decides when it is active (no single page can
+// see whether ANY StreamNook window is in front) and tells every window through
+// `performance-state`. This module applies it to the window it runs in: loops
+// rest (utils/lowPower), the blur goes (themes), the video is untouched.
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { isPerformanceQuiet, setLowPowerSource } from './lowPower';
@@ -14,7 +11,6 @@ import { peekPreloadedSettings } from '../bootPreload';
 import { Logger } from './logger';
 import type { Settings } from '../types';
 
-/** What Rust sends (`performance_mode::PerformanceState`). */
 export interface PerformanceState {
   active: boolean;
   still_chat: boolean;

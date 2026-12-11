@@ -38,7 +38,6 @@ const LOGIN = /^[a-zA-Z][a-zA-Z0-9_]{2,24}$/;
 // Site routes that follow twitch.tv/ without naming a channel.
 const SITE_ROUTE = /^(directory|videos|settings|drops|turbo|prime|subscriptions|downloads|jobs|about|legal|help|store)$/i;
 
-/** Whether a name written after a slash can be a channel login at all. */
 export function isChannelMention(name: string): boolean {
   return LOGIN.test(name) && !NOT_A_CHANNEL.has(name.toLowerCase()) && !SITE_ROUTE.test(name);
 }
@@ -52,7 +51,7 @@ const MENTION = /(?:https?:\/\/)?(?:www\.)?(?:twitch\.tv)?\/([a-zA-Z_][a-zA-Z0-9
 export interface BadgeTextPart {
   /** The text exactly as written, so a non-mention run renders unchanged. */
   text: string;
-  /** Set when this run is a channel mention. Lowercased login. */
+  /** Lowercased login, set when this run is a channel mention. */
   login?: string;
 }
 
@@ -90,10 +89,6 @@ function accept(raw: string, into: Set<string>): void {
   into.add(name.toLowerCase());
 }
 
-/**
- * Channel logins referenced by badge text, lowercased and deduped.
- * Order is the order they appear.
- */
 export function extractChannelLogins(text: string): string[] {
   const found = new Set<string>();
   if (!text) return [];

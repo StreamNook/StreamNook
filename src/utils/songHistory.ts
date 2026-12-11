@@ -12,7 +12,6 @@ import type { SongProvider } from './songId';
 
 export type SongSource = PlayerSource;
 
-/** One row of the list. */
 export interface SongRow {
   key: string;
   title: string;
@@ -36,7 +35,6 @@ export interface SongSighting {
   source: SongSource | null;
 }
 
-/** One song with everything its detail shows. */
 export interface SongEntry {
   key: string;
   title: string;

@@ -24,7 +24,6 @@ export function claimWhisper(key: string | null): void {
   );
 }
 
-/** Called once as the page boots: nothing is shown yet. */
 export function clearWhisperClaim(): void {
   claimWhisper(null);
 }
