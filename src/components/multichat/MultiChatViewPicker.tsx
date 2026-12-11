@@ -11,12 +11,13 @@
 // keeps it; leaving a feed is picking a layout.
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Activity, Check, ShieldCheck } from 'lucide-react';
+import { Activity, Check, Lock, ShieldCheck } from 'lucide-react';
 import { Tooltip } from '../ui/Tooltip';
 import { Toggle } from '../ui/Toggle';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import type { MultiChatView } from './multiChatView';
 
-export type MultiChatView = 'tabs' | 'columns' | 'splits' | 'blend' | 'mentions';
+export type { MultiChatView };
 type ColumnCount = 2 | 3 | 4;
 
 /** A rectangle split into `cols` equal columns, sized to sit beside 17 px
@@ -75,6 +76,7 @@ function ViewIcon({ view, columns }: { view: MultiChatView; columns: ColumnCount
   if (view === 'splits') return <SplitsIcon />;
   if (view === 'blend') return <BlendIcon />;
   if (view === 'mentions') return <MentionsIcon />;
+  if (view === 'modroom') return <Lock size={15} aria-hidden />;
   return <ColumnsIcon cols={1} />;
 }
 
@@ -87,6 +89,7 @@ const VIEW_NAME: Record<MultiChatView, string> = {
   splits: 'Custom splits',
   blend: 'Blended',
   mentions: 'Inbox',
+  modroom: 'Mod room',
 };
 
 interface ViewRowProps {
@@ -165,6 +168,13 @@ export interface ViewPanels {
   onToggleActivity: () => void;
 }
 
+export interface ViewModRoom {
+  unread: number;
+  mentions: number;
+  channelCount: number;
+  onPick: () => void;
+}
+
 interface MultiChatViewPickerProps {
   view: MultiChatView;
   /** The column count Columns uses (the last one picked when not in Columns). */
@@ -175,6 +185,7 @@ interface MultiChatViewPickerProps {
   onSplits: () => void;
   onBlend: () => void;
   onMentions: () => void;
+  modRoom?: ViewModRoom;
   /** Set on a narrow window, whose title bar has no room for the panel buttons. */
   panels?: ViewPanels;
   /** Total live viewers, shown in the header when the title bar's own viewer
@@ -191,11 +202,13 @@ export default function MultiChatViewPicker({
   onSplits,
   onBlend,
   onMentions,
+  modRoom,
   panels,
   watching = null,
 }: MultiChatViewPickerProps) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
   // The menu is portaled out but stays inside the wrapper in React.
   const markInside = useOutsidePress(open, [wrapRef], () => setOpen(false));
@@ -214,7 +227,11 @@ export default function MultiChatViewPicker({
     };
     place();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+        requestAnimationFrame(() => triggerRef.current?.focus());
+      }
     };
     window.addEventListener('resize', place);
     window.addEventListener('keydown', onKey);
@@ -229,22 +246,43 @@ export default function MultiChatViewPicker({
     setOpen(false);
   };
 
+  const showModUnread = !!modRoom && view !== 'modroom' && modRoom.unread > 0;
+  const unreadSummary = showModUnread
+    ? modRoom.mentions > 0
+      ? `${modRoom.unread} unread in Mod room (${modRoom.mentions} ${modRoom.mentions === 1 ? 'mention' : 'mentions'})`
+      : `${modRoom.unread} unread in Mod room`
+    : null;
+  const triggerLabel = unreadSummary
+    ? `View: ${VIEW_NAME[view]} (${unreadSummary})`
+    : `View: ${VIEW_NAME[view]}`;
+
   return (
     <div ref={wrapRef} onPointerDownCapture={markInside} className="chrome-glaze chrome-glaze--flat titlebar-icon-group" data-tauri-drag-region="false">
-      <Tooltip content={`View: ${VIEW_NAME[view]}`} delay={200} disabled={open}>
+      <Tooltip content={triggerLabel} delay={200} disabled={open}>
         <button
+          ref={triggerRef}
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-haspopup="dialog"
           aria-expanded={open}
-          aria-label={`View: ${VIEW_NAME[view]}`}
+          aria-label={triggerLabel}
           data-tauri-drag-region="false"
-          className={`titlebar-icon-btn gap-1 ${open ? 'is-active' : ''}`}
+          className={`titlebar-icon-btn relative gap-1 ${open ? 'is-active' : ''}`}
         >
           <ViewIcon view={view} columns={columns} />
           <svg width={10} height={10} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.75} strokeLinecap="round" strokeLinejoin="round" className="opacity-60" aria-hidden>
             <path d="M6 9l6 6 6-6" />
           </svg>
+          {showModUnread && (
+            <span
+              className={`pointer-events-none absolute -right-0.5 -top-0.5 inline-flex h-[15px] min-w-[15px] items-center justify-center rounded-full px-1 text-[9px] font-bold leading-none tabular-nums ${
+                modRoom.mentions > 0 ? 'bg-red-500 text-white' : 'bg-accent-on-surface text-background'
+              }`}
+              aria-hidden
+            >
+              {modRoom.unread > 9 ? '9+' : modRoom.unread}
+            </span>
+          )}
         </button>
       </Tooltip>
 
@@ -333,6 +371,33 @@ export default function MultiChatViewPicker({
               on={view === 'mentions'}
               onPick={pick(onMentions)}
             />
+            {modRoom && (
+              <ViewRow
+                icon={<Lock size={15} aria-hidden />}
+                label="Mod room"
+                detail={
+                  modRoom.channelCount > 1
+                    ? `Encrypted chat across ${modRoom.channelCount} rooms`
+                    : 'Encrypted mod chat'
+                }
+                on={view === 'modroom'}
+                onPick={pick(modRoom.onPick)}
+                accessory={
+                  showModUnread ? (
+                    <span
+                      className={`inline-flex min-w-[18px] flex-shrink-0 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${
+                        modRoom.mentions > 0
+                          ? 'bg-red-500 text-white'
+                          : 'bg-accent-on-surface/15 text-accent-on-surface'
+                      }`}
+                      aria-hidden
+                    >
+                      {modRoom.unread > 9 ? '9+' : modRoom.unread}
+                    </span>
+                  ) : undefined
+                }
+              />
+            )}
           </div>
 
           {panels && (

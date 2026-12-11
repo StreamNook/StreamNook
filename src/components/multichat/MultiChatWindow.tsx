@@ -19,7 +19,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { helixGet } from '../../services/helix';
-import { Minus, X, CornersOut, CornersIn, ArrowLineLeft } from 'phosphor-react';
+import { Minus, X, CornersOut, CornersIn, ArrowLineLeft, ChatCircle } from 'phosphor-react';
 import { Activity, Settings, ShieldCheck, House } from 'lucide-react';
 import MultiChatPane from './MultiChatPane';
 import { ModLogsWidget } from '../chat/ModLogsWidget';
@@ -75,7 +75,8 @@ import { sanitizePersistedChannelProfile } from '../../utils/chatProfiles';
 import { sectionIdFromLabel } from '../settings/sectionId';
 import MultiChatToasts from './MultiChatToasts';
 import ViewerCounter from './ViewerCounter';
-import MultiChatViewPicker, { type MultiChatView } from './MultiChatViewPicker';
+import MultiChatViewPicker, { type MultiChatView, type ViewModRoom } from './MultiChatViewPicker';
+import { deriveMultiChatView } from './multiChatView';
 import { useTabLive } from '../../hooks/useTabLive';
 import { liveWord, totalViewers, type SourceLive } from '../../utils/tabLive';
 import { TabLiveLabel } from '../chat/TabLiveLabel';
@@ -582,6 +583,7 @@ export default function MultiChatWindow() {
   const [layoutMode, setLayoutMode] = useState<LayoutMode>(initial.layoutMode);
   const [isBlendedMode, setIsBlendedMode] = useState(initial.isBlendedMode);
   const [isMentionsMode, setIsMentionsMode] = useState(initial.isMentionsMode);
+  const [modsMode, setModsMode] = useState(false);
   // A pinned mention from another chat (SN-284) opens the Mentions mode at its entry.
   const mentionFocus = useMentionFocus();
   const mentionFocusNonce = mentionFocus?.nonce;
@@ -590,6 +592,7 @@ export default function MultiChatWindow() {
     setSeenMentionFocus(mentionFocusNonce);
     setIsMentionsMode(true);
     setIsBlendedMode(false);
+    setModsMode(false);
   }
   // Custom split layout. Null = the column presets (layoutMode). The refs let
   // selectChannel read the live tree without re-creating its callback.
@@ -700,9 +703,6 @@ export default function MultiChatWindow() {
   const [addError, setAddError] = useState<string | null>(null);
   const [addBusy, setAddBusy] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
-  // Mod room in MultiChat: a window-level Chat/Mods switch + channel picker (mod
-  // rooms are Twitch-only and per-channel, so they don't fit the blended feed).
-  const [modsMode, setModsMode] = useState(false);
   const [modChannel, setModChannel] = useState<string | null>(null);
   const [modStatus, setModStatus] = useState<{
     memberCount: number;
@@ -717,7 +717,20 @@ export default function MultiChatWindow() {
   });
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const pickerTriggerRef = useRef<HTMLButtonElement>(null);
   const markInsidePicker = useOutsidePress(pickerOpen, [pickerRef], () => setPickerOpen(false));
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setPickerOpen(false);
+        requestAnimationFrame(() => pickerTriggerRef.current?.focus());
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pickerOpen]);
   const [moderatedSet, setModeratedSet] = useState<Set<string>>(new Set());
   useEffect(() => {
     let active = true;
@@ -755,9 +768,8 @@ export default function MultiChatWindow() {
     [moderatedTwitch, modChannel, activeModEntry],
   );
   const modEmotes = useChannelEmotes(modChannelEntry?.channel ?? null, modChannelEntry?.channelId ?? null, 'twitch');
-  // Mods mode cannot outlive the last moderated channel; adjusted during
-  // render so the segmented control never paints a dead selection.
   if (modsMode && moderatedTwitch.length === 0) setModsMode(false);
+  if (pickerOpen && (!modsMode || moderatedTwitch.length <= 1)) setPickerOpen(false);
   // Keep every open moderated channel's room connected in the background so the
   // Mods toggle and the picker can show per-channel unread without opening them.
   const moderatedIdsKey = useMemo(
@@ -1097,6 +1109,7 @@ export default function MultiChatWindow() {
           { channel: slug, channelId: null, channelName: providedDisplayName ?? slug, provider: 'kick' },
         ]);
         setActiveKey(makeKey('kick', slug));
+        setModsMode(false);
         setAddInput('');
         setShowAdd(false);
         return;
@@ -1150,6 +1163,7 @@ export default function MultiChatWindow() {
           },
         ]);
         setActiveKey(makeKey('youtube', identifier));
+        setModsMode(false);
         setAddInput('');
         setShowAdd(false);
         return;
@@ -1179,6 +1193,7 @@ export default function MultiChatWindow() {
           { channel: handle, channelId: null, channelName: providedDisplayName ?? handle, provider: 'tiktok' },
         ]);
         setActiveKey(makeKey('tiktok', handle));
+        setModsMode(false);
         setAddInput('');
         setShowAdd(false);
         return;
@@ -1219,6 +1234,7 @@ export default function MultiChatWindow() {
         }
         setChannels((prev) => [...prev, { channel: login, channelId, channelName, provider: 'twitch' }]);
         setActiveKey(makeKey('twitch', login));
+        setModsMode(false);
         setAddInput('');
         setShowAdd(false);
       } finally {
@@ -1281,6 +1297,7 @@ export default function MultiChatWindow() {
       setActiveKey(key);
       setIsBlendedMode(false);
       setIsMentionsMode(false);
+      setModsMode(false);
       // Custom splits: a tab click lands in the focused pane unless a pane
       // already shows that channel (or follows the active tab). No hoisting.
       const tree = layoutTreeRef.current;
@@ -1340,6 +1357,7 @@ export default function MultiChatWindow() {
             ];
           });
           setActiveKey(makeKey('twitch', login));
+          setModsMode(false);
         });
         if (cancelled) {
           // Unmounted before listen resolved (StrictMode): guard the unlisten —
@@ -1384,6 +1402,7 @@ export default function MultiChatWindow() {
           // Auto-split into a column per channel (capped at 4) — popping out all
           // MultiNook tiles should show them side by side, not stacked as tabs.
           setLayoutMode(Math.min(Math.max(list.length, 1), 4) as LayoutMode);
+          setModsMode(false);
         });
         if (cancelled) {
           // Unmounted before listen resolved (StrictMode): guard the unlisten —
@@ -1887,6 +1906,7 @@ export default function MultiChatWindow() {
       // Loading the whole setup assumes the merged/blended feed (Brandon): you're
       // monitoring everything at once, not flipping single tabs.
       setIsBlendedMode(true);
+      setModsMode(false);
       if (typeof profile.showActivityFeed === 'boolean') setShowActivityFeed(profile.showActivityFeed);
       if (typeof profile.showModLogs === 'boolean') setShowModLogs(profile.showModLogs);
       void hideMainApp();
@@ -1908,6 +1928,7 @@ export default function MultiChatWindow() {
     if (channels.length > 0) {
       saveGoLive();
       setIsBlendedMode(true);
+      setModsMode(false);
       void hideMainApp();
       return;
     }
@@ -1918,6 +1939,7 @@ export default function MultiChatWindow() {
       ]);
       setActiveKey(makeKey('twitch', login));
     }
+    setModsMode(false);
     setAddProvider('kick');
     setAddError(null);
     setShowAdd(true);
@@ -2051,17 +2073,24 @@ export default function MultiChatWindow() {
           setLayoutTree(null);
           setIsBlendedMode(false);
           setIsMentionsMode(false);
+          setModsMode(false);
         }}
-        view={
-          isMentionsMode
-            ? 'mentions'
-            : isBlendedMode
-              ? 'blend'
-              : layoutTree
-                ? 'splits'
-                : layoutMode === 1
-                  ? 'tabs'
-                  : 'columns'
+        view={deriveMultiChatView({
+          modsMode,
+          isMentionsMode,
+          isBlendedMode,
+          hasLayoutTree: !!layoutTree,
+          layoutMode,
+        })}
+        modRoom={
+          moderatedTwitch.length > 0
+            ? {
+                unread: modUnreadTotal.unread,
+                mentions: modUnreadTotal.mentions,
+                channelCount: moderatedTwitch.length,
+                onPick: () => setModsMode(true),
+              }
+            : undefined
         }
         chatCount={channels.length}
         // Picking Custom splits shows the splits you already have (a feed on
@@ -2071,6 +2100,7 @@ export default function MultiChatWindow() {
         onPickSplits={() => {
           setIsBlendedMode(false);
           setIsMentionsMode(false);
+          setModsMode(false);
           if (layoutTree) return;
           const seeded = layoutMode === 1 ? fromColumns([null]) : fromColumns(visibleChannels.map(entryKey));
           setLayoutTree(seeded);
@@ -2079,10 +2109,12 @@ export default function MultiChatWindow() {
         onPickBlended={() => {
           setIsBlendedMode(true);
           setIsMentionsMode(false);
+          setModsMode(false);
         }}
         onPickMentions={() => {
           setIsMentionsMode(true);
           setIsBlendedMode(false);
+          setModsMode(false);
         }}
         canSplit={channels.length > 0}
         // Restore is only meaningful when this popout owns exactly one channel
@@ -2127,6 +2159,7 @@ export default function MultiChatWindow() {
         visibleSet={visibleSet}
         layoutMode={layoutMode}
         isBlendedMode={isBlendedMode}
+        isChatHidden={modsMode || isMentionsMode}
         onSelect={selectChannel}
         onRemove={removeChannel}
         onWatchInMain={async (key) => {
@@ -2214,53 +2247,43 @@ export default function MultiChatWindow() {
         )}
       </AnimatePresence>
       <div className="flex min-h-0 flex-1 flex-col">
-        {moderatedTwitch.length > 0 && (
+        {moderatedTwitch.length > 0 && modsMode && (
           <div className="flex items-center gap-2 border-b border-borderSubtle px-2 py-1.5">
-            <div
-              className="relative flex items-center rounded-full p-0.5"
-              style={{ background: 'rgba(255,255,255,0.06)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.07)' }}
-            >
-              {(
-                [
-                  { key: false, label: 'Chat' },
-                  { key: true, label: 'Mods' },
-                ] as const
-              ).map((seg) => (
-                <button
-                  key={String(seg.key)}
-                  type="button"
-                  onClick={() => setModsMode(seg.key)}
-                  className={`relative rounded-full px-3 py-[3px] text-[11px] font-semibold transition-colors ${modsMode === seg.key ? 'text-textPrimary' : 'text-textSecondary hover:text-textPrimary'}`}
-                >
-                  {modsMode === seg.key && (
-                    <motion.span
-                      layoutId="mc-modroom-toggle"
-                      className="absolute inset-0 rounded-full bg-white/[0.13]"
-                      style={{ boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.09)' }}
-                      transition={{ type: 'spring', stiffness: 480, damping: 28 }}
-                    />
-                  )}
-                  <span className="relative z-10">{seg.label}</span>
-                  {/* Aggregate unread across every moderated room; mentions turn it red. */}
-                  {seg.key === true && !modsMode && modUnreadTotal.unread > 0 && (
-                    <span
-                      className={`relative z-10 ml-1 inline-flex min-w-[14px] items-center justify-center rounded-full px-1 text-[8px] font-bold leading-[14px] ${
-                        modUnreadTotal.mentions > 0 ? 'bg-red-500/85 text-white' : 'bg-accent/25 text-accent'
-                      }`}
-                    >
-                      {modUnreadTotal.unread > 9 ? '9+' : modUnreadTotal.unread}
-                    </span>
-                  )}
-                </button>
-              ))}
+            <div className="chrome-glaze chrome-glaze--flat chat-header-capsule">
+              <button
+                type="button"
+                onClick={() => setModsMode(false)}
+                aria-label="Back to chat"
+                className="chat-header-pill chat-header-seg text-textPrimary hover:text-accent transition-colors"
+              >
+                <ChatCircle size={13} weight="fill" className="relative z-10" aria-hidden />
+                <span className="relative z-10">Chat</span>
+              </button>
             </div>
-            {modsMode && moderatedTwitch.length > 1 && (
+            {moderatedTwitch.length === 1 && modChannelEntry && (
+              <span className="flex items-center gap-1.5 rounded-md border border-borderSubtle bg-surface px-2.5 py-1 text-xs text-textPrimary">
+                {avatarMap[modChannelEntry.channel] && (
+                  <SevenTvAvatar
+                    cosmeticsId={modChannelEntry.channelId}
+                    px={16}
+                    src={avatarMap[modChannelEntry.channel]}
+                    alt=""
+                    className="h-4 w-4 shrink-0 rounded-full object-cover"
+                  />
+                )}
+                <span className="max-w-[140px] truncate font-medium">{modChannelEntry.channelName}</span>
+              </span>
+            )}
+            {moderatedTwitch.length > 1 && (
               <div ref={pickerRef} onPointerDownCapture={markInsidePicker} className="relative">
                 <button
+                  ref={pickerTriggerRef}
                   type="button"
                   onClick={() => setPickerOpen((v) => !v)}
-                  className="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs text-textPrimary transition-colors hover:bg-surface-hover"
-                  style={{ background: 'rgba(255,255,255,0.05)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.07)' }}
+                  aria-haspopup="listbox"
+                  aria-expanded={pickerOpen}
+                  aria-label={`Switch mod room channel (${modChannelEntry?.channelName ?? 'Select channel'})`}
+                  className="flex items-center gap-1.5 rounded-md border border-borderSubtle bg-surface px-2.5 py-1 text-xs text-textPrimary transition-colors hover:bg-surface-hover"
                 >
                   {modChannelEntry && avatarMap[modChannelEntry.channel] && (
                     <SevenTvAvatar
@@ -2280,113 +2303,109 @@ export default function MultiChatWindow() {
                     stroke="currentColor"
                     strokeWidth="2.5"
                     className={`shrink-0 transition-transform ${pickerOpen ? 'rotate-180' : ''}`}
+                    aria-hidden
                   >
                     <path strokeLinecap="round" strokeLinejoin="round" d="M6 9l6 6 6-6" />
                   </svg>
                 </button>
                 {pickerOpen && (
-                  <>
-                    <div
-                      className="absolute left-0 top-full z-50 mt-1 min-w-[180px] overflow-hidden rounded-lg border border-borderSubtle py-1 shadow-lg"
-                      style={{ background: 'color-mix(in srgb, rgb(18 18 20) calc(98% + (1 - var(--glass-strength, 1)) * 2%), transparent)' }}
-                    >
-                      {moderatedTwitch.map((c) => {
-                        const active = c.channel === modChannelEntry?.channel;
-                        return (
-                          <button
-                            key={c.channel}
-                            type="button"
-                            onClick={() => {
-                              setModChannel(c.channel);
-                              setPickerOpen(false);
-                            }}
-                            className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover ${active ? 'text-accent' : 'text-textPrimary'}`}
-                          >
-                            {avatarMap[c.channel] ? (
-                              <SevenTvAvatar
-                                cosmeticsId={c.channelId}
-                                px={20}
-                                motion="hover"
-                                src={avatarMap[c.channel]}
-                                alt=""
-                                className="h-5 w-5 shrink-0 rounded-full object-cover"
-                              />
-                            ) : (
-                              <span className="h-5 w-5 shrink-0 rounded-full bg-white/10" />
-                            )}
-                            <span className="flex-1 truncate">{c.channelName}</span>
-                            {(() => {
-                              const u = c.channelId ? modSessions[c.channelId]?.unread ?? 0 : 0;
-                              const mn = c.channelId ? modSessions[c.channelId]?.mentions ?? 0 : 0;
-                              return u > 0 ? (
-                                <span
-                                  className={`inline-flex min-w-[14px] shrink-0 items-center justify-center rounded-full px-1 text-[8px] font-bold leading-[14px] ${
-                                    mn > 0 ? 'bg-red-500/85 text-white' : 'bg-accent/25 text-accent'
-                                  }`}
-                                >
-                                  {u > 9 ? '9+' : u}
-                                </span>
-                              ) : null;
-                            })()}
-                            {active && (
-                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="shrink-0">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                              </svg>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
+                  <div
+                    role="listbox"
+                    aria-label="Moderated channels"
+                    className="glass-flyout absolute left-0 top-full z-50 mt-1 min-w-[180px] overflow-hidden !p-1"
+                  >
+                    {moderatedTwitch.map((c) => {
+                      const active = c.channel === modChannelEntry?.channel;
+                      return (
+                        <button
+                          key={c.channel}
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          onClick={() => {
+                            setModChannel(c.channel);
+                            setPickerOpen(false);
+                          }}
+                          className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover ${active ? 'text-accent' : 'text-textPrimary'}`}
+                        >
+                          {avatarMap[c.channel] ? (
+                            <SevenTvAvatar
+                              cosmeticsId={c.channelId}
+                              px={20}
+                              motion="hover"
+                              src={avatarMap[c.channel]}
+                              alt=""
+                              className="h-5 w-5 shrink-0 rounded-full object-cover"
+                            />
+                          ) : (
+                            <span className="h-5 w-5 shrink-0 rounded-full bg-surface" aria-hidden />
+                          )}
+                          <span className="flex-1 truncate">{c.channelName}</span>
+                          {(() => {
+                            const u = c.channelId ? modSessions[c.channelId]?.unread ?? 0 : 0;
+                            const mn = c.channelId ? modSessions[c.channelId]?.mentions ?? 0 : 0;
+                            return u > 0 ? (
+                              <span
+                                className={`inline-flex min-w-[16px] shrink-0 items-center justify-center rounded-full px-1 py-0.5 text-[9px] font-bold leading-none tabular-nums ${
+                                  mn > 0 ? 'bg-red-500 text-white' : 'bg-accent-on-surface/15 text-accent-on-surface'
+                                }`}
+                                aria-hidden
+                              >
+                                {u > 9 ? '9+' : u}
+                              </span>
+                            ) : null;
+                          })()}
+                          {active && (
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="shrink-0" aria-hidden>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             )}
-            {modsMode && (
-              <span className="ml-auto flex items-center gap-2">
-                {modStatus.connected && (
-                  <Tooltip
-                    side="bottom"
-                    content={
-                      modStatus.members.length > 0 ? (
-                        <div className="flex flex-col gap-1 py-0.5">
-                          {modStatus.members.map((mm) => (
-                            <span key={mm.userId} className="flex items-center gap-1.5 text-xs">
-                              <span
-                                className={`h-1.5 w-1.5 shrink-0 rounded-full ${mm.active !== false ? 'bg-accent' : 'bg-white/25'}`}
-                              />
-                              <span className={mm.role === 'broadcaster' ? 'text-[#f0c674]' : 'text-textPrimary'}>
-                                {mm.login}
-                              </span>
+            <span className="ml-auto flex items-center gap-2">
+              {modStatus.connected && (
+                <Tooltip
+                  side="bottom"
+                  content={
+                    modStatus.members.length > 0 ? (
+                      <div className="flex flex-col gap-1 py-0.5">
+                        {modStatus.members.map((mm) => (
+                          <span key={mm.userId} className="flex items-center gap-1.5 text-xs">
+                            <span
+                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${mm.active !== false ? 'bg-accent' : 'bg-textMuted/40'}`}
+                              aria-hidden
+                            />
+                            <span className={mm.role === 'broadcaster' ? 'text-warning' : 'text-textPrimary'}>
+                              {mm.login}
                             </span>
-                          ))}
-                        </div>
-                      ) : (
-                        'Just you'
-                      )
-                    }
-                  >
-                    <span className="cursor-default text-[11px] text-textSecondary">
-                      <span className="font-semibold text-textPrimary">{modStatus.memberCount || 1}</span> in the room
-                    </span>
-                  </Tooltip>
-                )}
-                {modStatus.encrypted && (
-                  <span
-                    className="inline-flex select-none items-center gap-1 rounded-full px-2 py-[3px] text-[11px] font-semibold text-emerald-300"
-                    style={{
-                      background: 'linear-gradient(180deg, rgba(16,185,129,0.16), rgba(16,185,129,0.08))',
-                      boxShadow: 'inset 0 0 0 1px rgba(16,185,129,0.28), inset 0 1px 0 rgba(255,255,255,0.06)',
-                    }}
-                  >
-                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="3" y="11" width="18" height="11" rx="2" />
-                      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                    </svg>
-                    Encrypted
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      'Just you'
+                    )
+                  }
+                >
+                  <span className="cursor-default text-[11px] text-textSecondary">
+                    <span className="font-semibold tabular-nums text-textPrimary">{modStatus.memberCount || 1}</span> in the room
                   </span>
-                )}
-              </span>
-            )}
+                </Tooltip>
+              )}
+              {modStatus.encrypted && (
+                <span className="inline-flex select-none items-center gap-1 rounded-full border border-success/30 bg-success/15 px-2 py-[3px] text-[11px] font-semibold text-success">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <rect x="3" y="11" width="18" height="11" rx="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg>
+                  Encrypted
+                </span>
+              )}
+            </span>
           </div>
         )}
         <div className="relative flex min-h-0 flex-1">
@@ -2867,6 +2886,7 @@ interface TitleBarProps {
   layoutMode: LayoutMode;
   /** What the panes show, for the View menu. */
   view: MultiChatView;
+  modRoom?: ViewModRoom;
   chatCount: number;
   canSplit: boolean;
   canRestore: boolean;
@@ -2891,6 +2911,7 @@ function TitleBar({
   heading,
   layoutMode,
   view,
+  modRoom,
   chatCount,
   onPickBlended,
   onPickMentions,
@@ -2993,6 +3014,7 @@ function TitleBar({
             onSplits={onPickSplits}
             onBlend={onPickBlended}
             onMentions={onPickMentions}
+            modRoom={modRoom}
             watching={viewersInMenu && anyLive ? watching : null}
             panels={
               compact
@@ -3141,6 +3163,7 @@ interface TabStripProps {
    *  "the focused one" — render them all inactive so the strip doesn't look
    *  like several channels are pinned down at once. */
   isBlendedMode: boolean;
+  isChatHidden: boolean;
   onSelect: (channel: string) => void;
   onRemove: (channel: string) => void;
   onWatchInMain: (channel: string) => void;
@@ -3179,6 +3202,7 @@ function TabStrip({
   visibleSet,
   layoutMode,
   isBlendedMode,
+  isChatHidden,
   onSelect,
   onRemove,
   onWatchInMain,
@@ -3242,7 +3266,7 @@ function TabStrip({
           // the strip mirrors which channels are visible. Blended view focuses
           // none of them — the feed is merged — so all tabs read as inactive.
           const isActive =
-            isBlendedMode
+            isChatHidden || isBlendedMode
               ? false
               : layoutMode === 1
                 ? key === active
@@ -3251,11 +3275,13 @@ function TabStrip({
           // mode only the active tab is seen. Blended view shows every source's
           // messages in the merged feed, so all are "seen" (no unread badges).
           const isVisible =
-            isBlendedMode
-              ? true
-              : layoutMode === 1
-                ? key === active
-                : visibleSet.has(key);
+            isChatHidden
+              ? false
+              : isBlendedMode
+                ? true
+                : layoutMode === 1
+                  ? key === active
+                  : visibleSet.has(key);
           return (
             <TabButton
               key={key}
