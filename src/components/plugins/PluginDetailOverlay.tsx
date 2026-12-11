@@ -12,7 +12,9 @@ import {
   ShieldCheck,
   X,
 } from 'phosphor-react';
-import { IndexEntry, PluginInfo, compareVersions } from '../../types/plugins';
+import { CatalogEntry, IndexEntry, PluginInfo, compareVersions } from '../../types/plugins';
+import { installProgressLabel, usePluginUpdates } from '../../stores/pluginUpdatesStore';
+import { OpenHomeButton, PluginStatusLine, PluginSwitch } from './pluginParts';
 import TierBadge from './TierBadge';
 import OfficialBadge from './OfficialBadge';
 import MarkdownLite from './MarkdownLite';
@@ -20,7 +22,6 @@ import PluginChanges from './PluginChanges';
 import { Tooltip } from '../ui/Tooltip';
 import { Logger } from '../../utils/logger';
 import PluginIcon from './PluginIcon';
-import InstalledBadge from './InstalledBadge';
 
 const openExternal = async (url: string) => {
   try {
@@ -56,7 +57,7 @@ const Stat = ({
 );
 
 interface Props {
-  entry: IndexEntry | null;
+  entry: (IndexEntry & Partial<Pick<CatalogEntry, 'needs_app'>>) | null;
   sourceName: string;
   installed: PluginInfo | undefined;
   busy: boolean;
@@ -107,6 +108,16 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
   const hasUpdate = Boolean(
     entry && installed && compareVersions(entry.version, installed.version) > 0
   );
+  const installing = usePluginUpdates((s) => (entry ? s.updating.includes(entry.id) : false));
+  const progress = usePluginUpdates((s) => (entry ? s.progress[entry.id] : undefined));
+  const needsApp = entry?.needs_app ?? null;
+  const actionLabel = needsApp
+    ? `Needs StreamNook ${needsApp}`
+    : installing
+      ? `${installProgressLabel(progress)}${progress?.percent == null && progress?.phase === 'downloading' ? '...' : ''}`
+      : hasUpdate
+        ? 'Update'
+        : 'Install';
 
   const created = formatDate(entry?.created_at ?? entry?.released_at);
   const updated = formatDate(entry?.updated_at);
@@ -119,7 +130,7 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.15 }}
-          className="fixed inset-0 z-[290] flex items-center justify-center bg-black/60 backdrop-blur-sm"
+          className="fixed inset-0 z-[var(--sn-z-plugin-detail)] flex items-center justify-center bg-black/60 backdrop-blur-sm"
         >
           <div className="absolute inset-0" onClick={onClose} />
           <motion.div
@@ -162,6 +173,7 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
                     glyphSize={12}
                   />
                   <span className="truncate">by {entry.author.name}</span>
+                  {isInstalled && installed && <PluginStatusLine plugin={installed} />}
                   {entry.author.verified && (
                     <Tooltip content={`Identity verified by ${sourceName}`} delay={200}>
                       <ShieldCheck size={13} weight="fill" className="flex-shrink-0 text-accent" />
@@ -181,17 +193,20 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
                     </button>
                   </Tooltip>
                 )}
-                {isInstalled && !hasUpdate ? (
-                  <InstalledBadge />
+                {isInstalled && installed && !hasUpdate ? (
+                  <div className="flex items-center gap-2">
+                    <OpenHomeButton plugin={installed} />
+                    <PluginSwitch plugin={installed} />
+                  </div>
                 ) : (
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || installing || Boolean(needsApp)}
                     onClick={() => onInstall(entry)}
                     className="glass-button flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-accent disabled:cursor-default disabled:text-textMuted"
                   >
                     {hasUpdate ? <ArrowCircleUp size={14} /> : <DownloadSimple size={14} />}
-                    {hasUpdate ? 'Update' : 'Install'}
+                    {actionLabel}
                   </button>
                 )}
               </div>

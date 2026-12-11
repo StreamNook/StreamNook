@@ -54,6 +54,7 @@ import { Tooltip } from './ui/Tooltip';
 import { requestChangelog } from '../utils/changelogEvents';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { useT } from '../i18n';
+import { openPluginTarget } from '../utils/pluginSearch';
 
 const SETTINGS_PAGE_KEY: Record<SettingsPageId, string> = {
   Profile: 'settings-page-profile',
@@ -242,6 +243,10 @@ const SettingsDialog = () => {
   const handleResultSelect = (entry: SettingsIndexEntry) => {
     cancelActiveScroll();
     setSearchQuery('');
+    if (entry.plugin) {
+      openPluginTarget(entry.plugin);
+      return;
+    }
     const target = resolveSettingsTarget(entry.tab, entry.section, entry.sectionId);
     setActivePage(target.page);
     if (entry.sectionId === DISCORD_EDITOR_SECTION && features.discordRpc) {

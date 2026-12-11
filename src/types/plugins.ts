@@ -14,6 +14,44 @@ export interface GrantedCaps {
   provides?: string[];
 }
 
+/** Why an installed plugin is not running (Rust: `OffReason`, tagged by `kind`). */
+export type PluginOffReason =
+  | { kind: 'you' }
+  | { kind: 'crashed'; at: number; crashes: number; detail: string; retried?: boolean }
+  | { kind: 'needs_app'; version: string }
+  | { kind: 'permission'; what: string }
+  | { kind: 'unknown' };
+
+export type PluginState = 'on' | 'starting' | 'retrying' | 'off';
+
+/** A prompt a plugin put into its status slot; the host renders it at the plugin's home. */
+export interface PluginPrompt {
+  title: string;
+  body: string;
+  action?: { label: string; action_id: string; args?: unknown };
+}
+
+/** Rust decides this; the UI only presents it. */
+export interface PluginStatus {
+  state: PluginState;
+  /** Seconds until a crash-backoff restart, while `state` is `retrying`. */
+  retry_in_secs: number | null;
+  /** Unix milliseconds of that restart, for a live countdown. */
+  retry_at_ms: number | null;
+  reason: PluginOffReason | null;
+  /** The plugin's own one-line status, at most 80 characters. */
+  summary: string | null;
+  prompt: PluginPrompt | null;
+  /** Set when the plugin's own panel could not load in a window. */
+  ui_error: string | null;
+}
+
+/** Where the plugin's own controls live: a host slot id and the place's name. */
+export interface PluginHome {
+  slot: string;
+  place: string;
+}
+
 export interface PluginInfo {
   id: string;
   name: string;
@@ -34,6 +72,51 @@ export interface PluginInfo {
   granted: GrantedCaps;
   credential_consent: Record<string, string>;
   has_panel: boolean;
+  status: PluginStatus;
+  home: PluginHome | null;
+  keywords: string[];
+  /** True when the plugin's data folder holds something an uninstall removes. */
+  data_has_content: boolean;
+}
+
+export type CatalogUpdateState = 'none' | 'available' | 'needs_app';
+
+export interface CatalogEntry extends IndexEntry {
+  installed_version: string | null;
+  update: CatalogUpdateState;
+  /** The StreamNook version this entry needs when the running app is older. */
+  needs_app: string | null;
+}
+
+export interface CatalogSource {
+  url: string;
+  name: string;
+  official: boolean;
+  entries: CatalogEntry[];
+  unavailableHere: number;
+  platform: string;
+  /** Set when this source could not be read; `entries` then holds its last good list. */
+  error: string | null;
+}
+
+export interface CatalogUpdate {
+  id: string;
+  name: string;
+  version: string;
+  source_url: string;
+}
+
+export interface Catalog {
+  sources: CatalogSource[];
+  updates: CatalogUpdate[];
+}
+
+export type InstallPhase = 'downloading' | 'checking' | 'installing';
+
+export interface InstallProgress {
+  plugin_id: string;
+  phase: InstallPhase;
+  percent: number | null;
 }
 
 export interface SourceInfo {
@@ -66,6 +149,7 @@ export interface IndexEntry {
   homepage: string | null;
   host_min: string;
   released_at: string | null;
+  keywords?: string[];
   author: { name: string; pubkey: string; previous_pubkeys?: string[]; verified?: boolean };
   artifact: { url: string; sha256: string; size?: number; signature_url: string };
   icon_url?: string | null;
@@ -114,6 +198,7 @@ export interface ConsentSubject {
   /// An unreviewed community source (adds a trust note).
   community: boolean;
   action: 'Install' | 'Enable' | 'Update';
+  home?: PluginHome | null;
   /// On an update: only what the new version adds, marked "New" in the list.
   newCaps?: GrantedCaps;
   sourceChanged?: boolean;
@@ -174,9 +259,22 @@ export interface PanelSchema {
 
 export type PanelValues = Record<string, boolean | number | string | string[]>;
 
-// The exact consent lines from docs/plugins/CAPABILITIES.md. The dialog
-// renders these verbatim from the granted (or requested) capability set.
-export function capabilityLines(caps: GrantedCaps): { text: string; warning: boolean }[] {
+// The exact consent lines from docs/plugins/CAPABILITIES.md, rendered verbatim.
+export function homeLine(home: PluginHome | null | undefined): string | null {
+  if (!home) return null;
+  if (home.slot === 'drops.settings') return `Adds a Settings tab to ${home.place}`;
+  if (home.slot === 'integrations.settings') return 'Adds a card to Settings > Integrations';
+  return null;
+}
+
+export function consentButtonLabel(action: ConsentSubject['action']): string {
+  return action === 'Install' ? 'Install and turn on' : action;
+}
+
+export function capabilityLines(
+  caps: GrantedCaps,
+  home?: PluginHome | null
+): { text: string; warning: boolean }[] {
   const lines: { text: string; warning: boolean }[] = [];
   const watchEvents = ['on_stream_start', 'on_stream_stop', 'on_channel_change', 'on_watch_tick'];
   if (caps.events.some((e) => watchEvents.includes(e))) {
@@ -200,7 +298,10 @@ export function capabilityLines(caps: GrantedCaps): { text: string; warning: boo
   if (caps.host_methods.includes('notify')) {
     lines.push({ text: 'Can show you notifications', warning: false });
   }
-  if (caps.ui.includes('panel') || caps.host_methods.includes('register_panel')) {
+  const placed = homeLine(home);
+  if (placed) {
+    lines.push({ text: placed, warning: false });
+  } else if (caps.ui.includes('panel') || caps.host_methods.includes('register_panel')) {
     lines.push({ text: 'Adds a settings panel inside StreamNook', warning: false });
   }
   for (const kind of caps.credentials) {

@@ -8,8 +8,11 @@ use crate::models::settings::AppState;
 use crate::plugin_host::{install::IndexEntry, PluginInfo, SourceInfo};
 
 #[tauri::command]
-pub async fn plugins_list(state: State<'_, AppState>) -> Result<Vec<PluginInfo>, String> {
-    Ok(state.plugin_host.list_installed().await)
+pub async fn plugins_list(
+    window: crate::rt::Window,
+    state: State<'_, AppState>,
+) -> Result<Vec<PluginInfo>, String> {
+    Ok(state.plugin_host.list_installed(Some(window.label())).await)
 }
 
 #[tauri::command]
@@ -286,4 +289,37 @@ pub async fn plugins_report_stream_event(
         .report_stream_event(&kind, channel_id, login, display_name)
         .await
         .map_err(|e| e.to_string())
+}
+
+/// Every source's catalog, merged, with each entry's install and update state
+/// decided in Rust (served from the shared index cache).
+#[tauri::command]
+pub async fn plugins_catalog(
+    state: State<'_, AppState>,
+) -> Result<crate::plugin_host::catalog::Catalog, String> {
+    Ok(state.plugin_host.catalog(false).await)
+}
+
+/// `plugins_catalog`, reading every source again first.
+#[tauri::command]
+pub async fn plugins_refresh_catalog(
+    state: State<'_, AppState>,
+) -> Result<crate::plugin_host::catalog::Catalog, String> {
+    Ok(state.plugin_host.catalog(true).await)
+}
+
+/// A window reports whether a plugin's own panel loaded.
+#[tauri::command]
+pub async fn plugins_report_ui_load(
+    plugin_id: String,
+    ok: bool,
+    message: Option<String>,
+    window: crate::rt::Window,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    state
+        .plugin_host
+        .report_ui_load(&plugin_id, window.label(), ok, message)
+        .await;
+    Ok(())
 }

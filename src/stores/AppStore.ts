@@ -4,6 +4,7 @@ import { listen, emit } from '@tauri-apps/api/event';
 import type { Settings, TwitchUser, TwitchStream, UserInfo, TwitchCategory, HypeTrainData, ModLogEvent, DropProgressStatus, VodStartInfo, LiveRewindInfo, HomeSnapshot, HomeSnapshotUpdate, HypeTrainBulkStatus, HypeTrainLookData, ContinueWatchingItem, FollowingLists, Collaboration, SharedChat, OfflineRoom, RecapHomeCard } from '../types';
 import { trackActivity } from '../services/logService';
 import { Logger, setDiagnosticsEnabled } from '../utils/logger';
+import { useInstalledPlugins } from './installedPluginsStore';
 import { noticeHidden, type NoticeId } from '../utils/notices';
 import { getAppVersion } from '../utils/appVersion';
 // Direct import (not via the keybindings index) to avoid a storecommands cycle.
@@ -171,6 +172,20 @@ export interface Toast {
 }
 
 export type SettingsTab = 'Profile' | 'Interface' | 'Player' | 'Chat' | 'Moderation' | 'Overlay' | 'Theme' | 'Integrations' | 'Plugins' | 'Notifications' | 'Automations' | 'Cache' | 'Command Palette' | 'Keybindings' | 'Backup' | 'Support' | 'Analytics';
+
+export type MarketplaceTab = 'discover' | 'installed' | 'sources';
+
+export interface MarketplaceOpenOptions {
+  tab?: MarketplaceTab;
+  pluginId?: string;
+  detail?: boolean;
+  expand?: string;
+}
+
+export interface MarketplaceRequest extends MarketplaceOpenOptions {
+  tab: MarketplaceTab;
+  seq: number;
+}
 
 export type HomeTab = 'following' | 'recommended' | 'browse' | 'search' | 'category' | 'tag';
 
@@ -519,6 +534,16 @@ export interface AppState {
   showLiveStreamsOverlay: boolean;
   showMarketplaceOverlay: boolean;
   setShowMarketplaceOverlay: (show: boolean) => void;
+  /** What the next Marketplace open should land on; PluginsSettings reads and clears it. */
+  marketplaceRequest: MarketplaceRequest | null;
+  openMarketplace: (opts?: MarketplaceOpenOptions) => void;
+  clearMarketplaceRequest: () => void;
+  /** A Drops tab the next Drops open should land on; DropsCenter reads and clears it. */
+  dropsTabRequest: 'settings' | null;
+  openDrops: (opts?: { tab?: 'settings' }) => void;
+  clearDropsTabRequest: () => void;
+  /** Takes the person to where a plugin lives: its home, or its Installed card. */
+  openPluginHome: (pluginId: string) => void;
   showDropsOverlay: boolean;
   /**
    * Latches true the first time the user opens the drops overlay this session.
@@ -2087,6 +2112,40 @@ export const useAppStore = create<AppState>((set, get) => ({
   showLiveStreamsOverlay: false,
   showMarketplaceOverlay: false,
   setShowMarketplaceOverlay: (show: boolean) => set({ showMarketplaceOverlay: show }),
+  marketplaceRequest: null,
+  openMarketplace: (opts) => {
+    get().closeLayersOverHome();
+    set((state) => ({
+      showMarketplaceOverlay: true,
+      marketplaceRequest: {
+        tab: opts?.tab ?? 'discover',
+        pluginId: opts?.pluginId,
+        detail: opts?.detail,
+        expand: opts?.expand,
+        seq: (state.marketplaceRequest?.seq ?? 0) + 1,
+      },
+    }));
+  },
+  clearMarketplaceRequest: () => set({ marketplaceRequest: null }),
+  dropsTabRequest: null,
+  openDrops: (opts) => {
+    get().closeLayersOverHome();
+    get().setShowDropsOverlay(true);
+    set({ dropsTabRequest: opts?.tab ?? null });
+  },
+  clearDropsTabRequest: () => set({ dropsTabRequest: null }),
+  openPluginHome: (pluginId) => {
+    const plugin = useInstalledPlugins.getState().plugins.find((p) => p.id === pluginId);
+    const slot = plugin?.home?.slot;
+    if (slot === 'drops.settings') {
+      get().openDrops({ tab: 'settings' });
+    } else if (slot === 'integrations.settings') {
+      get().closeLayersOverHome();
+      get().openSettings('Integrations', `plugin-${pluginId}`);
+    } else {
+      get().openMarketplace({ tab: 'installed', expand: pluginId });
+    }
+  },
   showDropsOverlay: false,
   dropsOverlayEverOpened: false,
   showBadgesOverlay: false,

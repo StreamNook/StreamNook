@@ -22,6 +22,8 @@ export interface SettingsIndexEntry {
    *  offered: a row drawn only for some accounts. Search and the update-notes
    *  links skip the entry while the need is unmet. */
   needs?: string;
+  /** A plugin row: choosing it opens the plugin's home or Marketplace page. */
+  plugin?: { id: string; action: 'home' | 'detail' };
 }
 
 /** An entry's searchable texts, read once (the index never changes). */
@@ -609,7 +611,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Chat',
     section: 'Channel Points',
     title: 'Channel Points',
-    description: 'Auto-claim the bonus chest on the stream you are watching. Channel points, bonus claim, points automation is a separate opt-in plugin.'
+    description: 'Auto-claim the bonus chest on the stream you are watching. Channel points and bonus claim.'
   },
   {
     tab: 'Chat',

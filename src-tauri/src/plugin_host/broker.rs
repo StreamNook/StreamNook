@@ -36,6 +36,9 @@ pub async fn handle_host_method(
         }
         "set_upstream" => {
             require_method(record, "set_upstream")?;
+            if host.hand_back.is_stopping(&record.id) {
+                return Err(RpcErr::unknown_stream("a plugin that is stopping"));
+            }
             let stream_id = params
                 .get("stream_id")
                 .and_then(|v| v.as_str())
@@ -262,6 +265,16 @@ async fn get_credential(
                         .set_credential_consent(&record.id, kind, "always")
                         .await;
                 }
+                Ok(Ok(ConsentDecision::Deny)) => {
+                    let host = host.clone();
+                    let plugin_id = record.id.clone();
+                    let what = super::credential_label(kind);
+                    tokio::spawn(async move {
+                        let power = super::registry::Power::Off(super::registry::OffReason::Permission { what });
+                        let _ = host.switch_power(&plugin_id, power).await;
+                    });
+                    return Err(RpcErr::consent_denied());
+                }
                 _ => return Err(RpcErr::consent_denied()),
             }
         }
@@ -409,10 +422,25 @@ pub fn handle_set_status(host: &Arc<HostInner>, record: &InstalledPlugin, params
         return;
     }
     let value = params.get("value").cloned().unwrap_or(Value::Null);
+    let shown_changed = {
+        let Ok(mut all) = host.slot_values.lock() else {
+            return;
+        };
+        let slots = all.entry(record.id.clone()).or_default();
+        let before = super::status::summary_and_prompt(record, Some(&*slots));
+        slots.insert(slot.to_string(), value.clone());
+        before != super::status::summary_and_prompt(record, Some(&*slots))
+    };
     let _ = host.app.emit(
         "plugin://status",
         json!({ "plugin_id": record.id, "slot": slot, "value": value }),
     );
+    if shown_changed {
+        let _ = host.app.emit(
+            "plugin://summary-changed",
+            json!({ "plugin_id": record.id }),
+        );
+    }
     // The tray and the keep-alive rule read the provider's drops status.
     #[cfg(desktop)]
     if slot == DROPS_STATUS_SLOT {

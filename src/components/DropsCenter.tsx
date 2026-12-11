@@ -5,7 +5,8 @@ import { useAppStore } from '../stores/AppStore';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Search, Gift, MonitorPlay, BarChart3, Package, ArrowDownUp, SlidersHorizontal, Check, ChevronDown, ChevronUp } from 'lucide-react';
-import { usePluginUiRegistry, selectSlot } from '../plugins-ui/registry';
+import { useInstalledPlugins } from '../stores/installedPluginsStore';
+import { PluginHomeSection, PluginOffNotice, useSlotWithOffNotices } from './plugins/PluginOffNotice';
 import { Dropdown } from './ui/Dropdown';
 import { SegmentedSelect } from './settings/_primitives';
 import {
@@ -131,10 +132,18 @@ export default function DropsCenter() {
     // slot; the Settings tab exists only while one does. If the plugin is
     // disabled while the tab is open, fall back to Games so the view never
     // strands on an empty tab.
-    const settingsSlots = usePluginUiRegistry(selectSlot('drops.settings'));
+    const settingsHome = useSlotWithOffNotices('drops.settings');
+    const installedLoaded = useInstalledPlugins((s) => s.loaded);
+    const hasSettingsTab = settingsHome.installed.length > 0 || settingsHome.live.length > 0;
+    const dropsTabRequest = useAppStore((s) => s.dropsTabRequest);
     useEffect(() => {
-        if (activeTab === 'settings' && settingsSlots.length === 0) setActiveTab('games');
-    }, [activeTab, settingsSlots.length]);
+        if (dropsTabRequest !== 'settings') return;
+        setActiveTab('settings');
+        useAppStore.getState().clearDropsTabRequest();
+    }, [dropsTabRequest]);
+    useEffect(() => {
+        if (activeTab === 'settings' && installedLoaded && !hasSettingsTab) setActiveTab('games');
+    }, [activeTab, installedLoaded, hasSettingsTab]);
     const [searchTerm, setSearchTerm] = useState('');
     // Game grid sort: 'recommended' = relevance order, 'newest'/'oldest' = by most-recent campaign release.
     const [sortMode, setSortMode] = useState<'recommended' | 'newest' | 'oldest'>('recommended');
@@ -962,7 +971,7 @@ export default function DropsCenter() {
                             <span>Stats</span>
                         </span>
                     </button>
-                    {settingsSlots.length > 0 && (
+                    {hasSettingsTab && (
                     <button
                         onClick={() => setActiveTab('settings')}
                         className={`group relative flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-300 whitespace-nowrap ${activeTab === 'settings'
@@ -991,6 +1000,14 @@ export default function DropsCenter() {
                     browsing controls live in their own toolbar row below, so a
                     descriptive filter label never crowds the centered tabs. */}
             </div>
+
+            {activeTab === 'games' && settingsHome.off.length > 0 && (
+                <div className="space-y-1 px-4 pt-2">
+                    {settingsHome.off.map((plugin) => (
+                        <PluginOffNotice key={plugin.id} pluginId={plugin.id} variant="strip" extra="Collect" />
+                    ))}
+                </div>
+            )}
 
             {/* Games browsing toolbar: filter + sort on the left, search on the
                 right. Full-width row so labels never fight the tabs for space. */}
@@ -1274,10 +1291,12 @@ export default function DropsCenter() {
                     so a contribution that manages its own scroll (h-full) is
                     bounded, and a plain one still scrolls here. */}
                 {activeTab === 'settings' && (
-                    <div className="h-full overflow-y-auto custom-scrollbar">
-                        {settingsSlots.map((c) => (
-                            <c.Component key={`${c.pluginId}:${c.id}`} />
+                    <div className="h-full overflow-y-auto custom-scrollbar space-y-4 p-4">
+                        {settingsHome.installed.map((plugin) => (
+                            <PluginHomeSection key={plugin.id} plugin={plugin} live={settingsHome.live} />
                         ))}
+                        {settingsHome.installed.length === 0 &&
+                            settingsHome.live.map((c) => <c.Component key={`${c.pluginId}:${c.id}`} />)}
                     </div>
                 )}
 

@@ -18,6 +18,8 @@ import { useContextMenuStore } from '../stores/contextMenuStore';
 import { useFollowsStore } from '../stores/followsStore';
 import { useSnippetStore } from '../stores/snippetStore';
 import { useStreamQueueStore } from '../stores/streamQueueStore';
+import { useInstalledPlugins } from '../stores/installedPluginsStore';
+import { usePluginCatalog } from '../stores/pluginCatalogStore';
 import {
   getStaticItems,
   getFollowedItems,
@@ -161,6 +163,8 @@ function CommandPaletteDialog() {
   const snippetAliasesVersion = useSnippetStore((s) => s.aliases);
   const snippetCustomVersion = useSnippetStore((s) => s.customSnippets);
   const streamQueueCount = useStreamQueueStore((s) => s.items.length);
+  const installedPluginsVersion = useInstalledPlugins((s) => s.plugins);
+  const pluginCatalogVersion = usePluginCatalog((s) => s.catalog);
   const { revision: localeRevision } = useLocale();
 
   const queryRef = useRef('');
@@ -264,6 +268,8 @@ function CommandPaletteDialog() {
 
   const sections = useMemo<RenderSection[]>(() => {
     if (!isOpen) return [];
+    void installedPluginsVersion;
+    void pluginCatalogVersion;
     const followed = getFollowedItems(followedStreams, liveByKey);
     const chatters = getRecentChatterItems(chatUsersVersion);
     const staticItems = getStaticItems(
@@ -407,6 +413,8 @@ function CommandPaletteDialog() {
     snippetCustomVersion,
     streamQueueCount,
     localeRevision,
+    installedPluginsVersion,
+    pluginCatalogVersion,
     isOpen,
   ]);
 

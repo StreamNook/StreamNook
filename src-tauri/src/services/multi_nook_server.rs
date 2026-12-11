@@ -661,6 +661,18 @@ impl MultiNookServer {
         })
     }
 
+    /// Every tile's id with the upstream playlist its relay serves right now.
+    pub async fn tile_upstreams() -> Vec<(String, String)> {
+        let registry = STREAM_REGISTRY.lock().await;
+        let mut out = Vec::with_capacity(registry.len());
+        for (id, instance) in registry.iter() {
+            if let Some(url) = instance.proxy_url.lock().await.clone() {
+                out.push((id.clone(), url));
+            }
+        }
+        out
+    }
+
     /// The CODECS of the rendition this tile's resolve picked, when known.
     pub async fn tile_codecs(stream_id: &str) -> Option<String> {
         let registry = STREAM_REGISTRY.lock().await;

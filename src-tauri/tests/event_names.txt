@@ -93,6 +93,7 @@ mirrored-notification-activate
 multi-nook://meta
 multi-nook://raid
 multi-nook://tile-ended
+multi-nook://tile-restart
 multichat-popout-closed
 my-clips://changed
 new-favorite-drops
@@ -107,12 +108,15 @@ performance-state
 platform-account-changed
 platform-session-expired
 playback-adapt
+plugin://catalog-changed
 plugin://consent-request
 plugin://disabled-after-failures
+plugin://install-progress
 plugin://notify
 plugin://panels-changed
 plugin://state-changed
 plugin://status
+plugin://summary-changed
 poll-completed
 poll-created
 poll-state

@@ -7,7 +7,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('./AppStore', () => ({ useAppStore: { getState: () => ({ addToast }) } }));
 
 import { invoke } from '@tauri-apps/api/core';
-import { describePluginUpdatesReady, usePluginUpdates } from './pluginUpdatesStore';
+import { advanceConsent, describePluginUpdatesReady, queueConsent, usePluginUpdates } from './pluginUpdatesStore';
 import { usePluginChanges } from './pluginChangesStore';
 import type { GrantedCaps, IndexEntry, InstallPreview, PluginInfo, SourceInfo } from '../types/plugins';
 
@@ -189,5 +189,51 @@ describe('source pins', () => {
     ]) {
       expect(read(file), file).not.toContain('lucide-react');
     }
+  });
+});
+
+describe('consent queue', () => {
+  const consentFor = (token: string) =>
+    ({ token, subject: {}, commit: async () => {}, cancel: async () => {} }) as unknown as NonNullable<
+      ReturnType<typeof usePluginUpdates.getState>['consent']
+    >;
+
+  it('shows the first consent and lines a second one up behind it', () => {
+    const a = consentFor('a');
+    const b = consentFor('b');
+    const shown = queueConsent({ consent: null, consentQueue: [] }, a);
+    expect(shown).toEqual({ consent: a, consentQueue: [] });
+    const queued = queueConsent(shown, b);
+    expect(queued.consent).toBe(a);
+    expect(queued.consentQueue).toEqual([b]);
+  });
+
+  it('brings up the next consent when the showing one resolves', () => {
+    const a = consentFor('a');
+    const b = consentFor('b');
+    const next = advanceConsent({ consent: a, consentQueue: [b] });
+    expect(next).toEqual({ consent: b, consentQueue: [] });
+    expect(advanceConsent(next)).toEqual({ consent: null, consentQueue: [] });
+  });
+
+  it('keeps both dialogs when two installs overlap', async () => {
+    usePluginUpdates.setState({ consent: null, consentQueue: [], updating: [] });
+    const second = { ...entry, id: 'other', name: 'Other' } as IndexEntry;
+    vi.mocked(invoke).mockImplementation(async (command: string, args?: unknown) => {
+      if (command === 'plugins_list') return [];
+      if (command === 'plugins_begin_install') {
+        const id = (args as { pluginId: string }).pluginId;
+        return { ...preview(false), token: `tok-${id}` };
+      }
+      return undefined;
+    });
+    await usePluginUpdates.getState().install(source, entry);
+    await usePluginUpdates.getState().install(source, second);
+    expect(usePluginUpdates.getState().consent?.token).toBe('tok-drops-farmer');
+    expect(usePluginUpdates.getState().consentQueue).toHaveLength(1);
+    await usePluginUpdates.getState().cancelConsent();
+    expect(usePluginUpdates.getState().consent?.token).toBe('tok-other');
+    await usePluginUpdates.getState().cancelConsent();
+    expect(usePluginUpdates.getState().consent).toBeNull();
   });
 });

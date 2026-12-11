@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
 
-use super::manifest::{PluginManifest, Tier};
+use super::manifest::{clean_keywords, PluginManifest, Tier};
 use super::registry::{self, GrantedCaps, InstalledPlugin, SourceEntry};
 use super::signing;
 
@@ -55,6 +55,9 @@ pub struct IndexEntry {
     pub host_min: String,
     #[serde(default)]
     pub released_at: Option<String>,
+    /// Words that find the plugin in search before it is installed.
+    #[serde(default)]
+    pub keywords: Vec<String>,
     pub author: IndexAuthor,
     pub artifact: IndexArtifact,
     // Marketplace metadata, all optional (additive index fields; see
@@ -172,8 +175,21 @@ pub struct IndexArtifact {
     pub signature_url: String,
 }
 
-async fn http_get_bytes(url: &str, cap: usize) -> Result<Vec<u8>> {
-    let response = crate::services::http::client()
+/// Where an install is, told to whoever shows it: phase and, while
+/// downloading, whole percent.
+pub type InstallProgress<'a> = &'a (dyn Fn(&'static str, Option<u8>) + Send + Sync);
+
+pub fn percent_of(done: usize, total: Option<u64>) -> Option<u8> {
+    let total = total.filter(|t| *t > 0)?;
+    Some(((done as u64 * 100) / total).min(100) as u8)
+}
+
+async fn http_get_bytes_with(
+    url: &str,
+    cap: usize,
+    mut on_percent: impl FnMut(Option<u8>),
+) -> Result<Vec<u8>> {
+    let mut response = crate::services::http::client()
         .get(url)
         .send()
         .await
@@ -181,14 +197,24 @@ async fn http_get_bytes(url: &str, cap: usize) -> Result<Vec<u8>> {
     if !response.status().is_success() {
         bail!("fetch failed for {url}: HTTP {}", response.status());
     }
-    let bytes = response
-        .bytes()
+    let total = response.content_length();
+    let mut bytes = Vec::with_capacity(total.unwrap_or(0).min(cap as u64) as usize);
+    while let Some(chunk) = response
+        .chunk()
         .await
-        .map_err(|e| anyhow!("read failed for {url}: {e}"))?;
-    if bytes.len() > cap {
-        bail!("{url} exceeds the {cap} byte limit");
+        .map_err(|e| anyhow!("read failed for {url}: {e}"))?
+    {
+        bytes.extend_from_slice(&chunk);
+        if bytes.len() > cap {
+            bail!("{url} exceeds the {cap} byte limit");
+        }
+        on_percent(percent_of(bytes.len(), total));
     }
-    Ok(bytes.to_vec())
+    Ok(bytes)
+}
+
+async fn http_get_bytes(url: &str, cap: usize) -> Result<Vec<u8>> {
+    http_get_bytes_with(url, cap, |_| {}).await
 }
 
 async fn http_get_text(url: &str, cap: usize) -> Result<String> {
@@ -292,6 +318,14 @@ pub async fn fetch_index_cached(url: &str, pinned_operator_key: &str) -> Result<
             }
         }
     }
+    fetch_index_fresh(url, pinned_operator_key).await
+}
+
+/// `fetch_index_cached` that always reads the source again and refreshes the
+/// cache with what came back.
+pub async fn fetch_index_fresh(url: &str, pinned_operator_key: &str) -> Result<IndexDoc> {
+    let key = (url.to_string(), pinned_operator_key.to_string());
+    let cache = BROWSE_INDEX_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
     let (doc, _) = fetch_index(url, Some(pinned_operator_key)).await?;
     let mut guard = cache.write().await;
     prune_and_cap(&mut guard, BROWSE_INDEX_CACHE_TTL, BROWSE_INDEX_CACHE_MAX);
@@ -386,7 +420,9 @@ pub async fn prepare_install(
     source: &SourceEntry,
     plugin_id: &str,
     pinned_author_key: Option<&str>,
+    progress: InstallProgress<'_>,
 ) -> Result<PreparedInstall> {
+    progress("downloading", Some(0));
     let (doc, operator_key) = fetch_index(&source.url, Some(&source.operator_pubkey)).await?;
     let repin_operator_key =
         (operator_key != source.operator_pubkey).then_some(operator_key.clone());
@@ -406,7 +442,15 @@ pub async fn prepare_install(
     let meta = entry
         .artifact_for_platform()
         .ok_or_else(|| anyhow!("'{plugin_id}' has no build for this platform"))?;
-    let artifact = http_get_bytes(&meta.url, MAX_ARTIFACT_BYTES).await?;
+    let mut last_percent = None;
+    let artifact = http_get_bytes_with(&meta.url, MAX_ARTIFACT_BYTES, |percent| {
+        if percent != last_percent {
+            last_percent = percent;
+            progress("downloading", percent);
+        }
+    })
+    .await?;
+    progress("checking", None);
     signing::check_sha256(&artifact, &meta.sha256)?;
     let signature = http_get_text(&meta.signature_url, 64 * 1024).await?;
 
@@ -522,33 +566,34 @@ fn record_from_manifest(
         .iter()
         .map(|k| (k.clone(), "always".to_string()))
         .collect();
-    InstalledPlugin {
-        id: manifest.id.clone(),
-        name: manifest.name.clone(),
-        version: manifest.version.clone(),
-        author: manifest.author.clone(),
-        tier: manifest.tier.clone(),
-        description: manifest.description.clone(),
-        homepage: manifest.homepage.clone(),
-        enabled: false,
-        source: source.to_string(),
-        kind: manifest.runtime.kind.clone(),
-        dir: dir.to_string_lossy().to_string(),
-        entry: manifest.runtime.entry.clone(),
-        ui_entry: manifest.runtime.ui_entry.clone(),
-        args: manifest.runtime.args.clone(),
-        granted: GrantedCaps {
-            events: manifest.capabilities.events.clone(),
-            host_methods: manifest.capabilities.host_methods.clone(),
-            credentials: manifest.capabilities.credentials.clone(),
-            network: manifest.capabilities.network.clone(),
-            ui: manifest.capabilities.ui.clone(),
-            actions: manifest.contributes.actions.clone(),
-            status: manifest.contributes.status.clone(),
-            provides: manifest.contributes.provides.clone(),
-        },
-        credential_consent,
-    }
+    let mut record = InstalledPlugin::blank(&manifest.id);
+    record.name = manifest.name.clone();
+    record.version = manifest.version.clone();
+    record.author = manifest.author.clone();
+    record.tier = manifest.tier.clone();
+    record.description = manifest.description.clone();
+    record.homepage = manifest.homepage.clone();
+    record.host_min = Some(manifest.host_min.clone());
+    record.home = manifest.contributes.home.clone();
+    record.keywords = clean_keywords(&manifest.contributes.keywords);
+    record.source = source.to_string();
+    record.kind = manifest.runtime.kind.clone();
+    record.dir = dir.to_string_lossy().to_string();
+    record.entry = manifest.runtime.entry.clone();
+    record.ui_entry = manifest.runtime.ui_entry.clone();
+    record.args = manifest.runtime.args.clone();
+    record.granted = GrantedCaps {
+        events: manifest.capabilities.events.clone(),
+        host_methods: manifest.capabilities.host_methods.clone(),
+        credentials: manifest.capabilities.credentials.clone(),
+        network: manifest.capabilities.network.clone(),
+        ui: manifest.capabilities.ui.clone(),
+        actions: manifest.contributes.actions.clone(),
+        status: manifest.contributes.status.clone(),
+        provides: manifest.contributes.provides.clone(),
+    };
+    record.credential_consent = credential_consent;
+    record
 }
 
 fn staging_dir(plugin_id: &str) -> Result<PathBuf> {
@@ -693,10 +738,11 @@ pub fn capability_diff(installed: Option<&InstalledPlugin>, incoming: &Installed
 }
 
 /// Carries what the viewer decided into the record an update installs: whether
-/// the plugin is on, and each credential's consent (a revoked one stays
-/// revoked; a kind the installed version never had keeps the fresh "always").
+/// the plugin is on (and why it is off, and whether its launch retry was
+/// used), and each credential's consent (a revoked one stays revoked; a kind
+/// the installed version never had keeps the fresh "always").
 pub fn carry_over_decisions(record: &mut InstalledPlugin, installed: &InstalledPlugin) {
-    record.enabled = installed.enabled;
+    record.carry_power_from(installed);
     for (kind, state) in record.credential_consent.iter_mut() {
         if let Some(previous) = installed.credential_consent.get(kind) {
             *state = previous.clone();
@@ -868,25 +914,19 @@ mod platform_filter_tests {
 mod update_tests {
     use super::*;
 
+    use crate::plugin_host::registry::{OffReason, Power};
+
     fn plugin(version: &str, granted: GrantedCaps) -> InstalledPlugin {
-        InstalledPlugin {
-            id: "drops-farmer".into(),
-            name: "Autopilot".into(),
-            version: version.into(),
-            author: "StreamNook".into(),
-            tier: "C".into(),
-            description: String::new(),
-            homepage: None,
-            enabled: true,
-            source: "https://index/a".into(),
-            kind: "process".into(),
-            dir: String::new(),
-            entry: "plugin.exe".into(),
-            ui_entry: None,
-            args: Vec::new(),
-            granted,
-            credential_consent: HashMap::new(),
-        }
+        let mut p = InstalledPlugin::blank("drops-farmer");
+        p.name = "Autopilot".into();
+        p.version = version.into();
+        p.author = "StreamNook".into();
+        p.tier = "C".into();
+        p.source = "https://index/a".into();
+        p.entry = "plugin.exe".into();
+        p.granted = granted;
+        p.set_power(Power::On);
+        p
     }
 
     fn caps() -> GrantedCaps {
@@ -1011,7 +1051,7 @@ mod update_tests {
         let mut installed = plugin("0.5.9", caps());
         installed.credential_consent.insert("twitch.android".into(), "revoked".into());
         let mut next = plugin("0.5.10", caps());
-        next.enabled = false;
+        next.set_power(Power::Off(OffReason::You));
         next.credential_consent.insert("twitch.android".into(), "always".into());
         carry_over_decisions(&mut next, &installed);
         assert_eq!(next.credential_consent["twitch.android"], "revoked");
@@ -1030,16 +1070,90 @@ mod update_tests {
     #[test]
     fn the_enabled_state_carries_over_both_ways() {
         let mut next = plugin("0.5.10", caps());
-        next.enabled = false;
+        next.set_power(Power::Off(OffReason::You));
         carry_over_decisions(&mut next, &plugin("0.5.9", caps()));
-        assert!(next.enabled);
+        assert!(next.is_enabled());
 
         let mut off = plugin("0.5.9", caps());
-        off.enabled = false;
+        off.set_power(Power::Off(OffReason::You));
         let mut next = plugin("0.5.10", caps());
-        next.enabled = true;
         carry_over_decisions(&mut next, &off);
-        assert!(!next.enabled);
+        assert!(!next.is_enabled());
+    }
+
+    #[test]
+    fn an_update_round_trips_every_user_decided_field() {
+        let mut installed = plugin("0.5.9", caps());
+        installed.set_power(Power::Off(OffReason::Crashed {
+            at: 7,
+            crashes: 4,
+            detail: "boom".into(),
+            retried: false,
+        }));
+        installed.set_power(Power::RetryAtLaunch);
+        installed.set_power(Power::Off(OffReason::Permission { what: "Twitch login".into() }));
+        let mut next = plugin("0.5.10", caps());
+        carry_over_decisions(&mut next, &installed);
+        assert!(!next.is_enabled());
+        assert_eq!(next.off_reason(), Some(&OffReason::Permission { what: "Twitch login".into() }));
+        assert!(next.retried_at_launch());
+    }
+
+    #[test]
+    fn update_over_crashed_turns_on() {
+        let mut installed = plugin("0.5.9", caps());
+        installed.set_power(Power::Off(OffReason::Crashed {
+            at: 7,
+            crashes: 4,
+            detail: String::new(),
+            retried: true,
+        }));
+        let mut next = plugin("0.5.10", caps());
+        carry_over_decisions(&mut next, &installed);
+        assert!(next.turn_on_if_crashed());
+        assert!(next.is_enabled());
+        assert!(!next.retried_at_launch());
+        let mut by_you = plugin("0.5.9", caps());
+        by_you.set_power(Power::Off(OffReason::You));
+        let mut next = plugin("0.5.10", caps());
+        carry_over_decisions(&mut next, &by_you);
+        assert!(!next.turn_on_if_crashed());
+        assert!(!next.is_enabled());
+    }
+
+    #[test]
+    fn a_new_record_takes_host_min_home_and_clean_keywords_from_the_manifest() {
+        let text = r#"
+id = "app.example.thing"
+name = "Thing"
+version = "1.0.0"
+author = "someone"
+tier = "A"
+description = "does a thing"
+host_min = "8.1.0"
+
+[runtime]
+kind = "process"
+entry = "thing.exe"
+
+[contributes]
+home = "drops.settings"
+keywords = ["drops", "BAD"]
+"#;
+        let manifest = PluginManifest::parse(text).unwrap();
+        let record = record_from_manifest(&manifest, "https://index/a", &PathBuf::from("/x"));
+        assert_eq!(record.host_min.as_deref(), Some("8.1.0"));
+        assert_eq!(record.home.as_deref(), Some("drops.settings"));
+        assert_eq!(record.keywords, vec!["drops"]);
+        assert!(!record.is_enabled());
+    }
+
+    #[test]
+    fn percent_of_is_whole_and_capped_and_needs_a_length() {
+        assert_eq!(percent_of(50, Some(200)), Some(25));
+        assert_eq!(percent_of(300, Some(200)), Some(100));
+        assert_eq!(percent_of(10, None), None);
+        assert_eq!(percent_of(10, Some(0)), None);
     }
 
     struct Dirs {

@@ -294,7 +294,7 @@ fn cap_for(state: &State<'_, AppState>, small: Option<bool>) -> Result<Option<u3
 
 /// The CODECS of the rendition a resolve picked: by its URL, else by its
 /// name, else the source tier for "best".
-fn variant_codecs(master: &str, url: &str, quality: &str) -> Option<String> {
+pub(crate) fn variant_codecs(master: &str, url: &str, quality: &str) -> Option<String> {
     let variants = tr::parse_master(master);
     let by_url = variants.iter().find(|v| v.url == url);
     let by_name = || variants.iter().find(|v| v.name.eq_ignore_ascii_case(quality));
@@ -330,7 +330,7 @@ fn codec_family(codecs: &str) -> Option<&'static str> {
 }
 
 /// Whether two renditions decode alike. Unknown on either side is not safe.
-fn same_codec_family(a: Option<&str>, b: Option<&str>) -> bool {
+pub(crate) fn same_codec_family(a: Option<&str>, b: Option<&str>) -> bool {
     match (a.and_then(codec_family), b.and_then(codec_family)) {
         (Some(x), Some(y)) => x == y,
         _ => false,
@@ -939,6 +939,7 @@ pub async fn stop_multi_nook(app: AppHandle, stream_id: String) -> Result<(), St
     crate::services::tiktok_relay::stop(&stream_id);
     crate::services::watch_minutes::remove_source(&crate::services::watch_minutes::tile_key(&stream_id));
     crate::services::watch_session::remove_playing_tile(&app, &stream_id);
+    crate::commands::streaming::tell_playback_ended_from_app(&app, &stream_id);
     MultiNookServer::stop_instance(&stream_id)
         .await
         .map_err(|e| e.to_string())
@@ -958,7 +959,20 @@ pub async fn stop_all_multi_nooks() -> Result<(), String> {
     );
     crate::services::watch_minutes::clear_tiles();
     crate::services::watch_session::clear_playing_tiles();
+    tell_every_tile_ended().await;
     MultiNookServer::stop_all().await.map_err(|e| e.to_string())
+}
+
+/// Each tile still running is told to the playback plugin as ended, before the
+/// relays go down. `stop_all_for_closed_main` reaches this through
+/// `stop_all_multi_nooks`.
+async fn tell_every_tile_ended() {
+    let Some(app) = crate::services::stream_server::app_handle() else {
+        return;
+    };
+    for stream_id in MultiNookServer::get_active_streams().await {
+        crate::commands::streaming::tell_playback_ended_from_app(&app, &stream_id);
+    }
 }
 
 /// The main window is gone, and its grid with it: every tile's relay stops
@@ -1027,6 +1041,7 @@ async fn start_promoted_relay(target: &PromotionTarget, probe_ll: bool) -> Resul
 #[tauri::command]
 pub async fn promote_multi_nook_tile(
     stream_id: String,
+    state: State<'_, AppState>,
 ) -> Result<Option<StreamStartResult>, String> {
     let Some(target) = MultiNookServer::promotion_target(&stream_id).await else {
         debug!(
@@ -1101,6 +1116,13 @@ pub async fn promote_multi_nook_tile(
     // live relay.
     if let Some(ref s) = status {
         crate::services::stream_server::set_solo_session(Some(s.channel.clone()));
+        if s.mode == "plugin" {
+            state.plugin_host.hand_back().rekey_note(
+                &stream_id,
+                crate::services::stream_server::SOLO_STREAM_ID,
+                &s.channel,
+            );
+        }
     }
 
     debug!(

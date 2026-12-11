@@ -3403,6 +3403,9 @@ pub fn run() {
             plugins_provides,
             plugins_report_stream_event,
             plugins_ui_bundle,
+            plugins_catalog,
+            plugins_refresh_catalog,
+            plugins_report_ui_load,
             // Localization
             get_locale_bundle,
         ])

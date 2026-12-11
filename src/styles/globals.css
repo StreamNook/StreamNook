@@ -3864,6 +3864,10 @@ html[data-blur="off"] .atm-frost {
    max is decided by DOM order, where the player (later in the page) beats the
    title bar. */
 :root {
+  --sn-z-marketplace: 50;
+  --sn-z-plugin-detail: 290;
+  --sn-z-plugin-sheet: 295;
+  --sn-z-plugin-consent: 300;
   --sn-z-player-fs: 10000000;          /* .plyr in full screen */
   --sn-z-player-fs-osd: 10000001;      /* volume readout */
   --sn-z-player-fs-chat: 10000002;     /* the full-screen chat column */

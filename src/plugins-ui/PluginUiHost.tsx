@@ -6,6 +6,7 @@
 import { useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useAppStore } from '../stores/AppStore';
+import { startInstalledPluginsSync } from '../stores/installedPluginsStore';
 import { syncUiPlugins } from './loader';
 
 const PluginUiHost = () => {
@@ -15,6 +16,7 @@ const PluginUiHost = () => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
     const onError = (message: string) => addToast(message, 'error');
+    const stopInstalledSync = startInstalledPluginsSync();
     void syncUiPlugins(onError);
     void listen('plugin://state-changed', () => {
       void syncUiPlugins(onError);
@@ -28,6 +30,7 @@ const PluginUiHost = () => {
     return () => {
       disposed = true;
       unlisten?.();
+      stopInstalledSync();
     };
     // Plugins stay loaded for the window's lifetime; the host component is
     // never unmounted, so no unload-on-cleanup is needed here.

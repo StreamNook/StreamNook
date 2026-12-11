@@ -1,6 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { PuzzlePiece } from 'phosphor-react';
-import { capabilityLines, ConsentSubject } from '../../types/plugins';
+import { capabilityLines, consentButtonLabel, ConsentSubject } from '../../types/plugins';
 import TierBadge from './TierBadge';
 
 // Canonical bevel recipe lives in globals.css as --bevel-tile.
@@ -16,12 +16,12 @@ interface Props {
 
 /**
  * Install / enable consent. Calm and capability-focused: it shows who made the
- * add-on, where it comes from, and exactly what it can do, then lets the user
- * confirm. Add-ons run as their own program; the capability list (including the
- * login-access note when relevant) is the contract.
+ * plugin, where it comes from, and exactly what it can do, then lets the user
+ * confirm. The capability list (including the login-access note when relevant)
+ * is the contract.
  */
 const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
-  const lines = subject ? capabilityLines(subject.caps) : [];
+  const lines = subject ? capabilityLines(subject.caps, subject.home) : [];
   const newTexts = new Set(subject?.newCaps ? capabilityLines(subject.newCaps).map((l) => l.text) : []);
   const fromCommunity = subject?.community ?? false;
 
@@ -33,7 +33,7 @@ const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.15 }}
-          className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 backdrop-blur-sm"
+          className="fixed inset-0 z-[var(--sn-z-plugin-consent)] flex items-center justify-center bg-black/60 backdrop-blur-sm"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
@@ -64,8 +64,7 @@ const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
             </div>
 
             <p className="mt-4 text-[13px] leading-relaxed text-textSecondary">
-              This add-on runs as its own program alongside StreamNook. It can do
-              the following:
+              It can do the following:
             </p>
 
             <div className="mt-3 rounded-lg bg-white/[0.03] py-1.5">
@@ -73,14 +72,10 @@ const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
                 <div key={line.text} className="flex items-baseline gap-2 px-3.5 py-1">
                   <span
                     className={`h-1 w-1 flex-shrink-0 translate-y-[-2px] rounded-full ${
-                      line.warning ? 'bg-amber-300' : 'bg-textMuted'
+                      line.warning ? 'bg-warning' : 'bg-textMuted'
                     }`}
                   />
-                  <span
-                    className={`text-[12.5px] leading-relaxed ${
-                      line.warning ? 'text-amber-200' : 'text-textPrimary'
-                    }`}
-                  >
+                  <span className="text-[12.5px] leading-relaxed text-textPrimary">
                     {line.text}
                   </span>
                   {newTexts.has(line.text) && (
@@ -92,7 +87,7 @@ const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
               ))}
               {lines.length === 0 && (
                 <div className="px-3.5 py-1.5 text-[12.5px] text-textSecondary">
-                  This add-on requests nothing from StreamNook.
+                  This plugin requests nothing from StreamNook.
                 </div>
               )}
             </div>
@@ -105,7 +100,7 @@ const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
 
             {fromCommunity && (
               <p className="mt-3 text-[12px] leading-relaxed text-textMuted">
-                Community sources aren't reviewed by StreamNook. Install add-ons from
+                Community sources aren't reviewed by StreamNook. Install plugins from
                 sources you trust.
               </p>
             )}
@@ -123,7 +118,7 @@ const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
                 onClick={onConfirm}
                 className="glass-button-secondary !bg-accent/15 px-4 py-2 text-[13px] font-medium text-textPrimary hover:!bg-accent/25"
               >
-                {subject.action}
+                {consentButtonLabel(subject.action)}
               </button>
             </div>
           </motion.div>

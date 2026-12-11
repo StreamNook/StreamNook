@@ -505,7 +505,7 @@ pub fn autopilot_uses_slot(plugin_running: bool, points_enabled: bool, mining_ac
 /// that provides `drops.missing-badges` and has its Twitch consent granted.
 pub fn registry_provider(registry: &Registry) -> (Provider, Option<(String, String)>) {
     let found = registry.plugins.iter().find(|p| {
-        p.enabled
+        (p.may_run() || (p.wants_launch_retry() && p.needs_app().is_none()))
             && p.kind == "process"
             && p.granted.provides.iter().any(|f| f == PROVIDER_FEATURE)
             && p.credential_consent
@@ -1409,33 +1409,28 @@ pub fn get_background_state(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::plugin_host::registry::{GrantedCaps, InstalledPlugin};
+    use crate::plugin_host::registry::{GrantedCaps, InstalledPlugin, Power};
     use serde_json::json;
 
     fn plugin(provides: &[&str], consent: &str, enabled: bool, kind: &str) -> InstalledPlugin {
         let mut credential_consent = std::collections::HashMap::new();
         credential_consent.insert("twitch.android".to_string(), consent.to_string());
-        InstalledPlugin {
-            id: "community.drops-farmer".into(),
-            name: "Autopilot".into(),
-            version: "0.6.0".into(),
-            author: "StreamNook".into(),
-            tier: "C".into(),
-            description: String::new(),
-            homepage: None,
-            enabled,
-            source: "local-dev".into(),
-            kind: kind.into(),
-            dir: String::new(),
-            entry: String::new(),
-            ui_entry: None,
-            args: vec![],
-            granted: GrantedCaps {
-                provides: provides.iter().map(|s| s.to_string()).collect(),
-                ..Default::default()
-            },
-            credential_consent,
+        let mut p = InstalledPlugin::blank("community.drops-farmer");
+        p.name = "Autopilot".into();
+        p.version = "0.6.0".into();
+        p.author = "StreamNook".into();
+        p.tier = "C".into();
+        p.source = "local-dev".into();
+        p.kind = kind.into();
+        p.granted = GrantedCaps {
+            provides: provides.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        };
+        p.credential_consent = credential_consent;
+        if enabled {
+            p.set_power(Power::On);
         }
+        p
     }
 
     // 21
@@ -1933,6 +1928,20 @@ mod tests {
                 "{provides:?} {consent} {enabled} {kind}"
             );
         }
+    }
+
+    #[test]
+    fn a_provider_that_needs_a_newer_app_is_not_ready_even_with_a_launch_retry_due() {
+        use crate::plugin_host::registry::OffReason;
+        let mut p = plugin(&["drops.missing-badges"], "always", false, "process");
+        p.set_power(Power::Off(OffReason::Crashed { at: 1, crashes: 4, detail: "x".into(), retried: false }));
+        let mut reg = Registry::default();
+        reg.plugins.push(p.clone());
+        assert_eq!(registry_provider(&reg).0, Provider::Ready, "a crashed provider with its retry due still counts");
+        p.host_min = Some("999.0.0".into());
+        let mut reg = Registry::default();
+        reg.plugins.push(p);
+        assert_eq!(registry_provider(&reg).0, Provider::NotReady);
     }
 
     // 29

@@ -39,6 +39,8 @@ export interface SlotContribution {
   label: string;
   Icon: React.ComponentType<{ size?: number | string; className?: string }>;
   Component: React.ComponentType;
+  /** The contribution draws its own header, so the host skips its label row. */
+  bare?: boolean;
 }
 
 /** A channel returned by the host's drops channel picker. */

@@ -797,6 +797,7 @@ pub fn set_app_handle(handle: crate::rt::AppHandle) {
 /// restart does not, which keeps a swap held across it.
 pub fn set_solo_session(channel: Option<String>) {
     *PENDING_SOLO_SWAP.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    *PENDING_SOLO_META.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *SOLO_CHANNEL.lock().unwrap_or_else(|e| e.into_inner()) = channel;
 }
 
@@ -823,25 +824,66 @@ pub async fn swap_upstream(playlist_url: String) -> Result<()> {
     swap_upstream_at(playlist_url, solo_parked()).await
 }
 
+/// What a swap says about the source it lands on, carried in the `ad-pivot`
+/// event so the player's note follows the new source.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SwapMeta {
+    pub mode: String,
+    pub entitled: bool,
+}
+
+/// `swap_upstream` for a swap that names its source (a hand-back to the core
+/// resolver or a re-adoption by a plugin).
+pub async fn swap_upstream_with(playlist_url: String, meta: SwapMeta) -> Result<()> {
+    swap_upstream_at_with(playlist_url, solo_parked(), Some(meta)).await
+}
+
 /// `swap_upstream`, given whether the stream is parked.
 async fn swap_upstream_at(playlist_url: String, parked: bool) -> Result<()> {
+    swap_upstream_at_with(playlist_url, parked, None).await
+}
+
+async fn swap_upstream_at_with(playlist_url: String, parked: bool, meta: Option<SwapMeta>) -> Result<()> {
     if !solo_session_active() {
         return Err(anyhow::anyhow!("no live solo relay session"));
     }
     let to_apply = {
         let mut slot = PENDING_SOLO_SWAP.lock().unwrap_or_else(|e| e.into_inner());
-        crate::services::ll_origin::hold_swap_if_parked(&mut slot, parked, playlist_url)
+        let mut held_meta = PENDING_SOLO_META.lock().unwrap_or_else(|e| e.into_inner());
+        let applied = crate::services::ll_origin::hold_swap_if_parked(&mut slot, parked, playlist_url);
+        *held_meta = if applied.is_none() { meta.clone() } else { None };
+        applied
     };
     let Some(playlist_url) = to_apply else {
         info!("[StreamServer] upstream swap held until playback resumes");
         return Ok(());
     };
-    swap_upstream_now(playlist_url).await
+    swap_upstream_now(playlist_url, meta).await
+}
+
+/// The `ad-pivot` event payload for a swap.
+pub fn pivot_payload(url: &str, channel: &str, meta: Option<&SwapMeta>) -> serde_json::Value {
+    let mut payload = serde_json::json!({ "url": url, "channel": channel });
+    if let (Some(meta), Some(map)) = (meta, payload.as_object_mut()) {
+        map.insert("mode".into(), serde_json::json!(meta.mode));
+        map.insert("entitled".into(), serde_json::json!(meta.entitled));
+    }
+    payload
+}
+
+/// The upstream playlist the solo relay serves right now.
+pub async fn solo_upstream() -> Option<String> {
+    PROXY_URL.lock().await.clone()
+}
+
+/// The app handle the relay emits through, once setup stored it.
+pub fn app_handle() -> Option<crate::rt::AppHandle> {
+    APP_HANDLE.get().cloned()
 }
 
 /// The swap itself: point the relay at `playlist_url` and tell the player to
 /// reload onto it.
-async fn swap_upstream_now(playlist_url: String) -> Result<()> {
+async fn swap_upstream_now(playlist_url: String, meta: Option<SwapMeta>) -> Result<()> {
     let channel = SOLO_CHANNEL
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -850,10 +892,7 @@ async fn swap_upstream_now(playlist_url: String) -> Result<()> {
     let port = StreamServer::start_proxy_server(playlist_url).await?;
     if let Some(app) = APP_HANDLE.get() {
         let url = crate::commands::streaming::local_player_url(port);
-        let _ = app.emit(
-            "ad-pivot",
-            serde_json::json!({ "url": url, "channel": channel }),
-        );
+        let _ = app.emit("ad-pivot", pivot_payload(&url, &channel, meta.as_ref()));
     }
     info!(
         "[StreamServer] {} upstream swapped by a playback plugin",
@@ -978,20 +1017,25 @@ pub(crate) fn note_solo_playlist_request() {
 /// player loads again (`run_pending_solo_swap`).
 static PENDING_SOLO_SWAP: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
+/// What the held swap says about its source, applied with it.
+static PENDING_SOLO_META: std::sync::Mutex<Option<SwapMeta>> = std::sync::Mutex::new(None);
+
 /// The swap held while the solo stream was parked, taken once it no longer is.
 /// A stream that is still parked keeps it.
-fn take_pending_solo_swap() -> Option<String> {
+fn take_pending_solo_swap() -> Option<(String, Option<SwapMeta>)> {
     let mut slot = PENDING_SOLO_SWAP.lock().unwrap_or_else(|e| e.into_inner());
-    crate::services::ll_origin::take_held_swap(&mut slot, solo_parked())
+    let url = crate::services::ll_origin::take_held_swap(&mut slot, solo_parked())?;
+    let meta = PENDING_SOLO_META.lock().unwrap_or_else(|e| e.into_inner()).take();
+    Some((url, meta))
 }
 
 /// Apply the swap held while the solo stream was parked, now that a player is
 /// loading again. Spawned, so the request that woke it is not delayed; the
 /// player reloads through the swap's normal `ad-pivot` event.
 fn run_pending_solo_swap() {
-    let Some(url) = take_pending_solo_swap() else { return };
+    let Some((url, meta)) = take_pending_solo_swap() else { return };
     tokio::spawn(async move {
-        if let Err(e) = swap_upstream_now(url).await {
+        if let Err(e) = swap_upstream_now(url, meta).await {
             warn!("[StreamServer] held upstream swap failed: {}", e);
         }
     });
@@ -2159,7 +2203,7 @@ mod relay_rewrite_tests {
 
         // A player loads again: the take hands it over once.
         note_solo_plain_request_at(crate::services::ll_origin::mono_ms());
-        assert_eq!(take_pending_solo_swap().as_deref(), Some(url.as_str()));
+        assert_eq!(take_pending_solo_swap().map(|(u, _)| u).as_deref(), Some(url.as_str()));
         assert_eq!(take_pending_solo_swap(), None);
 
         // Held again, a stop (or a new start) drops it.
@@ -2173,6 +2217,43 @@ mod relay_rewrite_tests {
         assert!(held().is_none());
 
         note_solo_plain_request_at(0);
+    }
+
+    #[test]
+    fn a_held_swap_keeps_its_mode_and_entitled() {
+        let _state = solo_state();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let url = "https://example.test/direct.m3u8".to_string();
+        let meta = SwapMeta { mode: "turbo".to_string(), entitled: true };
+
+        set_solo_session(Some("somechannel".to_string()));
+        rt.block_on(swap_upstream_at_with(url.clone(), true, Some(meta.clone()))).unwrap();
+
+        note_solo_plain_request_at(crate::services::ll_origin::mono_ms());
+        assert_eq!(take_pending_solo_swap(), Some((url.clone(), Some(meta))));
+
+        rt.block_on(swap_upstream_at_with(url.clone(), true, Some(SwapMeta { mode: "plugin".into(), entitled: false })))
+            .unwrap();
+        rt.block_on(swap_upstream_at(url, true)).unwrap();
+        note_solo_plain_request_at(crate::services::ll_origin::mono_ms());
+        assert_eq!(take_pending_solo_swap().map(|(_, m)| m), Some(None));
+
+        set_solo_session(None);
+        note_solo_plain_request_at(0);
+    }
+
+    #[test]
+    fn the_pivot_payload_names_the_source_only_when_the_swap_does() {
+        let plain = pivot_payload("http://localhost:1/s.m3u8", "somechannel", None);
+        assert!(plain.get("mode").is_none() && plain.get("entitled").is_none());
+        let named = pivot_payload(
+            "http://localhost:1/s.m3u8",
+            "somechannel",
+            Some(&SwapMeta { mode: "auth-only".into(), entitled: false }),
+        );
+        assert_eq!(named["mode"], "auth-only");
+        assert_eq!(named["entitled"], false);
+        assert_eq!(named["channel"], "somechannel");
     }
 
     #[test]

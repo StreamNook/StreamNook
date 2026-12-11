@@ -31,7 +31,17 @@ pub struct InstalledPlugin {
     pub description: String,
     #[serde(default)]
     pub homepage: Option<String>,
-    pub enabled: bool,
+    enabled: bool,
+    #[serde(default)]
+    off_reason: Option<OffReason>,
+    #[serde(default)]
+    retried_at_launch: bool,
+    #[serde(default)]
+    pub host_min: Option<String>,
+    #[serde(default)]
+    pub home: Option<String>,
+    #[serde(default)]
+    pub keywords: Vec<String>,
     /// Source index URL, or "local-dev" for a folder install.
     pub source: String,
     /// Runtime kind: "process" (separate executable) or "ui" (in-app module).
@@ -53,6 +63,137 @@ pub struct InstalledPlugin {
 
 fn default_kind() -> String {
     "process".to_string()
+}
+
+/// Why an installed plugin is not running. Written together with `enabled`
+/// by `InstalledPlugin::set_power`, so an off plugin always says why.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum OffReason {
+    You,
+    Crashed {
+        at: i64,
+        crashes: u32,
+        detail: String,
+        #[serde(default)]
+        retried: bool,
+    },
+    NeedsApp { version: String },
+    Permission { what: String },
+    Unknown,
+}
+
+/// The one way a plugin's on or off state changes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Power {
+    On,
+    /// The single automatic try at launch for a crash-stopped plugin.
+    RetryAtLaunch,
+    Off(OffReason),
+}
+
+impl InstalledPlugin {
+    /// An off record with nothing filled in; install code and test fixtures
+    /// start here and set the public fields they need.
+    pub fn blank(id: &str) -> Self {
+        Self {
+            id: id.to_string(),
+            name: id.to_string(),
+            version: "0.0.0".to_string(),
+            author: String::new(),
+            tier: "A".to_string(),
+            description: String::new(),
+            homepage: None,
+            enabled: false,
+            off_reason: None,
+            retried_at_launch: false,
+            host_min: None,
+            home: None,
+            keywords: Vec::new(),
+            source: String::new(),
+            kind: default_kind(),
+            dir: String::new(),
+            entry: String::new(),
+            ui_entry: None,
+            args: Vec::new(),
+            granted: GrantedCaps::default(),
+            credential_consent: HashMap::new(),
+        }
+    }
+
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    pub fn off_reason(&self) -> Option<&OffReason> {
+        self.off_reason.as_ref()
+    }
+
+    pub fn retried_at_launch(&self) -> bool {
+        self.retried_at_launch
+    }
+
+    pub fn set_power(&mut self, power: Power) {
+        match power {
+            Power::On => {
+                self.enabled = true;
+                self.off_reason = None;
+                self.retried_at_launch = false;
+            }
+            Power::RetryAtLaunch => {
+                self.enabled = true;
+                self.off_reason = None;
+                self.retried_at_launch = true;
+            }
+            Power::Off(reason) => {
+                self.enabled = false;
+                self.off_reason = Some(reason);
+            }
+        }
+    }
+
+    /// Carries what the viewer decided into an updated record: on or off, why,
+    /// and whether the launch retry was used.
+    pub fn carry_power_from(&mut self, installed: &InstalledPlugin) {
+        self.enabled = installed.enabled;
+        self.off_reason = installed.off_reason.clone();
+        self.retried_at_launch = installed.retried_at_launch;
+    }
+
+    /// An update installed over a crash-stopped plugin is the likely fix, so
+    /// it comes back on.
+    pub fn turn_on_if_crashed(&mut self) -> bool {
+        if !self.enabled && matches!(self.off_reason, Some(OffReason::Crashed { .. })) {
+            self.set_power(Power::On);
+            return true;
+        }
+        false
+    }
+
+    /// Off because of a crash, with the one launch retry still unused.
+    pub fn wants_launch_retry(&self) -> bool {
+        !self.enabled
+            && matches!(self.off_reason, Some(OffReason::Crashed { .. }))
+            && !self.retried_at_launch
+    }
+
+    /// The version the running app must reach before this plugin may run.
+    /// Computed every time, never persisted, so an app downgrade is covered.
+    pub fn needs_app(&self) -> Option<String> {
+        self.needs_app_at(env!("CARGO_PKG_VERSION"))
+    }
+
+    pub fn needs_app_at(&self, host_version: &str) -> Option<String> {
+        let min = self.host_min.as_deref()?;
+        let min_v = semver::Version::parse(min).ok()?;
+        let host_v = semver::Version::parse(host_version).ok()?;
+        (host_v < min_v).then(|| min.to_string())
+    }
+
+    /// Whether a supervisor may start this plugin right now.
+    pub fn may_run(&self) -> bool {
+        self.enabled && self.needs_app().is_none()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -206,6 +347,19 @@ pub fn panel_schema_exists(plugin_id: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Whether an uninstall would remove saved data of the plugin's own: a
+/// non-empty `data/` folder or saved panel values. Read-only, nothing is created.
+pub fn data_has_content(plugin_id: &str) -> bool {
+    let Ok(root) = cache_service::get_app_data_dir() else {
+        return false;
+    };
+    let dir = root.join("plugins").join(plugin_id);
+    let data_filled = std::fs::read_dir(dir.join("data"))
+        .map(|mut entries| entries.next().is_some())
+        .unwrap_or(false);
+    data_filled || dir.join("panel_values.json").exists()
+}
+
 pub fn panel_values_path(plugin_id: &str) -> Result<PathBuf> {
     Ok(plugin_state_dir(plugin_id)?.join("panel_values.json"))
 }
@@ -219,4 +373,120 @@ pub fn read_json_file(path: &PathBuf) -> Option<serde_json::Value> {
 pub fn write_json_file(path: &PathBuf, value: &serde_json::Value) -> Result<()> {
     std::fs::write(path, serde_json::to_string_pretty(value)?)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod power_tests {
+    use super::*;
+
+    fn crashed() -> OffReason {
+        OffReason::Crashed { at: 1, crashes: 4, detail: "x".into(), retried: false }
+    }
+
+    #[test]
+    fn user_off_writes_you_and_on_clears_it() {
+        let mut p = InstalledPlugin::blank("a.b");
+        p.set_power(Power::On);
+        p.set_power(Power::Off(OffReason::You));
+        assert!(!p.is_enabled());
+        assert_eq!(p.off_reason(), Some(&OffReason::You));
+        p.set_power(Power::On);
+        assert!(p.is_enabled());
+        assert_eq!(p.off_reason(), None);
+    }
+
+    #[test]
+    fn crash_budget_writes_crashed_with_time_and_count() {
+        let mut p = InstalledPlugin::blank("a.b");
+        p.set_power(Power::On);
+        p.set_power(Power::Off(crashed()));
+        assert!(matches!(
+            p.off_reason(),
+            Some(OffReason::Crashed { at: 1, crashes: 4, .. })
+        ));
+        assert!(p.wants_launch_retry());
+    }
+
+    #[test]
+    fn turn_on_resets_the_retry() {
+        let mut p = InstalledPlugin::blank("a.b");
+        p.set_power(Power::Off(crashed()));
+        p.set_power(Power::RetryAtLaunch);
+        assert!(p.retried_at_launch());
+        p.set_power(Power::Off(crashed()));
+        assert!(!p.wants_launch_retry());
+        p.set_power(Power::On);
+        assert!(!p.retried_at_launch());
+    }
+
+    #[test]
+    fn only_a_crash_stop_with_an_unused_retry_wants_one() {
+        let mut p = InstalledPlugin::blank("a.b");
+        p.set_power(Power::Off(OffReason::You));
+        assert!(!p.wants_launch_retry());
+        p.set_power(Power::Off(OffReason::Permission { what: "Twitch login".into() }));
+        assert!(!p.wants_launch_retry());
+    }
+
+    #[test]
+    fn host_min_above_app_reads_needs_app_and_is_not_spawned() {
+        let mut p = InstalledPlugin::blank("a.b");
+        p.host_min = Some("9.0.0".into());
+        p.set_power(Power::On);
+        assert_eq!(p.needs_app_at("8.9.4"), Some("9.0.0".to_string()));
+        assert!(p.needs_app_at("9.0.0").is_none());
+        assert!(!InstalledPlugin { host_min: Some("999.0.0".into()), ..p.clone() }.may_run());
+        p.host_min = None;
+        assert!(p.may_run());
+    }
+
+    #[test]
+    fn an_old_registry_file_without_the_new_fields_loads_and_round_trips() {
+        let old = r#"{ "plugins": [{
+            "id": "a.b", "name": "A", "version": "1.0.0", "author": "x", "tier": "A",
+            "description": "", "enabled": false, "source": "s", "dir": "d", "entry": "e",
+            "granted": {}
+        }] }"#;
+        let registry: Registry = serde_json::from_str(old).expect("old file loads");
+        let plugin = &registry.plugins[0];
+        assert!(!plugin.is_enabled());
+        assert_eq!(plugin.off_reason(), None);
+        assert!(plugin.home.is_none() && plugin.keywords.is_empty() && plugin.host_min.is_none());
+        let again: Registry =
+            serde_json::from_str(&serde_json::to_string(&registry).unwrap()).expect("round trip");
+        assert_eq!(again.plugins[0].id, "a.b");
+    }
+
+    #[test]
+    fn the_new_fields_survive_a_round_trip() {
+        let mut p = InstalledPlugin::blank("a.b");
+        p.home = Some("drops.settings".into());
+        p.keywords = vec!["drops".into()];
+        p.host_min = Some("8.9.5".into());
+        p.set_power(Power::Off(crashed()));
+        let back: InstalledPlugin = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert_eq!(back.home.as_deref(), Some("drops.settings"));
+        assert_eq!(back.keywords, vec!["drops"]);
+        assert_eq!(back.off_reason(), p.off_reason());
+    }
+
+    #[test]
+    fn no_other_file_in_the_host_assigns_enabled() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/plugin_host");
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            let name = path.file_name().unwrap().to_string_lossy().to_string();
+            if name == "registry.rs" || path.extension().map_or(true, |e| e != "rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            for line in text.lines() {
+                let code = line.trim_start();
+                assert!(
+                    !(code.contains(".enabled =") && !code.contains("==")),
+                    "{name} assigns `enabled` directly: {code}"
+                );
+            }
+        }
+    }
 }

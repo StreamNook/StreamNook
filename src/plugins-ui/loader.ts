@@ -18,6 +18,7 @@ export interface PluginInfoLite {
   kind?: string;
   has_ui?: boolean;
   enabled: boolean;
+  status?: { state: string };
 }
 
 interface LoadedUiPlugin {
@@ -31,7 +32,9 @@ export function planUiSync(
   loadedVersions: ReadonlyMap<string, string>,
   all: PluginInfoLite[],
 ): { unload: string[]; load: string[] } {
-  const wanted = all.filter((p) => p.enabled && (p.has_ui ?? p.kind === 'ui'));
+  const wanted = all.filter(
+    (p) => p.enabled && p.status?.state !== 'off' && (p.has_ui ?? p.kind === 'ui'),
+  );
   const stillValid = new Set(
     wanted.filter((p) => loadedVersions.get(p.id) === (p.version ?? '')).map((p) => p.id),
   );
@@ -42,6 +45,13 @@ export function planUiSync(
 }
 
 const loaded = new Map<string, LoadedUiPlugin>();
+const failedLoads = new Map<string, string>();
+
+function reportUiLoad(pluginId: string, ok: boolean, message: string | null): void {
+  invoke('plugins_report_ui_load', { pluginId, ok, message }).catch((err) => {
+    Logger.debug(`[PluginUi] could not report the load of ${pluginId}:`, err);
+  });
+}
 let syncing = false;
 let pendingResync = false;
 
@@ -107,11 +117,19 @@ export async function syncUiPlugins(onError?: (message: string) => void): Promis
       loaded.get(id)?.dispose();
       loaded.delete(id);
     }
+    for (const id of [...failedLoads.keys()]) {
+      if (!plan.load.includes(id)) failedLoads.delete(id);
+    }
     for (const id of plan.load) {
+      const version = all.find((p) => p.id === id)?.version ?? '';
+      if (failedLoads.get(id) === version) continue;
       try {
         loaded.set(id, await load(id, all.find((p) => p.id === id)?.version ?? ''));
+        reportUiLoad(id, true, null);
       } catch (err) {
         Logger.error(`[PluginUi] failed to load ${id}:`, err);
+        failedLoads.set(id, version);
+        reportUiLoad(id, false, String(err));
         onError?.(`Plugin "${all.find((p) => p.id === id)?.name ?? id}" failed to load`);
       }
     }

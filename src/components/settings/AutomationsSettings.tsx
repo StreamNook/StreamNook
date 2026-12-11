@@ -34,6 +34,7 @@ import RuleList, { RuleHeaderActions, TemplatePicker } from './automations/RuleL
 import ActivityCard from './automations/ActivityLog';
 import { RemindersGroup } from './automations/RemindersGroup';
 import { RuleEditor } from './automations/RuleEditor';
+import { DropsAutomationLink } from './automations/DropsAutomationLink';
 import {
   ErrorLine,
   FIELD,
@@ -480,6 +481,8 @@ const AutomationsSettings = () => {
           />
         </LimitsCard>
       </SettingsSection>
+
+      <DropsAutomationLink />
     </div>
   );
 };

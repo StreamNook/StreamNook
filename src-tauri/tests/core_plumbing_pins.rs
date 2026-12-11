@@ -355,7 +355,7 @@ fn the_host_side_tells_background_mode() {
     assert_eq!(
         process
             .matches(&format!(
-                "{removal}\n        // Whatever status this provider last sent no longer holds.\n        #[cfg(desktop)]\n        crate::services::background_mode::note_provider_stopped(&plugin_id);"
+                "{removal}\n        if let Ok(mut slots) = host.slot_values.lock() {{\n            slots.remove(&plugin_id);\n        }}\n        // Whatever status this provider last sent no longer holds.\n        #[cfg(desktop)]\n        crate::services::background_mode::note_provider_stopped(&plugin_id);"
             ))
             .count()
             + process

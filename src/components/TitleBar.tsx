@@ -64,7 +64,7 @@ const TitleBar = () => {
   // subscribing; state goes through a shallow-compared selector. This was a
   // whole-store subscription, so the title bar re-rendered on every unrelated
   // store tick.
-  const { openSettings, setShowDropsOverlay, setShowMarketplaceOverlay, setShowBadgesOverlay, toggleTheaterMode, toggleWindowFullscreen, toggleKeepOnTop } = useAppStore.getState();
+  const { openSettings, setShowDropsOverlay, setShowBadgesOverlay, toggleTheaterMode, toggleWindowFullscreen, toggleKeepOnTop } = useAppStore.getState();
   const { dropProgressActive, dropProgressComplete, dropsDoneKey, dropsOpen, isCommandPaletteOpen, isTheaterMode, streamUrl, currentMediaType, settings, updateInfo } = useAppStore(
     useShallow((s) => ({
       dropProgressActive: s.dropProgressActive,
@@ -937,11 +937,11 @@ const TitleBar = () => {
               // The drops button pulses while automation runs.
               // Silver = channel points only, Gold = drops only, Iridescent = both
               let automationTone: AutomationTone | null = null;
-              let title = 'Drops & Points';
+              let title = 'Drops';
 
               if (isBothActive) {
                 automationTone = 'iridescent';
-                title = 'Drops & Points (Both Active)';
+                title = 'Drops (Both Active)';
               } else if (dropProgressActive) {
                 automationTone = 'gold';
                 title = `Drops progress: ${progressPercent}%`;
@@ -949,7 +949,7 @@ const TitleBar = () => {
                 title = 'Drops complete — all rewards earned for this game';
               } else if (channelPointsActive) {
                 automationTone = 'silver';
-                title = 'Drops & Points (Channel Points Active)';
+                title = 'Drops (Channel Points Active)';
               }
 
               const isAnyAutomationActive = dropProgressActive || channelPointsActive;
@@ -1031,7 +1031,7 @@ const TitleBar = () => {
             )}
           </div>
 
-          {/* Marketplace Button — opens the plugin store. Badged when installed
+          {/* Marketplace Button: opens the plugin Marketplace. Badged when installed
               plugins have updates available, so users know without opening it. */}
           <Tooltip
             content={
@@ -1044,7 +1044,7 @@ const TitleBar = () => {
             <button
               onMouseEnter={() => prefetchOverlay('marketplace')}
               onFocus={() => prefetchOverlay('marketplace')}
-              onClick={() => setShowMarketplaceOverlay(true)}
+              onClick={() => useAppStore.getState().openMarketplace(pluginUpdateCount > 0 ? { tab: 'installed' } : undefined)}
               className="titlebar-icon-btn relative"
             >
               {/* A puzzle piece, not a shopfront. The button opens the plugin

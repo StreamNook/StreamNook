@@ -1,11 +1,11 @@
-import { X, Store } from 'lucide-react';
+import { PuzzlePiece, X } from 'phosphor-react';
 import { useAppStore } from '../stores/AppStore';
 import PluginsSettings from './settings/PluginsSettings';
 import { Tooltip } from './ui/Tooltip';
 import { motion, AnimatePresence } from 'framer-motion';
 
 /**
- * The plugin marketplace: a store for discovering, installing, and managing
+ * The plugin Marketplace: the place for discovering, installing, and managing
  * plugins, opened from the title bar. It hosts the full plugin manager, which
  * lives here rather than in Settings.
  */
@@ -22,7 +22,7 @@ export default function MarketplaceOverlay() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.15 }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-2xl"
+          className="fixed inset-0 z-[var(--sn-z-marketplace)] flex items-center justify-center bg-black/40 backdrop-blur-2xl"
         >
           <div
             className="absolute inset-0"
@@ -39,7 +39,7 @@ export default function MarketplaceOverlay() {
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-borderSubtle">
               <h2 className="text-lg font-semibold text-textPrimary flex items-center gap-2">
-                <Store size={20} className="text-accent" />
+                <PuzzlePiece size={20} className="text-accent" />
                 Marketplace
               </h2>
               <Tooltip content="Close" delay={200} side="left">

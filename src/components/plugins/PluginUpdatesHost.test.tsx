@@ -84,7 +84,7 @@ describe('the app-level host', () => {
       usePluginUpdates.getState().openChanges('drops-farmer', 'Autopilot');
     });
     const sheet = host.querySelector('[data-plugin-changes-sheet]') as HTMLElement;
-    expect(sheet.className).toContain('z-[295]');
+    expect(sheet.className).toContain('z-[var(--sn-z-plugin-sheet)]');
   });
 
   it('closes on its backdrop and through closeLayersOverHome\'s store', async () => {

@@ -11,11 +11,13 @@ import {
   Plus,
   PuzzlePiece,
   Scroll,
-  SlidersHorizontal,
   Trash,
 } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
-import { usePluginUpdates } from '../../stores/pluginUpdatesStore';
+import { useInstalledPlugins } from '../../stores/installedPluginsStore';
+import { OpenHomeButton, PluginStatusLine, PluginSwitch, uninstallCopy } from '../plugins/pluginParts';
+import { installProgressLabel, usePluginUpdates } from '../../stores/pluginUpdatesStore';
+import { refreshCatalogIfStale, usePluginCatalog } from '../../stores/pluginCatalogStore';
 import PluginChanges from '../plugins/PluginChanges';
 import PluginUpdateLine from '../plugins/PluginUpdateLine';
 import { SettingsSection } from './_primitives';
@@ -30,11 +32,11 @@ import InstalledBadge from '../plugins/InstalledBadge';
 import { usePluginUiRegistry } from '../../plugins-ui/registry';
 import {
   capabilityLines,
+  CatalogEntry,
   compareVersions,
   IndexEntry,
   PluginInfo,
   SourceInfo,
-  SourceListing,
 } from '../../types/plugins';
 import { Logger } from '../../utils/logger';
 
@@ -57,22 +59,6 @@ function osName(platformKey: string): string {
 // Canonical bevel recipe lives in globals.css as --bevel-tile.
 const TILE_BEVEL = 'var(--bevel-tile)';
 
-const Toggle = ({ enabled, onChange }: { enabled: boolean; onChange: () => void }) => (
-  <button
-    type="button"
-    onClick={onChange}
-    className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
-      enabled ? 'bg-accent' : 'bg-gray-600'
-    }`}
-  >
-    <span
-      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-        enabled ? 'translate-x-6' : 'translate-x-1'
-      }`}
-    />
-  </button>
-);
-
 /** Quiet icon button used in card action clusters. */
 const IconAction = ({
   hint,
@@ -93,7 +79,7 @@ const IconAction = ({
       onClick={onClick}
       className={`rounded-md p-1.5 transition-colors ${
         danger
-          ? 'text-textMuted hover:bg-red-500/10 hover:text-red-300'
+          ? 'text-textMuted hover:bg-white/[0.06] hover:text-textPrimary'
           : active
             ? 'bg-white/[0.06] text-textPrimary'
             : 'text-textMuted hover:bg-white/[0.06] hover:text-textPrimary'
@@ -153,19 +139,9 @@ const Hairline = () => <div className="mx-3 my-1 h-px bg-white/[0.06]" />;
 // Module-level SWR cache so reopening Marketplace paints installed plugins and
 // the catalog immediately while refreshing sources in parallel in the background.
 const marketplaceCache: {
-  plugins: PluginInfo[];
   sources: SourceInfo[];
-  catalog: { entry: IndexEntry; source: SourceInfo }[];
-  otherPlatformOnly: number;
-  sourcesReached: number;
-  platformKey: string;
 } = {
-  plugins: [],
   sources: [],
-  catalog: [],
-  otherPlatformOnly: 0,
-  sourcesReached: 0,
-  platformKey: '',
 };
 
 const PluginsSettings = () => {
@@ -173,14 +149,15 @@ const PluginsSettings = () => {
   // Settings panels contributed by loaded ui plugins (the in-process
   // equivalent of a process plugin's host-rendered panel).
   const uiSettingsPanels = usePluginUiRegistry((s) => s.settingsPanels);
-  const [plugins, setPlugins] = useState<PluginInfo[]>(() => marketplaceCache.plugins);
+  const plugins = useInstalledPlugins((s) => s.plugins);
   const [sources, setSources] = useState<SourceInfo[]>(() => marketplaceCache.sources);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState<string | null>(null);
-  const [catalog, setCatalog] = useState<{ entry: IndexEntry; source: SourceInfo }[]>(() => marketplaceCache.catalog);
   const [search, setSearch] = useState('');
-  const [tab, setTab] = useState<'discover' | 'installed' | 'sources'>('discover');
-  const [detail, setDetail] = useState<{ entry: IndexEntry; source: SourceInfo } | null>(null);
+  const [tab, setTab] = useState<'discover' | 'installed' | 'sources'>(
+    () => useAppStore.getState().marketplaceRequest?.tab ?? (usePluginUpdates.getState().updates.length > 0 ? 'installed' : 'discover')
+  );
+  const [detail, setDetail] = useState<{ entry: CatalogEntry; source: SourceInfo } | null>(null);
   const [newSourceUrl, setNewSourceUrl] = useState('');
   const [showAddSource, setShowAddSource] = useState(false);
   const [confirmSourceUrl, setConfirmSourceUrl] = useState<string | null>(null);
@@ -195,19 +172,18 @@ const PluginsSettings = () => {
   const [whatsNewOpen, setWhatsNewOpen] = useState<string | null>(null);
   const install = usePluginUpdates((s) => s.install);
   const updating = usePluginUpdates((s) => s.updating);
+  const progress = usePluginUpdates((s) => s.progress);
   const updatedTo = usePluginUpdates((s) => s.updated);
   const revision = usePluginUpdates((s) => s.revision);
   const openChanges = usePluginUpdates((s) => s.openChanges);
 
   const refresh = useCallback(async () => {
     try {
-      const [pluginList, sourceList] = await Promise.all([
-        invoke<PluginInfo[]>('plugins_list'),
+      const [, sourceList] = await Promise.all([
+        useInstalledPlugins.getState().refresh(),
         invoke<SourceInfo[]>('plugins_sources'),
       ]);
-      marketplaceCache.plugins = pluginList;
       marketplaceCache.sources = sourceList;
-      setPlugins(pluginList);
       setSources(sourceList);
     } catch (err) {
       Logger.error('[Plugins] refresh failed:', err);
@@ -222,7 +198,7 @@ const PluginsSettings = () => {
     let disposed = false;
     const unlisteners: (() => void)[] = [];
     const setup = async () => {
-      for (const eventName of ['plugin://state-changed', 'plugin://panels-changed']) {
+      for (const eventName of ['plugin://state-changed', 'plugin://summary-changed', 'plugin://panels-changed']) {
         const un = await listen(eventName, () => refresh());
         if (disposed) un();
         else unlisteners.push(un);
@@ -235,74 +211,48 @@ const PluginsSettings = () => {
     };
   }, [refresh]);
 
-  // Re-fetch every source on a timer while the marketplace is open, so a
-  // plugin published to the index shows up on its own without reopening or
-  // restarting (bounded by the source CDN's cache, ~minutes). `catalogTick`
-  // also lets a manual refresh force it.
-  const [catalogTick, setCatalogTick] = useState(0);
-  // How many catalogue entries exist but are not built for this platform, how
-  // many sources answered at all, and the os-arch the filter used. Together
-  // these decide which empty state the Discover tab shows.
-  const [otherPlatformOnly, setOtherPlatformOnly] = useState(() => marketplaceCache.otherPlatformOnly);
-  const [sourcesReached, setSourcesReached] = useState(() => marketplaceCache.sourcesReached);
-  const [platformKey, setPlatformKey] = useState(() => marketplaceCache.platformKey);
+  const catalogData = usePluginCatalog((s) => s.catalog);
+  const catalog = useMemo(() => {
+    const byUrl = new Map(sources.map((s) => [s.url, s]));
+    const seen = new Set<string>();
+    const merged: { entry: CatalogEntry; source: SourceInfo }[] = [];
+    for (const listed of catalogData?.sources ?? []) {
+      const source: SourceInfo = byUrl.get(listed.url) ?? {
+        url: listed.url,
+        name: listed.name,
+        operator: '',
+        fingerprint: '',
+        official: listed.official,
+      };
+      for (const entry of listed.entries) {
+        if (seen.has(entry.id)) continue;
+        seen.add(entry.id);
+        merged.push({ entry, source });
+      }
+    }
+    return merged;
+  }, [catalogData, sources]);
+  const otherPlatformOnly = (catalogData?.sources ?? []).reduce((n, s) => n + s.unavailableHere, 0);
+  const sourcesReached = (catalogData?.sources ?? []).filter((s) => !s.error).length;
+  const platformKey = catalogData?.sources.find((s) => s.platform)?.platform ?? '';
+
   useEffect(() => {
-    const id = window.setInterval(() => setCatalogTick((t) => t + 1), 60_000);
-    return () => window.clearInterval(id);
+    void refreshCatalogIfStale();
   }, []);
 
-  // Aggregate every source's listings into one searchable catalog, so the
-  // store shows all approved plugins up front (official source first, so it
-  // wins when the same plugin id appears in more than one source). Fetch all
-  // sources in parallel, then merge in official-first order.
+  const marketplaceRequest = useAppStore((s) => s.marketplaceRequest);
   useEffect(() => {
-    if (sources.length === 0) return;
-    let cancelled = false;
-    (async () => {
-      const ordered = [...sources].sort((a, b) => Number(b.official) - Number(a.official));
-      const settled = await Promise.allSettled(
-        ordered.map((source) =>
-          invoke<SourceListing>('plugins_browse_source', { url: source.url }).then((listing) => ({
-            source,
-            listing,
-          })),
-        ),
-      );
-      const combined: { entry: IndexEntry; source: SourceInfo }[] = [];
-      const seen = new Set<string>();
-      // Plugins that exist but have no build for this platform. Counted so the
-      // empty state can say which of the two empty states this is, rather than
-      // blaming the user's network for a catalogue that loaded perfectly.
-      let elsewhere = 0;
-      let reached = 0;
-      let platform = '';
-      for (const result of settled) {
-        if (result.status !== 'fulfilled') continue;
-        const { source, listing } = result.value;
-        reached += 1;
-        elsewhere += listing.unavailableHere;
-        platform = listing.platform || platform;
-        for (const entry of listing.entries) {
-          if (seen.has(entry.id)) continue;
-          seen.add(entry.id);
-          combined.push({ entry, source });
-        }
-      }
-      if (!cancelled) {
-        marketplaceCache.catalog = combined;
-        marketplaceCache.otherPlatformOnly = elsewhere;
-        marketplaceCache.sourcesReached = reached;
-        marketplaceCache.platformKey = platform;
-        setCatalog(combined);
-        setOtherPlatformOnly(elsewhere);
-        setSourcesReached(reached);
-        setPlatformKey(platform);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [sources, catalogTick]);
+    if (!marketplaceRequest) return;
+    setTab(marketplaceRequest.tab);
+    const wanted = marketplaceRequest.detail ? marketplaceRequest.pluginId : undefined;
+    if (wanted) {
+      const found = catalog.find((c) => c.entry.id === wanted);
+      if (found) setDetail(found);
+    }
+    if (!marketplaceRequest.expand && (!wanted || catalog.length > 0)) {
+      useAppStore.getState().clearMarketplaceRequest();
+    }
+  }, [marketplaceRequest, catalog]);
 
   const filteredCatalog = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -320,40 +270,26 @@ const PluginsSettings = () => {
     addToast(String(err), 'error');
   };
 
-  const setEnabled = async (plugin: PluginInfo, enabled: boolean) => {
-    const apply = async () => {
-      try {
-        await invoke('plugins_set_enabled', { pluginId: plugin.id, enabled });
-        await refresh();
-      } catch (err) {
-        fail(err);
-      }
-    };
-    // Index installs consent at install time. Local-dev folders skip that
-    // step, so they get a one-time consent on first enable (per id+version).
-    const devConsentKey = `plugin-consent:${plugin.id}@${plugin.version}`;
-    const needsDialog =
-      enabled && plugin.source === 'local-dev' && !localStorage.getItem(devConsentKey);
-    if (needsDialog) {
-      setConsent({
-        subject: {
-          name: plugin.name,
-          author: plugin.author,
-          version: plugin.version,
-          tier: plugin.tier,
-          caps: plugin.granted,
-          sourceName: plugin.source === 'local-dev' ? 'a local folder' : plugin.source,
-          community: false,
-          action: 'Enable',
-        },
-        proceed: async () => {
-          localStorage.setItem(devConsentKey, '1');
-          await apply();
-        },
-      });
-    } else {
-      await apply();
+  useEffect(() => {
+    const expand = marketplaceRequest?.expand;
+    if (!expand) return;
+    const target = plugins.find((p) => p.id === expand);
+    if (!target) return;
+    const hasOwnPanel = !target.home && (target.has_panel || !!uiSettingsPanels[target.id]);
+    setExpanded(hasOwnPanel ? null : expand);
+    setPanelOpen(hasOwnPanel ? expand : null);
+    useAppStore.getState().clearMarketplaceRequest();
+  }, [marketplaceRequest, plugins, uiSettingsPanels]);
+
+  const pendingUpdates = useMemo(
+    () => catalog.filter((c) => c.entry.update === 'available' && plugins.some((p) => p.id === c.entry.id)),
+    [catalog, plugins],
+  );
+  const updateAll = async () => {
+    for (const { source, entry } of pendingUpdates) {
+      await install(source, entry);
     }
+    await refresh();
   };
 
   const installFromSource = async (source: SourceInfo, entry: IndexEntry) => {
@@ -485,12 +421,20 @@ const PluginsSettings = () => {
                 installedPlugin && compareVersions(entry.version, installedPlugin.version) > 0
               );
               const isCurrent = Boolean(installedPlugin) && !hasUpdate;
+              const isBusy = updating.includes(entry.id);
               return (
-                <button
+                <div
                   key={entry.id}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setDetail({ entry, source })}
-                  className="flex flex-col rounded-xl border border-white/5 bg-white/[0.03] p-3.5 text-left transition-colors hover:bg-white/[0.06]"
+                  onKeyDown={(e) => {
+                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      setDetail({ entry, source });
+                    }
+                  }}
+                  className="flex cursor-pointer flex-col rounded-xl border border-white/5 bg-white/[0.03] p-3.5 text-left transition-colors hover:bg-white/[0.06]"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
@@ -530,12 +474,26 @@ const PluginsSettings = () => {
                     {isCurrent ? (
                       <InstalledBadge />
                     ) : (
-                      <span className="glass-button-static px-2.5 py-1 text-[11px] font-medium text-accent">
-                        {hasUpdate ? 'Update' : 'Get'}
-                      </span>
+                      <button
+                        type="button"
+                        disabled={isBusy || Boolean(entry.needs_app)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void installFromSource(source, entry);
+                        }}
+                        className="glass-button px-2.5 py-1 text-[11px] font-medium text-accent disabled:cursor-default disabled:text-textMuted"
+                      >
+                        {entry.needs_app
+                          ? `Needs StreamNook ${entry.needs_app}`
+                          : isBusy
+                            ? installProgressLabel(progress[entry.id])
+                            : hasUpdate
+                              ? 'Update'
+                              : 'Get'}
+                      </button>
                     )}
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
@@ -551,23 +509,32 @@ const PluginsSettings = () => {
           >
             <PuzzlePiece className="h-6 w-6 text-textPrimary" />
           </div>
-          <h2 className="text-[16px] font-semibold text-textPrimary">Nothing installed yet</h2>
+          <h2 className="text-[16px] font-semibold text-textPrimary">Nothing installed yet.</h2>
           <p className="mt-1.5 max-w-[400px] text-[13px] leading-relaxed text-textSecondary">
-            Plugins are separate programs StreamNook starts and supervises. Browse
-            the store to add one; it only ever gets the capabilities you grant it,
-            and you turn it on here when you're ready.
+            Find plugins in Discover.
           </p>
           <div className="mt-5 flex gap-2">
-            <Chip label="Browse the store" emphasis onClick={() => setTab('discover')} />
+            <Chip label="Open Discover" emphasis onClick={() => setTab('discover')} />
             <Chip label="Manage sources" onClick={() => setTab('sources')} />
           </div>
         </div>
       ) : (
         <SettingsSection
           label="Installed"
-          description="The plugins you have added. Each one runs as its own process and can only do what its card lists, and you can take any permission back here."
+          description="Plugins add features to StreamNook. Each one can only do what its card lists."
           bare
         >
+          {pendingUpdates.length >= 2 && (
+            <div className="glass-panel flex items-center justify-between gap-3 rounded-lg px-4 py-3">
+              <span className="text-[13px] text-textPrimary">{`${pendingUpdates.length} plugins have updates`}</span>
+              <Chip
+                label="Update all"
+                emphasis
+                disabled={pendingUpdates.some((u) => updating.includes(u.entry.id))}
+                onClick={() => void updateAll()}
+              />
+            </div>
+          )}
           {plugins.map((plugin) => {
             const isExpanded = expanded === plugin.id;
             const isPanelOpen = panelOpen === plugin.id;
@@ -575,7 +542,8 @@ const PluginsSettings = () => {
             // (process plugins, has_panel) or by contributing its own
             // component (ui plugins, registered while loaded).
             const UiSettingsPanel = uiSettingsPanels[plugin.id];
-            const hasSettings = (plugin.has_panel || !!UiSettingsPanel) && plugin.enabled;
+            const hasSettings =
+              !plugin.home && (plugin.has_panel || !!UiSettingsPanel) && plugin.status.state !== 'off';
             // Official-ness isn't stored on the installed record; derive it
             // from the source the plugin came from (built-in source = official).
             const pluginOfficial =
@@ -584,9 +552,9 @@ const PluginsSettings = () => {
             // version of this installed plugin. Surfacing it here (the Installed
             // tab) means users update their own plugins without hunting for them
             // in a large Discover catalog.
-            const updateMatch = catalog.find(
-              (c) => c.entry.id === plugin.id && compareVersions(c.entry.version, plugin.version) > 0,
-            );
+            const listed = catalog.find((c) => c.entry.id === plugin.id);
+            const updateMatch = listed?.entry.update === 'available' ? listed : undefined;
+            const updateNeedsApp = listed?.entry.update === 'needs_app' ? listed.entry.needs_app : null;
             const isUpdating = updating.includes(plugin.id);
             return (
               <div key={plugin.id} className="glass-panel rounded-lg p-4">
@@ -604,14 +572,11 @@ const PluginsSettings = () => {
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-textSecondary">
-                      {plugin.running && (
-                        <span className="inline-block h-1.5 w-1.5 flex-shrink-0 rounded-full bg-emerald-400" />
-                      )}
-                      <span className="flex-shrink-0">
-                        {plugin.running ? 'Running' : plugin.enabled ? 'Starting' : 'Off'} · v
-                        {plugin.version} by
-                      </span>
+                    <div className="mt-0.5">
+                      <PluginStatusLine plugin={plugin} />
+                    </div>
+                    <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-textMuted">
+                      <span className="flex-shrink-0">v{plugin.version} by</span>
                       <PluginIcon
                         official={pluginOfficial}
                         author={plugin.author}
@@ -623,17 +588,19 @@ const PluginsSettings = () => {
                     </p>
                   </div>
                   <div className="flex flex-shrink-0 items-center gap-0.5">
+                    <OpenHomeButton plugin={plugin} />
                     {hasSettings && (
-                      <IconAction
-                        hint="Plugin settings"
-                        active={isPanelOpen}
+                      <button
+                        type="button"
+                        aria-expanded={isPanelOpen}
                         onClick={() => {
                           setPanelOpen(isPanelOpen ? null : plugin.id);
                           if (!isPanelOpen) setExpanded(null);
                         }}
+                        className="flex flex-shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
                       >
-                        <SlidersHorizontal size={15} />
-                      </IconAction>
+                        Settings
+                      </button>
                     )}
                     <IconAction
                       hint={isExpanded ? 'Hide details' : 'Details'}
@@ -659,13 +626,16 @@ const PluginsSettings = () => {
                       <Trash size={14} />
                     </IconAction>
                     <div className="ml-2">
-                      <Toggle
-                        enabled={plugin.enabled}
-                        onChange={() => setEnabled(plugin, !plugin.enabled)}
-                      />
+                      <PluginSwitch plugin={plugin} />
                     </div>
                   </div>
                 </div>
+
+                {updateNeedsApp && !updateMatch && (
+                  <div className="mt-2.5 border-t border-white/[0.06] pt-2.5 text-[12px] text-textSecondary">
+                    {`Needs StreamNook ${updateNeedsApp}`}
+                  </div>
+                )}
 
                 {updateMatch && (
                   <PluginUpdateLine
@@ -702,16 +672,16 @@ const PluginsSettings = () => {
                 </Reveal>
 
                 <Reveal open={confirmUninstall === plugin.id}>
-                  <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-red-400/20 bg-red-500/10 px-3 py-2">
-                    <span className="text-[12px] text-red-200">
-                      Uninstall {plugin.name} and delete its local state?
+                  <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2">
+                    <span className="text-[12px] text-textPrimary">
+                      {uninstallCopy(plugin)}
                     </span>
                     <div className="flex flex-shrink-0 gap-2">
                       <Chip label="Cancel" onClick={() => setConfirmUninstall(null)} />
                       <button
                         type="button"
                         onClick={() => uninstall(plugin.id)}
-                        className="rounded-lg border border-red-400/25 bg-red-500/20 px-3 py-1.5 text-[12px] font-medium text-red-200 transition-colors hover:bg-red-500/30"
+                        className="rounded-lg border border-white/10 bg-white/10 px-3 py-1.5 text-[12px] font-medium text-textPrimary transition-colors hover:bg-white/15"
                       >
                         Uninstall
                       </button>
@@ -731,13 +701,11 @@ const PluginsSettings = () => {
                       <div key={line.text} className="flex items-baseline gap-2 px-3 py-1">
                         <span
                           className={`h-1 w-1 flex-shrink-0 translate-y-[-2px] rounded-full ${
-                            line.warning ? 'bg-red-300' : 'bg-textMuted'
+                            line.warning ? 'bg-warning' : 'bg-textMuted'
                           }`}
                         />
                         <span
-                          className={`text-[12px] leading-relaxed ${
-                            line.warning ? 'text-red-300' : 'text-textSecondary'
-                          }`}
+                          className="text-[12px] leading-relaxed text-textSecondary"
                         >
                           {line.text}
                         </span>
@@ -755,7 +723,7 @@ const PluginsSettings = () => {
                               className="flex items-center justify-between gap-3 px-3 py-1.5"
                             >
                               <span className="flex items-center gap-2 text-[12px] text-textSecondary">
-                                <Key size={12} className="flex-shrink-0 text-red-300" />
+                                <Key size={12} className="flex-shrink-0 text-warning" />
                                 <span>
                                   Twitch login · {state === 'revoked' ? 'revoked' : 'allowed'}
                                 </span>
@@ -917,7 +885,7 @@ const PluginsSettings = () => {
                   signing key is verified and pinned when it's added; future updates
                   must be signed with the same key.
                 </p>
-                <p className="mt-1.5 truncate font-mono text-[11px] text-amber-200/70">
+                <p className="mt-1.5 truncate font-mono text-[11px] text-textMuted">
                   {confirmSourceUrl}
                 </p>
                 <div className="mt-2.5 flex justify-end gap-2">
@@ -926,7 +894,7 @@ const PluginsSettings = () => {
                     type="button"
                     disabled={busy}
                     onClick={addSource}
-                    className="rounded-lg border border-amber-400/25 bg-amber-500/20 px-3 py-1.5 text-[12px] font-medium text-amber-200 transition-colors hover:bg-amber-500/30"
+                    className="rounded-lg border border-accent/25 bg-accent/15 px-3 py-1.5 text-[12px] font-medium text-textPrimary transition-colors hover:bg-accent/25"
                   >
                     Add source
                   </button>
@@ -944,7 +912,7 @@ const PluginsSettings = () => {
       {/* Develop */}
       <SettingsSection
         label="Develop"
-        description="Load a plugin you are building straight from its folder (the one containing plugin.toml). It shows as Dev, skips signature checks, and still asks for the same permissions as a store plugin."
+        description="Load a plugin you are building straight from its folder (the one containing plugin.toml). It shows as Dev, skips signature checks, and still asks for the same permissions as any other plugin."
         bare
       >
         {showDevelop || localDir ? (
@@ -980,12 +948,11 @@ const PluginsSettings = () => {
         entry={detail?.entry ?? null}
         sourceName={detail?.source.name ?? ''}
         installed={plugins.find((p) => p.id === detail?.entry.id)}
-        busy={busy || (detail ? updating.includes(detail.entry.id) : false)}
+        busy={busy}
         onClose={() => setDetail(null)}
         onInstall={(entry) => {
           const source = detail?.source;
-          setDetail(null);
-          if (source) installFromSource(source, entry);
+          if (source) void installFromSource(source, entry);
         }}
       />
 

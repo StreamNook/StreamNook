@@ -66,6 +66,7 @@ import { getLocaleSnapshot, t } from '../i18n';
 import { setAppLanguage } from '../i18n/setAppLanguage';
 import { isTwitchStream, streamProvider, streamThumbnail } from './streamProvider';
 import { makeKey } from './providerKey';
+import { currentPluginHits, openPluginTarget, pluginUpdateCount } from './pluginSearch';
 import { isMainWindow } from './platform';
 import { openStreamInMultiNook } from './openInMultiNook';
 import { mergeSearchBatches, searchPlatforms, type SearchBatch } from '../services/platformSearch';
@@ -262,6 +263,8 @@ export interface PaletteItem {
   initial?: string;
   icon?: PaletteIcon;
   keywords?: string;
+  /** Matches only on its name or keywords, never by loose letter order. */
+  strict?: boolean;
   exactNames?: string[];
   run: () => void | Promise<void>;
   score?: number;
@@ -525,7 +528,7 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     {
       id: 'qa.openDrops',
       section: 'Quick Actions',
-      title: 'Open Drops center',
+      title: 'Open Drops',
       subtitle: 'Active campaigns, claimed rewards, automation status',
       keywords: 'drops campaigns rewards automation inventory',
       icon: { kind: 'lucide', name: 'gift' },
@@ -1165,9 +1168,8 @@ interface SettingsEntry {
 // `sectionId` its DOM id (so the palette scrolls to it, not just the tab).
 // `keywords` is the only match surface here, so pack synonyms in. Keep in sync
 // with SETTINGS_INDEX in src/components/settings/searchIndex.ts.
-// Profile and Plugins are intentionally absent: Profile uses no <SettingsSection>
-// primitives, and Plugins is not rendered by SettingsDialog (it lives in the
-// Marketplace overlay), so openSettings('Plugins') would show a blank tab.
+// Profile is absent: it uses no <SettingsSection> primitives. Plugins are found
+// by their own rows (buildPluginItems), which open each plugin's home.
 const SETTINGS_CATALOG: SettingsEntry[] = [
   // Player
   { tab: 'Player', keywords: 'player video stream playback latency buffering picture overlay buttons auto switch streaming codecs audio boost song id' },
@@ -1303,10 +1305,9 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Profile', section: 'Accounts', label: 'Platform accounts', keywords: 'accounts kick youtube twitch connect disconnect sign in link platform add account multi-platform followed channels subscriptions' },
 
   // Integrations
-  { tab: 'Integrations', keywords: 'integrations discord rpc rich presence ttv lol ad block ad-free connected apps services' },
+  { tab: 'Integrations', keywords: 'integrations discord rpc rich presence connected apps services' },
   { tab: 'Integrations', section: 'Discord Rich Presence', keywords: 'discord rpc rich presence activity status what watching' },
-  { tab: 'Integrations', section: 'Discord Rich Presence', label: 'Discord Status', sectionId: 'discord-status-editor', keywords: 'discord status customize rich presence profile picture pfp avatar streamer picture big picture badge watch button timer uptime member list text hide in tray autopilot background' },
-  { tab: 'Integrations', section: 'Ad Blocking', keywords: 'ad block ad-free ads ttv lol proxy splice block twitch ads plugin' },
+  { tab: 'Integrations', section: 'Discord Rich Presence', label: 'Discord Status', sectionId: 'discord-status-editor', keywords: 'discord status customize rich presence profile picture pfp avatar streamer picture big picture badge watch button timer uptime member list text hide in tray background' },
 
   // Notifications
   { tab: 'Notifications', keywords: 'notifications toast dynamic island sound alerts live whisper drops update channel points badge' },
@@ -1506,6 +1507,48 @@ function buildOwnChannelItems(): PaletteItem[] {
   ];
 }
 
+function buildPluginItems(): PaletteItem[] {
+  const app = () => useAppStore.getState();
+  const updates = pluginUpdateCount();
+  const actions: PaletteItem[] = [
+    {
+      id: 'qa.openMarketplace',
+      section: 'Quick Actions',
+      title: 'Open Marketplace',
+      subtitle: 'Find, install and update plugins',
+      keywords: 'marketplace plugins extensions install discover',
+      icon: { kind: 'lucide', name: 'puzzle' },
+      run: () => app().openMarketplace({ tab: 'discover' }),
+    },
+    ...(updates > 0
+      ? [
+          {
+            id: 'qa.pluginUpdates',
+            section: 'Quick Actions' as const,
+            title: `Plugin updates (${updates})`,
+            subtitle: 'Update installed plugins',
+            keywords: 'plugin plugins updates update marketplace',
+            icon: { kind: 'lucide' as const, name: 'puzzle' as const },
+            run: () => app().openMarketplace({ tab: 'installed' }),
+          },
+        ]
+      : []),
+  ];
+  const rows = currentPluginHits().map(
+    (hit): PaletteItem => ({
+      id: hit.installed ? `plugin.${hit.id}` : `plugin.catalog.${hit.id}`,
+      section: 'Quick Actions',
+      title: hit.name,
+      subtitle: hit.subtitle,
+      keywords: hit.matchText,
+      strict: !hit.installed,
+      icon: { kind: 'lucide', name: 'puzzle' },
+      run: () => openPluginTarget(hit.target),
+    }),
+  );
+  return [...actions, ...rows];
+}
+
 export function getStaticItems(
   _localeRevision?: number,
   snippetSnapshot?: Pick<ReturnType<typeof useSnippetStore.getState>, 'customSnippets' | 'favoriteIds' | 'aliases'>,
@@ -1514,7 +1557,7 @@ export function getStaticItems(
   const quick = buildQuickActions(queueCount);
   const settings = buildSettingsItems();
   const snippets = getSnippetItems(snippetSnapshot);
-  const pluginItems = getPluginPaletteItems();
+  const pluginItems = [...buildPluginItems(), ...getPluginPaletteItems()];
   const socials = getCurrentStreamSocialItems();
   const playerControls = buildPlayerControlItems();
   const platforms = buildPlatformItems();

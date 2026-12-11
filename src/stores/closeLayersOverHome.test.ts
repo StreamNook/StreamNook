@@ -199,7 +199,6 @@ describe('App overlay block', () => {
     MyClipsPanelHost: 'closed',
     PluginRuntimeBridge: 'not-a-layer',
     PluginUiHost: 'not-a-layer',
-    PluginUpdatesChecker: 'not-a-layer',
     PluginUpdatesHost: 'closed',
     PluginOverlayOutlet: 'not-a-layer',
     SetupWizard: 'kept',

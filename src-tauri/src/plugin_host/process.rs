@@ -17,7 +17,7 @@ use tokio::process::{ChildStdin};
 use tokio::sync::{mpsc, oneshot, Mutex as TokioMutex, Notify};
 use tokio::time::timeout;
 
-use super::registry::InstalledPlugin;
+use super::registry::{InstalledPlugin, OffReason, Power};
 use super::transport::{read_frame, write_frame};
 use super::{HostInner, RunningHandle};
 
@@ -195,6 +195,9 @@ enum RunOutcome {
     Crashed(String),
 }
 
+/// A run this long ends the plugin's one automatic launch retry.
+const LAUNCH_RETRY_SETTLES_AFTER: Duration = Duration::from_secs(10 * 60);
+
 type Pending = Arc<TokioMutex<HashMap<u64, oneshot::Sender<Value>>>>;
 type Writer = Arc<TokioMutex<ChildStdin>>;
 
@@ -213,12 +216,15 @@ pub async fn run_supervisor(host: Arc<HostInner>, plugin_id: String, guard: Supe
             registry.plugins.iter().find(|p| p.id == plugin_id).cloned()
         };
         let record = match record {
-            Some(r) if r.enabled => r,
+            Some(r) if r.may_run() => r,
             _ => break,
         };
 
         let outcome = run_once(&host, &record, generation).await;
         remove_if_owned(&mut *host.running.write().await, &plugin_id, generation);
+        if let Ok(mut slots) = host.slot_values.lock() {
+            slots.remove(&plugin_id);
+        }
         // Whatever status this provider last sent no longer holds.
         #[cfg(desktop)]
         crate::services::background_mode::note_provider_stopped(&plugin_id);
@@ -227,6 +233,9 @@ pub async fn run_supervisor(host: Arc<HostInner>, plugin_id: String, guard: Supe
             RunOutcome::CleanShutdown => break,
             RunOutcome::Crashed(reason) => {
                 warn!("[PluginHost] {} crashed: {}", plugin_id, reason);
+                if !host.shutting_down.load(Ordering::SeqCst) {
+                    super::hand_back::hand_back_streams(&host, &plugin_id, true).await;
+                }
                 restarts.retain(|t| t.elapsed() < Duration::from_secs(600));
                 restarts.push(Instant::now());
                 if restarts.len() > 3 {
@@ -234,17 +243,42 @@ pub async fn run_supervisor(host: Arc<HostInner>, plugin_id: String, guard: Supe
                         "[PluginHost] {} exceeded the restart budget; disabling",
                         plugin_id
                     );
-                    let _ = host.set_enabled_in_registry(&plugin_id, false).await;
+                    let stopped = OffReason::Crashed {
+                        at: chrono::Utc::now().timestamp_millis(),
+                        crashes: restarts.len() as u32,
+                        detail: reason.clone(),
+                        retried: false,
+                    };
+                    let _ = host.write_power(&plugin_id, Power::Off(stopped.clone())).await;
                     let _ = host.app.emit(
                         "plugin://disabled-after-failures",
-                        json!({ "plugin_id": plugin_id, "name": record.name, "reason": reason }),
+                        json!({
+                            "plugin_id": plugin_id,
+                            "name": record.name,
+                            "reason": stopped,
+                            "detail": reason,
+                        }),
                     );
                     break;
                 }
                 let delay = [1u64, 5, 25][restarts.len().saturating_sub(1).min(2)];
+                let restart_at = chrono::Utc::now().timestamp_millis() + (delay as i64) * 1000;
+                if let Ok(mut retrying) = host.retrying.lock() {
+                    retrying.insert(plugin_id.clone(), restart_at);
+                }
+                let _ = host.app.emit(
+                    "plugin://state-changed",
+                    json!({ "plugin_id": plugin_id, "running": false }),
+                );
                 guard.sleep_unless_stopped(Duration::from_secs(delay)).await;
+                if let Ok(mut retrying) = host.retrying.lock() {
+                    retrying.remove(&plugin_id);
+                }
             }
         }
+    }
+    if let Ok(mut retrying) = host.retrying.lock() {
+        retrying.remove(&plugin_id);
     }
     remove_if_owned(&mut *host.running.write().await, &plugin_id, generation);
     #[cfg(desktop)]
@@ -380,6 +414,10 @@ async fn run_once(host: &Arc<HostInner>, record: &InstalledPlugin, generation: u
             },
         );
     }
+    if let Ok(mut retrying) = host.retrying.lock() {
+        retrying.remove(&record.id);
+    }
+    host.hand_back.clear_stopping(&record.id);
     let _ = host.app.emit(
         "plugin://state-changed",
         json!({ "plugin_id": record.id, "running": true }),
@@ -388,6 +426,30 @@ async fn run_once(host: &Arc<HostInner>, record: &InstalledPlugin, generation: u
         "[PluginHost] {} v{} initialized (hooks: {:?})",
         record.id, plugin_version, hooks
     );
+    {
+        let host = host.clone();
+        let plugin_id = record.id.clone();
+        tokio::spawn(async move {
+            super::hand_back::re_adopt_streams(&host, &plugin_id, generation).await;
+        });
+    }
+    {
+        let host = host.clone();
+        let plugin_id = record.id.clone();
+        let own_tx = own_tx.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(LAUNCH_RETRY_SETTLES_AFTER).await;
+            let current = host
+                .running
+                .read()
+                .await
+                .get(&plugin_id)
+                .is_some_and(|h| h.cmd_tx.same_channel(&own_tx));
+            if current {
+                host.clear_launch_retry(&plugin_id).await;
+            }
+        });
+    }
     // A drops-automation plugin gets the stored settings the moment it is up,
     // so standing automation resumes on launch. The request queues on this
     // plugin's channel and is served by the loop below.
@@ -660,8 +722,10 @@ mod supervision_tests {
         let src = include_str!("mod.rs").replace("\r\n", "\n");
         let spawn = &src[src.find("fn spawn_supervisor").unwrap()..src.find("pub async fn list_installed").unwrap()];
         assert!(spawn.contains("supervisors.claim(&plugin_id)"));
-        let enable = &src[src.find("pub async fn set_enabled").unwrap()..src.find("pub async fn ui_bundle").unwrap()];
+        let enable = &src[src.find("pub async fn switch_power").unwrap()..src.find("pub fn spawn_supervisor").unwrap()];
         assert!(enable.contains("self.spawn_supervisor("));
+        let user = &src[src.find("pub async fn set_enabled").unwrap()..src.find("pub async fn ui_bundle").unwrap()];
+        assert!(user.contains("switch_power("));
         let commit = &src[src.find("pub async fn commit_install").unwrap()..src.find("async fn register_update").unwrap()];
         assert!(commit.contains("self.spawn_supervisor("));
         let stop = &src[src.find("async fn stop_and_wait").unwrap()..src.find("fn announce_ui_state").unwrap()];

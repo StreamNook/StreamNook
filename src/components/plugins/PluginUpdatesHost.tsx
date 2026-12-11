@@ -1,14 +1,17 @@
-// App-level, mounted beside PluginUpdatesChecker: the plugin consent dialog and
-// the change notes sheet outlive the Marketplace, so an update that needs a
-// question, or a toast's "What's new", works from any screen.
+// App-level: the plugin consent dialog and the change notes sheet outlive the
+// Marketplace, so an update that needs a question, or a toast's "What's new",
+// works from any screen. It also keeps the catalog, the update badge and the
+// install progress current.
 
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'phosphor-react';
-import { usePluginUpdates } from '../../stores/pluginUpdatesStore';
+import { updatesFromCatalog, usePluginUpdates } from '../../stores/pluginUpdatesStore';
+import { startPluginCatalogSync, usePluginCatalog } from '../../stores/pluginCatalogStore';
 import { usePluginChanges } from '../../stores/pluginChangesStore';
-import type { PluginInfo } from '../../types/plugins';
+import type { InstallProgress, PluginInfo } from '../../types/plugins';
 import PluginConsentModal from './PluginConsentModal';
 import PluginChanges from './PluginChanges';
 
@@ -53,7 +56,7 @@ const ChangesSheet = () => {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.15 }}
-          className="fixed inset-0 z-[295] flex items-center justify-center bg-black/60 backdrop-blur-sm"
+          className="fixed inset-0 z-[var(--sn-z-plugin-sheet)] flex items-center justify-center bg-black/60 backdrop-blur-sm"
         >
           <div className="absolute inset-0" onClick={close} />
           <motion.div
@@ -95,6 +98,27 @@ const ChangesSheet = () => {
 };
 
 const PluginUpdatesHost = () => {
+  useEffect(() => {
+    const stopCatalog = startPluginCatalogSync();
+    const publish = () =>
+      usePluginUpdates.getState().setUpdates(updatesFromCatalog(usePluginCatalog.getState().catalog?.updates ?? []));
+    const stopWatching = usePluginCatalog.subscribe(publish);
+    publish();
+    let stopProgress: (() => void) | null = null;
+    let gone = false;
+    void listen<InstallProgress>('plugin://install-progress', (e) =>
+      usePluginUpdates.getState().setProgress(e.payload)
+    ).then((un) => {
+      if (gone) un();
+      else stopProgress = un;
+    });
+    return () => {
+      gone = true;
+      stopCatalog();
+      stopWatching();
+      stopProgress?.();
+    };
+  }, []);
   const consent = usePluginUpdates((s) => s.consent);
   const confirmConsent = usePluginUpdates((s) => s.confirmConsent);
   const cancelConsent = usePluginUpdates((s) => s.cancelConsent);
