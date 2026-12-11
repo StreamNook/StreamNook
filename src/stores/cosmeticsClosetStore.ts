@@ -236,6 +236,27 @@ export function diagnoseLookIssues(
   return issues;
 }
 
+export function buildQuickSeventvBadgeSelection(
+  nextId: string | null,
+  entry: ExternalPickerView['seventv_badges'][number] | null,
+): { badgeId: string | null; badge?: unknown } {
+  if (!nextId) {
+    return { badgeId: null, badge: null };
+  }
+  if (!entry?.badge.url) {
+    return { badgeId: nextId };
+  }
+  return {
+    badgeId: nextId,
+    badge: {
+      id: entry.badge.id,
+      name: entry.badge.name ?? entry.badge.title ?? entry.badge.id,
+      description: entry.badge.title,
+      images: [{ url: entry.badge.url, scale: 4, mime: 'image/webp' }],
+    },
+  };
+}
+
 export function buildCosmeticCacheChange(
   result: ClosetApplyResult,
 ): { paintId?: string | null; badgeId?: string | null; paint?: unknown; badge?: unknown } {

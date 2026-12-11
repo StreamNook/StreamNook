@@ -221,6 +221,19 @@ pub(crate) fn post_apply_worn_slices(
     )
 }
 
+pub(crate) fn should_resolve_worn_from_fallback(
+    inventory_loaded: bool,
+    paint: &ClosetAppliedSlot,
+    badge: &ClosetAppliedSlot,
+) -> bool {
+    let missing_def = matches!(paint, ClosetAppliedSlot::Set { def: None, .. })
+        || matches!(badge, ClosetAppliedSlot::Set { def: None, .. });
+    missing_def
+        || (!inventory_loaded
+            && (matches!(paint, ClosetAppliedSlot::Unchanged)
+                || matches!(badge, ClosetAppliedSlot::Unchanged)))
+}
+
 pub(crate) fn post_apply_worn_view(
     inventory: &resolver::UserCosmetics,
     paint: &ClosetAppliedSlot,
@@ -254,16 +267,17 @@ pub async fn apply_look(
         || !matches!(look.seventv_badge, ClosetChoice::Keep);
     let needs_sn = !matches!(look.streamnook_badge, ClosetChoice::Keep);
 
-    let (seventv_signed_in, seventv_uid, inventory) = if needs_seventv {
+    let (seventv_signed_in, seventv_uid, inventory, inventory_loaded) = if needs_seventv {
         let (status, inv) = tokio::join!(
             crate::commands::seventv_cosmetics::get_seventv_auth_status(),
             resolver::inventory(&user_id),
         );
+        let inventory_loaded = inv.is_some();
         let inv = inv.unwrap_or_default();
         let uid = status.user_id.or_else(|| inv.seventv_user_id.clone());
-        (status.is_authenticated, uid, inv)
+        (status.is_authenticated, uid, inv, inventory_loaded)
     } else {
-        (false, None, resolver::UserCosmetics::default())
+        (false, None, resolver::UserCosmetics::default(), false)
     };
 
     let is_sn_member = if needs_sn {
@@ -524,9 +538,11 @@ pub async fn apply_look(
     if paint_pick.is_some() || badge_pick.is_some() {
         resolver::note_own_pick(&user_id, paint_pick, badge_pick);
         if chat_row_view::enabled() {
-            let missing_def = matches!(seventv_paint, ClosetAppliedSlot::Set { def: None, .. })
-                || matches!(seventv_badge, ClosetAppliedSlot::Set { def: None, .. });
-            let view = if missing_def {
+            let view = if should_resolve_worn_from_fallback(
+                inventory_loaded,
+                &seventv_paint,
+                &seventv_badge,
+            ) {
                 let worn = resolver::resolve(user_id.clone()).await;
                 chat_row_view::worn_view(&worn.data.paints, &worn.data.badges)
             } else {
@@ -746,5 +762,46 @@ mod tests {
             .unwrap(),
             json!({ "status": "set", "id": "p1" })
         );
+    }
+
+    #[test]
+    fn should_resolve_worn_from_fallback_covers_transient_inventory_and_missing_defs() {
+        let paint_def = Some(json!({ "id": "p1" }));
+        let badge_def = Some(json!({ "id": "b1" }));
+
+        assert!(should_resolve_worn_from_fallback(
+            false,
+            &ClosetAppliedSlot::Cleared,
+            &ClosetAppliedSlot::Unchanged,
+        ));
+        assert!(should_resolve_worn_from_fallback(
+            false,
+            &ClosetAppliedSlot::Unchanged,
+            &ClosetAppliedSlot::Set {
+                id: "b1".into(),
+                def: badge_def,
+            },
+        ));
+        assert!(!should_resolve_worn_from_fallback(
+            false,
+            &ClosetAppliedSlot::Cleared,
+            &ClosetAppliedSlot::Cleared,
+        ));
+        assert!(should_resolve_worn_from_fallback(
+            true,
+            &ClosetAppliedSlot::Set {
+                id: "p1".into(),
+                def: None,
+            },
+            &ClosetAppliedSlot::Unchanged,
+        ));
+        assert!(!should_resolve_worn_from_fallback(
+            true,
+            &ClosetAppliedSlot::Set {
+                id: "p1".into(),
+                def: paint_def,
+            },
+            &ClosetAppliedSlot::Unchanged,
+        ));
     }
 }

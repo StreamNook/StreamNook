@@ -19,6 +19,7 @@ import {
 import { useAppStore } from '../../stores/AppStore';
 import {
   buildLookFromPickerState,
+  buildQuickSeventvBadgeSelection,
   diagnoseLookIssues,
   ensureCosmeticsClosetStarted,
   formatClosetApplySummary,
@@ -39,6 +40,8 @@ import { FallbackImage } from '../FallbackImage';
 import type { ChatIdentityBadge, ExternalPickerView, NamedChatColor } from '../../types/profileView';
 
 const POPOVER_WIDTH = 336;
+const LIGHT_WARN =
+  '[html[data-theme-tone=light]_&]:text-[color-mix(in_srgb,var(--color-warning)_52%,black)]';
 
 export interface ChatIdentityPopoverProps {
   variant?: 'header' | 'bar';
@@ -263,15 +266,7 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
         badgeId: nextId,
       });
       if (!res?.success) throw new Error('7TV refused the badge update');
-      const badgeDef = entry
-        ? {
-            id: entry.badge.id,
-            name: entry.badge.name ?? entry.badge.title,
-            tooltip: entry.badge.title,
-            host: { url: '', files: [] },
-          }
-        : null;
-      applyLocalCosmeticSelection(userId, nextId ? { badgeId: nextId, badge: badgeDef } : { badgeId: null, badge: null });
+      applyLocalCosmeticSelection(userId, buildQuickSeventvBadgeSelection(nextId, entry));
     } catch (err) {
       usePicksStore.getState().setExt(before);
       useAppStore.getState().addToast(`Could not switch 7TV badge: ${String(err)}`, 'error');
@@ -344,11 +339,11 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
         className={
           variant === 'header'
             ? `chat-header-pill inline-flex items-center justify-center !px-2 transition-colors ${
-                open ? 'text-accent' : 'text-textSecondary hover:text-textPrimary'
+                open ? 'text-accent-on-surface' : 'text-textSecondary hover:text-textPrimary'
               }`
             : `inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 text-xs font-medium transition-colors ${
                 open
-                  ? 'border-accent/40 bg-accent/10 text-accent'
+                  ? 'border-accent/40 bg-accent/10 text-accent-on-surface'
                   : 'border-borderSubtle bg-surface/50 text-textSecondary hover:bg-textPrimary/[0.06] hover:text-textPrimary'
               }`
         }
@@ -396,7 +391,7 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
               >
                 <div className="flex items-center justify-between gap-2 pb-2">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <Palette size={13} weight="bold" className="shrink-0 text-accent" aria-hidden />
+                    <Palette size={13} weight="bold" className="shrink-0 text-accent-on-surface" aria-hidden />
                     <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-textMuted">
                       Chat identity
                     </span>
@@ -414,7 +409,6 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                   </button>
                 </div>
 
-                {/* Pinned live chat-line preview */}
                 <div className="mb-2.5 flex items-center gap-1.5 rounded-lg border border-borderSubtle bg-textPrimary/[0.04] px-2.5 py-2 text-xs">
                   {wornTwitchBadge && (
                     <img
@@ -451,7 +445,6 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                   <span className="truncate text-textSecondary">: looking sharp</span>
                 </div>
 
-                {/* Segmented tabs */}
                 <div
                   role="tablist"
                   aria-label="Chat identity views"
@@ -464,7 +457,7 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                     onClick={() => setTab('closet')}
                     className={`rounded-md px-2 py-1 text-xs font-medium transition-colors ${
                       tab === 'closet'
-                        ? 'bg-accent/15 text-accent'
+                        ? 'bg-accent/15 text-accent-on-surface'
                         : 'text-textSecondary hover:text-textPrimary'
                     }`}
                   >
@@ -477,7 +470,7 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                     onClick={() => setTab('swap')}
                     className={`rounded-md px-2 py-1 text-xs font-medium transition-colors ${
                       tab === 'swap'
-                        ? 'bg-accent/15 text-accent'
+                        ? 'bg-accent/15 text-accent-on-surface'
                         : 'text-textSecondary hover:text-textPrimary'
                     }`}
                   >
@@ -516,7 +509,7 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                           type="submit"
                           disabled={!newLookName.trim() || saving || looks.length >= MAX_CLOSET_LOOKS}
                           aria-label="Save current look"
-                          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-accent/40 bg-accent/15 px-2.5 text-xs font-medium text-accent transition-colors hover:bg-accent/25 disabled:cursor-not-allowed disabled:opacity-45"
+                          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-accent/40 bg-accent/15 px-2.5 text-xs font-medium text-accent-on-surface transition-colors hover:bg-accent/25 disabled:cursor-not-allowed disabled:opacity-45"
                         >
                           {saving ? (
                             <CircleNotch size={12} className="animate-spin" aria-hidden />
@@ -607,7 +600,7 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                                     {uniqueWarnings.map((warn) => (
                                       <span
                                         key={warn}
-                                        className="inline-flex items-center gap-1 rounded-full border border-warning/35 bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning"
+                                        className={`inline-flex items-center gap-1 rounded-full border border-warning/35 bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning ${LIGHT_WARN}`}
                                       >
                                         <WarningCircle size={10} weight="bold" aria-hidden />
                                         {warn}
@@ -621,7 +614,7 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                                 type="button"
                                 disabled={Boolean(applyingLookId)}
                                 onClick={() => void handleApplyLook(look)}
-                                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-accent/40 bg-accent/15 px-2 text-[11px] font-semibold text-accent transition-colors hover:bg-accent/25 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-accent/40 bg-accent/15 px-2 text-[11px] font-semibold text-accent-on-surface transition-colors hover:bg-accent/25 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 {busy ? (
                                   <CircleNotch size={11} className="animate-spin" aria-hidden />
@@ -677,12 +670,13 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                     </div>
 
                     <div className="custom-scrollbar max-h-72 space-y-3 overflow-y-auto pr-0.5">
-                      {/* Twitch global badges */}
                       <div>
                         <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wider text-textMuted">
                           <span>Twitch badge</span>
                           {!ext?.drops_signed_in && (
-                            <span className="normal-case font-normal text-warning">Drops sign-in needed</span>
+                            <span className={`normal-case font-normal text-warning ${LIGHT_WARN}`}>
+                              Drops sign-in needed
+                            </span>
                           )}
                         </div>
                         {filteredTwitchBadges.length > 0 ? (
@@ -711,12 +705,13 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                         )}
                       </div>
 
-                      {/* 7TV badges */}
                       <div>
                         <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wider text-textMuted">
                           <span>7TV badge</span>
                           {ext && !ext.seventv_signed_in && (
-                            <span className="normal-case font-normal text-warning">Connect 7TV</span>
+                            <span className={`normal-case font-normal text-warning ${LIGHT_WARN}`}>
+                              Connect 7TV
+                            </span>
                           )}
                         </div>
                         <div className="grid grid-cols-6 gap-1">
@@ -729,7 +724,7 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                               aria-pressed={!wornSeventvBadge}
                               className={`grid h-9 place-items-center rounded-lg border transition-colors disabled:opacity-40 ${
                                 !wornSeventvBadge
-                                  ? 'border-accent/50 bg-accent/15 text-accent'
+                                  ? 'border-accent/50 bg-accent/15 text-accent-on-surface'
                                   : 'border-borderSubtle bg-textPrimary/[0.03] text-textMuted hover:bg-textPrimary/[0.07]'
                               }`}
                             >
@@ -766,12 +761,13 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                         </div>
                       </div>
 
-                      {/* 7TV paints */}
                       <div>
                         <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wider text-textMuted">
                           <span>7TV paint</span>
                           {ext && !ext.seventv_signed_in && (
-                            <span className="normal-case font-normal text-warning">Connect 7TV</span>
+                            <span className={`normal-case font-normal text-warning ${LIGHT_WARN}`}>
+                              Connect 7TV
+                            </span>
                           )}
                         </div>
                         <div className="grid grid-cols-2 gap-1">
@@ -782,7 +778,7 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                             aria-pressed={!wornPaint}
                             className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors disabled:opacity-40 ${
                               !wornPaint
-                                ? 'border-accent/50 bg-accent/15 text-accent'
+                                ? 'border-accent/50 bg-accent/15 text-accent-on-surface'
                                 : 'border-borderSubtle bg-textPrimary/[0.03] text-textSecondary hover:bg-textPrimary/[0.07]'
                             }`}
                           >
@@ -818,7 +814,6 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
                         </div>
                       </div>
 
-                      {/* Twitch chat color */}
                       <div>
                         <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wider text-textMuted">
                           <span>Chat color</span>

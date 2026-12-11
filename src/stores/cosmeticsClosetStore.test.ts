@@ -52,6 +52,7 @@ import {
   applyClosetResultToLocalCaches,
   buildCosmeticCacheChange,
   buildLookFromPickerState,
+  buildQuickSeventvBadgeSelection,
   diagnoseLookIssues,
   NAMED_TWITCH_CHAT_COLORS,
   normalizeTwitchChatColor,
@@ -248,5 +249,29 @@ describe('cosmeticsClosetStore', () => {
       { isMember: true },
     );
     expect(disconnectedIssues.filter((i) => i.label === 'Connect 7TV')).toHaveLength(2);
+  });
+
+  it('builds valid V4 7TV badge selection for quick swaps without legacy host stubs', () => {
+    const ext = sampleExt();
+    const withUrl = buildQuickSeventvBadgeSelection('b1', ext.seventv_badges[0]);
+    expect(withUrl).toEqual({
+      badgeId: 'b1',
+      badge: {
+        id: 'b1',
+        name: 'Crown',
+        description: 'Crown',
+        images: [{ url: 'https://cdn.7tv.app/badge/b1/4x.webp', scale: 4, mime: 'image/webp' }],
+      },
+    });
+    expect('host' in (withUrl.badge as Record<string, unknown>)).toBe(false);
+
+    const withoutUrl = buildQuickSeventvBadgeSelection('b1', {
+      ...ext.seventv_badges[0],
+      badge: { ...ext.seventv_badges[0].badge, url: '' },
+    });
+    expect(withoutUrl).toEqual({ badgeId: 'b1' });
+    expect('badge' in withoutUrl).toBe(false);
+
+    expect(buildQuickSeventvBadgeSelection(null, null)).toEqual({ badgeId: null, badge: null });
   });
 });

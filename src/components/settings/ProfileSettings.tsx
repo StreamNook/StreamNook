@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useSyncExternalStore, useDeferredValue, type CSSProperties } from 'react';
+import { useState, useEffect, useCallback, useRef, useSyncExternalStore, useDeferredValue, type CSSProperties } from 'react';
 import { useFreshIds } from '../../hooks/useFreshIds';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -89,9 +89,11 @@ import { BadgeProgressBar, BadgeProgressLines } from '../badge/BadgeProgressBar'
 import { ProfileChatPreview } from './profile/ProfileChatPreview';
 import { ClosetSection } from './profile/ClosetSection';
 import {
+  ensureCosmeticsClosetStarted,
   NAMED_TWITCH_CHAT_COLORS,
   normalizeTwitchChatColor,
   twitchChatColorHex,
+  useCosmeticsClosetStore,
   type ClosetApplyResult,
 } from '../../stores/cosmeticsClosetStore';
 import { usePicksStore } from '../../mobile/profile/picksStore';
@@ -199,8 +201,17 @@ const ProfileSettings = () => {
   const picksExt = usePicksStore((s) => s.ext);
   const picksSn = usePicksStore((s) => s.sn);
   const [localChatColor, setLocalChatColor] = useState<string | null>(null);
-  const twitchChatColor = localChatColor ?? picksExt?.chat_color ?? null;
+  const twitchChatColor = picksExt?.chat_color ?? localChatColor ?? null;
   const [updatingChatColor, setUpdatingChatColor] = useState<string | null>(null);
+  const lastSyncedClosetRef = useRef<ClosetApplyResult | null>(null);
+  useEffect(() => {
+    ensureCosmeticsClosetStarted();
+    return usePicksStore.subscribe((state, prev) => {
+      if (state.ext?.chat_color && state.ext.chat_color !== prev.ext?.chat_color) {
+        setLocalChatColor(null);
+      }
+    });
+  }, []);
   useEffect(() => {
     if (profileTab !== 'customize' || !currentUser?.user_id) return;
     void usePicksStore.getState().loadPicks({
@@ -906,7 +917,14 @@ const ProfileSettings = () => {
     }
   };
 
-  const handleClosetApplied = (res: ClosetApplyResult) => {
+  const allSeventvPaintsRef = useRef(allSeventvPaints);
+  useEffect(() => {
+    allSeventvPaintsRef.current = allSeventvPaints;
+  }, [allSeventvPaints]);
+
+  const handleClosetApplied = useCallback((res: ClosetApplyResult) => {
+    if (lastSyncedClosetRef.current === res) return;
+    lastSyncedClosetRef.current = res;
     if (res.twitchBadge) {
       const tb = res.twitchBadge;
       setChatIdentityBadges((prev) =>
@@ -921,23 +939,36 @@ const ProfileSettings = () => {
       setAllSeventvPaints((prev) => prev.map((p) => ({ ...p, selected: false })));
     } else if (res.seventvPaint.status === 'set') {
       const pid = res.seventvPaint.id;
-      const found = allSeventvPaints.find((p) => p.id === pid) ?? (res.seventvPaint.def as SevenTVPaint | undefined) ?? null;
+      const found =
+        allSeventvPaintsRef.current.find((p) => p.id === pid) ??
+        (res.seventvPaint.def as SevenTVPaint | undefined) ??
+        null;
       if (found) setSeventvPaint(found);
       setAllSeventvPaints((prev) => prev.map((p) => ({ ...p, selected: p.id === pid })));
     }
     if (res.seventvBadge.status === 'cleared') {
       setSeventvBadges((prev) => prev.map((b) => ({ ...b, selected: false })));
-      updateProfilePreview({ bumpBadges: true });
+      useAppStore.getState().updateProfilePreview({ bumpBadges: true });
     } else if (res.seventvBadge.status === 'set') {
       const bid = res.seventvBadge.id;
       setSeventvBadges((prev) => prev.map((b) => ({ ...b, selected: b.id === bid })));
-      updateProfilePreview({ bumpBadges: true });
+      useAppStore.getState().updateProfilePreview({ bumpBadges: true });
     }
     if (res.chatColor) {
       const hex = twitchChatColorHex(res.chatColor) ?? res.chatColor;
       setLocalChatColor(hex);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const uid = currentUser?.user_id;
+    if (!uid) return;
+    return useCosmeticsClosetStore.subscribe((state, prev) => {
+      const res = state.lastResult;
+      if (!res || res === prev.lastResult || res.userId !== uid) return;
+      handleClosetApplied(res);
+    });
+  }, [currentUser?.user_id, handleClosetApplied]);
 
   const closetExtView: ExternalPickerView = {
     seventv_signed_in: seventvAuthConnected || Boolean(picksExt?.seventv_signed_in),

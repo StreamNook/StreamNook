@@ -16,6 +16,7 @@ import { MobileSheet } from '../ui/MobileSheet';
 import { useAppStore } from '../../stores/AppStore';
 import {
   buildLookFromPickerState,
+  buildQuickSeventvBadgeSelection,
   diagnoseLookIssues,
   ensureCosmeticsClosetStarted,
   formatClosetApplySummary,
@@ -34,6 +35,9 @@ import { FallbackImage } from '../../components/FallbackImage';
 import { ProfilePreviewRow } from '../profile/IdentityParts';
 import { chatAtmosphereId, wornPreviewBadges } from '../profile/identity';
 import type { ChatIdentityBadge, ExternalPickerView, NamedChatColor } from '../../types/profileView';
+
+const LIGHT_WARN =
+  '[html[data-theme-tone=light]_&]:text-[color-mix(in_srgb,var(--color-warning)_52%,black)]';
 
 export interface MobileChatIdentitySheetProps {
   open: boolean;
@@ -195,18 +199,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
         badgeId: nextId,
       });
       if (!res?.success) throw new Error('7TV refused the badge update');
-      const badgeDef = entry
-        ? {
-            id: entry.badge.id,
-            name: entry.badge.name ?? entry.badge.title,
-            tooltip: entry.badge.title,
-            host: { url: '', files: [] },
-          }
-        : null;
-      applyLocalCosmeticSelection(
-        userId,
-        nextId ? { badgeId: nextId, badge: badgeDef } : { badgeId: null, badge: null },
-      );
+      applyLocalCosmeticSelection(userId, buildQuickSeventvBadgeSelection(nextId, entry));
     } catch {
       usePicksStore.getState().setExt(before);
       useAppStore.getState().addToast('Could not switch 7TV badge.', 'error');
@@ -296,7 +289,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
             onClick={() => setTab('closet')}
             className={`min-h-[44px] rounded-lg px-3 text-sm font-semibold transition-colors ${
               tab === 'closet'
-                ? 'bg-accent/15 text-accent'
+                ? 'bg-accent/15 text-accent-on-surface'
                 : 'text-textSecondary'
             }`}
           >
@@ -309,7 +302,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
             onClick={() => setTab('swap')}
             className={`min-h-[44px] rounded-lg px-3 text-sm font-semibold transition-colors ${
               tab === 'swap'
-                ? 'bg-accent/15 text-accent'
+                ? 'bg-accent/15 text-accent-on-surface'
                 : 'text-textSecondary'
             }`}
           >
@@ -339,7 +332,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
               <button
                 type="submit"
                 disabled={!newLookName.trim() || saving || looks.length >= MAX_CLOSET_LOOKS}
-                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/15 px-3.5 text-sm font-semibold text-accent disabled:opacity-45"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/15 px-3.5 text-sm font-semibold text-accent-on-surface disabled:opacity-45"
               >
                 {saving ? (
                   <CircleNotch size={16} className="animate-spin" aria-hidden />
@@ -380,6 +373,10 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
                     ? stvVal.imageUrl ||
                       ext?.seventv_badges.find((b) => b.badge.id === stvVal.id)?.badge.url
                     : undefined;
+                  const snSlug = look.streamnookBadge.mode === 'set' ? look.streamnookBadge.value : null;
+                  const snBadgeUrl = snSlug
+                    ? sn?.badges.find((b) => b.slug === snSlug)?.image_url
+                    : undefined;
 
                   return (
                     <div
@@ -391,6 +388,9 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
                           {twUrl && <img src={twUrl} alt="" className="h-4 w-4 shrink-0 object-contain" />}
                           {stvBadgeUrl && (
                             <img src={stvBadgeUrl} alt="" className="h-4 w-4 shrink-0 object-contain" />
+                          )}
+                          {snBadgeUrl && (
+                            <img src={snBadgeUrl} alt="" className="h-4 w-4 shrink-0 object-contain" />
                           )}
                           <span
                             className="min-w-0 truncate text-sm font-semibold"
@@ -408,7 +408,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
                             {uniqueWarnings.map((warn) => (
                               <span
                                 key={warn}
-                                className="inline-flex items-center gap-1 rounded-full border border-warning/35 bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning"
+                                className={`inline-flex items-center gap-1 rounded-full border border-warning/35 bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning ${LIGHT_WARN}`}
                               >
                                 <WarningCircle size={11} weight="bold" aria-hidden />
                                 {warn}
@@ -422,7 +422,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
                         type="button"
                         disabled={Boolean(applyingLookId)}
                         onClick={() => void handleApplyLook(look)}
-                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-accent/40 bg-accent/15 px-3 text-xs font-semibold text-accent disabled:opacity-50"
+                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-accent/40 bg-accent/15 px-3 text-xs font-semibold text-accent-on-surface disabled:opacity-50"
                       >
                         {busy ? (
                           <CircleNotch size={14} className="animate-spin" aria-hidden />
@@ -482,7 +482,9 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
               <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-textMuted">
                 <span>Twitch badge</span>
                 {!ext?.drops_signed_in && (
-                  <span className="normal-case font-normal text-warning">Drops sign-in needed</span>
+                  <span className={`normal-case font-normal text-warning ${LIGHT_WARN}`}>
+                    Drops sign-in needed
+                  </span>
                 )}
               </div>
               {filteredTwitchBadges.length > 0 ? (
@@ -514,7 +516,9 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
               <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-textMuted">
                 <span>7TV badge</span>
                 {ext && !ext.seventv_signed_in && (
-                  <span className="normal-case font-normal text-warning">Connect 7TV</span>
+                  <span className={`normal-case font-normal text-warning ${LIGHT_WARN}`}>
+                    Connect 7TV
+                  </span>
                 )}
               </div>
               <div className="grid grid-cols-5 gap-2">
@@ -526,7 +530,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
                   aria-pressed={!wornSeventvBadge}
                   className={`grid min-h-[44px] place-items-center rounded-xl border disabled:opacity-40 ${
                     !wornSeventvBadge
-                      ? 'border-accent/50 bg-accent/15 text-accent'
+                      ? 'border-accent/50 bg-accent/15 text-accent-on-surface'
                       : 'border-borderSubtle bg-textPrimary/[0.03] text-textMuted'
                   }`}
                 >
@@ -561,7 +565,9 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
               <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-textMuted">
                 <span>7TV paint</span>
                 {ext && !ext.seventv_signed_in && (
-                  <span className="normal-case font-normal text-warning">Connect 7TV</span>
+                  <span className={`normal-case font-normal text-warning ${LIGHT_WARN}`}>
+                    Connect 7TV
+                  </span>
                 )}
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -572,7 +578,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
                   aria-pressed={!wornPaint}
                   className={`flex min-h-[44px] items-center gap-2 rounded-xl border px-3 text-sm font-medium disabled:opacity-40 ${
                     !wornPaint
-                      ? 'border-accent/50 bg-accent/15 text-accent'
+                      ? 'border-accent/50 bg-accent/15 text-accent-on-surface'
                       : 'border-borderSubtle bg-textPrimary/[0.03] text-textSecondary'
                   }`}
                 >

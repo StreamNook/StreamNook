@@ -1149,7 +1149,7 @@ function BlendedChatPaneInner({
               Blended chat · {channels.length} {channels.length === 1 ? 'room' : 'rooms'}
             </span>
             <div className="flex shrink-0 items-center gap-1.5">
-              {isAuthenticated && Boolean(accountId) && <ChatIdentityPopover variant="bar" />}
+              {twitchRooms.length > 0 && isAuthenticated && Boolean(accountId) && <ChatIdentityPopover variant="bar" />}
               <ChatProfilePopover variant="bar" />
               <ChatFilterPopover
                 channelKey="blended"

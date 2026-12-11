@@ -552,13 +552,14 @@ export const CosmeticsScreen: React.FC = () => {
                 type="button"
                 disabled={closetLooks.length >= MAX_CLOSET_LOOKS}
                 onClick={() => setSavingClosetOpen((v) => !v)}
-                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-accent/40 bg-accent/15 px-3 text-xs font-semibold text-accent disabled:opacity-45"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-accent/40 bg-accent/15 px-3 text-xs font-semibold text-accent-on-surface disabled:opacity-45"
               >
                 <Plus size={14} weight="bold" aria-hidden />
                 Save look
               </button>
               {closetLooks.map((look) => {
                 const issues = diagnoseLookIssues(look, ext, sn);
+                const uniqueWarnings = [...new Set(issues.map((i) => i.label))];
                 const busy = applyingLookId === look.id;
                 const paintVal = look.seventvPaint.mode === 'set' ? look.seventvPaint.value : null;
                 const lookPaint = paintVal
@@ -580,20 +581,30 @@ export const CosmeticsScreen: React.FC = () => {
                   ? stvVal.imageUrl ||
                     ext?.seventv_badges.find((b) => b.badge.id === stvVal.id)?.badge.url
                   : undefined;
+                const snSlug = look.streamnookBadge.mode === 'set' ? look.streamnookBadge.value : null;
+                const snBadgeUrl = snSlug
+                  ? sn?.badges.find((b) => b.slug === snSlug)?.image_url
+                  : undefined;
                 return (
                   <button
                     key={look.id}
                     type="button"
                     disabled={Boolean(applyingLookId)}
                     onClick={() => void handleApplyClosetLook(look.id)}
+                    aria-label={
+                      uniqueWarnings.length > 0
+                        ? `${look.name} (${uniqueWarnings.join(', ')})`
+                        : look.name
+                    }
                     className="inline-flex min-h-[44px] max-w-[180px] shrink-0 items-center gap-1.5 rounded-full border border-borderSubtle bg-tertiary px-3 text-xs font-semibold disabled:opacity-50"
                   >
                     {busy ? (
-                      <CircleNotch size={13} className="shrink-0 animate-spin text-accent" aria-hidden />
+                      <CircleNotch size={13} className="shrink-0 animate-spin text-accent-on-surface" aria-hidden />
                     ) : (
                       <>
                         {twUrl && <img src={twUrl} alt="" className="h-3.5 w-3.5 shrink-0 object-contain" />}
                         {stvUrl && <img src={stvUrl} alt="" className="h-3.5 w-3.5 shrink-0 object-contain" />}
+                        {snBadgeUrl && <img src={snBadgeUrl} alt="" className="h-3.5 w-3.5 shrink-0 object-contain" />}
                       </>
                     )}
                     <span
@@ -607,7 +618,12 @@ export const CosmeticsScreen: React.FC = () => {
                       {look.name}
                     </span>
                     {issues.length > 0 && (
-                      <WarningCircle size={13} weight="bold" className="shrink-0 text-warning" aria-hidden />
+                      <WarningCircle
+                        size={13}
+                        weight="bold"
+                        className="shrink-0 text-warning [html[data-theme-tone=light]_&]:text-[color-mix(in_srgb,var(--color-warning)_52%,black)]"
+                        aria-hidden
+                      />
                     )}
                   </button>
                 );
@@ -633,7 +649,7 @@ export const CosmeticsScreen: React.FC = () => {
                 <button
                   type="submit"
                   disabled={!closetDraftName.trim() || savingCloset}
-                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/15 px-3.5 text-xs font-semibold text-accent disabled:opacity-45"
+                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/15 px-3.5 text-xs font-semibold text-accent-on-surface disabled:opacity-45"
                 >
                   {savingCloset ? (
                     <CircleNotch size={14} className="animate-spin" aria-hidden />

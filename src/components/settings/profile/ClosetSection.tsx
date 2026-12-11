@@ -35,6 +35,9 @@ import { computePaintStyle } from '../../../services/seventvService';
 import { Tooltip } from '../../ui/Tooltip';
 import type { ExternalPickerView, StreamNookPickerView } from '../../../types/profileView';
 
+const LIGHT_WARN =
+  '[html[data-theme-tone=light]_&]:text-[color-mix(in_srgb,var(--color-warning)_52%,black)]';
+
 export interface ClosetSectionProps {
   userId: string;
   login: string;
@@ -154,7 +157,7 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
     <section id="customize-closet" data-settings-section="Closet" className="settings-card scroll-mt-4 p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Palette size={16} weight="bold" className="text-accent" aria-hidden />
+          <Palette size={16} weight="bold" className="text-accent-on-surface" aria-hidden />
           <h4 className="text-sm font-semibold uppercase tracking-wide text-textPrimary">Closet</h4>
           <span className="rounded-full border border-borderSubtle bg-textPrimary/[0.04] px-2 py-0.5 text-[10px] font-medium tabular-nums text-textMuted">
             {looks.length}/{MAX_CLOSET_LOOKS}
@@ -185,7 +188,7 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
         <button
           type="submit"
           disabled={!newName.trim() || savingNew || looks.length >= MAX_CLOSET_LOOKS}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/15 px-3 text-xs font-semibold text-accent transition-colors hover:bg-accent/25 disabled:cursor-not-allowed disabled:opacity-45"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/15 px-3 text-xs font-semibold text-accent-on-surface transition-colors hover:bg-accent/25 disabled:cursor-not-allowed disabled:opacity-45"
         >
           {savingNew ? (
             <CircleNotch size={13} className="animate-spin" aria-hidden />
@@ -282,7 +285,7 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
                         {uniqueWarnings.map((warn) => (
                           <span
                             key={warn}
-                            className="inline-flex items-center gap-1 rounded-full border border-warning/35 bg-warning/15 px-2 py-0.5 text-[10px] font-medium text-warning"
+                            className={`inline-flex items-center gap-1 rounded-full border border-warning/35 bg-warning/15 px-2 py-0.5 text-[10px] font-medium text-warning ${LIGHT_WARN}`}
                           >
                             <WarningCircle size={10} weight="bold" aria-hidden />
                             {warn}
@@ -297,7 +300,7 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
                       type="button"
                       disabled={Boolean(applyingLookId)}
                       onClick={() => void handleApply(look)}
-                      className="inline-flex h-7 items-center gap-1 rounded-md border border-accent/40 bg-accent/15 px-2.5 text-xs font-semibold text-accent transition-colors hover:bg-accent/25 disabled:opacity-50"
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-accent/40 bg-accent/15 px-2.5 text-xs font-semibold text-accent-on-surface transition-colors hover:bg-accent/25 disabled:opacity-50"
                     >
                       {busy ? (
                         <CircleNotch size={12} className="animate-spin" aria-hidden />
@@ -313,7 +316,7 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
                         onClick={() => setEditing(isEditing ? null : { ...look })}
                         className={`grid h-7 w-7 place-items-center rounded-md transition-colors ${
                           isEditing
-                            ? 'bg-accent/15 text-accent'
+                            ? 'bg-accent/15 text-accent-on-surface'
                             : 'text-textSecondary hover:bg-textPrimary/[0.06] hover:text-textPrimary'
                         }`}
                       >
@@ -412,9 +415,23 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
                               },
                             });
                           }}
-                          className="w-full rounded-lg border border-borderSubtle bg-surface px-2.5 py-1.5 text-xs text-textPrimary focus:border-accent/60 focus:outline-none"
+                          className="glass-input w-full rounded-lg border border-borderSubtle px-2.5 py-1.5 text-xs text-textPrimary focus:border-accent/60 focus:outline-none"
                         >
                           <option value="keep">Keep current</option>
+                          {editing.twitchBadge.mode === 'set' &&
+                            !(ext?.twitch_selectable ?? []).some(
+                              (b) =>
+                                b.id ===
+                                  (editing.twitchBadge.mode === 'set' ? editing.twitchBadge.value.setId : '') &&
+                                b.version ===
+                                  (editing.twitchBadge.mode === 'set' ? editing.twitchBadge.value.version : ''),
+                            ) && (
+                              <option
+                                value={`set:${editing.twitchBadge.value.setId}/${editing.twitchBadge.value.version}`}
+                              >
+                                {`${editing.twitchBadge.value.title || editing.twitchBadge.value.setId} (unavailable)`}
+                              </option>
+                            )}
                           {(ext?.twitch_selectable ?? []).map((b) => (
                             <option key={`${b.id}/${b.version}`} value={`set:${b.id}/${b.version}`}>
                               {b.title}
@@ -444,10 +461,19 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
                               seventvPaint: { mode: 'set', value: { id, name: found?.name } },
                             });
                           }}
-                          className="w-full rounded-lg border border-borderSubtle bg-surface px-2.5 py-1.5 text-xs text-textPrimary focus:border-accent/60 focus:outline-none"
+                          className="glass-input w-full rounded-lg border border-borderSubtle px-2.5 py-1.5 text-xs text-textPrimary focus:border-accent/60 focus:outline-none"
                         >
                           <option value="keep">Keep current</option>
                           <option value="clear">Clear (None)</option>
+                          {editing.seventvPaint.mode === 'set' &&
+                            !(ext?.paints ?? []).some(
+                              (p) =>
+                                p.id === (editing.seventvPaint.mode === 'set' ? editing.seventvPaint.value.id : ''),
+                            ) && (
+                              <option value={`set:${editing.seventvPaint.value.id}`}>
+                                {`${editing.seventvPaint.value.name || editing.seventvPaint.value.id} (unavailable)`}
+                              </option>
+                            )}
                           {(ext?.paints ?? []).map((p) => (
                             <option key={p.id} value={`set:${p.id}`}>
                               {p.name}
@@ -484,10 +510,20 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
                               },
                             });
                           }}
-                          className="w-full rounded-lg border border-borderSubtle bg-surface px-2.5 py-1.5 text-xs text-textPrimary focus:border-accent/60 focus:outline-none"
+                          className="glass-input w-full rounded-lg border border-borderSubtle px-2.5 py-1.5 text-xs text-textPrimary focus:border-accent/60 focus:outline-none"
                         >
                           <option value="keep">Keep current</option>
                           <option value="clear">Clear (None)</option>
+                          {editing.seventvBadge.mode === 'set' &&
+                            !(ext?.seventv_badges ?? []).some(
+                              (b) =>
+                                b.badge.id ===
+                                (editing.seventvBadge.mode === 'set' ? editing.seventvBadge.value.id : ''),
+                            ) && (
+                              <option value={`set:${editing.seventvBadge.value.id}`}>
+                                {`${editing.seventvBadge.value.name || editing.seventvBadge.value.id} (unavailable)`}
+                              </option>
+                            )}
                           {(ext?.seventv_badges ?? []).map((b) => (
                             <option key={b.badge.id} value={`set:${b.badge.id}`}>
                               {b.badge.title || b.badge.name}
@@ -515,7 +551,7 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
                               chatColor: { mode: 'set', value: val.slice(4) },
                             });
                           }}
-                          className="w-full rounded-lg border border-borderSubtle bg-surface px-2.5 py-1.5 text-xs text-textPrimary focus:border-accent/60 focus:outline-none"
+                          className="glass-input w-full rounded-lg border border-borderSubtle px-2.5 py-1.5 text-xs text-textPrimary focus:border-accent/60 focus:outline-none"
                         >
                           <option value="keep">Keep current</option>
                           {editing.chatColor.mode === 'set' &&
@@ -554,10 +590,20 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
                                 streamnookBadge: { mode: 'set', value: val.slice(4) },
                               });
                             }}
-                            className="w-full rounded-lg border border-borderSubtle bg-surface px-2.5 py-1.5 text-xs text-textPrimary focus:border-accent/60 focus:outline-none"
+                            className="glass-input w-full rounded-lg border border-borderSubtle px-2.5 py-1.5 text-xs text-textPrimary focus:border-accent/60 focus:outline-none"
                           >
                             <option value="keep">Keep current</option>
                             <option value="clear">Clear (None)</option>
+                            {editing.streamnookBadge.mode === 'set' &&
+                              !(sn?.badges ?? []).some(
+                                (b) =>
+                                  b.slug ===
+                                  (editing.streamnookBadge.mode === 'set' ? editing.streamnookBadge.value : ''),
+                              ) && (
+                                <option value={`set:${editing.streamnookBadge.value}`}>
+                                  {`${editing.streamnookBadge.value} (unavailable)`}
+                                </option>
+                              )}
                             {(sn?.badges ?? []).map((b) => (
                               <option key={b.slug} value={`set:${b.slug}`}>
                                 {b.name}
@@ -581,7 +627,7 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
                         type="button"
                         disabled={!editing.name.trim() || savingEdit}
                         onClick={() => void handleSaveEdit()}
-                        className="inline-flex h-7 items-center gap-1 rounded-md border border-accent/40 bg-accent/15 px-2.5 text-xs font-semibold text-accent transition-colors hover:bg-accent/25 disabled:opacity-45"
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-accent/40 bg-accent/15 px-2.5 text-xs font-semibold text-accent-on-surface transition-colors hover:bg-accent/25 disabled:opacity-45"
                       >
                         {savingEdit ? (
                           <CircleNotch size={12} className="animate-spin" aria-hidden />
