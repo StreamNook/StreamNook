@@ -26,9 +26,63 @@ struct EditorCacheEntry {
     channels: Vec<SevenTvEditableEntry>,
 }
 
+#[derive(Default)]
+struct EditorCache {
+    entries: HashMap<String, EditorCacheEntry>,
+}
+
+impl EditorCache {
+    fn get_match_at(
+        &mut self,
+        account_key: &str,
+        channel_login: &str,
+        channel_id: Option<&str>,
+        now: Instant,
+    ) -> Option<bool> {
+        let expired = self
+            .entries
+            .get(account_key)
+            .map(|entry| now.saturating_duration_since(entry.fetched_at) >= EDITOR_CACHE_TTL)?;
+        if expired {
+            self.entries.remove(account_key);
+            return None;
+        }
+        let entry = self.entries.get(account_key)?;
+        let login = channel_login.trim().trim_start_matches('#').to_lowercase();
+        let cid = channel_id.map(str::trim).filter(|s| !s.is_empty());
+        Some(entry.channels.iter().any(|ch| {
+            (!login.is_empty() && ch.username == login)
+                || (cid.is_some() && ch.twitch_id.as_deref() == cid)
+        }))
+    }
+
+    fn set_at(
+        &mut self,
+        account_key: String,
+        channels: Vec<SevenTvEditableEntry>,
+        now: Instant,
+    ) {
+        self.entries.insert(
+            account_key,
+            EditorCacheEntry {
+                fetched_at: now,
+                channels,
+            },
+        );
+    }
+
+    fn invalidate(&mut self, account_key: &str) {
+        self.entries.remove(account_key);
+    }
+
+    fn clear(&mut self) {
+        self.entries.clear();
+    }
+}
+
 lazy_static::lazy_static! {
     static ref SEVENTV_TOKEN: Arc<RwLock<Option<StorableSevenTVToken>>> = Arc::new(RwLock::new(None));
-    static ref SEVENTV_EDITOR_CACHE: Mutex<HashMap<String, EditorCacheEntry>> = Mutex::new(HashMap::new());
+    static ref SEVENTV_EDITOR_CACHE: Mutex<EditorCache> = Mutex::new(EditorCache::default());
 }
 
 fn editor_cache_key(account_id: Option<&str>) -> String {
@@ -51,38 +105,23 @@ pub fn get_cached_editor_match(
     channel_id: Option<&str>,
 ) -> Option<bool> {
     let key = editor_cache_key(account_id);
-    let cache = SEVENTV_EDITOR_CACHE.lock().ok()?;
-    let entry = cache.get(&key)?;
-    if entry.fetched_at.elapsed() >= EDITOR_CACHE_TTL {
-        return None;
-    }
-    let login = channel_login.trim().trim_start_matches('#').to_lowercase();
-    let cid = channel_id.map(str::trim).filter(|s| !s.is_empty());
-    Some(entry.channels.iter().any(|ch| {
-        (!login.is_empty() && ch.username == login)
-            || (cid.is_some() && ch.twitch_id.as_deref() == cid)
-    }))
+    let mut cache = SEVENTV_EDITOR_CACHE.lock().ok()?;
+    cache.get_match_at(&key, channel_login, channel_id, Instant::now())
 }
 
 pub fn set_editor_cache(account_id: Option<&str>, channels: Vec<SevenTvEditableEntry>) {
     let key = editor_cache_key(account_id);
     if let Ok(mut cache) = SEVENTV_EDITOR_CACHE.lock() {
-        cache.insert(
-            key,
-            EditorCacheEntry {
-                fetched_at: Instant::now(),
-                channels,
-            },
-        );
+        cache.set_at(key, channels, Instant::now());
     }
 }
 
 pub fn invalidate_editor_cache(account_id: Option<&str>) {
     let key = editor_cache_key(account_id);
     if let Ok(mut cache) = SEVENTV_EDITOR_CACHE.lock() {
-        cache.remove(&key);
+        cache.invalidate(&key);
         if let Some(raw) = account_id.map(str::trim).filter(|s| !s.is_empty()) {
-            cache.remove(raw);
+            cache.invalidate(raw);
         }
     }
 }
@@ -816,32 +855,49 @@ mod profile_picture_tests {
 
     #[test]
     fn editor_cache_matches_by_login_or_twitch_id_and_invalidates_per_account() {
-        clear_editor_cache();
-        set_editor_cache(
-            None,
+        let mut cache = EditorCache::default();
+        let fetched_at = Instant::now();
+        cache.set_at(
+            "primary".into(),
             vec![SevenTvEditableEntry {
                 twitch_id: Some("42".into()),
                 username: "shroud".into(),
             }],
+            fetched_at,
         );
-        set_editor_cache(
-            Some("alt-999"),
+        cache.set_at(
+            "alt-999".into(),
             vec![SevenTvEditableEntry {
                 twitch_id: Some("77".into()),
                 username: "otherchan".into(),
             }],
+            fetched_at,
         );
-        assert_eq!(get_cached_editor_match(None, "Shroud", None), Some(true));
-        assert_eq!(get_cached_editor_match(None, "unknown", Some("42")), Some(true));
-        assert_eq!(get_cached_editor_match(None, "otherchan", Some("77")), Some(false));
-        assert_eq!(get_cached_editor_match(Some("alt-999"), "otherchan", None), Some(true));
-        assert_eq!(get_cached_editor_match(Some("alt-999"), "", Some("77")), Some(true));
+        assert_eq!(cache.get_match_at("primary", "Shroud", None, fetched_at), Some(true));
+        assert_eq!(cache.get_match_at("primary", "unknown", Some("42"), fetched_at), Some(true));
+        assert_eq!(cache.get_match_at("primary", "otherchan", Some("77"), fetched_at), Some(false));
+        assert_eq!(cache.get_match_at("alt-999", "otherchan", None, fetched_at), Some(true));
+        assert_eq!(cache.get_match_at("alt-999", "", Some("77"), fetched_at), Some(true));
 
-        invalidate_editor_cache(Some("alt-999"));
-        assert_eq!(get_cached_editor_match(Some("alt-999"), "otherchan", None), None);
-        assert_eq!(get_cached_editor_match(None, "shroud", None), Some(true));
+        let before_expiry = fetched_at + EDITOR_CACHE_TTL - Duration::from_secs(1);
+        assert_eq!(cache.get_match_at("primary", "shroud", None, before_expiry), Some(true));
 
-        clear_editor_cache();
-        assert_eq!(get_cached_editor_match(None, "shroud", None), None);
+        cache.invalidate("alt-999");
+        assert_eq!(cache.get_match_at("alt-999", "otherchan", None, fetched_at), None);
+        assert_eq!(cache.get_match_at("primary", "shroud", None, fetched_at), Some(true));
+
+        let at_expiry = fetched_at + EDITOR_CACHE_TTL;
+        assert_eq!(cache.get_match_at("primary", "shroud", None, at_expiry), None);
+
+        cache.set_at(
+            "primary".into(),
+            vec![SevenTvEditableEntry {
+                twitch_id: Some("42".into()),
+                username: "shroud".into(),
+            }],
+            fetched_at,
+        );
+        cache.clear();
+        assert_eq!(cache.get_match_at("primary", "shroud", None, fetched_at), None);
     }
 }

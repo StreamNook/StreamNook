@@ -308,7 +308,8 @@ pub async fn seventv_graphql_authed(
     operation_name: Option<String>,
     account_id: Option<String>,
 ) -> Result<serde_json::Value, String> {
-    let (token, cleanup) = match account_id.as_deref() {
+    let account_id = account_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let (token, cleanup) = match account_id {
         Some(id) if !is_primary_account(id) => (
             SevenTVAuthService::get_token_for(id)
                 .await
@@ -347,6 +348,7 @@ pub async fn is_seventv_editor_for_channel(
     channel_id: Option<&str>,
     account_id: Option<&str>,
 ) -> bool {
+    let account_id = account_id.map(str::trim).filter(|s| !s.is_empty());
     let trimmed = channel.trim().trim_start_matches('#');
     if trimmed.contains(':') {
         return false;
@@ -363,7 +365,7 @@ pub async fn is_seventv_editor_for_channel(
     ) {
         return hit;
     }
-    let is_authed = match account_id.map(str::trim).filter(|s| !s.is_empty()) {
+    let is_authed = match account_id {
         Some(id) if !is_primary_account(id) => {
             SevenTVAuthService::get_auth_status_for(id)
                 .await

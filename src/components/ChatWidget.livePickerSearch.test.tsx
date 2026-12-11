@@ -1,5 +1,12 @@
 // @vitest-environment happy-dom
-import { act, createElement, forwardRef, type ReactNode } from 'react';
+import {
+  act,
+  createElement,
+  forwardRef,
+  type ForwardRefExoticComponent,
+  type ReactNode,
+  type RefAttributes,
+} from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockWindows, clearMocks } from '@tauri-apps/api/mocks';
@@ -7,7 +14,8 @@ import { mockWindows, clearMocks } from '@tauri-apps/api/mocks';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock('framer-motion', () => {
-  const cache = new Map<string, ReturnType<typeof forwardRef>>();
+  type MockMotionComp = ForwardRefExoticComponent<Record<string, unknown> & RefAttributes<HTMLElement>>;
+  const cache = new Map<string, MockMotionComp>();
   const MOTION_PROPS = new Set([
     'initial', 'animate', 'exit', 'transition', 'variants',
     'whileHover', 'whileTap', 'layout', 'onAnimationComplete',
@@ -16,19 +24,18 @@ vi.mock('framer-motion', () => {
     {},
     {
       get(_target, prop: string) {
-        let Comp = cache.get(prop);
-        if (!Comp) {
-          Comp = forwardRef<HTMLElement, Record<string, unknown>>(function MockMotion(props, ref) {
-            const { children } = props;
-            const rest: Record<string, unknown> = {};
-            for (const [k, v] of Object.entries(props)) {
-              if (k !== 'children' && !MOTION_PROPS.has(k)) rest[k] = v;
-            }
-            return createElement(prop, { ...rest, ref }, children as ReactNode);
-          });
-          cache.set(prop, Comp);
-        }
-        return Comp;
+        const cached = cache.get(prop);
+        if (cached) return cached;
+        const created = forwardRef<HTMLElement, Record<string, unknown>>(function MockMotion(props, ref) {
+          const { children } = props;
+          const rest: Record<string, unknown> = {};
+          for (const [k, v] of Object.entries(props)) {
+            if (k !== 'children' && !MOTION_PROPS.has(k)) rest[k] = v;
+          }
+          return createElement(prop, { ...rest, ref }, children as ReactNode);
+        });
+        cache.set(prop, created);
+        return created;
       },
     },
   );
@@ -110,6 +117,8 @@ vi.mock('@tauri-apps/api/event', async (importOriginal) => ({
   listen: vi.fn(async () => () => {}),
 }));
 
+import { invoke } from '@tauri-apps/api/core';
+import { useAccountRosterStore } from '../stores/accountRosterStore';
 import { useAppStore } from '../stores/AppStore';
 import ChatWidget from './ChatWidget';
 
@@ -117,6 +126,7 @@ let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 let prevUser: ReturnType<typeof useAppStore.getState>['currentUser'];
 let prevSettings: ReturnType<typeof useAppStore.getState>['settings'];
+let prevRoster: ReturnType<typeof useAccountRosterStore.getState>['roster'];
 
 async function typeInBox(box: HTMLTextAreaElement, value: string, caret = value.length) {
   await act(async () => {
@@ -135,6 +145,9 @@ beforeEach(() => {
   root = createRoot(host);
   prevUser = useAppStore.getState().currentUser;
   prevSettings = useAppStore.getState().settings;
+  prevRoster = useAccountRosterStore.getState().roster;
+  vi.mocked(invoke).mockClear();
+  useAccountRosterStore.setState({ roster: null });
   useAppStore.setState({
     currentUser: { username: 'viewer', user_id: '1', access_token: '' },
     settings: {
@@ -154,6 +167,7 @@ afterEach(() => {
   host.remove();
   clearMocks();
   useAppStore.setState({ currentUser: prevUser, settings: prevSettings });
+  useAccountRosterStore.setState({ roster: prevRoster });
 });
 
 describe('ChatWidget live picker search and 7TV editor slash autocomplete', () => {
@@ -220,5 +234,93 @@ describe('ChatWidget live picker search and 7TV editor slash autocomplete', () =
     expect(host.textContent).toContain("Rename a 7TV emote in this channel's set");
     await typeInBox(box2, '/remove');
     expect(host.textContent).toContain("Remove a 7TV emote from this channel's set");
+  });
+
+  it('re-fetches 7TV editor access and updates /add live when 7TV auth connects or disconnects', async () => {
+    hoisted.isSevenTvEditor = false;
+    useAccountRosterStore.setState({
+      roster: {
+        main: [],
+        extras: [
+          {
+            id: 'seventv',
+            status: 'not_connected',
+            name: null,
+            handle: null,
+            avatar_url: null,
+            account_id: null,
+          },
+        ],
+      },
+    });
+
+    await act(async () => {
+      root.render(<ChatWidget channelOverride={{ user_login: 'room-live-auth', user_id: '22' }} />);
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    const editorCalls = () =>
+      vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'seventv_is_editor_for_channel').length;
+    expect(editorCalls()).toBe(1);
+
+    const box = host.querySelector<HTMLTextAreaElement>('#chat-compose-input')!;
+    await typeInBox(box, '/add');
+    expect(host.textContent).not.toContain("Add a 7TV emote to this channel's set");
+
+    hoisted.isSevenTvEditor = true;
+    await act(async () => {
+      useAccountRosterStore.setState({
+        roster: {
+          main: [],
+          extras: [
+            {
+              id: 'seventv',
+              status: 'connected',
+              name: 'viewer',
+              handle: 'viewer',
+              avatar_url: null,
+              account_id: '7tv-user-1',
+            },
+          ],
+        },
+      });
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(editorCalls()).toBe(2);
+    await typeInBox(box, '');
+    await typeInBox(box, '/add');
+    expect(host.textContent).toContain("Add a 7TV emote to this channel's set");
+
+    hoisted.isSevenTvEditor = false;
+    await act(async () => {
+      useAccountRosterStore.setState({
+        roster: {
+          main: [],
+          extras: [
+            {
+              id: 'seventv',
+              status: 'not_connected',
+              name: null,
+              handle: null,
+              avatar_url: null,
+              account_id: null,
+            },
+          ],
+        },
+      });
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(editorCalls()).toBe(3);
+    await typeInBox(box, '');
+    await typeInBox(box, '/add');
+    expect(host.textContent).not.toContain("Add a 7TV emote to this channel's set");
   });
 });

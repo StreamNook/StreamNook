@@ -3572,10 +3572,29 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
     pages: managerView ? managerView.pages.length : null,
   });
   const sendAsId = useSendAccountStore((s) => s.sendAsId);
+  const sevenTvAccountKey = useAccountRosterStore((s) => {
+    const row = s.roster?.extras.find((a) => a.id === 'seventv');
+    return row ? `${row.status}:${row.account_id ?? ''}` : '';
+  });
+  const [sevenTvAuthVersion, setSevenTvAuthVersion] = useState(0);
+  useEffect(() => {
+    if (!isTwitch || !sendAsId) return;
+    let active = true;
+    const unlistenPromise = listen<string>('seventv-connected-account', (event) => {
+      if (!active) return;
+      if (!event.payload || event.payload === sendAsId) {
+        setSevenTvAuthVersion((v) => v + 1);
+      }
+    });
+    return () => {
+      active = false;
+      void unlistenPromise.then((fn) => fn()).catch(() => {});
+    };
+  }, [isTwitch, sendAsId]);
   const sevenTvChannelLogin = (channelOverride?.user_login ?? currentStream?.user_login ?? '').trim().toLowerCase();
   const sevenTvChannelId = channelOverride?.user_id ?? currentStream?.user_id ?? null;
   const sevenTvEditorKey = isTwitch && sevenTvChannelLogin
-    ? `${sevenTvChannelLogin}|${sevenTvChannelId ?? ''}|${sendAsId ?? ''}|${twitchAccount ?? ''}`
+    ? `${sevenTvChannelLogin}|${sevenTvChannelId ?? ''}|${sendAsId ?? ''}|${twitchAccount ?? ''}|${sevenTvAccountKey}|${sevenTvAuthVersion}`
     : '';
   const [sevenTvEditorState, setSevenTvEditorState] = useState<{ key: string; editor: boolean } | null>(null);
   useEffect(() => {
@@ -5304,7 +5323,7 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
         const ta = inputRef.current;
         const tabOn = settings.chat_input?.emote_tab_complete_enabled ?? true;
         // Shift+Tab is left alone so keyboard focus can still leave the field.
-        if (tabOn && ta && !e.shiftKey && ta.selectionStart === ta.selectionEnd) {
+        if (tabOn && !livePickerActive && ta && !e.shiftKey && ta.selectionStart === ta.selectionEnd) {
           // Only the word being typed, up to the caret, becomes the search;
           // nothing before it. An empty spot opens the whole list.
           const { start, text: typed } = wordBeforeCaret(ta.value, ta.selectionStart);
