@@ -209,9 +209,6 @@ const NookPopoutWindow: React.FC = () => {
       setAllMuted(nextAllMuted);
       setSeed((prev) => {
         if (!prev) return incoming;
-        if (prev.provider !== incoming.provider || prev.channelLogin !== incoming.channelLogin) {
-          setAvailableQualities([]);
-        }
         return {
           ...prev,
           provider: incoming.provider,
@@ -244,6 +241,13 @@ const NookPopoutWindow: React.FC = () => {
       unlisten?.();
     };
   }, [slotId]);
+
+  useEffect(() => {
+    if (!seed?.provider && !seed?.channelLogin) return;
+    return () => {
+      setAvailableQualities([]);
+    };
+  }, [seed?.provider, seed?.channelLogin]);
 
   const provider: ProviderId = seed?.provider ?? 'twitch';
   const displayName = seed?.channelName || seed?.channelLogin || 'Stream';

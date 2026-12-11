@@ -53,14 +53,19 @@ interface PopoverPos {
 function computePopoverPosition(anchor: HTMLElement | null): PopoverPos {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const narrow = vw < POPOVER_WIDTH + 32;
+  const fallbackRight = narrow ? VIEWPORT_MARGIN : 16;
   if (!anchor) {
-    return { top: Math.min(48, Math.max(VIEWPORT_MARGIN, vh - 120)), right: 16 };
+    return { top: Math.min(48, Math.max(VIEWPORT_MARGIN, vh - 120)), right: fallbackRight };
   }
   const rect = anchor.getBoundingClientRect();
   if (rect.width === 0 || rect.bottom <= 0) {
-    return { top: Math.min(48, Math.max(VIEWPORT_MARGIN, vh - 120)), right: 16 };
+    return { top: Math.min(48, Math.max(VIEWPORT_MARGIN, vh - 120)), right: fallbackRight };
   }
   const top = Math.min(Math.max(VIEWPORT_MARGIN, rect.bottom + 8), Math.max(VIEWPORT_MARGIN, vh - 180));
+  if (narrow) {
+    return { top, right: VIEWPORT_MARGIN };
+  }
   const preferredLeft = rect.right - POPOVER_WIDTH;
   const maxLeft = Math.max(VIEWPORT_MARGIN, vw - POPOVER_WIDTH - VIEWPORT_MARGIN);
   const left = Math.min(Math.max(VIEWPORT_MARGIN, preferredLeft), maxLeft);
@@ -73,6 +78,7 @@ interface SortableQueueRowProps {
   index: number;
   total: number;
   status: QueuedStreamStatus | undefined;
+  loadingStatus: boolean;
   onPlayNow: (item: QueuedStream) => void;
   onMove: (index: number, delta: -1 | 1) => void;
   onRemove: (item: QueuedStream) => void;
@@ -84,6 +90,7 @@ const SortableQueueRow: React.FC<SortableQueueRowProps> = ({
   index,
   total,
   status,
+  loadingStatus,
   onPlayNow,
   onMove,
   onRemove,
@@ -109,7 +116,7 @@ const SortableQueueRow: React.FC<SortableQueueRowProps> = ({
       ref={setNodeRef}
       style={style}
       className={`group flex items-center gap-2 rounded-lg px-2 py-2 transition-colors ${
-        isDragging ? 'bg-white/[0.1] shadow-lg' : 'hover:bg-white/[0.05]'
+        isDragging ? 'bg-textPrimary/[0.1] shadow-lg' : 'hover:bg-textPrimary/[0.05]'
       }`}
     >
       <button
@@ -127,16 +134,16 @@ const SortableQueueRow: React.FC<SortableQueueRowProps> = ({
           <img
             src={avatar}
             alt={displayName}
-            className="h-8 w-8 rounded-full object-cover bg-white/[0.06]"
+            className="h-8 w-8 rounded-full object-cover bg-textPrimary/[0.06]"
           />
         ) : (
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.08] text-xs font-semibold text-textSecondary uppercase">
+          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-textPrimary/[0.08] text-xs font-semibold text-textSecondary uppercase">
             {displayName.slice(0, 1)}
           </div>
         )}
         <span
           aria-hidden="true"
-          className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[#141418] ${
+          className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-tertiary ${
             isLive
               ? 'bg-emerald-400'
               : knownOffline
@@ -165,7 +172,9 @@ const SortableQueueRow: React.FC<SortableQueueRowProps> = ({
             ? category || 'Live now'
             : knownOffline
               ? 'Offline'
-              : 'Checking status...'}
+              : loadingStatus
+                ? 'Checking status...'
+                : 'Queued'}
         </div>
       </div>
 
@@ -187,7 +196,7 @@ const SortableQueueRow: React.FC<SortableQueueRowProps> = ({
             onClick={() => onMove(index, -1)}
             disabled={index === 0}
             aria-label={`Move ${displayName} up`}
-            className="flex h-7 w-6 items-center justify-center rounded-md text-textMuted hover:bg-white/[0.08] hover:text-textPrimary disabled:opacity-30 disabled:pointer-events-none transition-colors"
+            className="flex h-7 w-6 items-center justify-center rounded-md text-textMuted hover:bg-textPrimary/[0.08] hover:text-textPrimary disabled:opacity-30 disabled:pointer-events-none transition-colors"
           >
             <ArrowUp size={13} />
           </button>
@@ -199,7 +208,7 @@ const SortableQueueRow: React.FC<SortableQueueRowProps> = ({
             onClick={() => onMove(index, 1)}
             disabled={index === total - 1}
             aria-label={`Move ${displayName} down`}
-            className="flex h-7 w-6 items-center justify-center rounded-md text-textMuted hover:bg-white/[0.08] hover:text-textPrimary disabled:opacity-30 disabled:pointer-events-none transition-colors"
+            className="flex h-7 w-6 items-center justify-center rounded-md text-textMuted hover:bg-textPrimary/[0.08] hover:text-textPrimary disabled:opacity-30 disabled:pointer-events-none transition-colors"
           >
             <ArrowDown size={13} />
           </button>
@@ -210,7 +219,7 @@ const SortableQueueRow: React.FC<SortableQueueRowProps> = ({
             type="button"
             onClick={() => onRemove(item)}
             aria-label={`Remove ${displayName} from queue`}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-textMuted hover:bg-red-500/15 hover:text-red-400 transition-colors"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-textMuted hover:bg-error/15 hover:text-error transition-colors"
           >
             <Trash size={13} />
           </button>
@@ -232,17 +241,17 @@ const FooterSwitchRow: React.FC<FooterSwitchRowProps> = ({ label, checked, onTog
     role="switch"
     aria-checked={checked}
     onClick={onToggle}
-    className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-xs text-textSecondary hover:bg-white/[0.05] hover:text-textPrimary transition-colors"
+    className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-xs text-textSecondary hover:bg-textPrimary/[0.05] hover:text-textPrimary transition-colors"
   >
     <span>{label}</span>
     <span
       aria-hidden="true"
       className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
-        checked ? 'bg-accent' : 'bg-white/[0.14]'
+        checked ? 'bg-accent' : 'bg-textPrimary/25'
       }`}
     >
       <span
-        className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${
+        className={`inline-block h-3 w-3 transform rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.3)] transition-transform ${
           checked ? 'translate-x-3.5' : 'translate-x-0.5'
         }`}
       />
@@ -365,6 +374,7 @@ export const StreamQueuePopover: React.FC<StreamQueuePopoverProps> = ({ anchorRe
             left: pos.left,
             right: pos.right,
             width: POPOVER_WIDTH,
+            maxWidth: 'calc(100vw - 24px)',
             maxHeight: 'min(540px, calc(100vh - 64px))',
             zIndex: 'var(--sn-z-titlebar-menu)',
             transformOrigin: 'top right',
@@ -384,7 +394,7 @@ export const StreamQueuePopover: React.FC<StreamQueuePopoverProps> = ({ anchorRe
             <div className="flex items-center gap-2 min-w-0">
               <Queue size={16} className="shrink-0 text-accent" />
               <h2 className="truncate text-sm font-semibold text-textPrimary">Stream Queue</h2>
-              <span className="rounded-full bg-white/[0.08] px-1.5 py-0.5 text-[11px] font-semibold text-textSecondary tabular-nums">
+              <span className="rounded-full bg-textPrimary/[0.08] px-1.5 py-0.5 text-[11px] font-semibold text-textSecondary tabular-nums">
                 {items.length}
               </span>
             </div>
@@ -395,7 +405,7 @@ export const StreamQueuePopover: React.FC<StreamQueuePopoverProps> = ({ anchorRe
                   type="button"
                   onClick={() => void refreshStatus()}
                   aria-label="Refresh queue live status"
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-textSecondary hover:bg-white/[0.08] hover:text-textPrimary transition-colors"
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-textSecondary hover:bg-textPrimary/[0.08] hover:text-textPrimary transition-colors"
                 >
                   <ArrowsClockwise size={14} className={loadingStatus ? 'animate-spin' : ''} />
                 </button>
@@ -405,7 +415,7 @@ export const StreamQueuePopover: React.FC<StreamQueuePopoverProps> = ({ anchorRe
                 <button
                   type="button"
                   onClick={() => void clear()}
-                  className="rounded-md px-2 py-1 text-xs font-medium text-textMuted hover:bg-red-500/15 hover:text-red-400 transition-colors"
+                  className="rounded-md px-2 py-1 text-xs font-medium text-textMuted hover:bg-error/15 hover:text-error transition-colors"
                 >
                   Clear
                 </button>
@@ -416,7 +426,7 @@ export const StreamQueuePopover: React.FC<StreamQueuePopoverProps> = ({ anchorRe
                   type="button"
                   onClick={() => close(true)}
                   aria-label="Close Stream Queue"
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-textMuted hover:bg-white/[0.08] hover:text-textPrimary transition-colors"
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-textMuted hover:bg-textPrimary/[0.08] hover:text-textPrimary transition-colors"
                 >
                   <X size={14} />
                 </button>
@@ -448,6 +458,7 @@ export const StreamQueuePopover: React.FC<StreamQueuePopoverProps> = ({ anchorRe
                           index={index}
                           total={items.length}
                           status={status}
+                          loadingStatus={loadingStatus}
                           onPlayNow={handlePlayNow}
                           onMove={handleMove}
                           onRemove={handleRemove}
@@ -460,7 +471,7 @@ export const StreamQueuePopover: React.FC<StreamQueuePopoverProps> = ({ anchorRe
             )}
           </div>
 
-          <div className="border-t border-borderSubtle bg-white/[0.02] px-2.5 py-2">
+          <div className="border-t border-borderSubtle bg-textPrimary/[0.04] px-2.5 py-2">
             <FooterSwitchRow
               label="Advance when stream ends"
               checked={advanceOnOffline}

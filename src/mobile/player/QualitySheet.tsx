@@ -113,7 +113,7 @@ export const QualitySheet: React.FC<{ open: boolean; onClose: () => void }> = ({
         </div>
       )}
       <SleepTimerSection />
-      <div className="mt-2 border-t border-white/[0.08] pt-2">
+      <div className="mt-2 border-t border-borderSubtle pt-2">
         <button
           type="button"
           onClick={openStreamQueue}

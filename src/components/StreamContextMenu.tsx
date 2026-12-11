@@ -532,21 +532,21 @@ const StreamContextMenuOpen: React.FC = () => {
                         type="button"
                         onClick={handleToggleQueue}
                         disabled={isPlayingNow}
-                        className={`flex items-center justify-between gap-2 px-2 py-2 rounded-lg text-sm font-medium transition-all w-full ${
+                        className={`flex items-center gap-2 px-2 py-2 rounded-lg text-sm font-medium transition-all w-full ${
                             isPlayingNow
                                 ? 'text-textMuted opacity-55 cursor-not-allowed'
                                 : inQueue
-                                    ? 'text-accent hover:bg-white/[0.06]'
-                                    : 'text-textSecondary hover:text-white hover:bg-white/[0.06]'
+                                    ? 'text-accent hover:bg-textPrimary/[0.06]'
+                                    : 'text-textSecondary hover:text-textPrimary hover:bg-textPrimary/[0.06]'
                         }`}
                     >
-                        <span className="flex items-center gap-2">
-                            <Queue size={16} />
+                        <Queue size={16} className="shrink-0" />
+                        <span className="flex flex-col text-left leading-tight">
                             <span>{inQueue ? 'Remove from queue' : 'Add to queue'}</span>
+                            {isPlayingNow && (
+                                <span className="text-[11px] font-normal text-textMuted">Currently playing</span>
+                            )}
                         </span>
-                        {isPlayingNow && (
-                            <span className="text-[11px] font-normal text-textMuted">Currently playing</span>
-                        )}
                     </button>
                 )}
 

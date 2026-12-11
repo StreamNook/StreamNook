@@ -59,11 +59,11 @@ const MobileToggleRow: React.FC<MobileToggleRowProps> = ({ label, checked, onTog
     <span
       aria-hidden="true"
       className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors ${
-        checked ? 'bg-accent' : 'bg-white/[0.16]'
+        checked ? 'bg-accent' : 'bg-textPrimary/25'
       }`}
     >
       <span
-        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.3)] transition-transform ${
           checked ? 'translate-x-5' : 'translate-x-1'
         }`}
       />
@@ -112,7 +112,7 @@ export const StreamQueueSheet: React.FC = () => {
             <button
               type="button"
               onClick={() => void clear()}
-              className="px-2 py-1 text-[13px] font-semibold text-red-400 active:opacity-70"
+              className="px-2 py-1 text-[13px] font-semibold sn-error-text active:opacity-70"
             >
               Clear
             </button>
@@ -144,24 +144,24 @@ export const StreamQueueSheet: React.FC = () => {
               return (
                 <div
                   key={key}
-                  className="flex items-center gap-2.5 rounded-xl bg-white/[0.04] px-2.5 py-2"
+                  className="flex items-center gap-2.5 rounded-xl bg-textPrimary/[0.04] px-2.5 py-2"
                 >
                   <div className="relative h-9 w-9 shrink-0">
                     {avatar ? (
                       <img
                         src={avatar}
                         alt={displayName}
-                        className="h-9 w-9 rounded-full object-cover bg-white/[0.06]"
+                        className="h-9 w-9 rounded-full object-cover bg-textPrimary/[0.06]"
                       />
                     ) : (
-                      <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.08] text-xs font-semibold text-textSecondary uppercase">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-full bg-textPrimary/[0.08] text-xs font-semibold text-textSecondary uppercase">
                         {displayName.slice(0, 1)}
                       </div>
                     )}
                     {mobilePlayable && (
                       <span
                         aria-hidden="true"
-                        className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[#141418] ${
+                        className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-tertiary ${
                           isLive
                             ? 'bg-emerald-400'
                             : knownOffline
@@ -193,7 +193,9 @@ export const StreamQueueSheet: React.FC = () => {
                           ? status?.gameName || 'Live now'
                           : knownOffline
                             ? 'Offline'
-                            : 'Checking status...'}
+                            : loadingStatus
+                              ? 'Checking status...'
+                              : 'Queued'}
                     </div>
                   </div>
 
@@ -229,7 +231,7 @@ export const StreamQueueSheet: React.FC = () => {
                       type="button"
                       onClick={() => void remove(item.provider, item.login, item.userId)}
                       aria-label={`Remove ${displayName} from queue`}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg text-textMuted active:text-red-400"
+                      className="flex h-9 w-9 items-center justify-center rounded-lg text-textMuted active:text-error"
                     >
                       <Trash size={16} />
                     </button>
@@ -240,7 +242,7 @@ export const StreamQueueSheet: React.FC = () => {
           </div>
         )}
 
-        <div className="border-t border-white/[0.08] pt-2">
+        <div className="border-t border-borderSubtle pt-2">
           <MobileToggleRow
             label="Advance when stream ends"
             checked={advanceOnOffline}

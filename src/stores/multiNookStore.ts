@@ -23,6 +23,7 @@ const inFlightStarts = new Map<string, string>();
 const inFlightPopouts = new Set<string>();
 const inFlightQueueAdvance = new Set<string>();
 const categoryAdvanceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const categoryAdvanceOriginGame = new Map<string, string>();
 
 function clearCategoryAdvanceTimer(slotId: string): void {
   const timer = categoryAdvanceTimers.get(slotId);
@@ -30,6 +31,7 @@ function clearCategoryAdvanceTimer(slotId: string): void {
     clearTimeout(timer);
     categoryAdvanceTimers.delete(slotId);
   }
+  categoryAdvanceOriginGame.delete(slotId);
 }
 
 function clearAllCategoryAdvanceTimers(): void {
@@ -37,6 +39,7 @@ function clearAllCategoryAdvanceTimers(): void {
     clearTimeout(timer);
   }
   categoryAdvanceTimers.clear();
+  categoryAdvanceOriginGame.clear();
 }
 
 export const isGridVisible = (s: MultiNookSlot): boolean => !s.isMinimized && !s.poppedOut;
@@ -1824,18 +1827,32 @@ function scheduleSlotCategoryAdvance(
   slotId: string,
   expectedSlotKey: string,
   oldGame: string,
-  _nextGame: string,
+  nextGame: string,
 ): void {
   const queue = useStreamQueueStore.getState();
-  if (!queue.advance_on_category_change || queue.items.length === 0) return;
-  clearCategoryAdvanceTimer(slotId);
+  if (!queue.advance_on_category_change || queue.items.length === 0) {
+    clearCategoryAdvanceTimer(slotId);
+    return;
+  }
+  const originGame = categoryAdvanceOriginGame.get(slotId) ?? oldGame;
+  if (nextGame.trim().toLowerCase() === originGame.trim().toLowerCase()) {
+    clearCategoryAdvanceTimer(slotId);
+    return;
+  }
+  const existing = categoryAdvanceTimers.get(slotId);
+  if (existing) {
+    clearTimeout(existing);
+    categoryAdvanceTimers.delete(slotId);
+  }
+  categoryAdvanceOriginGame.set(slotId, originGame);
   const timer = setTimeout(() => {
     categoryAdvanceTimers.delete(slotId);
+    categoryAdvanceOriginGame.delete(slotId);
     const state = usemultiNookStore.getState();
     if (!state.isMultiNookActive) return;
     const cur = state.slots.find((s) => s.id === slotId);
     if (!cur || cur.isMinimized || cur.offline || slotKey(cur) !== expectedSlotKey) return;
-    if (!cur.gameName || cur.gameName.trim().toLowerCase() === oldGame.trim().toLowerCase()) return;
+    if (!cur.gameName || cur.gameName.trim().toLowerCase() === originGame.trim().toLowerCase()) return;
     if (!useStreamQueueStore.getState().advance_on_category_change) return;
     void state.advanceSlotFromQueue(slotId, 'category_change', cur.gameName);
   }, 2000);

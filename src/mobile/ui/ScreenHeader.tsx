@@ -17,6 +17,6 @@ export const ScreenHeader: React.FC<{
 }> = ({ title, children }) => (
   <div className="flex h-[60px] shrink-0 items-center justify-between gap-3 px-4">
     <h1 className={`${SCREEN_TITLE_CLASS} min-w-0 truncate`}>{title}</h1>
-    {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
+    {children && <div className="flex shrink-0 items-center gap-1.5">{children}</div>}
   </div>
 );

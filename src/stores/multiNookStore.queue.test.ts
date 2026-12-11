@@ -250,4 +250,32 @@ describe('MultiNook Stream Queue replacement & serialization', () => {
     expect(invoke).toHaveBeenCalledWith('close_nook_popout_window', { slotId: 'cell-1' });
     expect(usemultiNookStore.getState().slots[0].poppedOut).toBe(false);
   });
+
+  it('pins original oldGame during the 2s category debounce so A -> B -> A cancels instead of advancing', async () => {
+    vi.useFakeTimers();
+    try {
+      const slot = makeSlot('cell-1', {
+        channelLogin: 'shroud',
+        gameName: 'VALORANT',
+        offline: false,
+      });
+      usemultiNookStore.setState({ isMultiNookActive: true, slots: [slot] });
+      useStreamQueueStore.setState({
+        items: [{ provider: 'twitch', login: 'tarik', userName: 'Tarik' }],
+        advance_on_category_change: true,
+      });
+
+      usemultiNookStore.getState().patchSlotMeta('cell-1', { gameName: 'Just Chatting' });
+      vi.advanceTimersByTime(500);
+      usemultiNookStore.getState().patchSlotMeta('cell-1', { gameName: 'VALORANT' });
+      vi.advanceTimersByTime(2500);
+      await Promise.resolve();
+
+      expect(invoke).not.toHaveBeenCalledWith('stream_queue_pop_next', expect.anything());
+      expect(usemultiNookStore.getState().slots[0].channelLogin).toBe('shroud');
+      expect(usemultiNookStore.getState().slots[0].gameName).toBe('VALORANT');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
