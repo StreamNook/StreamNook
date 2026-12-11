@@ -12,6 +12,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Activity, Check, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowsDownUp, ChatText } from 'phosphor-react';
 import { Tooltip } from '../ui/Tooltip';
 import { Toggle } from '../ui/Toggle';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
@@ -175,6 +176,13 @@ export interface ViewModRoom {
   onPick: () => void;
 }
 
+export interface ViewSplitTools {
+  sharedInput: boolean;
+  syncScroll: boolean;
+  onToggleSharedInput: () => void;
+  onToggleSyncScroll: () => void;
+}
+
 interface MultiChatViewPickerProps {
   view: MultiChatView;
   /** The column count Columns uses (the last one picked when not in Columns). */
@@ -186,6 +194,7 @@ interface MultiChatViewPickerProps {
   onBlend: () => void;
   onMentions: () => void;
   modRoom?: ViewModRoom;
+  splitTools?: ViewSplitTools;
   /** Set on a narrow window, whose title bar has no room for the panel buttons. */
   panels?: ViewPanels;
   /** Total live viewers, shown in the header when the title bar's own viewer
@@ -203,6 +212,7 @@ export default function MultiChatViewPicker({
   onBlend,
   onMentions,
   modRoom,
+  splitTools,
   panels,
   watching = null,
 }: MultiChatViewPickerProps) {
@@ -399,6 +409,27 @@ export default function MultiChatViewPicker({
               />
             )}
           </div>
+
+          {splitTools && (
+            <>
+              <div className="mx-2.5 my-2 h-px bg-white/[0.06]" />
+              <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-textMuted">Split tools</p>
+              <PanelRow
+                icon={<ChatText size={17} aria-hidden />}
+                label="Shared composer"
+                detail="One chat box for all split panes"
+                on={splitTools.sharedInput}
+                onToggle={splitTools.onToggleSharedInput}
+              />
+              <PanelRow
+                icon={<ArrowsDownUp size={17} aria-hidden />}
+                label="Sync scroll"
+                detail="Align split panes by message time"
+                on={splitTools.syncScroll}
+                onToggle={splitTools.onToggleSyncScroll}
+              />
+            </>
+          )}
 
           {panels && (
             <>

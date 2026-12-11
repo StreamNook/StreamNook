@@ -19,7 +19,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { helixGet } from '../../services/helix';
-import { Minus, X, CornersOut, CornersIn, ArrowLineLeft, ChatCircle } from 'phosphor-react';
+import { Minus, X, CornersOut, CornersIn, ArrowLineLeft, ChatCircle, ArrowsDownUp, ChatText } from 'phosphor-react';
 import { Activity, Settings, ShieldCheck, House } from 'lucide-react';
 import MultiChatPane from './MultiChatPane';
 import { ModLogsWidget } from '../chat/ModLogsWidget';
@@ -76,7 +76,21 @@ import { sanitizePersistedChannelProfile } from '../../utils/chatProfiles';
 import { sectionIdFromLabel } from '../settings/sectionId';
 import MultiChatToasts from './MultiChatToasts';
 import ViewerCounter from './ViewerCounter';
-import MultiChatViewPicker, { type MultiChatView, type ViewModRoom } from './MultiChatViewPicker';
+import MultiChatViewPicker, { type MultiChatView, type ViewModRoom, type ViewSplitTools } from './MultiChatViewPicker';
+import type { ExternalReplyTarget } from '../ChatWidget';
+import {
+  deriveVisibleSplitPanes,
+  resolveLeafEntry,
+  type VisibleSplitPane,
+} from './splitPaneIdentity';
+import {
+  createSplitScrollSyncCoordinator,
+  pruneScrollSyncHandles,
+  registerScrollSyncHandle,
+  type ChatScrollSyncHandle,
+  type SplitScrollSyncCoordinator,
+} from './splitSyncScroll';
+import { SplitInputRouter, type SplitInputRouterHandle } from './SplitInputRouter';
 import { deriveMultiChatView } from './multiChatView';
 import { useTabLive } from '../../hooks/useTabLive';
 import { liveWord, totalViewers, type SourceLive } from '../../utils/tabLive';
@@ -180,6 +194,23 @@ type LayoutMode = 1 | 2 | 3 | 4;
 // layout). HYPHEN/`sn-` prefix so the orphan-storage sweep in openMultiChatWindow
 // (which targets `streamnook.multichat.` dot keys) leaves it alone.
 const GOLIVE_KEY = 'sn-multichat-golive';
+const SHARED_INPUT_KEY = 'sn-multichat-shared-input';
+
+function readSharedInputEnabled(): boolean {
+  try {
+    return localStorage.getItem(SHARED_INPUT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeSharedInputEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(SHARED_INPUT_KEY, enabled ? '1' : '0');
+  } catch {
+    return;
+  }
+}
 
 function readGoLiveSources(): ChannelEntry[] {
   try {
@@ -605,33 +636,54 @@ export default function MultiChatWindow() {
   // selectChannel read the live tree without re-creating its callback.
   const [layoutTree, setLayoutTree] = useState<SplitNode | null>(initial.layoutTree);
   const [focusedLeafId, setFocusedLeafId] = useState<string | null>(initial.focusedLeafId);
+  const [sharedInputEnabled, setSharedInputEnabled] = useState<boolean>(readSharedInputEnabled);
+  const [syncScrollEnabled, setSyncScrollEnabled] = useState<boolean>(false);
+  const [routerTargetPaneKey, setRouterTargetPaneKey] = useState<string | null>(null);
   const layoutTreeRef = useRef<SplitNode | null>(initial.layoutTree);
   const focusedLeafRef = useRef<string | null>(initial.focusedLeafId);
-  // A closed pane can leave the focus id dangling; resolve to the first leaf
-  // at read time instead of writing state from an effect.
+  const visibleSplitPanesRef = useRef<VisibleSplitPane<ChannelEntry>[]>([]);
+  const effectiveRouterTargetRef = useRef<string | null>(null);
+  const sharedInputActiveRef = useRef<boolean>(false);
+  const syncScrollEnabledRef = useRef<boolean>(false);
+  const splitRouterRef = useRef<SplitInputRouterHandle | null>(null);
+  const scrollSyncHandlesRef = useRef<Map<string, ChatScrollSyncHandle>>(new Map());
+  const toggleSharedInput = useCallback(() => {
+    setSharedInputEnabled((prev) => {
+      const next = !prev;
+      writeSharedInputEnabled(next);
+      return next;
+    });
+  }, []);
+  const toggleSyncScroll = useCallback(() => {
+    setSyncScrollEnabled((prev) => !prev);
+  }, []);
+  const selectSplitPane = useCallback((paneKey: string) => {
+    setRouterTargetPaneKey(paneKey);
+    if (layoutTreeRef.current) {
+      setFocusedLeafId(paneKey);
+    }
+  }, []);
   const effectiveFocusedLeafId = useMemo(() => {
     if (!layoutTree) return focusedLeafId;
     if (focusedLeafId && findLeaf(layoutTree, focusedLeafId)) return focusedLeafId;
     return leaves(layoutTree)[0]?.id ?? null;
   }, [layoutTree, focusedLeafId]);
-  // Keyboard pane cycling (Ctrl+Alt+Left/Right) through the keybinding engine.
   useEffect(() => {
     const step = (dir: 1 | -1) => {
-      const tree = layoutTreeRef.current;
-      if (!tree) return;
-      const ls = leaves(tree);
-      if (ls.length < 2) return;
-      const idx = Math.max(0, ls.findIndex((l) => l.id === focusedLeafRef.current));
-      const next = ls[(idx + dir + ls.length) % ls.length];
-      setFocusedLeafId(next.id);
+      const panes = visibleSplitPanesRef.current;
+      if (panes.length < 2) return;
+      const current = effectiveRouterTargetRef.current;
+      const idx = Math.max(0, panes.findIndex((p) => p.paneKey === current));
+      const next = panes[(idx + dir + panes.length) % panes.length];
+      if (next) selectSplitPane(next.paneKey);
     };
     registerPaneFocusController({
-      isAvailable: () => !!layoutTreeRef.current && leaves(layoutTreeRef.current).length > 1,
+      isAvailable: () => visibleSplitPanesRef.current.length > 1,
       focusNext: () => step(1),
       focusPrev: () => step(-1),
     });
     return () => registerPaneFocusController(null);
-  }, []);
+  }, [selectSplitPane]);
   useEffect(() => {
     layoutTreeRef.current = layoutTree;
     focusedLeafRef.current = effectiveFocusedLeafId;
@@ -1584,6 +1636,17 @@ export default function MultiChatWindow() {
         return;
       }
       if (e.key === 'Tab' && channels.length > 1) {
+        if (sharedInputActiveRef.current && visibleSplitPanesRef.current.length > 1) {
+          e.preventDefault();
+          const panes = visibleSplitPanesRef.current;
+          const idx = panes.findIndex((p) => p.paneKey === effectiveRouterTargetRef.current);
+          const safeIdx = idx === -1 ? 0 : idx;
+          const nextIdx = e.shiftKey
+            ? (safeIdx - 1 + panes.length) % panes.length
+            : (safeIdx + 1) % panes.length;
+          selectSplitPane(panes[nextIdx].paneKey);
+          return;
+        }
         e.preventDefault();
         const idx = channels.findIndex((c) => entryKey(c) === activeKey);
         const safeIdx = idx === -1 ? 0 : idx;
@@ -1604,21 +1667,117 @@ export default function MultiChatWindow() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [channels, activeKey, selectChannel, removeChannel]);
+  }, [channels, activeKey, selectChannel, selectSplitPane, removeChannel]);
 
-  // Channels currently rendered. Tabs mode = just the active one. Split mode =
-  // first N from the list (channels beyond N stay JOINed in the background,
-  // ready to swap in without re-JOINing).
   const visibleChannels = useMemo<ChannelEntry[]>(() => {
     if (layoutMode === 1) {
       const active = channels.find((c) => entryKey(c) === activeKey);
-      // Fall back to the first channel when the active key is stale (e.g. after
-      // leaving blended mode, where no single tab was active) so Tabs view never
-      // renders blank with the connections still live in the background.
       return active ? [active] : channels.slice(0, 1);
     }
     return channels.slice(0, layoutMode);
   }, [channels, activeKey, layoutMode]);
+
+  const visibleSplitPanes = useMemo<VisibleSplitPane<ChannelEntry>[]>(
+    () =>
+      deriveVisibleSplitPanes({
+        modsMode,
+        isMentionsMode,
+        isBlendedMode,
+        layoutTree,
+        layoutMode,
+        activeKey,
+        channels,
+        visibleChannels,
+      }),
+    [modsMode, isMentionsMode, isBlendedMode, layoutTree, layoutMode, activeKey, channels, visibleChannels],
+  );
+  const isSplitMode = visibleSplitPanes.length >= 2;
+  const sharedInputActive = isSplitMode && sharedInputEnabled;
+  const effectiveRouterTargetPaneKey = useMemo(() => {
+    if (!isSplitMode) return null;
+    if (
+      layoutTree &&
+      effectiveFocusedLeafId &&
+      visibleSplitPanes.some((p) => p.paneKey === effectiveFocusedLeafId)
+    ) {
+      return effectiveFocusedLeafId;
+    }
+    if (
+      routerTargetPaneKey &&
+      visibleSplitPanes.some((p) => p.paneKey === routerTargetPaneKey)
+    ) {
+      return routerTargetPaneKey;
+    }
+    return visibleSplitPanes[0]?.paneKey ?? null;
+  }, [isSplitMode, layoutTree, effectiveFocusedLeafId, routerTargetPaneKey, visibleSplitPanes]);
+
+  useEffect(() => {
+    visibleSplitPanesRef.current = visibleSplitPanes;
+    effectiveRouterTargetRef.current = effectiveRouterTargetPaneKey;
+    sharedInputActiveRef.current = sharedInputActive;
+    syncScrollEnabledRef.current = syncScrollEnabled;
+    pruneScrollSyncHandles(
+      scrollSyncHandlesRef.current,
+      new Set(visibleSplitPanes.map((p) => p.paneKey)),
+    );
+  }, [visibleSplitPanes, effectiveRouterTargetPaneKey, sharedInputActive, syncScrollEnabled]);
+
+  const scrollSyncCoordinatorRef = useRef<SplitScrollSyncCoordinator | null>(null);
+  useEffect(() => {
+    const coordinator = createSplitScrollSyncCoordinator({
+      isEnabled: () => syncScrollEnabledRef.current && visibleSplitPanesRef.current.length >= 2,
+      getHandles: () => scrollSyncHandlesRef.current,
+    });
+    scrollSyncCoordinatorRef.current = coordinator;
+    return () => {
+      coordinator.dispose();
+      if (scrollSyncCoordinatorRef.current === coordinator) {
+        scrollSyncCoordinatorRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleRegisterPaneScrollSync = useCallback(
+    (
+      paneKey: string,
+      handle: ChatScrollSyncHandle | null,
+      expected?: ChatScrollSyncHandle | null,
+    ) => {
+      registerScrollSyncHandle(scrollSyncHandlesRef.current, paneKey, handle, expected);
+    },
+    [],
+  );
+  const handlePaneScrollTimestamp = useCallback(
+    (paneKey: string, anchorTs: number | null, atBottom: boolean) => {
+      scrollSyncCoordinatorRef.current?.onPaneScrollTimestamp(paneKey, anchorTs, atBottom);
+    },
+    [],
+  );
+  const handlePaneResumeLive = useCallback((paneKey: string) => {
+    scrollSyncCoordinatorRef.current?.onPaneResumeLive(paneKey);
+  }, []);
+  const handlePaneExternalReply = useCallback(
+    (paneKey: string, reply: ExternalReplyTarget) => {
+      const pane = visibleSplitPanesRef.current.find((p) => p.paneKey === paneKey);
+      if (!pane) return;
+      selectSplitPane(paneKey);
+      splitRouterRef.current?.setExternalReply({
+        messageId: reply.messageId,
+        username: reply.username,
+        paneKey,
+        channel: pane.entry,
+        row: reply.row,
+      });
+    },
+    [selectSplitPane],
+  );
+  const handlePaneExternalInsertText = useCallback(
+    (paneKey: string, text: string, mode: 'append' | 'replace') => {
+      selectSplitPane(paneKey);
+      splitRouterRef.current?.insertExternalText(text, mode);
+    },
+    [selectSplitPane],
+  );
 
   // Composite keys of the currently-rendered channels (provider-namespaced), so
   // the tab strip can mark the right tabs visible without bare-name collisions.
@@ -2138,6 +2297,16 @@ export default function MultiChatWindow() {
               }
             : undefined
         }
+        splitTools={
+          isSplitMode
+            ? {
+                sharedInput: sharedInputEnabled,
+                syncScroll: syncScrollEnabled,
+                onToggleSharedInput: toggleSharedInput,
+                onToggleSyncScroll: toggleSyncScroll,
+              }
+            : undefined
+        }
         chatCount={channels.length}
         // Picking Custom splits shows the splits you already have (a feed on
         // top of them only hid them), and seeds new ones from what is on screen
@@ -2497,10 +2666,9 @@ export default function MultiChatWindow() {
               options={channels.map((c) => ({ value: entryKey(c), label: c.channelName || c.channel }))}
               activeLabel="Active tab"
               focusedLeafId={effectiveFocusedLeafId}
-              onFocusLeaf={setFocusedLeafId}
+              onFocusLeaf={selectSplitPane}
               renderLeaf={(l) => {
-                const key = l.key ?? activeKey;
-                const entry = channels.find((c) => entryKey(c) === key) ?? channels[0];
+                const entry = resolveLeafEntry(l, activeKey, channels);
                 if (!entry) return null;
                 const k = entryKey(entry);
                 return (
@@ -2532,59 +2700,91 @@ export default function MultiChatWindow() {
                           }),
                         );
                       }}
+                      paneKey={l.id}
+                      hideComposer={sharedInputActive}
+                      onPaneExternalReply={handlePaneExternalReply}
+                      onPaneExternalInsertText={handlePaneExternalInsertText}
+                      onRegisterPaneScrollSync={handleRegisterPaneScrollSync}
+                      onPaneScrollTimestamp={handlePaneScrollTimestamp}
+                      onPaneResumeLive={handlePaneResumeLive}
                     />
                   </ErrorBoundary>
                 );
               }}
             />
           ) : visibleChannels.length === 0 ? null : (
-            // Render the visible channels side-by-side. Tabs mode renders one;
-            // split modes render 2–4 columns. Inactive/hidden channels stay
-            // reference-counted-acquired on the chatConnectionStore (via the
-            // window-level effect above) so their messages keep flowing in the
-            // background; switching tabs swaps which channel renders without
-            // re-JOINing IRC.
-            visibleChannels.map((entry, idx) => (
-              <div
-                key={entryKey(entry)}
-                className={`min-w-0 flex-1 ${idx > 0 ? 'border-l border-borderSubtle' : ''}`}
-              >
-                <ErrorBoundary componentName={`${entry.channelName} chat`} resetKeys={[entryKey(entry)]}>
-                  <MultiChatPane
-                    channel={entry.channel}
-                    channelId={entry.channelId}
-                    channelName={entry.channelName}
-                    provider={entry.provider}
-                    isActive={entryKey(entry) === activeKey}
-                    surfaceId={`pane:${entryKey(entry)}`}
-                    filterId={entry.filterId ?? null}
-                    onFilterIdChange={(id) => {
-                      const key = entryKey(entry);
-                      setChannels((prev) =>
-                        prev.map((e) => (entryKey(e) === key ? { ...e, filterId: id } : e)),
-                      );
-                    }}
-                    profileId={entry.profileId}
-                    onProfileIdChange={(nextId) => {
-                      const key = entryKey(entry);
-                      setChannels((prev) =>
-                        prev.map((e) => {
-                          if (entryKey(e) !== key) return e;
-                          if (nextId === undefined) {
-                            const copy = { ...e };
-                            delete copy.profileId;
-                            return copy;
-                          }
-                          return { ...e, profileId: nextId };
-                        }),
-                      );
-                    }}
-                  />
-                </ErrorBoundary>
-              </div>
-            ))
+            visibleChannels.map((entry, idx) => {
+              const paneKey = entryKey(entry);
+              const isTargetPane = effectiveRouterTargetPaneKey === paneKey;
+              return (
+                <div
+                  key={paneKey}
+                  onMouseDownCapture={isSplitMode ? () => selectSplitPane(paneKey) : undefined}
+                  className={`flex min-h-0 min-w-0 flex-1 flex-col ${idx > 0 ? 'border-l border-borderSubtle' : ''}`}
+                >
+                  {sharedInputActive && (
+                    <div
+                      aria-hidden
+                      data-split-target-bar={isTargetPane ? 'active' : 'inactive'}
+                      className="h-[2px] w-full flex-shrink-0 transition-colors"
+                      style={{
+                        backgroundColor: isTargetPane ? 'var(--color-accent)' : 'transparent',
+                      }}
+                    />
+                  )}
+                  <div className="flex min-h-0 min-w-0 flex-1">
+                    <ErrorBoundary componentName={`${entry.channelName} chat`} resetKeys={[paneKey]}>
+                      <MultiChatPane
+                        channel={entry.channel}
+                        channelId={entry.channelId}
+                        channelName={entry.channelName}
+                        provider={entry.provider}
+                        isActive={isSplitMode && sharedInputActive ? isTargetPane : paneKey === activeKey}
+                        surfaceId={`pane:${paneKey}`}
+                        filterId={entry.filterId ?? null}
+                        onFilterIdChange={(id) => {
+                          setChannels((prev) =>
+                            prev.map((e) => (entryKey(e) === paneKey ? { ...e, filterId: id } : e)),
+                          );
+                        }}
+                        profileId={entry.profileId}
+                        onProfileIdChange={(nextId) => {
+                          setChannels((prev) =>
+                            prev.map((e) => {
+                              if (entryKey(e) !== paneKey) return e;
+                              if (nextId === undefined) {
+                                const copy = { ...e };
+                                delete copy.profileId;
+                                return copy;
+                              }
+                              return { ...e, profileId: nextId };
+                            }),
+                          );
+                        }}
+                        paneKey={paneKey}
+                        hideComposer={sharedInputActive}
+                        onPaneExternalReply={handlePaneExternalReply}
+                        onPaneExternalInsertText={handlePaneExternalInsertText}
+                        onRegisterPaneScrollSync={handleRegisterPaneScrollSync}
+                        onPaneScrollTimestamp={handlePaneScrollTimestamp}
+                        onPaneResumeLive={handlePaneResumeLive}
+                      />
+                    </ErrorBoundary>
+                  </div>
+                </div>
+              );
+            })
           )}
         </div>
+
+        {sharedInputActive && effectiveRouterTargetPaneKey && (
+          <SplitInputRouter
+            routerRef={splitRouterRef}
+            panes={visibleSplitPanes}
+            targetPaneKey={effectiveRouterTargetPaneKey}
+            onSelectPane={selectSplitPane}
+          />
+        )}
 
         {/* Mod-logs pane stacked below the chat. Its top edge is a 1px hairline
             that doubles as a drag handle for resizing. The pane already filters
@@ -2933,6 +3133,7 @@ interface TitleBarProps {
   /** What the panes show, for the View menu. */
   view: MultiChatView;
   modRoom?: ViewModRoom;
+  splitTools?: ViewSplitTools;
   chatCount: number;
   canSplit: boolean;
   canRestore: boolean;
@@ -2958,6 +3159,7 @@ function TitleBar({
   layoutMode,
   view,
   modRoom,
+  splitTools,
   chatCount,
   onPickBlended,
   onPickMentions,
@@ -3061,6 +3263,7 @@ function TitleBar({
             onBlend={onPickBlended}
             onMentions={onPickMentions}
             modRoom={modRoom}
+            splitTools={splitTools}
             watching={viewersInMenu && anyLive ? watching : null}
             panels={
               compact
@@ -3119,6 +3322,40 @@ function TitleBar({
               no chat open there is no View menu, and nothing for them to show. */}
           {!(compact && canSplit) && (
             <>
+              {!compact && splitTools && (
+                <>
+                  <Tooltip
+                    content={splitTools.sharedInput ? 'Disable shared composer' : 'Enable shared composer'}
+                    delay={200}
+                  >
+                    <button
+                      type="button"
+                      onClick={splitTools.onToggleSharedInput}
+                      data-tauri-drag-region="false"
+                      aria-label="Shared composer"
+                      aria-pressed={splitTools.sharedInput}
+                      className={`titlebar-icon-btn ${splitTools.sharedInput ? 'is-active' : ''}`}
+                    >
+                      <ChatText size={17} aria-hidden />
+                    </button>
+                  </Tooltip>
+                  <Tooltip
+                    content={splitTools.syncScroll ? 'Disable sync scroll' : 'Enable sync scroll'}
+                    delay={200}
+                  >
+                    <button
+                      type="button"
+                      onClick={splitTools.onToggleSyncScroll}
+                      data-tauri-drag-region="false"
+                      aria-label="Sync scroll"
+                      aria-pressed={splitTools.syncScroll}
+                      className={`titlebar-icon-btn ${splitTools.syncScroll ? 'is-active' : ''}`}
+                    >
+                      <ArrowsDownUp size={17} aria-hidden />
+                    </button>
+                  </Tooltip>
+                </>
+              )}
               <Tooltip content={showModLogs ? 'Hide mod logs' : 'Show mod logs'} delay={200}>
                 <button
                   type="button"

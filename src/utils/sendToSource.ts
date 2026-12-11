@@ -8,7 +8,7 @@
 // deliver in that context.
 
 import { invoke } from '@tauri-apps/api/core';
-import { sendChannelMessage, injectSystemMessage, systemSourceFor, throwIfLineRefused } from '../stores/chatConnectionStore';
+import { sendChannelMessage, injectSystemMessage, systemSourceFor, throwIfLineRefused, type SendAsAccount } from '../stores/chatConnectionStore';
 import { useAppStore } from '../stores/AppStore';
 import { throwIfSlowModeRefused } from '../stores/chatSlowModeStore';
 import { twitchRoomLogin } from './providerKey';
@@ -34,6 +34,7 @@ export async function sendToSource(
   c: ChatSource,
   text: string,
   reply?: { parentId: string; parentUser: string },
+  senderAccount?: SendAsAccount | null,
 ): Promise<void> {
   const prov = sourceProviderOf(c);
   if (prov === 'twitch') {
@@ -51,6 +52,7 @@ export async function sendToSource(
         userId: cu.user_id,
       },
       reply?.parentId,
+      senderAccount,
     );
     throwIfSlowModeRefused(outcome);
     if (!outcome) throw new Error('Chat is not connected.');

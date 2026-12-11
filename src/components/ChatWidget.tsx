@@ -1,7 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback, useId } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import ChatMessageList from './ChatMessageList';
+import ChatMessageList, { type ChatListScrollSyncApi } from './ChatMessageList';
+import type { ChatScrollSyncHandle } from './multichat/splitSyncScroll';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { openProfilePopup } from '../utils/openProfilePopup';
@@ -384,6 +385,13 @@ function ChatHeaderStats({
 
 const NO_TRAINS: readonly HypeTrainData[] = [];
 
+export interface ExternalReplyTarget {
+  messageId: string;
+  username: string;
+  source?: { provider: ProviderId; channel: string; channelName?: string };
+  row: BackendChatMessage | null;
+}
+
 export interface ChatWidgetProps {
   channelOverride?: ChatWidgetChannelOverride;
   /** MultiChat only: the per-pane hype train (polled by MultiChatPane). The main
@@ -399,6 +407,15 @@ export interface ChatWidgetProps {
   surfaceId?: string;
   profileId?: string | null;
   onProfileIdChange?: (id: string | null | undefined) => void;
+  hideComposer?: boolean;
+  onExternalReply?: (reply: ExternalReplyTarget) => void;
+  onExternalInsertText?: (text: string, mode: 'append' | 'replace') => void;
+  onRegisterScrollSync?: (
+    handle: ChatScrollSyncHandle | null,
+    expected?: ChatScrollSyncHandle | null,
+  ) => void;
+  onUserScrollTimestamp?: (anchorTs: number | null, atBottom: boolean) => void;
+  onUserResumeLive?: () => void;
 }
 
 // Minimum spacing between pause/resume transitions. Real gestures are hundreds
@@ -637,6 +654,8 @@ interface ChatMessagesPanelProps {
   /** Filled by the list: whether it still draws a message id (scrollToMessage). */
   drawnRef: React.RefObject<((id: string) => boolean) | null>;
   isReplay?: boolean;
+  scrollSyncRef?: React.RefObject<ChatListScrollSyncApi | null>;
+  onUserScrollTimestamp?: (anchorTs: number | null, atBottom: boolean) => void;
 }
 
 /** How many consecutive untagged messages end the shared-chat indicator. */
@@ -689,6 +708,8 @@ const ChatMessagesPanel = ({
   viewEpoch,
   drawnRef,
   isReplay,
+  scrollSyncRef,
+  onUserScrollTimestamp,
 }: ChatMessagesPanelProps) => {
   const live = useChannelChat(override ? null : channelKey);
   const src: ChatMessagesPanelSource = override ?? live;
@@ -1060,6 +1081,8 @@ const ChatMessagesPanel = ({
             headerInset={headerInset}
             pinnedIds={pinnedIds}
             scrollToBottomRef={scrollToBottomRef}
+            scrollSyncRef={scrollSyncRef}
+            onUserScrollTimestamp={onUserScrollTimestamp}
             hoverPause
             viewKey={`${channelKey ?? ''}|${filterId ?? ''}|${localViewKey}|${viewEpoch}`}
             drawnRef={drawnRef}
@@ -1092,7 +1115,31 @@ const PausedNewCount = ({ sliceKeys, isPaused, carried }: { sliceKeys: string; i
   return delta > 0 ? <> ({fitCount(delta)} new)</> : null;
 };
 
-const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterIdProp, onFilterIdChange, surfaceId: surfaceIdProp }: ChatWidgetProps = {}) => {
+const ChatWidgetInner = ({
+  channelOverride,
+  hypeTrainOverride,
+  filterId: filterIdProp,
+  onFilterIdChange,
+  surfaceId: surfaceIdProp,
+  hideComposer = false,
+  onExternalReply,
+  onExternalInsertText,
+  onRegisterScrollSync,
+  onUserScrollTimestamp,
+  onUserResumeLive,
+}: ChatWidgetProps = {}) => {
+  const hideComposerRef = useRef(hideComposer);
+  const onExternalReplyRef = useRef(onExternalReply);
+  const onExternalInsertTextRef = useRef(onExternalInsertText);
+  const onUserResumeLiveRef = useRef(onUserResumeLive);
+  const listScrollSyncRef = useRef<ChatListScrollSyncApi | null>(null);
+  const preFillCommandRef = useRef<(cmdText: string) => void>(() => {});
+  useLayoutEffect(() => {
+    hideComposerRef.current = hideComposer;
+    onExternalReplyRef.current = onExternalReply;
+    onExternalInsertTextRef.current = onExternalInsertText;
+    onUserResumeLiveRef.current = onUserResumeLive;
+  });
   const effectiveChat = useEffectiveChatSettings();
   const { profile: activeProfile, onPaneOverrideChange } = useChatProfileControl();
   const t = useT();
@@ -3770,8 +3817,7 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
       const from = detail.channel ? parseKey(detail.channel) : null;
       const theirs = from ? makeKey(from.provider, from.channel).toLowerCase() : null;
       if (mine && theirs && mine !== theirs) return;
-      setMessageInput(detail.command);
-      inputRef.current?.focus({ preventScroll: true });
+      preFillCommandRef.current(detail.command);
     };
     window.addEventListener('streamnook-prefill-command', handler);
     return () => window.removeEventListener('streamnook-prefill-command', handler);
@@ -3814,15 +3860,35 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
   // delta as messages keep arriving while paused.
 
 
+  useEffect(() => {
+    if (!onRegisterScrollSync) return;
+    const handle: ChatScrollSyncHandle = {
+      scrollToTimestamp: (targetMs: number) => {
+        const listApi = listScrollSyncRef.current;
+        if (!listApi) return;
+        listApi.releaseHoverFreeze();
+        setChatPaused(true, { force: true });
+        lastNavigationTimeRef.current = Date.now();
+        listApi.scrollToTimestamp(targetMs);
+      },
+      scrollToLiveBottom: () => {
+        listScrollSyncRef.current?.releaseHoverFreeze();
+        setChatPaused(false, { scrollToBottom: true, force: true });
+      },
+      getAnchorTimestamp: () => listScrollSyncRef.current?.getAnchorTimestamp() ?? null,
+      isAtBottom: () => listScrollSyncRef.current?.isAtBottom() ?? true,
+    };
+    onRegisterScrollSync(handle);
+    return () => onRegisterScrollSync(null, handle);
+  }, [onRegisterScrollSync, setChatPaused]);
+
   const handleResume = () => {
-    // Button-driven resume is deliberate: force past the settle window so it
-    // always lands, then glide to the live bottom.
     setChatPaused(false, { scrollToBottom: true, force: true });
+    onUserResumeLiveRef.current?.();
   };
-  // The same resume for the list (a reason picker that paused chat closing),
-  // stable so the list never re-renders for it.
   const handleResumeIntent = useCallback(() => {
     setChatPaused(false, { scrollToBottom: true, force: true });
+    onUserResumeLiveRef.current?.();
   }, [setChatPaused]);
 
   // A Twitch badge click opens its badge page in the Badges overlay with the
@@ -4153,6 +4219,12 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
     (thread: OpenReplyThread, root: ReplyThreadEntry, setReply: boolean) => {
       setOpenThread(thread);
       if (!setReply) return;
+      if (hideComposerRef.current && onExternalReplyRef.current) {
+        if (isRealMessageId(root.id)) {
+          onExternalReplyRef.current(replyTargetFor(root.id, root.username));
+        }
+        return;
+      }
       const current = replyingToRef.current;
       const mine = threadReplyRef.current;
       const drawerOwned =
@@ -4216,9 +4288,13 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
   const replyToThreadRoot = useCallback((root: ReplyThreadEntry) => {
     if (isRealMessageId(root.id)) {
       const reply = replyTargetFor(root.id, root.username);
-      replyingToRef.current = reply;
-      setReplyingTo(reply);
-      inputRef.current?.focus({ preventScroll: true });
+      if (hideComposerRef.current && onExternalReplyRef.current) {
+        onExternalReplyRef.current(reply);
+      } else {
+        replyingToRef.current = reply;
+        setReplyingTo(reply);
+        inputRef.current?.focus({ preventScroll: true });
+      }
     }
     threadReplyRef.current = null;
   }, [replyTargetFor]);
@@ -5682,19 +5758,23 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
     }
   };
 
-  // Insert a command string directly from other UI elements (like UserProfileCard)
   const preFillCommand = useCallback((cmdText: string) => {
+    if (hideComposerRef.current && onExternalInsertTextRef.current) {
+      onExternalInsertTextRef.current(cmdText, 'replace');
+      return;
+    }
     setMessageInput(cmdText);
     
-    // Hide autocomplete just in case
     setShowCommandAutocomplete(false);
     
-    // Focus and set cursor position at end
     inputRef.current?.focus({ preventScroll: true });
     setTimeout(() => {
       inputRef.current?.setSelectionRange(cmdText.length, cmdText.length);
     }, 0);
   }, []);
+  useLayoutEffect(() => {
+    preFillCommandRef.current = preFillCommand;
+  }, [preFillCommand]);
 
   // Insert a command at the current slash position
   // Roll the input into the /remind flow's next step (or close the popup when
@@ -6030,6 +6110,10 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
   // every visible message on every ChatWidget render — including every keystroke
   // in the input below.
   const handleEmoteRightClick = useCallback((emoteName: string) => {
+    if (hideComposerRef.current && onExternalInsertTextRef.current) {
+      onExternalInsertTextRef.current(emoteName, 'append');
+      return;
+    }
     setMessageInput(prev => {
       if (prev.trim()) return prev + (prev.endsWith(' ') ? '' : ' ') + emoteName + ' ';
       return emoteName + ' ';
@@ -6039,10 +6123,13 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
 
   const handleUsernameRightClick = useCallback((messageId: string, username: string) => {
     const reply = replyTargetFor(messageId, username);
-    replyingToRef.current = reply;
-    setReplyingTo(reply);
-    inputRef.current?.focus({ preventScroll: true });
-    // A message that already has replies shows its thread too.
+    if (hideComposerRef.current && onExternalReplyRef.current) {
+      onExternalReplyRef.current(reply);
+    } else {
+      replyingToRef.current = reply;
+      setReplyingTo(reply);
+      inputRef.current?.focus({ preventScroll: true });
+    }
     const home = threadHomeOf(messageId);
     const inScope = (id: string) => threadScopeOf(id) === home.channelKey;
     const rootId = repliedThreadRootOf(messagesRef.current, messageId, inScope);
@@ -6051,27 +6138,32 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
       const { view } = readReplyThread(messagesRef.current, messageId, context, inScope);
       showThread({ rootId: view.rootId, parentId: messageId, context, ...home }, view.root, false);
     }
-    // `replyTargetFor` changes only with `provider`, which changes only when the
-    // channel does and already re-renders the whole list, so this stays stable
-    // across the traffic that matters: an identity that churned per message
-    // would re-render every visible row.
   }, [replyTargetFor, threadHomeOf, threadScopeOf, showThread]);
 
   const replyToPinnedMention = useCallback(
     (pin: MentionPin) => {
       const from = blendSourceRef.current.get(pin.entry.id);
-      setReplyingTo({
+      const reply = {
         messageId: pin.entry.id,
         username: pin.row.username || pin.entry.sender_login,
         source: from && from.provider !== provider ? from : undefined,
         row: pin.row,
-      });
+      };
+      if (hideComposerRef.current && onExternalReplyRef.current) {
+        onExternalReplyRef.current(reply);
+        return;
+      }
+      setReplyingTo(reply);
       inputRef.current?.focus({ preventScroll: true });
     },
     [provider],
   );
 
   const handleMessageCopy = useCallback((content: string) => {
+    if (hideComposerRef.current && onExternalInsertTextRef.current) {
+      onExternalInsertTextRef.current(content, 'append');
+      return;
+    }
     setMessageInput((prev) => (prev.trim() ? `${prev.trimEnd()} ${content} ` : `${content} `));
     inputRef.current?.focus({ preventScroll: true });
   }, []);
@@ -7070,6 +7162,8 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
             headerInset={listSpacer}
             pinnedIds={pinnedIds}
             scrollToBottomRef={listScrollToBottomRef}
+            scrollSyncRef={listScrollSyncRef}
+            onUserScrollTimestamp={onUserScrollTimestamp}
             viewEpoch={viewEpoch}
             drawnRef={drawnRef}
             pausedPill={
@@ -7110,8 +7204,129 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
           />
         )}
 
-        {/* Input container - static flex item at bottom (hidden when About view active) */}
-        {activeView === 'chat' &&
+        {activeView === 'chat' && (hideComposer ? (
+          <div
+            data-split-hidden-composer-shelf=""
+            className="relative flex-shrink-0 empty:hidden border-t border-borderSubtle p-2"
+            style={{ backgroundColor: 'color-mix(in srgb, var(--color-background) 94%, transparent)' }}
+          >
+            {composerKind && streamManager.view && (
+              <PollPredictionComposer
+                key={`${streamManager.view.channel_id}:${composerKind}`}
+                view={streamManager.view}
+                layout="panel"
+                initialKind={composerKind}
+                onClose={() => setComposerKind(null)}
+                onExpand={(kind) => openManagerWindow(kind, true)}
+              />
+            )}
+            {managerPanel && streamManager.view && (
+              <StreamManagerPanel
+                key={`${streamManager.view.channel_id}:${managerPanel}`}
+                kind={managerPanel}
+                view={streamManager.view}
+                queue={streamManager.queue}
+                onQueue={streamManager.setQueue}
+                handedOff={managerHandedOff}
+                onExpand={() => openManagerWindow(managerPanel, true)}
+                onClose={() => setManagerPanel(null)}
+              />
+            )}
+            {managerWindow && currentStream?.user_id && (
+              <ManageChannelWindow
+                key={currentStream.user_id}
+                view={streamManager.view}
+                error={streamManager.error}
+                onRetry={() => void streamManager.refresh()}
+                channelId={currentStream.user_id}
+                channelLogin={currentStream.user_login}
+                requested={managerWindow.page}
+                handedOff={managerHandedOff}
+                queue={streamManager.queue}
+                onQueue={streamManager.setQueue}
+                roomState={roomState}
+                onCollapse={(target) =>
+                  target === 'poll' || target === 'prediction' ? openManagerBuilder(target, true) : openManagerPanel(target, true)
+                }
+                onClose={() => setManagerWindow(null)}
+              />
+            )}
+            {showChannelPointsMenu && currentStream && walletHasAny(walletPoints, channelState?.bits) && (
+              <WalletMenu
+                channelLogin={currentStream.user_login}
+                channelId={currentStream.user_id}
+                points={walletPoints}
+                bits={channelState?.bits}
+                onClose={() => setShowChannelPointsMenu(false)}
+                ignoreRef={pointsButtonRef}
+                onPointsRefresh={fetchChannelPoints}
+                onEmotesChange={() => loadEmotes(currentStream.user_login, currentStream.user_id)}
+                onInsert={insertEmote}
+              />
+            )}
+            {resubNotification && !resubDismissed && currentStream && (
+              <ResubNotificationBanner
+                resubNotification={resubNotification}
+                channelLogin={currentStream.user_login}
+                isResubMode={isResubMode}
+                feedback={resubFeedback}
+                includeStreak={includeStreak}
+                onActivateShare={() => {
+                  setResubFeedback(null);
+                  setIsResubMode(true);
+                  setReplyingTo(null);
+                }}
+                onDismiss={() => {
+                  setResubDismissed(true);
+                  setIsResubMode(false);
+                }}
+                onToggleStreak={() => setIncludeStreak(!includeStreak)}
+                onCancelShare={() => {
+                  setIsResubMode(false);
+                  setMessageInput('');
+                }}
+              />
+            )}
+            {watchStreak && !watchStreakDismissed && currentStream && (
+              <WatchStreakBanner
+                milestone={watchStreak}
+                isStreakMode={isWatchStreakMode}
+                feedback={streakFeedback}
+                onActivateShare={() => {
+                  setStreakFeedback(null);
+                  setIsWatchStreakMode(true);
+                  setIsResubMode(false);
+                  setReplyingTo(null);
+                }}
+                onDismiss={() => {
+                  setWatchStreakDismissed(true);
+                  setIsWatchStreakMode(false);
+                }}
+                onCancelShare={() => {
+                  setIsWatchStreakMode(false);
+                  setMessageInput('');
+                }}
+              />
+            )}
+            {isTwitch && currentStream?.user_login && (
+              <ChatBurstStatus key={currentStream.user_login} channelLogin={currentStream.user_login} />
+            )}
+            {openThread && (
+              <ReplyThreadDrawer
+                key={`${openThread.channelKey}\u0000${openThread.rootId}`}
+                thread={openThread}
+                channelKey={panelChannelKey}
+                override={panelOverride}
+                scopeOf={threadScopeOf}
+                emotes={emotes}
+                onReply={replyToThreadRoot}
+                onClose={closeThread}
+                onJump={jumpToThreadEntry}
+              />
+            )}
+            {!isConnected && <p className="text-xs text-yellow-400">Chat is not connected. Messages cannot be sent.</p>}
+          </div>
+        ) : (
         <div className="flex-shrink-0 border-t border-borderSubtle" style={{ backgroundColor: 'color-mix(in srgb, var(--color-background) 94%, transparent)' }}>
           <div className="p-2">
             <div className="relative">
@@ -7791,7 +8006,8 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
               </div>
             )}
           </div>
-        </div>}
+        </div>
+        ))}
       </div>
       {
         selectedUser && (
