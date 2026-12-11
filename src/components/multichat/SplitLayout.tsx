@@ -104,7 +104,7 @@ function Branch({ branch, ...ctx }: SplitLayoutProps & { branch: SplitBranch }) 
 }
 
 function LeafSlot({ leaf, ...ctx }: SplitLayoutProps & { leaf: SplitLeaf }) {
-  const focused = Boolean(ctx.litLeafIds?.has(leaf.id)) || ctx.focusedLeafId === leaf.id;
+  const focused = ctx.litLeafIds?.size ? ctx.litLeafIds.has(leaf.id) : ctx.focusedLeafId === leaf.id;
   const pickerOptions: DropdownOption<string>[] = [{ value: FOLLOW, label: ctx.activeLabel }, ...ctx.options];
   return (
     <div

@@ -2759,7 +2759,7 @@ export default function MultiChatWindow() {
             visibleChannels.map((entry, idx) => {
               const paneKey = entryKey(entry);
               const isTargetPane = effectiveRouterTargetPaneKey === paneKey;
-              const isLitPane = isTargetPane || routerLitRooms.has(paneKey);
+              const isLitPane = routerLitRooms.size > 0 ? routerLitRooms.has(paneKey) : isTargetPane;
               return (
                 <div
                   key={paneKey}

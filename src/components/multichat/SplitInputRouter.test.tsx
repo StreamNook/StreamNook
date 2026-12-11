@@ -1256,7 +1256,7 @@ describe('shared composer router locks, moderation and edge paths', () => {
       );
     });
     const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
-    expect(textarea.placeholder).toContain('Add a message to your resub in #Alpha');
+    expect(textarea.placeholder).toBe('Add a message to your resub');
 
     await act(async () => {
       routerRef.current?.setExternalReply({
@@ -1350,7 +1350,7 @@ describe('shared composer router locks, moderation and edge paths', () => {
     expect(host.querySelector('[data-router-reply-banner]')).toBeNull();
   });
 
-  it('follows the pane when its armed share is cancelled, sent or dismissed', async () => {
+  it('follows the pane when its armed share is canceled, sent or dismissed', async () => {
     const { bridge, state } = makeBridge({ armed: 'streak' });
     const routerRef = createRef<SplitInputRouterHandle>();
     await act(async () => {
@@ -1366,7 +1366,7 @@ describe('shared composer router locks, moderation and edge paths', () => {
     });
     const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
     const chip = host.querySelector<HTMLButtonElement>('[data-router-all-chip]')!;
-    expect(textarea.placeholder).toContain('watch streak in #Alpha');
+    expect(textarea.placeholder).toBe('Add a message to your watch streak');
     expect(chip.disabled).toBe(true);
 
     state.armed = null;

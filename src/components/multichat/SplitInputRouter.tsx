@@ -330,10 +330,8 @@ export function SplitInputRouter({
         textareaRef.current?.focus({ preventScroll: true });
       },
       setExternalReply: (reply: SplitRouterReply) => {
-        for (const pane of openPanesRef.current) {
-          const bridge = getPaneBridgeRef.current?.(pane.paneKey);
-          if (bridge?.armedShare()) bridge.cancelShare();
-        }
+        const bridge = getPaneBridgeRef.current?.(reply.paneKey);
+        if (bridge?.armedShare()) bridge.cancelShare();
         reviseDraft();
         setBroadcastAll(false);
         setReplyingTo(reply);
@@ -392,7 +390,7 @@ export function SplitInputRouter({
         if (!box) {
           setText(line.text);
           textRef.current = line.text;
-          if (line.replyTo) {
+          if (line.replyTo && !getPaneBridgeRef.current?.(pane.paneKey)?.armedShare()) {
             setBroadcastAll(false);
             const slice = useChatConnectionStore.getState().channels.get(line.key);
             const parent = slice?.messages.find(
@@ -661,7 +659,9 @@ export function SplitInputRouter({
         if (boxEmpty) {
           setText(rawDraft);
           textRef.current = rawDraft;
-          setReplyingTo((current) => current ?? activeReply);
+          if (activeReply && !getPaneBridgeRef.current?.(activeReply.paneKey)?.armedShare()) {
+            setReplyingTo((current) => current ?? activeReply);
+          }
           if (!slowRefusal && why) setRefusedNote({ text: rawDraft, reason: why });
           if (stillOpen) {
             retryBodyRef.current = trimmedBody;
@@ -733,8 +733,9 @@ export function SplitInputRouter({
           const slashBridge = slashPaneKey ? getPaneBridge?.(slashPaneKey) : undefined;
           const roomAccount = prov === 'twitch' ? senderAccountForTwitch : undefined;
           const providerKey = sliceLookupKey(prov, slashEntry.channel);
+          let clearedVersion = -1;
           const clearDraftForCommand = () => {
-            draftVersionRef.current++;
+            clearedVersion = ++draftVersionRef.current;
             setText('');
             textRef.current = '';
             setReplyingTo(null);
@@ -744,8 +745,13 @@ export function SplitInputRouter({
             setPendingAllConfirm(null);
           };
           const restoreDraft = (reason: unknown) => {
-            setText(rawDraft);
-            textRef.current = rawDraft;
+            if (draftVersionRef.current === clearedVersion && !textRef.current.trim()) {
+              setText(rawDraft);
+              textRef.current = rawDraft;
+              if (activeReply && !getPaneBridgeRef.current?.(activeReply.paneKey)?.armedShare()) {
+                setReplyingTo((current) => current ?? activeReply);
+              }
+            }
             setRefusedNote({ text: rawDraft, reason: refusalWords(reason) });
           };
 
@@ -977,7 +983,7 @@ export function SplitInputRouter({
   const placeholder = activeReply
     ? `Reply to @${activeReply.username} in #${activeReply.channel.channelName}...`
     : armedShare
-      ? `${t(armedShare === 'streak' ? 'chat-watch-streak' : 'chat-resub')} in #${activePane.entry.channelName}`
+      ? t(armedShare === 'streak' ? 'chat-watch-streak' : 'chat-resub')
       : effectiveBroadcast
       ? uniqueSendablePanes.length === 0
         ? 'No connected split panes to broadcast to...'

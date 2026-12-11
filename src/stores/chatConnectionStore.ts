@@ -4857,6 +4857,11 @@ export function resetModJoinsForTest(): void {
   pendingModEntries.clear();
 }
 
+/** Test seam: a slice exactly as the store makes one, so fixtures never drift from its shape. */
+export function emptySliceForTest(channel: string, channelId: string | null, provider: ProviderId = 'twitch'): ChannelSlice {
+  return emptySlice(channel, channelId, provider);
+}
+
 export function setChannelPaused(channel: string, paused: boolean): void {
   withSlice(channel, (slice) => {
     if (!paused && slice.isPausedForBuffer) {

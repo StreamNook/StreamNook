@@ -11,6 +11,7 @@ import { mockWindows, clearMocks } from '@tauri-apps/api/mocks';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../../stores/AppStore';
+import { emptySliceForTest, useChatConnectionStore } from '../../stores/chatConnectionStore';
 import ChatWidget from '../ChatWidget';
 import type { PaneComposerBridge } from './paneComposerBridge';
 
@@ -152,7 +153,7 @@ it('sends a Restore for an unconfirmed YouTube line to the shared composer, neve
   }
 });
 
-it('tells the shared composer when its armed share is cancelled and reports moderator status itself', async () => {
+it('tells the shared composer when its armed share is canceled and reports moderator status itself', async () => {
   const onExternalShareArmed = vi.fn();
   const onExternalShareDisarmed = vi.fn();
   let bridge: PaneComposerBridge | null = null;
@@ -182,6 +183,35 @@ it('tells the shared composer when its armed share is cancelled and reports mode
     expect(bridge!.armedShare()).toBeNull();
     expect(onExternalShareDisarmed).toHaveBeenCalledTimes(1);
   } finally {
+    view.unmount();
+  }
+});
+
+it('reports the viewer as a moderator once Twitch gives them a moderator badge in the pane', async () => {
+  let bridge: PaneComposerBridge | null = null;
+  const view = await mount(
+    <ChatWidget
+      channelOverride={{ user_login: 'room', user_id: '2' }}
+      hideComposer
+      onRegisterComposerBridge={(next) => {
+        if (next) bridge = next;
+      }}
+    />,
+  );
+  const before = useChatConnectionStore.getState().channels;
+  try {
+    expect(bridge!.isModerator()).toBe(false);
+    await act(async () => {
+      useChatConnectionStore.setState((state) => {
+        const channels = new Map(state.channels);
+        const slice = channels.get('room') ?? emptySliceForTest('room', '2');
+        channels.set('room', { ...slice, userBadges: 'moderator/1' });
+        return { channels };
+      });
+    });
+    expect(bridge!.isModerator()).toBe(true);
+  } finally {
+    useChatConnectionStore.setState({ channels: before });
     view.unmount();
   }
 });
