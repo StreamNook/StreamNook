@@ -833,13 +833,13 @@ html[data-theme-tone="light"] .sn-notif-trigger .sn-notif-face > svg {
 .sn-notif-tab-label {
   position: relative;
 }
-/* A tab's unread count rides its label's top-right corner, out of the layout,
-   so the label stays centered with or without it. The same red-tinted capsule
-   as the header's, its tint mixed into the panel's near-black rather than over
-   nothing, so the label's last letter never shows through the badge's edge. */
+/* A tab's unread count rides just past its label's top-right corner, out of
+   the layout, so the label stays centered with or without it and the count
+   never covers a letter. The same red-tinted capsule as the header's, its tint
+   mixed into the panel's near-black rather than over nothing. */
 .sn-notif-tab-count {
   position: absolute;
-  left: calc(100% - 3px);
+  left: calc(100% + 2px);
   top: -8px;
   display: inline-flex;
   align-items: center;
@@ -861,12 +861,6 @@ html[data-theme-tone="light"] .sn-notif-trigger .sn-notif-face > svg {
     inset 0 0 0 1px color-mix(in srgb, var(--color-unread) 60%, transparent),
     0 0 0 1.5px rgba(16, 16, 18, 0.96);
   pointer-events: none;
-}
-.sn-notif-tab-count--amber {
-  background: color-mix(in srgb, #f59e0b 32%, #121214);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, #f59e0b 65%, transparent),
-    0 0 0 1.5px rgba(16, 16, 18, 0.96);
 }
 
 /* The unread count: the closed trigger's capsule, glass tinted the unread red
@@ -3326,8 +3320,8 @@ html[data-theme-tone='light'] .settings-card {
 [data-chat-bg="dots"] {
   background-image: radial-gradient(
     circle at 50% 50%,
-    color-mix(in srgb, var(--color-text-primary) calc(3% * min(var(--chat-bg-strength-dots, 1), 2)), transparent) 0.75px,
-    transparent 1px
+    color-mix(in srgb, var(--color-text-primary) calc(1.5% * min(var(--chat-bg-strength-dots, 1), 2)), transparent) 1.25px,
+    transparent 1.5px
   );
   background-size: 18px 18px;
 }
@@ -3335,12 +3329,12 @@ html[data-theme-tone='light'] .settings-card {
   background-image:
     linear-gradient(
       to right,
-      color-mix(in srgb, var(--color-text-primary) calc(3% * min(var(--chat-bg-strength-grid, 1), 2)), transparent) 1px,
+      color-mix(in srgb, var(--color-text-primary) calc(1.5% * min(var(--chat-bg-strength-grid, 1), 2)), transparent) 1px,
       transparent 1px
     ),
     linear-gradient(
       to bottom,
-      color-mix(in srgb, var(--color-text-primary) calc(3% * min(var(--chat-bg-strength-grid, 1), 2)), transparent) 1px,
+      color-mix(in srgb, var(--color-text-primary) calc(1.5% * min(var(--chat-bg-strength-grid, 1), 2)), transparent) 1px,
       transparent 1px
     );
   background-size: 24px 24px;

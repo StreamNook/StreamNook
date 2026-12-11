@@ -171,18 +171,39 @@ describe('chatConnectionStore message batching', () => {
     const { useChatConnectionStore } = await import('./chatConnectionStore');
     setBatchDuration(400);
 
+    ws.onmessage?.({ data: chatFrame('batchroom', 'm0', 'warm up') });
+    await vi.advanceTimersByTimeAsync(300);
     ws.onmessage?.({ data: chatFrame('batchroom', 'm1', 'first') });
     ws.onmessage?.({ data: chatFrame('batchroom', 'm2', 'second') });
     ws.onmessage?.({ data: chatFrame('batchroom', 'm3', 'third') });
 
     await vi.advanceTimersByTimeAsync(350);
-    expect(useChatConnectionStore.getState().channels.get('batchroom')?.messages ?? []).toHaveLength(0);
+    const early = (useChatConnectionStore.getState().channels.get('batchroom')?.messages ?? []).map(
+      (m) => (m as { id: string }).id,
+    );
+    expect(early).toEqual(['m0']);
 
     await vi.advanceTimersByTimeAsync(60);
     const ids = (useChatConnectionStore.getState().channels.get('batchroom')?.messages ?? []).map(
       (m) => (m as { id: string }).id,
     );
-    expect(ids).toEqual(['m1', 'm2', 'm3']);
+    expect(ids).toEqual(['m0', 'm1', 'm2', 'm3']);
+  });
+
+  it('shows a line at once in a slow chat even with a long batch window', async () => {
+    const ws = await openRoom('slowroom');
+    const { useChatConnectionStore } = await import('./chatConnectionStore');
+    setBatchDuration(1000);
+
+    for (const id of ['s1', 's2', 's3']) {
+      ws.onmessage?.({ data: chatFrame('slowroom', id, 'a quiet line') });
+      await vi.advanceTimersByTimeAsync(300);
+      const ids = (useChatConnectionStore.getState().channels.get('slowroom')?.messages ?? []).map(
+        (m) => (m as { id: string }).id,
+      );
+      expect(ids).toContain(id);
+      await vi.advanceTimersByTimeAsync(1500);
+    }
   });
 
   it('flushes immediately on CLEARMSG so deletes catch queued rows', async () => {
@@ -277,6 +298,8 @@ describe('chatConnectionStore message batching', () => {
       displayName: viewer.displayName,
     });
 
+    ws.onmessage?.({ data: chatFrame('ownroom', 'other-warm-up', 'busy chat', '888', 'other') });
+    await vi.advanceTimersByTimeAsync(300);
     ws.onmessage?.({ data: chatFrame('ownroom', 'other-batched-1', 'waiting in batch', '888', 'other') });
     expect(
       (useChatConnectionStore.getState().channels.get('ownroom')?.messages ?? []).some(

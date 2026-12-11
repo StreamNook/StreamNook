@@ -4,7 +4,7 @@ import { useAppStore, ensureHomeSnapshotSync, announceHome, clipSourceOf, HomeTa
 import { IS_LINUX, IS_MOBILE } from '../utils/platform';
 import { createPortal } from 'react-dom';
 import { glowThumbProps } from '../utils/mediaGlow';
-import { Search, Heart, X, Pickaxe, LayoutGrid, Flame, ArrowUpRight, Undo2, Users, User, Loader2, Clock, Play, Check, Plus, Compass, List, MessageSquare, Tag as TagIcon, Snowflake } from 'lucide-react';
+import { Search, Heart, X, Pickaxe, LayoutGrid, ArrowUpRight, Undo2, Users, User, Loader2, Clock, Play, Check, Plus, Compass, List, MessageSquare, Tag as TagIcon, Snowflake } from 'lucide-react';
 import { Package, ShareNetwork } from 'phosphor-react';
 import { MediaCard } from './MediaCard';
 import ContinueWatchingRow from './ContinueWatchingRow';
@@ -75,6 +75,8 @@ import { stopArgs, stoppedCollectingToast, stopToast } from '../utils/dropsStop'
 import { useVisibleInterval } from '../utils/useVisibleInterval';
 import { gameBoxArt } from '../utils/boxArt';
 import { CardChip } from './ui/CardChip';
+import { StreakMark } from './ui/StreakMark';
+import { streakWording } from '../utils/streakWording';
 import { HypeTrainChip } from './ui/HypeTrainChip';
 import { AutomationPulse } from './ui/AutomationPulse';
 import { TogetherChip } from './SharedViewers';
@@ -2288,10 +2290,9 @@ const Home = () => {
                                                                     one row so they can never overlap. */}
                                                                 <div className="absolute bottom-1.5 right-1.5 flex items-center gap-1">
                                                                     {watchStreakFor(watchStreaks, stream) > 0 && (
-                                                                        <Tooltip content={`${watchStreakFor(watchStreaks, stream)} Stream Watch Streak`} side="top">
+                                                                        <Tooltip content={streakWording(watchStreakFor(watchStreaks, stream))} side="top">
                                                                         <CardChip kind="streak">
-                                                                            <Flame size={10} className="stroke-[2.5]" />
-                                                                            <span>{watchStreakFor(watchStreaks, stream)}</span>
+                                                                            <StreakMark count={watchStreakFor(watchStreaks, stream)} ground="dark" />
                                                                         </CardChip>
                                                                         </Tooltip>
                                                                     )}
@@ -2569,35 +2570,30 @@ const Home = () => {
                                                                 })()}
                                                             </div>
                                                             <div className="flex-1 min-w-0 transition-opacity duration-200">
-                                                                <h4 className="text-sm font-semibold text-textPrimary truncate transition-colors">
-                                                                    {user.user_name}
-                                                                </h4>
+                                                                {/* The streak sits on the name's line, so "Last live ..."
+                                                                    below keeps the whole width. */}
+                                                                <div className="flex items-center justify-between gap-1.5">
+                                                                    <h4 className="min-w-0 text-sm font-semibold text-textPrimary truncate transition-colors">
+                                                                        {user.user_name}
+                                                                    </h4>
+                                                                    {offlineStreak > 0 && (
+                                                                        <Tooltip content={streakWording(offlineStreak)} side="top">
+                                                                            <StreakMark count={offlineStreak} />
+                                                                        </Tooltip>
+                                                                    )}
+                                                                </div>
                                                                 {/* The platform, as the live cards show it: a bare mark at
                                                                     the end of the line, only while the list mixes platforms. */}
                                                                 <div className="flex items-center justify-between gap-1">
                                                                     <p className="text-[10px] text-textSecondary truncate">
                                                                         {lastLiveLabel(lastOnline)}
                                                                     </p>
-                                                                    {(offlineStreak > 0 || isUnifiedView) && (
-                                                                        <div className="flex items-center gap-1.5 shrink-0">
-                                                                            {offlineStreak > 0 && (
-                                                                                <span
-                                                                                    className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold tabular-nums text-[#fcd34d] [html[data-theme-tone=light]_&]:text-[#92400e]"
-                                                                                    role="img"
-                                                                                    aria-label={`Watch streak: ${offlineStreak} ${offlineStreak === 1 ? 'stream' : 'streams'}`}
-                                                                                >
-                                                                                    <Flame size={10} className="stroke-[2.5]" aria-hidden />
-                                                                                    {offlineStreak}
-                                                                                </span>
-                                                                            )}
-                                                                            {isUnifiedView && (
-                                                                                <Tooltip content={providerLabel(streamProvider(user))} side="top">
-                                                                                    <span className="flex flex-shrink-0 items-center opacity-80">
-                                                                                        <ProviderLogo provider={streamProvider(user)} size={11} />
-                                                                                    </span>
-                                                                                </Tooltip>
-                                                                            )}
-                                                                        </div>
+                                                                    {isUnifiedView && (
+                                                                        <Tooltip content={providerLabel(streamProvider(user))} side="top">
+                                                                            <span className="flex flex-shrink-0 items-center opacity-80">
+                                                                                <ProviderLogo provider={streamProvider(user)} size={11} />
+                                                                            </span>
+                                                                        </Tooltip>
                                                                     )}
                                                                 </div>
                                                             </div>
@@ -4109,10 +4105,9 @@ const Home = () => {
                                                                     </CardChip>
                                                                     {watchStreakFor(watchStreaks, stream) > 0 && (
                                                                         <div className="absolute bottom-1.5 right-1.5">
-                                                                            <Tooltip content={`${watchStreakFor(watchStreaks, stream)} Stream Watch Streak`} side="top">
+                                                                            <Tooltip content={streakWording(watchStreakFor(watchStreaks, stream))} side="top">
                                                                             <CardChip kind="streak">
-                                                                                <Flame size={10} className="stroke-[2.5]" />
-                                                                                <span>{watchStreakFor(watchStreaks, stream)}</span>
+                                                                                <StreakMark count={watchStreakFor(watchStreaks, stream)} ground="dark" />
                                                                             </CardChip>
                                                                             </Tooltip>
                                                                         </div>

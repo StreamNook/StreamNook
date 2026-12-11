@@ -33,6 +33,21 @@ export function calculateChatRowPadding(
   }
 }
 
+const PADDING_STYLES: ChatPaddingStyle[] = ['cozy', 'compact', 'twitch'];
+
+export function drawnMessageGap(messageSpacing: number, paddingStyle?: string | null): number {
+  return calculateChatRowPadding(messageSpacing, paddingStyle).padY * 2;
+}
+
+export function paddingStyleReservePx(
+  messageSpacing: number,
+  paddingStyle: string | null | undefined,
+  rows: number,
+): number {
+  const tallest = Math.max(...PADDING_STYLES.map((style) => calculateChatRowPadding(messageSpacing, style).padY));
+  return rows * 2 * (tallest - calculateChatRowPadding(messageSpacing, paddingStyle).padY);
+}
+
 export function calculateHalfPadding(messageSpacing: number): number {
   return calculateChatRowPadding(messageSpacing, 'cozy').padY;
 }

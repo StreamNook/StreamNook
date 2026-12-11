@@ -1,6 +1,6 @@
 import { useState, useEffect, useSyncExternalStore } from 'react';
-import { anyChatBackgroundFaint, isChatBackgroundFaint, subscribeTheme, themeVersion } from '../../themes';
-import { CHAT_BACKGROUND_FAINT_NOTE } from '../../themes/chatBackgroundStrength';
+import { isChatBackgroundFaint, subscribeTheme, themeVersion } from '../../themes';
+import { CHAT_BACKGROUND_FAINT_TAG } from '../../themes/chatBackgroundStrength';
 import { LiveChatPreview } from './LiveChatPreview';
 import { useRequestSettingsWide } from './settingsWide';
 import type { ChatSubpage } from './settingsTree';
@@ -17,7 +17,8 @@ import { useAccountRosterStore } from '../../stores/accountRosterStore';
 import { IS_MOBILE } from '../../utils/platform';
 import { setSettingsFields } from '../../utils/settingsFields';
 import { readHoverPauseConfig, RESUME_DELAYS_MS } from '../../utils/hoverPause';
-import { normalizePaddingStyle, type ChatPaddingStyle } from '../../utils/chatLayoutUtils';
+import { BATCH_DURATION_DESCRIPTION, batchDurationLabel } from '../../utils/batchDurationLabel';
+import { drawnMessageGap, normalizePaddingStyle, type ChatPaddingStyle } from '../../utils/chatLayoutUtils';
 import { CHAT_BACKGROUND_OPTIONS, normalizeChatBackground } from '../../utils/chatBackground';
 import { useSettingsFieldDraft } from './useSettingsFieldDraft';
 import PanelChannelList from '../plugins/PanelChannelList';
@@ -580,7 +581,7 @@ const ChatSettings = ({
   const batchDurationMs = Number.isFinite(rawBatchDurationMs)
     ? Math.max(0, Math.min(1000, Math.round(rawBatchDurationMs)))
     : 0;
-  const batchLabel = batchDurationMs === 0 ? 'Instant (every frame)' : `${batchDurationMs} ms`;
+  const batchLabel = batchDurationLabel(batchDurationMs);
   // Twitch's roster row says true on every build; before the roster answers it
   // is assumed, so the Twitch line never blinks in.
   const twitchWatch = useAccountRosterStore((s) => s.roster?.main.find((a) => a.id === 'twitch')?.can_watch ?? true);
@@ -653,9 +654,10 @@ const ChatSettings = ({
     void editSettingsList('chat_filters.command_filters', { op: 'remove', index });
 
   const stored = settings.chat_design;
-  const chosenBackground = normalizeChatBackground(stored?.chat_background);
-  const backgroundIsFaint = chosenBackground !== 'default' && isChatBackgroundFaint(chosenBackground);
-  const roomForFaintNote = anyChatBackgroundFaint();
+  const backgroundOptions = CHAT_BACKGROUND_OPTIONS.map((option) => ({
+    ...option,
+    note: option.value !== 'default' && isChatBackgroundFaint(option.value) ? CHAT_BACKGROUND_FAINT_TAG : undefined,
+  }));
   const cd = {
     show_dividers: stored?.show_dividers ?? true,
     alternating_backgrounds: stored?.alternating_backgrounds ?? false,
@@ -1858,17 +1860,12 @@ const ChatSettings = ({
             onPreview={setBackgroundHover}
             className="w-full"
             ariaLabel="Chat background"
-            options={CHAT_BACKGROUND_OPTIONS}
+            options={backgroundOptions}
           />
-          {roomForFaintNote && (
-            <p className="mt-1.5 min-h-4 text-[12px] leading-4 text-textSecondary" aria-live="polite">
-              {backgroundIsFaint ? CHAT_BACKGROUND_FAINT_NOTE : ''}
-            </p>
-          )}
         </SettingsRow>
 
         <SettingsRow
-          title={`Spacing: ${cd.message_spacing ?? 8}px`}
+          title={`Spacing: ${drawnMessageGap(cd.message_spacing ?? 8, cd.padding_style)}px`}
           onReset={resetFor(['chat_design.message_spacing', 8])}
           description="Blank space between messages; more room means fewer messages on screen."
         >
@@ -3577,7 +3574,7 @@ const ChatSettings = ({
                     <SegmentedSelect<'starts_with' | 'includes'>
                       value={settings.chat_input?.emote_tab_complete_match_mode ?? 'starts_with'}
                       options={[
-                        { value: 'starts_with', label: 'Starts With' },
+                        { value: 'starts_with', label: 'Starts with' },
                         { value: 'includes', label: 'Contains' },
                       ]}
                       onChange={(v) => setInput({ emote_tab_complete_match_mode: v })}
@@ -3620,7 +3617,7 @@ const ChatSettings = ({
                     <SegmentedSelect<'starts_with' | 'includes'>
                       value={settings.chat_input?.emote_colon_match_mode ?? 'includes'}
                       options={[
-                        { value: 'starts_with', label: 'Starts With' },
+                        { value: 'starts_with', label: 'Starts with' },
                         { value: 'includes', label: 'Contains' },
                       ]}
                       onChange={(v) =>
@@ -3695,7 +3692,7 @@ const ChatSettings = ({
                 <SegmentedSelect<'starts_with' | 'includes'>
                   value={settings.chat_input?.emote_colon_match_mode ?? 'includes'}
                   options={[
-                    { value: 'starts_with', label: 'Starts With' },
+                    { value: 'starts_with', label: 'Starts with' },
                     { value: 'includes', label: 'Contains' },
                   ]}
                   onChange={(v) => setInput({ emote_colon_match_mode: v })}
@@ -3746,7 +3743,7 @@ const ChatSettings = ({
                     <SegmentedSelect<'starts_with' | 'includes'>
                       value={settings.chat_input?.emote_tab_complete_match_mode ?? 'starts_with'}
                       options={[
-                        { value: 'starts_with', label: 'Starts With' },
+                        { value: 'starts_with', label: 'Starts with' },
                         { value: 'includes', label: 'Contains' },
                       ]}
                       onChange={(v) =>
@@ -3956,7 +3953,7 @@ const ChatSettings = ({
         <SettingsRow
           title={`Message batching: ${batchLabel}`}
           onReset={resetFor(['chat_render.batch_duration_ms', 0]) && (() => batchDurationDraft.write(0))}
-          description="Groups incoming messages over a short window so very fast chats stay easier to read. Your own messages and moderation deletes still appear right away."
+          description={BATCH_DURATION_DESCRIPTION}
         >
           <input
             type="range"

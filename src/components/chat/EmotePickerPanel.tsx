@@ -1101,7 +1101,7 @@ function EmotePickerPanelView({
       ? `flex-1 min-w-0 py-1.5 flex flex-col items-center justify-center gap-0.5 ${active ? 'bg-white/[0.08] text-white [&_.sn-emote-tab-count]:text-white' : 'text-textMuted'}`
       : `flex-1 h-7 flex items-center justify-center gap-1 ${active ? `${ACCENT_BUTTON} !text-xs` : `${GLAZE_PILL} text-xs`}`;
   /** A tab's number. On the phone it sits under the mark, white when selected. */
-  const countClass = IS_MOBILE ? 'sn-emote-tab-count text-[10px] leading-3 tabular-nums' : 'sn-emote-tab-count text-[10px] opacity-70';
+  const countClass = IS_MOBILE ? 'sn-emote-tab-count text-[10px] leading-3 tabular-nums' : 'sn-emote-tab-count text-[10px]';
   /** Sections stack closer on the phone and start at the top, as the iPhone's. */
   const listClass = IS_MOBILE ? 'flex flex-col gap-2' : 'flex flex-col gap-4 pt-2';
   /** Inline color for an active tab; undefined leaves the class-driven default.

@@ -10,6 +10,7 @@ import {
   formatStreamnookPreviewHeadline,
   jumpMobileStreamnookAlert,
 } from './streamnookUserAlertDispatch';
+import { StreamnookAlertToast } from './StreamnookAlertToast';
 
 function makeAlert(patch: Partial<StreamnookUserAlert> = {}): StreamnookUserAlert {
   return {
@@ -34,12 +35,12 @@ function makeAlert(patch: Partial<StreamnookUserAlert> = {}): StreamnookUserAler
 describe('streamnookUserAlertDispatch', () => {
   it('formats headline and truncates long alert bodies past 80 characters', () => {
     const alert = makeAlert();
-    expect(formatStreamnookPreviewHeadline(alert)).toBe('BobTheBuilder (StreamNook) in #symfuhny');
-    expect(formatStreamnookAlertText(alert)).toBe('BobTheBuilder (StreamNook) in #symfuhny: yo check this out');
+    expect(formatStreamnookPreviewHeadline(alert)).toBe('BobTheBuilder in #symfuhny');
+    expect(formatStreamnookAlertText(alert)).toBe('BobTheBuilder in #symfuhny: yo check this out');
 
     const longBody = 'a'.repeat(100);
     const truncated = formatStreamnookAlertText(makeAlert({ body: longBody }));
-    expect(truncated).toBe(`BobTheBuilder (StreamNook) in #symfuhny: ${'a'.repeat(80)}...`);
+    expect(truncated).toBe(`BobTheBuilder in #symfuhny: ${'a'.repeat(80)}...`);
   });
 
   it('dispatches island mode to Dynamic Island preview only, without toast or sound', () => {
@@ -82,8 +83,9 @@ describe('streamnookUserAlertDispatch', () => {
     expect(showPreviewOf).not.toHaveBeenCalled();
     expect(playSound).not.toHaveBeenCalled();
     expect(addToast).toHaveBeenCalledTimes(1);
-    const [text, kind, action, options] = addToast.mock.calls[0];
-    expect(text).toBe('BobTheBuilder (StreamNook) in #symfuhny: yo check this out');
+    const [content, kind, action, options] = addToast.mock.calls[0];
+    expect(content.type).toBe(StreamnookAlertToast);
+    expect(content.props.alert).toBe(alert);
     expect(kind).toBe('info');
     expect(options).toEqual({ skipIsland: true, alwaysShow: true });
     expect(action.label).toBe('View');
@@ -91,7 +93,7 @@ describe('streamnookUserAlertDispatch', () => {
     expect(jump).toHaveBeenCalledWith(alert);
   });
 
-  it('dispatches sound mode to preview, alwaysShow toast, and plays soft tone only when not silent', () => {
+  it('dispatches sound mode to the alwaysShow toast alone, with no island preview, and plays the soft tone only when not silent', () => {
     const showPreviewOf = vi.fn();
     const addToast = vi.fn();
     const playSound = vi.fn();
@@ -106,7 +108,7 @@ describe('streamnookUserAlertDispatch', () => {
       jumpToStreamnookAlert: jump,
     });
 
-    expect(showPreviewOf).toHaveBeenCalledTimes(1);
+    expect(showPreviewOf).not.toHaveBeenCalled();
     expect(addToast).toHaveBeenCalledTimes(1);
     expect(addToast.mock.calls[0][3]).toEqual({ skipIsland: true, alwaysShow: true });
     expect(playSound).toHaveBeenCalledWith('soft', 65);

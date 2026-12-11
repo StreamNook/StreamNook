@@ -1,13 +1,24 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Check } from 'lucide-react';
+import { Info } from 'phosphor-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export interface DropdownOption<T extends string | number> {
     value: T;
     label: string;
     icon?: React.ReactNode;
+    /** A short remark about this option, marked with an info glyph in the
+     *  list and on the trigger while the option is the chosen one. */
+    note?: string;
 }
+
+const NoteTag = ({ note }: { note: string }) => (
+    <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[12px] font-normal leading-4 text-textSecondary">
+        <Info size={14} weight="bold" className="text-accent" aria-hidden />
+        {note}
+    </span>
+);
 
 interface DropdownProps<T extends string | number> {
     value: T;
@@ -84,6 +95,13 @@ export function Dropdown<T extends string | number>({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
 
+    useLayoutEffect(() => {
+        if (!open) return;
+        const items = menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]');
+        const chosen = menuRef.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+        (chosen ?? items?.[0])?.focus({ preventScroll: true });
+    }, [open]);
+
     useEffect(() => {
         if (!open) {
             onPreview?.(null);
@@ -97,10 +115,21 @@ export function Dropdown<T extends string | number>({
         // Esc closes the list and nothing else: heard first (capture) and
         // kept from the panel, window or menu the list sits in.
         const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                const items = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? [])];
+                if (items.length === 0) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const at = items.indexOf(document.activeElement as HTMLButtonElement);
+                const step = e.key === 'ArrowDown' ? 1 : -1;
+                items[(at + step + items.length) % items.length].focus();
+                return;
+            }
             if (e.key !== 'Escape') return;
             e.preventDefault();
             e.stopPropagation();
             setOpen(false);
+            triggerRef.current?.focus();
         };
         // Keep the portalled menu glued to its trigger as the page scrolls or the
         // window resizes, rather than closing it. A scroll inside the menu's own
@@ -141,6 +170,7 @@ export function Dropdown<T extends string | number>({
                 <span className="dropdown-label flex-1 truncate text-left">
                     {triggerPrefix ? `${triggerPrefix}: ${selectedLabel}` : selectedLabel}
                 </span>
+                {selected?.note && <NoteTag note={selected.note} />}
                 <ChevronDown
                     size={14}
                     className={`text-textSecondary shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
@@ -171,9 +201,11 @@ export function Dropdown<T extends string | number>({
                                     role="option"
                                     aria-selected={active}
                                     onMouseEnter={onPreview ? () => onPreview(opt.value) : undefined}
+                                    onFocus={onPreview ? () => onPreview(opt.value) : undefined}
                                     onClick={() => {
                                         onChange(opt.value);
                                         setOpen(false);
+                                        triggerRef.current?.focus();
                                     }}
                                     className={`w-full flex items-center justify-between gap-2 px-2 py-2 rounded-lg text-sm text-left text-textPrimary transition-colors ${active ? 'bg-white/[0.08]' : 'hover:bg-white/[0.06]'}`}
                                 >
@@ -181,7 +213,10 @@ export function Dropdown<T extends string | number>({
                                         {opt.icon && <span className="shrink-0 flex items-center">{opt.icon}</span>}
                                         <span className="truncate">{opt.label}</span>
                                     </span>
-                                    {active && <Check size={14} className="shrink-0 text-accent" />}
+                                    <span className="flex shrink-0 items-center gap-2">
+                                        {opt.note && <NoteTag note={opt.note} />}
+                                        {active && <Check size={14} className="shrink-0 text-accent" />}
+                                    </span>
                                 </button>
                             );
                         })}

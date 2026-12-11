@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../stores/AppStore';
 import { isTwitchStream } from '../utils/streamProvider';
 import { WatchStreakFlame } from './icons/WatchStreakFlame';
+import { StreakMark } from './ui/StreakMark';
 import { Logger } from '../utils/logger';
 import type { TwitchStream } from '../types';
 
@@ -231,7 +232,7 @@ export function WatchStreaksList({
                 onSelectStream(row.stream);
               }
             }}
-            className={`sn-notif-row group cursor-pointer ${row.canShare ? 'sn-notif-row--unread' : ''}`}
+            className={`sn-notif-row group cursor-pointer [&>*]:!opacity-100 ${row.canShare ? 'sn-notif-row--unread' : ''}`}
           >
             <div className="relative flex-shrink-0">
               {row.stream.profile_image_url ? (
@@ -251,11 +252,9 @@ export function WatchStreaksList({
               <div className="truncate text-[13.5px] font-semibold text-white group-hover:text-accent transition-colors">
                 {displayName}
               </div>
-              <div className="flex items-center gap-1 text-[12px] text-white/55">
-                <WatchStreakFlame size={12} className="text-highlight-orange flex-shrink-0" />
-                <span className="tabular-nums font-medium text-white/75">
-                  {row.count} stream streak
-                </span>
+              <div className="flex items-center text-[12px] text-white/75">
+                <StreakMark count={row.count} size={12} ground="dark" className="!text-[12px] !gap-1" />
+                <span className="truncate" aria-hidden>-stream watch streak</span>
               </div>
             </div>
 
@@ -277,12 +276,12 @@ export function WatchStreaksList({
                   )}
                 </button>
               ) : wasClaimed ? (
-                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-300">
+                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-[#6EE7B7]">
                   <Check size={11} />
                   Shared
                 </span>
               ) : (
-                <span className="text-[11px] font-medium text-white/40 px-1">
+                <span className="inline-flex items-center rounded-md bg-white/10 px-2 py-1 text-[11px] font-semibold text-white/85">
                   Active
                 </span>
               )}

@@ -1,10 +1,14 @@
 // Cross-channel StreamNook-user alert dispatch for Desktop, MultiChat, and Android.
 // Formats alert text, routes to Dynamic Island preview / toast / sound without
-// touching the @mentions inbox, and jumps directly to the channel.
+// touching the @mentions inbox, and jumps directly to the channel. Toast + Sound
+// shows the toast alone, with no island preview.
+import { createElement, type ReactNode } from 'react';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import type { StreamnookUserAlert } from '../../types';
 import type { SoundRef } from '../../utils/notificationSound';
 import { toStreamnookIslandItem, type StreamnookUserAlertItem } from './islandHistory';
+import { StreamnookAlertToast } from './StreamnookAlertToast';
+import { streamnookAlertSnippet } from './streamnookAlertSnippet';
 
 export const STREAMNOOK_USER_ALERT_EVENT = 'streamnook-user-alert';
 
@@ -20,18 +24,17 @@ export function listenWindowStreamnookUserAlert(
 export function formatStreamnookPreviewHeadline(alert: StreamnookUserAlert): string {
   const sender = alert.display_name || alert.user_id;
   const channel = alert.channel || alert.room;
-  return `${sender} (StreamNook) in #${channel}`;
+  return `${sender} in #${channel}`;
 }
 
 export function formatStreamnookAlertText(alert: StreamnookUserAlert): string {
   const headline = formatStreamnookPreviewHeadline(alert);
-  const rawBody = (alert.body ?? '').trim();
-  const snippet = rawBody.length > 80 ? `${rawBody.slice(0, 80)}...` : rawBody;
+  const snippet = streamnookAlertSnippet(alert);
   return snippet ? `${headline}: ${snippet}` : headline;
 }
 
 export type StreamnookAlertToastFn = (
-  message: string,
+  message: string | ReactNode,
   type: 'info',
   action: { label: string; onClick: () => void },
   options: { skipIsland: true; alwaysShow: true },
@@ -55,7 +58,7 @@ export function dispatchStreamnookUserAlert(params: {
 
   if (alert.mode === 'toast') {
     addToast(
-      formatStreamnookAlertText(alert),
+      createElement(StreamnookAlertToast, { alert }),
       'info',
       { label: 'View', onClick: () => jumpToStreamnookAlert(alert) },
       { skipIsland: true, alwaysShow: true },
@@ -64,9 +67,8 @@ export function dispatchStreamnookUserAlert(params: {
   }
 
   if (alert.mode === 'sound') {
-    showPreviewOf(toStreamnookIslandItem(alert));
     addToast(
-      formatStreamnookAlertText(alert),
+      createElement(StreamnookAlertToast, { alert }),
       'info',
       { label: 'View', onClick: () => jumpToStreamnookAlert(alert) },
       { skipIsland: true, alwaysShow: true },

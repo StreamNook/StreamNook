@@ -521,7 +521,7 @@ const DesktopSettingsRow = ({
   >
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0 flex-1">
-        <div className="text-[13px] font-medium text-textPrimary">
+        <div className="text-[13px] font-medium leading-5 text-textPrimary">
           {/* Dropped 2px under the baseline so a 14px mark centers on the
               title's capitals rather than riding above them. */}
           {logo && (
@@ -555,12 +555,12 @@ const DesktopSettingsRow = ({
           {onReset && <ResetArrow onReset={onReset} />}
         </div>
         {displayDescription && (
-          <p className="mt-0.5 text-[12px] leading-relaxed text-textSecondary">
+          <p className="mt-0.5 text-[12px] leading-relaxed text-textSecondary text-pretty">
             {displayDescription}
           </p>
         )}
       </div>
-      {control && <div className="flex-shrink-0">{control}</div>}
+      {control && <div className="flex h-5 flex-shrink-0 items-center">{control}</div>}
     </div>
     {displayHelp && IS_MOBILE && helpOpen && (
       <p className="mt-1 text-[12px] leading-relaxed text-textMuted">{displayHelp}</p>
@@ -684,7 +684,7 @@ export const SegmentedSelect = <T extends string>({
             onMouseEnter={onPreview ? () => onPreview(opt.value) : undefined}
             onFocus={onPreview ? () => onPreview(opt.value) : undefined}
             className={`${fullWidth ? 'flex-1 px-2' : 'px-3'} relative z-[1] min-w-0 truncate whitespace-nowrap py-1 text-[13px] font-medium rounded-md transition-colors ${
-              isActive ? 'text-textPrimary' : 'text-textMuted hover:text-textSecondary'
+              isActive ? 'text-textPrimary' : 'text-textSecondary hover:text-textPrimary'
             }`}
           >
             {pt(`settings-opt-${slugifyKey(opt.label)}`, opt.label)}

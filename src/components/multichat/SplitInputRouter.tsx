@@ -1270,7 +1270,7 @@ export function SplitInputRouter({
           aria-label="Shared split chat input"
           aria-describedby={describedBy}
           placeholder={placeholder}
-          className="max-h-[120px] min-h-[36px] min-w-0 flex-1 resize-none rounded-md border border-borderSubtle bg-surface px-3 py-2 text-sm leading-5 text-textPrimary placeholder-textMuted focus:border-accent focus:outline-none"
+          className="max-h-[120px] min-h-[36px] min-w-0 flex-1 resize-none rounded-md border border-borderSubtle bg-surface px-3 py-2 text-sm leading-5 text-textPrimary placeholder-textSecondary focus:border-accent focus:outline-none"
         />
 
         <Tooltip

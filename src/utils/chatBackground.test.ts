@@ -6,6 +6,7 @@ import fixture from '../themes/chatBackgroundStrength.fixture.json';
 import {
   CHAT_BACKGROUND_LAYERS,
   CHAT_BACKGROUND_PRESETS,
+  FINE_PATTERN_ALPHA,
   FINE_PATTERN_MAX_STRENGTH,
   MAX_CHAT_BACKGROUND_STRENGTH,
   TEXT_FLOOR,
@@ -136,6 +137,18 @@ describe('chat background styles', () => {
         }
       }
     }
+  });
+
+  it('draws the fine patterns at half the old line alpha with larger dots, so they sit under the dividers', () => {
+    for (const preset of ['dots', 'grid'] as const) {
+      for (const tone of ['dark', 'light'] as const) {
+        expect(CHAT_BACKGROUND_LAYERS[preset][tone][0].alpha).toBe(FINE_PATTERN_ALPHA);
+      }
+      const strongest = FINE_PATTERN_ALPHA * FINE_PATTERN_MAX_STRENGTH;
+      expect(strongest).toBeLessThanOrEqual(0.03);
+    }
+    expect(ruleBody('[data-chat-bg="dots"]')).toMatch(/\) 1\.25px,\s*transparent 1\.5px/);
+    expect(ruleBody('[data-chat-bg="grid"]')).toContain('calc(1.5% * min(var(--chat-bg-strength-grid, 1), 2))');
   });
 
   it('switches the pattern off over video and in the overlay window', () => {

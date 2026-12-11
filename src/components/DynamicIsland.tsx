@@ -2515,7 +2515,7 @@ const DynamicIsland = () => {
                                                 <span className="ml-1.5 font-normal text-white/55">{latestNotification.data.last_text}</span>
                                             )}
                                             {latestNotification.type === 'streamnook_user' && !!latestNotification.data.body && (
-                                                <span className="ml-1.5 font-normal text-white/55">{latestNotification.data.body}</span>
+                                                <span className="ml-1.5 font-normal text-white/75">{latestNotification.data.body}</span>
                                             )}
                                         </span>
                                     </motion.div>
@@ -2713,7 +2713,7 @@ const DynamicIsland = () => {
                                                 <span className="sn-notif-tab-label">
                                                     Streaks
                                                     {watchStreaks.claimableCount > 0 && (
-                                                        <span className="sn-notif-tab-count sn-notif-tab-count--amber">
+                                                        <span className="sn-notif-tab-count">
                                                             {watchStreaks.claimableCount > 99 ? '99+' : watchStreaks.claimableCount}
                                                         </span>
                                                     )}

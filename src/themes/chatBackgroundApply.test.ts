@@ -13,7 +13,7 @@ vi.mock('../utils/platform', async (original) => ({
   IS_MOBILE: false,
 }));
 
-import { anyChatBackgroundFaint, applyTheme, getThemeById, isChatBackgroundFaint } from './index';
+import { applyTheme, getThemeById, isChatBackgroundFaint } from './index';
 
 const STRENGTHS = fixture as Record<string, ChatBackgroundStrengths>;
 const painted = (preset: string): string => document.documentElement.style.getPropertyValue(`--chat-bg-strength-${preset}`);
@@ -41,11 +41,13 @@ describe('applyTheme writes the chat background strengths', () => {
     expect(isChatBackgroundFaint('gradient')).toBe(false);
   });
 
-  it('keeps room for the faint note only on a theme where some style is faint', () => {
-    applyTheme(getThemeById('nord')!);
-    expect(anyChatBackgroundFaint()).toBe(true);
-    applyTheme(getThemeById('winters-glass')!);
-    expect(anyChatBackgroundFaint()).toBe(false);
+  it('tags faint styles only on a theme where some style is faint, and only those', () => {
+    const faintOn = (id: string) => {
+      applyTheme(getThemeById(id)!);
+      return CHAT_BACKGROUND_PRESETS.filter(isChatBackgroundFaint);
+    };
+    expect(faintOn('nord')).toEqual(['gradient', 'dots', 'grid', 'mesh']);
+    expect(faintOn('winters-glass')).toEqual([]);
   });
 
   it('never calls a style faint when text contrast is not what holds it back', () => {

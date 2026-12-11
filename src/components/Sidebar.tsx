@@ -1,7 +1,9 @@
 import { useEffect, useState, useRef, useCallback, useMemo, memo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppStore, ensureHomeSnapshotSync, announceSidebar, refreshDiscover } from '../stores/AppStore';
-import { ChevronLeft, ChevronRight, Users, Sparkles, Heart, Flame, Star } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Users, Sparkles, Heart, Star } from 'lucide-react';
+import { StreakMark } from './ui/StreakMark';
+import { streakWording } from '../utils/streakWording';
 import { Package } from 'phosphor-react';
 import type { HypeTrainLookData, TwitchStream } from '../types';
 import { getSidebarSettings, saveSidebarSettings, type SidebarMode } from './settings/InterfaceSettings';
@@ -283,11 +285,8 @@ const StreamItem = memo(({
                             Who they are is on the hover card this row opens. */}
                         {collab && <TogetherTag collab={collab} compact />}
                         {watchStreak > 0 && (
-                            <Tooltip content={`${watchStreak} Watch Streak`} delay={200} side="top">
-                                <div className="flex items-center gap-[2px] ml-0.5 text-orange-400 opacity-90 transition-opacity hover:opacity-100 cursor-default">
-                                    <span className="text-[10px] font-bold leading-none translate-y-[0.5px]">{watchStreak}</span>
-                                    <Flame size={12} strokeWidth={2.5} className="text-orange-500 fill-orange-500/20" />
-                                </div>
+                            <Tooltip content={streakWording(watchStreak)} delay={200} side="top">
+                                <StreakMark count={watchStreak} className="ml-0.5 cursor-default" />
                             </Tooltip>
                         )}
                     </div>

@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import {
   calculateChatRowPadding,
   calculateHalfPadding,
+  drawnMessageGap,
   normalizePaddingStyle,
+  paddingStyleReservePx,
 } from './chatLayoutUtils';
 
 describe('chatLayoutUtils', () => {
@@ -38,5 +40,24 @@ describe('chatLayoutUtils', () => {
     expect(calculateChatRowPadding(8, 'twitch')).toEqual({ padX: 20, padY: 5 });
     expect(calculateChatRowPadding(14, 'twitch')).toEqual({ padX: 20, padY: 7 });
     expect(calculateChatRowPadding(15, 'twitch')).toEqual({ padX: 20, padY: 8 });
+  });
+
+  it('names the gap a padding style really draws between two messages', () => {
+    expect(drawnMessageGap(8, 'cozy')).toBe(8);
+    expect(drawnMessageGap(8, 'compact')).toBe(4);
+    expect(drawnMessageGap(8, 'twitch')).toBe(10);
+    expect(drawnMessageGap(20, 'compact')).toBe(10);
+    expect(drawnMessageGap(8, undefined)).toBe(drawnMessageGap(8, 'cozy'));
+  });
+
+  it('reserves what a style lacks of the tallest style, so every style fills the same height', () => {
+    for (const spacing of [0, 8, 14, 20]) {
+      const totals = ['cozy', 'compact', 'twitch'].map(
+        (style) => 3 * drawnMessageGap(spacing, style) + paddingStyleReservePx(spacing, style, 3),
+      );
+      expect(new Set(totals).size).toBe(1);
+    }
+    expect(paddingStyleReservePx(8, 'twitch', 3)).toBe(0);
+    expect(paddingStyleReservePx(8, 'compact', 3)).toBe(18);
   });
 });

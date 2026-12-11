@@ -32,6 +32,7 @@ export const MAX_CHAT_BACKGROUND_STRENGTH = 3;
 export const TEXT_FLOOR = 4.5;
 export const STRIPED_FLOOR = 4.6;
 export const FINE_PATTERN_MAX_STRENGTH = 2;
+export const FINE_PATTERN_ALPHA = 0.015;
 export const WASH_MIN_STEPS = 2;
 export const FINE_MIN_STEPS = 1.5;
 export const CHAT_BACKGROUND_PRESETS: ChatBackgroundPreset[] = ['gradient', 'dots', 'grid', 'mesh', 'vignette'];
@@ -49,12 +50,12 @@ const layer = (token: ChatBackgroundToken, alpha: number, maxStrength = MAX_CHAT
 export const CHAT_BACKGROUND_LAYERS: Record<ChatBackgroundPreset, { dark: ChatBackgroundLayer[]; light: ChatBackgroundLayer[] }> = {
   gradient: { dark: [layer('accent', 0.04)], light: [layer('accent', 0.04)] },
   dots: {
-    dark: [layer('text-primary', 0.03, FINE_PATTERN_MAX_STRENGTH)],
-    light: [layer('text-primary', 0.03, FINE_PATTERN_MAX_STRENGTH)],
+    dark: [layer('text-primary', FINE_PATTERN_ALPHA, FINE_PATTERN_MAX_STRENGTH)],
+    light: [layer('text-primary', FINE_PATTERN_ALPHA, FINE_PATTERN_MAX_STRENGTH)],
   },
   grid: {
-    dark: [layer('text-primary', 0.03, FINE_PATTERN_MAX_STRENGTH)],
-    light: [layer('text-primary', 0.03, FINE_PATTERN_MAX_STRENGTH)],
+    dark: [layer('text-primary', FINE_PATTERN_ALPHA, FINE_PATTERN_MAX_STRENGTH)],
+    light: [layer('text-primary', FINE_PATTERN_ALPHA, FINE_PATTERN_MAX_STRENGTH)],
   },
   mesh: {
     dark: [layer('accent', 0.04), layer('text-primary', 0.03)],
@@ -300,8 +301,8 @@ export function chatBackgroundLimit(
   return { token: tightest.token, ground: tightest.ground, text: tightest.text, ratio: tightest.ratio };
 }
 
-/** Shown under the chat background setting when the chosen style is faint; the phones show the same words. */
-export const CHAT_BACKGROUND_FAINT_NOTE = 'Kept faint here so chat stays readable.';
+/** The tag on the chat background setting for a style held faint by contrast; the phones show the same words. */
+export const CHAT_BACKGROUND_FAINT_TAG = 'Faint on this theme';
 
 /** Faint only when text contrast holds the style back, so the note's reason is always true. */
 export function chatBackgroundFaint(

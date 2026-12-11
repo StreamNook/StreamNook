@@ -226,6 +226,7 @@ describe('ChatMessage StreamNook tier highlights', () => {
     expect(row.style.borderLeftWidth).toBe('2px');
     expect(row.style.borderLeftStyle).toBe('solid');
     expect(normalizeColor(row.style.borderLeftColor)).toBe('#a78bfa');
+    expect(row.style.paddingLeft).toBe('10px');
     expect(row.style.backgroundImage).toContain('linear-gradient(90deg');
     expect(row.style.backgroundImage).toContain('transparent 85%');
     expect(row.className).not.toMatch(/animate-(mention|reply|phrase|highlight)/);
@@ -253,6 +254,7 @@ describe('ChatMessage StreamNook tier highlights', () => {
     });
     expect(row.style.borderLeftWidth).toBe('');
     expect(row.style.borderLeftStyle).toBe('');
+    expect(row.style.paddingLeft).toBe('12px');
     expect(row.style.backgroundImage).toBe('');
 
     expect(soundSpy).not.toHaveBeenCalled();
@@ -278,6 +280,27 @@ describe('ChatMessage StreamNook tier highlights', () => {
     );
     const overVideoRow = container.firstElementChild as HTMLElement;
     expect(normalizeColor(overVideoRow.style.borderLeftColor)).toBe('#fbbf24');
+  });
+
+  it('moves a name that cannot hold 4.5:1 on the washed ground, on every theme', () => {
+    const nameOf = (): string => {
+      const label = [...container.querySelectorAll('bdi')].find((node) => node.textContent === 'TierMember');
+      return normalizeColor((label!.parentElement as HTMLElement).style.color);
+    };
+    for (const theme of themes) {
+      const ground = theme.palette.background;
+      if (!/^#[0-9a-f]{6}$/i.test(ground)) continue;
+      applyTheme(theme);
+      const isDark = needsLightContentOn(ground);
+      for (const tier of ['ethereal', 'mythic'] as const) {
+        const msg = makeTierMessage(tier);
+        msg.color = '#C47A00';
+        act(() => root.render(<ChatMessage message={msg as never} />));
+        const alphaHex = streamnookTierWashAlphaHex(100, isDark)!;
+        const washedGround = compositeOver(streamnookTierColor(tier, isDark), alphaHex, ground);
+        expect(contrastRatio(nameOf(), washedGround), `${theme.id} ${tier} name ${nameOf()}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 
   it('clears tier highlight immediately on already-mounted rows when toggled OFF and obeys badge visibility gates', () => {

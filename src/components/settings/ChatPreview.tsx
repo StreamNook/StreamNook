@@ -24,7 +24,7 @@ import { withEmoteWord, type EmoteWordsLook } from '../chat/emoteWords';
 import type { ChatBackgroundStyle, ChatEventSettings } from '../../types';
 import { chatBackgroundAttr, normalizeChatBackground } from '../../utils/chatBackground';
 import { Tooltip } from '../ui/Tooltip';
-import { calculateChatRowPadding, normalizePaddingStyle, type ChatPaddingStyle } from '../../utils/chatLayoutUtils';
+import { calculateChatRowPadding, normalizePaddingStyle, paddingStyleReservePx, type ChatPaddingStyle } from '../../utils/chatLayoutUtils';
 import { chatBodyWeight } from '../../utils/chatBodyWeight';
 import { mentionBoxClass, mentionBoxStyle, mentionTextStyle, type MentionLook } from '../chat/mentionStyle';
 import { ScrollbarMarks } from '../chat/ScrollbarMarks';
@@ -599,6 +599,11 @@ export const MessageLayoutPreview = ({
         <Row key={`${entrance}-${replay}`}>
           <PreviewLine design={design} who={QUIETSTORM} text="first time catching this live, hi chat" minutesAgo={0} />
         </Row>
+        <div
+          aria-hidden
+          data-preview-reserve=""
+          style={{ height: paddingStyleReservePx(design.message_spacing, design.padding_style, 3) }}
+        />
       </PreviewChat>
     </SettingPreview>
   );

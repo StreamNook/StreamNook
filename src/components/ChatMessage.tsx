@@ -11,7 +11,12 @@ import { getCachedEmojiUrl } from '../services/emojiService';
 import { calculateChatRowPadding } from '../utils/chatLayoutUtils';
 import { cheerBody, cheerTier, cheerUnit, leadCheerIndex } from '../utils/cheerRow';
 import { mentionHoldBackground } from './chat/mentionHold';
-import { streamnookTierColor, streamnookTierKey, streamnookTierWash } from '../utils/streamnookTierHighlight';
+import {
+  streamnookTierColor,
+  streamnookTierKey,
+  streamnookTierNameColor,
+  streamnookTierWash,
+} from '../utils/streamnookTierHighlight';
 import { withEmoteWord } from './chat/emoteWords';
 import { deletedBodyStyle, deletedRowDimmed, DEFAULT_DELETED_STYLE } from './chat/deletedMessage';
 import { ModerationTag } from './chat/ModerationTag';
@@ -1254,10 +1259,17 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   // Readability last: an override is still a color someone chose, and a
   // navy override is as hard to read as a navy Twitch color.
   const adjustNameColor = useNameColorAdjust();
-  const effectiveColor = useMemo(
-    () => adjustNameColor(getColorOverride(cosmeticsKey ?? userId, userOverrides) ?? parsed.color),
-    [cosmeticsKey, userId, userOverrides, parsed.color, adjustNameColor],
-  );
+  const nameTone = useContext(NameColorToneContext);
+  const washedNameTier =
+    chatHighlights?.streamnook_tier_highlights === true && (nameTone ?? isThemeDark()) === isThemeDark()
+      ? streamnookTierKey(parsed.metadata?.streamnook_tier?.tier)
+      : null;
+  const effectiveColor = useMemo(() => {
+    const adjusted = adjustNameColor(getColorOverride(cosmeticsKey ?? userId, userOverrides) ?? parsed.color);
+    if (!adjusted || !washedNameTier) return adjusted;
+    const ground = getComputedStyle(document.documentElement).getPropertyValue('--color-background');
+    return streamnookTierNameColor(adjusted, washedNameTier, isThemeDark(), ground);
+  }, [cosmeticsKey, userId, userOverrides, parsed.color, adjustNameColor, washedNameTier]);
 
   // Paint + 7TV badge are now derived from chatUserStore: ChatWidget's addUser
   // fires the cosmetics fetch once per user and stores the selected paint+badge.
@@ -4091,6 +4103,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         } ${moderationContext && deletedRowDimmed(deletedStyle) ? 'opacity-50' : ''}`}
       style={{
         ...messageStyle,
+        ...(showTierBorder && !ownLeftBorder ? { paddingLeft: `${Math.max(0, rowPad.padX - 2)}px` } : {}),
         // A partner row's channel color (sn-shared-row's edge and wash).
         ...(isFromSharedChat && sharedSource ? ({ '--sn-src': sharedSource.color } as React.CSSProperties) : {}),
         // The viewer's own tint for channel points rows (redemptionRowClass).

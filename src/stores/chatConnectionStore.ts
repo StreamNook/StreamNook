@@ -822,6 +822,9 @@ const dirtyRevisionChannels = new Set<string>();
 let rafHandle: number | null = null;
 let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
 let batchTimerActive = false;
+/** When a row or in-place change last asked for a flush; batching starts only
+ *  when the previous one came within the batch window. */
+let lastRowScheduledAt: number | null = null;
 
 const FLUSH_MAX_LATENCY_MS = 250;
 const BATCH_DURATION_MAX_MS = 1000;
@@ -923,10 +926,13 @@ function scheduleFlush(immediate = false, channelKey?: string): void {
     }
     return;
   }
-  if (rafHandle !== null || timeoutHandle !== null) return;
   const batchMs = getBatchDurationMs();
+  const now = Date.now();
+  const rowsArrivedInWindow = lastRowScheduledAt !== null && now - lastRowScheduledAt < batchMs;
+  lastRowScheduledAt = now;
+  if (rafHandle !== null || timeoutHandle !== null) return;
   lastBatchMs = batchMs;
-  if (batchMs > 0) {
+  if (batchMs > 0 && rowsArrivedInWindow) {
     batchTimerActive = true;
     timeoutHandle = setTimeout(runFlush, batchMs);
     return;
