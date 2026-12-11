@@ -37,14 +37,15 @@ export interface WatchStreaksState {
 }
 
 /**
- * Fetches active & claimable Twitch watch streaks across live followed channels
- * for the Notification Center's Streaks tab (SN-769).
+ * Fetches active & claimable Twitch watch streaks across live followed and
+ * favorite channels for the Notification Center's Streaks tab (SN-769).
  */
 export function useWatchStreaks(enabled: boolean): WatchStreaksState {
-  const { isAuthenticated, followedStreams, watchStreaks } = useAppStore(
+  const { isAuthenticated, followedStreams, favoriteLiveStreams, watchStreaks } = useAppStore(
     useShallow((s) => ({
       isAuthenticated: s.isAuthenticated,
       followedStreams: s.followedStreams,
+      favoriteLiveStreams: s.following.favorites,
       watchStreaks: s.watchStreaks,
     })),
   );
@@ -55,10 +56,14 @@ export function useWatchStreaks(enabled: boolean): WatchStreaksState {
   const [claimedIds, setClaimedIds] = useState<Record<string, boolean>>({});
   const [claimError, setClaimError] = useState<string | null>(null);
 
-  const liveTwitchStreams = useMemo(
-    () => followedStreams.filter((s) => isTwitchStream(s) && !!s.user_id),
-    [followedStreams],
-  );
+  const liveTwitchStreams = useMemo(() => {
+    const seen = new Set<string>();
+    return [...followedStreams, ...favoriteLiveStreams].filter((s) => {
+      if (!isTwitchStream(s) || !s.user_id || seen.has(s.user_id)) return false;
+      seen.add(s.user_id);
+      return true;
+    });
+  }, [followedStreams, favoriteLiveStreams]);
   const liveIdsKey = useMemo(
     () => liveTwitchStreams.map((s) => s.user_id).sort().join(','),
     [liveTwitchStreams],
@@ -189,10 +194,10 @@ export function WatchStreaksList({
         </span>
         <div className="space-y-1">
           <span className="block text-[13px] font-medium text-textSecondary">
-            {loading ? 'Checking live followed channels...' : 'No active streaks right now'}
+            {loading ? 'Checking live followed and favorite channels...' : 'No active streaks right now'}
           </span>
           <span className="block text-[11.5px] text-white/40 max-w-[260px]">
-            Active streaks for live followed channels appear here so you can claim them in one click.
+            Active streaks for live followed and favorite channels appear here so you can claim them in one click.
           </span>
         </div>
       </div>

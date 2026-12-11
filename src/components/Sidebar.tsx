@@ -20,6 +20,7 @@ import { sevenTvIdForStream } from '../services/sevenTvPictures';
 import { useFollowsStore } from '../stores/followsStore';
 import { favoriteKeyOf, favoriteRefOf, isFavoriteNow, setFavoriteChannel } from '../utils/favoriteDoor';
 import { streamProvider, streamKey } from '../utils/streamProvider';
+import { watchStreakFor } from '../utils/watchStreak';
 import { streamMiddleClickHandlers } from '../utils/openInMultiNook';
 import { useStreamAvatars } from '../hooks/useStreamAvatars';
 import { useStreamOnlyFullscreen } from '../hooks/useStreamOnlyFullscreen';
@@ -945,7 +946,7 @@ const Sidebar = ({ side = 'left' }: { side?: 'left' | 'right' }) => {
             showPlatformBadge={onAll}
             hasDrops={stream.game_name ? dropsGameNames.has(stream.game_name.toLowerCase()) : false}
             hypeTrainStatus={activeHypeTrainChannels.get(stream.user_id)}
-            watchStreak={watchStreaks[stream.user_id] ?? 0}
+            watchStreak={watchStreakFor(watchStreaks, stream)}
             collab={groupFor(collaborations, sharedChats, stream)}
             isHeartAnimating={animatingHearts.has(favoriteKeyOf(favoriteRefOf(stream)))}
             profileImage={getProfileImage(stream)}

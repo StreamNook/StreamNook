@@ -30,6 +30,7 @@ import { useFollowsStore } from '../stores/followsStore';
 import { favoriteIdOf } from '../utils/favorites';
 import { favoriteKeyOf, favoriteRefOf, isFavoriteNow, setFavoriteChannel } from '../utils/favoriteDoor';
 import { streamProvider, streamKey, followIdentifier, isTwitchStream } from '../utils/streamProvider';
+import { watchStreakFor } from '../utils/watchStreak';
 import {
     categoryFillOnly,
     categoryNeedsReload,
@@ -2286,11 +2287,11 @@ const Home = () => {
                                                                 {/* Bottom-right corner: watch streak and platform mark share
                                                                     one row so they can never overlap. */}
                                                                 <div className="absolute bottom-1.5 right-1.5 flex items-center gap-1">
-                                                                    {watchStreaks[stream.user_id] > 0 && (
-                                                                        <Tooltip content={`${watchStreaks[stream.user_id]} Stream Watch Streak`} side="top">
+                                                                    {watchStreakFor(watchStreaks, stream) > 0 && (
+                                                                        <Tooltip content={`${watchStreakFor(watchStreaks, stream)} Stream Watch Streak`} side="top">
                                                                         <CardChip kind="streak">
                                                                             <Flame size={10} className="stroke-[2.5]" />
-                                                                            <span>{watchStreaks[stream.user_id]}</span>
+                                                                            <span>{watchStreakFor(watchStreaks, stream)}</span>
                                                                         </CardChip>
                                                                         </Tooltip>
                                                                     )}
@@ -2514,6 +2515,7 @@ const Home = () => {
                                                 const offlineFavoriteRef = favoriteRefOf(user);
                                                 const offlineFavoriteId = favoriteKeyOf(offlineFavoriteRef);
                                                 const offlineIsFavorite = isFavoriteNow(offlineFavoriteRef);
+                                                const offlineStreak = offlineIsFavorite ? watchStreakFor(watchStreaks, user) : 0;
                                                 return (
                                                     <div
                                                         // Composite key: this list now mixes platforms, and a bare
@@ -2576,12 +2578,25 @@ const Home = () => {
                                                                     <p className="text-[10px] text-textSecondary truncate">
                                                                         {lastLiveLabel(lastOnline)}
                                                                     </p>
-                                                                    {isUnifiedView && (
-                                                                        <Tooltip content={providerLabel(streamProvider(user))} side="top">
-                                                                            <span className="flex flex-shrink-0 items-center opacity-80">
-                                                                                <ProviderLogo provider={streamProvider(user)} size={11} />
-                                                                            </span>
-                                                                        </Tooltip>
+                                                                    {(offlineStreak > 0 || isUnifiedView) && (
+                                                                        <div className="flex items-center gap-1.5 shrink-0">
+                                                                            {offlineStreak > 0 && (
+                                                                                <span
+                                                                                    className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold tabular-nums text-[#fcd34d] [html[data-theme-tone=light]_&]:text-[#92400e]"
+                                                                                    aria-label={`Watch streak: ${offlineStreak} streams`}
+                                                                                >
+                                                                                    <Flame size={10} className="stroke-[2.5]" aria-hidden />
+                                                                                    {offlineStreak}
+                                                                                </span>
+                                                                            )}
+                                                                            {isUnifiedView && (
+                                                                                <Tooltip content={providerLabel(streamProvider(user))} side="top">
+                                                                                    <span className="flex flex-shrink-0 items-center opacity-80">
+                                                                                        <ProviderLogo provider={streamProvider(user)} size={11} />
+                                                                                    </span>
+                                                                                </Tooltip>
+                                                                            )}
+                                                                        </div>
                                                                     )}
                                                                 </div>
                                                             </div>
@@ -4091,12 +4106,12 @@ const Home = () => {
                                                                         <span className="blend-live-dot" aria-hidden />
                                                                         {stream.viewer_count.toLocaleString()}
                                                                     </CardChip>
-                                                                    {watchStreaks[stream.user_id] > 0 && (
+                                                                    {watchStreakFor(watchStreaks, stream) > 0 && (
                                                                         <div className="absolute bottom-1.5 right-1.5">
-                                                                            <Tooltip content={`${watchStreaks[stream.user_id]} Stream Watch Streak`} side="top">
+                                                                            <Tooltip content={`${watchStreakFor(watchStreaks, stream)} Stream Watch Streak`} side="top">
                                                                             <CardChip kind="streak">
                                                                                 <Flame size={10} className="stroke-[2.5]" />
-                                                                                <span>{watchStreaks[stream.user_id]}</span>
+                                                                                <span>{watchStreakFor(watchStreaks, stream)}</span>
                                                                             </CardChip>
                                                                             </Tooltip>
                                                                         </div>
