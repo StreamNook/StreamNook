@@ -316,6 +316,7 @@ pub async fn publish_chat_message(msg: &ChatMessage) {
     }
     // Inbox, mention/highlight sound (single-winner across windows), and notification.
     crate::services::mention_inbox::on_verdict(&evaluated, &verdict);
+    crate::services::streamnook_alert::on_live_message(&evaluated, &verdict);
     crate::services::mention_ping::on_live_verdict(
         &evaluated,
         &verdict,

@@ -92,6 +92,8 @@ pub fn frontend_owned_defaults() -> Value {
             "hide_commands": false,
         },
         "chat_highlights": {
+            "streamnook_tier_highlights": false,
+            "streamnook_user_notify": "off",
             "appearance": {
                 "display_style": "standard",
                 "opacity": 20,

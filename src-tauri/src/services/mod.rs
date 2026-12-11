@@ -107,6 +107,7 @@ pub mod stream_manager;
 pub mod stream_queue;
 pub mod stream_tags;
 pub mod streamer_mode;
+pub mod streamnook_alert;
 pub mod suspicious_users;
 pub mod user_notes;
 pub mod mod_history;

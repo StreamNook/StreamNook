@@ -87,6 +87,7 @@ export interface MessageMetadata {
   highlight?: HighlightStamp;
   /** Built-in event tint (raid, returning chatter, first message, self). */
   built_in?: BuiltInStamp;
+  streamnook_tier?: StreamnookTierStamp;
   /** Ids of the user's saved filters this message satisfies. */
   filter_ids?: string[];
   /** Sender's low-trust status in this channel (moderators only). */
@@ -144,6 +145,11 @@ export interface BuiltInStamp {
   kind: 'raider' | 'returning' | 'first_time' | 'self';
   color: string;
   label: string;
+}
+
+export interface StreamnookTierStamp {
+  tier: 'ethereal' | 'mythic' | string;
+  color: string;
 }
 
 /** An own row's send state, with what a Resend or Put in box needs. */

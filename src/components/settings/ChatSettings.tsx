@@ -26,6 +26,7 @@ import BuiltInHighlightsSettings from './BuiltInHighlightsSettings';
 import UserHighlightsSettings from './UserHighlightsSettings';
 import BadgeHighlightsSettings from './BadgeHighlightsSettings';
 import HighlightAppearanceSettings from './HighlightAppearanceSettings';
+import StreamNookHighlightsSettings from './StreamNookHighlightsSettings';
 import UserOverridesSettings from './UserOverridesSettings';
 import UserCommandsSettings from './UserCommandsSettings';
 import ChatBurstSettings from './ChatBurstSettings';
@@ -2708,6 +2709,7 @@ const ChatSettings = ({
       {page === 'highlights' && (
         <>
           <HighlightAppearanceSettings livePreview={livePreview} />
+          <StreamNookHighlightsSettings />
           <BuiltInHighlightsSettings />
           <HighlightPhrasesSettings />
           <UserHighlightsSettings />
@@ -4307,6 +4309,7 @@ const ChatSettings = ({
       {!page && (
         <>
           <HighlightAppearanceSettings livePreview={livePreview} />
+          <StreamNookHighlightsSettings />
           <CustomSoundsSettings />
           <HighlightPhrasesSettings />
           <BuiltInHighlightsSettings />

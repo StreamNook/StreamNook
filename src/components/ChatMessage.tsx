@@ -11,6 +11,7 @@ import { getCachedEmojiUrl } from '../services/emojiService';
 import { calculateHalfPadding } from '../utils/chatLayoutUtils';
 import { cheerBody, cheerTier, cheerUnit, leadCheerIndex } from '../utils/cheerRow';
 import { mentionHoldBackground } from './chat/mentionHold';
+import { streamnookTierColor, streamnookTierKey, streamnookTierWash } from '../utils/streamnookTierHighlight';
 import { withEmoteWord } from './chat/emoteWords';
 import { deletedBodyStyle, deletedRowDimmed, DEFAULT_DELETED_STYLE } from './chat/deletedMessage';
 import { ModerationTag } from './chat/ModerationTag';
@@ -3915,6 +3916,25 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   // stripe; the partner's face still marks the row.
   const ownLeftBorder =
     isMentioned || isReplyToMe || ((!!phraseMatch || (!!builtInEventColor && !ftRing)) && showHighlightBorder);
+  const tierKey = streamnookTierKey(parsed.metadata?.streamnook_tier?.tier);
+  const showTierHighlight =
+    Boolean(tierKey) &&
+    chatHighlights?.streamnook_tier_highlights === true &&
+    snBadgeShown &&
+    !isMentioned &&
+    !isReplyToMe &&
+    !phraseMatch &&
+    !isHighlighted &&
+    !builtInEventColor &&
+    !isRedemption &&
+    !isFromSharedChat;
+  const tierColor = showTierHighlight && tierKey ? streamnookTierColor(tierKey, sourceDark) : null;
+  const showTierBorder = Boolean(tierColor) && showHighlightBorder && !cologne?.frame;
+  const showTierBg = Boolean(tierColor) && showHighlightBg && !cologne && !atmosphere;
+  const tierBg =
+    showTierBg && tierColor
+      ? streamnookTierWash(tierColor, displayStyle, tintOpacityPct, sourceDark)
+      : undefined;
 
   // The left edge (slider or line buttons) acts on a chatter this viewer can
   // act on: not the viewer, not the channel's owner and, unless the viewer
@@ -3987,7 +4007,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         ...(isFromSharedChat && sharedSource ? ({ '--sn-src': sharedSource.color } as React.CSSProperties) : {}),
         // The viewer's own tint for channel points rows (redemptionRowClass).
         ...(isRedemption ? redemptionRowStyle(chatEvents) : {}),
-        ...(mentionHoldBg ?? builtInEventBg ? { backgroundImage: mentionHoldBg ?? builtInEventBg } : {}),
+        ...(mentionHoldBg ?? builtInEventBg ?? tierBg ? { backgroundImage: mentionHoldBg ?? builtInEventBg ?? tierBg } : {}),
         ...(ftRing ? ({ '--sn-ft-color': builtInEventColor } as React.CSSProperties) : {}),
         borderLeftColor: (isMentioned || isReplyToMe)
           ? borderLeftColor
@@ -3995,10 +4015,13 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
             ? phraseMatch.color
             : builtInEventColor && showHighlightBorder && !ftRing
               ? builtInEventColor
-              : undefined,
-        borderLeftWidth: ownLeftBorder ? '4px' : undefined,
+              : showTierBorder && tierColor
+                ? tierColor
+                : undefined,
+        borderLeftWidth: ownLeftBorder ? '4px' : showTierBorder ? '2px' : undefined,
         borderLeftStyle:
-          ((builtInEventColor && !ftRing) || phraseMatch) && showHighlightBorder && !(isMentioned || isReplyToMe)
+          ((((builtInEventColor && !ftRing) || phraseMatch) && showHighlightBorder && !(isMentioned || isReplyToMe)) ||
+            showTierBorder)
             ? 'solid'
             : undefined,
         ...(phraseMatch

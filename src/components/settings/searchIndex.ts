@@ -1422,6 +1422,24 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   },
   {
     tab: 'Chat',
+    section: 'StreamNook',
+    title: 'StreamNook',
+    description: 'StreamNook-native chat highlights for Ethereal and Mythic tier holders and cross-channel alerts when another StreamNook member chats.'
+  },
+  {
+    tab: 'Chat',
+    section: 'StreamNook',
+    title: 'Tier highlights',
+    description: 'Adds a subtle colored edge and wash to Ethereal (#1) and Mythic (#2-#10) StreamNook badge holders in chat, with no flash or sound.'
+  },
+  {
+    tab: 'Chat',
+    section: 'StreamNook',
+    title: 'StreamNook user alerts',
+    description: 'Alerts you when another StreamNook member chats in an open background channel so you can jump straight to that chat.'
+  },
+  {
+    tab: 'Chat',
     section: 'Highlight Phrases',
     title: 'Highlight Phrases',
     description: 'Highlight chat messages that match specific words, names, or patterns, with a flash or, with Keep tinted, a color that stays. Mentions of your own name and replies to you are always highlighted; these are extra. Supports per-phrase sound, volume, and cooldown.'

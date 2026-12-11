@@ -3569,6 +3569,44 @@
   },
   {
    "page": "chat",
+   "section": "StreamNook",
+   "title": "Tier highlights",
+   "paths": [
+    "chat_highlights.streamnook_tier_highlights"
+   ],
+   "nested": false,
+   "detail": "Adds a subtle colored edge and wash to Ethereal (#1) and Mythic (#2-#10) StreamNook badge holders in chat, with no flash or sound.",
+   "logo": null,
+   "aliases": [
+    "ethereal",
+    "mythic",
+    "streamnook tier",
+    "member highlight",
+    "badge tier",
+    "streamnook"
+   ]
+  },
+  {
+   "page": "chat",
+   "section": "StreamNook",
+   "title": "StreamNook user alerts",
+   "paths": [
+    "chat_highlights.streamnook_user_notify"
+   ],
+   "nested": false,
+   "detail": "Alerts you when another StreamNook member chats in an open background channel so you can jump straight to that chat.",
+   "logo": null,
+   "aliases": [
+    "streamnook user",
+    "background channel",
+    "member alert",
+    "cross channel",
+    "streamnook notify",
+    "streamnook"
+   ]
+  },
+  {
+   "page": "chat",
    "section": "Custom Commands",
    "title": "Custom commands",
    "paths": [

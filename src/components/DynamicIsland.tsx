@@ -23,6 +23,11 @@ import {
 } from '../utils/noticeReport';
 import { MENTION_NOTIFY_EVENT, toggleMentionChatMuted, useInboxCounts } from '../stores/mentionInboxStore';
 import { dispatchMentionNotification, type MentionNotifyPayload } from './inbox/mentionNotifyDispatch';
+import {
+    STREAMNOOK_USER_ALERT_EVENT,
+    dispatchStreamnookUserAlert,
+    formatStreamnookPreviewHeadline,
+} from './inbox/streamnookUserAlertDispatch';
 import { useInboxView } from './inbox/useInboxView';
 import { useIslandHistory } from './inbox/useIslandHistory';
 import { CHIP_LABEL, emptyWords } from '../mobile/mentions/inboxText';
@@ -84,6 +89,7 @@ import type {
     MembershipGiftNotificationData,
     MentionEntry,
     MentionKind,
+    StreamnookUserAlert,
     WhisperRowMeta,
     WhisperUpdatePayload,
 } from '../types';
@@ -345,6 +351,8 @@ const getPreviewText = (n: IslandItem): string => {
         }
         case 'whisper_row':
             return `Whisper from ${n.data.user_name}`;
+        case 'streamnook_user':
+            return formatStreamnookPreviewHeadline(n.data);
         case 'whisper':
             return `Whisper from ${(n.data as WhisperNotificationData).from_user_name}`;
         case 'update':
@@ -406,6 +414,8 @@ const renderPreviewIcon = (n: IslandItem): React.ReactNode => {
         case 'mention':
             // Rust keeps no picture of the sender, so the kind's mark.
             return <MentionGlyph kind={n.data.kind} size={11} />;
+        case 'streamnook_user':
+            return <Sparkle size={11} weight="fill" className="text-accent flex-shrink-0" />;
         case 'whisper_row':
             // Whispers are Twitch's, so the sender id is a bare Twitch id.
             return n.data.profile_image_url
@@ -938,6 +948,24 @@ const DynamicIsland = () => {
         });
         return () => { unlisten.then((fn) => fn()); };
     }, [notificationsEnabled, useDynamicIsland, useToast, addToast, openMention, showPreviewOf, soundEnabled, mentionSoundConfigured, replySoundConfigured, playNotificationSound]);
+
+    useEffect(() => {
+        if (IS_MOBILE) return;
+        const unlisten = listen<StreamnookUserAlert>(STREAMNOOK_USER_ALERT_EVENT, (event) => {
+            const soundVolume = useAppStore.getState().settings.live_notifications?.sound_volume;
+            dispatchStreamnookUserAlert({
+                alert: event.payload,
+                showPreviewOf,
+                addToast,
+                playSound: playGatedNotificationSound,
+                soundVolume,
+                jumpToStreamnookAlert: (alert) => {
+                    void startStream(alert.open_key);
+                },
+            });
+        });
+        return () => { unlisten.then((fn) => fn()); };
+    }, [showPreviewOf, addToast, startStream]);
 
     // Mirror action-feedback toasts (fired from anywhere via AppStore.addToast)
     // into the notification center: these are notifications too, so they leave a
@@ -2433,6 +2461,10 @@ const DynamicIsland = () => {
                                 openWhisperRow(latestNotification.data);
                                 return;
                             }
+                            if (showPreview && latestNotification?.type === 'streamnook_user') {
+                                void startStream(latestNotification.data.open_key);
+                                return;
+                            }
                             setIsExpanded(true);
                         }
                     }}
@@ -2483,6 +2515,9 @@ const DynamicIsland = () => {
                                             )}
                                             {latestNotification.type === 'whisper_row' && !!latestNotification.data.last_text && (
                                                 <span className="ml-1.5 font-normal text-white/55">{latestNotification.data.last_text}</span>
+                                            )}
+                                            {latestNotification.type === 'streamnook_user' && !!latestNotification.data.body && (
+                                                <span className="ml-1.5 font-normal text-white/55">{latestNotification.data.body}</span>
                                             )}
                                         </span>
                                     </motion.div>
@@ -2739,6 +2774,7 @@ const DynamicIsland = () => {
                                             const open = () => {
                                                 if (notification.type === 'mention') openMention(notification.data);
                                                 else if (notification.type === 'whisper_row') openWhisperRow(notification.data);
+                                                else if (notification.type === 'streamnook_user') void startStream(notification.data.open_key);
                                                 else void handleNotificationClick(notification);
                                             };
                                             return (

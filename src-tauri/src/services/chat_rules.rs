@@ -22,7 +22,9 @@
 //! `flags.similar`, `reward.title`, `reward.cost`) evaluate to their empty
 //! value and `validate_filter` lists them so the editor can say so.
 
-use crate::models::chat_layout::{BuiltInStamp, ChatMessage, HighlightStamp, ScrollbarMark};
+use crate::models::chat_layout::{
+    BuiltInStamp, ChatMessage, HighlightStamp, ScrollbarMark, StreamnookTierStamp,
+};
 use crate::models::settings::Settings;
 use crate::services::mention_match::{find_mention, MatchOptions, MentionTarget, NameHit};
 use sn_mention_rule::judge::{is_known_bot, is_reply_to, Identity, KNOWN_BOTS};
@@ -134,6 +136,8 @@ struct ChatHighlightSettings {
     users: Vec<HighlightUser>,
     #[serde(default)]
     badges: Vec<HighlightBadge>,
+    #[serde(default, deserialize_with = "deserialize_bool_lenient")]
+    streamnook_tier_highlights: bool,
 }
 
 #[derive(Deserialize, Default, Clone)]
@@ -203,6 +207,14 @@ struct ChatQuerySettings {
 
 fn default_true() -> bool {
     true
+}
+
+fn deserialize_bool_lenient<'de, D>(d: D) -> Result<bool, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let val = Option::<serde_json::Value>::deserialize(d)?;
+    Ok(val.and_then(|v| v.as_bool()).unwrap_or(false))
 }
 
 fn deserialize_sound_volume<'de, D>(d: D) -> Result<Option<u32>, D::Error>
@@ -285,6 +297,7 @@ pub struct CompiledRules {
     returning: BuiltIn,
     self_message: BuiltIn,
     raider: BuiltIn,
+    streamnook_tier_highlights: bool,
     hide_bots: bool,
     hidden_global: HashSet<String>,
     hidden_per_channel: HashMap<String, HashSet<String>>,
@@ -319,6 +332,7 @@ impl Default for CompiledRules {
             returning: BuiltIn::default(),
             self_message: BuiltIn::default(),
             raider: BuiltIn::default(),
+            streamnook_tier_highlights: false,
             hide_bots: false,
             hidden_global: HashSet::new(),
             hidden_per_channel: HashMap::new(),
@@ -630,6 +644,7 @@ impl CompiledRules {
             returning: built_in(&bi.returning_chatter, false, "#22d3ee"),
             self_message: built_in(&bi.self_message, false, "#facc15"),
             raider: built_in(&bi.raider, false, "#ef4444"),
+            streamnook_tier_highlights: hl.streamnook_tier_highlights,
             hide_bots: cf.hide_bots,
             hidden_global,
             hidden_per_channel,
@@ -1123,6 +1138,7 @@ struct Evaluation {
     highlight: Option<HighlightStamp>,
     highlight_sound: Option<HighlightSound>,
     built_in: Option<BuiltInStamp>,
+    streamnook_tier: Option<StreamnookTierStamp>,
     filter_ids: Vec<String>,
     suspicious: Option<String>,
     scrollbar_mark: Option<ScrollbarMark>,
@@ -1140,6 +1156,7 @@ impl Evaluation {
             highlight: None,
             highlight_sound: None,
             built_in: None,
+            streamnook_tier: None,
             filter_ids: Vec::new(),
             suspicious: None,
             scrollbar_mark: None,
@@ -1461,6 +1478,7 @@ impl ChatRules {
         msg.metadata.is_own = ev.is_own;
         msg.metadata.highlight = ev.highlight;
         msg.metadata.built_in = ev.built_in;
+        msg.metadata.streamnook_tier = ev.streamnook_tier;
         msg.metadata.filter_ids = ev.filter_ids;
         msg.metadata.suspicious = ev.suspicious;
         msg.metadata.scrollbar_mark = ev.scrollbar_mark;
@@ -1652,6 +1670,48 @@ impl ChatRules {
             None
         };
 
+        let streamnook_tier = if rules.streamnook_tier_highlights
+            && (facts.flags
+                & (F_SYSTEM
+                    | F_SUB
+                    | F_RAID
+                    | F_STREAK
+                    | F_CHEER
+                    | F_REDEEMED
+                    | F_HIGHLIGHTED
+                    | F_SHARED))
+                == 0
+            && facts.msg_type.is_empty()
+            && facts.announcement.is_none()
+            && facts.suspicious.is_none()
+            && !mentioned
+            && !reply_to_me
+            && highlight.is_none()
+            && built_in.is_none()
+        {
+            match crate::services::streamnook_alert::resolve_visible_member(&facts.provider, facts.user_id) {
+                crate::services::streamnook_alert::MemberLookup::Hit(member_id, number) => {
+                    if number <= 10 && !crate::services::chat_row_view::own_badge_hidden(&member_id) {
+                        let tier = crate::services::profile_view::member_rank(number).tier;
+                        let color = if number == 1 { "#A78BFA" } else { "#FBBF24" };
+                        Some(StreamnookTierStamp {
+                            tier,
+                            color: color.to_string(),
+                        })
+                    } else {
+                        None
+                    }
+                }
+                crate::services::streamnook_alert::MemberLookup::Uncached(key) => {
+                    crate::services::streamnook_alert::enqueue_alias_key(key);
+                    None
+                }
+                crate::services::streamnook_alert::MemberLookup::MissCached => None,
+            }
+        } else {
+            None
+        };
+
         // 5. Saved filters: every enabled one, ids of the matches.
         let mut filter_ids = Vec::new();
         if !rules.filters.is_empty() {
@@ -1689,6 +1749,7 @@ impl ChatRules {
             highlight,
             highlight_sound,
             built_in,
+            streamnook_tier,
             filter_ids,
             suspicious: facts.suspicious.clone(),
             scrollbar_mark,
@@ -3722,6 +3783,151 @@ mod tests {
             description: None,
         }];
         assert!(eval_with(&global_bot_rules, &mut badged_drop).drop);
+
+        ChatRules::set_own_identity("", "");
+    }
+
+    #[test]
+    fn streamnook_tier_highlights_stamps_ethereal_and_mythic_only_with_strict_guards() {
+        let _reg = crate::services::cosmetics_registry::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _own = ChatRules::own_identity_test_lock();
+        ChatRules::set_own_identity("viewer", "500");
+        crate::services::cosmetics_registry::set_for_test(
+            &[("101", 1), ("102", 10), ("103", 11), ("500", 2)],
+            vec![],
+            &[],
+            &[],
+            vec![],
+        );
+
+        let rules_off = rules_from("{}", "{}", "{}");
+        let mut m_off = msg("eth", "hello");
+        m_off.user_id = "101".into();
+        let v_off = eval_with(&rules_off, &mut m_off);
+        assert!(m_off.metadata.streamnook_tier.is_none());
+        assert!(!v_off.matched_highlight);
+
+        let rules_on = rules_from(r#"{"streamnook_tier_highlights":true}"#, "{}", "{}");
+
+        let mut m1 = msg("eth", "hello");
+        m1.user_id = "101".into();
+        let v1 = eval_with(&rules_on, &mut m1);
+        assert_eq!(
+            m1.metadata.streamnook_tier,
+            Some(StreamnookTierStamp { tier: "ethereal".into(), color: "#A78BFA".into() })
+        );
+        assert!(!v1.matched_highlight);
+        assert!(v1.highlight_sound.is_none());
+
+        let mut m10 = msg("myth", "hello");
+        m10.user_id = "102".into();
+        let v10 = eval_with(&rules_on, &mut m10);
+        assert_eq!(
+            m10.metadata.streamnook_tier,
+            Some(StreamnookTierStamp { tier: "mythic".into(), color: "#FBBF24".into() })
+        );
+        assert!(!v10.matched_highlight);
+
+        let mut m11 = msg("asc", "hello");
+        m11.user_id = "103".into();
+        eval_with(&rules_on, &mut m11);
+        assert!(m11.metadata.streamnook_tier.is_none());
+
+        crate::services::cosmetics_registry::set_badge_off_for_test(&["101"]);
+        let mut m_hidden = msg("eth", "hello");
+        m_hidden.user_id = "101".into();
+        eval_with(&rules_on, &mut m_hidden);
+        assert!(m_hidden.metadata.streamnook_tier.is_none());
+        crate::services::cosmetics_registry::set_badge_off_for_test(&[]);
+
+        crate::services::cosmetics_registry::set_cosmetics_loaded_for_test(false);
+        let mut m_unloaded = msg("eth", "hello");
+        m_unloaded.user_id = "101".into();
+        eval_with(&rules_on, &mut m_unloaded);
+        assert!(m_unloaded.metadata.streamnook_tier.is_none());
+        crate::services::cosmetics_registry::set_cosmetics_loaded_for_test(true);
+
+        let mut m_cheer = msg("eth", "cheer100");
+        m_cheer.user_id = "101".into();
+        m_cheer.metadata.bits_amount = Some(100);
+        eval_with(&rules_on, &mut m_cheer);
+        assert!(m_cheer.metadata.streamnook_tier.is_none());
+
+        let mut m_shared = msg("eth", "hi");
+        m_shared.user_id = "101".into();
+        m_shared.metadata.is_from_shared_chat = true;
+        eval_with(&rules_on, &mut m_shared);
+        assert!(m_shared.metadata.streamnook_tier.is_none());
+
+        let mut m_first = msg("eth", "first!");
+        m_first.user_id = "101".into();
+        m_first.metadata.is_first_message = true;
+        eval_with(&rules_on, &mut m_first);
+        assert!(m_first.metadata.built_in.is_some());
+        assert!(m_first.metadata.streamnook_tier.is_none());
+
+        let mut m_mention = msg("eth", "@viewer hi");
+        m_mention.user_id = "101".into();
+        eval_with(&rules_on, &mut m_mention);
+        assert!(m_mention.metadata.is_mentioned);
+        assert!(m_mention.metadata.streamnook_tier.is_none());
+
+        let mut m_announce = msg("eth", "announcement");
+        m_announce.user_id = "101".into();
+        m_announce.tags.insert("msg-id".into(), "announcement".into());
+        eval_with(&rules_on, &mut m_announce);
+        assert!(m_announce.metadata.streamnook_tier.is_none());
+
+        let mut m_sub = msg("eth", "subbed");
+        m_sub.user_id = "101".into();
+        m_sub.metadata.msg_type = Some("sub".into());
+        eval_with(&rules_on, &mut m_sub);
+        assert!(m_sub.metadata.streamnook_tier.is_none());
+
+        let null_hl_rules = rules_from(
+            r##"{"streamnook_tier_highlights":null,"phrases":[{"id":"p1","pattern":"hello","enabled":true,"color":"#ff0000"}]}"##,
+            "{}",
+            "{}",
+        );
+        let mut m_null = msg("eth", "hello");
+        m_null.user_id = "101".into();
+        eval_with(&null_hl_rules, &mut m_null);
+        assert!(m_null.metadata.highlight.is_some());
+        assert!(m_null.metadata.streamnook_tier.is_none());
+
+        let bad_type_rules = rules_from(
+            r##"{"streamnook_tier_highlights":"yes","phrases":[{"id":"p2","pattern":"hello","enabled":true,"color":"#ff0000"}]}"##,
+            "{}",
+            "{}",
+        );
+        let mut m_bad = msg("eth", "hello");
+        m_bad.user_id = "101".into();
+        eval_with(&bad_type_rules, &mut m_bad);
+        assert!(m_bad.metadata.highlight.is_some());
+        assert!(m_bad.metadata.streamnook_tier.is_none());
+
+        let mut own_badge_off = Settings::default();
+        own_badge_off.chat_design.show_own_streamnook_badge = false;
+        crate::services::chat_row_view::refresh(&own_badge_off);
+        crate::services::chat_row_view::set_own_accounts(vec!["500".into()]);
+        let mut m_own_hidden = msg("viewer", "my own msg");
+        m_own_hidden.user_id = "500".into();
+        eval_with(&rules_on, &mut m_own_hidden);
+        assert!(m_own_hidden.metadata.streamnook_tier.is_none());
+
+        let mut own_badge_on = Settings::default();
+        own_badge_on.chat_design.show_own_streamnook_badge = true;
+        crate::services::chat_row_view::refresh(&own_badge_on);
+        let mut m_own_shown = msg("viewer", "my own msg");
+        m_own_shown.user_id = "500".into();
+        eval_with(&rules_on, &mut m_own_shown);
+        assert_eq!(
+            m_own_shown.metadata.streamnook_tier,
+            Some(StreamnookTierStamp { tier: "mythic".into(), color: "#FBBF24".into() })
+        );
+        crate::services::chat_row_view::set_own_accounts(Vec::new());
 
         ChatRules::set_own_identity("", "");
     }

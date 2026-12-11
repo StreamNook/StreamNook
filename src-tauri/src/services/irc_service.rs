@@ -3063,6 +3063,7 @@ impl IrcService {
                 if !verdict.drop {
                     // Inbox, mention/highlight sound (single-winner across windows), and notification.
                     crate::services::mention_inbox::on_verdict_raw(&chat_msg, &verdict, Some(enhanced_message));
+                    crate::services::streamnook_alert::on_live_message(&chat_msg, &verdict);
                     crate::services::mention_ping::on_live_verdict(
                         &chat_msg,
                         &verdict,

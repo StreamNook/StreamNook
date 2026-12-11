@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { helixGet } from '../../services/helix';
 import { Minus, X, CornersOut, CornersIn, ArrowLineLeft, ChatCircle } from 'phosphor-react';
 import { Activity, Settings, ShieldCheck, House } from 'lucide-react';
@@ -121,7 +122,12 @@ import { Tooltip } from '../ui/Tooltip';
 import { TabScroller } from '../ui/TabScroller';
 import { ACCENT_BUTTON, ACCENT_FILL } from '../ui/glazeButtons';
 import { Logger } from '../../utils/logger';
-import type { MentionEntry, TwitchStream } from '../../types';
+import type { MentionEntry, StreamnookUserAlert, TwitchStream } from '../../types';
+import {
+  STREAMNOOK_USER_ALERT_EVENT,
+  formatStreamnookAlertText,
+} from '../inbox/streamnookUserAlertDispatch';
+import { playNotificationSound } from '../../utils/notificationSound';
 import streamNookLogoUrl from '../../assets/streamnook-logo-128.webp';
 import SplitLayout from './SplitLayout';
 import BadgeSpotlightHost from '../BadgeSpotlightHost';
@@ -2017,6 +2023,47 @@ export default function MultiChatWindow() {
     },
     [channels, selectChannel, addChannel],
   );
+
+  const jumpStreamnookAlertHere = useCallback(
+    (alert: StreamnookUserAlert) => {
+      const room = alert.room.toLowerCase();
+      const open = channels.find((c) => mentionRoomKey(c.provider ?? 'twitch', c.channel) === room);
+      if (open) {
+        selectChannel(entryKey(open));
+        return;
+      }
+      setIsMentionsMode(false);
+      const provider: ProviderId = isProviderId(alert.provider) ? alert.provider : 'twitch';
+      void addChannel(alert.channel, provider);
+    },
+    [channels, selectChannel, addChannel],
+  );
+
+  const jumpStreamnookAlertRef = useRef(jumpStreamnookAlertHere);
+  jumpStreamnookAlertRef.current = jumpStreamnookAlertHere;
+
+  useEffect(() => {
+    const unlisten = getCurrentWebviewWindow().listen<StreamnookUserAlert>(
+      STREAMNOOK_USER_ALERT_EVENT,
+      (event) => {
+        const alert = event.payload;
+        if (!alert?.id || !alert?.open_key) return;
+        const { addToast, settings } = useAppStore.getState();
+        addToast(
+          formatStreamnookAlertText(alert),
+          'info',
+          { label: 'View', onClick: () => jumpStreamnookAlertRef.current(alert) },
+          { skipIsland: true, alwaysShow: true },
+        );
+        if (!alert.silent) {
+          playNotificationSound('soft', settings.live_notifications?.sound_volume);
+        }
+      },
+    );
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+  }, []);
 
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const globalSearchOpenRef = useRef(false);

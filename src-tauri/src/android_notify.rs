@@ -579,6 +579,19 @@ pub fn mention_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
                     }
                 });
             });
+            let sn_alert_app = app.clone();
+            app.listen(crate::services::streamnook_alert::EVENT, move |event| {
+                let Ok(payload) = serde_json::from_str::<serde_json::Value>(event.payload()) else {
+                    return;
+                };
+                let app = sn_alert_app.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let state = app.state::<MentionNotifier<R>>();
+                    if let Err(e) = state.0.run_mobile_plugin::<serde_json::Value>("postStreamnookAlert", payload) {
+                        log::warn!("[StreamnookAlert] post failed: {e}");
+                    }
+                });
+            });
             Ok(())
         })
         .build()

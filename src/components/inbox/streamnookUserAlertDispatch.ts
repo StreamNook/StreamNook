@@ -1,0 +1,113 @@
+// Cross-channel StreamNook-user alert dispatch for Desktop, MultiChat, and Android.
+// Formats alert text, routes to Dynamic Island preview / toast / sound without
+// touching the @mentions inbox, and jumps directly to the channel.
+import type { StreamnookUserAlert } from '../../types';
+import type { SoundRef } from '../../utils/notificationSound';
+import { toStreamnookIslandItem, type StreamnookUserAlertItem } from './islandHistory';
+
+export const STREAMNOOK_USER_ALERT_EVENT = 'streamnook-user-alert';
+
+export function formatStreamnookPreviewHeadline(alert: StreamnookUserAlert): string {
+  const sender = alert.display_name || alert.user_id;
+  const channel = alert.channel || alert.room;
+  return `${sender} (StreamNook) in #${channel}`;
+}
+
+export function formatStreamnookAlertText(alert: StreamnookUserAlert): string {
+  const headline = formatStreamnookPreviewHeadline(alert);
+  const rawBody = (alert.body ?? '').trim();
+  const snippet = rawBody.length > 80 ? `${rawBody.slice(0, 80)}...` : rawBody;
+  return snippet ? `${headline}: ${snippet}` : headline;
+}
+
+export type StreamnookAlertToastFn = (
+  message: string,
+  type: 'info',
+  action: { label: string; onClick: () => void },
+  options: { skipIsland: true; alwaysShow: true },
+) => void;
+
+export function dispatchStreamnookUserAlert(params: {
+  alert: StreamnookUserAlert;
+  showPreviewOf: (item: StreamnookUserAlertItem) => void;
+  addToast: StreamnookAlertToastFn;
+  playSound: (soundId: SoundRef | undefined | null, volume?: number | null) => void;
+  soundVolume?: number | null;
+  jumpToStreamnookAlert: (alert: StreamnookUserAlert) => void;
+}): void {
+  const { alert, showPreviewOf, addToast, playSound, soundVolume, jumpToStreamnookAlert } = params;
+  if (!alert?.id || !alert?.open_key) return;
+
+  if (alert.mode === 'island') {
+    showPreviewOf(toStreamnookIslandItem(alert));
+    return;
+  }
+
+  if (alert.mode === 'toast') {
+    addToast(
+      formatStreamnookAlertText(alert),
+      'info',
+      { label: 'View', onClick: () => jumpToStreamnookAlert(alert) },
+      { skipIsland: true, alwaysShow: true },
+    );
+    return;
+  }
+
+  if (alert.mode === 'sound') {
+    showPreviewOf(toStreamnookIslandItem(alert));
+    addToast(
+      formatStreamnookAlertText(alert),
+      'info',
+      { label: 'View', onClick: () => jumpToStreamnookAlert(alert) },
+      { skipIsland: true, alwaysShow: true },
+    );
+    if (!alert.silent) {
+      playSound('soft', soundVolume);
+    }
+  }
+}
+
+export function jumpMobileStreamnookAlert(
+  alert: StreamnookUserAlert,
+  deps: {
+    isWatching: boolean;
+    tabs: Array<{ channel: string }>;
+    setActiveTab: (channel: string) => void;
+    startStream: (openKey: string) => void;
+  },
+): void {
+  const roomLower = alert.room.toLowerCase();
+  if (deps.isWatching) {
+    const open = deps.tabs.find((t) => t.channel.toLowerCase() === roomLower);
+    if (open) {
+      deps.setActiveTab(open.channel);
+      return;
+    }
+  }
+  deps.startStream(alert.open_key);
+}
+
+export function dispatchMobileStreamnookUserAlert(params: {
+  alert: StreamnookUserAlert;
+  isVisible: boolean;
+  inPip: boolean;
+  addToast: StreamnookAlertToastFn;
+  playSound: (soundId: SoundRef | undefined | null, volume?: number | null) => void;
+  soundVolume?: number | null;
+  jumpMobileChannel: (alert: StreamnookUserAlert) => void;
+}): void {
+  const { alert, isVisible, inPip, addToast, playSound, soundVolume, jumpMobileChannel } = params;
+  if (!isVisible || inPip) return;
+  if (!alert?.id || !alert?.open_key) return;
+  if (alert.mode !== 'island' && alert.mode !== 'toast' && alert.mode !== 'sound') return;
+
+  addToast(
+    formatStreamnookAlertText(alert),
+    'info',
+    { label: 'View', onClick: () => jumpMobileChannel(alert) },
+    { skipIsland: true, alwaysShow: true },
+  );
+  if (!alert.silent) {
+    playSound('soft', soundVolume);
+  }
+}

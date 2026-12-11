@@ -2,7 +2,14 @@
 // rows Rust's view hands it (mentions folded like the phones', and whisper
 // conversations at their newest message). Pure, so the rules are tested on
 // their own; MultiChat's list uses the row helpers too.
-import type { DynamicIslandNotification, InboxItem, MentionEntry, MentionKind, WhisperRowMeta } from '../../types';
+import type {
+  DynamicIslandNotification,
+  InboxItem,
+  MentionEntry,
+  MentionKind,
+  StreamnookUserAlert,
+  WhisperRowMeta,
+} from '../../types';
 
 export interface FoldedMention {
   id: string;
@@ -34,7 +41,27 @@ export interface WhisperRowItem {
   data: WhisperRowMeta;
 }
 
-export type IslandItem = DynamicIslandNotification | MentionItem | WhisperRowItem;
+export interface StreamnookUserAlertItem {
+  id: string;
+  type: 'streamnook_user';
+  timestamp: number;
+  read: boolean;
+  data: StreamnookUserAlert;
+}
+
+export type IslandItem =
+  | DynamicIslandNotification
+  | MentionItem
+  | WhisperRowItem
+  | StreamnookUserAlertItem;
+
+export const toStreamnookIslandItem = (alert: StreamnookUserAlert): StreamnookUserAlertItem => ({
+  id: `sn-user:${alert.id}`,
+  type: 'streamnook_user',
+  timestamp: alert.arrival_at_ms || Date.now(),
+  read: true,
+  data: alert,
+});
 
 export const toMentionItem = (entry: MentionEntry, folded: FoldedMention[] = [], unread?: boolean): MentionItem => ({
   id: `mention:${entry.id}`,

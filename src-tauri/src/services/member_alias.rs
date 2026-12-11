@@ -73,7 +73,7 @@ struct ResolveResponse {
 
 /// A chat key this service can answer for. Twitch needs no translation, and
 /// anything malformed is refused here rather than becoming a request.
-fn is_resolvable(key: &str) -> bool {
+pub(crate) fn is_resolvable(key: &str) -> bool {
     let Some((provider, id)) = key.split_once(':') else {
         return false; // bare = Twitch, already a member id
     };
@@ -261,6 +261,19 @@ pub fn invalidate() {
         st.entries.clear();
         st.consecutive_failures = 0;
         st.breaker_opened_at = None;
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn seed_for_test(key: &str, member_id: Option<&str>) {
+    if let Ok(mut st) = state().lock() {
+        st.entries.insert(
+            key.to_string(),
+            Entry {
+                member_id: member_id.map(str::to_string),
+                stored_at: Instant::now(),
+            },
+        );
     }
 }
 

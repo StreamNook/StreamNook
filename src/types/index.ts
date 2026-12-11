@@ -565,12 +565,33 @@ export interface CustomSound {
   path: string;
 }
 
+export type StreamnookUserNotifyMode = 'off' | 'island' | 'toast' | 'sound';
+
+export interface StreamnookUserAlert {
+  id: string;
+  room: string;
+  open_key: string;
+  watch_url: string;
+  provider: string;
+  channel: string;
+  user_id: string;
+  display_name: string;
+  member_number: number;
+  tier: string;
+  body: string;
+  mode: 'island' | 'toast' | 'sound' | string;
+  silent: boolean;
+  arrival_at_ms: number;
+}
+
 export interface ChatHighlightSettings {
   phrases: HighlightPhrase[];
   custom_sounds?: CustomSound[];
   built_in?: BuiltInHighlightSettings;
   users?: HighlightUser[];
   badges?: HighlightBadge[];
+  streamnook_tier_highlights?: boolean;
+  streamnook_user_notify?: StreamnookUserNotifyMode;
   // Global appearance controls applied to every match (phrase / user / badge /
   // built-in event). Sound and title-flash still fire under 'none' — this only
   // governs the in-row visual.

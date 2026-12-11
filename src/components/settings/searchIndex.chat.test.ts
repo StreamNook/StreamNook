@@ -16,6 +16,7 @@ const CHAT_TAB_FILES = [
   'ChatSettings',
   'ImageUploadSettings',
   'HighlightAppearanceSettings',
+  'StreamNookHighlightsSettings',
   'CustomSoundsSettings',
   'HighlightPhrasesSettings',
   'BuiltInHighlightsSettings',

@@ -1530,7 +1530,7 @@ fn arrival_at_ms(msg: &ChatMessage) -> Option<i64> {
     msg.received_at_ms.filter(|&v| v > 0).or_else(|| sent_at_ms(msg))
 }
 
-fn is_live_arrival_fresh(msg: &ChatMessage, now_ms: i64) -> bool {
+pub(crate) fn is_live_arrival_fresh(msg: &ChatMessage, now_ms: i64) -> bool {
     !msg.metadata.from_backfill
         && arrival_at_ms(msg).is_none_or(|t| now_ms - t <= NOTIFY_MAX_AGE_MS)
 }
@@ -1764,8 +1764,24 @@ static STATE: OnceLock<Mutex<Option<State>>> = OnceLock::new();
 static WRITE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 static CONFIG: OnceLock<RwLock<Config>> = OnceLock::new();
+static VISIBLE_ROOMS: OnceLock<RwLock<HashSet<String>>> = OnceLock::new();
 static UNREAD: OnceLock<tokio::sync::watch::Sender<Arc<HashMap<String, u32>>>> = OnceLock::new();
 static FLUSH_TASK_STARTED: AtomicBool = AtomicBool::new(false);
+
+fn visible_rooms_lock() -> &'static RwLock<HashSet<String>> {
+    VISIBLE_ROOMS.get_or_init(|| RwLock::new(HashSet::new()))
+}
+
+pub(crate) fn is_room_visible(room: &str) -> bool {
+    let key = room.trim().to_lowercase();
+    if key.is_empty() {
+        return false;
+    }
+    visible_rooms_lock()
+        .read()
+        .map(|g| g.contains(&key))
+        .unwrap_or(false)
+}
 
 fn state() -> &'static Mutex<Option<State>> {
     STATE.get_or_init(|| Mutex::new(None))
@@ -1945,7 +1961,14 @@ fn twitch_owner() -> Option<String> {
 /// The state for a newly loaded owner: its stored inbox, with the rooms on
 /// screen carried over (they did not change with the account).
 fn next_state(old_visible: HashSet<String>, owner: String, mut inbox: Inbox) -> State {
-    inbox.visible = old_visible;
+    inbox.visible = if old_visible.is_empty() {
+        visible_rooms_lock()
+            .read()
+            .map(|g| g.clone())
+            .unwrap_or_default()
+    } else {
+        old_visible
+    };
     State { owner, inbox, dirty: false, clock_dirty: false, merged: HashSet::new() }
 }
 
@@ -2226,6 +2249,11 @@ pub fn is_room_muted(msg: &ChatMessage) -> bool {
     config().muted.contains(&room)
 }
 
+pub(crate) fn is_room_key_muted(room: &str) -> bool {
+    let key = room.trim().to_lowercase();
+    !key.is_empty() && config().muted.contains(&key)
+}
+
 /// Called for each live message after the rule engine judged it, from the
 /// Twitch IRC lane and the provider lane.
 pub fn on_verdict(msg: &ChatMessage, verdict: &Verdict) {
@@ -2370,6 +2398,14 @@ pub fn watch_unread() -> tokio::sync::watch::Receiver<Arc<HashMap<String, u32>>>
 }
 
 pub fn set_visible_rooms(rooms: Vec<String>) {
+    let normalized: HashSet<String> = rooms
+        .iter()
+        .map(|r| r.trim().to_lowercase())
+        .filter(|r| !r.is_empty())
+        .collect();
+    if let Ok(mut g) = visible_rooms_lock().write() {
+        *g = normalized;
+    }
     // Opening a chat keeps it watched while offline (mentions while you're away).
     crate::services::mention_watch::client::lease_rooms(&rooms);
     let _ = with_inbox(|inbox| {
@@ -4154,5 +4190,28 @@ mod tests {
         backfill.id = "backfill-1".into();
         backfill.metadata.from_backfill = true;
         assert!(!is_live_arrival_fresh(&backfill, now));
+    }
+
+    #[test]
+    fn visible_rooms_works_signed_out_and_seeds_next_state() {
+        let _own_guard = ChatRules::own_identity_test_lock();
+        ChatRules::set_own_identity("", "");
+        set_visible_rooms(vec!["  Symfuhny ".into(), "kick:XQC".into()]);
+        assert!(is_room_visible("symfuhny"));
+        assert!(is_room_visible("  SYMFUHNY  "));
+        assert!(is_room_visible("kick:xqc"));
+        assert!(!is_room_visible("other"));
+
+        let seeded = next_state(HashSet::new(), "owner-1".into(), Inbox::default());
+        assert!(seeded.inbox.visible.contains("symfuhny"));
+        assert!(seeded.inbox.visible.contains("kick:xqc"));
+
+        let explicit: HashSet<String> = ["custom".into()].into_iter().collect();
+        let kept = next_state(explicit, "owner-1".into(), Inbox::default());
+        assert!(kept.inbox.visible.contains("custom"));
+        assert!(!kept.inbox.visible.contains("symfuhny"));
+
+        set_visible_rooms(Vec::new());
+        assert!(!is_room_visible("symfuhny"));
     }
 }

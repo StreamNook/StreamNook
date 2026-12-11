@@ -268,6 +268,8 @@ pub struct MessageMetadata {
     /// Built-in event tint (raid, returning chatter, first message, self).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built_in: Option<BuiltInStamp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streamnook_tier: Option<StreamnookTierStamp>,
     /// Ids of the user's saved filters this message satisfies. A pane bound
     /// to a filter id shows only rows carrying it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -349,6 +351,12 @@ pub struct BuiltInStamp {
     pub kind: String,
     pub color: String,
     pub label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct StreamnookTierStamp {
+    pub tier: String,
+    pub color: String,
 }
 
 /// Represents a parsed segment of a chat message

@@ -972,4 +972,45 @@ mod tests {
             assert_eq!(hit[0].paths, ["chat_design.blur_unlisted_7tv_emotes"], "ios={ios}");
         }
     }
+
+    #[test]
+    fn streamnook_highlight_rows_are_phone_compatible_and_searchable() {
+        let tier = rows()
+            .iter()
+            .find(|r| r.paths == ["chat_highlights.streamnook_tier_highlights"])
+            .expect("streamnook_tier_highlights row");
+        assert_eq!(
+            (tier.page.as_str(), tier.section.as_str(), tier.title.as_str()),
+            ("chat", "StreamNook", "Tier highlights")
+        );
+        assert!(!tier.nested);
+        assert!(!tier.hidden_on_ios);
+
+        let alerts = rows()
+            .iter()
+            .find(|r| r.paths == ["chat_highlights.streamnook_user_notify"])
+            .expect("streamnook_user_notify row");
+        assert_eq!(
+            (alerts.page.as_str(), alerts.section.as_str(), alerts.title.as_str()),
+            ("chat", "StreamNook", "StreamNook user alerts")
+        );
+        assert!(!alerts.nested);
+        assert!(!alerts.hidden_on_ios);
+
+        for row in [tier, alerts] {
+            let lower = row.detail.to_lowercase();
+            assert!(!lower.contains("click"));
+            assert!(!lower.contains("hover"));
+            assert!(!lower.contains("dynamic island"));
+        }
+
+        let defaults = crate::commands::settings_fields::default_settings_value();
+        assert_eq!(defaults["chat_highlights"]["streamnook_tier_highlights"], serde_json::json!(false));
+        assert_eq!(defaults["chat_highlights"]["streamnook_user_notify"], serde_json::json!("off"));
+
+        for ios in [false, true] {
+            assert_eq!(search_on("ethereal", 3, ios, &nothing)[0].title, "Tier highlights", "ios={ios}");
+            assert_eq!(search_on("streamnook user alerts", 3, ios, &nothing)[0].title, "StreamNook user alerts", "ios={ios}");
+        }
+    }
 }

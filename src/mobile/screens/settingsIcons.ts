@@ -438,6 +438,10 @@ const BY_SECTION: Record<string, Record<string, LucideIcon>> = {
   'Repeated Messages': { Mode: Repeat2, 'Collapse repeats': Repeat2 },
   'Moderating Messages': { Style: Paintbrush, Length: MoveHorizontal, Steps: ListOrdered },
   'Highlight Appearance': { Style: PaintBucket },
+  StreamNook: {
+    'Tier highlights': Sparkles,
+    'StreamNook user alerts': BellRing,
+  },
   'Settings file': { Export: Share, Import: Download },
   'Small notices': {
     'Welcome back': Hand,

@@ -1067,6 +1067,7 @@ fn after_settings_change(saved: &Settings, favorites_changed: bool) {
     crate::services::chat_profiles::ChatProfiles::refresh(settings);
     crate::services::mention_ping::refresh(settings);
     crate::services::mention_inbox::refresh(settings);
+    crate::services::streamnook_alert::refresh(settings);
     // Mentions while you're away: the server follows the switch and the rule.
     crate::services::mention_watch::client::refresh(settings);
     crate::services::whisper_inbox::refresh_settings(settings);

@@ -21,6 +21,7 @@ const TAB_FILES: Record<string, string[]> = {
     'ChatTranslationSettings',
     'ImageUploadSettings',
     'HighlightAppearanceSettings',
+    'StreamNookHighlightsSettings',
     'CustomSoundsSettings',
     'HighlightPhrasesSettings',
     'BuiltInHighlightsSettings',

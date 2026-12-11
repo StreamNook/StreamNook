@@ -470,6 +470,7 @@ fn apply_loaded_settings(settings: &Settings) {
     services::chat_profiles::ChatProfiles::refresh(settings);
     services::mention_ping::refresh(settings);
     services::mention_inbox::refresh(settings);
+    services::streamnook_alert::refresh(settings);
     // Mentions while you're away: told once at launch when on, then pulled.
     services::mention_watch::client::seed(settings);
     services::whisper_inbox::refresh_settings(settings);
