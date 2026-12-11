@@ -1444,12 +1444,24 @@ fn streaks_to_merge_against(
 }
 
 /// Reads the signed-in account before a streak read. When it is not the one
-/// the shown streaks belong to, the answered-id record is dropped so the read
-/// asks about every channel again.
-fn begin_streak_read(inner: &Inner) -> Option<String> {
+/// the shown streaks belong to, the shown streaks are cleared at once (so the
+/// old account's counts never stay on screen while the read runs) and the
+/// answered-id record is dropped so the read asks about every channel again.
+async fn begin_streak_read(inner: &Inner) -> Option<String> {
     let owner = primary_user_id();
-    if *inner.streaks_owner() != owner {
-        *inner.queried() = StreaksQueried::default();
+    if *inner.streaks_owner() == owner {
+        return owner;
+    }
+    *inner.queried() = StreaksQueried::default();
+    let cleared = {
+        let mut s = inner.snap.write().await;
+        let had = !s.watch_streaks.is_empty();
+        s.watch_streaks.clear();
+        had
+    };
+    *inner.streaks_owner() = owner.clone();
+    if cleared {
+        emit(&inner.app, HomeUpdate::WatchStreaks { streaks: HashMap::new(), at: now_secs() });
     }
     owner
 }
@@ -1463,7 +1475,7 @@ async fn streak_inputs(inner: &Inner) -> (Vec<String>, HashSet<String>, HashSet<
 
 async fn refresh_streaks(inner: &Inner) {
     let _pass = inner.streaks_pass.lock().await;
-    let owner = begin_streak_read(inner);
+    let owner = begin_streak_read(inner).await;
     let (ids, live_ids, favorite_twitch_ids) = streak_inputs(inner).await;
     let at = now_secs();
     if ids.is_empty() {
@@ -1537,7 +1549,7 @@ async fn schedule_missing_streaks_delta(inner: &Arc<Inner>) {
         if inner.snap.read().await.followed_live_at.is_none() {
             return;
         }
-        let owner = begin_streak_read(&inner);
+        let owner = begin_streak_read(&inner).await;
         let (ids, live_ids, favorite_twitch_ids) = streak_inputs(&inner).await;
         let missing = {
             let queried = inner.queried();
@@ -2548,6 +2560,10 @@ mod tests {
             assert!(after.contains("merge_watch_streaks("), "{signature} merges under the lock");
             assert!(after.contains("streaks_to_merge_against("), "{signature} merges against the right counts");
         }
+        let begin = fn_body("async fn begin_streak_read(inner: &Inner) -> Option<String> {");
+        let clear = begin.find("watch_streaks.clear()").expect("an account change clears the shown streaks");
+        let tell = begin.find("HomeUpdate::WatchStreaks").expect("and tells the shells at once");
+        assert!(clear < tell, "the clear lands before the shells are told");
     }
 
     #[test]
