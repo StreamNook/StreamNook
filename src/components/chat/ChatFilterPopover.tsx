@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Funnel, X } from 'phosphor-react';
+import { Check, Funnel, Translate, X } from 'phosphor-react';
+import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../../stores/AppStore';
+import { normalizeAutoTranslateKey } from '../../utils/chatTranslation';
 import {
   LOCAL_VIEW_LABEL,
   useActiveLocalViews,
@@ -23,6 +25,7 @@ const PRIMARY_PRESETS: readonly { view: RustLocalView; label: string; shortLabel
 
 export interface ChatFilterPopoverProps {
   channelKey: string | null;
+  autoTranslateKey?: string | null;
   surfaceId?: string | null;
   filterId: string | null;
   onFilterIdChange?: (id: string | null) => void;
@@ -44,6 +47,7 @@ function computeCoords(el: HTMLElement | null): PopoverCoords {
 
 export default function ChatFilterPopover({
   channelKey,
+  autoTranslateKey,
   surfaceId,
   filterId,
   onFilterIdChange,
@@ -61,6 +65,15 @@ export default function ChatFilterPopover({
   const savedFiltersRaw = useAppStore((s) => s.settings.chat_query?.filters);
   const globalHideBots = useAppStore((s) => s.settings.chat_filters?.hide_bots === true);
   const globalHideCommands = useAppStore((s) => s.settings.chat_filters?.hide_commands === true);
+  const chatTranslation = useAppStore((s) => s.settings.chat_translation);
+  const resolvedAutoKey = normalizeAutoTranslateKey(autoTranslateKey ?? channelKey);
+  const globalAutoTranslate = chatTranslation?.auto_translate_global === true;
+  const channelAutoTranslate =
+    resolvedAutoKey !== null &&
+    (chatTranslation?.auto_translate_channels ?? []).some(
+      (ch) => normalizeAutoTranslateKey(ch) === resolvedAutoKey,
+    );
+  const autoTranslateChecked = globalAutoTranslate || channelAutoTranslate;
 
   const savedFilters = useMemo(
     () => (savedFiltersRaw ?? []).filter((f) => f.enabled && f.expr.trim().length > 0),
@@ -143,6 +156,16 @@ export default function ChatFilterPopover({
   const handleReset = () => {
     if (channelKey) clearViews(channelKey, surfaceId);
     onFilterIdChange?.(null);
+  };
+
+  const handleToggleAutoTranslate = () => {
+    if (!resolvedAutoKey || globalAutoTranslate) return;
+    void invoke('toggle_channel_auto_translate', {
+      channel: resolvedAutoKey,
+      enabled: !channelAutoTranslate,
+    }).catch(() => {
+      useAppStore.getState().addToast('Could not update auto-translate setting', 'error');
+    });
   };
 
   const asciiActive = activePresets.includes('ascii');
@@ -329,6 +352,43 @@ export default function ChatFilterPopover({
                     </div>
                   </div>
                 )}
+
+                <div className="mt-1 border-t border-borderSubtle pt-1.5">
+                  <div className="px-2 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-textMuted">
+                    Translation
+                  </div>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={autoTranslateChecked}
+                    disabled={globalAutoTranslate || !resolvedAutoKey}
+                    onClick={handleToggleAutoTranslate}
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors ${
+                      globalAutoTranslate || !resolvedAutoKey
+                        ? 'cursor-not-allowed opacity-75'
+                        : 'hover:bg-textPrimary/[0.06]'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
+                          autoTranslateChecked
+                            ? 'border-accent bg-accent text-white'
+                            : 'border-borderSubtle bg-transparent text-transparent'
+                        }`}
+                      >
+                        <Check size={10} weight="bold" aria-hidden />
+                      </span>
+                      <Translate size={12} weight="bold" className="shrink-0 text-textSecondary" aria-hidden />
+                      <span className="truncate text-textPrimary">Auto-translate this chat</span>
+                    </span>
+                    {globalAutoTranslate && (
+                      <span className="shrink-0 rounded-full border border-borderSubtle bg-textPrimary/[0.06] px-1.5 py-0.5 text-[9.5px] font-medium text-textSecondary">
+                        On globally
+                      </span>
+                    )}
+                  </button>
+                </div>
 
                 {activeCount > 0 && (
                   <div className="mt-1 border-t border-borderSubtle pt-1.5">

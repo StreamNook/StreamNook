@@ -223,6 +223,11 @@ const BY_TITLE: Record<string, LucideIcon> = {
 
   // Chat
   'Chat profiles': SlidersHorizontal,
+  'Chat translation': Languages,
+  'Show Translate action on messages': Languages,
+  'Target language': Globe,
+  'Auto-translate all chats': Languages,
+  'Translation engine': SlidersHorizontal,
   Overlay: PictureInPicture2,
   Layout: PanelRight,
   'Keep screen on': Sun,

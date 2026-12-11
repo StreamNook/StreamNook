@@ -20,7 +20,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
-import { Ban, Clock, Copy, MessageSquareText, Pin, Reply, Trash2, User } from 'lucide-react';
+import { Ban, Clock, Copy, Languages, MessageSquareText, Pin, Reply, Trash2, User } from 'lucide-react';
 import { BucketTile, type Bucket } from '../../components/chat/ModBucketTile';
 import type { ReplyClickContext } from '../../utils/chatTriageHelpers';
 import { useAppStore } from '../../stores/AppStore';
@@ -31,7 +31,7 @@ import { hapticCommit, hapticDestructive, hapticStep, hapticTick } from '../ui/h
 import { useNameColorAdjust } from '../../hooks/useNameColor';
 import { useWindowShape } from '../ui/useWindowShape';
 
-export type FanAction = 'reply' | 'copy' | 'profile' | 'thread' | 'delete' | 'timeout' | 'ban' | 'pin';
+export type FanAction = 'reply' | 'copy' | 'profile' | 'thread' | 'translate' | 'delete' | 'timeout' | 'ban' | 'pin';
 
 export interface FanThreadContext {
   rootId: string;
@@ -65,6 +65,7 @@ const EVERYONE: FanBucket[] = [
   { id: 'profile', label: 'Profile', icon: User, kind: 'neutral', activeTint: '', ring: 0 },
   { id: 'copy', label: 'Copy', icon: Copy, kind: 'neutral', activeTint: '', ring: 1 },
   { id: 'thread', label: 'Thread', icon: MessageSquareText, kind: 'neutral', activeTint: '', ring: 1 },
+  { id: 'translate', label: 'Translate', icon: Languages, kind: 'neutral', activeTint: '', ring: 1 },
 ];
 
 const MOD_ONLY: FanBucket[] = [

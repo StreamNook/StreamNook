@@ -296,10 +296,11 @@ export const CHAT_SECTION_PAGE: Record<string, ChatSubpage> = {
   'Repeated Messages': 'highlights',
   'Filters & Search': 'highlights',
 
-  // Input & Tools (9)
+  // Input & Tools (10)
   'Chat Input': 'input',
   Autocomplete: 'input',
   'Image Uploads': 'input',
+  'Chat Translation': 'input',
   'Chat Behavior': 'input',
   'Combined Chat': 'input',
   'Custom Commands': 'input',

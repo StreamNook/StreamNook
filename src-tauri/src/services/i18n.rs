@@ -193,7 +193,7 @@ pub fn set_device_locales(locales: Vec<String>) {
     }
 }
 
-fn effective_device_locales() -> Vec<String> {
+pub(crate) fn effective_device_locales() -> Vec<String> {
     if let Some(lock) = DEVICE_LOCALES_OVERRIDE.get() {
         let guard = lock.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(ref list) = *guard {

@@ -3,11 +3,11 @@ import { PreviewChattersContext } from './chat/previewChatters';
 import { Gift } from 'lucide-react';
 import { parseBadges } from '../services/twitchBadges';
 import { Tooltip, type TooltipChildProps } from './ui/Tooltip';
-import { parseMessage, type LinkCardShape, type MessageSegment } from '../services/twitchChat';
-import { queueEmoteForDisplayCaching, getCachedEmoteUrl, getEmoteLookup, inlineEmoteTier, rememberRowEmoteFile, sevenTvTierUrl, EmoteSet } from '../services/emoteService';
+import { parseMessage, type LinkCardShape } from '../services/twitchChat';
+import { queueEmoteForDisplayCaching, getCachedEmoteUrl, getEmoteLookup, inlineEmoteTier, sevenTvTierUrl, EmoteSet } from '../services/emoteService';
 import { isDiskCopyUrl } from '../utils/cacheFileUrl';
-import { IMG_DECODING } from '../utils/platform';
-import { getCachedEmojiUrl, parseEmojisSync } from '../services/emojiService';
+import { IMG_DECODING, IS_MOBILE } from '../utils/platform';
+import { getCachedEmojiUrl } from '../services/emojiService';
 import { calculateHalfPadding } from '../utils/chatLayoutUtils';
 import { cheerBody, cheerTier, cheerUnit, leadCheerIndex } from '../utils/cheerRow';
 import { mentionHoldBackground } from './chat/mentionHold';
@@ -118,33 +118,18 @@ async function attempt(fn: () => Promise<void>, onError: (err: unknown) => void)
 type SevenTVPaintWithSelection = any;
 type SevenTVBadgeWithSelection = any;
 
-// EmoteSegment type definition (migrated from emoteParser.ts)
-interface EmoteSegment {
-  type: 'text' | 'emote' | 'emoji' | 'cheermote' | 'gif' | 'link' | 'mention';
-  content: string;
-  // Link: the href and the short label Rust stamped (empty on older rows).
-  linkUrl?: string;
-  linkLabel?: string;
-  // Mention: the login the `@name` names.
-  login?: string;
-  emoteId?: string;
-  emoteUrl?: string;
-  emojiUrl?: string;
-  // Cheermote-specific properties
-  cheermoteUrl?: string;
-  prefix?: string;
-  bits?: number;
-  tier?: string;
-  color?: string;
-  isZeroWidth?: boolean;
-  /** Modifier bitmask; present only on modifier emotes (FFZ or BetterTTV) */
-  modifierFlags?: number;
-  /** A 7TV personal emote (the sender's own set, not the channel's). */
-  isPersonal?: boolean;
-  // Twitch chat GIF: the asset URL (used exactly as sent) and GIPHY id.
-  gifId?: string;
-  gifUrl?: string;
-}
+import {
+  applyTranslatedSpans,
+  buildTranslatableSegments,
+  extractTranslatableTextSpans,
+  fromRustSegments,
+  isTranslatableMessage,
+  langLabel,
+  parseTextWithEmoteSets,
+  resolveTranslationId,
+  type EmoteSegment,
+} from '../utils/chatTranslation';
+import { useChatTranslationStore, useMessageTranslation } from '../stores/chatTranslationStore';
 
 // Wrap a rendered emote group in the effect layers its aggregated modifier
 // flags demand. Every wrapper is inline-block: CSS transforms are a no-op on
@@ -409,123 +394,6 @@ const RetryingEmoteImg = ({
   return <img {...props} />;
 };
 
-// Parse plain text into emote/emoji/text segments by name lookup against the
-// loaded emote sets. Serves the local-echo fallback (no Rust segments yet) and
-// the reply preview, which only ever has the parent message as raw text.
-/** Rust's segments as the renderer's. Twitch text is already emoji-tokenized
- *  in Rust; the other providers (Kick/YouTube/TikTok) emit raw text, so their
- *  unicode emoji become Apple-emoji image segments here for parity. */
-const fromRustSegments = (segments: MessageSegment[], isProvider: boolean): EmoteSegment[] => {
-  return segments.flatMap((seg): EmoteSegment[] => {
-    if (seg.type === 'emote') {
-      // A history row carries its 7TV emote's disk file: seed the disk map
-      // before this row's emotes resolve, so the first paint is the disk copy.
-      if (seg.local_path && seg.emote_id) rememberRowEmoteFile(seg.emote_id, seg.local_path);
-      return [{
-        type: 'emote' as const,
-        content: seg.content,
-        emoteId: seg.emote_id,
-        emoteUrl: seg.emote_url,
-        isZeroWidth: seg.is_zero_width,
-        modifierFlags: seg.modifier_flags,
-        isPersonal: seg.is_personal,
-      }];
-    } else if (seg.type === 'emoji') {
-      return [{
-        type: 'emoji' as const,
-        content: seg.content,
-        emojiUrl: seg.emoji_url,
-      }];
-    } else if (seg.type === 'link') {
-      return [{
-        type: 'link' as const,
-        content: seg.content,
-        linkUrl: seg.url,
-        linkLabel: seg.label,
-      }];
-    } else if (seg.type === 'mention') {
-      return [{ type: 'mention' as const, content: seg.content, login: seg.login }];
-    } else if (seg.type === 'cheermote') {
-      // Cheermote segment with animated GIF and bits amount
-      return [{
-        type: 'cheermote' as const,
-        content: seg.content,
-        cheermoteUrl: seg.cheermote_url,
-        prefix: seg.prefix,
-        bits: seg.bits,
-        tier: seg.tier,
-        color: seg.color,
-      }];
-    } else if (seg.type === 'gif') {
-      return [{
-        type: 'gif' as const,
-        content: seg.content,
-        gifId: seg.gif_id,
-        gifUrl: seg.gif_url,
-      }];
-    } else if (isProvider) {
-      return parseEmojisSync(seg.content).map((es): EmoteSegment =>
-        es.type === 'emoji' && es.emojiUrl
-          ? { type: 'emoji' as const, content: es.content, emojiUrl: es.emojiUrl }
-          : { type: 'text' as const, content: es.content },
-      );
-    } else {
-      return [{
-        type: 'text' as const,
-        content: seg.content,
-      }];
-    }
-  });
-};
-
-const parseTextWithEmoteSets = (text: string, emotes?: EmoteSet | null): EmoteSegment[] => {
-  const words = text.split(' ');
-  const segments: EmoteSegment[] = [];
-
-  words.forEach((word, i) => {
-    if (i > 0) segments.push({ type: 'text', content: ' ' });
-
-    // Per-set name index (twitch, then channel 7tv > ffz > bttv, then their
-    // globals, then kick > youtube; first-wins, the order Rust's parser draws
-    // a shared name in: a Twitch emote is never replaced). Kick/YouTube
-    // matter here because a Kick reply preview arrives as plain text with its
-    // emote tokens already reduced to names. This runs per word of every reply
-    // preview, so the old six-array linear scan was O(words x set size).
-    const emote = emotes ? getEmoteLookup(emotes).byName.get(word) : undefined;
-
-    if (emote) {
-      segments.push({
-        type: 'emote',
-        content: emote.name,
-        emoteId: emote.id,
-        emoteUrl: emote.url,
-        isZeroWidth: emote.isZeroWidth || (emote as any).is_zero_width,
-        modifierFlags: emote.modifierFlags ?? (emote as any).modifier_flags,
-      });
-    } else {
-      // Parse the word for emojis for iOS-style emoji rendering
-      parseEmojisSync(word).forEach((seg) => {
-        if (seg.type === 'emoji' && seg.emojiUrl) {
-          segments.push({ type: 'emoji', content: seg.content, emojiUrl: seg.emojiUrl });
-        } else {
-          segments.push({ type: 'text', content: seg.content });
-        }
-      });
-    }
-  });
-
-  // Coalesce adjacent text segments
-  const coalesced: EmoteSegment[] = [];
-  segments.forEach((seg) => {
-    if (coalesced.length > 0 && coalesced[coalesced.length - 1].type === 'text' && seg.type === 'text') {
-      coalesced[coalesced.length - 1].content += seg.content;
-    } else {
-      coalesced.push(seg);
-    }
-  });
-  return coalesced;
-};
-
 /** The partner channel a Shared Chat row came from, as the core serves it
  *  (`get_shared_chat_source`): its login, face and its own color, floored for
  *  the theme. */
@@ -568,7 +436,7 @@ import { isThemeDark } from '../themes';
 
 import { Logger } from '../utils/logger';
 import { moderateWithToast, type ModRequest } from '../services/moderation';
-import { ArrowBendUpLeft, ChatTeardropText, Copy, PushPin, PushPinSlash } from 'phosphor-react';
+import { ArrowBendUpLeft, ChatTeardropText, Copy, PushPin, PushPinSlash, Translate } from 'phosphor-react';
 import type { ReplyClickContext } from '../utils/chatTriageHelpers';
 import { ModSlider } from './chat/ModSlider';
 import { HoverModButtons } from './chat/HoverModButtons';
@@ -1155,20 +1023,38 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   // then the bodies pop in. Computing in-render closes the gap entirely —
   // first render contains the real content.
   const contentWithEmotes = useMemo<EmoteSegment[]>(() => {
-    // Pre-parsed segments from Rust (the primary path)
-    if (parsed.segments && parsed.segments.length > 0) {
-      // Twitch text is already emoji-tokenized in Rust; the other providers
-      // (Kick/YouTube/TikTok) emit raw text, so split their unicode emoji into
-      // Apple-emoji image segments here for parity (also covers the blended feed,
-      // which renders these segments directly).
-      const isProvider = !!parsed.provider && parsed.provider !== 'twitch';
-      return fromRustSegments(parsed.segments, isProvider);
-    }
-
-    // Fallback for local messages (no segments from Rust yet): parse text by
-    // name lookup against the loaded sets (emojis parsed either way).
-    return parseTextWithEmoteSets(parsed.content, emotes);
+    return buildTranslatableSegments(
+      {
+        segments: parsed.segments,
+        content: parsed.content,
+        provider: parsed.provider,
+      },
+      emotes,
+    );
   }, [parsed.segments, parsed.content, parsed.provider, emotes]);
+
+  const showTranslateButton = useAppStore(
+    (s) => s.settings.chat_translation?.show_translate_button !== false,
+  );
+  const translationTargetLang = useAppStore(
+    (s) => s.settings.chat_translation?.target_language ?? 'auto',
+  );
+  const translationKey = resolveTranslationId(message, parsed.tags.get('id'));
+  const translation = useMessageTranslation(translationKey);
+  const { textSpans: translatableTextSpans, slotIndices: translatableSlotIndices } = useMemo(
+    () => extractTranslatableTextSpans(contentWithEmotes),
+    [contentWithEmotes],
+  );
+  const hasTranslatableText = isTranslatableMessage(message) && translatableTextSpans.length > 0;
+  const showTranslatedBody = translation?.status === 'translated' && !translation.showOriginal;
+  const displaySegments = useMemo<EmoteSegment[]>(() => {
+    if (!showTranslatedBody || !translation) return contentWithEmotes;
+    return applyTranslatedSpans(
+      contentWithEmotes,
+      translatableSlotIndices,
+      translation.translatedSpans,
+    );
+  }, [showTranslatedBody, translation, contentWithEmotes, translatableSlotIndices]);
 
   // Reply preview: Rust tokenizes the quoted parent with the channel and
   // platform it was said in, as it does the row. A row from before that (no
@@ -3729,8 +3615,68 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   // identical to the pre-feature output.
   const giantPluck =
     isGigantifiedEmote && chatDesign?.giant_emotes !== false
-      ? pluckGiantEmote(contentWithEmotes)
+      ? pluckGiantEmote(displaySegments)
       : null;
+
+  const canTranslate =
+    !IS_MOBILE &&
+    !pinned &&
+    showTranslateButton &&
+    hasTranslatableText &&
+    !!translationKey;
+
+  const translationBadge =
+    translationKey && translation?.status === 'translated' ? (
+      <Tooltip
+        content={translation.showOriginal ? 'Show translation' : 'Show original message'}
+        side="top"
+      >
+        <button
+          type="button"
+          data-translation-badge=""
+          data-no-drag="true"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            useChatTranslationStore.getState().toggleShowOriginal(translationKey);
+          }}
+          aria-label={translation.showOriginal ? 'Show translation' : 'Show original message'}
+          className={
+            translation.showOriginal
+              ? 'ml-1.5 inline-flex items-center gap-0.5 rounded-full border border-borderSubtle bg-surface/70 px-1.5 py-[1px] align-middle text-[10px] font-medium leading-tight text-textSecondary transition-colors hover:text-textPrimary'
+              : 'ml-1.5 inline-flex items-center gap-0.5 rounded-full border border-accent/35 bg-accent/[0.12] px-1.5 py-[1px] align-middle text-[10px] font-medium leading-tight text-accent transition-colors hover:bg-accent/20'
+          }
+        >
+          {translation.showOriginal
+            ? 'Original'
+            : `${langLabel(translation.detectedLang)} -> ${langLabel(translation.targetLang)}`}
+        </button>
+      </Tooltip>
+    ) : translationKey && translation?.status === 'loading' ? (
+      <span
+        data-translation-loading=""
+        className="ml-1.5 inline-flex items-center rounded-full border border-borderSubtle bg-surface/70 px-1.5 py-[1px] align-middle text-[10px] font-medium leading-tight text-textSecondary animate-pulse"
+      >
+        Translating...
+      </span>
+    ) : translationKey && translation?.status === 'error' && translation.error ? (
+      <Tooltip content={translation.error} side="top">
+        <button
+          type="button"
+          data-translation-error=""
+          data-no-drag="true"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            useChatTranslationStore.getState().clearTranslation(translationKey);
+          }}
+          aria-label="Dismiss translation error"
+          className="ml-1.5 inline-flex items-center rounded-full border border-borderSubtle bg-surface/70 px-1.5 py-[1px] align-middle text-[10px] font-medium leading-tight text-textSecondary transition-colors hover:text-textPrimary"
+        >
+          Translation failed
+        </button>
+      </Tooltip>
+    ) : null;
 
   // Determine animation class and border color. Mentions/replies to you take
   // precedence over phrase/built-in highlights. The flash is gated on the
@@ -3868,6 +3814,15 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   // a text selection touching this row falls through to the Copy menu.
   // The hover dock's Reply starts the same reply a right click does.
   const canReply = !!onUsernameRightClick && !!parsed.tags.get('id');
+  const showNonModDockButtons = !timeoutLengthsOpen;
+  const hasVisibleNonModDockButtons =
+    showNonModDockButtons &&
+    Boolean(
+      onMessageCopy ||
+        canReply ||
+        canTranslate ||
+        (showInlinePin && broadcasterId && thisMessageId && parsed.provider === 'twitch'),
+    );
   const handleRowContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
     if (e.defaultPrevented || !onUsernameRightClick) return;
     const messageId = parsed.tags.get('id');
@@ -4247,7 +4202,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                       </span>
                     )}
                 </span>
-                {' '}{replyMentionNode}{giantPluck ? giantPluck.inline : renderContent(contentWithEmotes)}
+                {' '}{replyMentionNode}{giantPluck ? giantPluck.inline : renderContent(displaySegments)}{translationBadge}
               </span>
             ) : (
               // Regular messages: username in color, content in default color
@@ -4309,7 +4264,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                 <span style={{ fontWeight: chatBodyWeight(chatDesign?.font_weight) }} className="text-textPrimary break-words">
                   {/* data-mod-body: the text the slider's Preview style strikes through. */}
                   <span data-mod-body style={moderationContext ? deletedBodyStyle(deletedStyle) : undefined}>
-                    {' '}{isRewardEventRow && <span className="text-textSecondary">redeemed </span>}{replyMentionNode}{giantPluck ? giantPluck.inline : renderContent(contentWithEmotes)}
+                    {' '}{isRewardEventRow && <span className="text-textSecondary">redeemed </span>}{replyMentionNode}{giantPluck ? giantPluck.inline : renderContent(displaySegments)}
                   </span>
                   {redemptionCost && (
                     <span className="inline-flex items-center gap-0.5 ml-1 align-middle text-highlight-cyan/90 font-medium">
@@ -4343,6 +4298,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                       </span>
                     </Tooltip>
                   )}
+                  {translationBadge}
                 </span>
               </>
             )}
@@ -4385,11 +4341,11 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           lengths open on a click, in place, and their close button lands on
           the chevron's own spot, so a double click only toggles. data-no-drag
           so nothing here starts a mod drag. */}
-      {hoverArmed && (onMessageCopy || canReply || (showInlinePin && !!broadcasterId) || dockOffered) && (
+      {hoverArmed && (onMessageCopy || canReply || canTranslate || (showInlinePin && !!broadcasterId) || dockOffered) && (
         <div
           data-no-drag="true"
           data-row-dock="true"
-          className="absolute top-px right-2 z-[50] opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 p-0.5 rounded-lg backdrop-blur-md border border-white/10 shadow-[0_4px_12px_rgba(0,0,0,0.4)]"
+          className="absolute top-px right-2 z-[50] max-w-[calc(100%-16px)] opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 p-0.5 rounded-lg backdrop-blur-md border border-white/10 shadow-[0_4px_12px_rgba(0,0,0,0.4)]"
           // It sits over the message's end, so the text under it must not
           // show through; fully opaque at 0% glassiness.
           style={{ backgroundColor: 'color-mix(in srgb, var(--color-background-tertiary) calc(95% + (1 - var(--glass-strength, 1)) * 5%), transparent)' }}
@@ -4415,8 +4371,8 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               }}
             />
           )}
-          {dockOffered && (onMessageCopy || canReply || showInlinePin) && <div className="mx-0.5 h-4 w-px bg-textPrimary/15" />}
-          {showInlinePin && broadcasterId && thisMessageId && parsed.provider === 'twitch' && (
+          {dockOffered && hasVisibleNonModDockButtons && <div className="mx-0.5 h-4 w-px bg-textPrimary/15" />}
+          {showNonModDockButtons && showInlinePin && broadcasterId && thisMessageId && parsed.provider === 'twitch' && (
             <Tooltip content={isThisPinned ? 'Unpin message' : 'Pin message'} side="top" requirePointerMove>
               <button
                 onClick={async (e) => {
@@ -4443,7 +4399,46 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               </button>
             </Tooltip>
           )}
-          {onMessageCopy && (
+          {showNonModDockButtons && canTranslate && (
+            <Tooltip
+              content={
+                translation?.status === 'translated'
+                  ? translation.showOriginal
+                    ? 'Show translation'
+                    : 'Show original'
+                  : 'Translate message'
+              }
+              side="top"
+              requirePointerMove
+            >
+              <button
+                type="button"
+                aria-label="Translate message"
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (!translationKey) return;
+                  if (translation?.status === 'translated') {
+                    useChatTranslationStore.getState().toggleShowOriginal(translationKey);
+                  } else {
+                    void useChatTranslationStore
+                      .getState()
+                      .translateMessage(translationKey, translatableTextSpans, {
+                        targetLanguage: translationTargetLang,
+                        isAuto: false,
+                      });
+                  }
+                }}
+                className={`p-1 rounded-md transition-colors ${
+                  translation?.status === 'translated' && !translation.showOriginal
+                    ? 'text-accent hover:bg-accent/15'
+                    : 'text-textSecondary hover:text-textPrimary hover:bg-surface-hover'
+                }`}
+              >
+                <Translate size={14} weight="bold" />
+              </button>
+            </Tooltip>
+          )}
+          {showNonModDockButtons && onMessageCopy && (
             <Tooltip content="Copy to chatbox (keeps clipboard)" side="top" requirePointerMove>
               <button
                 aria-label="Copy to chatbox"
@@ -4454,7 +4449,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               </button>
             </Tooltip>
           )}
-          {onMessageCopy && (
+          {showNonModDockButtons && onMessageCopy && (
             <Tooltip content="Copy to clipboard" side="top" requirePointerMove>
               <button
                 aria-label="Copy to clipboard"
@@ -4474,7 +4469,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           {/* The same reply a right click anywhere on the message starts, for
               those who would rather click. Its tooltip is where the shortcut is
               taught, in place of a tooltip over every name (SN-264). */}
-          {canReply && (
+          {showNonModDockButtons && canReply && (
             <Tooltip content={REPLY_TIP} side="top" requirePointerMove>
               <button
                 aria-label="Reply"

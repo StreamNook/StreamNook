@@ -25,6 +25,8 @@ import { PROVIDERS, PROVIDER_IDS, type ProviderId } from '../../types/providers'
 import { parseMessage, type BackendChatMessage } from '../../services/twitchChat';
 import { sendToSource, sourceKeyOf, sourceProviderOf, SourceSendRefused, sourceRefusedNote } from '../../utils/sendToSource';
 import { useBlendedChatSource } from '../../hooks/useBlendedChatSource';
+import { useAutoTranslateFeed } from '../../hooks/useAutoTranslateFeed';
+import { BLENDED_AUTO_TRANSLATE_KEY } from '../../utils/chatTranslation';
 import { useChatRestrictions } from '../../hooks/useChatRestriction';
 import { useTwitchSlowModes } from '../../hooks/useTwitchSlowMode';
 import { isPacedChatLine, TwitchSlowModeError } from '../../stores/chatSlowModeStore';
@@ -292,6 +294,13 @@ function BlendedChatPaneInner({
   useEffect(() => {
     visibleMessagesRef.current = repeatProjection.visible;
   }, [repeatProjection.visible]);
+
+  useAutoTranslateFeed({
+    messages: repeatProjection.visible,
+    channelKey: BLENDED_AUTO_TRANSLATE_KEY,
+    isBlended: true,
+    disabled: readOnly,
+  });
 
   // Stable view of the current feed + source map for the row callbacks, so those
   // callbacks keep a fixed identity (they read the ref) and don't defeat the row
@@ -1141,6 +1150,7 @@ function BlendedChatPaneInner({
               <ChatProfilePopover variant="bar" />
               <ChatFilterPopover
                 channelKey="blended"
+                autoTranslateKey={BLENDED_AUTO_TRANSLATE_KEY}
                 filterId={blendedFilterId}
                 onFilterIdChange={setBlendedFilterId}
                 variant="bar"
@@ -1164,6 +1174,7 @@ function BlendedChatPaneInner({
           </div>
           <ChatFilterStrip
             channelKey="blended"
+            autoTranslateKey={BLENDED_AUTO_TRANSLATE_KEY}
             filterId={blendedFilterId}
             onFilterIdChange={setBlendedFilterId}
           />

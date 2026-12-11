@@ -515,6 +515,34 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   },
   {
     tab: 'Chat',
+    section: 'Chat Translation',
+    sectionId: 'settings-section-chat-translation',
+    title: 'Show Translate action on messages',
+    description: 'Show a Translate action on chat messages so individual lines can be translated on demand while preserving emotes, mentions, and links.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Chat Translation',
+    sectionId: 'settings-section-chat-translation',
+    title: 'Target language',
+    description: 'Choose the language chat messages translate into, or follow your app and device language automatically.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Chat Translation',
+    sectionId: 'settings-section-chat-translation',
+    title: 'Auto-translate all chats',
+    description: 'Automatically translate newly arriving chat messages in every open chat or manage per-channel auto-translate.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Chat Translation',
+    sectionId: 'settings-section-chat-translation',
+    title: 'Translation engine',
+    description: 'Choose between built-in Google Translate, DeepL with your own API key, or a self-hosted LibreTranslate server.'
+  },
+  {
+    tab: 'Chat',
     section: 'Combined Chat',
     sectionId: 'settings-section-combined-chat',
     title: 'Merged feed',

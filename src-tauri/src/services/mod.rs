@@ -83,6 +83,7 @@ pub mod chatter_name;
 pub mod text_spans;
 pub mod chat_burst;
 pub mod chat_profiles;
+pub mod chat_translate;
 pub mod chat_service;
 pub mod client_config;
 pub mod client_identity;

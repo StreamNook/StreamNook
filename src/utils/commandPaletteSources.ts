@@ -1121,6 +1121,7 @@ interface SettingsEntry {
    *  Passed to openSettings so the palette scrolls to the section, not just the
    *  tab. Mirrors `sectionId` in src/components/settings/searchIndex.ts. */
   sectionId?: string;
+  icon?: PaletteLucideName;
   keywords?: string;
 }
 
@@ -1157,6 +1158,7 @@ const SETTINGS_CATALOG: SettingsEntry[] = [
   { tab: 'Chat', label: 'Chat · Events & Cards', sectionId: 'settings-section-chat-events', keywords: 'chat events cards subs resubs watch streaks raids polls predictions hype train fundraisers pinned messages channel points drops youtube' },
   { tab: 'Chat', label: 'Chat · Highlights & Filters', sectionId: sectionIdFromLabel('Mentions & Replies'), keywords: 'chat highlights filters mentions replies chatter highlights phrases usernames badges custom sounds hidden messages bots repeated spam' },
   { tab: 'Chat', section: 'Chat Profiles', sectionId: sectionIdFromLabel('Chat Profiles'), label: 'Chat profiles', keywords: 'chat profiles presets watching streaming modding fast chat obs auto switch' },
+  { tab: 'Chat', section: 'Chat Translation', sectionId: sectionIdFromLabel('Chat Translation'), label: 'Chat translation', icon: 'languages', keywords: 'chat translation translate auto translate language deepl libretranslate google translate' },
   { tab: 'Chat', label: 'Chat · Input & Tools', sectionId: sectionIdFromLabel('Chat Input'), keywords: 'chat input tools composer tab completion image uploads behavior clip chat replay combined chat custom commands reminders spam pyramid logging' },
   { tab: 'Chat', section: 'Chat Placement', keywords: 'chat placement position where chat sits right left bottom hidden hover reveal reveal on hover slide out' },
   { tab: 'Chat', section: 'Full Screen Chat', keywords: 'full screen chat fullscreen chat button c key bring up chat over full screen video overlay auto-hide hide with the player controls background opacity see-through width side translucent column' },
@@ -1345,7 +1347,8 @@ function buildSettingsItems(): PaletteItem[] {
     const subtitle = settingsPaletteSubtitle(entry.tab, entry.section, entry.sectionId);
     const target = resolveSettingsTarget(entry.tab, entry.section, entry.sectionId);
     const meta = pageMeta(target.page);
-    const iconName: PaletteLucideName = entry.tab === 'Analytics' ? 'activity' : SETTINGS_PAGE_ICONS[meta.id];
+    const iconName: PaletteLucideName =
+      entry.icon ?? (entry.tab === 'Analytics' ? 'activity' : SETTINGS_PAGE_ICONS[meta.id]);
     return {
       id: `settings.${entry.tab}.${entry.section ?? '_overview'}${entry.label ? `.${entry.label}` : ''}`,
       section: 'Settings',

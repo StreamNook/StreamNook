@@ -18,6 +18,7 @@ const TAB_FILES: Record<string, string[]> = {
   Chat: [
     'ChatSettings',
     'ChatProfilesSettings',
+    'ChatTranslationSettings',
     'ImageUploadSettings',
     'HighlightAppearanceSettings',
     'CustomSoundsSettings',

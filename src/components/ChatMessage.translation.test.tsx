@@ -1,0 +1,181 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BackendChatMessage } from '../services/twitchChat';
+import { useAppStore } from '../stores/AppStore';
+import { useChatTranslationStore } from '../stores/chatTranslationStore';
+import ChatMessage from './ChatMessage';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const invokeMock = vi.hoisted(() =>
+  vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>(async () => null),
+);
+
+vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tauri-apps/api/core')>()),
+  invoke: invokeMock,
+  convertFileSrc: (p: string) => p,
+}));
+
+vi.mock('@tauri-apps/api/event', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tauri-apps/api/event')>()),
+  listen: vi.fn(async () => () => {}),
+  emit: vi.fn(async () => {}),
+}));
+
+function makeRow(
+  id: string,
+  content: string,
+  extra: Partial<BackendChatMessage> = {},
+): BackendChatMessage {
+  return {
+    id,
+    user_id: '200',
+    username: 'carlos',
+    display_name: 'Carlos',
+    content,
+    color: '#9147FF',
+    badges: [],
+    timestamp: String(Date.now()),
+    tags: { id, 'user-id': '200', 'display-name': 'Carlos' },
+    segments: [{ type: 'text', content }],
+    ...extra,
+  } as BackendChatMessage;
+}
+
+describe('ChatMessage translation UI', () => {
+  let host: HTMLDivElement;
+  let root: Root | null = null;
+  const originalSettings = useAppStore.getState().settings;
+
+  beforeEach(() => {
+    invokeMock.mockReset();
+    useChatTranslationStore.getState().resetAll();
+    useAppStore.setState({
+      settings: {
+        ...originalSettings,
+        chat_translation: {
+          target_language: 'en',
+          engine: 'google_gtx',
+          custom_endpoint: '',
+          auto_translate_global: false,
+          auto_translate_channels: [],
+          show_translate_button: true,
+        },
+      },
+    });
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => root?.unmount());
+    root = null;
+    host.remove();
+    useAppStore.setState({ settings: originalSettings });
+    useChatTranslationStore.getState().resetAll();
+    vi.restoreAllMocks();
+  });
+
+  it('translates from hover dock, toggles ES -> EN / Original badge, and copies untouched original text', async () => {
+    const onMessageCopy = vi.fn();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'translate_chat_message') {
+        return {
+          translated_spans: ['Hello friend'],
+          detected_lang: 'es',
+          target_lang: 'en',
+          status: 'translated',
+        };
+      }
+      return null;
+    });
+
+    const row = makeRow('msg-reg-1', 'Hola amigo');
+    await act(async () => {
+      root!.render(
+        <ChatMessage
+          message={row}
+          onMessageCopy={onMessageCopy}
+          onUsernameRightClick={() => {}}
+        />,
+      );
+    });
+
+    const rowEl = host.firstElementChild as HTMLElement;
+    await act(async () => {
+      rowEl.dispatchEvent(new Event('pointermove', { bubbles: true }));
+    });
+
+    const dock = host.querySelector('[data-row-dock="true"]');
+    expect(dock?.className).toContain('max-w-[calc(100%-16px)]');
+
+    const translateBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Translate message"]');
+    expect(translateBtn).toBeTruthy();
+
+    await act(async () => {
+      translateBtn!.click();
+    });
+
+    expect(host.textContent).toContain('Hello friend');
+    const badge = host.querySelector<HTMLButtonElement>('[data-translation-badge]');
+    expect(badge?.textContent).toBe('ES -> EN');
+
+    const copyChatboxBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Copy to chatbox"]');
+    const copyClipboardBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Copy to clipboard"]');
+    await act(async () => {
+      copyChatboxBtn!.click();
+      copyClipboardBtn!.click();
+    });
+    expect(onMessageCopy).toHaveBeenCalledWith('Hola amigo');
+    expect(writeText).toHaveBeenCalledWith('Hola amigo');
+
+    await act(async () => {
+      badge!.click();
+    });
+    expect(host.textContent).toContain('Hola amigo');
+    expect(host.querySelector('[data-translation-badge]')?.textContent).toBe('Original');
+  });
+
+  it('renders inline translation badge on /me action rows and gigantified emote rows', async () => {
+    invokeMock.mockResolvedValue({
+      translated_spans: ['dances happily '],
+      detected_lang: 'es',
+      target_lang: 'en',
+      status: 'translated',
+    });
+
+    const actionRow = makeRow('msg-me-1', '\x01ACTION baila feliz\x01', {
+      segments: [
+        { type: 'text', content: 'baila feliz ' },
+        { type: 'emote', content: 'KEKW', emote_id: 'e1', emote_url: 'https://emotes.test/kekw.png' },
+      ],
+      tags: {
+        id: 'msg-me-1',
+        'user-id': '200',
+        'display-name': 'Carlos',
+        'msg-id': 'gigantified-emote-message',
+      },
+    });
+
+    await act(async () => {
+      await useChatTranslationStore.getState().translateMessage('msg-me-1', ['baila feliz ']);
+    });
+
+    await act(async () => {
+      root!.render(<ChatMessage message={actionRow} />);
+    });
+
+    expect(host.textContent).toContain('dances happily');
+    expect(host.querySelector('[data-translation-badge]')?.textContent).toBe('ES -> EN');
+  });
+});

@@ -21,6 +21,7 @@ import { Tooltip } from '../ui/Tooltip';
 import { Dropdown } from '../ui/Dropdown';
 import HighlightPhrasesSettings from './HighlightPhrasesSettings';
 import ChatProfilesSettings from './ChatProfilesSettings';
+import ChatTranslationSettings from './ChatTranslationSettings';
 import BuiltInHighlightsSettings from './BuiltInHighlightsSettings';
 import UserHighlightsSettings from './UserHighlightsSettings';
 import BadgeHighlightsSettings from './BadgeHighlightsSettings';
@@ -3398,6 +3399,8 @@ const ChatSettings = ({
       </SettingsSection>
 
       <ImageUploadSettings />
+
+      <ChatTranslationSettings />
 
       {/* Shown on both now. It used to be hidden on the phone because the
           feature was Tab-driven and there is no Tab key; the phone composer

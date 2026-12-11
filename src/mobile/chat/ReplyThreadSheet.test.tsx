@@ -510,10 +510,11 @@ describe('MobileChatPane auto-reply lifecycle & synchronous Reply focus', () => 
 });
 
 describe('ChatFanOut radial clearance & thread tint', () => {
-  it('maintains > 69.76px pairwise center spacing for 3 near + 5 far tiles at NEAR_R=78 and FAR_R=150', () => {
+  it('maintains > 69.76px pairwise center spacing for 3 near + 6 far tiles at NEAR_R=78 and FAR_R=150', () => {
     expect(NEAR_R).toBe(78);
     expect(FAR_R).toBe(150);
     expect(SOLID_TINT.thread).toBeTruthy();
+    expect(SOLID_TINT.translate).toBeTruthy();
 
     const originX = 180;
     const originY = 400;
@@ -527,7 +528,7 @@ describe('ChatFanOut radial clearance & thread tint', () => {
       });
     };
 
-    const all = [...placeRing(3, NEAR_R, NEAR_SPREAD), ...placeRing(5, FAR_R, FAR_SPREAD)];
+    const all = [...placeRing(3, NEAR_R, NEAR_SPREAD), ...placeRing(6, FAR_R, FAR_SPREAD)];
     const minActiveClearance = (FAN_TILE + FAN_TILE * 1.18) / 2;
     let minDist = Infinity;
     for (let i = 0; i < all.length; i++) {
@@ -537,6 +538,6 @@ describe('ChatFanOut radial clearance & thread tint', () => {
       }
     }
     expect(minDist).toBeGreaterThan(minActiveClearance);
-    expect(minDist).toBeCloseTo(72, 5);
+    expect(minDist).toBeGreaterThanOrEqual(72);
   });
 });

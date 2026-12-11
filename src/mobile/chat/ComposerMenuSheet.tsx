@@ -1,7 +1,8 @@
 // The menu behind the composer's trailing button when there is nothing to send.
 // Send and this share one slot, so the composer never carries a dead button.
 import React, { useMemo, useRef, useState } from 'react';
-import { ArrowsClockwise, ArrowsLeftRight, Bell, BellSlash, BookmarkSimple, Tray, CaretRight, ChatsCircle, Funnel, GearSix, Heart, HeartBreak, MagnifyingGlass, PencilSimpleLine, PushPin, ShieldCheck, SlidersHorizontal, Terminal, X } from 'phosphor-react';
+import { ArrowsClockwise, ArrowsLeftRight, Bell, BellSlash, BookmarkSimple, Tray, CaretRight, ChatsCircle, Funnel, GearSix, Heart, HeartBreak, MagnifyingGlass, PencilSimpleLine, PushPin, ShieldCheck, SlidersHorizontal, Terminal, Translate, X } from 'phosphor-react';
+import { invoke } from '@tauri-apps/api/core';
 import {
   Fingerprint as ModeUnique,
   Heart as ModeFollowers,
@@ -27,6 +28,7 @@ import {
   useSavedChatFilterId,
 } from '../../stores/localChatViewStore';
 import { sliceLookupKey } from '../../utils/providerKey';
+import { normalizeAutoTranslateKey } from '../../utils/chatTranslation';
 import { ProviderMark } from '../../components/ProviderLogo';
 import { useAppStore } from '../../stores/AppStore';
 import { mutedIncludes, setLiveAlert } from '../notifyChannels';
@@ -130,6 +132,15 @@ export const ComposerMenuSheet: React.FC<Props> = ({
   const savedFilterId = useSavedChatFilterId(effectiveSliceKey);
   const activeFilterCount =
     activeLocalViews.filter((v) => v !== 'r9k').length + (savedFilterId ? 1 : 0);
+  const chatTranslation = useAppStore((s) => s.settings.chat_translation);
+  const autoTranslateKey = normalizeAutoTranslateKey(effectiveSliceKey);
+  const globalAutoTranslate = chatTranslation?.auto_translate_global === true;
+  const channelAutoTranslate =
+    autoTranslateKey !== null &&
+    (chatTranslation?.auto_translate_channels ?? []).some(
+      (ch) => normalizeAutoTranslateKey(ch) === autoTranslateKey,
+    );
+  const autoTranslateActive = globalAutoTranslate || channelAutoTranslate;
 
   // The desktop client's follow logic, ported rather than reimplemented: this
   // hook lives in hooks/ precisely so several surfaces can share it, and it
@@ -472,6 +483,29 @@ export const ComposerMenuSheet: React.FC<Props> = ({
             Chat profile
           </GroupRow>
         )}
+
+        <GroupRow
+          disabled={!autoTranslateKey || globalAutoTranslate}
+          onClick={() => {
+            if (!autoTranslateKey || globalAutoTranslate) return;
+            void invoke('toggle_channel_auto_translate', {
+              channel: autoTranslateKey,
+              enabled: !channelAutoTranslate,
+            }).catch(() => {
+              useAppStore.getState().addToast('Could not update auto-translate setting', 'error');
+            });
+          }}
+          icon={
+            <Translate
+              size={ICON}
+              weight={autoTranslateActive ? 'fill' : 'regular'}
+              className={autoTranslateActive ? 'text-accent' : 'text-textSecondary'}
+            />
+          }
+          value={globalAutoTranslate ? 'On globally' : channelAutoTranslate ? 'On' : 'Off'}
+        >
+          Auto-translate this chat
+        </GroupRow>
 
         <GroupRow
           disabled={!effectiveSliceKey}

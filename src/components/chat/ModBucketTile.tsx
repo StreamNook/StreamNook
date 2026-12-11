@@ -30,6 +30,7 @@ export const SOLID_TINT: Record<string, string> = {
   copy: 'bg-zinc-600 border-zinc-300 text-white',
   profile: 'bg-indigo-600 border-indigo-400 text-white',
   thread: 'bg-cyan-600 border-cyan-400 text-white',
+  translate: 'bg-teal-600 border-teal-400 text-white',
 };
 
 export function BucketTile({

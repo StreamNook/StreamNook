@@ -9,7 +9,7 @@
 // via `useChannelChat`.
 import React, { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { acceptsComposerEvent, type PaneEventDetail } from '../../components/chat/managerStore';
-import { HandPointing, X } from 'phosphor-react';
+import { HandPointing, Translate, X } from 'phosphor-react';
 import ChatMessageList from '../../components/ChatMessageList';
 import {
   setChannelPaused,
@@ -39,6 +39,18 @@ import {
 } from '../../components/chat/chatProfileContextStore';
 import { ChatProfileIconGlyph } from '../../components/chat/ChatProfileIconGlyph';
 import { switchActiveChatProfile } from '../../stores/chatProfileStore';
+import { useChatTranslationStore } from '../../stores/chatTranslationStore';
+import { useAutoTranslateFeed } from '../../hooks/useAutoTranslateFeed';
+import {
+  buildTranslatableSegments,
+  extractTranslatableTextSpans,
+  isChannelAutoTranslateEnabled,
+  isTranslatableMessage,
+  langLabel,
+  normalizeAutoTranslateKey,
+  resolveTranslationId,
+} from '../../utils/chatTranslation';
+import { setSettingsFields } from '../../utils/settingsFields';
 import { passesProfileFilters } from '../../utils/chatProfiles';
 import { sectionIdFromLabel } from '../../components/settings/sectionId';
 import { MobileChatProfileSheet } from './MobileChatProfileSheet';
@@ -264,6 +276,21 @@ const MobileChatPaneInner: React.FC<{
   const activeRoomKey = composerRoomKey(activeProvider, activeTab?.login);
   const isTwitchRoom = activeProvider === 'twitch';
   const emotes = useChannelEmotes(activeTab?.login ?? null, activeTab?.channelId ?? null, activeProvider);
+  const chatTranslationSettings = useAppStore((s) => s.settings.chat_translation);
+  const showTranslateButton = chatTranslationSettings?.show_translate_button !== false;
+  const translationTargetLang = chatTranslationSettings?.target_language ?? 'auto';
+  const globalAutoTranslate = chatTranslationSettings?.auto_translate_global === true;
+  const autoTranslateActive = isChannelAutoTranslateEnabled(chatTranslationSettings, activeChannel);
+  const translationRateLimited = useChatTranslationStore((s) => s.rateLimitedUntilMs > 0);
+  const targetChipLang =
+    translationTargetLang === 'auto' ? 'Auto' : langLabel(translationTargetLang);
+
+  useAutoTranslateFeed({
+    messages,
+    channelKey: activeChannel,
+    emotes,
+    disabled: replayOn || readOnly || paused,
+  });
 
   // A mention buzzes once. The flash the row paints is easy to miss on a
   // phone held at arm's length, or with the screen dimmed for a long watch.
@@ -1222,17 +1249,32 @@ const MobileChatPaneInner: React.FC<{
     // The hold menu's Reply follows the reply rule, as the swipe does, as it stood when it armed.
     const noReply: FanAction[] = !noSend && fanTarget && !fanArm.canReply ? ['reply'] : [];
     const noThread: FanAction[] = fanTarget && !fanTarget.threadContext ? ['thread'] : [];
-    if (!holdModButtons) return [...(base ?? []), ...MOD_TILES, ...noReply, ...noThread];
+    let hideTranslate = !showTranslateButton;
+    if (!hideTranslate && fanTarget) {
+      const row = messages.find(
+        (m): m is BackendChatMessage =>
+          typeof m !== 'string' && resolveTranslationId(m, m.tags?.id) === fanTarget.messageId,
+      );
+      if (!row || !isTranslatableMessage(row)) {
+        hideTranslate = true;
+      } else {
+        const { textSpans } = extractTranslatableTextSpans(buildTranslatableSegments(row, emotes));
+        if (textSpans.length === 0) hideTranslate = true;
+      }
+    }
+    const noTranslate: FanAction[] = hideTranslate ? ['translate'] : [];
+    if (!holdModButtons) return [...(base ?? []), ...MOD_TILES, ...noReply, ...noThread, ...noTranslate];
     // Only what Twitch allows on the held message: Delete alone on your own.
     const reach = fanTarget ? fanArm.reach : 'all';
     const refused: FanAction[] = [
       ...noReply,
       ...noThread,
+      ...noTranslate,
       ...(reachCanDelete(reach) ? [] : (['delete'] as FanAction[])),
       ...(reachCanTimeout(reach) ? [] : (['timeout', 'ban'] as FanAction[])),
     ];
     return refused.length ? [...(base ?? []), ...refused] : base;
-  }, [isTwitchRoom, noSend, holdModButtons, fanTarget, fanArm]);
+  }, [isTwitchRoom, noSend, holdModButtons, fanTarget, fanArm, showTranslateButton, messages, emotes]);
 
   // An emote tapped in a row opens its sheet (SN-38); a creator chip's profile opens once that
   // sheet has gone. The opener keeps one identity (rows ignore a new callback) and reads the hold
@@ -1316,6 +1358,29 @@ const MobileChatPaneInner: React.FC<{
             openThreadSheet(t.threadContext.rootId, t.threadContext.parentMsgId, t.threadContext.context);
           }
           break;
+        case 'translate': {
+          const row = messages.find(
+            (m): m is BackendChatMessage =>
+              typeof m !== 'string' && resolveTranslationId(m, m.tags?.id) === t.messageId,
+          );
+          if (!row || !isTranslatableMessage(row)) break;
+          const id = resolveTranslationId(row, row.tags?.id);
+          if (!id) break;
+          const store = useChatTranslationStore.getState();
+          const existing = store.entries.get(id);
+          if (existing?.status === 'translated') {
+            store.toggleShowOriginal(id);
+          } else {
+            const { textSpans } = extractTranslatableTextSpans(buildTranslatableSegments(row, emotes));
+            if (textSpans.length > 0) {
+              void store.translateMessage(id, textSpans, {
+                targetLanguage: translationTargetLang,
+                isAuto: false,
+              });
+            }
+          }
+          break;
+        }
         // The same door as desktop's hover dock: Rust's words and Undo on
         // success, Twitch's reason on a refusal, and the first saved reason on
         // a timeout or ban.
@@ -1364,7 +1429,7 @@ const MobileChatPaneInner: React.FC<{
           break;
       }
     },
-    [fanTarget, closeFan, startReply, openThreadSheet, broadcasterId, addToast],
+    [fanTarget, closeFan, startReply, openThreadSheet, broadcasterId, addToast, messages, emotes, translationTargetLang],
   );
 
   // Rides above the composer's suggestion strip while it covers the list.
@@ -1594,7 +1659,10 @@ const MobileChatPaneInner: React.FC<{
   return (
     <div ref={paneRef} data-stack-bottom={topInset} className="flex-1 min-h-0 flex flex-col">
       {strip && <ChatTabStrip />}
-      {!folded && !readOnly && (hasActiveFilters || activeProfile !== null) && activeChannel && (
+      {!folded &&
+        !readOnly &&
+        (hasActiveFilters || activeProfile !== null || autoTranslateActive || translationRateLimited) &&
+        activeChannel && (
         <div
           data-mobile-filter-strip=""
           className="shrink-0 flex items-center gap-1.5 overflow-x-auto border-b border-borderSubtle bg-surface/65 px-2.5 py-1.5 backdrop-blur-md"
@@ -1649,6 +1717,48 @@ const MobileChatPaneInner: React.FC<{
             >
               <span className="truncate">{activeSavedFilterLabel}</span>
               <X size={10} weight="bold" className="shrink-0" aria-hidden />
+            </button>
+          )}
+          {autoTranslateActive && (
+            <button
+              type="button"
+              data-mobile-auto-translate-pill=""
+              onClick={() => {
+                if (globalAutoTranslate) {
+                  void setSettingsFields({ 'chat_translation.auto_translate_global': false });
+                } else {
+                  const key = normalizeAutoTranslateKey(activeChannel);
+                  if (key) {
+                    void invoke('toggle_channel_auto_translate', { channel: key, enabled: false });
+                  }
+                }
+              }}
+              aria-label={
+                globalAutoTranslate
+                  ? 'Turn off global auto-translate'
+                  : 'Turn off auto-translate for this chat'
+              }
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2.5 py-1 text-[11.5px] font-medium text-accent active:opacity-75"
+            >
+              <Translate size={11} weight="bold" aria-hidden />
+              <span>
+                {globalAutoTranslate
+                  ? `Auto-translate (Global · ${targetChipLang})`
+                  : `Auto-translate (${targetChipLang})`}
+              </span>
+              <X size={10} weight="bold" aria-hidden />
+            </button>
+          )}
+          {translationRateLimited && (
+            <button
+              type="button"
+              data-mobile-translation-rate-limited-pill=""
+              onClick={() => useChatTranslationStore.getState().dismissRateLimit()}
+              aria-label="Dismiss auto-translate rate limit notice"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-borderSubtle bg-surface/80 px-2.5 py-1 text-[11.5px] font-medium text-textSecondary active:opacity-75"
+            >
+              <span>Auto-translate paused (rate limited)</span>
+              <X size={10} weight="bold" aria-hidden />
             </button>
           )}
           {hasActiveFilters && (

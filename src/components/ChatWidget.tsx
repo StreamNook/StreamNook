@@ -20,6 +20,9 @@ import {
   useEffectiveChatSettings,
 } from './chat/chatProfileContextStore';
 import { switchActiveChatProfile } from '../stores/chatProfileStore';
+import { useChatTranslationStore } from '../stores/chatTranslationStore';
+import { useAutoTranslateFeed } from '../hooks/useAutoTranslateFeed';
+import { isChannelAutoTranslateEnabled } from '../utils/chatTranslation';
 import { passesProfileFilters } from '../utils/chatProfiles';
 import { fitHeaderDensity } from './chat/fitHeaderDensity';
 import { useMultiNookChatFocus } from './chat/useMultiNookChatFocus';
@@ -767,6 +770,11 @@ const ChatMessagesPanel = ({
     [filteredMessages, repeatSettings, localR9k, isModerator, viewerUserId, viewerLogin, connectedKickLogin, isRowHidden],
   );
   const { visible: shownMessages, repeats: repeatMap } = repeatProjection;
+  useAutoTranslateFeed({
+    messages: shownMessages,
+    channelKey,
+    emotes,
+  });
   const addUser = useChatUserStore((state) => state.addUser);
   /** Consecutive Twitch messages seen with no source-room-id tag. Drives the
    *  shared-chat session-end detection below. */
@@ -2810,6 +2818,12 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
   const replayResets = useVodReplayStore((s) => s.resets);
   const localFilterIds = useLocalViewFilterIds(panelChannelKey, pinSurfaceId);
   const hasActiveFilters = Boolean(filterId) || localFilterIds.length > 0;
+  const chatTranslationSettings = useAppStore((s) => s.settings.chat_translation);
+  const autoTranslateActive = isChannelAutoTranslateEnabled(
+    chatTranslationSettings,
+    panelChannelKey,
+  );
+  const translationRateLimited = useChatTranslationStore((s) => s.rateLimitedUntilMs > 0);
   const localR9k = useLocalR9kActive(panelChannelKey, pinSurfaceId);
   useEffect(() => {
     if (!isMainSurface || isMultiNookActive || pinSurfaceId === 'dock') return;
@@ -6842,7 +6856,11 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
           />
         )}
         {activeView === 'chat' &&
-          (blendEnabled || hasActiveFilters || (headerTucked && activeProfile !== null)) && (
+          (blendEnabled ||
+            hasActiveFilters ||
+            (headerTucked && activeProfile !== null) ||
+            autoTranslateActive ||
+            translationRateLimited) && (
           <div ref={setTopBarEl} style={{ paddingTop: chromeHeight }}>
             {blendEnabled && (
               <BlendBar
@@ -6875,7 +6893,10 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
                 }}
               />
             )}
-            {(hasActiveFilters || (headerTucked && activeProfile !== null)) && (
+            {(hasActiveFilters ||
+              (headerTucked && activeProfile !== null) ||
+              autoTranslateActive ||
+              translationRateLimited) && (
               <ChatFilterStrip
                 channelKey={panelChannelKey}
                 surfaceId={pinSurfaceId}

@@ -909,4 +909,37 @@ mod tests {
             assert_eq!(hit[0].title, "Chat profiles", "ios={ios}");
         }
     }
+
+    #[test]
+    fn chat_translation_row_is_phone_compatible_and_searchable() {
+        let translation_rows: Vec<_> = rows()
+            .iter()
+            .filter(|r| r.paths.iter().any(|p| p.starts_with("chat_translation.")))
+            .collect();
+        assert_eq!(translation_rows.len(), 1);
+        let row = translation_rows[0];
+        assert_eq!(
+            (row.page.as_str(), row.section.as_str(), row.title.as_str()),
+            ("chat", "Chat Translation", "Chat translation")
+        );
+        assert_eq!(
+            row.paths,
+            [
+                "chat_translation.target_language",
+                "chat_translation.engine",
+                "chat_translation.custom_endpoint",
+                "chat_translation.auto_translate_global",
+                "chat_translation.auto_translate_channels",
+                "chat_translation.show_translate_button"
+            ]
+        );
+        assert!(!row.hidden_on_ios);
+        let lower_detail = row.detail.to_lowercase();
+        assert!(!lower_detail.contains("click"));
+        assert!(!lower_detail.contains("hover"));
+        for ios in [false, true] {
+            let hit = search_on("chat translation", 3, ios, &nothing);
+            assert_eq!(hit[0].title, "Chat translation", "ios={ios}");
+        }
+    }
 }

@@ -438,6 +438,31 @@
   },
   {
    "page": "chat",
+   "section": "Chat Translation",
+   "title": "Chat translation",
+   "paths": [
+    "chat_translation.target_language",
+    "chat_translation.engine",
+    "chat_translation.custom_endpoint",
+    "chat_translation.auto_translate_global",
+    "chat_translation.auto_translate_channels",
+    "chat_translation.show_translate_button"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Translate individual chat messages on demand or enable automatic translation globally or per channel, keeping emotes, mentions, and links intact.",
+   "aliases": [
+    "translate",
+    "translation",
+    "auto translate",
+    "language",
+    "deepl",
+    "libretranslate",
+    "google translate"
+   ]
+  },
+  {
+   "page": "chat",
    "section": "Landscape Chat",
    "title": "Layout",
    "paths": [

@@ -1837,6 +1837,17 @@ export interface ChatProfilesSettings {
   profiles: ChatProfile[];
 }
 
+export type ChatTranslationEngine = 'google_gtx' | 'libretranslate' | 'deepl';
+
+export interface ChatTranslationSettings {
+  target_language: string;
+  engine: ChatTranslationEngine;
+  custom_endpoint: string;
+  auto_translate_global: boolean;
+  auto_translate_channels: string[];
+  show_translate_button: boolean;
+}
+
 // Which rows the chat user card shows. Everything defaults to on, so a user
 // who never opens this sees the card exactly as it has always looked.
 export interface UserCardSettings {
@@ -2013,6 +2024,7 @@ export interface Settings {
   /** Automation preferences, written field by field. */
   automation_prefs?: AutomationPrefs;
   chat_profiles?: ChatProfilesSettings;
+  chat_translation?: ChatTranslationSettings;
   /** The phones' Chats screen keeps the screen on while in front, until 30 min pass with no touch. Default on. */
   chats_keep_screen_on?: boolean;
   live_notifications?: LiveNotificationSettings;
