@@ -193,12 +193,10 @@ export function tOr(id: string, fallback: string, args?: TranslateArgs): string 
   return snapshot.t.or(id, fallback, args);
 }
 
-/** Test-only helper to push a locale payload without Tauri IPC. */
 export function __applyLocaleForTests(payload: LocaleBundlePayload): boolean {
   return applyLocalePayload(payload);
 }
 
-/** Test-only helper to restore synchronous en-US defaults. */
 export function __resetI18nForTests(): void {
   currentRevision = -1;
   snapshot = makeInitialSnapshot();

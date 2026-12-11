@@ -1,5 +1,3 @@
-// Public surface of the keybinding system.
-
 export type { BindableCommand, KeybindCategory, KeybindContext } from './types';
 export type { Chord } from './chord';
 export type { BindingConflict } from './registry';

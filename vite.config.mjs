@@ -2,9 +2,6 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { visualizer } from 'rollup-plugin-visualizer';
 
-// Paths (substring match on the module path) the React Compiler compiles.
-// Kept deliberately explicit: the chat row and list, the settings panels,
-// and the shared switch. See the compiler entry in plugins below.
 const REACT_COMPILER_SOURCES = [
   '/src/components/ChatMessage.tsx',
   '/src/components/ChatMessageList.tsx',
@@ -21,11 +18,8 @@ const REACT_COMPILER_EXCLUDES = [
   '/src/components/settings/ProfileSettings.tsx',
   '/src/components/settings/ProfileOverview.tsx',
   '/src/components/settings/PluginsSettings.tsx',
-  // The incremental multi-channel merge now lives in hooks/useBlendedChatSource
-  // (shared with the main chat panel), which is outside the compiled paths above.
-  // This exclusion still has to stay: the pane keeps its own refs mutated during
-  // render (messagesRef, the pause anchors) — a deliberate cache the compiler's
-  // rules forbid, and moving those into the store is design work, not mechanics.
+  // The pane keeps its own refs mutated during render (messagesRef, the pause
+  // anchors), a deliberate cache the compiler's rules forbid.
   '/src/components/multichat/BlendedChatPane.tsx',
 ];
 
@@ -43,18 +37,11 @@ const devHost = process.env.TAURI_DEV_HOST;
 // HMR gets port+1, which must differ per platform for the same reason.
 const devPort = Number(process.env.SN_DEV_PORT ?? 1420);
 
-// https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
     react({
       babel: {
         plugins: [
-          // React Compiler, scoped to the rollout allowlist below. Inside it the
-          // compiler infers components and hooks and memoizes what it can prove;
-          // anything it cannot (dynamic import(), try/finally, a disabled React
-          // lint rule) is skipped, never a build error. Files outside the list
-          // are untouched. Widen the list as files clear
-          // eslint-plugin-react-hooks 7.1.1, which enforces the same rules.
           ['babel-plugin-react-compiler', {
             compilationMode: 'infer',
             panicThreshold: 'none',
@@ -66,10 +53,8 @@ export default defineConfig({
         ],
       },
     }),
-    // Bundle breakdown on demand: ANALYZE=1 npm run build writes stats.html.
     ...(process.env.ANALYZE ? [visualizer({ filename: 'stats.html', gzipSize: true })] : []),
   ],
-  // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   clearScreen: false,
   server: {
     host: devHost || false,

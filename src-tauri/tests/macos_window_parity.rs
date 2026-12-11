@@ -1,5 +1,3 @@
-//! macOS configuration invariants.
-//!
 //! HARD RULE: `tauri.macos.conf.json`'s window object must match the base
 //! `tauri.conf.json` window object on every key except the intentional
 //! macOS-only ones.
@@ -10,20 +8,6 @@
 //! `decorations` — it has to restate the entire window object, every property,
 //! or the omitted ones silently revert to Tauri's built-in defaults rather than
 //! to StreamNook's values.
-//!
-//! That makes the two files a duplicated pair that no compiler checks. Change
-//! `minWidth` in the base config and macOS keeps the old one; add a window
-//! property and macOS silently runs without it. The failure is invisible on the
-//! developer's machine, because the developer is on Windows and the base config
-//! is the one that loads.
-//!
-//! This is the same class of drift `acl_parity.rs` exists to catch, and it gets
-//! the same treatment: a test that reads both files and fails the suite the
-//! moment they disagree.
-//!
-//! When a difference is genuinely intended, add the key to `MACOS_ONLY_KEYS`
-//! below with a comment explaining why — that list is the documentation of what
-//! macOS deliberately does differently.
 
 use serde_json::Value;
 
@@ -56,9 +40,6 @@ const MACOS_ONLY_KEYS: &[&str] = &[
     "create",
 ];
 
-/// With `create: false`, nothing builds the macOS main window unless setup
-/// does, and the Writing Tools switch only reaches a window built through
-/// `without_writing_tools`.
 #[test]
 fn macos_main_window_is_built_in_setup_without_writing_tools() {
     let macos = window_object(MACOS_JSON, "tauri.macos.conf.json");
@@ -97,8 +78,6 @@ fn macos_window_config_matches_base_except_for_intentional_keys() {
 
     let mut problems: Vec<String> = Vec::new();
 
-    // Every base key must be restated on macOS with the same value, unless it
-    // is one we deliberately override.
     for (key, base_value) in &base {
         if MACOS_ONLY_KEYS.contains(&key.as_str()) {
             continue;
@@ -117,7 +96,6 @@ fn macos_window_config_matches_base_except_for_intentional_keys() {
         }
     }
 
-    // And macOS must not invent keys that are neither in the base nor declared.
     for key in macos.keys() {
         if !base.contains_key(key) && !MACOS_ONLY_KEYS.contains(&key.as_str()) {
             problems.push(format!(
@@ -134,9 +112,6 @@ fn macos_window_config_matches_base_except_for_intentional_keys() {
     );
 }
 
-/// The whole point of the macOS config is the native-feel window. If these go
-/// missing the app still builds and runs, but silently reverts to the square,
-/// undecorated, traffic-light-less window the port started from.
 #[test]
 fn macos_window_actually_declares_the_native_chrome() {
     let macos = window_object(MACOS_JSON, "tauri.macos.conf.json");
@@ -189,7 +164,7 @@ fn macos_window_actually_declares_the_native_chrome() {
     // The horizontal partner is `MAC_TRAFFIC_LIGHT_INSET_PX` in
     // `src/utils/platform.ts`: `x` here says where AppKit draws the lights, and
     // that constant says how much leading space the React title bar keeps clear
-    // for them. 78 clipped the About/Penrose logo; it is 92 now. Change them together.
+    // for them. Change them together.
     const EXPECTED_Y: f64 = 22.0;
     assert!(
         (y - EXPECTED_Y).abs() < 0.01,
@@ -232,10 +207,7 @@ fn deep_link_scheme_is_declared_for_the_bundler() {
 /// The main window is recreated at runtime in two places (Rust
 /// `show_main_window` after Go Live or a tray click, JS `ensureMainWindow.ts`
 /// from a popout), and neither goes through the config, so neither inherits
-/// the macOS chrome above. The first macOS build shipped both with the
-/// Windows values: the recreated window came back with no traffic lights,
-/// and since the React title bar draws no minimize/close cluster on macOS,
-/// no way to close or minimize it at all. Pin both call sites to the config.
+/// the macOS chrome above. Pin both call sites to the config.
 #[test]
 fn recreated_main_window_restates_the_macos_chrome() {
     const LIB_RS: &str = include_str!("../src/lib.rs");

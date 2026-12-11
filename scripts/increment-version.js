@@ -5,12 +5,10 @@ const path = require('path');
 const { execSync } = require('child_process');
 const readline = require('readline');
 
-// Paths to version files
 const cargoTomlPath = path.join(__dirname, '..', 'src-tauri', 'Cargo.toml');
 const packageJsonPath = path.join(__dirname, '..', 'package.json');
 const tauriConfPath = path.join(__dirname, '..', 'src-tauri', 'tauri.conf.json');
 
-// Version increment type (patch, minor, major)
 const incrementType = process.argv[2] || 'patch';
 const autoCommit = process.argv.includes('--commit');
 const autoTag = process.argv.includes('--tag');
@@ -84,7 +82,6 @@ function updateTauriConf(newVersion) {
 
 async function main() {
   try {
-    // Read current version from Cargo.toml
     const cargoContent = fs.readFileSync(cargoTomlPath, 'utf8');
     const versionMatch = cargoContent.match(/^version = "(.+)"$/m);
     
@@ -98,14 +95,12 @@ async function main() {
     
     console.log(`\n🔄 Incrementing version: ${currentVersion} → ${newVersion} (${incrementType})\n`);
     
-    // Update all version files
     updateCargoToml(newVersion);
     updatePackageJson(newVersion);
     updateTauriConf(newVersion);
     
     console.log(`\n✅ Version successfully updated to ${newVersion}\n`);
     
-    // Interactive git workflow
     if (autoCommit || await question('📝 Commit these changes? (y/n): ') === 'y') {
       const defaultMessage = `chore: bump version to v${newVersion}`;
       let commitMessage = defaultMessage;
@@ -121,12 +116,10 @@ async function main() {
         if (execCommand(`git commit -m "${commitMessage}"`, 'Committing changes')) {
           console.log('✅ Changes committed successfully');
           
-          // Create tag
           if (autoTag || await question(`🏷️  Create git tag v${newVersion}? (y/n): `) === 'y') {
             if (execCommand(`git tag v${newVersion}`, `Creating tag v${newVersion}`)) {
               console.log(`✅ Tag v${newVersion} created successfully`);
               
-              // Push changes
               if (autoPush || await question('🚀 Push changes and tags to remote? (y/n): ') === 'y') {
                 if (execCommand('git push', 'Pushing commits')) {
                   if (execCommand('git push --tags', 'Pushing tags')) {

@@ -14,7 +14,6 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# --- AUTO-DETECT PROJECT ROOT ---
 if ($PSScriptRoot) {
     $ProjectRoot = Split-Path -Parent $PSScriptRoot
     Set-Location $ProjectRoot
@@ -26,7 +25,6 @@ else {
 Write-Host "Working Directory: $ProjectRoot" -ForegroundColor Cyan
 Write-Host ""
 
-# --- NPM UPDATES ---
 if (-not $SkipNpm) {
     Write-Host "JavaScript/TypeScript Dependencies" -ForegroundColor Yellow
     Write-Host "========================================" -ForegroundColor DarkGray
@@ -64,14 +62,12 @@ if (-not $SkipNpm) {
     Write-Host ""
 }
 
-# --- CARGO UPDATES ---
 if (-not $SkipCargo) {
     Write-Host "Rust Dependencies" -ForegroundColor Yellow
     Write-Host "========================================" -ForegroundColor DarkGray
     
     $CargoPath = "src-tauri"
     
-    # Check if cargo-update is installed
     $CargoUpdateInstalled = cargo install --list | Select-String "cargo-update"
     
     if (-not $CargoUpdateInstalled) {
@@ -121,7 +117,6 @@ if (-not $SkipCargo) {
     Write-Host ""
 }
 
-# --- SUMMARY ---
 Write-Host "========================================" -ForegroundColor DarkGray
 Write-Host "Dependency update process complete!" -ForegroundColor Green
 Write-Host ""

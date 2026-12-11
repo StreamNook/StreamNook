@@ -1,5 +1,3 @@
-//! Linux configuration invariants.
-//!
 //! HARD RULE: `tauri.linux.conf.json`'s window object must match the base
 //! `tauri.conf.json` window object on every key except the intentional
 //! Linux-only ones.
@@ -10,21 +8,13 @@
 //! and an omitted property silently reverts to Tauri's built-in default rather
 //! than to StreamNook's value. Nothing but this test ties the two copies
 //! together; `macos_window_parity.rs` guards the macOS copy the same way.
-//!
-//! When a difference is genuinely intended, add the key to `LINUX_ONLY_KEYS`
-//! with a comment explaining why.
 
 use serde_json::Value;
 
 const BASE_JSON: &str = include_str!("../tauri.conf.json");
 const LINUX_JSON: &str = include_str!("../tauri.linux.conf.json");
 
-/// Keys the Linux window object is allowed to differ on, or to introduce.
 const LINUX_ONLY_KEYS: &[&str] = &[
-    // false on Linux: the setup hook builds the main window from this same
-    // entry so it can decide transparency at runtime (see
-    // src/linux_window_frame.rs). Leaving it true would create a second
-    // window with the same label.
     "create",
 ];
 
@@ -83,8 +73,6 @@ fn linux_window_config_matches_base_except_for_intentional_keys() {
     );
 }
 
-/// The setup hook creates the Linux main window itself; if the config also
-/// created it, the second build would fail on the duplicate label.
 #[test]
 fn linux_main_window_is_built_by_the_setup_hook_not_the_config() {
     let linux = window_object(LINUX_JSON, "tauri.linux.conf.json");

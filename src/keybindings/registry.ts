@@ -1,8 +1,7 @@
 // Resolution + mutation helpers for keybindings.
 //
-// Effective bindings = user overrides (from settings.keybindings) layered over
-// the code-defined defaults. We store only the delta, so future default changes
-// still reach users who never customized a given command.
+// Effective bindings = user overrides layered over the code-defined defaults.
+// Only the delta is stored, so default changes still reach users who never customized.
 
 import { useAppStore } from '../stores/AppStore';
 import type { KeybindingOverrides } from '../types';
@@ -34,7 +33,6 @@ export function getEffectiveBindingsById(
   return cmd ? getEffectiveBindings(cmd, overrides) : [];
 }
 
-/** True when the command's effective bindings differ from its defaults. */
 export function isCustomized(cmd: BindableCommand, overrides = getOverrides()): boolean {
   if (cmd.reserved) return false;
   return overrides[cmd.id] !== undefined;
@@ -57,7 +55,6 @@ export interface BindingConflict {
   label: string;
 }
 
-/** Other (rebindable) commands in the same context already using `canonical`. */
 export function findConflicts(
   canonical: string,
   context: KeybindContext,
@@ -82,21 +79,18 @@ async function writeOverrides(mutate: (o: KeybindingOverrides) => void): Promise
   await state.updateSettings({ ...state.settings, keybindings: next });
 }
 
-/** Replace all bindings for a command. */
 export async function setBindings(id: string, bindings: string[]): Promise<void> {
   await writeOverrides((o) => {
     o[id] = bindings;
   });
 }
 
-/** Append one binding to a command (deduped). */
 export async function addBinding(id: string, canonical: string): Promise<void> {
   const current = getEffectiveBindingsById(id);
   if (current.includes(canonical)) return;
   await setBindings(id, [...current, canonical]);
 }
 
-/** Remove one binding from a command. */
 export async function removeBinding(id: string, canonical: string): Promise<void> {
   const current = getEffectiveBindingsById(id);
   await setBindings(
@@ -105,14 +99,12 @@ export async function removeBinding(id: string, canonical: string): Promise<void
   );
 }
 
-/** Drop the override for a command, restoring its defaults. */
 export async function resetBinding(id: string): Promise<void> {
   await writeOverrides((o) => {
     delete o[id];
   });
 }
 
-/** Clear every override, restoring all defaults. */
 export async function resetAllBindings(): Promise<void> {
   const state = useAppStore.getState();
   await state.updateSettings({ ...state.settings, keybindings: {} });

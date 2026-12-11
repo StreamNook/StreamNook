@@ -14,7 +14,6 @@ export interface Chord {
   key: string;
 }
 
-// Physical codes that carry no own glyph or want a friendly token.
 const CODE_TO_TOKEN: Record<string, string> = {
   Space: 'Space',
   Escape: 'Esc',
@@ -58,7 +57,6 @@ const MODIFIER_CODES = new Set([
   'OSRight',
 ]);
 
-/** True when the event is a lone modifier key press (Shift, Ctrl, ...). */
 export function isModifierEvent(e: KeyboardEvent): boolean {
   return (
     MODIFIER_CODES.has(e.code) ||
@@ -69,13 +67,12 @@ export function isModifierEvent(e: KeyboardEvent): boolean {
   );
 }
 
-/** Map a physical key code (+ fallback key) to a normalized token. */
 export function normalizeCode(code: string, key: string): string {
   if (code in CODE_TO_TOKEN) return CODE_TO_TOKEN[code];
-  if (code.startsWith('Key')) return code.slice(3); // KeyM -> M
-  if (code.startsWith('Digit')) return code.slice(5); // Digit1 -> 1
-  if (code.startsWith('Numpad')) return 'Num' + code.slice(6); // Numpad5 -> Num5
-  if (/^F\d{1,2}$/.test(code)) return code; // F1..F12
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Numpad')) return 'Num' + code.slice(6);
+  if (/^F\d{1,2}$/.test(code)) return code;
   if (key && key.length === 1) return key.toUpperCase();
   return key || code;
 }
@@ -106,8 +103,6 @@ export function eventToCanonical(e: KeyboardEvent): string {
   return chordToCanonical(eventToChord(e));
 }
 
-/** A chord is "complete" only once a non-modifier key is part of it. The
- *  recorder uses this to know when to stop capturing. */
 export function isCompleteChord(c: Chord): boolean {
   return c.key.length > 0 && !['Shift', 'Control', 'Alt', 'Meta'].includes(c.key);
 }
@@ -118,7 +113,6 @@ const PRETTY_WHOLE: Record<string, string> = {
   'Shift+,': '<',
 };
 
-/** Human-friendly rendering of a canonical chord (used in kbd chips). */
 export function canonicalToDisplay(canonical: string): string {
   if (PRETTY_WHOLE[canonical]) return PRETTY_WHOLE[canonical];
   return canonical.replace(/\bMeta\b/g, '⌘');

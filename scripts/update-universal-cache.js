@@ -1,34 +1,22 @@
 /**
- * Universal Cache Updater Script
- * 
- * This script runs via GitHub Actions to:
- * 1. Fetch global badges from Twitch API
- * 2. Fetch metadata for each badge from BadgeBase
- * 3. Update the universal cache manifest
- * 
- * Required GitHub Secrets:
- * - TWITCH_CLIENT_ID: Twitch API client ID
- * - TWITCH_CLIENT_SECRET: Twitch API client secret
+ * Universal cache updater: fetches global Twitch badges and BadgeBase metadata
+ * and updates the universal cache manifest. Runs in GitHub Actions and needs the
+ * TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET secrets.
  */
 
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
 
-// Configuration
-// UNIVERSAL_CACHE_DIR points at a checkout of the badge-cache branch in CI
-// (releases force-push main, which used to erase every cache commit).
+// UNIVERSAL_CACHE_DIR points at a checkout of the badge-cache branch in CI.
 const CACHE_DIR = process.env.UNIVERSAL_CACHE_DIR || path.join(__dirname, '..', 'universal-cache', 'main');
 const MANIFEST_PATH = path.join(CACHE_DIR, 'manifest.json');
 
 const TWITCH_CLIENT_ID = process.env.TWITCH_CLIENT_ID;
 const TWITCH_CLIENT_SECRET = process.env.TWITCH_CLIENT_SECRET;
 
-// Force refresh ALL badges (set via environment variable or CLI arg)
 const FORCE_REFRESH_ALL = process.env.FORCE_REFRESH_ALL === 'true' || process.argv.includes('--force-refresh');
 
-// Maximum age in days before forcing a refresh of badge metadata
-// Badges older than this will be refreshed to check for updates
 const MAX_CACHE_AGE_DAYS = 7;
 
 // Schema version for badge-metadata entries. Bump when scraper output changes
@@ -36,12 +24,8 @@ const MAX_CACHE_AGE_DAYS = 7;
 // on the next run regardless of age.
 const METADATA_SCHEMA_VERSION = 2;
 
-// Rate limiting for BadgeBase
 const BADGEBASE_DELAY_MS = 300;
 
-/**
- * Make an HTTPS GET request
- */
 function httpsGet(url, headers = {}) {
   return new Promise((resolve, reject) => {
     const urlObj = new URL(url);
@@ -72,9 +56,6 @@ function httpsGet(url, headers = {}) {
   });
 }
 
-/**
- * Make an HTTPS POST request
- */
 function httpsPost(url, body = '', headers = {}) {
   return new Promise((resolve, reject) => {
     const urlObj = new URL(url);
@@ -107,9 +88,6 @@ function httpsPost(url, body = '', headers = {}) {
   });
 }
 
-/**
- * Get Twitch app access token
- */
 async function getTwitchToken() {
   if (!TWITCH_CLIENT_ID || !TWITCH_CLIENT_SECRET) {
     throw new Error('TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET environment variables are required');
@@ -130,9 +108,6 @@ async function getTwitchToken() {
   return data.access_token;
 }
 
-/**
- * Fetch global badges from Twitch API
- */
 async function fetchTwitchBadges(token) {
   console.log('[Twitch] Fetching global badges...');
 
@@ -146,9 +121,6 @@ async function fetchTwitchBadges(token) {
   return data.data;
 }
 
-/**
- * Fetch badge metadata from BadgeBase
- */
 async function fetchBadgeMetadata(setId, versionId) {
   const url = `https://badgebase.co/badges/${setId}-v${versionId}/`;
 
@@ -162,16 +134,11 @@ async function fetchBadgeMetadata(setId, versionId) {
       more_info: extractMoreInfo(html),
     };
   } catch (error) {
-    // Badge might not exist on BadgeBase yet
     return null;
   }
 }
 
-/**
- * Extract date added from BadgeBase HTML
- */
 function extractDateAdded(html) {
-  // Pattern: "Date of addition" followed by a date
   const patterns = [
     /Date of addition[^<]*<\/span>\s*<span[^>]*>([^<]+)/i,
     /Date of addition[^<]*([0-9]{1,2}\s+\w+\s+[0-9]{4})/i,
@@ -188,9 +155,6 @@ function extractDateAdded(html) {
   return null;
 }
 
-/**
- * Extract usage stats from BadgeBase HTML
- */
 function extractUsageStats(html) {
   const match = html.match(/(\d+(?:,\d+)*)\s*users?\s*seen\s*with\s*this\s*badge/i);
   if (match) {
@@ -199,9 +163,6 @@ function extractUsageStats(html) {
   return null;
 }
 
-/**
- * Decode HTML entities (smart quotes/dashes) so more_info is clean text.
- */
 function htmlDecodeEntities(s) {
   return String(s)
     .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
@@ -214,9 +175,6 @@ function htmlDecodeEntities(s) {
     .replace(/&amp;/g, '&');
 }
 
-/**
- * Extract more info from BadgeBase HTML
- */
 function extractMoreInfo(html) {
   const match = html.match(/More Info From Us[\s\S]*?<div[^>]*class="[^"]*text[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
   if (match) {
@@ -243,23 +201,14 @@ function extractMoreInfo(html) {
   return null;
 }
 
-/**
- * Sleep for ms milliseconds
- */
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-/**
- * Get current timestamp in seconds
- */
 function getTimestamp() {
   return Math.floor(Date.now() / 1000);
 }
 
-/**
- * Load existing manifest or create new one
- */
 function loadManifest() {
   if (fs.existsSync(MANIFEST_PATH)) {
     try {
@@ -276,17 +225,11 @@ function loadManifest() {
   };
 }
 
-/**
- * Save manifest to file
- */
 function saveManifest(manifest) {
   fs.mkdirSync(CACHE_DIR, { recursive: true });
   fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2));
 }
 
-/**
- * Main function
- */
 async function main() {
   console.log('='.repeat(50));
   console.log('Universal Badge Cache Updater');
@@ -294,17 +237,13 @@ async function main() {
   console.log('='.repeat(50));
 
   try {
-    // Step 1: Get Twitch token
     const token = await getTwitchToken();
 
-    // Step 2: Fetch badges from Twitch
     const badgeSets = await fetchTwitchBadges(token);
 
-    // Step 3: Load existing manifest
     const manifest = loadManifest();
     console.log(`[Manifest] Loaded ${Object.keys(manifest.entries).length} existing entries`);
 
-    // Step 4: Store global badges
     const badgesData = {
       badges: { data: badgeSets },
       cached_at: getTimestamp(),
@@ -322,12 +261,10 @@ async function main() {
       },
     };
 
-    // Count badges
     let totalVersions = 0;
     badgeSets.forEach(set => totalVersions += set.versions.length);
     console.log(`[Badges] ${badgeSets.length} sets, ${totalVersions} total versions`);
 
-    // Step 5: Fetch metadata for each badge
     console.log('\n[Metadata] Fetching badge metadata...');
     if (FORCE_REFRESH_ALL) {
       console.log('[Metadata] ⚡ FORCE_REFRESH_ALL is enabled - will refresh ALL badges');
@@ -347,32 +284,25 @@ async function main() {
       for (const version of badgeSet.versions) {
         const metadataKey = `metadata:${badgeSet.set_id}-v${version.id}`;
 
-        // Check if we already have this metadata
         const existing = manifest.entries[metadataKey];
         let shouldFetch = true;
         let isRefresh = false;
 
         if (existing && existing.metadata && existing.data) {
-          // Check if we have valid metadata from badgebase
           if (existing.metadata.source === 'badgebase' && existing.data.date_added) {
-            // Check if force refresh is enabled
             if (FORCE_REFRESH_ALL) {
               shouldFetch = true;
               isRefresh = true;
             }
-            // Entry was written under an older schema; re-fetch so the new
-            // scraper output replaces it (e.g. ISO timestamps in more_info).
             else if ((existing.metadata.version || 1) < METADATA_SCHEMA_VERSION) {
               shouldFetch = true;
               isRefresh = true;
             }
-            // Check if the cache is older than MAX_CACHE_AGE_DAYS
             else if (existing.metadata.timestamp &&
               (currentTimestamp - existing.metadata.timestamp) > maxAgeSeconds) {
               shouldFetch = true;
               isRefresh = true;
             }
-            // Otherwise skip
             else {
               shouldFetch = false;
               skipped++;
@@ -384,12 +314,10 @@ async function main() {
           continue;
         }
 
-        // Fetch metadata from external source
         await sleep(BADGEBASE_DELAY_MS);
         const metadata = await fetchBadgeMetadata(badgeSet.set_id, version.id);
 
         if (metadata) {
-          // Check if more_info has changed (for logging purposes)
           const oldMoreInfo = existing?.data?.more_info;
           const newMoreInfo = metadata.more_info;
           const moreInfoChanged = isRefresh && oldMoreInfo !== newMoreInfo;
@@ -400,7 +328,7 @@ async function main() {
             data: metadata,
             metadata: {
               timestamp: getTimestamp(),
-              expiry_days: 0, // Never expire
+              expiry_days: 0,
               source: 'badgebase',
               version: METADATA_SCHEMA_VERSION,
             },
@@ -419,18 +347,15 @@ async function main() {
           }
         } else {
           failed++;
-          // Don't log every failed badge, we'll summarize at the end
         }
       }
     }
 
-    // Step 6: Assign positions based on date
     console.log('\n[Positions] Sorting badges by date...');
     const metadataEntries = Object.entries(manifest.entries)
       .filter(([_, entry]) => entry.metadata?.source === 'badgebase')
       .map(([id, entry]) => ({ id, entry }));
 
-    // Sort by date (newest first)
     metadataEntries.sort((a, b) => {
       const dateA = parseDate(a.entry.data?.date_added);
       const dateB = parseDate(b.entry.data?.date_added);
@@ -447,17 +372,14 @@ async function main() {
       return idA.localeCompare(idB);
     });
 
-    // Assign positions
     metadataEntries.forEach(({ id, entry }, index) => {
       manifest.entries[id].position = index;
     });
     console.log(`[Positions] Assigned positions to ${metadataEntries.length} badges`);
 
-    // Step 7: Update sync time and save
     manifest.last_sync = getTimestamp();
     saveManifest(manifest);
 
-    // Summary
     console.log('\n' + '='.repeat(50));
     console.log('Summary:');
     console.log(`  Total badge sets: ${badgeSets.length}`);
@@ -487,18 +409,9 @@ async function main() {
   }
 }
 
-/**
- * Parse date string to timestamp
- * Handles multiple formats:
- * - "12 November 2025" (full format)
- * - "Dec 1-12" or "Dec 1 - 12" (abbreviated month + day range)
- * - "Dec 06 – Dec 07" (full format with month on both sides)
- * - ISO format and other parseable formats
- */
 function parseDate(dateStr) {
   if (!dateStr) return 0;
   try {
-    // Month name mappings (full and abbreviated)
     const months = {
       'January': 0, 'February': 1, 'March': 2, 'April': 3,
       'May': 4, 'June': 5, 'July': 6, 'August': 7,
@@ -508,7 +421,6 @@ function parseDate(dateStr) {
       'Sep': 8, 'Oct': 9, 'Nov': 10, 'Dec': 11
     };
 
-    // Try to match "DD Month YYYY" format (e.g., "12 November 2025")
     const fullMatch = dateStr.match(/(\d{1,2})\s+(\w+)\s+(\d{4})/);
     if (fullMatch) {
       const day = parseInt(fullMatch[1], 10);
@@ -523,7 +435,6 @@ function parseDate(dateStr) {
       }
     }
 
-    // Try to match "Mon DD – Mon DD" format (e.g., "Dec 06 – Dec 07") - with en-dash or regular dash
     const fullRangeMatch = dateStr.match(/(\w{3})\s+(\d{1,2})\s*[–-]\s*(\w{3})\s+(\d{1,2})/);
     if (fullRangeMatch) {
       const startMonthAbbrev = fullRangeMatch[1];
@@ -538,7 +449,6 @@ function parseDate(dateStr) {
       }
     }
 
-    // Try to match abbreviated format "Mon D-D" or "Mon D - D" (e.g., "Dec 1-12" or "Dec 1 - 12")
     const abbrevMatch = dateStr.match(/(\w{3})\s+(\d{1,2})\s*[–-]\s*(\d{1,2})(?!\s*\w)/);
     if (abbrevMatch) {
       const monthAbbrev = abbrevMatch[1];
@@ -553,15 +463,13 @@ function parseDate(dateStr) {
       }
     }
 
-    // Try to match "Month YYYY" format (e.g., "May 2016", "November 2025")
-    // IMPORTANT: Must come BEFORE "Mon D" to prevent "2016" being parsed as day 20
+    // Must come BEFORE "Mon D" to prevent "2016" being parsed as day 20
     const monthYearMatch = dateStr.match(/^(\w+)\s+(\d{4})$/);
     if (monthYearMatch) {
       const monthName = monthYearMatch[1];
       const year = parseInt(monthYearMatch[2], 10);
 
       if (months.hasOwnProperty(monthName)) {
-        // Use the 1st day of the month for sorting
         const date = new Date(year, months[monthName], 1);
         if (!isNaN(date.getTime())) {
           return date.getTime();
@@ -569,7 +477,6 @@ function parseDate(dateStr) {
       }
     }
 
-    // Try to match "Mon D" format (e.g., "Dec 1")
     const singleDayMatch = dateStr.match(/(\w{3})\s+(\d{1,2})(?!\s*[–-])/);
     if (singleDayMatch) {
       const monthAbbrev = singleDayMatch[1];
@@ -584,7 +491,6 @@ function parseDate(dateStr) {
       }
     }
 
-    // Fallback: try parsing the date string directly
     const parsed = new Date(dateStr);
     return isNaN(parsed.getTime()) ? 0 : parsed.getTime();
   } catch {
@@ -592,5 +498,4 @@ function parseDate(dateStr) {
   }
 }
 
-// Run
 main();

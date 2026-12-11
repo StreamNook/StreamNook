@@ -2,7 +2,6 @@
 // Run this on https://www.twitch.tv/messages
 
 (async function () {
-    // Styled console logging
     const styles = {
         title: 'font-size: 16px; font-weight: bold; color: #a855f7; text-shadow: 0 0 10px #a855f755;',
         subtitle: 'font-size: 12px; color: #94a3b8;',
@@ -22,7 +21,6 @@
         return `[${'█'.repeat(filled)}${'░'.repeat(empty)}] ${current}/${total}`;
     };
 
-    // Clear console and show welcome banner
     console.clear();
     log('', '');
     log('  ✨ StreamNook Whisper Exporter', styles.title);
@@ -45,13 +43,11 @@
 
     const wait = ms => new Promise(r => setTimeout(r, ms));
 
-    // Find the whisper button
     const getWhisperNavButton = () => {
         const path = document.querySelector('path[d="M9.828 17 12 19.172 14.172 17H19V5H5v12h4.828ZM12 22l-3-3H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4l-3 3Z"]');
         return path ? (path.closest('button') || path.closest('[role="button"]')) : document.querySelector('[data-a-target="whisper-box-button"]');
     };
 
-    // Find conversation list
     const getList = () => {
         for (const el of document.querySelectorAll('.scrollable-area')) {
             if (el.querySelector('[class*="whispers-list-item"]')) return el;
@@ -59,7 +55,6 @@
         return null;
     };
 
-    // Ensure whisper UI is open
     const openUI = async () => {
         let list = getList();
         if (list?.offsetParent) return list;
@@ -77,14 +72,12 @@
         return getList();
     };
 
-    // Close open thread
     const closeThread = async () => {
         const btn = document.querySelector('button[aria-label="Close"][data-a-target^="thread-close-button"]');
         if (btn) { btn.click(); await wait(800); return true; }
         return false;
     };
 
-    // Detect current user
     try {
         const userMenu = document.querySelector('[data-a-target="user-menu-toggle"]');
         const img = userMenu?.querySelector('img');
@@ -95,9 +88,6 @@
         }
     } catch { }
 
-    // ═══════════════════════════════════════════════════════
-    // STEP 1: Initialize
-    // ═══════════════════════════════════════════════════════
     log('  📂 Step 1/4: Opening whispers panel...', styles.step);
 
     let listEl = await openUI();
@@ -111,9 +101,6 @@
     log('  ✓ Panel opened successfully', styles.success);
     log('', '');
 
-    // ═══════════════════════════════════════════════════════
-    // STEP 2: Find all conversations
-    // ═══════════════════════════════════════════════════════
     log('  🔍 Step 2/4: Finding your conversations...', styles.step);
 
     const usernames = [];
@@ -149,9 +136,6 @@
         return;
     }
 
-    // ═══════════════════════════════════════════════════════
-    // STEP 3: Export each conversation
-    // ═══════════════════════════════════════════════════════
     log('  📥 Step 3/4: Exporting messages...', styles.step);
     log('  ⏳ Please don\'t click anywhere while this runs', styles.info);
     log('', '');
@@ -168,7 +152,6 @@
         listEl = await openUI();
         if (!listEl) continue;
 
-        // Find user in list
         let target = null;
         listEl.scrollTop = 0;
         await wait(100);
@@ -189,17 +172,14 @@
 
         if (!target) continue;
 
-        // Open conversation
         (target.closest('[class*="whispers-list-item"]') || target).click();
 
-        // Wait for load
         for (let w = 0; w < 25; w++) {
             await wait(200);
             const h = document.querySelector('.thread-header span[title]');
             if (h?.getAttribute('title')?.toLowerCase() === user.toLowerCase()) break;
         }
 
-        // Scrape messages
         const messages = [];
         const threadBox = document.querySelector('.whispers-thread-messages__thread-box');
         const scroll = threadBox?.querySelector('.scrollable-area');
@@ -261,9 +241,6 @@
     log('', '');
     log(`  ✓ Exported ${totalMessages.toLocaleString()} messages`, styles.success);
 
-    // ═══════════════════════════════════════════════════════
-    // STEP 4: Download file
-    // ═══════════════════════════════════════════════════════
     log('', '');
     log('  💾 Step 4/4: Saving file...', styles.step);
 

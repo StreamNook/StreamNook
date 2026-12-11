@@ -21,7 +21,6 @@ const MALFORMED =
   'Release stopped: the list of iPhone work still to do could not be read (src/iphoneParityOwed.json).';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The rows of the list; throws when it is missing or not the expected shape. */
 function readOwed(file) {
   const rows = JSON.parse(fs.readFileSync(file || DEFAULT_FILE, 'utf8'));
   if (!Array.isArray(rows)) throw new Error('the list is not an array');
@@ -38,7 +37,6 @@ function readOwed(file) {
   return rows;
 }
 
-/** What the release prints while work is owed. */
 function refusal(rows) {
   return [
     'Release stopped: the iPhone app still needs these before StreamNook can ship:',
@@ -54,7 +52,6 @@ function overrideReason(env) {
   return raw.trim();
 }
 
-/** The exit code for one run; everything it says goes to stderr. */
 function run(argv, env) {
   let rows;
   try {

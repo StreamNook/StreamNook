@@ -2,15 +2,13 @@
 //
 // Every mounted ChatWidget registers a controller; the keybinding engine asks
 // for the one that should receive the shortcut: the pane under the pointer,
-// else the main-window widget, else the first registered. Mirrors the
-// chatModController pattern so the engine never reaches into chat internals.
+// else the main-window widget, else the first registered.
 
 export interface ChatSearchController {
   /** The widget the user is looking at (hovered, or the sole main widget). */
   isActive(): boolean;
   /** True for the main-window widget (no channel override). */
   isMain(): boolean;
-  /** Open (or focus) the search bar. */
   openSearch(): void;
   /** Close the search bar if open. Returns true when it was open. */
   closeSearch(): boolean;

@@ -17,18 +17,14 @@ export default tseslint.config(
       'react-refresh': reactRefresh,
     },
     rules: {
-      // === LOGGER ENFORCEMENT ===
-      // Ban raw console statements to enforce Logger usage
       'no-console': 'error',
-      
-      // === React Hook Rules ===
+
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': [
         'warn',
         { allowConstantExport: true },
       ],
-      
-      // === TypeScript Rules ===
+
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
       '@typescript-eslint/no-explicit-any': 'warn',
     },
@@ -77,7 +73,6 @@ export default tseslint.config(
       'react-hooks/refs': 'warn',
     },
   },
-  // Allow console in these specific files (they wrap console intentionally)
   {
     files: ['src/utils/logger.ts', 'src/services/logService.ts', 'src/utils/llDiagnostics.ts'],
     rules: {

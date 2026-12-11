@@ -43,7 +43,6 @@ describe('src/i18n/tauriBridge', () => {
     expect(order).toEqual(['listen', 'invoke']);
     expect(eventHandler).not.toBeNull();
 
-    // A live revision 2 event arrives before the initial revision 0 invoke resolves.
     eventHandler!({
       payload: {
         revision: 2,
@@ -66,7 +65,6 @@ describe('src/i18n/tauriBridge', () => {
     });
     await boot;
 
-    // Revision 0 must not overwrite revision 2.
     expect(getLocaleSnapshot().locale).toBe('ja');
     expect(getLocaleSnapshot().revision).toBe(2);
   });

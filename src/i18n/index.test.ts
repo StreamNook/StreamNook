@@ -48,7 +48,6 @@ describe('src/i18n', () => {
     expect(appliedFr).toBe(true);
     expect(t('setup-cta-get-started')).toBe('Commencer');
 
-    // Duplicate revision is ignored.
     const dup = __applyLocaleForTests({
       revision: 2,
       locale: 'en-US',
@@ -60,7 +59,6 @@ describe('src/i18n', () => {
     expect(dup).toBe(false);
     expect(t('setup-cta-get-started')).toBe('Commencer');
 
-    // Older revision is ignored.
     const stale = __applyLocaleForTests({
       revision: 1,
       locale: 'en-US',
@@ -72,7 +70,6 @@ describe('src/i18n', () => {
     expect(stale).toBe(false);
     expect(t('setup-cta-get-started')).toBe('Commencer');
 
-    // Partial FTL falls back to en-US for keys not present in the active bundle.
     const partial = __applyLocaleForTests({
       revision: 3,
       locale: 'fr',

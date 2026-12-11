@@ -5,8 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 // Satoshi is under Fontshare's ITF Free Font License, which forbids hosting the
 // file in a repository (and converting it). scripts/fetch-fonts.mjs fetches it
-// per machine at npm install instead. These tests keep it, and any other font
-// whose licence has not been read, out of git.
+// per machine at npm install instead.
 
 const root = join(__dirname, '..', '..', '..');
 

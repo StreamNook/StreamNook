@@ -3,12 +3,8 @@
 #
 #   bash scripts/linux-cef/build-local.sh [<git rev>]   (default HEAD)
 #
-# Builds the image from scripts/linux-cef/Dockerfile, exports the commit with
-# `git archive` (so another session's uncommitted edits never ride along), adds
-# the untracked .env the build reads, and runs build-appimage.sh in the image.
-# Everything lives under $WORK (default /root/sn-linux-cef): src/, target/
-# (kept warm between runs), cargo/ (registry cache), out/ (the AppImage).
-# Delete $WORK when done; `docker rmi streamnook-linux-cef` drops the image.
+# Exports the commit with `git archive` so uncommitted edits never ride along.
+# Everything lives under $WORK (default /root/sn-linux-cef); delete it when done.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)

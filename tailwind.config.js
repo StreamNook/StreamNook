@@ -1,6 +1,5 @@
 // CSS-variable color that supports opacity modifiers (bg-accent/20). A plain
-// 'var(...)' string silently generates NO css for modifier classes, which left
-// 300+ authored token tints dead until 2026-07-26.
+// 'var(...)' string silently generates NO css for modifier classes.
 const varColor = (cssVar) => ({ opacityValue }) =>
   opacityValue === undefined
     ? `var(${cssVar})`
@@ -30,8 +29,6 @@ const glassColor = (color) => ({ opacityValue }) =>
     ? color
     : `color-mix(in srgb, ${color} calc((${opacityValue} + (1 - ${opacityValue}) * (1 - var(--glass-strength, 1))) * 100%), transparent)`;
 
-// Theme colours by name, so the text/border family (varColor) and the
-// background family (underColor) are built from one list.
 const THEME_COLORS = {
   background: 'var(--color-background)',
   secondary: 'var(--color-background-secondary)',
@@ -99,8 +96,8 @@ module.exports = {
         default: 'var(--sn-cursor-default, default)',
         text: 'var(--sn-cursor-text, text)',
       },
-      // Theme-aware colors using CSS variables. `live` is the LIVE indicator
-      // red, pinned in globals.css and deliberately not themed.
+      // `live` is the LIVE indicator red, pinned in globals.css and deliberately
+      // not themed.
       colors: {
         ...mapValues(THEME_COLORS, (v) => varColor(v.slice(4, -1))),
         glass: mapValues(GLASS_COLORS, glassColor),
@@ -131,8 +128,6 @@ module.exports = {
           '0%': { opacity: '0', transform: 'translateY(-4px)' },
           '100%': { opacity: '1', transform: 'translateY(0)' },
         },
-        // Gentle fade + slight grow for overlays/modals so they ease in
-        // instead of snapping. Pairs with the house spring feel.
         'scale-in': {
           '0%': { opacity: '0', transform: 'scale(0.96)' },
           '100%': { opacity: '1', transform: 'scale(1)' },

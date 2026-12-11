@@ -10,7 +10,6 @@ import { Logger } from '../utils/logger';
 const SETTINGS_WAIT_CAP_MS = 300;
 
 const ProfileCardPage = () => {
-  // Parse URL parameters manually
   const params = new URLSearchParams(window.location.hash.split('?')[1]);
   const userId = params.get('userId') || '';
   const username = params.get('username') || '';
@@ -20,21 +19,15 @@ const ProfileCardPage = () => {
   const badges = JSON.parse(badgesStr);
   const channelId = params.get('channelId') || '';
   const channelName = params.get('channelName') || '';
-  // When opened from a context where the viewer can moderate this channel (e.g. the
-  // MultiChat blended feed), surface the card's Moderator Actions. The broadcaster
-  // target for those actions is this channel's id (channelId IS the broadcaster id).
   const isModerator = params.get('isModerator') === '1';
   const messageHistoryStr = params.get('messageHistory') || '[]';
   const messageHistory = JSON.parse(messageHistoryStr);
-  // Which platform this chatter is on. Absent defaults to Twitch, so a popout URL
-  // from before this existed still resolves correctly.
   const provider = (params.get('provider') || 'twitch') as ProviderId;
 
   // This window's own copy of the settings: loaded once, and reloaded whenever
-  // another window saves. Without it the card read defaults, so its toggles
-  // showed the wrong state and anything it saved started from an empty group.
-  // The card waits for that first load (or the cap, whichever comes first) so
-  // it opens on the half the settings ask for, never on a blank window.
+  // another window saves. The card waits for that first load (or the cap,
+  // whichever comes first) so it opens on the half the settings ask for, never
+  // on a blank window.
   const [settingsReady, setSettingsReady] = useState(false);
   useEffect(() => {
     let cancelled = false;
@@ -67,13 +60,10 @@ const ProfileCardPage = () => {
     };
   }, []);
 
-  // Enable window dragging
   useEffect(() => {
     const appWindow = getCurrentWindow();
-    
-    // Make the entire window draggable
+
     const handleMouseDown = async (e: MouseEvent) => {
-      // Only start drag if clicking on the header area, but not on the close button
       const target = e.target as HTMLElement;
       const isHeader = target.closest('.profile-card-header');
       const isCloseButton = target.closest('button');
@@ -107,8 +97,7 @@ const ProfileCardPage = () => {
           badges={badges}
           messageHistory={messageHistory}
           onClose={handleClose}
-          position={{ x: 0, y: 0 }} // Not used in window mode
-          channelId={channelId}
+          position={{ x: 0, y: 0 }}          channelId={channelId}
           channelName={channelName}
           isModerator={isModerator}
           broadcasterId={channelId}
