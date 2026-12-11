@@ -37,6 +37,7 @@ function answerEverything() {
       return { superseded: false, row: stream, stream: { url: `http://localhost/relay-${++n}.m3u8`, quality: 'best', ticket: n } };
     }
     if (cmd === 'watch_open_room') return { superseded: false, room: { login: 'zerator', latest_vod: null } };
+    if (cmd === 'kick_chat_history') return [];
     return undefined;
   });
 }
