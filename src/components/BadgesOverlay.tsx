@@ -1438,7 +1438,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
 
               <button
                 onClick={() => setActiveTab('chat-clients')}
-                className={`px-4 py-2 rounded-lg transition-all flex items-center gap-2 ${
+                className={`px-4 py-2 rounded-lg transition-all flex items-center gap-2 whitespace-nowrap shrink-0 ${
                   activeTab === 'chat-clients'
                     ? 'glass-button text-accent-on-surface shadow-[0_0_15px_rgba(var(--color-accent-rgb),0.25)]'
                     : 'text-textSecondary hover:text-textPrimary'
@@ -1451,14 +1451,14 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
 
               {/* Search Input. Hidden on StreamNook tab (static content, nothing to search) */}
               {activeTab !== 'streamnook' && (
-                <div className="relative ml-auto">
+                <div className="relative ml-auto shrink-0">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textSecondary" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={`Search ${activeTab === 'twitch-badges' ? 'badges' : activeTab === '7tv-badges' ? '7TV badges' : activeTab === 'bttv' ? 'BetterTTV badges' : activeTab === 'chat-clients' ? 'chat-client badges' : '7TV paints'}...`}
-                    className="w-56 pl-9 pr-3 py-2 glass-input text-sm text-textPrimary placeholder-textSecondary focus:outline-none transition-colors"
+                    placeholder={`Search ${activeTab === 'twitch-badges' ? 'badges' : activeTab === '7tv-badges' ? '7TV badges' : activeTab === 'bttv' ? 'BetterTTV badges' : activeTab === 'chat-clients' ? 'badges' : '7TV paints'}...`}
+                    className="w-48 pl-9 pr-3 py-2 glass-input text-sm text-textPrimary placeholder-textSecondary focus:outline-none transition-colors"
                   />
                 </div>
               )}
@@ -1517,7 +1517,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                   const nonBttv = chatClientBadges.filter(b => b.provider !== 'bttv');
                   if (nonBttv.length === 0) return null;
                   return (
-                    <div className="flex items-center gap-2 px-3 py-1.5 glass-badge">
+                    <div className="flex items-center gap-2 px-3 py-1.5 glass-badge whitespace-nowrap shrink-0">
                       <Check size={14} className="text-accent-on-surface" />
                       <span className="text-sm text-textPrimary">
                         <span className="font-semibold text-accent-on-surface">{nonBttv.filter(b => b.owned).length}</span>
