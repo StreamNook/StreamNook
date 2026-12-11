@@ -153,8 +153,8 @@ export function DropsPreviewCard({ drop: sent, channelName, percent }: Props) {
 function RewardTile({ image, kind, fallback }: { image?: string; kind?: string; fallback?: string }) {
   if (image && (kind === 'badge' || kind === 'emote')) {
     return (
-      <span className="drops-art flex h-12 w-12 shrink-0 items-center justify-center rounded-[11px]">
-        <img src={image} alt="" draggable={false} className="h-9 w-9 object-contain" />
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center">
+        <img src={image} alt="" draggable={false} className="h-10 w-10 object-contain" />
       </span>
     );
   }

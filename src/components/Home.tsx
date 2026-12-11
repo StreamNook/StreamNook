@@ -71,7 +71,7 @@ import { sevenTvIdForStream } from '../services/sevenTvPictures';
 import { useVisibleAvatarKeys } from '../hooks/useVisibleAvatarKeys';
 import { useTitleBarNavDensity } from '../hooks/useTitleBarNavDensity';
 import { Logger } from '../utils/logger';
-import { stopArgs, stopToast } from '../utils/dropsStop';
+import { stopArgs, stoppedCollectingToast, stopToast } from '../utils/dropsStop';
 import { useVisibleInterval } from '../utils/useVisibleInterval';
 import { gameBoxArt } from '../utils/boxArt';
 import { CardChip } from './ui/CardChip';
@@ -1020,7 +1020,7 @@ const Home = () => {
                 Logger.debug(`[Home] Stopped automation drops for ${campaign.name}`);
                 setActiveAutomationIds(new Set()); // Clear all automation IDs
                 useAppStore.getState().addToast(
-                    stopToast(useAppStore.getState().settings?.drops, `Stopped automation drops for ${campaign.game_name}`),
+                    stopToast(useAppStore.getState().settings?.drops, stoppedCollectingToast(campaign.game_name)),
                     'info',
                 );
             } catch (error) {

@@ -3646,11 +3646,10 @@ html[data-theme-tone='light'] .sn-sidebar-glass {
   background: linear-gradient(90deg, color-mix(in srgb, var(--color-success) 70%, black), color-mix(in srgb, var(--color-success) 80%, white));
   box-shadow: 0 0 8px color-mix(in srgb, var(--color-success) 50%, transparent);
 }
-/* A reward's picture: a dark ground for transparent art and a hairline, so
-   art drawn on black or on white both read as a tile. */
+/* A reward's picture floats as drawn: art with no border of its own (a ball, a
+   badge) gets no ground or ring around it (Brandon 2026-12-11). */
 .drops-art {
-  background-color: color-mix(in srgb, var(--color-background-tertiary) 70%, black);
-  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+  background-color: transparent;
 }
 /* The drawer's reward tiles and bars wear the glaze inside the drawer's glass
    (`glaze-inset` lights them: top edge, bounce, contact shadow, specular);
@@ -3684,13 +3683,13 @@ html[data-theme-tone='light'] .sn-sidebar-glass {
 .drops-tile.is-claimed .drops-art {
   opacity: 0.5;
 }
-/* The bar's stacked pictures of the other rewards: each overlaps the last and
-   is cut out of the bar by a ring of the glass's own tone. */
+/* The bar's stacked pictures of the other rewards: each overlaps the last,
+   cut out along its own outline in the glass's tone, never a square ring. */
 .drops-stack > * + * {
   margin-left: -6px;
 }
 .drops-stack > * {
-  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--color-background-tertiary) 80%, black);
+  filter: drop-shadow(-1.5px 0 0 color-mix(in srgb, var(--color-background-tertiary) 80%, black));
 }
 /* Over video in the full-screen chat column, the drawer keeps the flyout's
    near-opaque base under the liquid tint and the bar's glaze takes a heavy
@@ -8653,19 +8652,31 @@ html[data-os="linux"] .sn-sidebar-list {
 /* The campaign's rewards: earned ones step back, the one being earned is lit
    with an accent ring and a soft glow, the rest wait at a quieter level. */
 .drops-preview-tier {
+  position: relative;
   display: block;
-  border-radius: 6px;
-  opacity: 0.7;
-  transition: opacity 200ms ease, box-shadow 200ms ease;
+  opacity: 0.45;
+  transition: opacity 200ms ease;
 }
 .drops-preview-tier.is-claimed {
-  opacity: 0.35;
+  opacity: 0.25;
 }
 .drops-preview-tier.is-current {
   opacity: 1;
-  box-shadow:
-    0 0 0 1.5px var(--color-accent-on-surface),
-    0 0 10px color-mix(in srgb, var(--color-accent-on-surface) 40%, transparent);
+}
+.drops-preview-tier::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-accent-on-surface);
+  transform: translateX(-50%) scaleX(0);
+  transition: transform 200ms ease;
+}
+.drops-preview-tier.is-current::after {
+  transform: translateX(-50%) scaleX(1);
 }
 
 /* ============================================

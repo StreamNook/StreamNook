@@ -227,7 +227,7 @@ import { useDesktopMentionChatShown } from '../hooks/useChatSurfaceShown';
 import type { PinRoomRef } from '../utils/pinSurfaces';
 
 import { Logger } from '../utils/logger';
-import { stopArgs, stopToast } from '../utils/dropsStop';
+import { stopArgs, stoppedCollectingToast, stopToast } from '../utils/dropsStop';
 
 // Unsent composer text per channel key, for the per-channel draft restore.
 // Only non-empty drafts are kept, newest last, and at most MAX_CHAT_DRAFTS,
@@ -3599,7 +3599,7 @@ const ChatWidgetInner = ({
         setIsDropProgressing(false);
         return {
           ok: true,
-          message: stopToast(useAppStore.getState().settings?.drops, `Stopped collecting drops for ${game}`),
+          message: stopToast(useAppStore.getState().settings?.drops, stoppedCollectingToast(game)),
         };
       } catch (err) {
         Logger.error('[ChatWidget] Failed to stop collecting:', err);
