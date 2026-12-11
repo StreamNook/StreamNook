@@ -4,6 +4,7 @@
 
 import { useAppStore } from '../stores/AppStore';
 import { usemultiNookStore } from '../stores/multiNookStore';
+import { useStreamQueueStore } from '../stores/streamQueueStore';
 import { chatKey, dockView, setDockPanelOpen, showDockedChat, useChatDockStore } from '../stores/chatDockStore';
 import { streamProvider } from '../utils/streamProvider';
 import { WATCHABLE_PROVIDERS, type ProviderId } from '../types/providers';
@@ -214,6 +215,48 @@ function build(): BindableCommand[] {
       defaultBindings: ['Ctrl+Shift+W'],
       keywords: 'whispers dms direct messages inbox',
       run: () => app().setShowWhispersOverlay(true),
+    },
+    {
+      id: 'qa.openStreamQueue',
+      label: 'Open Stream Queue',
+      category: 'Navigation',
+      context: 'global',
+      defaultBindings: [],
+      keywords: 'stream queue up next playlist auto advance',
+      run: () => useStreamQueueStore.getState().setOpen(true),
+    },
+    {
+      id: 'qa.playNextInQueue',
+      label: 'Play next stream in queue',
+      category: 'Navigation',
+      context: 'global',
+      defaultBindings: [],
+      keywords: 'stream queue play next advance skip up next',
+      run: () => {
+        const q = useStreamQueueStore.getState();
+        if (q.items.length === 0) {
+          app().addToast('Your Stream Queue is empty', 'info');
+          return;
+        }
+        void q.playNext();
+      },
+    },
+    {
+      id: 'qa.clearStreamQueue',
+      label: 'Clear Stream Queue',
+      category: 'Navigation',
+      context: 'global',
+      defaultBindings: [],
+      keywords: 'stream queue clear empty remove all',
+      run: () => {
+        const q = useStreamQueueStore.getState();
+        if (q.items.length === 0) {
+          app().addToast('Your Stream Queue is already empty', 'info');
+          return;
+        }
+        void q.clear();
+        app().addToast('Stream Queue cleared', 'info');
+      },
     },
     {
       id: 'qa.refreshFollows',

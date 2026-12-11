@@ -33,6 +33,7 @@ import {
 } from '../components/settings/settingsTree';
 import { useChatUserStore } from '../stores/chatUserStore';
 import { useFollowsStore } from '../stores/followsStore';
+import { useStreamQueueStore } from '../stores/streamQueueStore';
 import { favoriteRefOf, isFavoriteNow, setFavoriteChannel } from './favoriteDoor';
 import { currentCategoryTarget } from './streamCategory';
 import { isSevenTvCosmeticsId, sevenTvIdForStream } from '../services/sevenTvPictures';
@@ -465,7 +466,7 @@ function automationAction(work: Promise<unknown>, done: string): void {
     });
 }
 
-function buildQuickActions(): PaletteItem[] {
+function buildQuickActions(queueCount: number): PaletteItem[] {
   const items: PaletteItem[] = [];
 
   items.push(
@@ -487,6 +488,40 @@ function buildQuickActions(): PaletteItem[] {
       icon: { kind: 'lucide', name: 'columns-2' },
       run: () => spawnMultiChat({}).catch((err) => Logger.error('[CommandPalette] openMultiChat failed:', err)),
     },
+    {
+      id: 'qa.openStreamQueue',
+      section: 'Quick Actions',
+      title: 'Open Stream Queue',
+      subtitle: 'View and reorder channels queued to play next',
+      keywords: 'stream queue up next playlist auto advance',
+      icon: { kind: 'lucide', name: 'list' },
+      run: () => useStreamQueueStore.getState().setOpen(true),
+    },
+    ...(queueCount > 0
+      ? [
+          {
+            id: 'qa.playNextInQueue',
+            section: 'Quick Actions' as const,
+            title: 'Play next in Stream Queue',
+            subtitle: 'Switch immediately to the next live queued channel',
+            keywords: 'stream queue play next advance skip up next',
+            icon: { kind: 'lucide' as const, name: 'skip-forward' as const },
+            run: () => void useStreamQueueStore.getState().playNext(),
+          },
+          {
+            id: 'qa.clearStreamQueue',
+            section: 'Quick Actions' as const,
+            title: 'Clear Stream Queue',
+            subtitle: 'Remove all queued channels',
+            keywords: 'stream queue clear empty remove all',
+            icon: { kind: 'lucide' as const, name: 'x' as const },
+            run: () => {
+              void useStreamQueueStore.getState().clear();
+              useAppStore.getState().addToast('Stream Queue cleared', 'info');
+            },
+          },
+        ]
+      : []),
     {
       id: 'qa.openDrops',
       section: 'Quick Actions',
@@ -1474,8 +1509,9 @@ function buildOwnChannelItems(): PaletteItem[] {
 export function getStaticItems(
   _localeRevision?: number,
   snippetSnapshot?: Pick<ReturnType<typeof useSnippetStore.getState>, 'customSnippets' | 'favoriteIds' | 'aliases'>,
+  queueCount: number = useStreamQueueStore.getState().items.length,
 ): PaletteItem[] {
-  const quick = buildQuickActions();
+  const quick = buildQuickActions(queueCount);
   const settings = buildSettingsItems();
   const snippets = getSnippetItems(snippetSnapshot);
   const pluginItems = getPluginPaletteItems();

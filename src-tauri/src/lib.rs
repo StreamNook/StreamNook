@@ -62,7 +62,7 @@ use commands::{
     link_preview::*, live_alerts::*, logs::*, media_glow::*, mod_log_storage::*, modroom::*, overlay_file::*, plugins::*,
     profile_cache::*, provider_browse::*,
     resub::*, session::*, settings::*, settings_fields::*, settings_lists::*, settings_extras::*, seventv::*, seventv_cosmetics::*,
-    seventv_cosmetics_fetch::*, smiley_style::*, sn_cosmetics::*, song_id::*, spellcheck::*, streamnook_api::*, streaming::*, subscriptions::*,
+    seventv_cosmetics_fetch::*, smiley_style::*, sn_cosmetics::*, song_id::*, spellcheck::*, stream_queue::*, streamnook_api::*, streaming::*, subscriptions::*,
     text_segments::*, twitch::*,
     universal_cache::*,
     user_profile::*, vod_progress::*, watch_session::*, watch_streak::*, whispers::*, mention_inbox::*, island_history::*, mention_pins::*, window_state::*,
@@ -2733,6 +2733,14 @@ pub fn run() {
             stream_manager_watch,
             get_reward_queue,
             search_raid_targets,
+            stream_queue_get,
+            stream_queue_add,
+            stream_queue_remove,
+            stream_queue_reorder,
+            stream_queue_clear,
+            stream_queue_set_options,
+            stream_queue_status,
+            stream_queue_pop_next,
             // Discord Rich Presence (desktop only)
             #[cfg(desktop)]
             discord_presence_preview,

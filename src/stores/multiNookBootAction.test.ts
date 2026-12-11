@@ -23,6 +23,7 @@ const app = vi.hoisted(() => ({
 vi.mock('./AppStore', () => ({
   useAppStore: Object.assign(vi.fn(), { getState: () => app.state, setState: vi.fn(), subscribe: vi.fn() }),
   registerMultiNookExitHook: vi.fn(),
+  registerMultiNookActiveHook: vi.fn(),
 }));
 vi.mock('../utils/settingsBroadcast', () => ({ patchSettings: vi.fn().mockResolvedValue(undefined) }));
 

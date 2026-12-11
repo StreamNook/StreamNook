@@ -16,6 +16,7 @@ import { useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore, ensureHomeSnapshotSync } from '../../stores/AppStore';
+import { initStreamQueueListener } from '../../stores/streamQueueStore';
 import {
   handleSeventvCosmeticUpdate,
   handleSeventvEmoteSetUpdate,
@@ -85,6 +86,8 @@ export function useMobileBoot(): void {
       if (isMounted) cleanupFunctions.push(fn);
       else fn();
     };
+
+    addCleanup(initStreamQueueListener());
 
     // False until a settings read has actually succeeded. A failed read must
     // not stop the boot (every listener below would go missing with it), but

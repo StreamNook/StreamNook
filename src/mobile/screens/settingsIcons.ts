@@ -187,6 +187,9 @@ const BY_TITLE: Record<string, LucideIcon> = {
   // Player
   'Stream switching': Shuffle,
   'Follow raids': Swords,
+  'Advance queue when stream ends': ListVideo,
+  'Switch queue if category changes': ArrowLeftRight,
+  'Skip offline queued streams': FastForward,
   'Stay in chat': MessageCircle,
   'AV1 & h265': Film,
   'Video codecs': Film,

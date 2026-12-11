@@ -1207,6 +1207,153 @@ impl Default for AutoSwitchSettings {
     }
 }
 
+pub const MAX_QUEUE_ITEMS: usize = 50;
+pub const PLAYABLE_QUEUE_PROVIDERS: [&str; 4] = ["twitch", "kick", "youtube", "tiktok"];
+
+fn default_provider_twitch() -> String {
+    "twitch".to_string()
+}
+
+pub fn is_playable_queue_provider(provider: &str) -> bool {
+    let lower = provider.trim().to_ascii_lowercase();
+    PLAYABLE_QUEUE_PROVIDERS.contains(&lower.as_str())
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct QueuedStream {
+    #[serde(default = "default_provider_twitch")]
+    pub provider: String,
+    pub login: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_image_url: Option<String>,
+    #[serde(default)]
+    pub added_at_ms: u64,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct StreamQueueSettings {
+    pub items: Vec<QueuedStream>,
+    pub advance_on_offline: bool,
+    pub advance_on_category_change: bool,
+    pub skip_offline: bool,
+}
+
+impl Default for StreamQueueSettings {
+    fn default() -> Self {
+        Self {
+            items: Vec::new(),
+            advance_on_offline: true,
+            advance_on_category_change: false,
+            skip_offline: true,
+        }
+    }
+}
+
+pub fn sanitize_queued_stream(mut item: QueuedStream) -> Option<QueuedStream> {
+    let raw_provider = item.provider.trim();
+    let provider = if raw_provider.is_empty() {
+        "twitch".to_string()
+    } else {
+        raw_provider.to_ascii_lowercase()
+    };
+    if !PLAYABLE_QUEUE_PROVIDERS.contains(&provider.as_str()) {
+        return None;
+    }
+    let user_id = item
+        .user_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
+    let mut login = crate::services::providers::key::normalize_channel(&provider, &item.login);
+    if provider == "youtube" {
+        if let Some(uid) = user_id.as_deref() {
+            if uid.starts_with("UC") && !login.starts_with("UC") {
+                login = uid.to_string();
+            }
+        }
+    }
+    if login.is_empty() {
+        return None;
+    }
+    item.provider = provider;
+    item.login = login;
+    item.user_id = user_id;
+    item.user_name = item
+        .user_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
+    item.profile_image_url = item
+        .profile_image_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
+    Some(item)
+}
+
+impl<'de> Deserialize<'de> for StreamQueueSettings {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        struct RawStreamQueueSettings {
+            #[serde(default)]
+            items: Vec<QueuedStream>,
+            #[serde(default = "default_true")]
+            advance_on_offline: bool,
+            #[serde(default)]
+            advance_on_category_change: bool,
+            #[serde(default = "default_true")]
+            skip_offline: bool,
+        }
+
+        let raw = RawStreamQueueSettings::deserialize(deserializer)?;
+        let mut seen = std::collections::HashSet::new();
+        let mut items = Vec::new();
+        for item in raw.items {
+            let Some(clean) = sanitize_queued_stream(item) else {
+                continue;
+            };
+            let primary = crate::services::providers::key::stream_key(&clean.provider, &clean.login)
+                .to_ascii_lowercase();
+            let alt = (clean.provider == "youtube")
+                .then(|| {
+                    clean
+                        .user_id
+                        .as_deref()
+                        .map(|u| crate::services::providers::key::stream_key("youtube", u).to_ascii_lowercase())
+                })
+                .flatten();
+            if seen.contains(&primary) || alt.as_ref().is_some_and(|k| seen.contains(k)) {
+                continue;
+            }
+            seen.insert(primary);
+            if let Some(alt_key) = alt {
+                seen.insert(alt_key);
+            }
+            items.push(clean);
+            if items.len() >= MAX_QUEUE_ITEMS {
+                break;
+            }
+        }
+        Ok(Self {
+            items,
+            advance_on_offline: raw.advance_on_offline,
+            advance_on_category_change: raw.advance_on_category_change,
+            skip_offline: raw.skip_offline,
+        })
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct CompactViewPreset {
     pub id: String,
@@ -1498,6 +1645,8 @@ pub struct Settings {
     pub last_seen_version: Option<String>,
     #[serde(default)]
     pub auto_switch: AutoSwitchSettings,
+    #[serde(default)]
+    pub stream_queue: StreamQueueSettings,
     #[serde(default = "default_theme")]
     pub theme: String,
     /// Interface font id (see FONT_OPTIONS on the frontend). Persisted so the
@@ -2353,6 +2502,7 @@ impl Default for Settings {
             live_notifications: LiveNotificationSettings::default(),
             last_seen_version: None,
             auto_switch: AutoSwitchSettings::default(),
+            stream_queue: StreamQueueSettings::default(),
             theme: default_theme(),
             font: None,
             font_custom: None,
@@ -3113,6 +3263,7 @@ impl Settings {
         // `chat_design` copy never moves or turns them back.
         self.chat_design.badge_order = authoritative.chat_design.badge_order.clone();
         self.chat_design.hidden_badge_providers = authoritative.chat_design.hidden_badge_providers.clone();
+        self.stream_queue.items = authoritative.stream_queue.items.clone();
     }
 
     /// The Pin mentions stamp (SN-284): set to `now_ms` when the saved switch

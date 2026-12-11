@@ -1468,6 +1468,34 @@ export interface AutoSwitchSettings {
   priority_channels?: string[];    // Ordered Twitch logins preferred when mode === 'followed_streams' (SN-760)
 }
 
+export interface QueuedStream {
+  provider: string;
+  login: string;
+  userId?: string;
+  userName?: string;
+  profileImageUrl?: string;
+  addedAtMs?: number;
+}
+
+export interface StreamQueueSettings {
+  items: QueuedStream[];
+  advance_on_offline: boolean;
+  advance_on_category_change: boolean;
+  skip_offline: boolean;
+}
+
+export interface QueuedStreamStatus {
+  key: string;
+  provider: string;
+  login: string;
+  isLive: boolean;
+  title?: string | null;
+  gameName?: string | null;
+  viewerCount?: number | null;
+  profileImageUrl?: string | null;
+  userName?: string | null;
+}
+
 // Compact View Presets
 export interface CompactViewPreset {
   id: string;              // Unique identifier (e.g., 'preset-1080x608' or 'custom-1')
@@ -2065,6 +2093,7 @@ export interface Settings {
   live_notifications?: LiveNotificationSettings;
   last_seen_version?: string;
   auto_switch?: AutoSwitchSettings;
+  stream_queue?: StreamQueueSettings;
   theme?: string; // Theme ID (e.g., 'winters-glass', 'dracula', 'nord')
   font?: string; // Interface font id (see FONT_OPTIONS in themes). Default 'satoshi'.
   font_custom?: string; // Typed family name used when font === 'custom'. Ignored otherwise.

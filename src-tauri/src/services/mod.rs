@@ -104,6 +104,7 @@ pub mod island_history;
 pub mod mention_pin_row;
 pub mod mention_pins;
 pub mod stream_manager;
+pub mod stream_queue;
 pub mod stream_tags;
 pub mod streamer_mode;
 pub mod suspicious_users;

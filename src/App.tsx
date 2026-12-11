@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useShallow } from 'zustand/react/shallow';
 import { IS_MOBILE, isMainWindow, isPortrait, onOrientationChange } from './utils/platform';
 import { initClipSession, useClipSessionStore } from './stores/clipSessionStore';
+import { initStreamQueueListener } from './stores/streamQueueStore';
 import MobileNav from './components/mobile/MobileNav';
 import { useAppStore, type SettingsTab } from './stores/AppStore';
 import { listenForSettingsUpdates } from './utils/settingsBroadcast';
@@ -1187,6 +1188,7 @@ function App() {
       unlistenSettingsSync = unlisten;
     });
     cleanupFunctions.push(() => unlistenSettingsSync?.());
+    cleanupFunctions.push(initStreamQueueListener());
 
     // Discord presence: this window's MultiNook grid and player, as raw facts
     // for Rust. Main window only (the feed checks), desktop only.

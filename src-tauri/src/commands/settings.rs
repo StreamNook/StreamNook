@@ -188,7 +188,11 @@ pub(crate) fn commit_settings_patch(
     after_settings_change(&settings, favorites_changed);
     write_settings_to_disk(&settings)?;
     flush_now_if_phone_idle();
+    let stream_queue_touched = keys.iter().any(|k| k == "stream_queue");
     let _ = app.emit(SETTINGS_UPDATED_EVENT, SettingsUpdated { source, keys });
+    if stream_queue_touched {
+        let _ = app.emit(crate::services::stream_queue::STREAM_QUEUE_CHANGED, &settings.stream_queue);
+    }
     if role_art_changed {
         // Every window's channel badge sets were built with the old choice.
         crate::services::ffz_room_badges::announce(None);
@@ -1281,7 +1285,11 @@ pub(crate) fn apply_imported_settings(
     // Immediate direct write, deliberately not debounced: the frontend reloads
     // right after this returns and must find the imported file on disk.
     write_settings_to_disk_sync(&imported)?;
+    let stream_queue_touched = keys.iter().any(|k| k == "stream_queue");
     let _ = app.emit(SETTINGS_UPDATED_EVENT, SettingsUpdated { source: None, keys });
+    if stream_queue_touched {
+        let _ = app.emit(crate::services::stream_queue::STREAM_QUEUE_CHANGED, &imported.stream_queue);
+    }
     if let Some(rev) = order_rev {
         let order = crate::services::badge_order::resolve(&imported.chat_design.badge_order);
         let _ = app.emit("badge-order-changed", crate::services::badge_order::changed_payload(order, rev, None));

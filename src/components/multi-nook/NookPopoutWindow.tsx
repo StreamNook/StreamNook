@@ -209,6 +209,9 @@ const NookPopoutWindow: React.FC = () => {
       setAllMuted(nextAllMuted);
       setSeed((prev) => {
         if (!prev) return incoming;
+        if (prev.provider !== incoming.provider || prev.channelLogin !== incoming.channelLogin) {
+          setAvailableQualities([]);
+        }
         return {
           ...prev,
           provider: incoming.provider,

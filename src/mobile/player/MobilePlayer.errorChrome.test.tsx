@@ -23,6 +23,7 @@ vi.mock('./useMobileHlsEngine', () => ({
 }));
 vi.mock('../../stores/AppStore', () => ({
   registerMultiNookExitHook: vi.fn(),
+  registerMultiNookActiveHook: vi.fn(),
   useAppStore: Object.assign(
     (selector: (s: Record<string, unknown>) => unknown) => selector(appStoreState),
     { getState: () => appStoreState },

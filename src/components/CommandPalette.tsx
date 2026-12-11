@@ -17,6 +17,7 @@ import { useChatUserStore } from '../stores/chatUserStore';
 import { useContextMenuStore } from '../stores/contextMenuStore';
 import { useFollowsStore } from '../stores/followsStore';
 import { useSnippetStore } from '../stores/snippetStore';
+import { useStreamQueueStore } from '../stores/streamQueueStore';
 import {
   getStaticItems,
   getFollowedItems,
@@ -159,6 +160,7 @@ function CommandPaletteDialog() {
   const snippetFavoritesVersion = useSnippetStore((s) => s.favoriteIds);
   const snippetAliasesVersion = useSnippetStore((s) => s.aliases);
   const snippetCustomVersion = useSnippetStore((s) => s.customSnippets);
+  const streamQueueCount = useStreamQueueStore((s) => s.items.length);
   const { revision: localeRevision } = useLocale();
 
   const queryRef = useRef('');
@@ -264,11 +266,15 @@ function CommandPaletteDialog() {
     if (!isOpen) return [];
     const followed = getFollowedItems(followedStreams, liveByKey);
     const chatters = getRecentChatterItems(chatUsersVersion);
-    const staticItems = getStaticItems(localeRevision, {
-      favoriteIds: snippetFavoritesVersion,
-      aliases: snippetAliasesVersion,
-      customSnippets: snippetCustomVersion,
-    });
+    const staticItems = getStaticItems(
+      localeRevision,
+      {
+        favoriteIds: snippetFavoritesVersion,
+        aliases: snippetAliasesVersion,
+        customSnippets: snippetCustomVersion,
+      },
+      streamQueueCount,
+    );
 
     if (!queryLower) {
       const recentIds = loadRecentCommandIds();
@@ -399,6 +405,7 @@ function CommandPaletteDialog() {
     snippetFavoritesVersion,
     snippetAliasesVersion,
     snippetCustomVersion,
+    streamQueueCount,
     localeRevision,
     isOpen,
   ]);

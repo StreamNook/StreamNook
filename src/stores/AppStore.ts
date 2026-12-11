@@ -986,6 +986,30 @@ export function raidFollowAllowed(s: Pick<AppState, 'currentStream' | 'streamUrl
   return !!s.currentStream && (!!s.streamUrl || s.isLoading);
 }
 
+interface QueueAdvanceEvent {
+  reason: 'category_change';
+  from_login: string;
+  old_game: string;
+  new_game: string;
+  stream: TwitchStream;
+  notice?: OfflineNotice | null;
+}
+
+export function canApplyQueueAdvance(
+  s: Pick<AppState, 'currentMediaType' | 'vodPlayback' | 'currentStream' | 'streamUrl' | 'isLoading' | 'streamOpenSeq'>,
+  fromLogin: string,
+  savedSeq: number,
+): boolean {
+  return (
+    !(isMultiNookActiveHook?.() ?? false) &&
+    s.currentMediaType === 'live' &&
+    !s.vodPlayback &&
+    s.currentStream?.user_login?.toLowerCase() === fromLogin.toLowerCase() &&
+    s.streamOpenSeq === savedSeq &&
+    raidFollowAllowed(s)
+  );
+}
+
 /** Subscribe once to the session's events, in the window that plays streams. */
 function ensureWatchSessionListeners(set: StoreSet, get: StoreGet): void {
   if (watchSessionListening) return;
@@ -1011,6 +1035,19 @@ function ensureWatchSessionListeners(set: StoreSet, get: StoreGet): void {
 
   void listen('watch-session://offline', () => {
     void get().handleStreamOffline();
+  });
+
+  void listen<QueueAdvanceEvent>('watch-session://queue-advance', async (event) => {
+    const payload = event.payload;
+    if (!payload?.stream || !payload.from_login) return;
+    const savedOpenSeq = get().streamOpenSeq;
+    if (!canApplyQueueAdvance(get(), payload.from_login, savedOpenSeq)) return;
+    if (payload.notice?.message) {
+      get().addToast(payload.notice.message, payload.notice.error ? 'error' : 'info');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    if (!canApplyQueueAdvance(get(), payload.from_login, savedOpenSeq)) return;
+    await get().startStream(payload.stream.user_login, payload.stream);
   });
 
   // Phones (SN-40): the v2 usher answered after the start returned. Applied
@@ -1180,6 +1217,7 @@ async function applyOfflineDecision(
         if (IS_MOBILE) {
           const name = ended.user_name || ended.user_login;
           await keepProviderChat(ended, `${name} went offline. Chat keeps running.`, set);
+          say(decision.notice);
           return;
         }
         await get().stopStream();
@@ -1272,6 +1310,10 @@ async function settleStop(): Promise<void> {
 let exitMultiNookIfActiveHook: (() => Promise<void> | void | null) | null = null;
 export function registerMultiNookExitHook(fn: () => Promise<void> | void | null): void {
   exitMultiNookIfActiveHook = fn;
+}
+let isMultiNookActiveHook: (() => boolean) | null = null;
+export function registerMultiNookActiveHook(fn: () => boolean): void {
+  isMultiNookActiveHook = fn;
 }
 /** The most recent rewind / back-to-live swap, so a superseded swap only
  *  releases the loader freeze it set itself. */

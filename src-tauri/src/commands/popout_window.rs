@@ -384,13 +384,24 @@ pub fn sync_nook_popout_seed(app: AppHandle, seed: NookPopoutSeed) -> Result<(),
     if !is_nook_slot_id(&seed.slot_id) {
         return Err(format!("not a valid MultiNook slot id: {}", seed.slot_id));
     }
-    let updated = {
+    let (prev_display, updated) = {
         let mut seeds = NOOK_POPOUT_SEEDS.lock().map_err(|e| e.to_string())?;
-        sync_nook_popout_seed_in(&mut seeds, &seed)
+        let prev = seeds
+            .get(&seed.slot_id)
+            .map(|s| s.channel_name.clone().unwrap_or_else(|| s.channel_login.clone()));
+        (prev, sync_nook_popout_seed_in(&mut seeds, &seed))
     };
     if let Some(updated) = updated {
         let label = format!("{}{}", Kind::NookPopout.prefix(), seed.slot_id);
-        if app.get_webview_window(&label).is_some() {
+        if let Some(win) = app.get_webview_window(&label) {
+            let display_name = updated
+                .channel_name
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .unwrap_or(&updated.channel_login);
+            if prev_display.as_deref() != Some(display_name) {
+                let _ = win.set_title(&format!("{display_name} - StreamNook"));
+            }
             let _ = app.emit_to(&label, "nook-popout-sync", &updated);
         }
     }

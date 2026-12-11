@@ -22,6 +22,7 @@ import { SegmentedControl } from '../ui/SegmentedControl';
 import { ScreenHeader } from '../ui/ScreenHeader';
 import { TitleCapsule, ViewMenu } from '../ui/TitleControls';
 import { InboxTitleButton } from '../mentions/InboxTitleButton';
+import { StreamQueueTitleButton } from '../ui/StreamQueueSheet';
 import { SearchField } from '../ui/SearchField';
 import { EmptyNote } from '../ui/EmptyNote';
 import type { ProviderCategory } from '../../types/providers';
@@ -308,6 +309,7 @@ export const BrowseScreen: React.FC = () => {
             <PlatformMenu options={[TWITCH_PLATFORM, KICK_PLATFORM]} value={platform} onChange={switchPlatform} />
           </TitleCapsule>
           {mode === 'live' && <ViewMenu value={view} onChange={setViewPersisted} />}
+          <StreamQueueTitleButton />
           <InboxTitleButton />
         </ScreenHeader>
         <div className="flex flex-col gap-2.5 px-4 pb-2">

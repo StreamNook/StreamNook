@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { patchSettings } from '../utils/settingsBroadcast';
-import { registerMultiNookExitHook, useAppStore, type StreamStartResult } from './AppStore';
+import { registerMultiNookActiveHook, registerMultiNookExitHook, useAppStore, type StreamStartResult } from './AppStore';
+import { queuedFromStream, registerMultiNookPlayNowHook, useStreamQueueStore } from './streamQueueStore';
 import { DEFAULT_MULTI_NOOK_LAYOUT, type AudioBoostSettings, MultiNookLayout, type MultiNookPipRect, MultiNookSlot, MultiNookPresetChannel, MultiNookRaid, MultiNookTileMeta, type NookPopoutSeed, TwitchStream } from '../types';
 import type { ProviderId } from '../types/providers';
 import { makeKey, parseKey } from '../utils/providerKey';
@@ -18,8 +19,25 @@ import type { PlaybackAdapt } from '../utils/linkAdapt';
  *  on every slots change, so this guards against re-invoking start_multi_nook for
  *  a tile that's already starting (which would otherwise re-attempt a slow/offline
  *  stream on each sibling that resolves). */
-const inFlightStarts = new Set<string>();
+const inFlightStarts = new Map<string, string>();
 const inFlightPopouts = new Set<string>();
+const inFlightQueueAdvance = new Set<string>();
+const categoryAdvanceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function clearCategoryAdvanceTimer(slotId: string): void {
+  const timer = categoryAdvanceTimers.get(slotId);
+  if (timer) {
+    clearTimeout(timer);
+    categoryAdvanceTimers.delete(slotId);
+  }
+}
+
+function clearAllCategoryAdvanceTimers(): void {
+  for (const timer of categoryAdvanceTimers.values()) {
+    clearTimeout(timer);
+  }
+  categoryAdvanceTimers.clear();
+}
 
 export const isGridVisible = (s: MultiNookSlot): boolean => !s.isMinimized && !s.poppedOut;
 
@@ -262,7 +280,9 @@ interface MultiNookState {
   popInSlot: (id: string) => Promise<void>;
   markSlotPoppedIn: (id: string) => void;
   applyPopoutAudio: (id: string, volume: number, muted: boolean) => void;
-  focusPopoutSlot: (id: string) => Promise<void>;
+  focusPopoutSlot: (id: string) => Promise<boolean>;
+  replaceSlotInPlace: (slotId: string, stream: TwitchStream) => Promise<void>;
+  advanceSlotFromQueue: (slotId: string, reason: 'offline' | 'category_change', detail?: string) => Promise<void>;
   setActiveChatChannelId: (id: string | null) => void;
   toggleChatPinned: () => void;
   toggleChatHidden: () => void;
@@ -341,46 +361,38 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
 
   batchLoadMissingStreams: async () => {
     const slots = get().slots;
-    // Skip tiles already loaded, already flagged offline, or with a start in flight.
     const missing = slots.filter((s) => !s.streamUrl && !s.loadError && !inFlightStarts.has(s.id));
     if (missing.length === 0) return;
 
-    missing.forEach((s) => inFlightStarts.add(s.id));
+    const expectedBySlot = new Map<string, string>();
+    missing.forEach((s) => {
+      const key = slotKey(s);
+      expectedBySlot.set(s.id, key);
+      inFlightStarts.set(s.id, key);
+    });
 
-    // Start each proxy independently and apply its result the moment it lands, so a
-    // single offline/unreachable stream can't hold up the rest of the grid. The
-    // post-load buffer stall this used to cause was NOT a contention problem (no
-    // stagger needed): the MultiNook relay wasn't rewriting Twitch's over-declared
-    // playlist targetduration, so hls.js under-polled and the buffer drained. That
-    // is fixed in the relay (multi_nook_server retarget_playlist), so tiles can
-    // cold-start together again.
     const { slots: all, maximizedSlotId } = get();
     await Promise.all(
       missing.map(async (slot) => {
+        const expectedKey = expectedBySlot.get(slot.id) ?? slotKey(slot);
         try {
           const slotProvider = slot.provider ?? 'twitch';
           const cap = wantedCap(slot, all, maximizedSlotId);
           const url = await invoke<string>('start_multi_nook', {
             streamId: slot.id,
-            // buildProviderUrl knows each platform's watch-URL shape and encodes
-            // the channel; the old hardcoded twitch.tv template is what made a
-            // Kick tile resolve the same-named TWITCH channel instead.
             url: buildProviderUrl(slotProvider, slot.channelLogin),
-            quality: slot.quality || 'best', // Per-tile quality (set via the focused tile's gear menu)
+            quality: slot.quality || 'best',
             provider: slotProvider,
-            // A small tile of a main layout: Rust holds it to the cap.
             small: cap !== null,
           });
-          // The tile was removed while its start was in flight: removeSlot only
-          // stops a tile that already has a url, so the relay this start just
-          // brought up is stopped here.
-          if (!get().slots.some((s) => s.id === slot.id)) {
-            void invoke('stop_multi_nook', { streamId: slot.id }).catch(() => {});
+          const cur = get().slots.find((s) => s.id === slot.id);
+          if (!cur || slotKey(cur) !== expectedKey) {
+            await invoke('stop_multi_nook', { streamId: slot.id }).catch(() => {});
             return;
           }
           set((state) => ({
             slots: state.slots.map((s) =>
-              s.id === slot.id
+              s.id === slot.id && slotKey(s) === expectedKey
                 ? {
                     ...s,
                     streamUrl: url,
@@ -393,67 +405,179 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
           }));
         } catch (err) {
           Logger.error(`Failed to start multi-nook proxy for ${slot.channelLogin}:`, err);
-          // Flag the tile offline so it shows the friendly overlay and the loader
-          // stops re-attempting it (retry is user-driven via retrySlot / resync).
-          set((state) => ({
-            slots: state.slots.map((s) => (s.id === slot.id ? { ...s, loadError: true } : s)),
-          }));
+          const cur = get().slots.find((s) => s.id === slot.id);
+          if (cur && slotKey(cur) === expectedKey) {
+            set((state) => ({
+              slots: state.slots.map((s) =>
+                s.id === slot.id && slotKey(s) === expectedKey ? { ...s, loadError: true } : s,
+              ),
+            }));
+          }
         } finally {
           inFlightStarts.delete(slot.id);
+          if (get().slots.some((s) => s.id === slot.id && slotKey(s) !== expectedKey && !s.streamUrl && !s.loadError)) {
+            void get().batchLoadMissingStreams();
+          }
         }
       }),
     );
-    // A tile still starting when its role changed (a layout switch during a
-    // cold start) was skipped by that reconcile; catch it now it is playing.
     void get().reconcileTileCaps();
+  },
+
+  replaceSlotInPlace: async (slotId: string, stream: TwitchStream) => {
+    clearCategoryAdvanceTimer(slotId);
+    const oldSlot = get().slots.find((s) => s.id === slotId);
+    if (!oldSlot) return;
+
+    await invoke('stop_multi_nook', { streamId: slotId }).catch(() => {});
+
+    const latestOld = get().slots.find((s) => s.id === slotId);
+    if (!latestOld) return;
+
+    if ((latestOld.provider ?? 'twitch') === 'twitch' && latestOld.channelId) {
+      void invoke('unregister_active_channel', { channelId: latestOld.channelId }).catch(() => {});
+    }
+
+    clearTileOnEnd(slotId);
+
+    const nextProvider = stream.provider && stream.provider !== 'twitch' ? stream.provider : undefined;
+    const replaced: MultiNookSlot = {
+      id: latestOld.id,
+      provider: nextProvider,
+      channelLogin: stream.user_login,
+      channelId: stream.user_id || undefined,
+      channelName: stream.user_name || stream.user_login,
+      profileImageUrl: stream.profile_image_url || undefined,
+      gameName: stream.game_name || undefined,
+      title: stream.title || undefined,
+      startedAt: stream.started_at || undefined,
+      volume: latestOld.volume,
+      muted: latestOld.muted,
+      heldMuted: latestOld.heldMuted,
+      isFocused: latestOld.isFocused,
+      isMinimized: latestOld.isMinimized,
+      poppedOut: latestOld.poppedOut,
+      offline: undefined,
+      quality: undefined,
+      streamUrl: undefined,
+      loadError: false,
+      tags: undefined,
+      broadcasterType: undefined,
+      startedCap: undefined,
+      raid: undefined,
+    };
+
+    const oldKey = slotKey(latestOld);
+    const nextKey = slotKey(replaced);
+    const prevActive = get().activeChatChannelId;
+    const shouldMoveChat = !!prevActive && asSlotKey(prevActive) === oldKey;
+
+    set((state) => ({
+      slots: state.slots.map((s) => (s.id === slotId ? replaced : s)),
+      ...(shouldMoveChat ? { activeChatChannelId: nextKey } : {}),
+    }));
+
+    if (!nextProvider && replaced.channelId) {
+      void invoke('register_active_channel', { channelId: replaced.channelId }).catch(() => {});
+    }
+
+    await get().saveSlots();
+    void get().batchLoadMissingStreams();
+  },
+
+  advanceSlotFromQueue: async (slotId: string, reason: 'offline' | 'category_change', detail?: string) => {
+    if (!get().isMultiNookActive) return;
+    const slot = get().slots.find((s) => s.id === slotId);
+    if (!slot || slot.isMinimized || inFlightQueueAdvance.has(slotId)) return;
+
+    const queue = useStreamQueueStore.getState();
+    const enabled = reason === 'offline' ? queue.advance_on_offline : queue.advance_on_category_change;
+    if (!enabled || queue.items.length === 0) return;
+
+    const originalSlotKey = slotKey(slot);
+    const fromName = slot.channelName || slot.channelLogin;
+    const excludeKeys = get().slots.flatMap((s) => [
+      slotKey(s),
+      ...(s.provider === 'youtube' && s.channelId ? [`youtube:${s.channelId}`] : []),
+    ]);
+
+    inFlightQueueAdvance.add(slotId);
+    try {
+      const stream = await invoke<TwitchStream | null>('stream_queue_pop_next', {
+        excludeKeys,
+        forceKey: null,
+      });
+      if (!stream) return;
+
+      const cur = get().slots.find((s) => s.id === slotId);
+      if (!get().isMultiNookActive || !cur || cur.isMinimized || slotKey(cur) !== originalSlotKey) {
+        await invoke('stream_queue_add', {
+          item: queuedFromStream(stream),
+          prepend: true,
+        }).catch(() => {});
+        return;
+      }
+
+      await get().replaceSlotInPlace(slotId, stream);
+      const toName = stream.user_name || stream.user_login;
+      const msg =
+        reason === 'category_change' && detail
+          ? `${fromName} switched to ${detail}. Loaded ${toName} from queue.`
+          : `${fromName} went offline. Loaded ${toName} from queue.`;
+      useAppStore.getState().addToast(msg, 'info');
+    } catch (err) {
+      Logger.warn(`[MultiNook] Failed to advance slot ${slotId} from queue:`, err);
+    } finally {
+      inFlightQueueAdvance.delete(slotId);
+    }
   },
 
   applySlotMetadata: (entries) => {
     const byLogin = new Map(entries.map((m) => [m.login.toLowerCase(), m]));
-    // Preserve object identity for every tile that didn't actually change: each
-    // cell is memoized on its slot's reference, so spreading unconditionally
-    // would re-render the whole grid on every report.
     let changed = false;
     let identityChanged = false;
+    const offlineAdvanceIds: string[] = [];
+    const categoryChanges: Array<{ slotId: string; expectedKey: string; oldGame: string; nextGame: string }> = [];
     const next = get().slots.map((s) => {
-      // Rust asks Helix about Twitch channels only; a provider tile keeps the
-      // metadata its own resolve gave it.
       if ((s.provider ?? 'twitch') !== 'twitch') return s;
       const m = byLogin.get(s.channelLogin.toLowerCase());
       if (!m) return s;
-      // The tile follows its channel. Live again (or live at last) while the
-      // tile shows the offline card: start it. Ended while playing (Rust holds
-      // one missed poll, so this is not a glitch): stop the relay and show the
-      // offline card. Only a live-to-offline edge stops a tile, so a channel
-      // that went live moments ago (Helix lists it late) is never cut off.
       const offline = !m.live;
       let { streamUrl, loadError } = s;
       if (m.live && s.loadError) {
         streamUrl = undefined;
         loadError = false;
       } else if (offline && s.offline === false) {
-        // The channel ended: its pause and own-channel hold go whether or not
-        // a player exists right now (a retry or quality change clears the URL).
         clearTileOnEnd(s.id);
         if (s.streamUrl) {
           void invoke('stop_multi_nook', { streamId: s.id }).catch(() => {});
           streamUrl = undefined;
           loadError = true;
         }
+        if (!s.isMinimized) {
+          offlineAdvanceIds.push(s.id);
+        }
       }
-      // Offline: no title (a stale live title on an offline tile is wrong),
-      // the last known category kept.
       const title = m.live ? m.title ?? undefined : undefined;
-      // Tags (SN-298): live with a list writes it, the slot's own array kept
-      // while equal so the tile's chip row keeps its state; live with null is
-      // "not known this round" (a signed-out read that failed), so the slot's
-      // stay; offline has none.
       const tags = !m.live ? undefined : m.tags == null ? s.tags : sameTags(s.tags, m.tags) ? s.tags : m.tags;
       const gameName = m.game_name ?? s.gameName;
+      if (
+        m.live &&
+        s.offline === false &&
+        !s.isMinimized &&
+        s.gameName &&
+        m.game_name &&
+        s.gameName.trim().toLowerCase() !== m.game_name.trim().toLowerCase()
+      ) {
+        categoryChanges.push({
+          slotId: s.id,
+          expectedKey: slotKey(s),
+          oldGame: s.gameName,
+          nextGame: m.game_name,
+        });
+      }
       const broadcasterType = m.broadcaster_type ?? s.broadcasterType;
       const startedAt = m.live ? (m.started_at || s.startedAt) : undefined;
-      // The saved identity: a fresh avatar (Twitch CDN URLs expire), and an id
-      // or name the slot never captured.
       const profileImageUrl = m.profile_image_url ?? s.profileImageUrl;
       const channelId = s.channelId || m.user_id || undefined;
       const channelName = s.channelName || m.display_name || undefined;
@@ -477,17 +601,23 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       changed = true;
       return { ...s, offline, streamUrl, loadError, title, tags, gameName, broadcasterType, startedAt, profileImageUrl, channelId, channelName };
     });
-    if (!changed) return;
-    set({ slots: next });
-    // Title, tags, category and partner mark are ephemeral; only a repaired
-    // identity is worth saving.
-    if (identityChanged) void get().saveSlots();
+    if (changed) {
+      set({ slots: next });
+      if (identityChanged) void get().saveSlots();
+    }
+    for (const id of offlineAdvanceIds) {
+      void get().advanceSlotFromQueue(id, 'offline');
+    }
+    for (const change of categoryChanges) {
+      scheduleSlotCategoryAdvance(change.slotId, change.expectedKey, change.oldGame, change.nextGame);
+    }
   },
 
   markSlotEnded: (slotId) => {
     const slot = get().slots.find((s) => s.id === slotId);
     if (!slot) return;
     if (slot.offline === true && slot.loadError === true && !slot.streamUrl && !slot.startedAt) return;
+    clearCategoryAdvanceTimer(slotId);
     clearTileOnEnd(slotId);
     if (slot.streamUrl) {
       void invoke('stop_multi_nook', { streamId: slot.id }).catch(() => {});
@@ -497,6 +627,9 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
         s.id === slotId ? { ...s, offline: true, streamUrl: undefined, loadError: true, startedAt: undefined } : s,
       ),
     }));
+    if (!slot.isMinimized) {
+      void get().advanceSlotFromQueue(slotId, 'offline');
+    }
   },
 
   patchSlotMeta: (slotId, patch) => {
@@ -506,9 +639,18 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     const title = patch.title ? patch.title : current.title;
     const gameName = patch.gameName ? patch.gameName : current.gameName;
     if (current.startedAt === startedAt && current.title === title && current.gameName === gameName) return;
+    const prevGame = current.gameName;
     set((state) => ({
       slots: state.slots.map((s) => (s.id === slotId ? { ...s, startedAt, title, gameName } : s)),
     }));
+    if (
+      !current.isMinimized &&
+      prevGame &&
+      patch.gameName &&
+      prevGame.trim().toLowerCase() !== patch.gameName.trim().toLowerCase()
+    ) {
+      scheduleSlotCategoryAdvance(slotId, slotKey(current), prevGame, patch.gameName);
+    }
   },
 
   loadPresetChannels: async (channels, mode, presetId) => {
@@ -899,7 +1041,7 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
         }
       }, 500);
     } else {
-      // Exiting multi-nook mode
+      clearAllCategoryAdvanceTimers();
       void invoke('close_all_nook_popout_windows').catch(() => {});
       try {
         await invoke('stop_all_multi_nooks');
@@ -1050,14 +1192,20 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     if (newSlot.channelId) {
        invoke('register_active_channel', { channelId: newSlot.channelId }).catch(() => {});
     }
-    // The mod view (EventSub channel.moderate) follows the chat connection now,
-    // wired in the Rust IRC service, so opening a tile's chat subscribes it
-    // automatically. No per-slot call needed here.
+
+    if (useStreamQueueStore.getState().items.length > 0) {
+      void invoke('stream_queue_remove', {
+        provider,
+        login: channelLogin,
+        userId: resolvedId || null,
+      }).catch(() => {});
+    }
 
     await saveSlots();
   },
 
   removeSlot: async (id: string) => {
+    clearCategoryAdvanceTimer(id);
     const { slots, saveSlots } = get();
     const slotToRemove = slots.find(s => s.id === id);
 
@@ -1286,14 +1434,17 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       (s) => s.streamUrl && !inFlightStarts.has(s.id) && (s.startedCap ?? null) !== wantedCap(s, slots, maximizedSlotId),
     );
     if (stale.length === 0) return;
-    stale.forEach((s) => inFlightStarts.add(s.id));
+    const expectedBySlot = new Map<string, string>();
+    stale.forEach((s) => {
+      const key = slotKey(s);
+      expectedBySlot.set(s.id, key);
+      inFlightStarts.set(s.id, key);
+    });
 
-    // Rust swaps a tile's stream in place on its own relay when the player can
-    // follow (same platform path, same codec family, same low-latency mode),
-    // so it keeps playing. Anything else gets a full restart.
-    const restart: MultiNookSlot[] = [];
+    const restart: Array<{ id: string; expectedKey: string }> = [];
     await Promise.all(
       stale.map(async (s) => {
+        const expectedKey = expectedBySlot.get(s.id) ?? slotKey(s);
         const cap = wantedCap(s, slots, maximizedSlotId);
         try {
           const provider = s.provider ?? 'twitch';
@@ -1305,37 +1456,44 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
             small: cap !== null,
           });
           if (outcome === 'swapped') {
-            set((state) => ({ slots: state.slots.map((x) => (x.id === s.id ? { ...x, startedCap: cap } : x)) }));
+            const cur = get().slots.find((x) => x.id === s.id);
+            if (cur && slotKey(cur) === expectedKey) {
+              set((state) => ({
+                slots: state.slots.map((x) =>
+                  x.id === s.id && slotKey(x) === expectedKey ? { ...x, startedCap: cap } : x,
+                ),
+              }));
+            }
             return;
           }
         } catch (e) {
           Logger.warn(`[MultiNook] Could not change ${s.id}'s quality in place; restarting it`, e);
         }
-        restart.push(s);
+        restart.push({ id: s.id, expectedKey });
       }),
     );
 
     await Promise.all(
-      restart.map((s) =>
-        invoke('stop_multi_nook', { streamId: s.id }).catch((e: unknown) =>
-          Logger.warn(`[MultiNook] Failed to stop ${s.id} before restarting at its new size`, e),
-        ),
-      ),
+      restart.map(({ id, expectedKey }) => {
+        const cur = get().slots.find((x) => x.id === id);
+        if (!cur || slotKey(cur) !== expectedKey) return Promise.resolve();
+        return invoke('stop_multi_nook', { streamId: id }).catch((e: unknown) =>
+          Logger.warn(`[MultiNook] Failed to stop ${id} before restarting at its new size`, e),
+        );
+      }),
     );
     stale.forEach((s) => inFlightStarts.delete(s.id));
-    // A tile cleared (a recovery's retry) while its quality change was running
-    // was skipped by the loader for the in-flight mark; start it now.
-    void get().batchLoadMissingStreams();
     if (restart.length > 0) {
-      // Clearing the URL hands the tile to the missing-stream loader, which
-      // starts it again under the cap its role now wants.
-      const ids = new Set(restart.map((s) => s.id));
+      const restartById = new Map(restart.map((r) => [r.id, r.expectedKey]));
       set((state) => ({
-        slots: state.slots.map((s) => (ids.has(s.id) ? { ...s, streamUrl: undefined, loadError: false } : s)),
+        slots: state.slots.map((s) => {
+          const expectedKey = restartById.get(s.id);
+          if (!expectedKey || slotKey(s) !== expectedKey) return s;
+          return { ...s, streamUrl: undefined, loadError: false };
+        }),
       }));
     }
-    // A role that changed again while this ran is caught by one more pass;
-    // with nothing stale it returns at once.
+    void get().batchLoadMissingStreams();
     void get().reconcileTileCaps();
   },
 
@@ -1556,14 +1714,16 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
     if (changed) set({ slots: nextSlots });
   },
 
-  focusPopoutSlot: async (id: string) => {
+  focusPopoutSlot: async (id: string): Promise<boolean> => {
     const slot = get().slots.find((s) => s.id === id);
-    if (!slot || !slot.poppedOut) return;
+    if (!slot || !slot.poppedOut) return false;
     const seed = buildPopoutSeed(slot, get().isAllMuted);
     try {
-      await invoke('open_nook_popout_window', { seed });
+      const outcome = await invoke<'opened' | 'focused' | 'limit_reached'>('open_nook_popout_window', { seed });
+      return outcome === 'focused' || outcome === 'opened';
     } catch (err) {
       Logger.warn(`[MultiNook] Failed to focus popout ${id}:`, err);
+      return false;
     }
   },
 
@@ -1660,9 +1820,114 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
   }
 }));
 
+function scheduleSlotCategoryAdvance(
+  slotId: string,
+  expectedSlotKey: string,
+  oldGame: string,
+  _nextGame: string,
+): void {
+  const queue = useStreamQueueStore.getState();
+  if (!queue.advance_on_category_change || queue.items.length === 0) return;
+  clearCategoryAdvanceTimer(slotId);
+  const timer = setTimeout(() => {
+    categoryAdvanceTimers.delete(slotId);
+    const state = usemultiNookStore.getState();
+    if (!state.isMultiNookActive) return;
+    const cur = state.slots.find((s) => s.id === slotId);
+    if (!cur || cur.isMinimized || cur.offline || slotKey(cur) !== expectedSlotKey) return;
+    if (!cur.gameName || cur.gameName.trim().toLowerCase() === oldGame.trim().toLowerCase()) return;
+    if (!useStreamQueueStore.getState().advance_on_category_change) return;
+    void state.advanceSlotFromQueue(slotId, 'category_change', cur.gameName);
+  }, 2000);
+  categoryAdvanceTimers.set(slotId, timer);
+}
+
 registerMultiNookExitHook(() => {
   const s = usemultiNookStore.getState();
   return s.isMultiNookActive ? s.toggleMultiNook() : null;
+});
+
+registerMultiNookActiveHook(() => usemultiNookStore.getState().isMultiNookActive);
+
+registerMultiNookPlayNowHook(async (item, forceKey) => {
+  const state = usemultiNookStore.getState();
+  if (!state.isMultiNookActive) return false;
+
+  const wantSlotKey = asSlotKey(forceKey);
+  const itemChannelKey = channelKey(item.login, (item.provider || 'twitch') as ProviderId);
+  const itemYoutubeId =
+    item.provider === 'youtube' ? (item.userId || (item.login.startsWith('UC') ? item.login : '')) : '';
+
+  const existing = state.slots.find((s) => {
+    const key = slotKey(s);
+    if (key === wantSlotKey || key === itemChannelKey) return true;
+    if (
+      itemYoutubeId &&
+      (s.provider ?? 'twitch') === 'youtube' &&
+      s.channelId &&
+      s.channelId.toLowerCase() === itemYoutubeId.toLowerCase()
+    ) {
+      return true;
+    }
+    return false;
+  });
+
+  if (existing) {
+    await invoke('stream_queue_remove', {
+      provider: item.provider,
+      login: item.login,
+      userId: item.userId ?? null,
+    }).catch(() => {});
+    if (useAppStore.getState().isHomeActive) {
+      useAppStore.getState().toggleHome();
+    }
+    if (existing.poppedOut) {
+      if (!(await state.focusPopoutSlot(existing.id))) {
+        await state.popInSlot(existing.id);
+      }
+    } else {
+      const latestBefore = usemultiNookStore.getState();
+      if (latestBefore.maximizedSlotId && latestBefore.maximizedSlotId !== existing.id) {
+        usemultiNookStore.setState({ maximizedSlotId: null });
+      }
+      if (existing.isMinimized) {
+        usemultiNookStore.getState().undockSlot(existing.id);
+      }
+      const cur = usemultiNookStore.getState().slots.find((s) => s.id === existing.id);
+      if (cur && !cur.isFocused) {
+        usemultiNookStore.getState().toggleFocusSlot(existing.id);
+      }
+    }
+    return true;
+  }
+
+  if (!useAppStore.getState().isHomeActive) {
+    const focused = state.slots.find((s) => isGridVisible(s) && s.isFocused);
+    if (focused) {
+      const stream = await invoke<TwitchStream | null>('stream_queue_pop_next', {
+        excludeKeys: [],
+        forceKey,
+      });
+      if (stream) {
+        await state.replaceSlotInPlace(focused.id, stream);
+      }
+      return true;
+    }
+    if (state.slots.length < 25) {
+      const stream = await invoke<TwitchStream | null>('stream_queue_pop_next', {
+        excludeKeys: [],
+        forceKey,
+      });
+      if (stream) {
+        await state.addSlot(stream.user_login, stream.provider ?? 'twitch');
+      }
+      return true;
+    }
+    useAppStore.getState().addToast('MultiNook grid is full', 'warning');
+    return true;
+  }
+
+  return false;
 });
 
 function popoutSyncSignature(slot: MultiNookSlot, allMuted: boolean): string {
@@ -1671,6 +1936,8 @@ function popoutSyncSignature(slot: MultiNookSlot, allMuted: boolean): string {
     ? `${raid.source_id}\u0000${raid.target_id}\u0000${raid.target_login}\u0000${raid.target_name}\u0000${raid.target_image ?? ''}\u0000${raid.target_title ?? ''}`
     : '';
   return [
+    slot.provider ?? 'twitch',
+    slot.channelLogin,
     slot.streamUrl ?? '',
     slot.title ?? '',
     slot.gameName ?? '',

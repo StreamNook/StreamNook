@@ -139,6 +139,7 @@ sn-registry-changed
 song-history-changed
 stream-manager-state
 stream-pulse://changed
+stream-queue://changed
 streamer-mode-changed
 streamer-went-live
 streamnook-settings-updated
@@ -160,6 +161,7 @@ user-history-message
 vertical-available
 watch-drops://changed
 watch-session://offline
+watch-session://queue-advance
 watch-session://reconnecting
 watch-session://redirect
 watch-session://reload

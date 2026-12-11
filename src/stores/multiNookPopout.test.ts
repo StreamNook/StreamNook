@@ -39,6 +39,7 @@ vi.mock('./AppStore', () => ({
     subscribe: vi.fn(),
   }),
   registerMultiNookExitHook: vi.fn(),
+  registerMultiNookActiveHook: vi.fn(),
 }));
 
 import { isGridVisible, usemultiNookStore, wantedCap } from './multiNookStore';

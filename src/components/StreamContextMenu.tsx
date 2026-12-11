@@ -7,6 +7,14 @@ import { favoriteRefOf, isFavoriteNow, setFavoriteChannel } from '../utils/favor
 import { useContextMenuStore } from '../stores/contextMenuStore';
 import { useAppStore } from '../stores/AppStore';
 import { usemultiNookStore } from '../stores/multiNookStore';
+import {
+    isChannelQueued,
+    isCurrentlyPlayingSoloStream,
+    isPlayableQueueProvider,
+    queuedFromStream,
+    useStreamQueueStore,
+} from '../stores/streamQueueStore';
+import { Queue } from 'phosphor-react';
 import { LayoutGrid, Heart, UserPlus, UserMinus, Loader2, Scissors, Copy, ClipboardPaste, Type, User, MessageSquarePlus, Share2, Check, SpellCheck, BookPlus, EyeOff, Eye } from 'lucide-react';
 import { Logger } from '../utils/logger';
 import { invoke } from '@tauri-apps/api/core';
@@ -82,7 +90,8 @@ const StreamContextMenuOpen: React.FC = () => {
     // the pointer. Anchoring `bottom` instead means the menu meets the pointer
     // at whatever height it happens to be, and grows away from it.
     const MENU_WIDTH = 200;
-    const ESTIMATED_HEIGHT = menuType === 'input' ? 220 : 310;
+    const queueItems = useStreamQueueStore((s) => s.items);
+    const ESTIMATED_HEIGHT = menuType === 'input' ? 220 : 350;
     const EDGE_GAP = 8;
 
     const viewportWidth = typeof window === 'undefined' ? 0 : window.innerWidth;
@@ -308,6 +317,27 @@ const StreamContextMenuOpen: React.FC = () => {
     const gridProvider = streamProvider(stream);
     const providerRefusal = gridRefusal(gridProvider);
     const canAddToGrid = hasRoomForMultiNook && !providerRefusal;
+    const canQueue = isPlayableQueueProvider(gridProvider);
+    const inQueue = canQueue && isChannelQueued(queueItems, stream);
+    const isPlayingNow = canQueue && !inQueue && isCurrentlyPlayingSoloStream(stream);
+
+    const handleToggleQueue = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (!canQueue || isPlayingNow) return;
+        const item = queuedFromStream(stream);
+        const queueStore = useStreamQueueStore.getState();
+        if (inQueue) {
+            void queueStore.remove(item.provider, item.login, item.userId);
+            useAppStore.getState().addToast(`Removed ${stream.user_name || stream.user_login} from queue`, 'info');
+        } else {
+            void queueStore.add(item).then((ok) => {
+                if (ok) {
+                    useAppStore.getState().addToast(`Added ${stream.user_name || stream.user_login} to queue`, 'info');
+                }
+            });
+        }
+        closeMenu();
+    };
 
     const handleFavorite = (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -496,6 +526,29 @@ const StreamContextMenuOpen: React.FC = () => {
                     <span>{t('ctx-add-multinook')}</span>
                 </button>
                 </Tooltip>
+
+                {canQueue && (
+                    <button
+                        type="button"
+                        onClick={handleToggleQueue}
+                        disabled={isPlayingNow}
+                        className={`flex items-center justify-between gap-2 px-2 py-2 rounded-lg text-sm font-medium transition-all w-full ${
+                            isPlayingNow
+                                ? 'text-textMuted opacity-55 cursor-not-allowed'
+                                : inQueue
+                                    ? 'text-accent hover:bg-white/[0.06]'
+                                    : 'text-textSecondary hover:text-white hover:bg-white/[0.06]'
+                        }`}
+                    >
+                        <span className="flex items-center gap-2">
+                            <Queue size={16} />
+                            <span>{inQueue ? 'Remove from queue' : 'Add to queue'}</span>
+                        </span>
+                        {isPlayingNow && (
+                            <span className="text-[11px] font-normal text-textMuted">Currently playing</span>
+                        )}
+                    </button>
+                )}
 
                 {/* Open chat in MultiChat — spawns a popout window pre-loaded
                     with this channel. Doesn't start the stream; chat only. */}

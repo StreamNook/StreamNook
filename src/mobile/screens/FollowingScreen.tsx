@@ -20,6 +20,7 @@ import { ScreenHeader } from '../ui/ScreenHeader';
 import { useT } from '../../i18n';
 import { TitleCapsule, ViewMenu } from '../ui/TitleControls';
 import { InboxTitleButton } from '../mentions/InboxTitleButton';
+import { StreamQueueTitleButton } from '../ui/StreamQueueSheet';
 import { GlassHeart } from '../ui/menuIcons';
 import { RecapFollowingCard } from '../recap/RecapFollowingCard';
 
@@ -161,6 +162,7 @@ export const FollowingScreen: React.FC = () => {
           </TitleCapsule>
         )}
         <ViewMenu value={view} onChange={setViewPersisted} />
+        <StreamQueueTitleButton />
         <InboxTitleButton />
       </ScreenHeader>
       <PullToRefresh

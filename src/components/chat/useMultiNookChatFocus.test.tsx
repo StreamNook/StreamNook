@@ -8,6 +8,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(undef
 vi.mock('../../stores/AppStore', () => ({
   useAppStore: Object.assign(vi.fn(), { getState: () => ({ settings: {}, addToast: () => {} }), setState: vi.fn(), subscribe: vi.fn() }),
   registerMultiNookExitHook: vi.fn(),
+  registerMultiNookActiveHook: vi.fn(),
 }));
 vi.mock('../../utils/settingsBroadcast', () => ({ patchSettings: vi.fn().mockResolvedValue(undefined) }));
 

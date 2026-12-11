@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { LayoutGrid, MessagesSquare, Undo2 } from 'lucide-react';
+import { Queue } from 'phosphor-react';
 
 import { useAppStore } from '../../stores/AppStore';
 import { usemultiNookStore } from '../../stores/multiNookStore';
+import { useStreamQueueStore } from '../../stores/streamQueueStore';
 import { Logger } from '../../utils/logger';
 import { fitCount } from '../../utils/fitNumber';
 import { Tooltip } from '../ui/Tooltip';
+import { StreamQueuePopover } from '../StreamQueuePopover';
 
 /**
  * The two window actions that live in the title bar.
@@ -269,6 +272,39 @@ export const MultiChatButton = () => {
                 )}
             </button>
         </Tooltip>
+    );
+};
+
+export const StreamQueueButton = () => {
+    const count = useStreamQueueStore((s) => s.items.length);
+    const isOpen = useStreamQueueStore((s) => s.isOpen);
+    const toggleOpen = useStreamQueueStore((s) => s.toggleOpen);
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    const active = isOpen || count > 0;
+
+    return (
+        <>
+            <Tooltip content="Stream Queue" side="bottom" disabled={isOpen}>
+                <button
+                    ref={buttonRef}
+                    type="button"
+                    onClick={toggleOpen}
+                    aria-label="Stream Queue"
+                    aria-expanded={isOpen}
+                    aria-haspopup="dialog"
+                    data-tauri-drag-region="false"
+                    className={`titlebar-icon-btn relative ${active ? 'is-active' : ''}`}
+                >
+                    <Queue size={17} />
+                    {count > 0 && (
+                        <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full glass-button !bg-accent/30 text-[9px] font-extrabold text-white tabular-nums !shadow-[0_2px_10px_rgba(var(--color-accent-rgb),0.35),inset_0_1px_rgba(255,255,255,0.2)] z-50">
+                            {fitCount(count, 9)}
+                        </span>
+                    )}
+                </button>
+            </Tooltip>
+            <StreamQueuePopover anchorRef={buttonRef} />
+        </>
     );
 };
 

@@ -269,6 +269,27 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   },
   {
     tab: 'Player',
+    section: 'Auto-Switch',
+    sectionId: 'settings-section-auto-switch',
+    title: 'Advance queue when stream ends',
+    description: 'Automatically load the next channel in your Stream Queue when the current stream goes offline. Up next, stream queue, auto advance.'
+  },
+  {
+    tab: 'Player',
+    section: 'Auto-Switch',
+    sectionId: 'settings-section-auto-switch',
+    title: 'Switch queue if category changes',
+    description: 'Automatically advance to the next channel in your Stream Queue if the streamer switches to a different game or category. Drop farming, game switch.'
+  },
+  {
+    tab: 'Player',
+    section: 'Auto-Switch',
+    sectionId: 'settings-section-auto-switch',
+    title: 'Skip offline queued streams',
+    description: 'Pass over offline channels in your Stream Queue until a live stream is found, leaving offline entries in place. Live only.'
+  },
+  {
+    tab: 'Player',
     section: 'Offline Chat',
     sectionId: 'settings-section-offline-chat',
     title: 'Offline Chat',

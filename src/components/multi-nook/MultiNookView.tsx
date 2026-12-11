@@ -335,22 +335,32 @@ export const MultiNookView: React.FC = () => {
 
   const hydratedNonTwitchRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    const byId = new Map(slots.map((s) => [s.id, s]));
-    for (const id of Array.from(hydratedNonTwitchRef.current)) {
-      const slot = byId.get(id);
-      if (!slot || slot.offline || slot.loadError) {
-        hydratedNonTwitchRef.current.delete(id);
+    const activeTokens = new Set<string>();
+    for (const s of slots) {
+      if (!s.offline && !s.loadError) {
+        activeTokens.add(`${s.id}:${makeKey(s.provider ?? 'twitch', s.channelLogin)}`);
+      }
+    }
+    for (const token of Array.from(hydratedNonTwitchRef.current)) {
+      if (!activeTokens.has(token)) {
+        hydratedNonTwitchRef.current.delete(token);
       }
     }
     for (const s of slots) {
-      if ((s.provider ?? 'twitch') !== 'twitch' && !s.offline && !s.loadError && !s.startedAt && !hydratedNonTwitchRef.current.has(s.id)) {
-        hydratedNonTwitchRef.current.add(s.id);
+      const slotCompositeKey = makeKey(s.provider ?? 'twitch', s.channelLogin);
+      const token = `${s.id}:${slotCompositeKey}`;
+      if ((s.provider ?? 'twitch') !== 'twitch' && !s.offline && !s.loadError && !s.startedAt && !hydratedNonTwitchRef.current.has(token)) {
+        hydratedNonTwitchRef.current.add(token);
         const slotId = s.id;
         void invoke<{ started_at?: string; is_live?: boolean; title?: string; game_name?: string }>(
           'provider_channel_meta',
           { provider: s.provider, channel: s.channelLogin },
         )
           .then((meta) => {
+            const cur = usemultiNookStore.getState().slots.find((item) => item.id === slotId);
+            if (!cur || makeKey(cur.provider ?? 'twitch', cur.channelLogin) !== slotCompositeKey) {
+              return;
+            }
             if (meta?.is_live !== false) {
               patchSlotMeta(slotId, {
                 startedAt: meta?.started_at || undefined,

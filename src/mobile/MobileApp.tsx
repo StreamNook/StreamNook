@@ -48,6 +48,7 @@ import { installMentionInbox } from './mentions/mentionInbox';
 import { SongsScreen } from './screens/SongsScreen';
 import { installWhisperInbox } from './whispers/whisperInbox';
 import { MobileClipSheet } from './watch/MobileClipSheet';
+import { StreamQueueSheet } from './ui/StreamQueueSheet';
 import { MobileClipEditor } from './watch/MobileClipEditor';
 import { MobileChannelSheet } from './watch/MobileChannelSheet';
 import { ChannelHoldSheet } from './ui/ChannelHold';
@@ -309,6 +310,7 @@ const MobileApp: React.FC = () => {
           {/* A held card's sheet: one for every card, so a card that moves or
               goes away after a press never takes the sheet with it. */}
           <ChannelHoldSheet />
+          <StreamQueueSheet />
           {/* A badge tapped anywhere: rows, the +N fold, profiles. */}
           <BadgeSheet />
         </>

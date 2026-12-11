@@ -133,6 +133,10 @@ const PlayerSettings = () => {
   const autoSwitchRaid = autoSwitch?.auto_redirect_on_raid ?? true;
   const autoSwitchOfflineChat = autoSwitch?.stay_in_offline_chat ?? false;
   const autoSwitchPriority = autoSwitch?.priority_channels ?? [];
+  const streamQueue = settings.stream_queue;
+  const queueAdvanceOnOffline = streamQueue?.advance_on_offline ?? true;
+  const queueAdvanceOnCategory = streamQueue?.advance_on_category_change ?? false;
+  const queueSkipOffline = streamQueue?.skip_offline ?? true;
   const [priorityDraft, setPriorityDraft] = useState('');
   const followedStreams = useAppStore((s) => s.followedStreams);
   const videoPlayer = settings.video_player;
@@ -205,6 +209,19 @@ const PlayerSettings = () => {
         auto_redirect_on_raid: autoSwitchRaid,
         stay_in_offline_chat: autoSwitchOfflineChat,
         priority_channels: autoSwitchPriority,
+        ...patch,
+      },
+    });
+  };
+
+  const setStreamQueue = (patch: Partial<NonNullable<typeof streamQueue>>) => {
+    updateSettings({
+      ...settings,
+      stream_queue: {
+        items: streamQueue?.items ?? [],
+        advance_on_offline: queueAdvanceOnOffline,
+        advance_on_category_change: queueAdvanceOnCategory,
+        skip_offline: queueSkipOffline,
         ...patch,
       },
     });
@@ -432,6 +449,42 @@ const PlayerSettings = () => {
             <Toggle
               enabled={autoSwitchRaid}
               onChange={() => setAutoSwitch({ auto_redirect_on_raid: !autoSwitchRaid })}
+            />
+          }
+        />
+
+        <SettingsRow
+          title="Advance queue when stream ends"
+          onReset={resetFor(['stream_queue.advance_on_offline', true])}
+          description="Automatically load the next channel in your Stream Queue when the current stream goes offline."
+          control={
+            <Toggle
+              enabled={queueAdvanceOnOffline}
+              onChange={() => setStreamQueue({ advance_on_offline: !queueAdvanceOnOffline })}
+            />
+          }
+        />
+
+        <SettingsRow
+          title="Switch queue if category changes"
+          onReset={resetFor(['stream_queue.advance_on_category_change', false])}
+          description="Automatically advance to the next channel in your Stream Queue if the streamer switches to a different game or category."
+          control={
+            <Toggle
+              enabled={queueAdvanceOnCategory}
+              onChange={() => setStreamQueue({ advance_on_category_change: !queueAdvanceOnCategory })}
+            />
+          }
+        />
+
+        <SettingsRow
+          title="Skip offline queued streams"
+          onReset={resetFor(['stream_queue.skip_offline', true])}
+          description="Pass over offline channels in your Stream Queue until a live stream is found, leaving offline entries in place."
+          control={
+            <Toggle
+              enabled={queueSkipOffline}
+              onChange={() => setStreamQueue({ skip_offline: !queueSkipOffline })}
             />
           }
         />

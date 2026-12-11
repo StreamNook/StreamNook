@@ -1,9 +1,10 @@
 // Quality picker as a bottom sheet. Same store round-trip as the desktop menu:
 // AppStore.availableQualities -> changeStreamQuality (the backend restarts the
 // loopback stream at the chosen quality).
-import React, { useState } from 'react';
-import { Check } from 'phosphor-react';
+import React, { useRef, useState } from 'react';
+import { Check, Queue } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
+import { useStreamQueueStore } from '../../stores/streamQueueStore';
 import { MobileSheet } from '../ui/MobileSheet';
 import { qualityLabel as menuLabel } from '../../utils/quality';
 import { SleepTimerSection } from './SleepTimerSection';
@@ -41,6 +42,8 @@ export const QualitySheet: React.FC<{ open: boolean; onClose: () => void }> = ({
   const savedQuality = useAppStore((s) => s.settings.quality);
   // The rendition Auto plays right now, as Rust's link governor names it.
   const autoQuality = useAppStore((s) => s.autoQuality);
+  const queueCount = useStreamQueueStore((s) => s.items.length);
+  const openQueueOnExitRef = useRef(false);
   const [selected, setSelected] = useState<string | null>(null);
 
   // What is actually in effect: this session's pick if there was one, else the
@@ -54,8 +57,23 @@ export const QualitySheet: React.FC<{ open: boolean; onClose: () => void }> = ({
     void changeStreamQuality(quality);
   };
 
+  const openStreamQueue = () => {
+    openQueueOnExitRef.current = true;
+    onClose();
+  };
+
   return (
-    <MobileSheet open={open} onClose={onClose} title="Quality">
+    <MobileSheet
+      open={open}
+      onClose={onClose}
+      onExited={() => {
+        if (openQueueOnExitRef.current) {
+          openQueueOnExitRef.current = false;
+          useStreamQueueStore.getState().setOpen(true);
+        }
+      }}
+      title="Quality"
+    >
       {availableQualities.length === 0 ? (
         <div className="py-6 text-center text-sm text-textMuted">
           Quality options appear once the stream loads.
@@ -95,6 +113,21 @@ export const QualitySheet: React.FC<{ open: boolean; onClose: () => void }> = ({
         </div>
       )}
       <SleepTimerSection />
+      <div className="mt-2 border-t border-white/[0.08] pt-2">
+        <button
+          type="button"
+          onClick={openStreamQueue}
+          className="sn-touch flex w-full items-center justify-between px-2 text-[15px] text-textPrimary active:opacity-70"
+        >
+          <span className="flex items-center gap-2.5">
+            <Queue size={18} className="text-textSecondary" />
+            <span>Stream Queue</span>
+          </span>
+          <span className="text-[13px] font-semibold text-textMuted tabular-nums">
+            {queueCount > 0 ? `${queueCount} queued` : 'Empty'}
+          </span>
+        </button>
+      </div>
     </MobileSheet>
   );
 };

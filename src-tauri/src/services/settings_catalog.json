@@ -58,6 +58,59 @@
   },
   {
    "page": "player",
+   "section": "Auto-Switch",
+   "title": "Advance queue when stream ends",
+   "paths": [
+    "stream_queue.advance_on_offline"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Automatically load the next channel in your Stream Queue when the current stream goes offline.",
+   "aliases": [
+    "stream queue",
+    "queue",
+    "up next",
+    "offline queue",
+    "auto advance"
+   ]
+  },
+  {
+   "page": "player",
+   "section": "Auto-Switch",
+   "title": "Switch queue if category changes",
+   "paths": [
+    "stream_queue.advance_on_category_change"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Automatically advance to the next channel in your Stream Queue if the streamer switches to a different game or category.",
+   "aliases": [
+    "stream queue",
+    "queue",
+    "category switch",
+    "game change",
+    "drops"
+   ]
+  },
+  {
+   "page": "player",
+   "section": "Auto-Switch",
+   "title": "Skip offline queued streams",
+   "paths": [
+    "stream_queue.skip_offline"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Pass over offline channels in your Stream Queue until a live stream is found, leaving offline entries in place.",
+   "aliases": [
+    "stream queue",
+    "queue",
+    "skip offline",
+    "live only"
+   ]
+  },
+  {
+   "page": "player",
    "section": "Offline Chat",
    "title": "Stay in chat",
    "paths": [

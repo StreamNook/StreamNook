@@ -166,6 +166,13 @@ impl DiscoverRow {
         }
     }
 
+    pub fn user_name(&self) -> &str {
+        match self {
+            DiscoverRow::Twitch(t) => &t.user_name,
+            DiscoverRow::Provider(p) => &p.user_name,
+        }
+    }
+
     pub(crate) fn viewers(&self) -> u32 {
         match self {
             DiscoverRow::Twitch(t) => t.viewer_count,

@@ -9,6 +9,7 @@ vi.mock('./AppStore', () => {
   return {
     useAppStore: Object.assign(vi.fn(), { getState: () => state, setState: vi.fn(), subscribe: vi.fn() }),
     registerMultiNookExitHook: vi.fn(),
+    registerMultiNookActiveHook: vi.fn(),
   };
 });
 

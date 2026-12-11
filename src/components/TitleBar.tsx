@@ -11,7 +11,7 @@ import { useAppStore } from '../stores/AppStore';
 import PenroseLogo from './PenroseLogo';
 import PlatformSwitcher from './PlatformSwitcher';
 import NavFlipper from './NavFlipper';
-import { MultiNookToggle, MultiChatButton } from './titlebar/WindowActions';
+import { MultiNookToggle, MultiChatButton, StreamQueueButton } from './titlebar/WindowActions';
 import AccountStack from './titlebar/AccountStack';
 import TitleBarSearch from './titlebar/TitleBarSearch';
 import { useT } from '../i18n';
@@ -913,6 +913,7 @@ const TitleBar = () => {
           <div className="chrome-glaze titlebar-icon-group">
           <MultiNookToggle />
           <MultiChatButton />
+          <StreamQueueButton />
           <span className="mx-0.5 h-4 w-px bg-borderSubtle" aria-hidden />
           {/* Drops Button with Inline Progress Badge */}
           <div
