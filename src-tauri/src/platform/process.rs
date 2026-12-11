@@ -130,7 +130,6 @@ fn unix_tree() -> Vec<ProcInfo> {
 /// bundle's inner executable path (`/Applications/OBS.app/Contents/MacOS/OBS`),
 /// and **a name can legitimately contain spaces** ("Streamlabs Desktop"), so it
 /// cannot be split on whitespace.
-#[cfg_attr(windows, allow(dead_code))]
 fn parse_ps(text: &str, with_threads: bool) -> Vec<ProcInfo> {
     let numeric_cols = if with_threads { 3 } else { 2 };
     let mut out = Vec::new();

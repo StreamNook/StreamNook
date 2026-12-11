@@ -1004,9 +1004,7 @@ mod tests {
 
     #[test]
     fn a_draw_names_every_reward_and_marks_the_held_ones() {
-        // GTAVI-shaped (Brandon, 2026-11-19: "how come i cant see what these
-        // rewards are? and shouldnt it have the chain badges in there too?"):
-        // the DVD tier draws a Chain, a sub tier draws an emote itself.
+        // GTAVI-shaped: the DVD tier draws a Chain, a sub tier draws an emote itself.
         let list = vec![json!({ "id": "gtavi", "name": "GTAVI Launch Celebration", "brand": "Rockstar Games",
                                 "startsAt": "2026-09-20T11:00:00Z", "endsAt": "2026-10-01T07:59:59Z", "game": null })];
         let member = |n: &str, kind: &str| json!({ "id": format!("id-{n}"), "name": n, "thumbnailURL": format!("https://art/{n}.png"), "distributionType": kind });
@@ -1234,7 +1232,7 @@ mod tests {
 
     #[test]
     fn a_tier_twitch_holds_past_its_minutes_is_held_back_whatever_its_flag_says() {
-        // Twitch's real answer for Brandon's Golden Iguana (2026-11-19): still
+        // Twitch's real answer for a held Golden Iguana: still
         // IN_PROGRESS at 953 of its 60 minutes, with hasPreconditionsMet true.
         let held = json!({ "status": "IN_PROGRESS", "currentMinutesWatched": 953, "grantCount": 0, "hasPreconditionsMet": true });
         let c = iguana(held);
@@ -1322,8 +1320,8 @@ mod tests {
 
     #[test]
     fn a_tier_held_behind_the_other_rewards_is_never_ready_or_claimed() {
-        // Brandon (2026-11-18): the Golden Iguana read as ready to claim with an
-        // hour in, though Twitch gives it only after every other reward.
+        // A Golden Iguana with an hour in is not ready to claim: Twitch gives it
+        // only after every other reward.
         let held = json!({ "status": "CLAIMABLE", "currentMinutesWatched": 60, "grantCount": 0, "hasPreconditionsMet": false });
         let c = iguana(held);
         let d = the_iguana(&c);

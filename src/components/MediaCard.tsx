@@ -15,8 +15,7 @@ import { ClampedTitle } from './home/CardHovers';
  * Watching rail and category Clips / Videos grids, and a channel profile's
  * Clips / Videos tabs.
  *
- * Shape: built like the live stream cards (Brandon 2026-12-04, "more
- * consistent"): a 16:9 picture in a 6px frame with concentric corners, its
+ * Shape: built like the live stream cards: a 16:9 picture in a 6px frame with concentric corners, its
  * chips (what kind it is, views or time left, how long) at the same 6px inset,
  * a watched track in the gap under it, and the text 10px from the card's edge.
  * The body is only what it is called and who made it. The hover affordance is

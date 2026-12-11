@@ -467,7 +467,6 @@ fn quick_clip_offset(vod_offset: Option<f64>, started_at: Option<&str>, now_ms: 
 }
 
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub async fn clip_create(
     app: AppHandle,
     channel_id: String,

@@ -18,8 +18,7 @@
 //!
 //! A chatter counts once per emote and a row counts each emote once, so one
 //! person spamming never makes the moment; it takes [`MIN_CHATTERS`] people.
-//! The face is meant to be calm (Brandon 2026-11-19: "it flips way too much
-//! and is just too in your face"): an emote keeps the face at least
+//! The face is meant to be calm: an emote keeps the face at least
 //! [`MIN_HOLD_MS`] once it takes it, whatever the room does meanwhile, and a
 //! new emote takes over only with a clear lead ([`takeover_needs`]: at least
 //! [`TAKEOVER_MARGIN`] more chatters, and half again as many in a busy room),

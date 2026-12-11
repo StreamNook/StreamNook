@@ -715,7 +715,7 @@ mod identity_hook_tests {
     }
 
     /// A phone process alive for days lost its Whispers chip with Twitch still
-    /// signed in (Brandon, 2026-11-18): opening the inbox follows the account
+    /// signed in: opening the inbox follows the account
     /// again, only while Twitch is not waiting on a new sign-in, and a change
     /// of the followed account makes an open inbox read again.
     #[test]

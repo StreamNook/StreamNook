@@ -37,7 +37,6 @@ export const setLLDiagEnabled = (on: boolean): void => {
   } catch {
     /* ignore */
   }
-  // eslint-disable-next-line no-console
   console.warn(`[LLDIAG] diagnostics ${on ? 'ENABLED' : 'disabled'} (takes effect on next stream load)`);
 };
 try {
@@ -104,7 +103,6 @@ export async function startLLDiagnostics(
   try {
     path = await invoke<string>('start_ll_diag', { label });
   } catch (e) {
-    // eslint-disable-next-line no-console
     console.warn('[LLDIAG] could not start session', e);
     return;
   }
@@ -112,7 +110,6 @@ export async function startLLDiagnostics(
   sessionPath = path;
   lastTrackEnds = {};
   sbKinds = '';
-  // eslint-disable-next-line no-console
   console.log(`%c[LLDIAG] recording playback diagnostics to:\n${path}`, 'color:#1a9c4a;font-weight:bold');
   rec({ ev: 'session', t: Date.now(), path, label, ua: navigator.userAgent });
 

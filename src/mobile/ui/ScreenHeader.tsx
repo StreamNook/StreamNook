@@ -4,7 +4,7 @@
 // 8dp higher than Following's), and their controls moved between tabs.
 import React from 'react';
 
-/** The large title (Brandon: large, like the iPhone): Material 3's large top
+/** The large title, like the iPhone's: Material 3's large top
  *  app bar headline, 28 bold, the Android step nearest the iPhone's 32/700, so
  *  the screen's name leads the page. */
 export const SCREEN_TITLE_CLASS = 'text-[28px] font-bold leading-[34px] tracking-[-0.01em] text-textPrimary';

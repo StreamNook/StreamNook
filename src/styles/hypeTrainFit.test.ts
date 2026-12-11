@@ -1,7 +1,6 @@
 // The hype bar's top row, as it fits a narrow chat (fitHeaderDensity steps
-// 1 to 5): Brandon (2026-11-21) wants both amounts whenever they fit, and when
-// one has to go, the bits go first ("bits are kinda the 2nd priority in whats
-// left for a hype train level"). The subs still needed stay at every step,
+// 1 to 5): both amounts show whenever they fit, and when one has to go, the
+// bits go first. The subs still needed stay at every step,
 // with the level and the timer.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

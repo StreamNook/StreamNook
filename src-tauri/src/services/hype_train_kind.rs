@@ -32,9 +32,7 @@ pub struct Treasure {
     pub unlock_level: i32,
 }
 
-/// How a type of train is told apart at a glance (Brandon 2026-11-21: "design
-/// the colors of the progress and type in the Level so its obvious which train
-/// we're on, in a clean way"). The card stays the app's own glass; the type
+/// How a type of train is told apart at a glance. The card stays the app's own glass; the type
 /// lives in the progress and the label:
 /// - `fill`: the track's gradient, one tile that flows like the regular
 ///   rainbow (first and last stop the same, so the flow loops), also the

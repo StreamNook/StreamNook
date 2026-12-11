@@ -2044,7 +2044,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
 
           {/* StreamNook Tab. The app's own identity badge with static content
               (description + tier breakdown + viewer's own card if signed in).
-              Not data-driven from any API; tiers are durable per the Brain. */}
+              Not data-driven from any API; the tiers are fixed. */}
           {activeTab === 'streamnook' && (
             <div className="max-w-3xl mx-auto py-6 space-y-8">
               {/* Identity hero: wordmark + viewer's tier card + subtle blurb.

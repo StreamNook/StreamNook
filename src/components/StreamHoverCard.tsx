@@ -40,7 +40,7 @@ interface StreamHoverCardProps {
  *
  * Built like a Home stream card: a framed preview with the live dot in the
  * viewers chip (every row here is live, so no LIVE chip), then the text. It
- * says only what the row does not (Brandon 2026-12-04: a hover never repeats
+ * says only what the row does not (a hover never repeats
  * what is being hovered), so beside an expanded row it is the picture and the
  * title.
  *

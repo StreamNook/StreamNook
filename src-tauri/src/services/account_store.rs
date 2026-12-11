@@ -1,8 +1,7 @@
 //! Multi-account registry. Phase 1 foundation for the "send as" picker and,
 //! later, multi-account actions (automation, whispers, mod tools).
 //!
-//! Design constraints (deliberate, see Brain `projects/StreamNook.md` ->
-//! "Multi-account support"):
+//! Design constraints (deliberate):
 //!
 //!   - The PRIMARY account (the one you watch / stream as) keeps its own slot,
 //!     the sealed `.twitch_token` file, and `TwitchService::get_token()` remains

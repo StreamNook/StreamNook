@@ -1639,7 +1639,6 @@ pub fn set_max_video_height(height: u32) {
 ///
 /// Decisions come back as the `playback-adapt` event.
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub fn report_playback_health(
     event: String,
     bytes: Option<u64>,

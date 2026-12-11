@@ -70,10 +70,8 @@ static MINTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static LAST_SUCCESS: Mutex<Option<i64>> = Mutex::new(None);
 /// The phone side's own deadline: it always answers by then and removes its view.
 /// Used by the phone arms only.
-#[allow(dead_code)]
 const NATIVE_DEADLINE_MS: u64 = 28_000;
 /// The longest a phone mint can hold `MINTING`, whatever the phone side does.
-#[allow(dead_code)]
 const NATIVE_CEILING_MS: u64 = 35_000;
 /// When the viewer last did something that needs the token (a cheer, a
 /// whisper sent, whispers opened, a Stream manager save). On Android the check
@@ -305,7 +303,6 @@ async fn mint() -> Result<Minted, String> {
 
 /// The phone answers the minted page's final address (its fragment carries the
 /// answer), read the same way the desktop window's is.
-#[allow(dead_code)]
 fn minted_from_url(url: &str) -> Result<Minted, String> {
     match read_fragment(url) {
         Some(Ok(m)) => Ok(m),

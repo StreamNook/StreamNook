@@ -189,8 +189,8 @@ struct BestLogsInstanceList {
 pub async fn fetch_user_chat_logs(
     channel: String,
     username: String,
-    #[allow(non_snake_case)] channelId: Option<String>,
-    #[allow(non_snake_case)] userId: Option<String>,
+    channel_id: Option<String>,
+    user_id: Option<String>,
 ) -> Result<ChatLogsResult, String> {
     if channel.is_empty() || username.is_empty() {
         return Ok(ChatLogsResult {
@@ -206,7 +206,7 @@ pub async fn fetch_user_chat_logs(
 
     // Mod-gated Twitch GQL only fires when we have both IDs.
     let twitch_modlogs_fut = async {
-        match (&channelId, &userId) {
+        match (&channel_id, &user_id) {
             (Some(cid), Some(uid)) if !cid.is_empty() && !uid.is_empty() => {
                 fetch_from_twitch_gql(&client, cid, uid).await
             }
@@ -217,7 +217,7 @@ pub async fn fetch_user_chat_logs(
     // MessageBufferChatHistory works for any logged-in user. Needs channel_id
     // for the persisted query variables.
     let twitch_buffer_fut = async {
-        match &channelId {
+        match &channel_id {
             Some(cid) if !cid.is_empty() => {
                 fetch_from_message_buffer(&client, cid, &channel_lower, &username_lower).await
             }

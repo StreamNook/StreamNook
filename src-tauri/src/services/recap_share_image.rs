@@ -772,7 +772,6 @@ fn round_coverage(px: f32, py: f32, w: f32, h: f32, r: f32) -> f32 {
     (0.5 - (outside + inside - r)).clamp(0.0, 1.0)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn fill_round(
     img: &mut RgbaImage,
     x: i32,
@@ -894,7 +893,6 @@ fn sparkle(img: &mut RgbaImage, cx: f32, cy: f32, r: f32, color: [u8; 3], alpha:
 }
 
 /// A rounded rectangle's rim, `width` thick.
-#[allow(clippy::too_many_arguments)]
 fn stroke_round(
     img: &mut RgbaImage,
     x: i32,
@@ -936,7 +934,6 @@ fn glass(img: &mut RgbaImage, x: i32, y: i32, w: u32, h: u32, tint: [u8; 3]) {
 
 /// A round picture in a ring that turns from `a` (top left) to `b` (bottom
 /// right) around it; a plain disc when the picture did not come.
-#[allow(clippy::too_many_arguments)]
 fn ringed(
     img: &mut RgbaImage,
     pic: Option<&RgbaImage>,
@@ -1071,7 +1068,6 @@ impl Canvas {
 
     /// One line painted from `a` (left) to `b` (right), lighter at its top;
     /// gives its width.
-    #[allow(clippy::too_many_arguments)]
     fn text_gradient(&mut self, text: &str, style: Style, x: i32, y: i32, a: [u8; 3], b: [u8; 3]) -> f32 {
         let mut buf = self.layout(text, style);
         let width = buf.layout_runs().map(|r| r.line_w).fold(0.0, f32::max).max(1.0);
@@ -1116,7 +1112,6 @@ impl Canvas {
 }
 
 /// The viewer: ringed avatar, name, and a line under it. Gives the y below.
-#[allow(clippy::too_many_arguments)]
 fn who(
     c: &mut Canvas,
     avatar: Option<&RgbaImage>,
@@ -1145,7 +1140,6 @@ fn who(
 
 /// The big number, as large as fits, painted in the picture's colors, with
 /// its label under it. Gives the y below.
-#[allow(clippy::too_many_arguments)]
 fn hero(c: &mut Canvas, value: &str, label: &str, top: i32, sizes: &[f32], a: [u8; 3], b: [u8; 3]) -> i32 {
     let big = c.fit_size(value, sizes, 900, INK, INNER_W);
     let value = c.fit(value, big, INNER_W);
@@ -1198,7 +1192,6 @@ fn ranked_name(c: &mut Canvas, rank: usize, ch: &ShareChannel, cx: i32, y: i32, 
 }
 
 /// Channels in a row of `cols`, ranked from `first_rank`. Gives the y below.
-#[allow(clippy::too_many_arguments)]
 fn channel_row(
     c: &mut Canvas,
     channels: &[ShareChannel],
@@ -1251,8 +1244,8 @@ fn kicker(c: &mut Canvas, words: &str, x: i32, y: i32, color: [u8; 3]) {
     c.text(&words, style, x, y);
 }
 
-/// The footer: the picture's link alone, centered. No "Made with StreamNook"
-/// (Brandon): the pictures carry no maker line.
+/// The footer: the picture's link alone, centered. No "Made with StreamNook":
+/// the pictures carry no maker line.
 fn footer(c: &mut Canvas, link: &str) {
     c.text_center(link, FOOTER, CENTER, FOOT + 4);
 }
@@ -1610,7 +1603,6 @@ fn draw_both(c: &mut Canvas, m: &ShareCardModel, im: &Images) {
 const HERO_TILE: i32 = 250;
 
 /// Half-width panel: a kicker, a big number, a label.
-#[allow(clippy::too_many_arguments)]
 fn hero_tile(c: &mut Canvas, x: i32, top: i32, w: i32, kick: &str, value: &str, label: &str, a: [u8; 3], b: [u8; 3]) {
     glass(&mut c.img, x, top, w as u32, HERO_TILE as u32, a);
     let style_k = kicker_style(a);

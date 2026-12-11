@@ -3224,7 +3224,6 @@ async fn favorite(c: &Call<'_>, o: &mut Outcome, add: bool) -> Result<(), String
 
 /// One favorite change through the door, worded for chat. `name` is what the
 /// lines call the channel; `id` is what the settings list it under.
-#[allow(clippy::too_many_arguments)]
 async fn set_favorite(
     b: &dyn Backend,
     o: &mut Outcome,

@@ -1162,13 +1162,6 @@ const PlayerSettings = () => {
       </SettingsSection>
       )}
 
-      {/* Desktop only, for now. `applyAudioBoost` is called from exactly one
-          place - VideoPlayer.tsx - and the phone renders MobilePlayer, so every
-          control in here was inert on Android. Worth WIRING rather than
-          dropping at some point: phone speakers are quiet and this is the
-          setting that would help most. It is a small change (call
-          applyAudioBoost on the mobile <video> the same way), just not one to
-          make blind inside a settings audit. */}
       {!IS_MOBILE && (
       <SettingsSection
         id="settings-section-audio-boost"

@@ -435,7 +435,6 @@ mod imp {
     ///
     /// Returns `None` for a process this does not recognise, leaving
     /// `build_tree` to fall back to its own Plugin/Other reasoning.
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
     fn kind_from_name(name: &str) -> Option<Kind> {
         // `ps` reports these as bare bundle executables, lowercased by
         // `platform::process`.
@@ -473,7 +472,6 @@ mod imp {
     /// parent: a child of the sandboxed zygote is a renderer, a child of the
     /// unsandboxed one (`--no-zygote-sandbox`) is the GPU process. A zygote
     /// itself (parent is the browser) is a webview process of no other kind.
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
     fn kind_from_cmdline(own: &str, parent: Option<&str>) -> Option<Kind> {
         fn type_of(cmdline: &str) -> Option<&str> {
             cmdline.split('\0').find_map(|arg| arg.strip_prefix("--type="))

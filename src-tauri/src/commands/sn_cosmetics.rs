@@ -113,7 +113,6 @@ pub async fn set_chat_atmosphere(user_id: String, show: bool) -> bool {
 /// presentation of the sheet: its roast line changes once per presentation, and
 /// None never changes it. Both are optional so older callers keep working.
 #[command]
-#[allow(clippy::too_many_arguments)]
 pub async fn user_profile_sheet(
     user_id: String,
     login: String,

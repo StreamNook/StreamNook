@@ -39,8 +39,7 @@ export function CategoryHover({ stream, children }: { stream: TwitchStream; chil
         <Tooltip
             content={
                 // Just the picture: the name is the line being hovered, so
-                // repeating it under the art says nothing new (Brandon
-                // 2026-12-04). aspect reserves the height before the picture
+                // repeating it under the art says nothing new. aspect reserves the height before the picture
                 // lands, so the tooltip measures right on its first paint.
                 <div className="aspect-[3/4] w-[132px] overflow-hidden rounded-[11px] bg-white/5">
                     <img src={art} alt={stream.game_name} draggable={false} className="h-full w-full object-cover" />

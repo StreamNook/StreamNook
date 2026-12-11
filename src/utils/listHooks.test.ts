@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// "Notify me about" came up empty on 8.9.1 (zoox, Brandon): the list landed
+// "Notify me about" came up empty on 8.9.1: the list landed
 // after the hook's first render and before its effect, and the effect, seeing
 // it already cached, returned without handing it to the page. React is
 // stood in for here so that exact order can be played.

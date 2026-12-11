@@ -642,7 +642,6 @@ pub extern "system" fn Java_app_streamnook_NotifyBridge_replyWhisper<'local>(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn reply_whisper(
     candidate: &str,
     owner_id: Option<String>,

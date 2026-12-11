@@ -68,7 +68,6 @@ function getScriptPolicy() {
 function runScript(source) {
   const policy = getScriptPolicy();
   const payload = policy ? policy.createScript(source) : source;
-  // eslint-disable-next-line no-eval
   return (0, eval)(payload);
 }
 

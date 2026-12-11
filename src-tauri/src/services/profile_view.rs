@@ -1194,7 +1194,6 @@ async fn single_flight(key: &str, req: SheetRequest) -> Built {
 /// back to the person's own channel. Every source fails soft. `tz_offset_min` is
 /// the viewer's offset from UTC in minutes, east positive; `open_id` names this
 /// presentation of the sheet (the roast line changes once per presentation).
-#[allow(clippy::too_many_arguments)]
 pub async fn profile_sheet(
     user_id: &str,
     login: &str,

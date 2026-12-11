@@ -61,8 +61,8 @@ export const BrandMark: React.FC<{ brand: Brand; size: number; className?: strin
 };
 
 /**
- * A member's Atmosphere as the air around their identity (Brandon: the band
- * read like a cover, not an atmosphere): the chat row's own wash (its base,
+ * A member's Atmosphere as the air around their identity, not a cover: the
+ * chat row's own wash (its base,
  * then the image defocused or the two curtains), held soft and low behind the
  * picture and name and faded out at every edge, so it is a glow in the card
  * and never a block of art across it. The curtains breathe in opacity only
@@ -110,8 +110,7 @@ export const AtmosphereGlow: React.FC<{
 );
 
 /**
- * A person's picture, standing alone on a black disc (Brandon: black behind a
- * clear picture, not gray), with a hairline edge and a soft shadow. It shows
+ * A person's picture, standing alone on a black disc (not gray), with a hairline edge and a soft shadow. It shows
  * the one picture others see in chat (the 7TV one when there is one, else the
  * platform's), never one over the other. No marks on it, yours or anyone's:
  * which accounts someone holds and the badges they wear (their StreamNook

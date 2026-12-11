@@ -775,8 +775,7 @@ const DynamicIsland = () => {
 
         // Base dimensions. Tall enough to read an evening back at a glance:
         // at half the window it showed five rows and everything else was a
-        // scroll you had to know to make (Brandon 2026-12-04: "i feel like i
-        // miss everything because its so small").
+        // scroll you had to know to make.
         let expandedWidth = 380;
         let maxHeight = Math.min(640, height * 0.72);
         let itemHeight = 80;

@@ -2,7 +2,7 @@
 // badge is the PERMANENT proof of a tier (granted on the first paid invoice,
 // never revoked), so it keeps that tier unlocked for good; an active
 // subscription is only a fast path. Keeps the entitling slugs in one place
-// instead of scattered string literals. See Brain StreamNook_Cosmetic_Architecture.
+// instead of scattered string literals.
 
 export const SUPPORTER_SLUG = 'streamnook-supporter';
 export const SUBSCRIBER_SLUG = 'streamnook-subscriber';

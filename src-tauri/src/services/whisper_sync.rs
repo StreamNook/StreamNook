@@ -1275,7 +1275,6 @@ impl Engine {
     /// Pages 2 and on of the list, with a token. A stored cursor is used only
     /// when it was made under the token's device id; otherwise page 1 is read
     /// again under the token and paging goes on from its cursor.
-    #[allow(clippy::too_many_arguments)]
     async fn list_more(&self, scope: &Scope, gql: &dyn Gql, run: &mut Run, first_import: bool, nested: u32, stored: &Deep, owe: &mut Vec<String>) -> Result<(), SyncOutcome> {
         let Some(mut integ) = self.integrity(run).await else {
             run.partial = true;
@@ -1394,7 +1393,6 @@ impl Engine {
     /// something when `until_new` is set, or Twitch refuses. A stored cursor
     /// made under another device id, or refused once, restarts from the newest
     /// page. Every merged page stores where to go on from.
-    #[allow(clippy::too_many_arguments)]
     async fn page_history(
         &self,
         scope: &Scope,

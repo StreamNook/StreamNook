@@ -1,5 +1,5 @@
 // Chat drawn straight over the video (SN-40): the tall layout's lower third and
-// the landscape overlay column. Brandon's pick (2026-11-10): rows over the
+// the landscape overlay column. Rows over the
 // picture always get a dark soft backing and light text, like TikTok and
 // Twitch, while the rest of the app keeps its theme. A dark theme draws there
 // exactly as everywhere else; a light theme draws that chat in the app's

@@ -1,10 +1,8 @@
-// The emote button's deck and the teaching placeholder (Brandon's "Deck plus
-// placeholder", 2026-11-13): which face the button wears, which cards fan out
+// The emote button's deck and the teaching placeholder: which face the button wears, which cards fan out
 // from behind it, when the empty message box may teach, and which hint it
 // shows.
 //
-// Calm by design (Brandon 2026-11-19, "it flips way too much and is just too
-// in your face"): nothing here runs on a timer. The hint changes only when
+// Calm by design: nothing here runs on a timer. The hint changes only when
 // you open a chat or finish a message, and the face only for what the box
 // holds or a new emote of the moment (which Rust holds still for a while).
 //

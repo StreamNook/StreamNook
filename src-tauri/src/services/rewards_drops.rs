@@ -837,7 +837,7 @@ mod tests {
 
     #[test]
     fn a_draw_lists_every_reward_by_name_on_the_phones() {
-        // Brandon (2026-11-19): the phones get the named reward list too. A
+        // The phones get the named reward list too. A
         // GTAVI-shaped campaign: a daily draw of Chains, a sub tier that draws
         // its own badge, and the Ultimate Reward held behind the others.
         use crate::models::drops::PoolReward;

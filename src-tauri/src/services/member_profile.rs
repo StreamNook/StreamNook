@@ -71,7 +71,6 @@ pub struct Catalog {
 
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
 pub struct Titles {
     pub hours: String,
     pub hours_unit: String,
@@ -87,7 +86,6 @@ pub struct Titles {
 
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
 pub struct StatDef {
     pub key: String,
     pub label: String,
@@ -161,7 +159,6 @@ pub enum RuleDef {
 
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
 pub struct Window {
     pub from_m: u32,
     pub from_d: u32,
@@ -171,7 +168,6 @@ pub struct Window {
 
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
 pub struct AccoladeDef {
     pub id: String,
     pub label: String,
@@ -404,7 +400,6 @@ pub fn roast_is_eligible(line: &str, hours: f64) -> bool {
 /// (the public view never reads them).
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
 pub struct WallInput {
     pub messages: u64,
     pub hours: f64,
@@ -2079,7 +2074,6 @@ mod tests {
     fn the_shared_wall_cases_pass_on_the_rust_side() {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
-        #[allow(dead_code)]
         struct Case {
             name: String,
             own: bool,
@@ -2090,7 +2084,6 @@ mod tests {
         }
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
-        #[allow(dead_code)]
         struct Cases {
             v: u32,
             cases: Vec<Case>,
@@ -2144,7 +2137,6 @@ mod tests {
         }
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
-        #[allow(dead_code)]
         struct Case {
             name: String,
             hours: f64,
@@ -2154,7 +2146,6 @@ mod tests {
         }
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
-        #[allow(dead_code)]
         struct Cases {
             v: u32,
             cases: Vec<Case>,

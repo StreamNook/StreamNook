@@ -184,8 +184,7 @@ pub const KINDS: [Kind; 12] = [
         working: false,
         empty: "",
     },
-    // One card for everything about the stream (Brandon 2026-11-25: "we don't need singular
-    // widgets just because"): who is live and for how long, the viewers and their line, your
+    // One card for everything about the stream: who is live and for how long, the viewers and their line, your
     // time here, who they stream with, and (large) the bio and links. Old saved `you_here`,
     // `live_pulse` and `together` widgets read as this one (`merged_kind`).
     Kind {

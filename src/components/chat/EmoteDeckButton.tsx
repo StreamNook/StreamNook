@@ -1,4 +1,4 @@
-// The emote button as a deck (Brandon's pick, 2026-11-13): its face is the
+// The emote button as a deck: its face is the
 // chat's emote of the moment (else the swapping smiley), and on hover or
 // keyboard focus the deck's other cards (the GIF chip, the slash card) fan out
 // from behind it, so the button says what its menu holds without adding a

@@ -186,12 +186,8 @@ export interface ImportedOverlayFile {
   dropped: string[];
 }
 
-// Control characters as the desktop reader sees them (Rust char::is_control:
-// C0, DEL and C1).
-// eslint-disable-next-line no-control-regex
-const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g;
-// eslint-disable-next-line no-control-regex
-const HAS_CONTROL_CHAR = /[\u0000-\u001f\u007f-\u009f]/;
+const CONTROL_CHARS = /\p{Cc}/gu;
+const HAS_CONTROL_CHAR = /\p{Cc}/u;
 /** Most entries a phrase or command list keeps, as the desktop reader. */
 const MAX_LIST_ENTRIES = 100;
 // Characters that could end a CSS declaration or open a function.

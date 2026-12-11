@@ -213,7 +213,6 @@ pub struct EmoteMatchResult {
 /// with: a Twitch login and user id, a Kick slug, or a YouTube identifier.
 /// `tier` is the 7TV image size the page renders, for the disk-cache lookup.
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub async fn match_emote_tokens(
     provider: Option<String>,
     channel: String,

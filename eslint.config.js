@@ -79,7 +79,7 @@ export default tseslint.config(
   },
   // Allow console in these specific files (they wrap console intentionally)
   {
-    files: ['src/utils/logger.ts', 'src/services/logService.ts'],
+    files: ['src/utils/logger.ts', 'src/services/logService.ts', 'src/utils/llDiagnostics.ts'],
     rules: {
       'no-console': 'off',
     },

@@ -709,7 +709,6 @@ export default function MultiChatWindow() {
 
   // Activity feed pane (subs, raids, gifts, hearts across this window's sources).
   // MultiChat-only; it reads a separate store and never affects normal chat.
-  // Local toggle for now, default off.
   const [showActivityFeed, setShowActivityFeed] = useState<boolean>(initial.showActivityFeed);
   // User pref: keep the activity + mod-log panes collecting (and holding their data
   // in memory) while closed, vs freeing them on close.
@@ -2106,7 +2105,7 @@ export default function MultiChatWindow() {
       setChannels(sources);
       setActiveKey(sources[0] ? entryKey(sources[0]) : '');
       if (profile.layoutMode) setLayoutMode(profile.layoutMode);
-      // Loading the whole setup assumes the merged/blended feed (Brandon): you're
+      // Loading the whole setup assumes the merged/blended feed: you're
       // monitoring everything at once, not flipping single tabs.
       setIsBlendedMode(true);
       setModsMode(false);

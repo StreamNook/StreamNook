@@ -483,7 +483,6 @@ mod tests {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn fires(
         c: &PingConfig,
         mentioned: bool,

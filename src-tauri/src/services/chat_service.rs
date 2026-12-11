@@ -854,7 +854,6 @@ fn stop_kept_for(other_windows: bool, providers: bool, held: &[String], kept: &[
 /// kept chat on the phones' Chats screen (the stream's own tab only when kept)
 /// and a docked chat on desktop.
 fn kept_rooms() -> Vec<String> {
-    #[allow(unused_mut)]
     let mut rooms: Vec<String> = crate::services::chat_tabs::joined()
         .into_iter()
         .filter(|t| t.kept && t.provider == "twitch")

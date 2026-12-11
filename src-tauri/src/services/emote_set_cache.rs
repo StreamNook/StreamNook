@@ -70,7 +70,6 @@ fn known_count(channel_id: &str) -> Option<(usize, u32)> {
 /// shape. Files written before versioning deserialize as version 0.
 #[derive(Deserialize)]
 struct StoredEmoteSet {
-    #[allow(dead_code)]
     saved_at: u64,
     #[serde(default)]
     version: u32,

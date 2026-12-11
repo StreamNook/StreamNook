@@ -94,9 +94,6 @@ if [[ "$LABEL" == release ]]; then
   # from the APK that was just produced. Notes are carried over from whatever is
   # currently published, because CHANGELOG.md is the desktop changelog and the
   # Android notes are written per release by hand.
-  #
-  # The UPLOAD is still Brandon's: it needs the R2 credentials and is the step
-  # that makes a release live. This only removes the transcription.
   VERSION=$(node -e "process.stdout.write(require('./src-tauri/tauri.android.conf.json').version)")
   SHA=$(sha256sum "$APK" | cut -d' ' -f1)
   SIZE=$(stat -c%s "$APK")

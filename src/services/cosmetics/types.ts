@@ -1,6 +1,6 @@
 // Shared cosmetic vocabulary. One catalog shape (CosmeticDefinition) that every
 // surface can read, mapped from the existing `cosmetics` + `atmospheres`
-// catalogs with no schema change. Design: Brain StreamNook_Cosmetic_Architecture.
+// catalogs with no schema change.
 
 export type CosmeticType =
   | 'badge'

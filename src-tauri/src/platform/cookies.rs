@@ -33,7 +33,6 @@
 
 /// The slice of a cookie the auth services consume.
 #[derive(Debug, Clone)]
-#[cfg_attr(windows, allow(dead_code))]
 pub struct CookieRow {
     pub name: String,
     pub value: String,
@@ -77,7 +76,6 @@ pub async fn cookies_for_origin(
 /// RFC 6265 domain matching: a host-only cookie matches its host exactly, a
 /// domain cookie (with or without the leading dot) matches the host and
 /// every subdomain of it.
-#[cfg_attr(windows, allow(dead_code))]
 pub(crate) fn domain_matches(cookie_domain: &str, host: &str) -> bool {
     let d = cookie_domain.trim_start_matches('.').to_ascii_lowercase();
     if d.is_empty() {
@@ -152,7 +150,6 @@ async fn all_cookies(
 /// Whether a cookie set for `cookie_domain` belongs to `site`: set for the
 /// site itself or for any subdomain of it. `domain_matches` with the roles
 /// turned round.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn belongs_to(cookie_domain: &str, site: &str) -> bool {
     domain_matches(site, &cookie_domain.trim_start_matches('.').to_ascii_lowercase())
 }

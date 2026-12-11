@@ -809,9 +809,6 @@ function UsernameWithCosmetics({
       setUserCosmetics(cosmetics);
     });
 
-    // Fetch Twitch badges - we don't have badge string from recipient, so skip for now
-    // Recipients will just show their 7TV cosmetics
-
     return () => {
       cancelled = true;
     };

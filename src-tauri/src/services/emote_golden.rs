@@ -129,7 +129,7 @@ fn every_word_becomes_the_emote_the_7tv_extension_draws() {
 
 #[test]
 fn ffz_beats_betterttv_of_the_same_name() {
-    // The 7TV extension's order, kept on purpose (Brandon, 2026-10-21).
+    // The 7TV extension's order, kept on purpose.
     IrcService::install_parse_lookup_for_test(ROOM, &room_set());
     let got = emotes_of(&parse(&line("g6", "1", "", "Dup GDup")));
     assert_eq!(got, pairs(&[("Dup", "fc-dup"), ("GDup", "fg-gdup")]));

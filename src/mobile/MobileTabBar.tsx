@@ -102,7 +102,7 @@ const YouTabIcon: React.FC<{ selected: boolean }> = ({ selected }) => {
         boxShadow: selected ? `inset 0 0 0 ${RING}px var(--color-accent)` : undefined,
       }}
     >
-      {/* No backing (Brandon: a transparent picture stays transparent in the
+      {/* No backing (a transparent picture stays transparent in the
           tab bar). The You card and Edit profile keep their black disc. */}
       <span className="block overflow-hidden rounded-full" style={{ width: diameter, height: diameter }}>
         <img src={shown.url} alt="" draggable={false} className="h-full w-full object-cover" />
@@ -161,7 +161,7 @@ export const MobileTabBar: React.FC<{
                 aria-current={active ? 'page' : undefined}
                 aria-label={id === 'chats' && mentions > 0 ? `${shownLabel}, ${mentions}` : shownLabel}
               >
-                {/* Icons only (Brandon: with five tabs, "Following" spilled out
+                {/* Icons only (with five tabs, "Following" spilled out
                     of the selection's fill). The name stays the button's
                     accessible label. The selected pill is sized to the icon,
                     one per tab at even spacing, and glides between tabs on one

@@ -43,8 +43,7 @@ const FLYOUT_WIDTH = 252;
  *  each overlapping the last a little. The "All platforms" deck's cards and
  *  glyph size, but not its diagonal: stepped down beside a round face it read
  *  as a lopsided clump with a hole above its last mark, and the gap after it
- *  looked three times the gap before it (Brandon 2026-12-04: "the spacing is
- *  weird"). The row keeps a fixed span, so a fourth platform tightens the step
+ *  looked three times the gap before it. The row keeps a fixed span, so a fourth platform tightens the step
  *  rather than widening the button. */
 function ConnectedDeck({ accounts }: { accounts: RosterAccount[] }) {
   const { card, glyph } = deckGeometry(16, accounts.length);

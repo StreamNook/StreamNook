@@ -88,7 +88,6 @@ static OWN_IDENTITY: OnceLock<Mutex<Option<(String, String)>>> = OnceLock::new()
 // channel: they render in every channel. Value is (set id, name -> emote).
 // PERSONAL_EMOTES_PRESENT lets the per-message path skip the lock while
 // no user has any. LRU-bounded; entitlements are only revoked explicitly.
-#[allow(clippy::type_complexity)]
 static PERSONAL_EMOTES: OnceLock<
     std::sync::RwLock<lru::LruCache<String, (String, Arc<HashMap<String, Emote>>)>>,
 > = OnceLock::new();
@@ -1767,7 +1766,6 @@ fn get_own_identity() -> &'static Mutex<Option<(String, String)>> {
     OWN_IDENTITY.get_or_init(|| Mutex::new(None))
 }
 
-#[allow(clippy::type_complexity)]
 fn get_personal_emotes(
 ) -> &'static std::sync::RwLock<lru::LruCache<String, (String, Arc<HashMap<String, Emote>>)>> {
     PERSONAL_EMOTES.get_or_init(|| {
@@ -3316,14 +3314,11 @@ impl IrcService {
                 }
             }
 
-            // Extract emote-sets to fetch user's subscribed emotes
             if let Some(emote_sets) = Self::extract_tag_value(trimmed, "emote-sets") {
                 debug!(
                     "[IRC Chat] User has {} emote sets available",
                     emote_sets.split(',').count()
                 );
-                // TODO: Fetch emotes from user's subscribed sets
-                // This would require additional API calls to get emotes from each set
             }
         } else if command == "CLEARMSG" {
             // Single message deleted by mod

@@ -240,7 +240,6 @@ fn ids_for(provider: &str, user_id: &str, channel: &str) -> (String, String) {
 }
 
 /// Add one channel unless it has no stable identity or is already listed.
-#[allow(clippy::too_many_arguments)]
 fn push_settings_row(
     rows: &mut Vec<AlertChannelRow>,
     seen: &mut HashSet<String>,

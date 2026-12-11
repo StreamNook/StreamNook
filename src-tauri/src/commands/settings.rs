@@ -731,7 +731,6 @@ pub async fn set_evolution_closed(
 /// sends the field pick instead, and Rust builds the entry the way favorites
 /// are built.
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub async fn set_channel_hidden(
     app: AppHandle,
     channel: Option<FavoriteChannel>,

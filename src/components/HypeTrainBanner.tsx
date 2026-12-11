@@ -315,7 +315,7 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
                   // What the next level still needs, as marks: the bits gem and
                   // the sub star, each with its count, in one quiet chip. A
                   // tight row drops the bits first; the subs stay as long as the
-                  // level does (Brandon: bits are "the 2nd priority").
+                  // level does.
                   <span
                     className="hype-train-left flex items-center gap-1.5"
                     aria-label={`${formatShortCount(bitsNeeded)} bits or ${subsNeeded} ${subsNeeded === 1 ? 'sub' : 'subs'} to go`}

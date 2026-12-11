@@ -51,7 +51,7 @@ pub fn now_rfc3339() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
-/// Debug builds must be distinguishable in the fleet data. Brandon's own dev
+/// Debug builds must be distinguishable in the fleet data. A developer's own
 /// build otherwise looks like a user on an unreleased version, and a sideloaded
 /// debug APK looks like a phantom release.
 fn build_channel() -> &'static str {

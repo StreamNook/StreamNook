@@ -57,7 +57,6 @@ impl Builtin {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 const fn cmd(
     name: &'static str,
     aliases: &'static [&'static str],

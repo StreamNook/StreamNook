@@ -116,7 +116,6 @@ pub fn constrains_live() -> bool {
 /// to subclass, Linux wants the `GtkWindow` to hang geometry hints on. The old
 /// `install_for_hwnd` shape forced every caller to be `#[cfg(windows)]`, which
 /// is exactly why Linux had no lock to install in the first place.
-#[allow(unused_variables)]
 pub fn install(window: &crate::rt::WebviewWindow) {
     #[cfg(windows)]
     {
@@ -136,7 +135,6 @@ pub fn install(window: &crate::rt::WebviewWindow) {
 /// so there is nothing to push. Linux is the other way round - the hints ARE the
 /// constraint, and the window manager enforces them, so they have to be written
 /// every time the shape changes.
-#[allow(unused_variables)]
 fn push_to_os() {
     #[cfg(target_os = "linux")]
     imp::apply();

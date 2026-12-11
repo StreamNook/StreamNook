@@ -232,7 +232,6 @@ fn touch_steps(steps: &[ModStep], name: &str) -> Vec<TouchStep> {
 
 /// The slider for a press `start` points from the left of a row `row_width`
 /// points wide, on `name`'s message; `flipped` pulls leftward. Pure, for tests.
-#[allow(clippy::too_many_arguments)]
 pub fn build(
     steps: &[ModStep],
     row_width: f32,
