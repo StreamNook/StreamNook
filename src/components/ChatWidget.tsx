@@ -27,6 +27,7 @@ import { useChatTranslationStore } from '../stores/chatTranslationStore';
 import { useAutoTranslateFeed } from '../hooks/useAutoTranslateFeed';
 import { isChannelAutoTranslateEnabled } from '../utils/chatTranslation';
 import { passesProfileFilters } from '../utils/chatProfiles';
+import { chatBackgroundAttr } from '../utils/chatBackground';
 import { fitHeaderDensity } from './chat/fitHeaderDensity';
 import { useMultiNookChatFocus } from './chat/useMultiNookChatFocus';
 import { CHAT_MESSAGE_LIMIT, composerLengthCounterShows } from '../utils/composerLength';
@@ -1155,6 +1156,7 @@ const ChatWidgetInner = ({
     onExternalShareDisarmedRef.current = onExternalShareDisarmed;
   });
   const effectiveChat = useEffectiveChatSettings();
+  const chatBackground = chatBackgroundAttr(effectiveChat.chatDesign?.chat_background);
   const { profile: activeProfile, onPaneOverrideChange } = useChatProfileControl();
   const t = useT();
   // Single source of truth for the source platform. Twitch (the default) runs the
@@ -6596,6 +6598,7 @@ const ChatWidgetInner = ({
       <div
         ref={setChatContainerEl}
         data-chat-surface=""
+        data-chat-bg={chatBackground}
         // `isolate`: chat's own layers (the drops lip at z-[55], menus at
         // z-[60]) rank against each other only. Without it they competed with
         // the app's dialogs, and the drops lip drew over Settings and stayed

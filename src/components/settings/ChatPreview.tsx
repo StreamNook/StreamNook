@@ -21,7 +21,8 @@ import type { ModerationContext, RoomModeView } from '../../stores/chatConnectio
 import { RoomModeIndicator } from '../chat/RoomModeIndicator';
 import { mentionHoldBackground } from '../chat/mentionHold';
 import { withEmoteWord, type EmoteWordsLook } from '../chat/emoteWords';
-import type { ChatEventSettings } from '../../types';
+import type { ChatBackgroundStyle, ChatEventSettings } from '../../types';
+import { chatBackgroundAttr, normalizeChatBackground } from '../../utils/chatBackground';
 import { Tooltip } from '../ui/Tooltip';
 import { calculateChatRowPadding, normalizePaddingStyle, type ChatPaddingStyle } from '../../utils/chatLayoutUtils';
 import { chatBodyWeight } from '../../utils/chatBodyWeight';
@@ -64,6 +65,7 @@ import streamNookBadgeArt from '../../assets/streamnook-badge-gold.png';
 export interface PreviewDesign {
   show_dividers: boolean;
   alternating_backgrounds: boolean;
+  chat_background?: ChatBackgroundStyle;
   message_spacing: number;
   padding_style: ChatPaddingStyle;
   font_size: number;
@@ -144,6 +146,7 @@ const PreviewChat = ({
     <div
       className={`flex flex-col${design.alternating_backgrounds ? ' chat-striped sn-stripe-by-position' : ''}`}
       data-entrance={entrance && entrance !== 'none' ? entrance : undefined}
+      data-chat-bg={chatBackgroundAttr(design.chat_background)}
     >
       {children}
     </div>
@@ -380,6 +383,7 @@ export const EmoteWordsPreview = ({
 const previewDesignOf = (stored: ChatDesignSettings | undefined): PreviewDesign => ({
   show_dividers: stored?.show_dividers ?? true,
   alternating_backgrounds: stored?.alternating_backgrounds ?? false,
+  chat_background: normalizeChatBackground(stored?.chat_background),
   message_spacing: stored?.message_spacing ?? 8,
   padding_style: normalizePaddingStyle(stored?.padding_style),
   font_size: stored?.font_size ?? 14,

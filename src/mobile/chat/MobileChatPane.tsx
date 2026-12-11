@@ -31,6 +31,7 @@ import {
 import { onSearchJump, takeSearchJump } from '../../stores/chatSearchJumpStore';
 import { classifySearchJumpOutcome } from '../../components/chat/globalSearchRouting';
 import { projectMessageRepeats } from '../../utils/messageRepeat';
+import { chatBackgroundAttr } from '../../utils/chatBackground';
 import { isHiddenEvent, isModActionRow } from '../../utils/chatEvents';
 import { ChatProfileProvider } from '../../components/chat/ChatProfileContext';
 import {
@@ -810,6 +811,7 @@ const MobileChatPaneInner: React.FC<{
   );
   const deletedStyle = effectiveChat.chatDesign?.deleted_message_style ?? 'strikethrough';
   const hideSharedChat = effectiveChat.chatDesign?.hide_shared_chat ?? false;
+  const chatBackground = chatBackgroundAttr(effectiveChat.chatDesign?.chat_background);
   const hiddenEvents = effectiveChat.hiddenProviderEvents;
   const showModMessages = effectiveChat.showModMessages;
   const streamerModeActive = useStreamerMode((st) => st.active);
@@ -1786,7 +1788,10 @@ const MobileChatPaneInner: React.FC<{
           )}
         </div>
       )}
-      <div className="flex-1 min-h-0 relative flex flex-col">
+      <div
+        className="flex-1 min-h-0 relative flex flex-col"
+        data-chat-bg={overVideo ? undefined : chatBackground}
+      >
       {top && (
         // The stack floats over the list, never shrinking it. Over the video (the lower third)
         // its cards wear the same dark ink as the rows under it; it takes touches only on its

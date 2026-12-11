@@ -1073,6 +1073,27 @@
   {
    "page": "chat",
    "section": "Message Layout",
+   "title": "Chat background",
+   "paths": [
+    "chat_design.chat_background"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Adds a subtle theme-matched pattern or glow behind chat messages.",
+   "aliases": [
+    "backdrop",
+    "pattern",
+    "wallpaper",
+    "glow",
+    "dots",
+    "grid",
+    "aurora",
+    "vignette"
+   ]
+  },
+  {
+   "page": "chat",
+   "section": "Message Layout",
    "title": "Spacing",
    "paths": [
     "chat_design.message_spacing"

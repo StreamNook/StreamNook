@@ -369,6 +369,10 @@ pub struct ChatDesignSettings {
     pub message_spacing: u32,    // 0-20 pixels
     #[serde(default = "default_padding_style", deserialize_with = "deserialize_padding_style")]
     pub padding_style: String,
+    /// The pattern behind chat messages: one of `CHAT_BACKGROUNDS`. Anything
+    /// else (null, a number, an unknown name) reads as "default".
+    #[serde(default = "default_chat_background", deserialize_with = "deserialize_chat_background")]
+    pub chat_background: String,
     pub font_size: u32,          // 10-20 pixels
     pub font_weight: u32,        // 300-700
     pub mention_color: String,   // Hex color for @ mentions
@@ -873,11 +877,30 @@ where
     }
 }
 
+pub const CHAT_BACKGROUNDS: &[&str] = &["default", "gradient", "dots", "grid", "mesh", "vignette"];
+
+fn default_chat_background() -> String {
+    "default".to_string()
+}
+
+fn deserialize_chat_background<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    let name = raw.as_str().map(|s| s.trim().to_lowercase());
+    Ok(match name {
+        Some(name) if CHAT_BACKGROUNDS.contains(&name.as_str()) => name,
+        _ => default_chat_background(),
+    })
+}
+
 impl Default for ChatDesignSettings {
     fn default() -> Self {
         Self {
             show_dividers: false,
             alternating_backgrounds: false,
+            chat_background: default_chat_background(),
             // Twitch's own chat, measured: 14px text, 4px above and below each
             // message (spacing 8 renders as 8 / 2 per side). Emotes are 2em, so
             // 14px text also gives Twitch's 28px emotes.
@@ -4709,6 +4732,38 @@ mod backup_persistence_tests {
         assert!(!parsed.chat_design.fundraiser_card, "off is kept");
         let again = serde_json::to_value(&parsed).expect("re-serialize");
         assert_eq!(again["chat_design"]["fundraiser_card"], serde_json::json!(false));
+    }
+
+    #[test]
+    fn chat_background_defaults_and_normalizes_anything_invalid() {
+        let block = |extra: &str| {
+            format!(
+                r##"{{"show_dividers":false,"alternating_backgrounds":false,"message_spacing":8,"font_size":14,"font_weight":400,"mention_color":"#ff4444","reply_color":"#ff6b6b","mention_animation":true{extra}}}"##
+            )
+        };
+        let read = |extra: &str| -> String {
+            serde_json::from_str::<ChatDesignSettings>(&block(extra))
+                .expect("loads")
+                .chat_background
+        };
+        assert_eq!(read(""), "default");
+        assert_eq!(read(r#","chat_background":"mesh""#), "mesh");
+        assert_eq!(read(r#","chat_background":" Vignette ""#), "vignette");
+        assert_eq!(read(r#","chat_background":"wallpaper""#), "default");
+        assert_eq!(read(r#","chat_background":null"#), "default");
+        assert_eq!(read(r#","chat_background":7"#), "default");
+        assert_eq!(ChatDesignSettings::default().chat_background, "default");
+        assert_eq!(ChatDesignSettings::first_run().chat_background, "default");
+        for name in CHAT_BACKGROUNDS {
+            assert_eq!(read(&format!(r#","chat_background":"{name}""#)), *name);
+        }
+
+        let mut value = serde_json::to_value(Settings::default()).expect("serialize defaults");
+        value["chat_design"]["chat_background"] = serde_json::json!("grid");
+        let parsed: Settings = serde_json::from_value(value).expect("deserialize");
+        assert_eq!(parsed.chat_design.chat_background, "grid");
+        let again = serde_json::to_value(&parsed).expect("re-serialize");
+        assert_eq!(again["chat_design"]["chat_background"], serde_json::json!("grid"));
     }
 
     #[test]

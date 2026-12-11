@@ -16,6 +16,7 @@ import { IS_MOBILE } from '../../utils/platform';
 import { setSettingsFields } from '../../utils/settingsFields';
 import { readHoverPauseConfig, RESUME_DELAYS_MS } from '../../utils/hoverPause';
 import { normalizePaddingStyle, type ChatPaddingStyle } from '../../utils/chatLayoutUtils';
+import { CHAT_BACKGROUND_OPTIONS, normalizeChatBackground } from '../../utils/chatBackground';
 import { useSettingsFieldDraft } from './useSettingsFieldDraft';
 import PanelChannelList from '../plugins/PanelChannelList';
 import { Tooltip } from '../ui/Tooltip';
@@ -41,7 +42,14 @@ import { sideChatMin } from '../../mobile/watch/sideChat';
 import { useNameColorAdjust } from '../../hooks/useNameColor';
 import { CURRENCY_OPTIONS } from '../../services/currencyService';
 import { EVENT_CATEGORIES, EVENT_TEMPLATE_EXAMPLES, PROVIDER_CATEGORY_LABELS, PROVIDER_EVENT_CATEGORIES } from '../overlay/overlayConfig';
-import type { ChatEventCategory, ChatEventSettings, CommandFilter, DefaultEmoteTab, PauseOn } from '../../types';
+import type {
+  ChatBackgroundStyle,
+  ChatEventCategory,
+  ChatEventSettings,
+  CommandFilter,
+  DefaultEmoteTab,
+  PauseOn,
+} from '../../types';
 import { MentionPinsBlock } from '../mentions/MentionPins';
 import { SAMPLE_PINS } from './pinSamples';
 import { Minus, Plus } from 'phosphor-react';
@@ -644,6 +652,7 @@ const ChatSettings = ({
   const cd = {
     show_dividers: stored?.show_dividers ?? true,
     alternating_backgrounds: stored?.alternating_backgrounds ?? false,
+    chat_background: normalizeChatBackground(stored?.chat_background),
     message_spacing: stored?.message_spacing ?? 8,
     padding_style: normalizePaddingStyle(stored?.padding_style),
     font_size: stored?.font_size ?? 14,
@@ -1826,6 +1835,20 @@ const ChatSettings = ({
             />
           }
         />
+
+        <SettingsRow
+          title="Chat background"
+          onReset={resetFor(['chat_design.chat_background', 'default'])}
+          description="Adds a subtle theme-matched pattern or glow behind chat messages."
+        >
+          <Dropdown<ChatBackgroundStyle>
+            value={cd.chat_background}
+            onChange={(chat_background) => setDesign({ chat_background })}
+            className="w-full"
+            ariaLabel="Chat background"
+            options={CHAT_BACKGROUND_OPTIONS}
+          />
+        </SettingsRow>
 
         <SettingsRow
           title={`Spacing: ${cd.message_spacing ?? 8}px`}

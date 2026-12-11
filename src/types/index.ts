@@ -264,9 +264,14 @@ export interface DropProgressStatus {
   last_update: string;
 }
 
+export type ChatBackgroundStyle = 'default' | 'gradient' | 'dots' | 'grid' | 'mesh' | 'vignette';
+
 export interface ChatDesignSettings {
   show_dividers: boolean;
   alternating_backgrounds: boolean;
+  // The pattern behind chat messages. Typed in Rust (ChatDesignSettings), which
+  // owns the default ('default') and turns anything unknown into it.
+  chat_background?: ChatBackgroundStyle;
   message_spacing: number; // 0-20 pixels
   padding_style?: 'cozy' | 'compact' | 'twitch';
   font_size: number; // 10-48 pixels

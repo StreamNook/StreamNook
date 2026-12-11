@@ -255,6 +255,7 @@ const BY_TITLE: Record<string, LucideIcon> = {
   'Event text': PenLine,
   Dividers: SeparatorHorizontal,
   'Striped rows': Rows3,
+  'Chat background': Blend,
   'Padding style': MoveHorizontal,
   'Text size': ALargeSmall,
   'Activity feed size': ALargeSmall,

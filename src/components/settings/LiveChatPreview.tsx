@@ -12,6 +12,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { ScrollbarMarks } from '../chat/ScrollbarMarks';
 import { collectMarks, FALLBACK_MARK_KINDS } from '../chat/scrollbarMarkLayout';
 import { IS_MAC } from '../../utils/platform';
+import { chatBackgroundAttr } from '../../utils/chatBackground';
 import { invoke } from '@tauri-apps/api/core';
 import ChatMessage from '../ChatMessage';
 import { useAppStore } from '../../stores/AppStore';
@@ -328,7 +329,12 @@ export function LiveChatPreview({ moderation = false }: { moderation?: boolean }
     // The chat panel's own surface (the app's chat column is plain
     // bg-background, square, unframed) at the default chat width, so lines wrap
     // where chat's do.
-    <div ref={setColumn} className="relative w-full max-w-[402px] overflow-hidden bg-background" {...(moderation ? SWALLOW : {})}>
+    <div
+      ref={setColumn}
+      className="relative w-full max-w-[402px] overflow-hidden bg-background"
+      data-chat-bg={chatBackgroundAttr(design?.chat_background)}
+      {...(moderation ? SWALLOW : {})}
+    >
       <PinnedBar
         pins={preview.pins}
         expanded={pinOpen}

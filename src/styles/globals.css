@@ -3307,6 +3307,60 @@ html[data-theme-tone='light'] .settings-card {
   background-color: var(--color-surface);
 }
 
+/* Themed chat backgrounds (`chat_design.chat_background`): a pattern or wash
+   painted once on the chat surface, never per row. Only background-image and
+   background-size are set, so the surface keeps its own ground color. Every
+   layer stays faint enough that primary and secondary text hold 4.5:1 on all
+   built-in themes (chatBackground.test.ts sweeps them). Over-video overlays
+   switch the pattern off further down. */
+[data-chat-bg="gradient"] {
+  background-image: radial-gradient(
+    120% 80% at 0% 0%,
+    color-mix(in srgb, var(--color-accent) 5.5%, transparent),
+    transparent 65%
+  );
+  background-size: 100% 100%;
+}
+[data-chat-bg="dots"] {
+  background-image: radial-gradient(
+    circle at 50% 50%,
+    color-mix(in srgb, var(--color-text-primary) 4%, transparent) 0.75px,
+    transparent 1px
+  );
+  background-size: 18px 18px;
+}
+[data-chat-bg="grid"] {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--color-text-primary) 3%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--color-text-primary) 3%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+[data-chat-bg="mesh"] {
+  background-image:
+    radial-gradient(90% 70% at 0% 0%, color-mix(in srgb, var(--color-accent) 4%, transparent), transparent 70%),
+    radial-gradient(
+      90% 70% at 100% 100%,
+      color-mix(in srgb, var(--color-text-primary) 2.5%, transparent),
+      transparent 70%
+    );
+  background-size: 100% 100%;
+}
+[data-chat-bg="vignette"] {
+  background-image: radial-gradient(
+    ellipse at 50% 50%,
+    transparent 55%,
+    rgba(0, 0, 0, 0.09) 100%
+  );
+  background-size: 100% 100%;
+}
+html[data-theme-tone="light"] [data-chat-bg="vignette"] {
+  background-image: radial-gradient(
+    ellipse at 50% 50%,
+    transparent 55%,
+    rgba(0, 0, 0, 0.05) 100%
+  );
+}
+
 /* What happened to a removed message, in the Italic style: an upright pill
    after the slanted text, toned by what the moderator did. Sized in em so it
    follows the chat text size. The label shares the message's baseline: items
@@ -9498,6 +9552,7 @@ html[data-motion="reduced"] .sn-ffz-anim-leave {
    overlay window's text shadow. */
 .chat-fullscreen-overlay [data-chat-surface] {
   background-color: transparent;
+  background-image: none !important;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
 }
 
@@ -9521,6 +9576,9 @@ html[data-motion="reduced"] .sn-ffz-anim-leave {
     inset 0 0 0 1px rgba(255, 255, 255, calc(0.10 * var(--sn-overlay-alpha))),
     0 12px 32px -10px rgba(0, 0, 0, calc(0.6 * var(--sn-overlay-alpha)));
   transition: box-shadow 0.2s ease;
+}
+.sn-chat-overlay-frame [data-chat-bg] {
+  background-image: none !important;
 }
 /* Interaction feedback only while hovered and clickable; it fades with the
    slider too so a fully clear overlay stays clear. */

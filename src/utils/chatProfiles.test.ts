@@ -63,6 +63,23 @@ describe('chatProfiles resolver', () => {
     expect(eff.highlightAppearance?.opacity).toBe(35);
   });
 
+  it('carries the chat background through a profile that overrides the design', () => {
+    const streaming = DEFAULT_CHAT_PROFILES.find((p) => p.id === 'streaming')!;
+    const base = {
+      show_dividers: true,
+      alternating_backgrounds: false,
+      chat_background: 'mesh' as const,
+      message_spacing: 8,
+      font_size: 14,
+      font_weight: 400,
+      mention_color: '#ff4444',
+      reply_color: '#ff6b6b',
+      mention_animation: true,
+    };
+    expect(resolveEffectiveChatSettings({ chat_design: base }, streaming).chatDesign?.chat_background).toBe('mesh');
+    expect(resolveEffectiveChatSettings({ chat_design: base }, null).chatDesign?.chat_background).toBe('mesh');
+  });
+
   it('supports solid highlight display style and clamps numeric overrides', () => {
     const custom = {
       id: 'custom-solid',

@@ -865,6 +865,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Chat',
     section: 'Message Layout',
+    title: 'Chat background',
+    description: 'Adds a subtle theme-matched pattern or glow behind chat messages: soft glow, dot grid, fine grid, aurora mesh or vignette. Backdrop, wallpaper.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Message Layout',
     title: 'Spacing',
     description: 'Blank space between one message and the next; more room means fewer messages on screen. Previously "Message spacing".'
   },

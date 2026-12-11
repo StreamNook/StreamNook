@@ -21,6 +21,7 @@ import type { PinRoomRef } from '../../utils/pinSurfaces';
 import { MentionContextCard } from '../mentions/MentionContextCard';
 import type { HypeTrainData, MentionEntry, MentionPin } from '../../types';
 import { openProfilePopup } from '../../utils/openProfilePopup';
+import { chatBackgroundAttr } from '../../utils/chatBackground';
 import { PROVIDERS, PROVIDER_IDS, type ProviderId } from '../../types/providers';
 import { parseMessage, type BackendChatMessage } from '../../services/twitchChat';
 import { sendToSource, sourceKeyOf, sourceProviderOf, SourceSendRefused, sourceRefusedNote } from '../../utils/sendToSource';
@@ -191,6 +192,7 @@ function BlendedChatPaneInner({
   );
   const deletedStyle = effectiveChat.chatDesign?.deleted_message_style ?? 'strikethrough';
   const hideSharedChat = effectiveChat.chatDesign?.hide_shared_chat ?? false;
+  const chatBackground = chatBackgroundAttr(effectiveChat.chatDesign?.chat_background);
   const hiddenEvents = effectiveChat.hiddenProviderEvents;
   const showModMessages = effectiveChat.showModMessages;
   const streamerModeActive = useStreamerMode((st) => st.active);
@@ -1141,7 +1143,11 @@ function BlendedChatPaneInner({
       : `${selected.length} of ${channels.length} chats`;
 
   return (
-    <div ref={paneRef} className={`flex h-full min-h-0 min-w-0 flex-1 flex-col ${transparent ? 'bg-transparent' : 'bg-secondary'}`}>
+    <div
+      ref={paneRef}
+      className={`flex h-full min-h-0 min-w-0 flex-1 flex-col ${transparent ? 'bg-transparent' : 'bg-secondary'}`}
+      data-chat-bg={transparent ? undefined : chatBackground}
+    >
       {!readOnly && (
         <>
           <div className="flex items-center justify-between gap-2 border-b border-borderSubtle bg-glass/40 px-2.5 py-1.5 backdrop-blur-md">

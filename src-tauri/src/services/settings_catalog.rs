@@ -1015,6 +1015,32 @@ mod tests {
     }
 
     #[test]
+    fn chat_background_row_is_phone_compatible_and_searchable() {
+        let row = rows()
+            .iter()
+            .find(|r| r.paths == ["chat_design.chat_background"])
+            .expect("chat_background row");
+        assert_eq!(
+            (row.page.as_str(), row.section.as_str(), row.title.as_str()),
+            ("chat", "Message Layout", "Chat background")
+        );
+        assert!(!row.nested);
+        assert!(!row.hidden_on_ios);
+        let lower = row.detail.to_lowercase();
+        assert!(!lower.contains("click"));
+        assert!(!lower.contains("hover"));
+        assert!(!lower.contains("dynamic island"));
+
+        let defaults = crate::commands::settings_fields::default_settings_value();
+        assert_eq!(defaults["chat_design"]["chat_background"], serde_json::json!("default"));
+
+        for ios in [false, true] {
+            let hit = search_on("chat background", 3, ios, &nothing);
+            assert_eq!(hit[0].title, "Chat background", "ios={ios}");
+        }
+    }
+
+    #[test]
     fn padding_style_modifier_text_and_batching_rows_are_cataloged() {
         let expected = [
             ("chat_design.padding_style", "Message Layout", "Padding style"),
