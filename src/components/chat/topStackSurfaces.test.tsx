@@ -228,11 +228,12 @@ describe('the desktop chat widget', () => {
 
   it('the combined feed and the pane ids follow the design', () => {
     const blended = src('src/components/multichat/BlendedChatPane.tsx');
-    expect(blended).toContain("useChatTopStack(feedEl, { surface:");
+    expect(blended).toMatch(/useChatTopStack\(feedEl, \{\s*surface: 'blended'/);
     expect(blended).not.toMatch(/<HypeTrainBanner/);
     const win = src('src/components/multichat/MultiChatWindow.tsx');
     expect(win).toContain('surfaceId={`pane:${l.id}`}');
-    expect(win).toContain('surfaceId={`pane:${entryKey(entry)}`}');
+    expect(win).toContain('const paneKey = entryKey(entry);');
+    expect(win).toContain('surfaceId={`pane:${paneKey}`}');
   });
 });
 

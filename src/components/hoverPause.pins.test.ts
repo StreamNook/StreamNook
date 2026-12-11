@@ -114,7 +114,7 @@ describe('every auto-scroll site reads both gates', () => {
     expect(step).toContain('if (!node || userScrolledUpRef.current || hoverFrozenRef.current) {');
     expect(step).not.toContain('joinedRef.current');
     expect(list).toMatch(
-      /requestAnimationFrame\(\(\) => \{\n\s*isScrollingProgrammatically\.current = false;\n\s*settleJoinRef\.current\('landing'\);/,
+      /requestAnimationFrame\(\(\) => \{\n\s*if \(programmaticScrollModeRef\.current === 'bottom'\) \{\n\s*isScrollingProgrammatically\.current = false;\n\s*programmaticScrollModeRef\.current = 'none';\n\s*\}\n\s*settleJoinRef\.current\('landing'\);/,
     );
     expect(count(list, 'isPausedRef.current = isPaused;')).toBe(1);
     expect(list).toMatch(/useLayoutEffect\(\(\) => \{\n\s*isPausedRef\.current = isPaused;/);

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 vi.mock('@tauri-apps/api/core', () => ({ convertFileSrc: (p: string) => p }));
+vi.mock('../stores/chatProfileStore', () => ({ isProfileHighlightSoundsMuted: () => false }));
 
 // Counts tones started on the shared context: each play is one oscillator.
 let tonesStarted = 0;

@@ -86,7 +86,7 @@ describe('the lower third gates (source pins)', () => {
     for (const handler of ['onPointerDown', 'onPointerMove', 'onPointerUp', 'onPointerCancel']) {
       expect(pane).toContain(`${handler}={folded ? undefined : press.${handler}}`);
     }
-    expect(pane).toContain('onPauseIntent={folded ? undefined : () => pause(true)}');
+    expect(pane).toContain('onPauseIntent={folded ? undefined : (opts) => pause(true, opts?.deliberate ? { force: true } : undefined)}');
     // The folded list carries sn-chat-vertical (the over-video ink beside it is
     // overVideo.test.ts's pin).
     expect(pane).toMatch(/\$\{folded \? [`'] sn-chat-vertical\b/);

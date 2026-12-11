@@ -43,7 +43,7 @@ vi.mock('../navStore', () => ({
 vi.mock('../../stores/AppStore', () => ({
   useAppStore: Object.assign(
     (sel: (s: Record<string, unknown>) => unknown) => sel(appState),
-    { getState: () => appState },
+    { getState: () => appState, subscribe: () => () => {} },
   ),
 }));
 vi.mock('./chatTabsStore', () => ({

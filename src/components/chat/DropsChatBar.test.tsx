@@ -416,7 +416,7 @@ describe('mounting', () => {
     const src = readFileSync(resolve(__dirname, '../ChatWidget.tsx'), 'latin1');
     const strip = src.indexOf('<AutomodQueueStrip channel={panelChannelKey} />');
     const bar = src.indexOf('<DropsChatBar');
-    const input = src.indexOf('{/* Input container - static flex item at bottom');
+    const input = src.indexOf("{activeView === 'chat' && (hideComposer ? (");
     expect(strip).toBeGreaterThan(0);
     expect(bar).toBeGreaterThan(strip);
     expect(input).toBeGreaterThan(bar);

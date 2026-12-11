@@ -14,6 +14,8 @@ import { sectionIdFromLabel } from './sectionId';
 
 const CHAT_TAB_FILES = [
   'ChatSettings',
+  'ChatProfilesSettings',
+  'ChatTranslationSettings',
   'ImageUploadSettings',
   'HighlightAppearanceSettings',
   'StreamNookHighlightsSettings',

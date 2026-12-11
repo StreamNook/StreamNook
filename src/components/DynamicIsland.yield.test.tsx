@@ -10,6 +10,9 @@ vi.mock('@tauri-apps/api/event', () => ({
   listen: vi.fn(async () => () => {}),
   emit: vi.fn(async () => {}),
 }));
+vi.mock('@tauri-apps/api/webviewWindow', () => ({
+  getCurrentWebviewWindow: () => ({ listen: vi.fn(async () => () => {}) }),
+}));
 vi.mock('../bootPreload', () => ({ takePreloadedSettings: () => null }));
 
 import { useAppStore } from '../stores/AppStore';

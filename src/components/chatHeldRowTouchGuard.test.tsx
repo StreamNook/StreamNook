@@ -23,6 +23,7 @@ vi.mock('../stores/AppStore', () => ({
       }),
     {
       getState: () => ({ settings: { chat_design: {}, chat_input: {} }, currentUser: null }),
+      subscribe: () => () => {},
     },
   ),
 }));

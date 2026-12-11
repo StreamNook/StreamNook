@@ -145,6 +145,7 @@ function seedConnectedSlice(
     userBadgesFromIrc: null,
     seenMessageIds: new Set(),
     pendingUpgradeIds: new Set(),
+    inFlightOwnSends: [],
     isPaused: false,
     pausedBuffer: [],
     refCount: 1,

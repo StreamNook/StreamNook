@@ -288,7 +288,8 @@ describe('DropsCenter connection refresh wiring', () => {
         expect(source).toContain('patchGameConnection(g, byId)');
         expect(source).toContain('syncGameInventoryFromOverview(g, overview)');
         expect(source).toContain('setUnifiedGames(prev => prev.map(syncInventory))');
-        expect(source).toContain('setSelectedGame(prev => (prev ? syncInventory(prev) : prev))');
+        expect(source).toContain('deriveSelectedGame(selectedGameId, filteredGames, unifiedGames, showAllDrops)');
+        expect(source).not.toContain('setSelectedGame(');
     });
 
     it('routes every get_drops_overview invoke through fetchOverview and re-applies byId plus cache sync', () => {
