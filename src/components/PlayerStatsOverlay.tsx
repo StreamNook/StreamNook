@@ -3,6 +3,10 @@ import type { RefObject } from 'react';
 import type Hls from 'hls.js';
 import { Activity, Radio, X } from 'lucide-react';
 import { behindLiveFromEdge } from '../utils/latency';
+import { useAppStore, type AdSource } from '../stores/AppStore';
+import { usePlaybackStatus, liveStatusFor } from '../stores/playbackStatus';
+import { statsSourceLabel } from '../utils/adNote';
+import { SOLO_STREAM_ID } from '../utils/linkAdapt';
 
 // Live playback stats overlay (the "behind live" + FPS readout). Reads hls.js
 // and the <video> element directly each second while open, so it costs nothing
@@ -13,11 +17,7 @@ import { behindLiveFromEdge } from '../utils/latency';
 // reliable wall-clock and varies per stream, so `now - PDT` could read ~0 (clamped) or
 // wildly high. PDT/edge remain fallbacks for non-LL streams without a usable latency.
 
-interface AdSourceLike {
-  mode?: string;
-  entitled?: boolean;
-  region?: string | null;
-}
+type AdSourceLike = AdSource;
 
 interface Metrics {
   latency: number | null;
@@ -178,6 +178,8 @@ function loadPos(): Pos | null {
 }
 
 const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSource }: Props) => {
+  const channel = useAppStore((s) => s.currentStream?.user_login);
+  const liveStatus = usePlaybackStatus((s) => liveStatusFor(s.byStream, SOLO_STREAM_ID, channel));
   const [metrics, setMetrics] = useState<Metrics>(EMPTY);
   const [pos, setPos] = useState<Pos | null>(loadPos);
 
@@ -268,15 +270,7 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
   // Opened from the Plyr settings menu ("Stats"); closed via the panel's X.
   if (!open) return null;
 
-  const sourceLabel = adSource
-    ? adSource.entitled
-      ? adSource.mode === 'turbo'
-        ? 'Turbo (direct)'
-        : 'Sub (direct)'
-      : adSource.mode === 'auth-only'
-        ? 'Direct (ads)'
-        : `Plugin${adSource.region ? ` ${adSource.region}` : ''}`
-    : null;
+  const sourceLabel = adSource ? statsSourceLabel(adSource, liveStatus) : null;
 
   // Go Live is for genuine drift (a scrub-back or latency creep), not the path's
   // natural floor: every mode rides ~syncTarget behind the download frontier plus

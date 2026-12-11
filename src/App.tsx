@@ -64,6 +64,7 @@ import EntitlementUnlockNote from './components/EntitlementUnlockNote';
 import AnnouncementsBanner from './components/AnnouncementsBanner';
 import { Tooltip } from './components/ui/Tooltip';
 import DropProgressController from './components/plugins/DropProgressController';
+import PlaybackStatusController from './components/plugins/PlaybackStatusController';
 import EmoteSpotlight from './components/EmoteSpotlight';
 import { NookCanvas } from './themes/nookmas/NookCanvas';
 import { exitNookPeek } from './themes/nookmas/peek';
@@ -2691,6 +2692,7 @@ function App() {
       {dropsEverOpened && <Suspense fallback={null}><DropsOverlay /></Suspense>}
       {marketplaceEverOpened && <Suspense fallback={null}><MarketplaceOverlay /></Suspense>}
       <DropProgressController />
+      <PlaybackStatusController />
       {emoteSetsEverOpened && <Suspense fallback={null}><EmoteSetsOverlay /></Suspense>}
       <EmoteSpotlight />
       <BadgeSpotlightHost />

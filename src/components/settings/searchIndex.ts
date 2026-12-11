@@ -3070,8 +3070,8 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Integrations',
     section: 'Ad Blocking',
-    title: 'Ad Blocking',
-    description: 'Block Twitch ads with the ad blocker plugin. Ad-free, TTV LOL, proxy, splice. Plugin integration panels appear here once installed.'
+    title: 'Ad-Free',
+    description: "Block ads on streams you don't already get ad-free. Plugin panels appear here once installed."
   },
   // === Notifications ===
   // "Notify me about" rows are drawn from Rust's alert type list

@@ -148,13 +148,12 @@ const MESSAGES = IS_MOBILE
 interface LoadingWidgetProps {
   message?: string;
   useFunnyMessages?: boolean;
-  showProxyNote?: boolean;
   fullScreen?: boolean;
   /** Mark width in CSS px. Default 100 (desktop). */
   size?: number;
 }
 
-const LoadingWidget = ({ message, useFunnyMessages = false, showProxyNote = false, fullScreen = true, size }: LoadingWidgetProps) => {
+const LoadingWidget = ({ message, useFunnyMessages = false, fullScreen = true, size }: LoadingWidgetProps) => {
   const [currentMessageIndex, setCurrentMessageIndex] = useState(() =>
     Math.floor(Math.random() * MESSAGES.length)
   );
@@ -225,40 +224,6 @@ const LoadingWidget = ({ message, useFunnyMessages = false, showProxyNote = fals
 
   return (
     <div className={`flex items-center justify-center ${fullScreen ? 'absolute inset-0 bg-black/70 backdrop-blur-sm' : 'h-full w-full'}`}>
-      {/* Proxy/Ad-blocker note - positioned at top left */}
-      {showProxyNote && (
-        <div className="absolute top-4 left-4 max-w-xs animate-fade-in">
-          <div className="glass-panel p-3 rounded-lg border border-accent/30 bg-background/80 backdrop-blur-md">
-            <div className="flex items-start gap-2">
-              <svg
-                className="w-4 h-4 text-accent flex-shrink-0 mt-0.5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-              <div className="space-y-1">
-                <p className="text-textPrimary text-xs font-medium">
-                  Setting up ad-free playback
-                </p>
-                <p className="text-textSecondary text-xs leading-relaxed">
-                  Loading may take a moment while we prepare your stream.
-                </p>
-                <p className="text-textMuted text-[10px] leading-relaxed">
-                  If initial load times bother you, consider disabling the TTV LOL PRO plugin in Settings → Integrations.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       <div className="flex flex-col items-center gap-6">
         {/* The StreamNook mark, sharing its geometry with the badges */}
         <PenroseMarch size={size} />

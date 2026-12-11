@@ -188,6 +188,7 @@ describe('App overlay block', () => {
     DropsOverlay: 'closed',
     MarketplaceOverlay: 'closed',
     DropProgressController: 'not-a-layer',
+    PlaybackStatusController: 'not-a-layer',
     EmoteSetsOverlay: 'closed',
     EmoteSpotlight: 'closed',
     BadgeSpotlightHost: 'closed',

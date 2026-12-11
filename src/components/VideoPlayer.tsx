@@ -1,4 +1,4 @@
-import { useRef, useEffect, useCallback, useState } from 'react';
+import { useRef, useEffect, useCallback, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { invoke } from '@tauri-apps/api/core';
 import Hls from 'hls.js';
@@ -6,7 +6,8 @@ import Plyr from 'plyr';
 // Plyr's CSS ships once, layered, via globals.css (@import ... layer(vendor));
 // a second unlayered copy here would beat the app's control-bar overrides.
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, RefreshCcw, LayoutGrid, Shield, ShieldCheck, ShieldAlert, Clapperboard, Share2, Check, VolumeX, SkipForward, ListVideo } from 'lucide-react';
+import { ShieldCheck, ShieldWarning } from 'phosphor-react';
+import { Loader2, RefreshCcw, LayoutGrid, Clapperboard, Share2, Check, VolumeX, SkipForward, ListVideo } from 'lucide-react';
 import { Heart, HeartBreak, ArrowLeft, CaretRight, X as XIcon } from 'phosphor-react';
 import { mainChatRoom, useAppStore, type AutoReloadReason } from '../stores/AppStore';
 import { streamProvider } from '../utils/streamProvider';
@@ -48,7 +49,10 @@ import { DonateButton } from './charity/DonateButton';
 import { LiveAlertBell } from './LiveAlertBell';
 import { TwitchVerifiedMark } from './ui/TwitchGlyph';
 import { registerPlayerControls, type PlayerControls } from '../keybindings';
-import { qualitiesEquivalent, qualityLabel } from '../utils/quality';
+import { qualityLabel } from '../utils/quality';
+import { adNote, shouldReshowNote, type AdNoteTone } from '../utils/adNote';
+import { usePlaybackStatus, liveStatusFor } from '../stores/playbackStatus';
+import { SOLO_STREAM_ID } from '../utils/linkAdapt';
 import { prepareSettingsMenu } from '../utils/plyrSettingsMenu';
 import { createStallReporter, reportSegment } from '../utils/linkAdapt';
 import { SEAM_MAX_SECS, learnedLLCushion, rememberLLCushion } from '../utils/llCushion';
@@ -600,15 +604,38 @@ const VideoPlayer = () => {
   // briefly when a new live stream resolves, then fades. Replaces the per-stream
   // toasts, which fired on nearly every stream and were overbearing.
   const [showStreamNote, setShowStreamNote] = useState(false);
+  const liveAdStatus = usePlaybackStatus((s) => liveStatusFor(s.byStream, SOLO_STREAM_ID, currentStream?.user_login));
+  const streamNote = useMemo(
+    () => (adSource ? adNote(adSource, liveAdStatus, activeQuality, settings.quality) : null),
+    [adSource, liveAdStatus, activeQuality, settings.quality],
+  );
+  const noteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const noteToneRef = useRef<AdNoteTone | null>(null);
+  const noteShownAtRef = useRef(0);
+  const flashStreamNote = useCallback(() => {
+    if (noteTimerRef.current) clearTimeout(noteTimerRef.current);
+    noteShownAtRef.current = Date.now();
+    setShowStreamNote(true);
+    noteTimerRef.current = setTimeout(() => setShowStreamNote(false), 6000);
+  }, []);
   useEffect(() => {
     if (!(streamUrl && currentMediaType === 'live' && adSource)) {
+      if (noteTimerRef.current) clearTimeout(noteTimerRef.current);
       setShowStreamNote(false);
       return;
     }
-    setShowStreamNote(true);
-    const t = setTimeout(() => setShowStreamNote(false), 6000);
-    return () => clearTimeout(t);
-  }, [streamUrl, currentMediaType, adSource]);
+    flashStreamNote();
+    return () => {
+      if (noteTimerRef.current) clearTimeout(noteTimerRef.current);
+    };
+  }, [streamUrl, currentMediaType, adSource, flashStreamNote]);
+  const streamNoteTone = streamNote?.tone ?? null;
+  useEffect(() => {
+    const prev = noteToneRef.current;
+    noteToneRef.current = streamNoteTone;
+    if (!streamNoteTone || !(streamUrl && currentMediaType === 'live')) return;
+    if (shouldReshowNote(prev, streamNoteTone, noteShownAtRef.current, Date.now())) flashStreamNote();
+  }, [streamNoteTone, streamUrl, currentMediaType, flashStreamNote]);
 
   // Memory Leak Prevention Refs for closures / timeouts
   const volumeDebounceRef = useRef<NodeJS.Timeout | null>(null);
@@ -3778,7 +3805,7 @@ const VideoPlayer = () => {
           this stream is ad-free (your entitlement vs the proxy) plus any quality
           fallback, shown briefly then faded. */}
       <AnimatePresence>
-        {showStreamNote && !showOverlay && adSource && currentMediaType === 'live' && (
+        {showStreamNote && !showOverlay && streamNote && currentMediaType === 'live' && (
           <motion.div
             initial={{ opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
@@ -3788,34 +3815,16 @@ const VideoPlayer = () => {
           >
             <div className="glass-panel p-3 rounded-lg border border-accent/30 bg-background/80 backdrop-blur-md">
               <div className="flex items-start gap-2">
-                {adSource.entitled ? (
-                  <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
-                ) : adSource.mode === 'auth-only' ? (
-                  <ShieldAlert className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+                {streamNote.tone === 'good' ? (
+                  <ShieldCheck size={16} weight="fill" className="text-success flex-shrink-0 mt-0.5" />
                 ) : (
-                  <Shield className="w-4 h-4 text-accent flex-shrink-0 mt-0.5" />
+                  <ShieldWarning size={16} weight="fill" className="text-warning flex-shrink-0 mt-0.5" />
                 )}
                 <div className="space-y-1">
-                  <p className="text-textPrimary text-xs font-medium">
-                    {adSource.entitled
-                      ? adSource.mode === 'turbo'
-                        ? 'Ad-free via Twitch Turbo'
-                        : 'Ad-free via your subscription'
-                      : adSource.mode === 'auth-only'
-                        ? 'Direct stream'
-                        : 'Ad-free via plugin'}
-                  </p>
-                  <p className="text-textSecondary text-xs leading-relaxed">
-                    {adSource.entitled
-                      ? 'Playing directly from Twitch. No proxy.'
-                      : adSource.mode === 'auth-only'
-                        ? 'Ads may appear on this stream.'
-                        : `An installed plugin resolved this stream${adSource.region ? ` through ${adSource.region}` : ''}.`}
-                  </p>
-                  {activeQuality && !qualitiesEquivalent(settings.quality, activeQuality) && (
-                    <p className="text-textMuted text-[10px] leading-relaxed">
-                      Playing {activeQuality} ({settings.quality} unavailable).
-                    </p>
+                  <p className="text-textPrimary text-xs font-medium">{streamNote.title}</p>
+                  <p className="text-textSecondary text-xs leading-relaxed">{streamNote.body}</p>
+                  {streamNote.extra && (
+                    <p className="text-textMuted text-[10px] leading-relaxed">{streamNote.extra}</p>
                   )}
                 </div>
               </div>
