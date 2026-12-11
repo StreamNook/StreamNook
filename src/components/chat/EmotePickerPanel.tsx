@@ -18,6 +18,7 @@ import type { ReactNode, RefObject } from 'react';
 import { motion } from 'framer-motion';
 import { usePickerKeepWarm } from './pickerKeepWarm';
 import { Clock, ExternalLink, Flame, Image as ImageIcon, Lock, Settings, Smile, SquareSlash, Star } from 'lucide-react';
+import { ChatCircle, X } from 'phosphor-react';
 import { Tooltip } from '../ui/Tooltip';
 import EmoteProviderLogo from './EmoteProviderLogo';
 import { invoke } from '@tauri-apps/api/core';
@@ -578,6 +579,8 @@ export interface EmotePickerPanelProps {
   composerRef?: RefObject<HTMLElement | null>;
   /** Live search term mirrored from the chat composer when the picker's own search is empty. */
   externalQuery?: string;
+  /** Stops mirroring the composer word until the next keystroke. */
+  onDismissExternalQuery?: () => void;
   emotes: EmoteSet | null;
   isTwitch: boolean;
   isKick: boolean;
@@ -629,6 +632,7 @@ function EmotePickerPanelView({
   ignoreRef,
   composerRef,
   externalQuery,
+  onDismissExternalQuery,
   emotes,
   isTwitch,
   isKick,
@@ -1344,13 +1348,32 @@ function EmotePickerPanelView({
               compact
             />
           ) : (
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder={selectedProvider === 'gifs' ? 'Search GIFs...' : 'Search emotes...'}
-              className="flex-1 min-w-0 glass-input text-xs px-3 py-1.5 placeholder-textSecondary"
-            />
+            <div className="relative flex-1 min-w-0">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => onSearchChange(e.target.value)}
+                placeholder={selectedProvider === 'gifs' ? 'Search GIFs...' : 'Search emotes...'}
+                className={`w-full min-w-0 glass-input text-xs px-3 py-1.5 placeholder-textSecondary ${usingExternalQuery ? 'pr-28' : ''}`}
+              />
+              {usingExternalQuery && (
+                <span
+                  data-testid="live-picker-search-chip"
+                  className="absolute right-1.5 top-1/2 flex max-w-[45%] -translate-y-1/2 items-center gap-1 rounded-md bg-glass-raised/95 ring-1 ring-accent/40 py-0.5 pl-1.5 pr-0.5 text-[11px] font-medium text-textPrimary"
+                >
+                  <ChatCircle size={12} weight="fill" className="shrink-0 text-accent" aria-hidden />
+                  <span className="truncate">{trimmedExternalQuery}</span>
+                  <button
+                    type="button"
+                    aria-label="Stop filtering from chat"
+                    onClick={onDismissExternalQuery}
+                    className="grid h-4 w-4 shrink-0 place-items-center rounded text-textSecondary transition-colors hover:text-textPrimary"
+                  >
+                    <X size={10} weight="bold" aria-hidden />
+                  </button>
+                </span>
+              )}
+            </div>
           )}
           {onPopOut && (
             <Tooltip content="Pop out" side="top">
@@ -1377,16 +1400,6 @@ function EmotePickerPanelView({
             </Tooltip>
           )}
         </div>
-        {usingExternalQuery && (
-          <div
-            data-testid="live-picker-search-bar"
-            className="mt-1.5 flex items-center gap-1.5 px-1 text-[11px] text-textSecondary"
-          >
-            <span className="truncate">
-              Filtering from chat: <span className="font-medium text-textPrimary">{trimmedExternalQuery}</span>
-            </span>
-          </div>
-        )}
         {section === 'emotes' && (
         <div ref={setTabRowEl} className={`sn-emote-tabs flex gap-1 ${IS_MOBILE ? 'mt-1.5' : 'mt-2'}`}>
           {searching && (

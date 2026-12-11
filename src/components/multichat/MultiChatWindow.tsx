@@ -196,6 +196,7 @@ type LayoutMode = 1 | 2 | 3 | 4;
 // (which targets `streamnook.multichat.` dot keys) leaves it alone.
 const GOLIVE_KEY = 'sn-multichat-golive';
 const SHARED_INPUT_KEY = 'sn-multichat-shared-input';
+const SYNC_SCROLL_KEY = 'sn-multichat-sync-scroll';
 const NO_LIT_ROOMS: ReadonlySet<string> = new Set();
 
 function readSharedInputEnabled(): boolean {
@@ -209,6 +210,22 @@ function readSharedInputEnabled(): boolean {
 function writeSharedInputEnabled(enabled: boolean): void {
   try {
     localStorage.setItem(SHARED_INPUT_KEY, enabled ? '1' : '0');
+  } catch {
+    return;
+  }
+}
+
+function readSyncScrollEnabled(): boolean {
+  try {
+    return localStorage.getItem(SYNC_SCROLL_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeSyncScrollEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(SYNC_SCROLL_KEY, enabled ? '1' : '0');
   } catch {
     return;
   }
@@ -639,7 +656,7 @@ export default function MultiChatWindow() {
   const [layoutTree, setLayoutTree] = useState<SplitNode | null>(initial.layoutTree);
   const [focusedLeafId, setFocusedLeafId] = useState<string | null>(initial.focusedLeafId);
   const [sharedInputEnabled, setSharedInputEnabled] = useState<boolean>(readSharedInputEnabled);
-  const [syncScrollEnabled, setSyncScrollEnabled] = useState<boolean>(false);
+  const [syncScrollEnabled, setSyncScrollEnabled] = useState<boolean>(readSyncScrollEnabled);
   const [routerTargetPaneKey, setRouterTargetPaneKey] = useState<string | null>(null);
   const layoutTreeRef = useRef<SplitNode | null>(initial.layoutTree);
   const focusedLeafRef = useRef<string | null>(initial.focusedLeafId);
@@ -659,7 +676,11 @@ export default function MultiChatWindow() {
     });
   }, []);
   const toggleSyncScroll = useCallback(() => {
-    setSyncScrollEnabled((prev) => !prev);
+    setSyncScrollEnabled((prev) => {
+      const next = !prev;
+      writeSyncScrollEnabled(next);
+      return next;
+    });
   }, []);
   const selectSplitPane = useCallback((paneKey: string) => {
     splitRouterRef.current?.disarmAll();

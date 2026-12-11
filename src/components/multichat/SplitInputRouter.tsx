@@ -16,7 +16,9 @@ import {
   Broadcast,
   CaretDown,
   Check,
+  Fire,
   PaperPlaneTilt,
+  Star,
   WarningCircle,
   X,
 } from 'phosphor-react';
@@ -59,6 +61,7 @@ import {
   type VisibleSplitPane,
 } from './splitPaneIdentity';
 import type { PaneComposerBridge } from './paneComposerBridge';
+import { COMMAND_FAILED, namedRooms, refusalWords } from './splitRouterWords';
 
 export const ROUTER_ALL_CONFIRMED_KEY = 'sn-multichat-router-all-confirmed';
 
@@ -100,12 +103,6 @@ interface EmoteTabCycle {
 const COMPOSER_MAX_HEIGHT_PX = 120;
 const NO_LIT_ROOMS: ReadonlySet<string> = new Set();
 
-function refusalWords(reason: unknown): string {
-  const words =
-    typeof reason === 'string' ? reason : reason instanceof Error ? reason.message : '';
-  return words.trim().replace(/\.$/, '') || 'it could not be sent';
-}
-
 function readAllConfirmed(): boolean {
   try {
     return localStorage.getItem(ROUTER_ALL_CONFIRMED_KEY) === '1';
@@ -136,7 +133,7 @@ export function SplitInputRouter({
   const [seenTargetPaneKey, setSeenTargetPaneKey] = useState(targetPaneKey);
   const [, setShareTick] = useState(0);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [pendingAllConfirm, setPendingAllConfirm] = useState<{ count: number } | null>(null);
+  const [pendingAllConfirm, setPendingAllConfirm] = useState<{ names: string[] } | null>(null);
   const [replyingTo, setReplyingTo] = useState<SplitRouterReply | null>(null);
   const [commandError, setCommandError] = useState<string | null>(null);
   const [refusedNote, setRefusedNote] = useState<{ text: string; reason: string } | null>(null);
@@ -176,6 +173,7 @@ export function SplitInputRouter({
     setSeenTargetPaneKey(targetPaneKey);
     setBroadcastAll(false);
     setPendingAllConfirm(null);
+    setRetryRooms(null);
   }
 
   const activePane = useMemo(
@@ -183,6 +181,18 @@ export function SplitInputRouter({
     [panes, targetPaneKey],
   );
   const uniquePanes = useMemo(() => dedupeSplitPanesByRoom(panes), [panes]);
+  const activePaneKeyRef = useRef(activePane?.paneKey ?? null);
+  useLayoutEffect(() => {
+    activePaneKeyRef.current = activePane?.paneKey ?? null;
+  }, [activePane?.paneKey]);
+  useEffect(
+    () => () => {
+      const draft = textRef.current;
+      const paneKey = activePaneKeyRef.current;
+      if (draft.trim() && paneKey) getPaneBridgeRef.current?.(paneKey)?.setDraft?.(draft);
+    },
+    [],
+  );
 
   const currentUser = useAppStore((s) => s.currentUser);
   const secondarySender = useSendAccountStore(
@@ -445,25 +455,28 @@ export function SplitInputRouter({
   const shareBridge = activePane ? getPaneBridge?.(activePane.paneKey) : undefined;
   const armedShare = shareBridge?.armedShare() ?? null;
   const effectiveBroadcast = broadcastAll && !activeReply && !armedShare;
-  const candidateTargets = useMemo<SplitChannelEntry[]>(() => {
-    if (armedShare) return activePane && canSendTo(activePane.entry) ? [activePane.entry] : [];
-    if (activeReply) return canSendTo(activeReply.channel) ? [activeReply.channel] : [];
+  const targets = useMemo<SplitChannelEntry[]>(() => {
+    const kept = (c: SplitChannelEntry) => !retryRooms || retryRooms.has(sourceKeyOf(c));
+    if (armedShare) {
+      return activePane && canSendTo(activePane.entry) ? [activePane.entry].filter(kept) : [];
+    }
+    if (activeReply) return canSendTo(activeReply.channel) ? [activeReply.channel].filter(kept) : [];
+    if (retryRooms) return uniqueSendablePanes.map((p) => p.entry).filter(kept);
     if (effectiveBroadcast) return uniqueSendablePanes.map((p) => p.entry);
-    if (activePane && canSendTo(activePane.entry)) return [activePane.entry];
-    return [];
-  }, [armedShare, activeReply, effectiveBroadcast, uniqueSendablePanes, activePane, canSendTo]);
+    return activePane && canSendTo(activePane.entry) ? [activePane.entry] : [];
+  }, [armedShare, activeReply, retryRooms, effectiveBroadcast, uniqueSendablePanes, activePane, canSendTo]);
 
-  const litRoomsSig = effectiveBroadcast ? uniqueSendablePanes.map((p) => p.entryKey).join('\0') : '';
+  const lightsRooms = effectiveBroadcast || (retryRooms !== null && targets.length > 1);
+  const litRoomsSig = lightsRooms
+    ? uniquePanes
+        .filter((p) => targets.some((c) => sourceKeyOf(c) === sourceKeyOf(p.entry)))
+        .map((p) => p.entryKey)
+        .join('\0')
+    : '';
   useEffect(() => {
     onBroadcastLitChange?.(litRoomsSig ? new Set(litRoomsSig.split('\0')) : NO_LIT_ROOMS);
   }, [litRoomsSig, onBroadcastLitChange]);
   useEffect(() => () => onBroadcastLitChange?.(NO_LIT_ROOMS), [onBroadcastLitChange]);
-
-  const targets = useMemo(
-    () =>
-      candidateTargets.filter((c) => !retryRooms || retryRooms.has(sourceKeyOf(c))),
-    [candidateTargets, retryRooms],
-  );
 
   const pendingKeyFor = useCallback(
     (c: SplitChannelEntry) =>
@@ -597,13 +610,7 @@ export function SplitInputRouter({
             slowRefusal = true;
           } else {
             Logger.warn(`[SplitInputRouter] send to ${key} failed:`, result.reason);
-            const words =
-              typeof result.reason === 'string'
-                ? result.reason
-                : result.reason instanceof Error
-                  ? result.reason.message
-                  : '';
-            if (!why) why = words.trim().replace(/\.$/, '') || 'it could not be sent';
+            if (!why) why = refusalWords(result.reason);
           }
         });
 
@@ -681,7 +688,7 @@ export function SplitInputRouter({
   );
 
   const handleSubmit = useCallback(
-    async (requestBroadcast: boolean, skipConfirm = false) => {
+    async (skipConfirm = false) => {
       if (submitInFlightRef.current) return;
       const rawDraft = textRef.current;
       const trimmedBody = rawDraft.trim();
@@ -713,7 +720,7 @@ export function SplitInputRouter({
 
       if (!trimmedBody) return;
 
-      const isBroadcast = requestBroadcast && !activeReply;
+      const isBroadcast = effectiveBroadcast;
       const isSlashLine = trimmedBody.startsWith('/');
       if (isBroadcast && isSlashLine) {
         setCommandError('Slash commands work in one chat at a time.');
@@ -784,7 +791,7 @@ export function SplitInputRouter({
               '',
               () => {
                 runFailed = true;
-                restoreDraft('the command could not run');
+                restoreDraft(COMMAND_FAILED);
               },
             );
             if (handled) {
@@ -801,29 +808,20 @@ export function SplitInputRouter({
         }
       }
 
-      const resolvedTargets = (
-        activeReply
-          ? canSendTo(activeReply.channel)
-            ? [activeReply.channel]
-            : []
-          : isBroadcast
-            ? uniqueSendablePanes.map((p) => p.entry)
-            : activePane && canSendTo(activePane.entry)
-              ? [activePane.entry]
-              : []
-      ).filter((c) => !retryRooms || retryRooms.has(sourceKeyOf(c)));
+      const resolvedTargets = targets;
 
       if (resolvedTargets.length === 0) return;
       if (isPacedChatLine(trimmedBody) && slowWait > 0) return;
 
       if (isBroadcast && !skipConfirm && !readAllConfirmed()) {
-        setPendingAllConfirm({ count: resolvedTargets.length });
+        setPendingAllConfirm({ names: resolvedTargets.map((c) => c.channelName) });
         return;
       }
 
       const replyForLine = isSlashLine ? null : activeReply;
       if (activeReply && !replyForLine) setReplyingTo(null);
       dispatchToTargets(resolvedTargets, rawDraft, trimmedBody, replyForLine);
+      if (isBroadcast) setBroadcastAll(false);
     },
     [
       getPaneBridge,
@@ -832,8 +830,8 @@ export function SplitInputRouter({
       activePane,
       senderAccountForTwitch,
       canSendTo,
-      uniqueSendablePanes,
-      retryRooms,
+      effectiveBroadcast,
+      targets,
       slowWait,
       dispatchToTargets,
     ],
@@ -842,8 +840,16 @@ export function SplitInputRouter({
   const confirmAndSendAll = useCallback(() => {
     writeAllConfirmed();
     setPendingAllConfirm(null);
-    void handleSubmit(true, true);
+    void handleSubmit(true);
   }, [handleSubmit]);
+
+  const armAll = useCallback(() => {
+    if (activeReply || armedShare) return;
+    setCommandError(null);
+    setPendingAllConfirm(null);
+    setRetryRooms(null);
+    setBroadcastAll(true);
+  }, [activeReply, armedShare]);
 
   const cyclePane = useCallback(
     (dir: 1 | -1) => {
@@ -942,7 +948,7 @@ export function SplitInputRouter({
         }
         if ((e.ctrlKey || e.metaKey) && e.shiftKey) {
           e.preventDefault();
-          void handleSubmit(true);
+          armAll();
           return;
         }
         if (e.shiftKey) {
@@ -950,7 +956,7 @@ export function SplitInputRouter({
         }
         if (!e.ctrlKey && !e.altKey && !e.metaKey) {
           e.preventDefault();
-          void handleSubmit(broadcastAll);
+          void handleSubmit();
         }
       }
     },
@@ -964,31 +970,34 @@ export function SplitInputRouter({
       cancelReply,
       pickerOpen,
       handleSubmit,
-      broadcastAll,
+      armAll,
     ],
   );
 
   if (!activePane) return null;
 
-  const activeProvider = sourceProviderOf(activePane.entry);
-  const allChipLabel =
-    uniqueSendablePanes.length < uniquePanes.length
-      ? `All (${uniqueSendablePanes.length} of ${uniquePanes.length})`
-      : 'All';
+  const pillEntry = targets[0] ?? activePane.entry;
+  const activeProvider = sourceProviderOf(pillEntry);
+  const mixedPlatforms = new Set(uniquePanes.map((p) => sourceProviderOf(p.entry))).size > 1;
 
-  const targetPillLabel = effectiveBroadcast
-    ? `All ${uniqueSendablePanes.length} ${uniqueSendablePanes.length === 1 ? 'channel' : 'channels'}`
-    : `#${activePane.entry.channelName}`;
+  const targetPillLabel =
+    retryRooms && targets.length > 0
+      ? `Retry: ${targets.map((c) => `#${c.channelName}`).join(', ')}`
+      : effectiveBroadcast
+        ? `All ${targets.length} ${targets.length === 1 ? 'channel' : 'channels'}`
+        : `#${pillEntry.channelName}`;
 
   const placeholder = activeReply
     ? `Reply to @${activeReply.username} in #${activeReply.channel.channelName}...`
     : armedShare
       ? t(armedShare === 'streak' ? 'chat-watch-streak' : 'chat-resub')
-      : effectiveBroadcast
-      ? uniqueSendablePanes.length === 0
-        ? 'No connected split panes to broadcast to...'
-        : `Broadcast to all ${uniqueSendablePanes.length} ${uniqueSendablePanes.length === 1 ? 'channel' : 'channels'}...`
-      : `Message #${activePane.entry.channelName}...`;
+      : retryRooms && targets.length > 0
+        ? `Retry in ${namedRooms(targets.map((c) => c.channelName))}...`
+        : effectiveBroadcast
+          ? targets.length === 0
+            ? 'No connected split panes to broadcast to...'
+            : `Broadcast to all ${targets.length} ${targets.length === 1 ? 'channel' : 'channels'}...`
+          : `Message #${pillEntry.channelName}...`;
 
   const sendDisabled =
     (!body && !armedShare) ||
@@ -1008,8 +1017,7 @@ export function SplitInputRouter({
           className="flex items-center justify-between gap-2 rounded-md border border-accent/40 bg-surface px-2.5 py-1.5 text-xs text-textPrimary"
         >
           <span className="min-w-0 flex-1">
-            Send to all {pendingAllConfirm.count}{' '}
-            {pendingAllConfirm.count === 1 ? 'channel' : 'channels'}?
+            Send to {namedRooms(pendingAllConfirm.names)}?
           </span>
           <div className="flex shrink-0 items-center gap-1.5">
             <button
@@ -1090,7 +1098,7 @@ export function SplitInputRouter({
           <span className="text-textMuted" aria-hidden>·</span>
           <button
             type="button"
-            onClick={() => void handleSubmit(effectiveBroadcast)}
+            onClick={() => void handleSubmit()}
             disabled={sendDisabled}
             className="shrink-0 px-1 font-semibold text-accent hover:opacity-80 disabled:opacity-50"
           >
@@ -1127,9 +1135,9 @@ export function SplitInputRouter({
             >
               {effectiveBroadcast ? (
                 <Broadcast size={13} weight="bold" className="shrink-0" aria-hidden />
-              ) : (
+              ) : mixedPlatforms ? (
                 <ProviderMark provider={activeProvider} size={13} className="shrink-0" />
-              )}
+              ) : null}
               <span className="truncate">{targetPillLabel}</span>
               <CaretDown
                 size={11}
@@ -1199,7 +1207,7 @@ export function SplitInputRouter({
               ? 'Replies always send only to the replied channel'
               : armedShare
                 ? 'A share always sends only to its own channel'
-                : 'Toggle broadcast to all unique split panes (or Ctrl+Shift+Enter)'
+                : 'Send to every open channel (Ctrl+Shift+Enter)'
           }
           side="top"
         >
@@ -1211,6 +1219,7 @@ export function SplitInputRouter({
             onClick={() => {
               setCommandError(null);
               setPendingAllConfirm(null);
+              if (!broadcastAll) setRetryRooms(null);
               setBroadcastAll((prev) => !prev);
             }}
             className={`flex h-9 shrink-0 items-center gap-1.5 border px-2.5 text-xs font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
@@ -1220,9 +1229,37 @@ export function SplitInputRouter({
             }`}
           >
             <Broadcast size={14} weight={effectiveBroadcast ? 'fill' : 'bold'} aria-hidden />
-            <span>{allChipLabel}</span>
+            <span>All</span>
           </button>
         </Tooltip>
+
+        {armedShare && (
+          <span
+            data-router-share-chip=""
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-accent/15 pl-2.5 pr-1 text-xs font-semibold text-textPrimary"
+          >
+            {armedShare === 'streak' ? (
+              <Fire size={14} weight="fill" className="text-accent" aria-hidden />
+            ) : (
+              <Star size={14} weight="fill" className="text-accent" aria-hidden />
+            )}
+            <span>{armedShare === 'streak' ? 'Watch streak' : 'Resub'}</span>
+            <Tooltip content="Cancel share" side="top">
+              <button
+                type="button"
+                aria-label="Cancel share"
+                onClick={() => {
+                  shareBridge?.cancelShare();
+                  setShareTick((tick) => tick + 1);
+                  textareaRef.current?.focus({ preventScroll: true });
+                }}
+                className="grid h-6 w-6 place-items-center rounded text-textSecondary transition-colors hover:bg-accent/15 hover:text-textPrimary"
+              >
+                <X size={12} weight="bold" aria-hidden />
+              </button>
+            </Tooltip>
+          </span>
+        )}
 
         <textarea
           ref={textareaRef}
@@ -1237,7 +1274,7 @@ export function SplitInputRouter({
         />
 
         <Tooltip
-          content={effectiveBroadcast ? 'Send to all split panes' : 'Send (Shift+Click to broadcast all)'}
+          content={effectiveBroadcast ? 'Send to all split panes' : 'Send'}
           side="top"
         >
           <button
@@ -1245,10 +1282,7 @@ export function SplitInputRouter({
             aria-label="Send"
             aria-describedby={describedBy}
             disabled={sendDisabled}
-            onClick={(e) => {
-              void handleSubmit(effectiveBroadcast || e.shiftKey);
-              if (e.shiftKey) textareaRef.current?.focus({ preventScroll: true });
-            }}
+            onClick={() => void handleSubmit()}
             style={ACCENT_FILL}
             className={`${ACCENT_BUTTON} flex h-9 w-9 shrink-0 items-center justify-center disabled:cursor-not-allowed`}
           >

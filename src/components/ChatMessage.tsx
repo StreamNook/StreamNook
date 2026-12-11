@@ -22,6 +22,7 @@ import { mentionBoxClass, mentionBoxStyle, mentionLook, mentionTextStyle } from 
 // Emote previews open almost at once: a quick pass over an emote should still
 // show it (the shared tooltip default waits 250 ms).
 const EMOTE_TOOLTIP_DELAY_MS = 60;
+const NO_REVEALED: ReadonlySet<string> = new Set();
 import { computePaintStyle, getBadgeImageUrl, pickPaintLayerImage, queueCosmeticForCaching } from '../services/seventvService';
 import { StyledChatName } from './chat/StyledChatName';
 import { ChatBadgeIcons, type ResolvedTwitchBadge } from './chat/ChatBadgeIcons';
@@ -29,6 +30,7 @@ import { rankForStored, type BadgeOrderRank } from '../utils/badgeOrder';
 import { visibleChatterBadges } from '../utils/chatterBadges';
 import { badgeFoldLimit } from '../utils/badgeFold';
 import { usePinStore } from '../stores/pinStore';
+import { unlistedRevealId, useUnlistedRevealStore } from '../stores/unlistedRevealStore';
 import { getCosmeticsWithFallback } from '../services/cosmeticsCache';
 import type { ThirdPartyBadge as ThirdPartyBadgeType } from '../services/badgeService';
 import { useAppStore } from '../stores/AppStore';
@@ -962,14 +964,11 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   const expandGiftSubRecipients = useAppStore((s) => s.settings.expand_gift_sub_recipients ?? true);
   const [giftRecipientsExpanded, setGiftRecipientsExpanded] = useState(false);
   const blurUnlisted7tv = Boolean(chatDesign?.blur_unlisted_7tv_emotes);
-  const [revealedUnlistedKeys, setRevealedUnlistedKeys] = useState<Set<string>>(() => new Set());
-  const revealUnlisted = (keys: string[]) => {
-    setRevealedUnlistedKeys((prev) => {
-      const next = new Set(prev);
-      for (const k of keys) next.add(k);
-      return next;
-    });
-  };
+  const revealedUnlistedKeys = useUnlistedRevealStore((s) => (blurUnlisted7tv ? s.revealed : NO_REVEALED));
+  const unlistedRoom = typeof message === 'string' ? '' : message.channel || '';
+  const unlistedId = (seg: { emoteId?: string; content: string }) => unlistedRevealId(unlistedRoom, seg);
+  const revealUnlisted = (ids: string[]) => useUnlistedRevealStore.getState().reveal(ids);
+  const concealUnlisted = (ids: string[]) => useUnlistedRevealStore.getState().conceal(ids);
 
   const repeatSettings = effectiveChat.messageRepeat;
   const repeatCount = repeat?.count ?? 0;
@@ -1635,18 +1634,23 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       const displaySrc = wantStatic ? staticEmoteUrl(displayUrl) : cachedEmoteUrl || displayUrl;
       if (wantStatic) srcSet = is7TVEmote && segment.emoteId ? static7tvSrcSet(segment.emoteId) : undefined;
 
-      const isSegBlurred = blurUnlisted7tv && Boolean(segment.isUnlisted) && !revealedUnlistedKeys.has(key);
+      const isSegBlurred = blurUnlisted7tv && Boolean(segment.isUnlisted) && !revealedUnlistedKeys.has(unlistedId(segment));
+      const isUnlistedRevealed =
+        blurUnlisted7tv &&
+        (stack ?? [segment]).some(
+          (s) => s.type === 'emote' && Boolean(s.isUnlisted) && revealedUnlistedKeys.has(unlistedId(s)),
+        );
       const blurredStackKeys =
         stack && stackKeys
           ? stack
-              .map((s, si) =>
-                blurUnlisted7tv && s.type === 'emote' && Boolean(s.isUnlisted) && !revealedUnlistedKeys.has(stackKeys[si])
-                  ? stackKeys[si]
+              .map((s) =>
+                blurUnlisted7tv && s.type === 'emote' && Boolean(s.isUnlisted) && !revealedUnlistedKeys.has(unlistedId(s))
+                  ? unlistedId(s)
                   : null,
               )
               .filter((k): k is string => k !== null)
           : isSegBlurred
-            ? [key]
+            ? [unlistedId(segment)]
             : [];
 
       const handleEmoteContextMenu = (e: React.MouseEvent<HTMLElement>) => {
@@ -1690,6 +1694,13 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               if (blurredStackKeys.length > 0) {
                 e.stopPropagation();
                 revealUnlisted(blurredStackKeys);
+                return;
+              }
+              if (isUnlistedRevealed) {
+                e.stopPropagation();
+                concealUnlisted(
+                  (stack ?? [segment]).filter((s) => s.type === 'emote' && s.isUnlisted).map((s) => unlistedId(s)),
+                );
                 return;
               }
               // The phone's sheet: any image of a stack opens the stack (its base, or its first
@@ -1899,7 +1910,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       // 7TV emotes aren't clipped in the card.
       const hoverPreviewSize = chatDesign?.emote_hover_size ?? 96;
       const tooltipContent: React.ReactNode | string = isSegBlurred
-        ? `${segment.content} · Unlisted 7TV emote · Click to reveal`
+        ? 'Unlisted 7TV emote · Click to reveal'
         : isCompactTooltip
         ? segment.content
         : (
@@ -2360,14 +2371,16 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         const hoverPreviewSize = chatDesign?.emote_hover_size ?? 96;
         const emojiStyle = chatDesign?.emoji_style ?? 'apple';
         const anyStackBlurred = stackMembersWithKeys.some(
-          ({ seg, segKey }) => blurUnlisted7tv && seg.type === 'emote' && Boolean(seg.isUnlisted) && !revealedUnlistedKeys.has(segKey),
+          ({ seg }) => blurUnlisted7tv && seg.type === 'emote' && Boolean(seg.isUnlisted) && !revealedUnlistedKeys.has(unlistedId(seg)),
         );
         const comboTooltipContent: React.ReactNode | string = isCompactTooltip
-          ? `${stackMembers.map((s) => s.content).join(' + ')}${anyStackBlurred ? ' · Unlisted 7TV emote · Click to reveal' : ''}`
+          ? anyStackBlurred
+            ? 'Unlisted 7TV emote · Click to reveal'
+            : stackMembers.map((s) => s.content).join(' + ')
           : (() => {
-              const memberMeta = stackMembersWithKeys.map(({ seg, segKey }) => {
+              const memberMeta = stackMembersWithKeys.map(({ seg }) => {
                 const memberBlurred =
-                  blurUnlisted7tv && seg.type === 'emote' && Boolean(seg.isUnlisted) && !revealedUnlistedKeys.has(segKey);
+                  blurUnlisted7tv && seg.type === 'emote' && Boolean(seg.isUnlisted) && !revealedUnlistedKeys.has(unlistedId(seg));
                 if (seg.type === 'emoji') {
                   const emojiSrc =
                     emojiStyle === 'system'
@@ -2520,7 +2533,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         return (
           <React.Fragment key={`group-mod-${index}`}>
             {result}
-            <span className="ml-1 text-[0.82em] text-textMuted">{hiddenModifierNames.join(' ')}</span>
+            <span className="-ml-0.5 mr-0.5 text-[0.82em] text-textMuted">{hiddenModifierNames.join(' ')}</span>
           </React.Fragment>
         );
       }
@@ -4233,13 +4246,12 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                               memberContributes(seg) &&
                               ((seg.modifierFlags ?? 0) & MOD_HIDDEN) !== 0;
                             if (hiddenModifier) return null;
-                            const rpKey = `rp-${i}-${innerIndex}`;
                             return blurUnlisted7tv &&
                               seg.type === 'emote' &&
                               Boolean(seg.emoteUrl || seg.emojiUrl) &&
                               Boolean(seg.isUnlisted) &&
-                              !revealedUnlistedKeys.has(rpKey)
-                              ? rpKey
+                              !revealedUnlistedKeys.has(unlistedId(seg))
+                              ? unlistedId(seg)
                               : null;
                           })
                           .filter((k): k is string => k !== null);
@@ -4268,7 +4280,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                                   blurUnlisted7tv &&
                                   seg.type === 'emote' &&
                                   Boolean(seg.isUnlisted) &&
-                                  !revealedUnlistedKeys.has(rpKey);
+                                  !revealedUnlistedKeys.has(unlistedId(seg));
                                 if (rpBlurred) {
                                   return (
                                     <span
@@ -4328,7 +4340,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                           blurUnlisted7tv &&
                           item.type === 'emote' &&
                           Boolean(item.isUnlisted) &&
-                          !revealedUnlistedKeys.has(rpKey);
+                          !revealedUnlistedKeys.has(unlistedId(item));
                         if (rpBlurred) {
                           return (
                             <span
@@ -4340,13 +4352,13 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                               className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15 cursor-pointer align-middle mx-px"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                revealUnlisted([rpKey]);
+                                revealUnlisted([unlistedId(item)]);
                               }}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' || e.key === ' ') {
                                   e.preventDefault();
                                   e.stopPropagation();
-                                  revealUnlisted([rpKey]);
+                                  revealUnlisted([unlistedId(item)]);
                                 }
                               }}
                             >

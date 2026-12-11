@@ -62,6 +62,7 @@ const hoisted = vi.hoisted(() => ({
     onClose: () => void;
     composerRef?: { current: HTMLElement | null };
     externalQuery?: string;
+    onDismissExternalQuery?: () => void;
     onInsert: (text: string, meta?: { fromExternalQuery?: boolean }) => void;
   },
 }));
@@ -76,6 +77,7 @@ vi.mock('./chat/EmotePickerPanel', async (importOriginal) => {
       onClose: () => void;
       composerRef?: { current: HTMLElement | null };
       externalQuery?: string;
+      onDismissExternalQuery?: () => void;
       onInsert: (text: string, meta?: { fromExternalQuery?: boolean }) => void;
     }) => {
       hoisted.lastPickerProps = props;
@@ -204,6 +206,37 @@ describe('ChatWidget live picker search and 7TV editor slash autocomplete', () =
     expect(hoisted.lastPickerProps?.open).toBe(false);
   });
 
+  it('never filters from text that was already in the box when the picker opened', async () => {
+    await act(async () => {
+      root.render(<ChatWidget channelOverride={{ user_login: 'room', user_id: '2' }} />);
+    });
+    const box = host.querySelector<HTMLTextAreaElement>('#chat-compose-input')!;
+    await typeInBox(box, 'hello pep');
+    const deckBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Emotes, GIFs and commands"]')!;
+    await act(async () => {
+      deckBtn.click();
+    });
+    expect(hoisted.lastPickerProps?.open).toBe(true);
+    expect(hoisted.lastPickerProps?.externalQuery).toBeUndefined();
+
+    await typeInBox(box, 'hello pep kapp');
+    expect(hoisted.lastPickerProps?.externalQuery).toBe('kapp');
+
+    await act(async () => {
+      hoisted.lastPickerProps?.onDismissExternalQuery?.();
+    });
+    expect(hoisted.lastPickerProps?.externalQuery).toBeUndefined();
+
+    await typeInBox(box, 'hello pep kappa');
+    expect(hoisted.lastPickerProps?.externalQuery).toBe('kappa');
+
+    const pickBtn = host.querySelector<HTMLButtonElement>('[data-testid="pick-live-emote"]')!;
+    await act(async () => {
+      pickBtn.click();
+    });
+    expect(box.value).toBe('hello pep peepoHey ');
+  });
+
   it('shows /add, /remove, /alias in slash autocomplete only for accepted Twitch 7TV editors', async () => {
     hoisted.isSevenTvEditor = false;
     await act(async () => {
@@ -322,5 +355,46 @@ describe('ChatWidget live picker search and 7TV editor slash autocomplete', () =
     await typeInBox(box, '');
     await typeInBox(box, '/add');
     expect(host.textContent).not.toContain("Add a 7TV emote to this channel's set");
+  });
+
+  it('recomputes an open slash list when the 7TV editor answer lands and labels those commands', async () => {
+    hoisted.isSevenTvEditor = false;
+    useAccountRosterStore.setState({
+      roster: {
+        main: [],
+        extras: [
+          { id: 'seventv', status: 'not_connected', name: null, handle: null, avatar_url: null, account_id: null },
+        ],
+      },
+    });
+    await act(async () => {
+      root.render(<ChatWidget channelOverride={{ user_login: 'room-late-answer', user_id: '23' }} />);
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    const box = host.querySelector<HTMLTextAreaElement>('#chat-compose-input')!;
+    await typeInBox(box, '/ad');
+    expect(host.textContent).not.toContain("Add a 7TV emote to this channel's set");
+
+    hoisted.isSevenTvEditor = true;
+    await act(async () => {
+      useAccountRosterStore.setState({
+        roster: {
+          main: [],
+          extras: [
+            { id: 'seventv', status: 'connected', name: 'viewer', handle: 'viewer', avatar_url: null, account_id: '7tv-user-1' },
+          ],
+        },
+      });
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(box.value).toBe('/ad');
+    expect(host.textContent).toContain("Add a 7TV emote to this channel's set");
+    expect(host.textContent).toContain('7TV editor');
   });
 });

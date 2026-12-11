@@ -12,4 +12,5 @@ export interface PaneComposerBridge {
   completeEmoteWord: (word: string, step?: number) => Promise<string | null>;
   channelId: () => string;
   isModerator: () => boolean;
+  setDraft?: (text: string) => void;
 }

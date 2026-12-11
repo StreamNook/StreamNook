@@ -20,6 +20,7 @@ import {
   type VisibleSplitPane,
 } from './splitPaneIdentity';
 import MultiChatViewPicker from './MultiChatViewPicker';
+import { namedRooms, refusalWords } from './splitRouterWords';
 import { leaf, splitLeaf } from '../../utils/splitTree';
 import { useAppStore } from '../../stores/AppStore';
 import { useChatConnectionStore } from '../../stores/chatConnectionStore';
@@ -370,17 +371,22 @@ describe('SplitInputRouter', () => {
     expect(shiftEnter.defaultPrevented).toBe(false);
     expect(send).not.toHaveBeenCalled();
 
-    const broadcastKey = pressKey(textarea, 'Enter', { ctrlKey: true, shiftKey: true });
-    expect(broadcastKey.defaultPrevented).toBe(true);
+    const armKey = pressKey(textarea, 'Enter', { ctrlKey: true, shiftKey: true });
+    expect(armKey.defaultPrevented).toBe(true);
     expect(send).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-router-all-chip]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('[data-router-all-confirm]')).toBeNull();
+
+    pressKey(textarea, 'Enter');
     const confirmStrip = host.querySelector('[data-router-all-confirm]');
-    expect(confirmStrip?.textContent).toContain('Send to all 2 channels?');
+    expect(confirmStrip?.textContent).toContain('Send to #Alpha and #Beta?');
+    expect(send).not.toHaveBeenCalled();
 
     pressKey(textarea, 'Escape');
     expect(host.querySelector('[data-router-all-confirm]')).toBeNull();
     expect(textarea.value).toBe('hello split');
 
-    pressKey(textarea, 'Enter', { ctrlKey: true, shiftKey: true });
+    pressKey(textarea, 'Enter');
     const confirmBtn = Array.from(host.querySelectorAll('button')).find(
       (b) => b.textContent === 'Send to all',
     )!;
@@ -391,9 +397,10 @@ describe('SplitInputRouter', () => {
     expect(localStorage.getItem(ROUTER_ALL_CONFIRMED_KEY)).toBe('1');
     expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls.map((c) => c[0].channel)).toEqual(['alpha', 'beta']);
+    const allChip = host.querySelector<HTMLButtonElement>('[data-router-all-chip]')!;
+    expect(allChip.getAttribute('aria-pressed')).toBe('false');
 
     send.mockClear();
-    const allChip = host.querySelector<HTMLButtonElement>('[data-router-all-chip]')!;
     await act(async () => {
       allChip.click();
     });
@@ -473,7 +480,7 @@ describe('SplitInputRouter', () => {
     expect(vi.mocked(useTwitchSlowModes)).toHaveBeenCalledWith(expect.any(Array), '222');
 
     const allChip = host.querySelector<HTMLButtonElement>('[data-router-all-chip]')!;
-    expect(allChip.textContent).toContain('All (2 of 7)');
+    expect(allChip.textContent?.trim()).toBe('All');
 
     await act(async () => {
       allChip.click();
@@ -498,6 +505,9 @@ describe('SplitInputRouter', () => {
 
     expect(textarea.value).toBe('mixed send');
     expect(host.textContent).toContain('Retry in Beta');
+    expect(host.querySelector('[data-router-target-pill]')?.textContent).toContain('Retry: #Beta');
+    expect(host.textContent).toContain('Not sent: it could not be sent');
+    expect(allChip.getAttribute('aria-pressed')).toBe('false');
 
     send.mockClear();
     await act(async () => {
@@ -566,6 +576,11 @@ describe('SplitInputRouter', () => {
       textarea.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, shiftKey: true, bubbles: true }),
       );
+    });
+    expect(send).not.toHaveBeenCalled();
+    expect(allChip.getAttribute('aria-pressed')).toBe('false');
+    await act(async () => {
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     });
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][0].channel).toBe('beta');
@@ -758,6 +773,30 @@ describe('shared composer router behavior', () => {
       expect(send).not.toHaveBeenCalled();
     },
   );
+
+  it('shows the armed share as a chip that stays while typing and cancels from its X', async () => {
+    const { bridge } = makeBridge({ armed: 'streak' });
+    await act(async () => {
+      root.render(
+        <SplitInputRouter
+          panes={alphaBetaPanes}
+          targetPaneKey="twitch:alpha"
+          onSelectPane={vi.fn()}
+          getPaneBridge={(key) => (key === 'twitch:alpha' ? bridge : undefined)}
+        />,
+      );
+    });
+    const chip = () => host.querySelector('[data-router-share-chip]');
+    expect(chip()?.textContent).toContain('Watch streak');
+    const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
+    await setTextareaValue(textarea, 'thanks');
+    expect(chip()).not.toBeNull();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-router-share-chip] button')!.click();
+    });
+    expect(bridge.cancelShare).toHaveBeenCalledTimes(1);
+    expect(chip()).toBeNull();
+  });
 
   it('puts the words back when the share did not go through', async () => {
     const { bridge } = makeBridge({ armed: 'resub', submit: false });
@@ -1083,7 +1122,9 @@ describe('shared composer router behavior', () => {
         },
       } as unknown as typeof initialSettings,
     });
-    vi.spyOn(outgoing, 'sendToSource').mockRejectedValue(new Error('boom'));
+    vi.spyOn(outgoing, 'sendToSource').mockRejectedValue(
+      new outgoing.SourceSendRefused('twitch:alpha', 'boom'),
+    );
     vi.spyOn(cmdHandler, 'handleSlashCommand').mockImplementation(
       async (_message, _id, _room, sendMessageToChat) => {
         await sendMessageToChat('expanded line');
@@ -1209,6 +1250,9 @@ describe('shared composer router behavior', () => {
     const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
     await setTextareaValue(textarea, 'to everyone');
     await enterKey(textarea, { ctrlKey: true, shiftKey: true });
+    expect(host.querySelector('[data-router-all-confirm]')).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+    await enterKey(textarea);
     expect(host.querySelector('[data-router-all-confirm]')).not.toBeNull();
     await enterKey(textarea);
     expect(host.querySelector('[data-router-all-confirm]')).toBeNull();
@@ -1504,7 +1548,9 @@ describe('shared composer router locks, moderation and edge paths', () => {
       notices: [],
       ui: null,
     });
-    vi.spyOn(outgoing, 'sendToSource').mockRejectedValue(new Error('boom'));
+    vi.spyOn(outgoing, 'sendToSource').mockRejectedValue(
+      new outgoing.SourceSendRefused('kick:gamma', 'boom'),
+    );
     await act(async () => {
       root.render(
         <SplitInputRouter
@@ -1543,7 +1589,8 @@ describe('shared composer router locks, moderation and edge paths', () => {
     expect([...lit.at(-1)!].sort()).toEqual(['twitch:alpha', 'twitch:beta']);
   });
 
-  it('returns focus to the box after Shift+Click on Send raises the All confirmation', async () => {
+  it('never broadcasts from a Shift+Click on Send: it reaches only the room the pill names', async () => {
+    localStorage.setItem(ROUTER_ALL_CONFIRMED_KEY, '1');
     const send = vi.spyOn(outgoing, 'sendToSource').mockResolvedValue(undefined);
     await act(async () => {
       root.render(
@@ -1551,16 +1598,99 @@ describe('shared composer router locks, moderation and edge paths', () => {
       );
     });
     const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
-    await setTextareaValue(textarea, 'to everyone');
+    await setTextareaValue(textarea, 'to one room');
+    const pill = host.querySelector('[data-router-target-pill]')!.textContent;
+    expect(pill).toContain('#Alpha');
     const sendButton = host.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!;
-    sendButton.focus();
     await act(async () => {
       sendButton.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
     });
-    expect(host.querySelector('[data-router-all-confirm]')).not.toBeNull();
-    expect(document.activeElement).toBe(textarea);
+    expect(host.querySelector('[data-router-all-confirm]')).toBeNull();
+    expect(send.mock.calls.map((c) => c[0].channel)).toEqual(['alpha']);
+  });
+
+  it('sends to exactly the rooms the pill names at that moment, armed or not', async () => {
+    localStorage.setItem(ROUTER_ALL_CONFIRMED_KEY, '1');
+    const send = vi.spyOn(outgoing, 'sendToSource').mockResolvedValue(undefined);
+    await act(async () => {
+      root.render(
+        <SplitInputRouter panes={alphaBetaPanes} targetPaneKey="twitch:alpha" onSelectPane={vi.fn()} />,
+      );
+    });
+    const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
+    const pill = () => host.querySelector('[data-router-target-pill]')!.textContent ?? '';
+
+    await setTextareaValue(textarea, 'one');
+    expect(pill()).toContain('#Alpha');
     await enterKey(textarea);
-    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls.map((c) => c[0].channel)).toEqual(['alpha']);
+
+    send.mockClear();
+    await setTextareaValue(textarea, 'two');
+    await enterKey(textarea, { ctrlKey: true, shiftKey: true });
+    expect(send).not.toHaveBeenCalled();
+    expect(pill()).toContain('All 2 channels');
+    await enterKey(textarea);
+    expect(send.mock.calls.map((c) => c[0].channel)).toEqual(['alpha', 'beta']);
+    expect(pill()).toContain('#Alpha');
+
+    send.mockClear();
+    await setTextareaValue(textarea, 'three');
+    await enterKey(textarea);
+    expect(send.mock.calls.map((c) => c[0].channel)).toEqual(['alpha']);
+  });
+
+  it('hands the typed draft to the targeted pane composer when the router goes away', async () => {
+    const { bridge } = makeBridge({});
+    const setDraft = vi.fn();
+    bridge.setDraft = setDraft;
+    await act(async () => {
+      root.render(
+        <SplitInputRouter
+          panes={alphaBetaPanes}
+          targetPaneKey="twitch:beta"
+          onSelectPane={vi.fn()}
+          getPaneBridge={(key) => (key === 'twitch:beta' ? bridge : undefined)}
+        />,
+      );
+    });
+    const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
+    await setTextareaValue(textarea, 'half typed');
+    await act(async () => root.render(<div />));
+    expect(setDraft).toHaveBeenCalledWith('half typed');
+  });
+
+  it('names the rooms in the All confirmation and folds past three', () => {
+    expect(namedRooms(['Alpha'])).toBe('#Alpha');
+    expect(namedRooms(['Alpha', 'Beta'])).toBe('#Alpha and #Beta');
+    expect(namedRooms(['A', 'B', 'C'])).toBe('#A, #B and #C');
+    expect(namedRooms(['A', 'B', 'C', 'D', 'E'])).toBe('#A, #B, #C and 2 more');
+  });
+
+  it('shows only known refusal words and falls back to a plain line for anything else', () => {
+    expect(refusalWords(new outgoing.SourceSendRefused('kick:x', 'Chat is in members-only mode.'))).toBe(
+      'Chat is in members-only mode',
+    );
+    expect(refusalWords(new Error('invoke failed: socket 10054'))).toBe('it could not be sent');
+    expect(refusalWords('raw backend string')).toBe('it could not be sent');
+  });
+
+  it('clears the retry rooms when the target changes', async () => {
+    localStorage.setItem(ROUTER_ALL_CONFIRMED_KEY, '1');
+    vi.spyOn(outgoing, 'sendToSource').mockRejectedValue(new outgoing.SourceSendRefused('twitch:alpha', 'no'));
+    const render = (target: string) =>
+      root.render(<SplitInputRouter panes={alphaBetaPanes} targetPaneKey={target} onSelectPane={vi.fn()} />);
+    await act(async () => render('twitch:alpha'));
+    const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!;
+    await setTextareaValue(textarea, 'hello');
+    await enterKey(textarea);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(host.querySelector('[data-router-target-pill]')?.textContent).toContain('Retry: #Alpha');
+    await act(async () => render('twitch:beta'));
+    expect(host.querySelector('[data-router-target-pill]')?.textContent).toContain('#Beta');
+    expect(host.querySelector('[data-router-target-pill]')?.textContent).not.toContain('Retry');
   });
 
   it('lights the armed chip with the tone-aware ink and keeps one shape armed or not', async () => {

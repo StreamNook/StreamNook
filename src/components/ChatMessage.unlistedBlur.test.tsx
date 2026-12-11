@@ -16,6 +16,7 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({ WebviewWindow: class {}, getCu
 
 import ChatMessage from './ChatMessage';
 import { useAppStore } from '../stores/AppStore';
+import { useUnlistedRevealStore } from '../stores/unlistedRevealStore';
 import { useTooltipStore } from '../stores/TooltipStore';
 
 function makeMessage(segments: unknown[], extra: Record<string, unknown> = {}) {
@@ -48,6 +49,7 @@ describe('ChatMessage unlisted 7TV blur and selection right-click guard', () => 
     let root: Root;
 
     beforeEach(() => {
+        useUnlistedRevealStore.setState({ revealed: new Set() });
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
@@ -110,7 +112,44 @@ describe('ChatMessage unlisted 7TV blur and selection right-click guard', () => 
         act(() => {
             revealedImg!.click();
         });
-        expect(onEmoteOpen).toHaveBeenCalledTimes(1);
+        expect(onEmoteOpen).not.toHaveBeenCalled();
+        const reblurred = container.querySelector('[data-unlisted-blurred="true"]') as HTMLElement | null;
+        expect(reblurred).not.toBeNull();
+        expect((reblurred!.querySelector('img') as HTMLImageElement).style.filter).toContain('blur(');
+    });
+
+    it('reveals an unlisted emote id for every copy in the same chat and blurs them all again together', () => {
+        const unlisted = {
+            type: 'emote',
+            content: 'Secret7tv',
+            emote_id: '60ae958e229664e8667aea38',
+            emote_url: 'https://cdn.7tv.app/emote/60ae958e229664e8667aea38/2x.avif',
+            is_unlisted: true,
+        };
+        const first = makeMessage([unlisted], { id: 'msg-a' });
+        const second = makeMessage([unlisted], { id: 'msg-b' });
+        const otherChat = makeMessage([unlisted], { id: 'msg-c', channel: 'elsewhere' });
+
+        act(() => {
+            root.render(
+                <>
+                    <ChatMessage message={first as never} />
+                    <ChatMessage message={second as never} />
+                    <ChatMessage message={otherChat as never} />
+                </>,
+            );
+        });
+        expect(container.querySelectorAll('[data-unlisted-blurred="true"]')).toHaveLength(3);
+
+        act(() => {
+            (container.querySelector('[data-unlisted-blurred="true"]') as HTMLElement).click();
+        });
+        expect(container.querySelectorAll('[data-unlisted-blurred="true"]')).toHaveLength(1);
+
+        act(() => {
+            (container.querySelector('img[alt="Secret7tv"]') as HTMLImageElement).click();
+        });
+        expect(container.querySelectorAll('[data-unlisted-blurred="true"]')).toHaveLength(3);
     });
 
     it('preserves gridArea on blurred zero-width stack members and reveals stack before opening', () => {
@@ -155,7 +194,8 @@ describe('ChatMessage unlisted 7TV blur and selection right-click guard', () => 
         act(() => {
             baseImg!.click();
         });
-        expect(onEmoteOpen).toHaveBeenCalledTimes(1);
+        expect(onEmoteOpen).not.toHaveBeenCalled();
+        expect(container.querySelector('[data-unlisted-blurred="true"]')).not.toBeNull();
     });
 
     it('blurs unlisted 7TV emotes in reply preview headers and reveals them on click', () => {

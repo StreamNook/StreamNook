@@ -108,7 +108,7 @@ import { useProviderEmoteStore } from '../stores/providerEmoteStore';
 import { usePlatformAccountStore } from '../stores/platformAccountStore';
 import { EmoteText, emoteWordMap, useTextEmotes, type TextEmotesTarget } from '../utils/emoteText';
 import { isImeComposing } from '../utils/imeComposing';
-import { extractLivePickerToken } from '../utils/livePickerQuery';
+import { extractLivePickerToken, type LivePickerToken } from '../utils/livePickerQuery';
 import { syncComposerPlaceholder, trackComposerWidth } from '../utils/composerNarrow';
 import { usePausedNewCount } from '../hooks/usePausedNewCount';
 import { chatHold } from '../utils/hoverPause';
@@ -3687,7 +3687,25 @@ const ChatWidgetInner = ({
   const isSevenTvEditor = Boolean(sevenTvEditorKey && sevenTvEditorState?.key === sevenTvEditorKey && sevenTvEditorState.editor);
   const livePickerSearchEnabled = !IS_MOBILE && (settings.chat_input?.emote_picker_live_search ?? true);
   const livePickerActive = showEmotePicker && !chatRestriction && livePickerSearchEnabled;
-  const activeLiveToken = livePickerActive ? extractLivePickerToken(messageInput, composerCaret) : null;
+  const [liveSeed, setLiveSeed] = useState<{ prefix: string; token: LivePickerToken } | null>(null);
+  const [seenLivePickerActive, setSeenLivePickerActive] = useState(false);
+  const [dismissedLiveText, setDismissedLiveText] = useState<string | null>(null);
+  if (seenLivePickerActive !== livePickerActive) {
+    setSeenLivePickerActive(livePickerActive);
+    setDismissedLiveText(null);
+    const seed = livePickerActive ? extractLivePickerToken(messageInput, composerCaret) : null;
+    setLiveSeed(seed ? { prefix: messageInput.slice(0, seed.start), token: seed } : null);
+  }
+  const typedLiveToken = livePickerActive ? extractLivePickerToken(messageInput, composerCaret) : null;
+  const liveTokenIsOld = Boolean(
+    typedLiveToken &&
+      liveSeed &&
+      typedLiveToken.start === liveSeed.token.start &&
+      messageInput.startsWith(liveSeed.prefix) &&
+      typedLiveToken.token.startsWith(liveSeed.token.token),
+  );
+  const activeLiveToken =
+    typedLiveToken && !liveTokenIsOld && dismissedLiveText !== messageInput ? typedLiveToken : null;
   // The Tools button's sections (chat/ChannelToolsMenu). The stream manager's
   // rows show wherever Rust says you manage; drops need the drops plugin,
   // since core earns natively on the watched channel with no automation
@@ -5499,6 +5517,39 @@ const ChatWidgetInner = ({
     if (firstDropOf(file.name)) void uploadIntoBox({ file }, insertTextRef);
   };
 
+  // The commands this person can run here, then their own custom commands
+  // (always available whatever the role), the one the typed name runs first.
+  const dismissLiveQuery = useCallback(() => setDismissedLiveText(messageInputRef.current), [setDismissedLiveText]);
+  const commandMatchesFor = useCallback(
+    (query: string) => {
+      const availableCommands = COMMAND_DEFINITIONS.filter((cmd) => {
+        if (cmd.requiresSevenTvEditor && (!isTwitch || !isSevenTvEditor)) return false;
+        if (cmd.category === 'Everyone' || cmd.category === '7TV editor') return true;
+        if (cmd.category === 'Moderator' || cmd.category === 'Chat Flow') return isModerator;
+        if (cmd.category === 'Engagement' || cmd.category === 'Broadcaster') return isModerator || isBroadcaster;
+        // Polls, predictions, title and category: for whoever Rust says manages here (editors too).
+        if (cmd.category === 'Channel') return manages === 'yes';
+        return false;
+      });
+      const userCommands = buildUserCommandDefinitions(settings.chat_commands?.user_commands);
+      return rankCommandMatches([...availableCommands, ...userCommands], query);
+    },
+    [isTwitch, isSevenTvEditor, isModerator, isBroadcaster, manages, settings.chat_commands?.user_commands],
+  );
+  const openCommandListRef = useRef({ text: '', open: false });
+  useLayoutEffect(() => {
+    openCommandListRef.current = { text: messageInput, open: showCommandAutocomplete };
+  });
+  useEffect(() => {
+    const { text, open } = openCommandListRef.current;
+    if (!open || flowReplaceFromRef.current !== null) return;
+    if (!text.startsWith('/') || text.includes(' ')) return;
+    const matches = commandMatchesFor(text.slice(1).toLowerCase());
+    setMatchingCommands(matches);
+    setShowCommandAutocomplete(matches.length > 0);
+    setCommandSelectedIndex((index) => Math.min(index, Math.max(0, matches.length - 1)));
+  }, [commandMatchesFor]);
+
   const handleInputChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
     draftEdits.current++;
     const value = e.target.value;
@@ -5551,22 +5602,7 @@ const ChatWidgetInner = ({
         // Still typing the command itself
         const query = value.slice(1).toLowerCase(); // remove '/'
         
-        // Filter commands based on roles, then append the user's own custom
-        // commands. User commands are always available regardless of role.
-        const availableCommands = COMMAND_DEFINITIONS.filter(cmd => {
-          if (cmd.requiresSevenTvEditor && (!isTwitch || !isSevenTvEditor)) return false;
-          if (cmd.category === 'Everyone') return true;
-          if (cmd.category === 'Moderator' || cmd.category === 'Chat Flow') return isModerator;
-          if (cmd.category === 'Engagement' || cmd.category === 'Broadcaster') return isModerator || isBroadcaster;
-          // Polls, predictions, title and category: for whoever Rust says manages here (editors too).
-          if (cmd.category === 'Channel') return manages === 'yes';
-          return false;
-        });
-        const userCommands = buildUserCommandDefinitions(settings.chat_commands?.user_commands);
-        const allCommands = [...availableCommands, ...userCommands];
-
-        // The command the typed name runs comes first, so Enter picks it.
-        const matches = rankCommandMatches(allCommands, query);
+        const matches = commandMatchesFor(query);
         setMatchingCommands(matches);
         flowReplaceFromRef.current = null; // completing a command name, not a /remind arg
         setShowCommandAutocomplete(matches.length > 0);
@@ -5655,7 +5691,7 @@ const ChatWidgetInner = ({
     setShowMentionAutocomplete(false);
     setMentionQuery('');
     setMentionStartPosition(null);
-  }, [mentionMatches, isModerator, isBroadcaster, manages, isTwitch, isSevenTvEditor, livePickerActive, settings.chat_commands?.user_commands, settings.reminders?.reminders, settings.chat_input?.emote_colon_search_enabled, settings.chat_input?.emote_suggest_on_type, emoteTabState, emoteList, openEmoteList, closeEmoteList]);
+  }, [mentionMatches, commandMatchesFor, livePickerActive, settings.reminders?.reminders, settings.chat_input?.emote_colon_search_enabled, settings.chat_input?.emote_suggest_on_type, emoteTabState, emoteList, openEmoteList, closeEmoteList]);
 
   // The blur's delayed popup hides, cancelled when the box is focused again.
   const blurHideTimersRef = useRef<number[]>([]);
@@ -6005,6 +6041,7 @@ const ChatWidgetInner = ({
       },
       channelId: () => bridgeStateRef.current.channelId,
       isModerator: () => bridgeStateRef.current.isModerator,
+      setDraft: (text) => setMessageInput(text),
       completeEmoteWord: async (word, step = 0) => {
         const res = await matchEmotes(bridgeStateRef.current.emoteMatchTarget, word, 'cycle');
         const matches = rowsToTabCandidates(res.rows);
@@ -7336,6 +7373,7 @@ const ChatWidgetInner = ({
                 ignoreRef={emoteButtonRef}
                 composerRef={inputRef}
                 externalQuery={activeLiveToken?.token}
+                onDismissExternalQuery={dismissLiveQuery}
                 emotes={emotes}
                 isTwitch={isTwitch}
                 isKick={provider === 'kick'}

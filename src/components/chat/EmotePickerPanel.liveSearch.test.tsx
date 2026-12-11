@@ -178,7 +178,8 @@ describe('EmotePickerPanel live externalQuery search', () => {
     await flush();
 
     expect(hoisted.matchEmotesMock).toHaveBeenCalledWith(expect.anything(), 'peep');
-    expect(host.querySelector('[data-testid="live-picker-search-bar"]')?.textContent).toContain('Filtering from chat: peep');
+    expect(host.querySelector('[data-testid="live-picker-search-chip"]')?.textContent).toBe('peep');
+    expect(host.textContent).not.toContain('Filtering from chat');
 
     const emoteImg = host.querySelector<HTMLImageElement>('img[alt="peepoHey"]');
     expect(emoteImg).not.toBeNull();
@@ -195,7 +196,7 @@ describe('EmotePickerPanel live externalQuery search', () => {
     });
     await flush();
 
-    expect(host.querySelector('[data-testid="live-picker-search-bar"]')).toBeNull();
+    expect(host.querySelector('[data-testid="live-picker-search-chip"]')).toBeNull();
     expect(hoisted.matchEmotesMock).toHaveBeenLastCalledWith(expect.anything(), 'peepo');
 
     const ownImg = host.querySelector<HTMLImageElement>('img[alt="peepoHey"]');
@@ -226,7 +227,7 @@ describe('EmotePickerPanel live externalQuery search', () => {
     });
     await flush();
 
-    expect(host.querySelector('[data-testid="live-picker-search-bar"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="live-picker-search-chip"]')).not.toBeNull();
     const imagesTab = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
       b.textContent?.includes('Images'),
     );
@@ -236,7 +237,7 @@ describe('EmotePickerPanel live externalQuery search', () => {
     });
     await flush(10);
 
-    expect(host.querySelector('[data-testid="live-picker-search-bar"]')).toBeNull();
+    expect(host.querySelector('[data-testid="live-picker-search-chip"]')).toBeNull();
     const insertImgBtn = host.querySelector<HTMLButtonElement>('[data-testid="mock-image-insert"]');
     expect(insertImgBtn).not.toBeNull();
     await act(async () => {

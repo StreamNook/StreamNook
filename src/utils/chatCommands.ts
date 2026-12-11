@@ -11,7 +11,7 @@ export interface CommandDefinition {
   description: string;
   // Channel: the stream manager's commands, run through Rust's one door, which
   // refuses in words whoever Twitch does not let use them; never locked here.
-  category: 'Everyone' | 'Moderator' | 'Chat Flow' | 'Engagement' | 'Broadcaster' | 'Channel' | 'Custom';
+  category: 'Everyone' | 'Moderator' | 'Chat Flow' | 'Engagement' | 'Broadcaster' | 'Channel' | '7TV editor' | 'Custom';
   usage: string;
   // Optional fields used by the guided multi-step /remind flow autocomplete.
   insertText?: string; // text inserted on Tab/Enter (defaults to `name`)
@@ -171,9 +171,9 @@ export const COMMAND_DEFINITIONS: CommandDefinition[] = [
   { name: 'openstreamhighlights', usage: '/openstreamhighlights', description: 'Open your stream highlights file', category: 'Everyone' , local: true, desktopOnly: true },
   { name: 'emoteinfo', aliases: ['ffz', 'ffzglobal', 'bttv', 'bttvemotes', 'seventv', 'twitchemotes'], usage: '/emoteinfo', description: 'Count the emotes loaded for this channel, per provider', category: 'Everyone' , local: true, details: '/ffz, /bttv and /seventv show just that provider.' },
   { name: '7tv', usage: '/7tv <search|add|remove|rename|alias> ...', description: "Find 7TV emotes, or edit this channel's set if you are its 7TV editor", category: 'Everyone' , examples: ['/7tv search peepo', '/7tv add 01F6MQ33FG000FFJ97ZB8MWV52', '/7tv rename Okayeg OKEG', '/7tv alias Okayeg OKEG', '/7tv remove OKEG'], details: 'Adding, removing and renaming need a 7TV account that edits this channel.' },
-  { name: 'add', usage: '/add <link|id|name> [alias]', description: "Add a 7TV emote to this channel's set", category: 'Everyone', requiresSevenTvEditor: true, examples: ['/add 01F6MQ33FG000FFJ97ZB8MWV52', '/add peepoHey'], details: "Shortcut for /7tv add. Available when your 7TV account can edit this channel's emotes." },
-  { name: 'remove', usage: '/remove <name>', description: "Remove a 7TV emote from this channel's set", category: 'Everyone', requiresSevenTvEditor: true, examples: ['/remove OKEG'], details: "Shortcut for /7tv remove. Available when your 7TV account can edit this channel's emotes." },
-  { name: 'alias', usage: '/alias <old> <new>', description: "Rename a 7TV emote in this channel's set", category: 'Everyone', requiresSevenTvEditor: true, examples: ['/alias Okayeg OKEG'], details: "Shortcut for /7tv alias. Available when your 7TV account can edit this channel's emotes." },
+  { name: 'add', usage: '/add <link|id|name> [alias]', description: "Add a 7TV emote to this channel's set", category: '7TV editor', badgeLabel: '7TV editor', requiresSevenTvEditor: true, examples: ['/add 01F6MQ33FG000FFJ97ZB8MWV52', '/add peepoHey'], details: "Shortcut for /7tv add. Available when your 7TV account can edit this channel's emotes." },
+  { name: 'remove', usage: '/remove <name>', description: "Remove a 7TV emote from this channel's set", category: '7TV editor', badgeLabel: '7TV editor', requiresSevenTvEditor: true, examples: ['/remove OKEG'], details: "Shortcut for /7tv remove. Available when your 7TV account can edit this channel's emotes." },
+  { name: 'alias', usage: '/alias <old> <new>', description: "Rename a 7TV emote in this channel's set", category: '7TV editor', badgeLabel: '7TV editor', requiresSevenTvEditor: true, examples: ['/alias Okayeg OKEG'], details: "Shortcut for /7tv alias. Available when your 7TV account can edit this channel's emotes." },
   { name: 'streamlink', aliases: ['livestreamer'], usage: '/streamlink [quality]', description: 'Open this stream in Streamlink', category: 'Everyone' , local: true, desktopOnly: true, examples: ['/streamlink', '/streamlink 720p60'], details: 'Needs Streamlink installed and on your PATH.' },
   { name: 'exporttext', usage: '/exporttext <file> <text>', description: "Add a line of text to a file in StreamNook's exports folder", category: 'Everyone' , local: true, desktopOnly: true, examples: ['/exporttext ideas next stream: speedrun'], details: 'Text files only: the name ends in .txt, .csv, .log, .md or .json, and no ending means .txt.' },
   { name: 'openfile', usage: '/openfile [file]', description: 'Show a file from the exports folder, or open the folder', category: 'Everyone' , local: true, desktopOnly: true, details: 'A file is shown selected in its folder, never run.' },

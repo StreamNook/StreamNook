@@ -223,10 +223,11 @@ describe('the command table the autocomplete reads', () => {
     expect(rankCommandMatches(COMMAND_DEFINITIONS, 'pol').map((c) => c.name)).toEqual(['poll']);
   });
 
-  it('registers 7TV editor shortcuts under Everyone and yields to custom commands', () => {
+  it('registers 7TV editor shortcuts under their own group and yields to custom commands', () => {
     for (const name of ['add', 'remove', 'alias']) {
       const def = COMMAND_DEFINITIONS.find((c) => c.name === name);
-      expect(def?.category).toBe('Everyone');
+      expect(def?.category).toBe('7TV editor');
+      expect(def?.badgeLabel).toBe('7TV editor');
       expect(def?.requiresSevenTvEditor).toBe(true);
       expect(customCommandWins(name)).toBe(true);
     }

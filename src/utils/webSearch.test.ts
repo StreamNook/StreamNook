@@ -42,4 +42,9 @@ describe('webSearch helpers', () => {
         expect(preview).toBe('😀😀😀😀😀…');
         expect(truncateWebSearchPreview('short text', 24)).toBe('short text');
     });
+
+    it('cuts the default preview at 12 characters so a quoted label keeps its closing quote', () => {
+        expect(truncateWebSearchPreview('a long sentence worth searching for')).toBe('a long sente…');
+        expect(truncateWebSearchPreview('twelve chars')).toBe('twelve chars');
+    });
 });

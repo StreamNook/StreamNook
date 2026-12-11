@@ -219,7 +219,7 @@ describe('ChatMessage show_emote_modifier_text', () => {
 
   it('hides modifier text by default', () => {
     const html = renderMsg({ segments: modifiedSegments }, { show_emote_modifier_text: false });
-    expect(html).not.toContain('ml-1 text-[0.82em] text-textMuted');
+    expect(html).not.toContain('-ml-0.5 mr-0.5 text-[0.82em] text-textMuted');
   });
 
   it('shows only MOD_HIDDEN contributing modifiers outside Tooltip and emote words without opacity-80', () => {
@@ -227,7 +227,7 @@ describe('ChatMessage show_emote_modifier_text', () => {
       { segments: modifiedSegments },
       { show_emote_modifier_text: true, emote_words: 'under' },
     );
-    const modSpan = '<span class="ml-1 text-[0.82em] text-textMuted">w! ffzX</span>';
+    const modSpan = '<span class="-ml-0.5 mr-0.5 text-[0.82em] text-textMuted">w! ffzX</span>';
     expect(html).toContain(modSpan);
     expect(html).not.toContain('opacity-80');
     expect(html).not.toContain('w! ffzX cvHazmat');
@@ -256,7 +256,7 @@ describe('ChatMessage show_emote_modifier_text', () => {
       },
       { show_emote_modifier_text: true, giant_emotes: true },
     );
-    expect(html).not.toContain('ml-1 text-[0.82em] text-textMuted');
+    expect(html).not.toContain('-ml-0.5 mr-0.5 text-[0.82em] text-textMuted');
   });
 
   it('excludes FFZ hidden modifiers when ffz_emote_effects is off', () => {
@@ -264,7 +264,7 @@ describe('ChatMessage show_emote_modifier_text', () => {
       { segments: modifiedSegments },
       { show_emote_modifier_text: true, ffz_emote_effects: false },
     );
-    expect(html).toContain('<span class="ml-1 text-[0.82em] text-textMuted">w!</span>');
+    expect(html).toContain('<span class="-ml-0.5 mr-0.5 text-[0.82em] text-textMuted">w!</span>');
     expect(html).not.toContain('>w! ffzX<');
   });
 });

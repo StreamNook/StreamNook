@@ -34,6 +34,7 @@ import {
   Search,
   Shield,
   SlidersHorizontal,
+  Smile,
   Sparkles,
   Users,
   X,
@@ -48,7 +49,7 @@ import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 type Category = CommandDefinition['category'];
 type RailKey = 'all' | Category;
 
-export const CATEGORY_ORDER: Category[] = ['Everyone', 'Moderator', 'Chat Flow', 'Engagement', 'Channel', 'Broadcaster', 'Custom'];
+export const CATEGORY_ORDER: Category[] = ['Everyone', 'Moderator', 'Chat Flow', 'Engagement', 'Channel', 'Broadcaster', '7TV editor', 'Custom'];
 
 export const RAIL: { key: RailKey; label: string; icon: LucideIcon; blurb: string }[] = [
   {
@@ -68,6 +69,7 @@ export const RAIL: { key: RailKey; label: string; icon: LucideIcon; blurb: strin
   { key: 'Engagement', label: 'Engagement', icon: Megaphone, blurb: 'Announcements and shoutouts.' },
   { key: 'Channel', label: 'Channel', icon: Clapperboard, blurb: 'Polls, predictions, title and category.' },
   { key: 'Broadcaster', label: 'Broadcaster', icon: Radio, blurb: 'Raids, ads, markers and your team.' },
+  { key: '7TV editor', label: '7TV editor', icon: Smile, blurb: "Add, remove and rename emotes in this channel's 7TV set." },
   { key: 'Custom', label: 'Your commands', icon: Sparkles, blurb: 'Custom commands from Settings, Chat, Custom Commands.' },
 ];
 
@@ -78,12 +80,13 @@ const WHO: Record<Category, string> = {
   Engagement: 'Moderators and the broadcaster',
   Channel: 'The broadcaster, editors and moderators',
   Broadcaster: 'Broadcaster only',
+  '7TV editor': 'Editors of this channel on 7TV',
   Custom: 'Your own command',
 };
 
 const EXPANDED_KEY = 'sn-command-menu-expanded';
 
-const KBD = 'rounded border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[9px] leading-none tracking-widest text-white shadow-sm';
+const KBD = 'rounded border border-borderSubtle bg-textPrimary/10 px-1.5 py-0.5 font-mono text-[9px] leading-none tracking-widest text-textPrimary shadow-sm';
 
 export interface CommandBrowserProps {
   /** Close the menu it sits in (Escape, or the dialog's close button). */
@@ -105,7 +108,14 @@ export interface CommandBrowserProps {
 export function lockFor(cmd: CommandDefinition, isModerator: boolean, isBroadcaster: boolean): { tag: string; line: string } | null {
   // Channel commands are never locked: who may use them depends on being an
   // editor, which chat never says, so Rust answers in words when it cannot.
-  if (cmd.category === 'Everyone' || cmd.category === 'Custom' || cmd.category === 'Channel') return null;
+  if (
+    cmd.category === 'Everyone' ||
+    cmd.category === 'Custom' ||
+    cmd.category === 'Channel' ||
+    cmd.category === '7TV editor'
+  ) {
+    return null;
+  }
   if (cmd.category === 'Broadcaster' && !isBroadcaster) {
     return { tag: 'Broadcaster', line: 'Needs the broadcaster in this channel' };
   }
@@ -245,8 +255,8 @@ export const CommandBrowser = ({
   const grouped = q || rail === 'all';
 
   const searchBar = (
-    <div className="relative z-10 flex items-center gap-2 border-b border-white/[0.06] px-3 py-2.5">
-      <Search size={14} className="flex-shrink-0 text-white/40" />
+    <div className="relative z-10 flex items-center gap-2 border-b border-borderSubtle px-3 py-2.5">
+      <Search size={14} className="flex-shrink-0 text-textMuted" />
       <input
         ref={inputRef}
         value={query}
@@ -257,7 +267,7 @@ export const CommandBrowser = ({
         onKeyDown={onKey}
         placeholder="Search commands, or what you want to do"
         spellCheck={false}
-        className="min-w-0 flex-1 bg-transparent text-[13px] text-textPrimary placeholder:text-white/30 focus:outline-none"
+        className="min-w-0 flex-1 bg-transparent text-[13px] text-textPrimary placeholder:text-textMuted focus:outline-none"
       />
       <Tooltip content={expanded ? 'Back to the chat box' : 'More room'} side="bottom">
         <button
@@ -286,7 +296,7 @@ export const CommandBrowser = ({
 
   const railColumn = (
     <div
-      className={`relative flex flex-shrink-0 flex-col border-r border-white/[0.06] py-2 ${
+      className={`relative flex flex-shrink-0 flex-col border-r border-borderSubtle py-2 ${
         expanded ? 'w-44 gap-0.5 px-2' : 'w-11 items-center gap-1'
       }`}
     >
@@ -302,7 +312,7 @@ export const CommandBrowser = ({
             onClick={() => pickRail(r.key)}
             className={`relative flex items-center rounded-lg transition-colors ${
               expanded ? 'h-8 w-full gap-2.5 px-2.5 text-left' : 'h-8 w-8 justify-center'
-            } ${active ? 'text-accent' : 'text-white/45 hover:bg-white/[0.05] hover:text-white/85'}`}
+            } ${active ? 'text-accent' : 'text-textSecondary hover:bg-textPrimary/[0.05] hover:text-textPrimary'}`}
           >
             {active && (
               <motion.span
@@ -321,7 +331,7 @@ export const CommandBrowser = ({
                 <span className={`min-w-0 flex-1 truncate text-[12.5px] ${active ? 'text-textPrimary' : ''}`}>
                   {r.label}
                 </span>
-                <span className="text-[10.5px] tabular-nums text-white/35">{count}</span>
+                <span className="text-[10.5px] tabular-nums text-textMuted">{count}</span>
               </>
             )}
           </button>
@@ -340,11 +350,11 @@ export const CommandBrowser = ({
   const list = (
     <div
       ref={listRef}
-      className={`custom-scrollbar min-w-0 overflow-y-auto px-2 pb-2 ${expanded ? 'w-[300px] flex-shrink-0 border-r border-white/[0.06]' : 'flex-1'}`}
+      className={`custom-scrollbar min-w-0 overflow-y-auto px-2 pb-2 ${expanded ? 'w-[300px] flex-shrink-0 border-r border-borderSubtle' : 'flex-1'}`}
     >
-      {!q && <div className="px-2 pb-1 pt-2.5 text-[11px] leading-snug text-white/45">{railBlurb}</div>}
+      {!q && <div className="px-2 pb-1 pt-2.5 text-[11px] leading-snug text-textSecondary">{railBlurb}</div>}
       {visible.length === 0 && (
-        <div className="px-2 py-8 text-center text-[12px] text-white/45">
+        <div className="px-2 py-8 text-center text-[12px] text-textSecondary">
           Nothing matches. Try a word from what you want to do, like ban, slow or reminder.
         </div>
       )}
@@ -354,7 +364,7 @@ export const CommandBrowser = ({
         <div key={section.category}>
           {grouped && (
             <div
-              className="sticky top-0 z-[1] -mx-2 mb-0.5 mt-1.5 px-4 py-1 text-[11px] font-semibold uppercase tracking-wider text-white/50 backdrop-blur-md"
+              className="sticky top-0 z-[1] -mx-2 mb-0.5 mt-1.5 px-4 py-1 text-[11px] font-semibold uppercase tracking-wider text-textSecondary backdrop-blur-md"
               // Rides the Glassiness slider like the panel under it: rows
               // scroll beneath this header, and at Glassiness 0 the blur is
               // stripped globally, so a fixed 88% would ghost them through.
@@ -383,32 +393,32 @@ export const CommandBrowser = ({
                 onClick={() => (lock ? setSelected(index) : onPick(cmd))}
                 className={`my-0.5 rounded-lg border px-3 py-2 transition-colors ${lock ? 'cursor-default' : 'cursor-pointer'} ${
                   isSel
-                    ? 'border-transparent bg-white/[0.08]'
-                    : 'border-transparent hover:bg-white/[0.06]'
+                    ? 'border-transparent bg-textPrimary/[0.08]'
+                    : 'border-transparent hover:bg-textPrimary/[0.06]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <span
                     className={`min-w-0 flex-1 whitespace-normal break-words text-[13px] font-semibold leading-5 ${
-                      lock ? 'text-white/90 opacity-50' : 'text-white/90'
+                      lock ? 'text-textSecondary' : 'text-textPrimary'
                     }`}
                   >
                     {renderCommandUsage(cmd.usage)}
                   </span>
                   {lock && (
-                    <span className="mt-0.5 inline-flex flex-shrink-0 items-center gap-1 rounded-md border border-amber-400/35 bg-amber-400/[0.06] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-200/80">
+                    <span className="mt-0.5 inline-flex flex-shrink-0 items-center gap-1 rounded-md border border-warning/35 bg-warning/[0.06] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-textPrimary">
                       <Lock size={9} />
                       {lock.tag}
                     </span>
                   )}
                   {!lock && cmd.local && (
-                    <span className="mt-0.5 flex-shrink-0 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white/45">
+                    <span className="mt-0.5 flex-shrink-0 rounded-md bg-textPrimary/[0.06] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-textSecondary">
                       StreamNook
                     </span>
                   )}
                 </div>
                 <div
-                  className={`mt-0.5 text-[11.5px] leading-snug ${lock ? 'text-white/35' : 'text-textSecondary'} ${expanded ? 'line-clamp-2' : ''}`}
+                  className={`mt-0.5 text-[11.5px] leading-snug text-textSecondary ${expanded ? 'line-clamp-2' : ''}`}
                 >
                   {cmd.description}
                 </div>
@@ -423,9 +433,9 @@ export const CommandBrowser = ({
                         transition={{ duration: 0.16, ease: 'easeOut' }}
                         className="overflow-hidden"
                       >
-                        <div className="mt-2 flex flex-col gap-2 border-t border-white/[0.06] pt-2">
-                          {cmd.details && <div className="text-[11.5px] leading-snug text-white/70">{cmd.details}</div>}
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-white/45">
+                        <div className="mt-2 flex flex-col gap-2 border-t border-borderSubtle pt-2">
+                          {cmd.details && <div className="text-[11.5px] leading-snug text-textSecondary">{cmd.details}</div>}
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-textSecondary">
                             <span>{WHO[cmd.category]}</span>
                             <span>{cmd.local ? 'Runs in StreamNook only, nothing is sent to chat' : 'Sent to Twitch'}</span>
                           </div>
@@ -435,7 +445,7 @@ export const CommandBrowser = ({
                                 lock ? (
                                   <code
                                     key={ex}
-                                    className="rounded-md border border-white/[0.06] px-2 py-1 font-mono text-[11px] text-white/45"
+                                    className="rounded-md border border-borderSubtle px-2 py-1 font-mono text-[11px] text-textSecondary"
                                   >
                                     {ex}
                                   </code>
@@ -456,8 +466,8 @@ export const CommandBrowser = ({
                               )}
                             </div>
                           )}
-                          <div className="flex items-center gap-1.5 text-[10.5px] text-white/40">
-                            {lock ? <Lock size={11} className="text-amber-300/80" /> : <CornerDownLeft size={11} />}
+                          <div className="flex items-center gap-1.5 text-[10.5px] text-textSecondary">
+                            {lock ? <Lock size={11} className="text-textSecondary" /> : <CornerDownLeft size={11} />}
                             <span>{lock ? lock.line : `Enter or click puts /${cmd.name} in the box`}</span>
                           </div>
                         </div>
@@ -478,7 +488,7 @@ export const CommandBrowser = ({
     <div className="custom-scrollbar flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">
             {RAIL.find((r) => r.key === current.category)?.label ?? current.category}
           </div>
           <div className="mt-1 whitespace-normal break-words text-[19px] font-semibold leading-7 text-textPrimary">
@@ -486,7 +496,7 @@ export const CommandBrowser = ({
           </div>
         </div>
         {currentLock ? (
-          <span className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-400/[0.06] px-3 py-1.5 text-[11.5px] text-amber-200/80">
+          <span className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-warning/35 bg-warning/[0.06] px-3 py-1.5 text-[11.5px] text-textPrimary">
             <Lock size={12} />
             {currentLock.line}
           </span>
@@ -502,25 +512,25 @@ export const CommandBrowser = ({
           </button>
         )}
       </div>
-      <p className="text-[13px] leading-relaxed text-white/85">{current.description}</p>
-      {current.details && <p className="text-[12.5px] leading-relaxed text-white/65">{current.details}</p>}
+      <p className="text-[13px] leading-relaxed text-textPrimary">{current.description}</p>
+      {current.details && <p className="text-[12.5px] leading-relaxed text-textSecondary">{current.details}</p>}
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[12px]">
-        <dt className="text-white/40">Who can use it</dt>
-        <dd className="text-white/80">{WHO[current.category]}</dd>
-        <dt className="text-white/40">Where it runs</dt>
-        <dd className="text-white/80">
+        <dt className="text-textMuted">Who can use it</dt>
+        <dd className="text-textSecondary">{WHO[current.category]}</dd>
+        <dt className="text-textMuted">Where it runs</dt>
+        <dd className="text-textSecondary">
           {current.local ? 'Inside StreamNook only. Nothing is sent to the chat server.' : 'Sent to Twitch as a chat command.'}
         </dd>
       </dl>
       {current.examples && current.examples.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-textSecondary">
             {currentLock ? 'Examples' : 'Try one'}
           </div>
           {current.examples.map((ex) =>
             currentLock ? (
-              <div key={ex} className="flex items-center gap-3 rounded-lg border border-white/[0.06] px-3 py-2 opacity-70">
-                <code className="min-w-0 flex-1 break-all font-mono text-[12px] text-white/60">{ex}</code>
+              <div key={ex} className="flex items-center gap-3 rounded-lg border border-borderSubtle px-3 py-2">
+                <code className="min-w-0 flex-1 break-all font-mono text-[12px] text-textSecondary">{ex}</code>
               </div>
             ) : (
               <button
@@ -530,7 +540,7 @@ export const CommandBrowser = ({
                 className={`${GLAZE_PILL} flex items-center justify-between gap-3 px-4 py-2 text-left`}
               >
                 <code className="min-w-0 flex-1 break-all font-mono text-[12px] text-textPrimary">{ex}</code>
-                <span className="flex-shrink-0 text-[10.5px] text-white/40">Insert</span>
+                <span className="flex-shrink-0 text-[10.5px] text-textSecondary">Insert</span>
               </button>
             ),
           )}
@@ -538,13 +548,13 @@ export const CommandBrowser = ({
       )}
     </div>
   ) : (
-    <div className="flex flex-1 items-center justify-center px-6 text-center text-[12.5px] text-white/40">
+    <div className="flex flex-1 items-center justify-center px-6 text-center text-[12.5px] text-textSecondary">
       Pick a command on the left to read about it.
     </div>
   );
 
   const footer = (
-    <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] px-3 py-2 text-[10.5px] text-white/40">
+    <div className="flex items-center justify-between gap-2 border-t border-borderSubtle px-3 py-2 text-[10.5px] text-textSecondary">
       <span className="tabular-nums">
         {visible.length} {visible.length === 1 ? 'command' : 'commands'}
         {q ? ' match' : ''}

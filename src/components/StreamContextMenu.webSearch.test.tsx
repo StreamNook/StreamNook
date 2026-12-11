@@ -75,7 +75,7 @@ describe('StreamContextMenu web search', () => {
         expect(menu!.style.right).toBe('220px');
 
         const buttons = Array.from(document.body.querySelectorAll('button'));
-        const searchBtn = buttons.find((b) => b.textContent?.includes('Search the web for "hello world"'));
+        const searchBtn = buttons.find((b) => b.textContent?.includes('Search Google for "hello world"'));
         expect(searchBtn).toBeDefined();
         expect(searchBtn!.getAttribute('title')).toBeNull();
 
@@ -107,7 +107,7 @@ describe('StreamContextMenu web search', () => {
         });
 
         const searchBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
-            b.textContent?.includes('Search the web for "streamnook"'),
+            b.textContent?.includes('Search Google for "streamnook"'),
         );
         expect(searchBtn).toBeDefined();
 
@@ -135,7 +135,7 @@ describe('StreamContextMenu web search', () => {
         });
 
         expect(useContextMenuStore.getState().selectionText).toBe('pogchamp');
-        expect(document.body.textContent).toContain('Search the web for "pogchamp"');
+        expect(document.body.textContent).toContain('Search Google for "pogchamp"');
         textInput.remove();
 
         const pwInput = document.createElement('input');

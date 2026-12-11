@@ -42,7 +42,9 @@ export function buildWebSearchUrl(raw: string): string | null {
     return `${GOOGLE_SEARCH_PREFIX}${encodeURIComponent(trimmed)}`;
 }
 
-export function truncateWebSearchPreview(raw: string, maxChars = 24): string {
+export const WEB_SEARCH_PREVIEW_CHARS = 12;
+
+export function truncateWebSearchPreview(raw: string, maxChars = WEB_SEARCH_PREVIEW_CHARS): string {
     const cleaned = normalizeWebSearchQuery(stripBidiControls(raw));
     if (!cleaned) return '';
     const codePoints = Array.from(cleaned);
