@@ -285,18 +285,22 @@ mod tests {
     };
     use crate::services::streamer_mode::StreamerMode;
     use serde_json::json;
-    use std::sync::Mutex;
-
-    static TEST_LOCK: Mutex<()> = Mutex::new(());
 
     fn reset_all() {
         StreamerMode::reset_for_test();
         ChatProfiles::reset_for_test();
     }
 
+    struct ResetGuard;
+
+    impl Drop for ResetGuard {
+        fn drop(&mut self) {
+            reset_all();
+        }
+    }
+
     #[test]
     fn default_seeding_and_legacy_json_zero_diffs() {
-        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let defaults = ChatProfilesSettings::default();
         assert_eq!(defaults.active_id, None);
         assert_eq!(defaults.auto_streaming_profile_id, None);
@@ -326,7 +330,6 @@ mod tests {
 
     #[test]
     fn lenient_deserialization_handles_nulls_floats_and_malformed_entries() {
-        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut base = serde_json::to_value(Settings::default()).unwrap();
 
         base["chat_profiles"] = json!(null);
@@ -392,7 +395,10 @@ mod tests {
 
     #[test]
     fn decoupled_obs_auto_switch_works_when_streamer_mode_is_off() {
-        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _sm_guard = crate::services::streamer_mode::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _reset = ResetGuard;
         reset_all();
 
         let mut settings = Settings::default();
@@ -434,7 +440,10 @@ mod tests {
 
     #[test]
     fn manual_override_while_live_including_default_none_to_none_is_preserved() {
-        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _sm_guard = crate::services::streamer_mode::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _reset = ResetGuard;
         reset_all();
 
         let mut settings = Settings::default();
@@ -478,7 +487,10 @@ mod tests {
 
     #[test]
     fn cold_boot_mode_on_double_transition_preserves_previous_profile() {
-        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _sm_guard = crate::services::streamer_mode::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _reset = ResetGuard;
         reset_all();
 
         let mut settings = Settings::default();
@@ -514,7 +526,10 @@ mod tests {
 
     #[test]
     fn clearing_auto_profile_while_live_restores_previous_profile() {
-        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _sm_guard = crate::services::streamer_mode::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _reset = ResetGuard;
         reset_all();
 
         let mut settings = Settings::default();
@@ -601,7 +616,10 @@ mod tests {
 
     #[test]
     fn custom_profile_overrides_mute_highlight_sounds() {
-        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _sm_guard = crate::services::streamer_mode::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _reset = ResetGuard;
         reset_all();
 
         let mut settings = Settings::default();

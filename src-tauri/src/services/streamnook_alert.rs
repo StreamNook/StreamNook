@@ -522,15 +522,18 @@ mod tests {
 
     static TEST_MUTEX: Mutex<()> = Mutex::new(());
 
+    fn clear_alias_batch() {
+        let mut batch = alias_batch_lock().lock().unwrap_or_else(|e| e.into_inner());
+        batch.pending.clear();
+        batch.scheduled = false;
+    }
+
     fn reset_state() {
         MODE.store(NotifyMode::Off as u8, Ordering::Relaxed);
         if let Ok(mut cd) = cooldown_lock().lock() {
             *cd = CooldownState::default();
         }
-        if let Ok(mut batch) = alias_batch_lock().lock() {
-            batch.pending.clear();
-            batch.scheduled = false;
-        }
+        clear_alias_batch();
         mention_inbox::set_visible_rooms(Vec::new());
         let defaults = Settings::default();
         StreamerMode::reset_for_test();
@@ -628,6 +631,9 @@ mod tests {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let _own = ChatRules::own_identity_test_lock();
+        let _sm_guard = crate::services::streamer_mode::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         reset_state();
         ChatRules::set_own_identity("me", "999");
         cosmetics_registry::set_for_test(
@@ -739,6 +745,9 @@ mod tests {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let _own = ChatRules::own_identity_test_lock();
+        let _sm_guard = crate::services::streamer_mode::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         reset_state();
         ChatRules::set_own_identity("", "");
         cosmetics_registry::set_for_test(&[("42", 42)], vec![], &[], &[], vec![]);
@@ -866,10 +875,19 @@ mod tests {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let _own = ChatRules::own_identity_test_lock();
-        let _sm_guard = StreamerModeResetGuard;
+        let _sm_guard = crate::services::streamer_mode::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _sm_reset = StreamerModeResetGuard;
         reset_state();
         ChatRules::set_own_identity("me", "999");
-        cosmetics_registry::set_for_test(&[("1", 1), ("2", 7)], vec![], &[], &[], vec![]);
+        cosmetics_registry::set_for_test(
+            &[("1", 1), ("2", 7), ("999", 5)],
+            vec![],
+            &[],
+            &[],
+            vec![],
+        );
 
         let pending = make_pending("p-1", "symfuhny", "symfuhny");
         let t0 = Instant::now();
@@ -877,6 +895,8 @@ mod tests {
         assert!(finalize_pending_alert(&pending, "1", t0).is_none());
 
         refresh(&settings_with_notify(json!("toast")));
+
+        assert!(finalize_pending_alert(&pending, "999", t0).is_none());
 
         mention_inbox::set_visible_rooms(vec!["symfuhny".into()]);
         assert!(finalize_pending_alert(&pending, "1", t0).is_none());
@@ -920,7 +940,7 @@ mod tests {
     #[test]
     fn alias_batch_upgrades_key_to_alert_and_caps_at_200() {
         let _lock = TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
-        reset_state();
+        clear_alias_batch();
 
         enqueue_alias_key("kick:100".to_string());
         {
@@ -969,7 +989,7 @@ mod tests {
             assert_eq!(entry.map(|p| p.id.as_str()), Some("existing-upgrade"));
         }
 
-        reset_state();
+        clear_alias_batch();
     }
 
     #[test]
@@ -979,7 +999,10 @@ mod tests {
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         let _own = ChatRules::own_identity_test_lock();
-        let _sm_guard = StreamerModeResetGuard;
+        let _sm_guard = crate::services::streamer_mode::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _sm_reset = StreamerModeResetGuard;
         reset_state();
         ChatRules::set_own_identity("", "");
         cosmetics_registry::set_for_test(&[("1", 1)], vec![], &[], &[], vec![]);

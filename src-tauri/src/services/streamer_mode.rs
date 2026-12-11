@@ -69,6 +69,9 @@ static BROADCAST_ACTIVE: AtomicBool = AtomicBool::new(false);
 static NOTIFY: OnceLock<Notify> = OnceLock::new();
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
+#[cfg(test)]
+pub(crate) static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn notify() -> &'static Notify {
     NOTIFY.get_or_init(Notify::new)
 }

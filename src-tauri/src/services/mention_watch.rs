@@ -1235,6 +1235,9 @@ mod tests {
 
     #[test]
     fn a_push_shows_only_with_the_switches_on_and_the_chat_not_muted() {
+        let _sm_guard = crate::services::streamer_mode::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let on = json!({ "live_notifications": { "enabled": true, "show_mention_notifications": true }, "mentions": { "muted_channels": [] } });
         assert!(claim_push(&on, "m1", "bigstreamer"));
         assert!(claim_push(&Value::Null, "m1", "bigstreamer"), "never-saved switches read as on");
