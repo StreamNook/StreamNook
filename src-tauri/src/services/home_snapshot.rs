@@ -443,6 +443,9 @@ struct Inner {
     /// The Twitch user the shown streaks were read for. A plain mutex: never
     /// held across an await.
     streaks_owner: std::sync::Mutex<Option<String>>,
+    /// The Twitch user the shown offline follows were read for. A plain mutex:
+    /// never held across an await.
+    offline_owner: std::sync::Mutex<Option<String>>,
 }
 
 /// The ids a streak read answered for: every one, and those answered while live.
@@ -459,6 +462,10 @@ impl Inner {
 
     fn streaks_owner(&self) -> std::sync::MutexGuard<'_, Option<String>> {
         self.streaks_owner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn offline_owner(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.offline_owner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn claims(&self) -> std::sync::MutexGuard<'_, HashMap<String, WindowClaims>> {
@@ -558,6 +565,7 @@ pub fn start(app: AppHandle, notifications: Arc<LiveNotificationService>) {
         streaks_queried: std::sync::Mutex::new(StreaksQueried::default()),
         streaks_delta_pending: std::sync::atomic::AtomicBool::new(false),
         streaks_owner: std::sync::Mutex::new(None),
+        offline_owner: std::sync::Mutex::new(None),
     });
     if SERVICE.set(inner.clone()).is_err() {
         return;
@@ -2040,6 +2048,7 @@ async fn refresh_followed(inner: &Inner) {
         };
         *inner.queried() = StreaksQueried::default();
         *inner.streaks_owner() = None;
+        *inner.offline_owner() = None;
         if had_streaks {
             emit(
                 &inner.app,
@@ -2116,14 +2125,20 @@ async fn refresh_followed(inner: &Inner) {
             // successful followed poll, so a Home that mounted at launch (before
             // this poll could run) is not left with a spinner until the offline
             // and drops timers happen to line up with a signed-in state.
-            let account_changed = *inner.streaks_owner() != primary_user_id();
-            if offline_never || account_changed {
+            let primary = primary_user_id();
+            let streaks_account_changed = *inner.streaks_owner() != primary;
+            let offline_account_changed = *inner.offline_owner() != primary;
+            if streaks_account_changed {
+                inner.snap.write().await.streaks_at = None;
+                refresh_streaks(inner).await;
+            }
+            if offline_never || offline_account_changed {
                 refresh_offline(inner).await;
             }
             if drops_never && crate::services::window_visibility::ui_exists(&inner.app) {
                 refresh_drops(inner).await;
             }
-            if streaks_stale || account_changed {
+            if streaks_stale && !streaks_account_changed {
                 refresh_streaks(inner).await;
             }
         }
@@ -2132,6 +2147,7 @@ async fn refresh_followed(inner: &Inner) {
 }
 
 async fn refresh_offline(inner: &Inner) {
+    let owner = primary_user_id();
     let live_ids: HashSet<String> = inner
         .snap
         .read()
@@ -2186,6 +2202,7 @@ async fn refresh_offline(inner: &Inner) {
         s.offline_follows = offline.clone();
         s.last_broadcasts = last_broadcasts.clone();
         s.offline_at = Some(at);
+        *inner.offline_owner() = owner;
         changed
     };
     if changed {
@@ -2566,12 +2583,23 @@ mod tests {
         let tell = begin.find("HomeUpdate::WatchStreaks").expect("and tells the shells at once");
         assert!(clear < tell, "the clear lands before the shells are told");
         let followed = fn_body("async fn refresh_followed(inner: &Inner) {");
-        assert!(
-            followed.contains("let account_changed = *inner.streaks_owner() != primary_user_id();"),
-            "every followed poll notices an account change"
-        );
-        assert!(followed.contains("if streaks_stale || account_changed {"), "an account change starts a streak read");
-        assert!(followed.contains("if offline_never || account_changed {"), "and reloads the offline follows");
+        let primary = followed.find("let primary = primary_user_id();").expect("the account is read before any lock");
+        let streaks = followed
+            .find("let streaks_account_changed = *inner.streaks_owner() != primary;")
+            .expect("the streaks notice an account change");
+        let offline = followed
+            .find("let offline_account_changed = *inner.offline_owner() != primary;")
+            .expect("the offline follows keep their own owner, so a streak read never spends their signal");
+        assert!(primary < streaks && primary < offline);
+        let changed = followed.find("if streaks_account_changed {").expect("an account change starts a streak read");
+        let retry = followed[changed..].find("streaks_at = None;").expect("a failed first read retries on the next poll");
+        assert!(retry < followed[changed..].find("refresh_streaks(inner).await;").unwrap());
+        let reload = followed
+            .find("if offline_never || offline_account_changed {")
+            .expect("an account change reloads the offline follows");
+        assert!(changed < reload, "the old account's streaks clear before the slow offline reload");
+        let offline_body = fn_body("async fn refresh_offline(inner: &Inner) {");
+        assert!(offline_body.contains("*inner.offline_owner() = owner;"), "only a finished reload stores its owner");
     }
 
     #[test]
