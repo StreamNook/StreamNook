@@ -5,6 +5,9 @@ import { settingsBreadcrumbParts, settingsSearchGroup } from './settingsTree';
 import { useSettingNeedsVersion } from '../../utils/settingNeeds';
 import { useT } from '../../i18n';
 import { slugifyKey } from './_primitives';
+import { pluginSearchRows } from '../../utils/pluginSearch';
+import { useInstalledPlugins } from '../../stores/installedPluginsStore';
+import { usePluginCatalog } from '../../stores/pluginCatalogStore';
 
 interface SettingsSearchResultsProps {
   query: string;
@@ -58,12 +61,15 @@ const SettingsSearchResults = ({
   const t = useT();
   const needsVersion = useSettingNeedsVersion();
   const highlightPattern = useMemo(() => buildHighlightPattern(query), [query]);
+  const installedPlugins = useInstalledPlugins((s) => s.plugins);
+  const catalog = usePluginCatalog((s) => s.catalog);
   const results = useMemo(() => {
     // The search drops an entry whose need is unmet, so a need that flips has
     // to run it again.
     void needsVersion;
-    return provided ?? searchSettings(query);
-  }, [provided, query, needsVersion]);
+    if (provided) return provided;
+    return [...pluginSearchRows(query, installedPlugins, catalog), ...searchSettings(query)];
+  }, [provided, query, needsVersion, installedPlugins, catalog]);
 
   // Group full-Settings search hits by their tree destination (preserving
   // relevance order: the best-matching destination rises to the top), so broad
