@@ -51,6 +51,7 @@ import { useCurrentStreamStats } from './utils/useCurrentStreamStats';
 import { startSnippetSync } from './stores/snippetStore';
 import PluginUiHost from './plugins-ui/PluginUiHost';
 import PluginUpdatesChecker from './components/plugins/PluginUpdatesChecker';
+import PluginUpdatesHost from './components/plugins/PluginUpdatesHost';
 import PluginOverlayOutlet from './plugins-ui/PluginOverlayOutlet';
 import { usemultiNookStore } from './stores/multiNookStore';
 import { setChatCover, setMentionChatHidden } from './utils/chatCovers';
@@ -2914,6 +2915,7 @@ function App() {
       <PluginRuntimeBridge />
       <PluginUiHost />
       <PluginUpdatesChecker />
+      <PluginUpdatesHost />
       <PluginOverlayOutlet />
       {setupWizardEverOpened && (
         <Suspense fallback={null}>

@@ -43,13 +43,13 @@ export default function PluginUpdatesChecker() {
             /* an unreachable source contributes nothing */
           }
         }
-        const ids = installed
-          .filter((p) => {
-            const v = latest.get(p.id);
-            return !!v && compareVersions(v, p.version) > 0;
-          })
-          .map((p) => p.id);
-        if (alive) usePluginUpdates.getState().setIds(ids);
+        const updates = installed.flatMap((p) => {
+          const version = latest.get(p.id);
+          return version && compareVersions(version, p.version) > 0
+            ? [{ id: p.id, name: p.name, version }]
+            : [];
+        });
+        if (alive) usePluginUpdates.getState().setUpdates(updates);
       } catch {
         /* plugin host unavailable */
       } finally {
@@ -64,6 +64,9 @@ export default function PluginUpdatesChecker() {
     const interval = window.setInterval(() => void check(), CHECK_INTERVAL_MS);
     const onFocus = () => void check();
     window.addEventListener('focus', onFocus);
+    const unsubscribeRevision = usePluginUpdates.subscribe((state, previous) => {
+      if (state.revision !== previous.revision) void check(true);
+    });
     let unlisten: (() => void) | undefined;
     listen('plugin://state-changed', () => void check(true)).then((u) => {
       if (alive) unlisten = u;
@@ -76,6 +79,7 @@ export default function PluginUpdatesChecker() {
       window.clearInterval(interval);
       window.removeEventListener('focus', onFocus);
       unlisten?.();
+      unsubscribeRevision();
     };
   }, []);
 

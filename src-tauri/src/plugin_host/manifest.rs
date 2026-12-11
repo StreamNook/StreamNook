@@ -308,3 +308,16 @@ impl PluginManifest {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod shipped_manifest_tests {
+    use super::*;
+
+    #[test]
+    fn the_drops_farmer_manifest_parses_and_handles_the_viewer_fact() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/drops-farmer/plugin.toml");
+        let text = std::fs::read_to_string(path).expect("plugin.toml is readable");
+        let manifest = PluginManifest::parse(&text).expect("the shipped manifest parses");
+        assert!(manifest.contributes.actions.iter().any(|a| a == "drops.viewer-watching"));
+    }
+}

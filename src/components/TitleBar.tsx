@@ -33,7 +33,7 @@ import { START_UPDATE_EVENT } from '../utils/updateEvents';
 import { Tooltip } from './ui/Tooltip';
 import { AutomationPulse, type AutomationTone } from './ui/AutomationPulse';
 import PluginTitleBarButtons from '../plugins-ui/PluginTitleBarButtons';
-import { usePluginUpdates } from '../stores/pluginUpdatesStore';
+import { describePluginUpdatesReady, usePluginUpdates } from '../stores/pluginUpdatesStore';
 import { setTitleBarAutoRevealed, useTitleBarAutoHide, useTitleBarLifted } from '../hooks/useTitleBarAutoHide';
 import { useTitleBarReadoutFit } from '../hooks/useTitleBarReadoutFit';
 import { exitPlayerFullscreen, exitPlayerFullscreenForBarAction } from '../utils/windowFullscreen';
@@ -84,7 +84,8 @@ const TitleBar = () => {
   // The pin only renders inside Compact View, so this is the whole story.
   const keepOnTop = settings?.keep_on_top_in_compact === true;
   // Count of installed plugins with an update available, for the Marketplace badge.
-  const pluginUpdateCount = usePluginUpdates((s) => s.ids.length);
+  const pluginUpdates = usePluginUpdates((s) => s.updates);
+  const pluginUpdateCount = pluginUpdates.length;
   // Update flow: 'idle' → 'installing' (download/extract) → 'installed' (staged;
   // the card shows a brief restart notice, then the app auto-restarts) | 'error'.
   const [updatePhase, setUpdatePhase] = useState<UpdatePhase | 'idle'>('idle');
@@ -1035,7 +1036,7 @@ const TitleBar = () => {
           <Tooltip
             content={
               pluginUpdateCount > 0
-                ? `Marketplace — ${pluginUpdateCount} update${pluginUpdateCount > 1 ? 's' : ''} available`
+                ? describePluginUpdatesReady(pluginUpdates)
                 : 'Marketplace'
             }
             delay={200}

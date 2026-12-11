@@ -43,6 +43,7 @@ import {
   type LinkedCategory,
 } from '../utils/linkedCategory';
 import { useBadgeSpotlightStore } from './badgeSpotlightStore';
+import { usePluginChanges } from './pluginChangesStore';
 import { useContextMenuStore } from './contextMenuStore';
 import { useTooltipStore } from './TooltipStore';
 import {
@@ -4829,6 +4830,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (s.recapStory !== null) s.closeRecapStory();
     const spotlight = useBadgeSpotlightStore.getState();
     if (spotlight.badge !== null) spotlight.close();
+    const pluginChanges = usePluginChanges.getState();
+    if (pluginChanges.target !== null) pluginChanges.close();
   },
 
   setSearchReturnTab: (tab: HomeTab) => {

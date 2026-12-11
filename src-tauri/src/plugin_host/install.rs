@@ -5,7 +5,7 @@ use anyhow::{anyhow, bail, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::Cursor;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
@@ -66,6 +66,9 @@ pub struct IndexEntry {
     /// Raw markdown the detail page renders (a GitHub raw README URL works).
     #[serde(default)]
     pub readme_url: Option<String>,
+    /// Raw markdown of the plugin's `CHANGELOG.md` (sections `## <semver> (<date>)`).
+    #[serde(default)]
+    pub changelog_url: Option<String>,
     #[serde(default)]
     pub downloads: Option<u64>,
     #[serde(default)]
@@ -241,6 +244,37 @@ pub async fn fetch_readme(url: &str) -> Result<String> {
     let mut guard = cache.write().await;
     prune_and_cap(&mut guard, README_CACHE_TTL, README_CACHE_MAX);
     guard.insert(url.to_string(), (Instant::now(), text.clone()));
+    Ok(text)
+}
+
+const CHANGELOG_CACHE_TTL: Duration = Duration::from_secs(60);
+const CHANGELOG_CACHE_MAX: usize = 12;
+
+static CHANGELOG_CACHE: OnceLock<RwLock<HashMap<String, (Instant, String)>>> = OnceLock::new();
+
+/// Fetches a plugin's changelog markdown (1 MiB cap, https only). The result is
+/// cached for a minute, but never when it is older than the index (its newest
+/// section is below `index_version`, which is what a CDN still serving the
+/// previous file looks like right after a release).
+pub async fn fetch_changelog_text(url: &str, index_version: &str) -> Result<String> {
+    if !url.starts_with("https://") {
+        bail!("changelog_url must be an https URL");
+    }
+    let cache = CHANGELOG_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
+    {
+        let guard = cache.read().await;
+        if let Some((fetched_at, text)) = guard.get(url) {
+            if fetched_at.elapsed() < CHANGELOG_CACHE_TTL && super::changelog::covers(text, index_version) {
+                return Ok(text.clone());
+            }
+        }
+    }
+    let text = http_get_text(url, 1024 * 1024).await?;
+    if super::changelog::covers(&text, index_version) {
+        let mut guard = cache.write().await;
+        prune_and_cap(&mut guard, CHANGELOG_CACHE_TTL, CHANGELOG_CACHE_MAX);
+        guard.insert(url.to_string(), (Instant::now(), text.clone()));
+    }
     Ok(text)
 }
 
@@ -525,15 +559,149 @@ pub fn live_pkg_dir(plugin_id: &str) -> Result<PathBuf> {
     Ok(registry::plugin_state_dir(plugin_id)?.join("pkg"))
 }
 
-/// Moves a consented staging unpack over the live pkg directory.
-pub fn promote_staging(staging: &PathBuf, plugin_id: &str) -> Result<()> {
-    let live = live_pkg_dir(plugin_id)?;
-    if live.exists() {
-        std::fs::remove_dir_all(&live)?;
+pub fn old_pkg_dir(plugin_id: &str) -> Result<PathBuf> {
+    Ok(registry::plugin_state_dir(plugin_id)?.join("pkg-old"))
+}
+
+const FS_RETRIES: u32 = 20;
+const FS_RETRY_PAUSE: Duration = Duration::from_millis(100);
+
+async fn rename_retrying(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut attempt = 0;
+    loop {
+        match std::fs::rename(from, to) {
+            Ok(()) => return Ok(()),
+            Err(_) if attempt < FS_RETRIES => {
+                attempt += 1;
+                tokio::time::sleep(FS_RETRY_PAUSE).await;
+            }
+            Err(e) => return Err(e),
+        }
     }
-    std::fs::rename(staging, &live)
-        .map_err(|e| anyhow!("failed to move the verified artifact into place: {e}"))?;
-    Ok(())
+}
+
+async fn remove_dir_retrying(dir: &Path) -> std::io::Result<()> {
+    let mut attempt = 0;
+    loop {
+        match std::fs::remove_dir_all(dir) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(_) if attempt < FS_RETRIES => {
+                attempt += 1;
+                tokio::time::sleep(FS_RETRY_PAUSE).await;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// A finished swap: the new package is live and the previous one waits in
+/// `old` until `finish`, or comes back with `restore`.
+pub struct PackageSwap {
+    live: PathBuf,
+    old: PathBuf,
+}
+
+impl PackageSwap {
+    /// Moves the live package aside, then the staged one into place. Any
+    /// failure leaves the previous package live.
+    pub async fn begin(staging: &Path, live: &Path, old: &Path) -> Result<PackageSwap> {
+        remove_dir_retrying(old)
+            .await
+            .map_err(|e| anyhow!("could not clear the previous update's leftovers: {e}"))?;
+        let swap = PackageSwap { live: live.to_path_buf(), old: old.to_path_buf() };
+        if live.exists() {
+            rename_retrying(live, old)
+                .await
+                .map_err(|e| anyhow!("could not move the installed version aside: {e}"))?;
+        }
+        if let Err(e) = rename_retrying(staging, live).await {
+            swap.restore().await;
+            bail!("failed to move the verified artifact into place: {e}");
+        }
+        Ok(swap)
+    }
+
+    /// Puts the previous package back as the live one.
+    pub async fn restore(&self) {
+        if self.old.exists() {
+            let _ = remove_dir_retrying(&self.live).await;
+            if let Err(e) = rename_retrying(&self.old, &self.live).await {
+                log::error!("[PluginHost] could not restore {}: {e}", self.live.display());
+            }
+        }
+    }
+
+    /// Deletes the previous package once the new one is registered.
+    pub async fn finish(self) {
+        if let Err(e) = remove_dir_retrying(&self.old).await {
+            log::warn!("[PluginHost] could not remove {}: {e}", self.old.display());
+        }
+    }
+}
+
+/// Whether an update asks for more than the installed version was granted,
+/// and what exactly is new. A fresh install asks for everything it requests.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct CapabilityDiff {
+    pub changed: bool,
+    pub source_changed: bool,
+    pub new_caps: GrantedCaps,
+}
+
+fn added(installed: &[String], incoming: &[String]) -> Vec<String> {
+    incoming.iter().filter(|c| !installed.contains(c)).cloned().collect()
+}
+
+fn asks_for_network(network: &str) -> bool {
+    !network.is_empty() && network != "none"
+}
+
+pub fn capability_diff(installed: Option<&InstalledPlugin>, incoming: &InstalledPlugin) -> CapabilityDiff {
+    let Some(installed) = installed else {
+        return CapabilityDiff {
+            changed: true,
+            source_changed: false,
+            new_caps: incoming.granted.clone(),
+        };
+    };
+    let old = &installed.granted;
+    let new = &incoming.granted;
+    let new_caps = GrantedCaps {
+        events: added(&old.events, &new.events),
+        host_methods: added(&old.host_methods, &new.host_methods),
+        credentials: added(&old.credentials, &new.credentials),
+        ui: added(&old.ui, &new.ui),
+        network: if asks_for_network(&new.network) && !asks_for_network(&old.network) {
+            new.network.clone()
+        } else {
+            String::new()
+        },
+        provides: if old.provides.is_empty() { new.provides.clone() } else { Vec::new() },
+        actions: Vec::new(),
+        status: Vec::new(),
+    };
+    let source_changed = installed.source != incoming.source;
+    let changed = source_changed
+        || !new_caps.events.is_empty()
+        || !new_caps.host_methods.is_empty()
+        || !new_caps.credentials.is_empty()
+        || !new_caps.ui.is_empty()
+        || !new_caps.network.is_empty()
+        || !new_caps.provides.is_empty();
+    CapabilityDiff { changed, source_changed, new_caps }
+}
+
+/// Carries what the viewer decided into the record an update installs: whether
+/// the plugin is on, and each credential's consent (a revoked one stays
+/// revoked; a kind the installed version never had keeps the fresh "always").
+pub fn carry_over_decisions(record: &mut InstalledPlugin, installed: &InstalledPlugin) {
+    record.enabled = installed.enabled;
+    for (kind, state) in record.credential_consent.iter_mut() {
+        if let Some(previous) = installed.credential_consent.get(kind) {
+            *state = previous.clone();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -693,5 +861,260 @@ mod platform_filter_tests {
         let (os, arch) = k.split_once('-').expect("<os>-<arch>");
         assert_eq!(os, std::env::consts::OS);
         assert_eq!(arch, std::env::consts::ARCH);
+    }
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+
+    fn plugin(version: &str, granted: GrantedCaps) -> InstalledPlugin {
+        InstalledPlugin {
+            id: "drops-farmer".into(),
+            name: "Autopilot".into(),
+            version: version.into(),
+            author: "StreamNook".into(),
+            tier: "C".into(),
+            description: String::new(),
+            homepage: None,
+            enabled: true,
+            source: "https://index/a".into(),
+            kind: "process".into(),
+            dir: String::new(),
+            entry: "plugin.exe".into(),
+            ui_entry: None,
+            args: Vec::new(),
+            granted,
+            credential_consent: HashMap::new(),
+        }
+    }
+
+    fn caps() -> GrantedCaps {
+        GrantedCaps {
+            events: vec!["on_watch_tick".into(), "on_stream_start".into()],
+            host_methods: vec!["notify".into()],
+            credentials: vec!["twitch.android".into()],
+            network: "external".into(),
+            ui: vec!["panel".into()],
+            actions: vec!["drops.configure".into()],
+            status: vec!["drops.status".into()],
+            provides: vec!["drops.automation".into()],
+        }
+    }
+
+    #[test]
+    fn identical_capabilities_do_not_ask() {
+        let installed = plugin("0.5.9", caps());
+        let diff = capability_diff(Some(&installed), &plugin("0.5.10", caps()));
+        assert!(!diff.changed);
+    }
+
+    #[test]
+    fn reordered_lists_do_not_ask() {
+        let installed = plugin("0.5.9", caps());
+        let mut reordered = caps();
+        reordered.events.reverse();
+        assert!(!capability_diff(Some(&installed), &plugin("0.5.10", reordered)).changed);
+    }
+
+    #[test]
+    fn a_new_event_asks_and_names_only_the_new_event() {
+        let installed = plugin("0.5.9", caps());
+        let mut next = caps();
+        next.events.push("on_chat_message".into());
+        let diff = capability_diff(Some(&installed), &plugin("0.5.10", next));
+        assert!(diff.changed);
+        assert_eq!(diff.new_caps.events, vec!["on_chat_message"]);
+        assert!(diff.new_caps.host_methods.is_empty());
+        assert!(diff.new_caps.network.is_empty());
+    }
+
+    #[test]
+    fn a_new_credential_asks() {
+        let mut old = caps();
+        old.credentials.clear();
+        let diff = capability_diff(Some(&plugin("1.0.0", old)), &plugin("1.1.0", caps()));
+        assert!(diff.changed);
+        assert_eq!(diff.new_caps.credentials, vec!["twitch.android"]);
+    }
+
+    #[test]
+    fn network_going_from_none_to_external_asks() {
+        let mut old = caps();
+        old.network = "none".into();
+        let diff = capability_diff(Some(&plugin("1.0.0", old)), &plugin("1.1.0", caps()));
+        assert!(diff.changed);
+        assert_eq!(diff.new_caps.network, "external");
+    }
+
+    #[test]
+    fn network_staying_external_or_dropping_does_not_ask() {
+        let mut old = caps();
+        old.network = "external".into();
+        let mut next = caps();
+        next.network = "none".into();
+        assert!(!capability_diff(Some(&plugin("1.0.0", old)), &plugin("1.1.0", next)).changed);
+    }
+
+    #[test]
+    fn provides_going_from_empty_to_non_empty_asks() {
+        let mut old = caps();
+        old.provides.clear();
+        let diff = capability_diff(Some(&plugin("1.0.0", old)), &plugin("1.1.0", caps()));
+        assert!(diff.changed);
+        assert_eq!(diff.new_caps.provides, vec!["drops.automation"]);
+    }
+
+    #[test]
+    fn provides_growing_inside_a_non_empty_list_does_not_ask() {
+        let mut next = caps();
+        next.provides.push("drops.missing-badges".into());
+        assert!(!capability_diff(Some(&plugin("0.5.3", caps())), &plugin("0.5.10", next)).changed);
+    }
+
+    #[test]
+    fn action_and_status_churn_does_not_ask() {
+        let mut next = caps();
+        next.actions.push("drops.skip-badge".into());
+        next.status.push("drops.extra".into());
+        assert!(!capability_diff(Some(&plugin("0.5.10", caps())), &plugin("0.5.11", next)).changed);
+    }
+
+    #[test]
+    fn removed_capabilities_do_not_ask() {
+        let mut next = caps();
+        next.events.clear();
+        next.credentials.clear();
+        next.ui.clear();
+        assert!(!capability_diff(Some(&plugin("1.0.0", caps())), &plugin("1.1.0", next)).changed);
+    }
+
+    #[test]
+    fn a_different_source_asks_even_with_the_same_capabilities() {
+        let mut other = plugin("0.5.10", caps());
+        other.source = "https://index/b".into();
+        let diff = capability_diff(Some(&plugin("0.5.9", caps())), &other);
+        assert!(diff.changed);
+        assert!(diff.source_changed);
+    }
+
+    #[test]
+    fn a_fresh_install_asks_for_everything_it_requests() {
+        let diff = capability_diff(None, &plugin("0.5.10", caps()));
+        assert!(diff.changed);
+        assert_eq!(diff.new_caps.events.len(), 2);
+        assert_eq!(diff.new_caps.credentials, vec!["twitch.android"]);
+    }
+
+    #[test]
+    fn a_revoked_credential_stays_revoked_across_an_update() {
+        let mut installed = plugin("0.5.9", caps());
+        installed.credential_consent.insert("twitch.android".into(), "revoked".into());
+        let mut next = plugin("0.5.10", caps());
+        next.enabled = false;
+        next.credential_consent.insert("twitch.android".into(), "always".into());
+        carry_over_decisions(&mut next, &installed);
+        assert_eq!(next.credential_consent["twitch.android"], "revoked");
+    }
+
+    #[test]
+    fn a_credential_kind_new_in_this_version_starts_always() {
+        let mut installed = plugin("0.5.9", caps());
+        installed.credential_consent.clear();
+        let mut next = plugin("0.5.10", caps());
+        next.credential_consent.insert("twitch.android".into(), "always".into());
+        carry_over_decisions(&mut next, &installed);
+        assert_eq!(next.credential_consent["twitch.android"], "always");
+    }
+
+    #[test]
+    fn the_enabled_state_carries_over_both_ways() {
+        let mut next = plugin("0.5.10", caps());
+        next.enabled = false;
+        carry_over_decisions(&mut next, &plugin("0.5.9", caps()));
+        assert!(next.enabled);
+
+        let mut off = plugin("0.5.9", caps());
+        off.enabled = false;
+        let mut next = plugin("0.5.10", caps());
+        next.enabled = true;
+        carry_over_decisions(&mut next, &off);
+        assert!(!next.enabled);
+    }
+
+    struct Dirs {
+        root: PathBuf,
+    }
+
+    impl Dirs {
+        fn new(label: &str) -> Dirs {
+            let root = std::env::temp_dir().join(format!("sn-swap-{label}-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir_all(&root).unwrap();
+            Dirs { root }
+        }
+        fn put(&self, name: &str, text: &str) -> PathBuf {
+            let dir = self.root.join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("plugin.exe"), text).unwrap();
+            dir
+        }
+        fn read(&self, name: &str) -> Option<String> {
+            std::fs::read_to_string(self.root.join(name).join("plugin.exe")).ok()
+        }
+    }
+
+    impl Drop for Dirs {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_swap_puts_the_new_package_live_and_finish_removes_the_old_one() {
+        let d = Dirs::new("ok");
+        let live = d.put("pkg", "old");
+        let staging = d.put("pkg-staging", "new");
+        let old = d.root.join("pkg-old");
+        let swap = PackageSwap::begin(&staging, &live, &old).await.unwrap();
+        assert_eq!(d.read("pkg").as_deref(), Some("new"));
+        assert_eq!(d.read("pkg-old").as_deref(), Some("old"));
+        swap.finish().await;
+        assert_eq!(d.read("pkg-old"), None);
+        assert_eq!(d.read("pkg").as_deref(), Some("new"));
+    }
+
+    #[tokio::test]
+    async fn a_failed_swap_leaves_the_old_package_live() {
+        let d = Dirs::new("fail");
+        let live = d.put("pkg", "old");
+        let missing_staging = d.root.join("pkg-staging");
+        let old = d.root.join("pkg-old");
+        let result = PackageSwap::begin(&missing_staging, &live, &old).await;
+        assert!(result.is_err());
+        assert_eq!(d.read("pkg").as_deref(), Some("old"));
+        assert_eq!(d.read("pkg-old"), None);
+    }
+
+    #[tokio::test]
+    async fn restore_brings_the_old_package_back_after_a_later_failure() {
+        let d = Dirs::new("restore");
+        let live = d.put("pkg", "old");
+        let staging = d.put("pkg-staging", "new");
+        let old = d.root.join("pkg-old");
+        let swap = PackageSwap::begin(&staging, &live, &old).await.unwrap();
+        swap.restore().await;
+        assert_eq!(d.read("pkg").as_deref(), Some("old"));
+        assert_eq!(d.read("pkg-old"), None);
+    }
+
+    #[tokio::test]
+    async fn a_leftover_old_package_from_an_earlier_update_is_cleared() {
+        let d = Dirs::new("stale");
+        let live = d.put("pkg", "v2");
+        d.put("pkg-old", "v1");
+        let staging = d.put("pkg-staging", "v3");
+        let old = d.root.join("pkg-old");
+        PackageSwap::begin(&staging, &live, &old).await.unwrap().finish().await;
+        assert_eq!(d.read("pkg").as_deref(), Some("v3"));
     }
 }

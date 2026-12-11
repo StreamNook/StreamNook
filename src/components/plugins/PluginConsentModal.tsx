@@ -1,24 +1,12 @@
 import { motion, AnimatePresence } from 'framer-motion';
-import { Puzzle } from 'lucide-react';
-import { capabilityLines, GrantedCaps, PluginTier } from '../../types/plugins';
+import { PuzzlePiece } from 'phosphor-react';
+import { capabilityLines, ConsentSubject } from '../../types/plugins';
 import TierBadge from './TierBadge';
 
 // Canonical bevel recipe lives in globals.css as --bevel-tile.
 const TILE_BEVEL = 'var(--bevel-tile)';
 
-export interface ConsentSubject {
-  name: string;
-  author: string;
-  version: string;
-  tier: PluginTier;
-  caps: GrantedCaps;
-  /// Source label, shown so the user knows where the add-on comes from.
-  sourceName: string;
-  /// True for an unreviewed community source (adds a trust note).
-  community: boolean;
-  /// Verb on the confirm button: "Install" or "Enable".
-  action: 'Install' | 'Enable';
-}
+export type { ConsentSubject };
 
 interface Props {
   subject: ConsentSubject | null;
@@ -34,6 +22,7 @@ interface Props {
  */
 const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
   const lines = subject ? capabilityLines(subject.caps) : [];
+  const newTexts = new Set(subject?.newCaps ? capabilityLines(subject.newCaps).map((l) => l.text) : []);
   const fromCommunity = subject?.community ?? false;
 
   return (
@@ -58,7 +47,7 @@ const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
                 className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl"
                 style={{ background: 'rgba(165, 185, 150, 0.16)', boxShadow: TILE_BEVEL }}
               >
-                <Puzzle size={20} className="text-textPrimary" />
+                <PuzzlePiece size={20} className="text-textPrimary" />
               </div>
               <div className="min-w-0 flex-1">
                 <h2 className="text-[15px] font-bold leading-snug text-textPrimary">
@@ -94,6 +83,11 @@ const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
                   >
                     {line.text}
                   </span>
+                  {newTexts.has(line.text) && (
+                    <span className="flex-shrink-0 rounded border border-accent/30 bg-accent/15 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-textPrimary">
+                      New
+                    </span>
+                  )}
                 </div>
               ))}
               {lines.length === 0 && (
@@ -102,6 +96,12 @@ const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
                 </div>
               )}
             </div>
+
+            {subject.sourceChanged && (
+              <p className="mt-3 text-[12px] leading-relaxed text-textSecondary">
+                This update comes from {subject.sourceName}, not the source it was installed from.
+              </p>
+            )}
 
             {fromCommunity && (
               <p className="mt-3 text-[12px] leading-relaxed text-textMuted">

@@ -3398,6 +3398,7 @@ pub fn run() {
             plugins_reset_credential_consent,
             plugins_audit_log,
             plugins_fetch_readme,
+            plugins_fetch_changelog,
             plugins_invoke_action,
             plugins_provides,
             plugins_report_stream_event,

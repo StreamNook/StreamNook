@@ -366,20 +366,18 @@ fn registry_save_writes_a_temp_file_and_renames() {
 fn the_host_side_tells_background_mode() {
     // The supervisor, at both places a provider's handle is removed.
     let process = norm(PROCESS);
-    let notes = process
-        .matches("host.running.write().await.remove(&plugin_id);")
-        .count();
-    assert_eq!(notes, 2);
+    let removal = "remove_if_owned(&mut *host.running.write().await, &plugin_id, generation);";
+    assert_eq!(process.matches(removal).count(), 2);
     assert_eq!(
         process
-            .matches(
-                "host.running.write().await.remove(&plugin_id);\n        // Whatever status this provider last sent no longer holds.\n        #[cfg(desktop)]\n        crate::services::background_mode::note_provider_stopped(&plugin_id);"
-            )
+            .matches(&format!(
+                "{removal}\n        // Whatever status this provider last sent no longer holds.\n        #[cfg(desktop)]\n        crate::services::background_mode::note_provider_stopped(&plugin_id);"
+            ))
             .count()
             + process
-                .matches(
-                    "host.running.write().await.remove(&plugin_id);\n    #[cfg(desktop)]\n    crate::services::background_mode::note_provider_stopped(&plugin_id);"
-                )
+                .matches(&format!(
+                    "{removal}\n    #[cfg(desktop)]\n    crate::services::background_mode::note_provider_stopped(&plugin_id);"
+                ))
                 .count(),
         2
     );

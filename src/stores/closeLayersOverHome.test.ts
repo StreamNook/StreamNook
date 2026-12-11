@@ -15,6 +15,7 @@ vi.mock('../bootPreload', () => ({ takePreloadedSettings: () => null }));
 
 import { useAppStore } from './AppStore';
 import { useBadgeSpotlightStore } from './badgeSpotlightStore';
+import { usePluginChanges } from './pluginChangesStore';
 import type { BadgeRef } from '../utils/badgeSpotlight';
 import { layerOverHomeOpen } from './layerOverHome';
 
@@ -129,6 +130,12 @@ describe('closeLayersOverHome', () => {
     expect(useBadgeSpotlightStore.getState().fromBadges).toBe(false);
   });
 
+  it('closes the plugin change notes sheet through its own store', () => {
+    usePluginChanges.getState().open('drops-farmer', 'Autopilot');
+    get().closeLayersOverHome();
+    expect(usePluginChanges.getState().target).toBeNull();
+  });
+
   it('leaves Home and the stream alone', () => {
     useAppStore.setState({ isHomeActive: false, streamUrl: 'http://localhost/live.m3u8', showDropsOverlay: true });
     get().closeLayersOverHome();
@@ -193,6 +200,7 @@ describe('App overlay block', () => {
     PluginRuntimeBridge: 'not-a-layer',
     PluginUiHost: 'not-a-layer',
     PluginUpdatesChecker: 'not-a-layer',
+    PluginUpdatesHost: 'closed',
     PluginOverlayOutlet: 'not-a-layer',
     SetupWizard: 'kept',
     AnnouncementsBanner: 'not-a-layer',

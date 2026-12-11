@@ -106,8 +106,8 @@ In order, failing closed at the first mismatch:
 3. Fetch the detached signature; verify it against `author.pubkey`.
 4. Enforce author key pinning (below).
 5. Unpack to a temporary directory; validate the manifest per MANIFEST.md, including exact agreement of `id`, `version`, and `tier` with the index entry.
-6. Show the consent dialog for the plugin's tier (CAPABILITIES.md).
-7. Move into the plugins directory and register.
+6. Show the consent dialog for the plugin's tier (CAPABILITIES.md) on a first install, and on an update only when it adds capabilities (a new event, host method, credential, UI contribution, network access, or a first `provides`) or comes from a different source than the installed version. An update that adds nothing installs without the dialog; steps 1 to 5 still run, and each credential's consent state carries over from the installed version (a revoked credential stays revoked).
+7. Move into the plugins directory and register. An update stops the running plugin first, swaps the package (restoring the old one on any failure), and starts it again if it was enabled.
 
 No plugin code executes before step 7 completes.
 

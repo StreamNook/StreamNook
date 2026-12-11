@@ -3,6 +3,7 @@
 //! credentials with consent. The contract lives in docs/plugins/.
 
 pub mod broker;
+pub mod changelog;
 pub mod events;
 pub mod install;
 pub mod manifest;
@@ -58,6 +59,7 @@ pub struct ActiveChannel {
 
 /// A plugin process that completed its handshake.
 pub struct RunningHandle {
+    pub generation: u64,
     pub hooks: HashSet<String>,
     /// Actions this plugin handles and features it provides (the hooks it
     /// fills), used to route action calls and light up UI generically.
@@ -71,6 +73,7 @@ pub struct HostInner {
     pub app: AppHandle,
     pub registry: TokioMutex<Registry>,
     pub running: TokioRwLock<HashMap<String, RunningHandle>>,
+    pub supervisors: Arc<process::Supervisors>,
     pub consent_pending: TokioMutex<HashMap<String, oneshot::Sender<ConsentDecision>>>,
     /// Verified-but-unconsented installs awaiting the consent dialog,
     /// keyed by a one-time token (install step 6 in SIGNING.md).
@@ -305,6 +308,28 @@ pub struct PluginInfo {
     pub has_panel: bool,
 }
 
+/// What `plugins_fetch_changelog` hands the UI: whether any source lists the
+/// plugin, whether the entry carries a changelog, the version the index
+/// offers, and the releases (newest first).
+#[derive(Serialize, Clone)]
+pub struct ChangelogReply {
+    pub listed: bool,
+    pub has_changelog: bool,
+    pub index_version: Option<String>,
+    pub releases: Vec<changelog::Release>,
+}
+
+impl ChangelogReply {
+    fn not_listed() -> Self {
+        ChangelogReply {
+            listed: false,
+            has_changelog: false,
+            index_version: None,
+            releases: Vec::new(),
+        }
+    }
+}
+
 #[derive(Serialize, Clone)]
 pub struct SourceInfo {
     pub url: String,
@@ -406,6 +431,7 @@ impl PluginHost {
                 app,
                 registry: TokioMutex::new(Registry::default()),
                 running: TokioRwLock::new(HashMap::new()),
+                supervisors: Arc::new(process::Supervisors::default()),
                 consent_pending: TokioMutex::new(HashMap::new()),
                 pending_installs: TokioMutex::new(HashMap::new()),
                 active_channel: TokioRwLock::new(None),
@@ -458,9 +484,12 @@ impl PluginHost {
     }
 
     fn spawn_supervisor(&self, plugin_id: String) {
+        let Some(guard) = self.inner.supervisors.claim(&plugin_id) else {
+            return;
+        };
         let inner = self.inner.clone();
         tauri::async_runtime::spawn(async move {
-            process::run_supervisor(inner, plugin_id).await;
+            process::run_supervisor(inner, plugin_id, guard).await;
         });
     }
 
@@ -602,16 +631,9 @@ impl PluginHost {
         &self,
         source_url: &str,
         plugin_id: &str,
-    ) -> Result<(String, registry::InstalledPlugin)> {
-        let (source, pinned_author) = {
+    ) -> Result<(String, registry::InstalledPlugin, install::CapabilityDiff)> {
+        let (source, pinned_author, installed) = {
             let registry = self.inner.registry.lock().await;
-            if registry
-                .plugins
-                .iter()
-                .any(|p| p.id == plugin_id && p.enabled)
-            {
-                bail!("disable the existing version of this plugin first");
-            }
             let source = registry
                 .sources
                 .iter()
@@ -625,11 +647,13 @@ impl PluginHost {
                 .find(|p| p.id == plugin_id)
                 .map(|p| p.author.clone())
                 .and_then(|author| registry.author_keys.get(&author).cloned());
-            (source, pinned)
+            let installed = registry.plugins.iter().find(|p| p.id == plugin_id).cloned();
+            (source, pinned, installed)
         };
         let prepared =
             install::prepare_install(&source, plugin_id, pinned_author.as_deref()).await?;
         let record = prepared.record.clone();
+        let diff = install::capability_diff(installed.as_ref(), &record);
         let token = uuid::Uuid::new_v4().to_string();
         self.inner.pending_installs.lock().await.insert(
             token.clone(),
@@ -638,11 +662,47 @@ impl PluginHost {
                 prepared,
             },
         );
-        Ok((token, record))
+        Ok((token, record, diff))
+    }
+
+    /// Asks a running plugin to shut down without touching the registry, and
+    /// waits until its process has gone (the plugin's own shutdown takes up to
+    /// 3 s plus 5 s).
+    async fn stop_and_wait(&self, plugin_id: &str) -> Result<()> {
+        for _ in 0..120 {
+            let running = {
+                let running = self.inner.running.read().await;
+                match running.get(plugin_id) {
+                    Some(handle) => {
+                        let _ = handle.cmd_tx.send(SupCmd::Shutdown);
+                        true
+                    }
+                    None => false,
+                }
+            };
+            if !running && !self.inner.supervisors.is_supervised(plugin_id) {
+                return Ok(());
+            }
+            self.inner.supervisors.request_stop(plugin_id);
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        bail!("'{plugin_id}' did not stop in time to be updated")
+    }
+
+    fn announce_ui_state(&self, plugin: &registry::InstalledPlugin) {
+        if plugin.kind == "ui" || plugin.ui_entry.is_some() {
+            let _ = self.inner.app.emit(
+                "plugin://state-changed",
+                json!({ "plugin_id": plugin.id, "running": plugin.enabled }),
+            );
+        }
     }
 
     /// Install step 2 after the user consented: pin keys and register the
-    /// plugin (disabled; enabling stays a separate explicit action).
+    /// plugin. A fresh install registers disabled (enabling stays a separate
+    /// explicit action). An update keeps the plugin's enabled state and each
+    /// credential's consent: a running plugin is stopped, its package swapped
+    /// (the old one is restored on any failure), and it is started again.
     pub async fn commit_install(&self, token: &str) -> Result<PluginInfo> {
         let pending = self
             .inner
@@ -652,9 +712,54 @@ impl PluginHost {
             .remove(token)
             .ok_or_else(|| anyhow!("install session not found (it may have been cancelled)"))?;
         let plugin_id = pending.prepared.record.id.clone();
-        install::promote_staging(&pending.prepared.staging, &plugin_id)?;
+        let staging = pending.prepared.staging.clone();
+        let installed = {
+            let registry = self.inner.registry.lock().await;
+            registry.plugins.iter().find(|p| p.id == plugin_id).cloned()
+        };
+        let restart = installed.as_ref().is_some_and(|p| p.enabled && p.kind == "process");
 
+        if restart {
+            if let Err(e) = self.stop_and_wait(&plugin_id).await {
+                let _ = std::fs::remove_dir_all(&staging);
+                return Err(e);
+            }
+        }
+        let outcome = self.register_update(pending, installed.as_ref(), &plugin_id).await;
+        if restart {
+            self.spawn_supervisor(plugin_id.clone());
+        }
+        match outcome {
+            Ok(record) => {
+                self.announce_ui_state(&record);
+                Ok(self
+                    .find_info(&plugin_id)
+                    .await
+                    .expect("freshly installed plugin must list"))
+            }
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&staging);
+                Err(e)
+            }
+        }
+    }
+
+    async fn register_update(
+        &self,
+        pending: PendingInstall,
+        installed: Option<&registry::InstalledPlugin>,
+        plugin_id: &str,
+    ) -> Result<registry::InstalledPlugin> {
+        let live = install::live_pkg_dir(plugin_id)?;
+        let old = install::old_pkg_dir(plugin_id)?;
+        let swap = install::PackageSwap::begin(&pending.prepared.staging, &live, &old).await?;
+
+        let mut record = pending.prepared.record;
+        if let Some(installed) = installed {
+            install::carry_over_decisions(&mut record, installed);
+        }
         let mut registry = self.inner.registry.lock().await;
+        let before = registry.clone();
         if let Some(new_key) = pending.prepared.repin_operator_key {
             if let Some(s) = registry
                 .sources
@@ -667,14 +772,63 @@ impl PluginHost {
         let (author_name, author_key) = pending.prepared.pin_author_key;
         registry.author_keys.insert(author_name, author_key);
         registry.plugins.retain(|p| p.id != plugin_id);
-        registry.plugins.push(pending.prepared.record);
-        registry::save(&registry)?;
+        registry.plugins.push(record.clone());
+        if let Err(e) = registry::save(&registry) {
+            *registry = before;
+            drop(registry);
+            swap.restore().await;
+            return Err(e);
+        }
         drop(registry);
+        swap.finish().await;
+        Ok(record)
+    }
 
-        Ok(self
-            .find_info(&plugin_id)
-            .await
-            .expect("freshly installed plugin must list"))
+    /// The changelog of a plugin the index lists, resolved by id from the
+    /// cached verified indexes (official source first), never from a URL the
+    /// webview supplies. `since` keeps only releases newer than that version.
+    pub async fn fetch_changelog(
+        &self,
+        plugin_id: &str,
+        since: Option<&str>,
+    ) -> Result<ChangelogReply> {
+        let mut sources = self.inner.registry.lock().await.sources.clone();
+        sources.sort_by_key(|s| !s.official);
+        let mut last_error = None;
+        let mut listing = None;
+        for source in &sources {
+            match install::fetch_index_cached(&source.url, &source.operator_pubkey).await {
+                Ok(doc) => {
+                    if let Some(entry) = doc.plugins.into_iter().find(|p| p.id == plugin_id) {
+                        listing = Some(entry);
+                        break;
+                    }
+                }
+                Err(e) => last_error = Some(e),
+            }
+        }
+        let Some(entry) = listing else {
+            return match last_error {
+                Some(e) => Err(e),
+                None => Ok(ChangelogReply::not_listed()),
+            };
+        };
+        let Some(url) = entry.changelog_url.as_deref() else {
+            return Ok(ChangelogReply {
+                listed: true,
+                has_changelog: false,
+                index_version: Some(entry.version),
+                releases: Vec::new(),
+            });
+        };
+        let text = install::fetch_changelog_text(url, &entry.version).await?;
+        let releases = changelog::newer_than(changelog::parse(&text), since);
+        Ok(ChangelogReply {
+            listed: true,
+            has_changelog: true,
+            index_version: Some(entry.version),
+            releases,
+        })
     }
 
     /// The user declined the consent dialog: discard the staged artifact.
@@ -766,9 +920,7 @@ impl PluginHost {
         // has none. A hybrid (process + ui_entry) plugin runs both.
         if kind == "process" {
             if enabled {
-                if !self.inner.running.read().await.contains_key(plugin_id) {
-                    self.spawn_supervisor(plugin_id.to_string());
-                }
+                self.spawn_supervisor(plugin_id.to_string());
             } else if let Some(handle) = self.inner.running.read().await.get(plugin_id) {
                 let _ = handle.cmd_tx.send(SupCmd::Shutdown);
             }
@@ -968,6 +1120,10 @@ impl PluginHost {
     /// Invokes a named action on whichever running plugin handles it, and
     /// returns its result. This is how a core UI hands off a control to a
     /// plugin without knowing which plugin (or that any plugin) exists.
+    pub async fn handles_action(&self, action: &str) -> bool {
+        self.inner.running.read().await.values().any(|h| h.actions.contains(action))
+    }
+
     pub async fn invoke_action(&self, action: &str, args: Value) -> Result<Value> {
         let cmd_tx = {
             let running = self.inner.running.read().await;

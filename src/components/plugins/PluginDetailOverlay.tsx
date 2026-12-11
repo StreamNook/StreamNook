@@ -2,19 +2,21 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  BadgeCheck,
-  CalendarDays,
-  CalendarClock,
-  Download,
-  ExternalLink,
+  ArrowCircleUp,
+  ArrowSquareOut,
+  CalendarBlank,
+  CheckCircle,
+  ClockClockwise,
+  DownloadSimple,
   Package,
-  PackageCheck,
+  ShieldCheck,
   X,
-} from 'lucide-react';
+} from 'phosphor-react';
 import { IndexEntry, PluginInfo, compareVersions } from '../../types/plugins';
 import TierBadge from './TierBadge';
 import OfficialBadge from './OfficialBadge';
 import MarkdownLite from './MarkdownLite';
+import PluginChanges from './PluginChanges';
 import { Tooltip } from '../ui/Tooltip';
 import { Logger } from '../../utils/logger';
 import PluginIcon from './PluginIcon';
@@ -91,6 +93,12 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
     };
   }, [entry]);
 
+  const [tabState, setTabState] = useState<{ forId: string; tab: 'about' | 'changes' } | null>(null);
+  const tab = tabState && tabState.forId === entry?.id ? tabState.tab : 'about';
+  const setTab = (next: 'about' | 'changes') => {
+    if (entry) setTabState({ forId: entry.id, tab: next });
+  };
+
   const readme = readmeResult?.forId === entry?.id ? readmeResult?.text ?? null : null;
   const readmeLoading =
     Boolean(entry?.readme_url) && (readmeResult === null || readmeResult.forId !== entry?.id);
@@ -156,7 +164,7 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
                   <span className="truncate">by {entry.author.name}</span>
                   {entry.author.verified && (
                     <Tooltip content={`Identity verified by ${sourceName}`} delay={200}>
-                      <BadgeCheck size={13} className="flex-shrink-0 text-accent" />
+                      <ShieldCheck size={13} weight="fill" className="flex-shrink-0 text-accent" />
                     </Tooltip>
                   )}
                 </div>
@@ -169,7 +177,7 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
                       onClick={() => openExternal(entry.homepage!)}
                       className="rounded-md p-2 text-textMuted transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
                     >
-                      <ExternalLink size={15} />
+                      <ArrowSquareOut size={15} />
                     </button>
                   </Tooltip>
                 )}
@@ -182,17 +190,42 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
                     onClick={() => onInstall(entry)}
                     className="glass-button flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium text-accent disabled:cursor-default disabled:text-textMuted"
                   >
-                    <Download size={14} />
+                    {hasUpdate ? <ArrowCircleUp size={14} /> : <DownloadSimple size={14} />}
                     {hasUpdate ? 'Update' : 'Install'}
                   </button>
                 )}
               </div>
             </div>
 
+            <div className="flex flex-shrink-0 items-center gap-1 px-5 pb-2" role="tablist">
+              {(['about', 'changes'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t}
+                  onClick={() => setTab(t)}
+                  className={`rounded-md px-3 py-1 text-[12px] font-medium transition-colors ${
+                    tab === t
+                      ? 'bg-white/[0.08] text-textPrimary'
+                      : 'text-textSecondary hover:text-textPrimary'
+                  }`}
+                >
+                  {t === 'about' ? 'About' : 'Changes'}
+                </button>
+              ))}
+            </div>
+
             {/* Body */}
             <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-5 pb-4">
               <div className="rounded-lg bg-white/[0.02] px-4 py-3.5">
-                {readme ? (
+                {tab === 'changes' ? (
+                  <PluginChanges
+                    key={`${entry.id}@${installed?.version ?? ''}`}
+                    pluginId={entry.id}
+                    installedVersion={installed?.version ?? null}
+                  />
+                ) : readme ? (
                   <MarkdownLite content={readme} />
                 ) : readmeLoading ? (
                   <p className="text-[12.5px] text-textMuted">Loading description...</p>
@@ -208,17 +241,17 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
             <div className="flex flex-shrink-0 flex-wrap items-center justify-center gap-x-5 gap-y-1.5 border-t border-white/[0.06] px-5 py-3">
               {typeof entry.downloads === 'number' && (
                 <Stat
-                  icon={<Download size={12} />}
+                  icon={<DownloadSimple size={12} />}
                   label="Downloads"
                   value={entry.downloads.toLocaleString()}
                 />
               )}
-              {created && <Stat icon={<CalendarDays size={12} />} label="Created" value={created} />}
-              {updated && <Stat icon={<CalendarClock size={12} />} label="Updated" value={updated} />}
+              {created && <Stat icon={<CalendarBlank size={12} />} label="Created" value={created} />}
+              {updated && <Stat icon={<ClockClockwise size={12} />} label="Updated" value={updated} />}
               <Stat icon={<Package size={12} />} label="Version" value={entry.version} />
               {installed && (
                 <Stat
-                  icon={<PackageCheck size={12} />}
+                  icon={<CheckCircle size={12} />}
                   label="Installed"
                   value={installed.version}
                 />

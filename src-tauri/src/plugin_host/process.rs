@@ -8,18 +8,127 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::Emitter;
 use tokio::io::{BufReader};
 use tokio::process::{ChildStdin};
-use tokio::sync::{mpsc, oneshot, Mutex as TokioMutex};
+use tokio::sync::{mpsc, oneshot, Mutex as TokioMutex, Notify};
 use tokio::time::timeout;
 
 use super::registry::InstalledPlugin;
 use super::transport::{read_frame, write_frame};
-use super::HostInner;
+use super::{HostInner, RunningHandle};
+
+struct SupervisionEntry {
+    generation: u64,
+    stop: Arc<AtomicBool>,
+    wake: Arc<Notify>,
+}
+
+/// Which plugins have a live supervisor task, whether its process is up or it
+/// is asleep in crash backoff. At most one per plugin.
+#[derive(Default)]
+pub struct Supervisors {
+    entries: std::sync::Mutex<HashMap<String, SupervisionEntry>>,
+    next_generation: AtomicU64,
+}
+
+impl Supervisors {
+    fn book(&self) -> std::sync::MutexGuard<'_, HashMap<String, SupervisionEntry>> {
+        self.entries.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Takes the plugin's supervision slot, or `None` when a supervisor
+    /// already holds it (it will read the current record when it next loops).
+    pub fn claim(self: &Arc<Self>, plugin_id: &str) -> Option<SupervisorGuard> {
+        let mut book = self.book();
+        if book.contains_key(plugin_id) {
+            return None;
+        }
+        let generation = self.next_generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let stop = Arc::new(AtomicBool::new(false));
+        let wake = Arc::new(Notify::new());
+        book.insert(
+            plugin_id.to_string(),
+            SupervisionEntry { generation, stop: stop.clone(), wake: wake.clone() },
+        );
+        Some(SupervisorGuard {
+            book: self.clone(),
+            plugin_id: plugin_id.to_string(),
+            generation,
+            stop,
+            wake,
+        })
+    }
+
+    pub fn is_supervised(&self, plugin_id: &str) -> bool {
+        self.book().contains_key(plugin_id)
+    }
+
+    /// Asks the plugin's supervisor to end at its next chance, waking it from
+    /// a backoff sleep.
+    pub fn request_stop(&self, plugin_id: &str) {
+        if let Some(entry) = self.book().get(plugin_id) {
+            entry.stop.store(true, Ordering::SeqCst);
+            entry.wake.notify_one();
+        }
+    }
+}
+
+/// Holds one plugin's supervision slot; every way the supervisor task ends
+/// frees it.
+pub struct SupervisorGuard {
+    book: Arc<Supervisors>,
+    plugin_id: String,
+    generation: u64,
+    stop: Arc<AtomicBool>,
+    wake: Arc<Notify>,
+}
+
+impl SupervisorGuard {
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    fn stop_requested(&self) -> bool {
+        self.stop.load(Ordering::SeqCst)
+    }
+
+    async fn sleep_unless_stopped(&self, delay: Duration) {
+        if self.stop_requested() {
+            return;
+        }
+        tokio::select! {
+            _ = tokio::time::sleep(delay) => {}
+            _ = self.wake.notified() => {}
+        }
+    }
+}
+
+impl Drop for SupervisorGuard {
+    fn drop(&mut self) {
+        let mut book = self.book.book();
+        if book.get(&self.plugin_id).is_some_and(|e| e.generation == self.generation) {
+            book.remove(&self.plugin_id);
+        }
+    }
+}
+
+/// Removes the plugin's running handle only when this supervisor's own run
+/// registered it, so a late exit never drops a newer registration.
+pub(crate) fn remove_if_owned(
+    running: &mut HashMap<String, RunningHandle>,
+    plugin_id: &str,
+    generation: u64,
+) -> bool {
+    if running.get(plugin_id).is_some_and(|h| h.generation == generation) {
+        running.remove(plugin_id);
+        return true;
+    }
+    false
+}
 
 /// Commands the host sends a running plugin's supervisor.
 pub enum SupCmd {
@@ -92,10 +201,11 @@ type Writer = Arc<TokioMutex<ChildStdin>>;
 /// Outer supervision loop for one plugin: runs the process, restarts with
 /// backoff (1s, 5s, 25s; more than 3 restarts in 10 minutes disables the
 /// plugin), and exits when the plugin is disabled or the host shuts down.
-pub async fn run_supervisor(host: Arc<HostInner>, plugin_id: String) {
+pub async fn run_supervisor(host: Arc<HostInner>, plugin_id: String, guard: SupervisorGuard) {
+    let generation = guard.generation();
     let mut restarts: Vec<Instant> = Vec::new();
     loop {
-        if host.shutting_down.load(Ordering::SeqCst) {
+        if host.shutting_down.load(Ordering::SeqCst) || guard.stop_requested() {
             break;
         }
         let record = {
@@ -107,8 +217,8 @@ pub async fn run_supervisor(host: Arc<HostInner>, plugin_id: String) {
             _ => break,
         };
 
-        let outcome = run_once(&host, &record).await;
-        host.running.write().await.remove(&plugin_id);
+        let outcome = run_once(&host, &record, generation).await;
+        remove_if_owned(&mut *host.running.write().await, &plugin_id, generation);
         // Whatever status this provider last sent no longer holds.
         #[cfg(desktop)]
         crate::services::background_mode::note_provider_stopped(&plugin_id);
@@ -132,18 +242,18 @@ pub async fn run_supervisor(host: Arc<HostInner>, plugin_id: String) {
                     break;
                 }
                 let delay = [1u64, 5, 25][restarts.len().saturating_sub(1).min(2)];
-                tokio::time::sleep(Duration::from_secs(delay)).await;
+                guard.sleep_unless_stopped(Duration::from_secs(delay)).await;
             }
         }
     }
-    host.running.write().await.remove(&plugin_id);
+    remove_if_owned(&mut *host.running.write().await, &plugin_id, generation);
     #[cfg(desktop)]
     crate::services::background_mode::note_provider_stopped(&plugin_id);
     debug!("[PluginHost] supervisor for {} ended", plugin_id);
 }
 
 /// One full process lifetime: spawn, handshake, serve, shut down.
-async fn run_once(host: &Arc<HostInner>, record: &InstalledPlugin) -> RunOutcome {
+async fn run_once(host: &Arc<HostInner>, record: &InstalledPlugin, generation: u64) -> RunOutcome {
     let entry_path = Path::new(&record.dir).join(&record.entry);
     let mut command = tokio::process::Command::new(&entry_path);
     command
@@ -261,6 +371,7 @@ async fn run_once(host: &Arc<HostInner>, record: &InstalledPlugin) -> RunOutcome
         running.insert(
             record.id.clone(),
             super::RunningHandle {
+                generation,
                 hooks: hooks.iter().cloned().collect(),
                 actions: record.granted.actions.iter().cloned().collect(),
                 provides: record.granted.provides.iter().cloned().collect(),
@@ -285,6 +396,8 @@ async fn run_once(host: &Arc<HostInner>, record: &InstalledPlugin) -> RunOutcome
         let plugin_id = record.id.clone();
         tokio::spawn(async move {
             host.push_drops_settings().await;
+            #[cfg(desktop)]
+            super::events::push_viewer_watching(&host.app, false).await;
             // While it runs, the evolution lines this account can't start are
             // re-checked every few minutes, so a plugin mining with nothing
             // playing in the app hears of them (watch_drops only checks while
@@ -483,4 +596,83 @@ fn spawn_stderr_logger(plugin_id: String, stderr: tokio::process::ChildStderr) {
             super::broker::append_plugin_log(&plugin_id, "stderr", &line);
         }
     });
+}
+
+#[cfg(test)]
+mod supervision_tests {
+    use super::*;
+
+    fn handle(generation: u64) -> RunningHandle {
+        let (cmd_tx, _rx) = mpsc::unbounded_channel::<SupCmd>();
+        RunningHandle {
+            generation,
+            hooks: Default::default(),
+            actions: Default::default(),
+            provides: Default::default(),
+            cmd_tx,
+            plugin_version: "1".into(),
+        }
+    }
+
+    #[test]
+    fn a_supervised_plugin_cannot_be_claimed_a_second_time() {
+        let book = Arc::new(Supervisors::default());
+        let first = book.claim("drops-farmer").expect("first claim");
+        assert!(book.is_supervised("drops-farmer"));
+        assert!(book.claim("drops-farmer").is_none());
+        assert!(book.claim("other").is_some());
+        drop(first);
+        assert!(!book.is_supervised("drops-farmer"));
+        assert!(book.claim("drops-farmer").is_some());
+    }
+
+    #[test]
+    fn every_claim_gets_its_own_generation() {
+        let book = Arc::new(Supervisors::default());
+        let a = book.claim("a").expect("a");
+        let b = book.claim("b").expect("b");
+        assert_ne!(a.generation(), b.generation());
+    }
+
+    #[test]
+    fn a_stop_request_reaches_only_that_plugins_supervisor() {
+        let book = Arc::new(Supervisors::default());
+        let a = book.claim("a").expect("a");
+        let b = book.claim("b").expect("b");
+        book.request_stop("a");
+        assert!(a.stop_requested());
+        assert!(!b.stop_requested());
+    }
+
+    #[test]
+    fn a_late_exit_removes_only_its_own_handle() {
+        let mut running = HashMap::new();
+        running.insert("p".to_string(), handle(2));
+        assert!(!remove_if_owned(&mut running, "p", 1));
+        assert!(running.contains_key("p"));
+        assert!(remove_if_owned(&mut running, "p", 2));
+        assert!(running.is_empty());
+        assert!(!remove_if_owned(&mut running, "p", 2));
+    }
+
+    #[test]
+    fn install_and_enable_start_a_supervisor_only_through_the_claim() {
+        let src = include_str!("mod.rs").replace("\r\n", "\n");
+        let spawn = &src[src.find("fn spawn_supervisor").unwrap()..src.find("pub async fn list_installed").unwrap()];
+        assert!(spawn.contains("supervisors.claim(&plugin_id)"));
+        let enable = &src[src.find("pub async fn set_enabled").unwrap()..src.find("pub async fn ui_bundle").unwrap()];
+        assert!(enable.contains("self.spawn_supervisor("));
+        let commit = &src[src.find("pub async fn commit_install").unwrap()..src.find("async fn register_update").unwrap()];
+        assert!(commit.contains("self.spawn_supervisor("));
+        let stop = &src[src.find("async fn stop_and_wait").unwrap()..src.find("fn announce_ui_state").unwrap()];
+        assert!(stop.contains("is_supervised(plugin_id)"));
+        assert!(stop.contains("request_stop(plugin_id)"));
+    }
+
+    #[test]
+    fn the_viewer_fact_is_sent_when_the_plugin_starts() {
+        let src = include_str!("process.rs").replace("\r\n", "\n");
+        let body = &src[src.find("host.push_drops_settings().await;").unwrap()..src.find("// Serve until shutdown").unwrap()];
+        assert!(body.contains("push_viewer_watching(&host.app, false).await"));
+    }
 }

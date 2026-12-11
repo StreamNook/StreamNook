@@ -77,12 +77,59 @@ export interface IndexEntry {
   icon_url?: string | null;
   banner_url?: string | null;
   readme_url?: string | null;
+  /** Raw markdown of the plugin's CHANGELOG.md; Rust fetches and parses it by plugin id. */
+  changelog_url?: string | null;
   downloads?: number | null;
   created_at?: string | null;
   updated_at?: string | null;
   /** First-party (built by StreamNook). Drives the "official" badge. Approved
    *  third-party plugins leave this false; being in the index is their approval. */
   official?: boolean;
+}
+
+/** One section of a plugin's CHANGELOG.md, parsed by Rust (newest first). */
+export interface PluginRelease {
+  version: string;
+  date: string | null;
+  body: string;
+}
+
+/** `plugins_fetch_changelog`: whether any source lists the plugin, whether it
+ *  carries a changelog, the version the index offers, and the releases. */
+export interface ChangelogReply {
+  listed: boolean;
+  has_changelog: boolean;
+  index_version: string | null;
+  releases: PluginRelease[];
+}
+
+/** `plugins_begin_install`: the staged install plus what Rust decided about
+ *  consent. `capabilities_changed` is true for a fresh install, an update that
+ *  asks for more than the installed version was granted, or a new source. */
+export interface InstallPreview {
+  token: string;
+  record: PluginInfo;
+  capabilities_changed: boolean;
+  source_changed: boolean;
+  new_caps: GrantedCaps;
+}
+
+export interface ConsentSubject {
+  name: string;
+  author: string;
+  version: string;
+  tier: PluginTier;
+  caps: GrantedCaps;
+  /// Source label, shown so the user knows where the add-on comes from.
+  sourceName: string;
+  /// True for an unreviewed community source (adds a trust note).
+  community: boolean;
+  /// Verb on the confirm button.
+  action: 'Install' | 'Enable' | 'Update';
+  /// On an update: only what the new version adds, marked "New" in the list.
+  newCaps?: GrantedCaps;
+  /// On an update: the offered build comes from a different source.
+  sourceChanged?: boolean;
 }
 
 /** Positive when a is newer than b. Semver-ish, tolerant of short versions. */

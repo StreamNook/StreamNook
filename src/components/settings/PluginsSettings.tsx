@@ -3,19 +3,21 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  ChevronDown,
-  Download,
+  CaretDown,
   FolderOpen,
   Globe,
-  KeyRound,
+  Key,
+  MagnifyingGlass,
   Plus,
-  Puzzle,
-  Search,
-  ScrollText,
-  Settings2,
-  Trash2,
-} from 'lucide-react';
+  PuzzlePiece,
+  Scroll,
+  SlidersHorizontal,
+  Trash,
+} from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
+import { usePluginUpdates } from '../../stores/pluginUpdatesStore';
+import PluginChanges from '../plugins/PluginChanges';
+import PluginUpdateLine from '../plugins/PluginUpdateLine';
 import { SettingsSection } from './_primitives';
 import { Tooltip } from '../ui/Tooltip';
 import TierBadge from '../plugins/TierBadge';
@@ -188,9 +190,14 @@ const PluginsSettings = () => {
   const [consent, setConsent] = useState<{
     subject: ConsentSubject;
     proceed: () => Promise<void>;
-    abort?: () => Promise<void>;
   } | null>(null);
   const [confirmUninstall, setConfirmUninstall] = useState<string | null>(null);
+  const [whatsNewOpen, setWhatsNewOpen] = useState<string | null>(null);
+  const install = usePluginUpdates((s) => s.install);
+  const updating = usePluginUpdates((s) => s.updating);
+  const updatedTo = usePluginUpdates((s) => s.updated);
+  const revision = usePluginUpdates((s) => s.revision);
+  const openChanges = usePluginUpdates((s) => s.openChanges);
 
   const refresh = useCallback(async () => {
     try {
@@ -208,7 +215,10 @@ const PluginsSettings = () => {
   }, []);
 
   useEffect(() => {
-    refresh();
+    void refresh();
+  }, [refresh, revision]);
+
+  useEffect(() => {
     let disposed = false;
     const unlisteners: (() => void)[] = [];
     const setup = async () => {
@@ -347,66 +357,8 @@ const PluginsSettings = () => {
   };
 
   const installFromSource = async (source: SourceInfo, entry: IndexEntry) => {
-    // Two-step install: download, verify, and stage first; the consent
-    // dialog then shows the actual manifest capabilities; commit registers.
-    // Updating a running plugin stops it first; it is re-enabled after the
-    // commit (tier C runs back through its risk dialog on that re-enable).
-    setBusy(true);
-    try {
-      const existing = plugins.find((p) => p.id === entry.id);
-      const wasEnabled = existing?.enabled ?? false;
-      if (wasEnabled) {
-        await invoke('plugins_set_enabled', { pluginId: entry.id, enabled: false });
-      }
-      const preview = await invoke<{ token: string; record: PluginInfo }>(
-        'plugins_begin_install',
-        { sourceUrl: source.url, pluginId: entry.id }
-      );
-      setConsent({
-        subject: {
-          name: preview.record.name,
-          author: preview.record.author,
-          version: preview.record.version,
-          tier: preview.record.tier,
-          caps: preview.record.granted,
-          sourceName: source.name,
-          community: !source.official,
-          action: 'Install',
-        },
-        proceed: async () => {
-          try {
-            const installed = await invoke<PluginInfo>('plugins_commit_install', {
-              token: preview.token,
-            });
-            addToast(
-              existing
-                ? `Updated ${entry.name} to v${installed.version}`
-                : `Installed ${entry.name} (disabled until you enable it)`,
-              'success'
-            );
-            await refresh();
-            if (wasEnabled) await setEnabled(installed, true);
-          } catch (err) {
-            fail(err);
-          }
-        },
-        abort: async () => {
-          await invoke('plugins_cancel_install', { token: preview.token }).catch(() => {});
-          // A declined update restores the prior state: the still-installed
-          // old version goes back to running if it was running before.
-          if (wasEnabled) {
-            await invoke('plugins_set_enabled', { pluginId: entry.id, enabled: true }).catch(
-              () => {}
-            );
-          }
-          await refresh();
-        },
-      });
-    } catch (err) {
-      fail(err);
-    } finally {
-      setBusy(false);
-    }
+    await install(source, entry);
+    await refresh();
   };
 
   const installLocal = async () => {
@@ -473,7 +425,7 @@ const PluginsSettings = () => {
         </div>
         {tab === 'discover' && (
           <div className="relative ml-auto min-w-[200px] flex-1 sm:max-w-[320px]">
-            <Search
+            <MagnifyingGlass
               size={14}
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-textMuted"
             />
@@ -497,7 +449,7 @@ const PluginsSettings = () => {
               className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl"
               style={{ background: 'rgba(165, 185, 150, 0.14)', boxShadow: TILE_BEVEL }}
             >
-              <Puzzle className="h-6 w-6 text-textPrimary" strokeWidth={2} />
+              <PuzzlePiece className="h-6 w-6 text-textPrimary" />
             </div>
             {otherPlatformOnly > 0 ? (
               <>
@@ -597,7 +549,7 @@ const PluginsSettings = () => {
             className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl"
             style={{ background: 'rgba(165, 185, 150, 0.14)', boxShadow: TILE_BEVEL }}
           >
-            <Puzzle className="h-6 w-6 text-textPrimary" strokeWidth={2} />
+            <PuzzlePiece className="h-6 w-6 text-textPrimary" />
           </div>
           <h2 className="text-[16px] font-semibold text-textPrimary">Nothing installed yet</h2>
           <p className="mt-1.5 max-w-[400px] text-[13px] leading-relaxed text-textSecondary">
@@ -635,6 +587,7 @@ const PluginsSettings = () => {
             const updateMatch = catalog.find(
               (c) => c.entry.id === plugin.id && compareVersions(c.entry.version, plugin.version) > 0,
             );
+            const isUpdating = updating.includes(plugin.id);
             return (
               <div key={plugin.id} className="glass-panel rounded-lg p-4">
                 <div className="flex items-center gap-3.5">
@@ -670,19 +623,6 @@ const PluginsSettings = () => {
                     </p>
                   </div>
                   <div className="flex flex-shrink-0 items-center gap-0.5">
-                    {updateMatch && (
-                      <Tooltip content={`Update to v${updateMatch.entry.version}`} delay={200}>
-                        <button
-                          type="button"
-                          onClick={() => installFromSource(updateMatch.source, updateMatch.entry)}
-                          disabled={busy}
-                          className="glass-button-static mr-1 flex flex-shrink-0 items-center gap-1.5 px-2.5 py-1 text-[12px] font-semibold text-amber-400 disabled:opacity-50"
-                        >
-                          <Download size={13} />
-                          Update
-                        </button>
-                      </Tooltip>
-                    )}
                     {hasSettings && (
                       <IconAction
                         hint="Plugin settings"
@@ -692,7 +632,7 @@ const PluginsSettings = () => {
                           if (!isPanelOpen) setExpanded(null);
                         }}
                       >
-                        <Settings2 size={15} />
+                        <SlidersHorizontal size={15} />
                       </IconAction>
                     )}
                     <IconAction
@@ -708,7 +648,7 @@ const PluginsSettings = () => {
                         transition={{ duration: 0.15 }}
                         className="block"
                       >
-                        <ChevronDown size={15} />
+                        <CaretDown size={15} />
                       </motion.span>
                     </IconAction>
                     <IconAction
@@ -716,7 +656,7 @@ const PluginsSettings = () => {
                       danger
                       onClick={() => setConfirmUninstall(plugin.id)}
                     >
-                      <Trash2 size={14} />
+                      <Trash size={14} />
                     </IconAction>
                     <div className="ml-2">
                       <Toggle
@@ -726,6 +666,40 @@ const PluginsSettings = () => {
                     </div>
                   </div>
                 </div>
+
+                {updateMatch && (
+                  <PluginUpdateLine
+                    offeredVersion={updateMatch.entry.version}
+                    hasNotes={Boolean(updateMatch.entry.changelog_url)}
+                    notesOpen={whatsNewOpen === plugin.id}
+                    updating={isUpdating}
+                    onToggleNotes={() => setWhatsNewOpen(whatsNewOpen === plugin.id ? null : plugin.id)}
+                    onUpdate={() => void installFromSource(updateMatch.source, updateMatch.entry)}
+                  />
+                )}
+                {!updateMatch && updatedTo[plugin.id] === plugin.version && (
+                  <div className="mt-2.5 flex items-center gap-2 border-t border-white/[0.06] pt-2.5 text-[12px] text-textSecondary">
+                    <span>Updated to {plugin.version}</span>
+                    <span className="text-textMuted">·</span>
+                    <button
+                      type="button"
+                      onClick={() => openChanges(plugin.id, plugin.name)}
+                      className="font-medium text-textSecondary transition-colors hover:text-textPrimary"
+                    >
+                      What's new
+                    </button>
+                  </div>
+                )}
+                <Reveal open={!!updateMatch && whatsNewOpen === plugin.id}>
+                  <div className="mt-3 rounded-lg bg-white/[0.02] px-3.5 py-3">
+                    <PluginChanges
+                      key={`${plugin.id}@${plugin.version}`}
+                      pluginId={plugin.id}
+                      installedVersion={plugin.version}
+                      onlyNewer
+                    />
+                  </div>
+                </Reveal>
 
                 <Reveal open={confirmUninstall === plugin.id}>
                   <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-red-400/20 bg-red-500/10 px-3 py-2">
@@ -781,7 +755,7 @@ const PluginsSettings = () => {
                               className="flex items-center justify-between gap-3 px-3 py-1.5"
                             >
                               <span className="flex items-center gap-2 text-[12px] text-textSecondary">
-                                <KeyRound size={12} className="flex-shrink-0 text-red-300" />
+                                <Key size={12} className="flex-shrink-0 text-red-300" />
                                 <span>
                                   Twitch login · {state === 'revoked' ? 'revoked' : 'allowed'}
                                 </span>
@@ -830,7 +804,7 @@ const PluginsSettings = () => {
                     <Hairline />
                     <div className="flex items-center justify-between gap-3 px-3 py-1.5">
                       <span className="flex items-center gap-2 text-[12px] text-textSecondary">
-                        <ScrollText size={12} className="flex-shrink-0" />
+                        <Scroll size={12} className="flex-shrink-0" />
                         <span className="truncate">
                           From {plugin.source === 'local-dev' ? 'a local folder' : plugin.source}
                         </span>
@@ -869,7 +843,7 @@ const PluginsSettings = () => {
                 className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg"
                 style={{ background: 'rgba(150, 170, 200, 0.14)', boxShadow: TILE_BEVEL }}
               >
-                <Globe size={18} strokeWidth={2} className="text-textPrimary" />
+                <Globe size={18} className="text-textPrimary" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
@@ -900,7 +874,7 @@ const PluginsSettings = () => {
                       }
                     }}
                   >
-                    <Trash2 size={14} />
+                    <Trash size={14} />
                   </IconAction>
                 )}
               </div>
@@ -1006,7 +980,7 @@ const PluginsSettings = () => {
         entry={detail?.entry ?? null}
         sourceName={detail?.source.name ?? ''}
         installed={plugins.find((p) => p.id === detail?.entry.id)}
-        busy={busy}
+        busy={busy || (detail ? updating.includes(detail.entry.id) : false)}
         onClose={() => setDetail(null)}
         onInstall={(entry) => {
           const source = detail?.source;
@@ -1017,11 +991,7 @@ const PluginsSettings = () => {
 
       <PluginConsentModal
         subject={consent?.subject ?? null}
-        onCancel={async () => {
-          const abort = consent?.abort;
-          setConsent(null);
-          if (abort) await abort();
-        }}
+        onCancel={() => setConsent(null)}
         onConfirm={async () => {
           const proceed = consent?.proceed;
           setConsent(null);

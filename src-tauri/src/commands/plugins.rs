@@ -54,6 +54,9 @@ pub async fn plugins_browse_source(
 pub struct InstallPreview {
     pub token: String,
     pub record: crate::plugin_host::registry::InstalledPlugin,
+    pub capabilities_changed: bool,
+    pub source_changed: bool,
+    pub new_caps: crate::plugin_host::registry::GrantedCaps,
 }
 
 /// Downloads, verifies, and stages a plugin. Returns the consent-dialog
@@ -68,7 +71,13 @@ pub async fn plugins_begin_install(
         .plugin_host
         .begin_install(&source_url, &plugin_id)
         .await
-        .map(|(token, record)| InstallPreview { token, record })
+        .map(|(token, record, diff)| InstallPreview {
+            token,
+            record,
+            capabilities_changed: diff.changed,
+            source_changed: diff.source_changed,
+            new_caps: diff.new_caps,
+        })
         .map_err(|e| e.to_string())
 }
 
@@ -205,6 +214,21 @@ pub async fn plugins_audit_log(
 #[tauri::command]
 pub async fn plugins_fetch_readme(url: String) -> Result<String, String> {
     crate::plugin_host::install::fetch_readme(&url)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// What an offered plugin version changed, read by plugin id from the verified
+/// index; `since` keeps only releases newer than the installed version.
+#[tauri::command]
+pub async fn plugins_fetch_changelog(
+    plugin_id: String,
+    since: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<crate::plugin_host::ChangelogReply, String> {
+    state
+        .plugin_host
+        .fetch_changelog(&plugin_id, since.as_deref())
         .await
         .map_err(|e| e.to_string())
 }
