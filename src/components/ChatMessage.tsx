@@ -2523,7 +2523,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         return (
           <React.Fragment key={`group-mod-${index}`}>
             {result}
-            <span className="ml-1 text-[0.82em] text-textMuted select-text">{hiddenModifierNames.join(' ')}</span>
+            <span className="ml-1 text-[0.82em] text-textMuted">{hiddenModifierNames.join(' ')}</span>
           </React.Fragment>
         );
       }

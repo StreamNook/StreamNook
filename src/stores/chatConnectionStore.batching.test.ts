@@ -66,6 +66,9 @@ vi.mock('../services/twitchBadges', () => ({
   initializeBadgeCache: vi.fn(async () => {}),
 }));
 vi.mock('../utils/platform', () => ({ IS_MOBILE: false }));
+vi.mock('../utils/logger', () => ({
+  Logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}));
 
 class FakeSocket {
   static readonly CONNECTING = 0;
@@ -225,14 +228,24 @@ describe('chatConnectionStore message batching', () => {
     const { sendChannelMessage, useChatConnectionStore } = await import('./chatConnectionStore');
     setBatchDuration(1000);
 
-    const sendPromise = sendChannelMessage('ownroom', 'hello chat', {
+    let sendCount = 0;
+    const baseImpl = invokeMock.getMockImplementation();
+    invokeMock.mockImplementation(async (cmd: string, args?: { message?: Record<string, string> }) => {
+      if (cmd === 'send_chat_message') {
+        sendCount += 1;
+        return sentOutcome(`srv-own-${sendCount}`);
+      }
+      return baseImpl ? baseImpl(cmd, args) : null;
+    });
+
+    await sendChannelMessage('ownroom', 'hello chat', {
       userId: viewer.userId,
       username: viewer.username,
       displayName: viewer.displayName,
     });
-    await sendPromise;
 
-    const revBefore = useChatConnectionStore.getState().revision;
+    const revBeforeEmpty = useChatConnectionStore.getState().revision;
+    const chRevBeforeEmpty = useChatConnectionStore.getState().revisionByChannel['ownroom'] ?? 0;
     ws.onmessage?.({
       data: JSON.stringify({
         channel: 'ownroom',
@@ -251,11 +264,54 @@ describe('chatConnectionStore message batching', () => {
     });
 
     await vi.advanceTimersByTimeAsync(20);
-    expect(useChatConnectionStore.getState().revision).toBeGreaterThan(revBefore);
-    const rows = useChatConnectionStore.getState().channels.get('ownroom')?.messages ?? [];
-    expect((rows[0] as { badges?: Array<{ name: string }> }).badges).toEqual([
+    expect(useChatConnectionStore.getState().revision).toBeGreaterThan(revBeforeEmpty);
+    expect(useChatConnectionStore.getState().revisionByChannel['ownroom'] ?? 0).toBeGreaterThan(chRevBeforeEmpty);
+    const rowsAfterFirst = useChatConnectionStore.getState().channels.get('ownroom')?.messages ?? [];
+    expect((rowsAfterFirst[0] as { badges?: Array<{ name: string }> }).badges).toEqual([
       { name: 'subscriber', version: '12' },
     ]);
+
+    await sendChannelMessage('ownroom', 'second hello', {
+      userId: viewer.userId,
+      username: viewer.username,
+      displayName: viewer.displayName,
+    });
+
+    ws.onmessage?.({ data: chatFrame('ownroom', 'other-batched-1', 'waiting in batch', '888', 'other') });
+    expect(
+      (useChatConnectionStore.getState().channels.get('ownroom')?.messages ?? []).some(
+        (m) => typeof m !== 'string' && m.id === 'other-batched-1',
+      ),
+    ).toBe(false);
+
+    const revBeforeActive = useChatConnectionStore.getState().revision;
+    const chRevBeforeActive = useChatConnectionStore.getState().revisionByChannel['ownroom'] ?? 0;
+    ws.onmessage?.({
+      data: JSON.stringify({
+        channel: 'ownroom',
+        provider: 'twitch',
+        id: 'srv-own-2',
+        user_id: viewer.userId,
+        username: viewer.username,
+        display_name: viewer.displayName,
+        content: 'second hello',
+        color: '#9147ff',
+        badges: [{ name: 'vip', version: '1' }],
+        tags: { id: 'srv-own-2', 'user-id': viewer.userId },
+        timestamp: String(Date.now()),
+        segments: [{ type: 'text', content: 'second hello' }],
+      }),
+    });
+
+    await vi.advanceTimersByTimeAsync(20);
+    expect(useChatConnectionStore.getState().revision).toBeGreaterThan(revBeforeActive);
+    expect(useChatConnectionStore.getState().revisionByChannel['ownroom'] ?? 0).toBeGreaterThan(chRevBeforeActive);
+    const rowsAfterSecond = useChatConnectionStore.getState().channels.get('ownroom')?.messages ?? [];
+    const upgradedSecond = rowsAfterSecond.find((m) => typeof m !== 'string' && m.id === 'srv-own-2') as
+      | { badges?: Array<{ name: string }> }
+      | undefined;
+    expect(upgradedSecond?.badges).toEqual([{ name: 'vip', version: '1' }]);
+    expect(rowsAfterSecond.some((m) => typeof m !== 'string' && m.id === 'other-batched-1')).toBe(true);
   });
 
   it('disarms pending batch timers cleanly when releasing the last channel', async () => {
@@ -264,11 +320,11 @@ describe('chatConnectionStore message batching', () => {
     setBatchDuration(1000);
 
     ws.onmessage?.({ data: chatFrame('leaveroom', 'm-stale', 'should clear') });
-    releaseChannel('leaveroom');
-    await vi.advanceTimersByTimeAsync(6000);
+    await releaseChannel('leaveroom');
 
-    const revAfterRelease = useChatConnectionStore.getState().revision;
     expect(useChatConnectionStore.getState().channels.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    const revAfterRelease = useChatConnectionStore.getState().revision;
     await vi.advanceTimersByTimeAsync(2000);
     expect(useChatConnectionStore.getState().revision).toBe(revAfterRelease);
   });

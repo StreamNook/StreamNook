@@ -808,6 +808,7 @@ function bumpAllChannels() {
 // and the render are deferred. In-place paths call scheduleFlush(); new
 // messages call queueMessage().
 const pendingByChannel = new Map<string, any[]>();
+const dirtyRevisionChannels = new Set<string>();
 // Two schedulers race to drain the queue, and the gate is "is any timer armed",
 // never a sticky boolean.
 //
@@ -904,8 +905,11 @@ function runFlush(): void {
   flushPending();
 }
 
-function scheduleFlush(immediate = false): void {
+function scheduleFlush(immediate = false, channelKey?: string): void {
   ensureBatchSubscription();
+  if (channelKey) {
+    dirtyRevisionChannels.add(channelKey);
+  }
   if (immediate) {
     if (batchTimerActive) {
       disarmFlushTimers();
@@ -1013,11 +1017,13 @@ function flushPending(): void {
       if (row && typeof row !== 'string' && typeof row.id === 'string') committedIds.push(row.id);
     }
   }
-  const touched = Array.from(pendingByChannel.keys());
+  const touchedSet = new Set<string>(pendingByChannel.keys());
+  for (const key of dirtyRevisionChannels) touchedSet.add(key);
+  const touched = Array.from(touchedSet);
   pendingByChannel.clear();
+  dirtyRevisionChannels.clear();
   // flushPending only runs when something called scheduleFlush(), so a render is
   // always warranted (covers both new-message appends and in-place upgrades).
-  // In-place upgrades ride the global counter their own callers already bump.
   bumpRevisionFor(touched);
   // Timed at the next frame, which draws the committed rows. A hidden window
   // runs no frames, so its rows are not timed.
@@ -1042,7 +1048,7 @@ function flushPendingNow(): void {
 
 // Queue a brand-new message for the next coalesced flush instead of rendering it
 // immediately. Dedup + reconciliation have already run on the caller's side.
-function queueMessage(channelKey: string, msg: any): void {
+function queueMessage(channelKey: string, msg: any, immediate = false): void {
   if (firstQueuedAt === null) firstQueuedAt = performance.now();
   let q = pendingByChannel.get(channelKey);
   if (!q) {
@@ -1050,7 +1056,7 @@ function queueMessage(channelKey: string, msg: any): void {
     pendingByChannel.set(channelKey, q);
   }
   q.push(msg);
-  scheduleFlush();
+  scheduleFlush(immediate);
 }
 
 /**
@@ -3544,7 +3550,7 @@ function appendStructuredMessage(slice: ChannelSlice, parsed: any) {
     if (idMatchIdx !== -1) {
       replaceMessageAt(slice, idMatchIdx, parsed);
       slice.seenMessageIds.add(messageId);
-      scheduleFlush(true);
+      scheduleFlush(true, slice.channel);
       return;
     }
     // Miss: the content-match reconciliation consumed the optimistic row
@@ -3577,7 +3583,7 @@ function appendStructuredMessage(slice: ChannelSlice, parsed: any) {
       slice.seenMessageIds.delete(oldTempId);
       ownLineSources.delete(oldTempId);
       slice.seenMessageIds.add(messageId);
-      scheduleFlush(true);
+      scheduleFlush(true, slice.channel);
       return;
     }
     const pending = slice.inFlightOwnSends.find(
@@ -3638,7 +3644,7 @@ function appendStructuredMessage(slice: ChannelSlice, parsed: any) {
 
   if (!activityOnly) {
     noteChatPerfRow(slice, parsed);
-    queueMessage(slice.channel, parsed);
+    queueMessage(slice.channel, parsed, isOwnUserId(parsed.user_id));
   }
 
   // A running /nuke window and keyword reminders see every recorded message
@@ -3816,7 +3822,7 @@ function handleRawIrcString(raw: string) {
     if (idMatchIdx !== -1) {
       replaceMessageAt(slice, idMatchIdx, raw);
       slice.seenMessageIds.add(messageId);
-      scheduleFlush(true);
+      scheduleFlush(true, slice.channel);
       return;
     }
   }
@@ -3846,7 +3852,7 @@ function handleRawIrcString(raw: string) {
         slice.seenMessageIds.delete(oldTempId);
         ownLineSources.delete(oldTempId);
         if (messageId) slice.seenMessageIds.add(messageId);
-        scheduleFlush(true);
+        scheduleFlush(true, slice.channel);
         return;
       }
       const pending = slice.inFlightOwnSends.find(
@@ -3864,7 +3870,7 @@ function handleRawIrcString(raw: string) {
     // the generic id-deduped queue below so they still appear exactly once.
     if (userId === currentUserId) {
       if (messageId) slice.seenMessageIds.add(messageId);
-      queueMessage(slice.channel, raw);
+      queueMessage(slice.channel, raw, true);
       return;
     }
   }
@@ -4209,6 +4215,14 @@ async function finishRelease(key: string, channel: string, provider: ProviderId)
   // the whole session after the last consumer left). emoteSubscribers is left to
   // its component-driven unsubscribe lifecycle.
   pendingByChannel.delete(key);
+  dirtyRevisionChannels.delete(key);
+  if (
+    pendingByChannel.size === 0 &&
+    dirtyRevisionChannels.size === 0 &&
+    useChatConnectionStore.getState().channels.size === 0
+  ) {
+    disarmFlushTimers();
+  }
   emoteCache.delete(key);
   inflightEmoteFetches.delete(key);
   try {
@@ -4241,6 +4255,7 @@ async function finishRelease(key: string, channel: string, provider: ProviderId)
     clearAllChannelRetries();
     clearPendingLostRow();
     pendingByChannel.clear();
+    dirtyRevisionChannels.clear();
     disarmFlushTimers();
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);

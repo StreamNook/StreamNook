@@ -666,26 +666,29 @@ export const RedemptionRowPreview = ({
 }: {
   design: PreviewDesign;
   events: ChatEventSettings;
-}) => (
-  <SettingPreview caption={REDEMPTION_CAPTIONS[events.redemption_style ?? 'gradient'] ?? REDEMPTION_CAPTIONS.gradient}>
-    <PreviewChat design={design}>
-      <Row>
-        <PreviewLine design={design} who={PIXELFOX} text="that clutch was unreal" minutesAgo={2} first />
-      </Row>
-      <div className="chat-message-row">
-        <div className={redemptionRowClass(events)} style={redemptionRowStyle(events)}>
-          <div className="px-3 pt-1">
-            <RedemptionLabel label="Redeemed Highlight My Message" />
+}) => {
+  const pad = calculateChatRowPadding(design.message_spacing, design.padding_style);
+  return (
+    <SettingPreview caption={REDEMPTION_CAPTIONS[events.redemption_style ?? 'gradient'] ?? REDEMPTION_CAPTIONS.gradient}>
+      <PreviewChat design={design}>
+        <Row>
+          <PreviewLine design={design} who={PIXELFOX} text="that clutch was unreal" minutesAgo={2} first />
+        </Row>
+        <div className="chat-message-row">
+          <div className={redemptionRowClass(events)} style={redemptionRowStyle(events)}>
+            <div className="pt-1" style={{ paddingLeft: `${pad.padX}px`, paddingRight: `${pad.padX}px` }}>
+              <RedemptionLabel label="Redeemed Highlight My Message" />
+            </div>
+            <PreviewLine design={design} who={QUIETSTORM} text="GG chat, best stream all week" minutesAgo={1} first />
           </div>
-          <PreviewLine design={design} who={QUIETSTORM} text="GG chat, best stream all week" minutesAgo={1} first />
         </div>
-      </div>
-      <Row>
-        <PreviewLine design={design} who={LOOTGOBLIN} text="welcome to the club" minutesAgo={1} />
-      </Row>
-    </PreviewChat>
-  </SettingPreview>
-);
+        <Row>
+          <PreviewLine design={design} who={LOOTGOBLIN} text="welcome to the club" minutesAgo={1} />
+        </Row>
+      </PreviewChat>
+    </SettingPreview>
+  );
+};
 
 /** A mention drawn the way chat draws it (chat/mentionStyle), in a plain line
  *  and inside a /me line, where the slant setting shows. */
