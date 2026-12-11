@@ -1668,7 +1668,7 @@ const MobileChatPaneInner: React.FC<{
         activeChannel && (
         <div
           data-mobile-filter-strip=""
-          className="shrink-0 flex items-center gap-1.5 overflow-x-auto border-b border-borderSubtle bg-surface/65 px-2.5 py-1.5 backdrop-blur-md"
+          className="shrink-0 flex items-center gap-1.5 overflow-x-auto border-b border-borderSubtle bg-glass/65 px-2.5 py-1.5 backdrop-blur-md"
         >
           {activeProfile && (
             <div

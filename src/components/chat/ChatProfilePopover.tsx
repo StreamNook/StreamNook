@@ -185,7 +185,7 @@ export default function ChatProfilePopover({
         {isAuto && (
           <span
             data-chat-profile-auto-dot=""
-            className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent animate-pulse"
+            className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent animate-pulse sn-decor"
             aria-hidden
           />
         )}

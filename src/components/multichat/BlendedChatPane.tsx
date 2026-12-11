@@ -1144,7 +1144,7 @@ function BlendedChatPaneInner({
     <div ref={paneRef} className={`flex h-full min-h-0 min-w-0 flex-1 flex-col ${transparent ? 'bg-transparent' : 'bg-secondary'}`}>
       {!readOnly && (
         <>
-          <div className="flex items-center justify-between gap-2 border-b border-borderSubtle bg-surface/40 px-2.5 py-1.5 backdrop-blur-md">
+          <div className="flex items-center justify-between gap-2 border-b border-borderSubtle bg-glass/40 px-2.5 py-1.5 backdrop-blur-md">
             <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-textSecondary">
               Blended chat · {channels.length} {channels.length === 1 ? 'room' : 'rooms'}
             </span>

@@ -200,6 +200,7 @@ describe('App overlay block', () => {
     DeviceLoginOverlay: 'kept',
     EntitlementUnlockNote: 'not-a-layer',
     CommandPalette: 'closed',
+    GlobalChatSearchModal: 'closed',
     InputContextMenuHost: 'not-a-layer',
     RecapStoryHost: 'closed',
     ClipModal: 'closed',

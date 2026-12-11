@@ -101,7 +101,7 @@ export default function ChatFilterStrip({
   return (
     <div
       data-chat-filter-strip=""
-      className="flex flex-wrap items-center gap-1.5 border-b border-borderSubtle bg-surface/60 px-2.5 py-1.5 backdrop-blur-md"
+      className="flex flex-wrap items-center gap-1.5 border-b border-borderSubtle bg-glass/60 px-2.5 py-1.5 backdrop-blur-md"
     >
       {showProfileChip && profile && (
         <button
@@ -119,7 +119,7 @@ export default function ChatFilterStrip({
           />
           <span className="truncate">{profile.name}</span>
           {isAuto && (
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent animate-pulse" aria-hidden />
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent animate-pulse sn-decor" aria-hidden />
           )}
           <X size={10} weight="bold" className="shrink-0" aria-hidden />
         </button>

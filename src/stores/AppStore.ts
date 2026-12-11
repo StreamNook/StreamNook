@@ -8,6 +8,7 @@ import { noticeHidden, type NoticeId } from '../utils/notices';
 import { getAppVersion } from '../utils/appVersion';
 // Direct import (not via the keybindings index) to avoid a storecommands cycle.
 import { playheadSecs } from '../keybindings/playerControls';
+import { getGlobalChatSearchController } from '../keybindings/globalChatSearchController';
 import { qualitiesEquivalent, qualityLabel } from '../utils/quality';
 import { compactChatPlacement } from '../utils/compactView';
 import { reportCodecPreference } from '../utils/codecPreference';
@@ -4820,6 +4821,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (s.myClipsOpen) s.closeMyClips();
     if (s.emoteSpotlight !== null) s.setEmoteSpotlight(null);
     if (s.isCommandPaletteOpen) s.closeCommandPalette();
+    const globalSearch = getGlobalChatSearchController();
+    if (globalSearch?.isOpen()) globalSearch.close();
     if (s.profileModalUser !== null) s.setProfileModalUser(null);
     if (s.clipModal !== null) s.closeClipModal();
     if (s.vodModal !== null) s.closeVodModal();

@@ -63,6 +63,10 @@ const CSS_ROWS: Record<string, Row> = {
   },
   'styles/globals.css|.update-pill': { d: 'rest', cover: '.update-pill' },
   'styles/globals.css|.sn-bulb-rainbow stop': { d: 'rests-ok' },
+  'styles/globals.css|.sn-deck--pulse': {
+    d: 'instant-ok',
+    why: 'a 180 ms press bump on the emote button that starts and ends at scale 1; Performance mode and Motion Off drop it',
+  },
   'styles/globals.css|.sn-aurora-1': { d: 'rest', cover: '.sn-aurora-1' },
   'styles/globals.css|.sn-aurora-2': { d: 'rest', cover: '.sn-aurora-2' },
   'styles/globals.css|.animate-heart-drop': { d: 'instant-ok' },
@@ -258,6 +262,7 @@ const PULSE_LOADER_FILES = new Set([
   'components/badge/MissingNowStrip.tsx',
   'components/BadgeDetailOverlay.tsx',
   'components/ChannelPointsMenu.tsx',
+  'components/ChatMessage.tsx',
   'components/Home.tsx',
   'components/modroom/ModRoomPane.tsx',
   'components/SocialLinks.tsx',
