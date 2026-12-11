@@ -472,11 +472,67 @@ fn streaks_from_answers(
     out
 }
 
+/// Why one chunk's read failed. `token_refused` is Twitch turning the token itself away, which
+/// no other chunk will get past.
+struct ChunkFailure {
+    why: String,
+    token_refused: bool,
+}
+
+impl ChunkFailure {
+    fn other(why: String) -> Self {
+        Self { why, token_refused: false }
+    }
+
+    fn from_status(status: reqwest::StatusCode) -> Self {
+        Self {
+            why: format!("GQL returned HTTP {}", status),
+            token_refused: matches!(status.as_u16(), 401 | 403),
+        }
+    }
+}
+
+/// The chunks of one batched read as they land. A chunk failure is kept apart from the rest;
+/// a refused token ends the run and fails it whatever earlier chunks answered.
+#[derive(Default)]
+struct ChunkRun {
+    answers: HashMap<String, Option<WatchStreakSummary>>,
+    failures: usize,
+    last_error: String,
+    token_refused: bool,
+}
+
+impl ChunkRun {
+    /// Takes one chunk's outcome and says whether the next chunk should still be read.
+    fn record(&mut self, outcome: Result<HashMap<String, Option<WatchStreakSummary>>, ChunkFailure>) -> bool {
+        match outcome {
+            Ok(answered) => {
+                self.answers.extend(answered);
+                true
+            }
+            Err(failure) => {
+                warn!("[WatchStreak] batch chunk failed: {}", failure.why);
+                self.failures += 1;
+                self.last_error = failure.why;
+                self.token_refused |= failure.token_refused;
+                !failure.token_refused
+            }
+        }
+    }
+
+    fn finish(self, total: usize) -> Result<HashMap<String, Option<WatchStreakSummary>>, String> {
+        if self.token_refused || self.failures == total {
+            return Err(self.last_error);
+        }
+        Ok(self.answers)
+    }
+}
+
 async fn fetch_streak_chunk(
     client: &reqwest::Client,
     token: &str,
     chunk: &[String],
-) -> Result<HashMap<String, Option<WatchStreakSummary>>, String> {
+) -> Result<HashMap<String, Option<WatchStreakSummary>>, ChunkFailure> {
     let request_body: Vec<serde_json::Value> = chunk
         .iter()
         .map(|channel_id| {
@@ -502,28 +558,29 @@ async fn fetch_streak_chunk(
         .json(&request_body)
         .send()
         .await
-        .map_err(|e| format!("GQL request failed: {}", e))?;
+        .map_err(|e| ChunkFailure::other(format!("GQL request failed: {}", e)))?;
 
     if !response.status().is_success() {
-        return Err(format!("GQL returned HTTP {}", response.status()));
+        return Err(ChunkFailure::from_status(response.status()));
     }
 
     let response_text = response
         .text()
         .await
-        .map_err(|e| format!("Failed to read response: {}", e))?;
+        .map_err(|e| ChunkFailure::other(format!("Failed to read response: {}", e)))?;
 
     debug!("[WatchStreak] Raw batch response: {}", response_text);
 
     let parsed: Vec<WatchStreakResponse> = serde_json::from_str(&response_text)
-        .map_err(|e| format!("Failed to parse response: {}", e))?;
+        .map_err(|e| ChunkFailure::other(format!("Failed to parse response: {}", e)))?;
 
     Ok(streaks_from_answers(chunk, parsed))
 }
 
 /// Batched streak read that keeps what Twitch did not answer apart from what it answered with
 /// none: see `streaks_from_answers`. A failed chunk is logged and skipped; only a run where every
-/// chunk failed is an error.
+/// chunk failed is an error, or one stopped by a refused token (HTTP 401 or 403), which ends at
+/// the first chunk that meets it.
 pub(crate) async fn fetch_watch_streaks_batch(
     channel_ids: &[String],
 ) -> Result<HashMap<String, Option<WatchStreakSummary>>, String> {
@@ -542,28 +599,18 @@ pub(crate) async fn fetch_watch_streaks_batch(
 
     let client = crate::services::http::client().clone();
 
-    let mut results_map = HashMap::new();
-    let mut failures = 0usize;
-    let mut last_error = String::new();
+    let mut run = ChunkRun::default();
     let chunks = channel_ids.chunks(35);
     let total = chunks.len();
 
     for chunk in chunks {
-        match fetch_streak_chunk(&client, &token, chunk).await {
-            Ok(answered) => results_map.extend(answered),
-            Err(why) => {
-                warn!("[WatchStreak] batch chunk failed: {}", why);
-                failures += 1;
-                last_error = why;
-            }
+        let outcome = fetch_streak_chunk(&client, &token, chunk).await;
+        if !run.record(outcome) {
+            break;
         }
     }
 
-    if failures == total {
-        return Err(last_error);
-    }
-
-    Ok(results_map)
+    run.finish(total)
 }
 
 /// Fetch watch streaks for multiple channels in batched GQL requests.
@@ -581,7 +628,40 @@ pub async fn get_watch_streaks_batch(
 
 #[cfg(test)]
 mod batch_tests {
-    use super::{streaks_from_answers, WatchStreakResponse};
+    use super::{streaks_from_answers, ChunkFailure, ChunkRun, WatchStreakResponse};
+    use reqwest::StatusCode;
+    use std::collections::HashMap;
+
+    fn answered(id: &str) -> HashMap<String, Option<super::WatchStreakSummary>> {
+        HashMap::from([(id.to_string(), None)])
+    }
+
+    #[test]
+    fn a_refused_token_stops_the_run_and_fails_it_even_after_an_answered_chunk() {
+        let mut run = ChunkRun::default();
+        assert!(run.record(Ok(answered("1"))));
+        assert!(!run.record(Err(ChunkFailure::from_status(StatusCode::UNAUTHORIZED))));
+        assert!(run.finish(5).is_err());
+
+        let mut run = ChunkRun::default();
+        assert!(!run.record(Err(ChunkFailure::from_status(StatusCode::FORBIDDEN))));
+        assert!(run.finish(5).is_err());
+    }
+
+    #[test]
+    fn other_failures_skip_the_chunk_and_keep_reading() {
+        for status in [StatusCode::TOO_MANY_REQUESTS, StatusCode::INTERNAL_SERVER_ERROR] {
+            let mut run = ChunkRun::default();
+            assert!(run.record(Err(ChunkFailure::from_status(status))));
+            assert!(run.record(Ok(answered("2"))));
+            let out = run.finish(2).expect("one chunk answered");
+            assert!(out.contains_key("2"));
+        }
+        let mut run = ChunkRun::default();
+        assert!(run.record(Err(ChunkFailure::other("timeout".to_string()))));
+        assert!(run.record(Err(ChunkFailure::other("timeout".to_string()))));
+        assert!(run.finish(2).is_err());
+    }
 
     fn ids(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()

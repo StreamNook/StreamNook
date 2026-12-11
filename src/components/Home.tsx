@@ -2583,7 +2583,8 @@ const Home = () => {
                                                                             {offlineStreak > 0 && (
                                                                                 <span
                                                                                     className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold tabular-nums text-[#fcd34d] [html[data-theme-tone=light]_&]:text-[#92400e]"
-                                                                                    aria-label={`Watch streak: ${offlineStreak} streams`}
+                                                                                    role="img"
+                                                                                    aria-label={`Watch streak: ${offlineStreak} ${offlineStreak === 1 ? 'stream' : 'streams'}`}
                                                                                 >
                                                                                     <Flame size={10} className="stroke-[2.5]" aria-hidden />
                                                                                     {offlineStreak}
@@ -2634,7 +2635,7 @@ const Home = () => {
                                                         <div
                                                             role="button"
                                                             tabIndex={0}
-                                                            aria-label={`Open ${user.user_name}'s chat`}
+                                                            aria-label={`Open ${user.user_name}'s chat${offlineStreak > 0 ? `, ${offlineStreak}-stream watch streak` : ''}`}
                                                             onClick={() => openOfflineRoom(user)}
                                                             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openOfflineRoom(user); } }}
                                                             className="absolute inset-0 bg-[#0c0c0d]/90 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all duration-200 flex items-center justify-center gap-2 z-10 cursor-pointer"

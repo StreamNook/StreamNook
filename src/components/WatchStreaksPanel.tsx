@@ -38,7 +38,7 @@ export interface WatchStreaksState {
 
 /**
  * Fetches active & claimable Twitch watch streaks across live followed and
- * favorite channels for the Notification Center's Streaks tab (SN-769).
+ * favorite channels for the Notification Center's Streaks tab.
  */
 export function useWatchStreaks(enabled: boolean): WatchStreaksState {
   const { isAuthenticated, followedStreams, favoriteLiveStreams, watchStreaks } = useAppStore(

@@ -440,6 +440,9 @@ struct Inner {
     /// A delta streak read is already scheduled and will see any change that
     /// lands before it starts.
     streaks_delta_pending: std::sync::atomic::AtomicBool,
+    /// The Twitch user the shown streaks were read for. A plain mutex: never
+    /// held across an await.
+    streaks_owner: std::sync::Mutex<Option<String>>,
 }
 
 /// The ids a streak read answered for: every one, and those answered while live.
@@ -452,6 +455,10 @@ struct StreaksQueried {
 impl Inner {
     fn queried(&self) -> std::sync::MutexGuard<'_, StreaksQueried> {
         self.streaks_queried.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn streaks_owner(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.streaks_owner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn claims(&self) -> std::sync::MutexGuard<'_, HashMap<String, WindowClaims>> {
@@ -550,6 +557,7 @@ pub fn start(app: AppHandle, notifications: Arc<LiveNotificationService>) {
         streaks_pass: Mutex::new(()),
         streaks_queried: std::sync::Mutex::new(StreaksQueried::default()),
         streaks_delta_pending: std::sync::atomic::AtomicBool::new(false),
+        streaks_owner: std::sync::Mutex::new(None),
     });
     if SERVICE.set(inner.clone()).is_err() {
         return;
@@ -1417,6 +1425,35 @@ fn missing_streak_ids(ids: &[String], live_ids: &HashSet<String>, queried: &Stre
         .collect()
 }
 
+fn primary_user_id() -> Option<String> {
+    AccountStore::primary().map(|a| a.user_id)
+}
+
+/// The counts a read merges against: the ones shown, unless they were read for
+/// another account, in which case none.
+fn streaks_to_merge_against(
+    stored_owner: &Option<String>,
+    read_owner: &Option<String>,
+    shown: &HashMap<String, u32>,
+) -> HashMap<String, u32> {
+    if stored_owner == read_owner {
+        shown.clone()
+    } else {
+        HashMap::new()
+    }
+}
+
+/// Reads the signed-in account before a streak read. When it is not the one
+/// the shown streaks belong to, the answered-id record is dropped so the read
+/// asks about every channel again.
+fn begin_streak_read(inner: &Inner) -> Option<String> {
+    let owner = primary_user_id();
+    if *inner.streaks_owner() != owner {
+        *inner.queried() = StreaksQueried::default();
+    }
+    owner
+}
+
 async fn streak_inputs(inner: &Inner) -> (Vec<String>, HashSet<String>, HashSet<String>) {
     let favorites = favorite_ids(&inner.app);
     let favorite_live = favorite_live_service::snapshot().await;
@@ -1426,6 +1463,7 @@ async fn streak_inputs(inner: &Inner) -> (Vec<String>, HashSet<String>, HashSet<
 
 async fn refresh_streaks(inner: &Inner) {
     let _pass = inner.streaks_pass.lock().await;
+    let owner = begin_streak_read(inner);
     let (ids, live_ids, favorite_twitch_ids) = streak_inputs(inner).await;
     let at = now_secs();
     if ids.is_empty() {
@@ -1440,6 +1478,7 @@ async fn refresh_streaks(inner: &Inner) {
             had
         };
         *inner.queried() = StreaksQueried::default();
+        *inner.streaks_owner() = owner;
         if cleared {
             emit(&inner.app, HomeUpdate::WatchStreaks { streaks: HashMap::new(), at });
         }
@@ -1455,13 +1494,15 @@ async fn refresh_streaks(inner: &Inner) {
     let active: HashSet<String> = ids.iter().cloned().collect();
     let (streaks, changed) = {
         let mut s = inner.snap.write().await;
-        if s.followed_live_at.is_none() {
+        if s.followed_live_at.is_none() || primary_user_id() != owner {
             return;
         }
-        let merged = merge_watch_streaks(&s.watch_streaks, &fetched, &live_ids, &favorite_twitch_ids, &active);
+        let previous = streaks_to_merge_against(&inner.streaks_owner(), &owner, &s.watch_streaks);
+        let merged = merge_watch_streaks(&previous, &fetched, &live_ids, &favorite_twitch_ids, &active);
         let changed = !same(&s.watch_streaks, &merged);
         s.watch_streaks = merged.clone();
         s.streaks_at = Some(at);
+        *inner.streaks_owner() = owner.clone();
         (merged, changed)
     };
     {
@@ -1496,6 +1537,7 @@ async fn schedule_missing_streaks_delta(inner: &Arc<Inner>) {
         if inner.snap.read().await.followed_live_at.is_none() {
             return;
         }
+        let owner = begin_streak_read(&inner);
         let (ids, live_ids, favorite_twitch_ids) = streak_inputs(&inner).await;
         let missing = {
             let queried = inner.queried();
@@ -1514,13 +1556,14 @@ async fn schedule_missing_streaks_delta(inner: &Arc<Inner>) {
         let active: HashSet<String> = ids.iter().cloned().collect();
         let (streaks, changed) = {
             let mut s = inner.snap.write().await;
-            if s.followed_live_at.is_none() {
+            if s.followed_live_at.is_none() || primary_user_id() != owner {
                 return;
             }
-            let merged =
-                merge_watch_streaks(&s.watch_streaks, &fetched, &live_ids, &favorite_twitch_ids, &active);
+            let previous = streaks_to_merge_against(&inner.streaks_owner(), &owner, &s.watch_streaks);
+            let merged = merge_watch_streaks(&previous, &fetched, &live_ids, &favorite_twitch_ids, &active);
             let changed = !same(&s.watch_streaks, &merged);
             s.watch_streaks = merged.clone();
+            *inner.streaks_owner() = owner.clone();
             (merged, changed)
         };
         {
@@ -1984,6 +2027,7 @@ async fn refresh_followed(inner: &Inner) {
             (had, had_streaks)
         };
         *inner.queried() = StreaksQueried::default();
+        *inner.streaks_owner() = None;
         if had_streaks {
             emit(
                 &inner.app,
@@ -2472,6 +2516,38 @@ mod tests {
         let previous = counts(&[("live", 3), ("fav", 4), ("gone", 5)]);
         let merged = merge_watch_streaks(&previous, &HashMap::new(), &set(&["live"]), &set(&["fav"]), &set(&[]));
         assert_eq!(merged, counts(&[("live", 3), ("fav", 4)]));
+    }
+
+    #[test]
+    fn streaks_read_under_another_account_are_never_kept() {
+        let shown = counts(&[("1", 7)]);
+        let nobody_answers: StreakOutcomes = HashMap::new();
+        let a = Some("a".to_string());
+        let b = Some("b".to_string());
+        for (stored, read) in [(&a, &b), (&b, &a), (&None, &a), (&a, &None)] {
+            let previous = streaks_to_merge_against(stored, read, &shown);
+            assert!(previous.is_empty());
+            let merged = merge_watch_streaks(&previous, &nobody_answers, &set(&["1"]), &set(&["1"]), &set(&["1"]));
+            assert!(merged.is_empty());
+        }
+        assert_eq!(streaks_to_merge_against(&a, &a, &shown), shown);
+    }
+
+    #[test]
+    fn both_streak_passes_recheck_sign_in_and_owner_under_the_write_lock() {
+        for signature in [
+            "async fn refresh_streaks(inner: &Inner) {",
+            "async fn schedule_missing_streaks_delta(inner: &Arc<Inner>) {",
+        ] {
+            let body = fn_body(signature);
+            assert!(body.contains("begin_streak_read("), "{signature} reads the owner first");
+            let merge_lock = body.rfind("inner.snap.write().await").expect("a write lock");
+            let after = &body[merge_lock..];
+            assert!(after.contains("followed_live_at.is_none()"), "{signature} rechecks sign-in");
+            assert!(after.contains("primary_user_id() != owner"), "{signature} rechecks the owner");
+            assert!(after.contains("merge_watch_streaks("), "{signature} merges under the lock");
+            assert!(after.contains("streaks_to_merge_against("), "{signature} merges against the right counts");
+        }
     }
 
     #[test]
