@@ -1013,4 +1013,41 @@ mod tests {
             assert_eq!(search_on("streamnook user alerts", 3, ios, &nothing)[0].title, "StreamNook user alerts", "ios={ios}");
         }
     }
+
+    #[test]
+    fn padding_style_modifier_text_and_batching_rows_are_cataloged() {
+        let expected = [
+            ("chat_design.padding_style", "Message Layout", "Padding style"),
+            ("chat_design.show_emote_modifier_text", "Emote Effects", "Show emote modifier text"),
+            ("chat_render.batch_duration_ms", "Chat Behavior", "Message batching"),
+        ];
+        for (path, section, title) in expected {
+            let row = rows()
+                .iter()
+                .find(|r| r.paths == [path])
+                .unwrap_or_else(|| panic!("missing catalog row for {path}"));
+            assert_eq!((row.page.as_str(), row.section.as_str(), row.title.as_str()), ("chat", section, title));
+            assert!(!row.nested);
+            assert!(!row.hidden_on_ios);
+            let lower = row.detail.to_lowercase();
+            assert!(!lower.contains("click"));
+            assert!(!lower.contains("hover"));
+            assert!(!lower.contains("dynamic island"));
+        }
+
+        let defaults = crate::commands::settings_fields::default_settings_value();
+        assert_eq!(defaults["chat_design"]["padding_style"], serde_json::json!("cozy"));
+        assert_eq!(defaults["chat_design"]["show_emote_modifier_text"], serde_json::json!(false));
+        assert_eq!(defaults["chat_render"]["batch_duration_ms"], serde_json::json!(0));
+
+        for ios in [false, true] {
+            assert_eq!(search_on("padding style", 3, ios, &nothing)[0].title, "Padding style", "ios={ios}");
+            assert_eq!(
+                search_on("show emote modifier text", 3, ios, &nothing)[0].title,
+                "Show emote modifier text",
+                "ios={ios}"
+            );
+            assert_eq!(search_on("message batching", 3, ios, &nothing)[0].title, "Message batching", "ios={ios}");
+        }
+    }
 }

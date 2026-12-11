@@ -8,7 +8,7 @@ import { queueEmoteForDisplayCaching, getCachedEmoteUrl, getEmoteLookup, inlineE
 import { isDiskCopyUrl } from '../utils/cacheFileUrl';
 import { IMG_DECODING, IS_MOBILE } from '../utils/platform';
 import { getCachedEmojiUrl } from '../services/emojiService';
-import { calculateHalfPadding } from '../utils/chatLayoutUtils';
+import { calculateChatRowPadding } from '../utils/chatLayoutUtils';
 import { cheerBody, cheerTier, cheerUnit, leadCheerIndex } from '../utils/cheerRow';
 import { mentionHoldBackground } from './chat/mentionHold';
 import { streamnookTierColor, streamnookTierKey, streamnookTierWash } from '../utils/streamnookTierHighlight';
@@ -2310,6 +2310,10 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         .slice(1)
         .filter((s) => s.modifierFlags != null && memberContributes(s))
         .map((s) => s.content);
+      const hiddenModifierNames = group
+        .slice(1)
+        .filter((s) => memberContributes(s) && ((s.modifierFlags ?? 0) & MOD_HIDDEN) !== 0)
+        .map((s) => s.content);
 
       const stackMembersWithKeys = group
         .map((seg, innerIndex) => ({ seg, segKey: `${index}-${innerIndex}`, innerIndex }))
@@ -2514,7 +2518,16 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         );
       }
       const word = giant ? null : wordFor(group[0]);
-      return word ? withEmoteWord(emoteWords, drawn, word, `word-${index}`) : drawn;
+      const result = word ? withEmoteWord(emoteWords, drawn, word, `word-${index}`) : drawn;
+      if (chatDesign?.show_emote_modifier_text === true && !giant && hiddenModifierNames.length > 0) {
+        return (
+          <React.Fragment key={`group-mod-${index}`}>
+            {result}
+            <span className="ml-1 text-[0.82em] text-textMuted select-text">{hiddenModifierNames.join(' ')}</span>
+          </React.Fragment>
+        );
+      }
+      return result;
     }
     const drawn = renderSegment(group, index.toString(), false, false, undefined, giant);
     const word = giant ? null : wordFor(group);
@@ -2972,11 +2985,21 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       );
     };
 
-    // Use dynamic spacing from user settings
-    const eventPadding = calculateHalfPadding(chatDesign?.message_spacing ?? 8);
+    const eventPad = calculateChatRowPadding(chatDesign?.message_spacing ?? 8, chatDesign?.padding_style);
 
     return (
-      <div key={messageId} className={`px-3 border-t border-borderSubtle ${eventCardClass('bits-gradient')}${sharedCardClass}`} style={{ ...eventCardStyle, ...sharedCardVars, paddingTop: `${eventPadding}px`, paddingBottom: `${eventPadding}px` }}>
+      <div
+        key={messageId}
+        className={`border-t border-borderSubtle ${eventCardClass('bits-gradient')}${sharedCardClass}`}
+        style={{
+          ...eventCardStyle,
+          ...sharedCardVars,
+          paddingLeft: `${eventPad.padX}px`,
+          paddingRight: `${eventPad.padX}px`,
+          paddingTop: `${eventPad.padY}px`,
+          paddingBottom: `${eventPad.padY}px`,
+        }}
+      >
         <div className="flex items-center gap-2.5">
           <div className="flex-shrink-0">
             {leadCheermote?.cheermoteUrl ? (
@@ -3153,11 +3176,21 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       );
     };
 
-    // Use dynamic spacing from user settings
-    const eventPadding = calculateHalfPadding(chatDesign?.message_spacing ?? 8);
+    const eventPad = calculateChatRowPadding(chatDesign?.message_spacing ?? 8, chatDesign?.padding_style);
 
     return (
-      <div key={messageId} className={`px-3 border-t border-borderSubtle ${eventCardClass('donation-gradient')}${sharedCardClass}`} style={{ ...eventCardStyle, ...sharedCardVars, paddingTop: `${eventPadding}px`, paddingBottom: `${eventPadding}px` }}>
+      <div
+        key={messageId}
+        className={`border-t border-borderSubtle ${eventCardClass('donation-gradient')}${sharedCardClass}`}
+        style={{
+          ...eventCardStyle,
+          ...sharedCardVars,
+          paddingLeft: `${eventPad.padX}px`,
+          paddingRight: `${eventPad.padX}px`,
+          paddingTop: `${eventPad.padY}px`,
+          paddingBottom: `${eventPad.padY}px`,
+        }}
+      >
         <div className="flex items-center gap-2.5">
           <div className="flex-shrink-0">
             {isSuperChat ? (
@@ -3272,11 +3305,21 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       );
     };
 
-    // Use dynamic spacing from user settings
-    const eventPadding = calculateHalfPadding(chatDesign?.message_spacing ?? 8);
+    const eventPad = calculateChatRowPadding(chatDesign?.message_spacing ?? 8, chatDesign?.padding_style);
 
     return (
-      <div key={messageId} className={`px-3 border-t border-borderSubtle ${eventCardClass('watchstreak-gradient')}${sharedCardClass}`} style={{ ...eventCardStyle, ...sharedCardVars, paddingTop: `${eventPadding}px`, paddingBottom: `${eventPadding}px` }}>
+      <div
+        key={messageId}
+        className={`border-t border-borderSubtle ${eventCardClass('watchstreak-gradient')}${sharedCardClass}`}
+        style={{
+          ...eventCardStyle,
+          ...sharedCardVars,
+          paddingLeft: `${eventPad.padX}px`,
+          paddingRight: `${eventPad.padX}px`,
+          paddingTop: `${eventPad.padY}px`,
+          paddingBottom: `${eventPad.padY}px`,
+        }}
+      >
         <div className="flex items-center gap-2.5">
           <div className="flex-shrink-0">
             <WatchStreakFlame size={20} className="text-highlight-orange" />
@@ -3481,8 +3524,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     const subTemplate = eventTemplateFor(categoryOf(msgId) === 'gift' ? 'gift' : 'subscription');
     if (subTemplate) displayMessage = subTemplate;
 
-    // Use dynamic spacing from user settings
-    const eventPadding = calculateHalfPadding(chatDesign?.message_spacing ?? 8);
+    const eventPad = calculateChatRowPadding(chatDesign?.message_spacing ?? 8, chatDesign?.padding_style);
 
     // A sub gifted to you: Rust stamps the card a mention (chat_rules
     // `gift_to_me`), so it wears a mention's edge, flash and hold like any
@@ -3499,7 +3541,12 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     const giftOutline = (chatEvents?.event_style ?? 'cards') === 'outline';
     const giftEdgeStyle: React.CSSProperties = giftOutline
       ? ({ '--sn-event-outline': giftEdge } as React.CSSProperties)
-      : { borderLeftColor: giftEdge ?? undefined, borderLeftWidth: '4px', borderLeftStyle: 'solid', paddingLeft: 'calc(0.75rem - 4px)' };
+      : {
+          borderLeftColor: giftEdge ?? undefined,
+          borderLeftWidth: '4px',
+          borderLeftStyle: 'solid',
+          paddingLeft: `${Math.max(0, eventPad.padX - 4)}px`,
+        };
     const giftFrame: React.CSSProperties = giftEdge
       ? {
           ...({ '--flash-accent-color': giftEdge } as React.CSSProperties),
@@ -3512,7 +3559,19 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     return (
       // A gift to you drops the Shared Chat partner edge, as a mention row
       // does (one stripe, not two); the partner's face still marks the card.
-      <div key={messageId} className={`px-3 border-t border-borderSubtle ${eventCardClass('subscription-gradient')}${giftEdge ? '' : sharedCardClass}${giftFlash}`} style={{ ...eventCardStyle, ...sharedCardVars, ...giftFrame, paddingTop: `${eventPadding}px`, paddingBottom: `${eventPadding}px` }}>
+      <div
+        key={messageId}
+        className={`border-t border-borderSubtle ${eventCardClass('subscription-gradient')}${giftEdge ? '' : sharedCardClass}${giftFlash}`}
+        style={{
+          ...eventCardStyle,
+          ...sharedCardVars,
+          paddingLeft: `${eventPad.padX}px`,
+          paddingRight: `${eventPad.padX}px`,
+          paddingTop: `${eventPad.padY}px`,
+          paddingBottom: `${eventPad.padY}px`,
+          ...giftFrame,
+        }}
+      >
         <div className="flex items-center gap-2.5">
           <div className="flex-shrink-0">
             {/* Prime logo for Prime subs, Twitch's gift for other subs */}
@@ -3628,10 +3687,21 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       );
     };
 
-    const eventPadding = calculateHalfPadding(chatDesign?.message_spacing ?? 8);
+    const eventPad = calculateChatRowPadding(chatDesign?.message_spacing ?? 8, chatDesign?.padding_style);
 
     return (
-      <div key={messageId} className={`px-3 border-t border-borderSubtle ${eventCardClass('raid-gradient')}${sharedCardClass}`} style={{ ...eventCardStyle, ...sharedCardVars, paddingTop: `${eventPadding}px`, paddingBottom: `${eventPadding}px` }}>
+      <div
+        key={messageId}
+        className={`border-t border-borderSubtle ${eventCardClass('raid-gradient')}${sharedCardClass}`}
+        style={{
+          ...eventCardStyle,
+          ...sharedCardVars,
+          paddingLeft: `${eventPad.padX}px`,
+          paddingRight: `${eventPad.padX}px`,
+          paddingTop: `${eventPad.padY}px`,
+          paddingBottom: `${eventPad.padY}px`,
+        }}
+      >
         <div className="flex items-center gap-2.5">
           <div className="flex-shrink-0">
             <svg className="w-5 h-5 text-highlight-red" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -3684,14 +3754,19 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
 
   // Handle system messages directly to apply strict yellow styling without username
   if (isSystemMessage) {
-    const eventPadding = calculateHalfPadding(chatDesign?.message_spacing ?? 8);
+    const eventPad = calculateChatRowPadding(chatDesign?.message_spacing ?? 8, chatDesign?.padding_style);
     const messageId = parsed.tags.get('id') || `system-${parsed.tags.get('tmi-sent-ts') ?? parsed.content.slice(0, 40)}`;
     
     return (
       <div 
         key={messageId} 
-        className="px-3 border-y border-warning/20 bg-warning/10 mb-[1px]"
-        style={{ paddingTop: `${eventPadding}px`, paddingBottom: `${eventPadding}px` }}
+        className="border-y border-warning/20 bg-warning/10 mb-[1px]"
+        style={{
+          paddingLeft: `${eventPad.padX}px`,
+          paddingRight: `${eventPad.padX}px`,
+          paddingTop: `${eventPad.padY}px`,
+          paddingBottom: `${eventPad.padY}px`,
+        }}
       >
         <div className="flex items-center gap-2">
           {/* Information / Alert Icon */}
@@ -3721,9 +3796,12 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   // Use consistent padding on container - spacing between messages is handled via py classes
   const deletedStyle = chatDesign?.deleted_message_style ?? DEFAULT_DELETED_STYLE;
   const messageSpacing = chatDesign?.message_spacing ?? 8;
+  const rowPad = calculateChatRowPadding(messageSpacing, chatDesign?.padding_style);
   const messageStyle: React.CSSProperties = {
-    paddingTop: `${Math.max(4, messageSpacing / 2)}px`,
-    paddingBottom: `${Math.max(4, messageSpacing / 2)}px`,
+    paddingLeft: `${rowPad.padX}px`,
+    paddingRight: `${rowPad.padX}px`,
+    paddingTop: `${rowPad.padY}px`,
+    paddingBottom: `${rowPad.padY}px`,
   };
 
   // Giant emote pluck for the main render path (the cheer branch above
@@ -3997,7 +4075,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
 
   return (
     <div
-      className={`group relative isolate px-3 hover:bg-glass transition-colors ${borderClass} ${animationClass
+      className={`group relative isolate hover:bg-glass transition-colors ${borderClass} ${animationClass
         }${ftClass} ${isRedemption ? redemptionRowClass(chatEvents) : ''
         } ${isFromSharedChat && !ownLeftBorder ? 'sn-shared-row' : ''
         } ${moderationContext && deletedRowDimmed(deletedStyle) ? 'opacity-50' : ''}`}

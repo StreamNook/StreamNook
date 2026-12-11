@@ -6,12 +6,33 @@
  * all height calculations. Only padding calculation is needed.
  */
 
-/**
- * Calculate the half-spacing value for use with paddingTop/paddingBottom.
- *
- * @param messageSpacing - User setting (0-20 pixels typically)
- * @returns Single-side padding value
- */
+export type ChatPaddingStyle = 'cozy' | 'compact' | 'twitch';
+
+export interface ChatRowPadding {
+  padX: number;
+  padY: number;
+}
+
+export function normalizePaddingStyle(paddingStyle?: string | null): ChatPaddingStyle {
+  if (paddingStyle === 'compact' || paddingStyle === 'twitch') return paddingStyle;
+  return 'cozy';
+}
+
+export function calculateChatRowPadding(
+  messageSpacing: number,
+  paddingStyle?: string | null,
+): ChatRowPadding {
+  switch (normalizePaddingStyle(paddingStyle)) {
+    case 'compact':
+      return { padX: 8, padY: Math.max(2, Math.round(messageSpacing / 4)) };
+    case 'twitch':
+      return { padX: 20, padY: Math.max(5, Math.round(messageSpacing / 2)) };
+    case 'cozy':
+    default:
+      return { padX: 12, padY: Math.max(4, messageSpacing / 2) };
+  }
+}
+
 export function calculateHalfPadding(messageSpacing: number): number {
-  return Math.max(4, messageSpacing / 2);
+  return calculateChatRowPadding(messageSpacing, 'cozy').padY;
 }

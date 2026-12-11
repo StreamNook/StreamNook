@@ -23,7 +23,7 @@ import { mentionHoldBackground } from '../chat/mentionHold';
 import { withEmoteWord, type EmoteWordsLook } from '../chat/emoteWords';
 import type { ChatEventSettings } from '../../types';
 import { Tooltip } from '../ui/Tooltip';
-import { calculateHalfPadding } from '../../utils/chatLayoutUtils';
+import { calculateChatRowPadding, normalizePaddingStyle, type ChatPaddingStyle } from '../../utils/chatLayoutUtils';
 import { chatBodyWeight } from '../../utils/chatBodyWeight';
 import { mentionBoxClass, mentionBoxStyle, mentionTextStyle, type MentionLook } from '../chat/mentionStyle';
 import { ScrollbarMarks } from '../chat/ScrollbarMarks';
@@ -65,6 +65,7 @@ export interface PreviewDesign {
   show_dividers: boolean;
   alternating_backgrounds: boolean;
   message_spacing: number;
+  padding_style: ChatPaddingStyle;
   font_size: number;
   font_weight: number;
   show_timestamps: boolean;
@@ -150,13 +151,18 @@ const PreviewChat = ({
 );
 
 /** The padding and divider a chat row carries (ChatMessage's row box). */
-const rowBox = (design: PreviewDesign, first: boolean) => ({
-  className: `px-3${design.show_dividers && !first ? ' border-t border-borderSubtle' : ''}`,
-  style: {
-    paddingTop: `${calculateHalfPadding(design.message_spacing)}px`,
-    paddingBottom: `${calculateHalfPadding(design.message_spacing)}px`,
-  } as CSSProperties,
-});
+const rowBox = (design: PreviewDesign, first: boolean) => {
+  const pad = calculateChatRowPadding(design.message_spacing, design.padding_style);
+  return {
+    className: design.show_dividers && !first ? 'border-t border-borderSubtle' : '',
+    style: {
+      paddingLeft: `${pad.padX}px`,
+      paddingRight: `${pad.padX}px`,
+      paddingTop: `${pad.padY}px`,
+      paddingBottom: `${pad.padY}px`,
+    } as CSSProperties,
+  };
+};
 
 const PreviewLine = ({
   design,
@@ -375,6 +381,7 @@ const previewDesignOf = (stored: ChatDesignSettings | undefined): PreviewDesign 
   show_dividers: stored?.show_dividers ?? true,
   alternating_backgrounds: stored?.alternating_backgrounds ?? false,
   message_spacing: stored?.message_spacing ?? 8,
+  padding_style: normalizePaddingStyle(stored?.padding_style),
   font_size: stored?.font_size ?? 14,
   font_weight: stored?.font_weight ?? 400,
   show_timestamps: stored?.show_timestamps ?? false,
@@ -604,7 +611,7 @@ export const EventRowPreview = ({
 }) => {
   const [replay, setReplay] = useState(0);
   const glint = events.event_animation && events.event_animation !== 'none';
-  const pad = calculateHalfPadding(design.message_spacing);
+  const pad = calculateChatRowPadding(design.message_spacing, design.padding_style);
   const adjust = useNameColorAdjust();
   const look = `${events.event_style ?? 'cards'}-${events.event_animation ?? 'none'}-${events.event_animate_repeat ? 1 : 0}-${events.event_outline_color ?? ''}`;
   return (
@@ -616,8 +623,14 @@ export const EventRowPreview = ({
         <div className="chat-message-row" key={`${look}-${replay}`}>
           {/* Event rows always carry their top rule, divider setting or not. */}
           <div
-            className={`px-3 border-t border-borderSubtle ${eventCardClass(events, 'subscription-gradient')}`}
-            style={{ ...eventCardStyle(events), paddingTop: `${pad}px`, paddingBottom: `${pad}px` }}
+            className={`border-t border-borderSubtle ${eventCardClass(events, 'subscription-gradient')}`}
+            style={{
+              ...eventCardStyle(events),
+              paddingLeft: `${pad.padX}px`,
+              paddingRight: `${pad.padX}px`,
+              paddingTop: `${pad.padY}px`,
+              paddingBottom: `${pad.padY}px`,
+            }}
           >
             <div className="flex items-center gap-2.5">
               <Gift size={20} className="flex-shrink-0 text-highlight-purple" aria-hidden />
@@ -773,7 +786,7 @@ export const ScrollbarMarksPreview = ({
   useLayoutEffect(() => {
     const el = scrollerRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [design.font_size, design.message_spacing, design.show_timestamps, design.timestamp_position]);
+  }, [design.font_size, design.message_spacing, design.padding_style, design.show_timestamps, design.timestamp_position]);
 
   return (
     <SettingPreview caption={kinds.length ? 'ticks mark what is above, while you read back' : 'no kinds are on'}>

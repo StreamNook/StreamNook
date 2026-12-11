@@ -1229,7 +1229,12 @@ fn single(item: Item, out: &mut Vec<ViewSpan>) {
         }
         Item::Link { label, url } => out.push(ViewSpan::Link { label, url }),
         Item::Emoji { text, url } => out.push(ViewSpan::Emoji { text, url }),
-        Item::Emote(e) => out.push(ViewSpan::Emote { emote: e.view, overlays: Vec::new(), effects: 0 }),
+        Item::Emote(e) => out.push(ViewSpan::Emote {
+            emote: e.view,
+            overlays: Vec::new(),
+            effects: 0,
+            modifier_codes: Vec::new(),
+        }),
         Item::Cheer { text, bits, color, url } => out.push(ViewSpan::Cheer { text, bits, color, url }),
         Item::Gif { text, url } => out.push(ViewSpan::Gif { text, url }),
     }
@@ -1246,6 +1251,7 @@ fn emit(units: Vec<Unit>, prefs: &Prefs) -> Vec<ViewSpan> {
                 let contributes = |flags: u32| flags & MOD_PREFIX != 0 || prefs.ffz_effects;
                 let mut effects = 0u32;
                 let mut overlays = Vec::new();
+                let mut modifier_codes = Vec::new();
                 for member in members {
                     let Item::Emote(e) = member else { continue };
                     let flags = e.flags.unwrap_or(0);
@@ -1255,25 +1261,38 @@ fn emit(units: Vec<Unit>, prefs: &Prefs) -> Vec<ViewSpan> {
                     }
                     let mut view = e.view;
                     view.hidden = lends && flags & MOD_HIDDEN != 0;
-                    if !view.hidden {
+                    if view.hidden {
+                        modifier_codes.push(view.code);
+                    } else {
                         overlays.push(view);
                     }
                 }
                 effects &= !(MOD_HIDDEN | MOD_PREFIX);
                 match base {
-                    Item::Emote(e) => out.push(ViewSpan::Emote { emote: e.view, overlays, effects }),
+                    Item::Emote(e) => out.push(ViewSpan::Emote {
+                        emote: e.view,
+                        overlays,
+                        effects,
+                        modifier_codes,
+                    }),
                     Item::Emoji { text, url } => {
                         // An emoji base draws as an emote cell so overlays can stack on it.
                         out.push(ViewSpan::Emote {
                             emote: ViewEmote { code: text, url, width: Some(20), height: Some(20), ..Default::default() },
                             overlays,
                             effects,
+                            modifier_codes,
                         })
                     }
                     other => {
                         single(other, &mut out);
                         for o in overlays {
-                            out.push(ViewSpan::Emote { emote: o, overlays: Vec::new(), effects: 0 });
+                            out.push(ViewSpan::Emote {
+                                emote: o,
+                                overlays: Vec::new(),
+                                effects: 0,
+                                modifier_codes: Vec::new(),
+                            });
                         }
                     }
                 }
@@ -2131,7 +2150,7 @@ mod tests {
                 ViewSpan::Mention { login, .. } => format!("m:{login}"),
                 ViewSpan::Link { label, .. } => format!("l:{label}"),
                 ViewSpan::Emoji { text, .. } => format!("j:{text}"),
-                ViewSpan::Emote { emote, overlays, effects } => format!(
+                ViewSpan::Emote { emote, overlays, effects, .. } => format!(
                     "e:{}{}{}",
                     emote.code,
                     overlays.iter().map(|o| format!("+{}", o.code)).collect::<String>(),
@@ -2980,5 +2999,65 @@ mod tests {
         let spans = spans_with(&[seg, emote("Normal7tv", false, None)], "chan", Prefs::default());
         assert!(matches!(&spans[0], ViewSpan::Emote { emote, .. } if emote.unlisted));
         assert!(matches!(&spans[1], ViewSpan::Emote { emote, .. } if !emote.unlisted));
+    }
+
+    #[test]
+    fn hidden_modifiers_populate_modifier_codes_for_emote_and_emoji() {
+        let bttv_wide = emote("w!", false, Some(MOD_PREFIX | MOD_HIDDEN | (1 << 19)));
+        let ffz_flip = emote("ffzX", true, Some(MOD_HIDDEN | (1 << 1)));
+        let visible_overlay = emote("cvHazmat", true, None);
+        let spans = spans_with(
+            &[
+                bttv_wide,
+                text(" "),
+                emote("KEKW", false, None),
+                text(" "),
+                ffz_flip,
+                text(" "),
+                visible_overlay,
+            ],
+            "chan",
+            Prefs::default(),
+        );
+        assert_eq!(spans.len(), 1);
+        match &spans[0] {
+            ViewSpan::Emote { emote, overlays, modifier_codes, .. } => {
+                assert_eq!(emote.code, "KEKW");
+                assert_eq!(overlays.len(), 1);
+                assert_eq!(overlays[0].code, "cvHazmat");
+                assert_eq!(modifier_codes, &vec!["w!".to_string(), "ffzX".to_string()]);
+            }
+            other => panic!("expected Emote span, got {other:?}"),
+        }
+
+        let emoji_seg = MessageSegment::Emoji {
+            content: "🔥".to_string(),
+            emoji_url: "https://emoji/fire.png".to_string(),
+        };
+        let bttv_prefix = emote("c!", false, Some(MOD_PREFIX | MOD_HIDDEN | (1 << 10)));
+        let emoji_spans = spans_with(&[bttv_prefix, text(" "), emoji_seg], "chan", Prefs::default());
+        assert_eq!(emoji_spans.len(), 1);
+        match &emoji_spans[0] {
+            ViewSpan::Emote { emote, overlays, modifier_codes, .. } => {
+                assert_eq!(emote.code, "🔥");
+                assert!(overlays.is_empty());
+                assert_eq!(modifier_codes, &vec!["c!".to_string()]);
+            }
+            other => panic!("expected Emote span for modified emoji, got {other:?}"),
+        }
+
+        let ffz_only = spans_with(
+            &[emote("KEKW", false, None), text(" "), emote("ffzX", true, Some(MOD_HIDDEN | (1 << 1)))],
+            "chan",
+            Prefs { ffz_effects: false, ..Prefs::default() },
+        );
+        match &ffz_only[0] {
+            ViewSpan::Emote { overlays, modifier_codes, .. } => {
+                assert_eq!(overlays.len(), 1);
+                assert_eq!(overlays[0].code, "ffzX");
+                assert!(modifier_codes.is_empty());
+            }
+            other => panic!("expected Emote span, got {other:?}"),
+        }
     }
 }

@@ -871,6 +871,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Chat',
     section: 'Message Layout',
+    title: 'Padding style',
+    description: 'Density preset for chat rows: Cozy, Compact, or Twitch side and row padding.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Message Layout',
     title: 'Text size',
     description: 'Size of message text, with room to go large when MultiChat fills a whole monitor.'
   },
@@ -1249,6 +1255,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   {
     tab: 'Chat',
     section: 'Emote Effects',
+    title: 'Show emote modifier text',
+    description: 'Shows hidden emote modifier codes like w! or c! beside modified emotes while keeping their visual effects.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Emote Effects',
     title: 'Giant emotes',
     description: 'Draws the last emote of a "Gigantify an Emote" power-up message at 4x below the message, like Twitch does.'
   },
@@ -1356,6 +1368,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Chat Behavior',
     title: 'Message history',
     description: 'How many messages each chat keeps on screen to scroll back through; more history uses more memory. Previously "Scrollback" and "Message buffer".'
+  },
+  {
+    tab: 'Chat',
+    section: 'Chat Behavior',
+    title: 'Message batching',
+    description: 'Groups incoming messages over a short window so very fast chats stay easier to read while moderation and your own messages still appear right away.'
   },
   {
     tab: 'Chat',

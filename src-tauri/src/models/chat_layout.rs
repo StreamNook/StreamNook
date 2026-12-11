@@ -643,6 +643,8 @@ pub enum ViewSpan {
         /// table in `emote_service`, routing bits removed).
         #[serde(default, skip_serializing_if = "is_zero")]
         effects: u32,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        modifier_codes: Vec<String>,
     },
     Cheer {
         text: String,

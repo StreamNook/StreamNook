@@ -4,6 +4,7 @@ import type { ReplyClickContext } from '../utils/chatTriageHelpers';
 import HeldMessageRow from './chat/HeldMessageRow';
 import OwnSendRow from './chat/OwnSendRow';
 import { isHiddenEvent, isModActionRow } from '../utils/chatEvents';
+import { calculateChatRowPadding } from '../utils/chatLayoutUtils';
 import { useEffectiveChatSettings } from './chat/chatProfileContextStore';
 import { observeOffscreen } from '../utils/offscreenPause';
 import { EmoteSet } from '../services/emoteService';
@@ -723,14 +724,11 @@ const ChatMessageList = memo(function ChatMessageList({
   const intrinsicSizeCSS = useMemo(() => {
     const fontSize = chatDesign?.font_size ?? 14;
     const messageSpacing = chatDesign?.message_spacing ?? 8;
-    // One content line ≈ font_size * 1.5 (browser default leading) plus
-    // top + bottom padding (each = max(4, spacing / 2)) and the optional
-    // 1px divider border underneath.
-    const padding = Math.max(4, messageSpacing / 2) * 2;
+    const padding = calculateChatRowPadding(messageSpacing, chatDesign?.padding_style).padY * 2;
     const contentLine = Math.round(fontSize * 1.5);
-    const total = contentLine + padding + 1; // +1 for divider
+    const total = contentLine + padding + 1;
     return `auto ${total}px`;
-  }, [chatDesign?.font_size, chatDesign?.message_spacing]);
+  }, [chatDesign?.font_size, chatDesign?.message_spacing, chatDesign?.padding_style]);
 
   // Line buttons. Rust's steps for the viewer's line list are resolved here,
   // once for the whole list, and every row gets the same array: no per-row

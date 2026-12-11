@@ -1089,6 +1089,24 @@
   {
    "page": "chat",
    "section": "Message Layout",
+   "title": "Padding style",
+   "paths": [
+    "chat_design.padding_style"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Density preset for chat rows: Cozy, Compact, or Twitch side and row padding.",
+   "aliases": [
+    "cozy",
+    "compact",
+    "twitch",
+    "row padding",
+    "density"
+   ]
+  },
+  {
+   "page": "chat",
+   "section": "Message Layout",
    "title": "Text size",
    "paths": [
     "chat_design.font_size"
@@ -1962,6 +1980,24 @@
   {
    "page": "chat",
    "section": "Emote Effects",
+   "title": "Show emote modifier text",
+   "paths": [
+    "chat_design.show_emote_modifier_text"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Shows hidden emote modifier codes like w! or c! beside modified emotes while keeping their visual effects.",
+   "aliases": [
+    "modifier text",
+    "modifier codes",
+    "hidden modifiers",
+    "bttv modifier text",
+    "ffz modifier text"
+   ]
+  },
+  {
+   "page": "chat",
+   "section": "Emote Effects",
    "title": "Giant emotes",
    "paths": [
     "chat_design.giant_emotes"
@@ -2365,6 +2401,24 @@
     "history",
     "buffer",
     "message limit"
+   ]
+  },
+  {
+   "page": "chat",
+   "section": "Chat Behavior",
+   "title": "Message batching",
+   "paths": [
+    "chat_render.batch_duration_ms"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Groups incoming messages over a short window so very fast chats stay easier to read while moderation and your own messages still appear right away.",
+   "aliases": [
+    "batching",
+    "batch duration",
+    "flush interval",
+    "chat throttle",
+    "slow down chat"
    ]
   },
   {

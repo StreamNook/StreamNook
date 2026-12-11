@@ -820,8 +820,37 @@ const pendingByChannel = new Map<string, any[]>();
 // FLUSH_MAX_LATENCY_MS. Whichever fires first drains and cancels the other.
 let rafHandle: number | null = null;
 let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+let batchTimerActive = false;
 
 const FLUSH_MAX_LATENCY_MS = 250;
+const BATCH_DURATION_MAX_MS = 1000;
+
+function clampBatchDurationMs(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 0;
+  return Math.max(0, Math.min(BATCH_DURATION_MAX_MS, Math.round(raw)));
+}
+
+function getBatchDurationMs(): number {
+  return clampBatchDurationMs(useAppStore?.getState?.()?.settings?.chat_render?.batch_duration_ms);
+}
+
+let lastBatchMs = 0;
+let batchSubAttached = false;
+
+function ensureBatchSubscription(): void {
+  if (batchSubAttached) return;
+  if (typeof useAppStore?.subscribe !== 'function') return;
+  batchSubAttached = true;
+  lastBatchMs = getBatchDurationMs();
+  useAppStore.subscribe((state) => {
+    const nextBatchMs = clampBatchDurationMs(state?.settings?.chat_render?.batch_duration_ms);
+    const decreased = nextBatchMs < lastBatchMs;
+    lastBatchMs = nextBatchMs;
+    if (decreased && (timeoutHandle !== null || rafHandle !== null)) {
+      runFlush();
+    }
+  });
+}
 
 // Live chat timing for the log (see chatPerfSampler): row age, the wait from a
 // row's arrival to its flush, and the long frames in between.
@@ -852,10 +881,7 @@ function noteChatPerfRow(slice: ChannelSlice, parsed: { own_optimistic?: boolean
   if (line) Logger.info(line);
 }
 
-function runFlush(): void {
-  // Disarm both schedulers and null the handles BEFORE flushing, so the next
-  // queueMessage re-arms cleanly and a throw inside flushPending can never strand
-  // a handle that would block every future flush.
+function disarmFlushTimers(): void {
   if (rafHandle !== null) {
     if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafHandle);
     rafHandle = null;
@@ -864,17 +890,44 @@ function runFlush(): void {
     clearTimeout(timeoutHandle);
     timeoutHandle = null;
   }
-  if (firstQueuedAt !== null && !isWindowHidden()) chatPerf.notePaintWait(performance.now() - firstQueuedAt);
+  batchTimerActive = false;
   firstQueuedAt = null;
+}
+
+function runFlush(): void {
+  const queuedAt = firstQueuedAt;
+  const batched = batchTimerActive;
+  disarmFlushTimers();
+  if (!batched && queuedAt !== null && !isWindowHidden()) {
+    chatPerf.notePaintWait(performance.now() - queuedAt);
+  }
   flushPending();
 }
 
-function scheduleFlush(): void {
-  // Already armed — whichever timer wins drains everything queued since.
+function scheduleFlush(immediate = false): void {
+  ensureBatchSubscription();
+  if (immediate) {
+    if (batchTimerActive) {
+      disarmFlushTimers();
+    }
+    if (rafHandle !== null || timeoutHandle !== null) return;
+    if (typeof requestAnimationFrame === 'function' && !isWindowHidden()) {
+      timeoutHandle = setTimeout(runFlush, FLUSH_MAX_LATENCY_MS);
+      rafHandle = requestAnimationFrame(runFlush);
+    } else {
+      timeoutHandle = setTimeout(runFlush, 0);
+    }
+    return;
+  }
   if (rafHandle !== null || timeoutHandle !== null) return;
-  // Always arm the timeout (liveness). Add the rAF fast path when visible; when
-  // hidden, the timeout alone drains the queue (throttled by the platform, but
-  // it always fires, so chat is current the moment the window is shown again).
+  const batchMs = getBatchDurationMs();
+  lastBatchMs = batchMs;
+  if (batchMs > 0) {
+    batchTimerActive = true;
+    timeoutHandle = setTimeout(runFlush, batchMs);
+    return;
+  }
+  batchTimerActive = false;
   timeoutHandle = setTimeout(runFlush, FLUSH_MAX_LATENCY_MS);
   if (typeof requestAnimationFrame === 'function' && !isWindowHidden()) {
     rafHandle = requestAnimationFrame(runFlush);
@@ -2727,6 +2780,7 @@ function handleWsMessage(raw: string) {
         return;
       }
       if (parsed.type === 'CLEARMSG' && parsed.target_msg_id) {
+        flushPendingNow();
         const ch = (parsed.channel as string | undefined)?.toLowerCase();
         const modSettings = useAppStore.getState().settings.moderation;
         const ignoreClear = modSettings?.ignore_clear_chat ?? false;
@@ -3490,7 +3544,7 @@ function appendStructuredMessage(slice: ChannelSlice, parsed: any) {
     if (idMatchIdx !== -1) {
       replaceMessageAt(slice, idMatchIdx, parsed);
       slice.seenMessageIds.add(messageId);
-      scheduleFlush();
+      scheduleFlush(true);
       return;
     }
     // Miss: the content-match reconciliation consumed the optimistic row
@@ -3523,7 +3577,7 @@ function appendStructuredMessage(slice: ChannelSlice, parsed: any) {
       slice.seenMessageIds.delete(oldTempId);
       ownLineSources.delete(oldTempId);
       slice.seenMessageIds.add(messageId);
-      scheduleFlush();
+      scheduleFlush(true);
       return;
     }
     const pending = slice.inFlightOwnSends.find(
@@ -3762,7 +3816,7 @@ function handleRawIrcString(raw: string) {
     if (idMatchIdx !== -1) {
       replaceMessageAt(slice, idMatchIdx, raw);
       slice.seenMessageIds.add(messageId);
-      scheduleFlush();
+      scheduleFlush(true);
       return;
     }
   }
@@ -3792,7 +3846,7 @@ function handleRawIrcString(raw: string) {
         slice.seenMessageIds.delete(oldTempId);
         ownLineSources.delete(oldTempId);
         if (messageId) slice.seenMessageIds.add(messageId);
-        scheduleFlush();
+        scheduleFlush(true);
         return;
       }
       const pending = slice.inFlightOwnSends.find(
@@ -4186,6 +4240,8 @@ async function finishRelease(key: string, channel: string, provider: ProviderId)
     clearHealthCheck();
     clearAllChannelRetries();
     clearPendingLostRow();
+    pendingByChannel.clear();
+    disarmFlushTimers();
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;

@@ -367,6 +367,8 @@ pub struct ChatDesignSettings {
     pub show_dividers: bool,
     pub alternating_backgrounds: bool,
     pub message_spacing: u32,    // 0-20 pixels
+    #[serde(default = "default_padding_style", deserialize_with = "deserialize_padding_style")]
+    pub padding_style: String,
     pub font_size: u32,          // 10-20 pixels
     pub font_weight: u32,        // 300-700
     pub mention_color: String,   // Hex color for @ mentions
@@ -468,6 +470,8 @@ pub struct ChatDesignSettings {
     pub ffz_emote_effects: bool,
     #[serde(default = "default_true")]
     pub bttv_emote_modifiers: bool,
+    #[serde(default)]
+    pub show_emote_modifier_text: bool,
     /// Render the last emote of a "Gigantify an Emote" power-up message
     /// (msg-id gigantified-emote-message) at 4x below the message body.
     #[serde(default = "default_true")]
@@ -852,6 +856,23 @@ fn default_pinned_collapsed_style() -> String {
     "bar".to_string()
 }
 
+fn default_padding_style() -> String {
+    "cozy".to_string()
+}
+
+fn deserialize_padding_style<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    match raw.as_str() {
+        Some("cozy") => Ok("cozy".to_string()),
+        Some("compact") => Ok("compact".to_string()),
+        Some("twitch") => Ok("twitch".to_string()),
+        _ => Ok(default_padding_style()),
+    }
+}
+
 impl Default for ChatDesignSettings {
     fn default() -> Self {
         Self {
@@ -861,6 +882,7 @@ impl Default for ChatDesignSettings {
             // message (spacing 8 renders as 8 / 2 per side). Emotes are 2em, so
             // 14px text also gives Twitch's 28px emotes.
             message_spacing: 8,
+            padding_style: default_padding_style(),
             font_size: 14,
             font_weight: 400,
             mention_color: "#ff4444".to_string(),
@@ -893,6 +915,7 @@ impl Default for ChatDesignSettings {
             emote_words_scale: default_emote_words_scale(),
             ffz_emote_effects: true,
             bttv_emote_modifiers: true,
+            show_emote_modifier_text: false,
             giant_emotes: true,
             user_card_opens_messages: false,
             seventv_emote_notices: true,
@@ -5140,6 +5163,39 @@ mod backup_persistence_tests {
         let mut stale = Settings::default();
         stale.adopt_backend_owned(&parsed);
         assert_eq!(stale.cosmetics.looks, parsed.cosmetics.looks);
+    }
+
+    #[test]
+    fn padding_style_and_emote_modifier_text_round_trip() {
+        let base = serde_json::to_value(ChatDesignSettings::default()).unwrap();
+
+        let mut missing = base.clone();
+        missing.as_object_mut().unwrap().remove("padding_style");
+        missing.as_object_mut().unwrap().remove("show_emote_modifier_text");
+        let parsed_missing: ChatDesignSettings = serde_json::from_value(missing).unwrap();
+        assert_eq!(parsed_missing.padding_style, "cozy");
+        assert!(!parsed_missing.show_emote_modifier_text);
+
+        for invalid in [
+            serde_json::Value::Null,
+            serde_json::json!(123),
+            serde_json::json!(true),
+            serde_json::json!("ultra-dense"),
+        ] {
+            let mut v = base.clone();
+            v["padding_style"] = invalid;
+            let parsed: ChatDesignSettings = serde_json::from_value(v).unwrap();
+            assert_eq!(parsed.padding_style, "cozy");
+        }
+
+        for valid in ["cozy", "compact", "twitch"] {
+            let mut v = base.clone();
+            v["padding_style"] = serde_json::json!(valid);
+            v["show_emote_modifier_text"] = serde_json::json!(true);
+            let parsed: ChatDesignSettings = serde_json::from_value(v).unwrap();
+            assert_eq!(parsed.padding_style, valid);
+            assert!(parsed.show_emote_modifier_text);
+        }
     }
 }
 

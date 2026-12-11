@@ -268,6 +268,7 @@ export interface ChatDesignSettings {
   show_dividers: boolean;
   alternating_backgrounds: boolean;
   message_spacing: number; // 0-20 pixels
+  padding_style?: 'cozy' | 'compact' | 'twitch';
   font_size: number; // 10-48 pixels
   font_weight: number; // 300-700
   activity_font_size?: number; // 10-28 pixels (MultiChat activity feed rows)
@@ -348,6 +349,7 @@ export interface ChatDesignSettings {
   // like BetterTTV's own client. Default true. Off renders the modifiers as
   // plain emotes.
   bttv_emote_modifiers?: boolean;
+  show_emote_modifier_text?: boolean;
   // Render the last emote of a "Gigantify an Emote" power-up message (msg-id
   // gigantified-emote-message) at 4x below the message body, like Twitch does.
   // Default true. Off renders the emote inline at its normal size.
@@ -1208,6 +1210,7 @@ export interface ChatRenderSettings {
   // Max messages held in the local buffer per channel. Default 100.
   // Range 50-1000. Larger = more scrollback at memory cost.
   message_buffer_cap?: number;
+  batch_duration_ms?: number;
   // Hover pause (desktop): 'hover' also pauses chat while the mouse moves over
   // it. Default 'scroll' (only scrolling up pauses). Read through
   // utils/hoverPause.ts readHoverPauseConfig, which snaps any other value.

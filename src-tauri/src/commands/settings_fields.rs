@@ -68,6 +68,7 @@ pub fn frontend_owned_defaults() -> Value {
         "chat_render": {
             "smooth_scroll_on_resume": true,
             "message_buffer_cap": 100,
+            "batch_duration_ms": 0,
             // Hover pause: off until chosen, with FFZ's resume delay (a number, in ms).
             "pause_on": "scroll",
             "pause_resume_ms": 750,
@@ -452,6 +453,7 @@ mod tests {
         assert!(render.get("pause_key").is_none(), "there is no key mode");
         assert_eq!(render["smooth_scroll_on_resume"], json!(true), "the group's other fields stay");
         assert_eq!(render["message_buffer_cap"], json!(100));
+        assert_eq!(render["batch_duration_ms"], json!(0));
     }
 
     #[test]

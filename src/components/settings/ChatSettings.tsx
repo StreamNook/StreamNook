@@ -15,6 +15,7 @@ import { useAccountRosterStore } from '../../stores/accountRosterStore';
 import { IS_MOBILE } from '../../utils/platform';
 import { setSettingsFields } from '../../utils/settingsFields';
 import { readHoverPauseConfig, RESUME_DELAYS_MS } from '../../utils/hoverPause';
+import { normalizePaddingStyle, type ChatPaddingStyle } from '../../utils/chatLayoutUtils';
 import { useSettingsFieldDraft } from './useSettingsFieldDraft';
 import PanelChannelList from '../plugins/PanelChannelList';
 import { Tooltip } from '../ui/Tooltip';
@@ -557,6 +558,7 @@ const ChatSettings = ({
   const resumeAfterDraft = useSettingsFieldDraft<number>('chat_render.pause_resume_ms');
   const smoothDraft = useSettingsFieldDraft<boolean>('chat_render.smooth_scroll_on_resume');
   const scrollbackDraft = useSettingsFieldDraft<number>('chat_render.message_buffer_cap');
+  const batchDurationDraft = useSettingsFieldDraft<number>('chat_render.batch_duration_ms');
   const hoverCfg = readHoverPauseConfig(settings.chat_render);
   const hoverOn = (hoverPauseDraft.draft ?? hoverCfg.mode) === 'hover';
   const hoverHold = hoverHoldDraft.draft ?? hoverCfg.holdWhileHovered;
@@ -564,6 +566,11 @@ const ChatSettings = ({
   const smoothOn = smoothDraft.draft ?? settings.chat_render?.smooth_scroll_on_resume ?? true;
   const scrollbackMax = IS_MOBILE ? 300 : 1000;
   const scrollback = Math.min(scrollbackMax, scrollbackDraft.draft ?? settings.chat_render?.message_buffer_cap ?? 100);
+  const rawBatchDurationMs = batchDurationDraft.draft ?? settings.chat_render?.batch_duration_ms ?? 0;
+  const batchDurationMs = Number.isFinite(rawBatchDurationMs)
+    ? Math.max(0, Math.min(1000, Math.round(rawBatchDurationMs)))
+    : 0;
+  const batchLabel = batchDurationMs === 0 ? 'Instant (every frame)' : `${batchDurationMs} ms`;
   // Twitch's roster row says true on every build; before the roster answers it
   // is assumed, so the Twitch line never blinks in.
   const twitchWatch = useAccountRosterStore((s) => s.roster?.main.find((a) => a.id === 'twitch')?.can_watch ?? true);
@@ -591,6 +598,7 @@ const ChatSettings = ({
   const [deletedHover, setDeletedHover] = useState<DeletedMessageStyle | null>(null);
   const [emoteWordsHover, setEmoteWordsHover] = useState<EmoteWordsLook | null>(null);
   const [entranceHover, setEntranceHover] = useState<'none' | 'fade' | 'slide' | 'rise' | null>(null);
+  const [paddingStyleHover, setPaddingStyleHover] = useState<ChatPaddingStyle | null>(null);
   // Hovering a mention-style option previews it before it is chosen.
   const [mentionHover, setMentionHover] = useState<Partial<MentionLook>>({});
   const hoverMention = <K extends keyof MentionLook>(key: K) => (value: MentionLook[K] | null) =>
@@ -637,6 +645,7 @@ const ChatSettings = ({
     show_dividers: stored?.show_dividers ?? true,
     alternating_backgrounds: stored?.alternating_backgrounds ?? false,
     message_spacing: stored?.message_spacing ?? 8,
+    padding_style: normalizePaddingStyle(stored?.padding_style),
     font_size: stored?.font_size ?? 14,
     activity_font_size: stored?.activity_font_size ?? 14,
     font_weight: stored?.font_weight ?? 400,
@@ -674,6 +683,7 @@ const ChatSettings = ({
     emote_words_scale: stored?.emote_words_scale ?? 1,
     ffz_emote_effects: stored?.ffz_emote_effects ?? true,
     bttv_emote_modifiers: stored?.bttv_emote_modifiers ?? true,
+    show_emote_modifier_text: stored?.show_emote_modifier_text ?? false,
     giant_emotes: stored?.giant_emotes ?? true,
     user_card_opens_messages: stored?.user_card_opens_messages ?? false,
     seventv_emote_notices: stored?.seventv_emote_notices ?? true,
@@ -1786,7 +1796,10 @@ const ChatSettings = ({
             this; the drawn samples stay for the phone and the chat-only window. */}
         {!livePreview && (
           <div className="pt-3">
-            <MessageLayoutPreview design={cd} entrance={entranceHover ?? cd.message_entrance} />
+            <MessageLayoutPreview
+              design={paddingStyleHover ? { ...cd, padding_style: paddingStyleHover } : cd}
+              entrance={entranceHover ?? cd.message_entrance}
+            />
           </div>
         )}
 
@@ -1827,6 +1840,24 @@ const ChatSettings = ({
             value={cd.message_spacing ?? 8}
             onChange={(e) => setDesign({ message_spacing: parseInt(e.target.value) })}
             className="w-full accent-accent cursor-pointer"
+          />
+        </SettingsRow>
+
+        <SettingsRow
+          title="Padding style"
+          onReset={resetFor(['chat_design.padding_style', 'cozy'])}
+          description="Density preset for chat rows: Cozy keeps the default rhythm, Compact fits more lines on screen, and Twitch uses wider side padding."
+        >
+          <SegmentedSelect<ChatPaddingStyle>
+            fullWidth={IS_MOBILE}
+            value={cd.padding_style}
+            onChange={(padding_style) => setDesign({ padding_style })}
+            onPreview={setPaddingStyleHover}
+            options={[
+              { value: 'cozy', label: 'Cozy' },
+              { value: 'compact', label: 'Compact' },
+              { value: 'twitch', label: 'Twitch' },
+            ]}
           />
         </SettingsRow>
 
@@ -3118,6 +3149,18 @@ const ChatSettings = ({
         />
 
         <SettingsRow
+          title="Show emote modifier text"
+          onReset={resetFor(['chat_design.show_emote_modifier_text', false])}
+          description="Shows hidden emote modifier codes like w! or c! beside modified emotes while keeping their visual effects."
+          control={
+            <Toggle
+              enabled={cd.show_emote_modifier_text}
+              onChange={() => setDesign({ show_emote_modifier_text: !cd.show_emote_modifier_text })}
+            />
+          }
+        />
+
+        <SettingsRow
           title="Giant emotes"
           onReset={resetFor(['chat_design.giant_emotes', true])}
           description={'Draws the last emote of a "Gigantify an Emote" power-up message at 4x below the message, like Twitch does.'}
@@ -3849,6 +3892,22 @@ const ChatSettings = ({
             step="10"
             value={scrollback}
             onChange={(e) => scrollbackDraft.write(parseInt(e.target.value, 10))}
+            className="w-full accent-accent cursor-pointer"
+          />
+        </SettingsRow>
+
+        <SettingsRow
+          title={`Message batching: ${batchLabel}`}
+          onReset={resetFor(['chat_render.batch_duration_ms', 0]) && (() => batchDurationDraft.write(0))}
+          description="Groups incoming messages over a short window so very fast chats stay easier to read. Your own messages and moderation deletes still appear right away."
+        >
+          <input
+            type="range"
+            min="0"
+            max="1000"
+            step="50"
+            value={batchDurationMs}
+            onChange={(e) => batchDurationDraft.write(parseInt(e.target.value, 10))}
             className="w-full accent-accent cursor-pointer"
           />
         </SettingsRow>

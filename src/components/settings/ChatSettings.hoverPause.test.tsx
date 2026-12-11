@@ -333,6 +333,7 @@ describe('no group writes in Chat Behavior', () => {
       'chat_render.pause_resume_ms',
       'chat_render.smooth_scroll_on_resume',
       'chat_render.message_buffer_cap',
+      'chat_render.batch_duration_ms',
     ]) {
       expect(page).toMatch(new RegExp(`useSettingsFieldDraft<\\w+>\\('${path.replace('.', '\\.')}'\\)`));
     }
