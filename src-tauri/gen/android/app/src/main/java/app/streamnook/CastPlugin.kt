@@ -24,8 +24,24 @@ class CastControlArgs {
 }
 
 @InvokeArg
-class TvShowArgs {
+class TvTileArg {
+  lateinit var id: String
   lateinit var url: String
+  var volume: Float = 1f
+  var muted: Boolean = false
+}
+
+@InvokeArg
+class TvAudioArgs {
+  lateinit var id: String
+  var volume: Float = 1f
+  var muted: Boolean = false
+}
+
+@InvokeArg
+class TvTilesArgs {
+  lateinit var tiles: Array<TvTileArg>
+  var focused: String? = null
 }
 
 /**
@@ -63,10 +79,27 @@ class CastPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   @Command
-  fun tvShow(invoke: Invoke) {
-    val args = invoke.parseArgs(TvShowArgs::class.java)
+  fun tvTiles(invoke: Invoke) {
+    val args = invoke.parseArgs(TvTilesArgs::class.java)
     activity.runOnUiThread {
-      if (TvScreen.show(args.url)) invoke.resolve() else invoke.reject("No TV to show on")
+      val list = args.tiles.map { TvScreen.Source(it.id, it.url, it.volume, it.muted) }
+      if (TvScreen.setTiles(list, args.focused)) invoke.resolve() else invoke.reject("No TV to show on")
+    }
+  }
+
+  @Command
+  fun tvAudio(invoke: Invoke) {
+    val args = invoke.parseArgs(TvAudioArgs::class.java)
+    activity.runOnUiThread {
+      TvScreen.setAudio(args.id, args.volume, args.muted)
+      invoke.resolve()
+    }
+  }
+
+  @Command
+  fun tvChat(invoke: Invoke) {
+    activity.runOnUiThread {
+      if (TvScreen.showChat()) invoke.resolve() else invoke.reject("No second screen to show chat on")
     }
   }
 

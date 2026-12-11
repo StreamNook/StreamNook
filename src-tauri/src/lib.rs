@@ -64,6 +64,8 @@ use commands::{
 // only): MultiNook tiling, Discord RPC, and profile-card screen capture.
 #[cfg(desktop)]
 use commands::{discord::*, emote_palette::*, multi_nook::*, popout_window::*, screen_capture::*};
+#[cfg(target_os = "android")]
+use commands::multi_nook::*;
 use log::{debug, error, info, warn};
 use models::settings::{AppState, CloseToTrayMode, Settings};
 use services::background_service::BackgroundService;
@@ -2262,6 +2264,22 @@ pub fn run() {
             #[cfg(target_os = "android")]
             cast_plugin::tv_control,
             #[cfg(target_os = "android")]
+            services::phone_tiles::phone_tile_start,
+            #[cfg(target_os = "android")]
+            services::phone_tiles::phone_tile_stop,
+            #[cfg(target_os = "android")]
+            cast_plugin::tv_add_tile,
+            #[cfg(target_os = "android")]
+            cast_plugin::tv_remove_tile,
+            #[cfg(target_os = "android")]
+            cast_plugin::tv_focus_tile,
+            #[cfg(target_os = "android")]
+            cast_plugin::tv_clear_tiles,
+            #[cfg(target_os = "android")]
+            cast_plugin::tv_set_audio,
+            #[cfg(target_os = "android")]
+            cast_plugin::tv_set_chat,
+            #[cfg(target_os = "android")]
             speech_plugin::speak_android,
             #[cfg(mobile)]
             flush_persistent_stores,
@@ -2506,34 +2524,34 @@ pub fn run() {
             clear_song_history,
             song_app_links,
             open_song_link,
-            // Multi-stream commands (desktop-only — not part of the phone app)
-            #[cfg(desktop)]
+            // MultiNook: desktop, and Android for dual-screen handhelds
+            #[cfg(any(desktop, target_os = "android"))]
             start_multi_nook,
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "android"))]
             retier_multi_nook_tile,
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "android"))]
             set_multi_nook_meta_channels,
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "android"))]
             set_multi_nook_slot_audio,
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "android"))]
             set_multi_nook_slot_audio_boost,
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "android"))]
             set_multi_nook_sync_delay,
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "android"))]
             stop_multi_nook,
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "android"))]
             stop_all_multi_nooks,
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "android"))]
             get_active_multi_nooks,
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "android"))]
             promote_multi_nook_tile,
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "android"))]
             get_multi_nook_tile_qualities,
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "android"))]
             report_multi_nook_tile_codec_failure,
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "android"))]
             set_multi_nook_raid_channels,
-            #[cfg(desktop)]
+            #[cfg(any(desktop, target_os = "android"))]
             set_multi_nook_focus,
             register_active_channel,
             unregister_active_channel,

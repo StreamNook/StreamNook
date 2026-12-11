@@ -32,6 +32,8 @@ import { FollowingScreen } from './screens/FollowingScreen';
 import { BrowseScreen } from './screens/BrowseScreen';
 import { YouScreen } from './screens/YouScreen';
 import { WatchScreen } from './screens/WatchScreen';
+import { MobileNook } from './nook/MobileNook';
+import { DualBridge } from './dual/DualBridge';
 import { ChatsScreen } from './screens/ChatsScreen';
 import { KeptSurface } from './KeptSurface';
 import { useChatsLifecycle } from './chat/useChatsLifecycle';
@@ -288,6 +290,9 @@ const MobileApp: React.FC = () => {
           {/* Over the category drill (same z, later in the page), under Chats and the watch layer. */}
           <TagScreen />
           <WatchScreen />
+          {/* Dual-screen handhelds: the desktop's MultiNook over the shell. */}
+          <MobileNook />
+          <DualBridge />
           <CosmeticsScreen />
           {/* You > Your clips; a clip plays in the clip sheet over it. */}
           <MyClipsScreen />

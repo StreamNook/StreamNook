@@ -73,14 +73,44 @@ where
 }
 
 #[derive(Serialize)]
-struct TvShowArgs {
+struct TvTileArg {
+    id: String,
     url: String,
+    volume: f32,
+    muted: bool,
 }
 
-/// TV screen mode: play `url` (the phone relay's playlist) full-frame on the
-/// mirrored display.
-pub async fn tv_show(app: &AppHandle, url: String) -> Result<(), String> {
-    call::<serde_json::Value>(app, "tvShow", TvShowArgs { url }).await.map(|_| ())
+#[derive(Serialize)]
+struct TvAudioArgs {
+    id: String,
+    volume: f32,
+    muted: bool,
+}
+
+#[derive(Serialize)]
+struct TvTilesArgs {
+    tiles: Vec<TvTileArg>,
+    focused: Option<String>,
+}
+
+/// TV screen mode: play these playlists on the other display, one tile each in
+/// the order given, each with its own volume. One tile fills the screen.
+pub async fn tv_tiles(
+    app: &AppHandle,
+    tiles: Vec<(String, String, f32, bool)>,
+    focused: Option<String>,
+) -> Result<(), String> {
+    let tiles = tiles.into_iter().map(|(id, url, volume, muted)| TvTileArg { id, url, volume, muted }).collect();
+    call::<serde_json::Value>(app, "tvTiles", TvTilesArgs { tiles, focused }).await.map(|_| ())
+}
+
+pub async fn tv_audio(app: &AppHandle, id: String, volume: f32, muted: bool) -> Result<(), String> {
+    call::<serde_json::Value>(app, "tvAudio", TvAudioArgs { id, volume, muted }).await.map(|_| ())
+}
+
+/// Put the chat page on the other screen in place of the streams.
+pub async fn tv_chat(app: &AppHandle) -> Result<(), String> {
+    call::<serde_json::Value>(app, "tvChat", ()).await.map(|_| ())
 }
 
 /// TV screen mode off: the TV goes back to mirroring the phone.
@@ -131,6 +161,48 @@ pub fn tv_get_state() -> crate::services::tv_screen::TvState {
 #[tauri::command]
 pub fn tv_set_enabled(app: AppHandle, enabled: bool) {
     crate::services::tv_screen::set_enabled(&app, enabled);
+}
+
+/// Put a stream on the other screen beside any already there.
+#[tauri::command]
+pub async fn tv_add_tile(
+    app: AppHandle,
+    provider: String,
+    login: String,
+    title: String,
+    watch_url: Option<String>,
+    volume: Option<f32>,
+    muted: Option<bool>,
+) -> Result<(), String> {
+    let audio = volume.map(|v| (v, muted.unwrap_or(false)));
+    crate::services::tv_screen::add_tile(&app, provider, login, title, watch_url, audio).await
+}
+
+#[tauri::command]
+pub async fn tv_set_audio(app: AppHandle, id: String, volume: f32, muted: bool) {
+    crate::services::tv_screen::page_set_audio(&app, id, volume, muted).await;
+}
+
+#[tauri::command]
+pub async fn tv_set_chat(app: AppHandle, on: bool) {
+    crate::services::tv_screen::set_chat(&app, on).await;
+}
+
+#[tauri::command]
+pub async fn tv_remove_tile(app: AppHandle, id: String) {
+    crate::services::tv_screen::remove_tile(&app, id).await;
+}
+
+/// Give the sound to one tile of the other screen.
+#[tauri::command]
+pub fn tv_focus_tile(app: AppHandle, id: String) {
+    crate::services::tv_screen::focus_tile(&app, &id);
+}
+
+/// Take every stream off the other screen.
+#[tauri::command]
+pub async fn tv_clear_tiles(app: AppHandle) {
+    crate::services::tv_screen::clear_tiles(&app).await;
 }
 
 /// Transport for the TV card: "play" | "pause".

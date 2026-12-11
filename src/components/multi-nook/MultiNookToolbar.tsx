@@ -16,6 +16,7 @@ import MultiNookLayoutPicker from './MultiNookLayoutPicker';
 import { alignTiles } from './tileSync';
 import { SevenTvAvatar } from '../SevenTvAvatar';
 import { slotSevenTvId } from './slotSevenTvId';
+import { IS_MOBILE } from '../../utils/platform';
 
 interface MultiNookToolbarProps {
   isDragging?: boolean;
@@ -86,6 +87,9 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
   useEffect(() => {
     if (isSearchOpen) {
       refreshFollowing();
+      // Not on a handheld: focusing here raises the keyboard before it is wanted
+      // (on a second screen it also swallows the first tap in the list).
+      if (IS_MOBILE) return;
       // Small delay for the expand animation to start
       const t = setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 80);
       return () => clearTimeout(t);
@@ -237,7 +241,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
                     className="titlebar-icon-btn gap-1.5 !px-2.5"
                   >
                     <ArrowLeft size={16} />
-                    <span className="text-[12.5px] font-semibold">Browse</span>
+                    <span className="text-[12.5px] font-semibold max-[600px]:hidden">Browse</span>
                   </button>
                 </Tooltip>
                 <span className="mx-0.5 h-4 w-px bg-borderSubtle" aria-hidden />
@@ -291,9 +295,12 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
             (resync, mute all), decide what is shown beside them (mod logs,
             chat). The cluster is one surface so the eleven-ish controls read as
             a toolkit rather than as a row of loose buttons. */}
-        <div className="chrome-glaze titlebar-icon-group relative z-30 shrink-0">
+        {/* A phone has no room for the field and the buttons at once. */}
+        <div className={`chrome-glaze titlebar-icon-group relative z-30 shrink-0 ${isSearchOpen ? 'max-[600px]:[&>*:not(:first-child)]:hidden' : ''}`}>
           {/* Add Stream — Collapsible search */}
-          <div ref={searchContainerRef} className="relative">
+          {/* On a phone the list hangs from the whole cluster: hung from this
+              button it ran off the left edge. */}
+          <div ref={searchContainerRef} className="relative max-[600px]:static">
             {/* Collapsed, this is one more icon in the cluster and wears no
                 surface of its own: a glass button inside a glass cluster is two
                 materials arguing. Open, it becomes a real input and takes the

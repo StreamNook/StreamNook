@@ -19,6 +19,9 @@ import { EmptyNote } from '../ui/EmptyNote';
 import { ScreenHeader } from '../ui/ScreenHeader';
 import { useT } from '../../i18n';
 import { TitleCapsule, ViewMenu } from '../ui/TitleControls';
+import { MonitorPlay } from 'lucide-react';
+import { openNook } from '../nook/MobileNook';
+import { IS_ANDROID } from '../../utils/platform';
 import { InboxTitleButton } from '../mentions/InboxTitleButton';
 import { GlassHeart } from '../ui/menuIcons';
 import { RecapFollowingCard } from '../recap/RecapFollowingCard';
@@ -158,6 +161,15 @@ export const FollowingScreen: React.FC = () => {
               value={activeFilter ?? 'all'}
               onChange={chooseFilter}
             />
+          </TitleCapsule>
+        )}
+        {IS_ANDROID && (
+          <TitleCapsule>
+            {/* Named, with its own icon: the view picker beside it is a grid of squares. */}
+            <button onClick={() => void openNook()} className="flex h-10 items-center gap-1.5 px-3 text-[13px] font-semibold">
+              <MonitorPlay size={20} />
+              MultiNook
+            </button>
           </TitleCapsule>
         )}
         <ViewMenu value={view} onChange={setViewPersisted} />

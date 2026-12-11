@@ -58,9 +58,15 @@ export function setPlayerOrientation(mode: 'landscape' | 'portrait' | 'release')
   }
 }
 
-export function setImmersive(immersive: boolean): void {
+// Who wants the bars gone. The player and MultiNook hand over to each other, so
+// one letting go must not bring the bars back over the other.
+const immersiveClaims = new Set<'player' | 'nook'>();
+
+export function setImmersive(immersive: boolean, owner: 'player' | 'nook' = 'player'): void {
+  if (immersive) immersiveClaims.add(owner);
+  else immersiveClaims.delete(owner);
   try {
-    bridge()?.setImmersive?.(immersive);
+    bridge()?.setImmersive?.(immersiveClaims.size > 0);
   } catch {
     /* bridge absent */
   }

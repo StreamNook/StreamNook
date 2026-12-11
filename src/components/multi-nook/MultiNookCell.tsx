@@ -8,6 +8,7 @@ import { usemultiNookStore } from '../../stores/multiNookStore';
 import { useContextMenuStore } from '../../stores/contextMenuStore';
 import { useAppStore } from '../../stores/AppStore';
 import { useMediaHeld } from '../../utils/mediaHold';
+import { IS_MOBILE } from '../../utils/platform';
 import { buildProviderUrl } from '../../utils/streamProvider';
 import { qualityLabel } from '../../utils/quality';
 import { prepareSettingsMenu } from '../../utils/plyrSettingsMenu';
@@ -649,9 +650,10 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({ slot, cssOrder, grid
   // platforms and only the slot id tells them apart.
   const handleContextMenu = (e: React.MouseEvent) => {
     const target = e.target as HTMLElement;
-    if (target.closest('button') || target.closest('.plyr__controls') || target.closest('.plyr__menu')) {
-      return;
-    }
+    // A small tile on a touch screen is mostly control bar, so a long press
+    // there opens the menu too: only the buttons themselves are left alone.
+    const controls = IS_MOBILE ? 'button, input, .plyr__menu' : 'button, .plyr__controls, .plyr__menu';
+    if (target.closest(controls)) return;
     useContextMenuStore.getState().openTileMenu(
       e,
       {
