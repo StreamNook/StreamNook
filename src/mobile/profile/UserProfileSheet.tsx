@@ -1,15 +1,6 @@
-// Tap a name in chat, see who they are, in the same shape as your own card:
-// their Atmosphere behind the whole sheet (their rank's aura when they wear
-// none), their picture with no marks on it, their name in their paint, the
-// badges they wear (their StreamNook badge last, as chat sets it), their paint and
-// Atmosphere as chips, a plate linking to their StreamNook page, their sub in
-// this room, every badge they have under its platform's mark, and what they
-// said this session. Under their sub, the viewer's own note and name color, and
-// in a room the viewer moderates, Moderate and History (ChatterTools).
+// Tap a name in chat, see who they are, in the same shape as your own card.
 //
-// Rust builds the sheet (`user_profile_sheet`, services/profile_view.rs): the
-// badge groups merged and deduped per provider, the worn paint, the Helix
-// picture and StreamNook membership, cached per person and room. The same
+// Rust builds the sheet (`user_profile_sheet`, services/profile_view.rs). The same
 // answer draws the iPhone's native sheet, so the two cannot drift; this lays it
 // out.
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
@@ -84,7 +75,6 @@ export interface SheetUser {
   badges?: WornBadge[];
 }
 
-/** One row of what this person has said this session. */
 interface HistoryRow {
   id: string;
   content: string;
@@ -160,9 +150,7 @@ const BadgeGrid: React.FC<{
   onToggle: () => void;
   onPick: (b: ProfileBadge) => void;
   onImageFailed: (b: ProfileBadge) => void;
-  /** A badge's panel is open under this group. */
   panelOpen: boolean;
-  /** A tap outside the group puts the panel away. */
   onPanelClose: () => void;
   children?: React.ReactNode;
 }> = ({ title, badges, open, onToggle, onPick, onImageFailed, panelOpen, onPanelClose, children }) => {
@@ -273,9 +261,7 @@ const ProfileBody: React.FC<{
 }> = ({ user, open, channelId, channelName, onClose }) => {
   // Rust's answer: its cached copy first (a reopen paints at once), then fresh.
   const [sheet, setSheet] = useState<ProfileSheetView | null>(null);
-  // The badge whose name shows, and the group it was tapped in.
   const [picked, setPicked] = useState<{ badge: ProfileBadge; group: string } | null>(null);
-  // Groups opened past their first two rows.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   // The body stays mounted through the slide-out, so a reopen of the same
   // person starts every group collapsed again here (adjust-state-in-render).
@@ -305,8 +291,6 @@ const ProfileBody: React.FC<{
   // over a list that is still on its way.
   const [history, setHistory] = useState<HistoryRow[] | null>(null);
   const [standing, setStanding] = useState<SubStanding | null>(null);
-  // Badge art that failed every url it had. Those tiles are dropped, and a
-  // group left with none is dropped with its heading.
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(() => new Set());
   const markImageFailed = useCallback((b: ProfileBadge) => {
     const key = badgeImageKey(b);
@@ -437,7 +421,6 @@ const ProfileBody: React.FC<{
     .map((group) => ({ ...group, badges: drawable(group.badges) }))
     .filter((group) => group.badges.length > 0);
   const relics = drawable(sheet?.member_profile?.relics ?? []);
-  // Closing a group drops a picked badge it no longer shows.
   const toggleGroup = (title: string, badges: ProfileBadge[]) => {
     const next = new Set(expanded);
     if (next.delete(title)) {
@@ -469,7 +452,6 @@ const ProfileBody: React.FC<{
   const login =
     sheet?.shown_login ??
     (!sheet && user.username.toLowerCase() !== user.displayName.toLowerCase() ? user.username : null);
-  // The badges they wear (bundled art drawn from the app, failed art dropped).
   const worn = drawable(sheet?.worn ?? []);
   // The look behind the whole sheet: their Atmosphere when the registry can
   // resolve it, else their rank's aura. A Frame wraps the hero.

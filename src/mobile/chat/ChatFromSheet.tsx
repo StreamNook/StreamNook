@@ -1,13 +1,7 @@
 // "Chat from" on the phone: which of a streamer's platforms the stream's chat
-// comes from, whichever of them is playing. Their Twitch chat beside their
-// YouTube video, read and sent as your Twitch account.
-//
-// Rust holds the choice and moves the stream tab (`chat_tabs_set_chat_from`);
-// both phones get the move from the same command. This sheet only lists what
-// Rust says is linked, offers what a lookup finds, and passes the tap on.
-//
-// Linking is the viewer's call, never automatic: a same-named stranger's chat
-// arriving under this streamer's name is worse than no suggestion.
+// comes from, whichever of them is playing. Rust holds the choice
+// (`chat_tabs_set_chat_from`); this sheet lists what is linked, offers what a
+// lookup finds, and passes the tap on.
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
@@ -20,9 +14,7 @@ import { Logger } from '../../utils/logger';
 import type { LinkMember } from '../../types';
 import { useChatTabsStore } from './chatTabsStore';
 
-/** One platform of the streamer, as Rust lists it. */
 interface Choice extends LinkMember {
-  /** The chat the stream tab shows now. */
   selected: boolean;
   /** Switched off for every channel in Settings. */
   off: boolean;

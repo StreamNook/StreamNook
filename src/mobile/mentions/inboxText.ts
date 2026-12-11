@@ -24,7 +24,6 @@ export function inboxTime(atMs: number, nowMs: number = Date.now()): string {
   return d.getFullYear() === new Date(nowMs).getFullYear() ? label : `${label}, ${d.getFullYear()}`;
 }
 
-/** What a chip says. */
 export const CHIP_LABEL: Record<InboxFilterId, string> = {
   all: 'All',
   mentions: 'Mentions',
@@ -56,7 +55,6 @@ export function foldedWords(entry: MentionEntry, count: number): string {
   return `${count} identical ${noun}`;
 }
 
-/** What follows the name: the chat it was said in, or how it reached you. */
 export function whereWords(entry: MentionEntry): { lead: string; place: string | null } {
   if ((entry.kind as string) === 'whisper') return { lead: 'whispered', place: null };
   const i = entry.room.indexOf(':');

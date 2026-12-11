@@ -26,8 +26,6 @@ const qualityLabel = (q: string, autoPlaying: string | null): string => {
   }
 };
 
-// Auto first (the way back to the screen cap), then the core's tiers in the
-// order Rust gave them.
 const qualityRows = (available: string[]): string[] => [
   ...available.filter((q) => q === 'best'),
   ...available.filter((q) => q !== 'best'),
@@ -40,15 +38,11 @@ export const QualitySheet: React.FC<{ open: boolean; onClose: () => void }> = ({
   const availableQualities = useAppStore((s) => s.availableQualities);
   const changeStreamQuality = useAppStore((s) => s.changeStreamQuality);
   const savedQuality = useAppStore((s) => s.settings.quality);
-  // The rendition Auto plays right now, as Rust's link governor names it.
   const autoQuality = useAppStore((s) => s.autoQuality);
   const queueCount = useStreamQueueStore((s) => s.items.length);
   const openQueueOnExitRef = useRef(false);
   const [selected, setSelected] = useState<string | null>(null);
 
-  // What is actually in effect: this session's pick if there was one, else the
-  // saved setting. Previously nothing was ticked until you picked something,
-  // which made it impossible to see what you were already on.
   const current = selected ?? savedQuality ?? 'best';
 
   const pick = (quality: string) => {

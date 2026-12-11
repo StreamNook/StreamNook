@@ -83,7 +83,6 @@ afterEach(() => {
 const calls = (cmd: string) => vi.mocked(invoke).mock.calls.filter(([name]) => name === cmd);
 
 describe('useOwnPicks and the badge order', () => {
-  // Fails without the change: useOwnPicks listens only for sn-registry-changed.
   it('takes the saved, re-ranked header on badge-order-changed, with no fresh read', async () => {
     answer(null);
     act(() => root.render(<Probe />));
@@ -99,7 +98,6 @@ describe('useOwnPicks and the badge order', () => {
     expect(usePicksStore.getState().identityFresh).toBe(true);
   });
 
-  // Fails without the change: nothing reads the header on an order change.
   it('reads the header fresh when none is saved for the account', async () => {
     answer(null);
     act(() => root.render(<Probe />));

@@ -184,7 +184,6 @@ import {
 
 /** Titles that mean the same thing wherever they appear. */
 const BY_TITLE: Record<string, LucideIcon> = {
-  // Player
   'Stream switching': Shuffle,
   'Follow raids': Swords,
   'Advance queue when stream ends': ListVideo,
@@ -224,7 +223,6 @@ const BY_TITLE: Record<string, LucideIcon> = {
   'App language': Globe,
   Languages: Languages,
 
-  // Chat
   'Chat profiles': SlidersHorizontal,
   'Chat translation': Languages,
   'Show Translate action on messages': Languages,
@@ -380,13 +378,11 @@ const BY_TITLE: Record<string, LucideIcon> = {
   Reminders: AlarmClock,
   Nicknames: PenLine,
 
-  // Cache
   'Disk cache': HardDrive,
   'Refresh after': CalendarClock,
   Storage: Database,
   'Followed channels': CloudDownload,
 
-  // Support
   'Detailed log': FileText,
   'Log export': Share,
   'Log folder': FolderOpen,
@@ -398,18 +394,15 @@ const BY_TITLE: Record<string, LucideIcon> = {
   'Missed mentions': AtSign,
   'Privacy policy': FileText,
 
-  // Theme
   Theme: Palette,
   Glassiness: Droplets,
   Font: Type,
   'OLED accent': Droplet,
   'Blur behind glass': Aperture,
 
-  // Ad-free
   'Ad-free playback': ShieldCheck,
   Relays: Route,
 
-  // Notifications
   Notifications: Bell,
   'Live channels': Radio,
   'Mentions and replies': AtSign,

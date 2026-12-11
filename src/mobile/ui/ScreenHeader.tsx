@@ -1,7 +1,6 @@
 // A tab screen's title row: the large title on the 16px gutter and the screen's
 // controls at the trailing edge, in one fixed-height row so every tab puts its
-// title on the same baseline. Screens rolled their own rows (Rewards' title sat
-// 8dp higher than Following's), and their controls moved between tabs.
+// title on the same baseline.
 import React from 'react';
 
 /** The large title, like the iPhone's: Material 3's large top

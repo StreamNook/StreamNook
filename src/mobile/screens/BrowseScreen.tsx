@@ -58,9 +58,7 @@ const NO_STREAMS: TwitchStream[] = [];
 const CATEGORY_PAGE = 40;
 
 // Top categories, module-cached for the session (pull-to-refresh reloads).
-// Carries the paging cursor with the items: without it, coming back to Browse
-// restored the list but not the position in it, so scrolling would have
-// restarted from page two every time.
+// Carries the paging cursor with the items, so coming back restores the position too.
 let topCategoriesCache: {
   items: TwitchCategory[];
   cursor: string | null;
@@ -144,10 +142,6 @@ export const BrowseScreen: React.FC = () => {
     }
   };
 
-  // The next page. Twitch's category list runs to hundreds of entries, and the
-  // cursor to reach them was already coming back from the backend and being
-  // dropped on the floor, which is the whole reason this list used to stop
-  // dead well short of what Twitch itself shows.
   const loadMoreCategories = async () => {
     if (loadingMore || !hasMoreCategories || !categoriesCursor) return;
     setLoadingMore(true);
@@ -277,8 +271,6 @@ export const BrowseScreen: React.FC = () => {
   // `is_live: false` from Twitch's streams answer. They get their own group.
   const liveStreams = useMemo(() => shownStreams.filter((s) => s.is_live !== false), [shownStreams]);
   const offlineChannels = useMemo(() => shownStreams.filter((s) => s.is_live === false), [shownStreams]);
-  // Browse already drew the badge but never fetched the statuses, so a train
-  // only ever showed for channels that happened to also be in your following.
   useHypeTrains(platform === 'twitch' ? shownStreams : NO_STREAMS);
   const shownCategories = categoryResults ?? categories;
 

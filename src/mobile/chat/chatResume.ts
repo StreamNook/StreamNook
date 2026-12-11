@@ -1,9 +1,6 @@
-// The return from the background, for chat. One owner decides it in order:
-// first the saved chats join again (a list Android parked after a while away;
-// Rust decides, from its own state), then every join any tab change started
-// settles, and only then does a long absence rebuild the Twitch connection, so
-// the rebuild cycles every room instead of finding none and leaving the joins
-// on a socket that died in the background.
+// The return from the background, for chat, decided in order: saved chats join
+// again, every join in flight settles, and only then does a long absence rebuild
+// the Twitch connection, so the rebuild cycles every room.
 import { useChatTabsStore, settleJoins } from './chatTabsStore';
 import { hardCycleChat } from './chatRecovery';
 import { Logger } from '../../utils/logger';

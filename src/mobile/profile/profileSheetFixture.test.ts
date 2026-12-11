@@ -1,6 +1,5 @@
 // The sheet Rust builds, checked at runtime against what the Android types
-// promise: every key is known, every required key is there, every value has the
-// right kind. The golden file is written by the Rust test
+// promise. The golden file is written by the Rust test
 // `profile_view::tests::golden_member_sheet` (UPDATE_FIXTURES=1), so a field
 // added on one side only fails here and not on someone's phone.
 import { existsSync, readFileSync } from 'node:fs';
@@ -19,7 +18,6 @@ const prim =
 const str = prim('string');
 const num = prim('number');
 const bool = prim('boolean');
-/** A shape owned by another registry (paint, Atmosphere, picture): an object, keys not ours. */
 const opaque: Check = (v, p) => (isObj(v) ? [] : [`${p}: expected object`]);
 const arrayOf =
   (item: Check): Check =>
@@ -171,7 +169,6 @@ describe('the sheet validator', () => {
 const NEW_SHEET_KEYS = ['page_link', 'worn', 'seventv_user_id', 'theme', 'frame', 'accent', 'caption'];
 const NEW_PROFILE_KEYS = ['hours', 'twitch', 'lifetime', 'views', 'emote_totals', 'accolades'];
 
-// Commit B (7.2) lands the file before this card, so a missing file is a failure.
 describe('the golden member sheet from Rust', () => {
   const path = resolve(__dirname, 'fixtures', 'profileSheet.member.json');
   const load = () => JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;

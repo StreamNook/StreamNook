@@ -2,11 +2,6 @@
 // atmosphere washes) + a lean touch composer, over N concurrent channels.
 // Deliberately NOT ChatWidget: that component drags mod rooms and MultiNook into
 // the bundle.
-//
-// Channels are owned by chatTabsStore, which holds a reference-counted
-// subscription per tab, so every open room stays connected and switching tabs is
-// a re-render rather than a reconnect. This pane renders whichever tab is active
-// via `useChannelChat`.
 import React, { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { acceptsComposerEvent, type PaneEventDetail } from '../../components/chat/managerStore';
 import { HandPointing, Translate, X } from 'phosphor-react';
@@ -118,8 +113,7 @@ import { CHAT_BUTTON_SLOT, type VerticalChatState } from '../watch/verticalView'
 import { OVER_VIDEO_CLASS, useOverVideoStyle, useThemeDark } from './overVideo';
 import { NameColorToneContext } from '../../hooks/useNameColor';
 
-/** A tapped badge in a row opens the phone's badge sheet (BadgeSheet, mounted in MobileApp).
- *  Module scope, so the rows' memo never sees a new callback. */
+/** Module scope, so the rows' memo never sees a new callback. */
 const openRowBadge = (badgeKey: string, badgeInfo: Record<string, unknown>) =>
   openBadgeInfo(twitchRowBadgeRef(badgeKey, badgeInfo as TwitchRowBadgeInfo));
 import { inboxPaneOnScreen, watchLayerUp } from '../ui/coveredSurface';
@@ -128,7 +122,6 @@ import { inboxPaneOnScreen, watchLayerUp } from '../ui/coveredSurface';
 // desktop's ChatWidget, and is what stops a touchmove and the compositor scroll
 // it causes from fighting each other frame by frame. See `pause` below.
 const PAUSE_SETTLE_MS = 120;
-/** Set once a swipe has run (or its hint was dismissed): the hint stays gone. */
 const SWIPE_HINT_KEY = 'sn-swipe-mod-learned';
 
 /** What the read-only overlay leaves out of the fan. Module-level so the fan
@@ -157,9 +150,6 @@ let lastBuzzed: string | null = null;
  * the reply swipe and the fan's Reply are gone, because a keyboard over a
  * sideways video is not something anyone asked for.
  *
- * `strip`: the tab strip over the list. The Chats screen draws its own, with
- * the play and add controls beside the tabs.
- *
  * `paused`: the pane is mounted but out of sight (the Chats tab behind another
  * tab). It reads no room, so arriving messages render nothing until it shows.
  *
@@ -172,9 +162,6 @@ let lastBuzzed: string | null = null;
  * `surface`: which chat this is (under the player, or the Chats tab), for the
  * inbox: its sheet opens in the chat whose tray was tapped, and a new
  * mention's card rises only over the chat that is on screen.
- *
- * The stream tab is pointed at the player by `useChatsLifecycle`, once, in the
- * shell: a pane only exists while it is on screen.
  */
 const MobileChatPaneInner: React.FC<{
   readOnly?: boolean;
@@ -215,8 +202,6 @@ const MobileChatPaneInner: React.FC<{
   lowerTouch,
   composerFold,
 }) => {
-  // The lower third (or cleared, which keeps its rules while out of sight): rows held at the
-  // newest, inert, every gesture on them the watch layer's.
   const folded = vertical === 'lower' || vertical === 'cleared';
   // Chat straight over the video (the lower third, the landscape overlay, which is the only
   // read-only pane) takes dark ink in a light theme (overVideo.ts): the lower third's list
@@ -261,7 +246,6 @@ const MobileChatPaneInner: React.FC<{
   const replayChat = useVodReplaySnapshot();
   const liveChat = useChannelChat(paused ? null : activeChannel);
   const chat = replayOn ? replayChat : liveChat;
-  // The join's history answered with nothing: the room says so until a row arrives.
   const historyLoaded = useChannelChatMeta(activeChannel).historyLoaded;
   const {
     messages,
@@ -341,10 +325,7 @@ const MobileChatPaneInner: React.FC<{
   useChatWatchdog(isTwitchRoom ? activeChannel : null);
 
   const isModerator = isTwitchRoom && isModeratorFrom(userBadges);
-  /** Every Helix mod action keys off the channel's numeric id. */
   const broadcasterId = activeTab?.channelId ?? null;
-  // The room's chat modes in Rust's words (services/room_modes.rs), shown in
-  // the composer while the setting is on.
   const showRoomModes = useAppStore((s) => s.settings.chat_input?.show_room_modes ?? true);
   const restriction = useChatRestriction(
     isTwitchRoom && !noSend && !paused ? activeTab?.login : null,
@@ -413,8 +394,6 @@ const MobileChatPaneInner: React.FC<{
 
   const [sheetUser, setSheetUser] = useState<SheetUser | null>(null);
   const [addChatOpen, setAddChatOpen] = useState(false);
-  // Long-press arms the fan-out over the pressed row; it owns every message
-  // action now, so there is no separate action sheet.
   const [fanTarget, setFanTarget] = useState<FanTarget | null>(null);
   // What the fan offers on its message, decided once when it arms: the live buffer keeps trimming
   // while it is open, and a re-check would take tiles away and lay the rest out again under the
@@ -501,8 +480,6 @@ const MobileChatPaneInner: React.FC<{
     [activeTabChannel, activeTabPinned, removeTab],
   );
 
-  // Dedupe set for the cosmetics registration loop, tagged with the channel it
-  // describes so switching rooms invalidates it without an effect reset.
   const processed = useRef<{ channel: string | null; ids: Set<string> }>({
     channel: null,
     ids: new Set(),
@@ -650,25 +627,17 @@ const MobileChatPaneInner: React.FC<{
       isPausedRef.current = p;
       setPausedChannel(p ? activeChannel : null);
       setChannelPaused(activeChannel, p);
-      // The reply hint shows on a pause, a few times at most.
       if (p && replyEnabled) replyHintOnPause();
     },
     [activeChannel, replyEnabled],
   );
 
-  // Scrolling back to the bottom resumes, the way tapping Resume does.
-  //
-  // This used to gate on the list's `isUserScroll`, which the list defines as
-  // "up-intent AND more than 50px from the bottom". Resume needs LESS than
-  // 30px. The two never overlap, so a scroll back down could never resume and
-  // the Resume button was the only way back to live. The guard existed for
-  // the read-back oscillation (a 6px drag pausing, then the same drag reading
-  // as "at the bottom" and un-pausing under the finger). The honest test for
-  // that is distance, not intent: resume only once the reader has actually
-  // been AWAY from the bottom and then come back to it. A read-back that never
-  // leaves the bottom band stays paused; a real return, dragged or flung,
-  // lands live. ChatMessageList already withholds its own programmatic scrolls
-  // from this callback, so nothing here fires for an auto-scroll.
+  // Scrolling back to the bottom resumes, the way tapping Resume does. The test is distance,
+  // not intent: resume only once the reader has actually been AWAY from the bottom and then
+  // come back to it, or a 6px read-back drag would pause and then read as "at the bottom" and
+  // un-pause under the finger. A read-back that never leaves the bottom band stays paused; a
+  // real return, dragged or flung, lands live. ChatMessageList already withholds its own
+  // programmatic scrolls from this callback, so nothing here fires for an auto-scroll.
   const wasAwayRef = useRef(false);
   const onScroll = useCallback(
     (distanceToBottom: number) => {
@@ -688,8 +657,6 @@ const MobileChatPaneInner: React.FC<{
     [pause],
   );
 
-  // Returning to live: unpause, then let the list glide smoothly to the bottom
-  // (ChatMessageList fills this ref with its eased scroll for exactly this).
   const listScrollToBottomRef = useRef<(() => void) | null>(null);
   const resumeLive = useCallback(() => {
     // `force`: this is an explicit tap on the Resume control, so it must never
@@ -715,9 +682,6 @@ const MobileChatPaneInner: React.FC<{
     [],
   );
 
-  // Opening a mention (an inbox row, a notification or a pin) lands here once
-  // its chat is on screen: scroll and flash, or one backfill, or the context
-  // card. Only inside this pane, and only while it is the one on screen.
   useMentionJump({
     rootRef: paneRef,
     activeChannel,
@@ -759,7 +723,6 @@ const MobileChatPaneInner: React.FC<{
     };
     const clearRows = (e: Event) => {
       if (!activeChannel) return;
-      // The pane's own box typed it; the room is whichever this pane shows.
       if (!acceptsComposerEvent((e as CustomEvent<PaneEventDetail>).detail, paneSource, null)) return;
       const ids = new Set<string>();
       for (const message of messages) {
@@ -775,8 +738,6 @@ const MobileChatPaneInner: React.FC<{
       window.removeEventListener('streamnook-clear-local-chat', clearRows);
     };
   }, [isTwitchRoom, activeChannel, messages, getMessageId, paneSource]);
-  // Messages AutoMod held, inline where they arrived, for a moderator of this
-  // room: Allow and Deny on the row, which folds once someone decides it.
   const heldKey = isModerator && activeChannel ? activeChannel.toLowerCase() : '';
   const heldNow = useAutomodStore((s) => (heldKey ? s.held[heldKey] : undefined));
   const decidedNow = useAutomodStore((s) => (heldKey ? s.decided[heldKey] : undefined));
@@ -1047,7 +1008,6 @@ const MobileChatPaneInner: React.FC<{
   const swipeFlipped = useAppStore((s) => s.settings.chat_design?.mod_slider_flipped ?? false);
   const holdModButtons = useAppStore((s) => s.settings.chat_design?.mod_hold_buttons ?? true);
   const swipeOn = swipeSetting && modToolsArmed && !!broadcasterId && !noSend && !folded;
-  // Rows take sideways swipes: right for a moderator's slider, left for a reply.
   const rowSwipeOn = swipeOn || replyEnabled;
   const press = useLongPressDrag({
     resolve: resolveRow,
@@ -1109,10 +1069,8 @@ const MobileChatPaneInner: React.FC<{
       // Private storage is off; the hint just shows again next time.
     }
   }, []);
-  // "Swipe left on a message to reply" shows while paused until learned (replyHint.ts).
   const replyHintLearned = useReplyHintLearned();
 
-  // The viewer's standing here, for what Twitch allows on each message.
   const viewerRole: 'broadcaster' | 'moderator' | null = !modToolsArmed
     ? null
     : !!broadcasterId && currentUser?.user_id === broadcasterId
@@ -1148,7 +1106,6 @@ const MobileChatPaneInner: React.FC<{
     (messageId: string): SwipeTarget | null => {
       const found = reachOf(messageId);
       if (found && found.reach !== 'nothing') return found.target;
-      // Why a press starts no swipe, for the app log (the iPhone logs the same).
       const why = !found
         ? notSentYet(messageId)
           ? 'Twitch has not echoed this line yet, so it has no id to delete'
@@ -1178,7 +1135,6 @@ const MobileChatPaneInner: React.FC<{
     },
     [messages, getMessageId, composer, activeProvider],
   );
-  // The rules the hold menu reads the moment it arms (`onArmFan`), kept current after each render.
   useEffect(() => {
     armRules.current = {
       canReply: (id) => replyFor(id) != null,
@@ -1229,7 +1185,6 @@ const MobileChatPaneInner: React.FC<{
   const pauseRatioRef = useRef<() => number | undefined>(() => undefined);
   const touchPauseRatio = useCallback(() => pauseRatioRef.current(), []);
 
-  // The room's resolved role, logged when it changes.
   useEffect(() => {
     if (!isTwitchRoom) return;
     Logger.warn(
@@ -1238,8 +1193,6 @@ const MobileChatPaneInner: React.FC<{
     );
   }, [isTwitchRoom, viewerRole, modToolsArmed, broadcasterId, currentUser?.user_id, activeTab?.login, activeChannel]);
 
-  // What the fan leaves out: by platform and the read-only overlay, and the mod
-  // tiles while Hold menu buttons is off.
   const fanHides = useMemo(() => {
     const base = isTwitchRoom
       ? noSend
@@ -1328,7 +1281,6 @@ const MobileChatPaneInner: React.FC<{
     setEmoteOpen(false);
     pendingProfile.current = null;
   }, [paused, closeFan]);
-  // The watch chat hidden (mini player, landscape with chat off): its emote sheet goes with it.
   useEffect(() => {
     if (!hidden) return;
     setEmoteOpen(false);
@@ -1437,7 +1389,6 @@ const MobileChatPaneInner: React.FC<{
     [fanTarget, closeFan, startReply, openThreadSheet, broadcasterId, addToast, messages, emotes, translationTargetLang],
   );
 
-  // Rides above the composer's suggestion strip while it covers the list.
   const overlayLift = useComposerRiserLift(paneRef, listRef, isPaused, surface);
   // The paused hint's column: the overlay's middle (the list less its 10 px and 56 px sides and
   // the badge's own 16 px of padding), at the hint's 10.5 px.
@@ -1451,7 +1402,6 @@ const MobileChatPaneInner: React.FC<{
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  // Measured once per size change, not on every chat flush.
   const hintWords = useMemo(
     () => replyHintWords(hintBox.width, (t) => measureText(t, hintBox.font), swipeFlipped),
     [hintBox, swipeFlipped],
@@ -1643,8 +1593,6 @@ const MobileChatPaneInner: React.FC<{
   const inboxSide = useAppStore((s) => (s.settings.chat_input?.inbox_button_side === 'right' ? 'right' : 'left'));
   const cardHere =
     useMentionsStore((s) => !!s.arrival && !s.composerBusy[surface] && !s.sheetIn) && onScreen && !readOnly;
-  // Rows under the card fade out above it instead of showing as slivers; the
-  // top fade stays when the pane draws one.
   const clear = cardHere ? '62px' : null;
   const listMask = clear
     ? `linear-gradient(to bottom, ${strip ? '#000 0' : 'transparent 0, #000 24px'}, #000 calc(100% - ${clear} - 24px), transparent calc(100% - ${clear}))`

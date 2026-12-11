@@ -1,8 +1,6 @@
 // The pieces every identity surface shares (your You card, the Edit profile
-// preview, a chatter's profile sheet), so the three keep one shape: the
-// Atmosphere as a glow behind the picture and name, the picture alone on a
-// black disc with no marks on it, and the name beside or below it. The iPhone draws the same shape from
-// You/IdentityViews.swift.
+// preview, a chatter's profile sheet), so the three keep one shape. The iPhone
+// draws the same shape from You/IdentityViews.swift.
 import React, { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
@@ -16,7 +14,6 @@ import { computePaintStyle } from '../../services/seventvService';
 import { getAtmosphere } from '../../services/atmospheres';
 import type { PaintV4 } from '../../services/paintStyle';
 import type { AtmosphereView, AvatarPick, MemberRank, ProfileBadge } from '../../types/profileView';
-// The rank number's display serif, the one the desktop card's tier mark uses.
 import '@fontsource-variable/fraunces/wght-italic.css';
 import streamnookMark from '../../assets/streamnook-logo-128.webp';
 import { SEVENTV_BLUE, nameColorOr, type Brand } from './identity';
@@ -121,7 +118,6 @@ export const CutoutAvatar: React.FC<{
   platformUrl?: string | null;
   picture?: AvatarPick | null;
   size: number;
-  /** A picture just picked, shown before Twitch serves it. */
   localUrl?: string | null;
   explains?: boolean;
 }> = ({ platformUrl, picture, size, localUrl, explains = false }) => {
@@ -131,7 +127,6 @@ export const CutoutAvatar: React.FC<{
   const host = useRef<HTMLDivElement>(null);
   const showsSevenTv = !localUrl && !!picture && failedFor !== picture.still;
 
-  // A tap outside the note puts it away, pressing nothing else.
   const markInside = useOutsidePress(explaining, [host], () => setExplaining(false));
 
   let face: React.ReactNode;
@@ -216,7 +211,6 @@ export const MemberRankMark: React.FC<{ rank: MemberRank; caption?: string | nul
       >
         {rank.label}
       </div>
-      {/* The worn StreamNook badge's caption, as the desktop hero prints it. */}
       {caption && (
         <div className="mt-2.5 max-w-[132px] break-words text-right text-[10px] font-light uppercase leading-snug tracking-[0.22em] text-textSecondary line-clamp-2">
           {caption}
@@ -226,7 +220,6 @@ export const MemberRankMark: React.FC<{ rank: MemberRank; caption?: string | nul
   );
 };
 
-/** Which of your two pictures shows where, as the avatar's tap explains it. */
 const PictureNote: React.FC<{ sevenTv: boolean }> = ({ sevenTv }) => (
   // glass-exempt: the static popover is solid on every theme (a phone's floors
   // are flattened over black, see phoneFloors), so the card's rows never read
@@ -273,8 +266,6 @@ export const PaintedName: React.FC<{
   </span>
 );
 
-/** A section's label: the brand's mark where a brand owns the section, then
- *  the words, then a quieter detail (what is worn, a count). */
 export const SectionHeader: React.FC<{
   title: string;
   brand?: Brand | null;
@@ -296,8 +287,6 @@ export const SectionHeader: React.FC<{
 const CHIP =
   'relative inline-flex shrink-0 items-center gap-1.5 overflow-hidden rounded-md border border-transparent px-2.5 py-1 text-[11px] font-bold leading-[1.35] shadow-[inset_1px_1px_0_0_rgba(255,255,255,0.10),inset_-1px_-1px_0_0_rgba(0,0,0,0.18)] transition-opacity active:opacity-70';
 
-/** Their worn 7TV paint as a chip filled with the paint, its name knocked out.
- *  A tap says what it is. */
 export const PaintChip: React.FC<{ paint: PaintV4; color: string; still: boolean; onTap: () => void }> = ({
   paint,
   color,
@@ -327,7 +316,6 @@ export const PaintChip: React.FC<{ paint: PaintV4; color: string; still: boolean
   );
 };
 
-/** Their Atmosphere as a chip filled with its own swatch, rimmed in its accent. */
 export const AtmosphereChip: React.FC<{ atmosphere: AtmosphereView; onTap: () => void }> = ({
   atmosphere,
   onTap,
@@ -350,7 +338,6 @@ export const AtmosphereChip: React.FC<{ atmosphere: AtmosphereView; onTap: () =>
   </button>
 );
 
-/** Opens their 7TV profile, labeled with the 7TV logo. */
 export const SevenTvChip: React.FC<{ seventvUserId: string }> = ({ seventvUserId }) => (
   <button
     type="button"
@@ -400,7 +387,7 @@ export const TapPanelHost: React.FC<{ open: boolean; onClose: () => void; childr
   );
 };
 
-/** A worn badge at 18 px; one whose every URL fails takes itself out. */
+/** 18 px; a badge whose every URL fails takes itself out. */
 export const WornBadge: React.FC<{ url: string; fallbacks?: string[]; label?: string }> = ({
   url,
   fallbacks,
@@ -427,7 +414,6 @@ export const ProfilePreviewRow: React.FC<{
   paint?: PaintV4 | null;
   colorHex?: string | null;
   badges: string[];
-  /** The Atmosphere shown in chat, or null while none is. */
   atmosphereId?: string | null;
 }> = ({ name, paint, colorHex, badges, atmosphereId }) => {
   const atm = atmosphereId ? getAtmosphere(atmosphereId) : null;
@@ -462,8 +448,6 @@ export const ProfilePreviewRow: React.FC<{
   );
 };
 
-/** A brand's mark in a round tile of its own color: the picture of an account
- *  row, or a connect prompt, that has no avatar. */
 export const BrandTile: React.FC<{ brand: Brand; size?: number; color: string }> = ({ brand, size = 44, color }) => (
   <div
     className="rounded-full shrink-0 flex items-center justify-center"

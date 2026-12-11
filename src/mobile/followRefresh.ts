@@ -1,16 +1,10 @@
 // Freshness of the followed-streams list for the mobile shell.
 //
-// Why this exists at all: the Android activity SURVIVES backgrounding, and it
-// survives closing a PiP window too (verified against dumpsys - the process and
-// the ActivityRecord both stay). So the zustand store keeps whatever it last
-// fetched, and reopening the app can show live/offline state, viewer counts and
-// titles from hours ago.
-//
-// Desktop never needed this: Sidebar reloads on hover and on expand, and Home
-// reloads on mount, so ordinary navigation keeps the list fresh incidentally.
-// The phone shell has no equivalent trigger - FollowingScreen's mount effect is
-// guarded on the list being EMPTY - so before this the only refresh in the whole
-// app was pull-to-refresh.
+// The Android activity SURVIVES backgrounding, and it survives closing a PiP
+// window too (verified against dumpsys - the process and the ActivityRecord
+// both stay). So the zustand store keeps whatever it last fetched, and
+// reopening the app can show live/offline state, viewer counts and titles from
+// hours ago.
 //
 // Throttled rather than unconditional because resume fires constantly on a
 // phone: every app switch, every return from PiP, every notification glance.
@@ -53,7 +47,6 @@ function isTwitchPreview(url: string): boolean {
   }
 }
 
-/** New previews next paint. Every explicit list refresh calls this. */
 export function bumpPreviewStamp(): void {
   previewGeneration = Date.now();
 }

@@ -1,6 +1,5 @@
 // The badge wall's sort: a pill naming the current one, opening a menu of all
-// five. The capsule it replaced scrolled sideways inside its glass, so on a
-// phone "Oldest" sat off screen where nobody found it.
+// five.
 import { useRef, useState } from 'react';
 import { CaretDown, Check } from 'phosphor-react';
 import { RewardsPopover } from './RewardsPopover';

@@ -72,7 +72,6 @@ const press = (el: Element, type: 'pointerdown' | 'pointerup') =>
 
 describe('fitTagLine', () => {
   it('keeps the category its share, then fits chips and "+N", else the count pill', () => {
-    // Fails without the fit: a long line ran under the header's edge, or scrolled inside the band.
     expect(CATEGORY_MIN_PX).toBe(72);
     const base = { categoryWidth: 100, chipWidths: [50, 60, 70], moreWidth: 30, gap: 4 };
     expect(fitTagLine({ ...base, width: 300 })).toEqual({ shown: 3, count: false });
@@ -122,7 +121,6 @@ describe('WatchTagLine', () => {
   });
 
   it('lets the press reach the band and stops only the click', () => {
-    // Fails if a chip stops pointerdown (the band never starts its gesture) or lets the click toggle the controls.
     const downs: string[] = [];
     const clicks: string[] = [];
     const onOpen = vi.fn();
@@ -191,7 +189,6 @@ describe('WatchTagLine', () => {
   });
 
   it('never scrolls and never stops a press (source pin)', () => {
-    // Fails if the line scrolls inside the band or a chip handles pointerdown.
     const line = source('WatchTagLine.tsx');
     expect(line).not.toContain('overflow-x');
     expect(line).not.toContain('overflow-auto');
@@ -199,7 +196,7 @@ describe('WatchTagLine', () => {
   });
 
   it('the band still swallows only the click after a drag (Guard on WatchScreen)', () => {
-    // Guard: passes today; fails if the band's swallow changes shape, which would make the model above stale.
+    // Fails if the band's swallow changes shape, which would make the model above stale.
     const band = source('../screens/WatchScreen.tsx');
     const capture = band.indexOf('onClickCapture={(e) => {');
     expect(capture).toBeGreaterThan(-1);

@@ -1,13 +1,8 @@
-// The inbox: one timeline, newest first, of every mention, reply, highlight
-// and whisper conversation, with chips across the top to narrow it. One
-// component, two ways in: the bottom sheet the message bar's tray opens, and
-// You > Inbox.
-//
-// Rust builds the view (`get_inbox_view`): it filters by chip, folds identical
-// messages in a row into one, merges the whisper conversations in by time, and
-// attaches the senders' pictures it has. This draws it, relays taps, and marks
-// the mention rows that were on screen read when it closes. A whisper
-// conversation is read only by opening it.
+// The inbox: one timeline, newest first, of every mention, reply, highlight and
+// whisper conversation, with chips to narrow it. One component, two ways in: the
+// bottom sheet the message bar's tray opens, and You > Inbox. Rust builds the
+// view (`get_inbox_view`); this draws it, relays taps, and marks the mention
+// rows that were on screen read when it closes.
 import { mentionRowIdsOf, useInboxFocus } from '../../components/inbox/useInboxFocus';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Archive, ArrowLeft, BellSlash, Bell, Check, Trash } from 'phosphor-react';
@@ -62,7 +57,6 @@ const ICON_BOX = 'flex w-6 h-6 shrink-0 items-center justify-center';
 const ROW_BUTTON =
   'w-full flex items-start gap-2.5 px-3 py-2.5 text-left active:bg-textPrimary/5 select-none [-webkit-touch-callout:none]';
 
-/** A press that is a tap, or a hold after `LONG_PRESS_MS` that is not. */
 function usePressHold(onHold: () => void, onTap: () => void) {
   const hold = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number; fired: boolean } | null>(null);
   const cancel = () => {
@@ -95,7 +89,6 @@ const MentionRow: React.FC<{
   now: number;
   mixed: boolean;
   onHold: (row: InboxItem) => void;
-  /** A pinned mention asked for this row (SN-284). */
   focused?: boolean;
 }> = React.memo(({ row, now, mixed, onHold, focused = false }) => {
   const [open, setOpen] = useState(false);
@@ -190,8 +183,6 @@ const MentionRow: React.FC<{
 });
 MentionRow.displayName = 'MentionRow';
 
-/** A whisper partner's picture: a plain round face (no corner mark), with the
- *  live ring while they stream. The first letter stands in while there is none. */
 const WhisperFace: React.FC<{ m: WhisperRowMeta; size: number }> = ({ m, size }) => {
   const [broken, setBroken] = useState<string | null>(null);
   const url = m.profile_image_url && broken !== m.profile_image_url ? m.profile_image_url : null;
@@ -216,19 +207,14 @@ const WhisperFace: React.FC<{ m: WhisperRowMeta; size: number }> = ({ m, size })
   );
 };
 
-/** The unread count on a whisper row, the red-tinted capsule on every theme (a
- *  count in the theme's colour gets overlooked): no corner marks, "99+" past 99. */
 const UnreadCapsule: React.FC<{ count: number }> = ({ count }) => (
   <span className="sn-unread-capsule shrink-0 min-w-[22px] h-[22px] px-[7px] rounded-full text-[12px] leading-[22px] text-center tabular-nums">
     {count > 99 ? '99+' : count}
   </span>
 );
 
-/** A whisper conversation at its newest message, in direction A's row: the
- *  person's face (live ring while streaming), their name in its paint or color
- *  (no badges: a run of them pushed the name out of the line; the
- *  conversation's header shows them), the time, what was said last ("You: " for yours), and the
- *  unread count as a red capsule. Roomy (52 px face) on the Whispers chip;
+/** No badges on the name: a run of them pushed it out of the line; the
+ *  conversation's header shows them. Roomy (52 px face) on the Whispers chip;
  *  in All it keeps the mention rows' 32 px column so the timeline lines up. */
 const WhisperRow: React.FC<{ row: InboxWhisperItem; now: number; roomy: boolean; onHold: (row: InboxItem) => void }> = React.memo(
   ({ row, now, roomy, onHold }) => {
@@ -310,14 +296,11 @@ export const InboxPanel: React.FC<{
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const seen = useRef(new Set<string>());
 
-  // Coming on screen asks Rust for a light whisper sync (it decides how often).
   useEffect(() => {
     noteInboxOpened();
   }, []);
 
-  // The first page on open and on each chip, then again whenever Rust says
-  // the inbox changed (or a picture landed), keeping as many rows as are
-  // loaded so the list never shrinks under you.
+  // Re-reads keep as many rows as are loaded so the list never shrinks under you.
   useEffect(() => {
     let cancelled = false;
     void getInboxView(filter, null, Math.min(REREAD_MAX, Math.max(PAGE_SIZE, loaded.current)))
@@ -429,7 +412,6 @@ export const InboxPanel: React.FC<{
   }, []);
 
   const list = view?.rows ?? [];
-  // A pinned mention from another chat opens this inbox at its entry (SN-284).
   const focusedRow = useInboxFocus({
     rows: list,
     hasMore: !!view?.has_more,
@@ -511,8 +493,6 @@ export const InboxPanel: React.FC<{
 
   return (
     <div className="flex flex-col min-h-0 flex-1 h-full">
-      {/* The screen's header: back, the title and count, mark all read, the
-          notification settings. The sheet's grabber and title are MobileSheet's. */}
       {variant === 'screen' && (
         <div className="shrink-0 flex items-center h-10 pr-[2.5px] pl-1">
           <button
@@ -539,9 +519,8 @@ export const InboxPanel: React.FC<{
           {notificationSettings}
         </div>
       )}
-      {/* The categories as the app's segmented control, each with its unread
-          count in its label (no corner dot). Sheet actions live beside the
-          sheet's "Inbox" title so the control always gets the full width. */}
+      {/* Sheet actions live beside the sheet's "Inbox" title so the control
+          always gets the full width. */}
       <div className="shrink-0 px-3 pb-2">
         <SegmentedControl<InboxFilterId>
           label="Show"
@@ -567,7 +546,6 @@ export const InboxPanel: React.FC<{
         </div>
       )}
 
-      {/* A held mention row's own actions. */}
       <MobileSheet
         open={!!heldMention}
         onClose={() => setHeld(null)}
@@ -608,7 +586,6 @@ export const InboxPanel: React.FC<{
         </div>
       </MobileSheet>
 
-      {/* A held whisper conversation's own actions. */}
       <MobileSheet
         open={!!heldWhisper}
         onClose={() => setHeld(null)}

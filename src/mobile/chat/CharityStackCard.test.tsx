@@ -173,8 +173,6 @@ describe("the phone's fundraiser card reads the chat on screen", () => {
     expect(host.querySelector('[data-charity-card="camp-streamer"]')).not.toBeNull();
   });
 });
-// New module: no behavior of today's code to catch.
-
 describe("the phone's open fundraiser card", () => {
   it('folds on a tap outside, not on Donate, and not on a drag', () => {
     const onToggle = vi.fn();
@@ -200,4 +198,3 @@ describe("the phone's open fundraiser card", () => {
     expect(onToggle).not.toHaveBeenCalled();
   });
 });
-// New module: no behavior of today's code to catch.

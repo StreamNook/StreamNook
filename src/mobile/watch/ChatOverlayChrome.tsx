@@ -1,15 +1,7 @@
 // The landscape chat overlay's own controls, kept ON the overlay so nobody
-// has to leave the video to find them.
-//
-// One handle on the edge that faces the picture: drag it to resize the column,
-// tap it for the strip. The strip carries the inbox (there is no message bar
-// here to hold its tray), the see-through slider and a way to hide chat, and puts itself away after a few seconds of being ignored. Both
-// changes apply live and are saved on release, so a swipe reads as one motion
-// rather than a stutter of settings writes.
-//
-// The phone's beside-the-video column reuses the handle alone: with no picture
-// behind it there is nothing to see through, so it passes no opacity and gets
-// no strip.
+// has to leave the video to find them: a handle on the edge facing the picture
+// (drag to resize, tap for the strip) and the strip (inbox, see-through slider,
+// hide chat). Changes apply live and are saved on release, not on every move.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -59,7 +51,6 @@ export const ChatOverlayChrome: React.FC<Props> = ({
   const drag = useRef<{ id: number; startX: number; startW: number; lastW: number; moved: boolean } | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLDivElement>(null);
-  // A tap outside the strip puts it away; its handle toggles it on its own.
   const markStripInside = useOutsidePress(hasStrip && stripOpen, [stripRef, handleRef], () => setStripOpen(false));
 
   // The strip closes on its own once it has been left alone. Every touch on
@@ -115,7 +106,6 @@ export const ChatOverlayChrome: React.FC<Props> = ({
       onWidthCommit(d.lastW);
       return;
     }
-    // A tap: the strip, where there is one.
     if (!hasStrip) return;
     hapticTick();
     setStripOpen((v) => !v);

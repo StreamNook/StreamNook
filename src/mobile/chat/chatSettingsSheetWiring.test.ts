@@ -12,7 +12,6 @@ describe('chat settings from the watch screen', () => {
     const menu = read('ComposerMenuSheet.tsx');
     const rowAt = menu.indexOf('Chat settings\n');
     expect(rowAt).toBeGreaterThan(0);
-    // The row sits with the chat rows: after Chat commands, before Moderation.
     expect(rowAt).toBeGreaterThan(menu.indexOf('Chat commands\n'));
     expect(rowAt).toBeLessThan(menu.indexOf('            Moderation\n'));
     const rowBody = menu.slice(menu.lastIndexOf('<GroupRow', rowAt), rowAt);

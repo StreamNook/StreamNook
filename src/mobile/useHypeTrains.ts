@@ -1,22 +1,8 @@
 // Hype-train badges for whatever stream list a screen is showing.
-//
-// The port's recurring failure mode, and this is another instance of it: mobile
-// RENDERS a signal that the desktop component also FETCHES, and only the fetch
-// is missing. `BrowseScreen` already read `activeHypeTrainChannels` and drew the
-// badge, but nothing ever populated it for browse results, so a train only
-// appeared if that channel happened to ALSO be in your following list.
-// `CategoryStreamsScreen` did not even pass the prop. Following worked purely
-// because `FollowingScreen` does its own fetch.
-//
-// Desktop has one owner for this: `Home.tsx` hands the Rust-owned Home
-// snapshot (services::home_snapshot) the ids it has on screen beyond the
-// followed list via `set_home_extra_channels`, debounced 2s so the request does
-// not compete with HLS segments, and the snapshot's hype-train poll covers them
-// from then on. The mobile shell has no equivalent single place -- every screen
-// owns its own list -- so this hook is that owner, per screen. Statuses arrive
-// as `home-snapshot` events the store applies to `activeHypeTrainChannels`.
-// The snapshot's collaborations poll reads the same ids, so Shared Viewership
-// reaches these cards through this hook too.
+// Desktop's Home.tsx hands the Rust-owned Home snapshot the extra on-screen ids
+// via `set_home_extra_channels`; the phone has no single list owner, so this hook
+// is that owner per screen. Statuses arrive as `home-snapshot` events the store
+// applies to `activeHypeTrainChannels`; Shared Viewership reads the same ids.
 import { useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { TwitchStream } from '../types';

@@ -15,7 +15,6 @@ import { MediaRowButton } from '../ui/MediaRowButton';
 import { MobileSheet } from '../ui/MobileSheet';
 import { Logger } from '../../utils/logger';
 
-/** One row of `my_clips_list` (Rust `MyClipRow`). */
 interface MyClip {
   slug: string;
   title: string;
@@ -33,7 +32,6 @@ interface MyClip {
 
 const MY_CLIPS_CHANGED = 'my-clips://changed';
 
-/** Rust's list into `set`; a failed read keeps what shows (or shows none). */
 function readClips(set: React.Dispatch<React.SetStateAction<MyClip[] | null>>): Promise<void> {
   return invoke<MyClip[]>('my_clips_list').then(set, (e: unknown) => {
     Logger.warn('[MyClips] could not read Your clips:', e);

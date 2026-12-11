@@ -60,7 +60,6 @@ export function requestSettledLine(settled: UnbanSettled | undefined): string {
   }
 }
 
-/** The fields of a room log entry the rule reads. */
 export interface LogRow {
   id: string;
   action: string;
@@ -114,7 +113,6 @@ export function liftState(entry: LogRow, log: readonly LogRow[], expired: boolea
   return { kind: 'live' };
 }
 
-/** Whether a timeout has run out at `now`. */
 export function hasExpired(entry: Pick<LogRow, 'expires_at_ms'>, now: number): boolean {
   return entry.expires_at_ms != null && entry.expires_at_ms <= now;
 }

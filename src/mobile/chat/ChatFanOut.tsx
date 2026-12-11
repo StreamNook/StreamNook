@@ -45,19 +45,16 @@ export interface FanTarget {
   userId: string;
   content: string;
   threadContext?: FanThreadContext | null;
-  /** Anchor point: where the finger went down. */
   originX: number;
   originY: number;
 }
 
-/** A fan bucket is a shared `Bucket` plus where on the fan it sits. */
 type FanBucket = Bucket & {
   id: FanAction;
   /** 0 = near arc, 1 = far arc. */
   ring: 0 | 1;
 };
 
-// Near arc = what you reach for constantly. Far arc = heavier, longer reach.
 // `activeTint` is only used by the translucent beside-chat layout; the fan
 // renders solid, which keys off the shared SOLID_TINT map by id.
 const EVERYONE: FanBucket[] = [
@@ -94,7 +91,6 @@ const ENGAGE_R = 60;
 interface Props {
   target: FanTarget | null;
   isModerator: boolean;
-  /** Pin needs mod powers AND a resolvable message. */
   canPin: boolean;
   onCommit: (action: FanAction, timeoutSecs?: number) => void;
   onCancel: () => void;
@@ -149,8 +145,6 @@ export const ChatFanOut: React.FC<Props> = ({
       fold?.vertical && fold.x > 0 && fold.x < vw
         ? fold.x + fold.width + (vw - (fold.x + fold.width)) / 2
         : vw / 2;
-    // Keep the whole fan on screen: the far arc reaches FAR_R above the origin,
-    // and the name chip sits above that again.
     const minY = FAR_R + TILE / 2 + CHIP_CLEARANCE;
     const originY = Math.min(vh - 8, Math.max(minY, target.originY));
 
@@ -281,8 +275,6 @@ export const ChatFanOut: React.FC<Props> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-[9500] touch-none" style={{ pointerEvents: 'none' }}>
-      {/* Dim so the fan reads against a busy chat, and so it is obvious the rest
-          of the UI is not what you are interacting with. */}
       <motion.div
         className="absolute inset-0 bg-black/45"
         initial={{ opacity: 0 }}
@@ -328,7 +320,6 @@ export const ChatFanOut: React.FC<Props> = ({
             type: 'spring',
             stiffness: 520,
             damping: 34,
-            // Stagger outward so the fan reads as opening, not as appearing.
             delay: 0.012 * i,
           }}
         >

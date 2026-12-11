@@ -24,8 +24,7 @@
 // pressed is the row acted on, and a tap's click lands on the row it came down
 // on: a plain lift leaves the thaw to the list, which waits for that click. It
 // listens on the list element natively and keeps its own state, so a moving
-// finger re-renders this overlay and nothing else: the pane's re-render storms
-// are what once dropped chat swipes. A non-passive touchmove stops the list
+// finger re-renders this overlay and nothing else. A non-passive touchmove stops the list
 // scrolling under the pull, and stops the list's own touch handler, so a swipe
 // never pauses chat.
 import { useEffect, useRef, useState, type CSSProperties } from 'react';

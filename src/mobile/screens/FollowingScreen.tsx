@@ -71,7 +71,6 @@ export const FollowingScreen: React.FC = () => {
   const favorites = sections.favorites;
   const rows = sections.rest;
   const total = favorites.length + rows.length;
-  // The menu's choice: everything, or one platform.
   const chooseFilter = (choice: 'all' | 'twitch' | 'kick') => {
     const next = choice === 'all' ? null : choice;
     setFilter(next);
@@ -85,7 +84,6 @@ export const FollowingScreen: React.FC = () => {
   const activeHypeTrainChannels = useAppStore((s) => s.activeHypeTrainChannels);
   const watchStreaks = useAppStore((s) => s.watchStreaks);
   const [firstLoad, setFirstLoad] = useState(followedStreams.length === 0);
-  // View choice persists: if a user can choose it, it survives restart.
   const [view, setView] = useState<StreamViewMode>(readStreamView);
 
   // Keyed on the view, so switching between cards and list re-settles. Every

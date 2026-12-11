@@ -54,10 +54,8 @@ import { WatchTagArea } from '../watch/WatchTagArea';
 import { liveStreamTags, liveTagsApply } from '../../utils/streamTags';
 
 const CONTROLS_HIDE_MS = 3000;
-// Every bottom-bar glyph at one size, so no button out-pulls another.
 const BAR_ICON = 20;
 
-// "2h 14m" since the broadcast started, refreshed while the overlay is up.
 function formatUptime(startedAt: string | undefined, nowMs: number): string {
   if (!startedAt) return '';
   const start = Date.parse(startedAt);
@@ -68,8 +66,6 @@ function formatUptime(startedAt: string | undefined, nowMs: number): string {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-// The error line says what went wrong in words a viewer can act on, rather
-// than one "Stream unavailable" for every cause.
 function failureLine(reason: MobilePlayerFailure | null): string {
   switch (reason) {
     case 'network':
@@ -128,17 +124,13 @@ export const MobilePlayer: React.FC<{
   /** Shrink into the floating player. In-app that is the mini box; leaving the
    *  app hands the same thing to the OS as system picture-in-picture. */
   onMinimize?: () => void;
-  /** Turns the screen between portrait and landscape full screen. */
   onRotate?: () => void;
-  /** The screen is on its side now (the rotate button's glyph and label). */
   landscapeNow?: boolean;
   /** Mini/PiP presentation: video only, no overlay chrome. */
   compact?: boolean;
-  /** Current big-screen arrangement, for the toggle's icon and label. */
   layoutMode?: 'columns' | 'stacked';
   /** Set only where both arrangements fit, which is what gates the control. */
   onToggleLayout?: () => void;
-  /** Whether landscape chat is showing, for the toggle's icon and label. */
   chatOpen?: boolean;
   /** Keep the control layer off one edge: landscape chat floats there. */
   controlsInset?: { side: 'left' | 'right'; px: number };
@@ -202,7 +194,6 @@ export const MobilePlayer: React.FC<{
   );
   const restartStream = useAppStore((s) => s.restartStream);
   const currentStream = useAppStore((s) => s.currentStream);
-  // A channel that is not streaming, opened as its offline room.
   const offline = useAppStore((s) => s.streamUrl === 'offline');
   // A VOD plays (a channel's video, or an offline room's latest broadcast): its
   // own header line and transport, and no mute or reload, as on the iPhone. A
@@ -271,8 +262,7 @@ export const MobilePlayer: React.FC<{
 
   // Live viewer count from the Rust channel_state service (one Helix batch
   // for every watched channel, emitted only on change), the same source the
-  // desktop chat header uses. Without it the count was whatever startStream
-  // captured and never moved.
+  // desktop chat header uses.
   const channelStateLogin = streamIsTwitch ? (currentStream?.user_login?.toLowerCase() ?? null) : null;
   const channelState = useChannelState(channelStateLogin);
   useEffect(() => {
@@ -430,16 +420,9 @@ export const MobilePlayer: React.FC<{
   const [nowMs, setNowMs] = useState(() => Date.now());
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // The loading logo fades out over the first playing frames instead of
-  // vanishing on the exact tick the state flips — that hard swap was half of
-  // the "logo snaps into the video" jank. `idle` counts as loading because the
-  // engine sits idle until the stream URL resolves, which is precisely the
-  // stretch the logo exists to cover. Unmounted after the fade so the logo's
-  // animation loop is not left running invisibly under playback.
   // Low Latency takes effect at the origin probe that runs when a stream
-  // STARTS, so flipping it mid-stream changed nothing until the next open.
-  // Desktop restarts the stream on the flip (VideoPlayer.tsx); mobile shares
-  // that settings panel but had no equivalent, so the toggle looked inert.
+  // STARTS, so flipping it mid-stream restarts the stream, as desktop does
+  // (VideoPlayer.tsx).
   // Ref-compared rather than first-run-flagged for the same reason desktop
   // does it: the restart remounts this component, and a flag would let the
   // remount read as another toggle and loop.
@@ -448,8 +431,6 @@ export const MobilePlayer: React.FC<{
   useEffect(() => {
     if (prevLowLatency.current === lowLatency) return;
     prevLowLatency.current = lowLatency;
-    // The settings panel already pushed the flag to the backend; this only has
-    // to re-run the origin probe that reads it.
     if (currentStream) void restartStream();
   }, [lowLatency, currentStream, restartStream]);
 
@@ -484,12 +465,9 @@ export const MobilePlayer: React.FC<{
   // which is the exact battery cost this feature is meant to be worth paying.
   useEffect(() => () => releaseLockScreenAudio(), []);
 
-  // Manual restart feedback: the icon spins from the tap until the reload has
-  // been THROUGH loading and out the other side. A simple "clear when not
-  // loading" wiped the flag on the very render the tap caused — the engine
-  // still reported playing for that instant, so the spin never drew and only
-  // a second tap (landing after the state flipped) ever showed it. The phase
-  // must observe loading before the exit condition may clear it.
+  // The restart icon spins from the tap until the reload has been THROUGH
+  // loading: the engine still reports playing on the render the tap causes, so
+  // the phase must observe loading before the exit condition may clear it.
   const [restartPhase, setRestartPhase] = useState<'none' | 'kicked' | 'loading'>('none');
   if (restartPhase === 'kicked' && (state === 'loading' || state === 'idle')) {
     setRestartPhase('loading');
@@ -526,8 +504,6 @@ export const MobilePlayer: React.FC<{
     return () => clearTimeout(t);
   }, [logoWanted]);
 
-  // Uptime ticks while the overlay chrome exists at all.
-  //
   // useVisibleInterval rather than a bare setInterval, because a WebView timer
   // is throttled or frozen outright while the app is backgrounded: the clock
   // silently falls behind and then reads stale for up to a full period after

@@ -31,7 +31,6 @@ export function dialTenth(level: number): number {
   return Math.floor(dialHundredth(level) / 10);
 }
 
-/** One brightness swipe, from finger down to finger up. */
 export interface BrightnessDial {
   /** The level when the finger landed, 0..1: ours, or the phone's in Auto. */
   start: number;
@@ -49,7 +48,6 @@ export interface BrightnessDial {
   handBacks: number;
 }
 
-/** What one move asks the gesture to do. */
 export interface BrightnessMove {
   /** The bridge argument to send: -1 for Auto, else the level; null to send
    *  nothing. */
@@ -122,7 +120,6 @@ export function moveBrightnessDial(
   return { push: level === null ? -1 : level, haptic, reading, stop: false };
 }
 
-/** The player layer's hold on the window brightness, between swipes. */
 export interface LayerBrightness {
   /** A dialed level is in force on the window. */
   touched: boolean;

@@ -1,6 +1,5 @@
 // SN-298: the phone Tag screen is mounted after the category drill (same z,
 // later in the page, so it draws over it) and before the watch layer.
-// Fails without the mount: a chip tap sets browseTags with no screen to show it.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';

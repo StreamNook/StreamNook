@@ -49,8 +49,6 @@ export const ProfileHeroRows: React.FC<{
   return (
     <TapPanelHost open={tap !== null} onClose={() => setTap(null)}>
       {(hasMeta || holdChips) && (
-        // Held at a badge row's height until the answer lands, so worn badges
-        // arriving under the handle push nothing down.
         <div
           className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1"
           style={holdChips ? { minHeight: META_ROW } : undefined}

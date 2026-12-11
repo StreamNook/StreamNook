@@ -1,24 +1,8 @@
 // Channel points and the wallet's bits face for one Twitch channel on the
-// phone: the balance, the channel's own points branding, the bonus chest, and
-// the "+N" the composer animates.
-//
-// Everything is read from Rust's channel_state (the same watch the player and
-// the desktop composer use), so the phone no longer runs its own 60 s poll of
-// the same channel. Rust polls points every minute, applies every gain the
-// points socket reports, and records the last one (`last_gain`), which is the
-// single source for the "+N": watching, the chest, predictions, a rise only
-// the poll saw. Bits come from the same state (`bits`).
-//
-// `get_channel_points_for_channel` runs on the drops token, so this quietly
-// yields nothing until the drops account is connected. That is the right
-// failure mode: the composer just does not show a points button rather than
-// showing a broken one.
-//
-// The bonus chest on the stream being watched is Rust's to collect
-// (services/watched_chest.rs: watch_start registers the channel, and the
-// points socket or the minute poll offers each chest). This only shows a chest
-// still waiting, on a room the player is not on or with auto-collect off, and
-// collects it on a tap through the same Rust claim, like the iPhone wallet.
+// phone, read from Rust's channel_state; its `last_gain` is the single source
+// for the "+N". The read runs on the drops token, so this yields nothing until
+// the drops account is connected. The watched chest is Rust's to collect
+// (services/watched_chest.rs); this only shows one still waiting.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../../stores/AppStore';
@@ -34,13 +18,11 @@ export interface ChannelPointsState {
   iconUrl: string | null;
   /** A chest waiting to be collected: auto-collect is off, or this room is not the one playing. */
   availableClaimId: string | null;
-  /** The bits face, when the channel has bits on. */
   bits: ChannelBitsFace | null;
   /** The most recent credit, for the composer's floating "+N". Carries an id so
    *  two identical amounts in a row still read as two separate credits. */
   gain: { id: number; amount: number } | null;
   clearGain: () => void;
-  /** Collect the chest by hand. No-op when there is nothing to collect. */
   claimChest: () => void;
   refresh: () => void;
 }

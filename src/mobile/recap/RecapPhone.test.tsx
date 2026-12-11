@@ -1,14 +1,5 @@
 // @vitest-environment happy-dom
-// Twitch Recap on Android (twitch-events B3): the Following card above the
-// loading, empty and list states, signed in only; its close saved at once
-// with a "Recap hidden. Undo" row that a null push does not clear and an
-// account change does; a stale snapshot after a null push keeps it hidden; the
-// story as a full-screen cover that closes when the app moves under it; Back
-// closing a clip over the story first; presses that start on a control never
-// turning a page; a late answer for a year already left dropped; the duck
-// while the thank-you video plays; the phone's share actions with results in
-// place. New modules; the store half of the stale-snapshot rule is B2a's
-// recapStory.test.ts.
+// Twitch Recap on Android. The store half of the stale-snapshot rule is in recapStory.test.ts.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
@@ -180,7 +171,7 @@ async function render(shown = true) {
     );
   });
 }
-// The wire shapes (B1a): a `home-snapshot` push and a `get_home_snapshot` answer.
+// A `home-snapshot` push and a `get_home_snapshot` answer.
 async function push(rev: number, card: typeof CARD | null) {
   await act(async () => {
     useAppStore.getState().applyHomeUpdate({ section: 'recap', rev, card } as never);
@@ -230,7 +221,6 @@ describe('the Recap card on Following', () => {
     expect(q('[data-recap-open]')).toBeNull();
   });
 
-  // T3-1, on the phone.
   it('a stale snapshot after a null push keeps the card hidden', async () => {
     await render();
     await push(1, CARD);
@@ -241,7 +231,6 @@ describe('the Recap card on Following', () => {
     expect(q('[data-recap-open]')).toBeNull();
   });
 
-  // X4-m10 (Android), V5-M2.
   it('the close saves the dismissal at once and leaves "Recap hidden. Undo", which the null push keeps', async () => {
     await render();
     await push(1, CARD);
@@ -273,7 +262,6 @@ describe('the Recap card on Following', () => {
     expect(q('[data-recap-open]')?.textContent).toContain('Sign in to Twitch first.');
   });
 
-  // V6-m5.
   it('an account change clears the Undo row', async () => {
     await render();
     await push(1, CARD);
@@ -287,7 +275,6 @@ describe('the Recap card on Following', () => {
 });
 
 describe('the Recap story on the phone', () => {
-  // X4-m8.
   it('opens as a full-screen cover sheet on the sheet stack, at the card year', async () => {
     await render();
     await push(1, CARD);
@@ -366,7 +353,6 @@ describe('the Recap story on the phone', () => {
     expect(page()).toBe('years');
   });
 
-  // V5-m4.
   it('a tap beside the 9:16 column closes the story; a tap in it does not', async () => {
     await render();
     await push(1, CARD);
@@ -377,7 +363,6 @@ describe('the Recap story on the phone', () => {
     expect(q('[data-recap-story]')).toBeNull();
   });
 
-  // S-M8.
   it('drops a late answer for a year the viewer already left', async () => {
     let late: (answer: unknown) => void = () => {};
     rust.answers.set('recap_story', (args) =>
@@ -409,7 +394,6 @@ describe('the Recap story on the phone', () => {
     expect(chip(2026)?.getAttribute('aria-pressed')).toBe('true');
   });
 
-  // D14 (Android), S2-m7.
   it('ducks the live audio while the thank-you video plays, and lets go on pause and on close', async () => {
     rust.answers.set('recap_story', () => ({ state: 'ready', story: { ...STORY, cards: [STORY.cards[2]] } }));
     await render();
@@ -435,7 +419,6 @@ describe('the Recap story on the phone', () => {
     expect({ ...duck }).toEqual({ taken: 2, released: 2 });
   });
 
-  // R-M7.
   it('asks Rust once for fresh media links when the video fails', async () => {
     rust.answers.set('recap_story', () => ({ state: 'ready', story: { ...STORY, cards: [STORY.cards[2]] } }));
     await render();
@@ -454,7 +437,6 @@ describe('the Recap story on the phone', () => {
     expect(refreshes()).toBe(1);
   });
 
-  // D17, with Android's Save falling back to the share sheet.
   it("offers Share, Save image and Copy link; a result stays on its button for 1.5 s, a refusal shows Rust's sentence", async () => {
     rust.answers.set('recap_story', () => ({ state: 'ready', story: { ...STORY, cards: [] } }));
     rust.answers.set('recap_share', (args) => {

@@ -10,7 +10,6 @@ import { mutedRangeAt, skipMutedTarget } from '../../hooks/useMutedSegmentNotice
 import { MobileSheet } from '../ui/MobileSheet';
 import { VOD_RATES, clock, rateLabel, seekAt, storyboardFrame } from '../watch/channelMedia';
 
-/** The scrub preview's width. */
 const PREVIEW = 128;
 
 /** The playhead and the length, following the element. The length is the
@@ -175,7 +174,6 @@ export const VodMutedSkip: React.FC<{
   );
 };
 
-/** Back and forward ten seconds, and the speed. */
 export const VodTransport: React.FC<{
   rate: number;
   onSkip: (by: number) => void;

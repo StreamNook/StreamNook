@@ -3,10 +3,9 @@
 // rooms after a while in the background (lifecycle's return joins them again,
 // see chatResume).
 //
-// Mounted once, in the shell. The stream tab used to be pointed from inside the
-// chat pane, which only exists while a pane is on screen; with the Chats screen
-// there can be two panes or none, and the player closing must still retire the
-// stream tab (a kept one stays as one of your chats).
+// Mounted once, in the shell. A chat pane only exists while it is on screen;
+// with the Chats screen there can be two panes or none, and the player closing
+// must still retire the stream tab (a kept one stays as one of your chats).
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../../stores/AppStore';

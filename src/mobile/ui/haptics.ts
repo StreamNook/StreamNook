@@ -51,7 +51,6 @@ export function hapticStep(): void {
   pulse('step', 5);
 }
 
-/** An action was committed. */
 export function hapticCommit(): void {
   pulse('commit', 20);
 }

@@ -1,24 +1,11 @@
-// Edit profile: how you look, pinned at the top and redrawn with every pick
-// (your Atmosphere as the band, your picture, your painted name and badges, and
-// a line of your chat as everyone sees it), then every choice laid open: your
-// Twitch pictures, banner, name and bio, your Atmosphere, your StreamNook
-// badge, your 7TV paint and badge, your Twitch badge and your name color.
-// Pushed from the You tab's identity card. The iPhone's twin is
-// You/CosmeticsScreen.swift.
+// Edit profile: how you look, pinned at the top and redrawn with every pick,
+// then every choice laid open. Pushed from the You tab's identity card; the
+// iPhone's twin is You/CosmeticsScreen.swift. Every pick flips at once and is
+// put back if the write is refused.
 //
-// What you own, what you wear and which Atmospheres you may pick come from
-// Rust in two answers (`cosmetics_picker_state`, `external_cosmetics_state`),
-// held in the profile store the You card reads, so a pick here shows there at
-// once. Every pick flips at once and is put back if the write is refused.
-//
-// The StreamNook writes are the desktop editor's (setActiveCosmetic,
-// setProfileTheme, setChatAtmosphere). 7TV paints and badges go through
-// set_seventv_paint / set_seventv_badge; what you own is public, so it lists
-// whether or not you have connected 7TV, and the first tap on a tile is where
-// connecting happens. Twitch's global badge goes through the GQL mutation the
-// desktop editor uses, which needs the Drops sign-in; without it the earned
-// badges still list, read-only. The name color is one of Twitch's named colors
-// through Helix (`update_user_chat_color`).
+// 7TV paints and badges list whether or not you have connected 7TV (what you
+// own is public); the first tap on a tile connects. Twitch's global badge needs
+// the Drops sign-in; without it the earned badges still list, read-only.
 import React, { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { ArrowLeft, CircleNotch, FloppyDisk, Lock, Plus, Prohibit, WarningCircle } from 'phosphor-react';
@@ -90,15 +77,12 @@ function shortList<T>(items: T[], worn: (item: T) => boolean): T[] {
 
 const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err ?? ''));
 
-/** A section's header with the spacing every section here shares. */
 const Header: React.FC<React.ComponentProps<typeof SectionHeader>> = (props) => (
   <SectionHeader {...props} className="mt-6 mb-3" />
 );
 
-/** A badge tile: the art at 36 px on a tile, the worn one ringed and checked.
- *  The name is the section header's detail and the tile's label. A StreamNook
- *  badge passes `cosmetic`, whose art comes from Rust's disk copy and never
- *  draws a broken image. */
+/** A StreamNook badge passes `cosmetic`, whose art comes from Rust's disk copy
+ *  and never draws a broken image. */
 const BadgeTile: React.FC<{
   url?: string | null;
   fallbacks?: string[];
@@ -126,9 +110,6 @@ const BadgeTile: React.FC<{
   </button>
 );
 
-/** StreamNook badges earned by watching that are not yours yet, each with how
- *  far along you are (SN-756). Rust orders them: closest first, any that can no
- *  longer be reached last, drawn faint with no bar. Nothing when there are none. */
 const WatchToEarn: React.FC = () => {
   const progress = useBadgeProgress();
   const watchItems = [...progress.values()].filter((p) => p.kind !== 'tenure');
@@ -156,8 +137,6 @@ const WatchToEarn: React.FC = () => {
   );
 };
 
-/** The None tile that leads the StreamNook badges, as in 7TV's own picker:
- *  wearing it puts no StreamNook badge on you at all. */
 const NoneTile: React.FC<{ worn: boolean; onClick: () => void }> = ({ worn, onClick }) => (
   <button
     onClick={onClick}
@@ -170,7 +149,6 @@ const NoneTile: React.FC<{ worn: boolean; onClick: () => void }> = ({ worn, onCl
   </button>
 );
 
-/** Five across, the first eight and then "Show all". */
 function TileGrid<T>({
   items,
   open,
@@ -206,8 +184,6 @@ export const CosmeticsScreen: React.FC = () => {
   const login = currentUser?.login || currentUser?.username || '';
   const displayName = currentUser?.display_name || login;
 
-  // Every open re-reads everything (each half lands on its own), and a
-  // registry change while open re-reads the StreamNook half.
   useOwnPicks(userId ? { userId, login, displayName } : null, open);
   const identity = usePicksStore((s) => (s.userId === userId ? s.identity : null));
   const sn = usePicksStore((s) => (s.userId === userId ? s.sn : null));
@@ -216,14 +192,10 @@ export const CosmeticsScreen: React.FC = () => {
   const connecting = usePicksStore((s) => s.connecting);
   const { patchSn, patchExt, setSn, setExt } = usePicksStore.getState();
 
-  // A picture just picked and the name as typed, shown in the pinned preview
-  // before Twitch has them. Both drop when the screen closes.
   const [localPicture, setLocalPicture] = useState<string | null>(null);
   const [draftName, setDraftName] = useState<string | null>(null);
   const [openSections, setOpenSections] = useState<Set<string>>(new Set());
   const [approvingBadge, setApprovingBadge] = useState(false);
-  // The Twitch badge list needs the Drops approval; ask for it, then read the
-  // picker again so the badges you can wear replace the read-only row.
   const approveTwitchBadge = async () => {
     if (approvingBadge || !userId) return;
     setApprovingBadge(true);
@@ -261,10 +233,6 @@ export const CosmeticsScreen: React.FC = () => {
   const paintDef = ext ? (wornPaint?.def ?? null) : (identity?.paint_def ?? null);
   const shownName = draftName || displayName;
 
-  // StreamNook
-
-  /** Wears a badge, or with null takes the StreamNook badge off (the None
-   *  tile). Tapping the one worn takes it off too, as the 7TV rows do. */
   const equipBadge = async (badge: StreamNookPickerView['badges'][number] | null) => {
     if (!sn) return;
     const before = sn;
@@ -300,7 +268,6 @@ export const CosmeticsScreen: React.FC = () => {
     if (!sn || !sn.show_chat_toggle) return;
     const next = !sn.chat_atmosphere;
     patchSn((s) => ({ ...s, chat_atmosphere: next }));
-    // Repaint our own rows now rather than waiting for the realtime echo.
     setOwnThemeHiddenInChat(userId, !next);
     if (!(await setChatAtmosphere(userId, next))) {
       patchSn((s) => ({ ...s, chat_atmosphere: !next }));
@@ -309,10 +276,6 @@ export const CosmeticsScreen: React.FC = () => {
     }
   };
 
-  // 7TV
-
-  /** Runs `apply` with the 7TV account id, connecting first when needed: the
-   *  first tap on a tile is the natural place for it. */
   const withSevenTv = async (apply: (sevenTvId: string) => Promise<void>) => {
     let id = sevenTvUserId;
     if (!sevenTvSignedIn) {
@@ -384,8 +347,6 @@ export const CosmeticsScreen: React.FC = () => {
       }
     });
 
-  // Twitch
-
   /** Wears a Twitch global badge. There is no taking one off: Twitch's editor
    *  only swaps which is worn, so tapping the worn one does nothing. */
   const equipTwitchBadge = async (badge: ChatIdentityBadge) => {
@@ -409,7 +370,6 @@ export const CosmeticsScreen: React.FC = () => {
     }
   };
 
-  /** Sets your Twitch name color to one of Twitch's named colors. */
   const setChatColor = async (named: NamedChatColor) => {
     if (!ext || ext.chat_color?.toLowerCase() === named.hex.toLowerCase()) return;
     const before = ext;
@@ -489,8 +449,7 @@ export const CosmeticsScreen: React.FC = () => {
         <h1 className="text-[17px] font-bold text-textPrimary">Edit profile</h1>
       </div>
 
-      {/* You as others see you, held above the choices while they scroll.
-          Solid at any Glassiness: nothing passes through it. */}
+      {/* Solid at any Glassiness: nothing passes through it. */}
       {userId && (
         <div className="relative shrink-0 px-4 pt-1 pb-3">
           {/* glass-exempt: the page's own background fading out just under the
@@ -505,7 +464,6 @@ export const CosmeticsScreen: React.FC = () => {
             className="relative overflow-hidden rounded-[18px] bg-secondary pb-3"
             style={{ boxShadow: '0 8px 12px rgba(0,0,0,0.55)' }}
           >
-            {/* Your Atmosphere glowing behind you, as on the You card. */}
             <AtmosphereGlow atm={glowAtmosphere(sn ? sn.theme : identity?.atmosphere?.id)} tint={color} height={120} />
             <div className="relative flex items-center gap-2.5 px-3 pt-3">
               <CutoutAvatar
@@ -682,7 +640,6 @@ export const CosmeticsScreen: React.FC = () => {
           </>
         )}
 
-        {/* Atmosphere */}
         <Header title="Atmosphere" brand="streamnook" />
         {sn && (
           <>
@@ -745,7 +702,6 @@ export const CosmeticsScreen: React.FC = () => {
           </>
         )}
 
-        {/* StreamNook badge */}
         <Header title="Badge" brand="streamnook" detail={sn?.badge_hidden ? 'None' : snWornBadge?.name} />
         {sn &&
           (sn.badges.length === 0 ? (
@@ -754,7 +710,6 @@ export const CosmeticsScreen: React.FC = () => {
             </div>
           ) : (
             <>
-              {/* None first, as 7TV's own picker lists it: no StreamNook badge at all. */}
               <TileGrid items={[null, ...sn.badges]} open={isOpen('snBadges')} worn={(b) => (b ? b.worn : !!sn.badge_hidden)}>
                 {(badge) =>
                   badge ? (
@@ -775,7 +730,6 @@ export const CosmeticsScreen: React.FC = () => {
           ))}
         {sn && <WatchToEarn />}
 
-        {/* 7TV */}
         {ext && (ext.paints.length > 0 || ext.seventv_badges.length > 0 || !sevenTvSignedIn) && (
           <>
             <Header title="Paint" brand="seventv" detail={wornPaint?.name} />
@@ -812,7 +766,6 @@ export const CosmeticsScreen: React.FC = () => {
                       aria-pressed={paint.worn}
                       className={`relative glass-panel h-[46px] px-3 flex items-center text-left active:scale-95 transition-transform${paint.cannot_wear ? ' opacity-40' : ''}`}
                     >
-                      {/* The paint IS the preview: its own name drawn in it. */}
                       <PaintedName
                         text={paint.name}
                         paint={paint.def}
@@ -860,7 +813,6 @@ export const CosmeticsScreen: React.FC = () => {
           </>
         )}
 
-        {/* Twitch badge */}
         {ext &&
           (ext.twitch_selectable.length > 0 ? (
             <>
@@ -899,9 +851,6 @@ export const CosmeticsScreen: React.FC = () => {
                       />
                     ))}
                   </div>
-                  {/* Choosing needs Twitch's Drops approval, which rides the
-                      Twitch sign-in: asked here, in place, then the list
-                      reads again with the badges you can wear. */}
                   {!ext.drops_signed_in && (
                     <button
                       type="button"
@@ -917,7 +866,6 @@ export const CosmeticsScreen: React.FC = () => {
             )
           ))}
 
-        {/* Name color */}
         {ext && ext.named_colors.length > 0 && (
           <>
             <Header title="Name color" brand="twitch" detail={currentColor?.label} />

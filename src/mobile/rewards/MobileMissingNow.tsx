@@ -11,7 +11,6 @@ import type { CatchUp, EarnChip, MissingNow, MissingRow } from './rewardsModel';
 
 const COLLAPSED_ROWS = 4;
 
-// Drawn icons, one hue per way of earning, for kinds Twitch has no art for.
 const DRAWN: Record<EarnChip['kind'], { icon: LucideIcon; tint: string }> = {
   watch: { icon: Eye, tint: 'text-sky-300' },
   subscribe: { icon: Sparkles, tint: 'text-violet-300' },
@@ -32,10 +31,8 @@ const ChipIcon = ({ chip }: { chip: EarnChip }) => {
 };
 
 /**
- * How a badge is earned, as one glazed pill with a segment per step.
- *
  * Its own tap target: the long form of each step ("Watch 30m on 3 different
- * days") was a desktop `title`, which a finger cannot open, so a tap on the
+ * days") is a desktop `title`, which a finger cannot open, so a tap on the
  * pill shows it and a tap anywhere else on the row still opens the badge.
  */
 const EarnPill = ({ chips, iconsOnly, title }: { chips: EarnChip[]; iconsOnly: boolean; title: string }) => {
@@ -90,7 +87,6 @@ const EarnPill = ({ chips, iconsOnly, title }: { chips: EarnChip[]; iconsOnly: b
   );
 };
 
-/** What earning everything in the strip takes; its note says how the totals are counted. */
 const CatchUpPanel = ({ catchUp }: { catchUp: CatchUp }) => {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
@@ -167,7 +163,6 @@ const MissingRowItem = ({ row, onOpen }: { row: MissingRow; onOpen: (key: string
     const line = lineRef.current;
     if (!line || row.chips.length === 0) return;
     const fit = () => {
-      // Measured while the words show; kept for when they are hidden.
       if (!squeezed && chipsRef.current) fullChipsPx.current = chipsRef.current.offsetWidth;
       const room = line.clientWidth - (timeRef.current?.offsetWidth ?? 0) - LINE_GAPS_PX;
       setSqueezed(room - fullChipsPx.current < MIN_TITLE_PX);
@@ -196,10 +191,7 @@ const MissingRowItem = ({ row, onOpen }: { row: MissingRow; onOpen: (key: string
         className="w-9 h-9 object-contain shrink-0"
         draggable={false}
       />
-      {/* One height for every row: two title lines, or one over its note. */}
       <div className="flex-1 min-w-0 h-9 flex flex-col justify-center">
-        {/* The chip and the time ride the title line as one group, so they
-            share a center whether or not a note line follows. */}
         <div ref={lineRef} className="flex items-center gap-1.5 min-w-0">
           <span
             aria-hidden
@@ -214,7 +206,6 @@ const MissingRowItem = ({ row, onOpen }: { row: MissingRow; onOpen: (key: string
               <EarnPill chips={row.chips} iconsOnly={row.icons_only || squeezed} title={row.title} />
             </span>
             {row.time_left && (
-              // Closing within a day is the one time worth raising a voice.
               // Fixed-width digits and a set width keep every row's time on
               // one right edge.
               <span

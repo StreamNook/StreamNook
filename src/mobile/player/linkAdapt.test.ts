@@ -8,7 +8,6 @@ vi.mock('../../stores/AppStore', () => ({ useAppStore: { getState: () => ({}) } 
 
 const { netKindOf, reportFirstFrame, reportLoad, watchNetworkKind } = await import('./linkAdapt');
 
-/** The `report_playback_health` arguments sent so far. */
 const reports = () =>
   invoke.mock.calls
     .filter(([cmd]) => cmd === 'report_playback_health')

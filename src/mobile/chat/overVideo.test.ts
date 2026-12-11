@@ -1,9 +1,6 @@
 // Chat over the video (SN-40) takes dark ink in a light theme and looks exactly
-// as today in a dark one. The variables come from Frosted Glass, cover every
-// color variable the theme paints, follow Glassiness, and reach the lower
-// third's list and the landscape overlay's column; names and the shared-chat
-// mark over video are adjusted for a dark backing. Source pins read the files
-// as text (CRLF-normalized), as the other wiring tests here do.
+// as today in a dark one. Source pins read the files as text
+// (CRLF-normalized), as the other wiring tests here do.
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

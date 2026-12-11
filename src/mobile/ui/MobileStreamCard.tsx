@@ -1,8 +1,5 @@
 // Touch-native stream card in StreamNook's own card language, matching the
-// desktop Home cards: padded glass panel, rounded thumbnail, the canonical
-// CardChip (DROPS, hype train, watch-streak flame; live is the dot in the viewers chip),
-// .glass-badge viewer chip, a "+2" beside the name while the channel streams
-// with others, partner verified mark, and Apple-style emoji titles.
+// desktop Home cards; live is the dot in the viewers chip, not a LIVE chip.
 // Only the sizing is phone-tuned.
 import React from 'react';
 import { Flame } from 'lucide-react';
@@ -27,7 +24,6 @@ const thumbUrl = (stream: TwitchStream): string => stampedPreview(stream.thumbna
 
 export type { HypeTrainBadgeInfo };
 
-/** The big card's hype chip: the kind's color and word ("HEIST 5"). */
 const HypeTrainBadge: React.FC<{ info: HypeTrainBadgeInfo }> = ({ info }) => <HypeTrainChip info={info} />;
 
 const StreakBadge: React.FC<{ streak: number }> = ({ streak }) => (
@@ -48,7 +44,6 @@ export const MobileStreamCard: React.FC<{
   /** Mark non-Twitch rows with their platform. Off where the screen already
    *  says which platform every row is on (Browse switched to Kick). */
   showPlatform?: boolean;
-  /** 'card' = big thumbnail stack; 'row' = compact list row (thumb left). */
   variant?: 'card' | 'row';
   /** Off where the screen already names the category (a category's own list). */
   showCategory?: boolean;
@@ -57,13 +52,9 @@ export const MobileStreamCard: React.FC<{
   tagFilter?: CardTagFilter;
 }> = ({ stream, hypeTrain, watchStreak, onPress, variant = 'card', showPlatform = true, showCategory = true, tagFilter }) => {
   // The icon means "you can earn drops HERE", not "this game has drops".
-  //
-  // It used to mean the latter, which put a gift on every channel in a
-  // drops-enabled category including the ones a restricted campaign excludes.
-  // Tapping through then showed no progress and nothing explained why. There is
-  // deliberately no third state for "this category has drops but not on this
-  // channel": that is a promise the channel cannot keep, and a card is the
-  // wrong place to explain someone else's campaign rules.
+  // There is deliberately no third state for "this category has drops but not
+  // on this channel": that is a promise the channel cannot keep, and a card is
+  // the wrong place to explain someone else's campaign rules.
   const isTwitch = isTwitchStream(stream);
   // Twitch's Shared Viewership or Shared Chat, from the Rust home snapshot.
   // Read here rather than passed in, so every screen's cards carry it.
@@ -71,7 +62,6 @@ export const MobileStreamCard: React.FC<{
   // Rust stamps it on every Twitch row it serves; a Kick stream in the same
   // category earns nothing.
   const hasDrops = isTwitch && !!stream.drops_earnable;
-  // A tap watches; a hold opens the one hold sheet (chat, watch, favorite).
   const hold = useChannelHold(stream, onPress);
 
   if (variant === 'row') {
@@ -90,13 +80,10 @@ export const MobileStreamCard: React.FC<{
             className="w-full aspect-video object-cover"
             draggable={false}
           />
-          {/* Still LED live dot with a subtle dark contact ring so it holds on bright/warm frames. */}
           <span
             className="blend-live-dot absolute top-1.5 left-1.5 shadow-[0_0_0_1.5px_rgba(0,0,0,0.45),0_0_4px_color-mix(in_srgb,var(--color-live)_70%,transparent)]"
             aria-label="Live"
           />
-          {/* Drops sits on the preview's top-right corner as a small square glyph chip,
-              concentric with the 4px inset inside the thumbnail corner. */}
           {hasDrops && (
             <CardChip
               kind="drops"
@@ -151,7 +138,6 @@ export const MobileStreamCard: React.FC<{
             <StreamTitleWithEmojis title={stream.title} />
           </h3>
           <div className="flex items-center gap-1 text-textSecondary text-[12.5px] leading-4">
-            {/* Whose stream it is at a glance, as the card shows it (SN-30). */}
             {stream.profile_image_url && (
               <SevenTvAvatar
                 cosmeticsId={sevenTvIdForStream(stream)}
@@ -184,7 +170,6 @@ export const MobileStreamCard: React.FC<{
               <span className="truncate min-w-0">{stream.game_name}</span>
             </div>
           )}
-          {/* Desktop's UsersThree viewers mark; streak rides beside it in warm amber. */}
           <div className="flex items-center gap-2.5 text-[12px] leading-[15px]">
             <span
               className="inline-flex items-center gap-1 tabular-nums text-textMuted"
@@ -223,8 +208,6 @@ export const MobileStreamCard: React.FC<{
           className="w-full aspect-video object-cover"
           draggable={false}
         />
-        {/* No LIVE chip: every stream in these lists is live, so live is said
-            once, by the red dot in the viewers chip. */}
         <div className="absolute top-1.5 left-1.5 flex items-center gap-1">
           {hasDrops && (
             <CardChip kind="drops">
@@ -279,9 +262,8 @@ export const MobileStreamCard: React.FC<{
             </svg>
           )}
         </div>
-        {/* Always rendered with a reserved height, so cards in a row share a
-            baseline whether or not this one has a category. The DROPS badge
-            over the thumbnail already says the rest. */}
+        {/* Reserved height, so cards in a row share a baseline whether or not
+            this one has a category. */}
         {showCategory && (
           <div className="flex items-center gap-1 text-textMuted text-[12.5px] min-h-4">
             {stream.game_name && <span className="line-clamp-1">{stream.game_name}</span>}

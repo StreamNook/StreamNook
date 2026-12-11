@@ -21,7 +21,6 @@ export interface CatalogRow {
   under?: string | null;
 }
 
-/** The catalog's page ids, as the settings layer names its pages. */
 const PAGE_VIEW: Record<string, string> = {
   player: 'Player',
   adFree: 'Ad-free',

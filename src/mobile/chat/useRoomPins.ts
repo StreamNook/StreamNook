@@ -1,11 +1,6 @@
 // Pinned messages for the chat on screen, under the player and on the Chats
 // screen alike.
 //
-// Pinned messages come from Rust's channel-state service, the same source as
-// the desktop chat header and the iPhone: it polls each watched room's pins
-// and pushes `channel-state` only when they change, and its pin and unpin
-// commands keep re-reading until Twitch reflects the action.
-//
 // Every open Twitch room is watched, not just the one on screen, so switching
 // tabs paints that room's pin at once instead of after a fetch. The watches
 // are diffed against the tab list rather than torn down and rebuilt, because
@@ -32,8 +27,6 @@ export interface PinnedMessage {
   sender_badges: Array<{ set_id: string; version: string }>;
 }
 
-// One empty list, so a room with no pins keeps a stable identity for the
-// effects that read it.
 const NO_PINS: PinnedMessage[] = [];
 
 /** The Twitch login of the chat on screen (the active chat tab, lowercased),
@@ -87,14 +80,12 @@ export function useRoomPins(active: boolean): PinnedMessage[] {
     };
   }, []);
 
-  // Keyed to the CHAT on screen, not to the stream (usePinLogin).
   const pinLogin = usePinLogin();
   const pinState = useChannelState(pinLogin);
   const pinned = useMemo(
     () => (pinState?.pinned as PinnedMessage[] | undefined) ?? NO_PINS,
     [pinState?.pinned],
   );
-  // The chat rows read this to flip a Pin control into Unpin.
   useEffect(() => {
     usePinStore.getState().setPinnedIds(pinned.map((m) => m.message_id).filter(Boolean));
   }, [pinned]);

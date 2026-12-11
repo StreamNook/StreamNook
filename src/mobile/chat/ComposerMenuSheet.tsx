@@ -61,7 +61,6 @@ interface Props {
   /** Null when no chat is open. The bare login / slug the platform uses. */
   activeChannel: string | null;
   sliceKey?: string | null;
-  /** Platform the open chat is on. */
   provider: ProviderId;
   activeLabel: string | null;
   /** Broadcaster id, for follow/unfollow. Null when no chat is open. */
@@ -296,7 +295,6 @@ export const ComposerMenuSheet: React.FC<Props> = ({
           </div>
         )}
       <GroupCard>
-        {/* Follow, at the top when you do not follow yet. */}
         {followRow && followSlot === 'top' && followRow}
 
         {/* Subscribe, or resubscribe, or gift once subscribed: the same three
@@ -616,7 +614,6 @@ export const ComposerMenuSheet: React.FC<Props> = ({
           </GroupRow>
         )}
 
-        {/* The rows that take something away come last. */}
         {onCloseChat && (
           <GroupRow
             onClick={() => {

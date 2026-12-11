@@ -8,7 +8,6 @@ import type { PlaceCategory, PlaceChannel } from '../../services/watchPlaces';
 
 const ROW = 'glass-panel sn-touch w-full px-3 py-2.5 flex items-center gap-2.5 text-left active:opacity-80';
 
-/** The action word and its chevron, one quiet group at the row's end. */
 function Trailing({ word }: { word: string }) {
   return (
     <span className="flex items-center gap-1.5 shrink-0 text-textMuted">

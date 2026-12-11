@@ -40,7 +40,6 @@ interface ChannelSheetState {
   close: () => void;
 }
 
-/** Which channel's sheet is open. One at a time, over everything. */
 export const useChannelSheet = create<ChannelSheetState>((set) => ({
   channel: null,
   open: (channel) => set({ channel }),
@@ -141,7 +140,6 @@ const ChannelMedia: React.FC<{ channel: TwitchStream }> = ({ channel }) => {
     void load(true, null);
   }, [load]);
 
-  // The next page when the last row comes into view.
   const tailRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const tail = tailRef.current;

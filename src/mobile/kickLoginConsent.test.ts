@@ -138,7 +138,6 @@ describe('Kick login press and the cookie banner (Android overlay)', () => {
   it('leaves a form the person closed themselves alone', () => {
     const page = fresh();
     run(page);
-    // The press, then a check that sees the form open.
     vi.advanceTimersByTime(1_100);
     page.formOpen = false;
     vi.advanceTimersByTime(10_000);
@@ -157,7 +156,6 @@ describe('Kick login press and the cookie banner (Android overlay)', () => {
   it('stops after 20 presses when the form never opens', () => {
     const page = fresh();
     run(page);
-    // A button whose press opens nothing.
     const tick = () => {
       page.formOpen = false;
     };

@@ -18,7 +18,6 @@ interface Props {
   login: string;
 }
 
-// How far down the lip must be pulled to tuck it away.
 const TUCK_PX = 22;
 
 export const MobileDropsLip: React.FC<Props> = ({ channelId, login }) => {
@@ -28,7 +27,6 @@ export const MobileDropsLip: React.FC<Props> = ({ channelId, login }) => {
   const line = view && showsHere(view, channelId, login) ? barLine(view) : null;
   const [open, setOpen] = useState(false);
   const { claiming, claim } = useDropClaim();
-  // The lip follows a finger pulling it down; far enough tucks it away.
   const [pull, setPull] = useState(0);
   const drag = useRef<{ id: number; y: number; x: number; swiped: boolean } | null>(null);
   // A lip that went away (nothing left here, another channel, the setting
@@ -72,7 +70,6 @@ export const MobileDropsLip: React.FC<Props> = ({ channelId, login }) => {
             drag.current = null;
             setPull(0);
           }}
-          // A pull is not a tap: it never opens the sheet.
           onClickCapture={(e) => {
             if (pull > 0 || drag.current?.swiped) e.stopPropagation();
           }}

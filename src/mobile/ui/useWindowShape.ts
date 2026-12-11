@@ -1,26 +1,13 @@
-// The shape of the window we are actually running in.
-//
-// Two separate facts, and conflating them is what makes apps look wrong on
-// foldables:
-//
-//  1. HOW MUCH ROOM there is (size class). Android's own breakpoints, because
-//     they are the ones device makers design to.
-//  2. WHETHER A HINGE CROSSES THE SCREEN, and where. A Z Fold unfolds with the
-//     crease running VERTICALLY down the middle, so on that device the centre of
-//     the viewport is the single worst place to put a control. Aligning a
-//     two-pane split TO the seam is the whole trick; centring anything on it is
-//     the bug.
-//
-// Orientation alone cannot express either. An unfolded Fold is roughly 840x757,
-// an aspect ratio near 1.1, so "portrait vs landscape" is close to meaningless
-// there — which is exactly why this replaces those decisions.
+// The shape of the window we are actually running in: how much room there is
+// (Android's own size classes) and whether a hinge crosses the screen, and where.
+// Orientation alone cannot express either: an unfolded Fold is roughly 840x757,
+// so "portrait vs landscape" means little there.
 import { useEffect, useState } from 'react';
 
 /** Android window size classes, in CSS px (which track dp here). */
 export type SizeClass = 'compact' | 'medium' | 'expanded';
 
 export interface FoldInfo {
-  /** True when the hinge runs top-to-bottom, splitting the screen left/right. */
   vertical: boolean;
   /** 'half' is the tent/book half-open posture; 'flat' is fully opened. */
   posture: 'flat' | 'half';
@@ -51,7 +38,6 @@ export interface WindowShape {
    * makes the crease a natural boundary.
    */
   splitY: number | null;
-  /** Whether there is room for two panes side by side at all. */
   twoPane: boolean;
   /**
    * A genuinely large screen: tablet or unfolded foldable. Decided by the
@@ -71,7 +57,6 @@ function classify(w: number): SizeClass {
   return 'expanded';
 }
 
-/** Pure derivation, so the layout decisions can be tested without a window. */
 export function deriveShape(size: { w: number; h: number }, fold: FoldInfo | null): WindowShape {
   const sizeClass = classify(size.w);
   const landscape = size.w > size.h;

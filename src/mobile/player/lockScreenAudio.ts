@@ -23,7 +23,6 @@ import { Logger } from '../../utils/logger';
 export interface NowPlaying {
   /** Stream title, or the channel name when there is no title. */
   title: string;
-  /** Channel display name. */
   artist: string;
   /** Channel avatar for the notification thumbnail. Empty is fine. */
   artUrl: string;
@@ -208,8 +207,6 @@ export function attachLockScreenAudio(video: HTMLVideoElement, info: NowPlaying)
     pushState(false);
     reviewStandDown();
   };
-  // `ended` on a live stream means the broadcast stopped. Keeping a media
-  // notification for a stream that is over is just litter.
   const onEnded = () => releaseLockScreenAudio();
 
   video.addEventListener('play', onPlay);
@@ -296,11 +293,6 @@ export function attachLockScreenAudio(video: HTMLVideoElement, info: NowPlaying)
   return () => releaseLockScreenAudio();
 }
 
-/**
- * Repaint the card for the bound element (title, channel, art) without
- * touching listeners or the service. No-op when nothing is bound or nothing
- * changed.
- */
 export function updateNowPlaying(info: NowPlaying): void {
   if (!attached || !current) return;
   if (current.title === info.title && current.artist === info.artist && current.artUrl === info.artUrl) return;

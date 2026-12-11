@@ -5,10 +5,9 @@
 // bordered, blurred box. Two stacked containers also meant the sender's name was
 // printed twice, once in each.
 //
-// Downward on purpose: this replaced a thin line that opened a bottom sheet, and
-// a sheet rising from the bottom of the screen to reveal something docked at the
-// TOP of chat is the wrong mental model. Content should come out of the thing
-// you tapped.
+// Downward on purpose: a sheet rising from the bottom of the screen to reveal
+// something docked at the TOP of chat is the wrong mental model. Content should
+// come out of the thing you tapped.
 import React from 'react';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -115,7 +114,6 @@ export const PinnedBanner: React.FC<Props> = ({
   if (stack && (!stack.placed || stack.form === 'folded')) return null;
 
   const box = (
-    // The single container. Everything below lives inside this one box.
     <div
       ref={rootRef}
       onPointerDownCapture={markInside}

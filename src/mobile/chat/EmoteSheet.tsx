@@ -45,7 +45,6 @@ function copyName(name: string): void {
   );
 }
 
-/** One emote's lookup: keyed by the emote, so a switch within the stack starts a fresh one. */
 function Lookup({
   target,
   stack,

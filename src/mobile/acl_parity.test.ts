@@ -16,7 +16,6 @@ import { resolve } from 'node:path';
 const root = resolve(__dirname, '..', '..');
 const read = (p: string) => readFileSync(resolve(root, p), 'utf8');
 
-/** Command names registered in the mobile entry's generate_handler! block. */
 function registered(): Set<string> {
   const src = read('src-tauri/src/lib.rs');
   const start = src.indexOf('generate_handler![');
@@ -35,7 +34,6 @@ function registered(): Set<string> {
   return names;
 }
 
-/** Command names in a permission file's `allow = [...]` array. */
 function allowed(file: string): Set<string> {
   const toml = read(file);
   const start = toml.indexOf('allow = [');
@@ -73,8 +71,6 @@ describe('mobile ACL parity', () => {
     expect(stale, 'allowed in mobile-commands.toml but not registered').toEqual([]);
   });
 
-  // Fails if a link door command is registered but left out of app-commands.toml
-  // (silently DENIED at invoke time), or put in the phone-only file by mistake.
   it('registers the link door commands and allows each in app-commands.toml only', () => {
     const names = [
       'take_pending_link',
@@ -92,9 +88,7 @@ describe('mobile ACL parity', () => {
     }
   });
 
-  // Fails if one of the two retired take commands comes back in the registry or a
-  // permission file. The names are built from halves so source scans for them do
-  // not find this test.
+  // The names are built from halves so source scans for them do not find this test.
   it('keeps the two old watch and badge commands out of the registry and both files', () => {
     for (const name of ['take_pending_' + 'watch_link', 'take_pending_' + 'badge_link']) {
       expect(reg.has(name), `${name} is registered`).toBe(false);

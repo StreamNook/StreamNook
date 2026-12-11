@@ -1,8 +1,6 @@
 // Stands in the player's band while a Cast device plays the stream: the phone
-// is the remote here, and chat carries on below it as normal.
-//
-// Presentation only. Everything it shows is Rust's cast state, and every
-// button is a command back to Rust (services/cast_session.rs).
+// is the remote here, and chat carries on below it as normal. Presentation only:
+// everything shown is Rust's cast state (services/cast_session.rs).
 import React from 'react';
 import { DeviceMobile, Pause, Play, Screencast, Stop, Television, SpeakerSimpleHigh } from 'phosphor-react';
 import { Logger } from '../../utils/logger';
@@ -36,7 +34,6 @@ export const CastCard: React.FC<{ cast: CastState; compact?: boolean }> = ({ cas
     castControl(action).catch((e) => Logger.warn(`[Cast] ${action}:`, e));
 
   if (compact) {
-    // Mini box / PiP: just say where the stream went.
     return (
       <div className="w-full h-full bg-black flex items-center justify-center text-white/80">
         <Icon size={28} weight="fill" />
@@ -103,11 +100,6 @@ export const CastEndedCard: React.FC<{ onWatchHere: () => void; compact?: boolea
   </div>
 );
 
-/**
- * TV screen mode: the stream is playing full-frame on the mirrored TV, so the
- * phone's band shows where it went and the controls, and chat carries on below.
- * "Show my phone" hands the TV back to plain mirroring.
- */
 export const TvCard: React.FC<{ tv: TvScreenState; compact?: boolean }> = ({ tv, compact = false }) => {
   const name = tv.display?.name || 'the TV';
   const paused = tv.player === 'paused';

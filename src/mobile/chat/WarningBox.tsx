@@ -10,7 +10,6 @@ import type { ChatWarningView } from '../../stores/chatConnectionStore';
 
 interface Props {
   warning: ChatWarningView;
-  /** The channel's user id. */
   roomId: string;
 }
 

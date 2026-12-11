@@ -23,7 +23,6 @@ import {
   type EvolutionTrack,
 } from '../../services/evolution';
 
-// The last board this session, so returning to the tab paints at once.
 let lastBoard: EvolutionBoard | null = null;
 // How tall the section was the last time it had lines: while the board is on
 // its way it holds that much room, so the missing list under it never jumps

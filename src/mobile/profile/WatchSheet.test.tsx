@@ -89,7 +89,6 @@ describe('WatchSheet', () => {
     expect(container.textContent).toContain('only you see these');
     expect(container.textContent).toContain('This month');
 
-    // Reopen with seq 2 -> asks again; `none` shows empty band line.
     invokeMock.mockResolvedValueOnce(noneFixture);
     await act(async () => {
       root.render(<WatchSheet watch={{ seq: 2 }} expectedId="123456789" onClose={() => {}} />);
@@ -97,7 +96,6 @@ describe('WatchSheet', () => {
     expect(invokeMock).toHaveBeenCalledTimes(2);
     expect(container.textContent).toContain('Watch something and your day shows up here');
 
-    // Reopen with seq 3 -> error shows Try again; clicking retries invoke.
     invokeMock.mockRejectedValueOnce(new Error('502'));
     await act(async () => {
       root.render(<WatchSheet watch={{ seq: 3 }} expectedId="123456789" onClose={() => {}} />);

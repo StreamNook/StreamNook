@@ -9,7 +9,6 @@ import { SectionHeader } from './IdentityParts';
 import { MobileSheet } from '../ui/MobileSheet';
 import { SECTION_TITLES, accentBorder } from './profileSheetParts';
 
-/** Relics drawn small before the rest collapse into "+N". */
 const MAX_SMALL = 6;
 
 const relicName = (r: ProfileBadge): string => r.title || r.name || 'Relic';

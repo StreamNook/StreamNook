@@ -1,8 +1,6 @@
-// Ad-free playback settings.
-//
-// Its own panel rather than a row inside the shared Player panel: that panel is
-// the desktop component, and the desktop app resolves playback through its
-// plugin seam, so these two settings mean nothing there.
+// Ad-free playback settings, in their own panel: the shared Player panel is the
+// desktop component, and desktop resolves playback through its plugin seam, so
+// these two settings mean nothing there.
 //
 // The relay list is deliberately buried behind a disclosure. The bundled pool
 // is what almost everyone should be on, and a hand-typed override that goes
@@ -37,7 +35,6 @@ const Toggle: React.FC<{ on: boolean; onChange: () => void }> = ({ on, onChange 
   </button>
 );
 
-/** Plain-language reading of how the stream now playing is being served. */
 function describeSource(
   mode: string | undefined,
   entitled: boolean,
@@ -86,10 +83,8 @@ const AdFreeSettings: React.FC = () => {
   const on = video.ad_bypass_enabled !== false;
   const stored = video.ad_bypass_proxies ?? '';
 
-  // One field per write. The whole video_player group used to be spread from
-  // this screen's copy on every keystroke, so a write in flight could put back
-  // a sibling another screen had just changed, and the box lost characters
-  // while each save round-tripped.
+  // One field per write: spreading the whole video_player group from this
+  // screen's copy could put back a sibling another screen had just changed.
   const patch = useCallback(async (changes: Partial<VideoPlayerSettings>) => {
     try {
       await setSettingsFields(fieldsIn('video_player', changes));
@@ -125,7 +120,6 @@ const AdFreeSettings: React.FC = () => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(flushRelays, RELAY_SAVE_MS);
   };
-  // Leaving the screen mid-edit still saves it.
   useEffect(() => () => flushRelays(), [flushRelays]);
 
   const source = useMemo(
@@ -167,7 +161,6 @@ const AdFreeSettings: React.FC = () => {
       {on && (
         <>
           <SettingsSection label="This stream">
-            {/* How it is served, not a setting: no control and no arrow. */}
             <SettingsRow icon={MonitorPlay} title={source.label} description={source.detail} />
           </SettingsSection>
 
@@ -184,8 +177,6 @@ const AdFreeSettings: React.FC = () => {
             </div>
           </SettingsSection>
 
-          {/* Still behind a disclosure: the row says which list is in use, and
-              the box to replace it only opens on purpose. */}
           <SettingsSection label="Relays">
             <SettingsRow
               title="Relays"

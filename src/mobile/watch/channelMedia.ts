@@ -67,14 +67,12 @@ export function shelfKey(shelf: MediaShelf): string {
   return shelf.tab === 'videos' ? `videos:${shelf.kind}:${shelf.sort}` : `clips:${shelf.period}`;
 }
 
-/** The `channel_media` arguments for a shelf. */
 export function shelfArgs(shelf: MediaShelf, channelId: string, cursor: string | null): Record<string, unknown> {
   return shelf.tab === 'videos'
     ? { channelId, kind: 'videos', filter: shelf.kind, sort: shelf.sort, cursor }
     : { channelId, kind: 'clips', filter: shelf.period, cursor };
 }
 
-/** What an empty shelf says. */
 export function emptyLine(shelf: MediaShelf): string {
   if (shelf.tab === 'clips') return 'No clips in this period';
   const kind = VIDEO_KINDS.find((k) => k.value === shelf.kind)?.label ?? 'Videos';
@@ -114,7 +112,6 @@ export function seekTarget(seconds: number, length: number): number {
   return Math.max(0, length > 0 ? Math.min(seconds, length - 1) : seconds);
 }
 
-/** Where a skip of `by` seconds lands. */
 export function skipTarget(position: number, by: number, length: number): number {
   return seekTarget(position + by, length);
 }

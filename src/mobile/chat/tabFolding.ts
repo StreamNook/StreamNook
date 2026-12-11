@@ -1,20 +1,14 @@
 // How the room strip fits its rooms: the iPhone strip's rule (ChatTabStrip.swift,
 // its ViewThatFits), so both phones compress the same way. The row never
-// scrolls, clips or wraps. Rooms behind the one on screen fold to their faces
-// one at a time, the longest name first, until the row fits; then the folded
-// faces shrink and draw closer; then the room on screen drops its broadcast
-// mark; then its name truncates, but only while a readable part of it stays
-// (NAME_STUB). Narrower than that (the side chat at its smallest), the room on
-// screen is its face alone, never a name cut to a letter or two.
+// scrolls, clips or wraps; narrower than NAME_STUB allows, the room on screen
+// is its face alone, never a name cut to a letter or two.
 
-/** The rooms' gap, and the tightest row's. */
 export const TAB_GAP = 4;
 export const TAB_GAP_TIGHT = 2;
 
 /** The least of a name the room on screen shows cut, about seven letters. */
 export const NAME_STUB = 56;
 
-/** One room's widths in each form, as measured. */
 export interface FoldTab {
   channel: string;
   label: string;
@@ -29,7 +23,6 @@ export interface FoldTab {
 }
 
 export interface Folding {
-  /** The rooms showing only their faces. */
   folded: Set<string>;
   /** The tightest row: folded faces smaller and closer. */
   tight: boolean;

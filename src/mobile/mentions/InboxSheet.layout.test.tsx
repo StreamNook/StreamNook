@@ -87,12 +87,10 @@ describe('InboxSheet header and segment bar layout', () => {
     expect(markAllBtn).not.toBeNull();
     expect(settingsBtn).not.toBeNull();
 
-    // Neither action button shares the segmented control's wrapper row.
     const segmentRow = radioGroup!.parentElement!;
     expect(segmentRow.contains(markAllBtn)).toBe(false);
     expect(segmentRow.contains(settingsBtn)).toBe(false);
 
-    // Every segment allows shrinking inside the track.
     const radios = Array.from(radioGroup!.querySelectorAll('[role="radio"]'));
     expect(radios).toHaveLength(4);
     for (const r of radios) {

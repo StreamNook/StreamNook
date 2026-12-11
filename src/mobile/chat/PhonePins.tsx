@@ -18,7 +18,6 @@ import { useMentionsStore, openPinnedMention, roomName, roomProvider } from '../
 import type { InboxSurface } from '../mentions/mentionInbox';
 import type { MentionPin } from '../../types';
 
-/** The platforms a tap on a pin can open on the phone. */
 const PHONE_OPENS = ['twitch', 'kick', 'youtube', 'tiktok'];
 
 export type PhonePinSurface = 'phone-watch' | 'phone-chats';
@@ -36,7 +35,6 @@ export interface PhonePinsInput {
   overVideo?: boolean;
 }
 
-/** Whether any sheet or full-screen layer sits over the chat. */
 export function useAnySheetOpen(): boolean {
   const navCovered = useMobileNavStore(backTakenBeforePlayer);
   const inboxSheet = useMentionsStore((s) => s.sheetIn !== null);
@@ -79,7 +77,6 @@ export function usePhonePins(input: PhonePinsInput) {
   return { shown, reportVisible, reportForm, ...answer };
 }
 
-/** A pin from another chat opens the Mentions sheet at that entry. */
 export function openPinInInbox(pin: MentionPin, surface: InboxSurface): void {
   useMentionsStore.setState({ sheetIn: surface, arrival: null });
   requestMentionFocus({ id: pin.entry.id, room: pin.entry.room });

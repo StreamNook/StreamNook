@@ -10,7 +10,6 @@ import type {
   WhisperRowMeta,
 } from '../../types';
 
-/** Who a face shows and which mark it wears. */
 export interface FaceInfo {
   name: string;
   color: string | null;
@@ -59,7 +58,6 @@ export function nextCounts(cur: CountsState, total: number, rev: number): Counts
   return { unreadTotal: total, countsRev: rev };
 }
 
-/** The person a conversation is with, never empty. */
 export function whisperName(m: Pick<WhisperRowMeta, 'user_name' | 'user_login'>): string {
   return m.user_name || m.user_login || 'Someone';
 }

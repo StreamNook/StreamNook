@@ -81,7 +81,6 @@ const StatTile: React.FC<{ stat: MemberStatView; open?: boolean; onTap?: () => v
   );
 };
 
-/** The hours hero: the number, its unit and the roast under it. */
 const HoursHero: React.FC<{ hours: HoursHeroView; accent?: string }> = ({ hours, accent }) => {
   const mark = STAT_ICONS.hours;
   const Icon = mark?.icon ?? Star;

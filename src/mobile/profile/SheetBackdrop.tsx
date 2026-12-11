@@ -20,7 +20,6 @@ import { hexRgb, type AuraSpec } from './profileSheetParts';
 /** The desktop card's body scrim over an Atmosphere. */
 const SCRIM = 'rgba(10,10,14,0.58)';
 
-/** Fills its positioned, clipped parent (MobileSheet's `backdrop` slot). */
 export const SheetBackdrop: React.FC<{ aura: AuraSpec; atm: Atmosphere | null }> = ({ aura, atm }) => {
   if (aura.kind === 'atmosphere' && atm) {
     return (
@@ -75,8 +74,6 @@ export const PaintWash: React.FC<{ paint: PaintV4; holdStill: boolean }> = ({ pa
   );
 };
 
-/** The Frame as a nine-slice border over the hero block, as the desktop card
- *  draws it (ProfileFrame), with the numbers Rust serves. */
 export const FrameOverlay: React.FC<{ frame: FrameView }> = ({ frame }) => {
   const width = `${frame.border[0]}px ${frame.border[1]}px`;
   return (

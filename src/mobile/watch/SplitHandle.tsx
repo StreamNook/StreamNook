@@ -6,9 +6,6 @@
 // video, which leaves room for the composer and nothing else. The right split
 // between picture size and how much chat you can read is a preference, not
 // something geometry can decide.
-//
-// The video never distorts: it is `object-contain`, so shrinking its pane just
-// adds bars on whichever axis has the surplus.
 import React, { useCallback, useRef } from 'react';
 import { hapticStep, hapticTick } from '../ui/haptics';
 
@@ -24,11 +21,9 @@ interface Props {
   minPlayer: number;
   /** Hinge centre in CSS px, when one crosses along this axis. */
   snapAt?: number | null;
-  /** Tapping the seam without dragging returns to the natural split. */
   onReset: () => void;
 }
 
-/** Within this many px of the hinge, the split takes the seam exactly. */
 const SNAP_PX = 20;
 
 export const SplitHandle: React.FC<Props> = ({
@@ -44,12 +39,9 @@ export const SplitHandle: React.FC<Props> = ({
 
   const apply = useCallback(
     (clientPos: number, origin: number) => {
-      // Position of the divider measured from the container's start edge.
       let playerSize = clientPos - origin;
 
       if (snapAt != null && Math.abs(playerSize - snapAt) <= SNAP_PX) {
-        // One tick as it takes the seam, so the snap is felt rather than
-        // only seen. Repeats are suppressed while it stays snapped.
         if (!snapped.current) {
           snapped.current = true;
           hapticTick();

@@ -13,7 +13,6 @@
   flex-direction: column;
   overflow: hidden;
   font-size: 14px;
-  /* 56: icons only (five tabs left no room for labels), a 44 px pill inside. */
   --sn-tabbar-h: 56px;
   --sn-safe-t: var(--sn-inset-t, env(safe-area-inset-top, 0px));
   --sn-safe-r: var(--sn-inset-r, env(safe-area-inset-right, 0px));
@@ -71,7 +70,6 @@ body:has(.sn-mobile) .glass-input:focus {
     0 0 0 0.5px rgba(0, 0, 0, 0.4);
 }
 
-/* Focus is a brighter rim, not a trench. */
 body:has(.sn-mobile) .glass-input:focus-within,
 body:has(.sn-mobile) .glass-input:focus {
   box-shadow:
@@ -80,7 +78,6 @@ body:has(.sn-mobile) .glass-input:focus {
     0 0 0 0.5px rgba(0, 0, 0, 0.4);
 }
 
-/* Screen container between the safe top and the tab bar. */
 .sn-mobile-screen {
   flex: 1;
   min-height: 0;
@@ -164,7 +161,6 @@ body:has(.sn-mobile) .glass-input:focus {
   }
 }
 
-/* Minimum touch target for interactive rows/buttons in the mobile tree. */
 .sn-touch {
   min-height: 44px;
   min-width: 44px;
@@ -230,11 +226,7 @@ html[data-motion='reduced'] .sn-mobile .sn-turn-video {
 
 /* Bottom clearance for scroll content that runs behind the floating pill tab
    bar. The bar sits at `safe-b + 14px` and is `--sn-tabbar-h` tall, so it ends
-   at `safe-b + 70px`; everything past that is breathing room.
-   Was +34px, which left only 20px of daylight — enough on a long list, but the
-   You screen ends in the Sign out row and is barely taller than the viewport,
-   so at rest the row sat right against the bar and looked tucked underneath it.
-   +64px gives a clear gap and makes it obvious the row is a row, not chrome. */
+   at `safe-b + 70px`; everything past that is breathing room. */
 .sn-tabbar-clearance {
   padding-bottom: calc(var(--sn-tabbar-h, 56px) + var(--sn-safe-b, 0px) + 64px);
 }
@@ -636,18 +628,15 @@ html[data-theme-tone="light"] .sn-inbox-badge--plain {
     inset 0 0 0 1px color-mix(in srgb, var(--color-unread) 60%, transparent),
     0 0 0 2px rgba(0, 0, 0, 0.55);
 }
-/* The kind's mark on a face's corner. */
 .sn-inbox-kind {
   background: var(--color-background-tertiary);
   color: var(--color-accent-on-surface, var(--color-accent));
   box-shadow: 0 0 0 1.5px var(--color-background-secondary);
 }
-/* A one-line snippet fades at its end instead of an ellipsis. */
 .sn-inbox-fade-end {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
 }
-/* The list runs under a soft fade at its foot. */
 .sn-inbox-list {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);

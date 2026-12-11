@@ -12,19 +12,16 @@ import { useEffect, useState } from 'react';
 /** How long an item is on screen before its buttons act. */
 export const ARM_MS = 600;
 
-/** When each item id was first shown, per sheet opening. */
 export type ArmingBook = Map<string, number>;
 
 export function newArmingBook(): ArmingBook {
   return new Map();
 }
 
-/** Whether an item first shown at `firstShownAt` is armed at `now`. */
 export function isArmed(firstShownAt: number | undefined, now: number): boolean {
   return firstShownAt != null && now - firstShownAt >= ARM_MS;
 }
 
-/** Notes the first time `id` is shown (once per book) and returns that time. */
 export function noteShown(book: ArmingBook, id: string, now: number): number {
   const at = book.get(id);
   if (at != null) return at;
@@ -32,10 +29,7 @@ export function noteShown(book: ArmingBook, id: string, now: number): number {
   return now;
 }
 
-/**
- * Whether the row for `id` is armed, turning true 0.6 s after the row was
- * first shown in this book. One call per row component, never in a loop.
- */
+/** One call per row component, never in a loop. */
 export function useArmed(book: ArmingBook, id: string): boolean {
   const [armed, setArmed] = useState(() => isArmed(book.get(id), Date.now()));
   useEffect(() => {

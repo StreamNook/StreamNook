@@ -9,13 +9,11 @@ import { MobileSheet } from '../ui/MobileSheet';
 import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
 
-/** One row of `command_catalog` (services/command_catalog.rs). */
 interface CatalogRow {
   name: string;
   usage: string;
   description: string;
   category: string;
-  /** The section header the row sits under. */
   label: string;
   /** What the row needs when your role here does not allow it. */
   lock?: string;
@@ -26,7 +24,6 @@ interface Props {
   onClose: () => void;
   /** The room's bare Twitch login. */
   channel: string;
-  /** Insert `/name ` into the composer. */
   onPick: (cmd: { name: string }) => void;
 }
 

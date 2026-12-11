@@ -98,7 +98,6 @@ async function render(mod: boolean) {
   await act(async () => root.render(<Pane mod={mod} />));
 }
 
-/** A press that settles the core's slider before the finger moves. */
 async function down(clientX: number) {
   fire('pointerdown', clientX);
   await act(async () => {});

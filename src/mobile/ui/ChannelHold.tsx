@@ -1,8 +1,7 @@
 // Holding a channel's card offers what else you can do with it: open its chat
-// without watching (it joins your chats, and the Chats tab shows it), watch
-// it, or favorite it. A tap still watches, as it always has. The sheet is
-// hosted once (ChannelHoldSheet, mounted in MobileApp), so a card that moves
-// after a press or unmounts never takes the sheet with it.
+// without watching, watch it, or favorite it. The sheet is hosted once
+// (ChannelHoldSheet, mounted in MobileApp), so a card that moves after a press
+// or unmounts never takes the sheet with it.
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ChatsCircle, Play, Queue } from 'phosphor-react';
 import type { TwitchStream } from '../../types';
@@ -24,12 +23,9 @@ import {
   useStreamQueueStore,
 } from '../../stores/streamQueueStore';
 
-/** How long a press must rest before it is a hold. */
 const HOLD_MS = 450;
-/** A finger that travels this far is scrolling, not holding. */
 const SLOP_PX = 10;
 
-/** Adds a channel's chat to your chats and shows the Chats tab. */
 export function openChatOnly(stream: TwitchStream): void {
   useChatTabsStore
     .getState()
@@ -43,7 +39,6 @@ export function openChatOnly(stream: TwitchStream): void {
   useMobileNavStore.getState().setTab('chats');
 }
 
-/** Press handlers for a card. A hold opens the one hold sheet for this card. */
 export function useChannelHold(stream: TwitchStream, onPress: (stream: TwitchStream) => void) {
   const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   const [held] = useState(createHoldFlag);
@@ -88,7 +83,6 @@ export function useChannelHold(stream: TwitchStream, onPress: (stream: TwitchStr
 
 const ROW = 'sn-touch flex items-center gap-3 px-2 text-[15px] text-textPrimary active:opacity-70';
 
-/** The hold sheet, for whichever card was held last. Mounted once, in MobileApp. */
 export const ChannelHoldSheet: React.FC = () => {
   const held = useChannelHoldSheet((s) => s.held);
   const close = useChannelHoldSheet((s) => s.close);

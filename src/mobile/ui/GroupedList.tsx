@@ -32,7 +32,6 @@ type LabelProps = React.HTMLAttributes<HTMLElement> & {
   as?: 'div' | 'h3';
 };
 
-/** The quiet label over a group. */
 export const GroupLabel: React.FC<LabelProps> = ({ as = 'div', className = '', children, ...rest }) => {
   const Tag = as;
   return (
@@ -72,11 +71,8 @@ export const GroupCard: React.FC<{
 );
 
 type RowProps = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
-  /** The leading glyph, drawn in the icon column. */
   icon: React.ReactNode;
-  /** The row's name. */
   children: React.ReactNode;
-  /** A quiet line under the name. */
   detail?: React.ReactNode;
   /** A quiet word at the trailing edge ("On", "Subscribed"). */
   value?: React.ReactNode;
@@ -120,7 +116,6 @@ export const GroupRow: React.FC<RowProps> = ({
   );
 };
 
-/** The break before the rows that take something away. */
 export const GroupDivider: React.FC = () => {
   const surface = useGroupSurface();
   return <div className={`my-1 border-t border-borderSubtle ${surface === 'card' ? '-mx-4' : 'mx-2'}`} />;

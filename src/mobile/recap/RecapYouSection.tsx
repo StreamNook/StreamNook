@@ -8,7 +8,6 @@ import { ChevronRight } from 'lucide-react';
 import { RecapSeasonCard, RecapYearMark } from '../../components/recap/RecapShelf';
 import type { RecapShelfYear } from '../../types/recap';
 
-/** The newest year's card under your own card, only while it is news. */
 export const RecapYouSeason: React.FC<{ years: readonly RecapShelfYear[]; onOpen: (year: number) => void }> = ({ years, onOpen }) => {
   const newest = years[0];
   if (!newest?.fresh) return null;
@@ -19,7 +18,6 @@ export const RecapYouSeason: React.FC<{ years: readonly RecapShelfYear[]; onOpen
   );
 };
 
-/** The Your Twitch list's Recap row: the years as its line, opening the newest. */
 export const RecapYouRow: React.FC<{ years: readonly RecapShelfYear[]; onOpen: (year: number) => void }> = ({ years, onOpen }) => {
   const newest = years[0];
   if (!newest) return null;

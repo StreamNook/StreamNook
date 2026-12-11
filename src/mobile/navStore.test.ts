@@ -74,7 +74,6 @@ describe('the Tag screen (SN-298)', () => {
   const category = { id: '509658', name: 'Just Chatting', box_art_url: '' };
 
   it('opens over Browse with the player shrunk, spaces removed and case duplicates dropped', () => {
-    // Fails without openTagScreen: a chip had nowhere to go, and a replayed "dark souls" named no tag Rust sends.
     useMobileNavStore.setState({ ...base, activeTab: 'following', browseTags: null });
     nav().openTagScreen([' dark souls ', 'DarkSouls', 'English']);
     expect(nav().browseTags).toEqual(['darksouls', 'English']);
@@ -93,7 +92,6 @@ describe('the Tag screen (SN-298)', () => {
   });
 
   it('Back leaves Chats, then the Tag screen, then the category', () => {
-    // Fails without the handleBack step: Back fell through to leaving Browse.
     useMobileNavStore.setState({
       ...base,
       playerMode: 'mini',
@@ -113,7 +111,6 @@ describe('the Tag screen (SN-298)', () => {
   });
 
   it('does not take Back before the full player', () => {
-    // Fails if it joins backTakenBeforePlayer: Back would close the Tag screen under a full player.
     useMobileNavStore.setState({ ...base, browseTags: ['English'] });
     expect(backTakenBeforePlayer(nav())).toBe(false);
     expect(nav().handleBack()).toBe(true);
@@ -132,7 +129,6 @@ describe('the Tag screen (SN-298)', () => {
   });
 
   it('a category opened from the Tag screen closes it', () => {
-    // Fails without the clear: navStore wrote only browseCategory, so the category opened under the Tag screen.
     useMobileNavStore.setState({ ...base, browseTags: ['English'], browseCategory: null });
     nav().openBrowseCategory(category);
     expect(nav().browseTags).toBeNull();

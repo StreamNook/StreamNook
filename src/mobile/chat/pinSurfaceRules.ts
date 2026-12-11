@@ -18,7 +18,6 @@ export interface WatchPinInputs {
   pip: boolean;
   /** The class the chat column wears; `hidden` while it is not drawn. */
   chatClass: string;
-  /** Landscape chat floating over the video. */
   chatOverlay: boolean;
   /** The tall layout's chat states. */
   verticalLower: boolean;
@@ -28,7 +27,6 @@ export interface WatchPinInputs {
 }
 
 export interface WatchPinSurface {
-  /** The chat column is not drawn. */
   chatOutOfSight: boolean;
   /** The pins surface is out of sight: the column is not drawn and nothing else
    *  draws the pins in its place. */

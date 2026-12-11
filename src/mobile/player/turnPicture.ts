@@ -25,17 +25,14 @@ export function turnDegrees(turn: PictureTurn): number {
   return 0;
 }
 
-/** A picture is tall when its natural height is greater than its width. */
 export function isTallPicture(width: number, height: number): boolean {
   return width > 0 && height > 0 && height > width;
 }
 
-/** The button shows (and a turn holds) only on a tall picture while the phone is in landscape. */
 export function turnAvailable(landscape: boolean, tall: boolean): boolean {
   return landscape && tall;
 }
 
-/** The turn that is in force: normal whenever the phone left landscape or the picture is wide. */
 export function effectiveTurn(turn: PictureTurn, landscape: boolean, tall: boolean): PictureTurn {
   return turnAvailable(landscape, tall) ? turn : 'none';
 }

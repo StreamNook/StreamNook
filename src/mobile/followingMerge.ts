@@ -31,7 +31,6 @@ export function followingSections(following: FollowingLists, filter: 'twitch' | 
   return { favorites, rest, mixed };
 }
 
-/** Whether you follow a Kick channel (the platform filter's gate). */
 export function followsKick(following: FollowingLists): boolean {
   return (following.platforms ?? []).includes('kick');
 }

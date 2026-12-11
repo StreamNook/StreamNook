@@ -123,7 +123,6 @@ export const InboxParts: React.FC<{ parts: MentionPart[]; text: string; emote: n
   );
 };
 
-/** A mention as the chat drew it, or the line for one a moderator deleted. */
 export const InboxMessage: React.FC<{ entry: MentionEntry; emote: number }> = ({ entry, emote }) => {
   if (entry.removed) return <span className="italic text-textMuted">Message deleted by a moderator</span>;
   return <InboxParts parts={entry.parts ?? []} text={entry.text} emote={emote} />;

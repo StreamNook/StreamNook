@@ -71,7 +71,6 @@ async function prepareImage(file: File, kind: ImageKind): Promise<{ base64: stri
   return { base64: await blobToBase64(blob), preview: URL.createObjectURL(blob) };
 }
 
-/** A row's action: the phone's row button. */
 const ChangePill: React.FC<{
   label: string;
   onClick: () => void;
@@ -267,7 +266,6 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
         onChange={(e) => void onFile(e)}
       />
 
-      {/* Twitch picture */}
       <div className="flex items-center gap-3 px-3.5 py-2.5">
         <PictureFrame brand="twitch">
           {(localPicture ?? platformUrl) && (
@@ -287,7 +285,6 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
         )}
       </div>
 
-      {/* 7TV picture */}
       <div className="flex items-center gap-3 px-3.5 py-2.5">
         <PictureFrame brand="seventv">
           {sevenTvPicture ? (
@@ -324,7 +321,6 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
         )}
       </div>
 
-      {/* Banner */}
       <div className="px-3.5 py-3">
         <div className="flex items-center gap-3">
           <RowText title="Banner" detail="Across your channel page" />
@@ -350,7 +346,6 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
         )}
       </div>
 
-      {/* Display name */}
       <div className="flex items-center gap-3 px-3.5 py-2.5">
         <label className="flex-1 min-w-0">
           {/* The warning takes the label's place rather than a line of its own,
@@ -379,7 +374,6 @@ export const ProfileEditSection: React.FC<ProfileEditSectionProps> = ({
         )}
       </div>
 
-      {/* Bio */}
       {bio !== null && (
         <button
           onClick={() => setEditingBio(true)}

@@ -1,17 +1,11 @@
 // Per-channel live-alert control over the full follow list, with Copy from
-// Twitch at the top.
+// Twitch at the top. A sheet rather than a settings sub-page because
+// `settingsView` holds one id with no stack, so a nested panel's back press
+// would land on the You tab instead of returning here.
 //
-// A sheet rather than a settings sub-page because `settingsView` holds one id
-// with no stack, so a nested panel's back press would land on the You tab
-// instead of returning here. Sheets already register with the nav store's
-// stack and pop correctly on Android back.
-//
-// Fed by get_followed_channels_for_alerts: Rust pages through every channel
-// you follow, live or not, stops at a fixed number of pages, keeps Twitch's
-// newest-follow-first order (SN-264) and
-// says per channel whether its alerts are on. Rows show Rust's answer; a store
-// change (a press here, the player's bell, a Copy) re-reads it, and a newer
-// read always wins over an older one.
+// Rows show Rust's answer (get_followed_channels_for_alerts); a store change (a
+// press here, the player's bell, a Copy) re-reads it, and a newer read always
+// wins over an older one.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, BellSlash, MagnifyingGlass } from 'phosphor-react';
 import { MobileSheet } from '../ui/MobileSheet';
@@ -28,8 +22,7 @@ import { Logger } from '../../utils/logger';
 import { SevenTvAvatar } from '../../components/SevenTvAvatar';
 import { sevenTvIdForStream } from '../../services/sevenTvPictures';
 
-/** The line under Copy from Twitch: what the last Copy or Undo did. Undo is
- *  offered only while `copyId` is set and the sheet stays open. */
+/** Undo is offered only while `copyId` is set and the sheet stays open. */
 interface ResultLine {
   text: string;
   copyId: number | null;
@@ -140,9 +133,6 @@ export const NotifiedChannelsSheet: React.FC<{ open: boolean; onClose: () => voi
       <div className="flex flex-col gap-3 px-3.5 pb-3.5">
         <p className="text-[12.5px] text-textSecondary leading-relaxed">{sheetIntro(mutedCount, rawLength)}</p>
 
-        {/* One tap brings Twitch's own choices over: every channel whose bell is
-            off on Twitch joins the muted list. Its result stays on one line
-            right under the button, with Undo while the sheet is open. */}
         <div className="flex flex-col gap-1.5">
           <button
             onClick={() => void onCopy()}

@@ -4,23 +4,7 @@
 // The desktop banners (WatchStreakBanner / ResubNotificationBanner) are reused
 // for their DATA contract but not their chrome — both lean on `group-hover`,
 // which does nothing under a thumb, and both are laid out for a wide dock. So
-// the same four backend calls drive a compact touch strip instead:
-//
-//   get_watch_streak      -> milestone for this channel
-//   share_watch_streak    -> posts it, consuming the milestone
-//   get_resub_notification-> a pending resub token
-//   use_resub_token       -> posts it, optionally including the sub streak
-//
-// Share arms the banner, as on the desktop: it says "Sharing your watch
-// streak" and the composer's next send carries the share (with whatever is
-// typed, or nothing). Twitch's answer shows in the banner: a brief "shared",
-// then it folds away (sharing consumes the token), or one line saying it did
-// not go through, with the banner and the typed text kept for another try.
-//
-// They wear the chat header capsules' glaze (solid at Glassiness 0, as on the
-// desktop), a 12 px glyph in the leading column, what it is in bold with the
-// detail quieter beside it, then the one glazed accent action and a quiet
-// dismiss.
+// the same four backend calls drive a compact touch strip instead.
 import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, CheckCircle, Star, X } from 'phosphor-react';

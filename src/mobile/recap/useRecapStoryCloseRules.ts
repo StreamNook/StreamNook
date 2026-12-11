@@ -1,9 +1,8 @@
 // The Recap story is a full-screen cover: anything that moves the app under it
-// must close it, or that thing opens out of sight. A link or a tapped channel
-// closes it as every sheet (navStore's dismissEverySheet). This adds what does
-// not go through that door: another tab, the inbox opening (a mention or
-// whisper notification tap, useMobileBoot's openMention/openWhisper) and the
-// Twitch account changing or signing out.
+// must close it, or that thing opens out of sight. Links and tapped channels
+// close it via navStore's dismissEverySheet; this adds what does not go through
+// that door: another tab, the inbox opening, and the Twitch account changing or
+// signing out.
 import { useEffect } from 'react';
 import { useAppStore } from '../../stores/AppStore';
 import { useMobileNavStore } from '../navStore';

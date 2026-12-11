@@ -1,9 +1,6 @@
 // The tabs' way into the inbox while browsing (Following, Browse): the tray in
-// the title row's own 44px glaze, a step quieter than the title at rest. While
-// something is new it widens into a capsule of the same glaze tinted unread
-// red on every theme (still glass, never a solid fill), with the count beside the tray and
-// never a mark on its corner. It opens the same sheet as a chat's tray; a
-// card over the tab bar says what arrived (MobileApp). The iPhone's twin is
+// the title row's own 44px glaze, a step quieter than the title at rest. It
+// opens the same sheet as a chat's tray. The iPhone's twin is
 // InboxTitleButton in ios/Sources/StreamNook/Chat/Inbox.swift.
 import React from 'react';
 import { Inbox } from 'lucide-react';

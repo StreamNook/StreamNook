@@ -110,7 +110,6 @@ beforeEach(() => {
   });
 });
 
-// The phone as useMobileBoot builds it: real deps, real doors, a held flag the test flips.
 function phone() {
   const hold = { value: false };
   const openChannel = vi.fn((key: string) => void env.log.push(`stream:${key}`));
@@ -134,7 +133,6 @@ function withSheetOpen(id: string) {
 }
 
 describe('makePhoneLinkDeps', () => {
-  // Fails if the two-argument door is wired straight to the one-key store action.
   it('opens a badge link under its one key and a category link nameless on Browse', () => {
     const { linkDeps } = phone();
     openInboundLink(clover, linkDeps);
@@ -146,7 +144,6 @@ describe('makePhoneLinkDeps', () => {
 });
 
 describe('a watch link closes the sheet a link opened, before the stream starts', () => {
-  // Fails if the doors' watch arm starts the stream directly, skipping closeLinkSheet.
   it('through doors.onLink', () => {
     const stop = withSheetOpen('sheet-1');
     phone().doors.onLink(watch, 5);
@@ -199,7 +196,6 @@ describe('phoneShouldHold', () => {
 });
 
 describe('installHeldLinkRelease', () => {
-  // Fails if a dismissed PiP window releases at once, or sn:pip-closed releases on its own.
   it('releases on every visibility change and on sn:pip unless the window was dismissed', () => {
     const release = vi.fn();
     const cleanup = installHeldLinkRelease(release);
@@ -228,7 +224,6 @@ describe('installWarmTaps', () => {
   const w = () => env.win as unknown as Handlers;
   const doorsSpy = () => ({ channelTap: vi.fn(), mentionTap: vi.fn(), whisperTap: vi.fn() });
 
-  // Fails if a warm tap leaves its stash behind (a later mount would open it again).
   it('takes its own stash, then hands the value and its time to the door', () => {
     const doors = doorsSpy();
     const cleanup = installWarmTaps(doors);
@@ -246,7 +241,6 @@ describe('installWarmTaps', () => {
     expect(w().__SN_OPEN_CHANNEL__).toBeUndefined();
   });
 
-  // Fails if a hand-over opens a tap the mount already opened.
   it('opens nothing for a tap the mount already took', () => {
     const p = phone();
     const cleanup = installWarmTaps(p.doors);
@@ -258,7 +252,6 @@ describe('installWarmTaps', () => {
     cleanup();
   });
 
-  // Fails if an older hand-over clears a newer tap's stash or opens over it.
   it('an older hand-over leaves a newer stash for its own hand-over', () => {
     const doors = doorsSpy();
     const cleanup = installWarmTaps(doors);

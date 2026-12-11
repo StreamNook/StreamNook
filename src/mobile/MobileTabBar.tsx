@@ -1,9 +1,6 @@
-// Floating glass pill tab bar: detached from the bottom edge, riding above the
-// gesture inset. The same object as desktop Home's floating strip: the whole
-// bar wears the glaze, and the selected tab is a darker pill set into it that
-// glides between tabs. The You tab becomes your picture once signed in. Under
-// the bar, a floor of the page's own background fades content out instead of
-// letting it show through the glass.
+// Floating glass pill tab bar riding above the gesture inset, the same object
+// as desktop Home's floating strip. Under it, a floor of the page's own
+// background fades content out instead of letting it show through the glass.
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ChatsCircle, Compass, Heart, Package, UserCircle } from 'phosphor-react';
@@ -22,21 +19,17 @@ const TABS: { id: MobileTab; label: string; Icon: typeof Heart }[] = [
   { id: 'you', label: 'You', Icon: UserCircle },
 ];
 
-/** The icon canvas, the size the other tabs' glyphs take. */
 const CANVAS = 26;
 /** A filled circle reads larger than an outline glyph of the same box, so the
  *  plain picture is a touch smaller than the canvas. */
 const PLAIN = 24;
-/** Selected: a ring at the canvas edge, a gap, the picture inside. */
 const RING = 1.5;
 const GAP = 1.5;
 
 /**
- * The picture your You card shows: your 7TV still when you have one, else
- * your Twitch picture. Read through the same store the You card fills (the
- * saved identity first, then fresh), so the two never disagree and nothing is
- * fetched twice. Answers null until the identity has had its say, so a cold
- * start does not flash the Twitch picture before the 7TV one.
+ * Read through the same store the You card fills, so the two never disagree and
+ * nothing is fetched twice. Answers null until the identity has had its say, so
+ * a cold start does not flash the Twitch picture before the 7TV one.
  */
 function useYouPicture(): { userId: string; url: string | null } {
   const userId = useAppStore((s) => s.currentUser?.user_id ?? '');
@@ -67,9 +60,8 @@ function useYouPicture(): { userId: string; url: string | null } {
   return { userId, url: resolved ? still || twitchPicture : null };
 }
 
-/** Your picture in the You tab, or the person glyph until it has loaded. A new
- *  picture replaces the old one only once it is decoded, so the icon never
- *  flashes empty. */
+/** A new picture replaces the old one only once it is decoded, so the icon
+ *  never flashes empty. */
 const YouTabIcon: React.FC<{ selected: boolean }> = ({ selected }) => {
   const { userId, url } = useYouPicture();
   const [shown, setShown] = useState<{ userId: string; url: string } | null>(null);
@@ -122,7 +114,6 @@ export const MobileTabBar: React.FC<{
   const t = useT();
   const activeTab = useMobileNavStore((s) => s.activeTab);
   const setTab = useMobileNavStore((s) => s.setTab);
-  // Unread mentions across your chats, counted by Rust.
   const mentions = useChatTabsStore((s) => s.mentionTotal);
 
   return (
@@ -133,9 +124,6 @@ export const MobileTabBar: React.FC<{
         style={{ visibility: hidden || !floor ? 'hidden' : undefined }}
       />
       <nav
-        // The dock glaze: clear glass with a light blur and a thin black film,
-        // tuned on a phone over a bright thumbnail grid. It still rides the
-        // Glassiness slider.
         className="fixed z-30 mx-auto max-w-[520px] chrome-glaze chrome-glaze--dock px-1.5"
         style={{
           visibility: hidden ? 'hidden' : undefined,
@@ -161,11 +149,8 @@ export const MobileTabBar: React.FC<{
                 aria-current={active ? 'page' : undefined}
                 aria-label={id === 'chats' && mentions > 0 ? `${shownLabel}, ${mentions}` : shownLabel}
               >
-                {/* Icons only (with five tabs, "Following" spilled out
-                    of the selection's fill). The name stays the button's
-                    accessible label. The selected pill is sized to the icon,
-                    one per tab at even spacing, and glides between tabs on one
-                    shared layoutId, the way the desktop strip's highlight does. */}
+                {/* Icons only (with five tabs, "Following" spilled out of the
+                    selection's fill); the name stays the accessible label. */}
                 <span className="relative flex items-center justify-center w-[56px] h-[44px]">
                   {active && (
                     <motion.span
@@ -195,7 +180,6 @@ export const MobileTabBar: React.FC<{
           })}
         </div>
       </nav>
-      {/* The keyboard's way down on every screen (it never closes on scroll). */}
       <KeyboardDismiss />
     </>
   );

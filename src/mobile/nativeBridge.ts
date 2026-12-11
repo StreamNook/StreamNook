@@ -304,8 +304,6 @@ export function shareText(text: string, subject = ''): boolean {
   return false;
 }
 
-// ---- Notifications --------------------------------------------------------
-//
 // The notification plugin only knows about the runtime permission. Two other
 // states silence notifications just as completely and it cannot see either: the
 // app-level switch in system settings, and a single category set to
@@ -370,8 +368,6 @@ export function openChannelSettings(id: string): void {
     /* bridge absent */
   }
 }
-
-// ---- Background delivery --------------------------------------------------
 
 /**
  * Whether the app is exempt from battery optimisation.

@@ -6,7 +6,6 @@ import { invoke } from '@tauri-apps/api/core';
 import type { BadgeArt } from '../../services/badgeStanding';
 
 export interface CampaignChannel {
-  /** The broadcaster's Twitch user id. */
   id: string;
   name: string;
 }

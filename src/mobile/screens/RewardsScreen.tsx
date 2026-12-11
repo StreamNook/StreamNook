@@ -1,8 +1,5 @@
 // Rewards: drops and badges, the two things you earn by watching.
 //
-// Named Activity until it was pointed out that the word describes neither of
-// the things on it. Both tabs are collections of rewards, so the tab says that.
-//
 // Both segments are built in Rust and shared with the iPhone app: the Drops
 // segment (`get_rewards_drops`, services/rewards_drops.rs: grouping, order,
 // search, every row's words) and the badge wall (`get_badge_wall`,
@@ -127,7 +124,6 @@ let approvalAskedThisRun = false;
 /** The placeholder a badge link opens at once, in desktop's slot shape: the key, where its read stands, the read's
  *  number, and the Try again mark of a read the person started. */
 type LinkedBadgeSheet = Extract<SelectedBadge, { kind: 'link' }>;
-/** What the badge sheet shows: a tile, or a link's placeholder until its read fills it. */
 type BadgeDetail = BadgeTile | LinkedBadgeSheet;
 type LinkReadAnswer = { kind: 'tile'; tile: BadgeTile } | { kind: 'link'; key: string; state: 'missing' | 'failed' };
 
@@ -592,7 +588,6 @@ export const RewardsScreen: React.FC = () => {
       else next.add(key);
       return next;
     });
-  // A search opens everything it matched.
   const isGroupOpen = (key: string) => !!q || openGroups.has(key) || key === focusGroup;
 
   const inProgressGroups = drops?.in_progress ?? [];
@@ -858,7 +853,6 @@ export const RewardsScreen: React.FC = () => {
         </div>
       </PullToRefresh>
 
-      {/* Badge detail: art, status, how it is earned and when. */}
       <MobileSheet open={!!badgeDetail} onClose={() => setBadgeDetail(null)} maxHeightFraction={0.8}>
         {isLinkSheet(badgeDetail) && (
           <LinkedBadgeBody sheet={badgeDetail} onRetry={() => retryBadgeLink(badgeDetail.key)} />
@@ -984,7 +978,6 @@ export const RewardsScreen: React.FC = () => {
             <div className="flex flex-col items-center gap-1 text-center pt-2 pb-2">
               <h2 className="text-[16px] font-semibold text-textPrimary leading-snug">{campaignDetail.name}</h2>
               <div className="text-[12.5px] text-textMuted tabular-nums">
-                {/* The game opens its category when the campaign counts in one. */}
                 {campaignDetail.find_stream && campaignDetail.game_name ? (
                   <button
                     onClick={() => browsePlace(campaignDetail.find_stream!)}
@@ -1020,7 +1013,6 @@ export const RewardsScreen: React.FC = () => {
               </button>
             )}
 
-            {/* Who is live on it now, a stream card each. */}
             {liveInCampaign.length > 0 && (
               <div className="flex flex-col gap-1.5 my-1.5">
                 {/* On the cards' content edge (their px-3). */}
@@ -1031,7 +1023,6 @@ export const RewardsScreen: React.FC = () => {
               </div>
             )}
 
-            {/* Where it can be earned: collapsed, each name a row to tap and watch. */}
             {campaignDetail.channels.length > 0 &&
               (() => {
                 const channelsOpen = channelsOpenFor === campaignDetail.id;

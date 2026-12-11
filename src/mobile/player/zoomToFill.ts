@@ -2,8 +2,7 @@
 // the landscape picture, the Player switch and its reset arrow all come here.
 // The page shows its choice at once and holds it while its writes are out;
 // once every write has settled the store leads again, so a change made
-// elsewhere (a reset, a restore) shows from then on. Ordering every settings
-// read and write is its own plan; this keeps to one field.
+// elsewhere (a reset, a restore) shows from then on.
 import { useSyncExternalStore } from 'react';
 import { useAppStore } from '../../stores/AppStore';
 import { setSettingsFields } from '../../utils/settingsFields';
@@ -33,14 +32,12 @@ export function currentZoomChoice(): boolean | null {
   return chosen;
 }
 
-/** Whether Zoom to fill is on, as this page shows it. */
 export function useZoomToFill(): boolean {
   const mine = useSyncExternalStore(subscribe, currentZoomChoice, currentZoomChoice);
   const stored = useAppStore((s) => s.settings?.video_player?.zoom_to_fill === true);
   return mine ?? stored;
 }
 
-/** Turn Zoom to fill on or off: shown at once, saved as one field. */
 export async function writeZoomToFill(want: boolean): Promise<void> {
   const n = ++seq;
   inFlight += 1;

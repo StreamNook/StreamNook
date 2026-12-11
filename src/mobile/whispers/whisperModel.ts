@@ -87,10 +87,6 @@ export function failureReason(err: unknown): string {
   return WHISPER_WORDS.fallbackReason;
 }
 
-// ---------------------------------------------------------------------------
-// The thread on screen
-// ---------------------------------------------------------------------------
-
 /** What the conversation view holds: the person, the loaded messages (oldest
  *  first, by Rust's order: time, then id), and how to reach older ones. */
 export interface ThreadState {
@@ -268,10 +264,6 @@ export function threadItems(messages: StoredWhisperMessage[], nowMs: number): Th
   });
   return out;
 }
-
-// ---------------------------------------------------------------------------
-// Unsent drafts
-// ---------------------------------------------------------------------------
 
 // Composer text typed and not sent, by account and conversation, so a thread
 // closed by a link (or by Back) brings its words back when it opens again.

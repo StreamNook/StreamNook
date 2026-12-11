@@ -23,7 +23,6 @@ import {
   themeVersion,
 } from '../../themes';
 
-/** The class on the element whose chat is over the video. */
 export const OVER_VIDEO_CLASS = 'sn-over-video';
 
 const lighten = (hex: string, percent: number): string => {
@@ -97,7 +96,6 @@ export const overVideoVars = (): Record<string, string> => {
 export const overVideoStyle = (themeDark: boolean): CSSProperties | undefined =>
   themeDark ? undefined : (overVideoVars() as CSSProperties);
 
-/** The applied theme's tone, following every theme change. */
 export const useThemeDark = (): boolean => useSyncExternalStore(subscribeTheme, isThemeDark, isThemeDark);
 
 /** `overVideoStyle` for chat that is over video right now (`on`), else nothing;

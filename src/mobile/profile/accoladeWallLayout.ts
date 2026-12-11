@@ -2,9 +2,7 @@
 // draws with these numbers.
 
 export const WALL = {
-  /** Medallions across. */
   columns: 5,
-  /** The panel's padding, per side. */
   pad: 14,
   /** The heading row, its gap to the grid included. */
   header: 28,
@@ -14,9 +12,7 @@ export const WALL = {
   cell: 76,
   /** Above the "Show all" row and above the progress bar. */
   sectionGap: 12,
-  /** The "Show all" row. */
   toggle: 44,
-  /** The progress bar. */
   progress: 6,
 } as const;
 

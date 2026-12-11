@@ -21,7 +21,6 @@ export interface PlatformOption<T extends string> {
   marks: ProviderId[];
 }
 
-/** An option of a `TitleMenu`: a platform's logos, or an icon. */
 export interface TitleMenuOption<T extends string> {
   value: T;
   label: string;
@@ -53,7 +52,6 @@ export const PlatformMarks: React.FC<{ marks: ProviderId[]; size?: number }> = (
 // The menu portals into <body>, outside .sn-mobile where --sn-safe-* live.
 const SAFE_R = 'var(--sn-inset-r, env(safe-area-inset-right, 0px))';
 
-/** The platform choice: a `TitleMenu` of platform logos. */
 export function PlatformMenu<T extends string>(props: {
   options: PlatformOption<T>[];
   value: T;
@@ -90,7 +88,6 @@ export function TitleMenu<T extends string>({
 
   const close = useCallback(() => setOpen(false), []);
 
-  // Android back closes the menu before it leaves the screen, as it does a sheet.
   useEffect(() => {
     if (!open) return;
     pushSheet(menuId);
@@ -129,8 +126,6 @@ export function TitleMenu<T extends string>({
             close();
             return;
           }
-          // Hung from the trigger's measured edge, so it lines up with the logo
-          // on any title row without each screen passing a position.
           const r = trigger.current?.getBoundingClientRect();
           if (!r) return;
           setAnchor({ top: r.bottom + 4, right: Math.max(0, window.innerWidth - r.right) });
@@ -181,8 +176,6 @@ export function TitleMenu<T extends string>({
                       onClick={() => pick(o.value)}
                       className="sn-menu-row"
                     >
-                      {/* A fixed slot, so the pair and the single marks put
-                          their labels on one line. */}
                       <span className="flex w-[30px] shrink-0 items-center justify-center">
                         <OptionMark option={o} size={size} />
                       </span>
