@@ -31,6 +31,7 @@ vi.mock('../stores/chatConnectionStore', () => ({
   injectSystemMessage: (...a: unknown[]) => injectSystemMessage(...a),
   sendChannelMessage: (...a: unknown[]) => sendChannelMessage(...a),
   hardRefreshChannel: (...a: unknown[]) => hardRefreshChannel(...(a as [])),
+  setOwnAccountIds: vi.fn(),
   systemSourceFor: () => undefined,
 }));
 vi.mock('./logger', () => ({ Logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() } }));
@@ -43,7 +44,15 @@ for (const name of ['streamnook-clear-local-chat', 'streamnook-open-user-card'])
 }
 
 import { handleSlashCommand, type SlashOutcome } from './commandHandler';
-import { COMMAND_ALIASES, COMMAND_DEFINITIONS, RESERVED_TRIGGERS, rankCommandMatches, resolveCommandAlias } from './chatCommands';
+import {
+  COMMAND_ALIASES,
+  COMMAND_DEFINITIONS,
+  RESERVED_TRIGGERS,
+  customCommandWins,
+  rankCommandMatches,
+  resolveCommandAlias,
+} from './chatCommands';
+import { useSendAccountStore } from '../stores/sendAccountStore';
 
 const outcome = (patch: Partial<SlashOutcome>): SlashOutcome => ({
   handled: true,
@@ -66,10 +75,11 @@ beforeEach(() => {
   hardRefreshChannel.mockClear();
   send.mockReset();
   dispatched.length = 0;
+  useSendAccountStore.setState({ accounts: [], sendAsId: null });
 });
 
 describe('the hand-off to Rust', () => {
-  it('passes the whole line with the room, its id and the platform', async () => {
+  it('passes the whole line with the room, its id, platform and active account', async () => {
     answer(outcome({}));
     await handleSlashCommand('/SPAM 20  two  spaces --delay 200', '123', 'somechan', send);
     expect(invoke).toHaveBeenCalledWith('run_slash_command', {
@@ -78,6 +88,18 @@ describe('the hand-off to Rust', () => {
       text: '/SPAM 20  two  spaces --delay 200',
       depth: 0,
       platform: 'desktop',
+      accountId: null,
+    });
+
+    useSendAccountStore.setState({ sendAsId: 'alt-999' });
+    await handleSlashCommand('/add peepoHey', '123', 'somechan', send);
+    expect(invoke).toHaveBeenLastCalledWith('run_slash_command', {
+      channel: 'somechan',
+      broadcasterId: '123',
+      text: '/add peepoHey',
+      depth: 0,
+      platform: 'desktop',
+      accountId: 'alt-999',
     });
   });
 
@@ -199,5 +221,16 @@ describe('the command table the autocomplete reads', () => {
     const ban = rankCommandMatches(list, 'ban').map((c) => `${c.category}:${c.name}`);
     expect(ban.slice(0, 2)).toEqual(['Moderator:ban', 'Custom:ban']);
     expect(rankCommandMatches(COMMAND_DEFINITIONS, 'pol').map((c) => c.name)).toEqual(['poll']);
+  });
+
+  it('registers 7TV editor shortcuts under Everyone and yields to custom commands', () => {
+    for (const name of ['add', 'remove', 'alias']) {
+      const def = COMMAND_DEFINITIONS.find((c) => c.name === name);
+      expect(def?.category).toBe('Everyone');
+      expect(def?.requiresSevenTvEditor).toBe(true);
+      expect(customCommandWins(name)).toBe(true);
+    }
+    const sevenTv = COMMAND_DEFINITIONS.find((c) => c.name === '7tv');
+    expect(sevenTv?.usage).toContain('alias');
   });
 });

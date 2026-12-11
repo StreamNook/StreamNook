@@ -3627,6 +3627,23 @@ const ChatSettings = ({
             }
           />
         )}
+        {!IS_MOBILE && (
+          <SettingsRow
+            title="Live picker search"
+            onReset={resetFor(['chat_input.emote_picker_live_search', true])}
+            description="Filters the open emote picker as you type in the message box. Picking an emote replaces the word you were typing."
+            control={
+              <Toggle
+                enabled={settings.chat_input?.emote_picker_live_search ?? true}
+                onChange={() =>
+                  setInput({
+                    emote_picker_live_search: !(settings.chat_input?.emote_picker_live_search ?? true),
+                  })
+                }
+              />
+            }
+          />
+        )}
         {!IS_MOBILE &&
           ((settings.chat_input?.emote_colon_search_enabled ?? true) ||
             (settings.chat_input?.emote_suggest_on_type ?? false)) && (

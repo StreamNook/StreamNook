@@ -3152,6 +3152,7 @@ pub fn run() {
             // 7TV commands
             seventv_graphql,
             seventv_graphql_authed,
+            seventv_is_editor_for_channel,
             // 7TV Cosmetics commands (paints/badges apply + auth — kept on mobile)
             get_seventv_auth_status,
             get_seventv_login_url,

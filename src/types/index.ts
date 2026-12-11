@@ -1342,6 +1342,7 @@ export interface ChatInputSettings {
   // Desktop: show matching emotes automatically while typing plain words (3+ chars),
   // without needing a leading ":" first (SN-764). Defaults to off.
   emote_suggest_on_type?: boolean;
+  emote_picker_live_search?: boolean;
   // Scale the chat input box text to match `chat_design.font_size` (SN-764). Defaults to off.
   match_chat_font_size?: boolean;
   // Show a compact preview of recognized emotes typed in the chat input box (SN-764). Defaults to on.

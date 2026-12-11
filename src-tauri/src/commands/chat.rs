@@ -1363,7 +1363,7 @@ pub async fn build_own_chat_message(
 /// commands, filtered by `query`. `platform` "desktop" keeps the
 /// desktop-only commands a phone leaves out.
 #[tauri::command]
-pub fn command_catalog(
+pub async fn command_catalog(
     channel: String,
     platform: Option<String>,
     query: Option<String>,
@@ -1374,12 +1374,20 @@ pub fn command_catalog(
         let settings = state.settings.lock().map_err(|e| e.to_string())?;
         crate::services::command_catalog::user_commands(settings.extra.get("chat_commands"))
     };
-    let key = channel.trim().trim_start_matches('#').to_lowercase();
+    let trimmed = channel.trim().trim_start_matches('#');
+    let is_twitch = !trimmed.is_empty() && !trimmed.contains(':');
+    let key = trimmed.to_lowercase();
     let role = crate::services::chat_send_limiter::budget(&key).role;
+    let is_seventv_editor = if is_twitch {
+        crate::commands::seventv_cosmetics::is_seventv_editor_for_channel(&key, None, None).await
+    } else {
+        false
+    };
     Ok(crate::services::command_catalog::catalog(
         platform.as_deref() != Some("desktop"),
         matches!(role, Role::Moderator | Role::Broadcaster),
         matches!(role, Role::Broadcaster),
+        is_seventv_editor,
         &own,
         query.as_deref().unwrap_or_default(),
     ))

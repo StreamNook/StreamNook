@@ -574,6 +574,10 @@ export interface EmotePickerPanelProps {
   onClose: () => void;
   /** The button that opens it: pressing it is its own toggle, not an outside press. */
   ignoreRef?: RefObject<HTMLElement | null>;
+  /** The chat composer element: clicking or typing inside it keeps the picker open. */
+  composerRef?: RefObject<HTMLElement | null>;
+  /** Live search term mirrored from the chat composer when the picker's own search is empty. */
+  externalQuery?: string;
   emotes: EmoteSet | null;
   isTwitch: boolean;
   isKick: boolean;
@@ -587,7 +591,7 @@ export interface EmotePickerPanelProps {
   channelId?: string;
   channelLogin?: string;
   isLoadingEmotes?: boolean;
-  onInsert: (text: string) => void;
+  onInsert: (text: string, meta?: { fromExternalQuery?: boolean }) => void;
   onManageEmotes?: () => void;
   /** Moves the menu into a window of its own beside the chat. Absent where
    *  it cannot pop out (a phone, or already popped out). */
@@ -623,6 +627,8 @@ function EmotePickerPanelView({
   open,
   onClose,
   ignoreRef,
+  composerRef,
+  externalQuery,
   emotes,
   isTwitch,
   isKick,
@@ -692,9 +698,6 @@ function EmotePickerPanelView({
   // next one lands, so narrowing a search never flickers.
   const [searchResult, setSearchResult] = useState<(EmoteMatchResult & { query: string }) | null>(null);
   const onSearchChange = (next: string) => {
-    // A fresh search looks everywhere, except from the Emoji tab, where the
-    // person is plainly after an emoji.
-    if (!searchQuery.trim() && next.trim()) setSearchScope(selectedProvider === 'emoji' ? 'emoji' : 'all');
     setSearchQuery(next);
   };
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -703,7 +706,7 @@ function EmotePickerPanelView({
   const panelRef = useRef<HTMLDivElement>(null);
   useFitAbove(panelRef, open && !className, PANEL_MAX_PX);
   // A press anywhere else closes it, the expanded Commands dialog included as inside.
-  const markInside = useOutsidePress(open, [panelRef, ignoreRef], onClose);
+  const markInside = useOutsidePress(open, [panelRef, ignoreRef, composerRef], onClose);
   // Emotes animate only while the list is at rest, like the chat's own
   // "Animate emotes" setting allows: during a scroll every cell going past
   // draws its first frame, so a fling never decodes hundreds of animations.
@@ -816,12 +819,31 @@ function EmotePickerPanelView({
   // (`emote_picker`), asked again whenever the tab, the search, the room's set
   // or your favorites change. YouTube emoji are not in Rust's set yet, so the
   // YouTube tab still groups its own below.
+  type Section = 'emotes' | 'gifs' | 'images' | 'commands';
+  const section: Section =
+    detour === 'commands' && commands
+      ? 'commands'
+      : detour === 'images' && imagesOn
+        ? 'images'
+        : selectedProvider === 'gifs'
+          ? 'gifs'
+          : 'emotes';
+  const ownQuery = searchQuery.trim();
+  const trimmedExternalQuery = externalQuery?.trim() ?? '';
+  const usingExternalQuery = !ownQuery && trimmedExternalQuery.length > 0 && section === 'emotes';
+  const effectiveQuery = ownQuery || (usingExternalQuery ? trimmedExternalQuery : '');
+  const [seenEffectiveQuery, setSeenEffectiveQuery] = useState(effectiveQuery);
+  if (effectiveQuery !== seenEffectiveQuery) {
+    const wasEmpty = seenEffectiveQuery.length === 0;
+    setSeenEffectiveQuery(effectiveQuery);
+    if (wasEmpty && effectiveQuery.length > 0) {
+      setSearchScope(selectedProvider === 'emoji' ? 'emoji' : 'all');
+    }
+  }
+
   const rustTab = selectedProvider !== 'emoji' && selectedProvider !== 'gifs' && selectedProvider !== 'youtube';
-  const trimmedQuery = searchQuery.trim();
-  // A typed query searches every source (below), so the tab's own answer is
-  // only ever asked for unfiltered.
-  const searching = trimmedQuery.length > 0 && selectedProvider !== 'gifs';
-  const pickerQuery = rustTab && !searching ? searchQuery : '';
+  const searching = effectiveQuery.length > 0 && selectedProvider !== 'gifs';
+  const pickerQuery = rustTab && !searching ? effectiveQuery : '';
   const [favoritesVersion, setFavoritesVersion] = useState(0);
   const [usageVersion, setUsageVersion] = useState(0);
   useEffect(() => {
@@ -884,19 +906,19 @@ function EmotePickerPanelView({
     let alive = true;
     const timer = setTimeout(() => {
       const ask = matchTarget
-        ? matchEmotes(matchTarget, trimmedQuery, 'search', { limit: SEARCH_LIMIT, picker: true })
+        ? matchEmotes(matchTarget, effectiveQuery, 'search', { limit: SEARCH_LIMIT, picker: true })
         : Promise.resolve(null);
       void ask.then((res) => {
         if (!alive) return;
-        const result = res && res.ready ? res : localSearch(emotes, trimmedQuery);
-        setSearchResult({ ...result, query: trimmedQuery });
+        const result = res && res.ready ? res : localSearch(emotes, effectiveQuery);
+        setSearchResult({ ...result, query: effectiveQuery });
       });
     }, 40);
     return () => {
       alive = false;
       clearTimeout(timer);
     };
-  }, [open, searching, trimmedQuery, matchTarget, emotes]);
+  }, [open, searching, effectiveQuery, matchTarget, emotes]);
 
   // Channel emotes your own 7TV personal emote of the same name replaces when
   // you type them, so the search results can say so (the tabs' cells carry it
@@ -949,7 +971,7 @@ function EmotePickerPanelView({
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
-  }, [selectedProvider, searchQuery]);
+  }, [selectedProvider, effectiveQuery]);
 
   const [emojiData, setEmojiData] = useState<EmojiData | null>(emojiDataCache);
   useEffect(() => {
@@ -971,7 +993,7 @@ function EmotePickerPanelView({
   // itself when one is pasted in. Categories left empty are dropped.
   const emojiSections = useMemo((): [string, string[]][] => {
     if (!emojiData) return [];
-    const query = searchQuery.trim().toLowerCase();
+    const query = effectiveQuery.toLowerCase();
     return Object.entries(emojiData.EMOJI_CATEGORIES)
       .map(([category, emojis]): [string, string[]] =>
         !query || category.toLowerCase().includes(query)
@@ -986,7 +1008,7 @@ function EmotePickerPanelView({
             ],
       )
       .filter(([, emojis]) => emojis.length > 0);
-  }, [emojiData, searchQuery]);
+  }, [emojiData, effectiveQuery]);
   // The same matches as one list, for the cross-source search results.
   const filteredEmojis = useMemo(
     () => emojiSections.flatMap(([category, emojis]) => emojis.map((emoji) => ({ emoji, category }))),
@@ -1009,10 +1031,10 @@ function EmotePickerPanelView({
   const youtubeEmotes = useMemo((): Emote[] => {
     if (selectedProvider !== 'youtube') return [];
     const all = emotes?.youtube ?? [];
-    if (!searchQuery) return all;
-    const query = searchQuery.toLowerCase();
+    if (!effectiveQuery) return all;
+    const query = effectiveQuery.toLowerCase();
     return all.filter((e) => e.name.toLowerCase().includes(query));
-  }, [selectedProvider, emotes, searchQuery]);
+  }, [selectedProvider, emotes, effectiveQuery]);
 
   // Two sections, fixed order: the channel's own emoji first (the reason anyone
   // opens this tab), then YouTube's shared live-chat set. `emote_type` is set
@@ -1112,15 +1134,6 @@ function EmotePickerPanelView({
     return rustTabCount(tab);
   };
 
-  type Section = 'emotes' | 'gifs' | 'images' | 'commands';
-  const section: Section =
-    detour === 'commands' && commands
-      ? 'commands'
-      : detour === 'images' && imagesOn
-        ? 'images'
-        : selectedProvider === 'gifs'
-          ? 'gifs'
-          : 'emotes';
   const pickSection = (next: Section) => {
     setDetour(next === 'commands' || next === 'images' ? next : null);
     if (next === 'gifs' && selectedProvider !== 'gifs') {
@@ -1166,7 +1179,7 @@ function EmotePickerPanelView({
   const renderEmojiButton = (emoji: string, key: string) => (
     <Tooltip key={key} content={emoji}>
       <button
-        onClick={() => onInsert(emoji)}
+        onClick={() => onInsert(emoji, { fromExternalQuery: usingExternalQuery })}
         // An emoji with no image falls back to its character (onError below).
         // On the phone that text gets the image's 24px box, not the panel's
         // inherited size.
@@ -1211,7 +1224,7 @@ function EmotePickerPanelView({
       return (
         <div className="flex items-center justify-center h-32 px-6">
           <p className="text-xs text-textSecondary text-center leading-relaxed">
-            {searchScope === 'emoji' ? 'No emoji found' : `No emotes found for "${trimmedQuery}"`}
+            {searchScope === 'emoji' ? 'No emoji found' : `No emotes found for "${effectiveQuery}"`}
           </p>
         </div>
       );
@@ -1242,7 +1255,7 @@ function EmotePickerPanelView({
                           isFavorited={isFavorited}
                           still={still}
                           replacedBy={emote.provider !== 'twitch' ? overrides?.get(emote.name) : undefined}
-                          onInsert={() => onInsert(emote.insertText ?? emote.name)}
+                          onInsert={() => onInsert(emote.insertText ?? emote.name, { fromExternalQuery: usingExternalQuery })}
                           onToggleFavorite={() => void toggleFavorite(emote, isFavorited)}
                           channelLogin={channelLogin}
                           channelId={channelId}
@@ -1311,7 +1324,7 @@ function EmotePickerPanelView({
       }}
     >
       {section === 'commands' && commands && <CommandBrowser {...commands} onClose={onClose} />}
-      {section === 'images' && <ImageUploadSection onInsert={onInsert} />}
+      {section === 'images' && <ImageUploadSection onInsert={(link) => onInsert(link)} />}
       {/* Kept mounted (only hidden) under Commands and Images, so the grid's
           scroll listener and lazy blocks survive a trip there and back. */}
       <div
@@ -1364,6 +1377,16 @@ function EmotePickerPanelView({
             </Tooltip>
           )}
         </div>
+        {usingExternalQuery && (
+          <div
+            data-testid="live-picker-search-bar"
+            className="mt-1.5 flex items-center gap-1.5 px-1 text-[11px] text-textSecondary"
+          >
+            <span className="truncate">
+              Filtering from chat: <span className="font-medium text-textPrimary">{trimmedExternalQuery}</span>
+            </span>
+          </div>
+        )}
         {section === 'emotes' && (
         <div ref={setTabRowEl} className={`sn-emote-tabs flex gap-1 ${IS_MOBILE ? 'mt-1.5' : 'mt-2'}`}>
           {searching && (
@@ -1606,7 +1629,7 @@ function EmotePickerPanelView({
           ) : (
             <div className="flex items-center justify-center h-32 px-6">
               <p className="text-xs text-textSecondary text-center leading-relaxed">
-                {selectedProvider === 'youtube' && !searchQuery
+                {selectedProvider === 'youtube' && !effectiveQuery
                   ? 'Connect your YouTube account to see this channel’s emoji. Until then, only emoji posted in chat appear here.'
                   : 'No emotes found'}
               </p>
@@ -1705,7 +1728,7 @@ function EmotePickerPanelView({
                                   </div>
                                 }
                               >
-                                <button onClick={() => onInsert(emote.insertText ?? emote.name)} className="flex flex-col items-center gap-1 p-1.5 hover:bg-glass rounded transition-colors w-full">
+                                <button onClick={() => onInsert(emote.insertText ?? emote.name, { fromExternalQuery: usingExternalQuery })} className="flex flex-col items-center gap-1 p-1.5 hover:bg-glass rounded transition-colors w-full">
                                   {isUnlistedBlurred ? (
                                     <span className="inline-flex items-center justify-center overflow-hidden rounded ring-1 ring-textPrimary/15">
                                       {cellImg}
@@ -1773,7 +1796,7 @@ function EmotePickerPanelView({
                                 isFavorited={isFavorited}
                                 still={still}
                                 replacedBy={emote.replaced_by}
-                                onInsert={() => onInsert(emote.insertText ?? emote.name)}
+                                onInsert={() => onInsert(emote.insertText ?? emote.name, { fromExternalQuery: usingExternalQuery })}
                                 onToggleFavorite={() => void toggleFavorite(emote, isFavorited)}
                                 channelLogin={channelLogin}
                                 channelId={channelId}

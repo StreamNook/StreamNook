@@ -105,6 +105,7 @@ import { useProviderEmoteStore } from '../stores/providerEmoteStore';
 import { usePlatformAccountStore } from '../stores/platformAccountStore';
 import { EmoteText, emoteWordMap, useTextEmotes, type TextEmotesTarget } from '../utils/emoteText';
 import { isImeComposing } from '../utils/imeComposing';
+import { extractLivePickerToken } from '../utils/livePickerQuery';
 import { syncComposerPlaceholder, trackComposerWidth } from '../utils/composerNarrow';
 import { usePausedNewCount } from '../hooks/usePausedNewCount';
 import { chatHold } from '../utils/hoverPause';
@@ -1574,6 +1575,7 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
     if (activeView === 'modroom' && !modRoomEligible) setActiveView('chat');
   }, [activeView, modRoomEligible, isTwitch]);
   const [showEmotePicker, setShowEmotePicker] = useState(false);
+  const [composerCaret, setComposerCaret] = useState(0);
   // The picker covers the pins' stack while it is open (chatSurfaceShown).
   useEffect(() => {
     if (!showEmotePicker) return;
@@ -3569,6 +3571,35 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
     broadcaster: !!isBroadcaster,
     pages: managerView ? managerView.pages.length : null,
   });
+  const sendAsId = useSendAccountStore((s) => s.sendAsId);
+  const sevenTvChannelLogin = (channelOverride?.user_login ?? currentStream?.user_login ?? '').trim().toLowerCase();
+  const sevenTvChannelId = channelOverride?.user_id ?? currentStream?.user_id ?? null;
+  const sevenTvEditorKey = isTwitch && sevenTvChannelLogin
+    ? `${sevenTvChannelLogin}|${sevenTvChannelId ?? ''}|${sendAsId ?? ''}|${twitchAccount ?? ''}`
+    : '';
+  const [sevenTvEditorState, setSevenTvEditorState] = useState<{ key: string; editor: boolean } | null>(null);
+  useEffect(() => {
+    if (!sevenTvEditorKey) return;
+    let cancelled = false;
+    void invoke<boolean>('seventv_is_editor_for_channel', {
+      channel: sevenTvChannelLogin,
+      channelId: sevenTvChannelId,
+      accountId: sendAsId ?? null,
+    })
+      .then((ok) => {
+        if (!cancelled) setSevenTvEditorState({ key: sevenTvEditorKey, editor: Boolean(ok) });
+      })
+      .catch(() => {
+        if (!cancelled) setSevenTvEditorState({ key: sevenTvEditorKey, editor: false });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sevenTvEditorKey, sevenTvChannelLogin, sevenTvChannelId, sendAsId]);
+  const isSevenTvEditor = Boolean(sevenTvEditorKey && sevenTvEditorState?.key === sevenTvEditorKey && sevenTvEditorState.editor);
+  const livePickerSearchEnabled = !IS_MOBILE && (settings.chat_input?.emote_picker_live_search ?? true);
+  const livePickerActive = showEmotePicker && !chatRestriction && livePickerSearchEnabled;
+  const activeLiveToken = livePickerActive ? extractLivePickerToken(messageInput, composerCaret) : null;
   // The Tools button's sections (chat/ChannelToolsMenu). The stream manager's
   // rows show wherever Rust says you manage; drops need the drops plugin,
   // since core earns natively on the watched channel with no automation
@@ -4698,6 +4729,7 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
           if (sendChannel && chatDrafts.get(sendChannel) === typedText) chatDrafts.delete(sendChannel);
         } else if (draftEdits.current === submittedEdit && inputRef.current.value === typedText) {
           setMessageInput('');
+          setComposerCaret(0);
           setReplyingTo(current => current === replySnapshot ? null : current);
         }
       };
@@ -4718,11 +4750,15 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
       };
       if (!keepInput && !pendingKey) {
         setMessageInput('');
+        setComposerCaret(0);
+        setShowEmotePicker(false);
         setReplyingTo(null);
         // Reset textarea height after sending
         if (inputRef.current) {
           inputRef.current.style.height = '36px';
         }
+      } else if (!keepInput) {
+        setShowEmotePicker(false);
       }
       inputRef.current?.focus({ preventScroll: true });
 
@@ -5190,6 +5226,13 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
       }
     }
     
+    if (e.key === 'Escape' && showEmotePicker) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeEmotePicker();
+      return;
+    }
+
     // Escape gives up a reply (an open menu above took its own Escape first),
     // the same as the reply's X: the reply and what was typed for it go (SN-264).
     if (e.key === 'Escape' && replyingTo) {
@@ -5444,11 +5487,14 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
     setHistoryIndex(-1);
 
     setMessageInput(value);
+    setComposerCaret(cursorPos);
 
     // Emote list: follow the word it was opened on, open on a colon, or
     // (when enabled on desktop) suggest emotes while typing plain words (SN-764).
     const caret = e.target.selectionStart ?? value.length;
-    if (emoteList?.source === 'tab') {
+    if (livePickerActive) {
+      if (emoteList) closeEmoteList();
+    } else if (emoteList?.source === 'tab') {
       const typed = value.slice(emoteList.anchor, caret);
       if (caret < emoteList.anchor || /\s/.test(typed)) closeEmoteList();
       else openEmoteList('tab', emoteList.anchor, typed);
@@ -5482,6 +5528,7 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
         // Filter commands based on roles, then append the user's own custom
         // commands. User commands are always available regardless of role.
         const availableCommands = COMMAND_DEFINITIONS.filter(cmd => {
+          if (cmd.requiresSevenTvEditor && (!isTwitch || !isSevenTvEditor)) return false;
           if (cmd.category === 'Everyone') return true;
           if (cmd.category === 'Moderator' || cmd.category === 'Chat Flow') return isModerator;
           if (cmd.category === 'Engagement' || cmd.category === 'Broadcaster') return isModerator || isBroadcaster;
@@ -5582,7 +5629,7 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
     setShowMentionAutocomplete(false);
     setMentionQuery('');
     setMentionStartPosition(null);
-  }, [mentionMatches, isModerator, isBroadcaster, manages, settings.chat_commands?.user_commands, settings.reminders?.reminders, settings.chat_input?.emote_colon_search_enabled, settings.chat_input?.emote_suggest_on_type, emoteTabState, emoteList, openEmoteList, closeEmoteList]);
+  }, [mentionMatches, isModerator, isBroadcaster, manages, isTwitch, isSevenTvEditor, livePickerActive, settings.chat_commands?.user_commands, settings.reminders?.reminders, settings.chat_input?.emote_colon_search_enabled, settings.chat_input?.emote_suggest_on_type, emoteTabState, emoteList, openEmoteList, closeEmoteList]);
 
   // The blur's delayed popup hides, cancelled when the box is focused again.
   const blurHideTimersRef = useRef<number[]>([]);
@@ -5600,6 +5647,7 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
   const handleInputSelect = (e: React.SyntheticEvent<HTMLTextAreaElement>) => {
     const ta = e.currentTarget;
     const caret = ta.selectionStart ?? ta.value.length;
+    setComposerCaret(caret);
     if (showMentionAutocomplete && mentionStartPosition !== null) {
       const word = ta.value.slice(mentionStartPosition + 1, caret);
       if (caret <= mentionStartPosition || ta.selectionStart !== ta.selectionEnd || /\s/.test(word)) {
@@ -5650,8 +5698,11 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
   // menu dims and locks what this channel does not allow, so the whole
   // command set stays discoverable.
   const browsableCommands = useMemo(
-    () => [...COMMAND_DEFINITIONS, ...buildUserCommandDefinitions(settings.chat_commands?.user_commands)],
-    [settings.chat_commands?.user_commands],
+    () => [
+      ...COMMAND_DEFINITIONS.filter((cmd) => !cmd.requiresSevenTvEditor || (isTwitch && isSevenTvEditor)),
+      ...buildUserCommandDefinitions(settings.chat_commands?.user_commands),
+    ],
+    [settings.chat_commands?.user_commands, isTwitch, isSevenTvEditor],
   );
 
   const insertCommand = useCallback((cmd: CommandDefinition) => {
@@ -5728,20 +5779,37 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
   // At the cursor, spaced from its neighbours. The textarea keeps its caret
   // while focus is elsewhere (the emote menu, or the popped-out one in another
   // window), so this lands where the viewer left off.
-  const insertEmote = (emoteName: string) => {
+  const insertEmote = (emoteName: string, meta?: { fromExternalQuery?: boolean }) => {
     const ta = inputRef.current;
     const value = ta?.value ?? messageInput;
-    const { text, caret } = insertAtCaret(
-      value,
-      ta?.selectionStart ?? value.length,
-      ta?.selectionEnd ?? value.length,
-      emoteName,
-    );
+    const caretPos = ta?.selectionStart ?? composerCaret;
+    const liveToken = meta?.fromExternalQuery && livePickerActive
+      ? extractLivePickerToken(value, caretPos)
+      : null;
+    let text: string;
+    let caret: number;
+    if (liveToken) {
+      const before = value.slice(0, liveToken.start);
+      const after = value.slice(liveToken.end);
+      const trail = after.startsWith(' ') ? '' : ' ';
+      text = `${before}${emoteName}${trail}${after}`;
+      caret = before.length + emoteName.length + 1;
+    } else {
+      ({ text, caret } = insertAtCaret(
+        value,
+        ta?.selectionStart ?? value.length,
+        ta?.selectionEnd ?? value.length,
+        emoteName,
+      ));
+    }
     // Committed before the caret is placed. A pick from the popped-out menu
     // arrives as a Tauri event, not a React one, so a plain state update renders
     // in a later task, and that commit would put the caret back at the end
     // after any timer had moved it.
-    flushSync(() => setMessageInput(text));
+    flushSync(() => {
+      setMessageInput(text);
+      setComposerCaret(caret);
+    });
     const el = inputRef.current;
     el?.focus({ preventScroll: true });
     el?.setSelectionRange(caret, caret);
@@ -6090,7 +6158,10 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
   useEffect(() => {
     pickerLatest.current = { insertEmote, popOutEmotes, insertCommand, streamUserId: currentStream?.user_id };
   });
-  const insertFromPicker = useCallback((text: string) => pickerLatest.current.insertEmote(text), []);
+  const insertFromPicker = useCallback(
+    (text: string, meta?: { fromExternalQuery?: boolean }) => pickerLatest.current.insertEmote(text, meta),
+    [],
+  );
   const popOutFromPicker = useCallback(() => {
     setShowEmotePicker(false);
     pickerLatest.current.popOutEmotes?.();
@@ -7034,6 +7105,8 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
                 open={showEmotePicker && !chatRestriction}
                 onClose={closeEmotePicker}
                 ignoreRef={emoteButtonRef}
+                composerRef={inputRef}
+                externalQuery={activeLiveToken?.token}
                 emotes={emotes}
                 isTwitch={isTwitch}
                 isKick={provider === 'kick'}
@@ -7460,13 +7533,20 @@ const ChatWidgetInner = ({ channelOverride, hypeTrainOverride, filterId: filterI
                         }}
                         buttonRef={emoteButtonRef}
                         onClick={() => {
-                          if (!showEmotePicker && isTwitch && emotes && emotes.twitch.length <= 15) {
+                          const nextOpen = !showEmotePicker;
+                          if (nextOpen && isTwitch && emotes && emotes.twitch.length <= 15) {
                             Logger.warn('[ChatWidget] Detected fallback emotes only. Retrying fetch before opening picker...');
                             if (currentStream) {
                               loadEmotes(currentStream.user_login, currentStream.user_id);
                             }
                           }
-                          setShowEmotePicker(!showEmotePicker);
+                          if (nextOpen) {
+                            closeEmoteList();
+                          }
+                          setShowEmotePicker(nextOpen);
+                          if (nextOpen && !IS_MOBILE) {
+                            inputRef.current?.focus({ preventScroll: true });
+                          }
                         }}
                         onShiftClickMoment={canMomentSend ? handleShiftClickMoment : undefined}
                         onMouseLeave={smiley.cycleEmoteSmiley}

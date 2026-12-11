@@ -342,6 +342,84 @@ pub async fn seventv_graphql_authed(
     .map_err(|e| e.to_string())
 }
 
+pub async fn is_seventv_editor_for_channel(
+    channel: &str,
+    channel_id: Option<&str>,
+    account_id: Option<&str>,
+) -> bool {
+    let trimmed = channel.trim().trim_start_matches('#');
+    if trimmed.contains(':') {
+        return false;
+    }
+    let login = trimmed.to_lowercase();
+    let cid = channel_id.map(str::trim).filter(|s| !s.is_empty());
+    if login.is_empty() && cid.is_none() {
+        return false;
+    }
+    if let Some(hit) = crate::services::seventv_auth_service::get_cached_editor_match(
+        account_id,
+        &login,
+        cid,
+    ) {
+        return hit;
+    }
+    let is_authed = match account_id.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(id) if !is_primary_account(id) => {
+            SevenTVAuthService::get_auth_status_for(id)
+                .await
+                .is_authenticated
+        }
+        _ => SevenTVAuthService::get_auth_status().await.is_authenticated,
+    };
+    if !is_authed {
+        return false;
+    }
+    let query = crate::services::slash_dispatch::seventv_editable_channels_query();
+    let Ok(res) = seventv_graphql_authed(
+        query,
+        None,
+        Some("EditableChannels".to_string()),
+        account_id.map(str::to_string),
+    )
+    .await
+    else {
+        return false;
+    };
+    if res
+        .get("errors")
+        .and_then(|e| e.as_array())
+        .is_some_and(|arr| !arr.is_empty())
+    {
+        return false;
+    }
+    let editable = crate::services::slash_dispatch::seventv_editable(&res["data"]);
+    let entries: Vec<crate::services::seventv_auth_service::SevenTvEditableEntry> = editable
+        .into_iter()
+        .filter(|ch| ch.manage_emotes)
+        .map(
+            |ch| crate::services::seventv_auth_service::SevenTvEditableEntry {
+                twitch_id: ch.twitch_id.filter(|s| !s.is_empty()),
+                username: ch.username.to_lowercase(),
+            },
+        )
+        .collect();
+    let matched = entries.iter().any(|ch| {
+        (!login.is_empty() && ch.username == login)
+            || (cid.is_some() && ch.twitch_id.as_deref() == cid)
+    });
+    crate::services::seventv_auth_service::set_editor_cache(account_id, entries);
+    matched
+}
+
+#[tauri::command]
+pub async fn seventv_is_editor_for_channel(
+    channel: String,
+    channel_id: Option<String>,
+    account_id: Option<String>,
+) -> bool {
+    is_seventv_editor_for_channel(&channel, channel_id.as_deref(), account_id.as_deref()).await
+}
+
 // ============================================================================
 // 7TV Cosmetics Commands
 // ============================================================================

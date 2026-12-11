@@ -8778,7 +8778,7 @@ mod chat_fixture_tests {
                 "chat_design": design,
                 "emotes": inputs["emotes"],
                 // What `command_catalog` answers a viewer on a phone.
-                "commands": crate::services::command_catalog::catalog(true, false, false, &[], ""),
+                "commands": crate::services::command_catalog::catalog(true, false, false, false, &[], ""),
                 "frames": frames,
             });
             std::fs::write(&path, serde_json::to_string_pretty(&fixture).unwrap() + "\n").expect("write fixtures");

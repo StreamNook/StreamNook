@@ -2040,6 +2040,8 @@ pub struct ChatInputSettings {
     /// (3+ characters) on desktop, without requiring a leading `:` (SN-764).
     #[serde(default)]
     pub emote_suggest_on_type: bool,
+    #[serde(default = "default_true")]
+    pub emote_picker_live_search: bool,
     /// The composer keys this struct does not name (placeholder, buttons,
     /// spellcheck, tab completion, ...), kept verbatim.
     #[serde(flatten)]
@@ -2057,6 +2059,7 @@ impl Default for ChatInputSettings {
             match_chat_font_size: false,
             show_emote_preview: true,
             emote_suggest_on_type: false,
+            emote_picker_live_search: true,
             extra: HashMap::new(),
         }
     }
@@ -5196,6 +5199,15 @@ mod backup_persistence_tests {
             assert_eq!(parsed.padding_style, valid);
             assert!(parsed.show_emote_modifier_text);
         }
+    }
+
+    #[test]
+    fn chat_input_emote_picker_live_search_defaults_true() {
+        assert!(ChatInputSettings::default().emote_picker_live_search);
+        let empty: ChatInputSettings = serde_json::from_str("{}").unwrap();
+        assert!(empty.emote_picker_live_search);
+        let disabled: ChatInputSettings = serde_json::from_str(r#"{"emote_picker_live_search": false}"#).unwrap();
+        assert!(!disabled.emote_picker_live_search);
     }
 }
 

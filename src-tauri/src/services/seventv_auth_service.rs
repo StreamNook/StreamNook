@@ -3,17 +3,94 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use crate::services::token_vault;
 use log::debug;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
 
 // 7TV API endpoint
 const SEVENTV_GQL_URL: &str = "https://7tv.io/v4/gql";
 const SEVENTV_TOKEN_FILE_NAME: &str = ".seventv_token";
+const EDITOR_CACHE_TTL: Duration = Duration::from_secs(300);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SevenTvEditableEntry {
+    pub twitch_id: Option<String>,
+    pub username: String,
+}
+
+struct EditorCacheEntry {
+    fetched_at: Instant,
+    channels: Vec<SevenTvEditableEntry>,
+}
 
 lazy_static::lazy_static! {
     static ref SEVENTV_TOKEN: Arc<RwLock<Option<StorableSevenTVToken>>> = Arc::new(RwLock::new(None));
+    static ref SEVENTV_EDITOR_CACHE: Mutex<HashMap<String, EditorCacheEntry>> = Mutex::new(HashMap::new());
+}
+
+fn editor_cache_key(account_id: Option<&str>) -> String {
+    match account_id.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(id)
+            if crate::services::account_store::AccountStore::primary()
+                .map(|p| p.user_id)
+                .as_deref()
+                != Some(id) =>
+        {
+            id.to_string()
+        }
+        _ => "primary".to_string(),
+    }
+}
+
+pub fn get_cached_editor_match(
+    account_id: Option<&str>,
+    channel_login: &str,
+    channel_id: Option<&str>,
+) -> Option<bool> {
+    let key = editor_cache_key(account_id);
+    let cache = SEVENTV_EDITOR_CACHE.lock().ok()?;
+    let entry = cache.get(&key)?;
+    if entry.fetched_at.elapsed() >= EDITOR_CACHE_TTL {
+        return None;
+    }
+    let login = channel_login.trim().trim_start_matches('#').to_lowercase();
+    let cid = channel_id.map(str::trim).filter(|s| !s.is_empty());
+    Some(entry.channels.iter().any(|ch| {
+        (!login.is_empty() && ch.username == login)
+            || (cid.is_some() && ch.twitch_id.as_deref() == cid)
+    }))
+}
+
+pub fn set_editor_cache(account_id: Option<&str>, channels: Vec<SevenTvEditableEntry>) {
+    let key = editor_cache_key(account_id);
+    if let Ok(mut cache) = SEVENTV_EDITOR_CACHE.lock() {
+        cache.insert(
+            key,
+            EditorCacheEntry {
+                fetched_at: Instant::now(),
+                channels,
+            },
+        );
+    }
+}
+
+pub fn invalidate_editor_cache(account_id: Option<&str>) {
+    let key = editor_cache_key(account_id);
+    if let Ok(mut cache) = SEVENTV_EDITOR_CACHE.lock() {
+        cache.remove(&key);
+        if let Some(raw) = account_id.map(str::trim).filter(|s| !s.is_empty()) {
+            cache.remove(raw);
+        }
+    }
+}
+
+pub fn clear_editor_cache() {
+    if let Ok(mut cache) = SEVENTV_EDITOR_CACHE.lock() {
+        cache.clear();
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -93,7 +170,9 @@ impl SevenTVAuthService {
         // Cache in memory
         let mut cached = SEVENTV_TOKEN.write().await;
         *cached = Some(storable_token);
+        drop(cached);
 
+        invalidate_editor_cache(None);
         debug!("[7TV_AUTH] 7TV token stored successfully");
         crate::services::account_roster::notify();
         Ok(())
@@ -285,7 +364,9 @@ impl SevenTVAuthService {
         // Clear memory cache
         let mut cached = SEVENTV_TOKEN.write().await;
         *cached = None;
+        drop(cached);
 
+        invalidate_editor_cache(None);
         debug!("[7TV_AUTH] 7TV logout complete - token cleared");
         crate::services::account_roster::notify();
         Ok(())
@@ -348,6 +429,7 @@ impl SevenTVAuthService {
             created_at: chrono::Utc::now().timestamp(),
         };
         token_vault::store_json(&Self::account_token_file_path(twitch_id)?, &token)?;
+        invalidate_editor_cache(Some(twitch_id));
         debug!("[7TV_AUTH] stored 7TV token for account {}", twitch_id);
         Ok(())
     }
@@ -377,6 +459,7 @@ impl SevenTVAuthService {
             token_vault::remove(&path)?;
             debug!("[7TV_AUTH] 7TV token deleted for account {}", twitch_id);
         }
+        invalidate_editor_cache(Some(twitch_id));
         Ok(())
     }
 
@@ -729,5 +812,36 @@ mod profile_picture_tests {
         assert_eq!(profile_picture_mime(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
         assert_eq!(profile_picture_mime(b"\0\0\0\x1cftypavif"), Some("image/avif"));
         assert_eq!(profile_picture_mime(b"<svg"), None);
+    }
+
+    #[test]
+    fn editor_cache_matches_by_login_or_twitch_id_and_invalidates_per_account() {
+        clear_editor_cache();
+        set_editor_cache(
+            None,
+            vec![SevenTvEditableEntry {
+                twitch_id: Some("42".into()),
+                username: "shroud".into(),
+            }],
+        );
+        set_editor_cache(
+            Some("alt-999"),
+            vec![SevenTvEditableEntry {
+                twitch_id: Some("77".into()),
+                username: "otherchan".into(),
+            }],
+        );
+        assert_eq!(get_cached_editor_match(None, "Shroud", None), Some(true));
+        assert_eq!(get_cached_editor_match(None, "unknown", Some("42")), Some(true));
+        assert_eq!(get_cached_editor_match(None, "otherchan", Some("77")), Some(false));
+        assert_eq!(get_cached_editor_match(Some("alt-999"), "otherchan", None), Some(true));
+        assert_eq!(get_cached_editor_match(Some("alt-999"), "", Some("77")), Some(true));
+
+        invalidate_editor_cache(Some("alt-999"));
+        assert_eq!(get_cached_editor_match(Some("alt-999"), "otherchan", None), None);
+        assert_eq!(get_cached_editor_match(None, "shroud", None), Some(true));
+
+        clear_editor_cache();
+        assert_eq!(get_cached_editor_match(None, "shroud", None), None);
     }
 }

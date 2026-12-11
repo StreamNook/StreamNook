@@ -1159,6 +1159,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Chat',
     section: 'Autocomplete',
     sectionId: 'settings-section-emote-tab-completion',
+    title: 'Live picker search',
+    description: 'Filters the open emote picker as you type in the message box. Picking an emote replaces the word you were typing. Emote picker, live search.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Autocomplete',
+    sectionId: 'settings-section-emote-tab-completion',
     title: 'Colon & suggestion matching',
     description: 'Starts With needs the emote to begin with what you typed; Contains matches it anywhere in the name when typing after a colon or inline.'
   },

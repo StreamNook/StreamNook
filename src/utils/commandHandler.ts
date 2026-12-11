@@ -6,6 +6,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../stores/AppStore';
 import { usePinStore } from '../stores/pinStore';
+import { useSendAccountStore } from '../stores/sendAccountStore';
 import { throwIfSlowModeRefused, TwitchSlowModeError } from '../stores/chatSlowModeStore';
 import { Logger } from './logger';
 import { IS_ANDROID, IS_MOBILE } from './platform';
@@ -36,12 +37,14 @@ const PLATFORM = IS_ANDROID ? 'android' : IS_MOBILE ? 'ios' : 'desktop';
 /** Ask Rust to run `text` typed in `channel` (a bare Twitch login, or a
  *  provider room key such as `kick:slug`). */
 export function runSlashCommand(text: string, broadcasterId: string, channel: string, depth = 0): Promise<SlashOutcome> {
+  const accountId = useSendAccountStore.getState().sendAsId ?? null;
   return invoke<SlashOutcome>('run_slash_command', {
     channel,
     broadcasterId,
     text,
     depth,
     platform: PLATFORM,
+    accountId,
   });
 }
 

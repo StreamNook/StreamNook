@@ -225,6 +225,7 @@ pub struct Ctx {
     /// The room's Twitch user id ("" when not known).
     pub broadcaster_id: String,
     pub platform: Platform,
+    pub account_id: Option<String>,
 }
 
 // ─────────────────────────── the command table ───────────────────────────
@@ -2665,7 +2666,13 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
             o.ui = Some(Ui::Speak { text: c.rest.to_string() });
         }
         "screenshot" => o.ui = Some(Ui::Screenshot),
-        "7tv" => seventv(c, o).await?,
+        "7tv" => {
+            let verb = c.arg(0).to_lowercase();
+            seventv(c, o, &verb, 1, "/7tv").await?;
+        }
+        "add" => seventv(c, o, "add", 0, "/add").await?,
+        "remove" => seventv(c, o, "remove", 0, "/remove").await?,
+        "alias" => seventv(c, o, "alias", 0, "/alias").await?,
         "emoteinfo" => {
             if login.is_empty() {
                 o.err("Open a channel first");
@@ -2842,6 +2849,7 @@ async fn extended(c: &Call<'_>, o: &mut Outcome) -> Result<bool, String> {
                 channel: user.login.to_lowercase(),
                 broadcaster_id: user.id,
                 platform: c.ctx.platform,
+                account_id: c.ctx.account_id.clone(),
             };
             let s = run_script_line(there, line, c.depth + 1).await;
             merge(o, s);
@@ -3263,15 +3271,46 @@ async fn set_favorite(
 
 // ─────────────────────────────── /7tv ───────────────────────────────
 
+const SEVENTV_SIGN_IN: &str = "Sign in to 7TV in Settings to manage emotes.";
 const SEVENTV_EXPIRED: &str = "Your 7TV session has expired. Reconnect your 7TV account.";
 const SEVENTV_IDENTITY: &str =
     "id mainConnection { platform platformId platformUsername platformDisplayName platformAvatarUrl } style { activeEmoteSetId }";
 
-async fn seventv_gql(b: &dyn Backend, query: String, variables: Value, op: &str) -> Result<Value, String> {
+pub fn seventv_editable_channels_query() -> String {
+    format!(
+        "query EditableChannels {{ users {{ me {{ {SEVENTV_IDENTITY} editorFor {{ state permissions {{ emoteSet {{ admin manage }} user {{ manageEditors }} }} user {{ {SEVENTV_IDENTITY} }} }} }} }} }}"
+    )
+}
+
+fn classify_seventv_error(msg: String) -> String {
+    if msg.contains("SESSION_EXPIRED") || msg.contains("LOGIN_REQUIRED") {
+        SEVENTV_EXPIRED.to_string()
+    } else if msg.contains("Not authenticated") || msg.contains("No 7TV token") {
+        SEVENTV_SIGN_IN.to_string()
+    } else {
+        msg
+    }
+}
+
+async fn seventv_gql(
+    b: &dyn Backend,
+    account_id: Option<&str>,
+    query: String,
+    variables: Value,
+    op: &str,
+) -> Result<Value, String> {
     let res = b
-        .invoke("seventv_graphql_authed", json!({ "query": query, "variables": variables, "operationName": op, "accountId": null }))
+        .invoke(
+            "seventv_graphql_authed",
+            json!({
+                "query": query,
+                "variables": variables,
+                "operationName": op,
+                "accountId": account_id,
+            }),
+        )
         .await
-        .map_err(|msg| if msg.contains("SESSION_EXPIRED") || msg.contains("Not authenticated") { SEVENTV_EXPIRED.to_string() } else { msg })?;
+        .map_err(classify_seventv_error)?;
     if let Some(first) = res["errors"].as_array().and_then(|e| e.first()) {
         if first["extensions"]["code"].as_str() == Some("LOGIN_REQUIRED") {
             return Err(SEVENTV_EXPIRED.to_string());
@@ -3310,7 +3349,7 @@ fn seventv_channel(u: &Value, manage_emotes: bool) -> SevenTvChannel {
     }
 }
 
-/// The signed-in 7TV user's own channel, then every channel they edit.
+/// The signed-in 7TV user's own channel, then every accepted channel they edit.
 pub fn seventv_editable(data: &Value) -> Vec<SevenTvChannel> {
     let me = &data["users"]["me"];
     if me.is_null() {
@@ -3318,7 +3357,7 @@ pub fn seventv_editable(data: &Value) -> Vec<SevenTvChannel> {
     }
     let mut out = vec![seventv_channel(me, true)];
     for ed in me["editorFor"].as_array().into_iter().flatten() {
-        if ed["user"].is_null() {
+        if ed["user"].is_null() || ed["state"].as_str() != Some("ACCEPTED") {
             continue;
         }
         let p = &ed["permissions"];
@@ -3330,21 +3369,56 @@ pub fn seventv_editable(data: &Value) -> Vec<SevenTvChannel> {
     out
 }
 
-/// (id, default name) of each directory emote in a search answer.
-fn seventv_search_rows(data: &Value) -> Vec<(String, String)> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SevenTvSearchRow {
+    id: String,
+    name: String,
+    animated: bool,
+    zero_width: bool,
+}
+
+fn seventv_search_rows(data: &Value) -> Vec<SevenTvSearchRow> {
     data["emotes"]["search"]["items"]
         .as_array()
         .into_iter()
         .flatten()
-        .map(|e| (e["id"].as_str().unwrap_or_default().to_string(), e["defaultName"].as_str().unwrap_or_default().to_string()))
+        .map(|e| {
+            let flags = &e["flags"];
+            SevenTvSearchRow {
+                id: e["id"].as_str().unwrap_or_default().to_string(),
+                name: e["defaultName"].as_str().unwrap_or_default().to_string(),
+                animated: flags["animated"].as_bool().unwrap_or(false),
+                zero_width: flags["defaultZeroWidth"].as_bool().unwrap_or(false),
+            }
+        })
         .collect()
 }
 
-async fn seventv_search(b: &dyn Backend, query: &str, per_page: u32) -> Result<Vec<(String, String)>, String> {
+fn format_seventv_search_row(row: &SevenTvSearchRow) -> String {
+    let mut tags = Vec::new();
+    if row.animated {
+        tags.push("[animated]");
+    }
+    if row.zero_width {
+        tags.push("[zero-width]");
+    }
+    if tags.is_empty() {
+        format!("{} ({})", row.name, row.id)
+    } else {
+        format!("{} {} ({})", row.name, tags.join(" "), row.id)
+    }
+}
+
+async fn seventv_search(
+    b: &dyn Backend,
+    account_id: Option<&str>,
+    query: &str,
+    per_page: u32,
+) -> Result<Vec<SevenTvSearchRow>, String> {
     let gql = "query SearchEmotes($query: String, $sort: Sort!, $filters: Filters, $page: Int, $perPage: Int) { emotes { search(query: $query, sort: $sort, filters: $filters, page: $page, perPage: $perPage) { items { id defaultName flags { animated defaultZeroWidth nsfw } owner { mainConnection { platformDisplayName platformUsername } } } totalCount pageCount } } }";
     let sort_by = if query.is_empty() { "TRENDING_WEEKLY" } else { "TOP_ALL_TIME" };
     let vars = json!({ "query": opt(query), "sort": { "sortBy": sort_by, "order": "DESCENDING" }, "filters": null, "page": 1, "perPage": per_page });
-    Ok(seventv_search_rows(&seventv_gql(b, gql.to_string(), vars, "SearchEmotes").await?))
+    Ok(seventv_search_rows(&seventv_gql(b, account_id, gql.to_string(), vars, "SearchEmotes").await?))
 }
 
 /// An emote id out of a raw id or a 7tv.app emote link.
@@ -3366,26 +3440,47 @@ fn emote_ref(emote_id: &str, alias: Option<&str>) -> Value {
     }
 }
 
-async fn seventv(c: &Call<'_>, o: &mut Outcome) -> Result<(), String> {
+async fn refresh_channel_emotes(b: &dyn Backend, login: &str, channel_id: Option<&str>, o: &mut Outcome) {
+    let non_empty_id = channel_id.map(str::trim).filter(|s| !s.is_empty());
+    let _ = b.invoke("refresh_emotes", json!({ "channel": login, "channelId": non_empty_id })).await;
+    o.ui = Some(Ui::RefreshEmotes);
+}
+
+async fn seventv(c: &Call<'_>, o: &mut Outcome, verb: &str, arg_offset: usize, cmd_prefix: &str) -> Result<(), String> {
     let b = c.b();
-    let verb = c.arg(0).to_lowercase();
+    let account_id = c.ctx.account_id.as_deref();
     if verb == "search" {
-        let q = c.from(1).trim().to_string();
+        let q = c.from(arg_offset).trim().to_string();
         if q.is_empty() {
-            ext_usage(o, "7tv", "/7tv search <name>");
+            o.info("Usage: /7tv search <name>");
             return Ok(());
         }
-        let rows = seventv_search(b, &q, 8).await?;
+        let rows = seventv_search(b, account_id, &q, 8).await?;
         if rows.is_empty() {
             o.say(format!("No 7TV emotes match \"{q}\"."));
         } else {
-            let list: Vec<String> = rows.iter().map(|(id, name)| format!("{name} ({id})")).collect();
+            let list: Vec<String> = rows.iter().map(format_seventv_search_row).collect();
             o.say(format!("7TV emotes for \"{q}\": {}. Add one with /7tv add <id>.", list.join(", ")));
         }
         return Ok(());
     }
-    if !["add", "remove", "rename"].contains(&verb.as_str()) {
-        ext_usage(o, "7tv", "/7tv <search|add|remove|rename> ...");
+    if !matches!(verb, "add" | "remove" | "rename" | "alias") {
+        ext_usage(o, "7tv", "/7tv <search|add|remove|rename|alias> ...");
+        return Ok(());
+    }
+    let usage_prefix = if arg_offset == 1 { format!("{cmd_prefix} {verb}") } else { cmd_prefix.to_string() };
+    if verb == "add" {
+        if c.arg(arg_offset).is_empty() {
+            o.info(format!("Usage: {usage_prefix} <link|id|name> [alias]"));
+            return Ok(());
+        }
+    } else if verb == "remove" {
+        if c.arg(arg_offset).is_empty() {
+            o.info(format!("Usage: {usage_prefix} <name>"));
+            return Ok(());
+        }
+    } else if c.arg(arg_offset).is_empty() || c.arg(arg_offset + 1).is_empty() {
+        o.info(format!("Usage: {usage_prefix} <old> <new>"));
         return Ok(());
     }
     let login = c.login().to_string();
@@ -3393,10 +3488,17 @@ async fn seventv(c: &Call<'_>, o: &mut Outcome) -> Result<(), String> {
         o.err("Open a channel first");
         return Ok(());
     }
-    let editable = format!(
-        "query EditableChannels {{ users {{ me {{ {SEVENTV_IDENTITY} editorFor {{ state permissions {{ emoteSet {{ admin manage }} user {{ manageEditors }} }} user {{ {SEVENTV_IDENTITY} }} }} }} }} }}"
-    );
-    let channels = seventv_editable(&seventv_gql(b, editable, Value::Null, "EditableChannels").await?);
+    let editable = seventv_editable_channels_query();
+    let channels = seventv_editable(&seventv_gql(b, account_id, editable, Value::Null, "EditableChannels").await?);
+    let cache_entries: Vec<crate::services::seventv_auth_service::SevenTvEditableEntry> = channels
+        .iter()
+        .filter(|ch| ch.manage_emotes)
+        .map(|ch| crate::services::seventv_auth_service::SevenTvEditableEntry {
+            twitch_id: ch.twitch_id.clone().filter(|s| !s.is_empty()),
+            username: ch.username.to_lowercase(),
+        })
+        .collect();
+    crate::services::seventv_auth_service::set_editor_cache(account_id, cache_entries);
     let target = channels
         .into_iter()
         .find(|ch| ch.username.to_lowercase() == login || (!c.id().is_empty() && ch.twitch_id.as_deref() == Some(c.id())));
@@ -3408,47 +3510,47 @@ async fn seventv(c: &Call<'_>, o: &mut Outcome) -> Result<(), String> {
         o.err(format!("{login} has no active 7TV emote set"));
         return Ok(());
     };
+    let refresh_id = if !c.id().is_empty() { Some(c.id()) } else { target.twitch_id.as_deref() };
     if verb == "add" {
-        let input = c.arg(1);
-        let alias = c.args.get(2).copied();
-        if input.is_empty() {
-            ext_usage(o, "7tv", "/7tv add <emote id, link or name> [alias]");
-            return Ok(());
-        }
+        let input = c.arg(arg_offset);
+        let alias = c.args.get(arg_offset + 1).copied();
         let mut emote: Option<(String, String)> = None;
         if let Some(eid) = seventv_emote_id(input) {
             let gql = "query ResolveEmote($id: Id!) { emotes { emote(id: $id) { id defaultName flags { animated defaultZeroWidth nsfw } owner { mainConnection { platformDisplayName platformUsername } } } } }";
-            let data = seventv_gql(b, gql.to_string(), json!({ "id": eid }), "ResolveEmote").await?;
+            let data = seventv_gql(b, account_id, gql.to_string(), json!({ "id": eid }), "ResolveEmote").await?;
             let e = &data["emotes"]["emote"];
             if let Some(found) = e["id"].as_str() {
                 emote = Some((found.to_string(), e["defaultName"].as_str().unwrap_or_default().to_string()));
             }
         }
         if emote.is_none() {
-            let rows = seventv_search(b, input, 20).await?;
+            let rows = seventv_search(b, account_id, input, 20).await?;
             emote = rows
                 .iter()
-                .find(|(_, name)| name == input)
-                .or_else(|| rows.iter().find(|(_, name)| name.to_lowercase() == input.to_lowercase()))
-                .cloned();
+                .find(|row| row.name == input)
+                .or_else(|| rows.iter().find(|row| row.name.to_lowercase() == input.to_lowercase()))
+                .map(|row| (row.id.clone(), row.name.clone()));
         }
         let Some((emote_id, default_name)) = emote else {
             o.err(format!("No 7TV emote called \"{input}\". Try /7tv search {input}"));
             return Ok(());
         };
         let gql = "mutation AddEmote($setId: Id!, $emote: EmoteSetEmoteId!, $zeroWidth: Boolean, $override: Boolean) { emoteSets { emoteSet(id: $setId) { addEmote(id: $emote, zeroWidth: $zeroWidth, overrideConflicts: $override) { id } } } }";
-        seventv_gql(b, gql.to_string(), json!({ "setId": set_id, "emote": emote_ref(&emote_id, alias), "zeroWidth": null, "override": null }), "AddEmote")
-            .await?;
+        seventv_gql(
+            b,
+            account_id,
+            gql.to_string(),
+            json!({ "setId": set_id, "emote": emote_ref(&emote_id, alias), "zeroWidth": null, "override": null }),
+            "AddEmote",
+        )
+        .await?;
+        refresh_channel_emotes(b, &login, refresh_id, o).await;
         o.say(format!("Added {} to {}'s 7TV emotes.", alias.unwrap_or(&default_name), target.display_name));
         return Ok(());
     }
-    let name = c.arg(1);
-    if name.is_empty() {
-        ext_usage(o, "7tv", "/7tv <emote name>");
-        return Ok(());
-    }
+    let name = c.arg(arg_offset);
     let gql = "query SetEmotes($id: Id!, $page: Int!, $perPage: Int!, $query: String) { emoteSets { emoteSet(id: $id) { id name capacity emotes(query: $query, page: $page, perPage: $perPage) { items { alias addedAt addedById flags { zeroWidth } emote { id defaultName flags { animated } } } totalCount pageCount } } } }";
-    let data = seventv_gql(b, gql.to_string(), json!({ "id": set_id, "page": 1, "perPage": 50, "query": name }), "SetEmotes").await?;
+    let data = seventv_gql(b, account_id, gql.to_string(), json!({ "id": set_id, "page": 1, "perPage": 50, "query": name }), "SetEmotes").await?;
     let items: Vec<(String, String)> = data["emoteSets"]["emoteSet"]["emotes"]["items"]
         .as_array()
         .into_iter()
@@ -3466,18 +3568,29 @@ async fn seventv(c: &Call<'_>, o: &mut Outcome) -> Result<(), String> {
     };
     if verb == "remove" {
         let gql = "mutation RemoveEmote($setId: Id!, $emote: EmoteSetEmoteId!) { emoteSets { emoteSet(id: $setId) { removeEmote(id: $emote) { id } } } }";
-        seventv_gql(b, gql.to_string(), json!({ "setId": set_id, "emote": emote_ref(&emote_id, Some(&alias)) }), "RemoveEmote").await?;
+        seventv_gql(
+            b,
+            account_id,
+            gql.to_string(),
+            json!({ "setId": set_id, "emote": emote_ref(&emote_id, Some(&alias)) }),
+            "RemoveEmote",
+        )
+        .await?;
+        refresh_channel_emotes(b, &login, refresh_id, o).await;
         o.say(format!("Removed {alias} from {}'s 7TV emotes.", target.display_name));
         return Ok(());
     }
-    let next = c.arg(2);
-    if next.is_empty() {
-        ext_usage(o, "7tv", "/7tv rename <emote name> <new name>");
-        return Ok(());
-    }
+    let next = c.arg(arg_offset + 1);
     let gql = "mutation RenameEmote($setId: Id!, $emote: EmoteSetEmoteId!, $alias: String!) { emoteSets { emoteSet(id: $setId) { updateEmoteAlias(id: $emote, alias: $alias) { alias } } } }";
-    seventv_gql(b, gql.to_string(), json!({ "setId": set_id, "emote": emote_ref(&emote_id, Some(&alias)), "alias": next }), "RenameEmote")
-        .await?;
+    seventv_gql(
+        b,
+        account_id,
+        gql.to_string(),
+        json!({ "setId": set_id, "emote": emote_ref(&emote_id, Some(&alias)), "alias": next }),
+        "RenameEmote",
+    )
+    .await?;
+    refresh_channel_emotes(b, &login, refresh_id, o).await;
     o.say(format!("Renamed {alias} to {next}."));
     Ok(())
 }
