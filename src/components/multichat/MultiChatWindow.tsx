@@ -85,11 +85,12 @@ import {
 } from './splitPaneIdentity';
 import {
   createSplitScrollSyncCoordinator,
-  pruneScrollSyncHandles,
   registerScrollSyncHandle,
+  visiblePaneHandles,
   type ChatScrollSyncHandle,
   type SplitScrollSyncCoordinator,
 } from './splitSyncScroll';
+import type { PaneComposerBridge } from './paneComposerBridge';
 import { SplitInputRouter, type SplitInputRouterHandle } from './SplitInputRouter';
 import { deriveMultiChatView } from './multiChatView';
 import { useTabLive } from '../../hooks/useTabLive';
@@ -647,6 +648,8 @@ export default function MultiChatWindow() {
   const syncScrollEnabledRef = useRef<boolean>(false);
   const splitRouterRef = useRef<SplitInputRouterHandle | null>(null);
   const scrollSyncHandlesRef = useRef<Map<string, ChatScrollSyncHandle>>(new Map());
+  const composerBridgesRef = useRef<Map<string, PaneComposerBridge>>(new Map());
+  const [routerBroadcastArmed, setRouterBroadcastArmed] = useState(false);
   const toggleSharedInput = useCallback(() => {
     setSharedInputEnabled((prev) => {
       const next = !prev;
@@ -658,6 +661,7 @@ export default function MultiChatWindow() {
     setSyncScrollEnabled((prev) => !prev);
   }, []);
   const selectSplitPane = useCallback((paneKey: string) => {
+    splitRouterRef.current?.disarmAll();
     setRouterTargetPaneKey(paneKey);
     if (layoutTreeRef.current) {
       setFocusedLeafId(paneKey);
@@ -1716,17 +1720,17 @@ export default function MultiChatWindow() {
     effectiveRouterTargetRef.current = effectiveRouterTargetPaneKey;
     sharedInputActiveRef.current = sharedInputActive;
     syncScrollEnabledRef.current = syncScrollEnabled;
-    pruneScrollSyncHandles(
-      scrollSyncHandlesRef.current,
-      new Set(visibleSplitPanes.map((p) => p.paneKey)),
-    );
   }, [visibleSplitPanes, effectiveRouterTargetPaneKey, sharedInputActive, syncScrollEnabled]);
 
   const scrollSyncCoordinatorRef = useRef<SplitScrollSyncCoordinator | null>(null);
   useEffect(() => {
     const coordinator = createSplitScrollSyncCoordinator({
       isEnabled: () => syncScrollEnabledRef.current && visibleSplitPanesRef.current.length >= 2,
-      getHandles: () => scrollSyncHandlesRef.current,
+      getHandles: () =>
+        visiblePaneHandles(
+          scrollSyncHandlesRef.current,
+          new Set(visibleSplitPanesRef.current.map((p) => p.paneKey)),
+        ),
     });
     scrollSyncCoordinatorRef.current = coordinator;
     return () => {
@@ -1746,6 +1750,27 @@ export default function MultiChatWindow() {
       registerScrollSyncHandle(scrollSyncHandlesRef.current, paneKey, handle, expected);
     },
     [],
+  );
+  const handleRegisterPaneComposerBridge = useCallback(
+    (
+      paneKey: string,
+      bridge: PaneComposerBridge | null,
+      expected?: PaneComposerBridge | null,
+    ) => {
+      registerScrollSyncHandle(composerBridgesRef.current, paneKey, bridge, expected);
+    },
+    [],
+  );
+  const getPaneComposerBridge = useCallback(
+    (paneKey: string) => composerBridgesRef.current.get(paneKey),
+    [],
+  );
+  const handlePaneExternalShareArmed = useCallback(
+    (paneKey: string) => {
+      selectSplitPane(paneKey);
+      splitRouterRef.current?.notifyShareArmed();
+    },
+    [selectSplitPane],
   );
   const handlePaneScrollTimestamp = useCallback(
     (paneKey: string, anchorTs: number | null, atBottom: boolean) => {
@@ -2666,6 +2691,7 @@ export default function MultiChatWindow() {
               options={channels.map((c) => ({ value: entryKey(c), label: c.channelName || c.channel }))}
               activeLabel="Active tab"
               focusedLeafId={effectiveFocusedLeafId}
+              litAll={sharedInputActive && routerBroadcastArmed}
               onFocusLeaf={selectSplitPane}
               renderLeaf={(l) => {
                 const entry = resolveLeafEntry(l, activeKey, channels);
@@ -2704,8 +2730,12 @@ export default function MultiChatWindow() {
                       hideComposer={sharedInputActive}
                       onPaneExternalReply={handlePaneExternalReply}
                       onPaneExternalInsertText={handlePaneExternalInsertText}
+                      onPaneExternalShareArmed={handlePaneExternalShareArmed}
+                      onRegisterPaneComposerBridge={handleRegisterPaneComposerBridge}
                       onRegisterPaneScrollSync={handleRegisterPaneScrollSync}
-                      onPaneScrollTimestamp={handlePaneScrollTimestamp}
+                      onPaneScrollTimestamp={
+                        syncScrollEnabled && isSplitMode ? handlePaneScrollTimestamp : undefined
+                      }
                       onPaneResumeLive={handlePaneResumeLive}
                     />
                   </ErrorBoundary>
@@ -2716,6 +2746,7 @@ export default function MultiChatWindow() {
             visibleChannels.map((entry, idx) => {
               const paneKey = entryKey(entry);
               const isTargetPane = effectiveRouterTargetPaneKey === paneKey;
+              const isLitPane = isTargetPane || routerBroadcastArmed;
               return (
                 <div
                   key={paneKey}
@@ -2725,10 +2756,10 @@ export default function MultiChatWindow() {
                   {sharedInputActive && (
                     <div
                       aria-hidden
-                      data-split-target-bar={isTargetPane ? 'active' : 'inactive'}
+                      data-split-target-bar={isLitPane ? 'active' : 'inactive'}
                       className="h-[2px] w-full flex-shrink-0 transition-colors"
                       style={{
-                        backgroundColor: isTargetPane ? 'var(--color-accent)' : 'transparent',
+                        backgroundColor: isLitPane ? 'var(--color-accent)' : 'transparent',
                       }}
                     />
                   )}
@@ -2765,8 +2796,12 @@ export default function MultiChatWindow() {
                         hideComposer={sharedInputActive}
                         onPaneExternalReply={handlePaneExternalReply}
                         onPaneExternalInsertText={handlePaneExternalInsertText}
+                        onPaneExternalShareArmed={handlePaneExternalShareArmed}
+                        onRegisterPaneComposerBridge={handleRegisterPaneComposerBridge}
                         onRegisterPaneScrollSync={handleRegisterPaneScrollSync}
-                        onPaneScrollTimestamp={handlePaneScrollTimestamp}
+                        onPaneScrollTimestamp={
+                          syncScrollEnabled && isSplitMode ? handlePaneScrollTimestamp : undefined
+                        }
                         onPaneResumeLive={handlePaneResumeLive}
                       />
                     </ErrorBoundary>
@@ -2783,6 +2818,8 @@ export default function MultiChatWindow() {
             panes={visibleSplitPanes}
             targetPaneKey={effectiveRouterTargetPaneKey}
             onSelectPane={selectSplitPane}
+            getPaneBridge={getPaneComposerBridge}
+            onBroadcastArmedChange={setRouterBroadcastArmed}
           />
         )}
 

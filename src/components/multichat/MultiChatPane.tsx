@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import ChatWidget, { type ChatWidgetChannelOverride, type ExternalReplyTarget } from '../ChatWidget';
 import type { ChatScrollSyncHandle } from './splitSyncScroll';
+import type { PaneComposerBridge } from './paneComposerBridge';
 import type { HypeTrainData } from '../../types';
 import type { ProviderId } from '../../types/providers';
 import { Logger } from '../../utils/logger';
@@ -52,6 +53,17 @@ export interface MultiChatPaneProps {
   ) => void;
   onUserScrollTimestamp?: (anchorTs: number | null, atBottom: boolean) => void;
   onUserResumeLive?: () => void;
+  onExternalShareArmed?: () => void;
+  onRegisterComposerBridge?: (
+    bridge: PaneComposerBridge | null,
+    expected?: PaneComposerBridge | null,
+  ) => void;
+  onPaneExternalShareArmed?: (paneKey: string) => void;
+  onRegisterPaneComposerBridge?: (
+    paneKey: string,
+    bridge: PaneComposerBridge | null,
+    expected?: PaneComposerBridge | null,
+  ) => void;
   onPaneExternalReply?: (paneKey: string, reply: ExternalReplyTarget) => void;
   onPaneExternalInsertText?: (paneKey: string, text: string, mode: 'append' | 'replace') => void;
   onRegisterPaneScrollSync?: (
@@ -89,6 +101,8 @@ function TwitchChatPane({
   onRegisterScrollSync,
   onUserScrollTimestamp,
   onUserResumeLive,
+  onExternalShareArmed,
+  onRegisterComposerBridge,
 }: MultiChatPaneProps) {
   const channelKey = channel.toLowerCase();
 
@@ -183,6 +197,8 @@ function TwitchChatPane({
       onRegisterScrollSync={onRegisterScrollSync}
       onUserScrollTimestamp={onUserScrollTimestamp}
       onUserResumeLive={onUserResumeLive}
+      onExternalShareArmed={onExternalShareArmed}
+      onRegisterComposerBridge={onRegisterComposerBridge}
     />
   );
 }
@@ -233,6 +249,8 @@ function ProviderViaChatWidget({
   onRegisterScrollSync,
   onUserScrollTimestamp,
   onUserResumeLive,
+  onExternalShareArmed,
+  onRegisterComposerBridge,
 }: MultiChatPaneProps) {
   const slug = channel.toLowerCase();
   const [meta, setMeta] = useState<ProviderChannelMeta | null>(null);
@@ -319,6 +337,8 @@ function ProviderViaChatWidget({
       onRegisterScrollSync={onRegisterScrollSync}
       onUserScrollTimestamp={onUserScrollTimestamp}
       onUserResumeLive={onUserResumeLive}
+      onExternalShareArmed={onExternalShareArmed}
+      onRegisterComposerBridge={onRegisterComposerBridge}
     />
   );
 }
@@ -337,7 +357,25 @@ export function MultiChatPane(props: MultiChatPaneProps) {
     onRegisterPaneScrollSync,
     onPaneScrollTimestamp,
     onPaneResumeLive,
+    onExternalShareArmed,
+    onRegisterComposerBridge,
+    onPaneExternalShareArmed,
+    onRegisterPaneComposerBridge,
   } = props;
+
+  const boundExternalShareArmed = useCallback(() => {
+    if (onExternalShareArmed) onExternalShareArmed();
+    else if (paneKey && onPaneExternalShareArmed) onPaneExternalShareArmed(paneKey);
+  }, [paneKey, onExternalShareArmed, onPaneExternalShareArmed]);
+  const boundRegisterComposerBridge = useCallback(
+    (bridge: PaneComposerBridge | null, expected?: PaneComposerBridge | null) => {
+      if (onRegisterComposerBridge) onRegisterComposerBridge(bridge, expected);
+      else if (paneKey && onRegisterPaneComposerBridge) {
+        onRegisterPaneComposerBridge(paneKey, bridge, expected);
+      }
+    },
+    [paneKey, onRegisterComposerBridge, onRegisterPaneComposerBridge],
+  );
 
   const boundExternalReply = useCallback(
     (reply: ExternalReplyTarget) => {
@@ -394,6 +432,14 @@ export function MultiChatPane(props: MultiChatPaneProps) {
         : undefined,
     onUserResumeLive:
       onUserResumeLive || (paneKey && onPaneResumeLive) ? boundUserResumeLive : undefined,
+    onExternalShareArmed:
+      onExternalShareArmed || (paneKey && onPaneExternalShareArmed)
+        ? boundExternalShareArmed
+        : undefined,
+    onRegisterComposerBridge:
+      onRegisterComposerBridge || (paneKey && onRegisterPaneComposerBridge)
+        ? boundRegisterComposerBridge
+        : undefined,
   };
 
   if (props.provider && props.provider !== 'twitch') {

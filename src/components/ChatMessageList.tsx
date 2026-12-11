@@ -47,6 +47,10 @@ export interface ChatListScrollSyncApi {
  */
 const NEWEST_ROWS_PAINTED = 40;
 
+/** A scroll counts as the person's own only this soon after a wheel, key,
+ *  touch or scrollbar input; anchoring, resizes and late row sizing do not. */
+const USER_SCROLL_INPUT_WINDOW_MS = 250;
+
 /** On the phone the list meets the player band at its top edge: rows fade in
  *  over 24px there instead of being cut by a hard line. On the list's box, so
  *  the scroller inside keeps its own composited scrolling. */
@@ -589,6 +593,8 @@ const ChatMessageList = memo(function ChatMessageList({
   const historyGuardRaf2Ref = useRef<number | null>(null);
   const historyGuardTimerRef = useRef<number | null>(null);
   const topSpaceRef = useRef(topSpace);
+  const lastUserScrollInputAtRef = useRef(0);
+  const scrollbarDragActiveRef = useRef(false);
   const onUserScrollTimestampRef = useRef(onUserScrollTimestamp);
   useLayoutEffect(() => {
     topSpaceRef.current = topSpace;
@@ -882,6 +888,7 @@ const ChatMessageList = memo(function ChatMessageList({
   // instead of waiting for a scroll event + distance threshold that the
   // auto-scroll would keep stomping on in a fast chat.
   const handleWheel = useCallback((e: React.WheelEvent) => {
+    lastUserScrollInputAtRef.current = Date.now();
     if (e.deltaY < 0) {
       const unseen = endFreezeForScroll();
       cancelAutoScrollTimers();
@@ -890,7 +897,7 @@ const ChatMessageList = memo(function ChatMessageList({
       userPausesRef.current += 1;
       onPauseIntent?.(unseen > 0 ? { unseen } : undefined);
     } else if (e.deltaY > 0) {
-      clearProgrammaticGuard();
+      if (programmaticScrollModeRef.current === 'history') clearProgrammaticGuard();
       userScrolledUpRef.current = false;
     }
   }, [onPauseIntent, endFreezeForScroll, cancelAutoScrollTimers, clearProgrammaticGuard]);
@@ -914,6 +921,8 @@ const ChatMessageList = memo(function ChatMessageList({
       selectDragRef.current = { fromBottom: el.scrollHeight - el.clientHeight - el.scrollTop };
     }
     if (e.pointerType === 'touch' || e.button !== 0 || e.target !== e.currentTarget) return;
+    lastUserScrollInputAtRef.current = Date.now();
+    scrollbarDragActiveRef.current = true;
     cancelAutoScrollTimers();
     clearProgrammaticGuard();
     const unseen = endFreezeForScroll();
@@ -924,6 +933,7 @@ const ChatMessageList = memo(function ChatMessageList({
 
   const handleScrollKey = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget || e.altKey || e.metaKey) return;
+    lastUserScrollInputAtRef.current = Date.now();
     if (e.key === 'PageUp' || e.key === 'Home' || e.key === 'ArrowUp') {
       clearProgrammaticGuard();
       const unseen = endFreezeForScroll();
@@ -946,6 +956,7 @@ const ChatMessageList = memo(function ChatMessageList({
   useEffect(() => {
     const end = () => {
       selectDragRef.current = null;
+      scrollbarDragActiveRef.current = false;
     };
     window.addEventListener('pointerup', end);
     window.addEventListener('pointercancel', end);
@@ -982,6 +993,7 @@ const ChatMessageList = memo(function ChatMessageList({
   // the return-to-live direction. Inverted, every "let me read back" gesture
   // cleared the pause and the auto-scroll yanked the view straight back down.
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
+    lastUserScrollInputAtRef.current = Date.now();
     const currentY = e.touches[0].clientY;
     const fingerDelta = currentY - lastTouchY.current; // positive = finger moved down
     lastTouchY.current = currentY;
@@ -1528,28 +1540,30 @@ const ChatMessageList = memo(function ChatMessageList({
   const getAnchorTimestamp = useCallback((): number | null => {
     const container = containerRef.current;
     if (!container) return null;
-    const rows = getRenderedTimestampRows();
-    if (rows.length === 0) return null;
+    const root = contentRef.current ?? container;
+    const nodes = root.querySelectorAll<HTMLElement>('[data-msg-ts]');
+    if (nodes.length === 0) return null;
     const anchorY = container.scrollTop + container.clientHeight * 0.35;
-    let bestTs: number | null = null;
-    let bestDist = Infinity;
-    for (let i = 0; i < rows.length; i++) {
-      const { el, ts } = rows[i];
-      const top = el.offsetTop;
-      const height = el.offsetHeight;
-      const bottom = top + height;
-      if (top <= anchorY && bottom >= anchorY) {
-        return ts;
-      }
-      const mid = top + height * 0.5;
-      const dist = Math.abs(mid - anchorY);
-      if (dist < bestDist) {
-        bestDist = dist;
-        bestTs = ts;
+    let lo = 0;
+    let hi = nodes.length - 1;
+    let at = 0;
+    while (lo <= hi) {
+      const mid = (lo + hi) >>> 1;
+      if (nodes[mid].offsetTop <= anchorY) {
+        at = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
       }
     }
-    return bestTs;
-  }, [getRenderedTimestampRows]);
+    const distanceTo = (el: HTMLElement) => Math.abs(el.offsetTop + el.offsetHeight * 0.5 - anchorY);
+    let pick = nodes[at];
+    const next = nodes[at + 1];
+    const coversAnchor = pick.offsetTop <= anchorY && pick.offsetTop + pick.offsetHeight >= anchorY;
+    if (!coversAnchor && next && distanceTo(next) < distanceTo(pick)) pick = next;
+    const ts = Number(pick.getAttribute('data-msg-ts'));
+    return Number.isFinite(ts) && ts > 0 ? ts : null;
+  }, []);
 
   const handleScroll = useCallback(() => {
     if (!containerRef.current) return;
@@ -1575,7 +1589,9 @@ const ChatMessageList = memo(function ChatMessageList({
       
       onScroll(distanceToBottom, isUserScroll);
 
-      if (onUserScrollTimestampRef.current) {
+      const fromUserInput =
+        scrollbarDragActiveRef.current || Date.now() - lastUserScrollInputAtRef.current < USER_SCROLL_INPUT_WINDOW_MS;
+      if (onUserScrollTimestampRef.current && fromUserInput) {
         const syncAtBottom = distanceToBottom < 30;
         const anchorTs = syncAtBottom ? null : getAnchorTimestamp();
         onUserScrollTimestampRef.current(anchorTs, syncAtBottom);

@@ -3,6 +3,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import ChatMessageList, { type ChatListScrollSyncApi } from './ChatMessageList';
 import type { ChatScrollSyncHandle } from './multichat/splitSyncScroll';
+import type { ArmedShare, PaneComposerBridge } from './multichat/paneComposerBridge';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { openProfilePopup } from '../utils/openProfilePopup';
@@ -181,9 +182,9 @@ import {
   CommandDefinition,
   buildUserCommandDefinitions,
   rankCommandMatches,
-  resolveCommandAlias,
 } from '../utils/chatCommands';
-import { applySlashOutcome, handleSlashCommand, runSlashCommand } from '../utils/commandHandler';
+import { handleSlashCommand } from '../utils/commandHandler';
+import { runProviderSlashCommand } from '../utils/providerSlashCommand';
 import ChatBurstStatus from './chat/ChatBurstStatus';
 import { getRemindFlowSuggestions, tokenizeRemindOverlay } from '../utils/reminderEngine';
 
@@ -266,7 +267,7 @@ import { useVisibleInterval } from '../utils/useVisibleInterval';
 import { formatUptimeClock, pickLiveStartedAt } from '../utils/streamStats';
 import { fitCount, fitSeconds } from '../utils/fitNumber';
 import { lastLiveLabel } from '../utils/lastLive';
-import { moderateChatter, moderateWithToast, type ModAction, type ModRequest } from '../services/moderation';
+import { moderateWithToast, type ModAction, type ModRequest } from '../services/moderation';
 import { openBadgeInfo } from '../stores/badgeSpotlightStore';
 import { twitchRowBadgeRef, type TwitchRowBadgeInfo } from '../utils/badgeSpotlight';
 import { ListeningStrip } from './chat/ListeningStrip';
@@ -416,6 +417,11 @@ export interface ChatWidgetProps {
   ) => void;
   onUserScrollTimestamp?: (anchorTs: number | null, atBottom: boolean) => void;
   onUserResumeLive?: () => void;
+  onExternalShareArmed?: () => void;
+  onRegisterComposerBridge?: (
+    bridge: PaneComposerBridge | null,
+    expected?: PaneComposerBridge | null,
+  ) => void;
 }
 
 // Minimum spacing between pause/resume transitions. Real gestures are hundreds
@@ -1127,11 +1133,14 @@ const ChatWidgetInner = ({
   onRegisterScrollSync,
   onUserScrollTimestamp,
   onUserResumeLive,
+  onExternalShareArmed,
+  onRegisterComposerBridge,
 }: ChatWidgetProps = {}) => {
   const hideComposerRef = useRef(hideComposer);
   const onExternalReplyRef = useRef(onExternalReply);
   const onExternalInsertTextRef = useRef(onExternalInsertText);
   const onUserResumeLiveRef = useRef(onUserResumeLive);
+  const onExternalShareArmedRef = useRef(onExternalShareArmed);
   const listScrollSyncRef = useRef<ChatListScrollSyncApi | null>(null);
   const preFillCommandRef = useRef<(cmdText: string) => void>(() => {});
   useLayoutEffect(() => {
@@ -1139,6 +1148,7 @@ const ChatWidgetInner = ({
     onExternalReplyRef.current = onExternalReply;
     onExternalInsertTextRef.current = onExternalInsertText;
     onUserResumeLiveRef.current = onUserResumeLive;
+    onExternalShareArmedRef.current = onExternalShareArmed;
   });
   const effectiveChat = useEffectiveChatSettings();
   const { profile: activeProfile, onPaneOverrideChange } = useChatProfileControl();
@@ -1512,7 +1522,13 @@ const ChatWidgetInner = ({
       if (!firstToHearUnconfirmed(key, text)) return;
       useAppStore.getState().addToast("Your YouTube message may not have posted", 'warning', {
         label: 'Restore',
-        onClick: () => setMessageInput((prev) => (prev.trim() ? `${prev} ${text}` : text)),
+        onClick: () => {
+          if (hideComposerRef.current && onExternalInsertTextRef.current) {
+            onExternalInsertTextRef.current(text, 'replace');
+            return;
+          }
+          setMessageInput((prev) => (prev.trim() ? `${prev} ${text}` : text));
+        },
       });
     }).then((fn) => {
       if (disposed) fn();
@@ -4625,124 +4641,104 @@ const ChatWidgetInner = ({
   // bypass-duplicate feature, keyed by the chat the line went to.
   const lastSentRef = useRef<Map<string, string>>(new Map());
 
-  // Slash commands on a Kick/YouTube channel. The Twitch handler is Helix, GQL
-  // and raw IRC end to end, so nothing here may fall through to it. Moderation
-  // verbs map onto the provider's own commands; everything else says so out
-  // loud rather than silently doing nothing (or worse, hitting Twitch).
-  const handleProviderSlashCommand = async (raw: string, depth = 0) => {
-    const notice = (text: string) => {
-      if (!providerKey) return;
-      injectSystemMessage(providerKey, text, undefined, systemSourceFor(providerKey));
-    };
+  // This pane's own channel, not the main window's stream: in a MultiChat
+  // popout those differ, and moderating the wrong channel is the failure mode
+  // this whole pass exists to remove.
+  const handleProviderSlashCommand = (raw: string, depth = 0) =>
+    runProviderSlashCommand(
+      raw,
+      {
+        provider,
+        providerKey,
+        broadcasterId: channelOverride?.user_id,
+        channelSlug: youtubeSlug,
+        isModerator,
+        paneSource,
+        recentMessages: () => messagesRef.current,
+        sendMessage,
+        notice: (text) => {
+          if (!providerKey) return;
+          injectSystemMessage(providerKey, text, undefined, systemSourceFor(providerKey));
+        },
+      },
+      depth,
+    );
 
-    const parts = raw.slice(1).trim().split(/\s+/);
-    const cmd = (parts[0] || '').toLowerCase();
-    const args = parts.slice(1);
+  const armedShareKind: ArmedShare | null =
+    isResubMode && resubNotification && currentStream?.user_login
+      ? 'resub'
+      : isWatchStreakMode && watchStreak && currentStream?.user_id
+        ? 'streak'
+        : null;
 
-    // Your own commands and the commands that need no Twitch API (text tools,
-    // timers, settings) run in Rust for any platform's chat, the same as on
-    // Twitch. Rust answers "not mine" for the rest.
-    if (providerKey) {
-      const outcome = await runSlashCommand(raw, '', providerKey, depth).catch((err) => {
-        Logger.error('[Provider] run_slash_command failed:', err);
-        return null;
-      });
-      if (outcome?.handled) {
-        await applySlashOutcome(outcome, providerKey, '', (msg) => void sendMessage(msg), paneSource);
-        return;
-      }
-    }
-
-    // Resolve a target by name out of the visible buffer: provider chat has no
-    // name->id lookup, so a user who hasn't spoken recently can't be targeted.
-    const findTarget = (name: string) => {
-      const wanted = name.replace(/^@/, '').toLowerCase();
-      const buffered = messagesRef.current;
-      for (let i = buffered.length - 1; i >= 0; i--) {
-        const m = buffered[i];
-        if (typeof m === 'string') continue;
-        const bm = m as BackendChatMessage;
-        if (!bm.user_id) continue;
-        if (
-          bm.username?.toLowerCase() === wanted ||
-          bm.display_name?.toLowerCase() === wanted
-        ) {
-          return bm;
-        }
-      }
-      return null;
-    };
-
-    // This pane's own channel, not the main window's stream: in a MultiChat
-    // popout those differ, and moderating the wrong channel is the failure mode
-    // this whole pass exists to remove.
-    const broadcasterId = channelOverride?.user_id;
-    const isYouTube = provider === 'youtube';
-
-    const runModeration = async (
-      verb: 'ban' | 'timeout' | 'unban',
-      seconds: number | null,
-      typed: string | null = null,
-    ) => {
-      if (!isModerator) {
-        notice(`You don't have moderator permissions in this channel.`);
-        return;
-      }
-      const target = findTarget(args[0] || '');
-      if (!target) {
-        notice(
-          `Can't find "${args[0] || ''}" in recent chat. Moderate from their message instead.`,
-        );
-        return;
-      }
-      // Rust `moderate_chatter` routes Kick and YouTube and words the result
-      // with what the platform applied (Kick's whole minutes, YouTube's 5m).
+  const submitArmedShare = async (messageToSend: string): Promise<'shared' | 'failed' | null> => {
+    if (isResubMode && resubNotification && currentStream?.user_login) {
+      setIsResubMode(false);
       try {
-        const outcome = await moderateChatter({
-          provider: isYouTube ? 'youtube' : 'kick',
-          broadcasterId,
-          channel: youtubeSlug,
-          targetUserId: target.user_id,
-          targetName: target.display_name || target.username,
-          action:
-            verb === 'unban'
-              ? { kind: 'unban' }
-              : seconds === null
-                ? { kind: 'ban' }
-                : { kind: 'timeout', seconds },
-          reason: verb === 'unban' || typed !== null ? null : args.slice(verb === 'timeout' ? 2 : 1).join(' ') || null,
-          typed,
+        const success = await invoke<boolean>('use_resub_token', {
+          channelLogin: currentStream.user_login,
+          message: messageToSend || null,
+          includeStreak: includeStreak,
+          tokenId: resubNotification.id,
         });
-        useAppStore.getState().addToast(outcome.message, 'success');
+        if (success) {
+          setResubFeedback('shared');
+          setTimeout(() => {
+            setResubNotification(null);
+            setResubDismissed(true);
+            setResubFeedback(null);
+          }, SHARE_SHOWN_MS);
+          return 'shared';
+        }
+        setResubFeedback('failed');
+        return 'failed';
       } catch (err) {
-        Logger.error('[Provider] moderation command failed:', err);
-        useAppStore.getState().addToast(String(err), 'error');
+        Logger.warn('[ChatWidget] Resub share did not go through:', err);
+        setResubFeedback('failed');
+        return 'failed';
       }
-    };
-
-    // `/b`, `/u` and `/p` mean the same here as on Twitch.
-    const canonical = resolveCommandAlias(cmd);
-    switch (canonical) {
-      case 'ban':
-        await runModeration('ban', null);
-        return;
-      case 'timeout':
-        // Rust reads the length and reason as every app does: a leading length,
-        // else Twitch's ten minutes with every word as the reason.
-        await runModeration('timeout', 600, args.slice(1).join(' '));
-        return;
-      // Clears their messages with the shortest timeout the platform has
-      // (a minute on Kick).
-      case 'purge':
-        await runModeration('timeout', 1);
-        return;
-      case 'unban':
-      case 'untimeout':
-        await runModeration('unban', null);
-        return;
-      default:
-        notice(`/${cmd} works in Twitch chats only.`);
     }
+
+    if (isWatchStreakMode && watchStreak && currentStream?.user_id) {
+      const streakChannelId = currentStream.user_id;
+      setIsWatchStreakMode(false);
+      const refreshAfterFailure = async () => {
+        const fresh = await invoke<WatchStreakMilestone | null>('get_watch_streak', {
+          channelId: streakChannelId,
+        }).catch(() => watchStreak);
+        if (!fresh) {
+          setWatchStreak(null);
+          setStreakFeedback(null);
+        } else {
+          setWatchStreak(fresh);
+          setStreakFeedback('failed');
+        }
+      };
+      try {
+        const success = await invoke<boolean>('share_watch_streak', {
+          channelId: streakChannelId,
+          milestoneId: watchStreak.milestone_id,
+          message: messageToSend || null,
+        });
+        if (success) {
+          setStreakFeedback('shared');
+          setTimeout(() => {
+            setWatchStreak(null);
+            setWatchStreakDismissed(true);
+            setStreakFeedback(null);
+          }, SHARE_SHOWN_MS);
+          return 'shared';
+        }
+        await refreshAfterFailure();
+        return 'failed';
+      } catch (err) {
+        Logger.warn('[ChatWidget] Watch streak share did not go through:', err);
+        await refreshAfterFailure();
+        return 'failed';
+      }
+    }
+
+    return null;
   };
 
   const handleSendMessage = async (opts?: { keepInput?: boolean }) => {
@@ -4857,77 +4853,9 @@ const ChatWidgetInner = ({
       }
       inputRef.current?.focus({ preventScroll: true });
 
-      // Handle resub mode - send resub notification
-      if (isResubMode && resubNotification && currentStream?.user_login) {
-        setIsResubMode(false);
-        try {
-          const success = await invoke<boolean>('use_resub_token', {
-            channelLogin: currentStream.user_login,
-            message: messageToSend || null,
-            includeStreak: includeStreak,
-            tokenId: resubNotification.id,
-          });
-          if (success) {
-            // Token consumed: said in the banner, which then goes.
-            setResubFeedback('shared');
-            setTimeout(() => {
-              setResubNotification(null);
-              setResubDismissed(true);
-              setResubFeedback(null);
-            }, SHARE_SHOWN_MS);
-          } else {
-            setResubFeedback('failed');
-            setMessageInput(messageToSend);
-          }
-        } catch (err) {
-          Logger.warn('[ChatWidget] Resub share did not go through:', err);
-          setResubFeedback('failed');
-          setMessageInput(messageToSend);
-        }
-        return;
-      }
-
-      // Handle watch streak mode - send watch streak share
-      if (isWatchStreakMode && watchStreak && currentStream?.user_id) {
-        const streakChannelId = currentStream.user_id;
-        setIsWatchStreakMode(false);
-        const handleStreakFailure = async () => {
-          // Re-check Twitch right away: if the milestone rolled over or expired
-          // (no longer CAN_SHARE), hide the stale banner instead of leaving a
-          // broken Share button on screen.
-          const fresh = await invoke<WatchStreakMilestone | null>('get_watch_streak', {
-            channelId: streakChannelId,
-          }).catch(() => watchStreak);
-          if (!fresh) {
-            setWatchStreak(null);
-            setStreakFeedback(null);
-          } else {
-            setWatchStreak(fresh);
-            setStreakFeedback('failed');
-          }
-          setMessageInput(messageToSend);
-        };
-        try {
-          const success = await invoke<boolean>('share_watch_streak', {
-            channelId: streakChannelId,
-            milestoneId: watchStreak.milestone_id,
-            message: messageToSend || null,
-          });
-          if (success) {
-            // Milestone consumed: said in the banner, which then goes.
-            setStreakFeedback('shared');
-            setTimeout(() => {
-              setWatchStreak(null);
-              setWatchStreakDismissed(true);
-              setStreakFeedback(null);
-            }, SHARE_SHOWN_MS);
-          } else {
-            await handleStreakFailure();
-          }
-        } catch (err) {
-          Logger.warn('[ChatWidget] Watch streak share did not go through:', err);
-          await handleStreakFailure();
-        }
+      const shareOutcome = await submitArmedShare(messageToSend);
+      if (shareOutcome) {
+        if (shareOutcome === 'failed') setMessageInput(messageToSend);
         return;
       }
 
@@ -5879,6 +5807,10 @@ const ChatWidgetInner = ({
   // while focus is elsewhere (the emote menu, or the popped-out one in another
   // window), so this lands where the viewer left off.
   const insertEmote = (emoteName: string, meta?: { fromExternalQuery?: boolean }) => {
+    if (hideComposerRef.current && onExternalInsertTextRef.current) {
+      onExternalInsertTextRef.current(emoteName, 'append');
+      return;
+    }
     const ta = inputRef.current;
     const value = ta?.value ?? messageInput;
     const caretPos = ta?.selectionStart ?? composerCaret;
@@ -6042,6 +5974,41 @@ const ChatWidgetInner = ({
     });
     return true;
   }, [emoteTabState, emoteMatchTarget, applyTabMatch]);
+
+  const bridgeStateRef = useRef({
+    armedShareKind,
+    submitArmedShare,
+    channelId: '',
+    emoteMatchTarget,
+  });
+  useLayoutEffect(() => {
+    bridgeStateRef.current = {
+      armedShareKind,
+      submitArmedShare,
+      channelId: (channelOverride ? channelOverride.user_id : currentStream?.user_id) ?? '',
+      emoteMatchTarget,
+    };
+  });
+  useEffect(() => {
+    if (!onRegisterComposerBridge) return;
+    const bridge: PaneComposerBridge = {
+      armedShare: () => bridgeStateRef.current.armedShareKind,
+      submitShare: async (text) => (await bridgeStateRef.current.submitArmedShare(text)) === 'shared',
+      channelId: () => bridgeStateRef.current.channelId,
+      completeEmoteWord: async (word, step = 0) => {
+        const res = await matchEmotes(bridgeStateRef.current.emoteMatchTarget, word, 'cycle');
+        const matches = rowsToTabCandidates(res.rows);
+        if (matches.length === 0) return null;
+        const pick = matches[wrapIndex(0, step, matches.length)];
+        return pick.insertText ?? pick.name;
+      },
+    };
+    onRegisterComposerBridge(bridge);
+    return () => onRegisterComposerBridge(null, bridge);
+  }, [onRegisterComposerBridge]);
+  useEffect(() => {
+    if (armedShareKind && hideComposer) onExternalShareArmedRef.current?.();
+  }, [armedShareKind, hideComposer]);
 
   /**
    * Swap what Tab opens from the popover itself, and show the other view on the
@@ -6486,6 +6453,130 @@ const ChatWidgetInner = ({
       </div>
     );
   }
+
+  const keptSurfaces = (
+    <>
+      {composerKind && streamManager.view && (
+        <PollPredictionComposer
+          key={`${streamManager.view.channel_id}:${composerKind}`}
+          view={streamManager.view}
+          layout="panel"
+          initialKind={composerKind}
+          onClose={() => setComposerKind(null)}
+          onExpand={(kind) => openManagerWindow(kind, true)}
+        />
+      )}
+      {managerPanel && streamManager.view && (
+        <StreamManagerPanel
+          key={`${streamManager.view.channel_id}:${managerPanel}`}
+          kind={managerPanel}
+          view={streamManager.view}
+          queue={streamManager.queue}
+          onQueue={streamManager.setQueue}
+          handedOff={managerHandedOff}
+          onExpand={() => openManagerWindow(managerPanel, true)}
+          onClose={() => setManagerPanel(null)}
+        />
+      )}
+      {managerWindow && currentStream?.user_id && (
+        <ManageChannelWindow
+          key={currentStream.user_id}
+          view={streamManager.view}
+          error={streamManager.error}
+          onRetry={() => void streamManager.refresh()}
+          channelId={currentStream.user_id}
+          channelLogin={currentStream.user_login}
+          requested={managerWindow.page}
+          handedOff={managerHandedOff}
+          queue={streamManager.queue}
+          onQueue={streamManager.setQueue}
+          roomState={roomState}
+          onCollapse={(target) =>
+            target === 'poll' || target === 'prediction' ? openManagerBuilder(target, true) : openManagerPanel(target, true)
+          }
+          onClose={() => setManagerWindow(null)}
+        />
+      )}
+      <AnimatePresence>
+        {showChannelPointsMenu && currentStream && walletHasAny(walletPoints, channelState?.bits) && (
+          <WalletMenu
+            channelLogin={currentStream.user_login}
+            channelId={currentStream.user_id}
+            points={walletPoints}
+            bits={channelState?.bits}
+            onClose={() => setShowChannelPointsMenu(false)}
+            ignoreRef={pointsButtonRef}
+            onPointsRefresh={fetchChannelPoints}
+            onEmotesChange={() => loadEmotes(currentStream.user_login, currentStream.user_id)}
+            onInsert={insertEmote}
+          />
+        )}
+      </AnimatePresence>
+      {resubNotification && !resubDismissed && currentStream && (
+        <ResubNotificationBanner
+          resubNotification={resubNotification}
+          channelLogin={currentStream.user_login}
+          isResubMode={isResubMode}
+          feedback={resubFeedback}
+          includeStreak={includeStreak}
+          onActivateShare={() => {
+            setResubFeedback(null);
+            setIsResubMode(true);
+            setReplyingTo(null);
+            inputRef.current?.focus({ preventScroll: true });
+          }}
+          onDismiss={() => {
+            setResubDismissed(true);
+            setIsResubMode(false);
+          }}
+          onToggleStreak={() => setIncludeStreak(!includeStreak)}
+          onCancelShare={() => {
+            setIsResubMode(false);
+            setMessageInput('');
+          }}
+        />
+      )}
+      {watchStreak && !watchStreakDismissed && currentStream && (
+        <WatchStreakBanner
+          milestone={watchStreak}
+          isStreakMode={isWatchStreakMode}
+          feedback={streakFeedback}
+          onActivateShare={() => {
+            setStreakFeedback(null);
+            setIsWatchStreakMode(true);
+            setIsResubMode(false);
+            setReplyingTo(null);
+            inputRef.current?.focus({ preventScroll: true });
+          }}
+          onDismiss={() => {
+            setWatchStreakDismissed(true);
+            setIsWatchStreakMode(false);
+          }}
+          onCancelShare={() => {
+            setIsWatchStreakMode(false);
+            setMessageInput('');
+          }}
+        />
+      )}
+      {isTwitch && currentStream?.user_login && (
+        <ChatBurstStatus key={currentStream.user_login} channelLogin={currentStream.user_login} />
+      )}
+    </>
+  );
+
+  const threadDrawer = openThread ? (
+    <ReplyThreadDrawer
+      key={`${openThread.channelKey}\u0000${openThread.rootId}`}
+      thread={openThread}
+      channelKey={panelChannelKey}
+      override={panelOverride}
+      scopeOf={threadScopeOf}
+      emotes={emotes}
+      onReply={replyToThreadRoot}
+      onClose={closeThread}
+      onJump={jumpToThreadEntry}
+    />
+  ) : null;
 
   return (
     <>
@@ -7210,120 +7301,8 @@ const ChatWidgetInner = ({
             className="relative flex-shrink-0 empty:hidden border-t border-borderSubtle p-2"
             style={{ backgroundColor: 'color-mix(in srgb, var(--color-background) 94%, transparent)' }}
           >
-            {composerKind && streamManager.view && (
-              <PollPredictionComposer
-                key={`${streamManager.view.channel_id}:${composerKind}`}
-                view={streamManager.view}
-                layout="panel"
-                initialKind={composerKind}
-                onClose={() => setComposerKind(null)}
-                onExpand={(kind) => openManagerWindow(kind, true)}
-              />
-            )}
-            {managerPanel && streamManager.view && (
-              <StreamManagerPanel
-                key={`${streamManager.view.channel_id}:${managerPanel}`}
-                kind={managerPanel}
-                view={streamManager.view}
-                queue={streamManager.queue}
-                onQueue={streamManager.setQueue}
-                handedOff={managerHandedOff}
-                onExpand={() => openManagerWindow(managerPanel, true)}
-                onClose={() => setManagerPanel(null)}
-              />
-            )}
-            {managerWindow && currentStream?.user_id && (
-              <ManageChannelWindow
-                key={currentStream.user_id}
-                view={streamManager.view}
-                error={streamManager.error}
-                onRetry={() => void streamManager.refresh()}
-                channelId={currentStream.user_id}
-                channelLogin={currentStream.user_login}
-                requested={managerWindow.page}
-                handedOff={managerHandedOff}
-                queue={streamManager.queue}
-                onQueue={streamManager.setQueue}
-                roomState={roomState}
-                onCollapse={(target) =>
-                  target === 'poll' || target === 'prediction' ? openManagerBuilder(target, true) : openManagerPanel(target, true)
-                }
-                onClose={() => setManagerWindow(null)}
-              />
-            )}
-            {showChannelPointsMenu && currentStream && walletHasAny(walletPoints, channelState?.bits) && (
-              <WalletMenu
-                channelLogin={currentStream.user_login}
-                channelId={currentStream.user_id}
-                points={walletPoints}
-                bits={channelState?.bits}
-                onClose={() => setShowChannelPointsMenu(false)}
-                ignoreRef={pointsButtonRef}
-                onPointsRefresh={fetchChannelPoints}
-                onEmotesChange={() => loadEmotes(currentStream.user_login, currentStream.user_id)}
-                onInsert={insertEmote}
-              />
-            )}
-            {resubNotification && !resubDismissed && currentStream && (
-              <ResubNotificationBanner
-                resubNotification={resubNotification}
-                channelLogin={currentStream.user_login}
-                isResubMode={isResubMode}
-                feedback={resubFeedback}
-                includeStreak={includeStreak}
-                onActivateShare={() => {
-                  setResubFeedback(null);
-                  setIsResubMode(true);
-                  setReplyingTo(null);
-                }}
-                onDismiss={() => {
-                  setResubDismissed(true);
-                  setIsResubMode(false);
-                }}
-                onToggleStreak={() => setIncludeStreak(!includeStreak)}
-                onCancelShare={() => {
-                  setIsResubMode(false);
-                  setMessageInput('');
-                }}
-              />
-            )}
-            {watchStreak && !watchStreakDismissed && currentStream && (
-              <WatchStreakBanner
-                milestone={watchStreak}
-                isStreakMode={isWatchStreakMode}
-                feedback={streakFeedback}
-                onActivateShare={() => {
-                  setStreakFeedback(null);
-                  setIsWatchStreakMode(true);
-                  setIsResubMode(false);
-                  setReplyingTo(null);
-                }}
-                onDismiss={() => {
-                  setWatchStreakDismissed(true);
-                  setIsWatchStreakMode(false);
-                }}
-                onCancelShare={() => {
-                  setIsWatchStreakMode(false);
-                  setMessageInput('');
-                }}
-              />
-            )}
-            {isTwitch && currentStream?.user_login && (
-              <ChatBurstStatus key={currentStream.user_login} channelLogin={currentStream.user_login} />
-            )}
-            {openThread && (
-              <ReplyThreadDrawer
-                key={`${openThread.channelKey}\u0000${openThread.rootId}`}
-                thread={openThread}
-                channelKey={panelChannelKey}
-                override={panelOverride}
-                scopeOf={threadScopeOf}
-                emotes={emotes}
-                onReply={replyToThreadRoot}
-                onClose={closeThread}
-                onJump={jumpToThreadEntry}
-              />
-            )}
+            {keptSurfaces}
+            {threadDrawer}
             {!isConnected && <p className="text-xs text-yellow-400">Chat is not connected. Messages cannot be sent.</p>}
           </div>
         ) : (
@@ -7380,114 +7359,7 @@ const ChatWidgetInner = ({
                   />
                 )}
               </AnimatePresence>
-              {/* Channel Points Menu - renders at full width like emote picker */}
-              {composerKind && streamManager.view && (
-                <PollPredictionComposer
-                  key={`${streamManager.view.channel_id}:${composerKind}`}
-                  view={streamManager.view}
-                  layout="panel"
-                  initialKind={composerKind}
-                  onClose={() => setComposerKind(null)}
-                  onExpand={(kind) => openManagerWindow(kind, true)}
-                />
-              )}
-              {managerPanel && streamManager.view && (
-                <StreamManagerPanel
-                  key={`${streamManager.view.channel_id}:${managerPanel}`}
-                  kind={managerPanel}
-                  view={streamManager.view}
-                  queue={streamManager.queue}
-                  onQueue={streamManager.setQueue}
-                  handedOff={managerHandedOff}
-                  onExpand={() => openManagerWindow(managerPanel, true)}
-                  onClose={() => setManagerPanel(null)}
-                />
-              )}
-              {managerWindow && currentStream?.user_id && (
-                <ManageChannelWindow
-                  key={currentStream.user_id}
-                  view={streamManager.view}
-                  error={streamManager.error}
-                  onRetry={() => void streamManager.refresh()}
-                  channelId={currentStream.user_id}
-                  channelLogin={currentStream.user_login}
-                  requested={managerWindow.page}
-                  handedOff={managerHandedOff}
-                  queue={streamManager.queue}
-                  onQueue={streamManager.setQueue}
-                  roomState={roomState}
-                  onCollapse={(target) =>
-                    target === 'poll' || target === 'prediction' ? openManagerBuilder(target, true) : openManagerPanel(target, true)
-                  }
-                  onClose={() => setManagerWindow(null)}
-                />
-              )}
-              <AnimatePresence>
-                {showChannelPointsMenu && currentStream && walletHasAny(walletPoints, channelState?.bits) && (
-                  <WalletMenu
-                    channelLogin={currentStream.user_login}
-                    channelId={currentStream.user_id}
-                    points={walletPoints}
-                    bits={channelState?.bits}
-                    onClose={() => setShowChannelPointsMenu(false)}
-                    ignoreRef={pointsButtonRef}
-                    onPointsRefresh={fetchChannelPoints}
-                    onEmotesChange={() => loadEmotes(currentStream.user_login, currentStream.user_id)}
-                    onInsert={insertEmote}
-                  />
-                )}
-              </AnimatePresence>
-              {/* Resub Notification Banner - shows when user has a shareable resub */}
-              {resubNotification && !resubDismissed && currentStream && (
-                <ResubNotificationBanner
-                  resubNotification={resubNotification}
-                  channelLogin={currentStream.user_login}
-                  isResubMode={isResubMode}
-                  feedback={resubFeedback}
-                  includeStreak={includeStreak}
-                  onActivateShare={() => {
-                    setResubFeedback(null);
-                    setIsResubMode(true);
-                    setReplyingTo(null); // Clear reply mode if active
-                    inputRef.current?.focus({ preventScroll: true });
-                  }}
-                  onDismiss={() => {
-                    setResubDismissed(true);
-                    setIsResubMode(false);
-                  }}
-                  onToggleStreak={() => setIncludeStreak(!includeStreak)}
-                  onCancelShare={() => {
-                    setIsResubMode(false);
-                    setMessageInput('');
-                  }}
-                />
-              )}
-              {/* Watch Streak Banner - shows when user has a shareable watch streak */}
-              {watchStreak && !watchStreakDismissed && currentStream && (
-                <WatchStreakBanner
-                  milestone={watchStreak}
-                  isStreakMode={isWatchStreakMode}
-                  feedback={streakFeedback}
-                  onActivateShare={() => {
-                    setStreakFeedback(null);
-                    setIsWatchStreakMode(true);
-                    setIsResubMode(false); // Can't be in both modes
-                    setReplyingTo(null);
-                    inputRef.current?.focus({ preventScroll: true });
-                  }}
-                  onDismiss={() => {
-                    setWatchStreakDismissed(true);
-                    setIsWatchStreakMode(false);
-                  }}
-                  onCancelShare={() => {
-                    setIsWatchStreakMode(false);
-                    setMessageInput('');
-                  }}
-                />
-              )}
-              {isTwitch && currentStream?.user_login && (
-                <ChatBurstStatus key={currentStream.user_login} channelLogin={currentStream.user_login} />
-              )}
+              {keptSurfaces}
               {/* /nuke dry run. Transient — it only exists while the command is
                   in the box, so it can't add permanent height to this shelf. */}
               {nukePreview && (
@@ -7517,19 +7389,7 @@ const ChatWidgetInner = ({
                   </span>
                 </div>
               )}
-              {openThread && (
-                <ReplyThreadDrawer
-                  key={`${openThread.channelKey}\u0000${openThread.rootId}`}
-                  thread={openThread}
-                  channelKey={panelChannelKey}
-                  override={panelOverride}
-                  scopeOf={threadScopeOf}
-                  emotes={emotes}
-                  onReply={replyToThreadRoot}
-                  onClose={closeThread}
-                  onJump={jumpToThreadEntry}
-                />
-              )}
+              {threadDrawer}
               {replyingTo && !isResubMode && !isWatchStreakMode && (
                 <ReplyContextCard
                   username={replyingTo.username}

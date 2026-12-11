@@ -60,11 +60,11 @@ export function findNearestTimestampIndex(timestamps: readonly number[], targetM
   return bestIdx;
 }
 
-export function registerScrollSyncHandle(
-  map: Map<string, ChatScrollSyncHandle>,
+export function registerScrollSyncHandle<T>(
+  map: Map<string, T>,
   paneKey: string,
-  handle: ChatScrollSyncHandle | null,
-  expectedHandle?: ChatScrollSyncHandle | null,
+  handle: T | null,
+  expectedHandle?: T | null,
 ): void {
   if (handle) {
     map.set(paneKey, handle);
@@ -79,15 +79,15 @@ export function registerScrollSyncHandle(
   }
 }
 
-export function pruneScrollSyncHandles(
-  map: Map<string, ChatScrollSyncHandle>,
-  validPaneKeys: ReadonlySet<string>,
-): void {
-  for (const key of map.keys()) {
-    if (!validPaneKeys.has(key)) {
-      map.delete(key);
-    }
+export function visiblePaneHandles<T>(
+  map: ReadonlyMap<string, T>,
+  visiblePaneKeys: ReadonlySet<string>,
+): Map<string, T> {
+  const visible = new Map<string, T>();
+  for (const [key, handle] of map) {
+    if (visiblePaneKeys.has(key)) visible.set(key, handle);
   }
+  return visible;
 }
 
 export function createSplitScrollSyncCoordinator(

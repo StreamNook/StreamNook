@@ -43,16 +43,21 @@ import {
 } from '../../utils/sendToSource';
 import { sliceLookupKey, twitchRoomLogin } from '../../utils/providerKey';
 import { handleSlashCommand } from '../../utils/commandHandler';
+import { runProviderSlashCommand } from '../../utils/providerSlashCommand';
+import { varyRepeat } from '../../utils/sentContent';
+import { wordBeforeCaret } from '../../utils/chatInputWord';
 import { isImeComposing } from '../../utils/imeComposing';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { Logger } from '../../utils/logger';
 import { PROVIDERS } from '../../types/providers';
+import { ACCENT_BUTTON, ACCENT_FILL } from '../ui/glazeButtons';
 import type { BackendChatMessage } from '../../services/twitchChat';
 import {
   dedupeSplitPanesByRoom,
   type SplitChannelEntry,
   type VisibleSplitPane,
 } from './splitPaneIdentity';
+import type { PaneComposerBridge } from './paneComposerBridge';
 
 export const ROUTER_ALL_CONFIRMED_KEY = 'sn-multichat-router-all-confirmed';
 
@@ -68,6 +73,8 @@ export interface SplitInputRouterHandle {
   focusInput: () => void;
   setExternalReply: (reply: SplitRouterReply) => void;
   insertExternalText: (text: string, mode: 'append' | 'replace') => void;
+  disarmAll: () => void;
+  notifyShareArmed: () => void;
 }
 
 export interface SplitInputRouterProps {
@@ -75,6 +82,25 @@ export interface SplitInputRouterProps {
   targetPaneKey: string;
   onSelectPane: (paneKey: string) => void;
   routerRef?: React.Ref<SplitInputRouterHandle>;
+  getPaneBridge?: (paneKey: string) => PaneComposerBridge | undefined;
+  onBroadcastArmedChange?: (armed: boolean) => void;
+}
+
+interface EmoteTabCycle {
+  value: string;
+  caret: number;
+  start: number;
+  word: string;
+  step: number;
+  insertedLength: number;
+}
+
+const COMPOSER_MAX_HEIGHT_PX = 120;
+
+function refusalWords(reason: unknown): string {
+  const words =
+    typeof reason === 'string' ? reason : reason instanceof Error ? reason.message : '';
+  return words.trim().replace(/\.$/, '') || 'it could not be sent';
 }
 
 function readAllConfirmed(): boolean {
@@ -98,9 +124,13 @@ export function SplitInputRouter({
   targetPaneKey,
   onSelectPane,
   routerRef,
+  getPaneBridge,
+  onBroadcastArmedChange,
 }: SplitInputRouterProps) {
   const [text, setText] = useState('');
   const [broadcastAll, setBroadcastAll] = useState(false);
+  const [seenTargetPaneKey, setSeenTargetPaneKey] = useState(targetPaneKey);
+  const [, setShareTick] = useState(0);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pendingAllConfirm, setPendingAllConfirm] = useState<{ count: number } | null>(null);
   const [replyingTo, setReplyingTo] = useState<SplitRouterReply | null>(null);
@@ -119,11 +149,28 @@ export function SplitInputRouter({
     textRef.current = text;
     openPanesRef.current = panes;
   }, [text, panes]);
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, COMPOSER_MAX_HEIGHT_PX)}px`;
+    el.style.overflowY = el.scrollHeight > COMPOSER_MAX_HEIGHT_PX ? 'auto' : 'hidden';
+  }, [text]);
   const retryBodyRef = useRef('');
   const draftVersionRef = useRef(0);
   const sendRoundsRef = useRef(new Set<{ body: string; handedBack: Set<string> }>());
   const latestRoundRef = useRef<{ body: string; handedBack: Set<string> } | null>(null);
   const sendQueuesRef = useRef(new Map<string, Promise<void>>());
+  const submitInFlightRef = useRef(false);
+  const lastSentRef = useRef(new Map<string, string>());
+  const tabCycleRef = useRef<EmoteTabCycle | null>(null);
+  const paneSource = useId();
+
+  if (seenTargetPaneKey !== targetPaneKey) {
+    setSeenTargetPaneKey(targetPaneKey);
+    setBroadcastAll(false);
+    setPendingAllConfirm(null);
+  }
 
   const activePane = useMemo(
     () => panes.find((p) => p.paneKey === targetPaneKey) ?? panes[0] ?? null,
@@ -255,13 +302,10 @@ export function SplitInputRouter({
     setReplyingTo(null);
   }, [reviseDraft]);
 
-  const activeReply = useMemo(
-    () =>
-      replyingTo && panes.some((p) => sourceKeyOf(p.entry) === sourceKeyOf(replyingTo.channel))
-        ? replyingTo
-        : null,
-    [panes, replyingTo],
-  );
+  if (replyingTo && !panes.some((p) => sourceKeyOf(p.entry) === sourceKeyOf(replyingTo.channel))) {
+    setReplyingTo(null);
+  }
+  const activeReply = replyingTo;
 
   const focusCaretAtEnd = useCallback((value?: string) => {
     requestAnimationFrame(() => {
@@ -281,10 +325,23 @@ export function SplitInputRouter({
       },
       setExternalReply: (reply: SplitRouterReply) => {
         reviseDraft();
+        setBroadcastAll(false);
         setReplyingTo(reply);
         focusCaretAtEnd();
       },
+      disarmAll: () => {
+        setBroadcastAll(false);
+        setPendingAllConfirm(null);
+      },
+      notifyShareArmed: () => {
+        setBroadcastAll(false);
+        setPendingAllConfirm(null);
+        setReplyingTo(null);
+        setShareTick((tick) => tick + 1);
+        focusCaretAtEnd();
+      },
       insertExternalText: (incoming: string, mode: 'append' | 'replace') => {
+        setBroadcastAll(false);
         const nextValue =
           mode === 'replace'
             ? incoming
@@ -322,6 +379,7 @@ export function SplitInputRouter({
           setText(line.text);
           textRef.current = line.text;
           if (line.replyTo) {
+            setBroadcastAll(false);
             const slice = useChatConnectionStore.getState().channels.get(line.key);
             const parent = slice?.messages.find(
               (m) => typeof m !== 'string' && m.id === line.replyTo,
@@ -372,13 +430,21 @@ export function SplitInputRouter({
     () => uniquePanes.filter((p) => canSendTo(p.entry)),
     [uniquePanes, canSendTo],
   );
-  const effectiveBroadcast = broadcastAll && !activeReply;
+  const shareBridge = activePane ? getPaneBridge?.(activePane.paneKey) : undefined;
+  const armedShare = shareBridge?.armedShare() ?? null;
+  const effectiveBroadcast = broadcastAll && !activeReply && !armedShare;
   const candidateTargets = useMemo<SplitChannelEntry[]>(() => {
+    if (armedShare) return activePane && canSendTo(activePane.entry) ? [activePane.entry] : [];
     if (activeReply) return canSendTo(activeReply.channel) ? [activeReply.channel] : [];
     if (effectiveBroadcast) return uniqueSendablePanes.map((p) => p.entry);
     if (activePane && canSendTo(activePane.entry)) return [activePane.entry];
     return [];
-  }, [activeReply, effectiveBroadcast, uniqueSendablePanes, activePane, canSendTo]);
+  }, [armedShare, activeReply, effectiveBroadcast, uniqueSendablePanes, activePane, canSendTo]);
+
+  useEffect(() => {
+    onBroadcastArmedChange?.(effectiveBroadcast);
+  }, [effectiveBroadcast, onBroadcastArmedChange]);
+  useEffect(() => () => onBroadcastArmedChange?.(false), [onBroadcastArmedChange]);
 
   const targets = useMemo(
     () =>
@@ -485,16 +551,22 @@ export function SplitInputRouter({
         ? { parentId: activeReply.messageId, parentUser: activeReply.username }
         : undefined;
 
-      const attempts = resolvedTargets.map((c) =>
-        queueSend(c, () =>
-          sendToSource(
-            c,
-            trimmedBody,
-            replyPayload,
-            sourceProviderOf(c) === 'twitch' ? senderAccountForTwitch : undefined,
-          ),
-        ),
-      );
+      const varyDuplicates =
+        useAppStore.getState().settings.chat_input?.bypass_duplicate === true &&
+        !trimmedBody.startsWith('/');
+
+      const attempts = resolvedTargets.map((c) => {
+        const roomKey = sourceKeyOf(c);
+        const isTwitchRoom = sourceProviderOf(c) === 'twitch';
+        const outbound =
+          isTwitchRoom && varyDuplicates
+            ? varyRepeat(trimmedBody, lastSentRef.current.get(roomKey))
+            : trimmedBody;
+        lastSentRef.current.set(roomKey, outbound.trimEnd());
+        return queueSend(c, () =>
+          sendToSource(c, outbound, replyPayload, isTwitchRoom ? senderAccountForTwitch : undefined),
+        );
+      });
 
       void Promise.allSettled(attempts).then((results) => {
         sendRoundsRef.current.delete(round);
@@ -595,8 +667,34 @@ export function SplitInputRouter({
 
   const handleSubmit = useCallback(
     async (requestBroadcast: boolean, skipConfirm = false) => {
+      if (submitInFlightRef.current) return;
       const rawDraft = textRef.current;
       const trimmedBody = rawDraft.trim();
+
+      const liveShareBridge = activePane ? getPaneBridge?.(activePane.paneKey) : undefined;
+      if (liveShareBridge?.armedShare() && activePane) {
+        if (!canSendTo(activePane.entry)) return;
+        if (isPacedChatLine(trimmedBody) && slowWait > 0) return;
+        submitInFlightRef.current = true;
+        const submittedVersion = ++draftVersionRef.current;
+        setText('');
+        textRef.current = '';
+        setRefusedNote(null);
+        setCommandError(null);
+        setPendingAllConfirm(null);
+        try {
+          const shared = await liveShareBridge.submitShare(rawDraft);
+          if (!shared && draftVersionRef.current === submittedVersion && !textRef.current.trim()) {
+            setText(rawDraft);
+            textRef.current = rawDraft;
+          }
+        } finally {
+          submitInFlightRef.current = false;
+          setShareTick((tick) => tick + 1);
+        }
+        return;
+      }
+
       if (!trimmedBody) return;
 
       const isBroadcast = requestBroadcast && !activeReply;
@@ -606,45 +704,77 @@ export function SplitInputRouter({
         return;
       }
 
-      if (!isBroadcast && !activeReply && activePane) {
-        const entry = activePane.entry;
-        const prov = sourceProviderOf(entry);
+      const slashEntry = isBroadcast ? null : (activeReply?.channel ?? activePane?.entry ?? null);
+      const slashPaneKey = activeReply ? activeReply.paneKey : activePane?.paneKey;
+      if (slashEntry) {
+        const prov = sourceProviderOf(slashEntry);
         const userCommands = useAppStore.getState().settings.chat_commands?.user_commands;
         const hasNoSlashUserCommand = Boolean(
           userCommands?.some((c) => c.enabled && c.require_slash === false),
         );
-        if (trimmedBody.startsWith('/') || hasNoSlashUserCommand) {
-          const room =
-            prov === 'twitch'
-              ? twitchRoomLogin(entry.channel)
-              : sliceLookupKey(prov, entry.channel);
-          const broadcasterId = prov === 'twitch' ? entry.channelId ?? '' : '';
-          const handled = await handleSlashCommand(
-            trimmedBody,
-            broadcasterId,
-            room,
-            (msg) =>
-              void sendToSource(
-                entry,
-                msg,
-                undefined,
-                prov === 'twitch' ? senderAccountForTwitch : undefined,
-              ),
-            0,
-            '',
-            () => {
-              setText(rawDraft);
-              textRef.current = rawDraft;
-            },
-          );
-          if (handled) {
+        const isSlashLine = trimmedBody.startsWith('/');
+        if (isSlashLine || hasNoSlashUserCommand) {
+          const slashBridge = slashPaneKey ? getPaneBridge?.(slashPaneKey) : undefined;
+          const roomAccount = prov === 'twitch' ? senderAccountForTwitch : undefined;
+          const providerKey = sliceLookupKey(prov, slashEntry.channel);
+          const clearDraftForCommand = () => {
             draftVersionRef.current++;
             setText('');
             textRef.current = '';
+            setReplyingTo(null);
             setRetryRooms(null);
             setRefusedNote(null);
             setCommandError(null);
+            setPendingAllConfirm(null);
+          };
+          const restoreDraft = (reason: unknown) => {
+            setText(rawDraft);
+            textRef.current = rawDraft;
+            setRefusedNote({ text: rawDraft, reason: refusalWords(reason) });
+          };
+
+          submitInFlightRef.current = true;
+          try {
+            if (isSlashLine && prov !== 'twitch') {
+              clearDraftForCommand();
+              await runProviderSlashCommand(trimmedBody, {
+                provider: prov,
+                providerKey,
+                broadcasterId: slashBridge?.channelId() || slashEntry.channelId || undefined,
+                channelSlug: slashEntry.channel.toLowerCase(),
+                isModerator: true,
+                paneSource,
+                recentMessages: () =>
+                  useChatConnectionStore.getState().channels.get(providerKey)?.messages ?? [],
+                sendMessage: (msg) => sendToSource(slashEntry, msg),
+                notice: (words) => setCommandError(words),
+              });
+              return;
+            }
+
+            let runFailed = false;
+            const handled = await handleSlashCommand(
+              trimmedBody,
+              prov === 'twitch' ? slashBridge?.channelId() || slashEntry.channelId || '' : '',
+              prov === 'twitch' ? twitchRoomLogin(slashEntry.channel) : providerKey,
+              (msg) => sendToSource(slashEntry, msg, undefined, roomAccount),
+              0,
+              '',
+              () => {
+                runFailed = true;
+                restoreDraft('the command could not run');
+              },
+            );
+            if (handled) {
+              if (!runFailed) clearDraftForCommand();
+              return;
+            }
+          } catch (err) {
+            Logger.warn('[SplitInputRouter] command send failed:', err);
+            restoreDraft(err);
             return;
+          } finally {
+            submitInFlightRef.current = false;
           }
         }
       }
@@ -672,6 +802,8 @@ export function SplitInputRouter({
       dispatchToTargets(resolvedTargets, rawDraft, trimmedBody, activeReply);
     },
     [
+      getPaneBridge,
+      paneSource,
       activeReply,
       activePane,
       senderAccountForTwitch,
@@ -702,21 +834,60 @@ export function SplitInputRouter({
     [panes, activePane?.paneKey, onSelectPane],
   );
 
+  const completeEmoteAtCaret = useCallback(
+    async (el: HTMLTextAreaElement) => {
+      if (!(useAppStore.getState().settings.chat_input?.emote_tab_complete_enabled ?? true)) return;
+      const bridge = activePane ? getPaneBridge?.(activePane.paneKey) : undefined;
+      const value = el.value;
+      const caret = el.selectionStart;
+      if (!bridge || el.selectionEnd !== caret) return;
+
+      const last = tabCycleRef.current;
+      const cycle = last && last.value === value && last.caret === caret ? last : null;
+      const typed = wordBeforeCaret(value, caret);
+      if (!cycle && !typed.text) return;
+      const start = cycle ? cycle.start : typed.start;
+      const word = cycle ? cycle.word : typed.text;
+      const step = cycle ? cycle.step + 1 : 0;
+      const replacedLength = cycle ? cycle.insertedLength : word.length;
+
+      const pick = await bridge.completeEmoteWord(word, step);
+      if (!pick || el.value !== value || el.selectionStart !== caret) return;
+
+      const after = value.slice(start + replacedLength);
+      const replacement = pick + (after.startsWith(' ') ? '' : ' ');
+      const nextValue = value.slice(0, start) + replacement + after;
+      const nextCaret = start + replacement.length;
+      editText(nextValue);
+      textRef.current = nextValue;
+      tabCycleRef.current = {
+        value: nextValue,
+        caret: nextCaret,
+        start,
+        word,
+        step,
+        insertedLength: replacement.length,
+      };
+      requestAnimationFrame(() => el.setSelectionRange(nextCaret, nextCaret));
+    },
+    [activePane, getPaneBridge, editText],
+  );
+
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
       if (isImeComposing(e)) return;
 
       if (e.key === 'Tab') {
-        if (
-          !e.shiftKey &&
-          !e.ctrlKey &&
-          !e.altKey &&
-          !e.metaKey &&
-          textRef.current.length === 0 &&
-          panes.length > 1
-        ) {
+        if (!e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+          if (textRef.current.length === 0) {
+            if (panes.length > 1) {
+              e.preventDefault();
+              cyclePane(1);
+            }
+            return;
+          }
           e.preventDefault();
-          cyclePane(1);
+          void completeEmoteAtCaret(e.currentTarget);
         }
         return;
       }
@@ -740,6 +911,11 @@ export function SplitInputRouter({
       }
 
       if (e.key === 'Enter') {
+        if (pendingAllConfirm && !e.shiftKey) {
+          e.preventDefault();
+          confirmAndSendAll();
+          return;
+        }
         if ((e.ctrlKey || e.metaKey) && e.shiftKey) {
           e.preventDefault();
           void handleSubmit(true);
@@ -754,7 +930,18 @@ export function SplitInputRouter({
         }
       }
     },
-    [panes.length, cyclePane, pendingAllConfirm, activeReply, cancelReply, pickerOpen, handleSubmit, broadcastAll],
+    [
+      panes.length,
+      cyclePane,
+      completeEmoteAtCaret,
+      confirmAndSendAll,
+      pendingAllConfirm,
+      activeReply,
+      cancelReply,
+      pickerOpen,
+      handleSubmit,
+      broadcastAll,
+    ],
   );
 
   if (!activePane) return null;
@@ -765,6 +952,10 @@ export function SplitInputRouter({
       ? `All (${uniqueSendablePanes.length} of ${uniquePanes.length})`
       : 'All';
 
+  const targetPillLabel = effectiveBroadcast
+    ? `All ${uniqueSendablePanes.length} ${uniqueSendablePanes.length === 1 ? 'channel' : 'channels'}`
+    : `#${activePane.entry.channelName}`;
+
   const placeholder = activeReply
     ? `Reply to @${activeReply.username} in #${activeReply.channel.channelName}...`
     : effectiveBroadcast
@@ -774,7 +965,7 @@ export function SplitInputRouter({
       : `Message #${activePane.entry.channelName}...`;
 
   const sendDisabled =
-    !body ||
+    (!body && !armedShare) ||
     waitingForSend ||
     (chatLine && slowWait > 0) ||
     targets.length === 0;
@@ -798,7 +989,8 @@ export function SplitInputRouter({
             <button
               type="button"
               onClick={confirmAndSendAll}
-              className="rounded bg-accent px-2.5 py-1 text-xs font-semibold text-background transition-colors hover:bg-accent-hover"
+              className={`${ACCENT_BUTTON} px-3 py-1 text-xs`}
+              style={ACCENT_FILL}
             >
               Send to all
             </button>
@@ -904,11 +1096,15 @@ export function SplitInputRouter({
               onClick={() => setPickerOpen((open) => !open)}
               aria-haspopup="listbox"
               aria-expanded={pickerOpen}
-              aria-label={`Target pane: ${activePane.entry.channelName}`}
+              aria-label={`Target pane: ${targetPillLabel}`}
               className="flex h-9 max-w-[11rem] items-center gap-1.5 rounded-md border border-borderSubtle bg-surface px-2.5 text-xs font-medium text-textPrimary transition-colors hover:border-accent/60"
             >
-              <ProviderMark provider={activeProvider} size={13} className="shrink-0" />
-              <span className="truncate">#{activePane.entry.channelName}</span>
+              {effectiveBroadcast ? (
+                <Broadcast size={13} weight="bold" className="shrink-0" aria-hidden />
+              ) : (
+                <ProviderMark provider={activeProvider} size={13} className="shrink-0" />
+              )}
+              <span className="truncate">{targetPillLabel}</span>
               <CaretDown
                 size={11}
                 weight="bold"
@@ -927,7 +1123,12 @@ export function SplitInputRouter({
             >
               {panes.map((pane, idx) => {
                 const selected = pane.paneKey === activePane.paneKey;
-                const sendable = canSendTo(pane.entry);
+                const lockedReason = canSendTo(pane.entry)
+                  ? null
+                  : (unsendableReason(pane.entry) ?? 'Locked').replace(
+                      `${pane.entry.channelName} · `,
+                      '',
+                    );
                 return (
                   <button
                     key={pane.paneKey}
@@ -953,8 +1154,10 @@ export function SplitInputRouter({
                         ? ` (${idx + 1})`
                         : ''}
                     </span>
-                    {!sendable && (
-                      <span className="shrink-0 text-[10px] text-textMuted">Locked</span>
+                    {lockedReason && (
+                      <span className="block max-w-[7rem] shrink-0 text-[10px] leading-tight text-textMuted">
+                        {lockedReason}
+                      </span>
                     )}
                     {selected && <Check size={12} weight="bold" className="shrink-0 text-accent" aria-hidden />}
                   </button>
@@ -968,24 +1171,26 @@ export function SplitInputRouter({
           content={
             activeReply
               ? 'Replies always send only to the replied channel'
-              : 'Toggle broadcast to all unique split panes (or Ctrl+Shift+Enter)'
+              : armedShare
+                ? 'A share always sends only to its own channel'
+                : 'Toggle broadcast to all unique split panes (or Ctrl+Shift+Enter)'
           }
           side="top"
         >
           <button
             type="button"
             data-router-all-chip=""
-            disabled={Boolean(activeReply)}
+            disabled={Boolean(activeReply) || Boolean(armedShare)}
             aria-pressed={effectiveBroadcast}
             onClick={() => {
               setCommandError(null);
               setPendingAllConfirm(null);
               setBroadcastAll((prev) => !prev);
             }}
-            className={`flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+            className={`flex h-9 shrink-0 items-center gap-1.5 px-2.5 text-xs font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
               effectiveBroadcast
-                ? 'border-accent bg-accent text-background hover:bg-accent-hover'
-                : 'border-borderSubtle bg-surface text-textSecondary hover:border-accent/60 hover:text-textPrimary'
+                ? 'chrome-glaze chrome-glaze--tinted text-textPrimary'
+                : 'rounded-md border border-borderSubtle bg-surface text-textSecondary hover:border-accent/60 hover:text-textPrimary'
             }`}
           >
             <Broadcast size={14} weight={effectiveBroadcast ? 'fill' : 'bold'} aria-hidden />
@@ -1015,7 +1220,8 @@ export function SplitInputRouter({
             aria-describedby={describedBy}
             disabled={sendDisabled}
             onClick={(e) => void handleSubmit(effectiveBroadcast || e.shiftKey)}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-accent text-background transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
+            style={ACCENT_FILL}
+            className={`${ACCENT_BUTTON} flex h-9 w-9 shrink-0 items-center justify-center disabled:cursor-not-allowed`}
           >
             <PaperPlaneTilt size={18} weight="bold" aria-hidden />
           </button>
