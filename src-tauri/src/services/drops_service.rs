@@ -119,22 +119,30 @@ pub fn cached_inventory_snapshot_for(
     if DropsAuthService::token_epoch() != epoch {
         return None;
     }
+    let now_ms = Utc::now().timestamp_millis();
     {
-        let guard = INVENTORY_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = INVENTORY_CACHE.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(ram) = guard.as_ref() {
             if ram.epoch == epoch && ram.account_key == account_key {
-                if let Some(dt) = DateTime::<Utc>::from_timestamp_millis(ram.fetched_at_ms) {
-                    return Some((ram.inventory.clone(), dt));
+                if now_ms.saturating_sub(ram.fetched_at_ms) <= INVENTORY_CACHE_MAX_AGE_MS {
+                    if let Some(dt) = DateTime::<Utc>::from_timestamp_millis(ram.fetched_at_ms) {
+                        return Some((ram.inventory.clone(), dt));
+                    }
+                } else {
+                    *guard = None;
+                    return None;
                 }
             }
         }
     }
     let path = inventory_cache_path()?;
-    let (inv, fetched_at) =
-        load_cached_inventory_from(&path, account_key, Utc::now().timestamp_millis())?;
+    let (inv, fetched_at) = load_cached_inventory_from(&path, account_key, now_ms)?;
     {
         let mut guard = INVENTORY_CACHE.lock().unwrap_or_else(|e| e.into_inner());
-        if DropsAuthService::token_epoch() == epoch && guard.is_none() {
+        if DropsAuthService::token_epoch() != epoch {
+            return None;
+        }
+        if guard.is_none() {
             *guard = Some(CachedInventoryRam {
                 epoch,
                 account_key: account_key.to_string(),
@@ -3479,6 +3487,14 @@ mod shared_inventory_tests {
         )
         .is_none());
         let _ = std::fs::remove_file(&temp_path);
+
+        store_inventory_cache(
+            epoch,
+            &key_a,
+            now_ms - INVENTORY_CACHE_MAX_AGE_MS - 1,
+            &sample_inventory(5),
+        );
+        assert!(cached_inventory_snapshot_for(epoch, &key_a).is_none());
 
         clear_inventory_cache();
         assert!(

@@ -244,8 +244,8 @@ pub async fn get(
             inventory_stale,
             campaigns: campaigns.unwrap_or_default(),
         };
-        if crate::services::drops_auth_service::DropsAuthService::token_epoch() == epoch {
-            if let Ok(mut last) = LAST.lock() {
+        if let Ok(mut last) = LAST.lock() {
+            if crate::services::drops_auth_service::DropsAuthService::token_epoch() == epoch {
                 *last = Some(source);
             }
         }

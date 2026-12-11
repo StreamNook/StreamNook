@@ -1240,15 +1240,24 @@ export default function DropsCenter() {
 
                 {/* Inventory Tab */}
                 {!isLoading && activeTab === 'inventory' && (
-                    <DropsInventoryTab
-                        inventoryItems={inventoryItems}
-                        completedDrops={completedDrops}
-                        progress={progress}
-                        onClaimDrop={handleClaimDrop}
-                        autoClaim={dropsSettings?.auto_claim_drops ?? true}
-                        onAutoClaimChange={(enabled) => void updateDropsSettings({ auto_claim_drops: enabled })}
-                        lockedDrops={lockedDrops}
-                    />
+                    <div className="h-full flex flex-col">
+                        {inventoryStale && (
+                            <div className="px-4 pt-3 shrink-0">
+                                <InventoryStalePill className="mb-3" />
+                            </div>
+                        )}
+                        <div className="flex-1 min-h-0">
+                            <DropsInventoryTab
+                                inventoryItems={inventoryItems}
+                                completedDrops={completedDrops}
+                                progress={progress}
+                                onClaimDrop={handleClaimDrop}
+                                autoClaim={dropsSettings?.auto_claim_drops ?? true}
+                                onAutoClaimChange={(enabled) => void updateDropsSettings({ auto_claim_drops: enabled })}
+                                lockedDrops={lockedDrops}
+                            />
+                        </div>
+                    </div>
                 )}
 
                 {/* Settings Tab — the automation panel a drops-automation plugin
