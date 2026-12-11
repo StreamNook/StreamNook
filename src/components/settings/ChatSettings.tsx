@@ -607,6 +607,7 @@ const ChatSettings = ({
   const [emoteWordsHover, setEmoteWordsHover] = useState<EmoteWordsLook | null>(null);
   const [entranceHover, setEntranceHover] = useState<'none' | 'fade' | 'slide' | 'rise' | null>(null);
   const [paddingStyleHover, setPaddingStyleHover] = useState<ChatPaddingStyle | null>(null);
+  const [backgroundHover, setBackgroundHover] = useState<ChatBackgroundStyle | null>(null);
   // Hovering a mention-style option previews it before it is chosen.
   const [mentionHover, setMentionHover] = useState<Partial<MentionLook>>({});
   const hoverMention = <K extends keyof MentionLook>(key: K) => (value: MentionLook[K] | null) =>
@@ -1806,7 +1807,11 @@ const ChatSettings = ({
         {!livePreview && (
           <div className="pt-3">
             <MessageLayoutPreview
-              design={paddingStyleHover ? { ...cd, padding_style: paddingStyleHover } : cd}
+              design={{
+                ...cd,
+                padding_style: paddingStyleHover ?? cd.padding_style,
+                chat_background: backgroundHover ?? cd.chat_background,
+              }}
               entrance={entranceHover ?? cd.message_entrance}
             />
           </div>
@@ -1844,6 +1849,7 @@ const ChatSettings = ({
           <Dropdown<ChatBackgroundStyle>
             value={cd.chat_background}
             onChange={(chat_background) => setDesign({ chat_background })}
+            onPreview={setBackgroundHover}
             className="w-full"
             ariaLabel="Chat background"
             options={CHAT_BACKGROUND_OPTIONS}
@@ -4436,7 +4442,7 @@ const ChatSettings = ({
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(320px,402px)]">
       <aside className="xl:sticky xl:top-2 xl:order-2">
-        <LiveChatPreview />
+        <LiveChatPreview backgroundPreview={backgroundHover} paddingPreview={paddingStyleHover} />
       </aside>
       <div className="min-w-0 xl:order-1">{sections}</div>
     </div>

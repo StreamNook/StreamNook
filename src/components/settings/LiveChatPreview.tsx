@@ -13,6 +13,9 @@ import { ScrollbarMarks } from '../chat/ScrollbarMarks';
 import { collectMarks, FALLBACK_MARK_KINDS } from '../chat/scrollbarMarkLayout';
 import { IS_MAC } from '../../utils/platform';
 import { chatBackgroundAttr } from '../../utils/chatBackground';
+import type { ChatBackgroundStyle } from '../../types';
+import type { ChatPaddingStyle } from '../../utils/chatLayoutUtils';
+import { EffectiveChatSettingsContext, useEffectiveChatSettings } from '../chat/chatProfileContextStore';
 import { invoke } from '@tauri-apps/api/core';
 import ChatMessage from '../ChatMessage';
 import { useAppStore } from '../../stores/AppStore';
@@ -149,9 +152,25 @@ const SWALLOW = {
  * hover buttons your settings choose, built by chat's own hooks; nothing in
  * it can be pressed.
  */
-export function LiveChatPreview({ moderation = false }: { moderation?: boolean } = {}) {
+export function LiveChatPreview({
+  moderation = false,
+  backgroundPreview = null,
+  paddingPreview = null,
+}: {
+  moderation?: boolean;
+  backgroundPreview?: ChatBackgroundStyle | null;
+  paddingPreview?: ChatPaddingStyle | null;
+} = {}) {
   const settings = useAppStore((s) => s.settings);
   const design = settings.chat_design;
+  const effective = useEffectiveChatSettings();
+  const rowSettings = useMemo(
+    () =>
+      paddingPreview && effective.chatDesign
+        ? { ...effective, chatDesign: { ...effective.chatDesign, padding_style: paddingPreview } }
+        : null,
+    [effective, paddingPreview],
+  );
   const user = useAppStore((s) => s.currentUser);
   const section = useSectionInView();
   const scene: Scene = (section && SCENE_OF[section]) || 'conversation';
@@ -332,7 +351,7 @@ export function LiveChatPreview({ moderation = false }: { moderation?: boolean }
     <div
       ref={setColumn}
       className="relative w-full max-w-[402px] overflow-hidden bg-background"
-      data-chat-bg={chatBackgroundAttr(design?.chat_background)}
+      data-chat-bg={chatBackgroundAttr(backgroundPreview ?? design?.chat_background)}
       {...(moderation ? SWALLOW : {})}
     >
       <PinnedBar
@@ -358,6 +377,7 @@ export function LiveChatPreview({ moderation = false }: { moderation?: boolean }
           {showPolls && preview.poll && <PollOverlay key="poll" previewView={preview.poll} stack={topStack.control.poll} />}
         </ChatOverlayStack>
       )}
+      <EffectiveChatSettingsContext.Provider value={rowSettings}>
       <PreviewChattersContext.Provider value={chatters}>
         {/* Chat's own scrolling list (ChatMessageList's scroll root classes),
             as tall as the window allows, on its newest line. */}
@@ -405,6 +425,7 @@ export function LiveChatPreview({ moderation = false }: { moderation?: boolean }
           emotesReady={badgesReady}
         />
       </PreviewChattersContext.Provider>
+      </EffectiveChatSettingsContext.Provider>
       {changed && <span key={sig} aria-hidden className="sn-preview-changed pointer-events-none absolute inset-0" />}
     </div>
   );
