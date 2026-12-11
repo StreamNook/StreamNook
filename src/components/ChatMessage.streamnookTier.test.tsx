@@ -318,7 +318,7 @@ describe('ChatMessage StreamNook tier highlights', () => {
     expect(ownRow.style.backgroundImage).toBe('');
   });
 
-  it('yields to mention, reply, phrase, isHighlighted, suspicious, redemption, shared chat, atmosphere wash, and cologne frame', () => {
+  it('yields to mention, reply, phrase, isHighlighted, suspicious, redemption, shared chat, atmosphere wash, and cologne frame', async () => {
     const cases: Array<{ name: string; msg: ReturnType<typeof makeTierMessage>; isHighlighted?: boolean }> = [
       { name: 'mention', msg: makeTierMessage('ethereal', { metadata: { is_mentioned: true } }) },
       { name: 'reply', msg: makeTierMessage('ethereal', { metadata: { is_reply_to_me: true } }) },
@@ -341,7 +341,10 @@ describe('ChatMessage StreamNook tier highlights', () => {
     ];
 
     for (const c of cases) {
-      act(() => root.render(<ChatMessage message={c.msg as never} isHighlighted={c.isHighlighted} />));
+      await act(async () => {
+        root.render(<ChatMessage message={c.msg as never} isHighlighted={c.isHighlighted} />);
+        await Promise.resolve();
+      });
       const row = container.firstElementChild as HTMLElement;
       expect(row.style.borderLeftWidth, c.name).not.toBe('2px');
     }
@@ -377,40 +380,42 @@ describe('ChatMessage StreamNook tier highlights', () => {
     };
     vi.spyOn(atmospheres, 'getAtmosphere').mockImplementation((id) => (id ? (mockAtmospheres[id] ?? null) : null));
 
-    useChatUserStore.setState({
-      users: new Map([
-        [
-          '101',
-          {
-            userId: '101',
-            username: 'atmuser',
-            displayName: 'AtmUser',
-            color: '#fff',
-            lastSeen: 1,
-            atmosphereId: 'aurora',
-            cologne: null,
-          },
-        ],
-        [
-          '202',
-          {
-            userId: '202',
-            username: 'cologneuser',
-            displayName: 'CologneUser',
-            color: '#fff',
-            lastSeen: 1,
-            atmosphereId: null,
-            cologne: { coin: false, frame: true },
-          },
-        ],
-      ]),
-      usernameToId: new Map([
-        ['atmuser', '101'],
-        ['cologneuser', '202'],
-      ]),
-    });
     const atmMsg = makeTierMessage('ethereal', { user_id: '101', username: 'atmuser' });
-    act(() => root.render(<ChatMessage message={atmMsg as never} />));
+    act(() => {
+      useChatUserStore.setState({
+        users: new Map([
+          [
+            '101',
+            {
+              userId: '101',
+              username: 'atmuser',
+              displayName: 'AtmUser',
+              color: '#fff',
+              lastSeen: 1,
+              atmosphereId: 'aurora',
+              cologne: null,
+            },
+          ],
+          [
+            '202',
+            {
+              userId: '202',
+              username: 'cologneuser',
+              displayName: 'CologneUser',
+              color: '#fff',
+              lastSeen: 1,
+              atmosphereId: null,
+              cologne: { coin: false, frame: true },
+            },
+          ],
+        ]),
+        usernameToId: new Map([
+          ['atmuser', '101'],
+          ['cologneuser', '202'],
+        ]),
+      });
+      root.render(<ChatMessage message={atmMsg as never} />);
+    });
     const atmRow = container.firstElementChild as HTMLElement;
     expect(atmRow.style.borderLeftWidth).toBe('2px');
     expect(atmRow.style.backgroundImage).toBe('');

@@ -79,6 +79,7 @@ const SCENE_OF: Record<string, Scene> = {
   'Highlight Phrases': 'highlights',
   'Username Highlights': 'highlights',
   'Badge Highlights': 'highlights',
+  StreamNook: 'highlights',
 };
 
 /** What moderation did to a sample row (chat learns it from CLEARMSG and

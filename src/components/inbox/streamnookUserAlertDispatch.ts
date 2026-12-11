@@ -1,11 +1,21 @@
 // Cross-channel StreamNook-user alert dispatch for Desktop, MultiChat, and Android.
 // Formats alert text, routes to Dynamic Island preview / toast / sound without
 // touching the @mentions inbox, and jumps directly to the channel.
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import type { StreamnookUserAlert } from '../../types';
 import type { SoundRef } from '../../utils/notificationSound';
 import { toStreamnookIslandItem, type StreamnookUserAlertItem } from './islandHistory';
 
 export const STREAMNOOK_USER_ALERT_EVENT = 'streamnook-user-alert';
+
+export function listenWindowStreamnookUserAlert(
+  handler: (alert: StreamnookUserAlert) => void,
+): Promise<() => void> {
+  return getCurrentWebviewWindow().listen<StreamnookUserAlert>(
+    STREAMNOOK_USER_ALERT_EVENT,
+    (event) => handler(event.payload),
+  );
+}
 
 export function formatStreamnookPreviewHeadline(alert: StreamnookUserAlert): string {
   const sender = alert.display_name || alert.user_id;

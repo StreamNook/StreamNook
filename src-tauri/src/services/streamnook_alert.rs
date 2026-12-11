@@ -533,7 +533,7 @@ mod tests {
         }
         mention_inbox::set_visible_rooms(Vec::new());
         let defaults = Settings::default();
-        StreamerMode::refresh(&defaults);
+        StreamerMode::reset_for_test();
         ChatProfiles::refresh(&defaults);
         mention_inbox::refresh(&defaults);
     }
@@ -835,5 +835,175 @@ mod tests {
             "main"
         );
         assert_eq!(pick_desktop_route(false, &[]), "main");
+    }
+
+    struct StreamerModeResetGuard;
+
+    impl Drop for StreamerModeResetGuard {
+        fn drop(&mut self) {
+            StreamerMode::reset_for_test();
+        }
+    }
+
+    fn make_pending(id: &str, room: &str, channel: &str) -> PendingAlert {
+        PendingAlert {
+            id: id.into(),
+            room: room.into(),
+            open_key: room.into(),
+            watch_url: format!("https://twitch.tv/{channel}"),
+            provider: "twitch".into(),
+            channel: channel.into(),
+            display_name: "BobTheBuilder".into(),
+            body: "hello there".into(),
+            arrival_at_ms: 1_760_000_000_000,
+        }
+    }
+
+    #[test]
+    fn finalize_pending_alert_enforces_visibility_mute_badge_off_and_cooldown() {
+        let _lock = TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        let _reg = cosmetics_registry::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _own = ChatRules::own_identity_test_lock();
+        let _sm_guard = StreamerModeResetGuard;
+        reset_state();
+        ChatRules::set_own_identity("me", "999");
+        cosmetics_registry::set_for_test(&[("1", 1), ("2", 7)], vec![], &[], &[], vec![]);
+
+        let pending = make_pending("p-1", "symfuhny", "symfuhny");
+        let t0 = Instant::now();
+
+        assert!(finalize_pending_alert(&pending, "1", t0).is_none());
+
+        refresh(&settings_with_notify(json!("toast")));
+
+        mention_inbox::set_visible_rooms(vec!["symfuhny".into()]);
+        assert!(finalize_pending_alert(&pending, "1", t0).is_none());
+        mention_inbox::set_visible_rooms(Vec::new());
+
+        let mut muted = Settings::default();
+        muted.mentions.muted_channels = vec!["symfuhny".into()];
+        mention_inbox::refresh(&muted);
+        assert!(finalize_pending_alert(&pending, "1", t0).is_none());
+        mention_inbox::refresh(&Settings::default());
+
+        cosmetics_registry::set_badge_off_for_test(&["1"]);
+        assert!(finalize_pending_alert(&pending, "1", t0).is_none());
+        cosmetics_registry::set_badge_off_for_test(&[]);
+
+        let emitted = finalize_pending_alert(&pending, "1", t0).expect("should emit");
+        assert_eq!(emitted.id, "p-1");
+        assert_eq!(emitted.user_id, "1");
+        assert_eq!(emitted.member_number, 1);
+        assert_eq!(emitted.tier, "ethereal");
+        assert_eq!(emitted.mode, "toast");
+        assert!(emitted.silent);
+
+        assert!(finalize_pending_alert(&pending, "2", t0 + Duration::from_secs(3)).is_none());
+        assert!(finalize_pending_alert(&pending, "1", t0 + Duration::from_secs(9)).is_none());
+
+        let other = make_pending("p-2", "otherchan", "otherchan");
+        let second = finalize_pending_alert(&other, "2", t0 + Duration::from_secs(9))
+            .expect("different room/member after global cooldown");
+        assert_eq!(second.member_number, 7);
+        assert_eq!(second.tier, "mythic");
+
+        let after_room_cd = finalize_pending_alert(&pending, "1", t0 + Duration::from_secs(61))
+            .expect("same room/member after per-user cooldown");
+        assert_eq!(after_room_cd.id, "p-1");
+
+        ChatRules::set_own_identity("", "");
+        reset_state();
+    }
+
+    #[test]
+    fn alias_batch_upgrades_key_to_alert_and_caps_at_200() {
+        let _lock = TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        reset_state();
+
+        enqueue_alias_key("kick:100".to_string());
+        {
+            let batch = alias_batch_lock().lock().unwrap_or_else(|e| e.into_inner());
+            assert!(matches!(batch.pending.get("kick:100"), Some(None)));
+        }
+
+        let upgraded = make_pending("upgrade-1", "kick:xqc", "xqc");
+        enqueue_alias_alert("kick:100".to_string(), upgraded.clone());
+        {
+            let batch = alias_batch_lock().lock().unwrap_or_else(|e| e.into_inner());
+            let entry = batch.pending.get("kick:100").and_then(|v| v.as_ref());
+            assert_eq!(entry.map(|p| p.id.as_str()), Some("upgrade-1"));
+        }
+
+        enqueue_alias_key("kick:100".to_string());
+        {
+            let batch = alias_batch_lock().lock().unwrap_or_else(|e| e.into_inner());
+            let entry = batch.pending.get("kick:100").and_then(|v| v.as_ref());
+            assert_eq!(entry.map(|p| p.id.as_str()), Some("upgrade-1"));
+        }
+
+        for i in 0..(MAX_PENDING_ALIASES - 1) {
+            enqueue_alias_key(format!("kick:fill-{i}"));
+        }
+        {
+            let batch = alias_batch_lock().lock().unwrap_or_else(|e| e.into_inner());
+            assert_eq!(batch.pending.len(), MAX_PENDING_ALIASES);
+        }
+
+        enqueue_alias_key("kick:overflow-key".to_string());
+        enqueue_alias_alert("kick:overflow-alert".to_string(), upgraded.clone());
+        {
+            let batch = alias_batch_lock().lock().unwrap_or_else(|e| e.into_inner());
+            assert_eq!(batch.pending.len(), MAX_PENDING_ALIASES);
+            assert!(!batch.pending.contains_key("kick:overflow-key"));
+            assert!(!batch.pending.contains_key("kick:overflow-alert"));
+        }
+
+        let existing_upgrade = make_pending("existing-upgrade", "kick:fill-0", "fill-0");
+        enqueue_alias_alert("kick:fill-0".to_string(), existing_upgrade);
+        {
+            let batch = alias_batch_lock().lock().unwrap_or_else(|e| e.into_inner());
+            assert_eq!(batch.pending.len(), MAX_PENDING_ALIASES);
+            let entry = batch.pending.get("kick:fill-0").and_then(|v| v.as_ref());
+            assert_eq!(entry.map(|p| p.id.as_str()), Some("existing-upgrade"));
+        }
+
+        reset_state();
+    }
+
+    #[test]
+    fn streamer_mode_suppresses_evaluate_live_alert_and_restores_cleanly() {
+        let _lock = TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        let _reg = cosmetics_registry::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _own = ChatRules::own_identity_test_lock();
+        let _sm_guard = StreamerModeResetGuard;
+        reset_state();
+        ChatRules::set_own_identity("", "");
+        cosmetics_registry::set_for_test(&[("1", 1)], vec![], &[], &[], vec![]);
+        refresh(&settings_with_notify(json!("toast")));
+
+        let now_ms = 1_760_000_000_000i64;
+        let t0 = Instant::now();
+        let msg = make_msg("twitch", "#symfuhny", "1", "yo check this out", now_ms);
+
+        let mut sm_on = Settings::default();
+        sm_on
+            .extra
+            .insert("streamer_mode".to_string(), json!({ "mode": "on" }));
+        StreamerMode::refresh(&sm_on);
+        StreamerMode::set_broadcast_detected_for_test(false);
+        assert!(StreamerMode::is_active());
+        assert!(evaluate_live_alert(&msg, &plain_verdict(), now_ms, t0).is_none());
+
+        StreamerMode::reset_for_test();
+        assert!(!StreamerMode::is_active());
+        let alert = evaluate_live_alert(&msg, &plain_verdict(), now_ms, t0)
+            .expect("alert emits once streamer mode is off");
+        assert_eq!(alert.user_id, "1");
+
+        reset_state();
     }
 }

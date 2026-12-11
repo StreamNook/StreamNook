@@ -24,9 +24,9 @@ import {
 import { MENTION_NOTIFY_EVENT, toggleMentionChatMuted, useInboxCounts } from '../stores/mentionInboxStore';
 import { dispatchMentionNotification, type MentionNotifyPayload } from './inbox/mentionNotifyDispatch';
 import {
-    STREAMNOOK_USER_ALERT_EVENT,
     dispatchStreamnookUserAlert,
     formatStreamnookPreviewHeadline,
+    listenWindowStreamnookUserAlert,
 } from './inbox/streamnookUserAlertDispatch';
 import { useInboxView } from './inbox/useInboxView';
 import { useIslandHistory } from './inbox/useIslandHistory';
@@ -89,7 +89,6 @@ import type {
     MembershipGiftNotificationData,
     MentionEntry,
     MentionKind,
-    StreamnookUserAlert,
     WhisperRowMeta,
     WhisperUpdatePayload,
 } from '../types';
@@ -951,16 +950,16 @@ const DynamicIsland = () => {
 
     useEffect(() => {
         if (IS_MOBILE) return;
-        const unlisten = listen<StreamnookUserAlert>(STREAMNOOK_USER_ALERT_EVENT, (event) => {
+        const unlisten = listenWindowStreamnookUserAlert((alert) => {
             const soundVolume = useAppStore.getState().settings.live_notifications?.sound_volume;
             dispatchStreamnookUserAlert({
-                alert: event.payload,
+                alert,
                 showPreviewOf,
                 addToast,
                 playSound: playGatedNotificationSound,
                 soundVolume,
-                jumpToStreamnookAlert: (alert) => {
-                    void startStream(alert.open_key);
+                jumpToStreamnookAlert: (target) => {
+                    void startStream(target.open_key);
                 },
             });
         });

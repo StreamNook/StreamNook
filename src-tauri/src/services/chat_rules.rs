@@ -1691,7 +1691,7 @@ impl ChatRules {
         {
             match crate::services::streamnook_alert::resolve_visible_member(&facts.provider, facts.user_id) {
                 crate::services::streamnook_alert::MemberLookup::Hit(member_id, number) => {
-                    if number <= 10 && !crate::services::chat_row_view::own_badge_hidden(&member_id) {
+                    if matches!(number, 1..=10) && !crate::services::chat_row_view::own_badge_hidden(&member_id) {
                         let tier = crate::services::profile_view::member_rank(number).tier;
                         let color = if number == 1 { "#A78BFA" } else { "#FBBF24" };
                         Some(StreamnookTierStamp {

@@ -54,12 +54,12 @@ import { useFollowsStore, type ProviderStreamRow } from '../../stores/followsSto
 import { useChatTabsStore } from '../chat/chatTabsStore';
 import { useMobileNavStore } from '../navStore';
 import {
-  STREAMNOOK_USER_ALERT_EVENT,
   dispatchMobileStreamnookUserAlert,
   jumpMobileStreamnookAlert,
+  listenWindowStreamnookUserAlert,
 } from '../../components/inbox/streamnookUserAlertDispatch';
 import { playNotificationSound } from '../../utils/notificationSound';
-import type { ProviderFollow, StreamnookUserAlert } from '../../types';
+import type { ProviderFollow } from '../../types';
 import type { ProviderId } from '../../types/providers';
 import { streamProvider } from '../../utils/streamProvider';
 import { Logger } from '../../utils/logger';
@@ -416,30 +416,36 @@ export function useMobileBoot(): void {
       // notification ids this listener never had, and the Rust 60s poll that
       // fed this event no longer runs on Android at all.
 
-      await addListener<StreamnookUserAlert>(STREAMNOOK_USER_ALERT_EVENT, (event) => {
-        const appState = useAppStore.getState();
-        const navState = useMobileNavStore.getState();
-        dispatchMobileStreamnookUserAlert({
-          alert: event.payload,
-          isVisible: document.visibilityState === 'visible',
-          inPip: navState.inPip,
-          addToast: appState.addToast,
-          playSound: playNotificationSound,
-          soundVolume: appState.settings.live_notifications?.sound_volume,
-          jumpMobileChannel: (alert) => {
-            const current = useAppStore.getState();
-            const chatTabs = useChatTabsStore.getState();
-            jumpMobileStreamnookAlert(alert, {
-              isWatching: Boolean(current.currentStream),
-              tabs: chatTabs.tabs,
-              setActiveTab: chatTabs.setActive,
-              startStream: (openKey) => {
-                void current.startStream(openKey);
+      try {
+        addCleanup(
+          await listenWindowStreamnookUserAlert((alert) => {
+            const appState = useAppStore.getState();
+            const navState = useMobileNavStore.getState();
+            dispatchMobileStreamnookUserAlert({
+              alert,
+              isVisible: document.visibilityState === 'visible',
+              inPip: navState.inPip,
+              addToast: appState.addToast,
+              playSound: playNotificationSound,
+              soundVolume: appState.settings.live_notifications?.sound_volume,
+              jumpMobileChannel: (target) => {
+                const current = useAppStore.getState();
+                const chatTabs = useChatTabsStore.getState();
+                jumpMobileStreamnookAlert(target, {
+                  isWatching: Boolean(current.currentStream),
+                  tabs: chatTabs.tabs,
+                  setActiveTab: chatTabs.setActive,
+                  startStream: (openKey) => {
+                    void current.startStream(openKey);
+                  },
+                });
               },
             });
-          },
-        });
-      });
+          }),
+        );
+      } catch (e) {
+        Logger.warn('[MobileBoot] Failed to set up listener for StreamNook user alerts:', e);
+      }
 
       // Badges arrive as an ARRAY, since the scanner can surface several at
       // once. One notification each; there are rarely more than a couple. The

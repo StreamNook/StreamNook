@@ -18,7 +18,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
-import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { helixGet } from '../../services/helix';
 import { Minus, X, CornersOut, CornersIn, ArrowLineLeft, ChatCircle } from 'phosphor-react';
 import { Activity, Settings, ShieldCheck, House } from 'lucide-react';
@@ -124,8 +123,8 @@ import { ACCENT_BUTTON, ACCENT_FILL } from '../ui/glazeButtons';
 import { Logger } from '../../utils/logger';
 import type { MentionEntry, StreamnookUserAlert, TwitchStream } from '../../types';
 import {
-  STREAMNOOK_USER_ALERT_EVENT,
   formatStreamnookAlertText,
+  listenWindowStreamnookUserAlert,
 } from '../inbox/streamnookUserAlertDispatch';
 import { playNotificationSound } from '../../utils/notificationSound';
 import streamNookLogoUrl from '../../assets/streamnook-logo-128.webp';
@@ -2040,26 +2039,24 @@ export default function MultiChatWindow() {
   );
 
   const jumpStreamnookAlertRef = useRef(jumpStreamnookAlertHere);
-  jumpStreamnookAlertRef.current = jumpStreamnookAlertHere;
+  useEffect(() => {
+    jumpStreamnookAlertRef.current = jumpStreamnookAlertHere;
+  }, [jumpStreamnookAlertHere]);
 
   useEffect(() => {
-    const unlisten = getCurrentWebviewWindow().listen<StreamnookUserAlert>(
-      STREAMNOOK_USER_ALERT_EVENT,
-      (event) => {
-        const alert = event.payload;
-        if (!alert?.id || !alert?.open_key) return;
-        const { addToast, settings } = useAppStore.getState();
-        addToast(
-          formatStreamnookAlertText(alert),
-          'info',
-          { label: 'View', onClick: () => jumpStreamnookAlertRef.current(alert) },
-          { skipIsland: true, alwaysShow: true },
-        );
-        if (!alert.silent) {
-          playNotificationSound('soft', settings.live_notifications?.sound_volume);
-        }
-      },
-    );
+    const unlisten = listenWindowStreamnookUserAlert((alert) => {
+      if (!alert?.id || !alert?.open_key) return;
+      const { addToast, settings } = useAppStore.getState();
+      addToast(
+        formatStreamnookAlertText(alert),
+        'info',
+        { label: 'View', onClick: () => jumpStreamnookAlertRef.current(alert) },
+        { skipIsland: true, alwaysShow: true },
+      );
+      if (!alert.silent) {
+        playNotificationSound('soft', settings.live_notifications?.sound_volume);
+      }
+    });
     return () => {
       unlisten.then((fn) => fn());
     };

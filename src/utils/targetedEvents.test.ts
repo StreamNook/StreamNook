@@ -26,6 +26,7 @@ const LITERALS = [
   'song-identify-level',
   'song-identify-result',
   'song-identify-cancel',
+  'streamnook-user-alert',
 ];
 
 const GLOBAL_LISTEN = [
