@@ -780,6 +780,7 @@ const PoppedOutPill: React.FC<{
     <Tooltip content="Focus stream window" delay={300} side="bottom">
       <button
         type="button"
+        aria-label={`Focus ${slot.channelName || slot.channelLogin} window`}
         onClick={onFocus}
         className="flex items-center gap-1.5 opacity-85 hover:opacity-100 transition-opacity pr-1"
       >

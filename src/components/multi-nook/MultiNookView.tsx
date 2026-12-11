@@ -948,7 +948,7 @@ export const MultiNookView: React.FC = () => {
                       void popInSlot(s.id);
                     }
                   }}
-                  className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold chrome-glaze chrome-glaze--control text-textPrimary hover:text-white"
+                  className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold chrome-glaze chrome-glaze--control text-textPrimary hover:text-accent"
                 >
                   <ArrowDownLeft size={14} />
                   Pop all back in

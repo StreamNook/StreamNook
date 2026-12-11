@@ -48,7 +48,7 @@ import {
   WHEEL_VOLUME_STEP,
 } from '../../utils/playerMouseControls';
 import { Logger } from '../../utils/logger';
-import { canGridProvider, PROVIDER_WATCH, type ProviderId } from '../../types/providers';
+import { canGridProvider, type ProviderId } from '../../types/providers';
 import type { NookPopoutAction, NookPopoutSeed } from '../../types';
 import { useOfflineRoom } from '../../hooks/useOfflineRoom';
 import { useVolumeOsd } from '../../hooks/useVolumeOsd';
@@ -61,6 +61,7 @@ import { ProviderLogo } from '../ProviderLogo';
 import StreamTitleWithEmojis from '../StreamTitleWithEmojis';
 import { CODEC_UNPLAYABLE, useMultiNookPlayer } from './useMultiNookPlayer';
 import { attachPlyrQualityMenu, updatePlyrQualityLabel } from './plyrQualityMenu';
+import { prepareSettingsMenu } from '../../utils/plyrSettingsMenu';
 
 function readSlotIdFromHash(): string {
   const hash = window.location.hash;
@@ -81,7 +82,6 @@ const NookPopoutWindow: React.FC = () => {
   const [isMaximized, setIsMaximized] = useState(false);
   const [barHovered, setBarHovered] = useState(false);
   const [availableQualities, setAvailableQualities] = useState<string[]>([]);
-  const [isPortrait, setIsPortrait] = useState(false);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const localVolumeRef = useRef(localVolume);
@@ -189,7 +189,6 @@ const NookPopoutWindow: React.FC = () => {
           setAllMuted(Boolean(initial.allMuted));
           setAllMutedBreakout(false);
           prevAllMutedRef.current = Boolean(initial.allMuted);
-          setIsPortrait(PROVIDER_WATCH[initial.provider]?.thumbAspect === 'portrait');
         }
         setSeedLoaded(true);
       })
@@ -324,23 +323,6 @@ const NookPopoutWindow: React.FC = () => {
   }, [videoRef, seed?.streamUrl, slotId]);
 
   useEffect(() => {
-    const el = videoRef.current;
-    if (!el) return;
-    const measure = () => {
-      if (el.videoWidth > 0 && el.videoHeight > 0) {
-        setIsPortrait(el.videoHeight > el.videoWidth);
-      }
-    };
-    measure();
-    el.addEventListener('loadedmetadata', measure);
-    el.addEventListener('resize', measure);
-    return () => {
-      el.removeEventListener('loadedmetadata', measure);
-      el.removeEventListener('resize', measure);
-    };
-  }, [videoRef, seed?.streamUrl]);
-
-  useEffect(() => {
     if (!seed?.streamUrl || !slotId) return;
     if (!canGridProvider(provider)) return;
     let cancelled = false;
@@ -373,7 +355,22 @@ const NookPopoutWindow: React.FC = () => {
       });
     }, 200);
     return () => window.clearTimeout(timer);
-  }, [availableQualities, seed?.quality, seed?.streamUrl, isPlaying, playerRef, sendAction]);
+  }, [availableQualities, seed?.quality, seed?.streamUrl, isPlaying, showControls, playerRef, sendAction]);
+
+  useEffect(() => {
+    const container = (
+      playerRef.current as unknown as { elements?: { container?: HTMLElement } } | null
+    )?.elements?.container;
+    if (!container) return;
+    const onClick = (e: MouseEvent) => {
+      const gear = (e.target as Element | null)?.closest?.('[data-plyr="settings"]');
+      if (!gear || gear.getAttribute('aria-expanded') === 'true') return;
+      const menu = gear.parentElement?.querySelector('.plyr__menu__container');
+      if (menu) prepareSettingsMenu(menu);
+    };
+    container.addEventListener('click', onClick, true);
+    return () => container.removeEventListener('click', onClick, true);
+  }, [isPlaying, showControls, seed?.streamUrl, playerRef]);
 
   useEffect(() => {
     const container = (
@@ -513,7 +510,14 @@ const NookPopoutWindow: React.FC = () => {
 
   const isLoading = !seedLoaded || (!!seed && !seed.streamUrl && !seed.loadError);
   const titlebarVisible =
-    showControls || barHovered || !seed?.streamUrl || !!seed?.loadError || !!seed?.raid;
+    showControls ||
+    barHovered ||
+    isBuffering ||
+    !!error ||
+    !seed?.streamUrl ||
+    !!seed?.loadError ||
+    !!seed?.offline ||
+    !!seed?.raid;
   const glassButton =
     'flex items-center justify-center p-1.5 aspect-square chrome-glaze chrome-glaze--control chrome-glaze--frosted text-white/85 hover:text-white';
 
@@ -527,7 +531,7 @@ const NookPopoutWindow: React.FC = () => {
         className="w-full h-full"
         style={{
           backgroundColor: '#000',
-          objectFit: isMaximized || isPlayerFullscreen || isPortrait ? 'contain' : 'cover',
+          objectFit: 'contain',
         }}
         playsInline
       />
@@ -624,7 +628,7 @@ const NookPopoutWindow: React.FC = () => {
       )}
 
       <div
-        className={`stream-title-overlay absolute top-0 left-0 right-0 z-40 transition-opacity duration-200 focus-within:opacity-100 ${
+        className={`stream-title-overlay absolute top-0 left-0 right-0 z-40 transition-opacity duration-200 focus-within:opacity-100 focus-within:pointer-events-auto ${
           titlebarVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
@@ -741,29 +745,31 @@ const NookPopoutWindow: React.FC = () => {
                     aria-label="Minimize"
                     onClick={handleMinimize}
                     data-tauri-drag-region="false"
-                    className="titlebar-window-btn"
+                    className="titlebar-window-btn !text-white/80 hover:!text-white"
                   >
                     <Minus size={14} />
                   </button>
                 </Tooltip>
-                <Tooltip content={isMaximized ? 'Restore' : 'Maximize'} delay={200} side="bottom">
-                  <button
-                    type="button"
-                    aria-label={isMaximized ? 'Restore' : 'Maximize'}
-                    onClick={handleToggleMaximize}
-                    data-tauri-drag-region="false"
-                    className="titlebar-window-btn"
-                  >
-                    {isMaximized ? <CornersIn size={14} /> : <CornersOut size={14} />}
-                  </button>
-                </Tooltip>
+                {!isPlayerFullscreen && (
+                  <Tooltip content={isMaximized ? 'Restore' : 'Maximize'} delay={200} side="bottom">
+                    <button
+                      type="button"
+                      aria-label={isMaximized ? 'Restore' : 'Maximize'}
+                      onClick={handleToggleMaximize}
+                      data-tauri-drag-region="false"
+                      className="titlebar-window-btn !text-white/80 hover:!text-white"
+                    >
+                      {isMaximized ? <CornersIn size={14} /> : <CornersOut size={14} />}
+                    </button>
+                  </Tooltip>
+                )}
                 <Tooltip content="Pop back in" delay={200} side="bottom">
                   <button
                     type="button"
                     aria-label="Pop back in"
                     onClick={handleCloseWindow}
                     data-tauri-drag-region="false"
-                    className="titlebar-window-btn titlebar-window-btn-close"
+                    className="titlebar-window-btn titlebar-window-btn-close !text-white/80 hover:!text-white"
                   >
                     <X size={14} />
                   </button>

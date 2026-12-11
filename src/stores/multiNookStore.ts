@@ -1505,16 +1505,12 @@ export const usemultiNookStore = create<MultiNookState>((set, get) => ({
       const seed = buildPopoutSeed(updatedSlot, get().isAllMuted, startMuted);
       const outcome = await invoke<'opened' | 'focused' | 'limit_reached'>('open_nook_popout_window', { seed });
       if (outcome === 'limit_reached') {
-        set((state) => ({
-          slots: state.slots.map((s) => (s.id === id ? { ...s, poppedOut: false } : s)),
-        }));
+        get().markSlotPoppedIn(id);
         useAppStore.getState().addToast('Up to 8 streams can be popped out at once', 'info');
       }
     } catch (err) {
       Logger.error(`[MultiNook] Failed to pop out slot ${id}:`, err);
-      set((state) => ({
-        slots: state.slots.map((s) => (s.id === id ? { ...s, poppedOut: false } : s)),
-      }));
+      get().markSlotPoppedIn(id);
       useAppStore.getState().addToast('Could not open stream window', 'error');
     } finally {
       inFlightPopouts.delete(id);

@@ -170,6 +170,26 @@ describe('popOutSlot and popInSlot lifecycle', () => {
     expect(appState.addToast).toHaveBeenCalledWith('Could not open stream window', 'error');
   });
 
+  it('re-applies focus-mute on popout rollback when another visible tile is focused', async () => {
+    usemultiNookStore.setState({
+      slots: [
+        makeSlot('focused', { isFocused: true, muted: false }),
+        makeSlot('s1', { isFocused: false, muted: true }),
+        makeSlot('s2', { isFocused: false, muted: true }),
+      ],
+    });
+
+    invoke.mockResolvedValueOnce('limit_reached');
+    await usemultiNookStore.getState().popOutSlot('s1');
+    expect(byId('s1').poppedOut).toBe(false);
+    expect(byId('s1').muted).toBe(true);
+
+    invoke.mockRejectedValueOnce(new Error('window build failed'));
+    await usemultiNookStore.getState().popOutSlot('s2');
+    expect(byId('s2').poppedOut).toBe(false);
+    expect(byId('s2').muted).toBe(true);
+  });
+
   it('guards in-flight popouts against rapid duplicate calls', async () => {
     let finishOpen: (v: 'opened') => void = () => {};
     invoke.mockImplementation((cmd: string) => {
