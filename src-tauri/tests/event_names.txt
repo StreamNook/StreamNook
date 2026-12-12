@@ -45,6 +45,7 @@ chat-profile-changed
 chat-rebuilt
 chat-restriction-changed
 chat-tabs
+chat-translation-languages
 clip-session://changed
 cosmetics-closet://applied
 cosmetics-closet://changed

@@ -23,7 +23,6 @@ import {
   useEffectiveChatSettings,
 } from './chat/chatProfileContextStore';
 import { switchActiveChatProfile } from '../stores/chatProfileStore';
-import { useChatTranslationStore } from '../stores/chatTranslationStore';
 import { useAutoTranslateFeed } from '../hooks/useAutoTranslateFeed';
 import { isChannelAutoTranslateEnabled } from '../utils/chatTranslation';
 import { passesProfileFilters } from '../utils/chatProfiles';
@@ -2863,7 +2862,6 @@ const ChatWidgetInner = ({
     chatTranslationSettings,
     panelChannelKey,
   );
-  const translationRateLimited = useChatTranslationStore((s) => s.rateLimitedUntilMs > 0);
   const localR9k = useLocalR9kActive(panelChannelKey, pinSurfaceId);
   useEffect(() => {
     if (!isMainSurface || isMultiNookActive || pinSurfaceId === 'dock') return;
@@ -7097,8 +7095,7 @@ const ChatWidgetInner = ({
           (blendEnabled ||
             hasActiveFilters ||
             (headerTucked && activeProfile !== null) ||
-            autoTranslateActive ||
-            translationRateLimited) && (
+            autoTranslateActive) && (
           <div ref={setTopBarEl} style={{ paddingTop: chromeHeight }}>
             {blendEnabled && (
               <BlendBar
@@ -7133,10 +7130,10 @@ const ChatWidgetInner = ({
             )}
             {(hasActiveFilters ||
               (headerTucked && activeProfile !== null) ||
-              autoTranslateActive ||
-              translationRateLimited) && (
+              autoTranslateActive) && (
               <ChatFilterStrip
                 channelKey={panelChannelKey}
+                translateRooms={blendEnabled ? blendLinked.map((c) => sliceLookupKey(c.provider, c.channel)) : undefined}
                 surfaceId={pinSurfaceId}
                 filterId={filterId}
                 onFilterIdChange={setFilterId}

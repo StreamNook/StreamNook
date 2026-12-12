@@ -1876,12 +1876,8 @@ export interface ChatProfilesSettings {
   profiles: ChatProfile[];
 }
 
-export type ChatTranslationEngine = 'google_gtx' | 'libretranslate' | 'deepl';
-
 export interface ChatTranslationSettings {
   target_language: string;
-  engine: ChatTranslationEngine;
-  custom_endpoint: string;
   auto_translate_global: boolean;
   auto_translate_channels: string[];
   show_translate_button: boolean;

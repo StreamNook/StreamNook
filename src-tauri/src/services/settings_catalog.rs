@@ -926,8 +926,6 @@ mod tests {
             row.paths,
             [
                 "chat_translation.target_language",
-                "chat_translation.engine",
-                "chat_translation.custom_endpoint",
                 "chat_translation.auto_translate_global",
                 "chat_translation.auto_translate_channels",
                 "chat_translation.show_translate_button"

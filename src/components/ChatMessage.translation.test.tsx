@@ -45,6 +45,8 @@ function makeRow(
   } as BackendChatMessage;
 }
 
+const line = (id: string, text: string) => ({ id, text_spans: [text], channel: 'alpha' });
+
 describe('ChatMessage translation UI', () => {
   let host: HTMLDivElement;
   let root: Root | null = null;
@@ -58,8 +60,6 @@ describe('ChatMessage translation UI', () => {
         ...originalSettings,
         chat_translation: {
           target_language: 'en',
-          engine: 'google_gtx',
-          custom_endpoint: '',
           auto_translate_global: false,
           auto_translate_channels: [],
           show_translate_button: true,
@@ -161,10 +161,7 @@ describe('ChatMessage translation UI', () => {
       root!.render(<ChatMessage message={manualRow} />);
     });
     await act(async () => {
-      await useChatTranslationStore.getState().translateMessage('msg-same-manual', ['Hello already'], {
-        targetLanguage: 'en',
-        isAuto: false,
-      });
+      await useChatTranslationStore.getState().translateMessage(line('msg-same-manual', 'Hello already'), 'en');
     });
 
     const samePill = host.querySelector<HTMLButtonElement>('[data-translation-same-language]');
@@ -176,19 +173,61 @@ describe('ChatMessage translation UI', () => {
     expect(host.querySelector('[data-translation-same-language]')).toBeNull();
     expect(useChatTranslationStore.getState().entries.has('msg-same-manual')).toBe(false);
 
+    invokeMock.mockResolvedValue([
+      { id: 'msg-same-auto', translated_spans: ['Hello auto'], detected_lang: 'en', target_lang: 'en', status: 'same_language' },
+    ]);
     const autoRow = makeRow('msg-same-auto', 'Hello auto');
     await act(async () => {
       root!.render(<ChatMessage message={autoRow} />);
     });
     await act(async () => {
-      await useChatTranslationStore.getState().translateMessage('msg-same-auto', ['Hello auto'], {
-        targetLanguage: 'en',
-        isAuto: true,
-      });
+      await useChatTranslationStore.getState().translateLines([line('msg-same-auto', 'Hello auto')], 'en');
     });
 
     expect(host.querySelector('[data-translation-same-language]')).toBeNull();
     expect(host.textContent).not.toContain('Already EN');
+  });
+
+  it('shows the language a message waits for, then why it failed, and retries when pressed', async () => {
+    const answers: ((value: unknown) => void)[] = [];
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === 'translate_chat_message' ? new Promise((resolve) => answers.push(resolve)) : Promise.resolve(null),
+    );
+    await act(async () => {
+      root!.render(<ChatMessage message={makeRow('msg-wait', 'Hola amigo')} />);
+    });
+    await act(async () => {
+      void useChatTranslationStore.getState().translateMessage(line('msg-wait', 'Hola amigo'), 'en');
+    });
+    const loading = () => host.querySelector('[data-translation-loading]')?.textContent;
+    expect(loading()).toBe('Translating...');
+
+    const spanish = { code: 'es', name: 'Spanish', bytes: 0, percent: 40, rooms: [], waiting_ids: ['msg-wait'] };
+    const rev = useChatTranslationStore.getState().languagesRev;
+    await act(async () => {
+      useChatTranslationStore
+        .getState()
+        .adoptLanguages({ rev: rev + 2, languages: [{ ...spanish, state: 'downloading' as const }] });
+      useChatTranslationStore.getState().adoptLanguages({ rev: rev + 1, languages: [] });
+    });
+    expect(loading()).toBe('Getting Spanish 40%');
+
+    const failed = { id: 'msg-wait', status: 'failed', reason: 'offline', detected_name: 'Spanish', translated_spans: [] };
+    await act(async () => answers[0](failed));
+    const problem = () => host.querySelector<HTMLButtonElement>('[data-translation-error]');
+    expect(problem()?.textContent).toBe("Couldn't get Spanish");
+    expect(problem()?.getAttribute('aria-label')).toContain('Check your connection');
+
+    await act(async () => problem()!.click());
+    expect(answers).toHaveLength(2);
+    expect(loading()).toBe('Getting Spanish 40%');
+
+    const unknown = { id: 'msg-wait', status: 'failed', reason: 'unknown_language', detected_name: '', translated_spans: [] };
+    await act(async () => answers[1](unknown));
+    expect(problem()?.textContent).toBe("Can't tell the language");
+    await act(async () => problem()!.click());
+    expect(answers).toHaveLength(2);
+    expect(problem()).toBeNull();
   });
 
   it('renders inline translation badge on /me action rows and gigantified emote rows', async () => {
@@ -213,7 +252,7 @@ describe('ChatMessage translation UI', () => {
     });
 
     await act(async () => {
-      await useChatTranslationStore.getState().translateMessage('msg-me-1', ['baila feliz ']);
+      await useChatTranslationStore.getState().translateMessage(line('msg-me-1', 'baila feliz '), 'en');
     });
 
     await act(async () => {

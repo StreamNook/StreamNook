@@ -34,8 +34,8 @@ use commands::chat_profiles::{
     get_chat_profile_state, reset_builtin_chat_profile, set_active_chat_profile,
 };
 use commands::chat_translate::{
-    get_translation_provider_status, set_translation_api_key, toggle_channel_auto_translate,
-    translate_chat_message,
+    get_translation_language, get_translation_languages, remove_translation_language,
+    toggle_channel_auto_translate, translate_chat_message, translate_chat_messages,
 };
 use commands::chat_query::{
     get_chat_history_stats, get_chat_rule_errors, search_chat, preview_chat_rows, validate_chat_filter,
@@ -2596,8 +2596,10 @@ pub fn run() {
             set_active_chat_profile,
             reset_builtin_chat_profile,
             translate_chat_message,
-            set_translation_api_key,
-            get_translation_provider_status,
+            translate_chat_messages,
+            get_translation_languages,
+            get_translation_language,
+            remove_translation_language,
             toggle_channel_auto_translate,
             update_channel_info,
             get_user_pronouns,

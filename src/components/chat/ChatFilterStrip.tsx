@@ -3,7 +3,6 @@ import { invoke } from '@tauri-apps/api/core';
 import { Translate, X } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import { switchActiveChatProfile } from '../../stores/chatProfileStore';
-import { useChatTranslationStore } from '../../stores/chatTranslationStore';
 import {
   LOCAL_VIEW_LABEL,
   useActiveLocalViews,
@@ -14,10 +13,13 @@ import { langLabel, normalizeAutoTranslateKey } from '../../utils/chatTranslatio
 import { setSettingsFields } from '../../utils/settingsFields';
 import { useChatProfileControl } from './chatProfileContextStore';
 import { ChatProfileIconGlyph } from './ChatProfileIconGlyph';
+import { TranslationLanguagePill } from './TranslationStatus';
 
 export interface ChatFilterStripProps {
   channelKey: string | null;
   autoTranslateKey?: string | null;
+  /** The other rooms a merged chat shows, for what auto-translate is waiting for. */
+  translateRooms?: readonly string[];
   surfaceId?: string | null;
   filterId: string | null;
   onFilterIdChange?: (id: string | null) => void;
@@ -27,6 +29,7 @@ export interface ChatFilterStripProps {
 export default function ChatFilterStrip({
   channelKey,
   autoTranslateKey,
+  translateRooms,
   surfaceId,
   filterId,
   onFilterIdChange,
@@ -37,7 +40,6 @@ export default function ChatFilterStrip({
   const clearViews = useLocalChatViewStore((s) => s.clearViews);
   const savedFilters = useAppStore((s) => s.settings.chat_query?.filters);
   const chatTranslation = useAppStore((s) => s.settings.chat_translation);
-  const translationRateLimited = useChatTranslationStore((s) => s.rateLimitedUntilMs > 0);
   const { profile, isAuto, onPaneOverrideChange } = useChatProfileControl();
 
   const resolvedAutoKey = normalizeAutoTranslateKey(autoTranslateKey ?? channelKey);
@@ -168,17 +170,8 @@ export default function ChatFilterStrip({
           <X size={10} weight="bold" aria-hidden />
         </button>
       )}
-      {autoTranslateActive && translationRateLimited && (
-        <button
-          type="button"
-          data-translation-rate-limited-pill=""
-          onClick={() => useChatTranslationStore.getState().dismissRateLimit()}
-          aria-label="Dismiss auto-translate rate limit notice"
-          className="inline-flex items-center gap-1 rounded-full border border-borderSubtle bg-surface/80 px-2 py-0.5 text-[11px] font-medium text-textSecondary transition-colors hover:text-textPrimary"
-        >
-          <span>Auto-translate paused (rate limited)</span>
-          <X size={10} weight="bold" aria-hidden />
-        </button>
+      {autoTranslateActive && (
+        <TranslationLanguagePill rooms={[channelKey ?? '', ...(translateRooms ?? [])]} />
       )}
       {hasAdHocFilters && (
         <button

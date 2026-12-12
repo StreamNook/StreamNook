@@ -554,11 +554,6 @@ fn is_registry_temp(name: &str) -> bool {
     name.starts_with("accounts.json.") && name.ends_with(".tmp")
 }
 
-fn is_chat_translate_keys(name: &str) -> bool {
-    name == ".chat_translate_keys"
-        || (name.starts_with(".chat_translate_keys.") && name.ends_with(".tmp"))
-}
-
 /// Whether a registry temp file is old enough to be a crash's, not a write in
 /// progress (the same age as the token temp files).
 fn registry_temp_is_stale(name: &str, age: Option<Duration>) -> bool {
@@ -762,7 +757,7 @@ fn migrate_dir(keys: &dyn Keys, dir: &Path) {
             }
             continue;
         }
-        if legacy::xor_key(name).is_none() && !is_chat_translate_keys(name) {
+        if legacy::xor_key(name).is_none() {
             continue;
         }
         let path = entry.path();
@@ -1333,38 +1328,5 @@ mod tests {
         migrate_dir(&keys, &dir.0);
         assert!(!stale.exists());
         assert!(fresh.exists(), "a write may still be in progress");
-    }
-
-    #[test]
-    fn chat_translate_keys_migrate_to_os_and_sweep_stale_temps() {
-        let dir = TempDir::new("translate_keys");
-        let file_only_keys = TestKeys::new(false);
-        let slot = dir.0.join(".chat_translate_keys");
-        store(&file_only_keys, &slot, b"{\"deepl\":\"secret:fx\"}").unwrap();
-        let before = fs::read(&slot).unwrap();
-        assert_eq!(before[5], TAG_FILE);
-
-        let stale = dir.0.join(".chat_translate_keys.4242.0.tmp");
-        let fresh = dir.0.join(".chat_translate_keys.4242.1.tmp");
-        fs::write(&stale, b"x").unwrap();
-        fs::write(&fresh, b"x").unwrap();
-        fs::File::options()
-            .write(true)
-            .open(&stale)
-            .unwrap()
-            .set_modified(SystemTime::now() - Duration::from_secs(3600))
-            .unwrap();
-
-        file_only_keys.os_up.store(true, Ordering::SeqCst);
-        migrate_dir(&file_only_keys, &dir.0);
-
-        let after = fs::read(&slot).unwrap();
-        assert_eq!(after[5], TAG_OS);
-        assert_eq!(
-            load(&file_only_keys, &slot).unwrap().unwrap(),
-            b"{\"deepl\":\"secret:fx\"}"
-        );
-        assert!(!stale.exists());
-        assert!(fresh.exists());
     }
 }

@@ -3,9 +3,9 @@
 StreamNook itself is licensed under the terms in [LICENSE](LICENSE).
 
 The components listed here are **not** covered by that license. Each is the
-work of its own authors and remains under its own license. Those licenses are
-permissive and are reproduced or linked below. Nothing in StreamNook's license
-restricts your rights to these components.
+work of its own authors and remains under its own license, reproduced or linked
+below. Nothing in StreamNook's license restricts your rights to these
+components.
 
 ## Vendored source
 
@@ -15,6 +15,14 @@ Source copied into this repository, rather than installed as a dependency.
 | --- | --- | --- |
 | shazamio-core (audio fingerprinting, by dotX12) | `src-tauri/src/services/song_id/` | MIT, see [`LICENSE-shazamio-core`](src-tauri/src/services/song_id/LICENSE-shazamio-core) |
 | Fireworks simulator (by Caleb Miller) | `src/components/fireworks/fireworkSimulator.js` | MIT, see the file header |
+| fxtranslate (Firefox's translation engine, by Greg Tatum and Mozilla) | `src-tauri/vendor/fxtranslate/` | MPL-2.0, see [`LICENSE`](src-tauri/vendor/fxtranslate/LICENSE) and [what differs](src-tauri/vendor/fxtranslate/STREAMNOOK-VENDOR.md) |
+
+## Data
+
+| Data | Where it is used | License |
+| --- | --- | --- |
+| [Firefox translation models](https://github.com/mozilla/firefox-translations-models) by Mozilla, unchanged | Downloaded by the app, one language at a time, to translate chat. Listed in `src-tauri/src/services/chat_translate/models.json` | MPL-2.0 |
+| [Tatoeba](https://tatoeba.org) sentences | Trained the language detector, `src-tauri/src/services/chat_translate/langid.bin`. The sentences are not included | CC BY 2.0 FR |
 
 ## Bundled dependencies
 

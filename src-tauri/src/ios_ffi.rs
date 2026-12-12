@@ -334,7 +334,7 @@ async fn purge_memory_caches() {
     crate::services::seventv_cosmetics_resolver::clear_pictures();
     crate::services::bttv_pro_service::clear_cache().await;
     crate::commands::app::clear_emoji_cache();
-    crate::services::chat_translate::clear_cache();
+    crate::services::chat_translate::free_memory().await;
     info!("[iOS] in-memory caches dropped");
 }
 

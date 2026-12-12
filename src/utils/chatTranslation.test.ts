@@ -7,7 +7,10 @@ import { useAppStore } from '../stores/AppStore';
 import {
   useChatTranslationStore,
   useMessageTranslation,
+  type TranslationAnswer,
+  type TranslationLanguage,
 } from '../stores/chatTranslationStore';
+import { languageForRooms } from './translationCopy';
 import { useAutoTranslateFeed } from '../hooks/useAutoTranslateFeed';
 import {
   BLENDED_AUTO_TRANSLATE_KEY,
@@ -30,6 +33,22 @@ vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tauri-apps/api/core')>()),
   invoke: invokeMock,
 }));
+
+vi.mock('@tauri-apps/api/event', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tauri-apps/api/event')>()),
+  listen: vi.fn(async () => () => {}),
+}));
+
+const line = (id: string, text: string) => ({ id, text_spans: [text], channel: 'alpha' });
+
+const translated = (id: string, text: string): TranslationAnswer => ({
+  id,
+  status: 'translated',
+  translated_spans: [text],
+  detected_lang: 'es',
+  detected_name: 'Spanish',
+  target_lang: 'en',
+});
 
 function makeMsg(
   id: string,
@@ -93,11 +112,10 @@ describe('chatTranslation utils', () => {
       { type: 'emote', content: 'SnowTime', emoteId: 'zw1', isZeroWidth: true },
       { type: 'text', content: ' amigo' },
     ];
-    const { textSpans, slotIndices } = extractTranslatableTextSpans(segments);
+    const { textSpans, runs } = extractTranslatableTextSpans(segments);
     expect(textSpans).toEqual(['Hola ', ' amigo']);
-    expect(slotIndices).toEqual([0, 6]);
 
-    const applied = applyTranslatedSpans(segments, slotIndices, ['Hello ', ' friend']);
+    const applied = applyTranslatedSpans(segments, runs, ['Hello ', ' friend']);
     expect(applied[0].content).toBe('Hello ');
     expect(applied[1]).toBe(segments[1]);
     expect(applied[2]).toBe(segments[2]);
@@ -109,23 +127,27 @@ describe('chatTranslation utils', () => {
     expect(applied[6].content).toBe(' friend');
   });
 
-  it('applyTranslatedSpans handles slot-count mismatch safely without crashing', () => {
+  it('sends a sentence as a sentence, though a Twitch message comes as a segment per word', () => {
+    const words = ['Super,', ' ', 'wie', ' ', 'er', ' ', 'lacht', ' '];
     const segments: EmoteSegment[] = [
-      { type: 'text', content: 'Hola ' },
-      { type: 'emote', content: 'KEKW', emoteId: 'e1' },
-      { type: 'text', content: ' mundo ' },
-      { type: 'emote', content: 'Pog', emoteId: 'e2' },
-      { type: 'text', content: ' hoy' },
+      { type: 'mention', content: '@kai' },
+      { type: 'text', content: ' ' },
+      ...words.map((content): EmoteSegment => ({ type: 'text', content })),
+      { type: 'emote', content: 'omE', emoteId: 'e1' },
+      { type: 'text', content: ' ' },
+      { type: 'text', content: 'krass' },
     ];
-    const { slotIndices } = extractTranslatableTextSpans(segments);
-    expect(slotIndices).toEqual([0, 2, 4]);
+    const { textSpans, runs } = extractTranslatableTextSpans(segments);
+    expect(textSpans).toEqual([' Super, wie er lacht ', ' krass']);
 
-    const applied = applyTranslatedSpans(segments, slotIndices, ['Hello world today']);
-    expect(applied[0].content).toBe('Hello world today ');
-    expect(applied[2].content).toBe(' ');
-    expect(applied[4].content).toBe('');
-    expect(applied[1]).toBe(segments[1]);
-    expect(applied[3]).toBe(segments[3]);
+    const applied = applyTranslatedSpans(segments, runs, [' Great, how he laughs ', ' wild']);
+    expect(applied.map((s) => `${s.type}:${s.content}`)).toEqual([
+      'mention:@kai',
+      'text: Great, how he laughs ',
+      'emote:omE',
+      'text: wild',
+    ]);
+    expect(applyTranslatedSpans(segments, runs, ['one'])).toEqual(segments);
   });
 
   it('isTranslatableMessage allows normal and /me rows and excludes system/event/cheer rows', () => {
@@ -176,39 +198,68 @@ describe('chatTranslationStore & memo isolation', () => {
     vi.useRealTimers();
   });
 
-  it('caps entries at 600 LRU and auto-clears rateLimitedUntilMs via setTimeout', async () => {
-    invokeMock.mockImplementation(async (_cmd: string, args?: Record<string, unknown>) => {
-      const req = args?.request as { text_spans: string[] };
-      return {
-        translated_spans: req.text_spans.map((s) => `en:${s}`),
-        detected_lang: 'es',
-        target_lang: 'en',
-        status: 'translated',
-      };
-    });
-
-    for (let i = 0; i < 605; i++) {
-      await useChatTranslationStore.getState().translateMessage(`msg-${i}`, [`hola ${i}`]);
-    }
+  it('keeps the newest 600 translations', async () => {
+    const lines = Array.from({ length: 605 }, (_, i) => line(`msg-${i}`, `hola ${i}`));
+    invokeMock.mockResolvedValue(lines.map((l) => translated(l.id, `en:${l.text_spans[0]}`)));
+    await useChatTranslationStore.getState().translateLines(lines, 'en');
     const entries = useChatTranslationStore.getState().entries;
     expect(entries.size).toBe(600);
-    expect(entries.has('msg-0')).toBe(false);
     expect(entries.has('msg-4')).toBe(false);
     expect(entries.has('msg-5')).toBe(true);
     expect(entries.has('msg-604')).toBe(true);
+  });
 
-    invokeMock.mockResolvedValueOnce({
-      translated_spans: ['hola'],
-      detected_lang: 'und',
-      target_lang: 'en',
-      status: 'rate_limited',
-      retry_after_secs: 10,
-    });
-    await useChatTranslationStore.getState().translateMessage('rl-1', ['hola'], { isAuto: true });
-    expect(useChatTranslationStore.getState().rateLimitedUntilMs).toBeGreaterThan(0);
+  it('asks once for a line two panes show at the same time', async () => {
+    invokeMock.mockResolvedValue([translated('both', 'Hello')]);
+    const { translateLines } = useChatTranslationStore.getState();
+    await Promise.all([translateLines([line('both', 'Hola')], 'en'), translateLines([line('both', 'Hola')], 'en')]);
+    await translateLines([line('both', 'Hola')], 'en');
+    expect(invokeMock.mock.calls.filter(([cmd]) => cmd === 'translate_chat_messages')).toHaveLength(1);
+  });
 
-    vi.advanceTimersByTime(10_000);
-    expect(useChatTranslationStore.getState().rateLimitedUntilMs).toBe(0);
+  it('drops answers asked for in the language before', async () => {
+    const answers: ((value: unknown) => void)[] = [];
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd.startsWith('translate') ? new Promise((resolve) => answers.push(resolve)) : Promise.resolve(null),
+    );
+    const { translateMessage, translateLines, resetAll } = useChatTranslationStore.getState();
+    const asked = [translateMessage(line('click', 'Hola'), 'en'), translateLines([line('auto', 'Hola')], 'en')];
+    resetAll();
+    answers[0](translated('click', 'Hello'));
+    answers[1]([translated('auto', 'Hello')]);
+    await Promise.all(asked);
+    expect(useChatTranslationStore.getState().entries.size).toBe(0);
+  });
+
+  it('never lets auto-translate replace a message a person pressed', async () => {
+    const answers: ((value: unknown) => void)[] = [];
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd.startsWith('translate') ? new Promise((resolve) => answers.push(resolve)) : Promise.resolve(null),
+    );
+    const { translateMessage, translateLines } = useChatTranslationStore.getState();
+    const auto = translateLines([line('x', 'Hola')], 'en');
+    const click = translateMessage(line('x', 'Hola'), 'en');
+    answers[0]([translated('x', 'Auto')]);
+    await auto;
+    expect(useChatTranslationStore.getState().entries.get('x')?.status).toBe('loading');
+    answers[1](translated('x', 'Click'));
+    await click;
+    expect(useChatTranslationStore.getState().entries.get('x')?.translatedSpans).toEqual(['Click']);
+  });
+
+  it('shows a chat only the language its own rooms are waiting for', () => {
+    const language = (code: string, rooms: string[], state: TranslationLanguage['state'] = 'downloading') =>
+      ({ code, name: code, state, bytes: 0, percent: 0, waiting_ids: [], rooms }) satisfies TranslationLanguage;
+    const languages = [
+      language('es', ['alpha'], 'installed'),
+      language('fr', ['alpha'], 'failed'),
+      language('ja', ['beta']),
+      language('de', ['kick:gamma'], 'removed'),
+    ];
+    expect(languageForRooms(languages, ['twitch:Alpha'])?.code).toBe('fr');
+    expect(languageForRooms(languages, ['#alpha', 'beta'])?.code).toBe('ja');
+    expect(languageForRooms(languages, ['kick:Gamma'])?.code).toBe('de');
+    expect(languageForRooms(languages, ['delta'])).toBeNull();
   });
 
   it('isolates sibling rows so translating one row causes zero re-renders on siblings', async () => {
@@ -240,7 +291,7 @@ describe('chatTranslationStore & memo isolation', () => {
     });
 
     await act(async () => {
-      await useChatTranslationStore.getState().translateMessage('a', ['Hola']);
+      await useChatTranslationStore.getState().translateMessage(line('a', 'Hola'), 'en');
     });
 
     expect(renders.a).toBeGreaterThan(1);
@@ -250,32 +301,15 @@ describe('chatTranslationStore & memo isolation', () => {
   });
 
   it('re-translates instead of returning a stale entry when target language changes and resets on settings change', async () => {
-    invokeMock
-      .mockResolvedValueOnce({
-        translated_spans: ['Hello'],
-        detected_lang: 'es',
-        target_lang: 'en',
-        status: 'translated',
-      })
-      .mockResolvedValueOnce({
-        translated_spans: ['Bonjour'],
-        detected_lang: 'es',
-        target_lang: 'fr',
-        status: 'translated',
-      });
+    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) =>
+      cmd === 'translate_chat_message' ? translated('msg-lang', args?.targetLanguage === 'fr' ? 'Bonjour' : 'Hello') : null,
+    );
 
-    await useChatTranslationStore.getState().translateMessage('msg-lang', ['Hola'], {
-      targetLanguage: 'en',
-      isAuto: false,
-    });
+    await useChatTranslationStore.getState().translateMessage(line('msg-lang', 'Hola'), 'en');
     expect(useChatTranslationStore.getState().entries.get('msg-lang')?.translatedSpans).toEqual(['Hello']);
     expect(useChatTranslationStore.getState().entries.get('msg-lang')?.requestedTarget).toBe('en');
 
-    await useChatTranslationStore.getState().translateMessage('msg-lang', ['Hola'], {
-      targetLanguage: 'fr',
-      isAuto: false,
-    });
-    expect(invokeMock).toHaveBeenCalledTimes(2);
+    await useChatTranslationStore.getState().translateMessage(line('msg-lang', 'Hola'), 'fr');
     expect(useChatTranslationStore.getState().entries.get('msg-lang')?.translatedSpans).toEqual(['Bonjour']);
     expect(useChatTranslationStore.getState().entries.get('msg-lang')?.requestedTarget).toBe('fr');
 
@@ -285,8 +319,6 @@ describe('chatTranslationStore & memo isolation', () => {
         ...prevSettings,
         chat_translation: {
           target_language: 'de',
-          engine: 'google_gtx',
-          custom_endpoint: '',
           auto_translate_global: false,
           auto_translate_channels: [],
           show_translate_button: true,
@@ -305,12 +337,7 @@ describe('useAutoTranslateFeed', () => {
 
   beforeEach(() => {
     invokeMock.mockReset();
-    invokeMock.mockResolvedValue({
-      translated_spans: ['Hello'],
-      detected_lang: 'es',
-      target_lang: 'en',
-      status: 'translated',
-    });
+    invokeMock.mockResolvedValue([translated('live-1', 'Hello')]);
     useChatTranslationStore.getState().resetAll();
     host = document.createElement('div');
     document.body.append(host);
@@ -331,8 +358,6 @@ describe('useAutoTranslateFeed', () => {
         ...originalSettings,
         chat_translation: {
           target_language: 'en',
-          engine: 'google_gtx',
-          custom_endpoint: '',
           auto_translate_global: false,
           auto_translate_channels: ['twitch:alpha', BLENDED_AUTO_TRANSLATE_KEY],
           show_translate_button: true,
@@ -368,7 +393,8 @@ describe('useAutoTranslateFeed', () => {
       makeMsg('hist-1', 'Hola hist', { tags: { id: 'hist-1', historical: '1', 'tmi-sent-ts': String(Date.now()) } }),
       makeMsg('own-1', 'Hola own', { metadata: { is_own: true } as BackendChatMessage['metadata'] }),
       makeMsg('stale-1', 'Hola stale', { timestamp: oldTs, tags: { id: 'stale-1', 'tmi-sent-ts': oldTs } }),
-      makeMsg('live-1', 'Hola amigo'),
+      makeMsg('live-1', 'Hola amigo', { channel: 'alpha' }),
+      makeMsg('live-2', 'Buenas'),
     ];
     await act(async () => {
       root!.render(
@@ -376,13 +402,14 @@ describe('useAutoTranslateFeed', () => {
       );
     });
 
-    expect(invokeMock).toHaveBeenCalledTimes(1);
-    expect(invokeMock).toHaveBeenCalledWith('translate_chat_message', {
-      request: {
-        text_spans: ['Hola amigo'],
-        target_language: 'en',
-        is_auto: true,
-      },
-    });
+    expect(invokeMock.mock.calls.filter(([cmd]) => cmd.startsWith('translate'))).toEqual([
+      [
+        'translate_chat_messages',
+        {
+          lines: [line('live-1', 'Hola amigo'), { ...line('live-2', 'Buenas'), channel: 'twitch:alpha' }],
+          targetLanguage: 'en',
+        },
+      ],
+    ]);
   });
 });

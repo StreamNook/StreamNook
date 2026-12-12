@@ -210,8 +210,6 @@ describe('ChatFilterPopover and ChatFilterStrip', () => {
         ...s.settings,
         chat_translation: {
           target_language: 'en',
-          engine: 'google_gtx',
-          custom_endpoint: '',
           show_translate_button: true,
           ...s.settings.chat_translation,
           auto_translate_global: false,

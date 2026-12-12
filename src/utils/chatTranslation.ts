@@ -188,61 +188,50 @@ export function buildTranslatableSegments(
   return parseTextWithEmoteSets(message.content, emotes);
 }
 
-export function extractTranslatableTextSpans(segments: readonly EmoteSegment[]): {
-  textSpans: string[];
-  slotIndices: number[];
-} {
-  const textSpans: string[] = [];
-  const slotIndices: number[] = [];
-  for (let i = 0; i < segments.length; i++) {
-    const seg = segments[i];
-    if (seg.type === 'text' && seg.content.trim().length > 0) {
-      textSpans.push(seg.content);
-      slotIndices.push(i);
-    }
-  }
-  return { textSpans, slotIndices };
+/** Neighboring text segments, from `start` up to `end`. */
+export interface TextRun {
+  start: number;
+  end: number;
 }
 
+/** The message's words, one span per run of text between emotes, mentions and links. A
+ *  Twitch message arrives as a segment per word, and only the run reads as a sentence. */
+export function extractTranslatableTextSpans(segments: readonly EmoteSegment[]): {
+  textSpans: string[];
+  runs: TextRun[];
+} {
+  const textSpans: string[] = [];
+  const runs: TextRun[] = [];
+  let start = 0;
+  while (start < segments.length) {
+    let end = start;
+    while (end < segments.length && segments[end].type === 'text') end += 1;
+    const text = segments.slice(start, end).map((s) => s.content).join('');
+    if (text.trim().length > 0) {
+      textSpans.push(text);
+      runs.push({ start, end });
+    }
+    start = Math.max(end, start + 1);
+  }
+  return { textSpans, runs };
+}
+
+/** The message with each run's words replaced by its translation. Everything else keeps its
+ *  place; an answer that doesn't fit the runs changes nothing. */
 export function applyTranslatedSpans(
   segments: readonly EmoteSegment[],
-  slotIndices: readonly number[],
+  runs: readonly TextRun[],
   translatedSpans: readonly string[],
 ): EmoteSegment[] {
-  if (slotIndices.length === 0 || translatedSpans.length === 0) {
-    return segments.slice();
-  }
-  const next = segments.slice();
-  if (translatedSpans.length === slotIndices.length) {
-    for (let i = 0; i < slotIndices.length; i++) {
-      const idx = slotIndices[i];
-      const existing = next[idx];
-      if (!existing || existing.type !== 'text') continue;
-      next[idx] = { ...existing, content: translatedSpans[i] ?? '' };
-    }
-    return next;
-  }
-
-  const joined = translatedSpans
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0)
-    .join(' ');
-
-  for (let i = 0; i < slotIndices.length; i++) {
-    const idx = slotIndices[i];
-    const existing = next[idx];
-    if (!existing || existing.type !== 'text') continue;
-    if (i === 0) {
-      const lead = existing.content.match(/^\s*/)?.[0] ?? '';
-      const trail = existing.content.match(/\s*$/)?.[0] ?? '';
-      next[idx] = { ...existing, content: joined ? `${lead}${joined}${trail}` : '' };
-    } else {
-      const boundedByNonText =
-        idx > 0 && idx + 1 < next.length && next[idx - 1].type !== 'text' && next[idx + 1].type !== 'text';
-      next[idx] = { ...existing, content: boundedByNonText ? ' ' : '' };
-    }
-  }
-  return next;
+  if (translatedSpans.length !== runs.length) return segments.slice();
+  const out: EmoteSegment[] = [];
+  let at = 0;
+  runs.forEach((run, i) => {
+    out.push(...segments.slice(at, run.start), { type: 'text', content: translatedSpans[i] });
+    at = run.end;
+  });
+  out.push(...segments.slice(at));
+  return out;
 }
 
 const SUB_MSG_IDS = new Set([

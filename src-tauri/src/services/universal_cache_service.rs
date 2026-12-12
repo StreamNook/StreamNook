@@ -2917,14 +2917,62 @@ async fn fetch_resumable(
     attempts: u32,
     backoff: std::time::Duration,
 ) -> Result<(Vec<u8>, Option<String>)> {
+    let patience = Patience { attempts, backoff, dead_connections: attempts };
+    Ok(fetch_resumable_with(client, url, max_bytes, patience, &|_| {}).await?)
+}
+
+/// How long a resumable fetch keeps trying.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Patience {
+    pub attempts: u32,
+    /// The first pause between connections; each one after it doubles.
+    pub backoff: std::time::Duration,
+    /// Connections in a row that may fail before the first byte.
+    pub dead_connections: u32,
+}
+
+/// Why a resumable fetch stopped without the file.
+#[derive(Debug)]
+pub(crate) enum FetchStop {
+    /// No connection was ever made.
+    Unreachable(String),
+    /// The server answered and will not serve the file.
+    Refused(reqwest::StatusCode),
+    TooLarge(usize),
+    GaveUp { attempts: u32, last: String },
+}
+
+impl std::fmt::Display for FetchStop {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            FetchStop::Unreachable(last) => write!(f, "no connection: {last}"),
+            FetchStop::Refused(status) => write!(f, "HTTP {status}"),
+            FetchStop::TooLarge(max) => write!(f, "larger than {max} bytes"),
+            FetchStop::GaveUp { attempts, last } => write!(f, "gave up after {attempts} connections: {last}"),
+        }
+    }
+}
+
+impl std::error::Error for FetchStop {}
+
+/// [`fetch_resumable`] with its patience, its reasons for stopping, and a call with the
+/// bytes held so far. Dropping the future stops the transfer at once.
+pub(crate) async fn fetch_resumable_with(
+    client: &reqwest::Client,
+    url: &str,
+    max_bytes: usize,
+    patience: Patience,
+    on_bytes: &(dyn Fn(usize) + Send + Sync),
+) -> std::result::Result<(Vec<u8>, Option<String>), FetchStop> {
     use reqwest::{header, StatusCode};
 
     let mut body: Vec<u8> = Vec::new();
     let mut content_type: Option<String> = None;
-    let mut last_error = anyhow::anyhow!("no attempt made");
-    for attempt in 0..attempts {
+    let mut last_error = String::from("no attempt made");
+    let mut dead = 0;
+    for attempt in 0..patience.attempts {
         if attempt > 0 {
-            tokio::time::sleep(backoff * 2u32.pow((attempt - 1).min(5))).await;
+            tokio::time::sleep(patience.backoff * 2u32.pow((attempt - 1).min(5))).await;
         }
         let mut request = client.get(url);
         if !body.is_empty() {
@@ -2933,10 +2981,15 @@ async fn fetch_resumable(
         let mut response = match crate::services::sn_transport::send_download(request).await {
             Ok(response) => response,
             Err(e) => {
-                last_error = e.into();
+                last_error = e.to_string();
+                dead += 1;
+                if body.is_empty() && dead >= patience.dead_connections && dead < patience.attempts {
+                    return Err(FetchStop::Unreachable(last_error));
+                }
                 continue;
             }
         };
+        dead = 0;
         let status = response.status();
         let range = response
             .headers()
@@ -2947,17 +3000,17 @@ async fn fetch_resumable(
             // Only a resume that starts where this copy stopped can be appended.
             if range.map(|(start, _)| start) != Some(body.len() as u64) {
                 body.clear();
-                last_error = anyhow::anyhow!("resume answered from the wrong offset");
+                last_error = "resume answered from the wrong offset".into();
                 continue;
             }
         } else if status.is_success() {
             // A server that ignores Range sends the whole file again.
             body.clear();
-        } else if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS {
-            last_error = anyhow::anyhow!("HTTP {status}");
+        } else if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS || answered_by_another_host(url, &response) {
+            last_error = format!("HTTP {status}");
             continue;
         } else {
-            return Err(anyhow::anyhow!("HTTP {status}"));
+            return Err(FetchStop::Refused(status));
         }
         if content_type.is_none() {
             content_type = response
@@ -2971,25 +3024,32 @@ async fn fetch_resumable(
                 Ok(Some(chunk)) => {
                     body.extend_from_slice(&chunk);
                     if body.len() > max_bytes {
-                        return Err(anyhow::anyhow!("larger than {max_bytes} bytes"));
+                        return Err(FetchStop::TooLarge(max_bytes));
                     }
+                    on_bytes(body.len());
                 }
                 Ok(None) => {
                     let total = range.and_then(|(_, total)| total);
                     if total.is_none_or(|total| total == body.len() as u64) {
                         return Ok((body, content_type));
                     }
-                    last_error = anyhow::anyhow!("ended at {} of {:?} bytes", body.len(), total);
+                    last_error = format!("ended at {} of {:?} bytes", body.len(), total);
                     break;
                 }
                 Err(e) => {
-                    last_error = e.into();
+                    last_error = e.to_string();
                     break;
                 }
             }
         }
     }
-    Err(last_error.context(format!("gave up after {attempts} connections")))
+    Err(FetchStop::GaveUp { attempts: patience.attempts, last: last_error })
+}
+
+/// The relay answered for the host that was asked. It refuses paths it does not know with
+/// its own 404, which says nothing about the file.
+fn answered_by_another_host(asked: &str, response: &reqwest::Response) -> bool {
+    url::Url::parse(asked).is_ok_and(|asked| asked.host_str() != response.url().host_str())
 }
 
 /// Cache one piece of StreamNook art from cdn.streamnook.app. The URL is the
@@ -5506,8 +5566,9 @@ mod tests {
 #[cfg(test)]
 mod streamnook_art_tests {
     use super::{
-        content_range_start, fetch_resumable, forget_streamnook_art, forget_streamnook_art_in, is_streamnook_art_url,
-        streamnook_art_file_name, CacheMetadata, CacheType, UniversalCacheEntry, UniversalCacheManifest,
+        content_range_start, fetch_resumable, fetch_resumable_with, forget_streamnook_art, forget_streamnook_art_in,
+        is_streamnook_art_url, streamnook_art_file_name, CacheMetadata, CacheType, FetchStop, Patience,
+        UniversalCacheEntry, UniversalCacheManifest,
     };
     use std::collections::HashMap;
     use std::path::{Path, PathBuf};
@@ -5615,6 +5676,21 @@ mod streamnook_art_tests {
     }
 
     #[tokio::test]
+    async fn a_dead_network_is_told_apart_from_a_slow_one() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/x", listener.local_addr().unwrap());
+        drop(listener);
+        let patience = Patience { attempts: 8, backoff: Duration::from_millis(1), dead_connections: 2 };
+        let stopped = fetch_resumable_with(&client(), &url, 1 << 20, patience, &|_| {}).await;
+        assert!(matches!(stopped, Err(FetchStop::Unreachable(_))), "{stopped:?}");
+        let (url, _) = serve(pattern(100_000), 16_384, true, 200).await;
+        let held = AtomicUsize::new(0);
+        let got = fetch_resumable_with(&client(), &url, 1 << 20, patience, &|n| held.store(n, Ordering::SeqCst)).await;
+        assert_eq!(got.unwrap().0.len(), 100_000);
+        assert_eq!(held.load(Ordering::SeqCst), 100_000);
+    }
+
+    #[tokio::test]
     async fn an_oversized_file_is_refused() {
         let (url, _) = serve(pattern(10_000), usize::MAX, true, 200).await;
         let result = fetch_resumable(&client(), &url, 4_096, 8, Duration::from_millis(1)).await;
@@ -5647,7 +5723,7 @@ mod streamnook_art_tests {
             let start = src.find(head).unwrap();
             src[start..start + src[start..].find("\n}\n").unwrap()].to_string()
         };
-        let fetch = body_of(&src, "async fn fetch_resumable(");
+        let fetch = body_of(&src, "pub(crate) async fn fetch_resumable_with(");
         assert_eq!(fetch.matches("crate::services::sn_transport::send_download(request).await").count(), 1);
         assert!(!fetch.contains(".send()"), "every request goes through the relay-aware route");
         assert!(body_of(&src, "pub async fn cache_streamnook_art(").contains("fetch_resumable("));

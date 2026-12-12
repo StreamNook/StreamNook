@@ -558,8 +558,8 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Chat',
     section: 'Chat Translation',
     sectionId: 'settings-section-chat-translation',
-    title: 'Translation engine',
-    description: 'Choose where translated lines are sent: built-in Google Translate, DeepL with your own API key, or a self-hosted LibreTranslate server.'
+    title: 'Languages on this device',
+    description: 'The languages downloaded for translating chat, how much space each takes, and a way to remove them. Translation is private and works offline.'
   },
   {
     tab: 'Chat',
@@ -3582,7 +3582,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Support',
     section: 'Account Data',
     title: 'Chat translation',
-    description: "A chat line you translate goes from this device to your translation engine (Google Translate unless you picked DeepL or your own LibreTranslate server). StreamNook's server never sees it. Privacy, third party."
+    description: "Chat is translated on this device, so no chat line is sent anywhere. Only the language files are downloaded, from StreamNook's server. Privacy."
   },
   {
     tab: 'Support',

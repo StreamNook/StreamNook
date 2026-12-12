@@ -141,6 +141,7 @@ import {
   type EmoteSegment,
 } from '../utils/chatTranslation';
 import { useChatTranslationStore, useMessageTranslation } from '../stores/chatTranslationStore';
+import { TranslationProblemPill, TranslationWait } from './chat/TranslationStatus';
 
 // Wrap a rendered emote group in the effect layers its aggregated modifier
 // flags demand. Every wrapper is inline-block: CSS transforms are a no-op on
@@ -1033,7 +1034,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   );
   const translationKey = resolveTranslationId(message, parsed.tags.get('id'));
   const translation = useMessageTranslation(translationKey);
-  const { textSpans: translatableTextSpans, slotIndices: translatableSlotIndices } = useMemo(
+  const { textSpans: translatableTextSpans, runs: translatableRuns } = useMemo(
     () => extractTranslatableTextSpans(contentWithEmotes),
     [contentWithEmotes],
   );
@@ -1043,10 +1044,10 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     if (!showTranslatedBody || !translation) return contentWithEmotes;
     return applyTranslatedSpans(
       contentWithEmotes,
-      translatableSlotIndices,
+      translatableRuns,
       translation.translatedSpans,
     );
-  }, [showTranslatedBody, translation, contentWithEmotes, translatableSlotIndices]);
+  }, [showTranslatedBody, translation, contentWithEmotes, translatableRuns]);
 
   // Reply preview: Rust tokenizes the quoted parent with the channel and
   // platform it was said in, as it does the row. A row from before that (no
@@ -3776,6 +3777,15 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       ? 'Show translation'
       : 'Show original'
     : 'Translate message';
+  const askForTranslation = () => {
+    if (!translationKey) return;
+    const line = {
+      id: translationKey,
+      text_spans: translatableTextSpans,
+      channel: (typeof message === 'string' ? null : message.channel) ?? '',
+    };
+    void useChatTranslationStore.getState().translateMessage(line, translationTargetLang);
+  };
 
   const translationBadge =
     translationKey && translation?.status === 'translated' ? (
@@ -3809,7 +3819,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         data-translation-loading=""
         className="ml-1.5 inline-flex items-center rounded-full border border-borderSubtle bg-surface/70 px-1.5 py-[1px] align-middle text-[10px] font-medium leading-tight text-textSecondary animate-pulse"
       >
-        Translating...
+        <TranslationWait id={translationKey} />
       </span>
     ) : translationKey && translation?.status === 'same_language' && translation.manual ? (
       <Tooltip content="Dismiss" side="top">
@@ -3828,23 +3838,12 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           {`Already ${langLabel(translation.targetLang)}`}
         </button>
       </Tooltip>
-    ) : translationKey && translation?.status === 'error' && translation.error ? (
-      <Tooltip content={translation.error} side="top">
-        <button
-          type="button"
-          data-translation-error=""
-          data-no-drag="true"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            useChatTranslationStore.getState().clearTranslation(translationKey);
-          }}
-          aria-label="Dismiss translation error"
-          className="ml-1.5 inline-flex items-center rounded-full border border-borderSubtle bg-surface/70 px-1.5 py-[1px] align-middle text-[10px] font-medium leading-tight text-textSecondary transition-colors hover:text-textPrimary"
-        >
-          Translation failed
-        </button>
-      </Tooltip>
+    ) : translationKey && translation?.status === 'error' ? (
+      <TranslationProblemPill
+        entry={translation}
+        onRetry={askForTranslation}
+        onDismiss={() => useChatTranslationStore.getState().clearTranslation(translationKey)}
+      />
     ) : null;
 
   // Determine animation class and border color. Mentions/replies to you take
@@ -4693,16 +4692,10 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                 aria-label={translateActionLabel}
                 onClick={(e) => {
                   e.preventDefault();
-                  if (!translationKey) return;
-                  if (isTranslatedForTarget) {
+                  if (isTranslatedForTarget && translationKey) {
                     useChatTranslationStore.getState().toggleShowOriginal(translationKey);
                   } else {
-                    void useChatTranslationStore
-                      .getState()
-                      .translateMessage(translationKey, translatableTextSpans, {
-                        targetLanguage: translationTargetLang,
-                        isAuto: false,
-                      });
+                    askForTranslation();
                   }
                 }}
                 className={`p-1 rounded-md transition-colors ${

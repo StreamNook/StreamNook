@@ -70,6 +70,7 @@ pub fn set_foreground(foreground: bool) {
         let _ = crate::services::member_stats::flush_on_exit();
         let _ = crate::services::watch_minutes::flush_on_exit();
         crate::flush_debounced_stores();
+        tauri::async_runtime::spawn(crate::services::chat_translate::free_memory());
     }
     if changed {
         log::info!("[AppPresence] foreground={foreground}");

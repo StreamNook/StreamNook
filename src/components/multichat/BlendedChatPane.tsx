@@ -1184,6 +1184,7 @@ function BlendedChatPaneInner({
           <ChatFilterStrip
             channelKey="blended"
             autoTranslateKey={BLENDED_AUTO_TRANSLATE_KEY}
+            translateRooms={blendedSliceKeys}
             filterId={blendedFilterId}
             onFilterIdChange={setBlendedFilterId}
           />

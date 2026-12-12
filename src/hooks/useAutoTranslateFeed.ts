@@ -126,18 +126,11 @@ export function useAutoTranslateFeed({
 
     if (toTranslate.length === 0) return;
 
-    const store = useChatTranslationStore.getState();
-    for (let i = toTranslate.length - 1; i >= 0; i--) {
-      const m = toTranslate[i];
-      const id = resolveTranslationId(m, m.tags?.id);
-      if (!id) continue;
-      const segments = buildTranslatableSegments(m, emotes);
-      const { textSpans } = extractTranslatableTextSpans(segments);
-      if (textSpans.length === 0) continue;
-      void store.translateMessage(id, textSpans, {
-        targetLanguage,
-        isAuto: true,
-      });
-    }
-  }, [messages, normalizedKey, paneEnabled, autoGlobal, normalizedChannels, emotes, isBlended, targetLanguage]);
+    const lines = toTranslate.reverse().map((m) => ({
+      id: resolveTranslationId(m, m.tags?.id) ?? '',
+      text_spans: extractTranslatableTextSpans(buildTranslatableSegments(m, emotes)).textSpans,
+      channel: m.channel ?? normalizedKey ?? '',
+    }));
+    void useChatTranslationStore.getState().translateLines(lines, targetLanguage);
+  },[messages, normalizedKey, paneEnabled, autoGlobal, normalizedChannels, emotes, isBlended, targetLanguage]);
 }

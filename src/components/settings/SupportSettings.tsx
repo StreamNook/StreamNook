@@ -346,7 +346,7 @@ const DiagnosticLoggingSection = () => {
 const DataRecordedSection = () => (
     <SettingsSection
         label="Account Data"
-        description="Signed in, StreamNook keeps a few things against your account. Your chat messages and anything you type are not among them; chat goes straight between you and the platform, apart from the lines you translate."
+        description="Signed in, StreamNook keeps a few things against your account. Your chat messages and anything you type are not among them; chat goes straight between you and the platform."
     >
         <SettingsRow
             title="Channels and emotes"
@@ -384,8 +384,8 @@ const DataRecordedSection = () => (
         />
         <SettingsRow
             title="Chat translation"
-            description="A chat line you translate goes from this device to your translation engine: Google Translate, unless you picked DeepL or your own LibreTranslate server. StreamNook's server never sees it."
-            help="Only the lines you translate, plus every new line in a chat you set to translate automatically. Signed in or out, nothing is kept against your account. With the Translate action and auto-translate off under Chat > Chat Translation, nothing is sent."
+            description="Chat is translated on this device, so no chat line is sent anywhere. Only the language files are downloaded, from StreamNook's server."
+            help="A language downloads the first time you need it, and nothing about what you read goes with the request. See and remove the ones you have under Chat > Chat Translation."
         />
         <SettingsRow
             title="Privacy policy"

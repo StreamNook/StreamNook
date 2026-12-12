@@ -495,23 +495,20 @@
    "title": "Chat translation",
    "paths": [
     "chat_translation.target_language",
-    "chat_translation.engine",
-    "chat_translation.custom_endpoint",
     "chat_translation.auto_translate_global",
     "chat_translation.auto_translate_channels",
     "chat_translation.show_translate_button"
    ],
    "nested": false,
    "logo": null,
-   "detail": "Translate individual chat messages on demand or enable automatic translation globally or per channel, keeping emotes, mentions, and links intact.",
+   "detail": "Read chat in your language. Translate one message, one channel, or every chat, with emotes, mentions and links kept as they are. Translation runs on this device.",
    "aliases": [
     "translate",
     "translation",
     "auto translate",
     "language",
-    "deepl",
-    "libretranslate",
-    "google translate"
+    "downloaded languages",
+    "offline translation"
    ]
   },
   {
@@ -2940,10 +2937,9 @@
    "nested": false,
    "logo": null,
    "hidden_on_ios": true,
-   "detail": "A chat line you translate goes from this device to your translation engine: Google Translate, unless you picked DeepL or your own LibreTranslate server. StreamNook's server never sees it.",
+   "detail": "Chat is translated on this device, so no chat line is sent anywhere. Only the language files are downloaded, from StreamNook's server.",
    "aliases": [
     "translate",
-    "google",
     "privacy"
    ]
   },

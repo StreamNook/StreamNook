@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAppStore } from '../../stores/AppStore';
+import { useChatTranslationStore, type TranslationLanguage } from '../../stores/chatTranslationStore';
 import ChatTranslationSettings from './ChatTranslationSettings';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -10,47 +11,51 @@ import ChatTranslationSettings from './ChatTranslationSettings';
 const invokeMock = vi.hoisted(() =>
   vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>(async () => null),
 );
-const setSettingsFieldsMock = vi.hoisted(() => vi.fn(async () => {}));
 
 vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tauri-apps/api/core')>()),
   invoke: invokeMock,
 }));
 
-vi.mock('../../utils/settingsFields', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../utils/settingsFields')>()),
-  setSettingsFields: setSettingsFieldsMock,
+vi.mock('@tauri-apps/api/event', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tauri-apps/api/event')>()),
+  listen: vi.fn(async () => () => {}),
 }));
+
+const language = (code: string, name: string, extra: Partial<TranslationLanguage> = {}): TranslationLanguage => ({
+  code,
+  name,
+  state: 'installed',
+  bytes: 31 * 1048576,
+  percent: 0,
+  waiting_ids: [],
+  rooms: [],
+  ...extra,
+});
 
 describe('ChatTranslationSettings', () => {
   let host: HTMLDivElement;
-  let root: Root | null = null;
+  let root: Root;
+  let languages: TranslationLanguage[];
+  let rev = 1;
   const originalSettings = useAppStore.getState().settings;
 
+  const show = async () => {
+    await act(async () => root.render(<ChatTranslationSettings />));
+  };
+  const row = (code: string) => host.querySelector<HTMLElement>(`[data-translation-language="${code}"]`);
+
   beforeEach(() => {
+    languages = [];
     invokeMock.mockReset();
-    setSettingsFieldsMock.mockClear();
-    invokeMock.mockImplementation(async (cmd: string) => {
-      if (cmd === 'get_translation_provider_status') {
-        return {
-          has_deepl_key: false,
-          has_libre_key: false,
-          resolved_target_lang: 'en',
-          rate_limited_secs: 0,
-        };
-      }
-      if (cmd === 'set_translation_api_key') {
-        return true;
-      }
-      return [];
-    });
+    invokeMock.mockImplementation(async (cmd: string) =>
+      cmd === 'get_translation_languages' ? { rev: ++rev, target: 'en', languages } : null,
+    );
     useAppStore.setState({
       settings: {
         ...originalSettings,
         chat_translation: {
           target_language: 'auto',
-          engine: 'deepl',
-          custom_endpoint: '',
           auto_translate_global: false,
           auto_translate_channels: ['twitch:alpha', '__blended__'],
           show_translate_button: true,
@@ -63,46 +68,40 @@ describe('ChatTranslationSettings', () => {
   });
 
   afterEach(() => {
-    act(() => root?.unmount());
-    root = null;
+    act(() => root.unmount());
     host.remove();
     useAppStore.setState({ settings: originalSettings });
-    vi.restoreAllMocks();
+    useChatTranslationStore.setState({ languages: [] });
   });
 
-  it('stores BYO DeepL API keys via set_translation_api_key and never writes keys into settings', async () => {
-    await act(async () => {
-      root!.render(<ChatTranslationSettings />);
-    });
-
-    expect(host.textContent).toContain('Chat Translation');
-    expect(host.textContent).toContain('Currently resolving to EN.');
+  it('says what Auto means and lists the chats turned on one by one', async () => {
+    await show();
+    expect(host.textContent).toContain('Auto is English on this device.');
     expect(host.textContent).toContain('Blended chat');
     expect(host.textContent).toContain('twitch:alpha');
+    expect(host.textContent).toContain('None yet.');
+  });
 
-    const keyInput = host.querySelector<HTMLInputElement>('#chat-translation-api-key');
-    expect(keyInput).toBeTruthy();
+  it('lists the languages on this device by name and removes one', async () => {
+    languages = [
+      language('es', 'Spanish'),
+      language('ja', 'Japanese', { state: 'downloading', percent: 35 }),
+      language('fr', 'French', { state: 'removed' }),
+    ];
+    await show();
+    const names = Array.from(host.querySelectorAll('[data-translation-language]')).map((el) => el.textContent);
+    expect(names).toEqual(['JapaneseDownloading 35%', 'Spanish31 MB']);
 
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-      setter?.call(keyInput, 'my-secret-deepl-key:fx');
-      keyInput!.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    await act(async () => row('es')!.querySelector<HTMLButtonElement>('button[aria-label="Remove Spanish"]')!.click());
+    expect(invokeMock).toHaveBeenCalledWith('remove_translation_language', { code: 'es' });
+    expect(row('ja')!.querySelector('button[aria-label="Stop downloading Japanese"]')).toBeTruthy();
+  });
 
-    const saveBtn = Array.from(host.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Save key'),
-    );
-    expect(saveBtn).toBeTruthy();
-
-    await act(async () => {
-      saveBtn!.click();
-    });
-
-    expect(invokeMock).toHaveBeenCalledWith('set_translation_api_key', {
-      provider: 'deepl',
-      apiKey: 'my-secret-deepl-key:fx',
-    });
-    expect(setSettingsFieldsMock).not.toHaveBeenCalled();
-    expect(JSON.stringify(useAppStore.getState().settings)).not.toContain('my-secret-deepl-key');
+  it('says why a language failed and tries again', async () => {
+    languages = [language('es', 'Spanish', { state: 'failed', reason: 'disk_full' })];
+    await show();
+    expect(row('es')!.textContent).toContain("There isn't enough space on this device for Spanish.");
+    await act(async () => row('es')!.querySelector<HTMLButtonElement>('button[aria-label="Download Spanish again"]')!.click());
+    expect(invokeMock).toHaveBeenCalledWith('get_translation_language', { code: 'es' });
   });
 });

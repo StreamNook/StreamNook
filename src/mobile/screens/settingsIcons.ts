@@ -228,7 +228,7 @@ const BY_TITLE: Record<string, LucideIcon> = {
   'Show Translate action on messages': Languages,
   'Target language': Globe,
   'Auto-translate all chats': Languages,
-  'Translation engine': SlidersHorizontal,
+  'Languages on this device': HardDrive,
   Overlay: PictureInPicture2,
   Layout: PanelRight,
   'Keep screen on': Sun,

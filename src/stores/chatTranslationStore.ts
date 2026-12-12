@@ -1,271 +1,231 @@
+// Translated chat lines in this window, and the languages on this device that Rust reports.
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { useAppStore } from './AppStore';
 
-export interface TranslateResponse {
+export type TranslationReason =
+  | 'unknown_language'
+  | 'unsupported'
+  | 'offline'
+  | 'disk_full'
+  | 'disk_refused'
+  | 'bad_file'
+  | 'engine'
+  | 'cancelled';
+
+export interface TranslationLine {
+  id: string;
+  text_spans: string[];
+  channel: string;
+}
+
+export interface TranslationAnswer {
+  id: string;
+  status: 'translated' | 'same_language' | 'skipped' | 'failed';
   translated_spans: string[];
   detected_lang: string;
+  detected_name: string;
   target_lang: string;
-  status: 'translated' | 'same_language' | 'skipped' | 'rate_limited';
-  retry_after_secs?: number | null;
+  reason?: TranslationReason;
+}
+
+export interface TranslationLanguage {
+  code: string;
+  name: string;
+  state: 'installed' | 'downloading' | 'failed' | 'removed';
+  bytes: number;
+  percent: number;
+  reason?: TranslationReason;
+  waiting_ids: string[];
+  rooms: string[];
+}
+
+interface LanguagesPayload {
+  rev: number;
+  languages: TranslationLanguage[];
 }
 
 export interface MessageTranslationEntry {
   status: 'loading' | 'translated' | 'same_language' | 'error';
   translatedSpans: string[];
   detectedLang: string;
+  detectedName: string;
   targetLang: string;
-  requestedTarget?: string;
-  manual?: boolean;
+  requestedTarget: string;
+  manual: boolean;
   showOriginal: boolean;
-  error?: string;
+  reason?: TranslationReason;
 }
 
 export const EMPTY_TRANSLATION: MessageTranslationEntry | null = null;
 
 const MAX_ENTRIES = 600;
+const NO_LANGUAGES: TranslationLanguage[] = [];
 
-let rateLimitTimer: ReturnType<typeof setTimeout> | null = null;
+type Entries = Map<string, MessageTranslationEntry>;
 
-function clearRateLimitTimer() {
-  if (rateLimitTimer !== null) {
-    clearTimeout(rateLimitTimer);
-    rateLimitTimer = null;
-  }
-}
-
-function setBoundedEntry(
-  prev: Map<string, MessageTranslationEntry>,
-  id: string,
-  entry: MessageTranslationEntry,
-): Map<string, MessageTranslationEntry> {
+function withEntries(prev: Entries, changes: readonly [string, MessageTranslationEntry | null][]): Entries {
   const next = new Map(prev);
-  if (next.has(id)) {
+  for (const [id, entry] of changes) {
     next.delete(id);
+    if (entry) next.set(id, entry);
   }
-  next.set(id, entry);
-  while (next.size > MAX_ENTRIES) {
-    const oldest = next.keys().next().value;
-    if (oldest === undefined) break;
+  for (const oldest of next.keys()) {
+    if (next.size <= MAX_ENTRIES) break;
     next.delete(oldest);
   }
   return next;
 }
 
+function entryOf(answer: TranslationAnswer, requestedTarget: string, manual: boolean): MessageTranslationEntry | null {
+  if (answer.status === 'skipped' || answer.reason === 'cancelled') return null;
+  return {
+    status: answer.status === 'failed' ? 'error' : answer.status,
+    translatedSpans: answer.translated_spans,
+    detectedLang: answer.detected_lang,
+    detectedName: answer.detected_name,
+    targetLang: answer.target_lang,
+    requestedTarget,
+    manual,
+    showOriginal: answer.status !== 'translated',
+    reason: answer.reason,
+  };
+}
+
 export interface ChatTranslationState {
-  entries: Map<string, MessageTranslationEntry>;
-  rateLimitedUntilMs: number;
-  translateMessage: (
-    id: string,
-    textSpans: string[],
-    options?: { targetLanguage?: string | null; isAuto?: boolean },
-  ) => Promise<void>;
+  entries: Entries;
+  languages: TranslationLanguage[];
+  languagesRev: number;
+  /** The language "Auto" stands for on this device, once asked. */
+  resolvedTarget: string;
+  /** A person asked for this line. Answers once, after any download it needs. */
+  translateMessage: (line: TranslationLine, targetLanguage: string) => Promise<void>;
+  /** New lines of a chat that translates itself. */
+  translateLines: (lines: TranslationLine[], targetLanguage: string) => Promise<void>;
   toggleShowOriginal: (id: string) => void;
   clearTranslation: (id: string) => void;
-  dismissRateLimit: () => void;
+  adoptLanguages: (payload: LanguagesPayload) => void;
   resetAll: () => void;
 }
 
+// Answers asked for before the last reset belong to another target language.
+let round = 0;
+const inFlight = new Set<string>();
+
 export const useChatTranslationStore = create<ChatTranslationState>((set, get) => ({
   entries: new Map(),
-  rateLimitedUntilMs: 0,
+  languages: NO_LANGUAGES,
+  languagesRev: 0,
+  resolvedTarget: '',
 
-  translateMessage: async (id, textSpans, options) => {
-    const isAuto = options?.isAuto === true;
-    const requestedTarget = options?.targetLanguage ?? undefined;
-    if (!id || textSpans.length === 0) return;
-
-    const existing = get().entries.get(id);
-    if (existing) {
-      if (existing.status === 'loading') return;
-      if (existing.status === 'translated') {
-        const targetMismatch =
-          !isAuto && requestedTarget !== undefined && existing.requestedTarget !== requestedTarget;
-        if (!targetMismatch) {
-          if (!isAuto && existing.showOriginal) {
-            set((s) => ({
-              entries: setBoundedEntry(s.entries, id, { ...existing, showOriginal: false }),
-            }));
-          }
-          return;
-        }
-      }
-      if (isAuto && existing.status === 'same_language') {
-        const targetMismatch =
-          requestedTarget !== undefined && existing.requestedTarget !== requestedTarget;
-        if (!targetMismatch) return;
+  translateMessage: async (line, targetLanguage) => {
+    if (!line.id || line.text_spans.length === 0) return;
+    const held = get().entries.get(line.id);
+    if (held?.requestedTarget === targetLanguage) {
+      if (held.status === 'loading') return;
+      if (held.status === 'translated') {
+        if (held.showOriginal) get().toggleShowOriginal(line.id);
+        return;
       }
     }
-
-    if (!isAuto) {
-      set((s) => ({
-        entries: setBoundedEntry(s.entries, id, {
-          status: 'loading',
-          translatedSpans: [],
-          detectedLang: '',
-          targetLang: options?.targetLanguage ?? '',
-          requestedTarget,
-          manual: true,
-          showOriginal: false,
-        }),
-      }));
-    }
-
+    followLanguages();
+    const asked = round;
+    const loading: MessageTranslationEntry = {
+      status: 'loading',
+      translatedSpans: [],
+      detectedLang: '',
+      detectedName: '',
+      targetLang: targetLanguage,
+      requestedTarget: targetLanguage,
+      manual: true,
+      showOriginal: false,
+    };
+    set((s) => ({ entries: withEntries(s.entries, [[line.id, loading]]) }));
+    let entry: MessageTranslationEntry | null;
     try {
-      const response = await invoke<TranslateResponse>('translate_chat_message', {
-        request: {
-          text_spans: textSpans,
-          target_language: options?.targetLanguage ?? null,
-          is_auto: isAuto,
-        },
-      });
-
-      if (response.status === 'rate_limited') {
-        const secs = Math.max(1, response.retry_after_secs ?? 15);
-        const until = Date.now() + secs * 1000;
-        clearRateLimitTimer();
-        rateLimitTimer = setTimeout(() => {
-          rateLimitTimer = null;
-          useChatTranslationStore.setState({ rateLimitedUntilMs: 0 });
-        }, secs * 1000);
-        set((s) => {
-          if (isAuto) {
-            if (!s.entries.has(id)) {
-              return { rateLimitedUntilMs: until };
-            }
-            const nextEntries = new Map(s.entries);
-            nextEntries.delete(id);
-            return {
-              entries: nextEntries,
-              rateLimitedUntilMs: until,
-            };
-          }
-          return {
-            entries: setBoundedEntry(s.entries, id, {
-              status: 'error',
-              translatedSpans: [],
-              detectedLang: '',
-              targetLang: response.target_lang,
-              requestedTarget,
-              manual: true,
-              showOriginal: true,
-              error: `Rate limited. Try again in ${secs}s.`,
-            }),
-            rateLimitedUntilMs: until,
-          };
-        });
-        return;
-      }
-
-      if (response.status === 'skipped') {
-        set((s) => {
-          if (!s.entries.has(id)) return s;
-          const next = new Map(s.entries);
-          next.delete(id);
-          return { entries: next };
-        });
-        return;
-      }
-
-      if (response.status === 'same_language') {
-        set((s) => ({
-          entries: setBoundedEntry(s.entries, id, {
-            status: 'same_language',
-            translatedSpans: response.translated_spans,
-            detectedLang: response.detected_lang,
-            targetLang: response.target_lang,
-            requestedTarget,
-            manual: !isAuto,
-            showOriginal: true,
-          }),
-        }));
-        return;
-      }
-
-      set((s) => ({
-        entries: setBoundedEntry(s.entries, id, {
-          status: 'translated',
-          translatedSpans: response.translated_spans,
-          detectedLang: response.detected_lang,
-          targetLang: response.target_lang,
-          requestedTarget,
-          manual: !isAuto,
-          showOriginal: false,
-        }),
-      }));
-    } catch (err) {
-      const message = typeof err === 'string' ? err : err instanceof Error ? err.message : 'Translation failed.';
-      set((s) => {
-        if (isAuto) {
-          if (!s.entries.has(id)) return s;
-          const next = new Map(s.entries);
-          next.delete(id);
-          return { entries: next };
-        }
-        return {
-          entries: setBoundedEntry(s.entries, id, {
-            status: 'error',
-            translatedSpans: [],
-            detectedLang: '',
-            targetLang: options?.targetLanguage ?? '',
-            requestedTarget,
-            manual: true,
-            showOriginal: true,
-            error: message,
-          }),
-        };
-      });
+      const answer = await invoke<TranslationAnswer>('translate_chat_message', { line, targetLanguage });
+      entry = entryOf(answer, targetLanguage, true);
+    } catch {
+      entry = { ...loading, status: 'error', showOriginal: true, reason: 'engine' };
     }
+    if (asked !== round) return;
+    set((s) => (s.entries.get(line.id) === loading ? { entries: withEntries(s.entries, [[line.id, entry]]) } : s));
+  },
+
+  translateLines: async (lines, targetLanguage) => {
+    const { entries } = get();
+    const fresh = lines.filter((l) => l.id && l.text_spans.length > 0 && !entries.has(l.id) && !inFlight.has(l.id));
+    if (fresh.length === 0) return;
+    followLanguages();
+    const asked = round;
+    fresh.forEach((line) => inFlight.add(line.id));
+    let answers: TranslationAnswer[] = [];
+    try {
+      answers = await invoke<TranslationAnswer[]>('translate_chat_messages', { lines: fresh, targetLanguage });
+    } catch {
+      answers = [];
+    } finally {
+      fresh.forEach((line) => inFlight.delete(line.id));
+    }
+    if (asked !== round) return;
+    const done = answers.filter((answer) => answer.status === 'translated');
+    if (done.length === 0) return;
+    set((s) => {
+      const changes = done
+        .filter((answer) => !s.entries.has(answer.id))
+        .map((answer): [string, MessageTranslationEntry | null] => [answer.id, entryOf(answer, targetLanguage, false)]);
+      return changes.length > 0 ? { entries: withEntries(s.entries, changes) } : s;
+    });
   },
 
   toggleShowOriginal: (id) => {
     set((s) => {
-      const existing = s.entries.get(id);
-      if (!existing || existing.status !== 'translated') return s;
-      return {
-        entries: setBoundedEntry(s.entries, id, {
-          ...existing,
-          showOriginal: !existing.showOriginal,
-        }),
-      };
+      const held = s.entries.get(id);
+      if (held?.status !== 'translated') return s;
+      return { entries: withEntries(s.entries, [[id, { ...held, showOriginal: !held.showOriginal }]]) };
     });
   },
 
   clearTranslation: (id) => {
-    set((s) => {
-      if (!s.entries.has(id)) return s;
-      const next = new Map(s.entries);
-      next.delete(id);
-      return { entries: next };
-    });
+    set((s) => (s.entries.has(id) ? { entries: withEntries(s.entries, [[id, null]]) } : s));
   },
 
-  dismissRateLimit: () => {
-    clearRateLimitTimer();
-    set({ rateLimitedUntilMs: 0 });
+  adoptLanguages: ({ rev, languages }) => {
+    set((s) => (rev > s.languagesRev ? { languagesRev: rev, languages } : s));
   },
 
   resetAll: () => {
-    clearRateLimitTimer();
-    set((s) =>
-      s.entries.size === 0 && s.rateLimitedUntilMs === 0
-        ? s
-        : { entries: new Map(), rateLimitedUntilMs: 0 },
-    );
+    round += 1;
+    set((s) => (s.entries.size === 0 ? s : { entries: new Map() }));
   },
 }));
 
-useAppStore.subscribe((state, prev) => {
-  const nextCfg = state.settings?.chat_translation;
-  const prevCfg = prev.settings?.chat_translation;
-  if (nextCfg === prevCfg) return;
-  if (
-    (nextCfg?.target_language ?? 'auto') !== (prevCfg?.target_language ?? 'auto') ||
-    (nextCfg?.engine ?? 'google_gtx') !== (prevCfg?.engine ?? 'google_gtx') ||
-    (nextCfg?.custom_endpoint ?? '') !== (prevCfg?.custom_endpoint ?? '')
-  ) {
-    useChatTranslationStore.getState().resetAll();
+let following: Promise<unknown> | null = null;
+
+/** Reads the languages and the language "Auto" means here, and keeps the first current. */
+export async function refreshLanguages(): Promise<void> {
+  const { adoptLanguages } = useChatTranslationStore.getState();
+  following ??= listen<LanguagesPayload>('chat-translation-languages', (event) => adoptLanguages(event.payload));
+  try {
+    await following;
+    const view = await invoke<LanguagesPayload & { target: string }>('get_translation_languages');
+    adoptLanguages(view);
+    useChatTranslationStore.setState({ resolvedTarget: view.target });
+  } catch {
+    following = null;
   }
+}
+
+/** Starts keeping `languages` current. Costs nothing until translation is first used. */
+export function followLanguages(): void {
+  if (!following) void refreshLanguages();
+}
+
+useAppStore.subscribe((state, prev) => {
+  const target = state.settings?.chat_translation?.target_language ?? 'auto';
+  const before = prev.settings?.chat_translation?.target_language ?? 'auto';
+  if (target !== before) useChatTranslationStore.getState().resetAll();
 });
 
 export function useMessageTranslation(id: string | null | undefined): MessageTranslationEntry | null {

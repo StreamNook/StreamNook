@@ -286,6 +286,14 @@ impl ChatHistory {
             .collect()
     }
 
+    /// The text of the newest `limit` messages `channel` holds, oldest first.
+    pub fn recent_texts(channel: &str, limit: usize) -> Vec<String> {
+        let key = channel.trim_start_matches('#').to_lowercase();
+        let Ok(map) = rings().lock() else { return Vec::new() };
+        let Some(ring) = map.get(&key) else { return Vec::new() };
+        ring.iter().skip(ring.len().saturating_sub(limit)).map(|e| e.content.clone()).collect()
+    }
+
     /// Drop a channel's ring. Called when its last consumer parts.
     pub fn clear_channel(channel: &str) {
         let key = channel.trim_start_matches('#').to_lowercase();

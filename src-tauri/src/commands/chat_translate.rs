@@ -1,32 +1,57 @@
 use crate::commands::settings::commit_settings_patch;
 use crate::models::settings::AppState;
 use crate::rt::AppHandle;
-use crate::services::chat_translate::{
-    self, TranslateRequest, TranslateResponse, TranslationProviderStatus,
-};
+use crate::services::chat_translate::{self, Languages, Line, Translation};
 use serde_json::Map;
 use tauri::State;
 
+fn target_for(picked: Option<String>, state: &AppState) -> Result<String, String> {
+    let settings = state.settings.lock().map_err(|e| e.to_string())?;
+    Ok(chat_translate::resolve_target_language(picked.as_deref(), &settings))
+}
+
 #[tauri::command]
 pub async fn translate_chat_message(
-    request: TranslateRequest,
+    line: Line,
+    target_language: Option<String>,
     state: State<'_, AppState>,
-) -> Result<TranslateResponse, String> {
-    let settings = { state.settings.lock().map_err(|e| e.to_string())?.clone() };
-    chat_translate::translate_chat_message(request, &settings).await
+) -> Result<Translation, String> {
+    let target = target_for(target_language, &state)?;
+    chat_translate::translate_click(line, target).await
 }
 
 #[tauri::command]
-pub async fn set_translation_api_key(provider: String, api_key: String) -> Result<bool, String> {
-    chat_translate::set_api_key(provider, api_key).await
+pub async fn translate_chat_messages(
+    lines: Vec<Line>,
+    target_language: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<Translation>, String> {
+    let target = target_for(target_language, &state)?;
+    chat_translate::translate_auto(lines, target).await
+}
+
+#[derive(serde::Serialize)]
+pub struct LanguagesView {
+    /// The language messages are translated into when the person has not picked one.
+    target: String,
+    #[serde(flatten)]
+    languages: Languages,
 }
 
 #[tauri::command]
-pub async fn get_translation_provider_status(
-    state: State<'_, AppState>,
-) -> Result<TranslationProviderStatus, String> {
-    let settings = { state.settings.lock().map_err(|e| e.to_string())?.clone() };
-    Ok(chat_translate::get_provider_status(&settings).await)
+pub async fn get_translation_languages(state: State<'_, AppState>) -> Result<LanguagesView, String> {
+    let target = target_for(None, &state)?;
+    Ok(LanguagesView { target, languages: chat_translate::languages().await? })
+}
+
+#[tauri::command]
+pub async fn get_translation_language(code: String) -> Result<(), String> {
+    chat_translate::get_language(&code).await
+}
+
+#[tauri::command]
+pub async fn remove_translation_language(code: String) -> Result<(), String> {
+    chat_translate::remove_language(&code).await
 }
 
 #[tauri::command]

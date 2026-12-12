@@ -3089,8 +3089,6 @@ where
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct ChatTranslationSettings {
     pub target_language: String,
-    pub engine: String,
-    pub custom_endpoint: String,
     pub auto_translate_global: bool,
     pub auto_translate_channels: Vec<String>,
     pub show_translate_button: bool,
@@ -3100,8 +3098,6 @@ impl Default for ChatTranslationSettings {
     fn default() -> Self {
         Self {
             target_language: "auto".to_string(),
-            engine: "google_gtx".to_string(),
-            custom_endpoint: String::new(),
             auto_translate_global: false,
             auto_translate_channels: Vec::new(),
             show_translate_button: true,
@@ -3122,19 +3118,6 @@ impl<'de> Deserialize<'de> for ChatTranslationSettings {
             .filter(|s| !s.is_empty())
             .map(str::to_string)
             .unwrap_or_else(|| "auto".to_string());
-        let engine = obj
-            .get("engine")
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .filter(|s| matches!(*s, "google_gtx" | "libretranslate" | "deepl"))
-            .map(str::to_string)
-            .unwrap_or_else(|| "google_gtx".to_string());
-        let custom_endpoint = obj
-            .get("custom_endpoint")
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .map(str::to_string)
-            .unwrap_or_default();
         let auto_translate_global = obj
             .get("auto_translate_global")
             .and_then(|v| v.as_bool())
@@ -3161,8 +3144,6 @@ impl<'de> Deserialize<'de> for ChatTranslationSettings {
             .unwrap_or(true);
         Ok(Self {
             target_language,
-            engine,
-            custom_endpoint,
             auto_translate_global,
             auto_translate_channels,
             show_translate_button,

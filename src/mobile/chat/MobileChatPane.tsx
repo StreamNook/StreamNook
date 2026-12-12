@@ -36,6 +36,7 @@ import {
 import { ChatProfileIconGlyph } from '../../components/chat/ChatProfileIconGlyph';
 import { switchActiveChatProfile } from '../../stores/chatProfileStore';
 import { useChatTranslationStore } from '../../stores/chatTranslationStore';
+import { TranslationLanguagePill } from '../../components/chat/TranslationStatus';
 import { useAutoTranslateFeed } from '../../hooks/useAutoTranslateFeed';
 import {
   buildTranslatableSegments,
@@ -266,7 +267,6 @@ const MobileChatPaneInner: React.FC<{
   const translationTargetLang = chatTranslationSettings?.target_language ?? 'auto';
   const globalAutoTranslate = chatTranslationSettings?.auto_translate_global === true;
   const autoTranslateActive = isChannelAutoTranslateEnabled(chatTranslationSettings, activeChannel);
-  const translationRateLimited = useChatTranslationStore((s) => s.rateLimitedUntilMs > 0);
   const targetChipLang =
     translationTargetLang === 'auto' ? 'Auto' : langLabel(translationTargetLang);
 
@@ -1330,10 +1330,8 @@ const MobileChatPaneInner: React.FC<{
           } else {
             const { textSpans } = extractTranslatableTextSpans(buildTranslatableSegments(row, emotes));
             if (textSpans.length > 0) {
-              void store.translateMessage(id, textSpans, {
-                targetLanguage: translationTargetLang,
-                isAuto: false,
-              });
+              const channel = row.channel ?? activeChannel ?? '';
+              void store.translateMessage({ id, text_spans: textSpans, channel }, translationTargetLang);
             }
           }
           break;
@@ -1386,7 +1384,7 @@ const MobileChatPaneInner: React.FC<{
           break;
       }
     },
-    [fanTarget, closeFan, startReply, openThreadSheet, broadcasterId, addToast, messages, emotes, translationTargetLang],
+    [fanTarget, closeFan, startReply, openThreadSheet, broadcasterId, addToast, messages, emotes, translationTargetLang, activeChannel],
   );
 
   const overlayLift = useComposerRiserLift(paneRef, listRef, isPaused, surface);
@@ -1614,7 +1612,7 @@ const MobileChatPaneInner: React.FC<{
       {strip && <ChatTabStrip />}
       {!folded &&
         !readOnly &&
-        (hasActiveFilters || activeProfile !== null || autoTranslateActive || translationRateLimited) &&
+        (hasActiveFilters || activeProfile !== null || autoTranslateActive) &&
         activeChannel && (
         <div
           data-mobile-filter-strip=""
@@ -1710,18 +1708,7 @@ const MobileChatPaneInner: React.FC<{
               <X size={10} weight="bold" aria-hidden />
             </button>
           )}
-          {translationRateLimited && (
-            <button
-              type="button"
-              data-mobile-translation-rate-limited-pill=""
-              onClick={() => useChatTranslationStore.getState().dismissRateLimit()}
-              aria-label="Dismiss auto-translate rate limit notice"
-              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-borderSubtle bg-surface/80 px-2.5 py-1 text-[11.5px] font-medium text-textSecondary active:opacity-75"
-            >
-              <span>Auto-translate paused (rate limited)</span>
-              <X size={10} weight="bold" aria-hidden />
-            </button>
-          )}
+          {autoTranslateActive && <TranslationLanguagePill rooms={[activeChannel]} phone />}
           {hasActiveFilters && (
             <button
               type="button"

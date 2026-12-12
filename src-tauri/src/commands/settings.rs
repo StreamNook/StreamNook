@@ -1272,8 +1272,6 @@ pub(crate) fn apply_imported_settings(
     keep_absent_cosmetic_looks(incoming_obj, &current, &mut imported);
     favorite_channels::repair(&mut imported);
     keep_this_machines_drops_fields(&current, &mut imported);
-    imported.chat_translation.engine = "google_gtx".into();
-    imported.chat_translation.custom_endpoint.clear();
 
     let favorites_changed = favorite_channels::favorites_changed(&current, &imported);
     let order_rev = {
