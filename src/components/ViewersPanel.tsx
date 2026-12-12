@@ -1,14 +1,7 @@
-// Viewers list panel: who is in the current channel's chat, grouped by role
-// (Broadcaster / Moderators / VIPs / Viewers).
-//
+// Viewers list panel: who is in the current channel's chat, grouped by role.
 // Data comes from the `get_channel_chatters` Rust command: the full roster where
 // the user moderates or owns the channel, otherwise Twitch's public list, which
-// names every broadcaster, moderator and VIP but at most 100 viewers (with the
-// full count), plus everyone seen chatting recently, so `truncated` is common
-// on big channels.
-//
-// Visual language mirrors ChatSearchBar: an uppercase tracking label, a glass
-// input with an inline count, and rounded rows.
+// names at most 100 viewers (with the full count), so `truncated` is common on big channels.
 
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
@@ -59,12 +52,9 @@ interface ViewersPanelProps {
   broadcasterId: string;
   channelLogin: string;
   onUsernameClick: UsernameClick;
-  /** Return to the chat view. */
   onClose: () => void;
 }
 
-// Short-lived per-channel cache so toggling the panel off and back on doesn't
-// refetch every time. Auto-refresh keeps it live while the panel is open.
 const CACHE_TTL_MS = 30_000;
 const AUTO_REFRESH_MS = 45_000;
 const ROW_HEIGHT = 30;
@@ -193,8 +183,7 @@ function CenteredState({ children }: { children: ReactNode }) {
 }
 
 export default function ViewersPanel({ broadcasterId, channelLogin, onUsernameClick, onClose }: ViewersPanelProps) {
-  // Lazy initial state: show fresh cached data instantly, otherwise start loading.
-  // Keeping this out of an effect avoids a synchronous setState on mount.
+  // Reading the cache in the initial state avoids a synchronous setState in an effect on mount.
   const [state, setState] = useState<LoadState>(() => {
     if (!broadcasterId) return { kind: 'error' };
     const cached = chattersCache.get(channelLogin.toLowerCase());
@@ -250,7 +239,6 @@ export default function ViewersPanel({ broadcasterId, channelLogin, onUsernameCl
     };
   }, [broadcasterId, channelLogin]);
 
-  // Measure the scroll area so react-window has a concrete height to virtualize.
   useEffect(() => {
     const el = bodyRef.current;
     if (!el) return;
@@ -326,7 +314,6 @@ export default function ViewersPanel({ broadcasterId, channelLogin, onUsernameCl
 
   return (
     <div className="flex h-full flex-col">
-      {/* Header: label, count, refresh, back to chat */}
       <div className="px-3 pb-2 pt-2.5">
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">In chat</span>

@@ -1,11 +1,10 @@
 // @vitest-environment node
 //
 // SN-296: a chat row hands its badge strip the viewer's order as one rank
-// object built from the row's existing `chat_design` read, and the same order
-// read again (a new array with the same ids) hands it the very same object, so
-// no badge strip's props change on a settings reread. ChatBadgeIcons is a stub
-// that records the `rank` it is given; each server render reads the store's
-// initial state, so a render after a change stands for the row's next render.
+// object, and the same order read again (a new array with the same ids) hands
+// it the very same object, so no badge strip's props change on a settings reread.
+// Each server render reads the store's initial state, so a render after a change
+// stands for the row's next render.
 import { describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => {

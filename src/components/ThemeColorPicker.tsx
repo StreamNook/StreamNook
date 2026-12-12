@@ -19,7 +19,6 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
   const [copied, setCopied] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
 
-  // Convert hex to HSL on mount and when color changes
   useEffect(() => {
     const hexToHsl = (hex: string) => {
       const cleanHex = hex.replace('#', '');
@@ -119,7 +118,6 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
 
   const handleHexInput = (value: string) => {
     setHexInput(value);
-    // Validate and apply hex
     const hexRegex = /^#[0-9A-Fa-f]{6}$/;
     if (hexRegex.test(value)) {
       onChange({ ...color, value });
@@ -135,7 +133,6 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
     setTimeout(() => setCopied(false), 1500);
   };
 
-  // Preset colors
   const presetColors = [
     '#000000', '#1a1a1a', '#2d2d2d', '#3d3d3d',
     '#ffffff', '#f0f0f0', '#d0d0d0', '#b0b0b0',
@@ -145,14 +142,12 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
     '#ffff44', '#ff44ff', '#44ffff', '#ff9933',
   ];
 
-  // Calculate preview color with opacity
   const previewColor = color.opacity < 100
     ? `rgba(${parseInt(color.value.slice(1, 3), 16)}, ${parseInt(color.value.slice(3, 5), 16)}, ${parseInt(color.value.slice(5, 7), 16)}, ${color.opacity / 100})`
     : color.value;
 
   return (
     <div ref={pickerRef}>
-      {/* Header Row - Clickable to expand */}
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="w-full flex items-center justify-between gap-4 py-2 px-1 rounded hover:bg-glass-hover transition-colors"
@@ -177,10 +172,8 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
         </div>
       </button>
 
-      {/* Inline Expanded Picker */}
       {isOpen && (
         <div className="mt-2 p-4 glass-input rounded-lg space-y-4">
-          {/* Hue Slider */}
           <div>
             <label className="text-xs text-textSecondary mb-1 block">Hue</label>
             <input
@@ -203,7 +196,6 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
             />
           </div>
 
-          {/* Saturation Slider */}
           <div>
             <label className="text-xs text-textSecondary mb-1 block">Saturation</label>
             <input
@@ -221,7 +213,6 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
             />
           </div>
 
-          {/* Lightness Slider */}
           <div>
             <label className="text-xs text-textSecondary mb-1 block">Lightness</label>
             <input
@@ -240,7 +231,6 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
             />
           </div>
 
-          {/* Opacity Slider */}
           {showOpacity && (
             <div>
               <label className="text-xs text-textSecondary mb-1 block">
@@ -262,9 +252,7 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
             </div>
           )}
 
-          {/* Hex Input + Preview Row */}
           <div className="flex items-center gap-3">
-            {/* Preview */}
             <div className="relative w-10 h-10 rounded border border-borderSubtle overflow-hidden flex-shrink-0">
               <div
                 className="absolute inset-0"
@@ -278,7 +266,6 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
               />
             </div>
 
-            {/* Hex Input */}
             <input
               type="text"
               value={hexInput}
@@ -288,7 +275,6 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
               maxLength={7}
             />
 
-            {/* Copy Button */}
             <Tooltip content="Copy color" side="top">
             <button
               onClick={handleCopy}
@@ -299,7 +285,6 @@ const ThemeColorPicker = ({ label, color, onChange, showOpacity = true }: ThemeC
             </Tooltip>
           </div>
 
-          {/* Preset Colors */}
           <div>
             <p className="text-xs text-textSecondary mb-2">Quick Select</p>
             <div className="grid grid-cols-12 gap-1">

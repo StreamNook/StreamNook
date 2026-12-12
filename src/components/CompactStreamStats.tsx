@@ -7,13 +7,10 @@ import { streamProvider } from '../utils/streamProvider';
 import { TogetherChip } from './SharedViewers';
 
 /**
- * Viewer count and stream uptime for Compact View. Compact View sets
- * chatPlacement to 'hidden', which unmounts ChatWidget entirely, and with it
- * the chat header's watch on the channel and the ticker that normally live
- * there. This holds its own watch on Rust's channel state so the numbers,
- * Shared Viewership included, stay visible without opening chat.
- *
- * Self-contained on purpose: the title bar must not re-render once a second.
+ * Viewer count and stream uptime for Compact View, which unmounts ChatWidget
+ * and with it the chat header's watch and ticker. Holds its own watch on
+ * Rust's channel state, self-contained so the title bar never re-renders
+ * once a second.
  */
 const CompactStreamStats = () => {
     const currentStream = useAppStore((s) => s.currentStream);

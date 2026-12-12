@@ -23,7 +23,6 @@ vi.mock('../utils/platform', () => ({
   isMainWindow: () => true,
 }));
 vi.mock('../bootPreload', () => ({ takePreloadedSettings: () => null }));
-// The modules SEC-11's sharp art put in the body's import graph (the same four the slot test mocks).
 vi.mock('./badge/SharpBadgeImg', () => ({
   SharpBadgeImg: ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} />,
 }));
@@ -112,7 +111,6 @@ afterEach(() => {
 });
 
 describe('BadgeDetailOverlay with a badge', () => {
-  // Fails if the title row stayed in the frame as a fixed child, or moved out of the header between Back and Close.
   it('draws the title between Back and Close in the header, and the art in the scroll area', async () => {
     await show(shown);
     const header = q('.border-b') as HTMLElement;
@@ -195,7 +193,6 @@ describe('BadgeDetailOverlay with a link placeholder', () => {
     expect(onRetry).toHaveBeenCalledWith('clover/2');
   });
 
-  // Fails if the body swaps the failed line for the loading body while the retry runs: the button would unmount.
   it('Try again stays mounted, aria-disabled and focused while the retry runs, and a second press is ignored', async () => {
     await show(link('failed', 1));
     const button = q('.custom-scrollbar button') as HTMLButtonElement;
@@ -215,8 +212,6 @@ describe('BadgeDetailOverlay with a link placeholder', () => {
     expect(document.activeElement).toBe(button);
   });
 
-  // Fails if a Try again press is remembered by the frame instead of the slot: the next link's
-  // placeholder, drawn in the same mounted frame, would show the failed line while it loads.
   it('a new link after a Try again shows its own loading body', async () => {
     await show(link('failed', 1));
     await click(q('.custom-scrollbar button'));
@@ -228,7 +223,6 @@ describe('BadgeDetailOverlay with a link placeholder', () => {
     expect(q('.custom-scrollbar button')).toBeNull();
   });
 
-  // Fails the same way for the same badge linked again: a repeat link is a fresh read, not a retry.
   it('a repeat link of the same badge after a Try again shows its own loading body', async () => {
     await show(link('failed', 1));
     await click(q('.custom-scrollbar button'));
@@ -238,7 +232,6 @@ describe('BadgeDetailOverlay with a link placeholder', () => {
     expect(text()).not.toContain(BADGE_LOAD_FAILED_TEXT);
   });
 
-  // Fails if the frame is rebuilt when the badge arrives: the card would be a new node and the box would flash.
   it('keeps the same card and backdrop when the badge arrives', async () => {
     await show(link('loading'));
     const card = q('.liquid-glass-panel');

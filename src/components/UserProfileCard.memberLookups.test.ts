@@ -1,10 +1,7 @@
-// A chatter's id is only a Twitch id on Twitch. A Kick or YouTube chatter's id is
-// a number from the same range Twitch ids come from, so a lookup that takes it
-// raw shows an unrelated Twitch member's BetterTTV Pro badge and curated badge
-// list on a stranger's card (Kick user 676 wore Twitch user 676's). Both
-// lookups go through `cardMemberId` (the Twitch id of the member who claimed
-// this chat identity, null when nobody has). A node test cannot render the
-// card, so this pins the calls in its source.
+// A chatter's id is only a Twitch id on Twitch: a Kick or YouTube chatter's id can
+// equal an unrelated Twitch member's, so both lookups go through `cardMemberId`
+// (the claimed member's Twitch id, null when nobody has). A node test cannot
+// render the card, so this pins the calls in its source.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 

@@ -94,13 +94,11 @@ import type {
 } from '../types';
 
 const NO_NOTIFICATIONS: DynamicIslandNotification[] = [];
-// Rows drawn per page of the open history (see `visibleItems`).
 const ROWS_PER_PAGE = 40;
 // How long a "Test" button dummy notification lingers in the notification
 // center before it auto-removes, so previews don't pile up with real ones.
 // Kept >= the live preview hold (8s) so the entry outlasts its own preview.
 const TEST_NOTIFICATION_TTL_MS = 8000;
-// Click actions kept for notifications shown in a MultiChat window.
 const MAX_MIRRORED_ACTIONS = 12;
 // The open panel with nothing in it: the header (42) and the empty state
 // (its ring, line and padding).
@@ -128,8 +126,6 @@ const MentionGlyph = ({ kind, size }: { kind: MentionKind; size: number }) => {
     return <Icon size={kind === 'reply' ? Math.round(size * 1.2) : size} className="text-accent flex-shrink-0" />;
 };
 
-// A mention's row in the history: who, in which chat, and what they said.
-// The row around it (hover, read dimming, time and actions) is the island's.
 const MentionRowBody = ({ entry, foldedCount, showPlatform }: { entry: MentionEntry; foldedCount: number; showPlatform: boolean }) => {
     const platform = showPlatform && isProviderId(entry.platform) ? entry.platform : null;
     return (
@@ -152,7 +148,6 @@ const MentionRowBody = ({ entry, foldedCount, showPlatform }: { entry: MentionEn
                         {entry.sender_name}
                     </span>
                     <span className="sr-only">{MENTION_KIND_WORDS[entry.kind]}</span>
-                    {/* Smaller type than the name, nudged onto its baseline. */}
                     <span className="flex-shrink-0 translate-y-px text-[12.5px] text-white/40">
                         {entry.kind === 'gift' ? 'gifted you a sub in' : 'in'}
                     </span>
@@ -174,12 +169,7 @@ const MentionRowBody = ({ entry, foldedCount, showPlatform }: { entry: MentionEn
     );
 };
 
-// A whisper conversation's row in the history, in the Whispers window's row
-// look at the island's own avatar size (34 px, so it lines up with every
-// other row here): the picture with a live ring while they stream, their
-// badges and painted name, the unread count as an accent capsule at the end
-// of the name line, and the newest message under it. The name's color is
-// lifted to read on the always-dark panel, like a mention's.
+// The name's color is lifted to read on the always-dark panel, like a mention's.
 const WhisperRowBody = ({ whisper }: { whisper: WhisperRowMeta }) => (
     <>
         <div className="relative flex-shrink-0">
@@ -261,14 +251,11 @@ interface LiveNotificationFromBackend {
     notification_id: string;
     providers: ProviderId[];
     merge_into: string | null;
-    /** The streamer's 7TV cosmetics id, keyed by Rust for their platform. */
     seventv_id?: string | null;
-    /** Every platform's channel this entry stands for (Rust's `AlertChannel`). */
     channels?: AlertChannel[];
 }
 
-/** A live favorite switched category (live_announce.rs `CategoryAnnouncement`):
- *  `game_name` is the new category, `previous_game_name` the one before. */
+/** A live favorite switched category (live_announce.rs `CategoryAnnouncement`). */
 interface CategoryChangeFromBackend extends Omit<LiveNotificationFromBackend, 'merge_into'> {
     previous_game_name: string;
 }
@@ -336,7 +323,6 @@ const reportOpened = (seq: number) => {
 const getPreviewText = (n: IslandItem): string => {
     switch (n.type) {
         case 'mention': {
-            // Worded like the system notification Rust raises for the same entry.
             const { sender_name: name, channel_login: channel, kind } = n.data;
             if (kind === 'reply') return `${name} replied to you in ${channel}`;
             if (kind === 'word') return `${name} in ${channel}`;
@@ -381,7 +367,6 @@ const getPreviewText = (n: IslandItem): string => {
     }
 };
 
-// Twitch's channel points mark, for a burst with no single face to show.
 const PointsGlyph = ({ size }: { size: number }) => (
     <svg width={size} height={size} viewBox="0 0 24 24" className="text-orange-400 flex-shrink-0" fill="currentColor">
         <path d="M12 5v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Z"></path>
@@ -505,7 +490,7 @@ const DynamicIsland = () => {
     const [slot, setSlot] = useState<HTMLElement | null>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
     // Where the surface grows FROM. Null until measured, and on mobile (no
-    // title bar, so no slot) it stays null and the old centred behaviour holds.
+    // title bar, so no slot) it stays null and the surface stays centred.
     const [anchor, setAnchor] = useState<
         {
             left: number; top: number; width: number; height: number; cover: number; radius: number;
@@ -517,8 +502,7 @@ const DynamicIsland = () => {
     >(null);
     const previewTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-    // Track current time for "X ago" formatting - updated every 30 seconds
-    // This avoids calling Date.now() during render (impure function)
+    // Updated every 30 seconds so render never calls Date.now().
     const [now, setNow] = useState(() => Date.now());
     useEffect(() => {
         const interval = setInterval(() => setNow(Date.now()), 30000);
@@ -526,7 +510,7 @@ const DynamicIsland = () => {
     }, []);
 
     // Actions are stable, so read them without subscribing; only the two state
-    // fields drive re-renders now (this was a whole-store subscription).
+    // fields drive re-renders.
     const { startStream, openWhisperWithUser, openSettings, addToast, setShowDropsOverlay, setShowBadgesOverlay } = useAppStore.getState();
     const settings = useAppStore((s) => s.settings);
     const isSettingsOpen = useAppStore((s) => s.isSettingsOpen);
@@ -656,11 +640,6 @@ const DynamicIsland = () => {
     const showTwitchRewardNotifications = settings.live_notifications?.show_twitch_reward_notifications ?? true;
     const useDynamicIsland = settings.live_notifications?.use_dynamic_island ?? true;
     const useToast = settings.live_notifications?.use_toast ?? true;
-    // `quick_update_on_toast` used to be read here and used in no branch, while
-    // its Settings row promised "clicking the update toast starts installing
-    // right away". There is no update toast (removed deliberately, see
-    // checkForUpdates), so the toggle configured nothing, and the row is gone.
-    // The install action people actually needed lives in the changelog popup.
 
     // The inbox in the island: Rust's view for this surface, newest first, a
     // page at a time. Mentions and replies from chats that were not on screen
@@ -759,7 +738,6 @@ const DynamicIsland = () => {
         setPreviewWidth(Math.round(Math.max(120, Math.min(maxWidth, textWidth + CHROME))));
     }, [showPreview, latestNotification]);
 
-    // Track window size for responsive notification center
     useEffect(() => {
         const handleResize = () => {
             setWindowSize({ width: window.innerWidth, height: window.innerHeight });
@@ -769,7 +747,6 @@ const DynamicIsland = () => {
         return () => window.removeEventListener('resize', handleResize);
     }, []);
 
-    // Calculate responsive dimensions for notification center
     const getExpandedDimensions = () => {
         const { width, height } = windowSize;
 
@@ -780,7 +757,6 @@ const DynamicIsland = () => {
         let maxHeight = Math.min(640, height * 0.72);
         let itemHeight = 80;
 
-        // Scale up for larger screens
         if (width >= 1920) {
             expandedWidth = Math.min(480, width * 0.25);
             maxHeight = Math.min(860, height * 0.8);
@@ -800,7 +776,6 @@ const DynamicIsland = () => {
 
     const { expandedWidth, maxHeight, itemHeight } = getExpandedDimensions();
 
-    // Check if a streamer is still live
     const checkIfStillLive = useCallback(async (userLogin: string): Promise<boolean> => {
         try {
             const streamData = await invoke('check_stream_online', { userLogin });
@@ -908,7 +883,6 @@ const DynamicIsland = () => {
         }, previewHoldMs);
     }, []);
 
-    // Add notification
     const addNotification = useCallback((notification: DynamicIslandNotification) => {
         editHistory({ op: 'push', entry: notification });
         showPreviewOf(notification);
@@ -1048,7 +1022,6 @@ const DynamicIsland = () => {
         };
     }, []);
 
-    // Listen for live notifications
     useEffect(() => {
         const unlisten = listen<LiveNotificationFromBackend>('streamer-went-live', (event) => {
             const data = event.payload;
@@ -1217,7 +1190,6 @@ const DynamicIsland = () => {
         };
     }, [addNotification, notificationsEnabled, useDynamicIsland, useToast, startStream, soundEnabled, playNotificationSound, mirrorNotification]);
 
-    // Listen for whisper notifications
     useEffect(() => {
         // Rust records each incoming whisper, then decides whether it is worth
         // a notification (services/whisper_inbox.rs: the master switch and the
@@ -1243,15 +1215,11 @@ const DynamicIsland = () => {
                 showPreviewOf(toWhisperItem(event.payload.meta));
             }
 
-            // The sound follows its own toggle, not the surface: inside the
-            // notification-centre branch it went quiet whenever the centre was off,
-            // and the toast for these events never plays one.
+            // The sound follows its own toggle, not the surface.
             if (soundEnabled) {
                 playNotificationSound();
             }
 
-            // Show toast if enabled
-            // Show toast if enabled
             if (useToast) {
                 addToast(
                     `Whisper from ${data.from_user_name}: ${data.text.substring(0, 50)}${data.text.length > 50 ? '...' : ''}`,
@@ -1338,9 +1306,7 @@ const DynamicIsland = () => {
                 addNotification(notification);
             }
 
-            // The sound follows its own toggle, not the surface: inside the
-            // notification-centre branch it went quiet whenever the centre was off,
-            // and the toast for these events never plays one.
+            // The sound follows its own toggle, not the surface.
             if (soundEnabled) {
                 playNotificationSound();
             }
@@ -1397,9 +1363,7 @@ const DynamicIsland = () => {
                 addNotification(notification);
             }
 
-            // The sound follows its own toggle, not the surface: inside the
-            // notification-centre branch it went quiet whenever the centre was off,
-            // and the toast for these events never plays one.
+            // The sound follows its own toggle, not the surface.
             if (soundEnabled) {
                 playNotificationSound();
             }
@@ -1476,7 +1440,6 @@ const DynamicIsland = () => {
         };
     }, [addNotification, playNotificationSound, notificationsEnabled, soundEnabled, useDynamicIsland, useToast, addToast, openSettings, mirrorNotification]);
 
-    // Listen for drop claimed notifications
     useEffect(() => {
         const unlisten = listen<DropClaimedEvent>('drop-claimed', (event) => {
             if (!notificationsEnabled || !showDropsNotifications) return;
@@ -1485,7 +1448,6 @@ const DynamicIsland = () => {
 
             const data = event.payload;
 
-            // Add to Dynamic Island if enabled
             if (useDynamicIsland) {
                 const notification: DynamicIslandNotification = {
                     id: `drop-${Date.now()}-${data.drop_name}`,
@@ -1503,14 +1465,11 @@ const DynamicIsland = () => {
                 addNotification(notification);
             }
 
-            // The sound follows its own toggle, not the surface: inside the
-            // notification-centre branch it went quiet whenever the centre was off,
-            // and the toast for these events never plays one.
+            // The sound follows its own toggle, not the surface.
             if (soundEnabled) {
                 playNotificationSound();
             }
 
-            // Show toast if enabled
             if (useToast) {
                 addToast(
                     data.game_name
@@ -1543,7 +1502,6 @@ const DynamicIsland = () => {
     // Channel points: Rust gathers a burst of earns and announces it once
     // (services/channel_points_summary.rs); this presents the summary.
 
-    // Function to format reason codes into human-readable text
     const formatReasonCode = (reason: string): string => {
         const reasonMap: Record<string, string> = {
             'WATCH': 'watching',
@@ -1559,7 +1517,6 @@ const DynamicIsland = () => {
         return reasonMap[reason.toUpperCase()] || reason.toLowerCase();
     };
 
-    // Present one burst as a notification entry, a toast, or both.
     const showChannelPointsSummary = useCallback((summary: ChannelPointsSummary) => {
         const totalPoints = summary.total_points;
         const uniqueChannels = summary.channels.map(c => c.name);
@@ -1587,23 +1544,17 @@ const DynamicIsland = () => {
         const only = summary.channels.length === 1 ? summary.channels[0] : undefined;
         const currency = only?.points_name || 'Channel Points';
 
-        // Create notification data - we'll store the breakdown for expanded view
         const reasonSummary = Object.entries(reasonCounts)
             .map(([reason, points]) => `+${points.toLocaleString()} (${reason})`)
             .join(', ');
 
-        // Determine channel name display - only use actual channel names, not reason summaries
         let channelNameDisplay: string | null = null;
         if (uniqueChannels.length === 1 && uniqueChannels[0]) {
-            // Single channel - show its name
             channelNameDisplay = uniqueChannels[0];
         } else if (uniqueChannels.length > 1) {
-            // Multiple channels - name the streamers + what each earned
             channelNameDisplay = channelListDisplay ?? `${uniqueChannels.length} channels`;
         }
-        // If no channels, leave channelNameDisplay as null
 
-        // Add to Dynamic Island if enabled
         if (useDynamicIsland) {
             const notification: DynamicIslandNotification = {
                 id: `points-cluster-${Date.now()}`,
@@ -1611,7 +1562,6 @@ const DynamicIsland = () => {
                 timestamp: Date.now(),
                 read: false,
                 data: {
-                    // Store the channel name if available, otherwise show the reason summary as the "channel name" for display purposes
                     channel_name: channelNameDisplay || reasonSummary,
                     points_earned: totalPoints,
                     // Single channel: pass the balance so the line reads
@@ -1620,7 +1570,6 @@ const DynamicIsland = () => {
                     // lastBalance is only the final channel's balance (a sum
                     // would be misleading).
                     total_points: uniqueChannels.length > 1 ? undefined : lastBalance,
-                    // Mark if this is a reason summary (not a real channel name)
                     is_reason_summary: !channelNameDisplay,
                     avatar_url: only?.avatar_url,
                     points_name: only?.points_name,
@@ -1631,9 +1580,7 @@ const DynamicIsland = () => {
             addNotification(notification);
         }
 
-        // The sound follows its own toggle, not the surface: inside the
-        // notification-centre branch it went quiet whenever the centre was off,
-        // and the toast for these events never plays one.
+        // The sound follows its own toggle, not the surface.
         if (soundEnabled) {
             playNotificationSound();
         }
@@ -1654,22 +1601,18 @@ const DynamicIsland = () => {
                         </span>
                     )}
 
-                    {/* Text Content */}
                     <div className="flex-1 min-w-0">
                         <div className="text-base font-semibold text-textPrimary">
                             +{totalPoints.toLocaleString()} {currency}
                         </div>
                         <div className="text-xs text-textSecondary">
                             {uniqueChannels.length === 1 && uniqueChannels[0] ? (
-                                // Single channel - show channel name, reason, and new balance
                                 lastBalance
                                     ? `${uniqueChannels[0]} • ${firstReason} • ${lastBalance.toLocaleString()} ${only?.points_name || 'points'}`
                                     : `${uniqueChannels[0]} • ${firstReason}`
                             ) : uniqueChannels.length > 1 ? (
-                                // Multiple channels - name the streamers + each earn
                                 channelListDisplay ?? `From ${uniqueChannels.length} channels`
                             ) : (
-                                // No channel info - show reason and balance if available
                                 lastBalance
                                     ? `${firstReason} • ${lastBalance.toLocaleString()} points`
                                     : firstReason
@@ -1696,13 +1639,11 @@ const DynamicIsland = () => {
         };
     }, [notificationsEnabled, showChannelPointsNotifications, showChannelPointsSummary]);
 
-    // Listen for badge notifications from Rust backend
     useEffect(() => {
         if (!notificationsEnabled || !showBadgeNotifications) {
             return;
         }
 
-        // Listen for badge-notification events from Rust
         const unlisten = listen<Array<{
             badge_name: string;
             badge_set_id: string;
@@ -1717,7 +1658,6 @@ const DynamicIsland = () => {
             const badges = event.payload;
 
             badges.forEach((badge) => {
-                // Add to Dynamic Island if enabled
                 if (useDynamicIsland) {
                     const notification: DynamicIslandNotification = {
                         id: `badge-${badge.badge_set_id}-${badge.badge_version}-${Date.now()}`,
@@ -1791,7 +1731,6 @@ const DynamicIsland = () => {
         };
     }, [notificationsEnabled, showBadgeNotifications, useDynamicIsland, useToast, addNotification, addToast, soundEnabled, playNotificationSound, setShowBadgesOverlay, mirrorNotification]);
 
-    // Listen for new drops in favorited categories (on app startup)
     useEffect(() => {
         if (!notificationsEnabled || !showFavoriteDropsNotifications) return;
 
@@ -1804,7 +1743,6 @@ const DynamicIsland = () => {
             const data = event.payload;
             Logger.debug('[DynamicIsland] New drops in favorite category:', data);
 
-            // Add to Dynamic Island if enabled
             if (useDynamicIsland) {
                 const notification: DynamicIslandNotification = {
                     id: `drops-new-${Date.now()}-${data.game_name}`,
@@ -1824,7 +1762,6 @@ const DynamicIsland = () => {
                 addNotification(notification);
             }
 
-            // Show toast notification
             if (useToast) {
                 const countText = data.new_count === 1 
                     ? '1 new campaign' 
@@ -1906,7 +1843,6 @@ const DynamicIsland = () => {
 
     // Handle notification click
     const handleNotificationClick = async (notification: DynamicIslandNotification) => {
-        // Mark as read
         if (!notification.read) editHistory({ op: 'patch', id: notification.id, patch: { read: true } });
 
         if (notification.type === 'live') {
@@ -1919,20 +1855,17 @@ const DynamicIsland = () => {
                 return;
             }
 
-            // Check if still live
             const isStillLive = await checkIfStillLive(data.streamer_login);
 
             if (isStillLive) {
                 await startStream(data.streamer_login);
                 setIsExpanded(false);
             } else {
-                // Update notification to show offline
                 editHistory({ op: 'patch', id: notification.id, patch: { data: { is_live: false } } });
             }
         } else if (notification.type === 'whisper') {
             const data = notification.data as WhisperNotificationData;
 
-            // Open the WhispersWidget overlay with this user's conversation selected
             openWhisperWithUser({
                 id: data.from_user_id,
                 login: data.from_user_login,
@@ -1967,11 +1900,9 @@ const DynamicIsland = () => {
             requestChangelog(useAppStore.getState().updateInfo?.latest_version);
             setIsExpanded(false);
         } else if (notification.type === 'drops' || notification.type === 'channel_points') {
-            // Open drops overlay
             setShowDropsOverlay(true);
             setIsExpanded(false);
         } else if (notification.type === 'badge') {
-            // Open badges overlay
             setShowBadgesOverlay(true);
             setIsExpanded(false);
         } else if (notification.type === 'system' && (notification.data as SystemNotificationData).song_key) {
@@ -1981,7 +1912,6 @@ const DynamicIsland = () => {
         }
     };
 
-    // Clear notification
     const clearNotification = (id: string, e: React.MouseEvent) => {
         e.stopPropagation();
         editHistory({ op: 'remove', id });
@@ -2001,7 +1931,6 @@ const DynamicIsland = () => {
         }
     };
 
-    // Mark single notification as read
     const markAsRead = (id: string, e: React.MouseEvent) => {
         e.stopPropagation();
         editHistory({ op: 'patch', id, patch: { read: true } });
@@ -2109,7 +2038,6 @@ const DynamicIsland = () => {
     );
 
 
-    // Format time ago - uses 'now' state (updated every 30s) to avoid impure function calls during render
     // Day buckets for the list headers. Calendar days rather than rolling
     // windows: "Today" has to mean today, or a header is worse than none.
     const groupLabel = (timestamp: number) => {
@@ -2139,7 +2067,6 @@ const DynamicIsland = () => {
         return `${days}d ago`;
     };
 
-    // Calculate collapsed width based on notifications
     const getCollapsedWidth = () => {
         // Joined into the strip, a preview CONSUMES it: the notification takes
         // the whole nav pill and hands it back, which is the same move the
@@ -2180,14 +2107,10 @@ const DynamicIsland = () => {
             setSurfaceShown(true);
             return;
         }
-        // 340ms: just past the end of the container's fade below.
-        //
-        // This used to hang off the spring's `onAnimationComplete`, and THAT is
-        // what produced the pause. A spring is not finished when it looks
-        // finished: it arrives, then runs a long invisible tail until framer's
-        // rest thresholds are met. So the surface sat there, fully opaque and
-        // covering the notification area, waiting for an event nobody could
-        // see, and then blinked out. A fixed clock cannot do that.
+        // 340ms: just past the end of the container's fade below. A fixed clock,
+        // not the spring's `onAnimationComplete`: a spring runs a long invisible
+        // tail until framer's rest thresholds are met, leaving the opaque surface
+        // covering the notification area.
         const t = setTimeout(() => setSurfaceShown(false), ISLAND_COLLAPSE_MS);
         return () => clearTimeout(t);
     }, [wantsSurface]);
@@ -2334,23 +2257,14 @@ const DynamicIsland = () => {
             )}
             <div
                 ref={islandRef}
-                // Rendered at the app root (see App.tsx) and pinned to the top
-                // center, so it is NOT trapped inside the title bar's stacking
-                // context. While Settings is open we lift it to z-[55] so the pill
-                // floats just above the settings blur overlay (z-50) and its
-                // notification/preview animation stays visible; otherwise it sits
-                // at the normal title-bar layer (z-50). The element stays mounted
-                // across this toggle (only the class changes), so there is no
-                // re-mount flash of the unread-count badge.
-                // Pinned to the trigger's LEFT edge rather than recentred, so the
-                // surface grows rightward over the nav and gives it back on
-                // collapse. That also retires the recentring this file blames for
-                // the settle jitter: only `width` animates now, nothing is
-                // fighting a translateX(-50%).
-                //
-                // Still rendered at the app root (see App.tsx) so it is not
-                // trapped in the title bar's stacking context, and still lifted
-                // to z-[55] over the settings blur overlay.
+                // Rendered at the app root (see App.tsx), so it is not trapped in
+                // the title bar's stacking context. While Settings is open it is
+                // lifted to z-[55], just above the settings blur overlay (z-50),
+                // and stays mounted across the toggle (only the class changes) so
+                // the unread badge never re-mounts. Pinned to the trigger's LEFT
+                // edge rather than recentred, so the surface grows rightward over
+                // the nav and gives it back on collapse: only `width` animates,
+                // nothing fights a translateX(-50%).
                 className={`fixed ${isSettingsOpen ? 'z-[55]' : 'z-50'}`}
                 // While the bar is lifted over the player the surface takes the
                 // bar's menu layer, above the door it grows from. Over the
@@ -2373,7 +2287,7 @@ const DynamicIsland = () => {
                         ? (anchor.cover ? anchor.left : anchor.left + anchor.width / 2)
                         : '50%',
                     top: anchor ? anchor.top : 6,
-                    // No anchor means no title bar (mobile): keep the old centring.
+                    // No anchor means no title bar (mobile): stay centred.
                     transform: anchor && anchor.cover ? undefined : 'translateX(-50%)',
                     // Idle is invisible, and an invisible pill must not eat the
                     // clicks meant for the nav underneath it.
@@ -2433,9 +2347,7 @@ const DynamicIsland = () => {
                             )
                             : (anchor?.height ?? 28),
                     }}
-                    // One spring, both directions. The collapse was never the
-                    // problem and every attempt to "improve" it (a tween, a
-                    // retimed tween) only replaced something that already worked.
+                    // One spring, both directions.
                     transition={{
                         type: 'spring',
                         stiffness: 360,
@@ -2486,7 +2398,6 @@ const DynamicIsland = () => {
                         transition: 'box-shadow 0.3s ease',
                     }}
                 >
-                    {/* Collapsed State */}
                     <AnimatePresence mode="wait">
                         {!isExpanded && (
                             <motion.div
@@ -2497,7 +2408,6 @@ const DynamicIsland = () => {
                                 className="flex items-center h-full px-2"
                             >
                                 {showPreview && latestNotification ? (
-                                    // Preview latest notification
                                     <motion.div
                                         className="flex items-center justify-center gap-2 w-full px-3"
                                         initial={{ opacity: 0 }}
@@ -2524,7 +2434,6 @@ const DynamicIsland = () => {
                         )}
                     </AnimatePresence>
 
-                    {/* Expanded State */}
                     <AnimatePresence>
                         {isExpanded && (
                             <motion.div
@@ -2724,7 +2633,6 @@ const DynamicIsland = () => {
                                     </div>
                                 )}
 
-                                {/* Notifications List */}
                                 <div
                                     ref={historyRef}
                                     // Rows running past the rim fade out rather
@@ -2819,7 +2727,6 @@ const DynamicIsland = () => {
                                                         <WhisperRowBody whisper={notification.data} />
                                                     ) : notification.type === 'live' ? (
                                                         <>
-                                                            {/* Live notification */}
                                                             <div className="relative flex-shrink-0">
                                                                 {(notification.data as LiveNotificationData).streamer_avatar ? (
                                                                     <SevenTvAvatar
@@ -2871,7 +2778,6 @@ const DynamicIsland = () => {
                                                         </>
                                                     ) : notification.type === 'whisper' ? (
                                                         <>
-                                                            {/* Whisper notification */}
                                                             <div className="relative flex-shrink-0">
                                                                 {(notification.data as WhisperNotificationData).profile_image_url ? (
                                                                     <SevenTvAvatar
@@ -2902,7 +2808,6 @@ const DynamicIsland = () => {
                                                         </>
                                                     ) : notification.type === 'gift_sub' ? (
                                                         <>
-                                                            {/* Gift sub received */}
                                                             <div className="relative flex-shrink-0">
                                                                 {(notification.data as GiftSubNotificationData).thumbnail_url ? (
                                                                     <img
@@ -2988,7 +2893,6 @@ const DynamicIsland = () => {
                                                         </>
                                                     ) : notification.type === 'update' ? (
                                                         <>
-                                                            {/* Update notification */}
                                                             <div className="relative flex-shrink-0">
                                                                 <div className="sn-notif-glyph">
                                                                     <Download size={21} className="text-yellow-400" />
@@ -3008,7 +2912,6 @@ const DynamicIsland = () => {
                                                         </>
                                                     ) : notification.type === 'drops' ? (
                                                         <>
-                                                            {/* Drops notification */}
                                                             <div className="relative flex-shrink-0">
                                                                 {(notification.data as DropsNotificationData).benefit_image_url ? (
                                                                     <img
@@ -3073,19 +2976,14 @@ const DynamicIsland = () => {
                                                                         const data = notification.data as ChannelPointsNotificationData;
                                                                         const channelName = data.channel_name;
                                                                         const totalPoints = data.total_points;
-                                                                        // Check if channel_name looks like a reason summary (contains parentheses)
                                                                         const isReasonSummary = channelName && channelName.includes('(');
                                                                         if (isReasonSummary) {
-                                                                            // Just show the reason summary without "for"
                                                                             return channelName;
                                                                         } else if (channelName && totalPoints) {
-                                                                            // Real channel name with total - show "channelname: total points"
                                                                             return `${channelName}: ${totalPoints.toLocaleString()} ${data.points_name || 'points'}`;
                                                                         } else if (channelName) {
-                                                                            // Real channel name without total - just show channel name
                                                                             return channelName;
                                                                         } else {
-                                                                            // No channel name at all
                                                                             return 'Points earned';
                                                                         }
                                                                     })()}
@@ -3094,7 +2992,6 @@ const DynamicIsland = () => {
                                                         </>
                                                     ) : notification.type === 'badge' ? (
                                                         <>
-                                                            {/* Badge notification */}
                                                             <div className="relative flex-shrink-0">
                                                                 {(notification.data as BadgeNotificationData).badge_image_url ? (
                                                                     <img
@@ -3107,7 +3004,6 @@ const DynamicIsland = () => {
                                                                         <Award size={21} className="text-cyan-400" />
                                                                     </div>
                                                                 )}
-                                                                {/* Status indicator */}
                                                                 {(notification.data as BadgeNotificationData).status === 'available' && (
                                                                     <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-green-500 rounded-full border-2 border-black" />
                                                                 )}
@@ -3143,7 +3039,6 @@ const DynamicIsland = () => {
                                                         </>
                                                     ) : notification.type === 'system' ? (
                                                         <>
-                                                            {/* Action feedback mirrored from a toast */}
                                                             {(() => {
                                                                 const d = notification.data as SystemNotificationData;
                                                                 // Source beats level: what a plugin has to say is more
@@ -3215,7 +3110,6 @@ const DynamicIsland = () => {
                                                             </span>
                                                         )}
                                                         <div className="absolute right-0 top-0 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                                                        {/* Mark as read button - only show for unread notifications */}
                                                         {!notification.read && (
                                                             <Tooltip content="Mark as read" side="top">
                                                                 <button

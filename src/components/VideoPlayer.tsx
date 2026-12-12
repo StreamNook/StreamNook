@@ -102,9 +102,6 @@ const COLD_START_SNAP_RESERVE_SECS = 1.0;
 const COLD_START_SNAP_WINDOW_MS = 8000;
 const NO_CHAPTERS: VodChapter[] = [];
 
-// The volume save and the mute a clip or the Recap video holds live in utils/mediaHold.ts.
-/** The Chapters control's markup (lucide `list-video`); the label is
- *  written afterwards, so this stays static. */
 const CHAPTERS_BUTTON_HTML =
   '<svg class="plyr__icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 5H3"></path><path d="M10 12H3"></path><path d="M10 19H3"></path><path d="M15 12.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997a1 1 0 0 1-1.517-.86z"></path></svg>' +
   '<span class="sn-chapters-btn__label"></span>' +
@@ -178,7 +175,6 @@ const PROVIDER_LIVE_SYNC_HEADROOM = 6;
  *  ~5s segments, which is the longest of the platforms in play. */
 const PROVIDER_LIVE_SYNC_FALLBACK = 8;
 
-/** The live-edge cushion for a non-Twitch stream, from its real segment length. */
 function providerLiveSync(targetDuration: number | undefined): number {
   if (!targetDuration || !Number.isFinite(targetDuration) || targetDuration <= 0) {
     return PROVIDER_LIVE_SYNC_FALLBACK;
@@ -187,7 +183,6 @@ function providerLiveSync(targetDuration: number | undefined): number {
   return Math.min(PROVIDER_LIVE_SYNC_MAX, Math.max(PROVIDER_LIVE_SYNC_MIN, want));
 }
 
-/** The pause intent key for the stream on screen. */
 function liveKeyNow(): string | null {
   const s = useAppStore.getState().currentStream;
   return s ? makeKey(streamProvider(s), s.user_login ?? s.user_name ?? '') : null;
@@ -197,11 +192,7 @@ const VideoPlayer = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const playerRef = useRef<Plyr | null>(null);
   const hlsRef = useRef<Hls | null>(null);
-  // Monotonic token for createPlayer invocations; see the comment at the top
-  // of createPlayer. Bumped by every invocation and by effect teardown.
   const createSeqRef = useRef(0);
-  // Stops the continuous live-latency governor for the current hls instance. Held
-  // in a ref so it survives player recreation and is torn down with the instance.
   const latencyGovernorStopRef = useRef<(() => void) | null>(null);
   const behindLiveWatchdogRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -240,10 +231,8 @@ const VideoPlayer = () => {
 
   // Tint this container from whatever is playing in it. Composite key, never a
   // bare login: the same channel on two providers is two different streams.
-  // Keyed whenever something is playing. This used to require `currentStream`,
-  // which is not guaranteed for every playback path — and with no key the
-  // sampler disables itself, so the main player was never sampled at all while
-  // MultiNook (keyed on its slot id, always present) worked fine.
+  // Keyed whenever something is playing: `currentStream` is not guaranteed for
+  // every playback path, and with no key the sampler disables itself.
   const glowKey = streamUrl
     ? currentStream
       ? makeKey(streamProvider(currentStream), currentStream.user_login ?? currentStream.user_name ?? '')
@@ -260,7 +249,7 @@ const VideoPlayer = () => {
 
   // Only immersive mode needs the decoder-driven rate. With the strip off
   // nothing on screen changes faster than the card rim, so the sampler stays
-  // on its once-a-second path and costs what it always did.
+  // on its once-a-second path.
   // macOS reads the colour from the preview image, never the live picture.
   const glowStill =
     currentMediaType === 'live' ? liveStillUrl(streamProvider(currentStream), currentStream?.user_login) : null;
@@ -281,8 +270,6 @@ const VideoPlayer = () => {
   const canClip =
     isTwitchStream &&
     (currentMediaType === 'live' || (!!originalMediaUrl && /\/videos\/\d+/.test(originalMediaUrl)));
-  // The clip editor (main window only) also pauses a video under it; the mute it shares with a
-  // playing clip and the Recap video is the one media hold below.
   const clipEditorOpen = useClipSessionStore((s) => s.state.view !== null) && isMainWindow();
   // Stabilize handleStreamOffline in a ref so createPlayer's identity stays stable.
   // Without this, every Zustand set() call recreates handleStreamOffline, which changes
@@ -295,8 +282,7 @@ const VideoPlayer = () => {
   // This prevents player recreation when volume/muted settings change
   const playerSettingsRef = useRef(playerSettings);
   playerSettingsRef.current = playerSettings;
-  // Volume readout for mouse-driven changes, and the wheel accumulator that
-  // turns a trackpad's stream of tiny deltas into whole volume steps.
+  // The wheel accumulator turns a trackpad's stream of tiny deltas into whole volume steps.
   const { osd, showOsd } = useVolumeOsd();
   const wheelAccumRef = useRef(createWheelAccumulator());
   // Store isAutoSwitching in a ref so createPlayer can access the latest value
@@ -305,26 +291,18 @@ const VideoPlayer = () => {
   isAutoSwitchingRef.current = isAutoSwitching;
   const isLiveRef = useRef<boolean>(true);
   const userInitiatedPauseRef = useRef<boolean>(false);
-  // Stops the paused player's downloads and says how a play resumes
-  // (utils/pausePark.ts). One per hls.js instance.
   const pauseParkRef = useRef<PausePark | null>(null);
-  // Cancels a running follow to the live edge after a long pause.
   const resyncStopRef = useRef<(() => void) | null>(null);
-  // What the element's `pause` does for the current hls.js instance: cancel a
-  // resume in progress and arm its park. Null with no live instance.
   const parkOnPauseRef = useRef<(() => void) | null>(null);
   const [availableQualities, setAvailableQualities] = useState<string[]>([]);
   const [stoppedUrl, setStoppedUrl] = useState<string | null>(null);
   if (stoppedUrl !== null && stoppedUrl !== streamUrl) setStoppedUrl(null);
   // Tracked as STATE (not just the playerRef) so the quality-menu effect
-  // re-runs the moment the player is created. The quality list now resolves
-  // instantly, so it can arrive before Plyr exists; gating the menu on a ref
-  // alone meant the effect fired once (no player) and never again.
+  // re-runs the moment the player is created: the quality list can arrive
+  // before Plyr exists, and a ref alone would never re-fire the effect.
   const [playerReady, setPlayerReady] = useState(false);
-  // Overlay visibility state (works in both normal and fullscreen modes)
   const [showOverlay, setShowOverlay] = useState(false);
-  // Live playback stats panel ("behind live" + FPS). Toggled from the Plyr settings
-  // menu's "Stats" item; the ref lets the menu injection read the latest value.
+  // The ref lets the settings-menu injection read the latest value.
   const [showStats, setShowStats] = useState(false);
   const showStatsRef = useRef(showStats);
   showStatsRef.current = showStats;
@@ -395,28 +373,20 @@ const VideoPlayer = () => {
     return () => setActiveVideo(null);
   }, [streamUrl, playerReady]);
 
-  // Resolved current settings (defaults filled in) drive both the control-bar
-  // toggle's appearance and the in-player popover below. The ref lets the
-  // injection effect paint the button's initial state without re-running on
-  // every toggle.
+  // The ref lets the injection effect paint the button's initial state without
+  // re-running on every toggle.
   const resolvedBoost = resolveAudioBoost(audioBoostSettings);
   const audioBoostEnabled = resolvedBoost.enabled;
   const audioBoostEnabledRef = useRef(audioBoostEnabled);
   audioBoostEnabledRef.current = audioBoostEnabled;
 
-  // In-player popover for editing boost/compressor on the fly without leaving the
-  // stream. Opened by right-clicking the control-bar toggle (left-click still
-  // does the quick on/off).
   const [audioPanelOpen, setAudioPanelOpen] = useState(false);
   const audioPanelRef = useRef<HTMLDivElement>(null);
-  // The VOD chapter list, opened from the injected Chapters control.
   const [chaptersOpen, setChaptersOpen] = useState(false);
   const chaptersMenuRef = useRef<HTMLDivElement>(null);
   const currentChapterTitleRef = useRef<string | null>(null);
 
-  // Write a patch to the persisted audio_boost settings. Reads fresh state so a
-  // rapid edit never clobbers a concurrent change; the apply effect and the
-  // popover both react to the result.
+  // Reads fresh state so a rapid edit never clobbers a concurrent change.
   const applyBoostPatch = (patch: Partial<AudioBoostSettings>) => {
     const { settings: s, updateSettings } = useAppStore.getState();
     const current = s.video_player;
@@ -427,12 +397,9 @@ const VideoPlayer = () => {
     });
   };
 
-  // Inject the Audio Boost toggle into Plyr's control bar, right after the volume
-  // group. Plyr's `controls` option only accepts its built-in items, so (like the
-  // quality menu and the Stats item) the button is added to the DOM directly.
-  // Re-runs whenever Plyr is (re)created (playerReady cycles false->true on every
-  // stream swap); the control bar can appear after this fires, so it retries
-  // until the DOM exists and guards against double-insertion.
+  // Plyr's `controls` option only accepts its built-in items, so the button is
+  // added to the DOM directly. The control bar can appear after this fires, so
+  // it retries until the DOM exists and guards against double-insertion.
   useEffect(() => {
     if (!playerReady) return;
     const container = containerRef.current;
@@ -446,22 +413,19 @@ const VideoPlayer = () => {
         if (attempts++ < 25) setTimeout(inject, 200);
         return;
       }
-      if (controls.querySelector('[data-streamnook-audioboost]')) return; // already present
+      if (controls.querySelector('[data-streamnook-audioboost]')) return;
 
       const btn = document.createElement('button');
       btn.className = 'plyr__controls__item plyr__control';
       btn.type = 'button';
       btn.setAttribute('data-streamnook-audioboost', '');
       btn.innerHTML = AUDIO_BOOST_BUTTON_HTML;
-      // Click opens the in-player popover (which holds the on/off toggle plus
-      // all the faders), so everything is adjustable on the fly.
       btn.addEventListener('click', () => {
         // The popover only holds controls for a graph this shell cannot build.
         if (!AUDIO_GRAPH_SUPPORTED) return;
         setAudioPanelOpen((o) => !o);
       });
 
-      // Sit immediately after the volume group (mute + slider) when present.
       const volume = controls.querySelector('.plyr__volume');
       if (volume && volume.parentElement === controls) {
         volume.insertAdjacentElement('afterend', btn);
@@ -487,18 +451,12 @@ const VideoPlayer = () => {
     return mountFullscreenChatButton(container);
   }, [playerReady]);
 
-  // Keep the injected toggle's color, tooltip and pressed state in sync whenever
-  // Audio Boost is flipped (from this button, the settings panel, or anywhere).
   useEffect(() => {
     const btn = containerRef.current?.querySelector('[data-streamnook-audioboost]');
     paintAudioBoostButton(btn ?? null, audioBoostEnabled);
   }, [audioBoostEnabled, playerReady]);
 
-  // The LIVE button: the control bar's one statement of "at the live edge"
-  // (red) or not (grey: behind, buffering, rewound into the recording, or a
-  // swap in flight), and the one action that gets back there. Live streams
-  // only; sits right after the time readout. Its state is painted by the
-  // 4 Hz half of updateLiveTimeDisplay.
+  // The LIVE button's state is painted by the 4 Hz half of updateLiveTimeDisplay.
   const isLiveStream = currentMediaType === 'live';
   useEffect(() => {
     if (!playerReady || !isLiveStream) return;
@@ -531,8 +489,6 @@ const VideoPlayer = () => {
     });
   }, [playerReady, isLiveStream]);
 
-  // Live uptime node injected into Plyr's control bar right before the LIVE
-  // button so full stream uptime stays visible at all times (SN-789).
   const liveUptimeNodeRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!playerReady || !isLiveStream || liveRewind) return;
@@ -567,9 +523,8 @@ const VideoPlayer = () => {
     if (btn) paintLiveButton(btn, 'behind');
   }, [liveRewind, playerReady]);
 
-  // Close the popover on Escape or an outside click (but not on the toggle
-  // itself, so right-click can open/close it cleanly). Capture phase so it runs
-  // before the player's own pointer handlers.
+  // Capture phase so it runs before the player's own pointer handlers; the
+  // toggle itself is excluded so it can open and close the panel cleanly.
   useEffect(() => {
     if (!audioPanelOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -594,15 +549,11 @@ const VideoPlayer = () => {
     };
   }, [audioPanelOpen]);
 
-  // Close the popover when the stream changes (the control bar is rebuilt then).
   useEffect(() => {
     setAudioPanelOpen(false);
     setChaptersOpen(false);
   }, [streamUrl]);
 
-  // Transient top-left "stream note" (ad source + any quality fallback). Shows
-  // briefly when a new live stream resolves, then fades. Replaces the per-stream
-  // toasts, which fired on nearly every stream and were overbearing.
   const [showStreamNote, setShowStreamNote] = useState(false);
   const liveAdStatus = usePlaybackStatus((s) => liveStatusFor(s.byStream, SOLO_STREAM_ID, currentStream?.user_login));
   const streamNote = useMemo(
@@ -637,7 +588,6 @@ const VideoPlayer = () => {
     if (shouldReshowNote(prev, streamNoteTone, noteShownAtRef.current, Date.now())) flashStreamNote();
   }, [streamNoteTone, streamUrl, currentMediaType, flashStreamNote]);
 
-  // Memory Leak Prevention Refs for closures / timeouts
   const volumeDebounceRef = useRef<NodeJS.Timeout | null>(null);
   // True when browser autoplay policy forced muted start (SN-787): never persist
   // that synthetic mute to settings, and clear it the instant the user unmutes.
@@ -651,14 +601,11 @@ const VideoPlayer = () => {
   const bufferGateTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const onPlayingRef = useRef<(() => void) | null>(null);
   const onLoadedMetadataRef = useRef<(() => void) | null>(null);
-  // Live-only: a backward scrub past what the live window can serve hands
-  // off into the broadcast recording (see the seeking handler in createPlayer).
   const onSeekingRef = useRef<(() => void) | null>(null);
   const onWaitingRef = useRef<(() => void) | null>(null);
   const onFirstPlayingRef = useRef<(() => void) | null>(null);
   const onPlayingFlagRef = useRef<(() => void) | null>(null);
   const onTimeUpdateRef = useRef<(() => void) | null>(null);
-  // What this player tells Rust's link governor (stalls), torn down with it.
   const linkReportRef = useRef<{ stalls: ReturnType<typeof createStallReporter>; listeners: AbortController } | null>(null);
   const lastPlayheadRef = useRef<number>(0);
 
@@ -694,21 +641,16 @@ const VideoPlayer = () => {
   // which mounts and unmounts with every hover.
   useLiveTagsWatch();
 
-  // Restart stream state
   const [isRestarting, setIsRestarting] = useState(false);
 
-  // Song identification: capture a few seconds of player audio and name the
-  // track. The card lands in the playing stream's chat, whose composer shows
-  // the listening strip meanwhile and then the result. The note's bars and
-  // its "Stop listening" come from the window's one listening state
-  // (SongsSplitButton reads it).
+  // The note's bars and its "Stop listening" come from the window's one
+  // listening state (SongsSplitButton reads it).
   const handleIdentifySong = useCallback(async () => {
     const addToast = useAppStore.getState().addToast;
     // The room the answer goes to, as the listening starts: a viewer who
     // switches channels meanwhile does not get it in the new chat.
     const room = mainChatRoom();
     const result = await recognizeNowPlaying(videoRef.current, { room });
-    // A canceled listening, or one asked for while one runs, says nothing.
     if (isQuietResult(result)) return;
     // The clickable card goes into the playing stream's chat (where the links
     // live). Once it is there a toast would only repeat it: the answer just
@@ -717,7 +659,6 @@ const VideoPlayer = () => {
     const islandOnly = announceSong(result, room);
     if (result.status === 'match') {
       const s = result.song;
-      // The track's own link first; a search page says it is one.
       const link = toastLink(s);
       addToast(
         `♪ ${s.title} by ${s.artist}${s.album ? ` (${s.album})` : ''}`,
@@ -730,7 +671,6 @@ const VideoPlayer = () => {
               },
             }
           : undefined,
-        // The island row shows the cover and opens the song in Your songs.
         { avatarUrl: s.album_art ?? undefined, songKey: s.key ?? undefined, islandOnly },
       );
     } else if (result.status === 'no-match') {
@@ -740,13 +680,9 @@ const VideoPlayer = () => {
     }
   }, []);
 
-  // Which overlay action buttons the user keeps (undefined = all). Each button
-  // still respects its own context gate below (clippable, live-only, etc.).
   const overlayButtonOn = (id: string) =>
     playerOverlayButtonOn(settings.player_overlay_buttons, id);
 
-  // Share the currently-playing stream. Copies its streamnook.app share link,
-  // then flips the button to a check for a beat as confirmation.
   const [shareCopied, setShareCopied] = useState(false);
   const handleSharePlayer = async () => {
     if (!currentStream?.user_login) return;
@@ -759,19 +695,18 @@ const VideoPlayer = () => {
     }
   };
 
-  // Track consecutive fatal errors to determine when stream is truly offline
   const fatalErrorCountRef = useRef<number>(0);
   const manifestErrorCountRef = useRef<number>(0);
-  const nonFatalErrorCountRef = useRef<number>(0); // Track non-fatal errors like bufferStalled, fragParsing
+  const nonFatalErrorCountRef = useRef<number>(0);
   const lastErrorTimeRef = useRef<number>(0);
   const lastSuccessfulPlayRef = useRef<number>(0);
-  const lastFragLoadedTimeRef = useRef<number>(0); // Track when we last received a fragment
-  const maxFatalErrorsBeforeOffline = 5; // Increased from 3 - be more tolerant
-  const maxManifestErrorsBeforeOffline = 4; // Increased from 2 - be more tolerant
-  const maxNonFatalErrorsBeforeOffline = 8; // Non-fatal errors threshold (bufferStalled, fragParsing)
-  const errorResetTimeMs = 30000; // Reset error count after 30 seconds of stability
-  const minPlayTimeBeforeOfflineMs = 5000; // Must have played at least 5 seconds before considering offline
-  const noFragmentTimeoutMs = 15000; // If no fragments received for 15 seconds with errors, stream is likely offline
+  const lastFragLoadedTimeRef = useRef<number>(0);
+  const maxFatalErrorsBeforeOffline = 5;
+  const maxManifestErrorsBeforeOffline = 4;
+  const maxNonFatalErrorsBeforeOffline = 8;
+  const errorResetTimeMs = 30000;
+  const minPlayTimeBeforeOfflineMs = 5000;
+  const noFragmentTimeoutMs = 15000;
 
   // Drop any pending pause on unmount so it can't count after the player is
   // gone and wrongly gate a newly opened stream's earning off (Rust's
@@ -782,8 +717,7 @@ const VideoPlayer = () => {
     };
   }, []);
 
-  // Fetch available qualities from the resolver (live streams only)
-  // Clips and VODs don't need quality switching — they serve a single MP4.
+  // Clips and VODs serve a single MP4, so they get no quality switching.
   useEffect(() => {
     if (streamUrl && currentMediaType === 'live') {
       getAvailableQualities().then(qualities => {
@@ -793,12 +727,10 @@ const VideoPlayer = () => {
         }
       });
     } else {
-      // Clear stale qualities when switching to clip/VOD
       setAvailableQualities([]);
     }
   }, [streamUrl, getAvailableQualities, currentMediaType]);
 
-  // Update quality menu when qualities are available
   const updateQualityMenu = useCallback(() => {
     const container = containerRef.current;
     if (!container || availableQualities.length === 0) return;
@@ -820,7 +752,7 @@ const VideoPlayer = () => {
       const settingsMenu = container.querySelector('.plyr__menu');
       if (!settingsMenu) {
         // Plyr is created on hls.js MANIFEST_PARSED, which can land AFTER the
-        // quality list resolves (resolution is instant now). Retry until the
+        // quality list resolves. Retry until the
         // menu DOM exists instead of bailing on the first miss.
         if (attempts++ < 25) {
           setTimeout(buildMenu, 200);
@@ -830,7 +762,6 @@ const VideoPlayer = () => {
         return;
       }
 
-      // Remove existing quality menu if any
       const existingQualityMenu = settingsMenu.querySelector('[data-quality-menu]');
       if (existingQualityMenu) {
         existingQualityMenu.remove();
@@ -841,10 +772,8 @@ const VideoPlayer = () => {
         existingQualityButton.remove();
       }
 
-      // Determine the display value - use the actual quality being streamed
       const currentQualityDisplay = qualityLabel(displayedQuality, autoNow, undefined, sourceQuality);
 
-      // Create quality menu item in main settings
       const settingsHome = settingsMenu.querySelector('[role="menu"]');
       if (settingsHome) {
         const qualityMenuItem = document.createElement('button');
@@ -865,7 +794,6 @@ const VideoPlayer = () => {
           }
         });
 
-        // Insert before speed option
         const speedOption = settingsHome.querySelector('[data-plyr="speed"]');
         if (speedOption) {
           settingsHome.insertBefore(qualityMenuItem, speedOption);
@@ -873,7 +801,6 @@ const VideoPlayer = () => {
           settingsHome.appendChild(qualityMenuItem);
         }
 
-        // Create quality submenu (as sibling to settingsHome, not a new menu container)
         const qualitySubmenu = document.createElement('div');
         qualitySubmenu.setAttribute('role', 'menu');
         qualitySubmenu.setAttribute('data-quality-menu', '');
@@ -895,20 +822,17 @@ const VideoPlayer = () => {
           `).join('')}
         `;
 
-        // Add as sibling to settings home inside the menu container
         const menuContainer = settingsMenu.querySelector('.plyr__menu__container');
         if (menuContainer) {
           menuContainer.appendChild(qualitySubmenu);
         }
 
-        // Handle back button
         const backBtn = qualitySubmenu.querySelector('[data-plyr="back"]');
         backBtn?.addEventListener('click', () => {
           qualitySubmenu.setAttribute('hidden', '');
           settingsHome.removeAttribute('hidden');
         });
 
-        // Handle quality selection
         qualitySubmenu.querySelectorAll('[data-quality]').forEach(btn => {
           if (btn.getAttribute('data-plyr') === 'back') return;
 
@@ -918,24 +842,20 @@ const VideoPlayer = () => {
 
             Logger.debug(`[Quality] User selected: ${selectedQuality}`);
 
-            // Update UI - mark selected
             qualitySubmenu.querySelectorAll('[data-quality]').forEach(b => {
               if (b.getAttribute('data-plyr') === 'back') return;
               b.setAttribute('aria-checked', 'false');
             });
             btn.setAttribute('aria-checked', 'true');
 
-            // Update value in main menu (with capitalization)
             const qualityValueSpan = settingsHome.querySelector('[data-plyr="quality"] .plyr__menu__value');
             if (qualityValueSpan) {
               qualityValueSpan.textContent = qualityLabel(selectedQuality, undefined, undefined, sourceQuality);
             }
 
-            // Close menu
             qualitySubmenu.setAttribute('hidden', '');
             settingsHome.removeAttribute('hidden');
 
-            // Re-resolve the stream at the chosen quality.
             await changeStreamQuality(selectedQuality);
           });
         });
@@ -944,8 +864,6 @@ const VideoPlayer = () => {
     buildMenu();
   }, [availableQualities, settings.quality, activeQuality, sourceQuality, changeStreamQuality]);
 
-  // Update time display for live streams: "LIVE" at the edge, the broadcast's
-  // elapsed time at the playhead when behind it.
   const liveTimeNodeRef = useRef<HTMLElement | null>(null);
   const liveStartedAtRef = useRef<{ raw: string; ms: number } | null>(null);
   // Smoothed distance from the live edge. The raw `buffered.end - currentTime`
@@ -956,7 +874,6 @@ const VideoPlayer = () => {
   const liveTextComputedAtRef = useRef(0);
   const liveTextRef = useRef('LIVE');
   const liveAtLiveRef = useRef(true);
-  // The LIVE button (injected into the control bar below) and what feeds it.
   const liveBtnNodeRef = useRef<HTMLButtonElement | null>(null);
   const liveStateRef = useRef<LiveButtonState>('live');
   const bufferingRef = useRef(false);
@@ -965,7 +882,6 @@ const VideoPlayer = () => {
   // The viewer scrubbed back inside the live buffer on purpose; the
   // low-latency watchdog must not "recover" them to the edge.
   const deliberateBehindRef = useRef(false);
-  // Stops the readout's 250 ms tick (the stream effect below starts it).
   const stopLiveTick = useCallback(() => {
     if (progressUpdateIntervalRef.current !== null) {
       clearInterval(progressUpdateIntervalRef.current);
@@ -1039,21 +955,15 @@ const VideoPlayer = () => {
         }
         if (!nextAtLive) {
           const behindSeconds = Math.floor(liveEdgeRef.current.behind(video));
-          // Position in the broadcast's elapsed timeline (uptime minus how far
-          // behind the edge the playhead sits), like a VOD timestamp for the
-          // point being watched. started_at parse is memoized on the string.
           if (totalUptimeSecs !== null) {
             nextText = formatClock(totalUptimeSecs - behindSeconds);
           }
           if (nextText === null) {
-            // No usable start time: fall back to the behind-the-edge delta.
             const mins = Math.floor(behindSeconds / 60);
             const secs = behindSeconds % 60;
             nextText = `-${mins}:${secs.toString().padStart(2, '0')}`;
           }
         }
-        // Buffering, a swap in flight, or the recording: not at the edge in
-        // any sense the button should claim.
         const store = useAppStore.getState();
         const atEdge = nextAtLive && !video.paused && !store.liveRewind && !store.isRestartingStream && !bufferingRef.current;
         let nextState: LiveButtonState = atEdge ? 'live' : 'behind';
@@ -1101,24 +1011,18 @@ const VideoPlayer = () => {
     // (LL probes) sit between the destroy-existing phase and `new Hls`, so two
     // overlapping invocations (React StrictMode's dev double-mount, or a fast
     // channel swap racing the deferred recreate) both pass the destroy phase
-    // and BOTH construct — the one losing the ref assignment became an
+    // and BOTH construct; the one losing the ref assignment became an
     // unkillable zombie player that kept downloading the stream forever.
-    // Proven live 2026-06-12: every relay playlist request arrived twice, the
-    // duplicates serialized on the socket pool and stacked blocking holds past
-    // hls.js's reload budget (the recurring levelLoadTimeOut pairs), and every
-    // segment was fetched twice (the phantom bandwidth behind the catch-up
-    // spiral). Any superseding invocation or teardown bumps the sequence; a
-    // stale invocation aborts at the next checkpoint.
+    // Any superseding invocation or teardown bumps the sequence; a stale
+    // invocation aborts at the next checkpoint.
     const seq = ++createSeqRef.current;
     const video = videoRef.current;
 
-    // Clear previously attached video listeners to prevent memory leaks from stacking closures
     if (onPlayingRef.current) video.removeEventListener('playing', onPlayingRef.current);
     if (onLoadedMetadataRef.current) video.removeEventListener('loadedmetadata', onLoadedMetadataRef.current);
     if (onSeekingRef.current) video.removeEventListener('seeking', onSeekingRef.current);
     if (onTimeUpdateRef.current) video.removeEventListener('timeupdate', onTimeUpdateRef.current);
-    
-    // Clear pending timeouts
+
     if (bufferGateTimeoutRef.current) {
       clearTimeout(bufferGateTimeoutRef.current);
       bufferGateTimeoutRef.current = null;
@@ -1129,11 +1033,9 @@ const VideoPlayer = () => {
     }
     autoplayMutedRef.current = false;
 
-    // Read settings from ref to avoid dependency on playerSettings
-    // This prevents player recreation when only volume/muted changes
+    // From the ref so only a real settings change, not volume/muted, recreates the player.
     const currentSettings = playerSettingsRef.current;
 
-    // Destroy existing HLS instance if any
     if (hlsRef.current) {
       try {
         hlsRef.current.destroy();
@@ -1148,7 +1050,6 @@ const VideoPlayer = () => {
     // different control layouts (progress bars vs none). Reusing instances breaks the UI
     // and can cause phantom black overlays.
     if (playerRef.current) {
-      // A new player follows right below unless the stream is offline.
       handOffPlayerFullscreen(playerRef.current, { nextPlayerComing: streamUrl !== 'offline' });
       try {
         // CRITICAL: Clear video source BEFORE destroying Plyr.
@@ -1174,7 +1075,6 @@ const VideoPlayer = () => {
       return;
     }
 
-    // Check if it's an MP4 file
     let urlWithoutQuery = streamUrl.toLowerCase();
     const queryIndex = urlWithoutQuery.indexOf('?');
     if (queryIndex !== -1) {
@@ -1184,7 +1084,7 @@ const VideoPlayer = () => {
 
     if (isMp4) {
       Logger.debug('[Media] MP4 stream detected, bypassing Hls.js and Plyr');
-      isLiveRef.current = false; // It's a clip!
+      isLiveRef.current = false;
 
       // MP4 clips use NATIVE <video> controls — NO Plyr.
       // Plyr wraps the <video> element by moving it inside a new container div. This DOM
@@ -1198,7 +1098,6 @@ const VideoPlayer = () => {
       video.muted = soloStartMuted(currentSettings.muted);
       video.load();
 
-      // Persist volume/muted changes back to settings (native controls path)
       const onVolumeChange = () => {
         if (!video.muted && video.volume === 0) {
           video.volume = playerSettingsRef.current.volume > 0 ? playerSettingsRef.current.volume : 0.5;
@@ -1254,8 +1153,6 @@ const VideoPlayer = () => {
           isLowLatencyChannel = await invoke<boolean>('get_stream_low_latency');
         } catch { /* command unavailable / stream gone */ }
       }
-      // Superseded while awaiting the probe: a newer invocation (or teardown)
-      // owns the element now. Constructing would create the zombie player.
       if (seq !== createSeqRef.current) {
         Logger.debug('[HLS] Player init superseded mid-probe; aborting this invocation');
         return;
@@ -1287,7 +1184,6 @@ const VideoPlayer = () => {
       const llTargetDisplayed = resolveLiveEdgeGap(currentSettings.ll_target_latency, livePath);
       const llTargetRaw = isLowLatencyChannel ? edgeTargetForGap(llTargetDisplayed) : llTargetDisplayed;
 
-      // Create HLS.js instance with optimized settings
       // Read from the store, not the closure: createPlayer is memoized on
       // [streamUrl] alone to keep its identity stable, so a captured render value
       // could go stale. Same pattern as the provider check above.
@@ -1368,15 +1264,15 @@ const VideoPlayer = () => {
         enableWorker: true,
         lowLatencyMode: isLowLatencyChannel, // Per-channel: true only when the relay LL-HLS origin is serving parts. Universal true would activate hls.js's playback-rate controller on normal channels and fight liveLatencyGovernor.
         startFragPrefetch: false, // Disabled: prefetching double-buffers massive TS chunks in V8 heap
-        backBufferLength: 30, // Keep 30 seconds of back buffer
-        maxBufferLength: currentSettings.max_buffer_length || 30, // Buffer ahead
-        maxMaxBufferLength: currentSettings.max_buffer_length || 120, // Max buffer
-        maxBufferSize: 60 * 1000 * 1000, // 60 MB
-        maxBufferHole: 0.5, // Restored — the 2.0 was masking the premature-play root cause
-        highBufferWatchdogPeriod: 2, // Restored — check buffer health every 2s
-        nudgeOffset: 0.2, // Restored closer to default — buffer gate fixes the real issue
-        nudgeMaxRetry: 3, // Restored to default
-        maxFragLookUpTolerance: 0.5, // More tolerant fragment lookup
+        backBufferLength: 30,
+        maxBufferLength: currentSettings.max_buffer_length || 30,
+        maxMaxBufferLength: currentSettings.max_buffer_length || 120,
+        maxBufferSize: 60 * 1000 * 1000,
+        maxBufferHole: 0.5,
+        highBufferWatchdogPeriod: 2,
+        nudgeOffset: 0.2,
+        nudgeMaxRetry: 3,
+        maxFragLookUpTolerance: 0.5,
         // The viewer's Live Edge Gap drives the cushion on EVERY path (the slider isn't
         // gated under the Low Latency toggle). The per-channel learned cushion only
         // raises it above the chosen gap where that channel stalled before (normal-channel
@@ -1426,25 +1322,24 @@ const VideoPlayer = () => {
         // Where a VOD begins: the stored resume position or a live rewind's
         // mapped broadcast position. -1 (live) lets hls.js pick the edge.
         startPosition: isVodPlayback ? (vodStart?.start_position_secs ?? 0) : -1,
-        manifestLoadingTimeOut: 10000, // 10s timeout for manifest
-        manifestLoadingMaxRetry: 3, // Retry manifest 3 times
-        manifestLoadingRetryDelay: 1000, // Wait 1s between retries
-        levelLoadingTimeOut: 10000, // 10s timeout for level playlists
-        levelLoadingMaxRetry: 4, // Retry level 4 times
-        levelLoadingRetryDelay: 1000, // Wait 1s between retries
-        fragLoadingTimeOut: 20000, // 20s timeout for fragments
-        fragLoadingMaxRetry: 6, // Retry fragments 6 times
+        manifestLoadingTimeOut: 10000,
+        manifestLoadingMaxRetry: 3,
+        manifestLoadingRetryDelay: 1000,
+        levelLoadingTimeOut: 10000,
+        levelLoadingMaxRetry: 4,
+        levelLoadingRetryDelay: 1000,
+        fragLoadingTimeOut: 20000,
+        fragLoadingMaxRetry: 6,
         // A part request that dies on a closed keep-alive connection (the
         // relay is local, so the retry is free) must not idle a second on a
         // path whose whole reserve is a few seconds.
         fragLoadingRetryDelay: isLowLatencyChannel ? 250 : 1000,
-        startLevel: currentSettings.start_quality || -1, // Start quality level
-        // ABR tuning
-        abrEwmaDefaultEstimate: 1_500_000, // 1.5Mbps — balanced start to prevent initial bandwidth spike
-        abrEwmaFastLive: 3.0, // Fast ABR for live streams
-        abrEwmaSlowLive: 9.0, // Slow ABR for live streams
-        abrBandWidthFactor: 0.95, // Slightly conservative with bandwidth
-        abrBandWidthUpFactor: 0.7, // Cautious when upgrading quality
+        startLevel: currentSettings.start_quality || -1,
+        abrEwmaDefaultEstimate: 1_500_000, // 1.5 Mbps: a balanced start that prevents an initial bandwidth spike
+        abrEwmaFastLive: 3.0,
+        abrEwmaSlowLive: 9.0,
+        abrBandWidthFactor: 0.95,
+        abrBandWidthUpFactor: 0.7,
       });
 
       // Which delivery path this instance rides, for the stats overlay's latency
@@ -1508,9 +1403,6 @@ const VideoPlayer = () => {
         (window as unknown as { __snHls?: Hls }).__snHls = hls;
       }
 
-      // Record playback diagnostics on the LL-origin path (per-track buffer ends,
-      // fragment PTS/DTS, latency, errors) to a file for offline drift analysis.
-      // Only on the LL path we're investigating; stopped on teardown.
       if (isLowLatencyChannel) {
         const channelLabel = (currentStream?.user_login || 'stream').toString();
         void startLLDiagnostics(hls, video, channelLabel);
@@ -1555,17 +1447,16 @@ const VideoPlayer = () => {
             getLatency: () =>
               typeof hls.latency === 'number' && hls.latency > 0 ? behindLiveFromEdge(hls.latency) : null,
             gain: 0.12,
-            // 1.05 is the edge of pitch-corrector transparency; the old 1.08 was
-            // audible as crackle whenever a large behind-live excess pinned the
-            // rate at the ceiling for minutes.
+            // 1.05 is the edge of pitch-corrector transparency; 1.08 was audible
+            // as crackle whenever a large behind-live excess pinned the rate at
+            // the ceiling for minutes.
             ceiling: 1.05,
             // The band must clear LL delivery jitter (parts land in ~0.3-0.5s
             // lurches), or the excess crosses it on every tick and the rate
             // micro-hunts forever (1.001-1.014 churn, measured 56 rate writes
             // in 150s) - continuous work for the pitch corrector. Within
             // +-0.75s of target the rate is exactly 1.0; real drift still
-            // engages. The old 0.1 held latency tighter than anyone can see
-            // at the cost of never letting the audio path rest.
+            // engages.
             band: 0.75,
             // Low-buffer protection: when delivery wobbles and the forward buffer dips
             // under the floor, ease down to 0.97x instead of running it dry (a 3%
@@ -1823,13 +1714,11 @@ const VideoPlayer = () => {
         }, 2000);
       }
 
-      // HLS.js event handlers
       hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
         startLoadOnManifest(hls, park);
         Logger.debug('[HLS] Manifest parsed, starting playback');
         Logger.debug('[HLS] Available quality levels:', data.levels.map(l => `${l.height}p @ ${l.bitrate}bps`).join(', '));
 
-        // Diagnostic: log the details HLS.js uses for live sync calculations
         const selectedLevel = data.levels[data.firstLevel || 0];
         Logger.debug(
           `[HLS-DIAG] MANIFEST | levels=${data.levels.length} | ` +
@@ -1840,17 +1729,9 @@ const VideoPlayer = () => {
           `config.liveSyncDurationCount=${hls.config.liveSyncDurationCount ?? 'unset'}`
         );
 
-        // Reset error counts on successful manifest parse - stream is working
         fatalErrorCountRef.current = 0;
         manifestErrorCountRef.current = 0;
 
-        // Adaptive low-latency cushion. The relay scans every playlist and flags
-        // low-latency broadcasts; ask it once here (one cheap IPC, no manifest
-        // re-download). On a low-latency stream with Low Latency on, tighten the
-        // cushion to ~2s.
-        //
-
-        // Initialize Plyr AFTER we have the video loaded
         if (!playerRef.current) {
           // Storyboard seek previews, finished VODs only. Decided here, not
           // later: Plyr hides its seek tooltip the moment previews are on, so
@@ -1876,7 +1757,7 @@ const VideoPlayer = () => {
               'pip',
               'fullscreen',
             ],
-            settings: ['speed'], // Remove 'quality' - we'll add it manually
+            settings: ['speed'],
             speed: {
               selected: 1,
               options: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2],
@@ -1903,7 +1784,6 @@ const VideoPlayer = () => {
             // enter/exit events to the Tauri window's true OS fullscreen below.
             fullscreen: { enabled: true, fallback: 'force', iosNative: false },
             i18n: PLYR_FULLSCREEN_I18N,
-            // Disable Plyr's built-in localStorage - we manage settings via Tauri backend
             storage: { enabled: false },
             // Plyr's typings only know the VTT-url form; a function source is
             // supported (previews.js getThumbnails) and hands the sets over.
@@ -1925,10 +1805,8 @@ const VideoPlayer = () => {
           player.on('exitfullscreen', () => syncTauriWindowFullscreen(false));
           claimPlayerFullscreen(player);
 
-          // Set up live stream overrides
           isLiveRef.current = useAppStore.getState().currentMediaType === 'live' && !isVodPlayback;
 
-          // Override duration for live stream progress bar
           if (isLiveRef.current) {
             Object.defineProperty(video, 'duration', {
               get: function () {
@@ -1942,11 +1820,10 @@ const VideoPlayer = () => {
             });
           }
 
-          // Initial volume sync (muted while a hold is on: a rebuild never plays over a clip)
+          // Muted while a hold is on: a rebuild never plays over a clip.
           playerRef.current.volume = currentSettings.volume;
           playerRef.current.muted = soloStartMuted(currentSettings.muted);
 
-          // Listen for Plyr events
           player.on('play', () => {
             userInitiatedPauseRef.current = false;
             clearPauseIntent('main');
@@ -1974,7 +1851,6 @@ const VideoPlayer = () => {
             }, 50);
           });
 
-          // Persist volume/muted changes back to settings when user adjusts via Plyr UI
           player.on('volumechange', () => {
             if (!playerRef.current) return;
             const newVolume = playerRef.current.volume;
@@ -1991,7 +1867,6 @@ const VideoPlayer = () => {
             }
             lastSyncedAudioRef.current = { volume: newVolume, muted: newMuted };
 
-            // Debounce to avoid hammering the backend on every slider tick
             if (volumeDebounceRef.current) clearTimeout(volumeDebounceRef.current);
             volumeDebounceRef.current = setTimeout(() => persistPlayerVolume(newVolume, newMuted), 300);
           });
@@ -2120,14 +1995,12 @@ const VideoPlayer = () => {
           Logger.error('[HLS] Error detail:', data.error.message);
         }
 
-        // Handle non-fatal errors with improved recovery
         if (!data.fatal) {
           if (data.details === Hls.ErrorDetails.BUFFER_ADD_CODEC_ERROR && data.sourceBufferName !== 'audio') {
             failedCodecMime = data.mimeType ?? null;
           }
           const now = Date.now();
 
-          // Handle buffer stalled errors with active recovery
           if (data.details === 'bufferStalledError') {
             // The outgoing instance of a restart or quality change starves as
             // the relay is torn down under it. That stall says nothing about
@@ -2188,8 +2061,6 @@ const VideoPlayer = () => {
                 Logger.debug(
                   `[HLS] stall: cushion ${cur.toFixed(1)}s -> ${hls.config.liveSyncDuration.toFixed(1)}s`,
                 );
-                // Remember per channel so the next session starts here instead
-                // of re-discovering the wobble one stall at a time.
                 rememberLLCushion(
                   currentStream?.user_login,
                   hls.config.liveSyncDuration,
@@ -2198,7 +2069,6 @@ const VideoPlayer = () => {
               }
             }
 
-            // Try to recover by seeking slightly forward if video is paused
             if (video.paused && !userInitiatedPauseRef.current && !heldPause('main', liveKeyNow())) {
               Logger.debug('[HLS] Video is paused due to stall, attempting to resume playback');
               video.play().catch(e => Logger.debug('[HLS] Resume play failed:', e));
@@ -2217,16 +2087,14 @@ const VideoPlayer = () => {
                 const currentTime = video.currentTime;
                 const bufferedEnd = buffered.end(buffered.length - 1);
 
-                // If we're significantly behind the buffered end, seek forward
                 if (bufferedEnd - currentTime > 2.0) {
-                  const seekTarget = currentTime + 0.5; // Small jump forward
+                  const seekTarget = currentTime + 0.5;
                   Logger.debug(`[HLS] Seeking forward from ${currentTime} to ${seekTarget} to recover from stall`);
                   video.currentTime = seekTarget;
                 }
               }
             }
 
-            // Reset error count if enough time has passed since last error
             if (now - lastErrorTimeRef.current > errorResetTimeMs) {
               nonFatalErrorCountRef.current = 0;
             }
@@ -2237,11 +2105,6 @@ const VideoPlayer = () => {
             Logger.debug(`[HLS] Non-fatal error count: ${nonFatalErrorCountRef.current}/${maxNonFatalErrorsBeforeOffline}`);
             Logger.debug(`[HLS] Time since last fragment: ${now - lastFragLoadedTimeRef.current}ms`);
 
-            // Check if we should trigger offline detection
-            // Conditions: 
-            // 1. Multiple non-fatal errors accumulated
-            // 2. No new fragments received for a while (stream is stalled)
-            // 3. Stream has been playing successfully before (not initial load issues)
             const hasPlayedSuccessfully = lastSuccessfulPlayRef.current > 0;
             const timeSinceLastFrag = now - lastFragLoadedTimeRef.current;
             const fragmentsStalled = lastFragLoadedTimeRef.current > 0 && timeSinceLastFrag > noFragmentTimeoutMs;
@@ -2256,20 +2119,16 @@ const VideoPlayer = () => {
               Logger.warn('[HLS] Multiple non-fatal errors with stalled fragments detected. Stream appears to have ended.');
               Logger.warn(`[HLS] Non-fatal errors: ${nonFatalErrorCountRef.current}, Time since frag: ${timeSinceLastFrag}ms`);
 
-              // Reset error counts
               nonFatalErrorCountRef.current = 0;
               fatalErrorCountRef.current = 0;
               manifestErrorCountRef.current = 0;
 
-              // Trigger auto-switch
               handleStreamOfflineRef.current('player');
               return;
             }
           }
 
-          // Handle other non-fatal errors
           if (data.details === 'fragParsingError' || data.details === 'bufferNudgeOnStall') {
-            // Reset error count if enough time has passed since last error
             if (now - lastErrorTimeRef.current > errorResetTimeMs) {
               nonFatalErrorCountRef.current = 0;
             }
@@ -2280,11 +2139,9 @@ const VideoPlayer = () => {
             Logger.debug(`[HLS] Non-fatal error (${data.details}) count: ${nonFatalErrorCountRef.current}/${maxNonFatalErrorsBeforeOffline}`);
           }
 
-          // For non-fatal errors, return early - HLS.js will try to recover
           return;
         }
 
-        // Handle fatal errors
         if (data.fatal) {
           // A rejected refresh on a live channel: accept the next one rather
           // than stall against the stale playlist. Not a sign of an offline
@@ -2314,7 +2171,6 @@ const VideoPlayer = () => {
 
           const now = Date.now();
 
-          // Reset error count if enough time has passed since last error
           if (now - lastErrorTimeRef.current > errorResetTimeMs) {
             fatalErrorCountRef.current = 0;
           }
@@ -2324,14 +2180,11 @@ const VideoPlayer = () => {
 
           Logger.debug(`[HLS] Fatal error count: ${fatalErrorCountRef.current}/${maxFatalErrorsBeforeOffline}`);
 
-          // Check if we've exceeded max fatal errors - likely stream is offline
           if (fatalErrorCountRef.current >= maxFatalErrorsBeforeOffline && !isAutoSwitchingRef.current) {
             Logger.warn(`[HLS] Max fatal errors reached (last: ${data.type}/${data.details}), stream appears to be offline. Triggering auto-switch...`);
 
-            // Reset error count
             fatalErrorCountRef.current = 0;
 
-            // Trigger auto-switch
             handleStreamOfflineRef.current('player');
             return;
           }
@@ -2340,7 +2193,6 @@ const VideoPlayer = () => {
             case Hls.ErrorTypes.NETWORK_ERROR:
               Logger.debug('[HLS] Fatal network error, attempting recovery...');
 
-              // Check if this is a manifest/playlist load error (strong indicator of offline stream)
               if (data.details === 'manifestLoadError' ||
                 data.details === 'manifestLoadTimeOut' ||
                 data.details === 'manifestParsingError' ||
@@ -2348,12 +2200,9 @@ const VideoPlayer = () => {
                 data.details === 'levelLoadTimeOut') {
                 Logger.debug(`[HLS] Manifest/level loading failed: ${data.details}`);
 
-                // For manifest errors, use separate counter to be more careful
                 manifestErrorCountRef.current++;
                 Logger.debug(`[HLS] Manifest error count: ${manifestErrorCountRef.current}/${maxManifestErrorsBeforeOffline}`);
 
-                // Only trigger offline if we've had multiple manifest errors AND 
-                // either never played successfully OR it's been a while since we started
                 const timeSinceStart = Date.now() - lastSuccessfulPlayRef.current;
                 const hasPlayedSuccessfully = lastSuccessfulPlayRef.current > 0;
                 const shouldTriggerOffline = manifestErrorCountRef.current >= maxManifestErrorsBeforeOffline &&
@@ -2393,9 +2242,7 @@ const VideoPlayer = () => {
         const level = hls.levels[data.level];
         Logger.debug(`[HLS] Level switched to: ${data.level} (${level?.height}p @ ${level?.bitrate}bps)`);
 
-        // Update Plyr's quality display if in auto mode
         if (playerRef.current && hls.currentLevel === -1) {
-          // In auto mode, update the display to show current quality
           const qualityBadge = containerRef.current?.querySelector('.plyr__menu__container [data-plyr="quality"][aria-checked="true"]');
           if (qualityBadge && level) {
             Logger.debug(`[HLS] Auto selected: ${level.height}p`);
@@ -2426,7 +2273,6 @@ const VideoPlayer = () => {
         });
       }
 
-      // ──── Cold-Start Buffer Gate + live-sync snap ────
       // Twitch segments are ~2s. Wait for a little buffer so a cold start doesn't
       // stall, THEN snap the playhead to the live-sync point. The snap is the
       // load-bearing part: the buffer this gate accumulates piles up BEHIND the
@@ -2503,11 +2349,9 @@ const VideoPlayer = () => {
         }, 5000);
       }
 
-      // Load the stream
       hls.loadSource(streamUrl);
       hls.attachMedia(video);
 
-      // Add video event listeners
       const onLoadedMetadata = () => {
         Logger.debug(`[Video] Metadata loaded: ${video.videoWidth}x${video.videoHeight}`);
       };
@@ -2516,16 +2360,11 @@ const VideoPlayer = () => {
         Logger.debug(`[Video] Playing: ${video.videoWidth}x${video.videoHeight}, paused: ${video.paused}, readyState: ${video.readyState}`);
         Logger.debug(`[Video] Audio state: muted=${video.muted}, volume=${video.volume}`);
 
-        // Track successful playback - this helps us distinguish between
-        // "stream never loaded" vs "stream was playing and then had issues"
         if (lastSuccessfulPlayRef.current === 0) {
           lastSuccessfulPlayRef.current = Date.now();
           Logger.debug('[Video] First successful playback recorded');
         }
 
-        // Buffer gate handles the initial seek-to-live — no jump_to_live logic needed here.
-
-        // Reset error counts on successful playback - stream is working
         fatalErrorCountRef.current = 0;
         manifestErrorCountRef.current = 0;
         nonFatalErrorCountRef.current = 0;
@@ -2729,11 +2568,9 @@ const VideoPlayer = () => {
       }
 
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      // Native HLS support (Safari)
       Logger.debug('[HLS] Using native HLS support');
       video.src = streamUrl;
 
-      // Initialize Plyr for Safari
       const vodStart = useAppStore.getState().vodPlayback;
       const previewVariant =
         vodStart && !vodStart.rewound_from_live && vodStart.storyboard
@@ -2766,12 +2603,11 @@ const VideoPlayer = () => {
         invertTime: false,
         keyboard: { focused: true, global: true },
         tooltips: { controls: true, seek: true },
-        clickToPlay: false, // single/double-click handled manually (see effect)
-        // See note in the HLS.js path above — force CSS-only fullscreen so we
-        // can promote it to a real OS window fullscreen via Tauri.
+        clickToPlay: false,
+        // See note in the HLS.js path above: CSS-only fullscreen, promoted to
+        // a real OS window fullscreen via Tauri.
         fullscreen: { enabled: true, fallback: 'force', iosNative: false },
         i18n: PLYR_FULLSCREEN_I18N,
-        // Disable Plyr's built-in localStorage - we manage settings via Tauri backend
         storage: { enabled: false },
         ...(previewSets.length > 0
           ? {
@@ -2792,7 +2628,6 @@ const VideoPlayer = () => {
       player.on('exitfullscreen', () => syncTauriWindowFullscreen(false));
       claimPlayerFullscreen(player);
 
-      // Persist volume/muted changes back to settings (Safari path)
       player.on('volumechange', () => {
         if (!playerRef.current) return;
         const newVolume = playerRef.current.volume;
@@ -2822,9 +2657,8 @@ const VideoPlayer = () => {
     } else {
       Logger.error('[HLS] HLS is not supported in this browser');
     }
-    // Only depend on streamUrl - settings and isAutoSwitching are read from refs inside the callback
-    // This prevents player recreation when volume/muted settings change or when isAutoSwitching toggles
-  // handleStreamOffline is accessed via ref to keep this callback stable.
+    // Depends on streamUrl only: settings, isAutoSwitching and handleStreamOffline
+    // are read from refs, so volume/muted changes never recreate the player.
   }, [streamUrl]);
 
   // Freeze the loader the moment a restart begins. The backend (relay + LL
@@ -2876,7 +2710,6 @@ const VideoPlayer = () => {
     };
     const wakeEvents = ['play', 'pause', 'seeking', 'seeked', 'timeupdate'] as const;
     for (const ev of wakeEvents) video.addEventListener(ev, wakeLiveTime);
-    // Back on screen: recompute at once, then let the tick resume.
     const offLiveVisibility = onWindowVisibility(() => {
       if (!isWindowHidden()) {
         liveTextComputedAtRef.current = 0;
@@ -2898,33 +2731,26 @@ const VideoPlayer = () => {
     updateLiveTimeDisplay();
     syncLiveTick();
 
-    // Deferred-recreate timeout id for the stream-swap path. Held in an
-    // effect-scoped variable (not a partial early-return cleanup) so the SINGLE
-    // cleanup below always tears everything down — including the rAF loop above.
+    // Held in an effect-scoped variable so the single cleanup below always
+    // tears everything down.
     let recreateTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
-    // If HLS instance already exists, fully destroy it before creating new one
-    // HLS.js doesn't handle reusing instances well after detach/attach cycles
+    // HLS.js doesn't handle reusing instances well after detach/attach cycles.
     if (hlsRef.current) {
       Logger.debug('[HLS] Stream URL changed, destroying old HLS instance before creating new one:', streamUrl);
 
       try {
-        // Stop loading new data
         hlsRef.current.stopLoad();
-        // Detach from media element first
         hlsRef.current.detachMedia();
-        // Then destroy the instance
         hlsRef.current.destroy();
       } catch (e) {
         Logger.warn('[HLS] Error destroying old HLS instance:', e);
       }
       hlsRef.current = null;
 
-      // Thoroughly reset video element to clear any buffered data
       video.pause();
       video.removeAttribute('src');
 
-      // Clear any existing source buffers if MediaSource is attached
       if (video.srcObject) {
         video.srcObject = null;
       }
@@ -2937,35 +2763,26 @@ const VideoPlayer = () => {
         createPlayer();
       }, 100);
     } else {
-      // Create the HLS player (fresh instance for initial load)
       createPlayer();
     }
 
-    // Cleanup
     return () => {
-      // Invalidate any createPlayer invocation still awaiting its async probes
-      // (it would otherwise construct an orphaned player after this teardown).
       createSeqRef.current++;
-      // Clear a pending deferred-recreate so createPlayer can't fire after teardown
       if (recreateTimeoutId) clearTimeout(recreateTimeoutId);
-      // Stop the live readout's tick, its repair observer and its visibility hook.
       stopLiveTick();
       stopLiveRepair?.();
       offLiveVisibility();
 
-      // Stop the live-latency governor before tearing down the instance.
       if (latencyGovernorStopRef.current) {
         latencyGovernorStopRef.current();
         latencyGovernorStopRef.current = null;
       }
 
-      // Stop the behind-live recovery watchdog.
       if (behindLiveWatchdogRef.current) {
         clearInterval(behindLiveWatchdogRef.current);
         behindLiveWatchdogRef.current = null;
       }
 
-      // Close any active LL diagnostic recording.
       stopLLDiagnostics();
 
       for (const ev of wakeEvents) videoElement.removeEventListener(ev, wakeLiveTime);
@@ -2975,7 +2792,6 @@ const VideoPlayer = () => {
       resyncStopRef.current?.();
       resyncStopRef.current = null;
 
-      // Destroy HLS.js instance
       if (hlsRef.current) {
         try {
           hlsRef.current.destroy();
@@ -2985,7 +2801,6 @@ const VideoPlayer = () => {
         hlsRef.current = null;
       }
 
-      // Destroy Plyr instance
       // CRITICAL: Stop the video decoder BEFORE Plyr.destroy() re-parents the <video> element.
       // React 18 StrictMode double-fires effects (mount → cleanup → mount). If the video is
       // actively decoding when Plyr moves it in the DOM, WebView2's hardware decoder loses its
@@ -3006,11 +2821,9 @@ const VideoPlayer = () => {
         setTimelineHost(null);
       }
 
-      // Reset state
       isLiveRef.current = true;
       userInitiatedPauseRef.current = false;
 
-      // Cleanup DOM listeners and timeouts
       if (videoElement) {
         const playingHandler = onPlayingRef.current;
         const metadataHandler = onLoadedMetadataRef.current;
@@ -3036,7 +2849,6 @@ const VideoPlayer = () => {
       if (debouncer) clearTimeout(debouncer);
       if (gateTimeout) clearTimeout(gateTimeout);
 
-      // Reset error tracking for next stream
       fatalErrorCountRef.current = 0;
       manifestErrorCountRef.current = 0;
       nonFatalErrorCountRef.current = 0;
@@ -3070,20 +2882,14 @@ const VideoPlayer = () => {
     }
   }, [playerSettings.volume, playerSettings.muted]);
 
-  // Make the Low Latency toggle authoritative on a running stream. The cushion is
-  // baked into the hls.js instance at construction (and tightened per-channel after
-  // MANIFEST_PARSED), so flipping the toggle mid-stream otherwise does nothing until
-  // the next stream change. Rebuilding the player is the only way to apply the new
-  // cushion in BOTH directions cleanly: tightening could be eased in by the governor,
-  // but loosening (on -> off) cannot without seeking the playhead backward, which is
-  // unsafe on a live stream. A restart is consistent with how a quality change
-  // already reloads, and toggling latency is an infrequent, deliberate action.
+  // The cushion is baked into the hls.js instance at construction, so a restart
+  // is the only way to apply the toggle in BOTH directions: loosening (on -> off)
+  // cannot be eased in without seeking the playhead backward, which is unsafe on
+  // a live stream.
   //
-  // We compare against the PREVIOUS value (seeded to the current one) rather than a
-  // first-run flag, so neither the initial mount nor React StrictMode's double-invoke
-  // nor a remount (which restartStream itself causes) is mistaken for a toggle — only
-  // a genuine flip restarts. A first-run flag would let StrictMode's second invoke
-  // fire a restart on mount, which then remounts and loops (the toast spam).
+  // Compared against the PREVIOUS value (seeded to the current one) rather than a
+  // first-run flag: a first-run flag lets StrictMode's second invoke fire a
+  // restart on mount, which remounts and loops (the toast spam).
   const prevLowLatencyRef = useRef(playerSettings.experimental_low_latency);
   useEffect(() => {
     if (prevLowLatencyRef.current === playerSettings.experimental_low_latency) return;
@@ -3194,8 +3000,6 @@ const VideoPlayer = () => {
     const container = containerRef.current;
     if (!container) return;
 
-    // Plyr for live/VOD; the raw element for clips, which use native controls
-    // and have no Plyr instance.
     const volumeTarget = () => playerRef.current ?? videoRef.current;
 
     const onWheel = (e: WheelEvent) => {
@@ -3265,9 +3069,6 @@ const VideoPlayer = () => {
     return exactSeekPointer(container);
   }, []);
 
-  // Build the quality menu once BOTH the quality list and the player are ready,
-  // in whichever order they arrive. `playerReady` is state, so this re-runs when
-  // Plyr is created (a ref wouldn't), and the list can now arrive instantly.
   useEffect(() => {
     if (availableQualities.length > 0 && playerReady) {
       updateQualityMenu();
@@ -3283,10 +3084,7 @@ const VideoPlayer = () => {
     value.textContent = qualityLabel(autoQuality ? 'auto' : (activeQuality ?? settings.quality), autoQuality, undefined, sourceQuality);
   }, [autoQuality, activeQuality, settings.quality, sourceQuality]);
 
-  // Inject a "Stats" toggle into the Plyr settings (gear) menu, alongside Quality
-  // and Speed, so the latency panel is opened from there (not a floating button).
-  // Re-runs whenever Plyr is (re)created. Mirrors the quality-menu injection: the
-  // menu DOM can appear after this fires, so retry until it exists.
+  // The menu DOM can appear after this fires, so retry until it exists.
   useEffect(() => {
     if (!playerReady) return;
     const container = containerRef.current;
@@ -3300,7 +3098,7 @@ const VideoPlayer = () => {
         if (attempts++ < 25) setTimeout(inject, 200);
         return;
       }
-      if (settingsHome.querySelector('[data-streamnook-stats]')) return; // already present
+      if (settingsHome.querySelector('[data-streamnook-stats]')) return;
       const item = document.createElement('button');
       item.className = 'plyr__control';
       item.setAttribute('data-streamnook-stats', '');
@@ -3316,14 +3114,11 @@ const VideoPlayer = () => {
     };
   }, [playerReady]);
 
-  // Keep the menu item's On/Off value in sync however showStats changes (the menu
-  // item or the panel's own close button).
   useEffect(() => {
     const span = containerRef.current?.querySelector('[data-streamnook-stats] [data-stats-value]');
     if (span) span.textContent = showStats ? 'On' : 'Off';
   }, [showStats]);
 
-  // Start overlay hide timer - use ref to avoid dependency issues
   /// True while one of Plyr's settings menus (Quality, Speed, Captions, our
   /// injected Quality submenu) is open.
   ///
@@ -3360,24 +3155,6 @@ const VideoPlayer = () => {
     }, OVERLAY_HIDE_DELAY);
   }, [isPlayerMenuOpen, isSeekHeld]);
 
-  // Snap the playhead back to the live edge (used by the stats panel's "Go Live"
-  // button and after scrubbing into the DVR window). Never seek to an unbuffered
-  // position: a live hls.js stream parked beyond its buffer freezes, and
-  // hls.liveSyncPosition can sit AHEAD of anything downloadable when the relay
-  // promotes prefetch hints (the declared edge includes still-encoding segments).
-  // So the jump is clamped inside the buffered range with ~2s of forward buffer
-  // left to play on. If even the buffered frontier is far behind the sync position
-  // the DOWNLOAD itself fell behind (e.g. after system sleep); no seek can fix
-  // that, so restart the stream, which cold-starts at the edge. The threshold is 5
-  // because a healthy promotion playlist legitimately declares ~2-4s the player
-  // cannot fetch yet; only a gap beyond that means the pipeline is actually stuck.
-  // Every VOD playback reports its playhead, and Rust decides what a report
-  // may write from the `play_id` it stamped on the start: only a VOD the
-  // viewer opened files a Continue Watching entry. A live rewind (which the
-  // `seeking` handler in this file starts by itself for any backward scrub
-  // over 3 s) only updates the live session's bookmark, in memory. The page
-  // must not grow its own "is this deliberate?" test again: a wrong answer
-  // here is what once filed a card for every stream watched.
   // A real VOD timeline: Plyr's full VOD bar, where muted marks are useful.
   // A rewind is excluded because it always plays a RECORDING VOD, for which
   // Twitch reports no mute info at all (probed 2026-09-12).
@@ -3398,8 +3175,6 @@ const VideoPlayer = () => {
   // exactly whether Plyr was given frames. O(variants), no expansion.
   const hasPreview = isVodTimeline && !!vodPlayback.storyboard && pickStoryboardVariant(vodPlayback.storyboard) !== null;
 
-  // The Chapters control: current chapter's name in the bar, click for the
-  // list. Removed outright when a VOD has no chapters to show.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -3436,9 +3211,8 @@ const VideoPlayer = () => {
     if (label) label.textContent = currentChapter?.title ?? 'Chapters';
   }, [currentChapter, playerReady, hasChapters]);
 
-  // Close the chapter list on Escape or an outside click (not the control
-  // itself, so a second click closes it cleanly). Capture phase, like the
-  // Audio Boost popover, so it runs before the player's own handlers.
+  // Capture phase, like the Audio Boost popover, so it runs before the player's
+  // own handlers; the control itself is excluded so a second click closes it.
   useEffect(() => {
     if (!chaptersOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -3462,8 +3236,13 @@ const VideoPlayer = () => {
       document.removeEventListener('mousedown', onDown, true);
     };
   }, [chaptersOpen]);
-  // VOD position checkpoints to Rust, the owner of the resume store. Null
-  // (live, clips, idle) attaches nothing.
+
+  // Rust decides what a report may write from the `play_id` it stamped on the
+  // start: only a VOD the viewer opened files a Continue Watching entry. A live
+  // rewind (which the `seeking` handler in this file starts by itself for any
+  // backward scrub over 3 s) only updates the live session's bookmark, in
+  // memory. The page must not grow its own "is this deliberate?" test again: a
+  // wrong answer here is what once filed a card for every stream watched.
   useVodProgressReporter(
     videoRef,
     vodPlayback
@@ -3477,7 +3256,6 @@ const VideoPlayer = () => {
         }
       : null,
   );
-  // One toast when a VOD reopens where the viewer left off.
   useEffect(() => {
     if (!vodPlayback || vodPlayback.rewound_from_live) return;
     const at = vodPlayback.start_position_secs;
@@ -3488,21 +3266,26 @@ const VideoPlayer = () => {
   }, [vodPlayback]);
   const rewindLive = useAppStore((s) => s.rewindLive);
   const returnToLive = useAppStore((s) => s.returnToLive);
-  // Plyr's `.plyr__progress` element, captured right after Plyr builds its
-  // controls and cleared when it is destroyed; the timeline portals into it.
   const [timelineHost, setTimelineHost] = useState<HTMLElement | null>(null);
   // One "Resumed from" toast per VOD: StrictMode runs mount effects twice.
   const resumeToastedRef = useRef<string | null>(null);
   const timelineAnchor = liveRewindAnchor ?? currentStream?.started_at ?? null;
 
-  // Fine scrubbing on a VOD's bar (slowed drag, wheel nudge), the live
-  // timeline's two gestures. Re-attached to every bar Plyr rebuilds.
   useEffect(() => {
     const video = videoRef.current;
     if (!timelineHost || !isVodTimeline || !video) return;
     return attachFineScrub(timelineHost, video);
   }, [timelineHost, isVodTimeline]);
 
+  // Never seek to an unbuffered position: a live hls.js stream parked beyond its
+  // buffer freezes, and hls.liveSyncPosition can sit AHEAD of anything
+  // downloadable when the relay promotes prefetch hints (the declared edge
+  // includes still-encoding segments). So the jump is clamped inside the
+  // buffered range with ~2s of forward buffer left to play on. If even the
+  // buffered frontier is far behind the sync position the DOWNLOAD itself fell
+  // behind (e.g. after system sleep); no seek can fix that, so restart the
+  // stream, which cold-starts at the edge. The threshold is 5 because a healthy
+  // promotion playlist legitimately declares ~2-4s the player cannot fetch yet.
   const goLive = useCallback(() => {
     const hls = hlsRef.current;
     const video = videoRef.current;
@@ -3529,8 +3312,6 @@ const VideoPlayer = () => {
   useEffect(() => {
     liveActionRef.current = () => {
       const rewound = !!useAppStore.getState().liveRewind;
-      // Already at the edge: nothing to catch up on, so no transient state
-      // flash; goLive is a harmless no-op there.
       if (!rewound && liveStateRef.current === 'live') {
         goLive();
         return;
@@ -3552,15 +3333,12 @@ const VideoPlayer = () => {
     useAppStore.setState({ playerOverlayVisible: showOverlay });
   }, [showOverlay]);
 
-  // Handle mouse events for overlay visibility (works in both normal and fullscreen modes)
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const handleMouseMove = () => {
-      // Show overlay on mouse movement
       setShowOverlay(true);
-      // Reset the hide timer
       startOverlayHideTimer();
     };
 
@@ -3580,8 +3358,6 @@ const VideoPlayer = () => {
       // reasoning is platform-specific, Windows just happens not to trigger it.
       if (isPlayerMenuOpen()) return;
 
-      // Hide immediately when mouse leaves (unless timer is still running)
-      // Clear any existing timer and hide
       if (overlayTimerRef.current) {
         clearTimeout(overlayTimerRef.current);
         overlayTimerRef.current = null;
@@ -3619,9 +3395,6 @@ const VideoPlayer = () => {
   // App.tsx correctly differentiates between "Back to tab" (returns to stream view)
   // and "X" button (stops stream) by checking if video is paused
 
-  // Move the current single stream into MultiNook: add it as a tile, switch into
-  // the grid, then close the solo player. Lets the viewer pivot from watching one
-  // stream to watching several side-by-side without routing back through Home.
   const handleAddToMultiNook = useCallback(async () => {
     const stream = currentStream;
     if (!stream?.user_login) return;
@@ -3676,7 +3449,6 @@ const VideoPlayer = () => {
         backgroundImage: 'linear-gradient(var(--color-background-secondary), var(--color-background-secondary))',
       };
 
-  // What the category under the title opens, if anything (utils/streamCategory).
   const categoryLink = currentCategoryTarget(currentStream, currentMediaType);
   const fmtDate = (iso: string) =>
     new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -3710,8 +3482,6 @@ const VideoPlayer = () => {
         position: 'relative',
         ...letterboxStyle,
       }}
-      // Right-clicking the video opens the same stream menu as a tile/sidebar
-      // entry (Share, Favorite, Follow, ...), scoped to the channel that's playing.
       onContextMenu={(e) => {
         if (currentStream) {
           useContextMenuStore.getState().openMenu(e, currentStream);
@@ -3748,7 +3518,6 @@ const VideoPlayer = () => {
         onLoadedMetadata={(e) => {
           const video = e.target as HTMLVideoElement;
           Logger.debug(`[Video] Metadata loaded: ${video.videoWidth}x${video.videoHeight}`);
-          // Safari fallback initial play
           if (!Hls?.isSupported() && video.canPlayType('application/vnd.apple.mpegurl')) {
             video.play().catch(err => Logger.debug('Initial play failed:', err));
           }
@@ -3759,13 +3528,10 @@ const VideoPlayer = () => {
           Logger.debug(`[Video] Audio state: muted=${video.muted}, volume=${video.volume}`);
 
           // Frames are on screen, so nothing is loading. The overlay is gated on
-          // the store's `isLoading` alone, and that flag covers the WHOLE start
-          // sequence: the stream url arrives early and the video begins, but the
-          // flag stays up through the rest of the session setup (stream info,
-          // EventSub, drops), which is why the loading widget could sit on top of
-          // a stream that was already playing. It also self-heals any start path
-          // that leaves the flag set. This is the one moment the answer is
-          // certain, so it is the right place to answer it.
+          // the store's `isLoading` alone, which stays up through the rest of the
+          // session setup (stream info, EventSub, drops) after the video begins,
+          // and which a start path can leave set. This is the one moment the
+          // answer is certain.
           if (useAppStore.getState().isLoading) {
             useAppStore.setState({ isLoading: false });
           }
@@ -3786,9 +3552,6 @@ const VideoPlayer = () => {
         }}
       />
 
-      {/* A channel's offline room: its offline art and a card that says when
-          it was last live, offers the latest broadcast, and turns into the
-          stream when the channel goes live. */}
       <AnimatePresence>
         {streamUrl === 'offline' && currentMediaType === 'offline_chat' && <OfflineRoomScreen />}
       </AnimatePresence>
@@ -3801,9 +3564,6 @@ const VideoPlayer = () => {
         }}
       />
 
-      {/* Transient stream note — top-left. Replaces the per-stream toasts: how
-          this stream is ad-free (your entitlement vs the proxy) plus any quality
-          fallback, shown briefly then faded. */}
       <AnimatePresence>
         {showStreamNote && !showOverlay && streamNote && currentMediaType === 'live' && (
           <motion.div
@@ -3833,8 +3593,7 @@ const VideoPlayer = () => {
         )}
       </AnimatePresence>
 
-      {/* Stream Title Overlay — Top-left, shares hover timing with controls.
-          Not over the offline room's card, which already says who this is. */}
+      {/* Not over the offline room's card, which already says who this is. */}
       <AnimatePresence>
         {currentStream && showOverlay && !(currentMediaType === 'offline_chat' && streamUrl === 'offline') && (
           <motion.div
@@ -3844,7 +3603,6 @@ const VideoPlayer = () => {
             transition={{ duration: 0.3, ease: 'easeInOut' }}
             className="stream-title-overlay absolute top-0 left-0 right-0 z-40 pointer-events-none"
           >
-          {/* Gradient scrim for text legibility over bright video */}
           <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/20 to-transparent" />
           {/* Kept clear of the action row on the right: beside it while the
               title has room, below it when it does not (SN-757). */}
@@ -3856,7 +3614,6 @@ const VideoPlayer = () => {
                 : undefined
             }
           >
-            {/* Back Arrow or Home Button (Only visible when Home is not active) */}
             {!isHomeActive && (
               currentMediaType === 'offline_chat' && streamUrl !== 'offline' ? (
                 // The room's latest broadcast: back to the room, chat untouched.
@@ -3869,14 +3626,12 @@ const VideoPlayer = () => {
                   </button>
                 </Tooltip>
               ) : currentMediaType === 'clip' || currentMediaType === 'video' ? (
-                // Clips/VODs: always show back arrow — stop playback and return to category
                 <Tooltip content={streamOriginCategory ? (streamOriginCategory.name ? `Back to ${streamOriginCategory.name}` : 'Back to category') : 'Back'} side="bottom" delay={200}>
                   <button
                     onClick={async () => {
                       if (streamOriginCategory) {
                         setHomeActiveTab('category');
                         setHomeSelectedCategory(streamOriginCategory);
-                        // homeCategoryTab is already set to 'clips' or 'videos' from when the card was clicked
                       } else {
                         setHomeActiveTab(isAuthenticated ? 'following' : 'recommended');
                       }
@@ -3901,19 +3656,13 @@ const VideoPlayer = () => {
                   </button>
                 </Tooltip>
               ) : (
-                // No home button here: the title bar owns the Home/Return
-                // toggle now, so it does not move between the overlay and the
-                // far side of the Home header depending on where you are.
                 null
               )
             )}
             <div className="min-w-0">
-              {/* Identity row: avatar, display name, partner mark. Mirrors the
-                  mobile player's info block so both clients read the same. The
-                  live ring is gated on media type — this overlay also serves
-                  VODs, clips, and offline chat, where it would be a lie.
-                  Clicking opens the streamer's profile / Clips & VODs on Twitch
-                  (SN-766). */}
+              {/* Mirrors the mobile player's info block so both clients read the
+                  same. The live ring is gated on media type: this overlay also
+                  serves VODs, clips, and offline chat, where it would be a lie. */}
               {isTwitchStream && (currentStream.user_id || currentStream.user_login) ? (
                 <Tooltip content={`Open ${currentStream.user_name || currentStream.user_login}'s profile`} side="bottom" delay={300}>
                   <button
@@ -4061,8 +3810,6 @@ const VideoPlayer = () => {
         />
       )}
 
-      {/* Chapter boundaries on the same bar, and the chapter under the
-          pointer (inside Plyr's preview thumb when the VOD has one). */}
       {hasChapters && (
         <VodChapterMarks
           host={timelineHost}
@@ -4113,10 +3860,8 @@ const VideoPlayer = () => {
         </div>
       )}
 
-      {/* The broadcast timeline: spans recording start to the live edge in
-          Plyr's progress slot, so a viewer who joined hours in can drag back
-          hours. Only when the channel keeps a recording (or we are already in
-          it); a VODs-off channel keeps Plyr's session bar. */}
+      {/* Only when the channel keeps a recording (or we are already in it); a
+          VODs-off channel keeps Plyr's session bar. */}
       {isTwitchStream && currentMediaType === 'live' && streamUrl && streamUrl !== 'offline' && timelineAnchor && (liveRewindAvailable || !!liveRewind) && (
         <BroadcastTimeline
           host={timelineHost}
@@ -4136,8 +3881,6 @@ const VideoPlayer = () => {
         />
       )}
 
-      {/* Live playback stats panel, bottom-left. Collapsed toggle rides the hover
-          overlay; the panel itself persists once opened. Live streams only. */}
       {currentMediaType === 'live' && !liveRewind && streamUrl && streamUrl !== 'offline' && (
         <PlayerStatsOverlay
           hlsRef={hlsRef}
@@ -4149,7 +3892,6 @@ const VideoPlayer = () => {
         />
       )}
 
-      {/* Follow & Subscribe Button Overlay */}
       <AnimatePresence>
         {currentStream && showOverlay && (currentMediaType === 'live' || currentMediaType === 'offline_chat' || currentMediaType === 'video') && (
           <motion.div
@@ -4175,7 +3917,6 @@ const VideoPlayer = () => {
               iconClassName="w-4 h-4"
             />
           )}
-          {/* Follow Button - Icon Only with Glow */}
           {overlayButtonOn('follow') && (
           <Tooltip content={checkingFollowStatus
                 ? 'Checking follow status...'
@@ -4218,15 +3959,12 @@ const VideoPlayer = () => {
           </Tooltip>
           )}
 
-          {/* Subscribe Button */}
           {/* Hidden when the channel sells no paid tier: most YouTube channels have
               no memberships, and a Join button that leads nowhere is worse than no
               button. Twitch and Kick always report true. */}
           {overlayButtonOn('subscribe') && offersMembership && (
           <Tooltip content={isSubscribed
                 ? (membershipTier || membershipDuration
-                    // YouTube knows the tier and how long, which is more useful than
-                    // a generic gift prompt.
                     ? [membershipTier, membershipDuration].filter(Boolean).join(' · ')
                     : `${terms.paidGift} to ${currentStream.user_name}'s community`)
                 : hasSubHistory
@@ -4277,8 +4015,6 @@ const VideoPlayer = () => {
             />
           )}
 
-          {/* Create Clip: opens the clip editor (Rust's clip session) for the live
-              stream, a video or a rewind at the current spot. */}
           {overlayButtonOn('clip') && canClip && (
             <Tooltip content="Create clip (Alt+X)" side="bottom">
             <button
@@ -4290,9 +4026,6 @@ const VideoPlayer = () => {
             </Tooltip>
           )}
 
-          {/* Songs: the note fingerprints a few seconds of player audio and
-              names the track (the /song chat command does the same); the
-              arrow beside it opens the Songs popover (Your songs). */}
           {overlayButtonOn('song') && (
             <SongsSplitButton
               onIdentify={() => void handleIdentifySong()}
@@ -4301,8 +4034,6 @@ const VideoPlayer = () => {
             />
           )}
 
-          {/* Share button. Copies the stream's streamnook.app link; the icon
-              pops to a check on copy, and the tooltip confirms. */}
           {overlayButtonOn('share') && currentStream && (
             <Tooltip content={shareCopied ? 'Link copied!' : `Share ${currentStream.user_name}`} side="bottom">
             <button
@@ -4320,11 +4051,9 @@ const VideoPlayer = () => {
             </Tooltip>
           )}
 
-          {/* Clips & VODs — opens this streamer's clip/VOD library. Text label,
-              no icon (the label speaks for itself, so no tooltip either), until
-              a narrow player makes it an icon button, which then needs one.
-              Twitch-only: the library is Helix clips + videos, so a provider
-              channel id would query an unrelated Twitch broadcaster. */}
+          {/* Twitch-only: the library is Helix clips + videos, so a provider
+              channel id would query an unrelated Twitch broadcaster. The text
+              label needs no tooltip until a narrow player makes it an icon. */}
           {overlayButtonOn('clipsvods') && isTwitchStream && currentStream && currentStream.user_id && (
             headerCompact ? (
               <Tooltip content="Clips & VODs" side="bottom">
@@ -4346,16 +4075,10 @@ const VideoPlayer = () => {
             )
           )}
 
-          {/* Add to MultiNook Button — pulls this stream into the multi-view grid.
-              Twitch-only for the same reason as Clips & VODs above: every grid
-              tile resolves a twitch.tv URL, so a provider channel would add a
-              tile playing the same-named TWITCH streamer. Worse, this handler
-              also exits the current stream, so an ungated click on a Kick or
-              YouTube stream tore down what you were watching and handed back a
-              dead tile. */}
           {/* Shown for every platform, disabled with the reason on the ones the
-              grid cannot run. Hiding it instead reads as a missing feature, which
-              is what this looked like while the grid was Twitch-only. */}
+              grid cannot run: hiding it reads as a missing feature. The handler
+              also exits the current stream, so an ungated click on a platform the
+              grid cannot run would tear down what you were watching. */}
           {overlayButtonOn('multinook') && currentMediaType === 'live' && (
             <Tooltip
               content={gridRefusal(streamProvider(currentStream)) ?? 'Add to MultiNook'}
@@ -4371,8 +4094,6 @@ const VideoPlayer = () => {
             </Tooltip>
           )}
 
-          {/* Reload Stream + Chat Button — hard refresh of both the video and
-              the chat connection, not just the stream. */}
           {overlayButtonOn('refresh') && currentMediaType === 'live' && (
             <Tooltip content="Reload stream & chat" side="bottom">
             <button
@@ -4398,7 +4119,6 @@ const VideoPlayer = () => {
             </Tooltip>
           )}
 
-          {/* Close Stream Button */}
           {overlayButtonOn('close') && (
           <Tooltip content="Close Stream" side="bottom">
           <button
@@ -4414,10 +4134,7 @@ const VideoPlayer = () => {
         )}
       </AnimatePresence>
 
-      {/* Audio Boost popover — edit boost/compressor on the fly without leaving
-          the stream. Opened by right-clicking the control-bar toggle. Sits just
-          above the control bar; stops pointer events so it never toggles
-          play/pause underneath. */}
+      {/* Stops pointer events so it never toggles play/pause underneath. */}
       <AnimatePresence>
         {audioPanelOpen && (
           <motion.div

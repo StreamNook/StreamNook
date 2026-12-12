@@ -37,10 +37,6 @@ export interface WatchStreaksState {
   claim: (channelId: string, milestoneId: string) => Promise<void>;
 }
 
-/**
- * Fetches active & claimable Twitch watch streaks across live followed and
- * favorite channels for the Notification Center's Streaks tab.
- */
 export function useWatchStreaks(enabled: boolean): WatchStreaksState {
   const { isAuthenticated, followedStreams, favoriteLiveStreams, watchStreaks } = useAppStore(
     useShallow((s) => ({
@@ -174,10 +170,7 @@ export function useWatchStreaks(enabled: boolean): WatchStreaksState {
   };
 }
 
-/**
- * Notification Center body for the Streaks tab.
- * Styled to match `.sn-notif-row` and `.sn-notif-empty-ring` in DynamicIsland.
- */
+/** Styled to match `.sn-notif-row` and `.sn-notif-empty-ring` in DynamicIsland. */
 export function WatchStreaksList({
   state,
   onSelectStream,

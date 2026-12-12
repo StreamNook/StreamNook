@@ -1,6 +1,5 @@
-// Renders a source platform's real brand mark (Twitch glitch / Kick), bundled as
-// colored SVGs. Falls back to a brand-color dot for providers whose logo isn't
-// bundled yet. Used on MultiChat tabs, per-column headers, and mod-panel cells.
+// Renders a source platform's real brand mark, bundled as colored SVGs, with a
+// brand-color dot for providers whose logo isn't bundled yet.
 
 import { useContext, useSyncExternalStore } from 'react';
 import { Tooltip } from './ui/Tooltip';
@@ -36,7 +35,6 @@ const LOGOS_ON_LIGHT: Partial<Record<ProviderId, string>> = {
   kick: kickLogoLight,
 };
 
-/** The bundled brand-logo URL for a provider, or undefined if not bundled. */
 export function providerLogo(provider: ProviderId, onLight = false): string | undefined {
   return (onLight ? LOGOS_ON_LIGHT[provider] : undefined) ?? LOGOS[provider];
 }
@@ -97,11 +95,8 @@ function opticalTransform(provider: ProviderId, align: OpticalAlign): string | u
 
 /**
  * The brand mark on its own: no tooltip, no wrapper chrome, optically sized.
- *
- * `ProviderLogo` below wraps itself in a Tooltip, which is right for a bare
- * mark standing in for a name (a MultiChat tab) and wrong everywhere the name
- * is already written next to it. Inside a button that says "Login with Kick",
- * a tooltip reading "Kick" is noise.
+ * `ProviderLogo` below wraps itself in a Tooltip, which is wrong wherever the
+ * name is already written next to the mark.
  */
 export function ProviderMark({
   provider,
@@ -187,7 +182,6 @@ export function ProviderLogo({
       </Tooltip>
     );
   }
-  // Fallback: brand-color dot for providers without a bundled logo yet.
   return (
     <Tooltip content={meta.label}>
       <span

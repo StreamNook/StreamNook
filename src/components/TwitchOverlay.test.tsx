@@ -2,8 +2,7 @@
 // A Donate or Subscribe press in a popout raises the main window, which Rust may
 // have to build again: the open it emits can land before this window listens.
 // Rust keeps it (`take_pending_overlay_open`) and the overlay takes it once its
-// three listeners are attached, applying it only while nothing is open. React
-// StrictMode runs the effect twice in dev: the take still lands, once.
+// listeners are attached, only while nothing is open, once even under StrictMode.
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,9 +18,7 @@ interface Req {
 
 const rust = vi.hoisted(() => ({
   handlers: new Map<string, (e: { payload: unknown }) => void>(),
-  /** Listeners Rust has attached so far. */
   attached: 0,
-  /** `attached` at each take. */
   takes: [] as number[],
 }));
 
@@ -125,14 +122,12 @@ describe('the overlay takes an open that landed before it listened', () => {
     expect(host.textContent).toContain('www.twitch.tv');
     expect(host.textContent).toContain('/xqc/charity');
   });
-  // Catches [X4-m7, V7-m4]: today nothing takes a lost open, so a Donate press while main was rebuilt shows nothing.
 
   it('never replaces an overlay the live event already opened', async () => {
     let answer: (r: Req) => void = () => {};
     slot.push(() => new Promise<Req>((r) => (answer = r)));
     mount();
     await flush();
-    // The live event delivers a newer press first.
     act(() => rust.handlers.get('twitch-overlay-open')!({ payload: live }));
     await flush();
     await act(async () => answer(stale));
@@ -143,7 +138,6 @@ describe('the overlay takes an open that landed before it listened', () => {
     expect(host.textContent).toContain('/subs/xqc');
     expect(host.textContent).not.toContain('/forsen/charity');
   });
-  // Catches [V6-m2]: a take applied as `setOverlay(req)` would close the live panel and open the stale one; today no take runs at all.
 
   it('draws nothing when the slot is empty', async () => {
     mount();
@@ -152,5 +146,4 @@ describe('the overlay takes an open that landed before it listened', () => {
     expect(calls('mount_twitch_overlay')).toEqual([]);
     expect(host.textContent).toBe('');
   });
-  // Catches: today no take runs (the length assertion fails).
 });

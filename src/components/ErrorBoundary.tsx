@@ -5,28 +5,16 @@ import { Logger } from '../utils/logger';
 export interface ErrorBoundaryFallbackArgs {
     error?: Error;
     componentName: string;
-    /** Clears the error state and re-mounts the wrapped subtree. */
     reset: () => void;
 }
 
 interface Props {
     children: ReactNode;
-    /** Static replacement UI. For a fallback that can recover, use
-     *  `fallbackRender` so it receives the `reset` callback. */
     fallback?: ReactNode;
-    /** Render-prop fallback. Receives a `reset` that clears the error and
-     *  re-mounts the subtree, the caught error, and the boundary name. */
     fallbackRender?: (args: ErrorBoundaryFallbackArgs) => ReactNode;
     componentName?: string;
     reportToLogService?: boolean;
-    /** When any entry changes while the boundary is in its error state, it
-     *  resets automatically. Pass the channel/stream id so a failed panel
-     *  recovers on its own the moment the user navigates away from the input
-     *  that broke it. */
     resetKeys?: ReadonlyArray<unknown>;
-    /** Called immediately before the error state clears (manual reset or a
-     *  `resetKeys` change). Use it to drop stale local state that contributed
-     *  to the failure. */
     onReset?: () => void;
     /** Called once when the boundary catches. An overlay that should go away
      *  rather than show a fallback closes itself here (the Recap story). */
@@ -40,13 +28,9 @@ interface State {
 
 /**
  * Fault-isolation boundary. Each independent feature region (Home, video, chat,
- * mod logs, sidebar) gets its own so a render fault in one can never unwind into
- * a sibling: React only unwinds to the nearest boundary, so a contained failure
- * degrades that one panel instead of tearing down the whole tree.
- *
- * Unlike a bare boundary, this one can recover: it resets on a `resetKeys`
- * change and exposes a manual `reset` to its fallback, so a transient fault
- * self-heals without an app restart.
+ * mod logs, sidebar) gets its own so a render fault in one degrades that one
+ * panel instead of tearing down the whole tree. It resets on a `resetKeys`
+ * change and exposes a manual `reset` to its fallback.
  */
 class ErrorBoundary extends Component<Props, State> {
     constructor(props: Props) {
@@ -125,7 +109,6 @@ class ErrorBoundary extends Component<Props, State> {
     }
 }
 
-/** Shallow, order-sensitive compare of two reset-key arrays. */
 function didResetKeysChange(
     prev: ReadonlyArray<unknown> | undefined,
     next: ReadonlyArray<unknown> | undefined,

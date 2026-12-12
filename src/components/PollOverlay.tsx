@@ -11,10 +11,9 @@ import type { PollPush, PollView } from '../types';
 import { useT } from '../i18n';
 
 /**
- * The poll card. Rust (services/poll_view.rs) decides everything on it:
- * phase, percents, the winner, the viewer's vote and every line of copy. This
+ * The poll card. Rust (services/poll_view.rs) decides everything on it; this
  * view draws the latest `PollView` and keeps only the viewer's own UI state:
- * folded or open, and a vote it is still waiting on Rust to confirm.
+ * folded or open, and a vote still waiting on Rust to confirm.
  */
 
 interface PollOverlayProps {
@@ -30,11 +29,8 @@ interface PollOverlayProps {
 const PollOverlay = ({ channelId, stack, previewView }: PollOverlayProps) => {
   const t = useT();
   const { addToast, currentStream } = useAppStore();
-  // A preview follows no channel, so nothing below reaches Twitch.
   const currentChannelId = previewView ? undefined : channelId || currentStream?.user_id;
 
-  // Mirrors the pinned banner's `pinned_start_collapsed`: some people want polls
-  // out of the way by default rather than eating the top of chat.
   const pollsStartCollapsed = useAppStore(
     (s) => s.settings.chat_design?.polls_start_collapsed ?? false,
   );
@@ -44,8 +40,6 @@ const PollOverlay = ({ channelId, stack, previewView }: PollOverlayProps) => {
   const [card, setCard] = useState<{ channelId: string; view: PollView | null } | null>(null);
   const view = previewView ?? (card && card.channelId === currentChannelId ? card.view : null);
   const [expandedHere, setExpandedHere] = useState(!pollsStartCollapsed);
-  // A tap marks its choice at once; Rust's next push confirms it, and a
-  // refusal takes the mark back.
   const [pending, setPending] = useState<{ pollId: string; choiceId: string } | null>(null);
 
   // Follow Rust's card for this channel: the getter covers a poll already

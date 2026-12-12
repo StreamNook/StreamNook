@@ -10,9 +10,6 @@ const read = (rel: string) => readFileSync(resolve(__dirname, '..', rel), 'utf8'
 const list = read('components/ChatMessageList.tsx');
 
 describe('hover pause is opt-in and holds only the view', () => {
-  // SN-299 brings hover pause back as the viewer's choice (utils/hoverPause.ts):
-  // only the controller's freeze call sets the hover hold, and the old
-  // always-on hover hold below stays gone.
   it('only the controller freezes the view on hover', () => {
     expect(list).not.toMatch(/addEventListener\('pointerover'/);
     expect(list).toContain('useRef({ press: false, hover: false })');

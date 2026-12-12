@@ -10,8 +10,6 @@ import { Tooltip } from './ui/Tooltip';
 import { SevenTvAvatar } from './SevenTvAvatar';
 interface ChannelPointsLeaderboardProps {
   onStreamClick?: (channelName: string) => void;
-  // Reports the all-followed-channel totals whenever balances update, so a
-  // parent (e.g. the Drops stats cards) can show the account-wide figure.
   onTotalsChange?: (totalPoints: number, channelCount: number) => void;
 }
 
@@ -36,11 +34,9 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
   }, []);
 
   const applyBalances = async (data: ChannelPointsBalance[]) => {
-    // Sort by balance descending (highest first)
     const sorted = [...data].sort((a, b) => b.balance - a.balance);
     setBalances(sorted);
     onTotalsChange?.(sorted.reduce((sum, b) => sum + b.balance, 0), sorted.length);
-    // Fetch profile pictures for all users
     await fetchProfilePictures(sorted);
   };
 
@@ -119,7 +115,6 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
     if (onStreamClick) {
       onStreamClick(channelName);
     } else {
-      // Find stream info from followed streams
       const streamInfo = followedStreams.find(
         s => s.user_login.toLowerCase() === channelName.toLowerCase()
       );
@@ -133,7 +128,6 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
   };
 
   const getStreamerInfo = (channelName: string) => {
-    // Find the stream in followed streams to get live status
     const stream = followedStreams.find(
       s => s.user_login.toLowerCase() === channelName.toLowerCase()
     );
@@ -185,7 +179,6 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
         {balances.map((balance, index) => {
           const streamerInfo = getStreamerInfo(balance.channel_name);
 
-          // Define styles for top 3 positions
           const getCardStyle = () => {
             if (index === 0) {
               return 'relative overflow-hidden bg-gradient-to-r from-yellow-500/10 via-yellow-400/5 to-yellow-500/10 border-yellow-500/30';
@@ -209,7 +202,6 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
               key={balance.channel_id}
               className={`flex items-center gap-3 p-2.5 glass-panel rounded-lg hover:bg-glass transition-all group border ${getCardStyle()}`}
             >
-              {/* Shimmer effect for top 3 */}
               {index < 3 && (
                 <div
                   className="absolute inset-0 opacity-30 pointer-events-none"
@@ -225,12 +217,10 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
                 />
               )}
 
-              {/* Rank Badge */}
               <div className={`flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border ${getRankBadgeStyle()} relative z-10`}>
                 {index + 1}
               </div>
 
-              {/* Profile Picture */}
               <div className="relative flex-shrink-0 z-10">
                 {profilePics[balance.channel_name.toLowerCase()] ? (
                   <SevenTvAvatar
@@ -240,7 +230,6 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
                     alt={balance.channel_name}
                     className={`w-9 h-9 rounded-full object-cover border ${streamerInfo.isLive ? 'border-green-500' : 'border-borderLight'}`}
                     onError={(e) => {
-                      // Fallback to first letter if image fails
                       e.currentTarget.style.display = 'none';
                       const sibling = e.currentTarget.nextElementSibling;
                       if (sibling) sibling.classList.remove('hidden');
@@ -252,13 +241,11 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
                 >
                   {balance.channel_name.charAt(0).toUpperCase()}
                 </div>
-                {/* Live indicator dot */}
                 {streamerInfo.isLive && (
                   <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-green-500 rounded-full border-2 border-background" />
                 )}
               </div>
 
-              {/* Streamer Info */}
               <div className="flex-1 min-w-0">
                 <Tooltip content={`Watch ${balance.channel_name}`} side="top">
                   <button
@@ -274,7 +261,6 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
                 )}
               </div>
 
-              {/* Points Display */}
               <div className="flex-shrink-0 text-right">
                 <div className="text-accent font-bold text-sm">
                   {balance.balance.toLocaleString()}
@@ -288,7 +274,6 @@ const ChannelPointsLeaderboard = ({ onStreamClick, onTotalsChange }: ChannelPoin
         })}
       </div>
 
-      {/* Summary */}
       <div className="mt-3 pt-3 border-t border-borderSubtle">
         <div className="flex items-center justify-between text-xs">
           <span className="text-textSecondary">Total Streamers</span>

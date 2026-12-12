@@ -1,9 +1,5 @@
-// Every chat list hands its glide to the bottom to its own parent through
-// `scrollToBottomRef`. A window-wide slot (`window.__chatScrollToBottom`) used
-// to belong to whichever list mounted last, so in a window with several lists
-// (MultiChat tabs and splits, docked chats) Resume glided a hidden list while
-// the visible one snapped. A DOM test cannot run here (the suite has no DOM),
-// so this guards the wiring in the sources.
+// Guards the wiring in the sources: every chat list hands its glide to the
+// bottom to its own parent through `scrollToBottomRef`, never a window-wide slot.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

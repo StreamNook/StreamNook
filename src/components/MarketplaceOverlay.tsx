@@ -4,11 +4,7 @@ import PluginsSettings from './settings/PluginsSettings';
 import { Tooltip } from './ui/Tooltip';
 import { motion, AnimatePresence } from 'framer-motion';
 
-/**
- * The plugin Marketplace: the place for discovering, installing, and managing
- * plugins, opened from the title bar. It hosts the full plugin manager, which
- * lives here rather than in Settings.
- */
+/** The plugin Marketplace, opened from the title bar; hosts the full plugin manager. */
 export default function MarketplaceOverlay() {
   // Action without a subscription; only the visibility flag drives re-renders.
   const { setShowMarketplaceOverlay } = useAppStore.getState();
@@ -36,7 +32,6 @@ export default function MarketplaceOverlay() {
             transition={{ type: 'spring', stiffness: 350, damping: 25 }}
             className="w-[95vw] max-w-[1100px] h-[90vh] liquid-glass-panel flex flex-col overflow-hidden relative z-10"
           >
-            {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-borderSubtle">
               <h2 className="text-lg font-semibold text-textPrimary flex items-center gap-2">
                 <PuzzlePiece size={20} className="text-accent" />
@@ -52,7 +47,6 @@ export default function MarketplaceOverlay() {
               </Tooltip>
             </div>
 
-            {/* Content */}
             <div className="scrollbar-thin flex-1 overflow-y-auto px-5 py-5">
               <PluginsSettings />
             </div>

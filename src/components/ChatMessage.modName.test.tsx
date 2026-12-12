@@ -40,8 +40,6 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({ WebviewWindow: class {}, getCu
 
 import ChatMessage from './ChatMessage';
 
-// A struck row learns who acted a moment after IRC struck it (EventSub). The
-// row memo must let that repaint, or the name never shows.
 type Compare = (prev: Record<string, unknown>, next: Record<string, unknown>) => boolean;
 const compare = (ChatMessage as unknown as { compare: Compare }).compare;
 

@@ -1,26 +1,12 @@
-// The "Chat Clients" tab of the Badges overlay: every badge a third-party chat
-// client hands its developers and supporters (FFZ, Chatterino, Homies,
-// Moltorino, Chatsen, Chatty, DankChat), one framed section per client.
-//
-// Data is the Rust gallery (`get_all_third_party_badges`): one entry per
-// DISTINCT badge with a holder count and whether the signed-in viewer holds
-// it. BetterTTV rides the same command but has its own tab, so it is not in
-// the provider list below.
-//
-// Layout follows the house glass rules: a `.glass-panel`
-// frames each client, tiles are `.glass-tile` buttons that open the badge's
-// spotlight card (the header keeps the "open site" button), colour lives on
-// the mark, and the only accent is the owned ring. ~46 tiles across seven
-// clients, so nothing collapses; search narrows within every section.
+// The "Chat Clients" tab of the Badges overlay: every badge a third-party chat client hands
+// its developers and supporters, one framed section per client.
+// Data is the Rust gallery (`get_all_third_party_badges`). BetterTTV rides the same command
+// but has its own tab, so it is not in the provider list below.
 
 import { useState } from 'react';
 import { Check, ExternalLink } from 'lucide-react';
 import { Medal } from 'phosphor-react';
 import { Tooltip } from './ui/Tooltip';
-// Each client's own mark, bundled like the Chatterino and BetterTTV logos
-// already were (sourced 2026-09-07 from each project's site or repo icon;
-// 64 px, alpha, trimmed). Brand surfaces use the product's own mark, not a
-// generic stand-in (Design_System.md).
 import chatterinoLogo from '../assets/chatterino-logo.svg';
 import homiesLogo from '../assets/homies-logo.png';
 import moltorinoLogo from '../assets/moltorino-logo.svg';

@@ -44,9 +44,6 @@ import ChatMessage from './ChatMessage';
 import { useAppStore } from '../stores/AppStore';
 import { MOD_BTTV_WIDE, MOD_HIDDEN, MOD_PREFIX } from '../utils/emoteModifiers';
 
-// A stacked group (a base with zero-width overlays or modifiers on it) draws
-// at the same size and spacing as the base would on its own. It used to be a
-// fixed rem size, so any chat text size above 14px shrank the base.
 function row(segments: unknown[]) {
   return {
     id: 'zw',

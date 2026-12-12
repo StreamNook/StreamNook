@@ -5,15 +5,7 @@ import { StreamContextMenu } from './StreamContextMenu';
 
 /**
  * Replaces the webview's context menu with StreamNook's own, everywhere.
- *
- * Right-clicking an input opens the editing menu (cut/copy/paste plus spelling
- * corrections); right-clicking a text selection offers Copy; everything else
- * gets nothing, which is what a desktop app window should do.
- *
- * Mounted in BOTH roots. MultiChat popouts render MultiChatWindow rather than
- * App (see main.tsx), so leaving this in App alone meant popout composers fell
- * through to the OS menu — a different menu, in the surface a MultiChat user
- * types in most.
+ * Mounted in BOTH roots: MultiChat popouts render MultiChatWindow rather than App (see main.tsx).
  */
 export const InputContextMenuHost: React.FC = () => {
   useEffect(() => {

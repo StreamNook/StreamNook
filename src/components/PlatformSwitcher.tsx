@@ -1,29 +1,7 @@
-// Which platform the app is in, as a quiet readout in the title bar.
-//
-// The title bar is the only chrome mounted in every view (Home, a category
-// drill-down, the player, theater, Compact View), so the answer lives here:
-// the platform's mark, how many followed channels are live on it, and a
-// chevron, sitting beside the logo. No name in any state: these three logos
-// need no caption, and the unified view wears all three of them stacked, which
-// says "everything" better than the word did. Earlier versions painted the
-// platform's colour along the bar's bottom border, and however dim it was cut it
-// still read as decoration; the mark's own colour is the only pigment this
-// needs, and text answers the question without decorating anything.
-//
-// The anchor is a glass PILL (`.titlebar-pill`) with a double chevron. It went
-// through a hairline-underline phase — form-field language, on the reasoning
-// that its job is to disclose a list rather than to act. The pill puts it back
-// in the title bar's own material instead: the bar already carries icon buttons
-// on the same radius, so a lone underlined label was the odd one out. The fill
-// is a low tint over the bar rather than an opaque plate, and the edge is inset
-// light rather than a drawn ring, so it reads as glass and not as a chip.
-//
-// Hover, focus, or a click opens the choices in a small glass flyout hung
-// from the anchor, on the Dynamic Island's spring, so the two share physics
-// without sharing a silhouette.
-//
-// Renders nothing until a second platform's watch support ships, so a
-// Twitch-only build is untouched.
+// Which platform the app is in, as a quiet readout in the title bar (the only chrome mounted in every view):
+// the platform's mark, how many followed channels are live on it, and a chevron. No name in any state.
+// Hover, focus, or a click opens the choices in a glass flyout on the Dynamic Island's spring.
+// Renders nothing until a second platform's watch support ships.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -45,18 +23,13 @@ type Platform = ProviderId | 'all';
 const labelOf = (p: Platform): string => (p === 'all' ? 'All platforms' : providerLabel(p));
 
 /** The unified view has no logo of its own, so it borrows everyone's: the
- *  watchable marks in a tight overlapping stack. A generic grid glyph only ever
- *  said "an icon goes here", and it needed the words "All platforms" beside it
- *  to mean anything; three real logos in a row say "all of these" on their own,
- *  which is the actual answer to the question the control is asked.
+ *  watchable marks in a tight overlapping stack.
  *
  *  Laid out as a deck: every mark occupies an identical square footprint and
  *  the squares step diagonally, which is what keeps the cascade even. The three
- *  glyphs are different shapes inside their identical canvases (a tall Twitch
- *  glitch, a blocky Kick K, a wide YouTube plate), so stepping the ink itself
- *  produced a visibly irregular stack. The footprint is pure geometry though:
- *  nothing is painted on it. No tile fill, no ring, no shadow. Both were tried
- *  and both read as logos sitting on chips rather than as a stack of marks. */
+ *  glyphs are different shapes inside their identical canvases, so stepping the
+ *  ink itself produced a visibly irregular stack. The footprint is pure
+ *  geometry: no tile fill, no ring, no shadow, which read as logos on chips. */
 function AllMark({ size }: { size: number }) {
   const n = WATCHABLE_PROVIDERS.length;
   const { card, glyph, dx, dy, spread, height } = deckGeometry(size, n);
@@ -95,8 +68,7 @@ function AllMark({ size }: { size: number }) {
 }
 
 /** A platform's mark at a fixed size. Deliberately not <ProviderLogo>, which
- *  wraps itself in a Tooltip: inside a control that already spells the name
- *  out, that tooltip is noise. */
+ *  wraps itself in a Tooltip. */
 function Mark({ platform, size = 13 }: { platform: Platform; size?: number }) {
   if (platform === 'all') return <AllMark size={size} />;
   return (
@@ -187,9 +159,8 @@ export default function PlatformSwitcher() {
     };
   }, [open]);
 
-  // How many of your follows are live per platform. Twitch's list is Helix's
-  // (already live-only); every other platform's comes from the who's-live
-  // poller. Both are state we already hold, so the counts cost no request.
+  // Twitch's list is Helix's (already live-only); every other platform's comes
+  // from the who's-live poller, so the counts cost no request.
   const providerLive = useMemo(() => {
     const by: Partial<Record<ProviderId, number>> = {};
     for (const row of Object.values(liveByKey)) {
@@ -298,11 +269,6 @@ export default function PlatformSwitcher() {
         }
       }}
     >
-      {/* The anchor wears `.chrome-glaze`, the title-bar material, so it reads
-          as the same pane of glass as the icon clusters beside it. See that
-          class for what each layer does and `.titlebar-pill` for the one thing
-          the anchor does differently: it lights on hover, because it is itself
-          the button. */}
       <button
         ref={anchorRef}
         type="button"
@@ -324,18 +290,11 @@ export default function PlatformSwitcher() {
           open ? 'is-open' : ''
         }`}
       >
-        {/* A size larger than the flyout's marks: with the name gone this is
-            the only thing identifying the platform, so it carries the weight
-            the words used to. */}
         <Mark platform={focused} size={16} />
         {/* Baseline-aligned, not centre-aligned. Two different type sizes on
             one line centre by their em boxes, which puts their baselines a
             fraction apart and reads as the smaller one sitting low. */}
         <span className="flex items-baseline gap-[6px]">
-          {/* No name in any state now. Every platform says its own name with
-              its logo, and the unified view says it with all three of them, so
-              the words were width spent on something the marks already carry.
-              The flyout still names each one in full the moment you hover. */}
           {/* Same rule as the rows: with no account behind the platform, "0
               live" would be a claim about your follows when the real answer is
               that there is nothing signed in to ask. */}
@@ -359,12 +318,7 @@ export default function PlatformSwitcher() {
           </span>
           )}
         </span>
-        {/* Double chevron: select language rather than disclosure language. A
-            single one points DOWN and so promises the list opens downward; this
-            one says "there are other values here" without claiming a direction,
-            which is the honest glyph for a control whose flyout can flip above
-            the anchor. It also means nothing has to rotate on open — the shape
-            is already symmetric, so the state is carried by brightness alone. */}
+        {/* A single chevron points DOWN and so promises the list opens downward; the flyout can flip above the anchor. */}
         <ChevronsUpDown
           size={12}
           strokeWidth={2.5}
@@ -437,12 +391,7 @@ export default function PlatformSwitcher() {
                     } ${on ? 'is-selected glaze-inset' : ''}`}
                   >
 
-                    {/* Every mark at full strength. Fading the unselected ones
-                        back was cheap emphasis paid for with the brands: a
-                        Kick green at 55% over a dark panel is not Kick green,
-                        it is a muddy olive, and the same goes for every logo
-                        here. The row fill and the text colour carry the
-                        selected state on their own. */}
+                    {/* Every mark at full strength: a faded brand colour over a dark panel is no longer the brand. */}
                     <Mark platform={p} size={12} />
                     {/* A real line-height, not `leading-none`. `truncate` sets
                         overflow:hidden, and a line box exactly as tall as the
@@ -454,10 +403,6 @@ export default function PlatformSwitcher() {
                     >
                       {p === 'all' ? t.or('platform-all', 'All platforms') : labelOf(p)}
                     </span>
-                    {/* Only a connected platform can say how many of your
-                        follows are live. Without an account, "0 live" would be
-                        a claim about your follows when the truth is that there
-                        is nothing signed in to ask. */}
                     {connected && (
                       <span
                         // On a chosen row the plate is already the accent, so

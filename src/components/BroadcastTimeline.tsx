@@ -6,59 +6,17 @@ import { createLiveEdgeTracker } from '../utils/liveEdge';
 import { dragDivisor, dragFrac, dragSpeedLabel, NUDGE_SETTLE_MS, nudgeFrac, wheelStepSecs } from '../utils/scrubPrecision';
 
 /**
- * The broadcast timeline for a live Twitch stream: a scrubber that spans the
- * WHOLE broadcast (recording start to the live edge), not just the seconds
- * since the viewer joined. It replaces Plyr's session-relative progress bar
- * inside Plyr's own control row, styled through the same Plyr variables the
- * theme already sets (track height, fill gradient, thumb, tooltip), so it
- * reads as the player's own bar.
- *
- * Presentation only. The timeline anchor (`recordedAt`, the broadcast time
- * at recording position 0) comes from Rust, the live/recording switch is the
- * store's, and every decision about where a drag lands is delegated:
- *
- * - inside what the live buffer holds -> `onSeekLive(sessionSeconds)`
- * - at the live edge -> `onGoLive()`
- * - anywhere else -> `onRewindTo(broadcastSeconds)` (Rust swaps the relay
- *   onto the recording at that position)
- * - while rewound: inside the recording -> a plain seek; past its tail
- *   (the last ~40 s before live are not recorded yet) -> `onReturnToLive()`
- *
- * The bar is not linear: `broadcastScale` splits it into five equal sections
- * at 1x, 2x, 4x, 8x and 16x time compression from right to left, so the
- * stretch just before live is fine-grained and the early hours share the
- * far left. Tick marks sit on the section boundaries (labels on hover).
- *
- * Hovering shows the broadcast time under the pointer and how long ago that
- * was. Samples at 4 Hz only while `visible` (the control bar is shown), so a
- * stream watched with the controls hidden pays nothing for it.
- *
- * A drop is held where it landed until the sampled position agrees: the
- * seek (or the relay swap onto the recording) takes anything from a frame
- * to a couple of seconds, and without the hold the thumb jumped back to the
- * old position and then forward again, which read as a stutter on every
- * small drag.
- *
- * Precision on the compressed sections (see `scrubPrecision`): while
- * dragging, pulling the pointer away from the bar slows the horizontal
- * mapping to a quarter and then a sixteenth, so the coarse left end can be
- * scrubbed as finely as the right; and a scroll notch over the bar nudges
- * the target by ten seconds (Shift a minute, Ctrl a second), applied in
- * seconds so it is the same step everywhere. A wheel nudge is shown at once
- * and lands when the wheel goes quiet.
- *
- * Reopening a broadcast the viewer left earlier marks where they left it
- * (`leftOffSecs`, Rust's answer). A press or drop near the mark lands exactly
- * on it, so going back is one click with no button of its own.
+ * The broadcast timeline for a live Twitch stream: a scrubber spanning the whole broadcast,
+ * replacing Plyr's session-relative progress bar inside Plyr's control row.
+ * Presentation only: where a drag lands is delegated to the on* callbacks.
+ * Samples at 4 Hz only while `visible`, so hidden controls cost nothing.
  */
 
 export interface BroadcastTimelineProps {
   videoRef: RefObject<HTMLVideoElement | null>;
-  /** Element to portal into: Plyr's `.plyr__progress`. */
   host: HTMLElement | null;
   /** Broadcast time at recording position 0 (ISO). */
   anchorIso: string;
-  /** Playing the recording (rewound) rather than the live edge. */
   rewound: boolean;
   /** Seconds behind live the LIVE player can still serve by seeking alone.
    *  Same on both delivery paths: what hls.js tolerates before it seeks
@@ -120,8 +78,6 @@ function BroadcastTimelineBar({
   const [state, setState] = useState({ total: 0, pos: 0, tail: 0 });
   const liveEdge = useRef(createLiveEdgeTracker());
   const [drag, setDrag] = useState<number | null>(null);
-  // How many pointer pixels a bar pixel costs right now (1, 4 or 16), for
-  // the tooltip; the drag itself is integrated in `dragRef`.
   const [dragRate, setDragRate] = useState(1);
   // A drag is integrated from pointer deltas rather than read off the
   // pointer's absolute position, because the slow-scrub gesture makes the
@@ -291,13 +247,11 @@ function BroadcastTimelineBar({
     setNudge(null);
   }, []);
 
-  // The "you left here" mark, as a fraction of the bar, when it is on it.
   const markFracNow = () => {
     const { total } = stateRef.current;
     if (leftOffSecs == null || !(total > leftOffSecs)) return null;
     return broadcastScale(total).toFrac(leftOffSecs);
   };
-  /** Pulls a fraction onto the mark when it is within reach of it. */
   const snapToMark = (frac: number) => {
     const mark = markFracNow();
     const width = rectRef.current?.width ?? barRef.current?.getBoundingClientRect().width ?? 0;
@@ -375,7 +329,6 @@ function BroadcastTimelineBar({
       const scale = broadcastScale(total);
       const d = dragRef.current;
       if (d) {
-        // Mid-drag: the wheel fine-tunes the drag itself.
         d.frac = nudgeFrac(scale, total, d.frac, step);
         setDrag(d.frac);
         return;

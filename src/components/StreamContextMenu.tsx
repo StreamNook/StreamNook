@@ -67,10 +67,8 @@ const StreamContextMenuOpen: React.FC = () => {
     const menuRef = useRef<HTMLDivElement>(null);
     const [copied, setCopied] = useState(false);
 
-    // Reset the "copied" confirmation whenever the menu closes or reopens.
     useEffect(() => { if (!isOpen) setCopied(false); }, [isOpen]);
 
-    // Close on escape key
     useEffect(() => {
         if (!isOpen) return;
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -80,17 +78,10 @@ const StreamContextMenuOpen: React.FC = () => {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [isOpen, closeMenu]);
 
-    // Positioning: pin the menu's pointer-side EDGE to the click, rather than
-    // offsetting the top-left corner by a guessed height.
-    //
-    // The old approach set `top = y - ESTIMATED_HEIGHT` when flipping upward,
-    // which is only correct if the guess matches the real height. The input menu
-    // has three very different heights (4 rows when there's nothing to correct,
-    // ~6 with one suggestion, ~10 with five plus "Add to dictionary"), and the
-    // composer sits at the bottom of the window so it flips every time. Any gap
-    // between the guess and reality showed up as the menu floating well above
-    // the pointer. Anchoring `bottom` instead means the menu meets the pointer
-    // at whatever height it happens to be, and grows away from it.
+    // Pin the menu's pointer-side EDGE to the click, rather than offsetting the
+    // top-left corner by a guessed height. The input menu runs from 4 to ~10 rows
+    // and the composer flips it every time, so any guess left the menu floating
+    // above the pointer. Anchoring `bottom` meets the pointer at any height.
     const MENU_WIDTH = 200;
     const webSearchUrl =
         menuType === 'selection' || menuType === 'input'
@@ -104,8 +95,6 @@ const StreamContextMenuOpen: React.FC = () => {
     const viewportWidth = typeof window === 'undefined' ? 0 : window.innerWidth;
     const viewportHeight = typeof window === 'undefined' ? 0 : window.innerHeight;
 
-    // The estimate now only decides WHICH edge to pin, never where it lands, so
-    // being off by a few rows costs nothing.
     const flipUp = y + ESTIMATED_HEIGHT > viewportHeight && y > viewportHeight - y;
     const flipLeft = x + menuWidth > viewportWidth;
 
@@ -339,14 +328,11 @@ const StreamContextMenuOpen: React.FC = () => {
     if (!stream || menuType !== 'stream') return null;
 
     // `favoriteIdOf`, never the raw `user_id`: Kick and Twitch both use numeric
-    // ids, so right-clicking a Kick row used to write a key that could collide
-    // with a Twitch favourite (and never resolve as live either way).
+    // ids, so a Kick row's key could collide with a Twitch favourite.
     const favoriteId = favoriteIdOf(stream);
     const favoriteRef = favoriteRefOf(stream);
     const isFavorite = isFavoriteNow(favoriteRef);
     const hasRoomForMultiNook = slots.length < 25;
-    // Two separate reasons the item can be unavailable, and they read
-    // differently: the grid is full, or this platform cannot be a tile at all.
     const gridProvider = streamProvider(stream);
     const providerRefusal = gridRefusal(gridProvider);
     const canAddToGrid = hasRoomForMultiNook && !providerRefusal;
@@ -390,7 +376,6 @@ const StreamContextMenuOpen: React.FC = () => {
         if (!favoriteId) return;
         const { addToast, openSettings } = useAppStore.getState();
         if (hiddenEntry) {
-            // Showing undoes what hiding did, a Twitch block included.
             const unblock = hiddenEntry.blocked
                 ? invoke('set_hidden_channel_blocked', { id: favoriteId, blocked: false })
                 : Promise.resolve();
@@ -435,17 +420,13 @@ const StreamContextMenuOpen: React.FC = () => {
         e.stopPropagation();
         if (!canAddToGrid) return;
 
-        // Trigger flying animation from context menu click position
         usemultiNookStore.getState().triggerAddAnimation(x, y, stream.user_login, gridProvider);
         addSlot(stream.user_login, gridProvider);
 
         closeMenu();
     };
 
-    // Open the streamer's chat in a new MultiChat popout window without
-    // starting their stream. Useful when you want chat-only mode without
-    // committing CPU/bandwidth to playing the video — the popout polls live
-    // metadata (viewer count, uptime, etc.) but never starts playback.
+    // The popout polls live metadata (viewer count, uptime) but never starts playback.
     const handleOpenInMultiChat = async (e: React.MouseEvent) => {
         e.stopPropagation();
         closeMenu();
@@ -461,9 +442,8 @@ const StreamContextMenuOpen: React.FC = () => {
         }
     };
 
-    // Copy the shareable web link. It resolves on streamnook.app, which opens the
-    // app when installed and falls back to the platform's own page otherwise. Shows an inline check
-    // confirmation, then dismisses so the menu isn't left hanging.
+    // The link resolves on streamnook.app, which opens the app when installed
+    // and falls back to the platform's own page otherwise.
     const handleShare = async (e: React.MouseEvent) => {
         e.stopPropagation();
         try {
@@ -495,7 +475,6 @@ const StreamContextMenuOpen: React.FC = () => {
                 closeMenu();
             }}
         >
-            {/* Global SVG Definitions for Liquid Glass Heart (Local Fallback) */}
             <svg width="0" height="0" className="absolute pointer-events-none">
                 <defs>
                     <linearGradient id="glass-heart-fill" x1="0" y1="0" x2="0" y2="1">
@@ -520,7 +499,6 @@ const StreamContextMenuOpen: React.FC = () => {
                     e.stopPropagation();
                 }}
             >
-                {/* Header (View Profile Action) */}
                 <button 
                     onClick={(e) => {
                         e.stopPropagation();
@@ -540,7 +518,6 @@ const StreamContextMenuOpen: React.FC = () => {
                     <User size={14} className="text-textMuted group-hover:text-accent transition-colors" />
                 </button>
 
-                {/* Add to MultiNook */}
                 <Tooltip
                     content={providerRefusal ?? (hasRoomForMultiNook ? '' : t('ctx-grid-full'))}
                     side="right"
@@ -583,8 +560,6 @@ const StreamContextMenuOpen: React.FC = () => {
                     </button>
                 )}
 
-                {/* Open chat in MultiChat — spawns a popout window pre-loaded
-                    with this channel. Doesn't start the stream; chat only. */}
                 <button
                     onClick={handleOpenInMultiChat}
                     className="flex items-center gap-2 px-2 py-2 rounded-lg text-sm font-medium text-textSecondary hover:text-accent hover:bg-white/[0.06] transition-all"
@@ -593,8 +568,6 @@ const StreamContextMenuOpen: React.FC = () => {
                     <span>{t('ctx-popout-chat')}</span>
                 </button>
 
-                {/* Share. Copies the stream's streamnook.app link. The icon and
-                    label swap to a check + confirmation on copy, with a little pop. */}
                 <button
                     onClick={handleShare}
                     className={`flex items-center gap-2 px-2 py-2 rounded-lg text-sm font-medium transition-all ${
@@ -609,7 +582,6 @@ const StreamContextMenuOpen: React.FC = () => {
                     <span>{copied ? t('ctx-link-copied') : t('ctx-share')}</span>
                 </button>
 
-                {/* Favorite: every row, since Rust names the channel itself */}
                 {(
                 <button
                     onClick={handleFavorite}
@@ -626,7 +598,6 @@ const StreamContextMenuOpen: React.FC = () => {
                 </button>
                 )}
 
-                {/* Hide from browsing */}
                 {favoriteId && (
                 <button
                     onClick={handleHide}
@@ -637,7 +608,6 @@ const StreamContextMenuOpen: React.FC = () => {
                 </button>
                 )}
 
-                {/* Follow / Unfollow */}
                 <button
                     onClick={handleFollow}
                     disabled={isCheckingFollow || isFollowing === null}

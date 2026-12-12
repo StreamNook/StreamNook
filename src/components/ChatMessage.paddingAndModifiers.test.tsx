@@ -1,7 +1,3 @@
-/**
- * Render tests for ChatMessage padding styles (Cozy/Compact/Twitch, gift-to-me,
- * Cologne frame) and show_emote_modifier_text rendering contracts.
- */
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 

@@ -1,5 +1,4 @@
 // "Live alerts" in a channel's right-click menu (cards and MultiNook tiles).
-//
 // Near the screen's bottom both menus flip up and pin their BOTTOM edge, so a
 // row that arrives or leaves late moves every row above it under the pointer.
 // So whether the row is there is decided at once, from the channel alone (any

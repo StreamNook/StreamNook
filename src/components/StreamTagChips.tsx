@@ -4,11 +4,6 @@
 // portal, no outside press, no overlay hold). The line resets on its tags'
 // text (`tagLineKey`), never on array identity, so a viewer update that brings
 // the same tags keeps an expanded line open.
-//
-// The overlays it sits in are `pointer-events-none` (VideoPlayer's info
-// overlay): every chip opts back in with `pointer-events-auto`, as the category
-// pill does, while the line itself does not, so the space beside the chips
-// still passes clicks to the video.
 import { useLayoutEffect, useRef, useState } from 'react';
 import { tagChipLabel, tagLineKey } from '../utils/streamTags';
 
@@ -21,7 +16,6 @@ export interface StreamTagChipsProps {
   maxWidthClass?: string;
 }
 
-// Room kept at the end of the first line for the "+N" chip.
 const MORE_RESERVE = 46;
 
 const CHIP =
@@ -34,8 +28,6 @@ export default function StreamTagChips({ tags, look, onOpen, maxWidthClass = 'ma
   const [visibleCount, setVisibleCount] = useState<number | null>(null);
   const [expanded, setExpanded] = useState(false);
 
-  // A new tag line measures again from scratch, during render
-  // (adjust-state-on-prop-change), so the measuring pass is the next render.
   const key = tagLineKey(tags);
   const [measuredKey, setMeasuredKey] = useState(key);
   if (key !== measuredKey) {
@@ -44,7 +36,6 @@ export default function StreamTagChips({ tags, look, onOpen, maxWidthClass = 'ma
     setExpanded(false);
   }
 
-  // Which chips sit on the first line; room for "+N" when any wrap.
   useLayoutEffect(() => {
     if (visibleCount !== null || expanded) return;
     const el = lineRef.current;

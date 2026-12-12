@@ -26,14 +26,12 @@ const AboutWidget = ({ onClose }: AboutWidgetProps) => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm group">
-      {/* Hover-sensitive background overlay */}
       <div
         className="absolute inset-0 group-hover:pointer-events-none"
         onClick={onClose}
       />
 
       <div className="glass-panel p-6 w-96 max-w-[90vw] shadow-2xl relative z-10">
-        {/* Header */}
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold text-textPrimary">About {appName}</h2>
           <Tooltip content="Close" side="top">
@@ -46,9 +44,7 @@ const AboutWidget = ({ onClose }: AboutWidgetProps) => {
           </Tooltip>
         </div>
 
-        {/* Content */}
         <div className="space-y-4 text-textSecondary text-sm">
-          {/* Logo Section */}
           <div className="flex justify-center mb-4">
             <img
               src={streamnookLogo}
@@ -58,14 +54,12 @@ const AboutWidget = ({ onClose }: AboutWidgetProps) => {
             />
           </div>
 
-          {/* Description */}
           <div className="text-center">
             <p className="leading-relaxed text-textPrimary">
               A modern streaming companion for Twitch, Kick, and YouTube.
             </p>
           </div>
 
-          {/* Made with love */}
           <div className="text-center py-2">
             <p className="text-textPrimary italic">
               Made by{' '}
@@ -79,7 +73,6 @@ const AboutWidget = ({ onClose }: AboutWidgetProps) => {
             </p>
           </div>
 
-          {/* Special Thanks */}
           <div className="text-center py-2 px-4 bg-glass/30 rounded-lg">
             <p className="text-textSecondary text-xs mb-2">Special thanks and love to</p>
             <div className="flex items-center justify-center gap-3 flex-wrap">
@@ -121,11 +114,9 @@ const AboutWidget = ({ onClose }: AboutWidgetProps) => {
             </div>
           </div>
 
-          {/* Tech Stack */}
           <div>
             <p className="text-textPrimary font-semibold mb-3 text-center">Built With</p>
             <div className="flex flex-wrap justify-center gap-2">
-              {/* Tauri */}
               <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-glass rounded-full text-xs">
                 <svg className="w-3.5 h-3.5" viewBox="0 0 120 120" fill="none">
                   <path d="M88.5 28.5L31.5 28.5C31.5 41.4787 42.0213 52 55 52L65 52C77.9787 52 88.5 62.5213 88.5 75.5C88.5 88.4787 77.9787 99 65 99L55 99C42.0213 99 31.5 88.4787 31.5 75.5" stroke="#FFC131" strokeWidth="8" strokeLinecap="round" />
@@ -133,7 +124,6 @@ const AboutWidget = ({ onClose }: AboutWidgetProps) => {
                 <span className="text-[#FFC131] font-medium">Tauri</span>
               </span>
 
-              {/* React */}
               <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-glass rounded-full text-xs">
                 <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none">
                   <circle cx="12" cy="12" r="2" fill="#61DAFB" />
@@ -144,7 +134,6 @@ const AboutWidget = ({ onClose }: AboutWidgetProps) => {
                 <span className="text-[#61DAFB] font-medium">React</span>
               </span>
 
-              {/* TypeScript */}
               <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-glass rounded-full text-xs">
                 <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none">
                   <rect width="24" height="24" rx="3" fill="#3178C6" />
@@ -153,7 +142,6 @@ const AboutWidget = ({ onClose }: AboutWidgetProps) => {
                 <span className="text-[#3178C6] font-medium">TypeScript</span>
               </span>
 
-              {/* Rust */}
               <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-glass rounded-full text-xs">
                 <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none">
                   <circle cx="12" cy="12" r="10" fill="#CE422B" />
@@ -162,7 +150,6 @@ const AboutWidget = ({ onClose }: AboutWidgetProps) => {
                 <span className="text-[#CE422B] font-medium">Rust</span>
               </span>
 
-              {/* Tailwind */}
               <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-glass rounded-full text-xs">
                 <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none">
                   <path d="M12 6C9.33 6 7.67 7.33 7 10c1-1.33 2.17-1.83 3.5-1.5.76.19 1.3.74 1.9 1.35.98 1 2.12 2.15 4.6 2.15 2.67 0 4.33-1.33 5-4-1 1.33-2.17 1.83-3.5 1.5-.76-.19-1.3-.74-1.9-1.35C15.62 7.15 14.48 6 12 6zM7 12c-2.67 0-4.33 1.33-5 4 1-1.33 2.17-1.83 3.5-1.5.76.19 1.3.74 1.9 1.35.98 1 2.12 2.15 4.6 2.15 2.67 0 4.33-1.33 5-4-1 1.33-2.17 1.83-3.5 1.5-.76-.19-1.3-.74-1.9-1.35C10.62 13.15 9.48 12 7 12z" fill="#06B6D4" />
@@ -174,13 +161,11 @@ const AboutWidget = ({ onClose }: AboutWidgetProps) => {
             </div>
           </div>
 
-          {/* The other platforms, each to the downloads page */}
           <div>
             <p className="text-textPrimary font-semibold mb-3 text-center">Also on your other devices</p>
             <OtherPlatformLinks platforms={others} className="mx-auto" />
           </div>
 
-          {/* Version & Links */}
           <div className="pt-4 border-t border-borderSubtle">
             <div className="flex items-center justify-between">
               <p className="inline-flex items-center gap-1.5 text-xs text-textSecondary">

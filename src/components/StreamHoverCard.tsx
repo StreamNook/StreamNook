@@ -37,12 +37,8 @@ interface StreamHoverCardProps {
 /**
  * What a sidebar row shows on hover: the answer to "what is this person
  * streaming right now" without clicking in and waiting for the player to load.
- *
- * Built like a Home stream card: a framed preview with the live dot in the
- * viewers chip (every row here is live, so no LIVE chip), then the text. It
- * says only what the row does not (a hover never repeats
- * what is being hovered), so beside an expanded row it is the picture and the
- * title.
+ * It says only what the row does not, so beside an expanded row it is the
+ * picture and the title.
  *
  * Stateless on purpose. It only mounts while the tooltip is open, so everything
  * computed here is already current as of the hover, and a card that lives for a

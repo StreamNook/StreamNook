@@ -20,8 +20,6 @@ import { formatVodTime } from '../utils/vodProgress';
  * - without one, Plyr's seek tooltip is rewritten wholesale on every move,
  *   so it is hidden (host class, see globals.css) and this draws time plus
  *   chapter itself, following the pointer.
- *
- * Pure presentation: Rust sorts, merges and clamps the chapters.
  */
 
 interface Hover {
@@ -37,7 +35,6 @@ export default function VodChapterMarks({
   fallbackLengthSecs,
   hasPreview,
 }: {
-  /** Plyr's `.plyr__progress` element. */
   host: HTMLElement | null;
   chapters: VodChapter[];
   videoRef: RefObject<HTMLVideoElement | null>;

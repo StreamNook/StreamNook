@@ -50,13 +50,8 @@ import { Logger } from '../utils/logger';
 // hover cards paint it (a custom theme may give that surface some alpha).
 const DETAIL_CARD_SKIN =
   'bg-glass-ink [background-image:linear-gradient(var(--color-background-tertiary),var(--color-background-tertiary))] border border-white/10 rounded-xl shadow-2xl';
-// Tab navigation types
 type AttainableTab = 'twitch-badges' | '7tv-badges' | '7tv-paints' | 'streamnook' | 'bttv' | 'chat-clients';
-// Sub-tabs within the StreamNook section (its own badges vs its atmospheres).
 type StreamNookTab = 'badges' | 'atmospheres';
-
-// The Chat Clients tab (sections, tiles, provider metadata) lives in
-// ChatClientsGallery.tsx; this file only fetches the badges and hands them over.
 
 interface BadgeVersion {
   id: string;
@@ -91,14 +86,13 @@ interface BadgeSet {
   versions: BadgeVersion[];
 }
 
-// 7TV Types
 interface SevenTVImage {
   url: string;
   mime: string | null;
   scale: number | null;
   width: number | null;
   height: number | null;
-  frameCount: number | null;  // camelCase from Rust serde rename
+  frameCount: number | null;
 }
 
 interface SevenTVGlobalBadge {
@@ -107,19 +101,19 @@ interface SevenTVGlobalBadge {
   description: string | null;
   tags: string[];
   images: SevenTVImage[];
-  updatedAt: string | null;  // camelCase from Rust serde rename
+  updatedAt: string | null;
 }
 
 interface SevenTVPaintLayer {
   id: string;
   opacity: number;
-  ty: any; // Rust renames to "ty" - Complex union type from API
+  ty: any;
 }
 
 interface SevenTVPaintShadow {
   color: { hex: string; r: number; g: number; b: number; a: number };
-  offsetX: number;  // camelCase from Rust serde rename
-  offsetY: number;  // camelCase from Rust serde rename
+  offsetX: number;
+  offsetY: number;
   blur: number;
 }
 
@@ -132,7 +126,7 @@ interface SevenTVGlobalPaint {
     layers: SevenTVPaintLayer[];
     shadows: SevenTVPaintShadow[];
   } | null;
-  updatedAt: string | null;  // camelCase from Rust serde rename
+  updatedAt: string | null;
 }
 
 interface BadgesOverlayProps {
@@ -140,14 +134,7 @@ interface BadgesOverlayProps {
   onBadgeClick: (badge: BadgeVersion, setId: string) => void;
   initialPaintId?: string | null;
   initialBadgeId?: string | null;
-  /** When set, open with the StreamNook tab active; a cosmetic slug also
-      opens that badge's card. Set by the AppStore action
-      `openBadgesOnStreamNook()`, fired by the StreamNook badge in chat rows
-      (with the slug it wears) and UserProfileCard. */
   initialStreamNook?: boolean | string;
-  /** Generic deep-link: open `tab` and filter to `query` (a badge title).
-      Used for tabs without a detail modal (Twitch, BetterTTV, Chat Clients)
-      clicked from the profile card. */
   initialTarget?: { tab: string; query?: string } | null;
 }
 
@@ -198,11 +185,9 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     })),
   );
   
-  // Tab state
   const [activeTab, setActiveTab] = useState<AttainableTab>('twitch-badges');
   const [snTab, setSnTab] = useState<StreamNookTab>('badges');
   
-  // Twitch badges state (seeded from SWR cache for instant frame-1 paint)
   const [badgesWithMetadata, setBadgesWithMetadata] = useState<BadgeWithMetadata[]>(() => badgesOverlayCache.badgesWithMetadata);
   const [loading, setLoading] = useState(() => badgesOverlayCache.badgesWithMetadata.length === 0);
   // Set once the grid has badges to show. A reload after that (the collection
@@ -216,7 +201,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   const [cacheAge, setCacheAge] = useState<number | null>(() => badgesOverlayCache.cacheAge);
   const [newBadgesCount, setNewBadgesCount] = useState(0);
   
-  // 7TV state
   const [seventvBadges, setSeventvBadges] = useState<SevenTVGlobalBadge[]>(() => badgesOverlayCache.seventvBadges);
   const [seventvPaints, setSeventvPaints] = useState<SevenTVGlobalPaint[]>(() => badgesOverlayCache.seventvPaints);
   const [loadingSeventvBadges, setLoadingSeventvBadges] = useState(false);
@@ -224,11 +208,9 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   const [seventvBadgesError, setSeventvBadgesError] = useState<string | null>(null);
   const [seventvPaintsError, setSeventvPaintsError] = useState<string | null>(null);
   
-  // 7TV sort state
   const [seventvBadgeSortBy, setSeventvBadgeSortBy] = useState<'newest' | 'oldest' | 'name'>('newest');
   const [seventvPaintSortBy, setSeventvPaintSortBy] = useState<'newest' | 'oldest' | 'name' | 'most-used' | 'least-used'>('newest');
 
-  // 7TV paint filter state
   const [seventvPaintFilter, setSeventvPaintFilter] = useState<'all' | 'animated' | 'static'>('all');
 
   // Global paint usage counts (paint id -> users currently wearing it). 7TV
@@ -237,7 +219,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   // and are ordered last by the most/least-used sorts.
   const [paintUsage, setPaintUsage] = useState<Map<string, number>>(() => badgesOverlayCache.paintUsage);
   
-  // Selected 7TV item for detail view
   const [selectedSeventvBadge, setSelectedSeventvBadge] = useState<SevenTVGlobalBadge | null>(null);
   const [selectedSeventvPaint, setSelectedSeventvPaint] = useState<SevenTVGlobalPaint | null>(null);
   
@@ -292,15 +273,12 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   const ownedKeys = useMemo(() => new Set(standing?.owned ?? []), [standing]);
   const loadingUserBadges = standing === null;
   
-  // Search state
   const [searchQuery, setSearchQuery] = useState('');
   
-  // User's owned 7TV cosmetics
   const [userOwned7TVBadgeIds, setUserOwned7TVBadgeIds] = useState<Set<string>>(new Set());
   const [userOwned7TVPaintIds, setUserOwned7TVPaintIds] = useState<Set<string>>(new Set());
   const [loadingUser7TVCosmetics, setLoadingUser7TVCosmetics] = useState(false);
 
-  // Chat-client (third-party) badge gallery state
   const [chatClientBadges, setChatClientBadges] = useState<ChatClientBadge[]>(() =>
     badgesOverlayCache.chatClientViewerId === (currentUser?.user_id ?? null)
       ? badgesOverlayCache.chatClientBadges
@@ -316,13 +294,10 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   // server-side). Rendered as tiles in the BetterTTV tab regardless of ownership.
   const [discoveredProBadges, setDiscoveredProBadges] = useState<string[]>(() => badgesOverlayCache.discoveredProBadges);
 
-  // Load all data on mount (eager load for tab counts)
   useEffect(() => {
     loadBadges();
-    // Eager load 7TV data for tab counts
     loadSeventvBadges();
     loadSeventvPaints();
-    // Eager load chat-client badges for the tab count
     loadChatClientBadges();
   }, []);
 
@@ -335,7 +310,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     // the collection is re-read in the background every time (the cached one
     // paints at once). Without it a badge earned minutes ago stays listed.
     loadStanding(true);
-    // A collected-badges cache the page used to keep; Rust persists it now.
     try {
       const uid = useAppStore.getState().currentUser?.user_id;
       if (uid) localStorage.removeItem(`streamnook_collected_badges_${uid}`);
@@ -408,48 +382,36 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     setSelectedCosmetic(wantedCosmetic);
   }, [wantedCosmetic]);
 
-  // Handle deep link to specific paint
   useEffect(() => {
     if (!initialPaintId || loadingSeventvPaints) return;
-    
-    // Switch to 7TV paints tab
+
     setActiveTab('7tv-paints');
-    
-    // Find the paint and open detail modal
+
     const paint = seventvPaints.find(p => p.id === initialPaintId);
     if (paint) {
       setSelectedSeventvPaint(paint);
-      // Clear the initial paint ID in AppStore so it doesn't retrigger
       useAppStore.getState().setShowBadgesOverlay(true);
     }
   }, [initialPaintId, seventvPaints, loadingSeventvPaints]);
 
-  // Handle deep link to specific 7TV badge
   useEffect(() => {
     if (!initialBadgeId || loadingSeventvBadges) return;
-    
-    // Switch to 7TV badges tab
+
     setActiveTab('7tv-badges');
-    
-    // Find the badge and open detail modal
+
     const badge = seventvBadges.find(b => b.id === initialBadgeId);
     if (badge) {
       setSelectedSeventvBadge(badge);
-      // Clear the initial badge ID in AppStore so it doesn't retrigger
       useAppStore.getState().setShowBadgesOverlay(true);
     }
   }, [initialBadgeId, seventvBadges, loadingSeventvBadges]);
 
-  // Generic deep-link: switch to the requested tab and (if given) filter to the
-  // badge title so the clicked badge surfaces. Used by Twitch / BetterTTV /
-  // Chat Clients tiles clicked from the profile card.
   useEffect(() => {
     if (!initialTarget) return;
     setActiveTab(initialTarget.tab as AttainableTab);
     setSearchQuery(initialTarget.query ?? '');
   }, [initialTarget]);
 
-  // Resolve the signed-in user's own BTTV Pro badge for the BetterTTV tab.
   useEffect(() => {
     const uid = currentUser?.user_id;
     if (!uid) { setMyBttvProBadge(null); return; }
@@ -481,15 +443,12 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     return () => { cancelled = true; };
   }, [activeTab]);
 
-  // Load the signed-in user's 7TV cosmetics for the collection counters. The
-  // Twitch collection comes with the badge standing above.
   useEffect(() => {
     if (isAuthenticated && currentUser) {
       loadUser7TVCosmetics();
     }
   }, [isAuthenticated, currentUser]);
 
-  // Load user's 7TV cosmetics for collection counters
   const loadUser7TVCosmetics = async () => {
     if (!currentUser) return;
     
@@ -498,10 +457,8 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
       const channelId = currentStream?.user_id || currentUser.user_id;
       const channelName = currentStream?.user_login || currentUser.login || currentUser.username;
       
-      // Try memory cache first
       let profile = getProfileFromMemoryCache(currentUser.user_id);
       
-      // If no cache, fetch from API
       if (!profile) {
         profile = await getFullProfileWithFallback(
           currentUser.user_id,
@@ -511,7 +468,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
         );
       }
       
-      // Extract owned badge and paint IDs
       const badgeIds = new Set<string>();
       const paintIds = new Set<string>();
       
@@ -533,7 +489,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     }
   };
 
-  // Load 7TV badges when tab is activated (or warm SWR cache on mount)
   const loadSeventvBadges = async () => {
     const fresh =
       badgesOverlayCache.seventvBadges.length > 0 &&
@@ -559,7 +514,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     }
   };
 
-  // Load 7TV paints when tab is activated (or warm SWR cache on mount)
   const loadSeventvPaints = async () => {
     const fresh =
       badgesOverlayCache.seventvPaints.length > 0 &&
@@ -606,7 +560,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     }
   };
 
-  // Load chat-client (third-party) badges when tab is activated
   const loadChatClientBadges = async () => {
     const viewerId = currentUser?.user_id ?? null;
     const fresh =
@@ -637,7 +590,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     }
   };
 
-  // Load data when tab changes
   useEffect(() => {
     if (activeTab === '7tv-badges') {
       loadSeventvBadges();
@@ -649,23 +601,18 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     }
   }, [activeTab]);
 
-  // Check if a 7TV badge/image is animated (frameCount > 1)
   const isAnimatedBadge = (badge: SevenTVGlobalBadge): boolean => {
     return badge.images?.some(img => (img.frameCount || 0) > 1) || false;
   };
 
-  // Get best image URL for 7TV badge (prefer animated webp if available)
   const getSeventvBadgeImageUrl = (badge: SevenTVGlobalBadge, preferAnimated = true): string => {
     if (!badge.images || badge.images.length === 0) return '';
     
-    // Prefer webp format (supports animation)
     const webpImages = badge.images.filter(img => img.mime === 'image/webp');
     
-    // Check for animated versions first (frameCount > 1)
     if (preferAnimated) {
       const animatedImages = webpImages.filter(img => (img.frameCount || 0) > 1);
       if (animatedImages.length > 0) {
-        // Get highest scale animated image
         const scale4 = animatedImages.find(img => img.scale === 4);
         const scale3 = animatedImages.find(img => img.scale === 3);
         const scale2 = animatedImages.find(img => img.scale === 2);
@@ -676,7 +623,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
       }
     }
     
-    // Fall back to static highest scale
     const scale4 = webpImages.find(img => img.scale === 4);
     const scale2 = webpImages.find(img => img.scale === 2);
     const scale1 = webpImages.find(img => img.scale === 1);
@@ -684,7 +630,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     return scale4?.url || scale2?.url || scale1?.url || badge.images[0]?.url || '';
   };
 
-  // Check if a 7TV paint is animated (has image layer with frameCount > 1)
   const isAnimatedPaint = (paint: SevenTVGlobalPaint): boolean => {
     if (!paint.data?.layers?.[0]?.ty) return false;
     const layerType = paint.data.layers[0].ty;
@@ -692,14 +637,12 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     return layerType.images.some((img: any) => (img.frameCount || 0) > 1);
   };
 
-  // Get animated paint image URL (prefer animated webp)
   // preferScale: lower = less decode overhead. Use 1 for grid thumbnails, 2-3 for detail modal.
   const getAnimatedPaintImageUrl = (paint: SevenTVGlobalPaint, preferScale: 1 | 2 | 3 | 4 = 4): string | null => {
     if (!paint.data?.layers?.[0]?.ty) return null;
     const layerType = paint.data.layers[0].ty;
     if (layerType.__typename !== 'PaintLayerTypeImage' || !layerType.images) return null;
     
-    // Find animated webp images (frameCount > 1, not containing '_static')
     const animatedImages = layerType.images.filter((img: any) => 
       img.mime === 'image/webp' && 
       (img.frameCount || 0) > 1 && 
@@ -708,12 +651,10 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     
     if (animatedImages.length === 0) return null;
     
-    // Select by preferred scale (lower = less decode overhead for small cards)
     for (let s = preferScale; s >= 1; s--) {
       const match = animatedImages.find((img: any) => img.scale === s);
       if (match?.url) return match.url;
     }
-    // Fallback: try scales above preferred
     for (let s = preferScale + 1; s <= 4; s++) {
       const match = animatedImages.find((img: any) => img.scale === s);
       if (match?.url) return match.url;
@@ -721,11 +662,10 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     return animatedImages[0]?.url || null;
   };
 
-  // Generate CSS gradient from 7TV paint layers
   // preferScale: controls animated image resolution. Use 1 for grid, 2 for detail modal.
   const generatePaintGradient = (paint: SevenTVGlobalPaint, preferScale: 1 | 2 | 3 | 4 = 4): string => {
     if (!paint.data || !paint.data.layers || paint.data.layers.length === 0) {
-      return 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)'; // Default fallback
+      return 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
     }
 
     const layer = paint.data.layers[0];
@@ -733,7 +673,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     
     if (!layerType) return 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
 
-    // Handle different layer types
     if (layerType.__typename === 'PaintLayerTypeSingleColor' && layerType.color) {
       return layerType.color.hex;
     }
@@ -754,7 +693,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     }
 
     if (layerType.__typename === 'PaintLayerTypeImage' && layerType.images?.[0]?.url) {
-      // For image paints, prefer animated webp if available
       const animatedUrl = getAnimatedPaintImageUrl(paint, preferScale);
       return `url(${animatedUrl || layerType.images[0].url})`;
     }
@@ -782,12 +720,10 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
       .join(' ');
   };
 
-  // Check if user has collected a specific badge
   const isCollected = (badge: BadgeWithMetadata): boolean => {
     return ownedKeys.has(`${badge.set_id}/${badge.id}`);
   };
 
-  // Sort 7TV badges based on current sort option
   const sortedSeventvBadges = useMemo(() => {
     const filtered = seventvBadges.filter(badge => 
       !searchQuery || badge.name.toLowerCase().includes(searchQuery.toLowerCase())
@@ -807,13 +743,11 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     });
   }, [seventvBadges, seventvBadgeSortBy, searchQuery]);
 
-  // Sort 7TV paints based on current sort option
   const sortedSeventvPaints = useMemo(() => {
     let filtered = seventvPaints.filter(paint => 
       !searchQuery || paint.name.toLowerCase().includes(searchQuery.toLowerCase())
     );
     
-    // Apply animation filter
     if (seventvPaintFilter === 'animated') {
       filtered = filtered.filter(paint => isAnimatedPaint(paint));
     } else if (seventvPaintFilter === 'static') {
@@ -918,7 +852,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     'survival-cup-4',      // Survival Cup 4
   ]);
 
-  // Check if a badge is a true "global" collectible badge
   const isGlobalCollectibleBadge = (badge: BadgeWithMetadata): boolean => {
     return !channelSpecificBadgeSets.has(badge.set_id);
   };
@@ -932,18 +865,15 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     return badgesWithMetadata.filter((b) => !hidden.has(`${b.set_id}-v${b.id}`.toLowerCase()));
   }, [badgesWithMetadata, hiddenKeys]);
 
-  // Filter badges to only include true global collectibles
   const globalCollectibleBadges = useMemo(() => {
     return listedBadges.filter(isGlobalCollectibleBadge);
   }, [listedBadges]);
 
-  // Count collected global badges
   const collectedCount = useMemo(() => {
     if (ownedKeys.size === 0) return 0;
     return globalCollectibleBadges.filter(badge => isCollected(badge)).length;
   }, [globalCollectibleBadges, ownedKeys]);
 
-  // Total global collectible badges
   const totalGlobalBadges = globalCollectibleBadges.length;
 
 
@@ -970,7 +900,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
       if (cachedBadges && cachedBadges.data && cachedBadges.data.length > 0) {
         Logger.debug('[BadgesOverlay] Found cached badges, loading immediately');
 
-        // Flatten all badge versions
         const flattened = cachedBadges.data.flatMap(set =>
           set.versions.map(version => ({ ...version, set_id: set.set_id } as BadgeWithMetadata))
         );
@@ -1003,20 +932,17 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
         // Fetch any missing metadata in the background, reusing the batch cache we just loaded.
         fetchAllBadgeMetadata(badgesWithPreloadedMetadata, false, allBadgeCache);
 
-        // Check for badges missing metadata (new badges that need BadgeBase data)
         checkAndFetchMissingMetadata();
 
         return;
       }
 
-      // No cache available, fetch from API
       Logger.debug('[BadgesOverlay] No cached badges, fetching from API...');
 
       // Fetch global badges (Rust attaches its own credentials and caches them)
       const response = await invoke<{ data: BadgeSet[] }>('fetch_global_badges');
 
 
-      // Flatten all badge versions
       const flattened = response.data.flatMap(set =>
         set.versions.map(version => ({ ...version, set_id: set.set_id } as BadgeWithMetadata))
       );
@@ -1026,7 +952,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
       setBadgesWithMetadata(flattened);
       badgesShownRef.current = true;
 
-      // Fetch metadata for all badges in the background
       fetchAllBadgeMetadata(flattened, false, allBadgeCache);
     } catch (err) {
       Logger.error('Failed to load badges:', err);
@@ -1037,7 +962,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     }
   };
 
-  // Check for badges that don't have metadata and fetch from BadgeBase
   const checkAndFetchMissingMetadata = async () => {
     try {
       Logger.debug('[BadgesOverlay] Checking for badges missing metadata...');
@@ -1047,7 +971,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
         Logger.debug(`[BadgesOverlay] Found ${missing.length} badges missing metadata, fetching...`);
         setNewBadgesCount(missing.length);
 
-        // Fetch metadata for missing badges in batches
         const batchSize = 5;
         for (let i = 0; i < missing.length; i += batchSize) {
           const batch = missing.slice(i, i + batchSize);
@@ -1061,14 +984,12 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
             )
           );
 
-          // Update progress
           setNewBadgesCount(Math.max(0, missing.length - (i + batchSize)));
         }
 
         Logger.debug('[BadgesOverlay] Finished fetching missing badge metadata');
         setNewBadgesCount(0);
 
-        // Reload metadata to update display
         if (badgesWithMetadata.length > 0) {
           fetchAllBadgeMetadata(badgesWithMetadata);
         }
@@ -1080,7 +1001,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     }
   };
 
-  // Force refresh badges from Twitch API (bypasses cache)
   const forceRefreshBadges = async () => {
     loadStanding(true);
     try {
@@ -1091,22 +1011,18 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
 
       Logger.debug(`[BadgesOverlay] Refreshed ${response.data.length} badge sets from Twitch API`);
 
-      // Log all badge set IDs for debugging
       const badgeSetIds = response.data.map(s => s.set_id);
       Logger.debug('[BadgesOverlay] Badge set IDs received:', badgeSetIds);
 
-      // Count total versions
       const totalVersions = response.data.reduce((acc, set) => acc + set.versions.length, 0);
       Logger.debug(`[BadgesOverlay] Total badge versions: ${totalVersions}`);
 
-      // Log each badge set with its versions
       response.data.forEach(set => {
         Logger.debug(`[BadgesOverlay] Set "${set.set_id}": ${set.versions.length} versions - ${set.versions.map(v => v.title).join(', ')}`);
       });
 
       setCacheAge(0);
 
-      // Flatten all badge versions
       const flattened = response.data.flatMap(set =>
         set.versions.map(version => ({ ...version, set_id: set.set_id } as BadgeWithMetadata))
       );
@@ -1115,10 +1031,8 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
 
       setBadgesWithMetadata(flattened);
 
-      // Fetch metadata for all badges with force=true to bypass cache
       await fetchAllBadgeMetadata(flattened, true);
 
-      // Check for and fetch any new badges that don't have metadata yet
       await checkAndFetchMissingMetadata();
 
     } catch (err) {
@@ -1136,11 +1050,9 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
   ) => {
     setLoadingMetadata(true);
 
-    // First, load ALL badge cache in ONE call (fast batch lookup)
     const metadataCache: Record<string, BadgeMetadata> = {};
     let uncachedBadges: BadgeWithMetadata[] = [];
 
-    // If force refresh, skip cache and fetch all badges fresh
     if (forceRefresh) {
       Logger.debug('[BadgesOverlay] Force refresh requested, fetching ALL badge metadata from BadgeBase...');
       uncachedBadges = [...badgeList];
@@ -1153,7 +1065,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
             cacheType: 'badge',
           }));
 
-        // Map badges to their cache entries
         for (const badge of badgeList) {
           const cacheKey = `metadata:${badge.set_id}-v${badge.id}`;
           const cached = allBadgeCache[cacheKey];
@@ -1170,7 +1081,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
         Logger.debug(`[BadgesOverlay] Found ${Object.keys(metadataCache).length} badges in cache (batch), need to fetch ${uncachedBadges.length} from API`);
       } catch (err) {
         Logger.error('[BadgesOverlay] Failed to batch load cache, falling back to uncached:', err);
-        // If batch load fails, treat all as uncached
         uncachedBadges.push(...badgeList);
       }
 
@@ -1185,9 +1095,8 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
       }
     }
 
-    // Now fetch badges from API (all badges if force refresh, or only uncached badges)
     if (uncachedBadges.length > 0) {
-      const batchSize = 10; // Process 10 badges at a time
+      const batchSize = 10;
 
       for (let i = 0; i < uncachedBadges.length; i += batchSize) {
         const batch = uncachedBadges.slice(i, i + batchSize);
@@ -1202,7 +1111,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
           )
         );
 
-        // Process batch results
         batch.forEach((badge, index) => {
           const result = batchResults[index];
           if (result.status === 'fulfilled') {
@@ -1210,7 +1118,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
           }
         });
 
-        // Update UI after each batch
         const updatedBadges = badgeList.map(badge => ({
           ...badge,
           badgebase_info: metadataCache[`${badge.set_id}/${badge.id}`]
@@ -1222,11 +1129,9 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     setLoadingMetadata(false);
   };
 
-  // Parse usage stats to get numeric value for sorting
   const parseUsageStats = (stats: string | null | undefined): number => {
     if (!stats) return 0;
 
-    // Extract number from strings like "1,234 users seen with this badge" or "None users"
     const match = stats.match(/(\d+(?:,\d+)*)/);
     if (match) {
       return parseInt(match[1].replace(/,/g, ''), 10);
@@ -1247,7 +1152,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     return getBadgeStatus(badge) === 'coming-soon';
   };
 
-  // Sort badges based on selected option - use useMemo to prevent re-sorting on every render.
   // The date orders are Rust's: standing.added[key].order is each badge's place in the one
   // Newest First order the phone wall and the site share, so this only looks it up. While the
   // standing is still loading no badge has a place and they settle by key.
@@ -1259,7 +1163,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     return [...listedBadges].sort((a, b) => {
       switch (sortBy) {
         case 'available': {
-          // Available badges first, then by newest
           const aAvailable = isBadgeAvailable(a) ? 1 : 0;
           const bAvailable = isBadgeAvailable(b) ? 1 : 0;
           if (aAvailable !== bAvailable) {
@@ -1268,7 +1171,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
           return newest(a, b);
         }
         case 'coming-soon': {
-          // Coming soon badges first, then by newest
           const aComingSoon = isBadgeComingSoon(a) ? 1 : 0;
           const bComingSoon = isBadgeComingSoon(b) ? 1 : 0;
           if (aComingSoon !== bComingSoon) {
@@ -1283,13 +1185,11 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
         case 'usage-high': {
           const usageCompare = parseUsageStats(b.badgebase_info?.usage_stats) - parseUsageStats(a.badgebase_info?.usage_stats);
           if (usageCompare !== 0) return usageCompare;
-          // Fallback to stable sort
           return `${a.set_id}-${a.id}`.localeCompare(`${b.set_id}-${b.id}`);
         }
         case 'usage-low': {
           const usageCompare = parseUsageStats(a.badgebase_info?.usage_stats) - parseUsageStats(b.badgebase_info?.usage_stats);
           if (usageCompare !== 0) return usageCompare;
-          // Fallback to stable sort
           return `${a.set_id}-${a.id}`.localeCompare(`${b.set_id}-${b.id}`);
         }
         default:
@@ -1298,9 +1198,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     });
   }, [listedBadges, sortBy, orderStanding]);
 
-  // Search filter for the Twitch tab (the search box previously did nothing
-  // here). Also lets a profile badge click deep-link to a specific Twitch badge
-  // by setting the query to its title.
   const displayedTwitchBadges = useMemo(() => {
     let list = sortedBadges;
     // "Available Now" / "Coming Soon" are filters, not just orderings: narrow the
@@ -1341,7 +1238,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
       transition={{ duration: 0.15 }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-2xl"
     >
-      {/* Hover-sensitive background overlay */}
       <div
         className="absolute inset-0 group-hover:pointer-events-none"
         onClick={onClose}
@@ -1357,10 +1253,8 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
         // it so a badge or atmosphere is seen on neutral glass.
         className="sn-light-off liquid-glass-panel w-[90vw] h-[85vh] max-w-7xl flex flex-col relative z-10 overflow-hidden"
       >
-        {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-borderSubtle">
           <div className="flex items-center gap-4">
-            {/* Tab Navigation */}
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setActiveTab('twitch-badges')}
@@ -1449,7 +1343,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 <span className="text-xs opacity-70">({loadingChatClientBadges ? '...' : chatClientBadges.filter(b => b.provider !== 'bttv').length})</span>
               </button>
 
-              {/* Search Input. Hidden on StreamNook tab (static content, nothing to search) */}
               {activeTab !== 'streamnook' && (
                 <div className="relative ml-auto shrink-0">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textSecondary" />
@@ -1464,10 +1357,8 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
               )}
             </div>
             
-            {/* Collection Counter - shows collected/total for current tab */}
             {isAuthenticated && (
               <>
-                {/* Twitch Badges Counter */}
                 {activeTab === 'twitch-badges' && totalGlobalBadges > 0 && (
                   <div className="flex items-center gap-2 px-3 py-1.5 glass-badge">
                     <Check size={14} className="text-green-400" />
@@ -1482,7 +1373,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                   </div>
                 )}
                 
-                {/* 7TV Badges Counter */}
                 {activeTab === '7tv-badges' && seventvBadges.length > 0 && (
                   <div className="flex items-center gap-2 px-3 py-1.5 glass-badge">
                     <Check size={14} className="text-[#29b6f6]" />
@@ -1497,7 +1387,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                   </div>
                 )}
                 
-                {/* 7TV Paints Counter */}
                 {activeTab === '7tv-paints' && seventvPaints.length > 0 && (
                   <div className="flex items-center gap-2 px-3 py-1.5 glass-badge">
                     <Check size={14} className="text-[#29b6f6]" />
@@ -1512,7 +1401,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                   </div>
                 )}
 
-                {/* Chat Clients Counter */}
                 {activeTab === 'chat-clients' && (() => {
                   const nonBttv = chatClientBadges.filter(b => b.provider !== 'bttv');
                   if (nonBttv.length === 0) return null;
@@ -1539,9 +1427,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
           </Tooltip>
         </div>
 
-        {/* Content */}
         <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
-          {/* ========== TWITCH BADGES TAB ========== */}
           {activeTab === 'twitch-badges' && (
             <>
               {(loading || waitingForDates) && !error && (
@@ -1580,7 +1466,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 />
               )}
 
-              {/* Sort Controls */}
               <div className="flex items-center gap-3 mb-6">
                 <div className="flex items-center gap-2 text-textSecondary">
                   <ArrowUpDown size={16} />
@@ -1683,7 +1568,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 </div>
               )}
 
-              {/* Badge Grid */}
               <div className="grid grid-cols-8 gap-6">
                 {displayedTwitchBadges.map((badge, index) => {
                   const isAvailable = isBadgeAvailable(badge);
@@ -1714,14 +1598,12 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                           loading="lazy"
                         />
                       </div>
-                      {/* Collected indicator - takes priority over other indicators */}
                       {hasCollected && (
                         <div className="absolute -top-1 -right-1 w-6 h-6 rounded-full flex items-center justify-center bg-glass-ink/40 backdrop-blur-md border border-[#d4a84b]/60 shadow-[0_0_15px_rgba(212,168,75,0.4)] overflow-hidden">
                           <div className="absolute inset-0 bg-gradient-to-br from-[#d4a84b]/30 to-transparent pointer-events-none" />
                           <Check size={13} className="text-[#f0d78c] drop-shadow-[0_0_3px_rgba(212,168,75,0.8)] z-10" strokeWidth={2.5} />
                         </div>
                       )}
-                      {/* Status indicators - only show if not collected */}
                       {!hasCollected && isAvailable && (
                         <span className="absolute top-1 right-1 w-2 h-2 bg-green-500 rounded-full animate-pulse sn-decor"></span>
                       )}
@@ -1743,7 +1625,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
             </>
           )}
 
-          {/* ========== 7TV BADGES TAB ========== */}
           {activeTab === '7tv-badges' && (
             <>
               {loadingSeventvBadges && (
@@ -1777,7 +1658,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
 
               {!loadingSeventvBadges && !seventvBadgesError && seventvBadges.length > 0 && (
                 <>
-                  {/* Sort Controls */}
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-textSecondary">Sort:</span>
@@ -1817,7 +1697,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                     </span>
                   </div>
 
-                  {/* Badge Grid */}
                   <div className="grid grid-cols-8 gap-2">
                     {sortedSeventvBadges.map((badge) => {
                     const isOwned = userOwned7TVBadgeIds.has(badge.id);
@@ -1829,7 +1708,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                           isOwned ? 'ring-2 ring-[#29b6f6]/50 bg-[#29b6f6]/10' : ''
                         }`}
                       >
-                        {/* Owned indicator */}
                         {isOwned && (
                           <div className="absolute top-1 right-1 w-5 h-5 bg-[#29b6f6] rounded-full flex items-center justify-center shadow-lg z-10">
                             <Check size={12} className="text-white" />
@@ -1859,7 +1737,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
             </>
           )}
 
-          {/* ========== 7TV PAINTS TAB ========== */}
           {activeTab === '7tv-paints' && (
             <>
               {loadingSeventvPaints && (
@@ -1893,7 +1770,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
 
               {!loadingSeventvPaints && !seventvPaintsError && seventvPaints.length > 0 && (
                 <>
-                  {/* Sort Controls */}
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-textSecondary">Sort:</span>
@@ -1948,10 +1824,8 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                         Least Used
                       </button>
 
-                      {/* Separator */}
                       <div className="w-px h-4 bg-borderSubtle mx-1" />
                       
-                      {/* Filter buttons */}
                       <span className="text-xs text-textSecondary">Filter:</span>
                       <button
                         onClick={() => setSeventvPaintFilter('all')}
@@ -1989,7 +1863,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                     </span>
                   </div>
 
-                  {/* Paint Grid */}
                   <div className="grid grid-cols-6 gap-4">
                     {sortedSeventvPaints.map((paint) => {
                       const isOwned = userOwned7TVPaintIds.has(paint.id);
@@ -2003,7 +1876,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                           }`}
                           style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 100px' }}
                         >
-                          {/* Owned indicator */}
                           {isOwned && (
                             <div className="absolute top-1 right-1 w-5 h-5 bg-[#29b6f6] rounded-full flex items-center justify-center shadow-lg z-10">
                               <Check size={12} className="text-white" />
@@ -2012,7 +1884,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                           <div
                             className="w-full h-14 flex items-center justify-center rounded-lg group-hover:scale-110 transition-transform duration-200 overflow-hidden bg-transparent relative"
                           >
-                            {/* Use CSS background-image approach for ALL paint types per 7TV docs */}
                             <span 
                               className="text-base font-bold px-2 truncate relative"
                               style={{ 
@@ -2042,14 +1913,8 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
             </>
           )}
 
-          {/* StreamNook Tab. The app's own identity badge with static content
-              (description + tier breakdown + viewer's own card if signed in).
-              Not data-driven from any API; the tiers are fixed. */}
           {activeTab === 'streamnook' && (
             <div className="max-w-3xl mx-auto py-6 space-y-8">
-              {/* Identity hero: wordmark + viewer's tier card + subtle blurb.
-                  Identity-related content lives at the top so the page reads
-                  as "who you are in StreamNook" before "what badges exist". */}
               <div className="flex flex-col items-center text-center">
                 <img
                   src={streamNookLogo}
@@ -2070,8 +1935,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 </p>
               </div>
 
-              {/* Sub-tabs: StreamNook's own cosmetics, split into Badges and
-                  Atmospheres, so the top bar keeps one "StreamNook" entry. */}
               <div className="flex justify-center gap-2">
                 <button
                   onClick={() => setSnTab('badges')}
@@ -2087,10 +1950,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 </button>
               </div>
 
-              {/* Cosmetics catalog. Tile style ported verbatim from the Twitch
-                  badges grid above so the two tabs read as the same surface
-                  (gold "collected" treatment + corner Check). The equipped
-                  cosmetic gets an additional accent ring on top of the gold. */}
               {snTab === 'badges' && cosmeticsCatalog.length > 0 && (
                 <div>
                   <p className="text-[11px] text-textSecondary uppercase tracking-[0.28em] font-semibold mb-3 text-center">
@@ -2227,10 +2086,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
             </div>
           )}
 
-          {/* ========== CHAT CLIENTS TAB ========== */}
-          {/* Browsable gallery of third-party chat-client badges (FFZ, BetterTTV,
-              Chatterino, Homies, Chatsen, Chatty, DankChat), grouped into collapsible sections.
-              These are assigned by each client to its devs/donors, so "owned" means
+          {/* Chat-client badges are assigned by each client to its devs and donors, so "owned" means
               the signed-in viewer's Twitch ID is in that badge's user list. */}
           {activeTab === 'bttv' && (
             <>
@@ -2328,7 +2184,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
         </div>
       </motion.div>
 
-      {/* 7TV Badge Detail Modal */}
       {selectedSeventvBadge && createPortal(
         <div 
           className="fixed inset-0 flex items-center justify-center bg-black/80 backdrop-blur-sm"
@@ -2349,7 +2204,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
               </button>
             </div>
             
-            {/* Large badge preview */}
             <div className="flex justify-center mb-6">
               <div className={`w-32 h-32 flex items-center justify-center bg-transparent rounded-xl ${isAnimatedBadge(selectedSeventvBadge) ? 'ring-4 ring-[#29b6f6]/50' : ''}`}>
                 <img
@@ -2360,7 +2214,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
               </div>
             </div>
             
-            {/* Badge info */}
             <div className="space-y-3">
               {selectedSeventvBadge.description && (
                 <div>
@@ -2369,7 +2222,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 </div>
               )}
               
-              {/* Date Added */}
               <div>
                 <span className="text-xs text-textSecondary uppercase tracking-wider">Added</span>
                 <p className="text-textPrimary mt-1">{getFormattedCreationDate(selectedSeventvBadge.id)}</p>
@@ -2387,7 +2239,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
         document.body
       )}
 
-      {/* 7TV Paint Detail Modal */}
       {selectedSeventvPaint && createPortal(
         <div 
           className="fixed inset-0 flex items-center justify-center bg-black/80 backdrop-blur-sm"
@@ -2408,7 +2259,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
               </button>
             </div>
             
-            {/* Large paint preview with user's name */}
             <div className="flex justify-center mb-6">
               <div className="px-8 py-6 bg-transparent rounded-xl">
                 <span 
@@ -2426,13 +2276,11 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
               </div>
             </div>
             
-            {/* Paint gradient preview bar */}
             <div 
               className="h-8 rounded-lg mb-6"
               style={{ background: generatePaintGradient(selectedSeventvPaint, 2) }}
             />
             
-            {/* Paint info */}
             <div className="space-y-3">
               {selectedSeventvPaint.description && (
                 <div>
@@ -2441,13 +2289,11 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 </div>
               )}
               
-              {/* Date Added */}
               <div>
                 <span className="text-xs text-textSecondary uppercase tracking-wider">Added</span>
                 <p className="text-textPrimary mt-1">{getFormattedCreationDate(selectedSeventvPaint.id)}</p>
               </div>
 
-              {/* Usage */}
               {paintUsage.has(selectedSeventvPaint.id) && (
                 <div>
                   <span className="text-xs text-textSecondary uppercase tracking-wider">Usage</span>
@@ -2476,7 +2322,6 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
         document.body
       )}
 
-      {/* Cosmetic Detail Modal */}
       {selectedCosmetic && createPortal(
         (() => {
           const cosmetic = selectedCosmetic;

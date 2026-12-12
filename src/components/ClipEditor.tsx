@@ -14,12 +14,10 @@ import { drag, gripAt, selectionLabel, titleCut, clipTitle, type Grip } from '..
 import { isMainWindow } from '../utils/platform';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from './ui/glazeButtons';
 
-// The clip trim editor. Rust's clip session (`services/clip_session.rs`) owns everything:
-// the footage, the limits, the selection and title it settles, making the clip. This
-// window draws the session and sends what the person does; only the drag runs here, every
-// frame, through the shared trim rule (`utils/clipTrim.ts`). The same editor as the
-// phones': Create clip, the footage with a play mark, the timeline with grips just
-// outside the selection, the title, Create.
+// The clip trim editor. Rust's clip session (`services/clip_session.rs`) owns the
+// footage, limits, selection, title and making the clip. This window draws the
+// session and sends what the person does; only the drag runs here, every frame,
+// through the shared trim rule (`utils/clipTrim.ts`). Same editor as the phones'.
 
 function fmt(t: number): string {
   const s = Math.max(0, t);
@@ -56,7 +54,6 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
   const end = local ? local.end : (view.end ?? 0);
   if (local && local.until > 0 && rev >= local.until) setLocal(null);
 
-  // The title box: seeded from Rust when the editor opens or Rust sets the title itself.
   const [title, setTitle] = useState(view.title);
   const [seededSeq, setSeededSeq] = useState(view.titleSeq);
   if (view.titleSeq !== seededSeq) {
@@ -126,7 +123,6 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
 
   const close = useCallback(() => closeClip(id), [id]);
 
-  // Esc closes (never while an input method is composing).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.isComposing) close();
@@ -207,7 +203,6 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
     seek(d.grip === 'end' ? en : s);
   };
 
-  // Plays just the selection: from its start, pausing at its end. Pressed again, pauses.
   const stopAt = useRef<(() => void) | null>(null);
   const toggleSelection = () => {
     const v = videoRef.current;
@@ -400,7 +395,6 @@ function ClipEditorInner({ view }: { view: ClipSessionView }) {
 
         {view.phase !== 'failed' && (
           <div className="px-4 pb-4 pt-3">
-            {/* The surface takes the pointer a grip's reach beyond the track at both ends. */}
             <div
               onPointerDown={onSurfaceDown}
               onPointerMove={onSurfaceMove}

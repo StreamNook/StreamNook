@@ -1,5 +1,3 @@
-// Run with: npm test
-//
 // SN-299 source pins (Guard: each catches a later edit and may pass on a tree
 // without the feature). Hover pause lives in the chat list; its owners carry
 // only the named edits, every auto-scroll site reads both gates, and nothing

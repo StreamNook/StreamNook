@@ -1,6 +1,5 @@
-// Default Twitch-style channel points icon. Shared so the points menu, chat
-// redemption rows, and anywhere else showing a cost all render the same glyph
-// when a channel hasn't set a custom points icon.
+// Default Twitch-style channel points icon, shared by every surface showing a
+// cost when a channel hasn't set a custom points icon.
 export const ChannelPointsIcon = ({ className = '', size = 14 }: { className?: string; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
     <path d="M12 5v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Z"></path>

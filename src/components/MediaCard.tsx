@@ -13,13 +13,8 @@ import { ClampedTitle } from './home/CardHovers';
 /**
  * The one card every clip and VOD in the app is drawn with: Home's Continue
  * Watching rail and category Clips / Videos grids, and a channel profile's
- * Clips / Videos tabs.
- *
- * Shape: built like the live stream cards: a 16:9 picture in a 6px frame with concentric corners, its
- * chips (what kind it is, views or time left, how long) at the same 6px inset,
- * a watched track in the gap under it, and the text 10px from the card's edge.
- * The body is only what it is called and who made it. The hover affordance is
- * the live cards' own: the picture grows out to the card's edges.
+ * Clips / Videos tabs. Shaped like the live stream cards, with the same hover:
+ * the picture grows out to the card's edges.
  */
 
 export type { MediaKind };
@@ -39,7 +34,6 @@ export interface MediaCardChannel {
   /** The channel's 7TV cosmetics id, so its 7TV picture can stand in for
    *  `avatarUrl`. */
   sevenTvId?: string | null;
-  /** Twitch partner: draws the verified mark after the name. */
   partner?: boolean;
 }
 
@@ -61,7 +55,6 @@ export interface MediaCardProps {
   /** Top-right of the thumbnail: a reaction count, a dismiss button. */
   topRight?: ReactNode;
   channel: MediaCardChannel;
-  /** Optional click handler on the channel avatar/name to open their profile (SN-766). */
   onChannelClick?: () => void;
   /** Right end of the channel row, typically the date. */
   trailing?: ReactNode;
@@ -175,9 +168,8 @@ export function MediaCard({
 
       {/* 10px from the card's edge (6px frame + 4px), the live cards' text. */}
       <div className="mt-1 px-1 pb-1 space-y-0.5 min-w-0">
-        {/* One line, always: the title is the least stable thing on the card,
-            and letting it wrap is what used to push the category off. When the
-            line cuts it, hovering shows the whole title. */}
+        {/* One line, always: a wrapping title would push the category off. When
+            the line cuts it, hovering shows the whole title. */}
         <ClampedTitle
           title={title}
           className="text-textPrimary font-medium text-sm line-clamp-1 min-h-5 transition-colors group-hover/card:text-accent"

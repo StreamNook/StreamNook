@@ -1,8 +1,7 @@
 // @vitest-environment node
 // The phone's Chat settings reach its chat: a change is saved to Rust as a
-// patch and kept in the store, and the real chat list and rows (the ones the
-// Android app draws) render what the store holds. Rows read the store through
-// selectors, so a change shows on an open chat without reopening it.
+// patch and kept in the store, and the real chat list and rows render what the
+// store holds, so a change shows on an open chat without reopening it.
 import { describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => {
@@ -38,7 +37,6 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke, convertFileSrc: (p: string) => 
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(() => Promise.resolve(() => {})), emit: vi.fn() }));
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ label: 'main' }) }));
 vi.mock('@tauri-apps/api/webviewWindow', () => ({ WebviewWindow: class {}, getCurrentWebviewWindow: () => ({ label: 'main' }) }));
-// The Android app's render path.
 vi.mock('../utils/platform', async (original) => ({ ...(await original<typeof import('../utils/platform')>()), IS_MOBILE: true }));
 // Moderator line steps come from an external store with no server snapshot;
 // they play no part in how rows look here.
@@ -156,7 +154,6 @@ describe('the chat draws what the Chat page set', () => {
     expect(renderList({}, {})).toContain(raidRow);
     expect(renderList({}, { hidden_provider_events: ['twitch:raid'] })).not.toContain(raidRow);
     expect(renderList({}, { hidden_provider_events: ['kick:raid'] })).toContain(raidRow);
-    // The ordinary rows around it stay either way.
     expect(renderList({}, { hidden_provider_events: ['twitch:raid'] })).toContain('data-message-id="b"');
   });
 });

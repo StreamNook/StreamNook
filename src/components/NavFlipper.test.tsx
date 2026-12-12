@@ -33,7 +33,6 @@ let root: Root | null = null;
 let host: HTMLElement;
 
 const forwardLabelFor = async (exited: TwitchCategory | null) => {
-  // Home is up on the browse tab, and the category the person stepped back out of waits to be re-entered.
   useAppStore.setState({
     isHomeActive: true,
     streamUrl: null,
@@ -68,7 +67,6 @@ afterEach(async () => {
 
 describe('the forward step back into a category', () => {
   it('says "Back to category" for a copy that has no name yet', async () => {
-    // Without the fallback this reads "Back to " and nothing after it.
     expect(await forwardLabelFor({ id: '509658', name: '', box_art_url: '' })).toBe('Back to category');
   });
 
@@ -97,7 +95,6 @@ describe('the Tag page steps (SN-298)', () => {
   };
 
   it('back is on the Tag page and names where it lands', async () => {
-    // Fails without the tag step: the flipper hid on the Tag page.
     const [back] = await draw({
       homeActiveTab: 'tag',
       homeTagPage: ['Speedrun'],
@@ -125,7 +122,6 @@ describe('the Tag page steps (SN-298)', () => {
   });
 
   it('forward re-enters the tagged streams from where back landed', async () => {
-    // Fails without the forward step: the Tag page could not be re-entered.
     const [, forward] = await draw({
       homeActiveTab: 'recommended',
       homeLastExitedTag: { tags: ['Speedrun'], from: { tab: 'recommended', category: null } },

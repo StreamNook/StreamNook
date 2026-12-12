@@ -1,9 +1,6 @@
-// Slug -> Vite-resolved asset URL for cosmetic badges.
-//
-// The Supabase `cosmetics.asset_path` column is the source of truth for which
-// file goes with which slug, but the actual bundling of the image into the
-// build happens here so Vite can fingerprint the URL. When a new cosmetic is
-// added to the catalog, drop the asset under src/assets and add a line here.
+// Slug -> Vite-resolved asset URL for cosmetic badges. The Supabase
+// `cosmetics.asset_path` column says which file goes with which slug; bundling
+// happens here so Vite can fingerprint the URL.
 
 import defaultBadge from '../assets/streamnook-logo-128.webp';
 import supporterBadge from '../assets/streamnook-badge-gold-128.webp';

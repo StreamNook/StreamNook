@@ -72,7 +72,6 @@ afterEach(() => {
 
 describe('StreamTagChips', () => {
   it('every chip and "+N" take clicks; the line itself does not', async () => {
-    // Fails without pointer-events-auto: under VideoPlayer's pointer-events-none overlay the chips draw but take no click.
     await draw(['English', 'Chill', 'Speedrun', 'DropsEnabled']);
     expect(chips()).toHaveLength(2);
     expect(more()?.textContent).toBe('+2');
@@ -81,7 +80,6 @@ describe('StreamTagChips', () => {
   });
 
   it('a chip opens its tag, keeps the click from the player and lets go of focus', async () => {
-    // Fails without stopPropagation: the click also toggles the player under the overlay.
     await draw(['English', 'Chill']);
     const chip = chips()[0];
     expect(chip.getAttribute('aria-label')).toBe('Show streams tagged English');
@@ -95,7 +93,6 @@ describe('StreamTagChips', () => {
   });
 
   it('"+N" expands in place, and an equal new array keeps it expanded', async () => {
-    // Fails with identity-keyed resets: each minute's viewer update collapsed an expanded line.
     await draw(['English', 'Chill', 'Speedrun', 'DropsEnabled']);
     await act(async () => {
       more()!.click();

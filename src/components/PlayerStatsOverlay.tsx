@@ -10,9 +10,10 @@ import { SOLO_STREAM_ID } from '../utils/linkAdapt';
 
 // Live playback stats overlay (the "behind live" + FPS readout). Reads hls.js
 // and the <video> element directly each second while open, so it costs nothing
-// when collapsed. "Behind live" is the playhead's distance from the live edge. On the
-// LL-HLS-origin path it's `hls.latency` (the gap to the newest real part the origin
-// serves — honest because only parts with bytes are listed, no phantom-future edge).
+// when collapsed.
+
+// On the LL-HLS-origin path "behind live" is `hls.latency` (the gap to the newest
+// real part the origin serves, honest because only parts with bytes are listed).
 // PROGRAM-DATE-TIME is deliberately NOT the primary source: Twitch's PDT base is not
 // reliable wall-clock and varies per stream, so `now - PDT` could read ~0 (clamped) or
 // wildly high. PDT/edge remain fallbacks for non-LL streams without a usable latency.
@@ -149,7 +150,6 @@ function Row({ label, value, valueClass }: { label: string; value: string; value
 interface Props {
   hlsRef: RefObject<Hls | null>;
   videoRef: RefObject<HTMLVideoElement | null>;
-  /** Whether the panel is open. Toggled from the Plyr settings menu's "Stats" item. */
   open: boolean;
   onToggle: () => void;
   onGoLive: () => void;
@@ -267,7 +267,6 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
     return () => window.removeEventListener('resize', reclamp);
   }, [open]);
 
-  // Opened from the Plyr settings menu ("Stats"); closed via the panel's X.
   if (!open) return null;
 
   const sourceLabel = adSource ? statsSourceLabel(adSource, liveStatus) : null;
@@ -305,8 +304,6 @@ const PlayerStatsOverlay = ({ hlsRef, videoRef, open, onToggle, onGoLive, adSour
           </button>
         </div>
 
-        {/* Behind-live is the headline metric, so it leads as a large readout
-            instead of one more row in the list. */}
         <div className="flex items-end justify-between mb-3">
           <span className="text-[10px] uppercase tracking-wider text-textSecondary">Behind live</span>
           <span className={`text-2xl font-semibold tabular-nums leading-none ${latencyClass(metrics.latency, metrics.syncTarget)}`}>

@@ -273,16 +273,10 @@ import { openBadgeInfo } from '../stores/badgeSpotlightStore';
 import { twitchRowBadgeRef, type TwitchRowBadgeInfo } from '../utils/badgeSpotlight';
 import { ListeningStrip } from './chat/ListeningStrip';
 
-/** Lets ChatWidget render against a caller-supplied channel instead of the
- *  AppStore's currentStream — same pattern as the MultiNook synthesis branch
- *  below, but driven by a prop rather than a separate store. Used by the
- *  StreamNook MultiChat popout window. When this prop is set it takes
+/** Renders against a caller-supplied channel (the MultiChat popout). Takes
  *  precedence over both `currentStream` and the MultiNook active slot.
- *
- *  Required fields (`user_login`, `user_id`) are chat-essential. Everything
- *  else is optional; the popout polls Helix for the rest (viewer count,
- *  uptime, title, game) and threads it through so the stream-view chrome
- *  (header counters, About panel, etc.) renders real values, not zeros. */
+ *  `user_login` and `user_id` are required; the rest is optional and fills the
+ *  stream-view chrome (header counters, About panel) with real values, not zeros. */
 export interface ChatWidgetChannelOverride {
   user_login: string;
   user_id: string;
@@ -315,8 +309,6 @@ export interface ChatWidgetChannelOverride {
   header_tucked?: boolean;
 }
 
-/** The live numbers, one object: viewers (opening the viewers list on Twitch)
- *  and uptime, whose text the widget's own tick writes into `uptimeSpanRef`. */
 function ChatHeaderStats({
   showViewers,
   showUptime,
@@ -346,7 +338,6 @@ function ChatHeaderStats({
     >
       {showViewers && viewerCount !== null && (
         viewersButton ? (
-          // The count opens the viewers list, as on twitch.tv.
           <Tooltip content={viewersOpen ? 'Back to chat' : 'See who is watching'} side="bottom">
             <button
               type="button"
@@ -450,11 +441,9 @@ const EMPTY_EMOTE_SET = Object.freeze({
   youtube: [],
 }) as unknown as EmoteSet;
 
-// C7 checkpoint B: the message-list subtree owns its own per-channel chat
-// subscription. While the parent still holds its own subscription this is
-// behavior-identical; checkpoint C cuts the parent's per-flush subscription so
-// only this panel re-renders on message traffic. Replay mode has no live
-// slice, so the parent passes the replay snapshot through as an override.
+// The message-list subtree owns its own per-channel chat subscription, so only
+// this panel re-renders on message traffic. Replay mode has no live slice, so
+// the parent passes the replay snapshot through as an override.
 interface ChatMessagesPanelSource {
   messages: (string | BackendChatMessage)[];
   renderToken: number;
@@ -462,7 +451,6 @@ interface ChatMessagesPanelSource {
   clearedUserContexts: Map<string, { context: ModerationContext; affectedMessageIds: Set<string> }>;
 }
 
-/** The reply thread open over the composer: which thread, read from which chat. */
 export interface OpenReplyThread {
   rootId: string;
   parentId: string;
@@ -615,7 +603,6 @@ interface ChatMessagesPanelProps {
   processedIdsRef: React.RefObject<Set<string>>;
   messagesRef: React.RefObject<(string | BackendChatMessage)[]>;
   visibleMessagesRef: React.RefObject<(string | BackendChatMessage)[]>;
-  /** Replay-mode snapshot; null in live mode. */
   override: ChatMessagesPanelSource | null;
   isPaused: boolean;
   onPauseIntent: (opts?: { deliberate?: boolean; unseen?: number }) => void;
@@ -637,7 +624,6 @@ interface ChatMessagesPanelProps {
   isModerator?: boolean;
   broadcasterId?: string;
   hoveringRef: React.RefObject<boolean>;
-  /** Saved filter id: show only rows the Rust rule engine stamped with it. */
   filterId?: string | null;
   surfaceId?: string;
   isRowHiddenRef?: React.RefObject<((m: BackendChatMessage) => boolean) | null>;
@@ -721,8 +707,6 @@ const ChatMessagesPanel = ({
 }: ChatMessagesPanelProps) => {
   const live = useChannelChat(override ? null : channelKey);
   const src: ChatMessagesPanelSource = override ?? live;
-  // The join's history answered: an empty room has no recent messages (rather
-  // than still waiting for them).
   const historyLoaded = useChannelChatMeta(override ? null : channelKey).historyLoaded;
   // A saved filter narrows this pane to rows the Rust rule engine stamped
   // with its id (metadata.filter_ids). Render-time only, so switching the
@@ -811,12 +795,10 @@ const ChatMessagesPanel = ({
     disabled: Boolean(isReplay || isPaused),
   });
   const addUser = useChatUserStore((state) => state.addUser);
-  /** Consecutive Twitch messages seen with no source-room-id tag. Drives the
-   *  shared-chat session-end detection below. */
   const sharedChatQuietRef = useRef(0);
 
   // Keyboard moderation reads the visible messages synchronously through this
-  // ref; the panel owns the snapshot now, so it keeps the ref fresh.
+  // ref; the panel keeps it fresh.
   useEffect(() => {
     messagesRef.current = src.messages;
   }, [src.messages, src.renderToken, messagesRef]);
@@ -829,8 +811,6 @@ const ChatMessagesPanel = ({
     if (isRowHiddenRef) isRowHiddenRef.current = isRowHidden;
   }, [isRowHidden, isRowHiddenRef]);
 
-  // Process new messages for user history tracking.
-  //
   // Extract the message id CHEAPLY (regex on raw IRC tags, or the object's
   // `id`) and check processedMessageIdsRef BEFORE calling the far more
   // expensive parseMessage. Parsing the whole capped array on every render
@@ -841,7 +821,6 @@ const ChatMessagesPanel = ({
     const currentIds = new Set<string>();
 
     for (const message of src.messages) {
-      // Cheap ID extraction first, no full parse.
       let msgId: string | undefined;
       if (typeof message === 'string') {
         const m = message.match(/(?:^@|;)id=([^;\s]+)/);
@@ -852,7 +831,7 @@ const ChatMessagesPanel = ({
 
       if (msgId) {
         currentIds.add(msgId);
-        if (seen.has(msgId)) continue; // Already processed — skip the parse + side effects.
+        if (seen.has(msgId)) continue;
         seen.add(msgId);
       }
 
@@ -872,7 +851,6 @@ const ChatMessagesPanel = ({
           displayName = parsed.tags.get('display-name') || parsed.username;
           userColor = parsed.color;
         } else {
-          // Backend message object
           parsed = parseMessage(message);
           userId = message.tags['user-id'] || message.user_id;
           username = message.username;
@@ -1164,13 +1142,11 @@ const ChatWidgetInner = ({
   // `provider:channel` slice and every Twitch-only effect early-returns on it.
   const provider: ProviderId = channelOverride?.provider ?? 'twitch';
   const isTwitch = provider === 'twitch';
-  // The main window, whether watching Twitch (no override) or a provider stream
-  // (override tagged `context: 'main'`). MultiChat popouts are the other case.
   const isMainSurface = !channelOverride || channelOverride.context === 'main';
 
-  // Message-source seam (the only structural change). Both hooks ALWAYS run
-  // (rules-of-hooks); we select by provider. Twitch -> `chat` IS the existing
-  // useTwitchChat() result, byte-identical. A provider -> read its already-
+  // Message-source seam. Both hooks ALWAYS run
+  // (rules-of-hooks); we select by provider. Twitch -> `chat` IS the
+  // useTwitchChat() result. A provider -> read its already-
   // connected slice (the MultiChat add-source flow connected it) and stub the
   // Twitch-only actions (connect is a no-op; send is read-only until OAuth).
   const twitchChat = useTwitchChat();
@@ -1178,7 +1154,7 @@ const ChatWidgetInner = ({
     !isTwitch && channelOverride ? makeKey(provider, channelOverride.user_login.toLowerCase()) : null;
   const providerMeta = useChannelChatMeta(providerKey);
   // Hoisted out of the memo below so their identities survive a flush. The memo
-  // now recomputes on every renderToken bump, so functions declared inline in it
+  // recomputes on every renderToken bump, so functions declared inline in it
   // would churn per frame and destabilize everything downstream (setChatPaused
   // depends on setPaused, and the message list's handlers depend on that).
   const providerConnectChat = useCallback(async () => {}, []);
@@ -1233,8 +1209,6 @@ const ChatWidgetInner = ({
     },
     [providerKey],
   );
-  // Meta + actions only: the panel owns the per-flush snapshot now, so the
-  // provider path no longer routes messages through the parent at all.
   const providerChat = useMemo(
     () => ({
       connectChat: providerConnectChat,
@@ -1279,11 +1253,8 @@ const ChatWidgetInner = ({
   const chat = isVodReplay && chatMode === 'replay' ? replayChat : isTwitch ? twitchChat : providerChat;
   const { connectChat, sendMessage, isConnected, setPaused: setBufferPaused, roomState, userBadges } = chat;
 
-  // Kick sending requires a connected Kick account (OAuth). Poll the state so the
-  // composer enables right after the user connects.
-  // Connection state comes from the shared store, which is event-driven. This
-  // used to be a 5s `kick_is_connected` poll PER PANE, reading a pure in-memory
-  // bool that only ever changes when the user connects or disconnects.
+  // Kick sending requires a connected Kick account (OAuth). Connection state
+  // comes from the shared store, which is event-driven.
   const kickConnected = usePlatformAccountStore((s) => provider === 'kick' && s.kick.connected);
   // Set when StreamNook signed you out of Twitch itself: Twitch sends wait on a
   // new sign-in, and the composer says so instead of swallowing input.
@@ -1295,8 +1266,7 @@ const ChatWidgetInner = ({
   const kickAccountName = usePlatformAccountStore((s) =>
     provider === 'kick' && s.kick.connected ? (s.kick.name?.toLowerCase() ?? null) : null,
   );
-  // YouTube sending + moderation drive the webview-session login. Poll connection so
-  // the composer enables right after connecting.
+  // YouTube sending + moderation drive the webview-session login.
   const youtubeConnected = usePlatformAccountStore(
     (s) => provider === 'youtube' && s.youtube.connected,
   );
@@ -1390,7 +1360,6 @@ const ChatWidgetInner = ({
   // may treat a switch between them as leaving a channel.
   const dockChats = useChatDockStore((s) => s.chats);
   const dockHeld = isMainSurface && dockChats.length > 0 && !isMultiNookActive;
-  // The dock as a row of tabs under the header instead of the capsule's list.
   const dockTabs = useAppStore((s) => s.settings.chat_design?.chat_dock_switcher === 'tabs') && dockHeld;
   const dockSwitcherFloor = useDockSwitcherFloor();
   const { activeChatChannelId, slots } = useMultiNookChatFocus(!!channelOverride);
@@ -1453,13 +1422,10 @@ const ChatWidgetInner = ({
     return rawCurrentStream;
   }, [channelOverride, rawCurrentStream, isMultiNookActive, activeChatChannelId, slots]);
 
-  // Kick has no USERSTATE, so derive our role from our OWN messages: if one of
-  // them (matched by the connected Kick username) carries a moderator/broadcaster
-  // badge, we can moderate this channel. Covers both the broadcaster and mods.
-  // Kick has no USERSTATE; the panel's per-new-message loop spots our own
-  // moderator/broadcaster badge and reports it once (sticky until the channel
-  // changes). Equivalent to the old whole-buffer memo: the loop sees every
-  // buffered and backfilled message exactly once.
+  // Kick has no USERSTATE, so derive our role from our OWN messages: the
+  // panel's per-new-message loop spots our moderator/broadcaster badge (matched
+  // by the connected Kick username) and reports it once, sticky until the
+  // channel changes.
   const [kickModDetected, setKickModDetected] = useState(false);
   const onKickModeratorDetected = useCallback(() => setKickModDetected(true), []);
   // Our Twitch badges for the channel this pane SHOWS. `userBadges` from the
@@ -1497,7 +1463,6 @@ const ChatWidgetInner = ({
     return /(?:^|,)(?:moderator|broadcaster)\//.test(ownTwitchBadges);
   }, [provider, youtubeCanModerate, isTwitch, kickModDetected, kickCanModerate, ownTwitchBadges]);
   
-  // UI state
   const [messageInput, setMessageInput] = useState('');
   // Put text in the box and the caret at its end (the cheer bar's remove and
   // a refused cheer coming back).
@@ -1551,7 +1516,6 @@ const ChatWidgetInner = ({
   useEffect(() => {
     useStreamerMode.getState().start();
   }, []);
-  // Ctrl+F search bar over the Rust-owned history ring (chat/ChatSearchBar).
   const [searchOpen, setSearchOpen] = useState(false);
   const searchOpenRef = useRef(false);
   useEffect(() => {
@@ -1569,7 +1533,6 @@ const ChatWidgetInner = ({
     },
     [onFilterIdChange],
   );
-  // Mod-room status reported up by ModRoomPane so the header can show it.
   const [modRoomStatus, setModRoomStatus] = useState<{
     memberCount: number;
     encrypted: boolean;
@@ -1615,7 +1578,6 @@ const ChatWidgetInner = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modRoomEligible, currentStream?.user_id]);
 
-  // Unread/mention counts for the badge on the Mods toggle.
   const modRoomUnread = useModRoomStore((s) =>
     currentStream ? s.sessions[currentStream.user_id]?.unread ?? 0 : 0,
   );
@@ -1739,7 +1701,7 @@ const ChatWidgetInner = ({
   }, [provider, providerKey, channelOverride?.user_login, providerMeta.isConnected, showEmotePicker]);
   const emotes = useMemo(() => {
     if (provider !== 'youtube') return baseEmotes;
-    // `baseEmotes` now carries the channel's 7TV set (fetched like Kick's), but
+    // `baseEmotes` carries the channel's 7TV set (fetched like Kick's), but
     // it is still null while that fetch is in flight or when the channel has no
     // set at all. Falling back to an empty base rather than returning null is
     // what keeps the picker rendering, since YouTube's own emoji live in
@@ -1764,7 +1726,6 @@ const ChatWidgetInner = ({
   }, [provider, providerKey]);
 
 
-  // Shared swapping-smiley state for the emote-picker trigger.
   const smiley = useSwappingSmiley();
   const [isLoadingEmotes, setIsLoadingEmotes] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -1801,9 +1762,8 @@ const ChatWidgetInner = ({
     [channelOverride],
   );
   const lastResumeTimeRef = useRef<number>(0);
-  const lastNavigationTimeRef = useRef<number>(0); // Track scrollToMessage navigation
+  const lastNavigationTimeRef = useRef<number>(0);
 
-  // ---- Pause: single source of truth ----------------------------------------
   // `isPaused` (above) is the one authority for paused state. The store's
   // buffer-pause flag is a strict mirror, written ONLY through the single
   // mutator below, so the two can never disagree. Every pause/resume in this
@@ -1821,8 +1781,8 @@ const ChatWidgetInner = ({
   //     non-repeating transitions (channel switch, message navigation, the
   //     Resume button).
   const isPausedRef = useRef(isPaused);
-  // This pane's own list glide; a window-wide slot used to belong to whichever
-  // list mounted last, so Resume in one MultiChat pane glided another.
+  // This pane's own list glide: a window-wide slot would belong to whichever
+  // list mounted last, so Resume in one MultiChat pane would glide another.
   const listScrollToBottomRef = useRef<(() => void) | null>(null);
   // Hover pause (SN-299): the list answers whether it still draws a row a jump
   // wants (scrollToMessage), and the in-window user card holds a hover-paused
@@ -2061,8 +2021,7 @@ const ChatWidgetInner = ({
   // Profile-card history is the only consumer; bound the tracked chatters so a
   // big channel session can't retain parsed messages for thousands of users.
   // Source rooms whose badges were already prefetched this channel session -
-  // shared-chat detection runs incrementally per NEW message (it used to
-  // rescan the whole buffer every flush).
+  // shared-chat detection runs incrementally per NEW message.
   const sharedRoomsSeenRef = useRef<Set<string>>(new Set());
   const connectedChannelRef = useRef<string | null>(null);
   // Tracks the room_id we connected with so we can detect a late-arriving
@@ -2074,17 +2033,14 @@ const ChatWidgetInner = ({
   // replay↔live flip doesn't re-join on every effect run.
   const liveJoinedRef = useRef<string | null>(null);
 
-  // Warm up badge cache on mount (non-blocking, runs before messages render)
   useEffect(() => {
     initializeBadgeImageCache();
   }, []);
   // Track which messages we've already processed (parsed, added to user
-  // history, sent to chatUserStore). Previously used an integer high-water
-  // mark via `lastProcessedCountRef`, but that silently broke once the
-  // messages array rolled past the store cap (slice(N>length) returns empty,
-  // skipping all new messages). Using a Set of processed IDs is correct
-  // regardless of array rotation and is naturally bounded by `messages.length`
-  // because we prune entries no longer present.
+  // history, sent to chatUserStore). A Set of processed IDs stays correct
+  // however the array rotates past the store cap (an integer high-water mark
+  // skips every new message once slice(N>length) returns empty), and is bounded
+  // by `messages.length` because we prune entries no longer present.
   const processedMessageIdsRef = useRef<Set<string>>(new Set());
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
   // Keyboard moderation: the message focused via J/K (a persistent ring, distinct
@@ -2163,7 +2119,6 @@ const ChatWidgetInner = ({
     [setComposerText],
   );
 
-  // @ mention autocomplete state
   const [showMentionAutocomplete, setShowMentionAutocomplete] = useState(false);
   const [mentionQuery, setMentionQuery] = useState('');
   const [mentionSelectedIndex, setMentionSelectedIndex] = useState(0);
@@ -2174,7 +2129,6 @@ const ChatWidgetInner = ({
   // once per chatter, so on a busy channel that was a constant re-render storm.
   const { addUser, getMatchingUsers, clearUsers } = useChatUserStore.getState();
 
-  // / command autocomplete state
   const [showCommandAutocomplete, setShowCommandAutocomplete] = useState(false);
   const [commandSelectedIndex, setCommandSelectedIndex] = useState(0);
   const [matchingCommands, setMatchingCommands] = useState<CommandDefinition[]>([]);
@@ -2336,11 +2290,9 @@ const ChatWidgetInner = ({
   const [historyIndex, setHistoryIndex] = useState(-1);
   const MAX_SENT_HISTORY = 100;
 
-  // Dynamically compute if the current input is a valid, fully-formed command
   const commandState = useMemo(() => {
     if (!messageInput.startsWith('/')) return { isCommand: false, isValid: false, definition: null };
     
-    // Check if it's purely a slash
     if (messageInput.trim() === '/') return { isCommand: true, isValid: false, definition: null };
 
     const parts = messageInput.split(' ');
@@ -2349,11 +2301,9 @@ const ChatWidgetInner = ({
     const definition = COMMAND_DEFINITIONS.find(c => c.name === cmdName);
     if (!definition) return { isCommand: true, isValid: false, definition: null };
     
-    // Count required arguments (those wrapped in <>)
     const usageParts = definition.usage.split(' ').slice(1);
     const requiredArgsCount = usageParts.filter(p => p.startsWith('<') && p.endsWith('>')).length;
     
-    // Parse how many arguments the user has provided
     const providedArgsCount = parts.slice(1).filter(p => p.trim() !== '').length;
     
     return {
@@ -2406,13 +2356,11 @@ const ChatWidgetInner = ({
     };
   };
 
-  // Resub notification state
   const [resubNotification, setResubNotification] = useState<ResubNotification | null>(null);
   const [isResubMode, setIsResubMode] = useState(false);
   const [includeStreak, setIncludeStreak] = useState(false);
   const [resubDismissed, setResubDismissed] = useState(false);
 
-  // Watch streak state
   const [watchStreak, setWatchStreak] = useState<WatchStreakMilestone | null>(null);
   const [isWatchStreakMode, setIsWatchStreakMode] = useState(false);
   const [watchStreakDismissed, setWatchStreakDismissed] = useState(false);
@@ -2421,12 +2369,10 @@ const ChatWidgetInner = ({
   const [streakFeedback, setStreakFeedback] = useState<'shared' | 'failed' | null>(null);
   const [resubFeedback, setResubFeedback] = useState<'shared' | 'failed' | null>(null);
 
-  // Drops automation state
   const [dropsCampaign, setDropsCampaign] = useState<{ id: string; name: string; game_name: string } | null>(null);
   const [isDropProgressing, setIsDropProgressing] = useState(false);
   const [isLoadingDrops, setIsLoadingDrops] = useState(false);
 
-  // Channel points state
   const [channelPoints, setChannelPoints] = useState<number | null>(null);
   // Bonus-chest claim for the actively watched channel. When auto-claim is on
   // Rust collects it silently; when off a clickable chest surfaces on the
@@ -2442,7 +2388,6 @@ const ChatWidgetInner = ({
   const [customPointsName, setCustomPointsName] = useState<string | null>(null);
   const [customPointsIconUrl, setCustomPointsIconUrl] = useState<string | null>(null);
 
-  // Pinned chat state (the pin shape lives with chat/PinnedBar).
   const [pinnedMessages, setPinnedMessages] = useState<PinnedMessage[]>([]);
   // The scrollbar's pinned marks find their rows by these ids.
   const pinnedIds = useMemo(
@@ -2482,7 +2427,6 @@ const ChatWidgetInner = ({
   );
 
 
-  // Dynamic chat privileges based on IRC badge context & room state
   const isSubOnly = roomState?.subsOnly || false;
   const isBroadcaster = currentUser?.login && currentStream?.user_login && currentUser.login.toLowerCase() === currentStream.user_login.toLowerCase();
   // Rust's verdict when it has worded the room (`blocked`, as the phone reads
@@ -2548,8 +2492,7 @@ const ChatWidgetInner = ({
     if (!active || active === document.body) inputRef.current?.focus({ preventScroll: true });
   }, [isInputDisabled]);
   // The length label counts characters as a person does: an emoji is one, not
-  // the two UTF-16 units `.length` counts, so an emoji line no longer reads
-  // over the limit early.
+  // the two UTF-16 units `.length` counts.
   const composerLength = useMemo(() => Array.from(messageInput).length, [messageInput]);
   // A chat nothing can be sent to (a VOD's recorded chat, a platform with no
   // send path) shows no composer at all, as on both phones: nothing explains
@@ -2606,15 +2549,11 @@ const ChatWidgetInner = ({
   // Dry run of the /nuke being typed, so you see the blast radius before you
   // commit to it. Deliberately a count in ChatWidget's own state rendered above
   // the input: it never reaches ChatMessageList, so typing can't re-render the
-  // message rows. Highlighting the matches in chat would, which is why that is
-  // a separate piece of work rather than part of this.
+  // message rows.
   const [nukePreview, setNukePreview] = useState<
     { messages: number; users: number; action: string } | null
   >(null);
 
-  // Poll / prediction builder above the message box: the stream manager's
-  // builder (Rust says who may start one). /poll and /prediction open it
-  // through the event handled beside the rest of the stream manager below.
   const [composerKind, setComposerKind] = useState<'poll' | 'prediction' | null>(null);
 
   useEffect(() => {
@@ -2651,7 +2590,6 @@ const ChatWidgetInner = ({
     };
   }, [messageInput, currentStream?.user_login, isModerator]);
 
-  // Messages to render
   // Panel wiring: the live key mirrors the acquisition keys used by
   // connectChat; replay mode passes the replay snapshot through since it has
   // no live slice. This is the only parent-side touch of message data, and it
@@ -2660,8 +2598,6 @@ const ChatWidgetInner = ({
     ? currentStream?.user_login?.toLowerCase() ?? null
     : providerKey;
 
-  // --- Combined chat -------------------------------------------------------
-  //
   // The streamer's other platforms merged into this one panel. Off by default
   // and inert when off: `useBlendCompanions` invokes nothing, `blendSources` is
   // a module-level constant so the merge's memo never re-runs, and
@@ -2992,7 +2928,6 @@ const ChatWidgetInner = ({
     void forceRefreshCosmetics(selfId)
       .then((c) => {
         const sel = (c?.paints || []).find((p: any) => p?.selected);
-        // TEMP DIAGNOSTIC [selfpaint]
         Logger.debug('[selfpaint] connect-resolve', {
           selfId,
           paintCount: c?.paints?.length ?? 0,
@@ -3006,9 +2941,8 @@ const ChatWidgetInner = ({
   // Viewer count, channel points and pinned messages come from the Rust
   // channel-state service: one watch per channel per window, Rust polls each
   // section on its own cadence (viewers as one Helix batch for every watched
-  // channel) and emits only on change. The three JS timers that lived here,
-  // and the Helix call the page used to make with credentials handed over by
-  // Rust, are gone. Non-Twitch viewer counts still ride the provider override.
+  // channel) and emits only on change. Non-Twitch viewer counts ride the
+  // provider override.
   const channelStateLogin = isTwitch ? (currentStream?.user_login?.toLowerCase() ?? null) : null;
   const channelState = useChannelState(channelStateLogin);
   useEffect(() => {
@@ -3136,7 +3070,6 @@ const ChatWidgetInner = ({
     if (currentStream?.user_login && connectedChannelRef.current !== currentStream.user_login) {
       connectedChannelRef.current = currentStream.user_login;
       connectedRoomIdRef.current = currentStream.user_id || null;
-      // Reset pause state when switching channels - ensures chat starts anchored to bottom
       setChatPaused(false, { force: true });
       mountTimeRef.current = Date.now(); // Reset grace period on channel switch
       // Pass roomId (user_id) to enable fetching recent messages from IVR API.
@@ -3164,24 +3097,19 @@ const ChatWidgetInner = ({
           Logger.warn('[ChatWidget] Failed to clear Rust user history:', err)
         );
       }
-      // Reset channel points when switching channels
       setChannelPoints(null);
       setCustomPointsName(null);
       setCustomPointsIconUrl(null);
       setShowChannelPointsMenu(false);
-      // Reset resub notification state when switching channels
       setResubNotification(null);
       setIsResubMode(false);
       setIncludeStreak(false);
       setResubDismissed(false);
-      // Reset watch streak state when switching channels
       setWatchStreak(null);
       setIsWatchStreakMode(false);
       setWatchStreakDismissed(false);
-      // Reset pinned chat state when switching channels
       setPinnedMessages([]);
       setPinnedPicked(null);
-      // Reset to chat view when switching channels
       setActiveView('chat');
       
       // MultiNook moved the chat to another tile: drop the banner of the train
@@ -3229,14 +3157,12 @@ const ChatWidgetInner = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isVodReplay, currentStream?.user_login, currentStream?.user_id]);
 
-  // Force unpause chat when returning from About view
   useEffect(() => {
     if (activeView === 'chat') {
       // Re-trigger the scroll stabilization grace period so the sudden remount
       // doesn't falsely trigger a user scroll-up event
       mountTimeRef.current = Date.now();
       
-      // Small delay to let the chat container remount before interacting with it
       const timer = setTimeout(() => {
         setChatPaused(false, { force: true, scrollToBottom: true });
       }, 50);
@@ -3244,14 +3170,13 @@ const ChatWidgetInner = ({
     }
   }, [activeView, setChatPaused]);
 
-  // Fetch channel points for current channel using direct GQL query with retry logic
   const fetchChannelPoints = useCallback(async () => {
     if (!isTwitch || !channelStateLogin) return;
     await refreshChannelState(channelStateLogin, 'points');
   }, [isTwitch, channelStateLogin]);
   // Points arrive through the channel-state store; mirror them into the
   // local state the header, the tooltip and the claim flow already read. A
-  // null / disabled answer clears everything, as the old parser did.
+  // null / disabled answer clears everything.
   useEffect(() => {
     if (!isTwitch || channelState?.points_at == null) return;
     const points = channelState.points;
@@ -3463,10 +3388,9 @@ const ChatWidgetInner = ({
     };
   }, [watchStreak?.milestone_id, watchStreakDismissed, isTwitch, currentMediaType, channelOverride, currentStream?.user_id]);
 
-  // Fetch pinned chat messages for current channel. Pins change rarely; the
-  // 5s cadence was over-aggressive. 30s + visibility-gating means a tray-
-  // backgrounded window stops polling, and a visible window catches pins
-  // within half a minute of them being set.
+  // Pins change rarely: 30s + visibility-gating means a tray-backgrounded
+  // window stops polling, and a visible window catches pins within half a
+  // minute of them being set.
   const fetchPinnedMessages = useCallback(async () => {
     if (!isTwitch || !channelStateLogin) {
       if (isTwitch) setPinnedMessages([]);
@@ -3509,10 +3433,8 @@ const ChatWidgetInner = ({
       }
       setIsLoadingDrops(true);
       try {
-        // Get active drop campaigns (not inventory - we want all active campaigns)
         const campaigns = await invoke<Array<{ id: string; name: string; game_name: string; game_id: string }>>('get_active_drop_campaigns');
         if (campaigns && campaigns.length > 0) {
-          // Find active campaign matching current game
           const gameName = currentStream.game_name.toLowerCase();
           const matchingCampaign = campaigns.find(
             campaign => campaign.game_name?.toLowerCase() === gameName
@@ -3939,7 +3861,6 @@ const ChatWidgetInner = ({
     openBadgeInfo(twitchRowBadgeRef(badgeKey, badgeInfo));
   }, []);
 
-  // Helper function to scroll to a specific message by ID
   // Uses container-aware scrolling to avoid scrolling the entire document
   // which can cause the title bar to disappear in Tauri apps with custom decorations
   const scrollToMessage = useCallback((messageId: string, options?: { highlight?: boolean; align?: 'start' | 'center' | 'end' | 'auto' }) => {
@@ -3963,14 +3884,10 @@ const ChatWidgetInner = ({
     // Mark navigation start time to prevent auto-resume from snapping back to bottom
     lastNavigationTimeRef.current = Date.now();
 
-    // Set highlight immediately if requested
     if (highlight) {
       setHighlightedMessageId(messageId);
     }
 
-    // Use container-aware scrolling instead of scrollIntoView
-    // scrollIntoView can cause the entire document to scroll in WebViews,
-    // which makes the title bar disappear in Tauri apps with custom decorations
     // Scoped to this widget: a MultiChat split can show the same channel in two
     // panes, and a document-wide lookup would scroll whichever came first.
     // Escaped because provider message ids are not guaranteed selector-safe.
@@ -3979,7 +3896,6 @@ const ChatWidgetInner = ({
         `[data-message-id="${CSS.escape(messageId)}"]`,
       ) as HTMLElement | null;
       if (element) {
-        // Find the scrollable chat container (ChatMessageList's container)
         const container = element.closest('.overflow-y-auto') as HTMLElement | null;
         if (container) {
           // The list's top is covered by the floating stack: land below it.
@@ -3993,7 +3909,6 @@ const ChatWidgetInner = ({
             inset: listSpacerRef.current,
           });
 
-          // Smooth scroll to the target position
           container.scrollTo({
             top: targetScrollTop,
             behavior: 'smooth'
@@ -4008,7 +3923,6 @@ const ChatWidgetInner = ({
       }
     });
 
-    // Clear highlight after animation completes
     if (highlight) {
       setTimeout(() => setHighlightedMessageId(null), 2000);
     }
@@ -4346,7 +4260,6 @@ const ChatWidgetInner = ({
     [scrollToMessage],
   );
 
-  // ---- Mentions --------------------------------------------------------------
   // The rooms this chat shows (the slice keys the paused counter totals, which
   // are Rust's room keys). The main chat reports them as on screen, and any
   // chat showing a mention's room takes its jump: scroll to the message and
@@ -4481,7 +4394,6 @@ const ChatWidgetInner = ({
     [mentionRooms, getMessageId],
   );
 
-  // ---- Keyboard moderation controller --------------------------------------
   // Bridges the global keybinding engine to this chat. Only the primary chat
   // (no channelOverride) drives keyboard moderation; popout/MultiNook instances
   // opt out so they never clobber the single registered controller.
@@ -4639,7 +4551,7 @@ const ChatWidgetInner = ({
       // component when the cache populates; we still receive the set here
       // for the downstream owner-name + favorite-emote effects.
       const emoteSet = await ensureChannelEmotes(channelName, channelId ?? '', provider);
-      setIsLoadingEmotes(false); // Clear loading state immediately after emotes arrive
+      setIsLoadingEmotes(false);
 
       // Proactively warm the on-disk cache for the WHOLE set at the size it will
       // render, stream-politely (same single-serial, idle-scheduled queue as
@@ -4811,9 +4723,6 @@ const ChatWidgetInner = ({
       // What actually went out, so the next repeat flips the other way.
       if (!pendingKey) lastSentRef.current.set(channelKey, messageToSend.trimEnd());
 
-      // Push the sent text onto the arrow-key recall history. De-dupe against
-      // the immediately-previous entry and cap the buffer. Reset the navigation
-      // cursor so the next ArrowUp starts from this newest message.
       const trimmedForHistory = messageInput.trim();
       if (trimmedForHistory) {
         const hist = sentHistoryRef.current;
@@ -4865,7 +4774,6 @@ const ChatWidgetInner = ({
         setComposerCaret(0);
         setShowEmotePicker(false);
         setReplyingTo(null);
-        // Reset textarea height after sending
         if (inputRef.current) {
           inputRef.current.style.height = '36px';
         }
@@ -4916,7 +4824,6 @@ const ChatWidgetInner = ({
           return;
         }
 
-        // Intercept slash commands
         if (messageToSend.startsWith('/')) {
           // The profile can still be on its way (a session kept through a
           // network failure at launch): the line then goes without one.
@@ -4977,9 +4884,7 @@ const ChatWidgetInner = ({
         }
 
         // Badges come from the IRC USERSTATE cached inside useTwitchChat
-        // (populated on channel JOIN). The previous per-send Helix round-trip
-        // returned a strictly inferior subset (no tenure, no mod/VIP/etc), so
-        // it's intentionally gone.
+        // (populated on channel JOIN).
         // If a linked secondary account is selected in the picker, send as it.
         const senderAccount = secondarySender
           ? { userId: secondarySender.user_id, login: secondarySender.login, displayName: secondarySender.display_name }
@@ -5134,7 +5039,6 @@ const ChatWidgetInner = ({
     // An IME composing owns every key until it commits: Enter confirms the
     // candidate (it must not send or pick a suggestion), arrows walk candidates.
     if (isImeComposing(e)) return;
-    // Emote list navigation.
     if (emoteList) {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -5181,7 +5085,6 @@ const ChatWidgetInner = ({
       }
     }
 
-    // Handle autocomplete navigation when visible
     if (showMentionAutocomplete) {
       const commandArg = mentionStartPosition !== null && messageInput.charAt(mentionStartPosition) === ' ';
       const matchingUsers = mentionMatches(mentionQuery, commandArg);
@@ -5227,7 +5130,6 @@ const ChatWidgetInner = ({
       }
     }
     
-    // Handle command autocomplete navigation when visible
     if (showCommandAutocomplete) {
       if (e.key === 'ArrowUp') {
         e.preventDefault();
@@ -5392,7 +5294,6 @@ const ChatWidgetInner = ({
     }
   };
 
-  // Auto-resize textarea whenever messageInput or matched chat font size changes
   const matchChatFontSize = !IS_MOBILE && (settings.chat_input?.match_chat_font_size ?? false);
   const composerFontSizePx = matchChatFontSize
     ? Math.max(11, Math.min(28, effectiveChat.chatDesign?.font_size ?? 14))
@@ -5422,7 +5323,6 @@ const ChatWidgetInner = ({
     textarea.style.overflow = newHeight >= maxHeight ? 'auto' : 'hidden';
   }, [messageInput, composerFontSizePx]);
 
-  // Handle input changes and detect @ mentions
   // The composer's insert-at-caret, for uploads that finish after a render.
   const insertTextRef = useRef<(text: string) => void>(() => {});
   // Paste an image -> Rust uploads it to the chosen host -> the link goes in
@@ -5592,15 +5492,12 @@ const ChatWidgetInner = ({
       }
     }
 
-    // Check for Command Autocomplete (slash commands)
     const isCommand = value.startsWith('/');
     if (isCommand) {
-      // Find space to determine if we are still typing the command or the arguments
       const firstSpaceIndex = value.indexOf(' ');
       
       if (firstSpaceIndex === -1 && value.length > 0) {
-        // Still typing the command itself
-        const query = value.slice(1).toLowerCase(); // remove '/'
+        const query = value.slice(1).toLowerCase();
         
         const matches = commandMatchesFor(query);
         setMatchingCommands(matches);
@@ -5608,11 +5505,9 @@ const ChatWidgetInner = ({
         setShowCommandAutocomplete(matches.length > 0);
         setCommandSelectedIndex(0);
 
-        // don't show mention autocomplete
         setShowMentionAutocomplete(false);
         return;
       } else {
-        // We've typed past the command name (there's a space).
         const cmdName = value.substring(1, firstSpaceIndex).toLowerCase();
 
         // Guided /remind flow: keep the command popup open and walk the user
@@ -5638,7 +5533,6 @@ const ChatWidgetInner = ({
           flowReplaceFromRef.current = null;
         }
 
-        // Detect if we are typing a command parameter that expects a username
         const cmdDef = COMMAND_DEFINITIONS.find(c => c.name.toLowerCase() === cmdName);
 
         if (cmdDef && (cmdDef.usage.includes('<username>') || cmdDef.usage.includes('[username]'))) {
@@ -5661,16 +5555,13 @@ const ChatWidgetInner = ({
       setShowCommandAutocomplete(false);
     }
 
-    // Find the @ trigger before cursor
     const textBeforeCursor = value.slice(0, cursorPos);
     const lastAtIndex = textBeforeCursor.lastIndexOf('@');
     
     if (lastAtIndex !== -1) {
-      // Check if there's a space between @ and cursor (if so, not a mention)
       const textAfterAt = textBeforeCursor.slice(lastAtIndex + 1);
       const hasSpace = textAfterAt.includes(' ');
       
-      // Also check if @ is at start or preceded by whitespace
       const charBeforeAt = lastAtIndex > 0 ? textBeforeCursor[lastAtIndex - 1] : ' ';
       const isValidStart = /\s/.test(charBeforeAt) || lastAtIndex === 0;
       
@@ -5680,14 +5571,12 @@ const ChatWidgetInner = ({
         setMentionStartPosition(lastAtIndex);
         setMentionSelectedIndex(0);
 
-        // Only show autocomplete if we have matches
         const matches = mentionMatches(query, false);
         setShowMentionAutocomplete(matches.length > 0);
         return;
       }
     }
 
-    // No valid @ trigger found
     setShowMentionAutocomplete(false);
     setMentionQuery('');
     setMentionStartPosition(null);
@@ -5743,7 +5632,6 @@ const ChatWidgetInner = ({
     preFillCommandRef.current = preFillCommand;
   }, [preFillCommand]);
 
-  // Insert a command at the current slash position
   // Roll the input into the /remind flow's next step (or close the popup when
   // there's nothing left to suggest). Shared by the two insert paths below.
   const advanceRemindFlow = useCallback((newValue: string) => {
@@ -5809,7 +5697,6 @@ const ChatWidgetInner = ({
     }, 0);
   }, [messageInput, advanceRemindFlow]);
 
-  // Insert a mention at the current trigger position
   const insertMention = useCallback((user: { username: string; displayName: string }) => {
     if (mentionStartPosition === null) return;
     
@@ -5829,14 +5716,12 @@ const ChatWidgetInner = ({
     const newValue = `${beforeMention}${prefix}${mentionText} ${afterMention}`;
     setMessageInput(newValue);
 
-    // Hide autocomplete
     setShowMentionAutocomplete(false);
     setMentionQuery('');
     setMentionStartPosition(null);
 
-    // Focus and set cursor position after the inserted mention
     inputRef.current?.focus({ preventScroll: true });
-    const newCursorPos = beforeMention.length + mentionText.length + 2; // +2 for @ and space
+    const newCursorPos = beforeMention.length + mentionText.length + 2;
     setTimeout(() => {
       inputRef.current?.setSelectionRange(newCursorPos, newCursorPos);
     }, 0);
@@ -5916,7 +5801,6 @@ const ChatWidgetInner = ({
       const match = matches[index];
       const before = value.slice(0, originalStart);
       const after = value.slice(originalStart + prevLen);
-      // Only add a trailing space if there isn't already one immediately after.
       const addTrailingSpace = after.length === 0 || after[0] !== ' ';
       const replacement = (match.insertText ?? match.name) + (addTrailingSpace ? ' ' : '');
       const newValue = before + replacement + after;
@@ -5961,7 +5845,7 @@ const ChatWidgetInner = ({
     if (!textarea) return false;
     const value = textarea.value;
     const cursor = textarea.selectionStart ?? value.length;
-    if (textarea.selectionEnd !== cursor) return false; // active selection -> bail
+    if (textarea.selectionEnd !== cursor) return false;
 
     if (
       emoteTabState &&
@@ -6193,13 +6077,9 @@ const ChatWidgetInner = ({
     // The name's row, taken before the await: the in-window card holds a
     // hover-paused list until it closes.
     const anchor = event.target instanceof Element ? event.target : null;
-    // Placement lives in openProfilePopup, which is the single implementation. This
-    // used to hand-roll its own copy that added the main window's PHYSICAL position
-    // to the click's LOGICAL clientX and passed the result as a logical window
-    // coordinate — so on a scaled monitor Tauri multiplied the already-inflated
-    // number by the scale factor again and threw the card onto whatever display sat
-    // to the right. The shared helper converts units properly and clamps the card
-    // inside the monitor the cursor is actually on.
+    // Placement lives in openProfilePopup, the single implementation: it
+    // converts physical and logical units properly and clamps the card inside
+    // the monitor the cursor is actually on.
     const opened = await openProfilePopup({
       userId,
       username,
@@ -6255,7 +6135,6 @@ const ChatWidgetInner = ({
   const handleListScroll = useCallback((distanceToBottom: number, isUserScroll: boolean) => {
     // A viewer's own scroll ends a search jump's claim on the list.
     if (isUserScroll) searchJumpRef.current = null;
-    // Debug logging - to be removed after verification
     if (isUserScroll && distanceToBottom > 150) {
       Logger.debug('[ChatWidget] Potential Pause Trigger:', { distanceToBottom, isUserScroll, isPaused });
     }
@@ -6671,8 +6550,8 @@ const ChatWidgetInner = ({
           more={topStack.more}
           onBottom={setStackBottom}
         >
-          {/* The hype train is the first card of the stack, under the header
-              (no longer inside it), and stays mounted on every view. */}
+          {/* The hype train is the first card of the stack, under the header,
+              and stays mounted on every view. */}
           <HypeStackCard
             trains={showHypeTrain ? hypeTrains : NO_TRAINS}
             stack={topStack.control.hype}
@@ -6778,7 +6657,6 @@ const ChatWidgetInner = ({
             clearAfterMs={confettiClearAfter}
           />
         )}
-        {/* Chat header - transforms when Hype Train active */}
         {/* While the dock's tab row is unfolded the header rises above the pinned
             message (z-15) and the poll stack (z-40): the unfolded lines live
             inside the header's own stacking context and could not otherwise
@@ -6831,7 +6709,6 @@ const ChatWidgetInner = ({
           <div className={`pointer-events-auto px-3 py-1.5 border-b backdrop-blur-ultra shadow-[0_8px_18px_-12px_rgba(0,0,0,0.7)] ${
             isSharedChat && !currentHypeTrain ? 'iridescent-border' : 'border-borderSubtle'
           }`} style={{ backgroundColor: 'color-mix(in srgb, var(--color-background) calc(100% - 10% * var(--glass-strength, 1)), transparent)' }}>
-          {/* Stream-info header, always visible; the top row */}
           <div className="relative z-10">
               <div
                 ref={setHeaderRowEl}
@@ -6846,9 +6723,6 @@ const ChatWidgetInner = ({
                 {channelOverride && !isMainSurface && (
                   <ProviderLogo provider={channelOverride.provider ?? 'twitch'} size={13} className="flex-shrink-0" />
                 )}
-                {/* Chat status label. The STREAM CHAT <-> ABOUT carousel toggle was
-                    retired: the channel About is now reached by scrolling down on
-                    the player (ChannelAboutReveal). */}
                 <AnimatePresence mode="wait" initial={false}>
                   {activeView === 'modroom' ? (
                     <motion.div
@@ -7140,7 +7014,6 @@ const ChatWidgetInner = ({
                   )}
                 </div>
               </div>
-              {/* Pinned messages are now rendered in a floating modal outside the header */}
           </div>
           {/* The dock's tab row, right under the stream-info row, on the shelf. */}
           {dockTabs && <ChatDockTabs />}
@@ -7265,7 +7138,6 @@ const ChatWidgetInner = ({
             )}
           </div>
         )}
-        {/* Chat messages area - flex-1 to take remaining space */}
         {activeView === 'chat' && (
           <ChatMessagesPanel
             channelKey={panelChannelKey}
@@ -7610,7 +7482,6 @@ const ChatWidgetInner = ({
                 {/* Input container with emoji button inset on the left and
                     the room's chat-mode chip inset on the right. */}
                 <div className="sn-composer-field relative flex-1 min-w-0 flex items-center">
-                  {/* @ Mention Autocomplete */}
                   {showMentionAutocomplete && (
                     <MentionAutocomplete
                       users={mentionMatches(
@@ -7643,7 +7514,6 @@ const ChatWidgetInner = ({
                       />
                     )}
                   </AnimatePresence>
-                  {/* Emote tab completion carousel */}
                   <AnimatePresence>
                     {emoteTabState && !emoteList && !showMentionAutocomplete && !showCommandAutocomplete && (
                       <EmoteAutocomplete
@@ -7889,10 +7759,9 @@ const ChatWidgetInner = ({
                 override at all) or watching a provider stream in the main window
                 (`context: 'main'`). In a MultiChat popout sign-in lives in Account
                 Connections, so the chat space stays clean. */}
-            {/* Both chips run the SAME connect the Accounts panel runs. This used
-                to call `kick_connect` directly, which takes the OAuth token and
-                nothing else — so connecting from here left you "Connected" with a
-                permanently empty Following list and no way to find out why. */}
+            {/* Both chips run the SAME connect the Accounts panel runs: `kick_connect`
+                alone takes only the OAuth token, which would leave you "Connected"
+                with a permanently empty Following list. */}
             {isMainSurface && provider === 'kick' && !kickConnected && (
               <div className="mt-2 flex justify-end">
                 <PlatformAccountChip

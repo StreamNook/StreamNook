@@ -47,17 +47,10 @@ const SIZES = {
 } as const;
 
 /**
- * Which platforms the All view searches and suggests from, inside the search
- * bar. Closed, the platforms that are on sit as a stack of coins; a short
- * hover (or a click, which keeps it open) fans every platform out of the
- * stack, and a press turns one on or off. At least one stays on. The choice
- * is Rust's (`set_suggest_platforms`), so the sidebar's Recommended list and
- * Home's Discover grid follow it too.
- *
- * `onChange` hears each press: the platforms now off, and the one turned back
- * on (null when one was turned off), so results on screen can follow.
- * `align="end"` is for a stack at a row's right end (the sidebar's Recommended
- * header): the logos fan out leftward, staying inside the row.
+ * Which platforms the All view searches and suggests from. At least one stays on. The choice
+ * is Rust's (`set_suggest_platforms`), so the sidebar's Recommended list and Home's Discover
+ * grid follow it too. `onChange` gets the platforms now off and the one turned back on (null
+ * when one was turned off).
  */
 export function PlatformStackPicker({
   onChange,

@@ -43,11 +43,8 @@ import { createElement } from 'react';
 import ChatMessage from './ChatMessage';
 import { useAppStore } from '../stores/AppStore';
 
-// The emote hover preview opens through the Tooltip, which clones the emote's
-// element to add its hover and focus props. 8.8.16 wrapped every chat emote in
-// a component that drew its <img> without them, so no emote ever showed its
-// preview. A text tooltip also names its child (aria-label), which a static
-// render can see: the name reaching the <img> proves the Tooltip's props do.
+// A text tooltip names its child (aria-label), which a static render can see:
+// the name reaching the <img> proves the Tooltip's props do.
 function render(segments: unknown[]): string {
   const initial = useAppStore.getInitialState() as unknown as { settings: Record<string, unknown> };
   initial.settings.chat_design = { link_previews: false, compact_emote_tooltips: true };

@@ -111,8 +111,6 @@ interface ChatLogsResult {
   mod_logs_status: ModLogsStatus;
 }
 
-/** One stat row, rendered only when there is a value. Keeps the platform panels
- *  from growing empty cells for data a platform doesn't publish. */
 const ProviderStatRow = ({ label, value }: { label: string; value: string | null }) =>
   value ? (
     <div className="flex items-baseline justify-between gap-3 text-[11px]">
@@ -243,7 +241,6 @@ interface SevenTVCosmetics {
   profile_picture?: SevenTvPicture | null;
 }
 
-// v4 API Paint structure with layers
 interface SevenTVPaint {
   id: string;
   name: string;
@@ -366,7 +363,6 @@ const RoleActionButton = ({
   );
 };
 
-/** Muted "(6y ago)" appended to an absolute date, when the user wants both. */
 const RelativeSuffix = ({ iso, show }: { iso: string | null | undefined; show: boolean }) => {
   if (!show || !iso) return null;
   return <span className="ml-1 text-textSecondary font-normal">({formatRelative(iso)})</span>;
@@ -401,14 +397,6 @@ interface NicknameEditorProps {
   twitchColor: string;
 }
 
-// Normalize whatever shape the IRC color comes in as into a valid #RRGGBB
-// hex string that <input type="color"> will accept. Empty / malformed input
-// falls back to Twitch's default purple.
-// The free, universal StreamNook badge (is_default in the cosmetics catalog).
-// StreamNookBadge renders this as its fallback when a member has no cosmetic
-// explicitly equipped, so the inactive-thumbnail list must exclude it to avoid
-// rendering the same Member badge twice.
-
 /** The in-app card's width, and a StreamNook member's wider card. Must match
  *  the `w-[440px]` / `w-[760px]` on the card root and the popout window sizes
  *  in utils/openProfilePopup.ts. */
@@ -430,9 +418,7 @@ function normalizeHex(input: string | null | undefined): string {
 // isn't lowercase: the BTTV Pro badge is tagged 'BTTV' on the client so that
 // `${provider}:${id}` reproduces BTTV_PRO_LOADOUT_KEY, which is already persisted
 // in members' loadouts as "BTTV:bttv-pro" and can't be renamed without orphaning
-// it. We group the badges under these per-provider headers instead of one flat
-// "Other" pile so each badge keeps its provenance, mirroring the Attainables
-// "Chat Clients" gallery. Any provider not listed here falls through to a
+// it. Any provider not listed here falls through to a
 // catch-all "Other" group, so a new Rust-side provider can't silently vanish.
 // In the fixed provider order chat draws badges in (Rust's THIRD_PARTY_ORDER).
 const THIRD_PARTY_PROVIDER_GROUPS: { key: string; label: string }[] = [
@@ -453,7 +439,6 @@ const THIRD_PARTY_PROVIDER_GROUPS: { key: string; label: string }[] = [
 const providerGroupKey = (provider: unknown): string =>
   typeof provider === 'string' ? provider.toLowerCase() : '';
 
-// Inline editor for the nickname + color overrides we expose on each user.
 // Follows the stored override, so a popout card that is still loading settings
 // shows the saved nickname once they arrive, and an edit made in another window
 // shows up here. Nickname saves on blur or Enter; color saves on the native
@@ -476,7 +461,6 @@ const NicknameEditor: React.FC<NicknameEditorProps> = ({ userId, username, displ
   const pickerValue = normalizeHex(savedColor || twitchColor);
   const hasColorOverride = savedColor.trim().length > 0;
 
-  // A different chatter starts fresh from what is stored for them.
   useEffect(() => {
     setIsEditing(false);
     setDraft(storedNickname);
@@ -541,7 +525,6 @@ const NicknameEditor: React.FC<NicknameEditorProps> = ({ userId, username, displ
 
   return (
     <div className="space-y-1">
-      {/* Nickname row */}
       {!isEditing ? (
         <div className="flex items-center gap-2 px-1 py-1 text-xs text-textSecondary">
           <span className="text-textMuted">Nickname:</span>
@@ -600,7 +583,6 @@ const NicknameEditor: React.FC<NicknameEditorProps> = ({ userId, username, displ
         </div>
       )}
 
-      {/* Color row */}
       <div className="flex items-center gap-2 px-1 py-1 text-xs text-textSecondary">
         <span className="text-textMuted">Color:</span>
         <input
@@ -732,7 +714,6 @@ const UserProfileCard = ({
   const [early, setEarly] = useState<{ userId: string; twitch?: TwitchUserProfile; seventv?: SevenTVCosmetics }>({ userId: '' });
   const earlyTwitch = early.userId === userId ? early.twitch ?? null : null;
   const earlySeventv = early.userId === userId ? early.seventv ?? null : null;
-  // Which chatter's Twitch profile has fully settled (both halves answered).
   const [settledFor, setSettledFor] = useState<string | null>(null);
   // What chat already resolved for this chatter (the worn paint and 7TV
   // badge), so the name is painted on the first frame.
@@ -763,9 +744,7 @@ const UserProfileCard = ({
   // Which rows this card shows. Subscribed (not a one-shot read) so toggling a
   // row in Settings updates an open card.
   const cardPrefs = useAppStore((s) => s.settings.user_card);
-  // The viewer's badge order (SN-296): the badge panel's groups follow it.
   const badgeRank = useBadgeOrder();
-  // Pronouns (opt-in) and the private note, both served by Rust.
   const [pronouns, setPronouns] = useState<string | null>(null);
   useEffect(() => {
     if (!cardPrefs?.show_pronouns || !username) return;
@@ -875,10 +854,9 @@ const UserProfileCard = ({
   const [historicalMessages, setHistoricalMessages] = useState<{ timestamp: string; content: string; id?: string }[]>([]);
   const [historicalLoading, setHistoricalLoading] = useState(false);
   const [deepLoading, setDeepLoading] = useState(false);
-  // Fetch guard as a REF, not state: if it were state and in the effect's deps,
-  // setting it would re-run the effect, whose cleanup sets `cancelled = true`,
-  // which then discards the in-flight fetch result. (That was the bug where deep
-  // history loaded but never rendered.) A ref set doesn't trigger a re-render.
+  // Fetch guard as a REF, not state: as state in the effect's deps, setting it
+  // would re-run the effect, whose cleanup sets `cancelled = true` and discards
+  // the in-flight fetch result.
   const historicalAttemptedRef = useRef(false);
   const [historicalChannelLogged, setHistoricalChannelLogged] = useState(true);
   // Why Twitch's own deep archive contributed what it did. Twitch only serves it
@@ -887,11 +865,7 @@ const UserProfileCard = ({
   // loud — otherwise a bare panel reads as StreamNook being broken.
   const [modLogsStatus, setModLogsStatus] = useState<ModLogsStatus | null>(null);
 
-  // Re-render when the StreamNook registry updates so the #N chip appears as soon as it loads
   useSyncExternalStore(subscribeStreamNookRegistryVersion, getStreamNookRegistryVersion, getStreamNookRegistryVersion);
-  // Re-render when the cosmetics registry updates so this user's owned-but-not-active
-  // StreamNook badges appear / refresh as ownership changes (e.g. a grant from a
-  // streamnook.app purchase lands while the popup is open).
   useSyncExternalStore(subscribeCosmeticsVersion, getCosmeticsVersion, getCosmeticsVersion);
   // `userId` is the id ON THE CHATTER'S PLATFORM, and `provider` says which. For
   // a Kick chatter that is a bare Kick number, from the same range Twitch ids
@@ -925,15 +899,13 @@ const UserProfileCard = ({
   // number (MemberReveal); clicking it opens this.
   const isMemberCard = isStreamNookMember && !!cardMemberId;
   const memberView = useMemberProfile(isMemberCard ? cardMemberId : null, profilePreview, !!profilePreview);
-  // An equipped frame is the member card's border (see ProfileFrame).
   const frameUrl = useProfileFrameUrl(isMemberCard ? cardMemberId : null);
   const framed = isMemberCard && !!frameUrl;
   // The <StreamNookBadge> slot below always renders the member's PRIMARY mark:
   // their active cosmetic when it has art (bundled or cloud-served, the same
   // resolution StreamNookBadge uses), otherwise the default "StreamNook Member"
   // badge. Whatever that slot shows must be excluded from the other thumbnails,
-  // or it renders twice (the double-Member-badge bug for members who never
-  // equipped one).
+  // or it renders twice.
   const shownPrimarySlug =
     activeStreamNookSlug && resolveCosmeticAsset(getCosmeticBySlug(activeStreamNookSlug), { chatSize: true })
       ? activeStreamNookSlug
@@ -968,13 +940,10 @@ const UserProfileCard = ({
   const [cardPosition, setCardPosition] = useState({ x: 0, y: 0 });
   const cardRef = useRef<HTMLDivElement>(null);
 
-  // Scroll-driven collapsing header. As the body scrolls, the banner shrinks +
-  // darkens and the avatar scales down and tucks up toward the now-compact
-  // header, so it gives way to content instead of staying fixed. Pure
-  // framer-motion useScroll -> useTransform (GPU transforms + one animated
-  // height, no scroll listeners). The expanded (scrollY 0) values are pinned to
-  // the original layout so nothing changes until you actually scroll, and
-  // prefers-reduced-motion keeps everything in the expanded state.
+  // Scroll-driven collapsing header: the banner shrinks and darkens and the avatar
+  // tucks up so the header gives way to content. The expanded (scrollY 0) values
+  // are pinned to the original layout so nothing changes until you actually scroll,
+  // and prefers-reduced-motion keeps everything in the expanded state.
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   // Whether the message timeline is pinned to the newest entry. True while the
   // user is at/near the bottom so live messages keep it scrolled to the latest;
@@ -982,7 +951,7 @@ const UserProfileCard = ({
   const stickBottomRef = useRef(true);
   const prefersReducedMotion = useReducedMotion();
   const { scrollY } = useScroll({ container: scrollBodyRef });
-  const HEADER_COLLAPSE_PX = 90; // body scroll distance to fully collapse
+  const HEADER_COLLAPSE_PX = 90;
   // Collapse runs off a single 0->1 progress so two triggers can share it: the
   // body scrolling, and the recent-messages view opening (which forces a full
   // collapse so the message list gets the room — the avatar no longer overhangs
@@ -998,7 +967,6 @@ const UserProfileCard = ({
   const bannerHeight = useTransform(collapseProgress, [0, 1], [96, 56]);
   const bannerZoom = useTransform(collapseProgress, [0, 1], [1, 1.1]);
   const bannerScrim = useTransform(collapseProgress, [0, 1], [0, 0.45]);
-  // Banner image blurs as it collapses so the compact name row reads on top of it.
   const bannerBlur = useTransform(collapseProgress, [0, 1], ['blur(0px)', 'blur(5px)']);
   // 0.6 shrink + a -44px lift lands the 80px avatar centered vertically in the
   // 56px collapsed banner (transform-origin keeps it pinned to the left edge).
@@ -1015,13 +983,10 @@ const UserProfileCard = ({
   // pull content up while the overhang still needs that space.
   const bodyPadTop = useTransform(messagesForce, [0, 1], [48, 12]);
 
-  // Follow state
   const [isFollowing, setIsFollowing] = useState<boolean | null>(null);
   const [followLoading, setFollowLoading] = useState(false);
-  // Share confirmation (copies streamnook.app/w/<login>).
   const [shareCopied, setShareCopied] = useState(false);
 
-  // Get channel context
   const getChannelContext = useCallback(() => {
     if (propChannelId && propChannelName) {
       return { channelId: propChannelId, channelName: propChannelName };
@@ -1067,11 +1032,9 @@ const UserProfileCard = ({
     channelEmotes,
   );
 
-  // Load cached cosmetics INSTANTLY (synchronous), then fetch fresh data
   useEffect(() => {
     const { channelId, channelName } = getChannelContext();
 
-    // 1. Try to load from memory cache IMMEDIATELY (no await, synchronous)
     const cached = getProfileFromMemoryCache(userId);
     if (cached) {
       Logger.debug('[UserProfileCard] Instant load from cache:', cached);
@@ -1088,9 +1051,8 @@ const UserProfileCard = ({
         setIsLoadingProfile(true);
         // 7TV cosmetics are a 7TV-ACCOUNT property, not a Twitch one: a linked Kick
         // connection resolves the same paint and badges the person wears anywhere
-        // else. This branch fetched only the platform profile, so a Kick chatter
-        // rendered painted in chat and flat on their own card. Started HERE rather
-        // than awaited after the profile so the card does not get slower.
+        // else. Started HERE rather than awaited after the profile so the card does
+        // not get slower.
         //
         // Kick and YouTube, matching the chat row: 7TV knows YouTube as GOOGLE and
         // resolves a raw channel id, so `chatUserStore.addUser` resolves both, and
@@ -1184,8 +1146,6 @@ const UserProfileCard = ({
     };
   }, [userId, username, getChannelContext, wornBadgeKeys, isModerator, viewerIsBroadcaster]);
 
-  // Resolve the BetterTTV Pro loyalty badge in parallel (non-blocking). Pops
-  // into the BetterTTV badge group when/if it resolves; silent for non-Pro users.
   // BetterTTV Pro belongs to a Twitch account, so the lookup uses the member's
   // Twitch id (cardMemberId) and is skipped for a Kick or YouTube chatter nobody
   // has claimed.
@@ -1325,9 +1285,7 @@ const UserProfileCard = ({
     if (el) el.scrollTop = el.scrollHeight;
   }, [showMessages, historicalMessages, messageHistory, liveMessages]);
 
-  // Compute selected paint from cached cosmetics (for instant display)
   const selectedPaint = useMemo(() => {
-    // Prefer cached cosmetics for instant paint display
     const sources = [
       cachedProfile?.seventvCosmetics?.paints,
       profileData?.seventv_cosmetics?.paints,
@@ -1348,9 +1306,7 @@ const UserProfileCard = ({
     [selectedPaint, shownColor]
   );
 
-  // Reactive caching for 7TV cosmetics displayed in profile
   useEffect(() => {
-    // Cache 7TV badges
     const badges = cachedProfile?.seventvCosmetics?.badges || profileData?.seventv_cosmetics?.badges || [];
     badges.forEach((badge: any) => {
       if (badge?.id && !badge.localUrl) {
@@ -1359,7 +1315,6 @@ const UserProfileCard = ({
       }
     });
     
-    // Cache paint image layers
     if (selectedPaint?.data?.layers) {
       selectedPaint.data.layers.forEach((layer: any) => {
         if (layer.ty?.__typename === 'PaintLayerTypeImage' && layer.ty.images) {
@@ -1373,14 +1328,6 @@ const UserProfileCard = ({
   }, [cachedProfile?.seventvCosmetics?.badges, profileData?.seventv_cosmetics?.badges, selectedPaint]);
 
   useEffect(() => {
-    // cardWidth MUST match the `w-[402px]` className on the card root below
-    // (matches DEFAULT_CHAT_WIDTH from App.tsx, same as the popout window).
-    // When this literal drifts out of sync with the className the math places
-    // the left edge based on the wrong width — too-large value pushes the
-    // modal far to the left of the cursor (looks like "opens super far away"),
-    // too-small overhangs the cursor on the right. Tailwind JIT requires the
-    // literal in the class string so we can't extract a shared constant — keep
-    // both in lockstep manually.
     const cardWidth = isMemberCard ? MEMBER_CARD_WIDTH : PROFILE_CARD_WIDTH;
     setCardPosition(initialProfileCardPosition(position, cardWidth, { height: window.innerHeight }, showMessages, isMemberCard));
   }, [position, showMessages, isMemberCard]);
@@ -1452,7 +1399,6 @@ const UserProfileCard = ({
   // An unfollow asks for a second press (SN-264), as on the player's heart.
   const { armed: unfollowArmed, press: pressUnfollow, disarm: disarmUnfollow } = useConfirmPress();
 
-  // Handle follow/unfollow action via GQL mutations
   const handleFollowAction = useCallback(async () => {
     if (isFollowing && !pressUnfollow()) return;
     setFollowLoading(true);
@@ -1479,9 +1425,7 @@ const UserProfileCard = ({
     }
   }, [userId, username, isFollowing, pressUnfollow]);
 
-  // Categorized badges - prefer cached profile for instant display
   const { twitchBadges, seventvBadges, thirdPartyBadges, totalBadgeCount } = useMemo(() => {
-    // Use cached profile for instant display, fallback to rust profile data
     const twitchFromCache = cachedProfile?.twitchBadges || [];
     const twitchFromRust = profileData?.badges?.display_badges || [];
     const earnedFromRust = profileData?.badges?.earned_badges || [];
@@ -1525,7 +1469,6 @@ const UserProfileCard = ({
       description: b.description
     }));
 
-    // 7TV badges - prefer cached
     const seventvFromCache = cachedProfile?.seventvCosmetics?.badges || [];
     const seventvFromRust = profileData?.seventv_cosmetics?.badges || earlySeventv?.badges || [];
     const seventvFromChat =
@@ -1548,7 +1491,6 @@ const UserProfileCard = ({
       };
     });
 
-    // Third-party badges (FFZ, Chatterino, Homies) - prefer cached
     const thirdPartyFromCache = cachedProfile?.thirdPartyBadges || [];
     const thirdPartyFromRust = profileData?.badges?.third_party_badges || [];
     const thirdPartyMap = new Map<string, any>();
@@ -1565,7 +1507,6 @@ const UserProfileCard = ({
         : undefined,
       title: b.title,
       provider: b.provider,
-      // For the badge spotlight card.
       description: b.description,
       link: b.link,
     }));
@@ -1706,7 +1647,6 @@ const UserProfileCard = ({
     }
 
     const seenIds = new Set<string>();
-    // Index timestamps by content so the fallback dedupe is O(1) amortized instead of O(N^2).
     const seenByContent = new Map<string, number[]>();
     const entries: TimelineEntry[] = [];
     for (const e of rawEntries) {
@@ -1867,7 +1807,6 @@ const UserProfileCard = ({
       </button>
     </div>
   );
-  // Section headings on a member card, matching the overview's own.
   const memberHeading = (label: string, count?: number) => (
     <h4 className="mb-2.5 flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary">
       {label}
@@ -1875,8 +1814,6 @@ const UserProfileCard = ({
     </h4>
   );
 
-  // Every badge the person has, grouped by provider. A member card shows it
-  // near the top, under their relics; the plain card further down.
   const badgesPanel = (
     <>
             {/* Badges, provider-grouped inside one panel, no inner scroll.
@@ -1904,9 +1841,6 @@ const UserProfileCard = ({
                   </p>
                 )}
                 <div className={isMemberCard ? 'flex flex-wrap gap-2' : 'glass-panel rounded-md px-3 py-3 space-y-3'}>
-                {/* The groups follow the viewer's badge order (SN-296): under
-                    the default order Twitch, 7TV, the chat clients, Other,
-                    StreamNook, as before. */}
                 {orderBadgeGroups(
                   [
                     {
@@ -1938,9 +1872,6 @@ const UserProfileCard = ({
                       )),
                     },
                     ...(() => {
-                      // Third-party chat-client badges, grouped per provider so each
-                      // badge shows its source (FrankerFaceZ / BetterTTV / Chatterino
-                      // / …) instead of a single undifferentiated "Other" row.
                       const renderThirdPartyItem = (b: any, i: number) => (
                         <Tooltip key={`3p-${b.id}-${i}`} content={b.title} side="top">
                           <img
@@ -2018,10 +1949,8 @@ const UserProfileCard = ({
     </>
   );
 
-  // Follow, whisper, share, and the recent-messages toggle.
   const actionsBlock = (
     <>
-            {/* Actions: 2x2 grid + messages toggle */}
             <div className="space-y-2">
             <div className="grid grid-cols-2 gap-2">
               <Tooltip
@@ -2080,8 +2009,6 @@ const UserProfileCard = ({
               >
                 Open on Twitch
               </ExternalAnchor>
-              {/* Share. Copies the streamnook.app/w/<channel> link; icon and label
-                  pop to a check on copy. Full width under the action grid. */}
               <button
                 onClick={async () => {
                   try {
@@ -2101,12 +2028,10 @@ const UserProfileCard = ({
               </button>
             </div>
 
-            {/* Trigger for the messages takeover. Chevron points UP because
-                clicking expands the messages region upward into the body
-                above. No count badge — the local in-session buffer is just
-                one of three sources we pull from, so showing its count would
-                be misleading (often 0 even when Justlog / robotty have
-                plenty of history). */}
+            {/* Chevron points UP because clicking expands the messages region
+                upward into the body above. No count badge: the local in-session
+                buffer is one of three sources, so its count would mislead (often
+                0 even when Justlog / robotty have plenty of history). */}
             <button
               onClick={() => setShowMessages(true)}
               className="w-full glass-button text-white text-xs py-2 px-3 rounded-md text-center transition-colors flex items-center justify-center gap-1.5 hover:bg-accent/15"
@@ -2246,7 +2171,6 @@ const UserProfileCard = ({
           )}
         </AnimatePresence>
 
-        {/* Single scroll body. One padded container, vertical rhythm via space-y, no section dividers. */}
         <div
           // glass-exempt: the atmosphere card body; an atmosphere keeps its own glass.
           ref={scrollBodyRef}
@@ -2275,14 +2199,11 @@ const UserProfileCard = ({
             }`}
             style={{ paddingTop: isMemberCard ? 14 : prefersReducedMotion ? 48 : bodyPadTop }}
           >
-            {/* Takeover animation. When showMessages flips true, the profile
-                body (identity + stats + badges + actions) slides UP and out and
-                the messages view slides in — a "curtain reveal" feel.
-                AnimatePresence with `mode="wait"` ensures the exit completes
-                before the enter starts. The wrapper clips so the slide stays
-                inside the body instead of leaking under the header, where the
-                collapsed compact name carries the identity. `clip`, not
-                `hidden`: a hidden overflow is a scroll container. */}
+            {/* `mode="wait"` makes the exit complete before the enter starts. The
+                wrapper clips so the slide stays inside the body instead of leaking
+                under the header, where the collapsed compact name carries the
+                identity. `clip`, not `hidden`: a hidden overflow is a scroll
+                container. */}
             <div className="relative overflow-clip">
               <AnimatePresence mode="wait" initial={false}>
                 {showMessages ? (
@@ -2326,7 +2247,6 @@ const UserProfileCard = ({
                         );
                       }
 
-                      // Group entries by calendar day for the timeline separators.
                       const dayKey = (ts: number) => {
                         const d = new Date(ts);
                         return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
@@ -2500,9 +2420,6 @@ const UserProfileCard = ({
               </button>
             )}
 
-            {/* Relationship: a single compact stats panel + the sub/mod/vip pills.
-                Each row only renders if we have the data, so the panel grows
-                organically without empty cells. */}
             <div className="space-y-2">
               {(() => {
                 // The sub standing in this room, and its gift action, live on one

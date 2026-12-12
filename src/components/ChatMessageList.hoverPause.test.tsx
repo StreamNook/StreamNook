@@ -1,13 +1,8 @@
 // @vitest-environment happy-dom
-// Run with: npm test
-//
 // SN-299: a hover-frozen chat list draws its snapshot and no auto-scroll site
-// moves it; a thaw joins the newer rows below, glides from where the reader
-// is, and draws live only at the bottom. happy-dom has no layout, so the
-// scroller is stubbed (20 px a drawn row, 100 px tall) and every scrollTop
-// write is recorded in order; rAF, ResizeObserver, CSS.supports, element rects
-// and Element.animate are stubbed too. Each frozen case has an identical
-// control case that is not frozen.
+// moves it; a thaw joins the newer rows below, glides, and draws live at the bottom.
+// happy-dom has no layout, so the scroller is stubbed (20 px a drawn row, 100 px tall)
+// and every scrollTop write is recorded in order.
 import { act, Profiler, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -101,7 +96,6 @@ function props(over: Partial<ListProps> = {}): ListProps {
   };
 }
 
-// ---- layout, frame and observer stubs ---------------------------------------
 let writes: number[] = [];
 let anchorSupported = true;
 const shift = new Map<string, number>();
@@ -182,7 +176,6 @@ function restoreLayout() {
   Element.prototype.animate = realAnimate;
 }
 
-// ---- rendering ----------------------------------------------------------------
 let host: HTMLElement;
 let root: Root;
 let seen: string[][] = [];

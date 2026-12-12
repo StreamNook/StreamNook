@@ -17,16 +17,14 @@ import { useT } from '../i18n';
 
 /**
  * The prediction card. Rust (services/predictions.rs) decides everything on
- * it: phase, percents, ratios, the viewer's stake, the result and every line
- * of copy. This view only draws the latest `PredictionView` and keeps the UI
- * state that is the viewer's alone: folded or open, the side being looked
- * at, the amount being typed, and whether the confirm is showing.
+ * it, including every line of copy. This view only draws the latest
+ * `PredictionView` and keeps the viewer's own UI state (fold, side, amount,
+ * confirm).
  */
 
 interface PredictionOverlayProps {
   channelId?: string;
   channelLogin?: string;
-  /** Its slot in the top-of-chat stack, when it sits in one. */
   stack?: StackCardControl;
   /** Settings' chat preview: draw this card (Rust's sample) and follow no
    *  channel, ask nothing and place nothing. */
@@ -35,7 +33,6 @@ interface PredictionOverlayProps {
   previewBet?: BetView;
 }
 
-/** How long to wait after the last side or amount change before asking Rust. */
 const BET_ASK_DEBOUNCE_MS = 150;
 
 // Each side keeps its color in its pick ring and its share bar. The words sit
@@ -56,7 +53,6 @@ const RESULT_STYLES: Record<ResultView['tone'], string> = {
 const PredictionOverlay = ({ channelId, channelLogin, stack, previewView, previewBet }: PredictionOverlayProps) => {
   const t = useT();
   const { addToast, currentStream } = useAppStore();
-  // A preview follows no channel, so nothing below reaches Twitch.
   const currentChannelId = previewView ? undefined : channelId || currentStream?.user_id;
   const currentChannelLogin = previewView ? undefined : channelLogin || currentStream?.user_login;
 
@@ -131,11 +127,9 @@ const PredictionOverlay = ({ channelId, channelLogin, stack, previewView, previe
   const canPredict = view?.can_predict ?? false;
   const betKey = predictionId && side ? `${predictionId}:${side}` : null;
   const bet = previewBet ?? (canPredict && betAnswer && betAnswer.key === betKey ? betAnswer.bet : null);
-  // The confirm only makes sense while predicting is still offered.
   const showConfirm = confirming && canPredict && bet !== null;
   const failureKey = `${betKey ?? ''}|${amountInput}`;
   const failureLine = failure && failure.key === failureKey ? failure.line : null;
-  // The amount the field holds, for marking a preset chip as the one chosen.
   const typedAmount = Number(amountInput.replace(/\D/g, '')) || null;
 
   // Ask Rust what this bet would say whenever the side, the amount or the card
@@ -254,7 +248,6 @@ const PredictionOverlay = ({ channelId, channelLogin, stack, previewView, previe
           </div>
         ) : (
           <>
-            {/* Placed: what the viewer staked, kept in view while they can still add to it. */}
             {view.status_line && (
               <p className="mb-1.5 flex items-center justify-center gap-1.5 truncate text-xs font-medium text-textPrimary">
                 {pointsIcon('text-textSecondary')}
@@ -293,7 +286,6 @@ const PredictionOverlay = ({ channelId, channelLogin, stack, previewView, previe
                   </button>
                 ))}
               </div>
-              {/* What there is to spend, at the end of the amount row. */}
               {bet?.balance_line && (
                 <Tooltip content={`Your points: ${bet.balance_line}`}>
                   <span
@@ -343,7 +335,6 @@ const PredictionOverlay = ({ channelId, channelLogin, stack, previewView, previe
       order={stack?.order}
       footer={betFooter}
     >
-      {/* Outcomes */}
       <div className="px-1.5 pb-1.5 space-y-0.5">
         {view.outcomes.map((outcome) => {
           const style = SIDE_STYLES[outcome.color] ?? OTHER_SIDE_STYLE;
@@ -414,7 +405,6 @@ const PredictionOverlay = ({ channelId, channelLogin, stack, previewView, previe
         </div>
       )}
 
-      {/* What this bet would win, scrolling with the outcomes above the footer. */}
       {canPredict && side && bet?.ok && !showConfirm && (
         <p className="px-3 pb-1.5 text-center text-xs text-textSecondary">{bet.win_line}</p>
       )}

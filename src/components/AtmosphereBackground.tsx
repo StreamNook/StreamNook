@@ -10,9 +10,6 @@ import { IS_MOBILE } from '../utils/platform';
 // classes in globals.css), so it runs on the compositor off the main thread and
 // stays cheap even when many chat messages each render one. Both variants use the
 // SAME animation, so a member's chat wash matches their profile backdrop.
-//   - 'profile' = full-panel backdrop (opaque base + drifting curtains).
-//   - 'chat'    = a translucent, readability-masked wash behind a message row
-//                 (no base, faded out toward the text) + a thin accent bar.
 
 // The curtains slide 320px (sn-aurora-1) and 240px (sn-aurora-2) per loop, so
 // they need at least that much overhang past each side or a strip of bare

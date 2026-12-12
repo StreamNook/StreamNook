@@ -8,16 +8,14 @@ import { Tooltip } from './ui/Tooltip';
 import { SocialLogo } from './ui/SocialLogo';
 import { socialBrandColor } from '../utils/socialBrandColor';
 
-// Preview kinds that are a real card (a Discord server, a YouTube channel, an X
-// or Instagram profile, ...). A link that only resolves to the generic page
-// scrape says nothing a pill does not, so it stays a pill.
+// A link that only resolves to the generic page scrape says nothing a pill does
+// not, so only these preview kinds are drawn as cards.
 const CARD_KINDS: ReadonlySet<LinkPreviewKind> = new Set([
   'youtube', 'youtube_channel', 'tweet', 'instagram', 'discord', 'steam', 'spotify', 'clip', 'vod',
 ]);
 
-// Session-lifetime, like the About panel's "Viewers also watch" cache: the
-// drawer reopens constantly and a channel's links rarely change. null = the
-// link has no card, so it is drawn as a pill.
+// Session-lifetime: the drawer reopens constantly and a channel's links rarely
+// change. null = the link has no card, so it is drawn as a pill.
 const cardCache = new Map<string, LinkPreview | null>();
 
 const toCard = (p: LinkPreview | null): LinkPreview | null => (p && CARD_KINDS.has(p.kind) ? p : null);
@@ -60,11 +58,6 @@ const SocialPill = memo(({ link }: { link: SocialMediaLink }) => (
   </Tooltip>
 ));
 
-/**
- * A channel's social links. A link Rust marks `card` (its URL has a dedicated
- * preview card) is drawn as that card once it resolves; everything else, and
- * any card that fails to resolve, is a branded pill. Both open in the browser.
- */
 export const SocialLinks = memo(({ links }: { links: SocialMediaLink[] }) => {
   // The cache is the state; this only asks for a redraw when an answer lands.
   const [, redraw] = useReducer((n: number) => n + 1, 0);
@@ -83,8 +76,6 @@ export const SocialLinks = memo(({ links }: { links: SocialMediaLink[] }) => {
     };
   }, [links]);
 
-  // A pending card (not in the cache yet) holds its place as a skeleton; one
-  // that came back empty drops to the pill row.
   const cardLinks = links.filter((l) => l.card && cardCache.get(l.url) !== null);
   const pillLinks = links.filter((l) => !l.card || cardCache.get(l.url) === null);
 

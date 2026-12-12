@@ -27,7 +27,6 @@ interface LiveNotification {
   previous_game_name?: string;
 }
 
-// Component to render stream title with Apple-style emojis (inline)
 const StreamTitleWithEmojis = ({ title }: { title: string }) => {
   const [segments, setSegments] = useState<EmojiSegment[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -78,7 +77,6 @@ const StreamTitleWithEmojis = ({ title }: { title: string }) => {
   );
 };
 
-// Funny joke messages for when users click on test notifications
 const TEST_NOTIFICATION_JOKES = [
   "Gotcha! Did you really think xQc was streaming right now?",
   "This is just a test, silly! But nice reflexes.",
@@ -110,7 +108,6 @@ const TEST_NOTIFICATION_JOKES = [
   "Of course we weren't going to a real stream, silly!",
   "Nice try, but this notification leads nowhere",
   "You really fell for that? Classic.",
-  // Harsh roast additions
   "Bro read TEST notification and still clicked. L.",
   "Imagine clicking a test notification. Couldn't be me.",
   "Your reading comprehension needs work.",
@@ -139,19 +136,13 @@ const TEST_NOTIFICATION_JOKES = [
 const HORIZONTAL_MARGIN = 16;
 
 interface ToastLayout {
-  /** Inline position for the fixed container (top/bottom/left/right/transform). */
   style: React.CSSProperties;
-  /** Cross-axis alignment of the stacked toasts. */
   align: string;
   /** Stack so the newest toast sits nearest the anchored edge. */
   direction: string;
-  /** Off-screen offset the toast animates in from / out to. */
   enter: { x?: number; y?: number };
 }
 
-// Translate an anchor + vertical offset into the container's position styles and
-// the per-toast slide direction. Side anchors slide in horizontally from their
-// edge; top/bottom-center anchors slide vertically from theirs.
 const getToastLayout = (position: ToastPosition, offset: number | string): ToastLayout => {
   const isTop = position.startsWith('top');
   const isLeft = position.endsWith('left');
@@ -201,16 +192,13 @@ const ToastManager = () => {
         settings.live_notifications?.toast_edge_offset ?? DEFAULT_TOAST_EDGE_OFFSET,
       );
 
-  // Thin wrapper so existing callers keep the (soundType?: string) signature.
-  // Actual sound generation lives in utils/notificationSound so chat highlights
-  // can share the same AudioContext + envelope library.
+  // Sound generation lives in utils/notificationSound so chat highlights can
+  // share the same AudioContext + envelope library.
   const playNotificationSound = useCallback((soundType?: string, volume?: number) => {
     playGatedNotificationSound(soundType, volume);
   }, []);
 
-  // Listen for live stream notifications from backend
-  // This creates the decorated toast with avatar, game image, title
-  // Only shows if use_toast setting is enabled (checked by DynamicIsland which emits custom event)
+  // Only shows if use_toast is enabled (checked by DynamicIsland, which emits the custom event).
   useEffect(() => {
     const unlisten = listen<LiveNotification>('show-live-toast', (event) => {
       const notification = event.payload;
@@ -221,11 +209,9 @@ const ToastManager = () => {
         playNotificationSound(settings.live_notifications?.sound_type, settings.live_notifications?.sound_volume);
       }
 
-      // Create a rich notification message with all available data
       const toastContent = (
         <div className="flex flex-col gap-2 w-full max-w-full">
           <div className="flex items-start gap-3 w-full max-w-full">
-            {/* Streamer Avatar */}
             {notification.streamer_avatar && (
               <SevenTvAvatar
                 cosmeticsId={notification.seventv_id}
@@ -237,7 +223,6 @@ const ToastManager = () => {
               />
             )}
 
-            {/* Text Content */}
             <div className="flex-1 min-w-0 overflow-hidden max-w-full space-y-1">
               {notification.previous_game_name ? (
                 <>
@@ -261,7 +246,6 @@ const ToastManager = () => {
               )}
             </div>
 
-            {/* Game Box Art */}
             {notification.game_image && (
               <img
                 src={notification.game_image}
@@ -271,18 +255,15 @@ const ToastManager = () => {
             )}
           </div>
 
-          {/* Subtle click hint with shimmer effect */}
           <div className="text-[10px] text-center select-none font-normal shimmer-text">
             Click to watch
           </div>
         </div>
       );
 
-      // Add toast with click action to open stream (or show joke for test notifications)
       addToast(toastContent, 'live', {
         label: notification.is_test ? 'Test' : 'Watch',
         onClick: async () => {
-          // If this is a test notification, show a funny joke popup instead of navigating
           if (notification.is_test) {
             const randomJoke = TEST_NOTIFICATION_JOKES[Math.floor(Math.random() * TEST_NOTIFICATION_JOKES.length)];
             const { addToast: showJoke } = useAppStore.getState();
@@ -291,12 +272,10 @@ const ToastManager = () => {
           }
 
           try {
-            // Use the AppStore's startStream method which properly handles all state updates
             const { startStream } = useAppStore.getState();
-            
-            // Create a partial stream info object from the notification data
-            // This ensures we have the title, game, and avatar even if the stream hasn't
-            // updated in the Twitch API cache yet
+
+            // Built from the notification so the title, game, and avatar show even
+            // if the Twitch API cache hasn't updated yet
             const partialStreamInfo = {
               id: '',
               user_id: '', // Will be fetched via get_channel_info fallback
@@ -336,13 +315,9 @@ const ToastManager = () => {
     }
   };
 
-  // On mobile, toasts are down to failures and anything actionable. Everything
-  // else they used to carry is either already visible (a deleted message goes
-  // struck-through in chat, a quality switch shows in the player) or now arrives
-  // as a real Android notification, so stacking cards over chat was pure noise.
-  // Errors stay because a silent failure is worse than a card, and a toast
-  // carrying an action is not noise: it is the only route to Undo after a
-  // timeout or a ban.
+  // On mobile, toasts are down to failures and anything actionable. Errors stay
+  // because a silent failure is worse than a card, and a toast carrying an action
+  // is the only route to Undo after a timeout or a ban.
   const visibleToasts = IS_MOBILE
     ? toasts.filter((t) => t.type === 'error' || !!t.action)
     : toasts;
@@ -367,7 +342,6 @@ const ToastManager = () => {
   );
 };
 
-// Separate component for each toast to handle individual hover state
 interface ToastItemProps {
   toast: Toast;
   removeToast: (id: number) => void;
@@ -386,9 +360,7 @@ const ToastItem = ({ toast, removeToast, getToastIcon, enter }: ToastItemProps) 
   // store leaves their timer to this item).
   const canPause = toast.type === 'live' || !!toast.action;
 
-  // Set up the initial auto-dismiss timer (only runs once on mount)
   useEffect(() => {
-    // Calculate initial remaining time
     const elapsed = Date.now() - toast.createdAt;
     remainingTimeRef.current = Math.max(0, toast.duration - elapsed);
     startTimeRef.current = Date.now();
@@ -413,13 +385,11 @@ const ToastItem = ({ toast, removeToast, getToastIcon, enter }: ToastItemProps) 
 
     setIsPaused(true);
 
-    // Clear the existing timeout
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
     }
 
-    // Calculate how much time has passed since timer started
     const elapsed = Date.now() - startTimeRef.current;
     remainingTimeRef.current = Math.max(0, remainingTimeRef.current - elapsed);
   }, [canPause]);
@@ -430,13 +400,11 @@ const ToastItem = ({ toast, removeToast, getToastIcon, enter }: ToastItemProps) 
     setIsPaused(false);
     startTimeRef.current = Date.now();
 
-    // Start a new timeout with the remaining time
     if (remainingTimeRef.current > 0) {
       timeoutRef.current = setTimeout(() => {
         removeToast(toast.id);
       }, remainingTimeRef.current);
     } else {
-      // Time already expired, dismiss immediately
       removeToast(toast.id);
     }
   }, [canPause, toast.id, removeToast]);
@@ -475,7 +443,6 @@ const ToastItem = ({ toast, removeToast, getToastIcon, enter }: ToastItemProps) 
           <X size={16} />
         </button>
       </div>
-      {/* Show action button only for non-live toasts */}
       {toast.action && toast.type !== 'live' && (
         <div className="mt-3 flex justify-end">
           <button

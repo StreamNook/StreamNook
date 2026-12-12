@@ -163,15 +163,12 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
     }
   };
 
-  // The reward opened in the detail view, and the text typed for it.
   const [detailReward, setDetailReward] = useState<ChannelReward | null>(null);
   const [inputText, setInputText] = useState('');
 
-  // Emote reveal popup state
   const [showEmoteReveal, setShowEmoteReveal] = useState(false);
   const [revealedEmote, setRevealedEmote] = useState<UnlockedEmote | null>(null);
 
-  // Modify emote picker modal state
   const [showModifyEmoteModal, setShowModifyEmoteModal] = useState(false);
   const [modifyEmoteReward, setModifyEmoteReward] = useState<ChannelReward | null>(null);
   const [modifiableEmotes, setModifiableEmotes] = useState<Array<{
@@ -185,14 +182,12 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
   const [modifyStep, setModifyStep] = useState<'emote' | 'modifier'>('emote');
   const [selectedModifier, setSelectedModifier] = useState<{ id: string; modifier_id: string; token: string } | null>(null);
 
-  // Choose emote modal state (single-step emote selection)
   const [showChooseEmoteModal, setShowChooseEmoteModal] = useState(false);
   const [chooseEmoteReward, setChooseEmoteReward] = useState<ChannelReward | null>(null);
   const [unlockableEmotes, setUnlockableEmotes] = useState<Array<{ id: string; token: string }>>([]);
   const [isLoadingUnlockable, setIsLoadingUnlockable] = useState(false);
   const [selectedUnlockEmote, setSelectedUnlockEmote] = useState<{ id: string; token: string } | null>(null);
 
-  // Modifier display names and descriptions
   const MODIFIER_INFO: Record<string, { name: string; description: string }> = {
     'MOD_BW': { name: 'Black & White', description: 'Grayscale version' },
     'MOD_HF': { name: 'Flipped', description: 'Horizontally mirrored' },
@@ -229,9 +224,8 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
     );
   }, [channelLogin]);
 
-  // Fetch rewards when menu opens. Rust's last judged list for the channel
-  // paints first, so a reopened menu never waits on Twitch; the fresh read
-  // replaces it when it lands.
+  // Rust's last judged list for the channel paints first, so a reopened menu
+  // never waits on Twitch; the fresh read replaces it when it lands.
   useEffect(() => {
     const seqRef = fetchSeqRef;
     const seq = seqRef.current;
@@ -276,7 +270,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
     void refreshRewards(true);
   };
 
-  // Re-read a list older than REWARDS_STALE_MS; a no-op otherwise.
   const refreshIfStale = useCallback(async () => {
     if (Date.now() - fetchedAtRef.current <= REWARDS_STALE_MS) return;
     await refreshRewards();
@@ -306,7 +299,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
     return () => window.clearTimeout(timer);
   }, [nextCooldownEnd, refreshRewards]);
 
-  // Presentational countdown tick, only while a cooldown text is visible.
   const showsCooldown = rewards.some((r) => r.availability.reason === 'on_cooldown');
   useEffect(() => {
     if (!showsCooldown) return;
@@ -484,7 +476,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
     }
   };
 
-  // Handle confirmation of modified emote unlock
   const handleModifyEmoteConfirm = async () => {
     if (!modifyEmoteReward || !selectedModifyEmote || !selectedModifier) {
       useAppStore.getState().addToast('Please select an emote and modifier', 'error');
@@ -492,7 +483,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
     }
     if (!liveOf(modifyEmoteReward).availability.redeemable) return;
 
-    // Use the full modified emote ID from the API (e.g., "1022569_BW")
     const finalEmoteId = selectedModifier.id;
 
     setShowModifyEmoteModal(false);
@@ -508,18 +498,16 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
       });
 
       if (result.success) {
-        // Show emote reveal popup with the token (actual emote name like "hamzDead_BW")
-        // Use the token from selectedModifier since backend doesn't have it
+        // The name is the token (e.g. "hamzDead_BW"), which the backend does not return.
         const emoteToReveal = {
           id: selectedModifier.id,
-          name: selectedModifier.token, // Use the actual emote name, not the numeric ID
+          name: selectedModifier.token,
           image_url: `https://static-cdn.jtvnw.net/emoticons/v2/${selectedModifier.id}/default/dark/2.0`,
         };
         setRevealedEmote(emoteToReveal);
         setShowEmoteReveal(true);
         onBalanceUpdate();
         void refreshRewards();
-        // Trigger emote refresh
         if (onEmotesChange) {
           onEmotesChange();
         }
@@ -538,7 +526,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
     }
   };
 
-  // Handle confirmation of chosen emote unlock
   const handleChooseEmoteConfirm = async () => {
     if (!chooseEmoteReward || !selectedUnlockEmote) {
       useAppStore.getState().addToast('Please select an emote', 'error');
@@ -559,7 +546,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
       });
 
       if (result.success) {
-        // Show emote reveal popup
         const emoteToReveal = {
           id: selectedUnlockEmote.id,
           name: selectedUnlockEmote.token,
@@ -569,7 +555,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
         setShowEmoteReveal(true);
         onBalanceUpdate();
         void refreshRewards();
-        // Trigger emote refresh
         if (onEmotesChange) {
           onEmotesChange();
         }
@@ -586,7 +571,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
     }
   };
 
-  // Current verdicts for whichever view is open.
   const detail = detailReward ? liveOf(detailReward) : null;
   const detailKind = detail ? detail.view.kind : null;
   const detailTakesText = !!detail?.view.takes_text;
@@ -619,7 +603,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
     ? rewards.filter((r) => `${r.title}\n${r.prompt ?? ''}\n${r.description ?? ''}`.toLowerCase().includes(q))
     : rewards;
 
-  // The popover rises from the points button at the composer's left edge.
   const popoverMotion = isSheet || isPane
     ? {}
     : {
@@ -666,8 +649,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
     >
       {isSheet ? (
         <>
-          {/* The balance leads, as on the Bits tab: art, number, the
-              channel's name for its points; refresh at the far end. */}
           <div className={`mb-4 flex items-center gap-2.5 border-b border-borderSubtle pb-3 ${overlayOpen ? 'invisible' : ''}`}>
             {pointsGlyph(24, customPointsIconUrl ? 'flex-shrink-0' : 'flex-shrink-0 text-accent-neon')}
             <span className="min-w-0 truncate text-[13px] text-textSecondary">
@@ -685,7 +666,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
             </button>
           </div>
 
-          {/* Content. The sheet scrolls. */}
           <div className={overlayOpen ? 'invisible' : ''}>
             {isLoading ? (
               <div className="flex items-center justify-center py-8">
@@ -765,7 +745,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
         </>
       ) : (
         <>
-          {/* The balance leads; a search joins it once the list is long. */}
           <div className={`flex items-center gap-2 border-b border-white/[0.06] py-2 pl-2 pr-2.5 ${overlayOpen ? 'invisible' : ''}`}>
             <Tooltip content="Click to refresh" side="top">
               <button
@@ -878,7 +857,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
                     >
                       <RewardArt reward={reward} size={28} dim={!available} />
 
-                      {/* Full name on up to two lines, then why it is blocked or what it asks */}
                       <span className="min-w-0 flex-1">
                         <Tooltip content={reward.title} delay={500}>
                           <span
@@ -902,7 +880,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
                         ) : null}
                       </span>
 
-                      {/* Cost, always visible; under it, how far off a reward out of reach is */}
                       <span className="flex flex-shrink-0 flex-col items-end gap-1">
                         <span
                           className={`flex items-center gap-1 text-[12.5px] font-semibold tabular-nums ${available ? 'text-textPrimary' : 'text-textMuted'}`}
@@ -926,8 +903,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
         </>
       )}
 
-      {/* Reward detail: the full name, what it does, why it is blocked, and
-          the text box for rewards that ask for one */}
       {detail && (
         <div
           className="animate-scale-in absolute inset-0 flex flex-col overflow-hidden z-50"
@@ -1033,7 +1008,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
         </div>
       )}
 
-      {/* Emote Reveal Popup */}
       {showEmoteReveal && revealedEmote && (
         <div 
           className={`animate-scale-in absolute inset-0 flex flex-col items-center justify-center overflow-hidden z-50`}
@@ -1042,7 +1016,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
             setRevealedEmote(null);
           }}
         >
-          {/* Sparkle background effect */}
           <div className="absolute inset-0 overflow-hidden pointer-events-none">
             <div className="absolute top-1/4 left-1/4 w-2 h-2 bg-yellow-400 rounded-full animate-ping" style={{ animationDelay: '0s' }} />
             <div className="absolute top-1/3 right-1/4 w-1.5 h-1.5 bg-purple-400 rounded-full animate-ping" style={{ animationDelay: '0.2s' }} />
@@ -1050,12 +1023,10 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
             <div className="absolute top-1/2 right-1/3 w-1 h-1 bg-pink-400 rounded-full animate-ping" style={{ animationDelay: '0.6s' }} />
           </div>
 
-          {/* Title */}
           <div className="text-yellow-400 text-lg font-bold mb-4 animate-pulse sn-decor">
             🎉 You unlocked an emote! 🎉
           </div>
 
-          {/* Emote image */}
           <div className="relative mb-4">
             <div 
               className="absolute inset-0 bg-gradient-to-r from-purple-500 via-pink-500 to-yellow-500 rounded-xl animate-spin-slow opacity-50 blur-xl"
@@ -1069,34 +1040,28 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
             />
           </div>
 
-          {/* Emote name */}
           <div className="text-2xl font-bold text-textPrimary mb-2">
             {revealedEmote.name}
           </div>
 
-          {/* Tap to dismiss */}
           <div className="text-xs text-textMuted mt-4">
             Tap to dismiss
           </div>
         </div>
       )}
 
-      {/* Modify Emote Picker Modal */}
       {showModifyEmoteModal && modifyEmoteReward && (
         <div 
           className={`animate-scale-in absolute inset-0 z-50 flex flex-col overflow-hidden`}
         >
-          {/* Header */}
           <div className="flex items-center justify-between p-4 border-b border-borderSubtle">
             <div className="flex items-center gap-3">
               <button
                 onClick={() => {
                   if (modifyStep === 'modifier') {
-                    // Go back to emote selection
                     setModifyStep('emote');
                     setSelectedModifier(null);
                   } else {
-                    // Close modal
                     setShowModifyEmoteModal(false);
                     setModifyEmoteReward(null);
                     setSelectedModifyEmote(null);
@@ -1131,10 +1096,8 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
             </div>
           </div>
 
-          {/* Content */}
           <div className="flex-1 overflow-y-auto p-4 scrollbar-thin">
             {modifyStep === 'emote' ? (
-              // Step 1: Emote Selection
               <>
                 {isLoadingEmotes ? (
                   <div className="flex items-center justify-center h-32">
@@ -1189,9 +1152,7 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
                 )}
               </>
             ) : (
-              // Step 2: Modifier Selection
               <div className="flex flex-col gap-4">
-                {/* Modifier Grid - show modifications for selected emote */}
                 <div className="grid grid-cols-2 gap-2">
                   {modifiableEmotes.find(e => e.id === selectedModifyEmote)?.modifications.map((modification) => {
                     const isSelected = selectedModifier?.id === modification.id;
@@ -1214,7 +1175,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
                           alt={modification.token}
                           className="w-10 h-10 object-contain rounded-lg"
                           onError={(e) => {
-                            // Fallback to showing short code if image fails
                             e.currentTarget.style.display = 'none';
                           }}
                         />
@@ -1233,7 +1193,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
             )}
           </div>
 
-          {/* Footer */}
           <div className="flex items-center justify-between p-4 border-t border-borderSubtle">
             <p
               className={`text-xs ${modifyBlocked ? 'text-yellow-400' : 'text-textSecondary'}`}
@@ -1292,12 +1251,10 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
         </div>
       )}
 
-      {/* Choose Emote Modal - Single step emote picker */}
       {showChooseEmoteModal && chooseEmoteReward && (
         <div 
           className={`animate-scale-in absolute inset-0 z-50 flex flex-col overflow-hidden`}
         >
-          {/* Header */}
           <div className="flex items-center justify-between p-4 border-b border-borderSubtle">
             <div className="flex items-center gap-3">
               <button
@@ -1327,7 +1284,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
             </div>
           </div>
 
-          {/* Content */}
           <div className="flex-1 overflow-y-auto p-4 scrollbar-thin">
             {isLoadingUnlockable ? (
               <div className="flex items-center justify-center h-32">
@@ -1378,7 +1334,6 @@ const ChannelPointsMenu: React.FC<ChannelPointsMenuProps> = ({
             )}
           </div>
 
-          {/* Footer */}
           <div className="flex items-center justify-between p-4 border-t border-borderSubtle">
             <p
               className={`text-xs ${chooseBlocked ? 'text-yellow-400' : 'text-textSecondary'}`}

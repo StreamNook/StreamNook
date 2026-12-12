@@ -126,8 +126,6 @@ function hasSelectionOver(node: Node): boolean {
   const sel = window.getSelection();
   return Boolean(sel && !sel.isCollapsed && sel.toString().trim() && sel.containsNode(node, true));
 }
-// 7TV cosmetics have complex dynamic structures that vary by API version
-// Using 'any' is pragmatic here given the API complexity
 type SevenTVPaintWithSelection = any;
 type SevenTVBadgeWithSelection = any;
 
@@ -520,9 +518,6 @@ interface ChatMessageProps {
   repeat?: RepeatEntry;
 }
 
-/**
- * Component for rendering @mentions with user's 7TV paint styling
- */
 // Resolution cache for @mentions of users NOT in the chat store. Without it,
 // every rendered mention of an absent user fired its own uncached Helix
 // round-trip per row (a wall of "@someuser" spam = one request per message).
@@ -571,13 +566,10 @@ const MentionSpan: React.FC<{
   const shown = label ?? `@${username}`;
   // Battery Saver or Freeze emotes draws the paint's first frame (utils/lowPower).
   const stillPaints = useStillChat();
-  // Subscribe to the specific user from the store (reactive updates)
   const cachedUser = useChatUserStore((state) => state.getUserByUsername(username, provider));
   
-  // Local state for users not in chat store (fallback API lookup)
   const [apiUserPaint, setApiUserPaint] = useState<SevenTVPaintWithSelection | null>(null);
   
-  // If user is in chat store, use their data directly
   const adjustMentionColor = useNameColorAdjust();
   const userColor = adjustMentionColor(cachedUser?.color || '#9147FF') ?? '#9147FF';
   const userPaint = cachedUser?.paint || apiUserPaint;
@@ -587,7 +579,7 @@ const MentionSpan: React.FC<{
   // dedupes and caches (including not-found), so repeated mentions of the same
   // absent user across many rows cost one request total.
   useEffect(() => {
-    if (cachedUser) return; // Already have data from store
+    if (cachedUser) return;
 
     let isMounted = true;
 
@@ -637,7 +629,6 @@ const MentionSpan: React.FC<{
     if (userPaint && paintMentionsInBody) {
       return computePaintStyle(userPaint, userColor, paintShadowMode, stillPaints);
     }
-    // Use user's Twitch chat color as fallback
     return { color: userColor };
   }, [userPaint, userColor, paintShadowMode, paintMentionsInBody, stillPaints]);
   
@@ -645,7 +636,6 @@ const MentionSpan: React.FC<{
     e.stopPropagation();
     if (!onUsernameClick) return;
     
-    // Use cached user data if available
     if (cachedUser) {
       onUsernameClick(
         cachedUser.userId,
@@ -658,7 +648,6 @@ const MentionSpan: React.FC<{
       return;
     }
     
-    // Fallback to API lookup (shared cache with the mount effect)
     try {
       const user = await resolveMentionUser(username);
       if (user) {
@@ -692,12 +681,8 @@ const MentionSpan: React.FC<{
   );
 };
 
-// Custom comparison function for React.memo
-// Only re-render if the message content or highlight state actually changes
 const chatMessageAreEqual = (prevProps: ChatMessageProps, nextProps: ChatMessageProps): boolean => {
-  // Only re-render if these props actually changed
   if (prevProps.message !== nextProps.message) {
-    // If objects, compare IDs
     if (typeof prevProps.message !== 'string' && typeof nextProps.message !== 'string') {
       if (prevProps.message.id !== nextProps.message.id) return false;
       // Same row, new segments: a re-stamp from Rust (a backlog parsed before
@@ -779,9 +764,8 @@ const NO_RECIPIENT_TWITCH_BADGES: ResolvedTwitchBadge[] = [];
 // Memoized ChatMessage component to prevent unnecessary re-renders
 // This is critical for preventing animation restarts when new messages arrive
 // A username rendered with its own cosmetics (gift recipients, sub-message
-// names). Module-level so it is a stable component with its own hooks; it
-// used to be declared inside ChatMessage's render, which remounted it on
-// every render and put hook calls inside a nested function.
+// names). Module-level so it is a stable component with its own hooks: declared
+// inside ChatMessage's render it would remount on every render.
 function UsernameWithCosmetics({
   username,
   userIdProp,
@@ -810,7 +794,6 @@ function UsernameWithCosmetics({
 
     let cancelled = false;
 
-    // Fetch 7TV cosmetics (with cache fallback)
     getCosmeticsWithFallback(userIdProp).then((cosmetics) => {
       if (cancelled || !cosmetics) return;
       setUserCosmetics(cosmetics);
@@ -825,8 +808,8 @@ function UsernameWithCosmetics({
   const userBadge = userCosmetics?.badges.find((b) => b.selected);
 
   // Resolve a per-recipient color: a manual override wins, else the user's
-  // real Twitch name color (batched Helix lookup), else Twitch purple. This
-  // is why a gift recipient no longer inherits the gifter's color.
+  // real Twitch name color (batched Helix lookup), else Twitch purple, so a
+  // gift recipient never inherits the gifter's color.
   const fetchedColor = useUserColor(userIdProp);
   const adjustRecipientColor = useNameColorAdjust();
   const recipientBaseColor =
@@ -887,9 +870,8 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   // the video. Selecting only what we read means a row re-renders only when its
   // own inputs change.
   // Narrow subscriptions: rows re-render only when a CHAT-relevant settings
-  // slice changes, not on every settings write (player quality, sidebar, etc.
-  // previously re-rendered every mounted row - memo does not gate a
-  // component's own hook-driven updates).
+  // slice changes, not on every settings write (player quality, sidebar, etc.):
+  // memo does not gate a component's own hook-driven updates.
   const effectiveChat = useEffectiveChatSettings();
   const chatDesign = effectiveChat.chatDesign;
   const badgeRank = useMemo(() => rankForStored(chatDesign?.badge_order), [chatDesign?.badge_order]);
@@ -988,8 +970,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     return hidden > 0 ? `Also sent by ${shown} and ${hidden} more` : `Also sent by ${shown}`;
   }, [showRepeatCount, repeatCount, repeatParticipants]);
 
-  // PHASE 3.1 - THE ENDGAME: Use pre-formatted timestamps from Rust
-  // Zero Date parsing on main thread!
+  // Timestamps come pre-formatted from Rust: no Date parsing on the main thread.
   const timestampOwnLine = timestampOnOwnLine(chatDesign?.timestamp_position);
   const formattedTimestamp = (() => {
     // A pin always shows its time (when it was said), with the day when it
@@ -1001,7 +982,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     }
     if (!chatDesign?.show_timestamps) return null;
 
-    // Use pre-computed timestamps from Rust metadata
     if (parsed.metadata) {
       return chatDesign?.show_timestamp_seconds
         ? parsed.metadata.formatted_timestamp_with_seconds
@@ -1031,13 +1011,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     }
   })();
 
-  // Computed in-render via useMemo rather than via useEffect+useState — the
-  // previous useEffect pattern meant the FIRST render of a new message
-  // committed with an empty content array; only the second render (after
-  // useEffect fired) painted the actual text. In a fast burst that gap is
-  // visible: the screen flashes a wall of usernames with no message bodies,
-  // then the bodies pop in. Computing in-render closes the gap entirely —
-  // first render contains the real content.
+  // Computed in-render via useMemo, not useEffect+useState: an effect commits
+  // the FIRST render of a new message with an empty content array, and in a
+  // fast burst the screen flashes a wall of usernames before the bodies pop in.
   const contentWithEmotes = useMemo<EmoteSegment[]>(() => {
     return buildTranslatableSegments(
       {
@@ -1094,9 +1070,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
 
   // The id to open a PROFILE with, which is not the same thing on every platform.
   // Twitch carries it as the `user-id` IRC tag; Kick and YouTube send no such tag
-  // and put the chatter's id on `providerUserId`. Every click site used to read
-  // the tag and bail when it was missing, so clicking a Kick or YouTube chatter
-  // did nothing at all — not the wrong card, no card.
+  // and put the chatter's id on `providerUserId`.
   const clickProvider = chatterProvider(parsed as never);
   const clickUserId = useMemo(
     () => chatterId(parsed as never),
@@ -1119,9 +1093,8 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       : userId;
 
   // Which StreamNook member, if any, sent this. Derived ONCE here rather than
-  // re-read per branch below: the five message variants used to each pull
-  // `tags.get('user-id')`, which Kick and YouTube do not stamp at all, so every
-  // non-Twitch row was classified as a non-member no matter who sent it.
+  // re-read per branch below: `tags.get('user-id')` is never stamped by Kick
+  // and YouTube, so every non-Twitch row would read as a non-member.
   const senderMemberId = memberIdFor(cosmeticsKey);
   // A settings preview's made-up chatters (chat/previewChatters); null in chat.
   const previewChatters = useContext(PreviewChattersContext);
@@ -1271,7 +1244,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     return streamnookTierNameColor(adjusted, washedNameTier, isThemeDark(), ground);
   }, [cosmeticsKey, userId, userOverrides, parsed.color, adjustNameColor, washedNameTier]);
 
-  // Paint + 7TV badge are now derived from chatUserStore: ChatWidget's addUser
+  // Paint + 7TV badge are derived from chatUserStore: ChatWidget's addUser
   // fires the cosmetics fetch once per user and stores the selected paint+badge.
   // Subscribing here means a 100-message scrollback renders 0 paint-fetches +
   // 0 paint-derivations per message — the store holds one resolved entry per
@@ -1455,9 +1428,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   // chatUserStore.addUser. ChatMessage just subscribes via the selectors
   // above. No per-message useEffect / useState / fetch.
 
-  // Reactive caching for 7TV cosmetics
   useEffect(() => {
-    // Cache 7TV Badge - use id directly (BadgeV4 interface)
     if (seventvBadge?.id && !seventvBadge.localUrl) {
       const badgeUrl = getBadgeImageUrl(seventvBadge);
       if (badgeUrl && !isDiskCopyUrl(badgeUrl)) {
@@ -1465,7 +1436,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       }
     }
 
-    // Cache 7TV Paint Image Layers
     if (seventvPaint?.data?.layers) {
       seventvPaint.data.layers.forEach((layer: any) => {
         if (layer.ty.__typename === 'PaintLayerTypeImage' && layer.ty.images) {
@@ -1496,7 +1466,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       return { color: effectiveColor };
     }
 
-    // Use the new computePaintStyle function
     return computePaintStyle(seventvPaint, effectiveColor, paintShadowMode, stillEmotes);
   }, [youtubeOwnerPill, seventvPaint, effectiveColor, paintShadowMode, stillEmotes]);
   // A /me message's text: painted like the name only with Paint /me messages
@@ -2002,7 +1971,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       return (
         <Tooltip key={key} content={tooltipContent} side="top" delay={EMOTE_TOOLTIP_DELAY_MS} requirePointerMove>
           {isOverlay && !inGrid ? (
-            // Fallback for standalone zero-width emote (e.g., at the start of a message)
             <span className="inline-block w-0 align-middle pointer-events-none" style={gridStyle}>
               <span className="pointer-events-auto -translate-x-full">
                 {imgElement}
@@ -2240,12 +2208,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       if (segment.type === 'emote' && segment.isZeroWidth) {
         if (groupedSegments.length > 0) {
           const last = groupedSegments[groupedSegments.length - 1];
-          // If the last item is already a group, push into it
           if (Array.isArray(last)) {
             last.push(segment);
           } else if (last.type === 'text' && last.content.trim() === '') {
-            // Twitch chat often puts spaces between typed emotes
-            // If the last segment is just a space, check what's before the space
             if (groupedSegments.length > 1) {
               const beforeSpace = groupedSegments[groupedSegments.length - 2];
               if (Array.isArray(beforeSpace)) {
@@ -2648,7 +2613,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     );
   };
 
-  // Check if this is a subscription message
   // Note: 'sharedchatnotice' wraps every notice a partner channel's chat
   // shares; `source-msg-id` says what it really is. Only a shared sub reads as
   // a sub here (SN-274: a shared announcement drew as "subscribed!"); one with
@@ -2685,15 +2649,12 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     sourceMsgId === 'supersticker';
   const isSuperSticker = msgId === 'supersticker' || sourceMsgId === 'supersticker';
 
-  // Check if this is a charity donation message
   const isDonation = msgId === 'charitydonation' || sourceMsgId === 'charitydonation' || isSuperChat;
 
-  // Check if this is a viewer milestone (watch streak) message
   const isViewerMilestone = msgId === 'viewermilestone' || sourceMsgId === 'viewermilestone';
   const milestoneCategory = parsed.tags.get('msg-param-category');
   const isWatchStreak = isViewerMilestone && milestoneCategory === 'watch-streak';
 
-  // Check if this is a highlighted message (channel points redemption)
   const isHighlightedMessage = msgId === 'highlighted-message' || sourceMsgId === 'highlighted-message';
 
   // Other chat-surfaced channel-points redemptions. They piggyback on the highlight
@@ -2733,7 +2694,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
             : null;
   const isRedemption = redemptionLabel !== null;
 
-  // Check if this is a bits cheer message
   const bitsAmount = parsed.tags.get('bits');
   // A cheer is its own card unless the viewer asked for it as a plain message,
   // in which case the row falls through with its cheermotes inline.
@@ -2764,10 +2724,8 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     );
   };
 
-  // Check if this is a system message
   const isSystemMessage = parsed.username === 'System';
 
-  // Get system message for subscriptions and donations
   const systemMessage = parsed.tags.get('system-msg')?.replace(/\\s/g, ' ');
 
   // Built-in event highlights (configurable per-event in Chat settings).
@@ -2815,9 +2773,8 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     builtInEventColor = builtInHighlights?.returning_chatter?.color ?? '#22d3ee';
     builtInEventLabel = 'Returning chatter';
   } else if (isFirstMessage && (builtInHighlights?.first_time_chatter?.enabled ?? true)) {
-    // Default ON for backwards compatibility — first-time chatter previously
-    // had a hardcoded purple gradient. When the user re-colors it via the
-    // settings panel, the new color flows through builtInEventColor.
+    // Default ON; a color the user sets in the settings panel flows through
+    // builtInEventColor.
     builtInEventColor = builtInHighlights?.first_time_chatter?.color ?? '#a855f7';
     builtInEventLabel = 'First message in chat';
     builtInKind = 'first_time';
@@ -2854,7 +2811,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     builtInEventLabel = suspiciousStatus === 'restricted' ? 'Restricted user' : 'Monitored user';
   }
 
-  // Extract source room info for shared chat (needed for all message types)
   const sourceRoomId = parsed.tags.get('source-room-id');
   const currentRoomId = parsed.tags.get('room-id');
   const isFromSharedChat = sourceRoomId && currentRoomId && sourceRoomId !== currentRoomId;
@@ -2886,8 +2842,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   // One look for everything a partner channel shares, on ordinary rows and
   // event cards alike: its face leads the row (round, ringed in its color;
   // click to watch that channel), and the row carries its color on the left
-  // edge (sn-shared-row). Event cards used to add a "From Shared Chat" header
-  // instead, so a shared sub and a shared message looked unrelated.
+  // edge (sn-shared-row).
   const sharedFromName = sharedSource?.display_name || fetchedChannelName || 'a shared chat';
   const sharedFaceEl =
     isFromSharedChat && channelProfileImage ? (
@@ -2923,14 +2878,11 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   const sharedCardVars: React.CSSProperties | undefined =
     isFromSharedChat && sharedSource ? ({ '--sn-src': sharedSource.color } as React.CSSProperties) : undefined;
 
-  // Handle bits cheers
   if (isBitsCheer) {
     const cheerTemplate = eventTemplateFor('cheer');
-    // Generate a unique key based on message ID to prevent animation restarts
     const messageId = parsed.tags.get('id') || `bits-${parsed.username}-${parsed.tags.get('tmi-sent-ts') ?? ''}`;
     const bitsCount = parseInt(bitsAmount!, 10);
 
-    // Format bits count with commas for readability
     const formattedBits = bitsCount.toLocaleString();
 
     // The row leads with the cheermote actually used (the one carrying the
@@ -2984,7 +2936,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       );
     };
 
-    // Helper function to render badges
     const renderBadges = () => {
       const senderUserId = senderMemberId;
       const isSN = isSNSender;
@@ -3095,12 +3046,9 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     );
   }
 
-  // Handle charity donations
   if (isDonation) {
-    // Generate a unique key based on message ID to prevent animation restarts
     const messageId = parsed.tags.get('id') || `donation-${parsed.username}-${parsed.tags.get('tmi-sent-ts') ?? ''}`;
 
-    // Get donation details
     const charityName = parsed.tags.get('msg-param-charity-name')?.replace(/\\s/g, ' ');
     const donationAmount = parsed.tags.get('msg-param-donation-amount');
     const donationCurrency = parsed.tags.get('msg-param-donation-currency') || 'USD';
@@ -3109,7 +3057,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     // Calculate the actual donation amount (amount is in smallest currency unit)
     const actualAmount = donationAmount ? (parseInt(donationAmount, 10) / Math.pow(10, exponent)) : 0;
 
-    // Format the amount with currency symbol
     const twitchAmount = new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: donationCurrency,
@@ -3175,7 +3122,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       );
     };
 
-    // Helper function to render badges
     const renderBadges = () => {
       const senderUserId = senderMemberId;
       const isSN = isSNSender;
@@ -3266,17 +3212,13 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     );
   }
 
-  // Handle watch streak milestone messages
   if (isWatchStreak) {
-    // Generate a unique key based on message ID to prevent animation restarts
     const messageId = parsed.tags.get('id') || `watchstreak-${parsed.username}-${parsed.tags.get('tmi-sent-ts') ?? ''}`;
 
-    // Get watch streak details
-    const streakValue = parsed.tags.get('msg-param-value'); // Number of consecutive streams
-    const channelPointsReward = parsed.tags.get('msg-param-copoReward'); // Channel points earned
+    const streakValue = parsed.tags.get('msg-param-value');
+    const channelPointsReward = parsed.tags.get('msg-param-copoReward');
     const displayName = parsed.displayName || parsed.tags.get('display-name') || parsed.username;
 
-    // Helper function to render username as clickable
     const renderClickableUsername = (username: string, displayNameProp?: string) => {
       const userIdForClick = clickUserId;
       return (
@@ -3304,7 +3246,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       );
     };
 
-    // Helper function to render badges
     const renderBadges = () => {
       const senderUserId = senderMemberId;
       const isSN = isSNSender;
@@ -3357,7 +3298,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               {renderClickableUsername(parsed.username, displayName)}
               {channelPointsReward && (
                 <>
-                  {/* Channel Points icon */}
                   <svg className="w-4 h-4 text-highlight-orange inline-block ml-1" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M12 5v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Z"></path>
                     <path fillRule="evenodd" d="M1 12C1 5.925 5.925 1 12 1s11 4.925 11 11-4.925 11-11 11S1 18.075 1 12Zm11 9a9 9 0 1 1 0-18 9 9 0 0 1 0 18Z" clipRule="evenodd"></path>
@@ -3388,17 +3328,14 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   }
 
   if (isSubscription) {
-    // Generate a unique key based on message ID to prevent animation restarts
     const messageId = parsed.tags.get('id') || `sub-${parsed.username}-${parsed.tags.get('tmi-sent-ts') ?? ''}`;
 
-    // Get subscription details
     const subMsgId = parsed.tags.get('msg-id');
     const msgParamRecipientDisplayName = parsed.tags.get('msg-param-recipient-display-name');
     const msgParamSubPlan = parsed.tags.get('msg-param-sub-plan');
     const msgParamMonths = parsed.tags.get('msg-param-cumulative-months') || parsed.tags.get('msg-param-months');
     const msgParamMassGiftCount = parsed.tags.get('msg-param-mass-gift-count');
 
-    // Helper function to render badges
     const renderBadges = () => {
       const senderUserId = senderMemberId;
       const isSN = isSNSender;
@@ -3425,7 +3362,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     const parseSystemMessageWithClickableNames = (message: string) => {
       if (!message) return null;
 
-      // Get recipient info from tags
       const recipientUserId = parsed.tags.get('msg-param-recipient-id');
       const recipientUserName = parsed.tags.get('msg-param-recipient-user-name');
       const recipientDisplayName = msgParamRecipientDisplayName;
@@ -3449,12 +3385,10 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       while ((match = usernamePattern.exec(message)) !== null) {
         const matchedName = match[1];
 
-        // Add text before the match
         if (match.index > lastIndex) {
           parts.push(message.substring(lastIndex, match.index));
         }
 
-        // Check if this is the subscriber's username or recipient's username
         const matchedLower = matchedName.toLowerCase();
         const isSubscriber = senderNames.some((n) => n.toLowerCase() === matchedLower);
         const isRecipient = recipientUserName &&
@@ -3506,14 +3440,12 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
             />
           );
         } else {
-          // Keep as plain text
           parts.push(matchedName);
         }
 
         lastIndex = match.index + matchedName.length;
       }
 
-      // Add remaining text
       if (lastIndex < message.length) {
         parts.push(message.substring(lastIndex));
       }
@@ -3521,7 +3453,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       return parts.length > 0 ? parts : message;
     };
 
-    // Build a more detailed message for different subscription types
     let displayMessage = systemMessage;
 
     if (!displayMessage) {
@@ -3774,7 +3705,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
     );
   }
 
-  // Handle system messages directly to apply strict yellow styling without username
   if (isSystemMessage) {
     const eventPad = calculateChatRowPadding(chatDesign?.message_spacing ?? 8, chatDesign?.padding_style);
     const messageId = parsed.tags.get('id') || `system-${parsed.tags.get('tmi-sent-ts') ?? parsed.content.slice(0, 40)}`;
@@ -3791,7 +3721,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
         }}
       >
         <div className="flex items-center gap-2">
-          {/* Information / Alert Icon */}
           <div className="flex-shrink-0">
             <svg className="w-4 h-4 text-warning/80" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -3814,8 +3743,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   }
 
 
-  // Build dynamic styles based on chat design settings
-  // Use consistent padding on container - spacing between messages is handled via py classes
+  // Spacing between messages is handled via py classes, so the container padding stays consistent.
   const deletedStyle = chatDesign?.deleted_message_style ?? DEFAULT_DELETED_STYLE;
   const messageSpacing = chatDesign?.message_spacing ?? 8;
   const rowPad = calculateChatRowPadding(messageSpacing, chatDesign?.padding_style);
@@ -3827,8 +3755,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   };
 
   // Giant emote pluck for the main render path (the cheer branch above
-  // computes its own). OFF, or no pluckable emote, leaves the render
-  // identical to the pre-feature output.
+  // computes its own).
   const giantPluck =
     isGigantifiedEmote && chatDesign?.giant_emotes !== false
       ? pluckGiantEmote(displaySegments)
@@ -3946,7 +3873,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
   // Alternating row backgrounds are the row's data-stripe, fixed per message by
   // ChatMessageList (utils/chatStripes), so they cost no re-render here.
 
-  // Build border class based on settings
   // Divider anchored to the TOP of each message instead of the bottom. That
   // way the very last visible message has no line at its bottom edge, so
   // when a new message arrives, the "absolute bottom" of the chat has no
@@ -4215,7 +4141,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
           )}
         </RedemptionLabel>
       )}
-      {/* Reply indicator */}
       {parsed.replyInfo && replyStyle === 'full' && (
         <Tooltip content="Click to view parent message" side="top">
           <div
@@ -4474,7 +4399,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
               }}
             />
           )}
-          {/* Badges */}
           {isSN || sharedFaceEl || visibleBadges.length > 0 || seventvBadge || thirdPartyBadges.length > 0 ? (
             <span
               className="sn-badge-strip mr-1.5"
@@ -4498,7 +4422,6 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
             </span>
           ) : null}
 
-          {/* Message content */}
           <span
             className="leading-relaxed"
             style={{

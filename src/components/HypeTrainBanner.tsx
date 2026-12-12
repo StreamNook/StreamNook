@@ -15,15 +15,12 @@ import { usePerformanceQuiet } from '../utils/lowPower';
 import { parseBadges } from '../services/twitchBadges';
 import { confettiColors, justStarted, lookName, namesTrain, paletteStyle, trainPalette } from '../utils/hypeTrainLook';
 
-// The decorated Twitch Hype Train bar, extracted from ChatWidget so every
-// surface (the main player chat, MultiChat split/tab panes, and the blended
-// feed) renders the exact same thing. Owns its own countdown, level-up
-// celebration, and confetti. The bar renders inline where it's placed; the
-// level-up confetti is portalled into `confettiTarget` so it can rain over the
-// whole chat/feed instead of just the bar's height.
+// The decorated Twitch Hype Train bar, shared by every chat surface (player chat,
+// MultiChat panes, blended feed). Owns its own countdown, level-up celebration
+// and confetti, which is portalled into `confettiTarget` to rain over the whole
+// chat/feed instead of just the bar's height.
 
 const HYPE_MESSAGES = [
-  // Classic hype
   'HYYYYPE! 🚂',
   'CHOO CHOO! ALL ABOARD! 🚂💨',
   'ALL ABOARD THE HYPE TRAIN LET\'S GOOO 🎉',
@@ -35,7 +32,6 @@ const HYPE_MESSAGES = [
   'THIS IS THE ENERGY WE CAME FOR 🙌',
   'TURN IT UP TO ELEVEN 🔊✨',
   'CHAT IS GLOWING RIGHT NOW 🌟',
-  // Pure good vibes
   'THE VIBES ARE IMMACULATE 🤩✨',
   'BIGGEST W OF THE NIGHT 🏆',
   'EVERYBODY IS SO BACK 🙌🔥',
@@ -46,7 +42,6 @@ const HYPE_MESSAGES = [
   'GREATEST TIMELINE CONFIRMED ✨',
   'CHAT IS UNSTOPPABLE TONIGHT 💪',
   'THIS IS WHAT DREAMS LOOK LIKE 🌈',
-  // Train-themed
   'FULL STEAM AHEAD! 🚂💨',
   'NEXT STOP: THE STRATOSPHERE 🚂🌌',
   'THIS TRAIN HAS NO BRAKES 🚂⚡',
@@ -54,7 +49,6 @@ const HYPE_MESSAGES = [
   'BUCKLE UP, WE\'RE GOING UP 🚂📈',
   'CONDUCTOR SAID ONE MORE LEVEL 🚂🎩',
   'RIDE THIS TRAIN TO THE MOON 🚂🌙',
-  // StreamNook-branded hype
   'ALL ABOARD THE STREAMNOOK HYPE TRAIN! 🎉',
   'STREAMNOOK FAM LET\'S GOOO 🔥',
   'POGGERS IN THE NOOK 🐸🏠',
@@ -246,7 +240,6 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
   const isGolden = trainLook ? trainLook.kind === 'golden_kappa' : !!train.is_golden_kappa;
   const named = namesTrain(trainLook);
   const bitsGem = useBitsGem(train.broadcaster_user_login, bitsNeeded);
-  // The track fills to the brim while a level-up is celebrated.
   const shown = isLevelUpCelebration ? 100 : percentage;
   // The top row makes way for crossing words: a level-up's, or a kickoff's.
   const wordsUp = isLevelUpCelebration || !!kickoff;
@@ -269,7 +262,6 @@ export default function HypeTrainBanner({ train, confettiTarget, onLevelUp, onEx
         data-look={lookName(trainLook)}
         data-themed={palette ? '' : undefined}
       >
-        {/* A kind's own colors (Rust's palette) wash the card under its rows. */}
         {palette && <div className="hype-train-tint absolute inset-0" aria-hidden />}
         <div className={`relative px-2.5 ${compact ? 'pt-[5px] pb-2' : 'pt-[7px] pb-2'}`}>
           <div className={`relative ${rowH}`}>
@@ -416,7 +408,6 @@ function HypeTrack({ shown, themed, sheenId }: { shown: number; themed: boolean;
           className={`hype-train-meter-fill absolute inset-0 ${themed ? 'hype-train-progress-themed' : 'hype-train-progress-rainbow'}`}
           style={{ clipPath: `inset(0 ${100 - shown}% 0 0 round 999px)` }}
         >
-          {/* Now and then a light runs along the fill. */}
           <span className="hype-train-shimmer" aria-hidden />
         </div>
         {sheenId !== null && <span key={sheenId} className="hype-train-sheen" aria-hidden />}

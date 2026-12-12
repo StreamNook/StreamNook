@@ -42,9 +42,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import ChatMessage from './ChatMessage';
 
-// SN-274: Twitch wraps every notice a partner channel shares in msg-id
-// `sharedchatnotice` and names the real kind in `source-msg-id`. A shared
-// announcement drew as "subscribed!" because the wrapper alone made the sub card.
+// Twitch wraps every notice a partner channel shares in msg-id
+// `sharedchatnotice` and names the real kind in `source-msg-id`.
 function shared(sourceMsgId: string, extraTags: Record<string, string> = {}) {
   return {
     id: `n-${sourceMsgId}`,
@@ -109,8 +108,6 @@ describe('a notice shared from a partner channel (sharedchatnotice)', () => {
     expect(text).not.toContain('Announcement');
   });
 
-  // One shared-chat look: event cards wear the partner edge like ordinary
-  // rows, never the old "From Shared Chat" header above the card.
   it.each([
     ['a sub card', shared('resub', { 'msg-param-sub-plan': '1000', 'system-msg': 'leeo_h subscribed at Tier 1.' })],
     ['a donation card', shared('charitydonation', { 'msg-param-charity-name': 'Wishes', 'system-msg': 'leeo_h donated.' })],

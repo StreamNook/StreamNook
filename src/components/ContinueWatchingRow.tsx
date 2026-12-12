@@ -7,22 +7,14 @@ import { formatRemaining, formatVodTime, vodProgressLabel, vodThumbUrl } from '.
 import type { ContinueWatchingItem } from '../types';
 
 /**
- * Home's "pick up where you left off" rail.
- *
- * Rust owns the list (`home_snapshot`'s `continue_watching` section, derived
- * from the local VOD watch-position store), so this component fetches nothing
- * and paints on the first frame after a cold start. It only ever shows VODs
- * the viewer deliberately opened: live sessions, live rewinds and the offline
- * auto-play all record no position (see `isDeliberateVod` in VideoPlayer).
- *
- * A rail rather than a grid so an unfinished VOD never pushes live channels
- * down the page.
+ * Home's "pick up where you left off" rail. Rust owns the list (`home_snapshot`'s
+ * `continue_watching`), so this fetches nothing. A rail rather than a grid so an
+ * unfinished VOD never pushes live channels down the page.
  */
 
 /** Sized to the live grid cards below it: a narrower rail card reads as a
  *  lesser element no matter how it is styled. */
 const CARD_WIDTH = 300;
-/** Card width plus the flex gap, for one chevron click. */
 const CARD_STRIDE = CARD_WIDTH + 12;
 
 export default function ContinueWatchingRow() {
@@ -46,7 +38,6 @@ export default function ContinueWatchingRow() {
     railRef.current?.scrollBy({ left: direction * CARD_STRIDE, behavior: 'smooth' });
   }, []);
 
-  // Home's pattern: an empty section renders nothing at all, chrome included.
   if (items.length === 0) return null;
 
   return (

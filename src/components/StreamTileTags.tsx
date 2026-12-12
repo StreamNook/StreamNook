@@ -11,9 +11,7 @@ interface StreamTileTagsProps {
 const CHIP_RESERVE = 46;
 
 // Stream-card tag row. Shows as many tags as fit on a single line, then a "+N"
-// chip for the remainder (click to reveal the rest in place). If every tag fits
-// on one line, they all show and there's no chip — the count adapts to tile
-// width and how long the individual tags are.
+// chip for the remainder (click to reveal the rest in place).
 export const StreamTileTags = ({ tags, selectedTags, onToggleTag }: StreamTileTagsProps) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const lastWidth = useRef(0);
@@ -31,7 +29,6 @@ export const StreamTileTags = ({ tags, selectedTags, onToggleTag }: StreamTileTa
         setExpanded(false);
     }
 
-    // Measure which tags sit on the first line; reserve room for the chip if any wrap.
     useLayoutEffect(() => {
         if (visibleCount !== null || expanded) return;
         const el = containerRef.current;
@@ -47,7 +44,6 @@ export const StreamTileTags = ({ tags, selectedTags, onToggleTag }: StreamTileTa
         }
 
         if (count < tags.length && count > 0) {
-            // Make sure the "+N" chip fits at the end of the first line.
             const last = chips[count - 1];
             const rightEdge = last.offsetLeft + last.offsetWidth;
             if (el.clientWidth - rightEdge < CHIP_RESERVE) count -= 1;

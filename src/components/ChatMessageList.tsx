@@ -65,18 +65,15 @@ const NO_STEPS: ModStep[] = [];
  *  is a drag that shows its row before it acts, so it is not one. */
 const CONTROL_SELECTOR = '[data-row-dock] button, [data-mod-act] button, [data-mod-line]';
 
-/** The one-press mod button under `target`, or null. */
 function controlOf(target: EventTarget | null): Element | null {
   return target instanceof Element ? target.closest(CONTROL_SELECTOR) : null;
 }
 
-/** The chat row at a point inside `list`, or null. */
 function rowAt(list: Element, x: number, y: number): Element | null {
   const hit = document.elementFromPoint(x, y);
   return hit && list.contains(hit) ? hit.closest('.chat-message-row') : null;
 }
 
-/** A row's edges on screen. */
 function edgesOf(row: Element): Edges {
   const box = row.getBoundingClientRect();
   return { top: box.top, bottom: box.bottom };
@@ -422,15 +419,8 @@ interface ChatMessageListProps {
 }
 
 /**
- * ChatMessageList - Scrollable chat message container
- * 
- * Uses CSS `content-visibility: auto` for browser-native virtualization.
- * No JavaScript height estimation or measurement - the browser handles everything.
- * 
- * Benefits:
- * - Zero jitter: Heights are never "estimated" or "corrected"
- * - Stable scrolling: No ResizeObserver callbacks causing layout shifts
- * - Simpler architecture: Just render messages, browser does the rest
+ * Scrollable chat message container. Virtualization is CSS `content-visibility: auto`,
+ * with no JavaScript height estimation or measurement.
  */
 const ChatMessageList = memo(function ChatMessageList({
   messages: liveMessages,
@@ -646,8 +636,8 @@ const ChatMessageList = memo(function ChatMessageList({
       clearProgrammaticGuard();
     };
   }, [cancelAutoScrollTimers, clearProgrammaticGuard]);
-  const wasAtBottomRef = useRef(true); // Track if we were at bottom BEFORE new messages
-  const prevMessageCountRef = useRef(0); // Track previous message count for channel switch detection
+  const wasAtBottomRef = useRef(true);
+  const prevMessageCountRef = useRef(0);
   // Resume-glide animation state (see scrollToBottom). While a glide is in
   // flight this is true, and the auto-scroll re-pin sites below stand down so
   // freshly-arriving messages don't instant-jump and stutter the smooth scroll
@@ -858,9 +848,7 @@ const ChatMessageList = memo(function ChatMessageList({
   }, [lineActive]);
 
 
-  // Track if user explicitly scrolled UP via wheel (negative deltaY = scroll up)
-  // This is the ONLY reliable way to detect user scroll intent
-  // Flag persists until user scrolls DOWN or reaches bottom
+  // Set when the user scrolls UP by wheel; persists until they scroll DOWN or reach the bottom.
   const userScrolledUpRef = useRef(false);
   const lastTouchY = useRef(0);
   // Where the touch began, for a host's sideways-swipe rule (`touchPauseRatio`).
@@ -880,11 +868,9 @@ const ChatMessageList = memo(function ChatMessageList({
     return unseen;
   }, [controller]);
 
-  // Handle wheel events - detect scroll-up intent directly from deltaY.
-  // The wheel gesture is the single source of truth for "the user wants to
-  // scroll up" — it fires only on real input, so we act on it immediately
-  // instead of waiting for a scroll event + distance threshold that the
-  // auto-scroll would keep stomping on in a fast chat.
+  // The wheel fires only on real input, so scroll-up intent is read from it at once
+  // instead of from a scroll event + distance threshold that auto-scroll would
+  // keep stomping on in a fast chat.
   const handleWheel = useCallback((e: React.WheelEvent) => {
     lastUserScrollInputAtRef.current = Date.now();
     if (e.deltaY < 0) {
@@ -978,7 +964,6 @@ const ChatMessageList = memo(function ChatMessageList({
     }
   }, [onPauseIntent, endFreezeForScroll]);
 
-  // Handle touch scrolling - track direction via Y position change
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     lastTouchY.current = e.touches[0].clientY;
     touchStartAt.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
@@ -1422,8 +1407,6 @@ const ChatMessageList = memo(function ChatMessageList({
     return () => ro.disconnect();
   }, [isPaused]);
 
-  // Auto-scroll to bottom when new messages arrive
-  // SIMPLE RULE: If not paused, always scroll to bottom
   const lastMessageId = messages.length > 0 ? getMessageId(messages[messages.length - 1]) : null;
 
   // A layout effect, so the pin lands before the new row is painted: pinned
@@ -1438,7 +1421,6 @@ const ChatMessageList = memo(function ChatMessageList({
     // Detect channel switch: messages went from 0 to N (bulk load from IVR history)
     const isChannelLoad = prevCount === 0 && currentCount > 0;
     
-    // Update ref for next render
     prevMessageCountRef.current = currentCount;
     
     // If paused (and not a channel load), don't auto-scroll
@@ -1516,7 +1498,7 @@ const ChatMessageList = memo(function ChatMessageList({
         }
       }, 150);
     }
-  }, [lastMessageId, isPaused, messages.length, cancelAutoScrollTimers]); // Track lastMessageId to handle buffer trimming updates
+  }, [lastMessageId, isPaused, messages.length, cancelAutoScrollTimers]);
 
   const getRenderedTimestampRows = useCallback((): Array<{ el: HTMLElement; ts: number }> => {
     const root = contentRef.current ?? containerRef.current;
@@ -1681,7 +1663,6 @@ const ChatMessageList = memo(function ChatMessageList({
   // Cancel a glide in flight if the list unmounts.
   useEffect(() => () => cancelResumeAnimation(), [cancelResumeAnimation]);
 
-  // ---- Hover pause (SN-299) ----------------------------------------------------
   // Off unless the viewer turned it on and this list's owner offers it (the
   // desktop chats; never a phone or clip chat). Nothing here runs per mouse
   // move: the controller decides, and the list only draws a held view.
@@ -1834,10 +1815,9 @@ const ChatMessageList = memo(function ChatMessageList({
     };
   }, [drawnRef, getMessageId]);
 
-  // Hand this list's own glide to its parent. One window-wide slot used to
-  // serve every list, so in a window with several (MultiChat tabs and splits,
-  // docked chats) Resume glided whichever list mounted last while the visible
-  // one snapped to the bottom.
+  // Hand this list's own glide to its parent: one window-wide slot would make Resume
+  // glide whichever list mounted last (MultiChat tabs and splits, docked chats)
+  // while the visible one snapped to the bottom.
   const scrollToTimestamp = useCallback(
     (targetMs: number) => {
       const container = containerRef.current;
@@ -1944,16 +1924,9 @@ const ChatMessageList = memo(function ChatMessageList({
   const streamerModeActive = useStreamerMode((st) => st.active);
   const hideSharedChat = chatDesign?.hide_shared_chat ?? false;
 
-  // Tracks ids already rendered THIS pass so a duplicate id in the message
-  // array can never produce two children with the same React key. Duplicate
-  // keys break reconciliation: React duplicates/omits the colliding rows and
-  // orphans their DOM on every subsequent render (each new message), which is
-  // both the visual "my message stacked many times" symptom and a steadily
-  // growing memory leak. The store tries hard to dedupe (seenMessageIds), but
-  // own-message reconciliation leaves a gap (a sent message's real id is never
-  // added to seenMessageIds, so a backfill/echo can re-add it). This is the
-  // last-line guarantee that the render layer is always key-safe regardless.
-  // Fresh per render.
+  // Ids already rendered THIS pass, so a duplicate id can never give two children the
+  // same React key (that orphans DOM and leaks memory). The store dedupes, but a sent
+  // message's real id is never added to seenMessageIds, so a backfill/echo can re-add it.
   const renderedIds = new Set<string>();
   // Alternating backgrounds: each drawn row's stripe, fixed per message
   // (utils/chatStripes), so trimming the oldest row re-styles nothing. The
@@ -2051,33 +2024,22 @@ const ChatMessageList = memo(function ChatMessageList({
               return null;
             }
 
-            // Render each id at most once. If the array somehow holds a duplicate
-            // (e.g. an own message present both as the stamped optimistic copy and
-            // a backfilled/echoed copy), drop the later one so React never sees a
-            // duplicate key. See renderedIds note above.
             if (messageId) {
               if (renderedIds.has(messageId)) return null;
               renderedIds.add(messageId);
             }
 
-            // /clearmessages — skip rendering entirely for messages snapshotted
-            // into the locally-hidden set. Distinct from the deleted/moderated
-            // path below, which renders strikethrough chrome.
             if (messageId && hiddenMessageIds?.has(messageId)) {
               return null;
             }
 
-            // Sender user-id — used both for cleared-user moderation context and
-            // for the per-row Atmosphere lookup in MessageRow below.
             const userId = typeof message !== 'string'
               ? message.user_id
               : message.match(/(?:^@|;)user-id=([^;]+)/)?.[1];
 
-            // Check if message is deleted/moderated
             let moderationContext: ModerationContext | null = null;
 
             if (messageId && deletedMessageIds.has(messageId)) {
-              // Single message deleted by mod
               moderationContext = { type: 'deleted' };
             } else if (messageId) {
               if (userId && clearedUserContexts.has(userId)) {
@@ -2088,8 +2050,6 @@ const ChatMessageList = memo(function ChatMessageList({
               }
             }
 
-            // Deleted message style: 'hidden' suppresses the row entirely.
-            // Other styles (strikethrough/dimmed/keep) fall through to ChatMessage.
             if (moderationContext && deletedStyle === 'hidden') {
               return null;
             }
@@ -2100,7 +2060,6 @@ const ChatMessageList = memo(function ChatMessageList({
             ) {
               return null;
             }
-            // Hide shared-chat-flagged messages if the user opted in.
             if (hideSharedChat && typeof message !== 'string') {
               const srcRoom = message.tags?.['source-room-id'] as string | undefined;
               const curRoom = message.tags?.['room-id'] as string | undefined;
@@ -2108,16 +2067,10 @@ const ChatMessageList = memo(function ChatMessageList({
                 return null;
               }
             }
-            // 'keep' style nukes the moderation context so ChatMessage renders
-            // as if nothing happened.
             if (moderationContext && deletedStyle === 'keep') {
               moderationContext = null;
             }
 
-            // Blended feed: each message leads its name line with its source
-            // platform's logo so a merged multi-source feed is readable at a
-            // glance. Only when showSource is on (and the row is a structured
-            // message carrying a provider); otherwise render unchanged.
             const sourceProvider =
               showSource && typeof message !== 'string'
                 ? ((message as BackendChatMessage).provider as ProviderId | undefined)

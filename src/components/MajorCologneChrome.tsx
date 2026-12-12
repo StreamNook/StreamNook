@@ -18,9 +18,6 @@ export function MajorCologneChrome({
   frameUrl?: string;
   coin?: boolean;
   frame?: boolean;
-  // Bare = a self-contained animated thumbnail (the picker swatch): just the
-  // drifting wash, no readability veil, and sized to fill its box instead of
-  // sitting behind a chat row.
   bare?: boolean;
 }) {
   return (

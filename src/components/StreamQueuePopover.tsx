@@ -1,8 +1,4 @@
-/**
- * Desktop portaled Stream Queue dialog anchored to the TitleBar StreamQueueButton.
- * Supports drag-to-reorder, up/down keyboard controls, live status refresh, Play now,
- * and quick toggles for auto-advance behavior.
- */
+/** Desktop portaled Stream Queue dialog anchored to the TitleBar StreamQueueButton. */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';

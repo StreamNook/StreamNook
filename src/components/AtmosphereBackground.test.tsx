@@ -155,7 +155,6 @@ describe('AtmosphereBackground nookmas-scene', () => {
     });
     expect(host.innerHTML).toContain('blob:nook-still');
 
-    // With explicit image, never calls requestStill.
     act(() => root.unmount());
     root = createRoot(host);
     mockClient.reset();
@@ -169,7 +168,6 @@ describe('AtmosphereBackground nookmas-scene', () => {
     expect(state.stillCalls).toBe(0);
     expect(host.innerHTML).toContain('https://cdn/still.png');
 
-    // Switching Aurora -> Snowfall -> Aurora on one root throws nothing.
     act(() => {
       root.render(<AtmosphereBackground atm={AURORA} variant="profile" />);
     });

@@ -3,15 +3,9 @@ import { createPortal } from 'react-dom';
 import type { MutedRange } from '../types';
 
 /**
- * Muted-audio bands drawn over a VOD's Plyr progress bar.
- *
- * Portaled into Plyr's `.plyr__progress` slot, which is how Plyr itself adds
- * bar annotations (`.plyr__progress__marker`). Deliberately WITHOUT the
- * `.sn-timeline-host` class BroadcastTimeline uses: that class hides Plyr's
- * own range input, and a VOD needs it for seeking.
- *
- * Pure presentation. Rust merges, sorts and clamps the ranges, so there is
- * nothing to compute here beyond the pixel mapping.
+ * Muted-audio bands over a VOD's Plyr progress bar, portaled into `.plyr__progress`.
+ * Deliberately WITHOUT the `.sn-timeline-host` class BroadcastTimeline uses:
+ * that class hides Plyr's own range input, and a VOD needs it for seeking.
  */
 export default function VodMutedMarks({
   host,
@@ -19,7 +13,6 @@ export default function VodMutedMarks({
   videoRef,
   fallbackLengthSecs,
 }: {
-  /** Plyr's `.plyr__progress` element. */
   host: HTMLElement | null;
   ranges: MutedRange[];
   videoRef: RefObject<HTMLVideoElement | null>;

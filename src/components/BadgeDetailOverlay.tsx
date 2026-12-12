@@ -42,12 +42,9 @@ import type { SelectedBadge } from './BadgeDetailSlot';
 const SIBLING_MARKER = /(?:Also part of this event|Other badges related to this event):\s*/i;
 const WINDOW_LINE = /(?:Event duration|Event time):\s*(.+)/i;
 
-// Date-chip styling for an active vs upcoming earn window.
 const CHIP_ACTIVE = 'bg-success/15 text-success ring-1 ring-success/30';
 const CHIP_UPCOMING = 'bg-info/15 text-info ring-1 ring-info/30';
 
-// Split a badge's more_info into its earn paragraph, the event window, and the
-// sibling list, so each renders in its own place in the redesigned panel.
 function parseBadgeMore(
   moreInfo: string,
   enrichmentRelated?: string | null,
@@ -66,9 +63,6 @@ const MONTHS_LC = [
   'july', 'august', 'september', 'october', 'november', 'december',
 ];
 
-// Streamer logins a badge points at: "/studbudz" and natural-language "X's
-// (Twitch) channel". Deduped, lowercased. Unresolvable names self-filter (the
-// card renders nothing when the channel isn't found).
 // Rewrite "Month D, YYYY at HH:MM UTC" to the viewer's local time so badge text
 // never shows a raw UTC time.
 function localizeUtcInText(text: string): string {
@@ -153,7 +147,6 @@ type LinkCandidate = ParsedBadgeLink & { authoritative?: boolean };
 type DisplayLink = ParsedBadgeLink & { boxArtUrl?: string; categoryId?: string; viewersLine?: string };
 
 interface BadgeDetailOverlayProps {
-  /** The badge to show, or the link placeholder standing in for it. */
   selected: NonNullable<SelectedBadge>;
   onClose: () => void;
   onBack: () => void;
@@ -176,7 +169,6 @@ function Heading({ children }: { children: ReactNode }) {
   return heading ? createPortal(children, heading) : null;
 }
 
-/** The body for a badge link that has no badge yet: loading, not found, or failed. */
 function BadgeLinkBody({
   linkKey,
   state,
@@ -240,11 +232,7 @@ function BadgeLinkBody({
   );
 }
 
-/**
- * The frame every state of the badge detail shares: the backdrop, the card, and the Back and Close
- * buttons. It stays mounted when a link placeholder fills with its badge, so the card does not move.
- * What reads the badge (the title row, the art, every section) lives in the body.
- */
+/** The frame every state of the badge detail shares. It stays mounted when a link placeholder fills with its badge, so the card does not move. */
 const BadgeDetailOverlay = ({ selected, onClose, onBack, onRetry }: BadgeDetailOverlayProps) => {
   const [heading, setHeading] = useState<HTMLElement | null>(null);
   const [root, setRoot] = useState<HTMLElement | null>(null);
@@ -259,7 +247,6 @@ const BadgeDetailOverlay = ({ selected, onClose, onBack, onRetry }: BadgeDetailO
       transition={{ duration: 0.18 }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-2xl"
     >
-      {/* Hover-sensitive background overlay */}
       <div
         className="absolute inset-0 group-hover:pointer-events-none"
         onClick={onClose}
@@ -272,7 +259,6 @@ const BadgeDetailOverlay = ({ selected, onClose, onBack, onRetry }: BadgeDetailO
         transition={{ type: 'spring', stiffness: 380, damping: 30 }}
         className="sn-light-off liquid-glass-panel w-[90vw] max-h-[85vh] min-h-[min(32rem,85vh)] max-w-5xl flex flex-col relative z-10 overflow-hidden"
       >
-        {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-borderSubtle">
           <div className="flex items-center gap-3">
             <Tooltip content="Back to badges" side="bottom">
@@ -297,7 +283,6 @@ const BadgeDetailOverlay = ({ selected, onClose, onBack, onRetry }: BadgeDetailO
           </Tooltip>
         </div>
 
-        {/* Content */}
         <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
           <FrameSlotsContext.Provider value={slots}>
             {selected.kind === 'badge' ? (
@@ -357,7 +342,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
     ];
   }, [badge.description, badgeBaseInfo?.more_info, badgeBaseInfo?.enrichment?.category, earnGuide?.category]);
 
-  // Search Twitch for better category/drops names and validate they exist
   const refineLinks = useCallback(async (links: LinkCandidate[], isCurrent: () => boolean) => {
     if (links.length === 0) {
       if (isCurrent()) {
@@ -427,11 +411,9 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
           });
         }
       } else if (link.type === 'drops') {
-        // Validate drops event names against active Twitch drops campaigns
         if (dropsCampaigns && dropsCampaigns.length > 0) {
           const searchLower = link.name.trim().toLowerCase();
 
-          // Search for matching campaign name or game name
           const matchingCampaign = searchLower
             ? dropsCampaigns.find((campaign) => {
                 const campaignLower = (campaign.name || '').trim().toLowerCase();
@@ -449,18 +431,15 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
           if (matchingCampaign) {
             Logger.debug(`[BadgeDetail] Refined drops: "${link.name}" → "${matchingCampaign.name}"`);
 
-            // Add the validated link with official campaign name
             validLinks.push({
               ...link,
               name: matchingCampaign.name,
             });
           } else {
             Logger.debug(`[BadgeDetail] No matching drops campaign found for "${link.name}", skipping`);
-            // Don't add invalid drops links
           }
         } else {
           Logger.debug(`[BadgeDetail] No drops campaigns available to validate "${link.name}", skipping`);
-          // Don't add drops links if we can't validate them
         }
       }
     }
@@ -471,7 +450,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
     }
   }, []);
 
-  // Refine and validate links when parsed links change
   useEffect(() => {
     let alive = true;
     if (parsedLinks.length > 0) {
@@ -494,9 +472,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
       ? refinedLinks
       : dedupeResolvedLinks(parsedLinks.filter((l) => l.authoritative));
 
-  // Handle clicking on a parsed link
   const handleLinkClick = (link: ParsedBadgeLink) => {
-    // Close the badge overlay first
     setShowBadgesOverlay(false);
     onClose();
 
@@ -516,7 +492,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
     void startStream(login, streamInfo);
   };
 
-  // Fetch BadgeBase.co information
   useEffect(() => {
     const fetchBadgeBaseInfo = async () => {
       try {
@@ -528,7 +503,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
         setBadgeBaseInfo(info);
       } catch (error) {
         Logger.warn('[BadgeDetail] Failed to fetch BadgeBase info:', error);
-        // Silently fail - BadgeBase info is optional
       } finally {
         setLoadingBadgeBase(false);
       }
@@ -560,8 +534,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
     liveCampaign?.is_acl_based && liveCampaign.allowed_channels.length > 3 ? liveCampaign : null;
   const aclNeedsSub = !!aclCampaign?.time_based_drops.some((d) => (d.required_subs ?? 0) > 0);
 
-  // Live-amend: when the relay pushes enrichment for this badge, refresh the
-  // panel in place (no reopen needed).
+  // When the relay pushes enrichment for this badge, the panel refreshes in place.
   useEffect(() => {
     const unlisten = listen<{ badge_set_id: string; badge_version: string }>(
       'badge-metadata-amended',
@@ -619,15 +592,12 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
   const isAvailable = badgeStatus === 'available';
   const isComingSoon = badgeStatus === 'coming-soon';
 
-  // Parsed once here so the hero (window), the body, and the footer can each use
-  // the piece they need.
   const badgeEnrichment = badgeBaseInfo?.enrichment;
   const parsedBadge = badgeBaseInfo?.more_info
     ? parseBadgeMore(badgeBaseInfo.more_info, badgeEnrichment?.related)
     : null;
   const badgeCaveats = badgeEnrichment?.caveats?.trim();
   const isDrops = (badgeBaseInfo?.more_info || '').toLowerCase().includes('twitch drops');
-  // Streamers this badge points at, as themed live cards.
   // The relay validates channel handles for badges it enriches, so those win.
   // Everything else is read out of the prose, which names a channel in several
   // shapes ("the participating channel StudBudz", "/studbudz", "Ibai's
@@ -681,8 +651,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
   const placeFor = (login: string) =>
     channelPlaces?.key === placeLogins ? channelPlaces.byLogin.get(login.toLowerCase()) : undefined;
 
-  // Render More Info with channel mentions ("/studbudz") turned into clickable
-  // avatar chips, keeping the date-highlighting on the surrounding text.
   const renderMoreInfo = (text: string) => {
     return splitChannelMentions(localizeUtcInText(text)).map((part, i) =>
       part.login ? (
@@ -694,10 +662,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
   };
 
 
-  // Convert timestamps to local time and return as JSX with highlighted dates
-  // Handles both ISO timestamps and abbreviated date ranges like "Dec 1-12"
   const convertTimestampsToLocalJSX = (inputText: string): JSX.Element => {
-    // First decode HTML entities
     const text = decodeHtmlEntities(inputText);
     const months: Record<string, number> = {
       'Jan': 0, 'Feb': 1, 'Mar': 2, 'Apr': 3,
@@ -732,7 +697,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
         const startDate = new Date(startYear, fullMonths[startMonthName], startDay, 0, 0, 0);
         const endDate = new Date(endYear, fullMonths[endMonthName], endDay, 23, 59, 59);
 
-        // Format the dates
         const formattedStartDate = startDate.toLocaleString(undefined, {
           year: 'numeric',
           month: 'long',
@@ -744,7 +708,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
           day: 'numeric'
         });
 
-        // Determine styling based on badge status
         let startClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
         let endClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
 
@@ -759,7 +722,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
           endClassName += 'bg-accent/20 text-accent';
         }
 
-        // Replace the date range with formatted dates
         const beforeMatch = text.substring(0, fullDateRangeMatch.index);
         const afterMatch = text.substring(fullDateRangeMatch.index! + fullDateRangeMatch[0].length);
 
@@ -815,7 +777,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
         const formattedStartDate = startDate.toLocaleString(undefined, dayFormat);
         const formattedEndDate = endDate.toLocaleString(undefined, dayFormat);
 
-        // Determine styling based on badge status
         let startClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
         let endClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
 
@@ -830,7 +791,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
           endClassName += 'bg-accent/20 text-accent';
         }
 
-        // Replace the abbreviated date with formatted dates
         const beforeMatch = text.substring(0, fullRangeMatch.index);
         const afterMatch = text.substring(fullRangeMatch.index! + fullRangeMatch[0].length);
 
@@ -861,7 +821,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
         const formattedStartDate = startDate.toLocaleString(undefined, dayFormat);
         const formattedEndDate = endDate.toLocaleString(undefined, dayFormat);
 
-        // Determine styling based on badge status
         let startClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
         let endClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
 
@@ -876,7 +835,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
           endClassName += 'bg-accent/20 text-accent';
         }
 
-        // Replace the abbreviated date with formatted dates
         const beforeMatch = text.substring(0, shortRangeMatch.index);
         const afterMatch = text.substring(shortRangeMatch.index! + shortRangeMatch[0].length);
 
@@ -895,18 +853,15 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
     // Fallback: Match ISO 8601 timestamps in the format: 2025-09-12T17:00 or 2025-09-12T17:00:00Z
     const isoRegex = /(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z)?)/g;
 
-    // Extract all timestamps first to determine start and end
     const timestamps = text.match(isoRegex);
 
 
-    // Special handling for single timestamp
     if (timestamps && timestamps.length === 1) {
       const match = isoRegex.exec(text);
       if (match) {
         try {
           const startDate = new Date(match[0]);
 
-          // Calculate end time based on duration
           let endDate: Date;
           const durationMatch = text.match(/(\d+)\s+(minute|hour)s?/i);
           if (durationMatch) {
@@ -919,7 +874,7 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
               endDate.setHours(endDate.getHours() + duration);
             }
           } else {
-            // No duration found, assume event lasts until end of that day
+            // No duration found: the event lasts until the end of that day
             endDate = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate(), 23, 59, 59);
           }
 
@@ -941,7 +896,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
             hour12: true
           });
 
-          // Determine styling based on badge status
           let startClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
           let endClassName = 'px-2 py-0.5 rounded font-medium inline-block ';
 
@@ -974,7 +928,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
       }
     }
 
-    // Multiple timestamps handling
     const parts: (string | JSX.Element)[] = [];
     let lastIndex = 0;
     let match;
@@ -983,12 +936,10 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
     isoRegex.lastIndex = 0; // Reset regex after previous exec
 
     while ((match = isoRegex.exec(text)) !== null) {
-      // Add text before the match
       if (match.index > lastIndex) {
         parts.push(text.substring(lastIndex, match.index));
       }
 
-      // Format and add the highlighted timestamp
       try {
         const date = new Date(match[0]);
         const formattedDate = date.toLocaleString(undefined, {
@@ -1000,39 +951,28 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
           hour12: true
         });
 
-        // Determine if this is the start date (first timestamp) or end date (last timestamp)
         const isStartDate = timestamps && matchIndex === 0;
         const isEndDate = timestamps && matchIndex === timestamps.length - 1;
 
-        // Determine styling based on badge status and which date this is
         let className = 'px-2 py-0.5 rounded font-medium inline-block ';
 
         if (isAvailable) {
-          // Badge is available now - highlight the active period
           if (isStartDate && timestamps.length > 1) {
-            // Start date - when it became available (green with glow)
             className += CHIP_ACTIVE;
           } else if (isEndDate && timestamps.length > 1) {
-            // End date - when it expires (softer green)
             className += CHIP_ACTIVE;
           } else {
-            // Other dates
             className += 'bg-accent/20 text-accent';
           }
         } else if (isComingSoon) {
-          // Badge is coming soon - highlight the start date
           if (isStartDate && timestamps.length > 1) {
-            // Start date - when it will become available (blue with glow)
             className += CHIP_UPCOMING;
           } else if (isEndDate && timestamps.length > 1) {
-            // End date - when it will expire (softer blue)
             className += CHIP_UPCOMING;
           } else {
-            // Other dates
             className += 'bg-accent/20 text-accent';
           }
         } else {
-          // Badge is expired or no special status - use neutral accent color
           className += 'bg-accent/20 text-accent';
         }
 
@@ -1042,7 +982,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
           </span>
         );
       } catch {
-        // If parsing fails, add original text
         parts.push(match[0]);
       }
 
@@ -1050,7 +989,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
       matchIndex++;
     }
 
-    // Add remaining text after last match
     if (lastIndex < text.length) {
       parts.push(text.substring(lastIndex));
     }
@@ -1081,7 +1019,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
         </div>
       </Heading>
           <div className="max-w-3xl mx-auto space-y-8">
-            {/* Badge Variations */}
             <div className="flex items-end gap-4">
               <Tooltip content="View 72px image" side="top">
                 <ExternalAnchor
@@ -1123,7 +1060,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
               </Tooltip>
             </div>
 
-            {/* When: the event window sits up top where you look first. */}
             {parsedBadge?.window && (
               <div className="flex items-center gap-1.5 text-[13px] text-textSecondary -mt-2">
                 <Calendar size={14} className="shrink-0 text-textMuted" />
@@ -1131,18 +1067,14 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
               </div>
             )}
 
-            {/* Redesigned badge body: a typeset page, with the raw fields tucked
-                into a collapsible. Keeps every field, presented richly. */}
-            {/* Body: how to earn (the richer of enrichment prose / description,
-                never both — they say the same thing at two lengths), then tiers. */}
+            {/* The richer of enrichment prose / description, never both: they say
+                the same thing at two lengths. */}
             <div className="space-y-5">
               {(earnSummary || aboutText) && (
                 <div>
                   <h4 className="text-[12px] font-semibold text-textSecondary uppercase tracking-wide mb-2">
                     How to earn
                   </h4>
-                  {/* The campaign's own numbers as one plain sentence: what,
-                      how long, and where. The writeup follows it as colour. */}
                   {earnSummary && (
                     <p className="text-textPrimary text-[15px] font-medium leading-relaxed">
                       {earnSummary}
@@ -1169,8 +1101,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
                 </div>
               )}
 
-              {/* Themed navigation: cover-art category card, streamer live cards,
-                  and any drops-event card. */}
               {(displayLinks.length > 0 || channelLogins.length > 0 || aclCampaign) && (
                 <div className="flex flex-col gap-2">
                   {aclCampaign && (
@@ -1246,7 +1176,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
                 </div>
               )}
 
-              {/* Where it counts, when the copy spells the list out. */}
               <BadgeEligibleCategories
                 text={eligibleCategoryText}
                 onOpen={(name) => handleLinkClick({ type: 'category', name, originalText: name })}
@@ -1262,7 +1191,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
               )}
             </div>
 
-            {/* Quiet footer: stats + collapsible technical details */}
             <div className="space-y-3 pt-4 border-t border-white/[0.06]">
               {/* While the date map is still loading the row keeps its height, so a
                   label that lands late never pushes the details below it down. */}
@@ -1347,7 +1275,6 @@ const BadgeDetailBody = ({ badge, setId, onClose }: BadgeDetailBodyProps) => {
               </div>
             </div>
 
-            {/* Loading state for BadgeBase info */}
             {loadingBadgeBase && (
               <div className="flex items-center justify-center py-4">
                 <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-accent"></div>

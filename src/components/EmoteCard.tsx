@@ -1,11 +1,7 @@
 // The card an emote opens when clicked in chat: the emote large, its name and
-// where it comes from, and the people who made it as chips that go to their
-// profiles (a Twitch account opens StreamNook's profile view; 7TV, BetterTTV
-// and FFZ creators their page there). Rust answers who made it and builds the
-// links (`emote_credit` with `detail`), cached per emote.
-//
-// 7TV emotes clicked in the main window open the 7TV spotlight instead, which
-// carries the same creator chip plus its add-to-channel tools.
+// where it comes from, and its creators as chips. Rust answers who made it
+// (`emote_credit` with `detail`), cached per emote. 7TV emotes clicked in the
+// main window open the 7TV spotlight instead.
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
@@ -17,7 +13,6 @@ import { useEmoteCardStore, type EmoteCardTarget } from '../stores/emoteCardStor
 import { emoteLargeUrl, emoteProviderLabel, fetchEmoteCredit, type EmoteCredit } from '../services/emoteCredit';
 import { openExternal } from '../utils/openExternal';
 
-/** Art box: the emote large enough to read, wide emotes keep their shape. */
 const ART_PX = 112;
 /** How long the card waits for Rust before showing, so a normal answer lands
  *  before the first frame and the chips never push the card around. */
@@ -72,7 +67,6 @@ function Card({ emote, onClose }: { emote: EmoteCardTarget; onClose: () => void 
   if (!settled) return null;
 
   const provider = emoteProviderLabel(emote.provider);
-  // Rust's line (alias, provider and kind); the provider's name alone when no answer came.
   const subtitle = credit?.subtitle ?? provider;
   const creators = credit?.creators ?? [];
   const pageUrl = credit?.pageUrl;
