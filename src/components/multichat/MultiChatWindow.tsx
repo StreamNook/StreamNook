@@ -2796,7 +2796,7 @@ export default function MultiChatWindow() {
                       }}
                     />
                   )}
-                  <div className="flex min-h-0 min-w-0 flex-1">
+                  <div className="min-h-0 min-w-0 flex-1">
                     <ErrorBoundary componentName={`${entry.channelName} chat`} resetKeys={[paneKey]}>
                       <MultiChatPane
                         channel={entry.channel}
@@ -4170,7 +4170,7 @@ function AddChannelPanel({
     // Only Twitch shows the (tall, scrollable) live-following list, so cap + grow
     // there. The other providers are add-by-name: the panel sizes to its input row
     // + hint, instead of leaving a big blank area where the list would be.
-    <div className={`flex flex-col border-b border-borderSubtle bg-glass-raised/0 backdrop-blur-sm ${isTwitch ? 'max-h-[60%]' : ''}`}>
+    <div className={`flex flex-col border-b border-borderSubtle bg-glass-raised/0 backdrop-blur-sm ${isTwitch ? 'max-h-[60vh]' : ''}`}>
       <div className="flex items-center gap-2 px-3 py-2">
         <div ref={providerWrapRef} onPointerDownCapture={markInsideProviderMenu} className="relative">
           <button
