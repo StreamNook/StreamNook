@@ -10239,3 +10239,26 @@ html[data-motion="off"] .sn-refuse-shake {
     animation: none;
   }
 }
+
+/* A message being translated rests back until its new words are in. The short wait
+   keeps an instant translation from blinking. */
+.sn-translating {
+  opacity: 0.6;
+  animation: sn-translate-rest 0.18s ease-out 0.12s backwards;
+}
+.sn-translated {
+  animation: sn-translate-arrive 0.22s ease-out;
+}
+@keyframes sn-translate-rest {
+  from {
+    opacity: 1;
+  }
+}
+@keyframes sn-translate-arrive {
+  from {
+    opacity: 0.35;
+  }
+}
+html[data-motion='off'] :is(.sn-translating, .sn-translated) {
+  animation: none;
+}

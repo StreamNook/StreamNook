@@ -23,7 +23,7 @@ export interface ChatHeaderMenuItem {
 
 const MENU_WIDTH = 236;
 
-export default function ChatHeaderMenu({ items }: { items: ChatHeaderMenuItem[] }) {
+export default function ChatHeaderMenu({ items, onOpen }: { items: ChatHeaderMenuItem[]; onOpen?: () => void }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -71,7 +71,10 @@ export default function ChatHeaderMenu({ items }: { items: ChatHeaderMenuItem[] 
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            if (!open) useTooltipStore.getState().hideTooltip();
+            if (!open) {
+              useTooltipStore.getState().hideTooltip();
+              onOpen?.();
+            }
             setOpen((o) => !o);
           }}
           className={`chat-header-btn ${open ? 'is-active' : ''}`}

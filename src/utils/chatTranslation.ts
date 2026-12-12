@@ -304,6 +304,19 @@ export function isChannelAutoTranslateEnabled(
   );
 }
 
+/** A language's name in words ("German"), for the places people read. */
+export function languageName(code: string | null | undefined): string {
+  const clean = (code ?? '').trim();
+  if (!clean || clean.toLowerCase() === 'und') return 'another language';
+  const offered = TARGET_LANGUAGE_OPTIONS.find((option) => option.code.toLowerCase() === clean.toLowerCase());
+  if (offered) return offered.label;
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'language' }).of(clean) ?? clean;
+  } catch {
+    return clean;
+  }
+}
+
 export function langLabel(code: string | null | undefined): string {
   const clean = (code ?? '').trim();
   if (!clean || clean.toLowerCase() === 'und') return '?';

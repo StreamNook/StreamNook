@@ -45,6 +45,7 @@ import {
 import { registerChatSearchController } from '../../keybindings/chatSearchController';
 import ChatFilterPopover from '../chat/ChatFilterPopover';
 import ChatFilterStrip from '../chat/ChatFilterStrip';
+import ChatTranslateButton from '../chat/ChatTranslateButton';
 import ChatProfilePopover from '../chat/ChatProfilePopover';
 import ChatIdentityPopover from '../chat/ChatIdentityPopover';
 import { ChatProfileProvider } from '../chat/ChatProfileContext';
@@ -1159,11 +1160,11 @@ function BlendedChatPaneInner({
               <ChatProfilePopover variant="bar" />
               <ChatFilterPopover
                 channelKey="blended"
-                autoTranslateKey={BLENDED_AUTO_TRANSLATE_KEY}
                 filterId={blendedFilterId}
                 onFilterIdChange={setBlendedFilterId}
                 variant="bar"
               />
+              <ChatTranslateButton chat={BLENDED_AUTO_TRANSLATE_KEY} rooms={blendedSliceKeys} variant="bar" />
               <Tooltip content="Search blended chat (Ctrl+F)" side="bottom">
                 <button
                   type="button"
@@ -1183,8 +1184,6 @@ function BlendedChatPaneInner({
           </div>
           <ChatFilterStrip
             channelKey="blended"
-            autoTranslateKey={BLENDED_AUTO_TRANSLATE_KEY}
-            translateRooms={blendedSliceKeys}
             filterId={blendedFilterId}
             onFilterIdChange={setBlendedFilterId}
           />

@@ -43,11 +43,9 @@ import {
   extractTranslatableTextSpans,
   isChannelAutoTranslateEnabled,
   isTranslatableMessage,
-  langLabel,
-  normalizeAutoTranslateKey,
   resolveTranslationId,
 } from '../../utils/chatTranslation';
-import { setSettingsFields } from '../../utils/settingsFields';
+import { stopTranslatingEveryChat, translateWholeChat, useTargetName } from '../../utils/translateWholeChat';
 import { passesProfileFilters } from '../../utils/chatProfiles';
 import { sectionIdFromLabel } from '../../components/settings/sectionId';
 import { MobileChatProfileSheet } from './MobileChatProfileSheet';
@@ -267,8 +265,7 @@ const MobileChatPaneInner: React.FC<{
   const translationTargetLang = chatTranslationSettings?.target_language ?? 'auto';
   const globalAutoTranslate = chatTranslationSettings?.auto_translate_global === true;
   const autoTranslateActive = isChannelAutoTranslateEnabled(chatTranslationSettings, activeChannel);
-  const targetChipLang =
-    translationTargetLang === 'auto' ? 'Auto' : langLabel(translationTargetLang);
+  const targetName = useTargetName();
 
   useAutoTranslateFeed({
     messages,
@@ -1675,40 +1672,20 @@ const MobileChatPaneInner: React.FC<{
               type="button"
               data-mobile-auto-translate-pill=""
               onClick={() => {
-                const onError = () => {
-                  useAppStore.getState().addToast('Could not update auto-translate setting', 'error');
-                };
-                if (globalAutoTranslate) {
-                  void setSettingsFields({ 'chat_translation.auto_translate_global': false }).catch(
-                    onError,
-                  );
-                } else {
-                  const key = normalizeAutoTranslateKey(activeChannel);
-                  if (key) {
-                    void invoke('toggle_channel_auto_translate', {
-                      channel: key,
-                      enabled: false,
-                    }).catch(onError);
-                  }
-                }
+                if (globalAutoTranslate) stopTranslatingEveryChat();
+                else translateWholeChat(activeChannel, false);
               }}
               aria-label={
-                globalAutoTranslate
-                  ? 'Turn off global auto-translate'
-                  : 'Turn off auto-translate for this chat'
+                globalAutoTranslate ? 'Stop translating every chat' : 'Stop translating this chat'
               }
               className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2.5 py-1 text-[11.5px] font-medium text-accent active:opacity-75"
             >
               <Translate size={11} weight="bold" aria-hidden />
-              <span>
-                {globalAutoTranslate
-                  ? `Auto-translate (Global · ${targetChipLang})`
-                  : `Auto-translate (${targetChipLang})`}
-              </span>
+              <span>{targetName ? `Translating to ${targetName}` : 'Translating'}</span>
               <X size={10} weight="bold" aria-hidden />
             </button>
           )}
-          {autoTranslateActive && <TranslationLanguagePill rooms={[activeChannel]} phone />}
+          {autoTranslateActive && <TranslationLanguagePill rooms={[activeChannel]} />}
           {hasActiveFilters && (
             <button
               type="button"

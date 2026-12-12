@@ -2,7 +2,7 @@
 // Send and this share one slot, so the composer never carries a dead button.
 import React, { useMemo, useRef, useState } from 'react';
 import { ArrowsClockwise, ArrowsLeftRight, Bell, BellSlash, BookmarkSimple, Tray, CaretRight, ChatsCircle, Funnel, GearSix, Heart, HeartBreak, MagnifyingGlass, Palette, PencilSimpleLine, PushPin, ShieldCheck, SlidersHorizontal, Terminal, Translate, X } from 'phosphor-react';
-import { invoke } from '@tauri-apps/api/core';
+import { translateWholeChat } from '../../utils/translateWholeChat';
 import {
   Fingerprint as ModeUnique,
   Heart as ModeFollowers,
@@ -504,12 +504,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
           disabled={!autoTranslateKey || globalAutoTranslate}
           onClick={() => {
             if (!autoTranslateKey || globalAutoTranslate) return;
-            void invoke('toggle_channel_auto_translate', {
-              channel: autoTranslateKey,
-              enabled: !channelAutoTranslate,
-            }).catch(() => {
-              useAppStore.getState().addToast('Could not update auto-translate setting', 'error');
-            });
+            translateWholeChat(autoTranslateKey, !channelAutoTranslate);
           }}
           icon={
             <Translate
@@ -518,9 +513,9 @@ export const ComposerMenuSheet: React.FC<Props> = ({
               className={autoTranslateActive ? 'text-accent' : 'text-textSecondary'}
             />
           }
-          value={globalAutoTranslate ? 'On globally' : channelAutoTranslate ? 'On' : 'Off'}
+          value={globalAutoTranslate ? 'On for every chat' : channelAutoTranslate ? 'On' : 'Off'}
         >
-          Auto-translate this chat
+          Translate this chat
         </GroupRow>
 
         <GroupRow

@@ -1,74 +1,137 @@
-// What a chat translation is waiting for: the words beside a message, and the pill beside a
-// chat's auto-translate chip.
+// What stands at the end of a translated message, and the pill beside a phone chat's
+// auto-translate chip.
 import { useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { ArrowClockwise, DownloadSimple } from 'phosphor-react';
+import { ArrowClockwise, DownloadSimple, Translate } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import {
   followLanguages,
   useChatTranslationStore,
   type MessageTranslationEntry,
 } from '../../stores/chatTranslationStore';
-import { IS_MOBILE } from '../../utils/platform';
+import { languageName } from '../../utils/chatTranslation';
 import { languageForRooms, languageProblem, translationProblem } from '../../utils/translationCopy';
 import { Tooltip } from '../ui/Tooltip';
 
-/** "Translating...", or the language this message's translation is waiting for. */
-export function TranslationWait({ id }: { id: string }) {
-  const label = useChatTranslationStore((s) => {
-    const language = s.languages.find((l) => l.state === 'downloading' && l.waiting_ids.includes(id));
-    return language ? `Getting ${language.name} ${language.percent}%` : 'Translating...';
-  });
-  return <span className="tabular-nums">{label}</span>;
-}
+/** How long a note that needs nothing from the reader stays. */
+const NOTE_MS = 5_000;
 
-/** Why a message a person asked for has no translation. Pressing it tries again when that
- *  can help, and puts it away when it can't. A phone has no tooltip, so it says the whole
- *  reason on the way out. */
-export function TranslationProblemPill({
+const QUIET =
+  'relative ml-1.5 inline-flex items-center gap-1 align-middle text-[0.82em] leading-none text-textSecondary transition-colors before:absolute before:-inset-x-1.5 before:-inset-y-2 before:content-[""]';
+
+/** The end of a message that was translated or is about to be: one small mark once it is, a
+ *  few quiet words while there is something to say, and nothing in between. `unmarked` is for
+ *  a chat that translates itself, where the header says so once for every line. */
+export function TranslationMark({
+  id,
   entry,
+  unmarked,
   onRetry,
-  onDismiss,
 }: {
+  id: string;
   entry: MessageTranslationEntry;
+  unmarked: boolean;
   onRetry: () => void;
-  onDismiss: () => void;
 }) {
-  const problem = translationProblem(entry);
-  return (
-    <Tooltip content={problem.full} side="top">
-      <button
-        type="button"
-        data-translation-error=""
-        data-no-drag="true"
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (problem.retry) {
-            onRetry();
-            return;
-          }
-          if (IS_MOBILE) useAppStore.getState().addToast(problem.full, 'info');
-          onDismiss();
-        }}
-        aria-label={`${problem.full}${problem.retry ? '' : ' Dismiss'}`}
-        className="ml-1.5 inline-flex items-center gap-0.5 rounded-full border border-borderSubtle bg-surface/70 px-1.5 py-[1px] align-middle text-[10px] font-medium leading-tight text-textSecondary transition-colors hover:text-textPrimary"
-      >
-        {problem.retry && <ArrowClockwise size={9} weight="bold" aria-hidden />}
-        {problem.short}
-      </button>
-    </Tooltip>
+  const coming = useChatTranslationStore((s) =>
+    entry.status === 'loading' ? s.languages.find((l) => l.state === 'downloading' && l.waiting_ids.includes(id)) ?? null : null,
   );
+  const problem = entry.status === 'error' ? translationProblem(entry) : null;
+  const leaves = (entry.status === 'same_language' && entry.manual) || problem?.retry === false;
+  useEffect(() => {
+    if (!leaves) return;
+    const timer = setTimeout(() => useChatTranslationStore.getState().clearTranslation(id), NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [leaves, id]);
+
+  if (entry.status === 'translated') {
+    if (unmarked && !entry.showOriginal) return null;
+    const label = entry.showOriginal ? 'Show translation' : 'Show original';
+    return (
+      <Tooltip 
+        side="top"
+        content={
+          entry.showOriginal ? (
+            label
+          ) : (
+            <span className="block whitespace-nowrap text-center">
+              Translated from {languageName(entry.detectedLang)}
+              <span className="mt-0.5 block font-normal text-textSecondary">{label}</span>
+            </span>
+          )
+        }
+      >
+        <button
+          type="button"
+          data-translation-badge={entry.showOriginal ? 'original' : 'translated'}
+          data-no-drag="true"
+          aria-label={label}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            useChatTranslationStore.getState().toggleShowOriginal(id);
+          }}
+          className={`${QUIET} ${entry.showOriginal ? '' : 'text-accent-on-surface'} hover:text-textPrimary`}
+        >
+          <Translate size="1.05em" weight="bold" aria-hidden />
+        </button>
+      </Tooltip>
+    );
+  }
+  if (entry.status === 'loading') {
+    return coming ? (
+      <span data-translation-loading="" role="status" className={`${QUIET} tabular-nums`}>
+        {`Getting ${coming.name} ${coming.percent}%`}
+      </span>
+    ) : (
+      <span data-translation-loading="" role="status" className="sr-only">
+        Translating
+      </span>
+    );
+  }
+  if (problem?.retry) {
+    return (
+      <Tooltip content={problem.full} side="top">
+        <button
+          type="button"
+          data-translation-error=""
+          data-no-drag="true"
+          aria-label={problem.full}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onRetry();
+          }}
+          className={`${QUIET} hover:text-textPrimary`}
+        >
+          <ArrowClockwise size="1em" weight="bold" aria-hidden />
+          {problem.short}
+        </button>
+      </Tooltip>
+    );
+  }
+  if (problem) {
+    return (
+      <span data-translation-error="" role="status" className={QUIET}>
+        {problem.short}
+      </span>
+    );
+  }
+  return entry.manual ? (
+    <span data-translation-same-language="" role="status" className={QUIET}>
+      {`Already in ${languageName(entry.targetLang)}`}
+    </span>
+  ) : null;
 }
 
 /** Shown only while auto-translate can't read one of `rooms` yet. */
-export function TranslationLanguagePill({ rooms, phone = false }: { rooms: readonly string[]; phone?: boolean }) {
+export function TranslationLanguagePill({ rooms }: { rooms: readonly string[] }) {
   const language = useChatTranslationStore((s) => languageForRooms(s.languages, rooms));
   useEffect(followLanguages, []);
   if (!language) return null;
 
-  const shape = phone ? 'shrink-0 px-2.5 py-1 text-[11.5px]' : 'px-2 py-0.5 text-[11px]';
-  const quiet = `inline-flex items-center gap-1 rounded-full border border-borderSubtle bg-surface/80 font-medium text-textSecondary ${shape}`;
+  const quiet =
+    'inline-flex shrink-0 items-center gap-1 rounded-full border border-borderSubtle bg-surface/80 px-2.5 py-1 text-[11.5px] font-medium text-textSecondary';
   if (language.state === 'downloading') {
     return (
       <span data-translation-language-pill="downloading" className={`${quiet} tabular-nums`}>
@@ -87,23 +150,16 @@ export function TranslationLanguagePill({ rooms, phone = false }: { rooms: reado
       useAppStore.getState().addToast(`Couldn't get ${language.name}`, 'error');
     });
   };
-  const button = (
+  return (
     <button
       type="button"
       data-translation-language-pill={language.state}
       onClick={fetchAgain}
       aria-label={removed ? `${why} Download it again` : why}
-      className={`${quiet} transition-colors ${phone ? 'active:opacity-75' : 'hover:text-textPrimary'}`}
+      className={`${quiet} active:opacity-75`}
     >
       {removed ? <DownloadSimple size={11} weight="bold" aria-hidden /> : <ArrowClockwise size={11} weight="bold" aria-hidden />}
       {removed ? `Get ${language.name} again` : `Couldn't get ${language.name}`}
     </button>
-  );
-  return phone ? (
-    button
-  ) : (
-    <Tooltip content={why} side="bottom">
-      {button}
-    </Tooltip>
   );
 }

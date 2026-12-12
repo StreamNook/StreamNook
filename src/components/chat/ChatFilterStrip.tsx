@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
-import { invoke } from '@tauri-apps/api/core';
-import { Translate, X } from 'phosphor-react';
+import { X } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import { switchActiveChatProfile } from '../../stores/chatProfileStore';
 import {
@@ -9,17 +8,11 @@ import {
   useLocalChatViewStore,
   type RustLocalView,
 } from '../../stores/localChatViewStore';
-import { langLabel, normalizeAutoTranslateKey } from '../../utils/chatTranslation';
-import { setSettingsFields } from '../../utils/settingsFields';
 import { useChatProfileControl } from './chatProfileContextStore';
 import { ChatProfileIconGlyph } from './ChatProfileIconGlyph';
-import { TranslationLanguagePill } from './TranslationStatus';
 
 export interface ChatFilterStripProps {
   channelKey: string | null;
-  autoTranslateKey?: string | null;
-  /** The other rooms a merged chat shows, for what auto-translate is waiting for. */
-  translateRooms?: readonly string[];
   surfaceId?: string | null;
   filterId: string | null;
   onFilterIdChange?: (id: string | null) => void;
@@ -28,8 +21,6 @@ export interface ChatFilterStripProps {
 
 export default function ChatFilterStrip({
   channelKey,
-  autoTranslateKey,
-  translateRooms,
   surfaceId,
   filterId,
   onFilterIdChange,
@@ -39,19 +30,7 @@ export default function ChatFilterStrip({
   const toggleView = useLocalChatViewStore((s) => s.toggleView);
   const clearViews = useLocalChatViewStore((s) => s.clearViews);
   const savedFilters = useAppStore((s) => s.settings.chat_query?.filters);
-  const chatTranslation = useAppStore((s) => s.settings.chat_translation);
   const { profile, isAuto, onPaneOverrideChange } = useChatProfileControl();
-
-  const resolvedAutoKey = normalizeAutoTranslateKey(autoTranslateKey ?? channelKey);
-  const globalAutoTranslate = chatTranslation?.auto_translate_global === true;
-  const channelAutoTranslate =
-    resolvedAutoKey !== null &&
-    (chatTranslation?.auto_translate_channels ?? []).some(
-      (ch) => normalizeAutoTranslateKey(ch) === resolvedAutoKey,
-    );
-  const autoTranslateActive = globalAutoTranslate || channelAutoTranslate;
-  const targetLangCode = chatTranslation?.target_language ?? 'auto';
-  const targetChipLang = targetLangCode === 'auto' ? 'Auto' : langLabel(targetLangCode);
 
   const activePresets = useMemo(
     () => activeViews.filter((v): v is RustLocalView => v !== 'r9k'),
@@ -67,29 +46,13 @@ export default function ChatFilterStrip({
   const hasAdHocFilters = activePresets.length > 0 || Boolean(savedLabel);
   const showProfileChip = headerTucked && profile !== null;
 
-  if (!hasAdHocFilters && !showProfileChip && !autoTranslateActive) {
+  if (!hasAdHocFilters && !showProfileChip) {
     return null;
   }
 
   const handleClearAll = () => {
     if (channelKey) clearViews(channelKey, surfaceId);
     onFilterIdChange?.(null);
-  };
-
-  const handleDisableAutoTranslate = () => {
-    const onError = () => {
-      useAppStore.getState().addToast('Could not update auto-translate setting', 'error');
-    };
-    if (globalAutoTranslate) {
-      void setSettingsFields({ 'chat_translation.auto_translate_global': false }).catch(onError);
-      return;
-    }
-    if (resolvedAutoKey) {
-      void invoke('toggle_channel_auto_translate', {
-        channel: resolvedAutoKey,
-        enabled: false,
-      }).catch(onError);
-    }
   };
 
   const handleResetProfile = () => {
@@ -148,30 +111,6 @@ export default function ChatFilterStrip({
           <span className="truncate">{savedLabel}</span>
           <X size={10} weight="bold" className="shrink-0" aria-hidden />
         </button>
-      )}
-      {autoTranslateActive && (
-        <button
-          type="button"
-          data-auto-translate-chip=""
-          onClick={handleDisableAutoTranslate}
-          aria-label={
-            globalAutoTranslate
-              ? 'Turn off global auto-translate'
-              : 'Turn off auto-translate for this chat'
-          }
-          className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent/[0.12] px-2 py-0.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent/20"
-        >
-          <Translate size={11} weight="bold" aria-hidden />
-          <span>
-            {globalAutoTranslate
-              ? `Auto-translate (Global · ${targetChipLang})`
-              : `Auto-translate (${targetChipLang})`}
-          </span>
-          <X size={10} weight="bold" aria-hidden />
-        </button>
-      )}
-      {autoTranslateActive && (
-        <TranslationLanguagePill rooms={[channelKey ?? '', ...(translateRooms ?? [])]} />
       )}
       {hasAdHocFilters && (
         <button

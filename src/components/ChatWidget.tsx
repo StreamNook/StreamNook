@@ -25,6 +25,9 @@ import {
 import { switchActiveChatProfile } from '../stores/chatProfileStore';
 import { useAutoTranslateFeed } from '../hooks/useAutoTranslateFeed';
 import { isChannelAutoTranslateEnabled } from '../utils/chatTranslation';
+import { translateWholeChat, useTargetName } from '../utils/translateWholeChat';
+import ChatTranslateButton from './chat/ChatTranslateButton';
+import { followLanguages } from '../stores/chatTranslationStore';
 import { passesProfileFilters } from '../utils/chatProfiles';
 import { chatBackgroundAttr } from '../utils/chatBackground';
 import { fitHeaderDensity } from './chat/fitHeaderDensity';
@@ -72,7 +75,7 @@ import type { ProviderId } from '../types/providers';
 import { useT } from '../i18n';
 import { chatConnectionStatus } from '../stores/chatConnectionStore';
 import { TUCK_CONCEAL_MS, TUCK_REVEAL_MS, useTuckReveal } from './multi-nook/tuckReveal';
-import { CaretDown, ChatCircle, Chats, Lightning, PaperPlaneTilt, PushPin, Timer, UsersThree, WarningCircle, X } from 'phosphor-react';
+import { CaretDown, ChatCircle, Chats, Lightning, PaperPlaneTilt, PushPin, Timer, Translate, UsersThree, WarningCircle, X } from 'phosphor-react';
 import {
   extractComposerEmotes,
   isRealMessageId,
@@ -2862,6 +2865,7 @@ const ChatWidgetInner = ({
     chatTranslationSettings,
     panelChannelKey,
   );
+  const translateTarget = useTargetName();
   const localR9k = useLocalR9kActive(panelChannelKey, pinSurfaceId);
   useEffect(() => {
     if (!isMainSurface || isMultiNookActive || pinSurfaceId === 'dock') return;
@@ -6259,13 +6263,23 @@ const ChatWidgetInner = ({
   const thisChatKey = currentStream?.user_login ? makeKey(provider, currentStream.user_login) : null;
   const thisChatDocked = !!thisChatKey && dockChats.some((c) => makeKey(c.provider, c.login) === thisChatKey);
   const hasHeaderActions =
-    (!!currentStream && (!channelOverride || isTwitch)) || pinnedMessages.length > 0 || canDockChat;
+    (!!currentStream && (!channelOverride || isTwitch)) || pinnedMessages.length > 0 || canDockChat || !!panelChannelKey;
 
   // The header's "more" menu. Pop out opens a MultiChat window with this
   // channel (every tile's chat in MultiNook) and survives the main window;
   // float opens the see-through overlay. Neither is offered inside a popout or
   // a docked pane, where they would open a second copy of what is on screen.
   const headerMenuItems: ChatHeaderMenuItem[] = [];
+  if (panelChannelKey && !autoTranslateActive) {
+    const chat = panelChannelKey;
+    headerMenuItems.push({
+      key: 'translate',
+      icon: <Translate size={15} />,
+      label: 'Translate this chat',
+      detail: translateTarget ? `New messages show in ${translateTarget}` : 'New messages show in your language',
+      onSelect: () => translateWholeChat(chat, true),
+    });
+  }
   if (canDockChat && currentStream && thisChatKey) {
     const stream = currentStream;
     const key = thisChatKey;
@@ -7011,8 +7025,15 @@ const ChatWidgetInner = ({
                       </Tooltip>
                     );
                   })()}
+                  <ChatTranslateButton
+                    chat={panelChannelKey}
+                    rooms={[
+                      panelChannelKey ?? '',
+                      ...(blendEnabled ? blendLinked.map((c) => sliceLookupKey(c.provider, c.channel)) : []),
+                    ]}
+                  />
                   {/* Pin, pop out and float: occasional actions, in words. */}
-                  <ChatHeaderMenu items={headerMenuItems} />
+                  <ChatHeaderMenu items={headerMenuItems} onOpen={followLanguages} />
                     </div>
                   )}
                     </>
@@ -7094,8 +7115,7 @@ const ChatWidgetInner = ({
         {activeView === 'chat' &&
           (blendEnabled ||
             hasActiveFilters ||
-            (headerTucked && activeProfile !== null) ||
-            autoTranslateActive) && (
+            (headerTucked && activeProfile !== null)) && (
           <div ref={setTopBarEl} style={{ paddingTop: chromeHeight }}>
             {blendEnabled && (
               <BlendBar
@@ -7129,11 +7149,9 @@ const ChatWidgetInner = ({
               />
             )}
             {(hasActiveFilters ||
-              (headerTucked && activeProfile !== null) ||
-              autoTranslateActive) && (
+              (headerTucked && activeProfile !== null)) && (
               <ChatFilterStrip
                 channelKey={panelChannelKey}
-                translateRooms={blendEnabled ? blendLinked.map((c) => sliceLookupKey(c.provider, c.channel)) : undefined}
                 surfaceId={pinSurfaceId}
                 filterId={filterId}
                 onFilterIdChange={setFilterId}

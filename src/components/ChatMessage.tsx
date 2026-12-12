@@ -135,13 +135,13 @@ import {
   extractTranslatableTextSpans,
   fromRustSegments,
   isTranslatableMessage,
-  langLabel,
   parseTextWithEmoteSets,
   resolveTranslationId,
   type EmoteSegment,
 } from '../utils/chatTranslation';
 import { useChatTranslationStore, useMessageTranslation } from '../stores/chatTranslationStore';
-import { TranslationProblemPill, TranslationWait } from './chat/TranslationStatus';
+import { TranslationMark } from './chat/TranslationStatus';
+import { noteTranslatedByHand } from '../utils/translateWholeChat';
 
 // Wrap a rendered emote group in the effect layers its aggregated modifier
 // flags demand. Every wrapper is inline-block: CSS transforms are a no-op on
@@ -3784,67 +3784,29 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       text_spans: translatableTextSpans,
       channel: (typeof message === 'string' ? null : message.channel) ?? '',
     };
-    void useChatTranslationStore.getState().translateMessage(line, translationTargetLang);
+    const { translateMessage } = useChatTranslationStore.getState();
+    void translateMessage(line, translationTargetLang).then(() => {
+      const done = useChatTranslationStore.getState().entries.get(line.id);
+      if (done?.status === 'translated' && !IS_MOBILE) noteTranslatedByHand(line.channel);
+    });
   };
 
   const translationBadge =
-    translationKey && translation?.status === 'translated' ? (
-      <Tooltip
-        content={translation.showOriginal ? 'Show translation' : 'Show original message'}
-        side="top"
-      >
-        <button
-          type="button"
-          data-translation-badge=""
-          data-no-drag="true"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            useChatTranslationStore.getState().toggleShowOriginal(translationKey);
-          }}
-          aria-label={translation.showOriginal ? 'Show translation' : 'Show original message'}
-          className={
-            translation.showOriginal
-              ? 'ml-1.5 inline-flex items-center gap-0.5 rounded-full border border-borderSubtle bg-surface/70 px-1.5 py-[1px] align-middle text-[10px] font-medium leading-tight text-textSecondary transition-colors hover:text-textPrimary'
-              : 'ml-1.5 inline-flex items-center gap-0.5 rounded-full border border-accent/35 bg-accent/[0.12] px-1.5 py-[1px] align-middle text-[10px] font-medium leading-tight text-accent transition-colors hover:bg-accent/20'
-          }
-        >
-          {translation.showOriginal
-            ? 'Original'
-            : `${langLabel(translation.detectedLang)} -> ${langLabel(translation.targetLang)}`}
-        </button>
-      </Tooltip>
-    ) : translationKey && translation?.status === 'loading' ? (
-      <span
-        data-translation-loading=""
-        className="ml-1.5 inline-flex items-center rounded-full border border-borderSubtle bg-surface/70 px-1.5 py-[1px] align-middle text-[10px] font-medium leading-tight text-textSecondary animate-pulse"
-      >
-        <TranslationWait id={translationKey} />
-      </span>
-    ) : translationKey && translation?.status === 'same_language' && translation.manual ? (
-      <Tooltip content="Dismiss" side="top">
-        <button
-          type="button"
-          data-translation-same-language=""
-          data-no-drag="true"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            useChatTranslationStore.getState().clearTranslation(translationKey);
-          }}
-          aria-label={`Dismiss: already ${langLabel(translation.targetLang)}`}
-          className="ml-1.5 inline-flex items-center rounded-full border border-borderSubtle bg-surface/70 px-1.5 py-[1px] align-middle text-[10px] font-medium leading-tight text-textSecondary transition-colors hover:text-textPrimary"
-        >
-          {`Already ${langLabel(translation.targetLang)}`}
-        </button>
-      </Tooltip>
-    ) : translationKey && translation?.status === 'error' ? (
-      <TranslationProblemPill
+    translationKey && translation ? (
+      <TranslationMark
+        id={translationKey}
         entry={translation}
+        unmarked={!translation.manual && !pinned && showTranslateButton}
         onRetry={askForTranslation}
-        onDismiss={() => useChatTranslationStore.getState().clearTranslation(translationKey)}
       />
     ) : null;
+  const translatingClass = !translation?.manual
+    ? undefined
+    : translation.status === 'loading'
+      ? 'sn-translating'
+      : translation.status === 'translated'
+        ? 'sn-translated'
+        : undefined;
 
   // Determine animation class and border color. Mentions/replies to you take
   // precedence over phrase/built-in highlights. The flash is gated on the
@@ -4487,7 +4449,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                       </span>
                     )}
                 </span>
-                {' '}{replyMentionNode}{giantPluck ? giantPluck.inline : renderContent(displaySegments)}{translationBadge}
+                {' '}{replyMentionNode}{translatingClass ? <span className={translatingClass}>{giantPluck ? giantPluck.inline : renderContent(displaySegments)}</span> : giantPluck ? giantPluck.inline : renderContent(displaySegments)}{translationBadge}
               </span>
             ) : (
               // Regular messages: username in color, content in default color
@@ -4549,7 +4511,7 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
                 />
                 <span style={{ fontWeight: chatBodyWeight(chatDesign?.font_weight) }} className="text-textPrimary break-words">
                   {/* data-mod-body: the text the slider's Preview style strikes through. */}
-                  <span data-mod-body style={moderationContext ? deletedBodyStyle(deletedStyle) : undefined}>
+                  <span data-mod-body className={translatingClass} style={moderationContext ? deletedBodyStyle(deletedStyle) : undefined}>
                     {' '}{isRewardEventRow && <span className="text-textSecondary">redeemed </span>}{replyMentionNode}{giantPluck ? giantPluck.inline : renderContent(displaySegments)}
                   </span>
                   {redemptionCost && (
