@@ -178,6 +178,19 @@ fn the_link_door_commands_are_registered_allowlisted_and_fenced() {
 }
 
 #[test]
+fn the_removed_member_data_commands_are_in_no_registry_or_permission_file() {
+    let registered = registered_commands();
+    let app = app_commands();
+    let mobile = mobile_commands();
+    assert!(registered.contains("count_profile_view") && app.contains("count_profile_view"), "positive control: the command that replaced them");
+    for name in [concat!("flush_persistent_", "stores")] {
+        assert!(!registered.contains(name), "{name} is still registered");
+        assert!(!app.contains(name), "{name} is still in app-commands.toml");
+        assert!(!mobile.contains(name), "{name} is still in mobile-commands.toml");
+    }
+}
+
+#[test]
 fn the_old_watch_and_badge_commands_are_in_neither_place() {
     // The names are built with `concat!`, so this file never spells them.
     let registered = registered_commands();

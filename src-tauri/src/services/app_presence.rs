@@ -64,7 +64,11 @@ pub fn set_foreground(foreground: bool) {
     // clock is stopped before the stores are written the last time.
     crate::services::mention_pins::reading_inputs_changed();
     if !foreground {
-        // The last reliable moment before either OS may end the process.
+        // The last reliable moment before either OS may end the process. Unsent
+        // counts and watch minutes start sending first, with the stored sign-in
+        // and no refresh; nothing waits on them here.
+        let _ = crate::services::member_stats::flush_on_exit();
+        let _ = crate::services::watch_minutes::flush_on_exit();
         crate::flush_debounced_stores();
     }
     if changed {

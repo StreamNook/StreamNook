@@ -301,26 +301,6 @@ fn restore_rect_size(_window: &Window) -> Option<(u32, u32)> {
     None
 }
 
-/// Flush every debounced persistent store to disk right now.
-///
-/// Desktop flushes these on `RunEvent::Exit`, which Android never delivers:
-/// the OS kills a backgrounded process outright, so anything still sitting in
-/// a debounce window (up to ~2 s of settings writes) is lost. The mobile shell
-/// calls this from its `visibilitychange` handler, the last reliable signal
-/// before the process can die. Every flush is a no-op when nothing is dirty.
-#[cfg(mobile)]
-#[command]
-pub async fn flush_persistent_stores() -> Result<(), String> {
-    // Unsent stat counts and watch minutes go out now too: the process can be
-    // killed right after this. Both sends start without waiting.
-    let _ = crate::services::member_stats::flush_on_exit();
-    let _ = crate::services::watch_minutes::flush_on_exit();
-    // On the blocking pool: each flush writes a file.
-    tauri::async_runtime::spawn_blocking(crate::flush_debounced_stores)
-        .await
-        .map_err(|e| e.to_string())
-}
-
 /// The phone app moved to the front or background (PiP counts as front). The one
 /// presence signal Rust pollers read; the iPhone reaches it via ios_ffi::lifecycle.
 /// Going to the background also flushes stores. Allowed only by mobile-commands.toml.

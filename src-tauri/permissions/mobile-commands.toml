@@ -22,7 +22,6 @@ allow = [
   "set_max_video_height",
   "fetch_chat_identity_badges_gql",
   "update_chat_identity_gql",
-  "flush_persistent_stores",
   "set_app_foreground",
   "set_app_interactive",
   "twitch_integrity_minted",

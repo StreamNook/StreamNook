@@ -1937,10 +1937,9 @@ impl TwitchService {
             // One hook for every registered account, one shared wait, one
             // guard held across the reset. A no-op guard when the engine is not
             // running (the launch-time forced re-auth runs before it).
-            let _leaving = crate::services::account_automations::before_accounts_removed(
-                &crate::commands::accounts::reauth_hook_ids(),
-            )
-            .await;
+            let ids = crate::commands::accounts::reauth_hook_ids();
+            crate::services::member_stats::flush_members(&ids).await;
+            let _leaving = crate::services::account_automations::before_accounts_removed(&ids).await;
             crate::services::account_store::AccountStore::reset_all().await;
 
             // Say why, to every window and across a relaunch, until the user

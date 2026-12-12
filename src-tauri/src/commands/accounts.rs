@@ -131,6 +131,7 @@ pub async fn add_twitch_account(_app: AppHandle) -> Result<StoredAccount, String
 /// The primary cannot be removed here.
 #[tauri::command]
 pub async fn remove_twitch_account(user_id: String) -> Result<(), String> {
+    crate::services::member_stats::flush_members(std::slice::from_ref(&user_id)).await;
     // Rules sending as this account stop and stay held until the door returns,
     // unless a clean read shows it is the main (the door refuses that itself).
     let _leaving = if remove_hook_wanted(&user_id) {
@@ -187,7 +188,9 @@ pub async fn sign_out_active_twitch_account(
 ) -> Result<Option<StoredAccount>, String> {
     // Both the registry's main and the slot's account can leave; one guard
     // holds their rules until this door returns.
-    let _leaving = crate::services::account_automations::before_accounts_removed(&sign_out_hook_ids()).await;
+    let ids = sign_out_hook_ids();
+    crate::services::member_stats::flush_members(&ids).await;
+    let _leaving = crate::services::account_automations::before_accounts_removed(&ids).await;
     let result = AccountStore::sign_out_active()
         .await
         .map_err(|e| e.to_string());

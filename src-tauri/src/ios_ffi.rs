@@ -234,12 +234,8 @@ pub fn lifecycle(state: String) {
         "inactive" => crate::services::whisper_claims::set_app_interactive(false),
         "background" => {
             info!("[iOS] moved to the background; flushing stores");
-            // Also flushes the debounced stores.
+            // Also flushes the debounced stores and starts the unsent counts and minutes.
             crate::services::app_presence::set_foreground(false);
-            // iOS keeps the process briefly after backgrounding, long enough
-            // for these sends to start; nothing waits on them here.
-            let _ = crate::services::member_stats::flush_on_exit();
-            let _ = crate::services::watch_minutes::flush_on_exit();
         }
         "terminating" => {
             info!("[iOS] terminating");

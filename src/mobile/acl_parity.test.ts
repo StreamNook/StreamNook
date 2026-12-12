@@ -88,6 +88,15 @@ describe('mobile ACL parity', () => {
     }
   });
 
+  it('keeps the removed member-data commands out of the registry and both files', () => {
+    expect(reg.has('count_profile_view'), 'positive control: the command that replaced them').toBe(true);
+    for (const name of ['flush_persistent_' + 'stores']) {
+      expect(reg.has(name), `${name} is registered`).toBe(false);
+      expect(app.has(name), `${name} is in app-commands.toml`).toBe(false);
+      expect(mobile.has(name), `${name} is in mobile-commands.toml`).toBe(false);
+    }
+  });
+
   // The names are built from halves so source scans for them do not find this test.
   it('keeps the two old watch and badge commands out of the registry and both files', () => {
     for (const name of ['take_pending_' + 'watch_link', 'take_pending_' + 'badge_link']) {

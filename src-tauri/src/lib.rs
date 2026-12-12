@@ -2274,8 +2274,6 @@ pub fn run() {
             #[cfg(target_os = "android")]
             speech_plugin::speak_android,
             #[cfg(mobile)]
-            flush_persistent_stores,
-            #[cfg(mobile)]
             set_app_foreground,
             #[cfg(mobile)]
             set_app_interactive,

@@ -20,6 +20,17 @@ const BROKER: &str = include_str!("../src/plugin_host/broker.rs");
 const LIB: &str = include_str!("../src/lib.rs");
 const NOTICES: &str = include_str!("../src/commands/notification_mirror.rs");
 const EVENT_NAMES: &str = include_str!("event_names.txt");
+const ACCOUNTS: &str = include_str!("../src/commands/accounts.rs");
+const TWITCH_COMMANDS: &str = include_str!("../src/commands/twitch.rs");
+const TWITCH_SERVICE: &str = include_str!("../src/services/twitch_service.rs");
+const COMPONENTS: &str = include_str!("../src/commands/components.rs");
+const APP_PRESENCE: &str = include_str!("../src/services/app_presence.rs");
+const IOS_FFI: &str = include_str!("../src/ios_ffi.rs");
+const APP_COMMANDS: &str = include_str!("../src/commands/app.rs");
+const MEMBER_STATS: &str = include_str!("../src/services/member_stats.rs");
+const MEMBER_BATCHES: &str = include_str!("../src/services/member_batches.rs");
+const MEMBER_PROFILE: &str = include_str!("../src/services/member_profile.rs");
+const VIEW_MARKS: &str = include_str!("../src/services/view_marks.rs");
 
 fn norm(src: &str) -> String {
     src.replace("\r\n", "\n")
@@ -676,4 +687,44 @@ fn the_iphone_sources_never_gain_the_old_link_guard() {
     let hits = scan(&files, &[concat!("link", "Gen")]);
     assert!(hits.is_empty(), "the old link guard is back:\n{}", hits.join("\n"));
     assert!(!scan(&files, &["import "]).is_empty(), "positive control: the scan reads Swift text");
+}
+
+#[test]
+fn every_account_door_sends_the_leaving_counts_before_anything_is_removed() {
+    let remove = body(ACCOUNTS, "pub async fn remove_twitch_account(");
+    in_order(&remove, &["member_stats::flush_members(std::slice::from_ref(&user_id))", "before_account_removed(&user_id)", "remove_secondary"]);
+    let sign_out = body(ACCOUNTS, "pub async fn sign_out_active_twitch_account(");
+    in_order(&sign_out, &["let ids = sign_out_hook_ids();", "member_stats::flush_members(&ids).await;", "before_accounts_removed(&ids)", "sign_out_active()"]);
+    let logout = body(TWITCH_COMMANDS, "pub async fn twitch_logout(");
+    in_order(
+        &logout,
+        &["let ids = crate::commands::accounts::sign_out_hook_ids();", "member_stats::flush_members(&ids).await;", "before_accounts_removed(&ids)", "TwitchService::logout()"],
+    );
+    let service = norm(TWITCH_SERVICE);
+    let reset = at(&service, "AccountStore::reset_all().await;");
+    let door = service[..reset].rfind("reauth_hook_ids()").expect("the forced re-auth door");
+    in_order(&service[door..reset], &["reauth_hook_ids()", "member_stats::flush_members(&ids).await;", "before_accounts_removed(&ids)"]);
+}
+
+#[test]
+fn the_phones_background_flush_lives_in_set_foreground_alone() {
+    let presence = body(APP_PRESENCE, "pub fn set_foreground(");
+    in_order(&presence, &["if !foreground {", "member_stats::flush_on_exit()", "watch_minutes::flush_on_exit()", "flush_debounced_stores()"]);
+    assert!(!body(IOS_FFI, "pub fn lifecycle(").contains("flush_on_exit"));
+    assert!(!norm(APP_COMMANDS).contains("flush_persistent_stores"));
+}
+
+#[test]
+fn the_hard_exit_waits_for_the_count_sends_inside_block_in_place() {
+    let exit = body(COMPONENTS, "pub(crate) fn flush_stores_before_hard_exit(");
+    in_order(&exit, &["member_stats::flush_on_exit()", "watch_minutes::flush_on_exit()", "tokio::task::block_in_place(", "recv_timeout("]);
+}
+
+#[test]
+fn only_the_counts_timer_awaits_the_manifest() {
+    for (name, src, calls) in [("member_stats", MEMBER_STATS, 1), ("member_batches", MEMBER_BATCHES, 0), ("member_profile", MEMBER_PROFILE, 0), ("view_marks", VIEW_MARKS, 0)] {
+        let src = norm(src);
+        let live = &src[..src.find("#[cfg(test)]").unwrap_or(src.len())];
+        assert_eq!(live.matches("client_config::get()").count(), calls, "{name}");
+    }
 }
