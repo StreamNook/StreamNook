@@ -2935,6 +2935,21 @@
   {
    "page": "support",
    "section": "Account Data",
+   "title": "Chat translation",
+   "paths": [],
+   "nested": false,
+   "logo": null,
+   "hidden_on_ios": true,
+   "detail": "A chat line you translate goes from this device to your translation engine: Google Translate, unless you picked DeepL or your own LibreTranslate server. StreamNook's server never sees it.",
+   "aliases": [
+    "translate",
+    "google",
+    "privacy"
+   ]
+  },
+  {
+   "page": "support",
+   "section": "Account Data",
    "title": "Privacy policy",
    "paths": [],
    "nested": false,

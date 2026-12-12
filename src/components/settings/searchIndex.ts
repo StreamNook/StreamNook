@@ -559,7 +559,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Chat Translation',
     sectionId: 'settings-section-chat-translation',
     title: 'Translation engine',
-    description: 'Choose between built-in Google Translate, DeepL with your own API key, or a self-hosted LibreTranslate server.'
+    description: 'Choose where translated lines are sent: built-in Google Translate, DeepL with your own API key, or a self-hosted LibreTranslate server.'
   },
   {
     tab: 'Chat',
@@ -3577,6 +3577,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Account Data',
     title: 'Missed mentions',
     description: "With Mentions while you're away on, StreamNook's server watches your followed channels' chat for messages that mention or reply to you and holds each one 7 days until your app picks it up. Your apps also share the mentions and highlight matches they catch, and what you read or clear, so every device shows the same inbox."
+  },
+  {
+    tab: 'Support',
+    section: 'Account Data',
+    title: 'Chat translation',
+    description: "A chat line you translate goes from this device to your translation engine (Google Translate unless you picked DeepL or your own LibreTranslate server). StreamNook's server never sees it. Privacy, third party."
   },
   {
     tab: 'Support',

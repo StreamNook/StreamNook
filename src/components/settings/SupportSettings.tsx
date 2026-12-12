@@ -346,7 +346,7 @@ const DiagnosticLoggingSection = () => {
 const DataRecordedSection = () => (
     <SettingsSection
         label="Account Data"
-        description="Signed in, StreamNook keeps a few things against your account. Your chat messages and anything you type are not among them; chat goes straight between you and the platform."
+        description="Signed in, StreamNook keeps a few things against your account. Your chat messages and anything you type are not among them; chat goes straight between you and the platform, apart from the lines you translate."
     >
         <SettingsRow
             title="Channels and emotes"
@@ -381,6 +381,11 @@ const DataRecordedSection = () => (
             title="Missed mentions"
             description="With Mentions while you're away on, StreamNook's server watches your followed channels' chat for messages that mention or reply to you, and holds each one until your app picks it up. Your apps also hand it the mentions and highlight matches they catch, and what you read or clear, so every device shows the same inbox. Your highlight phrases never leave the device."
             help="Each mention is kept 7 days. Turning it off deletes what the server holds for you at once."
+        />
+        <SettingsRow
+            title="Chat translation"
+            description="A chat line you translate goes from this device to your translation engine: Google Translate, unless you picked DeepL or your own LibreTranslate server. StreamNook's server never sees it."
+            help="Only the lines you translate, plus every new line in a chat you set to translate automatically. Signed in or out, nothing is kept against your account. With the Translate action and auto-translate off under Chat > Chat Translation, nothing is sent."
         />
         <SettingsRow
             title="Privacy policy"

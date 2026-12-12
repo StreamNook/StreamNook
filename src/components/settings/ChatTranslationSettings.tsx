@@ -242,7 +242,7 @@ export default function ChatTranslationSettings() {
             useChatTranslationStore.getState().resetAll();
           },
         )}
-        description="Google Translate works out of the box with no setup. Switch to DeepL or a self-hosted LibreTranslate instance if you prefer your own key."
+        description="Each line you translate is sent from this device to the engine you pick. Google Translate works with no setup; DeepL takes your own key, and LibreTranslate runs on a server you choose."
         control={
           <div className="w-56">
             <Dropdown
