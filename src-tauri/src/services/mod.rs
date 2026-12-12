@@ -297,6 +297,7 @@ pub mod member_rewards;
 pub mod member_signin;
 pub mod member_stats;
 pub mod member_theme;
+pub mod view_marks;
 pub mod profile_view;
 pub mod profile_snapshot;
 pub mod watch_stats;
