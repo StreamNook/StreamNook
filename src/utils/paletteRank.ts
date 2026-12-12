@@ -87,6 +87,22 @@ function isPromotableChannel(item: Pick<PaletteItem, 'section' | 'channel'>): bo
   return item.section !== 'Streamers' || item.channel === undefined || item.channel.live;
 }
 
+function followedBeforeOfflineNamesakes(
+  order: PaletteSection[],
+  items: readonly Pick<PaletteItem, 'section' | 'score' | 'channel'>[],
+  liveExact: ReadonlySet<PaletteSection>,
+): PaletteSection[] {
+  const followedMatches = items.some(
+    (it) => it.section === 'Followed Channels' && (it.score ?? -1) >= PREFIX_MATCH_FLOOR,
+  );
+  const streamers = order.indexOf('Streamers');
+  const followed = order.indexOf('Followed Channels');
+  if (!followedMatches || liveExact.has('Streamers') || streamers === -1 || followed < streamers) return order;
+  const next: PaletteSection[] = order.filter((s) => s !== 'Followed Channels');
+  next.splice(streamers, 0, 'Followed Channels');
+  return next;
+}
+
 export function orderSections(
   base: readonly PaletteSection[],
   items: readonly Pick<PaletteItem, 'section' | 'score' | 'channel'>[],
@@ -107,7 +123,7 @@ export function orderSections(
   };
   if (exact.size > 0) {
     const first = base.filter((s) => exact.has(s)).sort((a, b) => rank(a, promotableExact) - rank(b, promotableExact));
-    return [...first, ...base.filter((s) => !exact.has(s))];
+    return followedBeforeOfflineNamesakes([...first, ...base.filter((s) => !exact.has(s))], items, promotableExact);
   }
 
   if (prefer.length === 0) return [...base];

@@ -52,6 +52,19 @@ test('the section holding the exact match renders first, channels before chatter
   assert.deepEqual(order, ['Streamers', 'Recent Chatters', 'Quick Actions', 'Settings', 'Followed Channels', 'Snippets']);
 });
 
+test('a followed channel the query starts sits above offline channels that merely share the typed name', () => {
+  const channel = { login: 'pirate', provider: 'twitch' as const, viewers: 0, game: '', streamTitle: '', startedAt: '', verified: false };
+  const followed = { section: 'Followed Channels' as const, score: 692 };
+  const offline = { section: 'Streamers' as const, score: EXACT_MATCH_SCORE, channel: { ...channel, live: false } };
+  const live = { ...offline, channel: { ...channel, live: true } };
+
+  const overOffline = orderSections(BASE, [followed, offline], ['Followed Channels', 'Streamers']);
+  assert.ok(overOffline.indexOf('Followed Channels') < overOffline.indexOf('Streamers'));
+
+  const underLive = orderSections(BASE, [followed, live], ['Followed Channels', 'Streamers']);
+  assert.ok(underLive.indexOf('Streamers') < underLive.indexOf('Followed Channels'));
+});
+
 test('without an exact match, and with no query, the base order stands when prefer is empty', () => {
   assert.deepEqual(orderSections(BASE, [{ section: 'Streamers', score: 700 }]), BASE);
   assert.deepEqual(orderSections(BASE, [{ section: 'Streamers' }]), BASE);
