@@ -4114,8 +4114,8 @@ const ChatMessage = memo(function ChatMessageInner({ message, pinned, onUsername
       {builtInEventLabel && (
         <div className="flex items-center justify-end gap-1.5">
           <span
-            className="text-xs font-normal opacity-60"
-            style={{ color: builtInEventColor ?? undefined }}
+            className="text-xs font-normal"
+            style={{ color: adjustNameColor(builtInEventColor) }}
           >
             {builtInEventLabel}
           </span>

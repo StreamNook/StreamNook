@@ -224,6 +224,7 @@ import type { TwitchStream, HypeTrainData, MentionEntry, MentionPin } from '../t
 import { DesktopPins } from './mentions/DesktopPins';
 import { setChatCover } from '../utils/chatCovers';
 import { useDesktopMentionChatShown } from '../hooks/useChatSurfaceShown';
+import { useNameColorAdjust } from '../hooks/useNameColor';
 import type { PinRoomRef } from '../utils/pinSurfaces';
 
 import { Logger } from '../utils/logger';
@@ -489,6 +490,7 @@ export function ReplyThreadDrawer({
   onClose,
   onJump,
 }: ReplyThreadDrawerProps) {
+  const adjustNameColor = useNameColorAdjust();
   const live = useChannelChat(override ? null : channelKey);
   const src = override ?? live;
   const [view, setView] = useState(
@@ -548,7 +550,7 @@ export function ReplyThreadDrawer({
           className={`px-2.5 py-1.5 text-xs ${view.root.inHistory ? 'cursor-pointer hover:bg-surface-hover/50' : ''}`}
         >
           <div className="flex items-center gap-1.5">
-            <span className="font-semibold" style={{ color: view.root.color }}>
+            <span className="font-semibold" style={{ color: adjustNameColor(view.root.color) }}>
               {view.root.displayName}
             </span>
             {!view.root.inHistory && (
@@ -567,7 +569,7 @@ export function ReplyThreadDrawer({
             }}
             className={`px-2.5 py-1.5 pl-4 text-xs transition-colors ${entry.inHistory ? 'cursor-pointer hover:bg-surface-hover/50' : ''}`}
           >
-            <span className="font-semibold mr-1.5" style={{ color: entry.color }}>
+            <span className="font-semibold mr-1.5" style={{ color: adjustNameColor(entry.color) }}>
               {entry.displayName}
             </span>
             <span className="text-textPrimary/90 break-words leading-snug">
@@ -1752,7 +1754,10 @@ const ChatWidgetInner = ({
       registerChatSearchController({
         isActive: () => isHoveringChatRef.current === true,
         isMain: () => !channelOverride,
-        openSearch: () => setSearchOpen(true),
+        openSearch: () => {
+          setShowEmotePicker(false);
+          setSearchOpen(true);
+        },
         closeSearch: () => {
           const was = searchOpenRef.current;
           if (was) setSearchOpen(false);
@@ -6917,16 +6922,18 @@ const ChatWidgetInner = ({
                   )}
                   {activeView !== 'modroom' && (
                     <>
-                  {isTwitch && isAuthenticated && Boolean(currentUser?.user_id) && (
-                    <ChatIdentityPopover variant="header" />
-                  )}
-                  <ChatProfilePopover />
-                  <ChatFilterPopover
-                    channelKey={panelChannelKey}
-                    surfaceId={pinSurfaceId}
-                    filterId={filterId}
-                    onFilterIdChange={setFilterId}
-                  />
+                  <div className="chrome-glaze chrome-glaze--flat chat-header-cluster chat-header-tools pointer-events-auto">
+                    {isTwitch && isAuthenticated && Boolean(currentUser?.user_id) && (
+                      <ChatIdentityPopover variant="header" />
+                    )}
+                    <ChatProfilePopover />
+                    <ChatFilterPopover
+                      channelKey={panelChannelKey}
+                      surfaceId={pinSurfaceId}
+                      filterId={filterId}
+                      onFilterIdChange={setFilterId}
+                    />
+                  </div>
                   {viewerCount !== null && !streamerModeActive && collab && (
                     <TogetherChip
                       variant="header"

@@ -197,7 +197,7 @@ export default function ChatFilterPopover({
         aria-expanded={open}
         className={
           variant === 'header'
-            ? `chat-header-pill inline-flex items-center gap-1.5 !px-2 transition-colors ${
+            ? `chat-header-pill inline-flex items-center gap-1.5 transition-colors ${
                 isTriggerActive || open ? 'text-accent-on-surface' : 'text-textSecondary hover:text-textPrimary'
               }`
             : `inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 text-xs font-medium transition-colors ${
@@ -220,7 +220,7 @@ export default function ChatFilterPopover({
   return (
     <>
       {variant === 'header' ? (
-        <div className="chrome-glaze chrome-glaze--flat chat-header-capsule chat-header-filter pointer-events-auto">
+        <div className="chat-header-filter">
           {triggerButton}
         </div>
       ) : (

@@ -14,6 +14,7 @@ import { motion } from 'framer-motion';
 import { MagnifyingGlass, X } from 'phosphor-react';
 import { Logger } from '../../utils/logger';
 import { isImeComposing } from '../../utils/imeComposing';
+import { useNameColorAdjust } from '../../hooks/useNameColor';
 import type { ChatSearchJumpOutcome } from '../../stores/chatSearchJumpStore';
 import { GLAZE_PILL } from '../ui/glazeButtons';
 import { Tooltip } from '../ui/Tooltip';
@@ -69,6 +70,7 @@ function formatTime(ts: number): string {
 }
 
 export default function ChatSearchBar({ channelKey, channels, onJumpTo, onClose }: ChatSearchBarProps) {
+  const adjustNameColor = useNameColorAdjust();
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<ChatSearchHit[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -268,7 +270,7 @@ export default function ChatSearchBar({ channelKey, channels, onJumpTo, onClose 
               )}
               <span
                 className="flex-shrink-0 text-[12px] font-semibold text-textPrimary"
-                style={h.color ? { color: h.color } : undefined}
+                style={h.color ? { color: adjustNameColor(h.color) } : undefined}
               >
                 {h.display_name || h.login}
               </span>

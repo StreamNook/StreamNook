@@ -65,7 +65,7 @@ export default function ChatFilterStrip({
   const hasAdHocFilters = activePresets.length > 0 || Boolean(savedLabel);
   const showProfileChip = headerTucked && profile !== null;
 
-  if (!hasAdHocFilters && !showProfileChip && !autoTranslateActive && !translationRateLimited) {
+  if (!hasAdHocFilters && !showProfileChip && !autoTranslateActive) {
     return null;
   }
 
@@ -168,7 +168,7 @@ export default function ChatFilterStrip({
           <X size={10} weight="bold" aria-hidden />
         </button>
       )}
-      {translationRateLimited && (
+      {autoTranslateActive && translationRateLimited && (
         <button
           type="button"
           data-translation-rate-limited-pill=""

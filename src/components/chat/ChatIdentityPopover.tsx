@@ -369,7 +369,7 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
         aria-expanded={open}
         className={
           variant === 'header'
-            ? `chat-header-pill inline-flex items-center justify-center !px-2 transition-colors ${
+            ? `chat-header-pill inline-flex items-center justify-center transition-colors ${
                 open ? 'text-accent-on-surface' : 'text-textSecondary hover:text-textPrimary'
               }`
             : `inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 text-xs font-medium transition-colors ${
@@ -387,7 +387,7 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
   return (
     <>
       {variant === 'header' ? (
-        <div className="chrome-glaze chrome-glaze--flat chat-header-capsule chat-header-identity pointer-events-auto">
+        <div className="chat-header-identity">
           {triggerButton}
         </div>
       ) : (

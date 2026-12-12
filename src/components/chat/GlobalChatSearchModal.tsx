@@ -7,6 +7,7 @@ import type { ProviderId } from '../../types/providers';
 import { ProviderLogo } from '../ProviderLogo';
 import type { ChatSearchHit } from './ChatSearchBar';
 import { isImeComposing } from '../../utils/imeComposing';
+import { useNameColorAdjust } from '../../hooks/useNameColor';
 import { Logger } from '../../utils/logger';
 import { Tooltip } from '../ui/Tooltip';
 
@@ -67,6 +68,7 @@ export default function GlobalChatSearchModal({
   openChannels,
   onSelectHit,
 }: GlobalChatSearchModalProps) {
+  const adjustNameColor = useNameColorAdjust();
   const [query, setQuery] = useState('');
   const [selectedPillKey, setSelectedPillKey] = useState<string | null>(null);
   const [hits, setHits] = useState<ChatSearchHit[]>([]);
@@ -396,7 +398,7 @@ export default function GlobalChatSearchModal({
                       </span>
                       <span
                         className="shrink-0 text-[12.5px] font-semibold text-textPrimary"
-                        style={hit.color ? { color: hit.color } : undefined}
+                        style={hit.color ? { color: adjustNameColor(hit.color) } : undefined}
                       >
                         {hit.display_name || hit.login}
                       </span>

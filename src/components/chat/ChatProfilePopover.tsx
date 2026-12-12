@@ -157,7 +157,7 @@ export default function ChatProfilePopover({
         aria-expanded={open}
         className={
           variant === 'header'
-            ? `chat-header-pill inline-flex items-center gap-1.5 !px-2 transition-colors ${
+            ? `chat-header-pill inline-flex items-center gap-1.5 transition-colors ${
                 isActive || open ? 'text-accent-on-surface' : 'text-textSecondary hover:text-textPrimary'
               }`
             : `inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 text-xs font-medium transition-colors ${
@@ -199,7 +199,7 @@ export default function ChatProfilePopover({
   return (
     <>
       {variant === 'header' ? (
-        <div className="chrome-glaze chrome-glaze--flat chat-header-capsule chat-header-profile pointer-events-auto">
+        <div className="chat-header-profile">
           {triggerButton}
         </div>
       ) : (

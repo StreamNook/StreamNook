@@ -9,6 +9,7 @@ import { useChatterLook } from '../../hooks/useChatterLook';
 import { pickRoleBadge } from '../../utils/chatterBadges';
 import { ChatBadgeIcons, type ResolvedTwitchBadge, type TwitchBadgeInfo } from './ChatBadgeIcons';
 import { useBadgeOrder } from '../../hooks/useBadgeOrder';
+import { useNameColorAdjust } from '../../hooks/useNameColor';
 import type { ThirdPartyBadge } from '../../services/badgeService';
 import type { ProviderId } from '../../types/providers';
 
@@ -76,12 +77,13 @@ export function PinnedChatter({
   badgeClassName = '',
   onBadgeClick,
 }: PinnedChatterProps) {
+  const adjustNameColor = useNameColorAdjust();
   const badgeTag = badges?.map((b) => `${b.set_id}/${b.version}`).join(',') ?? '';
   const twitchBadges = useMemo<ResolvedTwitchBadge[]>(
     () => (badgeTag ? parseBadges(badgeTag, channelId) : NO_BADGES),
     [badgeTag, channelId],
   );
-  const look = useChatterLook({ provider, userId, name, login, shownName, color, twitchBadges });
+  const look = useChatterLook({ provider, userId, name, login, shownName, color: adjustNameColor(color), twitchBadges });
   // The viewer's badge order (SN-296), as chat rows draw it.
   const badgeRank = useBadgeOrder();
   const isBar = variant === 'bar';
