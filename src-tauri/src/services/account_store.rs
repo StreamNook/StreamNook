@@ -353,6 +353,7 @@ impl AccountStore {
         // Remembered failed token fetches are forgotten and the rules recompile
         // (a no-op before the engine starts; only reached after a good write).
         crate::services::account_automations::on_accounts_changed();
+        crate::services::member_stats::accounts_saved();
         // The Recap card on Following belongs to the main account: a switch,
         // sign-out, logout or fresh sign-in shows or hides it now. Last, after
         // the registry write let go of its lock, since this reads the registry.
@@ -391,6 +392,16 @@ impl AccountStore {
 
     fn load_secondary_token(user_id: &str) -> Result<StorableToken> {
         secondary_load(token_vault::load_json(&Self::secondary_token_file_path(user_id)?), user_id)
+    }
+
+    /// An account's stored token as the file holds it: no refresh, no slot lock.
+    /// For the sends that must never start or wait on a refresh (exit, the
+    /// account doors, the phones' background flush).
+    pub(crate) async fn stored_token_for(user_id: &str) -> Result<StorableToken> {
+        if Self::primary().is_some_and(|primary| primary.user_id == user_id) {
+            return TwitchService::load_primary_token().await;
+        }
+        Self::load_secondary_token(user_id)
     }
 
     fn delete_secondary_token(user_id: &str) -> Result<()> {
@@ -1287,6 +1298,25 @@ mod tests {
         let note = save.find("crate::services::home_snapshot::note_recap();").expect("save tells the Recap card");
         assert!(save.find("Self::save_at(&path, accounts)?").unwrap() < note, "after the write");
         assert!(save.find("on_accounts_changed()").unwrap() < note, "last");
+    }
+
+    #[test]
+    fn saving_the_registry_wakes_the_counts_timer_between_the_automations_and_the_recap_card() {
+        let src = include_str!("account_store.rs");
+        let save = body_of(src, "fn save(accounts: &[StoredAccount])", "\n    }\n");
+        let automations = save.find("on_accounts_changed()").unwrap();
+        let counts = save.find("crate::services::member_stats::accounts_saved();").expect("save wakes the counts timer");
+        let recap = save.find("crate::services::home_snapshot::note_recap();").unwrap();
+        assert!(automations < counts && counts < recap);
+        assert!(save.find("Self::save_at(&path, accounts)?").unwrap() < counts, "after the registry lock is released");
+    }
+
+    #[test]
+    fn the_stored_token_read_takes_no_slot_and_never_refreshes() {
+        let src = include_str!("account_store.rs");
+        let read = body_of(src, "pub(crate) async fn stored_token_for(", "\n    }\n");
+        assert!(read.contains("TwitchService::load_primary_token()") && read.contains("Self::load_secondary_token(user_id)"));
+        assert!(!read.contains("ALT_REFRESH") && !read.contains("get_token") && !read.contains("refresh"));
     }
 
     #[test]

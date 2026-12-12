@@ -291,6 +291,7 @@ pub mod css_fill;
 pub mod cosmetics_registry;
 pub mod cosmetic_closet;
 pub mod boot_clock;
+pub mod member_batches;
 pub mod member_profile;
 pub mod member_rewards;
 pub mod member_signin;

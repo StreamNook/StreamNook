@@ -203,7 +203,7 @@ async fn run() {
             s.sources.is_empty() || flush_due(&s.pending, Utc::now())
         });
         if send_now {
-            flush().await;
+            flush(true).await;
         }
         let done = with_state(|s| {
             if s.sources.is_empty() && s.pending.is_empty() {
@@ -326,6 +326,16 @@ fn minute_body(q: &Queued) -> serde_json::Value {
     })
 }
 
+/// One post. The timer may refresh the account's sign-in; the exit and the
+/// phones' background flush send with the stored one as it is.
+async fn post(path: &str, body: &serde_json::Value, member: &str, refresh: bool) -> Result<crate::commands::streamnook_api::ApiResponse, String> {
+    if refresh {
+        crate::commands::streamnook_api::post_json(path, body, Some(member)).await
+    } else {
+        crate::commands::streamnook_api::post_json_stored(path, body, member).await
+    }
+}
+
 /// What happened to the minutes of one member.
 enum Sent {
     /// Sent, or refused in a way a retry would not change.
@@ -338,10 +348,10 @@ enum Sent {
 
 /// Sends minutes one at a time, oldest first, stopping at the first one worth
 /// retrying.
-async fn send_singly(member: &str, items: Vec<Queued>) -> Sent {
+async fn send_singly(member: &str, items: Vec<Queued>, refresh: bool) -> Sent {
     let mut items = VecDeque::from(items);
     while let Some(q) = items.front() {
-        match crate::commands::streamnook_api::post_json(PATH, &minute_body(q), Some(member)).await {
+        match post(PATH, &minute_body(q), member, refresh).await {
             Ok(resp) if resp.ok => {
                 debug!("[WatchMinutes] {} sent ({})", q.minute, resp.body);
                 note_sent();
@@ -371,19 +381,19 @@ const MAX_PASSES: usize = 20;
 /// Sends one member's minutes as a single batch, falling back to one request
 /// each where the batch route is not there. A 400 that names a bad entry drops
 /// that entry and sends the rest again.
-async fn send_batch(member: &str, mut items: Vec<Queued>) -> Sent {
+async fn send_batch(member: &str, mut items: Vec<Queued>, refresh: bool) -> Sent {
     for _ in 0..MAX_PASSES {
         if items.is_empty() {
             return Sent::Done;
         }
         let body = serde_json::json!({ "minutes": items.iter().map(minute_body).collect::<Vec<_>>() });
-        match crate::commands::streamnook_api::post_json(BATCH_PATH, &body, Some(member)).await {
+        match post(BATCH_PATH, &body, member, refresh).await {
             Ok(resp) if resp.ok => {
                 debug!("[WatchMinutes] {} minute(s) sent ({})", items.len(), resp.body);
                 note_sent();
                 return Sent::Done;
             }
-            Ok(resp) if resp.status == 404 || resp.status == 405 => return send_singly(member, items).await,
+            Ok(resp) if resp.status == 404 || resp.status == 405 => return send_singly(member, items, refresh).await,
             Ok(resp) if resp.status == 429 || resp.status >= 500 => {
                 return Sent::Deferred(items, format!("HTTP {}", resp.status));
             }
@@ -413,14 +423,14 @@ async fn send_batch(member: &str, mut items: Vec<Queued>) -> Sent {
 
 /// Sends the whole queue now, member by member, whatever the age of its oldest
 /// minute. Stops at the first send that has to wait.
-async fn flush() {
+async fn flush(refresh: bool) {
     let _sending = SENDING.lock().await;
     with_state(|s| drop_stale(&mut s.pending, Utc::now()));
     loop {
         let Some((member, items)) = with_state(|s| take_first_member(&mut s.pending)) else {
             return;
         };
-        match send_batch(&member, items).await {
+        match send_batch(&member, items, refresh).await {
             // Hours watched moved on the server.
             Sent::Done => crate::services::own_accolades::poke(crate::services::own_accolades::Poke::WatchMinutes),
             Sent::NoToken => {}
@@ -443,7 +453,7 @@ pub fn flush_on_exit() -> Option<std::sync::mpsc::Receiver<()>> {
     }
     let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
     tauri::async_runtime::spawn(async move {
-        flush().await;
+        flush(false).await;
         let _ = done_tx.send(());
     });
     Some(done_rx)
@@ -613,6 +623,26 @@ mod tests {
         assert_eq!(rejected_index(r#"{"error":"bad_login","index":-1}"#, 5), None);
         assert_eq!(rejected_index(r#"{"error":"bad_login"}"#, 5), None);
         assert_eq!(rejected_index("not json", 5), None);
+    }
+
+    #[test]
+    fn only_the_timer_may_refresh_a_sign_in_and_the_exit_flush_never_does() {
+        let src = include_str!("watch_minutes.rs").replace("\r\n", "\n");
+        let live = &src[..src.find("#[cfg(test)]\nmod tests {").unwrap()];
+        let body_of = |sig: &str| {
+            let start = live.find(sig).unwrap();
+            live[start..start + live[start..].find("\n}\n").unwrap()].to_string()
+        };
+        assert!(body_of("async fn run()").contains("flush(true).await"));
+        assert!(body_of("pub fn flush_on_exit()").contains("flush(false).await"));
+        assert_eq!(live.matches("streamnook_api::post_json(").count(), 1, "one call, inside post");
+        let post = body_of("async fn post(");
+        assert!(post.contains("if refresh {") && post.contains("post_json_stored(path, body, member)"));
+    }
+
+    #[test]
+    fn a_stored_sign_in_about_to_expire_keeps_the_minutes_for_the_next_send() {
+        assert!(!is_no_account("no_token: expiring"));
     }
 
     #[test]

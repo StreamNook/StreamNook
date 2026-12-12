@@ -292,6 +292,9 @@ pub struct EmoteUse {
     pub count: i64,
 }
 
+/// Every provider name an emote use can carry: the list the batch endpoint accepts.
+pub(crate) const ALL_PROVIDERS: [&str; 5] = ["7tv", "bttv", "ffz", "kick", "twitch"];
+
 fn provider_name(provider: &EmoteProvider) -> &'static str {
     match provider {
         EmoteProvider::Twitch => "twitch",
@@ -382,6 +385,19 @@ mod tests {
 
     fn e(id: &str, name: &str) -> RecentEmote {
         RecentEmote { id: id.into(), name: name.into() }
+    }
+
+    #[test]
+    fn every_provider_variant_names_one_listed_provider() {
+        let all = [EmoteProvider::Twitch, EmoteProvider::BTTV, EmoteProvider::SevenTV, EmoteProvider::FFZ, EmoteProvider::Kick];
+        for provider in &all {
+            match provider {
+                EmoteProvider::Twitch | EmoteProvider::BTTV | EmoteProvider::SevenTV | EmoteProvider::FFZ | EmoteProvider::Kick => {}
+            }
+            assert!(ALL_PROVIDERS.contains(&provider_name(provider)), "{provider:?}");
+        }
+        let named: std::collections::BTreeSet<&str> = all.iter().map(provider_name).collect();
+        assert_eq!(named.len(), ALL_PROVIDERS.len(), "each listed provider is named by one variant");
     }
 
     #[test]
