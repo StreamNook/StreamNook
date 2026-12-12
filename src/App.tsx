@@ -14,6 +14,7 @@ import { primeClientConfig } from './services/clientConfig';
 import { lastUpdateStatus, type BundleUpdateStatus } from './services/updateStatus';
 import TitleBar from './components/TitleBar';
 import DynamicIsland from './components/DynamicIsland';
+import { OverlayEscape } from './components/OverlayEscape';
 import ChannelAboutReveal from './components/ChannelAboutReveal';
 import ChatWidget from './components/ChatWidget';
 import MainProviderChat from './components/MainProviderChat';
@@ -2675,6 +2676,7 @@ function App() {
           </motion.div>
         )}
       </AnimatePresence>
+      <OverlayEscape />
       {settingsEverOpened && <Suspense fallback={null}><SettingsDialog /></Suspense>}
       {profileViewerEverOpened && <Suspense fallback={null}><OwnProfilePreview /></Suspense>}
       {dropsEverOpened && <Suspense fallback={null}><DropsOverlay /></Suspense>}

@@ -14,6 +14,7 @@ import { CardChip } from './ui/CardChip';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { sevenTvIdForStream } from '../services/sevenTvPictures';
 import { ARMED_DANGER_CLASS, useConfirmPress } from '../hooks/useConfirmPress';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 
 type ProfileTab = 'about' | 'clips' | 'videos';
 
@@ -23,6 +24,8 @@ export const SearchProfileModal = ({ user, onClose }: { user: TwitchStream, onCl
     // The header avatar must show the profile picture, not the stream preview.
     const [profileImg, setProfileImg] = useState<string | null>(user.profile_image_url || null);
     const [tab, setTab] = useState<ProfileTab>(() => useAppStore.getState().profileModalInitialTab);
+    const clipOnTop = useAppStore((s) => s.clipModal !== null);
+    useEscapeToClose(!clipOnTop, onClose);
 
     useEffect(() => {
         let mounted = true;

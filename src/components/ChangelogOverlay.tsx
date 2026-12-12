@@ -1,5 +1,6 @@
 import { X, ExternalLink, ChevronDown, Github, Heart, Check, Download, AlertCircle, RefreshCw, Sparkles, Bug } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from './ui/glazeButtons';
 import { invoke } from '@tauri-apps/api/core';
 import type { Changelog, ChangelogRelease } from '../types';
@@ -85,6 +86,7 @@ const SignOff = () => {
 };
 
 const ChangelogOverlay = ({ version, onClose }: ChangelogOverlayProps) => {
+  useEscapeToClose(true, onClose, { depth: 1 });
   const t = useT();
   const [releases, setReleases] = useState<ChangelogRelease[] | null>(null);
   const [selectedTag, setSelectedTag] = useState<string>(() => normalizeTag(version));

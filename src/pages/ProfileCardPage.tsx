@@ -6,6 +6,7 @@ import BadgeSpotlightHost from '../components/BadgeSpotlightHost';
 import { useAppStore } from '../stores/AppStore';
 import { listenForSettingsUpdates } from '../utils/settingsBroadcast';
 import { Logger } from '../utils/logger';
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 
 const SETTINGS_WAIT_CAP_MS = 300;
 
@@ -85,6 +86,7 @@ const ProfileCardPage = () => {
     const appWindow = getCurrentWindow();
     await appWindow.close();
   };
+  useEscapeToClose(true, handleClose, { keepsTyping: true });
 
   return (
     <div className="w-full h-full">

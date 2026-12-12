@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { X, Gift, Package, Check, Pause, Clock, Star, Ban, Link2, Tv } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../../stores/AppStore';
@@ -228,6 +229,8 @@ export default function GameDetailPanel({
     onClaimDrop,
     onWatchChannel,
 }: GameDetailPanelProps) {
+    const dropsShown = useAppStore((s) => s.showDropsOverlay);
+    useEscapeToClose(isOpen && dropsShown, onClose, { depth: 1 });
     // A provider (opt-in plugin) is present: only then is there anything to
     // "stop". Native watch-to-earn is stopped simply by not watching.
     const externalDropsProvider = useAppStore((s) => s.externalDropsProvider);

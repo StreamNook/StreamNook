@@ -74,6 +74,7 @@ import { CommandBrowser, type CommandBrowserProps } from './CommandMenu';
 import ImageUploadSection from './ImageUploadSection';
 import { useFitAbove } from '../../hooks/useFitAbove';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { useEscapeToClose } from '../../hooks/useEscapeToClose';
 import { MenuSwitcher, type MenuSwitcherTab } from './MenuSwitcher';
 import { hasNoStillFrame, markNoStillFrame, staticEmoteUrl } from '../../utils/staticEmoteUrl';
 import { useStillChat } from '../../utils/lowPower';
@@ -678,7 +679,7 @@ function EmotePickerPanelView({
     }
   }
   const releasePicker = useCallback(() => setMounted(false), []);
-  usePickerKeepWarm(!open && fullyClosed, releasePicker);
+  usePickerKeepWarm(mounted && !open && fullyClosed, releasePicker);
 
   const [selectedProvider, setSelectedProvider] = useState<ProviderTab>(resolvedDefault);
   // The emote tab to come back to from GIFs.
@@ -711,6 +712,8 @@ function EmotePickerPanelView({
   useFitAbove(panelRef, open && !className, PANEL_MAX_PX);
   // A press anywhere else closes it, the expanded Commands dialog included as inside.
   const markInside = useOutsidePress(open, [panelRef, ignoreRef, composerRef], onClose);
+  const hostOwnsEscape = !!className;
+  useEscapeToClose(open && !hostOwnsEscape, onClose);
   // Emotes animate only while the list is at rest, like the chat's own
   // "Animate emotes" setting allows: during a scroll every cell going past
   // draws its first frame, so a fling never decodes hundreds of animations.
@@ -1080,7 +1083,7 @@ function EmotePickerPanelView({
     [],
   );
 
-  if (!mounted) return null;
+  if (!mounted && !open) return null;
 
   // Each source's tab wears ITS OWN brand color when active, rather than one
   // green for all of them. Green happens to read as Kick, which made the YouTube
@@ -1226,10 +1229,19 @@ function EmotePickerPanelView({
     }
     if ((!showEmotes || searchEmotes.length === 0) && emoji.length === 0) {
       return (
-        <div className="flex items-center justify-center h-32 px-6">
+        <div className="flex flex-col items-center justify-center gap-2 h-32 px-6">
           <p className="text-xs text-textSecondary text-center leading-relaxed">
-            {searchScope === 'emoji' ? 'No emoji found' : `No emotes found for "${effectiveQuery}"`}
+            {searchScope === 'emoji' ? `No emoji found for "${effectiveQuery}"` : `No emotes found for "${effectiveQuery}"`}
           </p>
+          {searchScope !== 'all' && tabCount('all') > 0 && (
+            <button
+              type="button"
+              onClick={() => setSearchScope('all')}
+              className="rounded-full px-3 py-1 text-xs font-medium text-textPrimary bg-white/[0.06] hover:bg-white/[0.1] transition-colors"
+            >
+              Show {fitAmount(tabCount('all'))} from every tab
+            </button>
+          )}
         </div>
       );
     }

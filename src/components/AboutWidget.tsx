@@ -1,3 +1,4 @@
+import { useEscapeToClose } from '../hooks/useEscapeToClose';
 import { X, Github } from 'lucide-react';
 import { ExternalAnchor } from './ui/ExternalAnchor';
 import { invoke } from '@tauri-apps/api/core';
@@ -15,6 +16,7 @@ interface AboutWidgetProps {
 }
 
 const AboutWidget = ({ onClose }: AboutWidgetProps) => {
+  useEscapeToClose(true, onClose, { depth: 1 });
   const { current, others, version: appVersion } = useClientPlatform();
   const [appName, setAppName] = useState('StreamNook');
 
