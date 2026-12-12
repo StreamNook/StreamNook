@@ -74,6 +74,7 @@ import { Logger } from '../../utils/logger';
 import { parseKey } from '../../utils/providerKey';
 import { CHAT_PROVIDERS, PROVIDERS, type ProviderId } from '../../types/providers';
 import { ProviderMark } from '../ProviderLogo';
+import { ChatHeaderTrays } from '../chat/ChatHeaderArrange';
 import EmoteProviderLogo from '../chat/EmoteProviderLogo';
 import streamNookMark from '../../assets/streamnook-logo-128.webp';
 import chatterinoLogo from '../../assets/chatterino-logo.svg';
@@ -3967,6 +3968,23 @@ const ChatSettings = ({
           />
         )}
       </SettingsSection>
+      )}
+
+      {show('layout') && caps.chat_dock && !hidePlacement && (
+        <SettingsSection
+          label="Chat Header"
+          description="The bar above chat: viewers, filters and the rest."
+        >
+          <SettingsRow
+            title="What it shows"
+            onReset={resetFor(['chat_header', null])}
+            description="Drag to reorder, or press a piece to move it in or out. Some only appear when there is something to show, like a pinned message."
+          >
+            <div className="mt-2.5 max-w-xl">
+              <ChatHeaderTrays />
+            </div>
+          </SettingsRow>
+        </SettingsSection>
       )}
 
       {show('layout') && caps.chat_dock && !hidePlacement && (

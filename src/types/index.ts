@@ -1880,6 +1880,10 @@ export interface ChatTranslationSettings {
   target_language: string;
   auto_translate_global: boolean;
   auto_translate_channels: string[];
+  /** Which languages auto-translate touches. One click on a message ignores it. */
+  auto_translate_from?: 'every' | 'only' | 'except';
+  /** The languages `auto_translate_from` is about. */
+  auto_translate_languages?: string[];
   show_translate_button: boolean;
 }
 
@@ -2057,6 +2061,8 @@ export interface Settings {
   automation_prefs?: AutomationPrefs;
   chat_profiles?: ChatProfilesSettings;
   chat_translation?: ChatTranslationSettings;
+  /** What the chat header shows, in order. Absent: the usual set. Empty: nothing. */
+  chat_header?: string[] | null;
   /** The phones' Chats screen keeps the screen on while in front, until 30 min pass with no touch. Default on. */
   chats_keep_screen_on?: boolean;
   live_notifications?: LiveNotificationSettings;

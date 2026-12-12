@@ -1855,6 +1855,9 @@ pub struct Settings {
     pub chat_profiles: ChatProfilesSettings,
     #[serde(default, deserialize_with = "lenient_chat_translation")]
     pub chat_translation: ChatTranslationSettings,
+    /// What the chat header shows, in order. Absent: the usual set. Empty: nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_string_list")]
+    pub chat_header: Option<Vec<String>>,
     /// Catch-all for preference groups the frontend manages but this struct does
     /// not model field-by-field: highlight phrases, custom chat commands,
     /// moderation prefs, custom themes, the OLED accent, and any future ones.
@@ -2749,6 +2752,7 @@ impl Default for Settings {
             automation_prefs: AutomationPrefs::default(),
             chat_profiles: ChatProfilesSettings::default(),
             chat_translation: ChatTranslationSettings::default(),
+            chat_header: None,
             extra: HashMap::new(),
         }
     }
@@ -3086,20 +3090,35 @@ where
     ChatProfilesSettings::deserialize(deserializer)
 }
 
+/// Which languages auto-translate touches. A click on one message ignores it.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TranslateFrom {
+    #[default]
+    Every,
+    Only,
+    Except,
+}
+
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct ChatTranslationSettings {
     pub target_language: String,
     pub auto_translate_global: bool,
     pub auto_translate_channels: Vec<String>,
+    pub auto_translate_from: TranslateFrom,
+    /// The languages `auto_translate_from` is about, as catalog codes.
+    pub auto_translate_languages: Vec<String>,
     pub show_translate_button: bool,
 }
 
 impl Default for ChatTranslationSettings {
     fn default() -> Self {
         Self {
-            target_language: "auto".to_string(),
+            target_language: "en".to_string(),
             auto_translate_global: false,
             auto_translate_channels: Vec::new(),
+            auto_translate_from: TranslateFrom::Every,
+            auto_translate_languages: Vec::new(),
             show_translate_button: true,
         }
     }
@@ -3117,7 +3136,7 @@ impl<'de> Deserialize<'de> for ChatTranslationSettings {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_string)
-            .unwrap_or_else(|| "auto".to_string());
+            .unwrap_or_else(|| Self::default().target_language);
         let auto_translate_global = obj
             .get("auto_translate_global")
             .and_then(|v| v.as_bool())
@@ -3138,6 +3157,17 @@ impl<'de> Deserialize<'de> for ChatTranslationSettings {
             }
             _ => Vec::new(),
         };
+        let auto_translate_from = obj
+            .get("auto_translate_from")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
+        let mut auto_translate_languages: Vec<String> = Vec::new();
+        for code in obj.get("auto_translate_languages").and_then(|v| v.as_array()).into_iter().flatten() {
+            let Some(code) = code.as_str().map(str::trim) else { continue };
+            if !code.is_empty() && !auto_translate_languages.iter().any(|held| held == code) {
+                auto_translate_languages.push(code.to_string());
+            }
+        }
         let show_translate_button = obj
             .get("show_translate_button")
             .and_then(|v| v.as_bool())
@@ -3146,6 +3176,8 @@ impl<'de> Deserialize<'de> for ChatTranslationSettings {
             target_language,
             auto_translate_global,
             auto_translate_channels,
+            auto_translate_from,
+            auto_translate_languages,
             show_translate_button,
         })
     }

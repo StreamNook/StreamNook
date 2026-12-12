@@ -9,13 +9,16 @@ import { useAppStore } from '../../stores/AppStore';
 import { followLanguages, useChatTranslationStore } from '../../stores/chatTranslationStore';
 import { useTooltipStore } from '../../stores/TooltipStore';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
-import { isChannelAutoTranslateEnabled } from '../../utils/chatTranslation';
+import { TARGET_LANGUAGE_OPTIONS, isChannelAutoTranslateEnabled } from '../../utils/chatTranslation';
 import { languageForRooms, languageProblem } from '../../utils/translationCopy';
-import { stopTranslatingEveryChat, translateWholeChat, useTargetName } from '../../utils/translateWholeChat';
+import { stopTranslatingEveryChat, translateWholeChat, useSourceNames, useTargetName } from '../../utils/translateWholeChat';
+import { setSettingsFields } from '../../utils/settingsFields';
+import { Dropdown } from '../ui/Dropdown';
 import { Toggle } from '../ui/Toggle';
 import { Tooltip } from '../ui/Tooltip';
 
 const PANEL_WIDTH = 252;
+const LANGUAGES = TARGET_LANGUAGE_OPTIONS.map(({ code, label }) => ({ value: code, label }));
 
 interface ChatTranslateButtonProps {
   /** The chat this button turns on and off. */
@@ -23,9 +26,12 @@ interface ChatTranslateButtonProps {
   /** Every room that chat shows. */
   rooms: readonly string[];
   variant?: 'header' | 'bar';
+  /** Stays in the header while the chat is not being translated. */
+  always?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
-export default function ChatTranslateButton({ chat, rooms, variant = 'header' }: ChatTranslateButtonProps) {
+export default function ChatTranslateButton({ chat, rooms, variant = 'header', always = false, onOpenChange }: ChatTranslateButtonProps) {
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState({ top: 48, left: 8 });
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -35,7 +41,8 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header' }:
   const on = isChannelAutoTranslateEnabled(settings, chat);
   const missing = useChatTranslationStore((s) => languageForRooms(s.languages, rooms));
   const target = useTargetName();
-  const shown = !!chat && (on || open || variant === 'bar');
+  const sources = useSourceNames();
+  const shown = !!chat && (on || open || always || variant === 'bar');
 
   useEffect(() => {
     if (shown) followLanguages();
@@ -50,6 +57,8 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header' }:
   useLayoutEffect(() => {
     if (open) move();
   }, [open, move]);
+
+  useEffect(() => onOpenChange?.(open), [open, onOpenChange]);
 
   const close = useCallback(() => setOpen(false), []);
   const markInside = useOutsidePress(open, [triggerRef, panelRef], close);
@@ -118,7 +127,7 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header' }:
           }}
           className={look}
         >
-          <Glyph size={14} weight="bold" className={coming ? 'animate-pulse' : undefined} aria-hidden />
+          <Glyph size={variant === 'header' ? 12 : 13} weight="bold" className={coming ? 'animate-pulse' : undefined} aria-hidden />
         </button>
       </Tooltip>
       {createPortal(
@@ -185,16 +194,35 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header' }:
                 </div>
               )}
               <div className="mx-2 my-1 h-px bg-borderSubtle" />
+              <div className="flex items-center justify-between gap-3 py-0.5 pl-2 pr-1 text-[12px] text-textSecondary">
+                <span>Into</span>
+                <Dropdown
+                  bare
+                  align="right"
+                  ariaLabel="Translate into"
+                  value={settings?.target_language ?? 'en'}
+                  options={LANGUAGES}
+                  onChange={(code) => {
+                    void setSettingsFields({ 'chat_translation.target_language': code }).catch(() => {
+                      useAppStore.getState().addToast("Couldn't change the language", 'error');
+                    });
+                  }}
+                  className="rounded-lg px-1 py-1 text-[12px] text-textPrimary"
+                />
+              </div>
               <button
                 type="button"
                 onClick={() => {
                   setOpen(false);
                   useAppStore.getState().openSettings('Chat', 'settings-section-chat-translation');
                 }}
-                className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-[12px] text-textSecondary transition-colors hover:bg-textPrimary/[0.06] hover:text-textPrimary"
+                className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left text-[12px] text-textSecondary transition-colors hover:bg-textPrimary/[0.06]"
               >
-                Language settings
-                <CaretRight size={11} weight="bold" aria-hidden />
+                <span>From</span>
+                <span className="flex min-w-0 items-center gap-1 text-textPrimary">
+                  <span className="truncate">{sources}</span>
+                  <CaretRight size={11} weight="bold" className="shrink-0 text-textSecondary" aria-hidden />
+                </span>
               </button>
             </motion.div>
           )}

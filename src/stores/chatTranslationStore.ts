@@ -42,6 +42,13 @@ export interface TranslationLanguage {
   rooms: string[];
 }
 
+export interface OfferedLanguage {
+  code: string;
+  name: string;
+  /** Roughly what it takes to download. */
+  bytes: number;
+}
+
 interface LanguagesPayload {
   rev: number;
   languages: TranslationLanguage[];
@@ -101,6 +108,8 @@ export interface ChatTranslationState {
   languagesRev: number;
   /** The language "Auto" stands for on this device, once asked. */
   resolvedTarget: string;
+  /** Every language that can be downloaded ahead of time, once asked. */
+  offered: OfferedLanguage[];
   /** A person asked for this line. Answers once, after any download it needs. */
   translateMessage: (line: TranslationLine, targetLanguage: string) => Promise<void>;
   /** New lines of a chat that translates itself. */
@@ -120,6 +129,7 @@ export const useChatTranslationStore = create<ChatTranslationState>((set, get) =
   languages: NO_LANGUAGES,
   languagesRev: 0,
   resolvedTarget: '',
+  offered: [],
 
   translateMessage: async (line, targetLanguage) => {
     if (!line.id || line.text_spans.length === 0) return;
@@ -210,9 +220,9 @@ export async function refreshLanguages(): Promise<void> {
   following ??= listen<LanguagesPayload>('chat-translation-languages', (event) => adoptLanguages(event.payload));
   try {
     await following;
-    const view = await invoke<LanguagesPayload & { target: string }>('get_translation_languages');
+    const view = await invoke<LanguagesPayload & { target: string; offered: OfferedLanguage[] }>('get_translation_languages');
     adoptLanguages(view);
-    useChatTranslationStore.setState({ resolvedTarget: view.target });
+    useChatTranslationStore.setState({ resolvedTarget: view.target, offered: view.offered ?? [] });
   } catch {
     following = null;
   }
@@ -224,8 +234,8 @@ export function followLanguages(): void {
 }
 
 useAppStore.subscribe((state, prev) => {
-  const target = state.settings?.chat_translation?.target_language ?? 'auto';
-  const before = prev.settings?.chat_translation?.target_language ?? 'auto';
+  const target = state.settings?.chat_translation?.target_language ?? 'en';
+  const before = prev.settings?.chat_translation?.target_language ?? 'en';
   if (target !== before) useChatTranslationStore.getState().resetAll();
 });
 

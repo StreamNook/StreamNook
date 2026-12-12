@@ -243,7 +243,7 @@ async fn a_removed_language_stays_away_until_someone_asks() {
     let spanish = find(&languages, "es").unwrap();
     assert_eq!((spanish.state, spanish.rooms.as_slice()), (LanguageState::Removed, ["room".to_string()].as_slice()));
 
-    store.get("es").await;
+    store.get("es", "en").await;
     until(|| store.state().has(route[0])).await;
     until(|| store.state().downloads.is_empty()).await;
     assert_eq!(find(&store.languages().await, "es").unwrap().state, LanguageState::Installed);
@@ -314,12 +314,12 @@ async fn another_target_language_forgets_what_rooms_were_waiting_for() {
     let (world, folder) = (world(), Folder::new("target"));
     let store = Store::serving(world.directions, folder.0.clone(), "http://127.0.0.1:1/".into(), quiet());
     let route = [world.direction("en", "de")];
-    store.read_in("de");
+    store.read_in("de", &Sources::default());
     assert!(!store.check_for_room(&route, "room", true).await);
     until(|| store.state().downloads.is_empty()).await;
-    store.read_in("de");
+    store.read_in("de", &Sources::default());
     assert_eq!(find(&store.languages().await, "de").unwrap().rooms, ["room"]);
-    store.read_in("en");
+    store.read_in("en", &Sources::default());
     assert!(find(&store.languages().await, "de").unwrap().rooms.is_empty());
 }
 

@@ -76,6 +76,24 @@ pub fn name(code: &str) -> Option<&'static str> {
     CATALOG.names.get(code).map(String::as_str)
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Offered {
+    pub code: &'static str,
+    pub name: &'static str,
+    /// What it takes to download, to read it in English.
+    pub bytes: u64,
+}
+
+pub fn offered() -> Vec<Offered> {
+    let mut all: Vec<_> = directions()
+        .iter()
+        .filter(|d| d.to == ENGLISH)
+        .filter_map(|d| Some(Offered { code: &d.from, name: name(&d.from)?, bytes: d.packed() }))
+        .collect();
+    all.sort_by_key(|offered| offered.name);
+    all
+}
+
 /// The directions that take `from` to `to`: one when either side is English, else two
 /// through English.
 pub fn route(from: &str, to: &str) -> Option<Vec<&'static Direction>> {

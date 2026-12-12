@@ -259,6 +259,7 @@ const CHAT_SUBPAGE_LABEL: Record<ChatSubpage, string> = {
 export const CHAT_SECTION_PAGE: Record<string, ChatSubpage> = {
   'Chat Placement': 'layout',
   'Full Screen Chat': 'layout',
+  'Chat Header': 'layout',
   'Docked Chats': 'layout',
   'Message Layout': 'layout',
   'Names & Badges': 'layout',

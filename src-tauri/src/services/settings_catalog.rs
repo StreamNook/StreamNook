@@ -928,6 +928,8 @@ mod tests {
                 "chat_translation.target_language",
                 "chat_translation.auto_translate_global",
                 "chat_translation.auto_translate_channels",
+                "chat_translation.auto_translate_from",
+                "chat_translation.auto_translate_languages",
                 "chat_translation.show_translate_button"
             ]
         );

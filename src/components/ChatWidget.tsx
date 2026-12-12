@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback, useId } from 'react';
+import React, { Fragment, useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback, useId } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import ChatMessageList, { type ChatListScrollSyncApi } from './ChatMessageList';
@@ -27,6 +27,14 @@ import { useAutoTranslateFeed } from '../hooks/useAutoTranslateFeed';
 import { isChannelAutoTranslateEnabled } from '../utils/chatTranslation';
 import { translateWholeChat, useTargetName } from '../utils/translateWholeChat';
 import ChatTranslateButton from './chat/ChatTranslateButton';
+import ChatHeaderArrange from './chat/ChatHeaderArrange';
+import {
+  chatHeaderGroups,
+  chatHeaderLayout,
+  placeChatHeaderWidget,
+  type ChatHeaderGroup,
+  type ChatHeaderWidget,
+} from './chat/chatHeaderLayout';
 import { followLanguages } from '../stores/chatTranslationStore';
 import { passesProfileFilters } from '../utils/chatProfiles';
 import { chatBackgroundAttr } from '../utils/chatBackground';
@@ -75,7 +83,7 @@ import type { ProviderId } from '../types/providers';
 import { useT } from '../i18n';
 import { chatConnectionStatus } from '../stores/chatConnectionStore';
 import { TUCK_CONCEAL_MS, TUCK_REVEAL_MS, useTuckReveal } from './multi-nook/tuckReveal';
-import { CaretDown, ChatCircle, Chats, Lightning, PaperPlaneTilt, PushPin, Timer, Translate, UsersThree, WarningCircle, X } from 'phosphor-react';
+import { CaretDown, ChatCircle, Chats, Lightning, PaperPlaneTilt, PushPin, SquaresFour, Timer, Translate, UsersThree, WarningCircle, X } from 'phosphor-react';
 import {
   extractComposerEmotes,
   isRealMessageId,
@@ -312,70 +320,55 @@ export interface ChatWidgetChannelOverride {
   header_tucked?: boolean;
 }
 
-function ChatHeaderStats({
-  showViewers,
-  showUptime,
-  viewerCount,
-  viewersButton,
-  viewersOpen,
-  onToggleViewers,
-  uptimeSpanRef,
-  compact = false,
+function ViewersStat({
+  count,
+  open,
+  onToggle,
+  iconSize = 13,
 }: {
-  showViewers: boolean;
-  showUptime: boolean;
-  viewerCount: number | null;
-  viewersButton: boolean;
-  viewersOpen: boolean;
-  onToggleViewers: () => void;
-  uptimeSpanRef: React.RefObject<HTMLSpanElement | null>;
-  compact?: boolean;
+  count: number;
+  open: boolean;
+  /** Absent where there is no list to open. */
+  onToggle?: () => void;
+  iconSize?: number;
 }) {
-  if ((!showViewers || viewerCount === null) && !showUptime) return null;
-  const iconSize = compact ? 11 : 13;
+  const body = (
+    <>
+      <UsersThree size={iconSize} weight="fill" />
+      {count.toLocaleString()}
+    </>
+  );
+  return onToggle ? (
+    <Tooltip content={open ? 'Back to chat' : 'See who is watching'} side="bottom">
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle();
+        }}
+        className="chat-header-stat chat-header-stat--button pointer-events-auto"
+        aria-label="Viewers list"
+        aria-pressed={open}
+      >
+        {body}
+      </button>
+    </Tooltip>
+  ) : (
+    <Tooltip content="Watching now" side="bottom">
+      <span className="chat-header-stat cursor-default pointer-events-auto">{body}</span>
+    </Tooltip>
+  );
+}
+
+/** Live for how long. The widget's tick owns its text. */
+function UptimeStat({ textRef, iconSize = 13 }: { textRef: React.RefCallback<HTMLSpanElement>; iconSize?: number }) {
   return (
-    <div
-      className={`chrome-glaze chrome-glaze--flat chat-header-stats ${showViewers ? '' : 'chat-header-stats--uptime-only'} ${
-        compact ? '!h-4 !gap-1.5 !px-1.5 !text-[10.5px]' : ''
-      }`}
-    >
-      {showViewers && viewerCount !== null && (
-        viewersButton ? (
-          <Tooltip content={viewersOpen ? 'Back to chat' : 'See who is watching'} side="bottom">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleViewers();
-              }}
-              className="chat-header-stat chat-header-stat--button pointer-events-auto"
-              aria-label="Viewers list"
-              aria-pressed={viewersOpen}
-            >
-              <UsersThree size={iconSize} weight="fill" />
-              {viewerCount.toLocaleString()}
-            </button>
-          </Tooltip>
-        ) : (
-          <Tooltip content="Watching now" side="bottom">
-            <span className="chat-header-stat cursor-default pointer-events-auto">
-              <UsersThree size={iconSize} weight="fill" />
-              {viewerCount.toLocaleString()}
-            </span>
-          </Tooltip>
-        )
-      )}
-      {showViewers && viewerCount !== null && showUptime && <span className="chat-header-rule" aria-hidden />}
-      {showUptime && (
-        <Tooltip content="Live for" side="bottom">
-          <span className="chat-header-stat chat-header-uptime cursor-default pointer-events-auto">
-            <Timer size={iconSize} weight="bold" />
-            {/* No children: the widget's tick owns its text. */}
-            <span ref={uptimeSpanRef} />
-          </span>
-        </Tooltip>
-      )}
-    </div>
+    <Tooltip content="Live for" side="bottom">
+      <span className="chat-header-stat chat-header-uptime cursor-default pointer-events-auto">
+        <Timer size={iconSize} weight="bold" />
+        <span ref={textRef} />
+      </span>
+    </Tooltip>
   );
 }
 
@@ -2866,6 +2859,8 @@ const ChatWidgetInner = ({
     panelChannelKey,
   );
   const translateTarget = useTargetName();
+  const [translatePanelOpen, setTranslatePanelOpen] = useState(false);
+  const [arrangingHeader, setArrangingHeader] = useState(false);
   const localR9k = useLocalR9kActive(panelChannelKey, pinSurfaceId);
   useEffect(() => {
     if (!isMainSurface || isMultiNookActive || pinSurfaceId === 'dock') return;
@@ -6241,29 +6236,26 @@ const ChatWidgetInner = ({
   // poll / prediction cards, then the pinned message.
   const chromeBottom = Math.max(chromeHeight, topBarEl ? topBarBottom : 0);
   const overlayTop = chromeBottom + 8;
-  const headerStats = {
-    showViewers: viewerCount !== null && !streamerModeActive,
-    showUptime: Boolean(liveStartedAt) && !knownOffline && (!isMainSurface || Boolean(channelOverride) || isMultiNookActive),
-    viewerCount,
-    viewersButton: isTwitch && !!currentStream,
-    viewersOpen: activeView === 'viewers',
-    onToggleViewers: () => setActiveView(activeView === 'viewers' ? 'chat' : 'viewers'),
-    uptimeSpanRef,
+  const showViewerCount = viewerCount !== null && !streamerModeActive;
+  const showUptime = Boolean(liveStartedAt) && !knownOffline;
+  const hasPlayerBesideIt = isMainSurface && !channelOverride && !isMultiNookActive;
+  const holdUptimeSpan = (el: HTMLSpanElement | null) => {
+    uptimeSpanRef.current = el;
+    if (el && liveStartedAt) el.textContent = formatUptimeClock(liveStartedAt);
   };
+  const toggleViewers = () => setActiveView(activeView === 'viewers' ? 'chat' : 'viewers');
+  const viewersListButton = isTwitch && currentStream ? toggleViewers : undefined;
   // Folded, the full header row lives in the row that slides out under the
   // glance line, outside the measured chrome, so revealing it never moves
   // the chat or the overlays under it.
   const placeShelf = (shelf: React.ReactNode) =>
     headerTucked ? (revealRowEl ? createPortal(shelf, revealRowEl) : null) : shelf;
-  // The action capsule only renders when it would hold at least one button.
   // Dock this chat (keep it open beside whatever stream plays), or close it
   // when it is a docked chat. `provider` is this widget's own platform, so a
   // docked pane (an override on its platform) reads as docked too.
   const canDockChat = isMainSurface && !isMultiNookActive && !!currentStream?.user_login;
   const thisChatKey = currentStream?.user_login ? makeKey(provider, currentStream.user_login) : null;
   const thisChatDocked = !!thisChatKey && dockChats.some((c) => makeKey(c.provider, c.login) === thisChatKey);
-  const hasHeaderActions =
-    (!!currentStream && (!channelOverride || isTwitch)) || pinnedMessages.length > 0 || canDockChat || !!panelChannelKey;
 
   // The header's "more" menu. Pop out opens a MultiChat window with this
   // channel (every tile's chat in MultiNook) and survives the main window;
@@ -6393,6 +6385,225 @@ const ChatWidgetInner = ({
       },
     });
   }
+
+  headerMenuItems.push({
+    key: 'arrange',
+    icon: <SquaresFour size={15} />,
+    label: 'Arrange this bar',
+    detail: 'Pick what shows here, or hide it all',
+    onSelect: () => setArrangingHeader(true),
+  });
+
+  const headerLayout = chatHeaderLayout(settings.chat_header);
+  const translateAsked = headerLayout.includes('translate');
+  // Translating shows itself while it is on, unless the header was emptied on purpose.
+  const headerOrder =
+    translateAsked || headerLayout.length === 0 || (!autoTranslateActive && !translatePanelOpen)
+      ? headerLayout
+      : placeChatHeaderWidget(
+          headerLayout,
+          'translate',
+          headerLayout.includes('menu') ? headerLayout.indexOf('menu') : headerLayout.length,
+        );
+  const viewersList = viewersListButton && (
+    <Tooltip content={activeView === 'viewers' ? 'Back to chat' : 'Viewers'} side="bottom">
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          toggleViewers();
+        }}
+        className={`chat-header-btn ${activeView === 'viewers' ? 'is-active' : ''}`}
+        aria-label="Viewers list"
+        aria-pressed={activeView === 'viewers'}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+      </button>
+    </Tooltip>
+  );
+  // The player bar already shows live time, so there it has to be asked for.
+  const uptimeWanted =
+    showUptime && (headerLayout.includes('uptime') || (!hasPlayerBesideIt && headerLayout.includes('viewers')));
+  const headerWidgets: Partial<Record<ChatHeaderWidget, React.ReactNode>> = {
+    // Which platforms this feed draws from, as one control with a switch per platform. A
+    // switch drops that platform out of THIS streamer's feed, stored with the link in Rust;
+    // the global switches belong to Settings.
+    platforms: blendEnabled && isMainSurface && homeChannel && (
+      <BlendSourcesButton
+        rows={blendLinked.map((c) => {
+          const offInSettings = settings.chat_blend?.platforms?.[c.provider] === false;
+          return {
+            source: c,
+            included: !chatFrom && blendOn && !offInSettings && !c.hidden,
+            offInSettings,
+            error: blendErrorMap?.[c.provider],
+          };
+        })}
+        home={{
+          provider,
+          channel: homeChannel,
+          channelName: currentStream?.user_name || homeChannel,
+          offInSettings: settings.chat_blend?.platforms?.[provider] === false,
+        }}
+        chatFrom={chatFrom}
+        onChooseChatFrom={(source) => void setChatFrom(provider, homeChannel, source)}
+        suggestions={blendSuggestions}
+        suggestionsUnseen={blendSuggestionsUnseen}
+        panelOpen={blendPanel !== 'closed'}
+        onToggle={(c) => {
+          const included = blendOn && !c.hidden;
+          if (!blendOn) {
+            setBlendOn(true);
+            if (c.hidden) void editBlendLink({ provider: c.provider, channel: c.channel }, 'show');
+            return;
+          }
+          void editBlendLink({ provider: c.provider, channel: c.channel }, included ? 'hide' : 'show');
+        }}
+        onOpenSuggestions={() => {
+          setSeenBlendSuggestions(blendSuggestionsKey);
+          setBlendPanel('suggestions');
+        }}
+        onOpenEditor={() => setBlendPanel('editor')}
+        onClosePanel={() => setBlendPanel('closed')}
+      />
+    ),
+    identity: isTwitch && isAuthenticated && Boolean(currentUser?.user_id) && <ChatIdentityPopover variant="header" />,
+    profiles: <ChatProfilePopover />,
+    filter: (
+      <ChatFilterPopover
+        channelKey={panelChannelKey}
+        surfaceId={pinSurfaceId}
+        filterId={filterId}
+        onFilterIdChange={setFilterId}
+      />
+    ),
+    together: viewerCount !== null && !streamerModeActive && collab && (
+      <TogetherChip
+        variant="header"
+        collab={collab}
+        // A popout or MultiChat pane has no player of its own to
+        // switch and no grid of its own to fill.
+        onOpenChannel={
+          channelOverride ? undefined : (login) => void useAppStore.getState().startStream(login)
+        }
+        allowMultiNook={!channelOverride}
+      />
+    ),
+    viewers:
+      !headerTucked &&
+      (showViewerCount ? (
+        <ViewersStat count={viewerCount} open={activeView === 'viewers'} onToggle={viewersListButton} />
+      ) : knownOffline && viewerCount === null && !liveStartedAt ? (
+        <Tooltip
+          content={lastLiveAt ? `Last live ${new Date(lastLiveAt).toLocaleString()}` : 'Not streaming right now'}
+          side="bottom"
+        >
+          <span className="chat-header-stat cursor-default pointer-events-auto text-textSecondary">
+            {lastLiveLabel(lastLiveAt)}
+          </span>
+        </Tooltip>
+      ) : null),
+    uptime: !headerTucked && uptimeWanted && <UptimeStat textRef={holdUptimeSpan} />,
+    pinned: pinnedMessages.length > 0 && (() => {
+      const isUnseen = (pinnedMessages[0]?.id || '') !== seenPinIdRef.current;
+      return (
+        <Tooltip content={isPinnedExpanded ? 'Hide pinned message' : 'Show pinned message'} side="bottom">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              togglePinned();
+            }}
+            className={`chat-header-btn chat-header-btn--pin ${isUnseen ? 'is-unseen' : ''} ${isPinnedExpanded ? 'is-open' : ''}`}
+            aria-label="Pinned message"
+            aria-expanded={isPinnedExpanded}
+          >
+            <PushPin size={13} weight="fill" aria-hidden />
+            <CaretDown size={9} weight="bold" aria-hidden />
+          </button>
+        </Tooltip>
+      );
+    })(),
+    translate: (
+      <ChatTranslateButton
+        chat={panelChannelKey}
+        rooms={[
+          panelChannelKey ?? '',
+          ...(blendEnabled ? blendLinked.map((c) => sliceLookupKey(c.provider, c.channel)) : []),
+        ]}
+        always={translateAsked}
+        onOpenChange={setTranslatePanelOpen}
+      />
+    ),
+    menu: <ChatHeaderMenu items={headerMenuItems} onOpen={followLanguages} />,
+  };
+  const uptimeRidesAlong = uptimeWanted && !headerLayout.includes('uptime');
+  const headerGroups =
+    activeView === 'modroom'
+      ? []
+      : chatHeaderGroups(
+          (uptimeRidesAlong
+            ? placeChatHeaderWidget(headerOrder, 'uptime', headerOrder.indexOf('viewers') + 1)
+            : headerOrder
+          ).filter((id) => headerWidgets[id] || (id === 'viewers' && viewersList)),
+          Boolean(headerWidgets.viewers),
+        );
+  const renderHeaderGroup = ({ key, kind, widgets }: ChatHeaderGroup) => {
+    if (kind === 'own') return <Fragment key={key}>{headerWidgets[widgets[0]]}</Fragment>;
+    if (kind === 'buttons') {
+      return (
+        <div key={key} className="chrome-glaze chrome-glaze--flat chat-header-cluster chat-header-tools pointer-events-auto">
+          {widgets.map((id) => (
+            <Fragment key={id}>{headerWidgets[id] || (id === 'viewers' && viewersList)}</Fragment>
+          ))}
+        </div>
+      );
+    }
+    const numbers = widgets.filter((id) => headerWidgets[id]);
+    return (
+      <Fragment key={key}>
+        {numbers.length > 0 && (
+          <div
+            className={`chrome-glaze chrome-glaze--flat chat-header-stats ${
+              showViewerCount && numbers.includes('viewers') ? '' : 'chat-header-stats--uptime-only'
+            }`}
+          >
+            {numbers.map((id, i) => (
+              <Fragment key={id}>
+                {i > 0 && <span className="chat-header-rule" aria-hidden />}
+                {headerWidgets[id]}
+              </Fragment>
+            ))}
+          </div>
+        )}
+        {widgets.includes('viewers') && viewersList && (
+          <div className="chrome-glaze chrome-glaze--flat chat-header-cluster chat-header-viewers-list pointer-events-auto">
+            {viewersList}
+          </div>
+        )}
+      </Fragment>
+    );
+  };
+  // Words only where they say something the chat itself does not.
+  const statusTitle =
+    !isConnected && connectionStatus !== 'connecting'
+      ? connectionWord
+      : channelOverride && !isMainSurface
+        ? channelOverride.user_name || channelOverride.user_login || null
+        : isSharedChat && !sharedChatGroup
+          ? t('chat-status-shared')
+          : currentMediaType === 'offline_chat'
+            ? t('chat-status-offline')
+            : null;
+  const dockSwitcherShown = dockHeld && !dockTabs;
+  const headerIsLed = Boolean(statusTitle) || dockSwitcherShown || activeView === 'modroom';
+  const headerIsEmpty =
+    !headerIsLed && !automationDot && headerGroups.length === 0;
 
   if (showLoadingScreen) {
     return (
@@ -6716,23 +6927,32 @@ const ChatWidgetInner = ({
                 ) : null}
               </button>
               <div className="ml-auto flex shrink-0 items-center">
-                <ChatHeaderStats {...headerStats} showUptime={headerStats.showUptime && !knownOffline} compact />
+                {(showViewerCount || (showUptime && !hasPlayerBesideIt)) && (
+                  <div className="chrome-glaze chrome-glaze--flat chat-header-stats !h-4 !gap-1.5 !px-1.5 !text-[10.5px]">
+                    {showViewerCount && (
+                      <ViewersStat count={viewerCount} open={activeView === 'viewers'} onToggle={viewersListButton} iconSize={11} />
+                    )}
+                    {showViewerCount && showUptime && !hasPlayerBesideIt && <span className="chat-header-rule" aria-hidden />}
+                    {showUptime && !hasPlayerBesideIt && <UptimeStat textRef={holdUptimeSpan} iconSize={11} />}
+                  </div>
+                )}
               </div>
             </div>
           )}
-          {placeShelf(
+          {(!headerIsEmpty || dockTabs) && placeShelf(
           /* The tint follows Glassiness: 10% of the rows show through at full
               glass, none at 0%, where the blur is stripped too. */
           <div className={`pointer-events-auto px-3 py-1.5 border-b backdrop-blur-ultra shadow-[0_8px_18px_-12px_rgba(0,0,0,0.7)] ${
             isSharedChat && !currentHypeTrain ? 'iridescent-border' : 'border-borderSubtle'
           }`} style={{ backgroundColor: 'color-mix(in srgb, var(--color-background) calc(100% - 10% * var(--glass-strength, 1)), transparent)' }}>
+          {!headerIsEmpty && (
           <div className="relative z-10">
               <div
                 ref={setHeaderRowEl}
                 className={`chat-header-row flex items-center gap-2 ${pinnedMessages.length > 0 ? 'pointer-events-auto cursor-pointer' : ''}`}
                 onClick={pinnedMessages.length > 0 ? togglePinned : undefined}
               >
-                {!headerTucked && (
+                {!headerTucked && headerIsLed && (
                   <span className={`chat-header-dot ${isConnected ? '' : 'chat-header-dot--off'}`} aria-hidden />
                 )}
                 {/* MultiChat panes: show which platform this chat is from, so split
@@ -6790,7 +7010,7 @@ const ChatWidgetInner = ({
                         <span className="text-xs text-textSecondary">Connecting...</span>
                       )}
                     </motion.div>
-                  ) : dockHeld && !dockTabs ? (
+                  ) : dockSwitcherShown ? (
                     <motion.div
                       key="chat-dock-switch"
                       initial={{ opacity: 0, y: -4 }}
@@ -6808,7 +7028,7 @@ const ChatWidgetInner = ({
                     >
                       <ChatDockSwitcher />
                     </motion.div>
-                  ) : (
+                  ) : statusTitle ? (
                     <motion.p
                       key="chat-header"
                       initial={{ opacity: 0, y: -4 }}
@@ -6818,67 +7038,11 @@ const ChatWidgetInner = ({
                       data-fit-label
                       className={`chat-header-title min-w-0 truncate whitespace-nowrap ${isSharedChat && !sharedChatGroup ? 'iridescent-title' : ''}`}
                     >
-                      {!isConnected
-                        ? connectionWord
-                        : channelOverride && !isMainSurface
-                          ? channelOverride.user_name || channelOverride.user_login || t('chat-status-stream')
-                          : isSharedChat && !sharedChatGroup
-                            ? t('chat-status-shared')
-                            : currentMediaType === 'offline_chat'
-                              ? t('chat-status-offline')
-                              : blendActive
-                                ? t('chat-status-combined')
-                                : t('chat-status-stream')}
+                      {statusTitle}
                     </motion.p>
-                  )}
+                  ) : null}
                 </AnimatePresence>
                 {automationDot && activeView !== 'modroom' && <AutomationDot state={automationDot} />}
-                {/* Which platforms this feed is drawing from, as one control: their
-                    marks overlap in a fixed-size capsule (separate buttons cost
-                    about 22px each and truncated the title at three), and its
-                    menu holds a switch per platform. A switch drops that platform
-                    out of THIS streamer's feed, stored with the link in Rust; the
-                    global switches belong to Settings. With nothing linked it is
-                    the way into combining, and suggestions wait behind it. */}
-                {blendEnabled && isMainSurface && homeChannel && activeView !== 'modroom' && (
-                  <BlendSourcesButton
-                    rows={blendLinked.map((c) => {
-                      const offInSettings = settings.chat_blend?.platforms?.[c.provider] === false;
-                      return {
-                        source: c,
-                        included: !chatFrom && blendOn && !offInSettings && !c.hidden,
-                        offInSettings,
-                        error: blendErrorMap?.[c.provider],
-                      };
-                    })}
-                    home={{
-                      provider,
-                      channel: homeChannel,
-                      channelName: currentStream?.user_name || homeChannel,
-                      offInSettings: settings.chat_blend?.platforms?.[provider] === false,
-                    }}
-                    chatFrom={chatFrom}
-                    onChooseChatFrom={(source) => void setChatFrom(provider, homeChannel, source)}
-                    suggestions={blendSuggestions}
-                    suggestionsUnseen={blendSuggestionsUnseen}
-                    panelOpen={blendPanel !== 'closed'}
-                    onToggle={(c) => {
-                      const included = blendOn && !c.hidden;
-                      if (!blendOn) {
-                        setBlendOn(true);
-                        if (c.hidden) void editBlendLink({ provider: c.provider, channel: c.channel }, 'show');
-                        return;
-                      }
-                      void editBlendLink({ provider: c.provider, channel: c.channel }, included ? 'hide' : 'show');
-                    }}
-                    onOpenSuggestions={() => {
-                      setSeenBlendSuggestions(blendSuggestionsKey);
-                      setBlendPanel('suggestions');
-                    }}
-                    onOpenEditor={() => setBlendPanel('editor')}
-                    onClosePanel={() => setBlendPanel('closed')}
-                  />
-                )}
                 {/* MultiChat panes have no player, so surface the live title/game
                     here. The MAIN window does have one — showing them again in the
                     chat header just repeats what is already on screen, which is why
@@ -6891,6 +7055,7 @@ const ChatWidgetInner = ({
                     </p>
                   </Tooltip>
                 )}
+                {!headerIsLed && headerGroups.slice(0, 1).map(renderHeaderGroup)}
                 <div className="chat-header-actions flex items-center gap-2 ml-auto shrink-0">
                   {/* Mod Room now lives in Tools > Moderation (SN-789) so the
                       Chat header stays clean; while inside Mod Room (where the
@@ -6932,115 +7097,11 @@ const ChatWidgetInner = ({
                       <span className="chat-header-badge-label">Encrypted</span>
                     </motion.span>
                   )}
-                  {activeView !== 'modroom' && (
-                    <>
-                  <div className="chrome-glaze chrome-glaze--flat chat-header-cluster chat-header-tools pointer-events-auto">
-                    {isTwitch && isAuthenticated && Boolean(currentUser?.user_id) && (
-                      <ChatIdentityPopover variant="header" />
-                    )}
-                    <ChatProfilePopover />
-                    <ChatFilterPopover
-                      channelKey={panelChannelKey}
-                      surfaceId={pinSurfaceId}
-                      filterId={filterId}
-                      onFilterIdChange={setFilterId}
-                    />
-                  </div>
-                  {viewerCount !== null && !streamerModeActive && collab && (
-                    <TogetherChip
-                      variant="header"
-                      collab={collab}
-                      // A popout or MultiChat pane has no player of its own to
-                      // switch and no grid of its own to fill.
-                      onOpenChannel={
-                        channelOverride ? undefined : (login) => void useAppStore.getState().startStream(login)
-                      }
-                      allowMultiNook={!channelOverride}
-                    />
-                  )}
-                  {/* Offline: when it was last live, in the live numbers' place. */}
-                  {knownOffline && viewerCount === null && !liveStartedAt && (
-                    <div className="chrome-glaze chrome-glaze--flat chat-header-stats chat-header-stats--uptime-only">
-                      <Tooltip
-                        content={lastLiveAt ? `Last live ${new Date(lastLiveAt).toLocaleString()}` : 'Not streaming right now'}
-                        side="bottom"
-                      >
-                        <span className="chat-header-stat cursor-default pointer-events-auto text-textSecondary">
-                          {lastLiveLabel(lastLiveAt)}
-                        </span>
-                      </Tooltip>
-                    </div>
-                  )}
-                  {/* The live numbers read as one object. In the main watch
-                      window the player bar now shows live uptime permanently
-                      (SN-789), so keep uptime in the chat header only for
-                      playerless panes (MultiChat, popout chat, Compact View). */}
-                  {!headerTucked && <ChatHeaderStats {...headerStats} />}
-                  {hasHeaderActions && (
-                    <div className="chrome-glaze chrome-glaze--flat chat-header-cluster pointer-events-auto">
-                  {/* Viewers list, grouped by role: the full roster where the
-                      user moderates, Twitch's public list everywhere else (Rust
-                      picks). Twitch-only: on a provider channel the id would be
-                      for a different platform. */}
-                  {isTwitch && currentStream && (
-                    <Tooltip content={activeView === 'viewers' ? 'Back to chat' : 'Viewers'} side="bottom">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setActiveView(activeView === 'viewers' ? 'chat' : 'viewers');
-                        }}
-                        className={`chat-header-btn ${activeView === 'viewers' ? 'is-active' : ''} ${
-                          viewerCount !== null && !streamerModeActive ? 'chat-header-btn--dup' : ''
-                        }`}
-                        aria-label="Viewers list"
-                        aria-pressed={activeView === 'viewers'}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                          <circle cx="9" cy="7" r="4" />
-                          <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                        </svg>
-                      </button>
-                    </Tooltip>
-                  )}
-                  {pinnedMessages.length > 0 && (() => {
-                    const isUnseen = (pinnedMessages[0]?.id || '') !== seenPinIdRef.current;
-                    return (
-                      <Tooltip content={isPinnedExpanded ? 'Hide pinned message' : 'Show pinned message'} side="bottom">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            togglePinned();
-                          }}
-                          className={`chat-header-btn chat-header-btn--pin ${isUnseen ? 'is-unseen' : ''} ${isPinnedExpanded ? 'is-open' : ''}`}
-                          aria-label="Pinned message"
-                          aria-expanded={isPinnedExpanded}
-                        >
-                          <PushPin size={13} weight="fill" aria-hidden />
-                          <CaretDown size={9} weight="bold" aria-hidden />
-                        </button>
-                      </Tooltip>
-                    );
-                  })()}
-                  <ChatTranslateButton
-                    chat={panelChannelKey}
-                    rooms={[
-                      panelChannelKey ?? '',
-                      ...(blendEnabled ? blendLinked.map((c) => sliceLookupKey(c.provider, c.channel)) : []),
-                    ]}
-                  />
-                  {/* Pin, pop out and float: occasional actions, in words. */}
-                  <ChatHeaderMenu items={headerMenuItems} onOpen={followLanguages} />
-                    </div>
-                  )}
-                    </>
-                  )}
+                  {(headerIsLed ? headerGroups : headerGroups.slice(1)).map(renderHeaderGroup)}
                 </div>
               </div>
           </div>
+          )}
           {/* The dock's tab row, right under the stream-info row, on the shelf. */}
           {dockTabs && <ChatDockTabs />}
           </div>,
@@ -7061,6 +7122,8 @@ const ChatWidgetInner = ({
             />
           </div>
         )}
+
+        {arrangingHeader && <ChatHeaderArrange anchor={chromeEl} onClose={() => setArrangingHeader(false)} />}
 
         {/* Staging area removed - using direct rendering with ResizeObserver */}
 

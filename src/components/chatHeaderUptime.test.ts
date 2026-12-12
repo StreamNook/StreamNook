@@ -11,7 +11,8 @@ describe('chat header uptime clock', () => {
   it('ticks into its own span by ref, never a span found by DOM id', () => {
     expect(src).not.toContain('stream-uptime-display');
     expect(src).not.toMatch(/getElementById\([^)]*uptime/i);
-    expect(src).toContain('<span ref={uptimeSpanRef} />');
+    expect(src).toContain('<UptimeStat textRef={holdUptimeSpan} />');
+    expect(src).toContain('<span ref={textRef} />');
     expect(src).toMatch(/uptimeSpanRef\.current\.textContent = formatUptimeClock\(liveStartedAt\)/);
   });
 

@@ -1,7 +1,7 @@
 use crate::commands::settings::commit_settings_patch;
 use crate::models::settings::AppState;
 use crate::rt::AppHandle;
-use crate::services::chat_translate::{self, Languages, Line, Translation};
+use crate::services::chat_translate::{self, Languages, Line, Offered, Sources, Translation};
 use serde_json::Map;
 use tauri::State;
 
@@ -27,13 +27,16 @@ pub async fn translate_chat_messages(
     state: State<'_, AppState>,
 ) -> Result<Vec<Translation>, String> {
     let target = target_for(target_language, &state)?;
-    chat_translate::translate_auto(lines, target).await
+    let sources = Sources::of(&state.settings.lock().map_err(|e| e.to_string())?.chat_translation);
+    chat_translate::translate_auto(lines, target, sources).await
 }
 
 #[derive(serde::Serialize)]
 pub struct LanguagesView {
     /// The language messages are translated into when the person has not picked one.
     target: String,
+    /// Every language that can be downloaded ahead of time.
+    offered: Vec<Offered>,
     #[serde(flatten)]
     languages: Languages,
 }
@@ -41,12 +44,13 @@ pub struct LanguagesView {
 #[tauri::command]
 pub async fn get_translation_languages(state: State<'_, AppState>) -> Result<LanguagesView, String> {
     let target = target_for(None, &state)?;
-    Ok(LanguagesView { target, languages: chat_translate::languages().await? })
+    Ok(LanguagesView { target, offered: chat_translate::offered(), languages: chat_translate::languages().await? })
 }
 
 #[tauri::command]
-pub async fn get_translation_language(code: String) -> Result<(), String> {
-    chat_translate::get_language(&code).await
+pub async fn get_translation_language(code: String, state: State<'_, AppState>) -> Result<(), String> {
+    let target = target_for(None, &state)?;
+    chat_translate::get_language(&code, &target).await
 }
 
 #[tauri::command]

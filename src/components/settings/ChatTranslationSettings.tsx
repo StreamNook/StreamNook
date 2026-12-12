@@ -4,20 +4,23 @@ import { ArrowClockwise, Trash, X } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import { refreshLanguages, useChatTranslationStore, type TranslationLanguage } from '../../stores/chatTranslationStore';
 import type { ChatTranslationSettings as ChatTranslationSettingsShape } from '../../types';
-import { BLENDED_AUTO_TRANSLATE_KEY, TARGET_LANGUAGE_OPTIONS, langLabel } from '../../utils/chatTranslation';
+import { BLENDED_AUTO_TRANSLATE_KEY, TARGET_LANGUAGE_OPTIONS, languageName } from '../../utils/chatTranslation';
 import { fieldsIn, setSettingsFields } from '../../utils/settingsFields';
 import { languageProblem, languageSize } from '../../utils/translationCopy';
 import { Dropdown } from '../ui/Dropdown';
 import { Toggle } from '../ui/Toggle';
 import { Tooltip } from '../ui/Tooltip';
-import { SettingsRow, SettingsSection } from './_primitives';
+import { LanguagePicker } from './LanguagePicker';
+import { SegmentedSelect, SettingsRow, SettingsSection } from './_primitives';
 import { sectionIdFromLabel } from './sectionId';
 import { useSettingReset } from './settingReset';
 
-const DEFAULT_CHAT_TRANSLATION: ChatTranslationSettingsShape = {
-  target_language: 'auto',
+const DEFAULT_CHAT_TRANSLATION: Required<ChatTranslationSettingsShape> = {
+  target_language: 'en',
   auto_translate_global: false,
   auto_translate_channels: [],
+  auto_translate_from: 'every',
+  auto_translate_languages: [],
   show_translate_button: true,
 };
 
@@ -31,9 +34,20 @@ function channelDisplayName(key: string): string {
   return key;
 }
 
-function targetName(code: string): string {
-  return TARGET_LANGUAGE_OPTIONS.find((opt) => opt.code === code)?.label ?? langLabel(code);
+const CHIP =
+  'inline-flex h-7 items-center gap-1.5 rounded-full border border-borderSubtle bg-surface/70 px-2.5 text-[11.5px] font-medium text-textSecondary transition-colors hover:border-error/40 hover:text-textPrimary';
+
+function getLanguage(language: { code: string; name: string }) {
+  void invoke('get_translation_language', { code: language.code }).catch(() => {
+    useAppStore.getState().addToast(`Couldn't get ${language.name}`, 'error');
+  });
 }
+
+const FROM_OPTIONS = [
+  { value: 'every' as const, label: 'Every language' },
+  { value: 'only' as const, label: 'Only some' },
+  { value: 'except' as const, label: 'All except' },
+];
 
 const ICON_BUTTON =
   'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-textSecondary transition-colors disabled:opacity-45';
@@ -58,12 +72,6 @@ function LanguageRow({ language }: { language: TranslationLanguage }) {
     }
     setRemoving(false);
   };
-  const tryAgain = () => {
-    void invoke('get_translation_language', { code: language.code }).catch(() => {
-      useAppStore.getState().addToast(`Couldn't get ${language.name}`, 'error');
-    });
-  };
-
   return (
     <li data-translation-language={language.code} className="flex min-h-9 items-center gap-2 py-1 pl-3 pr-1.5">
       <div className="min-w-0 flex-1">
@@ -76,7 +84,7 @@ function LanguageRow({ language }: { language: TranslationLanguage }) {
       </div>
       {failed && (
         <Tooltip content="Try again" side="top">
-          <button type="button" onClick={tryAgain} aria-label={`Download ${language.name} again`} className={`${ICON_BUTTON} hover:bg-textPrimary/[0.06] hover:text-textPrimary`}>
+          <button type="button" onClick={() => getLanguage(language)} aria-label={`Download ${language.name} again`} className={`${ICON_BUTTON} hover:bg-textPrimary/[0.06] hover:text-textPrimary`}>
             <ArrowClockwise size={13} weight="bold" aria-hidden />
           </button>
         </Tooltip>
@@ -98,23 +106,53 @@ function LanguageRow({ language }: { language: TranslationLanguage }) {
 
 function DeviceLanguages() {
   const languages = useChatTranslationStore((s) => s.languages);
+  const offered = useChatTranslationStore((s) => s.offered);
   const here = languages.filter((l) => l.state !== 'removed').sort((a, b) => a.name.localeCompare(b.name));
-  if (here.length === 0) {
-    return <p className="mt-2.5 text-[12px] text-textMuted">None yet.</p>;
-  }
   return (
-    <ul className="mt-2.5 divide-y divide-borderSubtle overflow-hidden rounded-lg border border-borderSubtle bg-surface/40">
-      {here.map((language) => (
-        <LanguageRow key={language.code} language={language} />
+    <div className="mt-2.5 space-y-2.5">
+      {here.length > 0 && (
+        <ul className="divide-y divide-borderSubtle overflow-hidden rounded-lg border border-borderSubtle bg-surface/40">
+          {here.map((language) => (
+            <LanguageRow key={language.code} language={language} />
+          ))}
+        </ul>
+      )}
+      <LanguagePicker languages={offered} added={here.map((l) => l.code)} onPick={getLanguage} detail={(l) => languageSize(l.bytes)} />
+    </div>
+  );
+}
+
+function PickedLanguages({ picked, onChange }: { picked: string[]; onChange: (next: string[]) => void }) {
+  const offered = useChatTranslationStore((s) => s.offered);
+  const nameOf = (code: string) => offered.find((l) => l.code === code)?.name ?? languageName(code);
+  return (
+    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+      {picked.map((code) => (
+        <button
+          key={code}
+          type="button"
+          data-translation-picked={code}
+          onClick={() => onChange(picked.filter((held) => held !== code))}
+          aria-label={`Take out ${nameOf(code)}`}
+          className={CHIP}
+        >
+          <span>{nameOf(code)}</span>
+          <X size={10} weight="bold" aria-hidden />
+        </button>
       ))}
-    </ul>
+      <LanguagePicker
+        languages={offered}
+        added={picked}
+        onPick={(language) => onChange([...picked, language.code])}
+      />
+    </div>
   );
 }
 
 export default function ChatTranslationSettings() {
   const settings = useAppStore((s) => s.settings);
   const resetFor = useSettingReset();
-  const cfg: ChatTranslationSettingsShape = {
+  const cfg: Required<ChatTranslationSettingsShape> = {
     ...DEFAULT_CHAT_TRANSLATION,
     ...(settings.chat_translation ?? {}),
   };
@@ -146,23 +184,11 @@ export default function ChatTranslationSettings() {
       description="Read chat in your language. Emotes, mentions and links stay as they are."
     >
       <SettingsRow
-        title="Show Translate action on messages"
-        onReset={resetFor(['chat_translation.show_translate_button', true])}
-        description="Adds Translate to each message, for the times you only need one."
-        control={
-          <Toggle
-            enabled={cfg.show_translate_button}
-            onChange={() => updateFields({ show_translate_button: !cfg.show_translate_button })}
-          />
-        }
-      />
-
-      <SettingsRow
-        title="Target language"
-        onReset={resetFor(['chat_translation.target_language', 'auto'])}
+        title="Translate into"
+        onReset={resetFor(['chat_translation.target_language', 'en'])}
         description={
           cfg.target_language === 'auto' && resolvedTarget
-            ? `The language you read chat in. Auto is ${targetName(resolvedTarget)} on this device.`
+            ? `The language you read chat in. On this device that is ${languageName(resolvedTarget)}.`
             : 'The language you read chat in.'
         }
         control={
@@ -177,12 +203,12 @@ export default function ChatTranslationSettings() {
       />
 
       <SettingsRow
-        title="Auto-translate all chats"
+        title="Translate every chat"
         onReset={resetFor(
           ['chat_translation.auto_translate_global', false],
           ['chat_translation.auto_translate_channels', []],
         )}
-        description="Translates new messages in every chat you open. To translate only one chat, turn it on from that chat's menu."
+        description="Off until you want it. To translate one chat only, use Translate this chat in that chat's menu."
         control={
           <Toggle
             enabled={cfg.auto_translate_global}
@@ -192,14 +218,14 @@ export default function ChatTranslationSettings() {
       >
         {cfg.auto_translate_channels.length > 0 && (
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-medium text-textMuted">Chats you turned on:</span>
+            <span className="text-[11.5px] text-textSecondary">Chats you turned on:</span>
             {cfg.auto_translate_channels.map((ch) => (
               <button
                 key={ch}
                 type="button"
                 onClick={() => handleRemoveChannel(ch)}
-                aria-label={`Remove ${channelDisplayName(ch)} from auto-translate`}
-                className="inline-flex items-center gap-1 rounded-full border border-borderSubtle bg-surface/70 px-2 py-0.5 text-[11px] font-medium text-textSecondary transition-colors hover:border-error/40 hover:text-textPrimary"
+                aria-label={`Stop translating ${channelDisplayName(ch)}`}
+                className={CHIP}
               >
                 <span>{channelDisplayName(ch)}</span>
                 <X size={10} weight="bold" aria-hidden />
@@ -210,8 +236,49 @@ export default function ChatTranslationSettings() {
       </SettingsRow>
 
       <SettingsRow
+        title="Translate from"
+        onReset={resetFor(
+          ['chat_translation.auto_translate_from', 'every'],
+          ['chat_translation.auto_translate_languages', []],
+        )}
+        description={
+          cfg.auto_translate_from === 'only'
+            ? 'Chats you translate only change messages in the languages you add here.'
+            : cfg.auto_translate_from === 'except'
+              ? 'For languages you already read. Chats you translate leave them as they are.'
+              : 'Chats you translate change every message that is not in your language.'
+        }
+        control={
+          <SegmentedSelect
+            value={cfg.auto_translate_from}
+            options={FROM_OPTIONS}
+            onChange={(value) => updateFields({ auto_translate_from: value })}
+          />
+        }
+      >
+        {cfg.auto_translate_from !== 'every' && (
+          <PickedLanguages
+            picked={cfg.auto_translate_languages}
+            onChange={(next) => updateFields({ auto_translate_languages: next })}
+          />
+        )}
+      </SettingsRow>
+
+      <SettingsRow
+        title="Show Translate on messages"
+        onReset={resetFor(['chat_translation.show_translate_button', true])}
+        description="Adds Translate to each message, for the times you only need one."
+        control={
+          <Toggle
+            enabled={cfg.show_translate_button}
+            onChange={() => updateFields({ show_translate_button: !cfg.show_translate_button })}
+          />
+        }
+      />
+
+      <SettingsRow
         title="Languages on this device"
-        description="Messages are translated on this device and never sent anywhere. Each language downloads once, the first time you need it, and then works offline."
+        description="Everything is translated on this device and never sent anywhere. A language downloads the first time you need it, or add it here ahead of time."
       >
         <DeviceLanguages />
       </SettingsRow>

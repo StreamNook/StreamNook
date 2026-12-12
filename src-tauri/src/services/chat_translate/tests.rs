@@ -54,13 +54,29 @@ async fn auto_leaves_chinese_alone_for_someone_who_reads_chinese() {
     let lines = ["晚安", "台灣隊加油", "主播今天几点下播", "笑死", "太強了吧", "好厉害", "這個遊戲很難", "真的假的", "今天的比赛真的太精彩了"];
     for target in ["zh-TW", "zh-CN"] {
         for text in lines {
-            let answer = translator.auto(line(text, &[text], "chinese-room"), target).await;
+            let answer = translator.auto(line(text, &[text], "chinese-room"), target, &Sources::default()).await;
             assert_eq!(answer.status, Status::SameLanguage, "{text} for {target}");
         }
     }
     assert!(translator.store.languages().await.languages.is_empty(), "and downloads nothing");
     let own = translator.click(line("1", &["晚安"], "chinese-room"), "zh-TW".into()).await;
     assert_eq!(own.status, Status::SameLanguage);
+}
+
+#[tokio::test]
+async fn auto_leaves_the_languages_someone_left_out() {
+    let translator = offline_translator("left-out");
+    let only_german = Sources::of(&ChatTranslationSettings {
+        auto_translate_from: crate::models::settings::TranslateFrom::Only,
+        auto_translate_languages: vec!["de".into()],
+        ..ChatTranslationSettings::default()
+    });
+    for text in ["no puedo creer que haya fallado ese tiro", "cuando vuelve a jugar con sus amigos esta semana"] {
+        translator.auto(line(text, &[text], "spanish-room"), "en", &only_german).await;
+    }
+    assert!(translator.store.languages().await.languages.is_empty(), "nothing is downloaded for a language left out");
+    let clicked = translator.click(line("1", &["no puedo creer que haya fallado ese tiro"], "spanish-room"), "en".into()).await;
+    assert_eq!(clicked.detected_lang, "es", "a click still means it");
 }
 
 #[test]
@@ -117,6 +133,7 @@ fn language_codes_are_read_in_every_form_a_device_gives_them() {
 #[test]
 fn the_reader_gets_a_language_that_has_files() {
     let mut settings = Settings::default();
+    assert_eq!(resolve_target_language(None, &settings), "en");
     settings.chat_translation.target_language = "de".into();
     assert_eq!(resolve_target_language(None, &settings), "de");
     assert_eq!(resolve_target_language(Some("fr"), &settings), "fr");
@@ -190,7 +207,7 @@ async fn real_chat_is_translated_with_the_real_files() {
     }
     let mut seen = Vec::new();
     for text in ["hoy no ha jugado nada bien la verdad", "cuando vuelve a jugar con sus amigos", "gg", "that was actually so clean"] {
-        seen.push(translator.auto(line(text, &[text], "auto-room"), "en").await.status);
+        seen.push(translator.auto(line(text, &[text], "auto-room"), "en", &Sources::default()).await.status);
     }
     assert_eq!(seen, [Status::Translated, Status::Translated, Status::Skipped, Status::SameLanguage]);
     translator.store.remove("es", &translator.worker).await.unwrap();

@@ -3,6 +3,7 @@
 //!
 //! - `catalog`: the languages and their files
 //! - `detect`, `room`: which language a line is in, with the help of the chat around it
+//! - `sources`: which languages auto-translate touches
 //! - `tidy`: makes chat easier for the engine to read
 //! - `store`: files on disk and downloads
 //! - `worker`: the thread that runs the engine
@@ -12,15 +13,18 @@
 mod catalog;
 mod detect;
 mod room;
+mod sources;
 mod store;
 mod tidy;
 mod worker;
 
 use crate::models::settings::Settings;
 use catalog::Direction;
+pub use catalog::Offered;
 use detect::{detect, is_chinese, Guess};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, LazyLock};
+pub use sources::Sources;
 pub use store::Languages;
 use store::Store;
 use worker::{Stopped, Worker};
@@ -137,21 +141,28 @@ pub async fn translate_click(line: Line, target: String) -> Result<Translation, 
 }
 
 /// New lines of chats that translate themselves. Never waits for a download.
-pub async fn translate_auto(lines: Vec<Line>, target: String) -> Result<Vec<Translation>, String> {
+pub async fn translate_auto(lines: Vec<Line>, target: String, sources: Sources) -> Result<Vec<Translation>, String> {
     if crate::services::window_visibility::phone_idle() {
         return Ok(lines.into_iter().map(|line| Translation::skipped(line, &target)).collect());
     }
     let translator = translator()?;
-    translator.store.read_in(model_target(&target));
-    Ok(futures::future::join_all(lines.into_iter().map(|line| translator.auto(line, &target))).await)
+    translator.store.read_in(model_target(&target), &sources);
+    Ok(futures::future::join_all(lines.into_iter().map(|line| translator.auto(line, &target, &sources))).await)
 }
 
 pub async fn languages() -> Result<Languages, String> {
     Ok(translator()?.store.languages().await)
 }
 
-pub async fn get_language(code: &str) -> Result<(), String> {
-    translator()?.store.get(code).await;
+/// Every language that can be downloaded ahead of time, by name.
+pub fn offered() -> Vec<Offered> {
+    catalog::offered()
+}
+
+/// Gets a language someone asked for by name: what chats are waiting for, else all it takes
+/// to read it in `target`.
+pub async fn get_language(code: &str, target: &str) -> Result<(), String> {
+    translator()?.store.get(code, model_target(target)).await;
     Ok(())
 }
 
@@ -221,7 +232,7 @@ impl Translator {
         }
     }
 
-    async fn auto(&self, line: Line, target: &str) -> Translation {
+    async fn auto(&self, line: Line, target: &str, sources: &Sources) -> Translation {
         let to = model_target(target);
         let spans = Spans::of(&line.text_spans);
         let text = spans.joined();
@@ -240,6 +251,9 @@ impl Translator {
             return Translation::same(line, from, target);
         }
         if settled.confidence() < if at_home { SURE_AT_HOME } else { SURE_ABROAD } {
+            return Translation::skipped(line, target);
+        }
+        if !sources.include(from) {
             return Translation::skipped(line, target);
         }
         let Some(route) = catalog::route(from, to) else {

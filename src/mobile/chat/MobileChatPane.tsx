@@ -262,7 +262,7 @@ const MobileChatPaneInner: React.FC<{
   const emotes = useChannelEmotes(activeTab?.login ?? null, activeTab?.channelId ?? null, activeProvider);
   const chatTranslationSettings = useAppStore((s) => s.settings.chat_translation);
   const showTranslateButton = chatTranslationSettings?.show_translate_button !== false;
-  const translationTargetLang = chatTranslationSettings?.target_language ?? 'auto';
+  const translationTargetLang = chatTranslationSettings?.target_language ?? 'en';
   const globalAutoTranslate = chatTranslationSettings?.auto_translate_global === true;
   const autoTranslateActive = isChannelAutoTranslateEnabled(chatTranslationSettings, activeChannel);
   const targetName = useTargetName();

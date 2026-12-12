@@ -497,11 +497,13 @@
     "chat_translation.target_language",
     "chat_translation.auto_translate_global",
     "chat_translation.auto_translate_channels",
+    "chat_translation.auto_translate_from",
+    "chat_translation.auto_translate_languages",
     "chat_translation.show_translate_button"
    ],
    "nested": false,
    "logo": null,
-   "detail": "Read chat in your language. Translate one message, one channel, or every chat, with emotes, mentions and links kept as they are. Translation runs on this device.",
+   "detail": "Read chat in your language. Translate one message, one channel, or every chat, from every language or only the ones you pick, with emotes, mentions and links kept as they are. Translation runs on this device.",
    "aliases": [
     "translate",
     "translation",
@@ -2438,6 +2440,26 @@
     "chat throttle",
     "slow down chat"
    ]
+  },
+  {
+   "page": "chat",
+   "section": "Chat Header",
+   "title": "What it shows",
+   "paths": [
+    "chat_header"
+   ],
+   "nested": false,
+   "logo": null,
+   "detail": "Pick what the bar above chat shows and in what order, or hide it all: viewers, live time, filters, chat profile, pinned message, translate and more.",
+   "aliases": [
+    "chat header",
+    "hide chat header",
+    "stream chat title",
+    "chat toolbar",
+    "chat widgets"
+   ],
+   "hidden_on_ios": true,
+   "needs": "chat_dock"
   },
   {
    "page": "chat",

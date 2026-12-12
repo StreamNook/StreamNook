@@ -50,7 +50,7 @@ export function useAutoTranslateFeed({
   const chatTranslation = useAppStore((s) => s.settings.chat_translation);
   const autoGlobal = chatTranslation?.auto_translate_global === true;
   const autoChannelsRaw = chatTranslation?.auto_translate_channels;
-  const targetLanguage = chatTranslation?.target_language ?? 'auto';
+  const targetLanguage = chatTranslation?.target_language ?? 'en';
 
   const normalizedKey = isBlended
     ? BLENDED_AUTO_TRANSLATE_KEY

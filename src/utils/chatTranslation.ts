@@ -29,8 +29,8 @@ export interface EmoteSegment {
 export const BLENDED_AUTO_TRANSLATE_KEY = '__blended__';
 
 export const TARGET_LANGUAGE_OPTIONS: readonly { code: string; label: string }[] = [
-  { code: 'auto', label: 'Auto (follow app / device)' },
   { code: 'en', label: 'English' },
+  { code: 'auto', label: 'Same as this device' },
   { code: 'es', label: 'Spanish' },
   { code: 'fr', label: 'French' },
   { code: 'de', label: 'German' },

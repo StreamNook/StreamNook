@@ -1398,13 +1398,17 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 1px;
   height: 26px;
-  padding: 0 2px;
   border-radius: 9999px;
   font-size: 11.5px;
   line-height: 1;
   white-space: nowrap;
+}
+/* A capsule of pills hugs them. One that holds words of its own asks for more room with
+   utilities, which this must not outrank, or the words touch the edge. */
+:where(.chat-header-capsule) {
+  gap: 1px;
+  padding: 0 2px;
 }
 .chat-header-pill {
   position: relative;
@@ -1447,10 +1451,6 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
 .chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-tools .chat-header-pill {
   padding: 0 6px;
 }
-/* The viewer count opens the same list. */
-.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-btn--dup {
-  display: none;
-}
 .chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-seg {
   padding-inline: 8px;
 }
@@ -1463,17 +1463,23 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
 .chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-profile .dropdown-label {
   display: none;
 }
+.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-faces {
+  padding: 0 4px;
+}
 .chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5']) .chat-header-uptime,
 .chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5']) .chat-header-rule,
 .chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5']) .chat-header-stats--uptime-only {
   display: none;
 }
-/* Last: the count goes and the viewers button takes its place. */
+/* Last: the count goes and a button for the same list takes its place. */
+.chat-header-viewers-list {
+  display: none;
+}
 .chat-header-row:is([data-density='4'], [data-density='5']) .chat-header-stats {
   display: none;
 }
-.chat-header-row:is([data-density='4'], [data-density='5']) .chat-header-btn--dup {
-  display: inline-grid;
+.chat-header-row:is([data-density='4'], [data-density='5']) .chat-header-viewers-list {
+  display: flex;
 }
 /* Past the live numbers: the chat list capsule keeps its picture and count
    and drops the name, which its tooltip still gives, and the way into

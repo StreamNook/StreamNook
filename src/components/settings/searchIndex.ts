@@ -535,31 +535,45 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   },
   {
     tab: 'Chat',
+    section: 'Chat Header',
+    sectionId: 'settings-section-chat-header',
+    title: 'What it shows',
+    description: 'Pick the widgets in the bar above chat and drag them in order, or hide it all: viewers, live time, filters, chat profile, pinned message, translate.'
+  },
+  {
+    tab: 'Chat',
     section: 'Chat Translation',
     sectionId: 'settings-section-chat-translation',
-    title: 'Show Translate action on messages',
+    title: 'Show Translate on messages',
     description: 'Show a Translate action on chat messages so individual lines can be translated on demand while preserving emotes, mentions, and links.'
   },
   {
     tab: 'Chat',
     section: 'Chat Translation',
     sectionId: 'settings-section-chat-translation',
-    title: 'Target language',
+    title: 'Translate into',
     description: 'Choose the language chat messages translate into, or follow your app and device language automatically.'
   },
   {
     tab: 'Chat',
     section: 'Chat Translation',
     sectionId: 'settings-section-chat-translation',
-    title: 'Auto-translate all chats',
-    description: 'Automatically translate newly arriving chat messages in every open chat or manage per-channel auto-translate.'
+    title: 'Translate every chat',
+    description: 'Automatically translate (auto-translate) new messages in every open chat, and see which chats you turned on one by one.'
+  },
+  {
+    tab: 'Chat',
+    section: 'Chat Translation',
+    sectionId: 'settings-section-chat-translation',
+    title: 'Translate from',
+    description: 'Translate every language, only the languages you pick, or all except the ones you already read.'
   },
   {
     tab: 'Chat',
     section: 'Chat Translation',
     sectionId: 'settings-section-chat-translation',
     title: 'Languages on this device',
-    description: 'The languages downloaded for translating chat, how much space each takes, and a way to remove them. Translation is private and works offline.'
+    description: 'The languages downloaded for translating chat, how much space each takes, and a way to download more ahead of time or remove them. Translation is private and works offline.'
   },
   {
     tab: 'Chat',

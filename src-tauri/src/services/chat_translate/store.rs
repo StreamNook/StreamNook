@@ -3,7 +3,7 @@
 
 use super::catalog::{self, Direction, ModelFile};
 use super::worker::{Translate, Worker};
-use super::{Problem, Reason};
+use super::{Problem, Reason, Sources};
 use crate::services::universal_cache_service::{fetch_resumable_with, FetchStop, Patience};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -81,8 +81,8 @@ struct State {
     wanted: BTreeMap<&'static str, BTreeSet<Key>>,
     rooms: BTreeMap<&'static str, BTreeSet<String>>,
     waiting: HashMap<String, Vec<&'static str>>,
-    /// The language chats were last translated into.
-    reader: Option<&'static str>,
+    /// The language chats were last translated into, and from which ones.
+    reader: Option<(&'static str, Sources)>,
 }
 
 impl State {
@@ -256,14 +256,15 @@ impl Store {
         self.directions.iter().filter(|d| state.has(d)).map(Direction::language).collect()
     }
 
-    /// Notes the language chats are being translated into. What rooms wanted for another one
-    /// is wanted no more.
-    pub fn read_in(&self, language: &'static str) {
+    /// Notes the language chats are being translated into, and from which ones. What rooms
+    /// wanted under another choice is wanted no more.
+    pub fn read_in(&self, language: &'static str, sources: &Sources) {
         let forgot = {
             let mut state = self.state();
-            if state.reader.replace(language) == Some(language) {
+            if state.reader.as_ref().is_some_and(|(held, from)| *held == language && from == sources) {
                 return;
             }
+            state.reader = Some((language, sources.clone()));
             state.wanted.clear();
             !std::mem::take(&mut state.rooms).is_empty()
         };
@@ -333,16 +334,20 @@ impl Store {
         false
     }
 
-    /// Someone asked for this language by name, after a failure or a removal.
-    pub async fn get(self: &Arc<Self>, code: &str) {
+    /// Someone asked for this language by name: after a failure or a removal, or ahead of
+    /// time, to read it in `to`.
+    pub async fn get(self: &Arc<Self>, code: &str, to: &str) {
         self.ready().await;
         let Some(code) = catalog::known(code) else { return };
-        self.allow(std::iter::once(code));
         let wanted = self.state().wanted.get(code).cloned().unwrap_or_default();
-        let directions: Vec<_> = self.directions
-            .iter()
-            .filter(|d| d.language() == code && if wanted.is_empty() { d.to == catalog::ENGLISH } else { wanted.contains(&key(d)) })
-            .collect();
+        let legs: BTreeSet<Key> = if !wanted.is_empty() {
+            wanted
+        } else {
+            let from = if code == to { catalog::ENGLISH } else { code };
+            catalog::route(from, to).unwrap_or_default().into_iter().map(key).collect()
+        };
+        let directions: Vec<_> = self.directions.iter().filter(|d| legs.contains(&key(d))).collect();
+        self.allow(directions.iter().map(|d| d.language()));
         for direction in directions {
             if !self.state().has(direction) {
                 self.start(direction);

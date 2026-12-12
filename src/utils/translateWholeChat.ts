@@ -25,9 +25,20 @@ export function stopTranslatingEveryChat(): void {
 
 /** The language chats are translated into, in words. Empty until the device's own is known. */
 export function useTargetName(): string {
-  const picked = useAppStore((s) => s.settings.chat_translation?.target_language ?? 'auto');
+  const picked = useAppStore((s) => s.settings.chat_translation?.target_language ?? 'en');
   const resolved = useChatTranslationStore((s) => s.resolvedTarget);
   return picked === 'auto' ? (resolved ? languageName(resolved) : '') : languageName(picked);
+}
+
+/** Which languages get translated, in words. */
+export function useSourceNames(): string {
+  const from = useAppStore((s) => s.settings.chat_translation?.auto_translate_from ?? 'every');
+  const picked = useAppStore((s) => s.settings.chat_translation?.auto_translate_languages);
+  const offered = useChatTranslationStore((s) => s.offered);
+  if (from === 'every' || !picked?.length) return 'Every language';
+  const names = picked.map((code) => offered.find((l) => l.code === code)?.name ?? languageName(code));
+  const shown = names.length > 2 ? `${names.length} languages` : names.join(' and ');
+  return from === 'only' ? shown : `All except ${shown}`;
 }
 
 /** After the second message someone translates by hand in a chat, offers the whole chat once. */
