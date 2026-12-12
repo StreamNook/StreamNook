@@ -1270,6 +1270,25 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
   transform: scale(1.12);
 }
 
+/* The channel's name over the video, and who it is streaming with. In a narrow player the
+   chip keeps only its faces, then leaves, so the name is never the one cut. */
+.player-name-row {
+  container: player-name / inline-size;
+}
+@container player-name (max-width: 300px) {
+  .player-together button > span {
+    padding-right: 2px;
+  }
+  .player-together button > span > span:last-child:not(:first-child) {
+    display: none;
+  }
+}
+@container player-name (max-width: 190px) {
+  .player-together {
+    display: none;
+  }
+}
+
 /* ===== Overlay page header =====
    One row: title, tabs, the open tab's controls, Close. Controls that do not fit drop to
    a second row as a whole; Close keeps its corner whatever wraps. */

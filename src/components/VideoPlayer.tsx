@@ -3660,11 +3660,11 @@ const VideoPlayer = () => {
                 null
               )
             )}
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               {/* Mirrors the mobile player's info block so both clients read the
                   same. The live ring is gated on media type: this overlay also
                   serves VODs, clips, and offline chat, where it would be a lie. */}
-              <div className="flex min-w-0 items-center gap-2">
+              <div className="player-name-row flex min-w-0 items-center gap-2">
               {isTwitchStream && (currentStream.user_id || currentStream.user_login) ? (
                 <Tooltip content={`Open ${currentStream.user_name || currentStream.user_login}'s profile`} side="bottom" delay={300}>
                   <button

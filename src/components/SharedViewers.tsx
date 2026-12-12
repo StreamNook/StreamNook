@@ -267,7 +267,7 @@ export function TogetherPanel({
   );
 }
 
-/** The trigger that opens the panel on hover or click, as a credit beside a card's name or a header capsule. */
+/** The trigger that opens the panel on hover or click, as a credit beside a channel's name. */
 export function TogetherChip({
   collab,
   variant,
@@ -276,7 +276,7 @@ export function TogetherChip({
 }: {
   collab: ChannelGroup;
   /** `video` sits over moving pictures, so it is dark glass and white on every theme. */
-  variant: 'name' | 'header' | 'video';
+  variant: 'name' | 'video';
   onOpenChannel?: (login: string) => void;
   allowMultiNook?: boolean;
 }) {
@@ -338,15 +338,8 @@ export function TogetherChip({
         collab={collab}
         lit={` border border-white/15 !text-white transition-colors hover:!bg-black/45 ${anchor ? '!bg-black/45' : '!bg-black/30'}`}
       />
-    ) : variant === 'name' ? (
-      <NameCredit collab={collab} lit={` transition-colors hover:bg-white/[0.18]${anchor ? ' !bg-white/[0.18]' : ''}`} />
     ) : (
-      <span
-        className={`chrome-glaze chrome-glaze--flat chat-header-capsule gap-1.5 pl-1 pr-2.5 font-semibold text-textPrimary transition-[filter] hover:brightness-125${anchor ? ' brightness-125' : ''}`}
-      >
-        <CollabAvatarStack collab={collab} size={18} />
-        <span className="chat-header-badge-label">Together</span>
-      </span>
+      <NameCredit collab={collab} lit={` transition-colors hover:bg-white/[0.18]${anchor ? ' !bg-white/[0.18]' : ''}`} />
     );
 
   return (

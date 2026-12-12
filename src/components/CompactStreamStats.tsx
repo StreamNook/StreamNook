@@ -4,7 +4,6 @@ import { useAppStore } from '../stores/AppStore';
 import { unwatchChannel, useChannelState, watchChannel } from '../stores/channelStateStore';
 import { formatUptimeClock } from '../utils/streamStats';
 import { streamProvider } from '../utils/streamProvider';
-import { TogetherChip } from './SharedViewers';
 
 /**
  * Viewer count and stream uptime for Compact View, which unmounts ChatWidget
@@ -37,7 +36,6 @@ const CompactStreamStats = () => {
     const viewerCount = channelState?.viewers_at != null
         ? channelState.viewer_count
         : currentStream?.viewer_count ?? null;
-    const collab = userLogin ? (channelState?.collab ?? null) : null;
 
     // Write the clock straight into the span rather than through state, so a
     // 1 Hz tick never re-renders the title bar. Held by its own ref, like the
@@ -55,14 +53,6 @@ const CompactStreamStats = () => {
 
     return (
         <>
-            {viewerCount !== null && collab && (
-                <TogetherChip
-                    variant="header"
-                    collab={collab}
-                    onOpenChannel={(login) => void useAppStore.getState().startStream(login)}
-                    allowMultiNook
-                />
-            )}
             {viewerCount !== null && (
                 <div className="flex items-center gap-1 text-xs text-textSecondary">
                     <UsersThree size={13} weight="fill" />
