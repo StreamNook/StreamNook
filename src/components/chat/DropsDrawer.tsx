@@ -132,7 +132,7 @@ function CampaignHeader({ campaign }: { campaign: HereCampaign }) {
               {campaign.drops.map((d) => (
                 <i
                   key={d.id}
-                  className={`block h-1 w-3 rounded-full transition-colors duration-200 ${d.claimed ? 'bg-success' : 'bg-white/[0.16]'}`}
+                  className={`block h-1 w-3 rounded-full transition-colors duration-200 ${d.claimed ? 'bg-success' : 'bg-textPrimary/[0.18]'}`}
                 />
               ))}
             </span>

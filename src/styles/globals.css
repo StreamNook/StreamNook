@@ -1505,49 +1505,68 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
 
 /* Density steps, set on the row by ChatWidget when it runs out of width. Each
    step gives up less than the next, so nothing ever leaves past the edge. */
-.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']),
-.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-actions {
+.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']),
+.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-actions {
   gap: 5px;
 }
-.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-seg {
+.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-seg {
   padding-inline: 9px;
 }
-.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-tools .chat-header-pill {
+.chat-header-row:is([data-density='1'], [data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-tools .chat-header-pill {
   padding: 0 6px;
 }
-.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-seg {
+.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-seg {
   padding-inline: 8px;
 }
-.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-seg-icon {
+.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-seg-icon {
   display: block;
 }
-.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-seg-label,
-.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-badge-label,
-.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-filter .dropdown-label,
-.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-profile .dropdown-label {
+.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-seg-label,
+.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-badge-label,
+.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-filter .dropdown-label,
+.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-profile .dropdown-label {
   display: none;
 }
-.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5']) .chat-header-uptime,
-.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5']) .chat-header-rule,
-.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5']) .chat-header-stats--uptime-only {
+.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-uptime,
+.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-rule,
+.chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-stats--uptime-only {
   display: none;
 }
 /* Last: the count goes and a button for the same list takes its place. */
 .chat-header-viewers-list {
   display: none;
 }
-.chat-header-row:is([data-density='4'], [data-density='5']) .chat-header-stats {
+.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-stats {
   display: none;
 }
-.chat-header-row:is([data-density='4'], [data-density='5']) .chat-header-viewers-list {
+.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-viewers-list {
   display: flex;
 }
 /* Past the live numbers: the chat list capsule keeps its picture and count
    and drops the name, which its tooltip still gives, and the way into
    combining waits for room. */
-.chat-header-row[data-density='5'] .chat-dock-name,
-.chat-header-row[data-density='5'] .blend-trigger {
+.chat-header-row:is([data-density='5'], [data-density='6']) .chat-dock-name,
+.chat-header-row:is([data-density='5'], [data-density='6']) .blend-trigger {
   display: none;
+}
+/* Last of all, the buttons whose action is also in More or in Settings. */
+.chat-header-row[data-density='6'] .chat-header-shortcut {
+  display: none;
+}
+
+/* A button with a short value beside its mark. */
+.chat-header-btn--value {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  min-width: 26px;
+  justify-content: center;
+  padding: 0 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 /* The pin toggle carries a caret, so it is wider than an icon button. */

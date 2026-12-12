@@ -1,14 +1,13 @@
 // The chat header's translate button. It is there while the chat translates itself, says what
 // it is doing, and opens the one small panel that controls it.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowClockwise, CaretRight, DownloadSimple, Translate } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import { followLanguages, useChatTranslationStore } from '../../stores/chatTranslationStore';
-import { useTooltipStore } from '../../stores/TooltipStore';
-import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { useHeaderPanel } from '../../hooks/useHeaderPanel';
 import { TARGET_LANGUAGE_OPTIONS, isChannelAutoTranslateEnabled } from '../../utils/chatTranslation';
 import { languageForRooms, languageProblem } from '../../utils/translationCopy';
 import { stopTranslatingEveryChat, translateWholeChat, useSourceNames, useTargetName } from '../../utils/translateWholeChat';
@@ -32,10 +31,7 @@ interface ChatTranslateButtonProps {
 }
 
 export default function ChatTranslateButton({ chat, rooms, variant = 'header', always = false, onOpenChange }: ChatTranslateButtonProps) {
-  const [open, setOpen] = useState(false);
-  const [place, setPlace] = useState({ top: 48, left: 8 });
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
+  const { open, close, toggle, triggerRef, panelRef, markInside, style } = useHeaderPanel(PANEL_WIDTH);
   const settings = useAppStore((s) => s.settings.chat_translation);
   const everyChat = settings?.auto_translate_global === true;
   const on = isChannelAutoTranslateEnabled(settings, chat);
@@ -48,36 +44,7 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header', a
     if (shown) followLanguages();
   }, [shown]);
 
-  const move = useCallback(() => {
-    const at = triggerRef.current?.getBoundingClientRect();
-    if (!at) return;
-    const left = Math.max(8, Math.min(at.right - PANEL_WIDTH, window.innerWidth - PANEL_WIDTH - 8));
-    setPlace({ top: Math.round(at.bottom + 6), left: Math.round(left) });
-  }, []);
-  useLayoutEffect(() => {
-    if (open) move();
-  }, [open, move]);
-
   useEffect(() => onOpenChange?.(open), [open, onOpenChange]);
-
-  const close = useCallback(() => setOpen(false), []);
-  const markInside = useOutsidePress(open, [triggerRef, panelRef], close);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      setOpen(false);
-      queueMicrotask(() => triggerRef.current?.focus());
-    };
-    document.addEventListener('keydown', onKey, true);
-    window.addEventListener('resize', move);
-    return () => {
-      document.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('resize', move);
-    };
-  }, [open, move]);
 
   if (!shown) return null;
 
@@ -122,8 +89,7 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header', a
           aria-expanded={open}
           onClick={(e) => {
             e.stopPropagation();
-            if (!open) useTooltipStore.getState().hideTooltip();
-            setOpen((o) => !o);
+            toggle();
           }}
           className={look}
         >
@@ -140,12 +106,7 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header', a
               data-sn-owns-keys=""
               onPointerDownCapture={markInside}
               onClick={(e) => e.stopPropagation()}
-              style={{
-                position: 'fixed',
-                ...place,
-                width: PANEL_WIDTH,
-                zIndex: 'calc(var(--sn-z-over-player-lift, 0) + 9999)',
-              }}
+              style={style}
               initial={{ opacity: 0, y: -4, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -4, scale: 0.97 }}
@@ -213,7 +174,7 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header', a
               <button
                 type="button"
                 onClick={() => {
-                  setOpen(false);
+                  close();
                   useAppStore.getState().openSettings('Chat', 'settings-section-chat-translation');
                 }}
                 className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left text-[12px] text-textSecondary transition-colors hover:bg-textPrimary/[0.06]"

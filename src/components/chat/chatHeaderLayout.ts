@@ -7,8 +7,15 @@ export const CHAT_HEADER_WIDGETS = {
   filter: 'Filter',
   viewers: 'Viewers',
   uptime: 'Live time',
+  speed: 'Chat speed',
+  drops: 'Drops',
   pinned: 'Pinned message',
   translate: 'Translate',
+  search: 'Search',
+  textsize: 'Text size',
+  dock: 'Dock',
+  popout: 'Pop out',
+  float: 'Float over desktop',
   menu: 'More',
 } as const;
 
@@ -33,8 +40,15 @@ const KIND: Record<ChatHeaderWidget, Kind> = {
   filter: 'buttons',
   viewers: 'numbers',
   uptime: 'numbers',
+  speed: 'numbers',
+  drops: 'buttons',
   pinned: 'buttons',
   translate: 'buttons',
+  search: 'buttons',
+  textsize: 'buttons',
+  dock: 'buttons',
+  popout: 'buttons',
+  float: 'buttons',
   menu: 'buttons',
 };
 
@@ -70,6 +84,14 @@ export function chatHeaderGroups(widgets: readonly ChatHeaderWidget[], viewersCo
     }
   }
   return groups;
+}
+
+/** `widgets` with `id` put where it fits best: after the last of its kind, and never past a
+ *  closing "More". */
+export function addChatHeaderWidget(widgets: readonly ChatHeaderWidget[], id: ChatHeaderWidget): ChatHeaderWidget[] {
+  const end = widgets[widgets.length - 1] === 'menu' && id !== 'menu' ? widgets.length - 1 : widgets.length;
+  const alike = widgets.slice(0, end).map((held) => KIND[held]).lastIndexOf(KIND[id]);
+  return placeChatHeaderWidget(widgets, id, alike === -1 ? end : alike + 1);
 }
 
 /** `widgets` with `id` moved to `at`, or taken out when `at` is null. */

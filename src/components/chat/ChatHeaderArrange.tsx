@@ -20,11 +20,18 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-
 import { CSS } from '@dnd-kit/utilities';
 import { motion } from 'framer-motion';
 import {
+  ArrowSquareOut,
   DotsThree,
   Funnel,
+  Gift,
+  Lightning,
+  MagnifyingGlass,
   Palette,
+  PictureInPicture,
   PushPin,
+  SidebarSimple,
   SlidersHorizontal,
+  TextAa,
   Timer,
   Translate,
   UsersThree,
@@ -38,6 +45,7 @@ import { setSettingsFields } from '../../utils/settingsFields';
 import {
   CHAT_HEADER_WIDGETS,
   DEFAULT_CHAT_HEADER,
+  addChatHeaderWidget,
   chatHeaderLayout,
   hiddenChatHeaderWidgets,
   placeChatHeaderWidget,
@@ -51,8 +59,15 @@ const ICONS: Record<ChatHeaderWidget, Icon> = {
   filter: Funnel,
   viewers: UsersThree,
   uptime: Timer,
+  speed: Lightning,
+  drops: Gift,
   pinned: PushPin,
   translate: Translate,
+  search: MagnifyingGlass,
+  textsize: TextAa,
+  dock: SidebarSimple,
+  popout: ArrowSquareOut,
+  float: PictureInPicture,
   menu: DotsThree,
 };
 
@@ -196,7 +211,7 @@ export function ChatHeaderTrays() {
           id={HIDDEN}
           pieces={hidden}
           empty="Everything is showing."
-          onPress={(piece) => commit([...layout, piece])}
+          onPress={(piece) => commit(addChatHeaderWidget(layout, piece))}
         />
       </div>
       {createPortal(

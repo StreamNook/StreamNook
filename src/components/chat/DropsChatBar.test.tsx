@@ -423,8 +423,12 @@ describe('mounting', () => {
     expect(src.slice(bar, input)).toContain('onDrawerOpen={closeEmotePicker}');
     // The bar matches THIS widget's channel (a dock or MultiChat pane carries its
     // own), never the main window's stream for every pane.
-    expect(src.slice(bar, input)).toContain('channelId={(channelOverride ? channelOverride.user_id : currentStream?.user_id) ??');
-    expect(src.slice(bar, input)).toContain('login={(channelOverride ? channelOverride.user_login : currentStream?.user_login) ??');
+    expect(src.slice(bar, input)).toContain('{...dropsChannel}');
+    expect(src).toContain('channelId: (channelOverride ? channelOverride.user_id : currentStream?.user_id) ??');
+    expect(src).toContain('login: (channelOverride ? channelOverride.user_login : currentStream?.user_login) ??');
+    // Drops in the header stand in for the bar, so a channel never shows both.
+    expect(src).toContain('isTwitch && !dropsInHeader && (');
+    expect(src).toContain('drops: dropsInHeader && <ChatDropsButton');
     expect(src).toContain('const closeEmotePicker = useCallback(() => setShowEmotePicker(false), []);');
   });
 });

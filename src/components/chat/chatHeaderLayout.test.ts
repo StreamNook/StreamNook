@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_CHAT_HEADER,
+  addChatHeaderWidget,
   chatHeaderGroups,
   chatHeaderLayout,
   hiddenChatHeaderWidgets,
@@ -37,6 +38,16 @@ describe('the chat header layout', () => {
     expect(placeChatHeaderWidget(['filter', 'viewers', 'menu'], 'menu', 0)).toEqual(['menu', 'filter', 'viewers']);
     expect(placeChatHeaderWidget(['filter'], 'translate', 1)).toEqual(['filter', 'translate']);
     expect(placeChatHeaderWidget(['filter', 'menu'], 'filter', null)).toEqual(['menu']);
-    expect(hiddenChatHeaderWidgets(DEFAULT_CHAT_HEADER)).toEqual(['uptime', 'translate']);
+    expect(hiddenChatHeaderWidgets(DEFAULT_CHAT_HEADER)).toEqual([
+      'uptime', 'speed', 'drops', 'translate', 'search', 'textsize', 'dock', 'popout', 'float',
+    ]);
+  });
+
+  it('adds a piece beside its own kind and before More', () => {
+    expect(addChatHeaderWidget(['filter', 'viewers', 'menu'], 'speed')).toEqual(['filter', 'viewers', 'speed', 'menu']);
+    expect(addChatHeaderWidget(['filter', 'viewers', 'menu'], 'search')).toEqual(['filter', 'search', 'viewers', 'menu']);
+    expect(addChatHeaderWidget(['viewers', 'menu'], 'drops')).toEqual(['viewers', 'drops', 'menu']);
+    expect(addChatHeaderWidget(['filter'], 'menu')).toEqual(['filter', 'menu']);
+    expect(addChatHeaderWidget([], 'menu')).toEqual(['menu']);
   });
 });

@@ -2450,13 +2450,17 @@
    ],
    "nested": false,
    "logo": null,
-   "detail": "Pick what the bar above chat shows and in what order, or hide it all: viewers, live time, filters, chat profile, pinned message, translate and more.",
+   "detail": "Pick what the bar above chat shows and in what order, or hide it all: viewers, live time, chat speed, drops, search, text size, filters, translate and more.",
    "aliases": [
     "chat header",
     "hide chat header",
     "stream chat title",
     "chat toolbar",
-    "chat widgets"
+    "chat widgets",
+    "chat speed",
+    "messages per minute",
+    "text size button",
+    "search button"
    ],
    "hidden_on_ios": true,
    "needs": "chat_dock"

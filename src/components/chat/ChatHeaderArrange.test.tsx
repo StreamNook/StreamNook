@@ -10,7 +10,7 @@ vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
 }));
 
 import { ChatHeaderArrangeActions, ChatHeaderTrays } from './ChatHeaderArrange';
-import { DEFAULT_CHAT_HEADER } from './chatHeaderLayout';
+import { DEFAULT_CHAT_HEADER, addChatHeaderWidget, hiddenChatHeaderWidgets } from './chatHeaderLayout';
 import { useAppStore } from '../../stores/AppStore';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -51,14 +51,16 @@ afterEach(() => {
 
 it('a press moves a piece in or out, at once and saved', async () => {
   expect(tray('shown')).toEqual([...DEFAULT_CHAT_HEADER]);
-  expect(tray('hidden')).toEqual(['uptime', 'translate']);
+  expect(tray('hidden')).toEqual(hiddenChatHeaderWidgets(DEFAULT_CHAT_HEADER));
   await press('Show Live time');
-  expect(tray('shown').at(-1)).toBe('uptime');
+  const shown = addChatHeaderWidget(DEFAULT_CHAT_HEADER, 'uptime');
+  expect(tray('shown')).toEqual(shown);
   await press('Hide Filter');
-  expect(tray('hidden')).toEqual(['filter', 'translate']);
+  expect(tray('hidden')).toContain('filter');
+  expect(tray('hidden')).not.toContain('uptime');
   expect(saved()).toEqual([
     'set_settings_fields',
-    { changes: { chat_header: [...DEFAULT_CHAT_HEADER.filter((id) => id !== 'filter'), 'uptime'] } },
+    { changes: { chat_header: shown.filter((id) => id !== 'filter') } },
   ]);
 });
 

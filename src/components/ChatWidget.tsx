@@ -26,6 +26,9 @@ import { switchActiveChatProfile } from '../stores/chatProfileStore';
 import { useAutoTranslateFeed } from '../hooks/useAutoTranslateFeed';
 import { isChannelAutoTranslateEnabled } from '../utils/chatTranslation';
 import { translateWholeChat, useTargetName } from '../utils/translateWholeChat';
+import ChatDropsButton from './chat/ChatDropsButton';
+import ChatSpeedStat from './chat/ChatSpeedStat';
+import ChatTextSizeButton from './chat/ChatTextSizeButton';
 import ChatTranslateButton from './chat/ChatTranslateButton';
 import ChatHeaderArrange from './chat/ChatHeaderArrange';
 import {
@@ -83,7 +86,7 @@ import type { ProviderId } from '../types/providers';
 import { useT } from '../i18n';
 import { chatConnectionStatus } from '../stores/chatConnectionStore';
 import { TUCK_CONCEAL_MS, TUCK_REVEAL_MS, useTuckReveal } from './multi-nook/tuckReveal';
-import { CaretDown, ChatCircle, Chats, Lightning, PaperPlaneTilt, PushPin, SquaresFour, Timer, Translate, UsersThree, WarningCircle, X } from 'phosphor-react';
+import { ArrowSquareOut, CaretDown, ChatCircle, Chats, Lightning, MagnifyingGlass, PaperPlaneTilt, PictureInPicture, PushPin, SidebarSimple, SquaresFour, Timer, Translate, UsersThree, WarningCircle, X, type Icon } from 'phosphor-react';
 import {
   extractComposerEmotes,
   isRealMessageId,
@@ -1914,7 +1917,7 @@ const ChatWidgetInner = ({
   // truncating it; the rest wait for a real overflow. Written straight
   // to the element, so a resize never re-renders the chat.
   const [headerRowEl, setHeaderRowEl] = useState<HTMLDivElement | null>(null);
-  useEffect(() => (headerRowEl ? fitHeaderDensity(headerRowEl, 5, 3) : undefined), [headerRowEl]);
+  useEffect(() => (headerRowEl ? fitHeaderDensity(headerRowEl, 6, 3) : undefined), [headerRowEl]);
   // Rows scroll beneath the floating header, so the header takes pointer input
   // itself: a click on it must never land on a name hidden underneath. The
   // wheel is the one input that should still reach what it covers, so it is
@@ -6270,12 +6273,25 @@ const ChatWidgetInner = ({
       onSelect: () => translateWholeChat(chat, true),
     });
   }
+  const openChatSearch = () => {
+    setShowEmotePicker(false);
+    setSearchOpen(true);
+  };
+  if (activeView === 'chat') {
+    headerMenuItems.push({
+      key: 'search',
+      icon: <MagnifyingGlass size={15} />,
+      label: 'Search chat',
+      detail: 'Find a message or a person here',
+      onSelect: openChatSearch,
+    });
+  }
   if (canDockChat && currentStream && thisChatKey) {
     const stream = currentStream;
     const key = thisChatKey;
     headerMenuItems.push({
       key: 'dock',
-      icon: <PushPin size={15} weight={thisChatDocked ? 'fill' : 'regular'} />,
+      icon: <SidebarSimple size={15} weight={thisChatDocked ? 'fill' : 'regular'} />,
       label: thisChatDocked ? t('chat-menu-undock') : t('chat-menu-dock'),
       detail: thisChatDocked ? t('chat-menu-undock-desc') : t('chat-menu-dock-desc'),
       active: thisChatDocked,
@@ -6392,6 +6408,10 @@ const ChatWidgetInner = ({
     onSelect: () => setArrangingHeader(true),
   });
 
+  const dropsChannel = {
+    channelId: (channelOverride ? channelOverride.user_id : currentStream?.user_id) ?? '',
+    login: (channelOverride ? channelOverride.user_login : currentStream?.user_login) ?? '',
+  };
   const headerLayout = chatHeaderLayout(settings.chat_header);
   const translateAsked = headerLayout.includes('translate');
   // Translating shows itself while it is on, unless the header was emptied on purpose.
@@ -6427,6 +6447,30 @@ const ChatWidgetInner = ({
   // The player bar already shows live time, so there it has to be asked for.
   const uptimeWanted =
     showUptime && (headerLayout.includes('uptime') || (!hasPlayerBesideIt && headerLayout.includes('viewers')));
+  // One of the menu's actions as a button of its own.
+  const headerShortcut = (key: 'dock' | 'popout' | 'float', Mark: Icon) => {
+    const item = headerMenuItems.find((held) => held.key === key);
+    return (
+      item && (
+        <Tooltip content={item.label} side="bottom">
+          <button
+            type="button"
+            data-chat-header-shortcut={key}
+            onClick={(e) => {
+              e.stopPropagation();
+              item.onSelect();
+            }}
+            className={`chat-header-btn chat-header-shortcut ${item.active ? '!text-accent-on-surface' : ''}`}
+            aria-label={item.label}
+            aria-pressed={item.active}
+          >
+            <Mark size={13} weight={item.active ? 'fill' : 'bold'} aria-hidden />
+          </button>
+        </Tooltip>
+      )
+    );
+  };
+  const dropsInHeader = isTwitch && activeView === 'chat' && !headerTucked && headerLayout.includes('drops');
   const headerWidgets: Partial<Record<ChatHeaderWidget, React.ReactNode>> = {
     // Which platforms this feed draws from, as one control with a switch per platform. A
     // switch drops that platform out of THIS streamer's feed, stored with the link in Rust;
@@ -6495,6 +6539,27 @@ const ChatWidgetInner = ({
         </Tooltip>
       ) : null),
     uptime: !headerTucked && uptimeWanted && <UptimeStat textRef={holdUptimeSpan} />,
+    speed: pausedCountKeys !== '' && <ChatSpeedStat rooms={pausedCountKeys} />,
+    drops: dropsInHeader && <ChatDropsButton {...dropsChannel} />,
+    search: activeView === 'chat' && (
+      <Tooltip content="Search chat" side="bottom">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            openChatSearch();
+          }}
+          className="chat-header-btn chat-header-shortcut"
+          aria-label="Search chat"
+        >
+          <MagnifyingGlass size={13} weight="bold" aria-hidden />
+        </button>
+      </Tooltip>
+    ),
+    textsize: <ChatTextSizeButton />,
+    dock: headerShortcut('dock', SidebarSimple),
+    popout: headerShortcut('popout', ArrowSquareOut),
+    float: headerShortcut('float', PictureInPicture),
     pinned: pinnedMessages.length > 0 && (() => {
       const isUnseen = (pinnedMessages[0]?.id || '') !== seenPinIdRef.current;
       return (
@@ -7281,10 +7346,9 @@ const ChatWidgetInner = ({
         {/* Drops progress for the channel this account is earning on. Rust
             decides which reward and how far along; the bar only draws it, and
             its drawer floats over chat. */}
-        {activeView === 'chat' && isTwitch && (
+        {activeView === 'chat' && isTwitch && !dropsInHeader && (
           <DropsChatBar
-            channelId={(channelOverride ? channelOverride.user_id : currentStream?.user_id) ?? ''}
-            login={(channelOverride ? channelOverride.user_login : currentStream?.user_login) ?? ''}
+            {...dropsChannel}
             headerInset={paneTop}
             emotePickerOpen={showEmotePicker}
             onDrawerOpen={closeEmotePicker}
