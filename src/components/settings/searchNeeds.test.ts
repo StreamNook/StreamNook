@@ -61,7 +61,7 @@ describe('who reads the need', () => {
   it('has the search results memo depend on the needs version', () => {
     const src = source('./SettingsSearchResults.tsx');
     expect(src).toContain('useSettingNeedsVersion()');
-    expect(src).toContain('[provided, query, needsVersion]');
+    expect(src).toContain('[provided, query, needsVersion, installedPlugins, catalog]');
   });
 
   it('has the MultiChat settings search depend on the needs version', () => {

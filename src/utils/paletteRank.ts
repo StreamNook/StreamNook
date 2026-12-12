@@ -37,6 +37,8 @@ export function scoreItem(item: PaletteItem, queryLower: string): number {
   if (subtitle.includes(queryLower)) return 300;
   if (keywords.includes(queryLower)) return 200;
 
+  if (item.strict) return -1;
+
   const maxGaps = queryLower.length * 2;
   let lastIdx = -1;
   let gaps = 0;
