@@ -76,6 +76,21 @@ const refreshContinueWatching = () => {
   void invoke('refresh_home_section', { section: 'continue_watching' }).catch(() => {});
 };
 
+/** The native "Use second screen" switch: reads and writes through the bridge. */
+function useSecondScreen() {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    if (!IS_MOBILE) return;
+    invoke<boolean>('tv_second_screen', { on: null }).then(setOn).catch(() => {});
+  }, []);
+  const toggle = () => {
+    const next = !on;
+    setOn(next);
+    invoke<boolean>('tv_second_screen', { on: next }).then(setOn).catch(() => setOn(!next));
+  };
+  return [on, toggle] as const;
+}
+
 /** What Zoom to fill does on this phone: its own screen on its side, with a
  *  16:9 picture fitted (bars at the sides) or filled (top and bottom trimmed).
  *  A screen no wider than 16:9 shows a 4:3 picture, so the change shows. Uses
@@ -145,6 +160,7 @@ const PlayerSettings = () => {
   const clickToPause = videoPlayer?.click_to_pause ?? false;
   const middleClickMute = videoPlayer?.middle_click_mute ?? true;
   const middleClickMultiNook = videoPlayer?.middle_click_multinook ?? true;
+  const [secondScreen, toggleSecondScreen] = useSecondScreen();
   const mediaKeys = videoPlayer?.media_keys ?? true;
   // Media keys is a browser switch Rust applies at launch, from the same file
   // this run first loaded: a value that differs from that one waits for a restart.
@@ -451,6 +467,21 @@ const PlayerSettings = () => {
           }
         />
       </SettingsSection>
+
+      {IS_MOBILE && (
+        <SettingsSection
+          id="settings-section-second-screen"
+          label="Second screen"
+          description="For devices with two screens, such as dual screen handhelds."
+        >
+          <SettingsRow
+            title="Use second screen"
+            description="On a device with two screens, MultiNook streams, chat and controls go on the second one."
+            help="Turn this off if a monitor or another display is connected and you do not want it used."
+            control={<Toggle enabled={secondScreen} onChange={toggleSecondScreen} />}
+          />
+        </SettingsSection>
+      )}
 
       <SettingsSection
         id="settings-section-streaming"

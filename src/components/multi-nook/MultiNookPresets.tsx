@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
   Bookmark,
@@ -23,6 +23,7 @@ import {
 import { Tooltip } from '../ui/Tooltip';
 import { ACCENT_BUTTON, ACCENT_FILL, DANGER_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 import { useMultiNookPresetsStore, slotToPresetChannel } from '../../stores/multiNookPresetsStore';
+import { IS_MOBILE } from '../../utils/platform';
 import { currentNookLayout, usemultiNookStore } from '../../stores/multiNookStore';
 import { MultiNookLayout, MultiNookPreset, MultiNookPresetChannel, MultiNookPresetIcon } from '../../types';
 import { ChannelItem, useChannelSearch, DEFAULT_AVATAR, itemKey, parseTypedChannel } from './channelSearch';
@@ -122,6 +123,23 @@ const MultiNookPresets: React.FC = () => {
     };
   }, [isOpen, close, view.mode]);
 
+  // The panel hangs leftwards from the button. Where the button sits too far
+  // left for its width (a small screen), slide it right until it fits.
+  const [shift, setShift] = useState(0);
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const place = () => {
+      const r = containerRef.current?.getBoundingClientRect();
+      if (!r) return;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const width = Math.min((view.mode === 'editor' ? 30 : 20) * rem, window.innerWidth - 16);
+      setShift(Math.min(0, r.right - width - 8));
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [isOpen, view.mode]);
+
   const openNew = useCallback(() => {
     setView({ mode: 'editor', editingId: null, seed: [], seedName: '' });
   }, []);
@@ -164,6 +182,7 @@ const MultiNookPresets: React.FC = () => {
         <button
           onClick={() => (isOpen ? close() : setIsOpen(true))}
           aria-pressed={isOpen}
+          data-nook-popup
           // Its own name: the tooltip that would give it one is off while open.
           aria-label={activePreset ? `Preset: ${activePreset.name}` : 'Presets'}
           // Wears the cluster's own button treatment rather than a glass
@@ -199,9 +218,10 @@ const MultiNookPresets: React.FC = () => {
 
       {isOpen && (
         <div
-          className={`absolute right-0 top-full mt-2 z-50 transition-[width] duration-200 ${
+          className={`absolute top-full mt-2 z-50 max-w-[calc(100vw-16px)] transition-[width] duration-200 ${
             view.mode === 'editor' ? 'w-[30rem]' : 'w-80'
           }`}
+          style={{ right: shift }}
         >
           <div className="glass-flyout no-live-blur rounded-xl !p-0 overflow-hidden">
             {view.mode === 'list' ? (
@@ -560,6 +580,8 @@ const PresetEditorView: React.FC<{
   } = useChannelSearch({ excludeKeys: exclude, providers: GRID_PICKER_PROVIDERS });
 
   useEffect(() => {
+    // Not on a handheld: the keyboard would cover the form before it is wanted.
+    if (IS_MOBILE) return;
     const t = setTimeout(() => nameRef.current?.focus({ preventScroll: true }), 60);
     return () => clearTimeout(t);
   }, []);

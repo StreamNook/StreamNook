@@ -234,12 +234,13 @@ pub mod window_aspect;
 pub mod media_glow;
 pub mod mod_log_storage_service;
 pub mod moderation;
-// Desktop-only: MultiNook multi-stream tiling is not part of the phone app.
-#[cfg(desktop)]
+// MultiNook's tile relay: desktop for the grid, and Android for the tiles a
+// dual-screen handheld plays on its second screen (services::tv_screen).
+#[cfg(any(desktop, target_os = "android"))]
 pub mod multi_nook_server;
-/// Phones have no MultiNook grid, so the tile notices the shared relays
+/// iPhones have no MultiNook grid, so the tile notices the shared relays
 /// (TikTok, YouTube) send go nowhere there.
-#[cfg(not(desktop))]
+#[cfg(not(any(desktop, target_os = "android")))]
 pub mod multi_nook_server {
     pub(crate) use crate::services::tile_end::{provider_tile_ended, ProviderEndState, TileFetch};
 
@@ -309,6 +310,8 @@ pub mod twitch_limits;
 pub mod token_vault;
 #[cfg(target_os = "android")]
 pub mod tv_screen;
+#[cfg(target_os = "android")]
+pub mod phone_tiles;
 pub mod twitch_chat_history;
 pub mod twitch_service;
 pub mod twitch_approval;

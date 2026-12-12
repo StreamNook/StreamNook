@@ -43,6 +43,7 @@ import { MobilePlayer } from '../player/MobilePlayer';
 import { CastCard, CastEndedCard, TvCard } from '../cast/CastCard';
 import { castOwnsStream, isCastable, useCastState } from '../cast/castState';
 import { useTvScreenState } from '../cast/tvScreenState';
+import { PhoneTileStrip } from '../tiles/PhoneTileStrip';
 import { MobileOfflineChin } from '../player/MobileOfflineRoom';
 import { toggleLiveMute, useLiveVideoMuted, useLiveVideoPaused } from '../player/liveVideo';
 import { miniLayerTransform } from '../watch/miniLayer';
@@ -2081,7 +2082,7 @@ export const WatchScreen: React.FC = () => {
           {castOwns ? (
             <CastCard cast={cast} compact={mini || pip} />
           ) : tvOwns ? (
-            <TvCard tv={tv} compact={mini || pip} />
+            <TvCard tv={tv} compact={mini || pip} stream={currentStream} />
           ) : castEnded ? (
             <CastEndedCard compact={mini || pip} onWatchHere={() => void restartStream()} />
           ) : (
@@ -2131,6 +2132,9 @@ export const WatchScreen: React.FC = () => {
               }
             />
           )}
+          {/* More streams over the picture's left edge. Not in the mini box or
+              PiP, where there is no room, and not while a TV or Cast has it. */}
+          {!mini && !pip && !castOwns && !tvOwns && !castEnded && <PhoneTileStrip />}
           </div>
           {/* IN-APP mini only. In system PiP the OS draws its own close and
               expand buttons over the window, so rendering ours too gave two

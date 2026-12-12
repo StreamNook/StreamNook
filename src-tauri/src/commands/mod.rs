@@ -55,7 +55,7 @@ pub mod logs;
 pub mod media_glow;
 pub mod mod_log_storage;
 pub mod modroom;
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "android"))]
 pub mod multi_nook;
 // Notifications shown in MultiChat while the main window is off screen.
 #[cfg(desktop)]

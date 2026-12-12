@@ -3,10 +3,12 @@
 //
 // Presentation only. Everything it shows is Rust's cast state, and every
 // button is a command back to Rust (services/cast_session.rs).
-import React from 'react';
-import { DeviceMobile, Pause, Play, Screencast, Stop, Television, SpeakerSimpleHigh } from 'phosphor-react';
+import React, { useState } from 'react';
+import { DeviceMobile, Pause, Play, Plus, Screencast, Stop, Television, SpeakerSimpleHigh } from 'phosphor-react';
 import { Logger } from '../../utils/logger';
-import { castControl, type CastState } from './castState';
+import type { TwitchStream } from '../../types';
+import { CastSheet } from './CastSheet';
+import { castControl, isCastable, type CastState } from './castState';
 import { setTvScreenEnabled, tvControl, type TvScreenState } from './tvScreenState';
 
 function statusLine(cast: CastState): string {
@@ -108,8 +110,16 @@ export const CastEndedCard: React.FC<{ onWatchHere: () => void; compact?: boolea
  * phone's band shows where it went and the controls, and chat carries on below.
  * "Show my phone" hands the TV back to plain mirroring.
  */
-export const TvCard: React.FC<{ tv: TvScreenState; compact?: boolean }> = ({ tv, compact = false }) => {
-  const name = tv.display?.name || 'the TV';
+export const TvCard: React.FC<{ tv: TvScreenState; compact?: boolean; stream?: TwitchStream | null }> = ({
+  tv,
+  compact = false,
+  stream = null,
+}) => {
+  const second = !!tv.display?.companion;
+  // This card stands where the player and its multi-view button were, so on a
+  // dual-screen handheld it has to offer the way to that menu itself.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const name = second ? 'your other screen' : tv.display?.name || 'the TV';
   const paused = tv.player === 'paused';
   const canToggle = tv.player === 'playing' || tv.player === 'paused';
   const status = tv.error
@@ -118,7 +128,9 @@ export const TvCard: React.FC<{ tv: TvScreenState; compact?: boolean }> = ({ tv,
       ? 'Starting the stream…'
       : paused
         ? 'Paused'
-        : 'Filling the TV while you mirror';
+        : second
+          ? 'Filling the other screen. This screen keeps chat'
+          : 'Filling the TV while you mirror';
 
   if (compact) {
     return (
@@ -154,9 +166,21 @@ export const TvCard: React.FC<{ tv: TvScreenState; compact?: boolean }> = ({ tv,
           className="chrome-glaze chrome-glaze--control chrome-glaze--frosted h-11 px-4 flex items-center gap-2 text-sm font-semibold text-white"
         >
           <DeviceMobile size={16} weight="fill" />
-          Show my phone
+          {second ? 'Show it here' : 'Show my phone'}
         </button>
+        {second && (
+          <button
+            onClick={() => setSheetOpen(true)}
+            className="chrome-glaze chrome-glaze--control chrome-glaze--frosted h-11 px-4 flex items-center gap-2 text-sm font-semibold text-white"
+          >
+            <Plus size={16} weight="bold" />
+            Multi-view
+          </button>
+        )}
       </div>
+      {second && (
+        <CastSheet open={sheetOpen} onClose={() => setSheetOpen(false)} castable={isCastable(stream)} stream={stream} />
+      )}
     </div>
   );
 };

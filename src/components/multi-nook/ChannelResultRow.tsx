@@ -30,7 +30,11 @@ export const ChannelResultRow: React.FC<{
     <button
       data-idx={index}
       onClick={() => onSelect(item)}
-      onMouseEnter={() => onHover(index)}
+      // A finger has no hover: highlighting on the emulated mouseenter ate the
+      // first tap on touch screens.
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'mouse') onHover(index);
+      }}
       disabled={disabled || blocked}
       className={`w-full px-2.5 py-2 text-left rounded-lg transition-all duration-150 flex items-center gap-3 group disabled:opacity-40 ${
         highlighted ? 'bg-white/[0.06]' : 'hover:bg-white/[0.06]'

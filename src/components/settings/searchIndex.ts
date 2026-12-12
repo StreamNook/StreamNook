@@ -187,6 +187,13 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
   },
   {
     tab: 'Player',
+    section: 'Second screen',
+    sectionId: 'settings-section-second-screen',
+    title: 'Use second screen',
+    description: 'On a device with two screens, such as a dual screen handheld, MultiNook streams, chat and controls go on the second screen. Turn off if a monitor or other display is connected and should not be used.'
+  },
+  {
+    tab: 'Player',
     section: 'Mouse Controls',
     sectionId: 'settings-section-mouse-controls',
     title: 'Middle-click opens MultiNook',

@@ -14,13 +14,16 @@ import {
   Loader2,
   Radio,
   ArrowLeftRight,
+  ArrowDownToLine,
 } from 'lucide-react';
 import { useContextMenuStore } from '../../stores/contextMenuStore';
 import { usemultiNookStore } from '../../stores/multiNookStore';
 import { useAppStore } from '../../stores/AppStore';
 import { shareLinkFor } from '../../utils/shareLink';
 import { Logger } from '../../utils/logger';
+import { IS_MOBILE } from '../../utils/platform';
 import { LiveAlertMenuRow } from '../LiveAlertMenuRow';
+import { addTvTile, useTvScreenState } from '../../mobile/cast/tvScreenState';
 
 const ROW =
   'flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-white';
@@ -74,6 +77,8 @@ const MultiNookTileMenuOpen: React.FC = () => {
   const maximizedSlotId = usemultiNookStore((s) => s.maximizedSlotId);
   const layoutMode = useAppStore((s) => s.settings.multi_nook_layout?.mode ?? 'grid');
   const [copied, setCopied] = useState(false);
+  // A handheld's second screen (mobile builds only ever report one).
+  const secondScreen = !!useTvScreenState().display?.companion;
 
   // Every way out of the menu clears the share confirmation, so it is never
   // left standing for the next time the menu opens. Deliberately NOT an effect
@@ -166,6 +171,26 @@ const MultiNookTileMenuOpen: React.FC = () => {
     void promoteSlotToSolo(slotId);
   };
 
+  // The tile leaves the grid only once the other screen has taken it.
+  const handleSendDown = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    dismiss();
+    const provider = slot.provider ?? 'twitch';
+    try {
+      await addTvTile({
+        provider,
+        login: slot.channelLogin,
+        title: label,
+        volume: slot.volume,
+        muted: slot.muted,
+      });
+      await removeSlot(slot.id);
+    } catch (err) {
+      Logger.warn('[MultiNookTileMenu] send to bottom screen:', err);
+      useAppStore.getState().addToast(typeof err === 'string' ? err : "Couldn't move that stream down.", 'error');
+    }
+  };
+
   const handlePopOutChat = async (e: React.MouseEvent) => {
     e.stopPropagation();
     dismiss();
@@ -252,6 +277,13 @@ const MultiNookTileMenuOpen: React.FC = () => {
 
         <div className="mx-2 my-1 h-px bg-white/[0.06]" />
 
+        {IS_MOBILE && secondScreen && (
+          <button onClick={handleSendDown} className={ROW}>
+            <ArrowDownToLine size={16} />
+            <span>Send to bottom screen</span>
+          </button>
+        )}
+
         {/* Tile actions, mirroring the hover overlay so neither surface has
             something the other lacks. Spotlight and dock are meaningless on a
             docked tile, which is offscreen. */}
@@ -292,10 +324,13 @@ const MultiNookTileMenuOpen: React.FC = () => {
 
         <div className="mx-2 my-1 h-px bg-white/[0.06]" />
 
-        <button onClick={handlePopOutChat} className={`${ROW} hover:!text-accent`}>
-          <MessageSquarePlus size={16} />
-          <span>Pop out chat</span>
-        </button>
+        {/* A second window is a desktop thing. */}
+        {!IS_MOBILE && (
+          <button onClick={handlePopOutChat} className={`${ROW} hover:!text-accent`}>
+            <MessageSquarePlus size={16} />
+            <span>Pop out chat</span>
+          </button>
+        )}
 
         <button
           onClick={handleShare}

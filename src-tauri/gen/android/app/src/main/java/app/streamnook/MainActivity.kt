@@ -79,6 +79,8 @@ class MainActivity : TauriActivity() {
   // every palette change and re-asserted anywhere the window can lose the flag.
   // Seeded true because StreamNook boots dark.
   @Volatile private var barsLightContent: Boolean = true
+  /** What the web side last asked of the system bars. UI thread only. */
+  private var immersiveWanted = false
 
   // Mirrors the <video> mute state, so the PiP window's action shows the right
   // icon and label. Pushed from JS on every mute change, from either control.
@@ -276,6 +278,12 @@ class MainActivity : TauriActivity() {
   }
 
   inner class InsetsBridge {
+    /** The chat rows for the other screen, as the page's JSON. */
+    @JavascriptInterface
+    fun pushBottomChat(json: String) {
+      runOnUiThread { BottomChat.push(json) }
+    }
+
     @JavascriptInterface
     fun get(): String = insetsJson
 
@@ -427,6 +435,7 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun setImmersive(immersive: Boolean) {
       runOnUiThread {
+        immersiveWanted = immersive
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         if (immersive) {
           // Only meaningful while the bars are hidden: it is what lets a swipe
@@ -1217,9 +1226,23 @@ class MainActivity : TauriActivity() {
    * the theme's own light/dark attributes on a uiMode change and ours is
    * derived from the StreamNook palette, not from the configuration.
    */
+  /** Android can put the bars back when focus moves (the other screen, the
+   *  keyboard, the shade), and the web side only speaks up when its answer
+   *  changes. So hide them again on the way back. */
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus && immersiveWanted) {
+      WindowCompat.getInsetsController(window, window.decorView)
+        .hide(WindowInsetsCompat.Type.systemBars())
+    }
+  }
+
   override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
     super.onConfigurationChanged(newConfig)
     applyBarAppearance()
+    // Moved to the other screen of a dual-screen handheld: the stream's screen
+    // is now the one this app just left.
+    TvScreen.refresh()
   }
 
   /**

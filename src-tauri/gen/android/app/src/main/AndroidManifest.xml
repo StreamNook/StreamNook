@@ -70,6 +70,20 @@
             <!-- DEEP LINK PLUGIN. AUTO-GENERATED. DO NOT REMOVE. -->
         </activity>
 
+        <!-- The stream's window on a dual-screen handheld's other screen (AYN
+             Thor and the like), for a display that will not take a
+             Presentation. TvScreen launches it onto that display; it holds only
+             a player view, so it stays out of Recents and the launcher. -->
+        <activity
+            android:name=".CompanionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|density"
+            android:theme="@style/Theme.stream_nook" />
+
         <!-- Google Cast. The SDK reads its configuration (receiver, no SDK
              notification) from this class. -->
         <meta-data

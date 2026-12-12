@@ -4,7 +4,8 @@
 // you get, and it follows the size slider as it moves. The choice is a setting
 // Rust keeps (settings.multi_nook_layout); the store's setLayout saves it.
 //
-// Sliced: slices side by side that each carry their own chat.
+// Sliced: slices side by side that each carry their own chat. Not offered on a
+// handheld, where a chat under every stream starved the video players.
 //
 // The body is the menu glass (`glass-flyout`); the choices are the glazed
 // capsules, the chosen one filled with the accent. Both go solid at 0%
@@ -12,6 +13,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Columns3, LayoutGrid, PanelBottom, PanelRight } from 'lucide-react';
+import { IS_MOBILE } from '../../utils/platform';
 import { Tooltip } from '../ui/Tooltip';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 import { useAppStore } from '../../stores/AppStore';
@@ -25,6 +27,8 @@ const MODES: Array<{ mode: MultiNookLayoutMode; label: string; detail: string; I
   { mode: 'main_column', label: 'Main + column', detail: 'One large stream, the rest beside it', Icon: PanelRight },
   { mode: 'sliced', label: 'Sliced', detail: 'Side by side, each stream with its own chat', Icon: Columns3 },
 ];
+
+const OFFERED_MODES = MODES.filter((m) => !(IS_MOBILE && m.mode === 'sliced'));
 
 const CAPS: Array<{ value: number | null; label: string }> = [
   { value: null, label: 'Same' },
@@ -78,7 +82,9 @@ function LayoutPreview({ mode, count, share }: { mode: MultiNookLayoutMode; coun
   );
 }
 
-export default function MultiNookLayoutPicker() {
+/** `labelled`: a named button for the strip along the bottom of a handheld,
+ *  whose menu opens upwards. */
+export default function MultiNookLayoutPicker({ labelled = false }: { labelled?: boolean }) {
   const layout = useAppStore((s) => s.settings.multi_nook_layout) ?? DEFAULT_MULTI_NOOK_LAYOUT;
   const visibleCount = usemultiNookStore((s) => s.slots.filter((x) => !x.isMinimized).length);
   const draftShare = usemultiNookStore((s) => s.draftShare);
@@ -86,7 +92,7 @@ export default function MultiNookLayoutPicker() {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top?: number; bottom?: number; left?: number; right?: number } | null>(null);
   const close = useCallback(() => setIsOpen(false), []);
 
   const share = draftShare ?? layout.strip_share;
@@ -112,12 +118,21 @@ export default function MultiNookLayoutPicker() {
     if (!isOpen) return;
     const place = () => {
       const r = containerRef.current?.getBoundingClientRect();
-      if (r) setMenuPos({ top: r.bottom + 8, right: Math.max(8, window.innerWidth - r.right) });
+      if (!r) return;
+      if (labelled) {
+        // 29rem wide, kept inside the right edge.
+        const left = Math.max(8, Math.min(r.left, window.innerWidth - 472));
+        setMenuPos({ bottom: window.innerHeight - r.top + 8, left });
+      } else {
+        // Kept on screen when the button sits too far left for the menu's width.
+        const right = Math.max(8, Math.min(window.innerWidth - r.right, window.innerWidth - 472));
+        setMenuPos({ top: r.bottom + 8, right });
+      }
     };
     place();
     window.addEventListener('resize', place);
     return () => window.removeEventListener('resize', place);
-  }, [isOpen]);
+  }, [isOpen, labelled]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -146,9 +161,15 @@ export default function MultiNookLayoutPicker() {
           aria-pressed={isOpen}
           aria-label="Layout"
           aria-haspopup="dialog"
-          className={`titlebar-icon-btn ${isOpen ? 'is-active !text-accent' : layout.mode !== 'grid' ? '!text-accent' : 'hover:!text-accent'}`}
+          data-nook-popup
+          className={
+            labelled
+              ? `flex h-9 items-center gap-2 rounded-full border border-borderSubtle bg-[#141418] px-4 text-[13px] font-semibold ${isOpen ? 'text-accent' : ''}`
+              : `titlebar-icon-btn ${isOpen ? 'is-active !text-accent' : layout.mode !== 'grid' ? '!text-accent' : 'hover:!text-accent'}`
+          }
         >
           <Current size={16} />
+          {labelled && 'Layout'}
         </button>
       </Tooltip>
 
@@ -162,7 +183,14 @@ export default function MultiNookLayoutPicker() {
           role="dialog"
           aria-label="Layout"
           className="glass-flyout w-[29rem] !p-3"
-          style={{ position: 'fixed', top: menuPos.top, right: menuPos.right, zIndex: 9999 }}
+          style={{
+            position: 'fixed',
+            ...menuPos,
+            maxWidth: 'calc(100vw - 16px)',
+            maxHeight: 'calc(100vh - 80px)',
+            overflowY: 'auto',
+            zIndex: 9999,
+          }}
         >
           <div className="mb-2.5 flex items-baseline justify-between">
             <p className="text-[13px] font-semibold text-textPrimary">Layout</p>
@@ -171,8 +199,8 @@ export default function MultiNookLayoutPicker() {
             </span>
           </div>
 
-          <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Layout">
-            {MODES.map(({ mode, label, detail }) => {
+          <div className={`grid gap-2 ${IS_MOBILE ? 'grid-cols-3' : 'grid-cols-4'}`} role="radiogroup" aria-label="Layout">
+            {OFFERED_MODES.map(({ mode, label, detail }) => {
               const on = layout.mode === mode;
               return (
                 <Tooltip key={mode} content={detail}>

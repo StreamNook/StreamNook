@@ -3271,11 +3271,13 @@ html[data-theme-tone='light'] .settings-card {
      events) continues line by line instead of moving to the next column whole
      and leaving the one before it half empty; its heading stays with its first
      lines and never fewer than two lines are left at the end. Short lists (the
-     four platforms) stay whole. */
-  [data-section-tabs] section[data-settings-section] > .settings-card .settings-row:has([data-switch-list] > :nth-child(6)) {
+     four platforms) stay whole. SwitchList marks the row (data-long-list): a
+     `:has()` here made every change anywhere restyle the whole page, chat
+     included. */
+  [data-section-tabs] section[data-settings-section] > .settings-card .settings-row[data-long-list] {
     break-inside: auto;
   }
-  [data-section-tabs] .settings-row:has([data-switch-list] > :nth-child(6)) > :first-child {
+  [data-section-tabs] .settings-row[data-long-list] > :first-child {
     break-after: avoid;
   }
   [data-section-tabs] [data-switch-list] > * {

@@ -699,9 +699,18 @@ export function SwitchList({
   disabled?: boolean;
 }) {
   const pt = usePrimitiveT();
+  // A long list's row is marked, so the stylesheet needs no :has() to find it.
+  const listRef = useRef<HTMLDivElement>(null);
+  const long = items.length >= 6;
+  useLayoutEffect(() => {
+    const row = listRef.current?.closest('.settings-row');
+    if (!row || !long) return;
+    row.setAttribute('data-long-list', '');
+    return () => row.removeAttribute('data-long-list');
+  }, [long]);
   return (
     // data-switch-list lets a host lay a long list across columns line by line.
-    <div data-switch-list="" className={`flex w-full flex-col ${disabled ? 'pointer-events-none opacity-50' : ''}`}>
+    <div ref={listRef} data-switch-list="" className={`flex w-full flex-col ${disabled ? 'pointer-events-none opacity-50' : ''}`}>
       {items.map((item) => {
         const displayLabel = pt(`settings-opt-${slugifyKey(item.label)}`, item.label);
         return (

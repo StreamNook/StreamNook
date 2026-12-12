@@ -146,6 +146,9 @@ enum NativeEvent {
         width: u32,
         #[serde(default)]
         height: u32,
+        /// The device's own second screen rather than a mirrored TV.
+        #[serde(default)]
+        companion: bool,
     },
     /// `TvScreen.kt`: the TV player's state.
     TvPlayer {
@@ -153,6 +156,27 @@ enum NativeEvent {
         #[serde(default)]
         error: Option<String>,
     },
+    /// `TvScreen.kt`: one tile's player on the other screen.
+    TvTile {
+        id: String,
+        state: String,
+        #[serde(default)]
+        error: Option<String>,
+    },
+    /// `TvScreen.kt`: the viewer tapped a tile on the other screen.
+    TvFocus { id: String },
+    /// `TvScreen.kt`: the viewer pressed close on a tile.
+    TvClose { id: String },
+    /// `TvScreen.kt`: the viewer changed a stream's volume on the other screen.
+    TvAudio {
+        id: String,
+        volume: f32,
+        muted: bool,
+    },
+    /// `TvScreen.kt`: the viewer sent a stream back to the app's screen.
+    TvUp { id: String },
+    /// `TvScreen.kt`: the viewer closed the chat on the other screen.
+    TvChatOff,
 }
 
 fn yes() -> bool {
@@ -281,11 +305,23 @@ fn handle(app: &AppHandle, event: NativeEvent) {
             log::warn!("[Cast] load failed (status {code})");
             reload_or_fail(app, "The TV couldn't open this stream.");
         }
-        NativeEvent::Display { present, name, width, height } => {
-            let display = present.then(|| crate::services::tv_screen::TvDisplay { name, width, height });
+        NativeEvent::Display { present, name, width, height, companion } => {
+            let display =
+                present.then(|| crate::services::tv_screen::TvDisplay { name, width, height, companion });
             crate::services::tv_screen::on_display(app, display);
         }
         NativeEvent::TvPlayer { state, error } => crate::services::tv_screen::on_player(app, state, error),
+        NativeEvent::TvTile { id, state, error } => crate::services::tv_screen::on_tile_player(app, id, state, error),
+        NativeEvent::TvFocus { id } => crate::services::tv_screen::on_tile_tapped(app, id),
+        NativeEvent::TvClose { id } => crate::services::tv_screen::on_tile_closed(app, id),
+        NativeEvent::TvAudio { id, volume, muted } => {
+            crate::services::tv_screen::set_audio(app, &id, volume, muted);
+        }
+        NativeEvent::TvUp { id } => crate::services::tv_screen::on_tile_up(app, id),
+        NativeEvent::TvChatOff => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move { crate::services::tv_screen::set_chat(&app, false).await });
+        }
     }
 }
 
