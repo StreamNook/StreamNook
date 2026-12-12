@@ -188,13 +188,6 @@ pub async fn count_profile_view(member_id: String) -> Option<u64> {
     crate::services::member_profile::count_view(&member_id).await
 }
 
-/// Something that changes what a member's sheet shows was written outside Rust
-/// (an accolade grant): the next sheet build reads it.
-#[command]
-pub async fn profile_changed(user_id: String) {
-    profile_view::bump_member_epoch(&user_id);
-}
-
 /// Who is a member, with the registry version and whether the list has loaded:
 /// the ids alone, for a phone that only needs to know who to reserve a page link
 /// for (the snapshot carries the whole catalog and every grant).

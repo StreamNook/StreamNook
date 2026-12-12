@@ -183,7 +183,7 @@ fn the_removed_member_data_commands_are_in_no_registry_or_permission_file() {
     let app = app_commands();
     let mobile = mobile_commands();
     assert!(registered.contains("count_profile_view") && app.contains("count_profile_view"), "positive control: the command that replaced them");
-    for name in [concat!("flush_persistent_", "stores")] {
+    for name in [concat!("flush_persistent_", "stores"), concat!("profile_", "changed")] {
         assert!(!registered.contains(name), "{name} is still registered");
         assert!(!app.contains(name), "{name} is still in app-commands.toml");
         assert!(!mobile.contains(name), "{name} is still in mobile-commands.toml");

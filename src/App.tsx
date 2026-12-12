@@ -9,7 +9,7 @@ import { ensureCosmeticsClosetStarted } from './stores/cosmeticsClosetStore';
 import MobileNav from './components/mobile/MobileNav';
 import { useAppStore, type SettingsTab } from './stores/AppStore';
 import { listenForSettingsUpdates } from './utils/settingsBroadcast';
-import { trackPresence, isSupabaseConfigured, incrementStat, subscribeToStreamNookRegistry, subscribeToCosmeticsRegistry, subscribeToAtmospheresRegistry, refreshEntitlementRegistries } from './services/supabaseService';
+import { trackPresence, isSupabaseConfigured, subscribeToStreamNookRegistry, subscribeToCosmeticsRegistry, subscribeToAtmospheresRegistry, refreshEntitlementRegistries } from './services/supabaseService';
 import { primeClientConfig } from './services/clientConfig';
 import { lastUpdateStatus, type BundleUpdateStatus } from './services/updateStatus';
 import TitleBar from './components/TitleBar';
@@ -1282,18 +1282,6 @@ function App() {
       // MultiNook with no stream open.
       await addListener<Record<string, unknown>>('eventsub://channel-moderate', (event) => {
         applyModerateEvent(event.payload);
-      });
-
-      await addListener<{ points_earned: number }>('channel-points-claimed', (event) => {
-        const claim = event.payload;
-        addToast(`Claimed ${claim.points_earned} channel points!`, 'success');
-
-        if (isSupabaseConfigured()) {
-          const { currentUser, isAuthenticated } = useAppStore.getState();
-          if (isAuthenticated && currentUser?.user_id) {
-            incrementStat(currentUser.user_id, 'channel_points_collected', claim.points_earned);
-          }
-        }
       });
 
       await addListener<{ category: string; message: string }>('drops-error', (event) => {

@@ -1,14 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
-  upsertError: null as { message: string } | null,
+  upserts: 0,
   invoked: [] as Array<[string, unknown]>,
-  /** What `streamnook_api_post` does: 'throw' sends the write to the direct fallback. */
+  /** What `streamnook_api_post` does: 'throw' is an app that cannot reach the site. */
   api: 'throw' as 'throw' | 'ok',
 }));
 
 vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({ from: () => ({ upsert: async () => ({ error: state.upsertError }) }) }),
+  createClient: () => ({
+    from: () => ({
+      upsert: async () => {
+        state.upserts += 1;
+        return { error: null };
+      },
+    }),
+  }),
   RealtimeChannel: class {},
   SupabaseClient: class {},
 }));
@@ -28,36 +35,28 @@ vi.stubEnv('VITE_SUPABASE_URL', 'https://example.supabase.co');
 vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon');
 
 const load = () => import('./supabaseService');
-const told = () => state.invoked.filter(([command]) => command === 'profile_changed');
 
-describe('profile_changed after a direct write', () => {
+describe('hidden-sections save', () => {
   beforeEach(() => {
-    state.upsertError = null;
+    state.upserts = 0;
     state.invoked = [];
     state.api = 'throw';
   });
 
-  it('is sent once for the hidden-sections fallback write', async () => {
-    await (await load()).setHiddenSections('42', ['messages']);
-    expect(told()).toEqual([['profile_changed', { userId: '42' }]]);
+  it('never writes the table with the public key when the site cannot be reached, and still resolves', async () => {
+    await expect((await load()).setHiddenSections('42', ['messages'])).resolves.toBeUndefined();
+    expect(state.upserts).toBe(0);
+    expect(state.invoked.map(([command]) => command)).toEqual(['streamnook_api_post']);
   });
 
-  it('is not sent when the fallback write failed', async () => {
-    state.upsertError = { message: 'denied' };
-    await (await load()).setHiddenSections('42', ['messages']);
-    expect(told()).toEqual([]);
-  });
-
-  it('is not sent by the hidden-sections write that went through the site API', async () => {
+  it('goes through the site API and writes nothing itself', async () => {
     state.api = 'ok';
     await (await load()).setHiddenSections('42', ['messages']);
-    expect(told()).toEqual([]);
+    expect(state.upserts).toBe(0);
+    expect(state.invoked.map(([command]) => command)).toEqual(['streamnook_api_post']);
   });
-});
 
-describe('hidden-sections save', () => {
   it('sends the visibility catalog so the site keeps keys an older app never knew', async () => {
-    state.invoked = [];
     state.api = 'ok';
     await (await load()).setHiddenSections('42', ['watch_week']);
     const post = state.invoked.find(([command]) => command === 'streamnook_api_post');
@@ -71,5 +70,14 @@ describe('accolades are saved by Rust only', () => {
     expect(service.grantAccolade).toBeUndefined();
     expect(service.claimLoginAccolades).toBeUndefined();
     expect(typeof service.getAccolades).toBe('function');
+  });
+});
+
+describe('the webview has no direct stat or view writer left', () => {
+  it('exports neither incrementStat nor incrementProfileView', async () => {
+    const service = (await load()) as Record<string, unknown>;
+    expect(service.incrementStat).toBeUndefined();
+    expect(service.incrementProfileView).toBeUndefined();
+    expect(typeof service.getProfileViews).toBe('function');
   });
 });

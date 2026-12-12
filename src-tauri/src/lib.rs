@@ -3074,7 +3074,6 @@ pub fn run() {
             own_identity_header,
             own_identity_header_cached,
             streamnook_profile_link,
-            profile_changed,
             count_profile_view,
             sn_member_ids,
             own_accolades,

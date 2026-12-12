@@ -29,7 +29,6 @@ import {
   subscribeCosmeticsVersion,
   getCosmeticsVersion,
   whenAtmospheresReady,
-  incrementProfileView,
   getProfileViews,
 } from '../../services/supabaseService';
 import {
@@ -41,6 +40,7 @@ import {
   PREVIEW_OTHERS,
   sevenTvBadgesStep,
   sevenTvCountsStep,
+  settleProfileViews,
   type FirstPaint,
   type WornBadgeAnswers,
 } from './memberProfileApply';
@@ -252,9 +252,10 @@ export function useMemberProfile(
   const [profileViews, setProfileViews] = useState<number | null>(null);
 
   // Record a profile view (and read the current count for display). Counting is
-  // gated: never your own profile, never the live preview, and deduped per
-  // session inside incrementProfileView. The hide toggle only affects DISPLAY
-  // (below), so a hidden count still accumulates.
+  // gated: never your own profile, never the live preview, and deduped in Rust
+  // (count_profile_view). The read total shows at once and the counted total
+  // replaces it when it lands. The hide toggle only affects DISPLAY (below), so
+  // a hidden count still accumulates.
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -263,9 +264,12 @@ export function useMemberProfile(
         return;
       }
       const shouldCount = !!currentUserId && userId !== currentUserId && !preview;
-      const counted = shouldCount ? await incrementProfileView(userId) : null;
-      const n = counted ?? (await getProfileViews(userId));
-      if (alive) setProfileViews(n);
+      const count = shouldCount
+        ? invoke<number | null>('count_profile_view', { memberId: userId }).catch(() => null)
+        : null;
+      await settleProfileViews(count, getProfileViews(userId), (n) => {
+        if (alive) setProfileViews(n);
+      });
     })();
     return () => { alive = false; };
     // currentUserId is stable per session; only re-run on the viewed profile.

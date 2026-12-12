@@ -280,3 +280,29 @@ export function sevenTvBadgesStep<
     }),
   };
 }
+
+/**
+ * Shows a card's profile view total. The read total shows as soon as it lands,
+ * unless a counted total is already up, and the counted total shows when it
+ * lands and is a number, so a later read never replaces it. `count` is null when
+ * this open counts nothing (your own profile, the preview); a count that failed
+ * resolves null and shows nothing.
+ */
+export async function settleProfileViews(
+  count: Promise<number | null> | null,
+  read: Promise<number | null>,
+  show: (total: number | null) => void,
+): Promise<void> {
+  let counted = false;
+  const reading = read.then((total) => {
+    if (!counted) show(total);
+  });
+  if (count) {
+    const total = await count;
+    if (total !== null) {
+      counted = true;
+      show(total);
+    }
+  }
+  await reading;
+}

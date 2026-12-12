@@ -347,146 +347,6 @@ export const subscribeToWriteIssues = (cb: (issue: StatWriteIssue | null) => voi
     return () => { writeIssueSubscribers.delete(cb); };
 };
 
-export const incrementStat = async (
-    userId: string,
-    stat: 'channel_points_collected' | 'hours_watched' | 'messages_sent' | 'streams_watched',
-    amount: number = 1
-): Promise<void> => {
-    if (!supabase) {
-        Logger.warn('[Supabase] Cannot increment stat - Supabase not configured');
-        return;
-    }
-    if (!userId) {
-        Logger.warn('[Supabase] Cannot increment stat - No user ID provided');
-        return;
-    }
-
-    Logger.debug(`[Supabase] Attempting to increment ${stat} by ${amount} for user ${userId}`);
-
-    try {
-        const { error } = await supabase.rpc('increment_user_stat', {
-            p_user_id: userId,
-            p_stat: stat,
-            p_amount: amount
-        });
-
-        if (!error) {
-            Logger.debug(`[Supabase] Incremented ${stat} by ${amount} for user ${userId}`);
-            if (lastWriteIssue) reportWriteIssue(null);
-            return;
-        }
-
-        // 42883 = function does not exist; PGRST202 = RPC route missing in PostgREST.
-        const rpcMissing = error.code === '42883'
-            || error.code === 'PGRST202'
-            || (typeof error.message === 'string' && error.message.toLowerCase().includes('function'));
-
-        if (rpcMissing) {
-            reportWriteIssue({ kind: 'rpc_missing', lastSeen: new Date().toISOString() });
-            Logger.debug('[Supabase] RPC missing, using manual upsert fallback');
-            await manualIncrementStat(userId, stat, amount);
-            return;
-        }
-
-        // 42501 = insufficient_privilege (RLS denial).
-        if (error.code === '42501') {
-            reportWriteIssue({
-                kind: 'rls_denied',
-                lastSeen: new Date().toISOString(),
-                detail: error.message || 'RLS denied',
-            });
-            Logger.error('[Supabase] Stat increment denied by RLS:', error.message);
-            return;
-        }
-
-        Logger.error('[Supabase] Failed to increment stat via RPC:', error.message, error.code);
-        reportWriteIssue({
-            kind: 'other',
-            lastSeen: new Date().toISOString(),
-            detail: `${error.code || ''} ${error.message || ''}`.trim(),
-        });
-        await manualIncrementStat(userId, stat, amount);
-    } catch (error: any) {
-        Logger.error('[Supabase] Exception incrementing stat:', error);
-        reportWriteIssue({
-            kind: 'other',
-            lastSeen: new Date().toISOString(),
-            detail: String(error?.message || error),
-        });
-        try {
-            await manualIncrementStat(userId, stat, amount);
-        } catch (fallbackError) {
-            Logger.error('[Supabase] Manual fallback also failed:', fallbackError);
-        }
-    }
-};
-
-/**
- * Manual stat increment fallback (when RPC not available). Not atomic;
- * concurrent increments can lose writes. The RPC path is preferred.
- */
-const manualIncrementStat = async (
-    userId: string,
-    stat: 'channel_points_collected' | 'hours_watched' | 'messages_sent' | 'streams_watched',
-    amount: number
-): Promise<void> => {
-    if (!supabase) return;
-
-    try {
-        const { data: existing, error: selectError } = await supabase
-            .from('user_stats')
-            .select('*')
-            .eq('user_id', userId)
-            .maybeSingle();
-
-        if (selectError && selectError.code !== 'PGRST116') {
-            if (selectError.code === '42501') {
-                reportWriteIssue({
-                    kind: 'rls_denied',
-                    lastSeen: new Date().toISOString(),
-                    detail: selectError.message || 'RLS denied on select',
-                });
-            }
-            throw selectError;
-        }
-
-        if (existing) {
-            const newValue = ((existing as any)[stat] || 0) + amount;
-            const { error } = await supabase
-                .from('user_stats')
-                .update({ [stat]: newValue, updated_at: new Date().toISOString() })
-                .eq('user_id', userId);
-            if (error) throw error;
-        } else {
-            const { error } = await supabase
-                .from('user_stats')
-                .insert({
-                    user_id: userId,
-                    [stat]: amount,
-                    updated_at: new Date().toISOString(),
-                });
-            if (error) throw error;
-        }
-
-        if (lastWriteIssue) reportWriteIssue(null);
-    } catch (error: any) {
-        Logger.error('[Supabase] Manual increment failed:', error);
-        if (error?.code === '42501') {
-            reportWriteIssue({
-                kind: 'rls_denied',
-                lastSeen: new Date().toISOString(),
-                detail: error.message || 'RLS denied',
-            });
-        } else {
-            reportWriteIssue({
-                kind: 'other',
-                lastSeen: new Date().toISOString(),
-                detail: `${error?.code || ''} ${error?.message || ''}`.trim(),
-            });
-        }
-    }
-};
-
 export const getUserStats = async (userId: string): Promise<UserStats | null> => {
     if (!supabase || !userId) {
         return null;
@@ -507,27 +367,6 @@ export const getUserStats = async (userId: string): Promise<UserStats | null> =>
         return data as UserStats || null;
     } catch (error) {
         Logger.error('[Supabase] Failed to get user stats:', error);
-        return null;
-    }
-};
-
-const countedProfileViews = new Set<string>();
-
-export const incrementProfileView = async (userId: string): Promise<number | null> => {
-    if (!supabase || !userId) return null;
-    if (countedProfileViews.has(userId)) return null;
-    countedProfileViews.add(userId);
-    try {
-        const { data, error } = await supabase.rpc('increment_profile_view', { p_user_id: userId });
-        if (error) {
-            countedProfileViews.delete(userId);
-            Logger.debug('[Supabase] increment_profile_view unavailable:', error.message);
-            return null;
-        }
-        return typeof data === 'number' ? data : null;
-    } catch (error) {
-        countedProfileViews.delete(userId);
-        Logger.debug('[Supabase] incrementProfileView failed:', error);
         return null;
     }
 };
@@ -785,24 +624,12 @@ export const setChatAtmosphere = async (userId: string, show: boolean): Promise<
 
 export const setHiddenSections = async (userId: string, sections: string[]): Promise<void> => {
     if (!userId) return;
-    // Through the API first: the server writes the verified caller's row and
+    // Through the API: the server writes the verified caller's row and
     // refreshes their public page at streamnook.app/u/<login>.
     // `catalog` tells the server this build knows every key it may hide, so a
     // save from an older app (no marker) cannot erase keys it never knew.
     const body = { hidden_sections: sections, catalog: VISIBILITY_CATALOG };
-    if ((await postToApi('/api/v1/profile/prefs', body)).handled) return;
-    if (!supabase) return;
-    try {
-        const { error } = await supabase.from('user_profile_prefs').upsert(
-            { twitch_user_id: userId, hidden_sections: sections, updated_at: new Date().toISOString() },
-            { onConflict: 'twitch_user_id' },
-        );
-        if (error) Logger.error('[Supabase] Failed to set hidden sections:', error.message);
-        // Only this fallback needs telling; the API path above bumps it in Rust.
-        else void invoke('profile_changed', { userId }).catch(() => {});
-    } catch (error) {
-        Logger.warn('[Supabase] setHiddenSections failed:', error);
-    }
+    await postToApi('/api/v1/profile/prefs', body);
 };
 
 export const isStripeSubscriber = async (userId: string): Promise<boolean> => {
@@ -1343,7 +1170,6 @@ export default {
     subscribeToOnlineCount,
     subscribeToOnlinePresence,
     isPresenceReady,
-    incrementStat,
     getLastWriteIssue,
     subscribeToWriteIssues,
     getUserStats,
