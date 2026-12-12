@@ -10,6 +10,9 @@ src-tauri/gen/schemas/
 scripts/*
 # Fetches Satoshi per machine at npm install; CI and release builds need it.
 !scripts/fetch-fonts.mjs
+# The release workflow dot-sources this to carry client_config across releases.
+!scripts/release-client-config.ps1
+!scripts/release-client-config.test.ps1
 
 # Satoshi is under the ITF Free Font License, which forbids hosting the file in
 # a repository: scripts/fetch-fonts.mjs puts it here per machine instead.
