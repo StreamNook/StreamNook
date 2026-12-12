@@ -14,11 +14,73 @@
 //! Cloudflare blip takes writes down as well.
 
 use serde::Serialize;
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
 const MANIFEST_URL: &str = "https://streamnook.app/api/v1/update";
 const TTL: Duration = Duration::from_secs(5 * 60);
+
+#[cfg(target_os = "windows")]
+const PLATFORM: &str = "windows";
+#[cfg(target_os = "macos")]
+const PLATFORM: &str = "macos";
+#[cfg(target_os = "linux")]
+const PLATFORM: &str = "linux";
+#[cfg(target_os = "android")]
+const PLATFORM: &str = "android";
+#[cfg(target_os = "ios")]
+const PLATFORM: &str = "ios";
+
+const PLATFORMS: [&str; 5] = ["windows", "macos", "linux", "android", "ios"];
+
+/// Which members count through the batch endpoint instead of the public key:
+/// `member_counts_via_api` (true, false, or one boolean per platform) and
+/// `member_counts_via_api_for` (Twitch user ids that are on whatever the rest
+/// says, for checking a release build before a platform is turned on).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MemberCountsSwitch {
+    pub all: Option<bool>,
+    pub per_platform: BTreeMap<String, bool>,
+    pub members: Vec<String>,
+}
+
+impl MemberCountsSwitch {
+    pub fn on_for(&self, member: &str) -> bool {
+        self.listed(member) || self.all.unwrap_or_else(|| self.per_platform.get(PLATFORM).copied().unwrap_or(false))
+    }
+
+    pub fn listed(&self, member: &str) -> bool {
+        self.members.iter().any(|m| m == member)
+    }
+}
+
+/// Anything of another shape than true, false or an object of booleans reads as
+/// off, and only plain Twitch user ids stay in the member list.
+fn parse_member_counts(block: &serde_json::Value) -> MemberCountsSwitch {
+    let mut switch = MemberCountsSwitch::default();
+    match block.get("member_counts_via_api") {
+        Some(serde_json::Value::Bool(on)) => switch.all = Some(*on),
+        Some(serde_json::Value::Object(map)) => {
+            for platform in PLATFORMS {
+                if map.get(platform) == Some(&serde_json::Value::Bool(true)) {
+                    switch.per_platform.insert(platform.to_string(), true);
+                }
+            }
+        }
+        _ => {}
+    }
+    if let Some(serde_json::Value::Array(list)) = block.get("member_counts_via_api_for") {
+        switch.members = list
+            .iter()
+            .filter_map(|v| v.as_str())
+            .filter(|id| (1..=15).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit()))
+            .map(String::from)
+            .collect();
+    }
+    switch
+}
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
 pub struct ClientConfig {
@@ -31,24 +93,72 @@ pub struct ClientConfig {
     /// checks them). Not part of the wire shape the pages read.
     #[serde(skip_serializing)]
     pub reserved_slugs: Vec<String>,
+    /// Who counts through the batch endpoint. Not part of the wire shape the
+    /// pages read.
+    #[serde(skip_serializing)]
+    pub member_counts: MemberCountsSwitch,
 }
 
 /// Held across the fetch, so a burst of writes at login shares one request.
 static CACHE: Mutex<Option<(Instant, ClientConfig)>> = Mutex::const_new(None);
 
-/// The last config a fetch answered, readable without waiting on one (the
-/// fetch lock above is held across the request).
-static LAST: std::sync::Mutex<Option<ClientConfig>> = std::sync::Mutex::new(None);
+/// The last config a fetch answered, with when it answered, readable without
+/// waiting on one (the fetch lock above is held across the request).
+static LAST: std::sync::Mutex<Option<(Instant, ClientConfig)>> = std::sync::Mutex::new(None);
 
 /// The last config a fetch answered; None until one has. Never asks the network.
 pub fn peek() -> Option<ClientConfig> {
+    peek_stamped().map(|(_, config)| config)
+}
+
+/// `peek` with the moment of the answer.
+pub fn peek_stamped() -> Option<(Instant, ClientConfig)> {
     LAST.lock().ok().and_then(|g| g.clone())
 }
 
 fn remember(config: &ClientConfig) {
     if let Ok(mut g) = LAST.lock() {
-        *g = Some(config.clone());
+        *g = Some((Instant::now(), config.clone()));
     }
+}
+
+static WARMING: AtomicBool = AtomicBool::new(false);
+
+fn warm_when_stale() {
+    if WARMING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    tauri::async_runtime::spawn(async {
+        let _ = get().await;
+        WARMING.store(false, Ordering::Release);
+    });
+}
+
+/// The answer for `member`, and whether a refresh is due: nothing answered yet
+/// reads off and asks for one, a stale answer is used and asks for one.
+fn member_counts_answer(stamped: Option<(Duration, &MemberCountsSwitch)>, member: &str) -> (bool, bool) {
+    match stamped {
+        None => (false, true),
+        Some((age, switch)) => (switch.on_for(member), age >= TTL),
+    }
+}
+
+/// Whether `member` counts through the batch endpoint. Memory only, never the
+/// network: a stale or missing answer starts a background refresh and the
+/// answer comes from what is held (off before any answer in this session).
+pub fn member_counts_now(member: &str) -> bool {
+    let stamped = peek_stamped();
+    let (on, refresh) = member_counts_answer(stamped.as_ref().map(|(at, config)| (at.elapsed(), &config.member_counts)), member);
+    if refresh {
+        warm_when_stale();
+    }
+    on
+}
+
+/// Whether `member` is in `member_counts_via_api_for`. Release builds log the
+/// switch's work only for these members.
+pub fn member_counts_listed(member: &str) -> bool {
+    peek().is_some_and(|config| config.member_counts.listed(member))
 }
 
 /// Reads the config once in the background so `peek` has an answer soon after
@@ -92,6 +202,7 @@ pub fn parse(body: &serde_json::Value) -> ClientConfig {
             .map(String::from)
             .unwrap_or(top_level_floor),
         reserved_slugs,
+        member_counts: parse_member_counts(block),
     }
 }
 
@@ -186,5 +297,72 @@ mod tests {
     fn peek_serves_the_last_answered_config_without_asking() {
         remember(&parse(&json!({ "reserved_slugs": ["peeked"] })));
         assert_eq!(peek().map(|c| c.reserved_slugs), Some(vec!["peeked".to_string()]));
+        assert!(peek_stamped().is_some_and(|(at, _)| at.elapsed() < Duration::from_secs(60)));
+    }
+
+    fn switch_of(block: serde_json::Value) -> MemberCountsSwitch {
+        parse(&json!({ "client_config": block })).member_counts
+    }
+
+    #[test]
+    fn only_true_false_or_an_object_of_booleans_turns_the_batch_endpoint_on() {
+        assert_eq!(parse(&json!({})).member_counts, MemberCountsSwitch::default());
+        assert_eq!(switch_of(json!({})), MemberCountsSwitch::default());
+        assert_eq!(switch_of(json!({ "member_counts_via_api": true })).all, Some(true));
+        assert_eq!(switch_of(json!({ "member_counts_via_api": false })).all, Some(false));
+        for odd in [json!("true"), json!(1), json!(null), json!([true])] {
+            assert_eq!(switch_of(json!({ "member_counts_via_api": odd })), MemberCountsSwitch::default(), "{odd}");
+        }
+        let object = switch_of(json!({ "member_counts_via_api": { "windows": true, "macos": "yes", "linux": false, "nope": true } }));
+        assert_eq!(object.all, None);
+        assert_eq!(object.per_platform.keys().collect::<Vec<_>>(), vec!["windows"]);
+    }
+
+    #[test]
+    fn the_running_platform_reads_its_own_key_and_a_missing_key_is_off() {
+        let mut here = serde_json::Map::new();
+        here.insert(PLATFORM.to_string(), json!(true));
+        assert!(switch_of(json!({ "member_counts_via_api": here })).on_for("1"));
+        let mut elsewhere = serde_json::Map::new();
+        for platform in PLATFORMS.into_iter().filter(|p| *p != PLATFORM) {
+            elsewhere.insert(platform.to_string(), json!(true));
+        }
+        assert!(!switch_of(json!({ "member_counts_via_api": elsewhere })).on_for("1"));
+        assert!(switch_of(json!({ "member_counts_via_api": true })).on_for("1"));
+        assert!(!switch_of(json!({ "member_counts_via_api": false })).on_for("1"));
+        assert!(!MemberCountsSwitch::default().on_for("1"));
+    }
+
+    #[test]
+    fn a_listed_member_is_on_whatever_the_rest_says_and_a_bad_list_is_empty() {
+        let list = switch_of(json!({ "member_counts_via_api": false, "member_counts_via_api_for": ["1", "247942662", 5, "abc", "", "1234567890123456", null] }));
+        assert_eq!(list.members, vec!["1".to_string(), "247942662".to_string()]);
+        assert!(list.on_for("1") && list.on_for("247942662") && !list.on_for("2"));
+        assert!(list.listed("1") && !list.listed("2"));
+        assert!(switch_of(json!({ "member_counts_via_api_for": "1" })).members.is_empty());
+        assert!(switch_of(json!({ "member_counts_via_api_for": { "1": true } })).members.is_empty());
+    }
+
+    #[test]
+    fn a_hot_path_answers_from_memory_and_asks_for_a_refresh_only_when_it_has_none_or_it_is_stale() {
+        let on = switch_of(json!({ "member_counts_via_api": true }));
+        assert_eq!(member_counts_answer(None, "1"), (false, true));
+        assert_eq!(member_counts_answer(Some((Duration::from_secs(10), &on)), "1"), (true, false));
+        assert_eq!(member_counts_answer(Some((TTL, &on)), "1"), (true, true));
+        assert_eq!(member_counts_answer(Some((Duration::from_secs(1), &MemberCountsSwitch::default())), "1"), (false, false));
+    }
+
+    #[test]
+    fn the_batch_switch_stays_off_the_wire_the_pages_read_and_off_the_hot_paths_get() {
+        let wire = serde_json::to_value(parse(&json!({ "client_config": { "member_counts_via_api": true } }))).unwrap();
+        assert!(wire.get("member_counts").is_none() && wire.get("member_counts_via_api").is_none());
+        let src = include_str!("client_config.rs").replace("\r\n", "\n");
+        let live = &src[..src.find("#[cfg(test)]\nmod tests {").unwrap()];
+        let hot = &live[live.find("pub fn member_counts_now(").unwrap()..];
+        let hot = &hot[..hot.find("\n}\n").unwrap()];
+        assert!(!hot.contains("get().await") && !hot.contains(".await"));
+        let get = &live[live.find("pub async fn get()").unwrap()..];
+        let get = &get[..get.find("\n}\n").unwrap()];
+        assert!(get.contains("ClientConfig::default()"), "a failed fetch is answered as it always was");
     }
 }
