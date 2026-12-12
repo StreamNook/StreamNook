@@ -98,6 +98,8 @@ interface Props {
   hide?: FanAction[];
   /** A release on Timeout without dialing a length: the swipe's first timeout, from Rust. */
   quickSeconds?: number;
+  /** The held message shows its translation, so Translate brings the original back. */
+  translated?: boolean;
 }
 
 export const ChatFanOut: React.FC<Props> = ({
@@ -108,6 +110,7 @@ export const ChatFanOut: React.FC<Props> = ({
   onCancel,
   hide,
   quickSeconds = 600,
+  translated = false,
 }) => {
   const { fold } = useWindowShape();
   const paintShadowMode = useAppStore((s) => s.settings.cosmetics?.paint_shadows) ?? 'all';
@@ -121,9 +124,11 @@ export const ChatFanOut: React.FC<Props> = ({
   const userColor = adjustNameColor(rawUserColor);
 
   const buckets = useMemo(() => {
-    const list = [...EVERYONE, ...(isModerator ? MOD_ONLY : [])].filter((b) => !hide?.includes(b.id));
-    return canPin ? list : list.filter((b) => b.id !== 'pin');
-  }, [hide, isModerator, canPin]);
+    const list = [...EVERYONE, ...(isModerator ? MOD_ONLY : [])]
+      .filter((b) => !hide?.includes(b.id) && (canPin || b.id !== 'pin'))
+      .map((b) => (translated && b.id === 'translate' ? { ...b, label: 'Original' } : b));
+    return list;
+  }, [hide, isModerator, canPin, translated]);
 
   // Tile centres, fanned upward from a fixed origin.
   //

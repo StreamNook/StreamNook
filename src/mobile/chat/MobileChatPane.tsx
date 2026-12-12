@@ -1190,6 +1190,10 @@ const MobileChatPaneInner: React.FC<{
     );
   }, [isTwitchRoom, viewerRole, modToolsArmed, broadcasterId, currentUser?.user_id, activeTab?.login, activeChannel]);
 
+  const fanTranslated = useChatTranslationStore((s) => {
+    const entry = fanTarget ? s.entries.get(fanTarget.messageId) : undefined;
+    return entry?.status === 'translated' && !entry.showOriginal && entry.requestedTarget === translationTargetLang;
+  });
   const fanHides = useMemo(() => {
     const base = isTwitchRoom
       ? noSend
@@ -1201,7 +1205,7 @@ const MobileChatPaneInner: React.FC<{
     // The hold menu's Reply follows the reply rule, as the swipe does, as it stood when it armed.
     const noReply: FanAction[] = !noSend && fanTarget && !fanArm.canReply ? ['reply'] : [];
     const noThread: FanAction[] = fanTarget && !fanTarget.threadContext ? ['thread'] : [];
-    let hideTranslate = !showTranslateButton;
+    let hideTranslate = !showTranslateButton && !fanTranslated;
     if (!hideTranslate && fanTarget) {
       const row = messages.find(
         (m): m is BackendChatMessage =>
@@ -1226,7 +1230,7 @@ const MobileChatPaneInner: React.FC<{
       ...(reachCanTimeout(reach) ? [] : (['timeout', 'ban'] as FanAction[])),
     ];
     return refused.length ? [...(base ?? []), ...refused] : base;
-  }, [isTwitchRoom, noSend, holdModButtons, fanTarget, fanArm, showTranslateButton, messages, emotes]);
+  }, [isTwitchRoom, noSend, holdModButtons, fanTarget, fanArm, showTranslateButton, fanTranslated, messages, emotes]);
 
   // An emote tapped in a row opens its sheet (SN-38); a creator chip's profile opens once that
   // sheet has gone. The opener keeps one identity (rows ignore a new callback) and reads the hold
@@ -1917,6 +1921,7 @@ const MobileChatPaneInner: React.FC<{
         hide={fanHides}
         onCommit={runFanAction}
         quickSeconds={quickSeconds}
+        translated={fanTranslated}
         onCancel={closeFan}
       />
       <MobileChatProfileSheet
