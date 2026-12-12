@@ -1,6 +1,6 @@
 // Arranging the chat header: what shows, in order, above what does not. Pieces drag between
 // the two, and a press moves one across. Every change is live in the header above.
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   DndContext,
@@ -246,7 +246,6 @@ export default function ChatHeaderArrange({ anchor, onClose }: { anchor: HTMLEle
     const left = Math.max(8, Math.min(at.right - width - 8, window.innerWidth - width - 8));
     setPlace({ top: Math.round(at.bottom + 8), left: Math.round(left), width: Math.round(width) });
   }, [anchor]);
-  useLayoutEffect(move, [move]);
   useEffect(() => {
     window.addEventListener('resize', move);
     const watcher = new ResizeObserver(move);
