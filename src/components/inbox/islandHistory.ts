@@ -1,7 +1,5 @@
-// The island's history, newest first: its own notifications beside the inbox
-// rows Rust's view hands it (mentions folded like the phones', and whisper
-// conversations at their newest message). Pure, so the rules are tested on
-// their own; MultiChat's list uses the row helpers too.
+// The island's history, newest first: its own notifications beside the inbox rows
+// Rust's view hands it (mentions folded like the phones'). MultiChat's list uses the row helpers too.
 import type {
   DynamicIslandNotification,
   InboxItem,
@@ -90,10 +88,8 @@ export const itemFromRow = (row: InboxItem): MentionItem | WhisperRowItem => {
   return { ...toWhisperItem(row.whisper), rowId: row.row_id };
 };
 
-/** Every inbox entry a mention row stands for: its head and the folded ones. */
 export const mentionRowIds = (item: MentionItem): string[] => [item.data.id, ...item.folded.map((f) => f.id)];
 
-/** Whether a row has anything unread. */
 export const rowUnread = (row: InboxItem): boolean =>
   row.kind === 'mention' ? row.unread : row.whisper.unread_count > 0;
 
@@ -103,7 +99,6 @@ export function foldedLine(kind: MentionKind, count: number): string {
   return `${count} identical ${noun}`;
 }
 
-/** The oldest moment the loaded rows reach. */
 export function oldestRowTime(rows: InboxItem[]): number {
   let oldest = Infinity;
   for (const row of rows) {
@@ -116,9 +111,8 @@ export function oldestRowTime(rows: InboxItem[]): number {
   return oldest;
 }
 
-/** One history, newest first. While older inbox rows are still unloaded the
- *  island's own entries stop at the oldest loaded row, so loading the next page
- *  only ever adds below the end and never pushes rows down. An old whisper
+/** While older inbox rows are unloaded the island's own entries stop at the oldest loaded row, so
+ *  loading the next page only adds below the end and never pushes rows down. An old whisper
  *  notification never shows: the conversation's row is its history now. */
 export function mergeIslandHistory(
   notifications: DynamicIslandNotification[],
@@ -130,7 +124,7 @@ export function mergeIslandHistory(
   return [...own, ...rows.map(itemFromRow)].sort((a, b) => b.timestamp - a.timestamp);
 }
 
-/** These rows (all of them for `null`) read, at once, while Rust confirms. */
+/** Optimistic: applied at once while Rust confirms. */
 export function readRows(rows: InboxItem[], rowIds: string[] | null): InboxItem[] {
   const hit = (id: string) => rowIds === null || rowIds.includes(id);
   return rows.map((row) => {
@@ -142,6 +136,5 @@ export function readRows(rows: InboxItem[], rowIds: string[] | null): InboxItem[
   });
 }
 
-/** These rows gone, at once, while Rust confirms. */
 export const dropRows = (rows: InboxItem[], rowIds: string[]): InboxItem[] =>
   rows.filter((row) => !rowIds.includes(row.row_id));

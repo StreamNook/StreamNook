@@ -1,12 +1,9 @@
 // What the title bar's drops hover card draws beyond the bare progress: the
-// reward's own picture, what kind of reward it is, the game's box art, when the
-// campaign ends and the campaign's other rewards. A source may send only some
-// of it (the Autopilot plugin sends no pictures at all), so the rest is filled
-// from the app's last Drops page model, the same one the plugin's own page
-// reads for its art. Pure lookups here; the card reads the model.
+// reward's own picture, kind, box art, end time and the campaign's other
+// rewards. A source may send only some of it (the Autopilot plugin sends no
+// pictures), so the rest is filled from the app's last Drops page model.
 import type { CurrentDropInfo, DropBenefit, DropCampaign, DropRewardKind, DropsOverview, DropTierPreview } from '../../types';
 
-/** What kind of reward Twitch's distribution type is. */
 export function rewardKind(distribution: string | undefined): DropRewardKind | undefined {
   if (!distribution) return undefined;
   if (distribution === 'BADGE') return 'badge';

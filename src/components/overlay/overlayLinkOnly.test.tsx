@@ -1,6 +1,4 @@
 // @vitest-environment node
-// Run with: npm test
-//
 // Hide link-only messages: a message that is just a link stays off the overlay,
 // while a link sent with words or an emote beside it still shows.
 

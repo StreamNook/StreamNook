@@ -215,7 +215,6 @@ export default function RuleList({ status, now, onOpen, onDuplicate }: RuleListP
   );
 }
 
-/** Templates and New rule, on the Rules heading's line. */
 export function RuleHeaderActions({
   canAdd,
   templatesOpen,
@@ -243,7 +242,6 @@ export function RuleHeaderActions({
   );
 }
 
-/** The starter rules, one row each with Add. */
 export function TemplatePicker({ onAdded }: { onAdded: (ruleId: string) => void }) {
   const t = useT();
   const [templates, setTemplates] = useState<AutomationTemplate[] | null>(null);

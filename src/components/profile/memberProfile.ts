@@ -45,7 +45,6 @@ import {
   type WornBadgeAnswers,
 } from './memberProfileApply';
 
-// "#rrggbb" -> "r, g, b" for use inside rgba(...).
 export const hexToRgb = (hex: string): string | null => {
   const m = /^#?([0-9a-fA-F]{6})$/.exec(hex.trim());
   if (!m) return null;
@@ -199,8 +198,6 @@ export const resolveWornBadges = async (
   return { seventv, twitch, thirdParty, bttvPro, answers };
 };
 
-/** A live preview of the viewer's own profile (Settings edits): overrides the
- *  fetched hidden sections and theme so edits reflect instantly. */
 export interface MemberProfilePreview {
   hiddenSections: string[];
   profileTheme: string;
@@ -225,30 +222,21 @@ export function useMemberProfile(
   const [counts, setCounts] = useState({ paints: 0, badges: 0, sn: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  // The viewed member's active 7TV paint paints their NAME (free, like chat).
   const [namePaint, setNamePaint] = useState<CSSProperties | null>(null);
-  // The worn 7TV paint itself (for the paint chip) and the member's 7TV
-  // account (for the 7TV profile button). Filled by the live resolve.
   const [activePaint, setActivePaint] = useState<({ id: string; name: string } & Record<string, unknown>) | null>(null);
   const [seventvUserId, setSeventvUserId] = useState<string | null>(null);
-  // The resolved premium profile background theme (7TV paint or a StreamNook
-  // Atmosphere). null = the free tier aura.
   const [theme, setTheme] = useState<{
     accentRgb: string | null;
-    paintAura?: CSSProperties; // when the source is the 7TV paint
-    atmosphere?: Atmosphere; // when the source is a StreamNook Atmosphere
+    paintAura?: CSSProperties;
+    atmosphere?: Atmosphere;
   } | null>(null);
-  // Sections the viewed member hid from their public profile.
   const [hiddenSections, setHiddenSections] = useState<string[]>([]);
-  // The identity badges the member is wearing (active 7TV badge + chosen
-  // third-party loadout). The StreamNook badge is rendered from the registry.
   const [wornBadges, setWornBadges] = useState<{
     seventv: any | null;
     twitch: { src: string; title: string } | null;
     thirdParty: any[];
     bttvPro: { src: string; title: string } | null;
   }>({ seventv: null, twitch: null, thirdParty: [], bttvPro: null });
-  // The viewed member's public profile-view count. null = unknown / unavailable.
   const [profileViews, setProfileViews] = useState<number | null>(null);
 
   // Record a profile view (and read the current count for display). Counting is
@@ -384,7 +372,6 @@ export function useMemberProfile(
         setInfo({ login: u.login, displayName: u.display_name || u.login, avatar: u.profile_image_url || '' });
         setLoading(false);
 
-        // Cosmetic counts + optional 7TV paint theme (best effort).
         try {
           const profile = await getFullProfileWithFallback(userId, u.login, userId, u.login);
           // Whether 7TV genuinely answered, decided when this profile was fetched

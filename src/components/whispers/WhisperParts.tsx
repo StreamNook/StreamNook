@@ -12,7 +12,6 @@ export interface WhisperPartsProps {
   parts: MentionPart[];
   text: string;
   emoteClass?: string;
-  /** Turns plain words into nodes (links), when the surface wants that. */
   linkify?: (text: string, keyBase: string) => ReactNode;
 }
 

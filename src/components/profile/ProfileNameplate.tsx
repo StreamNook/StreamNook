@@ -1,16 +1,7 @@
-// A member's StreamNook page as one quiet plate under their name: the mark,
-// "streamnook.app/" dimmed, then their name. Pressing the plate opens the page.
-// On the desktop it is the fixed dark plate (name in their rank color, an arrow,
-// and a square at its end that copies the link); on the phone it is a glazed
-// capsule with nothing but the link, like the phone's other floating controls.
-//
-// One line always. When the plate runs out of room the dimmed prefix goes first
-// (it wraps into a clipped second line), then the name ellipsizes. It never
-// wraps and never moves anything down: a slot that is not needed collapses and a
-// plate that arrives late opens its slot (height and opacity only, which
-// Interface > Motion collapses to instant). The desktop plate's floor, edge and
-// muted text are fixed colors (plateStyle.ts), so Glassiness and a light theme
-// leave it alone; the phone capsule is the glaze, which follows both.
+// A member's StreamNook page as one quiet plate under their name; pressing it opens the page. Desktop: the fixed
+// dark plate (rank-colored name, an arrow, a copy-link square); phone: a glazed capsule with only the link.
+// One line always: the dimmed prefix goes first, then the name ellipsizes. Nothing moves down: slots collapse or open
+// (height and opacity only). The desktop plate's colors are fixed (plateStyle.ts), so Glassiness and a light theme leave it alone.
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowUpRight, Check, Copy } from 'lucide-react';
 import { ExternalAnchor } from '../ui/ExternalAnchor';

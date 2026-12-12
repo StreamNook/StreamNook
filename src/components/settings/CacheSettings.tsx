@@ -12,11 +12,9 @@ const CacheSettings = () => {
   const settings = useAppStore((s) => s.settings);
   const { updateSettings } = useAppStore.getState();
   const resetFor = useSettingReset();
-  /** What the cache currently holds, shown under the buttons. Null until asked. */
   const [cacheInfo, setCacheInfo] = useState<string | null>(null);
 
   return (
-    // The phones share one section gap; the desktop keeps its wider one.
     <div className={IS_MOBILE ? 'space-y-6' : 'space-y-8'}>
       <SettingsSection
         label="Cache"
@@ -73,14 +71,12 @@ const CacheSettings = () => {
         <SettingsRow
           title="Storage"
           description={
-            // The phone has no Open folder button: its cache is app-private.
             IS_MOBILE
               ? 'View cache info shows a count of what is on disk, and Clear cache deletes every stored emote and badge so they download fresh.'
               : 'View cache info shows a count of what is on disk, Open folder reveals the files, and Clear cache deletes every stored emote and badge so they download fresh.'
           }
           help="Clearing is safe and does not touch your settings or login. Chat will feel slower for the first visit to each channel while the cache refills."
         >
-          {/* The phone stacks them full width, as the iPhone does. */}
           <div className={IS_MOBILE ? 'flex flex-col gap-2' : 'flex gap-2'}>
             <button
               onClick={async () => {
@@ -98,17 +94,12 @@ const CacheSettings = () => {
                     .filter(([, n]) => n > 0)
                     .map(([t, n]) => `${n} ${t}`);
                   Logger.debug('[Cache] Universal cache dir:', stats.cache_dir);
-                  // Rendered INLINE rather than as a toast. The result used to go
-                  // out as an 'info' toast, and ToastManager drops everything on
-                  // mobile that is not an error or carrying an action - so the
-                  // button ran, succeeded, and appeared to do nothing at all.
-                  // Inline is also just better: a count you want to watch climb
-                  // should stay on screen, not fade after three seconds.
+                  // Inline, not a toast: ToastManager drops everything on mobile
+                  // that is not an error or carrying an action.
                   setCacheInfo(parts.length ? parts.join(', ') : 'empty');
                 } catch (error) {
                   Logger.error('Failed to get cache stats:', error);
                   setCacheInfo(null);
-                  // Errors DO survive the mobile toast filter.
                   useAppStore.getState().addToast('Failed to get cache statistics: ' + error, 'error');
                 }
               }}
@@ -155,8 +146,6 @@ const CacheSettings = () => {
                   const { clearEmoteCache } = await import('../../services/emoteService');
                   await clearEmoteCache();
 
-                  // The panel is showing a count that is now wrong, so say so
-                  // rather than leaving a stale number sitting there.
                   setCacheInfo('empty');
                   const { addToast } = useAppStore.getState();
                   addToast('Cache cleared successfully!', 'success');

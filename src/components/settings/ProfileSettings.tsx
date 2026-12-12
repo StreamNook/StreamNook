@@ -143,10 +143,6 @@ const extractTwitchBadgeImageId = (imageUrl: string): string | null => {
 };
 
 
-// Selection indicator for the loadout pickers — a flat checkmark chip in the
-// item's top-right corner (replaces the old status dot). `accent` for Twitch /
-// StreamNook selections, the 7TV blue for 7TV cosmetics. Intentionally flat:
-// border + solid fill, no glow or ring.
 const CheckChip = ({ tone = 'accent' }: { tone?: 'accent' | 'seventv' }) => (
   <div
     className={`absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full border border-background flex items-center justify-center ${
@@ -157,8 +153,6 @@ const CheckChip = ({ tone = 'accent' }: { tone?: 'accent' | 'seventv' }) => (
   </div>
 );
 
-// The lock on a badge you have not earned yet. Amber like the tier chips on
-// the theme rows, so "locked" reads the same way everywhere on this tab.
 const LockChip = () => (
   <div className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full border border-background bg-[#2a2418]">
     <Lock size={8} strokeWidth={3} className="text-amber-300/90" />
@@ -181,8 +175,6 @@ const ProfileSettings = () => {
   const [seededProfile] = useState(() => readOwnProfileCache(currentUser?.user_id));
   const profileCardRef = useRef<HTMLDivElement>(null);
   const [isSharing, setIsSharing] = useState(false);
-  // Inner Profile sub-tab. Overview (stats showcase) is the default landing
-  // view; Customize holds the identity editor that used to be the whole pane.
   const [profileTab, setProfileTab] = useState<'overview' | 'customize'>('overview');
   const settingsInitialSection = useAppStore((s) => s.settingsInitialSection);
   const settingsNavSeq = useAppStore((s) => s.settingsNavSeq);
@@ -220,27 +212,11 @@ const ProfileSettings = () => {
       displayName: currentUser.display_name || currentUser.login || '',
     });
   }, [profileTab, currentUser?.user_id, currentUser?.login, currentUser?.username, currentUser?.display_name]);
-  // Capture-progress UI state. `captureStage` drives which sub-component
-  // shows: 'recording' = determinate bar tied to elapsed/estimated; one
-  // 'finalizing' = indeterminate spinner once the wall-clock has caught
-  // up to the source-animation duration (encode phase). null = idle.
   const [captureStage, setCaptureStage] = useState<'recording' | 'finalizing' | null>(
     null,
   );
   const [captureProgress, setCaptureProgress] = useState(0);
-  // Tracks whether the rendered profile card contains anything that
-  // would actually benefit from an animated capture (CSS animations on
-  // the StreamNook tier glow, animated 7TV paints, animated badges or
-  // emotes). Drives whether the "animated" share button is enabled.
-  // Detection re-runs whenever the inputs that affect card rendering
-  // change — see the useEffect further down.
   const [hasAnimatedElements, setHasAnimatedElements] = useState(false);
-  // Portal target inside SettingsDialog's hero row (the right-side slot
-  // alongside the "Profile" title). We render the share buttons into that
-  // slot instead of inline above the card, so the controls sit at the
-  // same vertical level as the hero text and don't push any layout down.
-  // Looked up after mount because the dialog hero renders before this
-  // child does — null until the effect runs.
   const [heroActionsTarget, setHeroActionsTarget] = useState<HTMLElement | null>(null);
   useEffect(() => {
     setHeroActionsTarget(document.getElementById('settings-hero-actions'));
@@ -266,8 +242,6 @@ const ProfileSettings = () => {
     ? getOwnedCosmeticSlugs(currentUser.user_id)
     : new Set<string>();
   const ownedCosmetics = cosmeticsCatalog.filter((c) => ownedCosmeticSlugs.has(c.slug));
-  // Only badges are equippable in the badge slot; relics/frames live in their own
-  // slots, so keep non-badge kinds out of the badge picker below.
   const ownedBadges = ownedCosmetics.filter((c) => c.kind === 'badge');
   // Badges that exist but are not yours yet. Shown locked after your own, so
   // the whole collection is visible; staged/owner-only rows stay out of it.
@@ -279,7 +253,6 @@ const ProfileSettings = () => {
   const activeCosmeticSlug = currentUser?.user_id
     ? getActiveCosmeticSlug(currentUser.user_id)
     : null;
-  // Taken off with the None tile: no StreamNook badge at all.
   const snBadgeOff = isStreamNookBadgeOff(currentUser?.user_id);
   // Exactly one tile is lit: None, the worn badge, or the plain mark a member
   // wears until they pick one (as the phones' picker lights it).
@@ -322,12 +295,9 @@ const ProfileSettings = () => {
   const [cardSlot, setCardSlot] = useState<HTMLDivElement | null>(null);
   const placeCard = (card: React.ReactElement) =>
     cardInColumn ? (cardSlot ? createPortal(card, cardSlot) : null) : card;
-  // Live 7TV global emotes for the mock chat message (fetched once, cached).
   const [previewEmotes, setPreviewEmotes] = useState<PreviewEmote[]>([]);
   useEffect(() => { getPreviewEmotes().then(setPreviewEmotes).catch(() => {}); }, []);
-  // Sections the member has hidden from their public profile.
   const [hiddenSecs, setHiddenSecs] = useState<string[]>(() => seededProfile?.hiddenSections ?? []);
-  // Whether our atmosphere also paints behind our chat messages.
   const [chatAtmosphere, setChatAtmosphereState] = useState(true);
   const [loadoutLoaded, setLoadoutLoaded] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
@@ -436,11 +406,8 @@ const ProfileSettings = () => {
     let inventoryRetries = 0;
 
     const loadProfile = async () => {
-      // INSTANT FIRST PAINT: render the cached profile synchronously, before any
-      // network wait. The 7TV auth validate below is a round-trip to 7TV, and it
-      // used to run FIRST — so even a warm cache took a couple seconds to show an
-      // unthemed card before everything popped in. Now the cache paints
-      // immediately; we only show the loading state when nothing is cached yet.
+      // The cached profile paints synchronously, before the 7TV auth round-trip;
+      // the loading state shows only when nothing is cached yet.
       const cachedProfile = getProfileFromMemoryCache(currentUser.user_id);
       if (cachedProfile && mountedRef.current) {
         applyProfileData(cachedProfile);
@@ -495,9 +462,6 @@ const ProfileSettings = () => {
     return () => clearTimeout(inventoryRetry);
   }, [isAuthenticated, currentUser]);
 
-  // Load this member's saved loadout (which third-party badges they've chosen
-  // to display). Drives the checkmarks in the "Other Badges" picker, the card
-  // preview, and what other StreamNook clients render in chat.
   useEffect(() => {
     if (!currentUser?.user_id) return;
     getIdentityWithCache(currentUser.user_id)
@@ -533,8 +497,6 @@ const ProfileSettings = () => {
     updateProfilePreview({ bumpBadges: true }); // re-resolve the preview's badge row
   }, [loadoutLoaded, chatIdentityBadges, loadout.badges, loadout.customized, currentUser?.user_id]);
 
-  // Load the "use my 7TV paint as my profile theme" preference + premium status
-  // (the paint theme is a premium / supporter feature).
   useEffect(() => {
     if (!currentUser?.user_id) return;
     getProfilePrefs(currentUser.user_id)
@@ -628,9 +590,6 @@ const ProfileSettings = () => {
     openProfilePreview(currentUser.user_id, { hiddenSections: hiddenSecs, profileTheme });
   };
 
-  // Resolve YOUR BTTV Pro badge so it can be offered as a toggle in the picker
-  // below. Pro is WebSocket-only and not in the server-resolved third-party list,
-  // so we fetch it on its own; null means no Pro (toggle hidden).
   useEffect(() => {
     if (!currentUser?.user_id) return;
     let cancelled = false;
@@ -1052,10 +1011,6 @@ const ProfileSettings = () => {
     setCaptureStage('recording');
     setCaptureProgress(0);
 
-    // Fresh pull before capture: clear the cosmetics memory cache and
-    // re-fetch so the card reflects current backend state, not whatever
-    // was cached from an earlier session. Cheap if data hasn't actually
-    // changed (network round-trips, but no DOM work if results match).
     if (currentUser?.user_id) {
       try {
         clearCosmeticsMemoryCache();
@@ -1093,8 +1048,6 @@ const ProfileSettings = () => {
       requestAnimationFrame(() => requestAnimationFrame(() => r())),
     );
 
-    // Subscribe to the diagnostic stats event so we can include actual
-    // achieved frame count / fps in the success toast.
     type CaptureStats = {
       frame_count: number;
       capture_ms: number;
@@ -1110,12 +1063,6 @@ const ProfileSettings = () => {
       },
     );
 
-    // Progress UI driver. We know the recording phase runs for
-    // `expectedDuration` (the source animation cycle, capped at the WebP
-    // max). Past that, capture is done and the encode phase starts — we
-    // flip to the indeterminate 'finalizing' spinner so the user knows
-    // something is still happening but doesn't see a stalled progress
-    // bar.
     const expectedDuration = estimateCaptureDurationMs(profileCardRef.current);
     const progressStart = Date.now();
     const progressInterval = window.setInterval(() => {
@@ -1170,7 +1117,6 @@ const ProfileSettings = () => {
   const selectedGlobalBadge = chatIdentityBadges.find((b) => b.is_selected);
   const selected7TVBadge = seventvBadges.find((b: any) => b.selected);
 
-  // ── Third-party loadout (the cross-client "what shows in chat" selection) ──
   // Show-all by default (`customized === false`): an un-curated member wears
   // every third-party badge their chat apps give them (one per category,
   // excluding owned-only and opt-in BTTV Pro), matching non-members in chat.

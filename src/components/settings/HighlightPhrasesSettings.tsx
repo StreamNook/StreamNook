@@ -11,8 +11,7 @@ import type { HighlightPhrase } from '../../types';
 
 const DEFAULT_COOLDOWN_SECONDS = 3;
 
-/** One edit to the stored phrase list; Rust makes new entries and clamps the
- *  cooldown. Answers the list as stored, or null when the edit failed. */
+/** Rust makes new entries and clamps the cooldown. Null when the edit failed. */
 async function editPhrases(edit: Record<string, unknown>): Promise<HighlightPhrase[] | null> {
   try {
     return await invoke<HighlightPhrase[]>('edit_settings_list', { path: 'chat_highlights.phrases', edit });
@@ -58,7 +57,6 @@ const HighlightPhrasesSettings = () => {
     void editPhrases({ op: 'update', id, patch });
   };
 
-  // A typed field: the text as stored comes back for the field to show.
   const saveField = (id: string, field: 'pattern' | 'color') => async (text: string) => {
     const stored = await editPhrases({ op: 'update', id, patch: { [field]: text } });
     return stored?.find((p) => p.id === id)?.[field];

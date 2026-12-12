@@ -24,7 +24,6 @@ export function useSettingsWide(): boolean {
   return useSyncExternalStore(subscribe, read, read);
 }
 
-/** Ask for the wide window while `on` and mounted. */
 export function useRequestSettingsWide(on: boolean): void {
   useEffect(() => {
     if (!on) return;

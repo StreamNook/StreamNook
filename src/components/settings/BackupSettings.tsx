@@ -4,7 +4,6 @@ import { useAppStore } from '../../stores/AppStore';
 import { SettingsSection, SettingsRow } from './_primitives';
 import { Logger } from '../../utils/logger';
 
-// Local YYYY-MM-DD for a friendly default backup filename.
 const dateStamp = (): string => {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -81,7 +80,7 @@ const BackupSettings = () => {
         defaultPath: `streamnook-settings-${dateStamp()}.json`,
         filters: [{ name: 'StreamNook settings', extensions: ['json'] }],
       });
-      if (!path) return; // cancelled
+      if (!path) return;
       const { invoke } = await import('@tauri-apps/api/core');
       await invoke('export_settings', { path });
       useAppStore.getState().addToast('Settings exported.', 'success');
@@ -104,7 +103,7 @@ const BackupSettings = () => {
         directory: false,
         filters: [{ name: 'StreamNook settings', extensions: ['json'] }],
       });
-      if (!path || typeof path !== 'string') return; // cancelled
+      if (!path || typeof path !== 'string') return;
       const { invoke } = await import('@tauri-apps/api/core');
       await invoke('import_settings', { path });
       // The whole settings tree changed at once (theme, layout, keybindings,

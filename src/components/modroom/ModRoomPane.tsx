@@ -104,7 +104,6 @@ function ensureUser(userId: string, login: string) {
   ensureAtmosphereResolved(userId);
 }
 
-// ----- emote/emoji tokenizer ------------------------------------------------
 
 type BodySeg =
   | { kind: 'text'; text: string }
@@ -224,7 +223,6 @@ const HairlineDivider = ({ label, accent }: { label: string; accent?: boolean })
   </div>
 );
 
-// ----- one message row, decorated like live chat ----------------------------
 
 const ModRoomMessageRow = ({
   m,
@@ -419,7 +417,6 @@ const ModRoomMessageRow = ({
   );
 };
 
-// ----- the pane -------------------------------------------------------------
 
 const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClick }: ModRoomPaneProps) => {
   const session = useModRoomStore((s) => s.sessions[channelId]);
@@ -721,7 +718,6 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
     return { text: d.text, attachment: d.attachment, reply: d.reply, emotes: d.emotes, locked: false };
   };
 
-  // ----- @mention autocomplete ------------------------------------------------
 
   const mentionMatch = /(^|\s)@(\w*)$/.exec(draft);
   const mentionCandidates = useMemo(() => {
@@ -788,7 +784,6 @@ const ModRoomPane = ({ channelId, channelLogin, emotes, onStatus, onUsernameClic
     }
   };
 
-  // ----- gated states -----------------------------------------------------------
 
   if (denial === 'needs_connect') {
     return (

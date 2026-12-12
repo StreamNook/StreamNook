@@ -11,9 +11,7 @@ import type { HighlightBadge } from '../../types';
 
 const DEFAULT_COOLDOWN_SECONDS = 3;
 
-/** One edit to the stored badge highlights; Rust makes new entries (a seed
- *  item is merged over the default) and trims badge keys. Answers the list as
- *  stored, or null when the edit failed. */
+/** Rust makes new entries (a seed item is merged over the default) and trims badge keys. */
 async function editBadges(edit: Record<string, unknown>): Promise<HighlightBadge[] | null> {
   try {
     return await invoke<HighlightBadge[]>('edit_settings_list', { path: 'chat_highlights.badges', edit });
@@ -23,7 +21,6 @@ async function editBadges(edit: Record<string, unknown>): Promise<HighlightBadge
   }
 }
 
-// Quick-add presets — saves the user from typing exact badge keys.
 const BADGE_PRESETS: Array<{ label: string; key: string; color: string }> = [
   { label: 'Broadcaster', key: 'broadcaster/1', color: '#ef4444' },
   { label: 'Moderator', key: 'moderator/1', color: '#22c55e' },
@@ -75,7 +72,6 @@ const BadgeHighlightsSettings = () => {
       bare
     >
       <div className="space-y-3">
-        {/* Quick presets */}
         <div className="flex flex-wrap gap-1.5">
           {BADGE_PRESETS.map((p) => {
             const already = badges.some((b) => b.badge_key.toLowerCase() === p.key.toLowerCase());

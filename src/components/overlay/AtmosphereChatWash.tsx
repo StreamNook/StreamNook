@@ -1,21 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 
-// The member's Atmosphere wash behind a chat row — the SINGLE implementation used
-// by BOTH the in-app chat (AtmosphereBackground) and the overlay renderer, so the
-// two are guaranteed identical: no reproduction, no drift. Extracted verbatim from
-// the app's former ChatAtmosphere, with the Tailwind utilities rewritten as inline
-// styles so it runs on the hosted overlay page too (no Tailwind dependency). The
-// animation classes `sn-aurora-1/2` are provided by globals.css in-app and injected
-// by OverlayChat's own <style> on the overlay page — identical keyframes either way.
+// The member's Atmosphere wash behind a chat row, the single implementation used by
+// both the in-app chat (AtmosphereBackground) and the overlay renderer. Inline styles
+// only, so it runs on the hosted overlay page (no Tailwind). The `sn-aurora-1/2`
+// classes come from globals.css in-app and from OverlayChat's own <style> on the overlay page.
 
-// Only the fields the wash actually reads. Both the app's full Atmosphere and the
-// overlay's OverlayAtmosphere satisfy this, so either can be passed unchanged.
 export interface AtmosphereWashData {
   kind?: string;
   baseColor: string;
   baseLayers?: string;
   image?: string;
-  /** CSS background-position for image washes (defaults to 'center'). */
+  /** Defaults to 'center'. */
   imagePosition?: string;
   layers?: string;
   layers2?: string;
@@ -37,9 +32,8 @@ const NOOKMAS_CANDY_CANE_ROWS = [
 
 const NOOKMAS_ASCII_FONT = 'Consolas, "Cascadia Mono", ui-monospace, monospace';
 
-// Explicit overhang (not a % inset): wide enough left/right to cover the translate
-// without revealing an edge, but only a little top/bottom so the per-message layer
-// texture stays small.
+// Wide enough left/right to cover the translate without revealing an edge, but only
+// a little top/bottom so the per-message layer texture stays small.
 const LAYER_BOX = { top: -28, bottom: -28, left: -360, right: -360 } as const;
 
 export const AtmosphereChatWash = ({
@@ -47,15 +41,12 @@ export const AtmosphereChatWash = ({
   observe = true,
 }: {
   atm: AtmosphereWashData;
-  // In-app chat has a long scrollback, so it mounts the heavy composited curtains
-  // only while the row is near the viewport (frees GPU backing stores off-screen).
-  // The overlay has no scrollback — off-screen rows are unmounted — so it always
-  // renders; pass observe={false}.
+  // In-app chat mounts the heavy composited curtains only while the row is near the
+  // viewport. The overlay unmounts off-screen rows, so it passes observe={false}.
   observe?: boolean;
 }) => {
   const hostRef = useRef<HTMLDivElement>(null);
-  // Default ON so a freshly-arrived message paints its full wash immediately; the
-  // observer (when enabled) trims it to false if it mounts off-screen.
+  // On by default so a freshly-arrived message paints its full wash immediately.
   const [active, setActive] = useState(true);
 
   useEffect(() => {
@@ -91,11 +82,8 @@ export const AtmosphereChatWash = ({
       <div style={{ pointerEvents: 'none', position: 'absolute', top: 0, bottom: 0, left: 0, width: '1px', background: atm.chatEdge }} />
     ) : null;
 
-  // Snowfall (Christmas atmosphere, SN-789): transparent row backdrop with two
-  // falling ASCII snow layers, soft frost floor, warm holly-red & mint corner
-  // glow, and the mini wrapped gift + striped candy cane. Pure inline styles +
-  // `.sn-nook-chat-snow` keyframes (provided by theme-nookmas.css in-app and
-  // OverlayChat's <style> on overlays) so overlays match in-app chat 1:1.
+  // Snowfall (SN-789): the `.sn-nook-chat-snow` keyframes come from theme-nookmas.css
+  // in-app and from OverlayChat's <style> on overlays, so overlays match in-app chat 1:1.
   if (atm.kind === 'nookmas-scene' && !atm.image) {
     return (
       <>
@@ -224,18 +212,13 @@ export const AtmosphereChatWash = ({
 
   return (
     <>
-      {/* Fills the whole message row (the aurora as a backdrop), animated faster
-          than the profile so the drift is legible at this small size. */}
+      {/* Animated faster than the profile so the drift is legible at this small size. */}
       <div ref={hostRef} style={{ pointerEvents: 'none', position: 'absolute', inset: 0, zIndex: -10, overflow: 'hidden', borderRadius: 'inherit' }}>
-        {/* Static base — a normal (non-composited) paint, cheap to keep mounted
-            always so the row's tint never flickers as the curtains come and go. */}
+        {/* Kept mounted always so the row's tint never flickers as the curtains come and go. */}
         <div style={{ position: 'absolute', inset: 0, backgroundColor: atm.baseColor, backgroundImage: atm.baseLayers, opacity: 0.85 }} />
         {active &&
           (atm.image ? (
-            // A blurred image is overhung by twice its radius so the blur's
-            // soft edge falls outside the clipped row instead of showing as a
-            // fuzzy border. A static filter rasterizes once per row; no per-frame
-            // cost.
+            // Overhung by twice the blur radius so the soft edge falls outside the clipped row.
             <div
               style={{
                 position: 'absolute',
@@ -254,14 +237,10 @@ export const AtmosphereChatWash = ({
               )}
             </>
           ))}
-        {/* The rim: a 1px gradient ring following the row's corners. Drawn by
-            painting the gradient across the whole box and masking everything
-            but the outer 1px away (padding-box XOR content-box), which is the
-            only way a gradient border keeps a border-radius. Static paint. */}
+        {/* The rim masks everything but the outer 1px away (padding-box XOR content-box),
+            the only way a gradient border keeps a border-radius. */}
         {rimNode}
       </div>
-      {/* 1px aurora-gradient edge down the left of the row, unless the
-          atmosphere opts out with 'none'. */}
       {edgeNode}
     </>
   );

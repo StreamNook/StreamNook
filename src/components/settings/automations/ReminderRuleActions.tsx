@@ -12,7 +12,6 @@ import { QUIET_BUTTON } from './parts';
 
 const PROBLEM = 'max-w-xs text-right text-[11.5px] leading-snug text-error';
 
-/** Builds a rule from the reminder, in Test, and opens its editor with "What changes". */
 export function MakeRuleButton({ reminderId }: { reminderId: string }) {
   const openSettings = useAppStore((s) => s.openSettings);
   const [busy, setBusy] = useState(false);
@@ -49,7 +48,6 @@ export function MakeRuleButton({ reminderId }: { reminderId: string }) {
   );
 }
 
-/** A reminder that is a rule now: where it went, and the way back. `compact` is the bare row for a list. */
 export function ConvertedNote({ reminderId, compact = false }: { reminderId: string; compact?: boolean }) {
   const openSettings = useAppStore((s) => s.openSettings);
   const ruleId = useAutomationStatusStore((s) => ruleMadeFrom(s.status, reminderId));

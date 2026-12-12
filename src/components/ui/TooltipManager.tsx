@@ -5,10 +5,6 @@ import { useState, useCallback, useEffect, useLayoutEffect, useRef } from "react
 import { NameColorToneContext } from "../../hooks/useNameColor";
 import { useOverVideoStyle } from "../../mobile/chat/overVideo";
 
-// Default tooltip container chrome. Callers can override via the
-// containerClassName prop on <Tooltip>; when set, this default is replaced
-// entirely so e.g. StreamNookBadge can render a pill-shaped popover.
-//
 // Every tooltip skin is dark glass (this one, the stream hover card, the
 // member card), in every theme. In a light theme the bubble takes Frosted
 // Glass's color variables, the way chat over video does, so text written with
@@ -103,11 +99,10 @@ export const TooltipManager = () => {
   let driftY = 0;
 
   if (rect) {
-    const GAP = gap ?? 8; // distance from rect
-    const DRIFT = 6; // px the tooltip moves while it fades in
+    const GAP = gap ?? 8;
+    const DRIFT = 6;
     let currentSide = initialSide;
 
-    // Apply baseline unconstrained constraints
     const applyTop = () => {
       x = rect.left + rect.width / 2;
       y = rect.top - GAP;
@@ -241,8 +236,6 @@ export const TooltipManager = () => {
                 any emote, badge or username in the scrolling chat list. Same
                 split as MajorCologneChrome.css. */}
             <div
-              // Frosted glass styling by default; callers can override via the
-              // containerClassName prop on <Tooltip> for a different shape/skin.
               className={
                 containerClassName ??
                 (typeof content === "string" ? PLAIN_LABEL_CLASS : DEFAULT_TOOLTIP_CONTAINER_CLASS)

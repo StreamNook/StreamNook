@@ -11,8 +11,6 @@ export interface PendingUpdate {
 }
 
 /**
- * The update check and install, as the changelog popup shows them.
- *
  * An update is known either from the automatic check (the store's `updateInfo`,
  * which also lights the title-bar pill) or from a check run here. A check run
  * here writes back to the store, so the pill and the popup never disagree.

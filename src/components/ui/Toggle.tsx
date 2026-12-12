@@ -1,10 +1,4 @@
-/**
- * The on/off switch used by every settings row.
- *
- * This exact markup was hand-copied into a dozen-plus files before it lived
- * here. Import it instead of re-declaring it, so a change to the switch lands
- * everywhere at once.
- */
+/** The on/off switch used by every settings row, so a change to it lands everywhere at once. */
 interface ToggleProps {
   enabled: boolean;
   onChange: () => void;

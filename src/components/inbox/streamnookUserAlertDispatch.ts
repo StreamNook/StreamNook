@@ -1,7 +1,6 @@
 // Cross-channel StreamNook-user alert dispatch for Desktop, MultiChat, and Android.
-// Formats alert text, routes to Dynamic Island preview / toast / sound without
-// touching the @mentions inbox, and jumps directly to the channel. Toast + Sound
-// shows the toast alone, with no island preview.
+// Routes to island preview / toast / sound without touching the @mentions inbox.
+// Toast + Sound shows the toast alone, with no island preview.
 import { createElement, type ReactNode } from 'react';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import type { StreamnookUserAlert } from '../../types';

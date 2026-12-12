@@ -1,8 +1,6 @@
-// MultiChat's inbox (its Mentions mode): every mention, reply and highlight
-// Rust filed for the signed-in account, folded like the phones', and the
-// account's whisper conversations, newest first. Rust owns the rows, their read
-// state and the counts; this draws a page of them and sends what the viewer
-// does. The main window shows the same inbox in the Dynamic Island.
+// MultiChat's inbox (its Mentions mode): mentions, replies, highlights and whisper conversations, newest first.
+// Rust owns the rows, their read state and the counts; this draws a page and sends what the viewer does.
+// The main window shows the same inbox in the Dynamic Island.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';

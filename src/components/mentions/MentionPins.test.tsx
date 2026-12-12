@@ -94,7 +94,6 @@ describe('MentionPinsBlock', () => {
     act(() => {
       clear.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }));
     });
-    // A third pin lands between the press and the click.
     render(pins(1, 2, 3));
     const clear2 = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Clear all') as HTMLElement;
     act(() => clear2.click());

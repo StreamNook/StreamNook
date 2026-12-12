@@ -36,7 +36,6 @@ export function BadgeDropFields({
 }: {
   trigger: BadgeTrigger;
   errors: readonly AutomationFieldError[];
-  /** The filled link for the newest drop, from the live preview. */
   previewLink: string | null;
   onChange: (next: BadgeTrigger) => void;
 }) {

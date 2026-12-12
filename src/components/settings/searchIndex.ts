@@ -152,7 +152,6 @@ export const findSettingsEntry = (title: string, tab?: string | null): SettingsI
 // of the haystack, so pack synonyms in. Keep this in sync with the command
 // palette catalog in src/utils/commandPaletteSources.ts.
 export const SETTINGS_INDEX: SettingsIndexEntry[] = [
-  // === Player ===
   {
     tab: 'Player',
     section: 'Player Buttons',
@@ -491,7 +490,6 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     title: 'Picture',
     description: 'The window shape and what surrounds the video: 16:9 window, cinema mode letterbox bars, ambient glow.'
   },
-  // === Theme ===
   {
     tab: 'Theme',
     section: 'Theme',
@@ -521,7 +519,6 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
       ? 'Use any font you want for the app. Type a name like Poppins, Bebas Neue, or Rubik and it loads automatically.'
       : 'Use any font you want for the app. Type a name like Poppins, Bebas Neue, or Rubik and it loads automatically, or type the name of a font already installed on this PC.'
   },
-  // === Chat ===
   {
     tab: 'Chat',
     section: 'Chat Profiles',
@@ -2094,7 +2091,6 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     title: 'Test upload',
     description: 'Sends a 1-pixel test image to the host you picked and shows the link it came back with. Try it.'
   },
-  // === Moderation ===
   {
     tab: 'Moderation',
     section: 'Moderation Actions',
@@ -2288,7 +2284,6 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     title: '/undo',
     description: 'Reverses the most recent /nuke in this channel. Bans and timeouts are lifted; deleted messages stay gone because Twitch cannot restore them.'
   },
-  // === Overlay ===
   {
     tab: 'Overlay',
     section: 'Stream Overlay',
@@ -2899,7 +2894,6 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     title: 'Super Chat currency',
     description: 'Convert every YouTube Super Chat on the overlay into one currency, or show each as it was sent.'
   },
-  // === Interface ===
   {
     tab: 'Interface',
     section: 'Language',
@@ -3035,16 +3029,12 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     title: 'Window',
     description: 'What the close button does (minimize to tray or quit), whether settings open in a centered window, and what full screen hides.'
   },
-  // === Profile ===
   {
     tab: 'Profile',
     section: 'Accounts',
     title: 'Platform accounts',
     description: 'Connect or disconnect Kick and YouTube. Sign in, link platform, add account, multi-platform, Kick account, YouTube account, followed channels, subscriptions.'
   },
-  // === Integrations ===
-  // Platform accounts used to be indexed here; they moved to Profile → Accounts
-  // with the Twitch ones, so searching "Kick" lands where the accounts are.
   {
     tab: 'Integrations',
     section: 'Discord Rich Presence',
@@ -3073,7 +3063,6 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     title: 'Ad-Free',
     description: "Block ads on streams you don't already get ad-free. Plugin panels appear here once installed."
   },
-  // === Notifications ===
   // "Notify me about" rows are drawn from Rust's alert type list
   // (src-tauri/src/services/alert_types.json, the desktop ones), with its
   // titles; searchIndex.coverage.test.ts reads that list to check them.
@@ -3358,7 +3347,6 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     title: 'About',
     description: 'About notifications and how to use them.'
   },
-  // === Automations ===
   {
     tab: 'Automations',
     section: 'Status',
@@ -3426,7 +3414,6 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     title: 'Activity',
     description: 'What your rules did, would have done in Test, and skipped, today and earlier. Try a message: a sample message, sender or event against your rules, to see which would act and what they would post. Log, history, test, preview.'
   },
-  // === Cache ===
   {
     tab: 'Cache',
     section: 'Cache',
@@ -3463,7 +3450,6 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     title: 'Followed channels',
     description: 'Scan your follows to see how many emotes are missing and how much space they need, then download them in the background while you do something else. Previously "Download emotes for every channel you follow".'
   },
-  // === Command Palette ===
   {
     tab: 'Command Palette',
     section: 'Keyboard Shortcuts',
@@ -3496,7 +3482,6 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     title: 'Snippet Manager',
     description: 'Star the snippets you use most, bind aliases for instant matching, and add your own copypastas.'
   },
-  // === Keybindings ===
   {
     tab: 'Keybindings',
     section: 'Application',
@@ -3533,7 +3518,6 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     title: 'Multi-view Shortcuts',
     description: 'Keyboard shortcuts for MultiChat windows. Hotkeys, binds, combos.'
   },
-  // === Support ===
   {
     tab: 'Support',
     section: 'Community Discord',
@@ -3600,7 +3584,6 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     title: 'Privacy policy',
     description: 'Opens streamnook.app/privacy: everything StreamNook keeps, who can see it, and how to have it deleted.'
   },
-  // === Backup ===
   {
     tab: 'Backup',
     section: 'Backup & Restore',

@@ -23,7 +23,6 @@ export interface SmileySetChoice {
 
 export interface SmileyStyle {
   can_switch: boolean;
-  /** The key of the set the account uses. */
   current: string;
   sets: SmileySetChoice[];
   upgrade_url: string;
@@ -97,14 +96,10 @@ export interface RingState {
 export const INITIAL_RING: RingState = { loaded: false, view: null, pending: null, before: null, queued: null };
 
 export type RingAction =
-  /** The first answer from `get_smiley_style`. */
   | { type: 'load'; view: SmileyStyle | null }
-  /** A later view from Rust. */
   | { type: 'event'; view: SmileyStyle | null }
   | { type: 'tap'; key: string }
-  /** The command answered with the committed view. */
   | { type: 'settled'; view: SmileyStyle }
-  /** The command failed. */
   | { type: 'failed' };
 
 /**
@@ -150,11 +145,9 @@ export interface TileDeps {
   setStyle: (key: string) => Promise<SmileyStyle>;
   /** `openExternal`; false when the browser did not open. */
   open: (url: string) => Promise<boolean>;
-  /** An error toast. */
   toast: (message: string) => void;
 }
 
-/** Runs the tap on a tile: opens the Prime page, switches the set, or does nothing. */
 export async function handleTile(
   view: SmileyStyle,
   key: string,

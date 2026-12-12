@@ -1,8 +1,7 @@
-// The member's equipped Frame. It is the profile card's border: the overlay
-// fills the whole card, and a framed card drops its own rounded corners and
-// outline so the frame's square corners are the card's (the website profile
-// does the same). Reuses the Cologne nine-slice border-image styling (see
-// MajorCologneChrome.css .cologne-frame). Renders nothing when none is equipped.
+// The member's equipped Frame, drawn as the profile card's border. A framed card
+// drops its own rounded corners and outline so the frame's square corners are the
+// card's (the website profile does the same). Reuses the Cologne nine-slice
+// border-image styling (MajorCologneChrome.css .cologne-frame).
 
 import { useEffect, useState } from 'react';
 import { getActiveEquipment, getCosmeticBySlug } from '../../services/supabaseService';

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
 // The click a drop leaves behind is swallowed however long the drag was held
-// (round 3, M1), and only that one click.
+// and only that one click.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { armPostDragClickGuard, disarmPostDragClickGuard } from './postDragClickGuard';
 
@@ -26,7 +26,6 @@ const clickTarget = () => {
 };
 
 describe('postDragClickGuard', () => {
-  // Fails with round 2's 1000 ms timer: the guard was gone before a 1.5 s drag dropped.
   it("swallows the drop's click after a long drag, then lets the next click through", () => {
     const seen = vi.fn();
     target.addEventListener('click', seen);

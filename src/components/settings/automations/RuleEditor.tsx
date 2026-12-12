@@ -1,10 +1,6 @@
-// One rule, opened in place of the Automations page: a way back, its name with
-// Test or Live, then When, Only if, Do and Send as, each a card of rows, the
-// less common choices folded behind their summaries, the steps numbered with
-// one Add a step menu, a live preview of what it would post, and Delete,
-// Duplicate, Cancel and Save. The draft is the editor's own until Save; Rust
-// checks it, merges it over the stored rule and refuses a save made from an
-// older copy.
+// One automation rule, opened in place of the Automations page. The draft is the
+// editor's own until Save; Rust checks it, merges it over the stored rule and
+// refuses a save made from an older copy.
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronLeft, CircleAlert, Copy, Plus, Trash2, X } from 'lucide-react';
 import type {
@@ -86,7 +82,6 @@ import {
 
 const MAX_ACTIONS = 5;
 const MAX_CHATS = 25;
-/** How long typing rests before the preview asks Rust again. */
 const PREVIEW_DELAY_MS = 400;
 
 const TRIGGERS: { value: TriggerKind; label: string }[] = [
@@ -133,7 +128,6 @@ const DAYS: { id: AutomationWeekday; label: string }[] = [
 type EventTrigger = Extract<AutomationTrigger, { kind: 'channel_event' }>;
 type MinimumField = 'min_months' | 'min_gifts' | 'min_viewers' | 'min_bits';
 
-/** The event trigger with one of its minimums changed. */
 function withMinimum(when: EventTrigger, field: MinimumField, value: number): EventTrigger {
   return {
     ...when,
@@ -164,7 +158,6 @@ function scopeOf(kind: AutomationChannelScope['kind'], current: AutomationChanne
   }
 }
 
-/** The variable table, once loaded. */
 function useVariables(): AutomationVariable[] {
   const [vars, setVars] = useState<AutomationVariable[]>([]);
   useEffect(() => {
@@ -179,7 +172,6 @@ function useVariables(): AutomationVariable[] {
   return vars;
 }
 
-/** What the draft would post, asked again once typing rests. */
 function usePreview(draft: AutomationRule): AutomationTestRule | null {
   const [result, setResult] = useState<AutomationTestRule | null>(null);
   const key = JSON.stringify(draft);
@@ -305,7 +297,6 @@ export function RuleEditor({
       ? update((r) => withPlatforms({ ...r, actions: [...r.actions, actionOf(kind)] }, [rulePlatform(r)], kickAccount))
       : update((r) => ({ ...r, actions: [...r.actions, actionOf(kind)] }));
 
-  // The steps this rule may add, in the menu's groups.
   const addable: AutomationAction['kind'][] = [
     ...(!badge && !edge && platforms.every(canPost) ? (['reply'] as const) : []),
     ...(platforms.every(canPost) ? (['send'] as const) : []),

@@ -28,8 +28,6 @@ import { useTwitchIdentity } from '../../utils/avatarCache';
 // only the active tab. Blended mode forces combined.
 type ActivityScope = 'combined' | 'current';
 
-// Event kinds a viewer can toggle off per provider in the activity feed. Only the
-// kinds each platform actually emits, so the filter list stays short.
 const PROVIDER_EVENT_KINDS: Partial<Record<ProviderId, ActivityKind[]>> = {
   twitch: ['sub', 'resub', 'subgift', 'giftbomb', 'bits', 'raid', 'channelpoints', 'hypetrain', 'stream_online', 'stream_offline'],
   kick: ['sub', 'resub', 'subgift', 'giftbomb', 'follow', 'host'],
@@ -48,8 +46,6 @@ function loadHidden(): Set<string> {
   return new Set<string>();
 }
 
-// Borderless minimal pill (no bordered chips): muted when off, the accent/color
-// when on. Reused for the scope toggle.
 function FilterChip({
   active,
   color,
@@ -75,13 +71,9 @@ function FilterChip({
   );
 }
 
-// Source (the broadcaster's) avatar shown when the feed is combined across
-// streams. Only a handful of these (one per open source), unlike the per-chatter
-// avatars we dropped, so the lookup stays cheap. Cached by source key AND persisted
-// to localStorage: without it the broadcaster avatars vanished on reopen until each
-// async re-resolve landed (and some providers' resolves can fail), so persisted
-// saved events showed no source picture. The live resolve below still refreshes
-// them and covers any new source.
+// Cached by source key and persisted to localStorage: some providers' resolves
+// can fail, so without it saved events showed no source picture on reopen. The
+// live resolve below still refreshes them and covers any new source.
 const SOURCE_AVATAR_KEY = 'sn-source-avatars-v1';
 function loadSourceAvatars(): Map<string, string> {
   try {
@@ -166,7 +158,6 @@ function SourceAvatar({ provider, login, color }: { provider: ProviderId; login:
   );
 }
 
-// Map a Twitch sub-plan tag to a compact tier label for the stat pill.
 function subTierShort(tier?: string): string {
   switch (tier) {
     case '1000':
@@ -182,8 +173,6 @@ function subTierShort(tier?: string): string {
   }
 }
 
-// The single headline stat for an event, shown as a colored pill (a la
-// StreamElements' "16x T1"), replacing the old dot-separated text.
 function statPill(e: ActivityEvent, targetCurrency: string): string | null {
   switch (e.kind) {
     case 'sub':
@@ -203,8 +192,6 @@ function statPill(e: ActivityEvent, targetCurrency: string): string | null {
     case 'rant': {
       if (e.amount == null) return null;
       const original = `${e.currency ?? ''}${e.amount}`.trim();
-      // Convert to the user's chosen currency when set + the rate is available;
-      // otherwise show the original amount.
       if (!targetCurrency) return original;
       const from = symbolToCode(e.currency);
       if (!from) return original;
@@ -218,7 +205,6 @@ function statPill(e: ActivityEvent, targetCurrency: string): string | null {
   }
 }
 
-// Detail text for kinds that don't get a stat pill (channel points, hype train).
 function detailFor(e: ActivityEvent): string {
   switch (e.kind) {
     case 'gift':
@@ -233,11 +219,10 @@ function detailFor(e: ActivityEvent): string {
 
 const EMPTY_TP_BADGES: ThirdPartyBadge[] = [];
 
-// The actor's badges + their painted/colored name, matching what chat shows
-// (no avatar -- profile-pic fetches were the slow part). 7TV paint + 7TV/third-
-// party badges are looked up live from the shared cosmetics store by the
-// chatter's id (Twitch = bare id, others namespaced), populated when they chat;
-// Twitch badges ride the event itself.
+// No avatar: profile-pic fetches were the slow part. 7TV paint and 7TV/third-party
+// badges are looked up live from the shared cosmetics store by the chatter's id
+// (Twitch = bare id, others namespaced), populated when they chat; Twitch badges
+// ride the event itself.
 function ActorIdentity({ e, badgeRank }: { e: ActivityEvent; badgeRank: BadgeOrderRank }) {
   const cosmeticsKey = e.actor.id
     ? e.provider !== 'twitch'
@@ -301,7 +286,6 @@ function ActorIdentity({ e, badgeRank }: { e: ActivityEvent; badgeRank: BadgeOrd
 interface ActivityFeedWidgetProps {
   // Composite source keys ("provider:channel") currently open in this window.
   activeKeys: string[];
-  // The active tab's composite key (for the "current stream" scope).
   currentKey?: string | null;
   // Blended mode (one streamer across platforms) forces the combined scope.
   blended?: boolean;
@@ -328,9 +312,8 @@ const ActivityRow = memo(function ActivityRow({
   badgeRank: BadgeOrderRank;
 }) {
   const provider = PROVIDERS[e.provider];
-  // Color the row by PROVIDER so platforms are visually separated (Twitch purple,
-  // Kick green, YouTube red), instead of by kind where a Twitch sub and a Kick sub
-  // were both purple. The kind is still conveyed by the label + icon + stat pill.
+  // Colored by provider so platforms stay visually separated; the kind is still
+  // conveyed by the label, icon and stat pill.
   const color = provider?.color ?? colorForKind(e.kind);
   const time = useMemo(() => {
     try {
@@ -340,17 +323,13 @@ const ActivityRow = memo(function ActivityRow({
     }
   }, [e.timestamp]);
 
-  // When the feed spans several streams, label each row with its source (the
-  // broadcaster's avatar + name, provider-colored so the same streamer's Twitch
-  // vs Kick vs YouTube rows are distinguishable in blended mode). Otherwise just
-  // tag the platform.
+  // Provider-colored so the same streamer's Twitch, Kick and YouTube rows are
+  // distinguishable in blended mode.
   const sourceLogin = parseKey(e.channel).channel;
   const meta = (
     <span className="ml-auto flex min-w-0 flex-shrink-0 items-center gap-1">
       {multiSource ? (
         <>
-          {/* Platform mark leads, then the broadcaster's avatar + name, so the
-              source's provider (Twitch/Kick/YouTube) reads first. */}
           <ProviderLogo provider={e.provider} size={Math.max(10, Math.round(fontSize * 0.78))} />
           <SourceAvatar provider={e.provider} login={sourceLogin} color={provider?.color ?? '#888'} />
           <Tooltip content={sourceName || sourceLogin}>
@@ -373,8 +352,6 @@ const ActivityRow = memo(function ActivityRow({
     </span>
   );
 
-  // Community gift bomb: one collapsed row for the whole batch, sized up and
-  // animated (spring pop + a one-time sheen sweep) so a big drop stands out.
   if (e.kind === 'giftbomb') {
     const count = e.gift_count ?? 0;
     const tier = subTierShort(e.tier);
@@ -393,8 +370,7 @@ const ActivityRow = memo(function ActivityRow({
         style={{
           fontSize: `${fontSize}px`,
           minHeight: '3.9em',
-          // Glassy color-tinted fill; the animated ring (.sn-giftbomb-border) is the
-          // real standout. A plain flex row, so the meta's ml-auto sits right again.
+          // A plain flex row, so the meta's ml-auto sits right.
           background: `linear-gradient(100deg, ${color}4d, ${color}1a 60%, ${color}08)`,
           ['--sn-bomb-color' as string]: color,
         }}
@@ -433,9 +409,6 @@ const ActivityRow = memo(function ActivityRow({
     );
   }
 
-  // Paid gift (TikTok roses etc.): highlight it like a gifted sub / membership gift.
-  // The animated ring + tinted fill + the gift's own (often animated) icon make a
-  // paid event stand out from the free likes below it.
   if (e.kind === 'gift') {
     const count = e.gift_count ?? 1;
     return (
@@ -500,8 +473,6 @@ const ActivityRow = memo(function ActivityRow({
     );
   }
 
-  // Prime subs are their own occasion: show the Prime mark + "via Prime" instead
-  // of a bland "Nx Prime" pill, with the month count as a quiet trailing detail.
   const isPrime = (e.kind === 'sub' || e.kind === 'resub') && e.tier === 'Prime';
   const pill = isPrime ? null : statPill(e, targetCurrency);
   const detail = pill || isPrime ? '' : detailFor(e);
@@ -536,8 +507,6 @@ const ActivityRow = memo(function ActivityRow({
               </svg>
               via Prime
             </span>
-            {/* Months matter to streamers ("thank you for N months") - so for
-                Prime, show them as their own highlighted pill, not a quiet aside. */}
             {e.months != null && e.months > 1 && (
               <span
                 className="flex-shrink-0 rounded font-bold tabular-nums"
@@ -584,14 +553,9 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
 }: ActivityFeedWidgetProps) {
   const events = useActivityStore((s) => s.events);
   const fontSize = useAppStore((s) => s.settings.chat_design?.activity_font_size) ?? 14;
-  // The viewer's badge order (SN-296), once for the list; every row takes it.
   const badgeRank = useBadgeOrder();
 
-  // Scope: combined (all open sources, each row source-labeled) vs the current
-  // tab only. Blended mode (one streamer across platforms) is always combined.
   const [scope, setScope] = useState<ActivityScope>('combined');
-  // Per-provider event filter: a persisted set of "<provider>:<kind>" the viewer
-  // has hidden from the feed.
   const [hidden, setHidden] = useState<Set<string>>(loadHidden);
   const [filterOpen, setFilterOpen] = useState(false);
   const [filterPos, setFilterPos] = useState<{ right: number; bottom: number } | null>(null);
@@ -642,7 +606,6 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
   }, [effectiveScope, currentKey, activeKeys]);
   const shownSet = useMemo(() => new Set(shownKeys), [shownKeys]);
   const multiSource = shownKeys.length > 1;
-  // The toggle only matters when it can change something (not blended, 2+ open).
   const showScopeToggle = !blended && activeKeys.length > 1;
 
   // Two-click purge of the SHOWN sources' history. Clears the in-memory feed AND
@@ -690,12 +653,7 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
           </div>
         )}
         <div className="ml-auto flex items-center gap-2">
-          {/* Super Chat currency converter. The coin icon + label make it read as a
-              currency control (not bare text); pick a target to convert every super
-              chat, "Orig" leaves amounts as sent. Tints to the accent when a
-              conversion is active. */}
-          {/* Themed currency picker (replaces the native select, whose popup
-              WebView2 renders unstyled). Shows the active code; opens a glass menu. */}
+          {/* Themed picker instead of a native select, whose popup WebView2 renders unstyled. */}
           <Tooltip content="Convert YouTube Super Chats to this currency">
             <button
               ref={currencyBtnRef}

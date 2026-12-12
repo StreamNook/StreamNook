@@ -1,8 +1,4 @@
 // @vitest-environment node
-// Run with: npm test
-//
-// The overlay folds a chatter's badges past its "Badges before +N" limit into
-// a static peek pill: the next two hidden badges' art, then the count.
 
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -57,7 +53,6 @@ const imgs = (html: string) => (html.match(/<img /g) ?? []).length;
 describe('overlay badge fold', () => {
   it("keeps Twitch's own badges and two add-ons, and folds the rest into a peek pill", () => {
     const { kept, fold } = cluster(render({ badgeLimit: 2 }));
-    // Three Twitch badges, then 7TV and FFZ.
     expect(imgs(kept)).toBe(5);
     expect(fold).not.toBe('');
     expect(imgs(fold)).toBe(2);

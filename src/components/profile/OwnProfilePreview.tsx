@@ -1,9 +1,6 @@
-// A live preview of your own StreamNook profile while you edit it in Settings.
-//
-// It is the same member card anyone sees when they click your name in chat
-// (UserProfileCard), fed the edits in progress (hidden sections, profile
-// theme, badge loadout) so every change shows as you make it. It sits above
-// Settings so you can keep editing while it is open.
+// A live preview of your own profile while you edit it in Settings: the same member card
+// anyone sees when they click your name in chat (UserProfileCard), fed the edits in progress.
+// It sits above Settings so you can keep editing while it is open.
 
 import UserProfileCard from '../UserProfileCard';
 import { useAppStore } from '../../stores/AppStore';

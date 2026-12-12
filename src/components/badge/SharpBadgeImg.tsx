@@ -17,24 +17,17 @@ import { IMG_DECODING } from '../../utils/platform';
  *  tried. A copy in here is never drawn again, so an error can never loop. */
 export const _failedSharpCopies = new Set<string>();
 
-/** The key a failed disk copy is remembered by: the exact `src` that failed. */
 export function failedKey(drawn: string): string {
   return drawn;
 }
 
-/** What the image draws: the disk copy of the picked sharp file when there is one and it has not failed
- *  this session, else Twitch's image. Never the CDN URL itself. */
+/** Never the CDN URL itself. */
 export function sharpSrc(twitch: string, picked: string | null, copy: string | null, failed: ReadonlySet<string>): string {
   if (!picked || !copy || failed.has(failedKey(copy))) return twitch;
   return copy;
 }
 
-/**
- * The request for the sharp file, handed to the Twitch image's own load and
- * error events, so only an image the browser actually loads asks Rust for art
- * (a lazy tile off screen asks for nothing). None while a disk copy exists,
- * whether it is drawn or failed, or with nothing picked.
- */
+/** Handed to the Twitch image's own load and error events, so a lazy tile off screen asks Rust for nothing. */
 export function sharpRequestFor(
   drawn: string,
   src: string,
@@ -44,11 +37,7 @@ export function sharpRequestFor(
   return drawn === src && picked && !copy ? () => requestStreamnookArt(picked) : undefined;
 }
 
-/**
- * A drawn disk copy failed to decode: it is never drawn again this session,
- * and the first tile to see it fail asks Rust to forget that copy, so the next
- * session downloads the art again.
- */
+/** The first tile to see a disk copy fail asks Rust to forget it, so the next session downloads the art again. */
 export function sharpCopyFailed(drawn: string, picked: string): void {
   const key = failedKey(drawn);
   if (_failedSharpCopies.has(key)) return;
@@ -57,11 +46,9 @@ export function sharpCopyFailed(drawn: string, picked: string): void {
 }
 
 export interface SharpBadgeImgProps {
-  /** Twitch's image as the surface draws it today. */
   src: string;
-  /** The badge's sharp art; used only when `art.i` is exactly `src`. */
+  /** Used only when `art.i` is exactly `src`. */
   art?: BadgeArt | null;
-  /** The drawn width in CSS px, for picking the file. */
   cssPx: number;
   alt: string;
   className?: string;
@@ -71,7 +58,6 @@ export interface SharpBadgeImgProps {
 }
 
 export function SharpBadgeImg({ src, art, cssPx, alt, className, loading, decoding, draggable }: SharpBadgeImgProps) {
-  // Bumped when a disk copy fails, so the image goes back to Twitch's.
   const [, setFailures] = useState(0);
   const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
   const picked = pickSharp(cssPx, dpr, src, art);

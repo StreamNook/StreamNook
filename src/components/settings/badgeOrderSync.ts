@@ -31,7 +31,6 @@ export const STALE_LINE = 'The badge order changed in another window.';
 export const ORDER_ERROR = 'Could not save the badge order.';
 export const HIDDEN_ERROR = 'Could not save the badge services.';
 
-/** A service switch's state while its write is out: what it should end in, and the write's number. */
 export interface PendingShown {
   readonly desired: boolean;
   readonly seq: number;
@@ -61,7 +60,6 @@ export interface BadgeOrderSyncDeps {
   send: (args: SendArgs) => Promise<unknown>;
   /** Writes Rust's answered hidden list into this window's store (local only). */
   setHidden: (list: string[]) => void;
-  /** This window's label (`getCurrentWebviewWindow().label`). */
   label: string;
   toast: (text: string) => void;
   /** Starts listening for `badge-order-changed`; called once, on the first subscribe. */
@@ -80,7 +78,6 @@ export interface BadgeOrderSync {
   onEvent: (event: BadgeOrderChangedEvent) => void;
 }
 
-/** One edit applied to an order, as the editor shows it before Rust answers. */
 export function projectIntent(order: readonly string[], intent: OrderIntent): string[] {
   switch (intent.kind) {
     case 'move':
@@ -146,9 +143,7 @@ export function createBadgeOrderSync(deps: BadgeOrderSyncDeps): BadgeOrderSync {
   let seq = 0;
   let pendingHidden: Record<string, PendingShown> = {};
   let resetSeq: number | null = null;
-  /** The newest hidden answer written into the store. */
   let storeSeq = 0;
-  /** Each id's settled write: its number and the state its answer showed. */
   const settled = new Map<string, { seq: number; shown: boolean }>();
   /** The newest visibility reset that answered (it settles every id as shown). */
   let settledReset = -1;
@@ -181,7 +176,6 @@ export function createBadgeOrderSync(deps: BadgeOrderSyncDeps): BadgeOrderSync {
     for (const fn of [...listeners]) fn();
   };
 
-  /** Takes an order Rust sent when it is newer than the one held. */
   const take = (order: readonly string[], rev: number): boolean => {
     if (rev <= canonical.rev) return false;
     canonical = { order: [...order], rev };
@@ -291,7 +285,6 @@ export function createBadgeOrderSync(deps: BadgeOrderSyncDeps): BadgeOrderSync {
       change();
       return;
     }
-    // A newer write for this id is out; its own answer settles the switch.
     if (pending) return;
     // An older write's answer arrived after the id settled and says the
     // opposite: Rust may have run the two in the other order. Send the

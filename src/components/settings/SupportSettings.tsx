@@ -104,15 +104,11 @@ const SupportSettings = () => {
                 to top-aligned + scrollable when the card is taller than the pane — unlike
                 justify-center, which clips the top of an overflowing card out of reach. */}
             <div className={`flex w-full flex-col items-center ${IS_MOBILE ? '' : 'my-auto max-w-[400px]'}`}>
-                {/* The phone names the card's section like every other one on
-                    its settings pages, as the iPhone page does. */}
                 {IS_MOBILE && (
                     <GroupLabel as="h3" className="self-stretch px-4 pb-2" data-settings-section="Community">
                         Community
                     </GroupLabel>
                 )}
-                {/* Intro — anchors the tab so the page reads as a deliberate, centered
-                    invite screen rather than one stray bar across a wide empty page. */}
                 <div className="mb-5 flex max-w-[340px] flex-col items-center text-center">
                 <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/10 p-2.5">
                     <img src={streamnookLogo} alt="StreamNook" className="h-full w-full object-contain" />
@@ -123,7 +119,6 @@ const SupportSettings = () => {
                 </p>
             </div>
 
-                {/* Discord invite preview card */}
                 <div className="glass-panel w-full overflow-hidden text-left">
                 {/* Header — the server banner when one exists, otherwise a soft
                     on-brand tint. A gently letterboxed 2:1 strip: shows nearly the
@@ -144,7 +139,6 @@ const SupportSettings = () => {
                 </div>
 
                 <div className="px-4 pb-4">
-                    {/* Server icon, overlapping the header */}
                     <div className="-mt-9 mb-3 flex">
                         <div className="flex-shrink-0">
                             {/* Frosted glass lives on the container itself, not a child layer:
@@ -180,7 +174,6 @@ const SupportSettings = () => {
                         </div>
                     </div>
 
-                    {/* Name + invite handle */}
                     <h3 className="truncate text-[15px] font-semibold text-textPrimary">{name}</h3>
                     <p className="mt-0.5 text-[11px] font-medium uppercase tracking-[0.08em] text-textMuted">
                         {invite?.invite_label ?? '\u00a0'}
@@ -192,7 +185,6 @@ const SupportSettings = () => {
                         </p>
                     )}
 
-                    {/* Online / member counts */}
                     {hasCounts && (
                         <div className="mt-3 flex items-center gap-4">
                             <span className="flex items-center gap-1.5 text-[12px] text-textSecondary">
@@ -241,11 +233,7 @@ const SupportSettings = () => {
     );
 };
 
-/**
- * Phone only: which build this is, and the other platforms StreamNook runs on.
- * The desktop says the same in its About popup (the title bar's StreamNook
- * mark); the phone has no title bar, so it lives here.
- */
+/** Phone only: the desktop says this in its About popup, and the phone has no title bar. */
 const DevicesSection = () => {
     const { current, others, version } = useClientPlatform();
     return (
@@ -262,18 +250,6 @@ const DevicesSection = () => {
     );
 };
 
-/**
- * The diagnostic logging toggle.
- *
- * `error_reporting_enabled` already drove the log level (Rust applies it when
- * it is saved), but it had no control anywhere in the app, so the only way to raise
- * the log level was to edit settings.json by hand. That is precisely the moment
- * someone needs it: they are trying to produce a log for a bug report and the
- * file is empty apart from the watchdog line.
- *
- * Lives on Support because that is where a person goes when something is wrong,
- * and it is the page a maintainer will point them at.
- */
 /** Phone only: Rust zips the logs and hands them to Downloads or the share sheet. */
 async function exportLogs(to: 'downloads' | 'share') {
     const toast = useAppStore.getState().addToast;

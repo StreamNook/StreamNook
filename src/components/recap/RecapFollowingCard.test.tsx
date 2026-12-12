@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
-// The Recap card on Following (X4-m10, V5-M2, V6-m5): it shows only signed
-// in, opens the story, its X saves the close at once and leaves "Recap hidden."
-// with Undo while the push clears the card, Undo restores it, a failed close
-// puts the card back with Rust's sentence, and the row goes with an account
-// change or an unmount.
+// The Recap card on Following: it shows only signed in, its X saves the close
+// at once and leaves "Recap hidden." with Undo, a failed close puts the card
+// back with Rust's sentence, and the row goes with an account change or an
+// unmount.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

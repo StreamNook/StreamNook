@@ -24,14 +24,11 @@ interface DropdownProps<T extends string | number> {
     value: T;
     options: DropdownOption<T>[];
     onChange: (value: T) => void;
-    /** Optional prefix shown in the trigger, e.g. "Sort" renders "Sort: Newest". */
+    /** E.g. "Sort" renders "Sort: Newest". */
     triggerPrefix?: string;
-    /** Optional icon shown at the left of the trigger button. */
     leadingIcon?: React.ReactNode;
     placeholder?: string;
-    /** Extra classes for the trigger button (width, sizing, etc.). */
     className?: string;
-    /** Align the menu to the left or right edge of the trigger. */
     align?: 'left' | 'right';
     disabled?: boolean;
     ariaLabel?: string;
@@ -45,12 +42,8 @@ interface DropdownProps<T extends string | number> {
     onPreview?: (value: T | null) => void;
 }
 
-/**
- * Fully theme-styled dropdown that replaces native <select>. The menu is
- * portalled to <body> and positioned with fixed coordinates so it is never
- * clipped by scrollable/overflow-hidden parents and never falls back to the
- * un-themable OS popup that a native <select> renders.
- */
+/** The menu is portalled to <body> with fixed coordinates so scrollable or
+ *  overflow-hidden parents never clip it. */
 export function Dropdown<T extends string | number>({
     value,
     options,

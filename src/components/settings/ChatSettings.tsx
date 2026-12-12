@@ -269,7 +269,7 @@ const NamePrefixPreview = ({
 };
 
 // Discrete hover-preview sizes (px height of the enlarged card). 'Medium' is
-// the default and sits one step above the original fixed 64px preview.
+// the default.
 const HOVER_SIZE_OPTIONS = [
   { value: 'sm', label: 'Small', px: 64 },
   { value: 'md', label: 'Medium', px: 96 },
@@ -305,9 +305,6 @@ const DELETED_STYLE_OPTIONS: { value: DeletedMessageStyle; label: string }[] = [
 const SAMPLE_EMOTE_ID = '01GA29CZ2R000C36HNE7Z0DQXD';
 const SAMPLE_EMOTE_NAME = 'KEKW';
 
-// Live, hoverable demo of the emote hover preview. The inline emote renders at
-// the user's chosen Emote Size (emoteScale); hovering it pops the real hover
-// card sized to hoverSize, so the row reflects both settings as they change.
 const EmoteHoverDemo = ({ hoverSize, emoteScale }: { hoverSize: number; emoteScale: number }) => {
   const previewCard = (
     <div className="flex flex-col items-center gap-1.5 py-0.5">
@@ -423,11 +420,6 @@ const TrustedSourcesEditor = ({ domains }: { domains: string[] }) => {
   );
 };
 
-// `hidePlacement` drops the Chat Placement section — it positions the MAIN app's
-// chat (left/right/bottom/hidden), which is meaningless in the MultiChat window's
-// own settings.
-// Small add/remove name list for the chat filters. Mirrors the overlay's
-// blocklist editor: type a name, Enter or Add commits it; chips remove.
 const HiddenNameEditor = ({
   names,
   onAdd,
@@ -479,7 +471,6 @@ const HiddenNameEditor = ({
 
 const PROVIDER_LABELS: Record<string, string> = { twitch: 'Twitch', kick: 'Kick', youtube: 'YouTube', tiktok: 'TikTok' };
 
-/** The chat clients' own icons, bundled like the Badges gallery's. */
 const SERVICE_ICONS: Record<string, string> = {
   streamnook: streamNookMark,
   chatterino: chatterinoLogo,
@@ -527,7 +518,6 @@ function replySoundChoice(cd: { reply_sound?: string; mention_sound_replies?: bo
   return cd.mention_sound_replies === false ? 'none' : 'same';
 }
 
-/** Hover pause's "Resume after" choices: 0.25s, 0.5s, 0.75s, 1s, 2.5s, 5s. */
 const RESUME_AFTER_OPTIONS = RESUME_DELAYS_MS.map((ms) => ({ value: String(ms), label: `${ms / 1000}s` }));
 
 const ChatSettings = ({
@@ -547,10 +537,8 @@ const ChatSettings = ({
   // The account's smiley set lives on Twitch, not in Settings: no reset arrow,
   // and the row is drawn only when Rust has the account's set (the view).
   const smiley = useSmileyStyle();
-  // Phone-shell preferences (see mobile/phonePrefs.ts); only read on the phone.
   const mentionHaptic = usePhonePrefs((s) => s.mentionHaptic);
   const setMentionHaptic = usePhonePrefs((s) => s.setMentionHaptic);
-  // Chat events (how event rows look and read) and command hiding.
   const chatEvents = settings.chat_events ?? {};
   const setEvents = (patch: Partial<ChatEventSettings>) =>
     updateSettings({ ...settings, chat_events: { ...settings.chat_events, ...patch } });
@@ -793,7 +781,6 @@ const ChatSettings = ({
       channelKey: scope === 'global' ? null : filterChannelKey(scope.provider, scope.channel),
       hidden,
     }).catch((err) => Logger.warn('[ChatSettings] set_chat_user_hidden failed:', err));
-  // Per-channel entries flattened for display: [channelKey, label, names].
   const perChannelHidden = Object.entries(cfs?.per_channel ?? {})
     .map(([key, names]) => {
       const pk = parseKey(key);
@@ -3502,16 +3489,11 @@ const ChatSettings = ({
 
       <ChatTranslationSettings />
 
-      {/* Shown on both now. It used to be hidden on the phone because the
-          feature was Tab-driven and there is no Tab key; the phone composer
-          reaches the same suggestions by swiping a strip above the input. The
-          settings themselves were always shared, and hiding the section left
-          them searchable but unreachable.
-
-          Only the wording differs, and it differs through a ternary rather than
-          a rewrite: these strings are mirrored in the settings search index and
-          the command palette, neither of which is platform-aware, so changing
-          the desktop copy here would silently desync three files. */}
+      {/* Only the wording differs between shells, and it differs through a
+          ternary rather than a rewrite: these strings are mirrored in the
+          settings search index and the command palette, neither of which is
+          platform-aware, so changing the desktop copy here would silently
+          desync three files. */}
       <SettingsSection
         label="Autocomplete"
         // A phone has no Tab key: it shows the iPhone page's name, while

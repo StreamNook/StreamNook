@@ -1,9 +1,7 @@
-// The Tag page's "Add a tag" field (SN-298, desktop). Rust answers the typed
-// text (useStreamTagSearch); Enter picks only from the answer for exactly this
-// text, waits for it when it has not landed, and otherwise hands the owner a
-// line for its hint slot. The box renders no positioned wrapper around its
-// dropdown: the owner's slot is the containing block, so the dropdown sits
-// directly under the slot and over the page below it.
+// The Tag page's "Add a tag" field. Rust answers the typed text (useStreamTagSearch); Enter picks
+// only from the answer for exactly this text, waits for it when it has not landed, and otherwise
+// hands the owner a hint line. No positioned wrapper around the dropdown: the owner's slot is the
+// containing block, so it sits directly under the slot and over the page below.
 import { useEffect, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useStreamTagSearch } from '../../hooks/useStreamTagSearch';
@@ -22,7 +20,6 @@ export interface StreamTagSearchBoxProps {
 export function StreamTagSearchBox({ onPick, onClose, onHint }: StreamTagSearchBoxProps) {
     const [query, setQuery] = useState('');
     const view = useStreamTagSearch({ query, limit: 8, enabled: true, debounceMs: 250 });
-    // The text an Enter is waiting on Rust's answer for.
     const pendingEnter = useRef<string | null>(null);
 
     useEffect(() => {

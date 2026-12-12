@@ -1,8 +1,6 @@
-// Settings > Chat preview's message box, built from the parts chat's composer
-// uses (chat/composerParts, EmoteDeckButton, WalletFace, RoomModeIndicator,
-// the drops bar, the Tab completion views) so every Chat Input, Tab Completion
-// and Drops setting shows as chat shows it. Nothing here sends or opens
-// anything; the field is read-only.
+// Settings > Chat preview's message box, built from the parts chat's composer uses so
+// every Chat Input, Tab Completion and Drops setting shows as chat shows it. Nothing
+// here sends or opens anything; the field is read-only.
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { PaperPlaneTilt } from 'phosphor-react';
@@ -22,12 +20,9 @@ import type { RoomModeView } from '../../stores/chatConnectionStore';
 import type { ChannelBitsFace } from '../../types';
 import { useT } from '../../i18n';
 
-/** A channel's points as the wallet shows them (a made-up balance). */
 const SAMPLE_POINTS: WalletPoints = { balance: 128_450, name: null, iconUrl: null, loading: false, lastGain: null };
 const SAMPLE_BITS: ChannelBitsFace = { enabled: true, pick_min: 1, balance: 1250, gem_url: null, last_gain: null };
 
-/** What the box holds in each section: text with a misspelling for spellcheck,
- *  a half-typed emote name while Tab is shown, else nothing (the prompt). */
 const TYPED: Record<string, string> = {
   input: 'is this the fianl boss',
   tab: 'that was so Ka',
@@ -40,12 +35,10 @@ export function PreviewComposer({
   roomId,
   emotesReady,
 }: {
-  /** `input`, `tab`, `drops`, or anything else. */
   section: string;
   roomModes: RoomModeView | null;
   channel: string;
   roomId: string;
-  /** Bumps when the chat's emotes have loaded, so Tab asks again. */
   emotesReady: number;
 }) {
   const t = useT();
@@ -67,8 +60,6 @@ export function PreviewComposer({
   const spellRanges = useSpellcheck(typed, { enabled: prefs?.spellcheck_enabled ?? true, emoteKey: null });
   const walletButton = useRef<HTMLButtonElement>(null);
 
-  // Tab completion: what Rust's matcher gives this chat for the half-typed word,
-  // shown as your Tab style shows it.
   const tabOn = prefs?.emote_tab_complete_enabled ?? true;
   const tabStyle = prefs?.emote_tab_style === 'list' ? 'list' : 'carousel';
   const [tabRows, setTabRows] = useState<EmoteMatchRow[]>([]);
@@ -96,7 +87,6 @@ export function PreviewComposer({
           <DropsChatBarView line={PREVIEW_LINE} open={false} />
         </div>
       )}
-      {/* Chat's input container (ChatWidget). */}
       <div
         className="flex-shrink-0 border-t border-borderSubtle"
         style={{ backgroundColor: 'color-mix(in srgb, var(--color-background) 94%, transparent)' }}

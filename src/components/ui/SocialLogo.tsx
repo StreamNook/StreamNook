@@ -1,12 +1,7 @@
-// Official brand marks for a channel's social links, keyed by the `platform`
-// Rust assigns each link (channel_panels.rs), and for the music services Your
-// songs links a song to (songs/SongsPanel.tsx). Paths are the Simple Icons marks
-// (CC0). Each mark is drawn the way its brand presents it on a dark or light
-// page: full colour where the brand has one, `currentColor` where the brand
-// mark is plain black (X, Threads, GitHub, Steam, Patreon) so it follows the
-// theme's text colour. Knocked-out marks (YouTube's play, Reddit's face,
-// Facebook's f, Spotify's waves) get the fill underneath that the real logo
-// shows through them.
+// Official brand marks for a channel's social links, keyed by the `platform` Rust assigns each
+// link (channel_panels.rs), and for the music services Your songs links to (songs/SongsPanel.tsx).
+// Paths are the Simple Icons marks (CC0). Plain-black brand marks use `currentColor` to follow the
+// theme's text colour; knocked-out marks get the fill underneath that the real logo shows through.
 import { useId, type ReactNode } from 'react';
 import { Globe, HandCoins, Link2, Music, ShoppingBag } from 'lucide-react';
 

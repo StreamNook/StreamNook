@@ -554,7 +554,6 @@ const emojiImg = (emoji: string, url?: string, key?: string | number): ReactNode
     fallback={<span>{emoji}</span>}
   />
 );
-// Split a text run into text + emoji-image nodes for a non-system emoji style.
 const renderTextWithEmoji = (text: string, style: string): ReactNode => {
   if (!text) return text;
   EMOJI_REGEX.lastIndex = 0;
@@ -650,7 +649,6 @@ const OverlaySegment = ({ segment, style, emoteScale, giant = false, images = fa
   return <span>{emojiStyle === 'system' ? segment.content : renderTextWithEmoji(segment.content, emojiStyle)}</span>;
 };
 
-/** A base emote with its zero-width overlays drawn in the same cell. */
 const StackedEmote = ({
   segs,
   style,
@@ -1275,8 +1273,6 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
       : rewardTitle
         ? `redeemed ${rewardTitle}`
         : systemMessage || eventFallback(category, message.display_name || message.username);
-    // Convert the amount in a YouTube Super Chat / Super Sticker to the chosen target
-    // currency (no-op unless a target is set + rates are loaded).
     const converted = style.superchatCurrency && (msgType === 'superchat' || msgType === 'supersticker')
       ? convertMoneyInText(rawEventText, style.superchatCurrency)
       : rawEventText;
@@ -1547,7 +1543,6 @@ const OverlayRow = ({ message, style, expiring, enterDelay }: { message: Overlay
     </div>
   );
 
-  // The plucked gigantified emote on its own line below the message line.
   const giantBlock = giantIdx >= 0 && !giantInline ? (
     <div
       style={{
@@ -1708,7 +1703,6 @@ const MAX_LOCAL_FONT_ALIASES = 16;
 // so only the recent ones stay declared, and a family in use never gives way.
 let localFontAliases: string[] = [];
 
-/** Declare the alias for a family once per document and mark it recently used. */
 function ensureLocalFontAlias(family: string): void {
   if (typeof document === 'undefined') return;
   const declared = localFontAliases.includes(family);

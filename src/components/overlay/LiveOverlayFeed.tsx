@@ -1,10 +1,7 @@
 // Live feed for the builder preview. Connects one or more real sources across
-// ANY provider through the app's own chat pipeline (ref-counted
-// chatConnectionStore → Rust IRC / provider adapters) and MERGES them into one
-// feed, exactly like MultiChat — inside the app all providers connect (the
-// hosted OBS page is the only thing that needs the later backend). Cosmetics
-// resolve the same way the real chat row does; everything renders through the
-// SAME twin renderer the OBS overlay uses.
+// any provider through the app's own chat pipeline and merges them into one
+// feed, like MultiChat. Everything renders through the same twin renderer the
+// OBS overlay uses.
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { invoke } from '@tauri-apps/api/core';

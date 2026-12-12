@@ -16,7 +16,6 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
   const { updateSettings } = useAppStore.getState();
   const resetPreset = useSettingReset()(['compact_view.selectedPresetId', DEFAULT_COMPACT_PRESET_ID]);
   
-  // Get current settings with defaults
   const compactViewSettings = settings.compact_view ?? {
     selectedPresetId: DEFAULT_COMPACT_PRESET_ID,
     customPresets: []
@@ -43,7 +42,7 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
     const height = parseInt(customHeight, 10);
     
     if (isNaN(width) || isNaN(height) || width < 400 || height < 300) {
-      return; // Basic validation
+      return;
     }
     
     const newPreset: CompactViewPreset = {
@@ -61,11 +60,10 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
       compact_view: {
         ...compactViewSettings,
         customPresets: newCustomPresets,
-        selectedPresetId: newPreset.id // Auto-select the new preset
+        selectedPresetId: newPreset.id
       }
     });
     
-    // Reset form
     setIsAddingCustom(false);
     setCustomName('');
     setCustomWidth('1280');
@@ -75,7 +73,6 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
   const handleDeleteCustomPreset = async (presetId: string) => {
     const newCustomPresets = compactViewSettings.customPresets.filter(p => p.id !== presetId);
     
-    // If deleting the selected preset, fall back to default
     const newSelectedId = compactViewSettings.selectedPresetId === presetId 
       ? DEFAULT_COMPACT_PRESET_ID 
       : compactViewSettings.selectedPresetId;
@@ -178,7 +175,6 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
         </div>
       </div>
 
-      {/* Custom Presets */}
       {compactViewSettings.customPresets && compactViewSettings.customPresets.length > 0 && (
         <div className="space-y-2">
           <label className="text-sm text-textPrimary font-medium">{t('settings-compact-custom-presets')}</label>
@@ -186,7 +182,6 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
             {compactViewSettings.customPresets.map((preset) => (
               <div key={preset.id}>
                 {editingPresetId === preset.id ? (
-                  // Editing mode
                   <div className="p-3 rounded-lg border border-accent bg-accent/5 space-y-3">
                     <div>
                       <label className="text-xs text-textMuted mb-1 block">{t('settings-compact-name-optional')}</label>
@@ -238,7 +233,6 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
                     </div>
                   </div>
                 ) : (
-                  // Display mode
                   <div
                     className={`p-3 rounded-lg border transition-all flex items-center justify-between ${
                       compactViewSettings.selectedPresetId === preset.id
@@ -288,7 +282,6 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
         </div>
       )}
 
-      {/* Add Custom Preset */}
       {isAddingCustom ? (
         <div className="p-3 rounded-lg border border-accent bg-accent/5 space-y-3">
           <div>
@@ -350,7 +343,6 @@ const CompactViewSettings = ({ children }: { children?: ReactNode }) => {
         </button>
       )}
 
-      {/* Info text */}
       <div className="p-3 rounded-lg bg-surface/50 border border-borderSubtle space-y-1">
         <p className="text-xs text-textMuted">
           {t('settings-compact-info-1')}

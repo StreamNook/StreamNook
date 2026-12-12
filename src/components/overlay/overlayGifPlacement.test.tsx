@@ -5,10 +5,7 @@ import { OverlayChat } from './OverlayChat';
 import { DEFAULT_OVERLAY_STYLE, OVERLAY_LIMITS, clampOverlayStyle, type OverlayStyle } from './overlayConfig';
 import { SAMPLE_MESSAGES } from './sampleMessages';
 
-// A Twitch chat GIF used to be plucked onto a line of its own below the
-// message (it shared the giant emote Placement), which left a blank gap above
-// it and an indent beside the name. It must flow inline after the name like
-// the words of a text message, with its top on the name's line.
+// A Twitch chat GIF flows inline after the name like the words of a text message, with its top on the name's line.
 const GIF_MSG = SAMPLE_MESSAGES.find((m) => (m.segments ?? []).some((s) => s.type === 'gif'))!;
 const GIF_URL = (GIF_MSG.segments ?? []).flatMap((s) => (s.type === 'gif' ? [s.gif_url] : []))[0];
 
@@ -64,7 +61,6 @@ describe('overlay chat GIF placement', () => {
     expect(clampOverlayStyle({ ...DEFAULT_OVERLAY_STYLE, gifScale: 9 }).gifScale).toBe(OVERLAY_LIMITS.gifScale.max);
     expect(clampOverlayStyle({ ...DEFAULT_OVERLAY_STYLE, gifScale: 0.1 }).gifScale).toBe(OVERLAY_LIMITS.gifScale.min);
     expect(clampOverlayStyle({ ...DEFAULT_OVERLAY_STYLE, gifScale: Number.NaN }).gifScale).toBe(1);
-    // The old renderer drew exactly 8em x emote size; 1 changes nothing.
     expect(DEFAULT_OVERLAY_STYLE.gifScale).toBe(1);
   });
 

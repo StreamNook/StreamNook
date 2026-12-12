@@ -46,7 +46,6 @@ const Toggle = ({ enabled, onChange }: { enabled: boolean; onChange: () => void 
 const HighlightAppearanceSettings = ({ livePreview = false }: { livePreview?: boolean } = {}) => {
   const settings = useAppStore((s) => s.settings);
   const { updateSettings } = useAppStore.getState();
-  // Only a build that draws a chat scrollbar has marks to set (Rust client capabilities).
   const caps = useClientCapabilities();
   const appearance = settings.chat_highlights?.appearance ?? {};
   const displayStyle: HighlightDisplayStyle = appearance.display_style ?? 'standard';

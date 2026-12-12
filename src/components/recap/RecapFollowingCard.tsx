@@ -1,9 +1,7 @@
 // The Recap card on Following (Twitch or All filter), above the loading,
-// empty and list states (D11). Rust's home snapshot says when and for which
-// year. Open Recap opens the story; the X saves the close at once and leaves a
-// "Recap hidden." row with Undo in its place (X4-m10, V5-M2), kept while the
-// push clears the card, and gone when Following unmounts or the Twitch account
-// changes (V6-m5).
+// empty and list states. Rust's home snapshot says when and for which year.
+// The X saves the close at once and leaves a "Recap hidden." row with Undo in
+// its place, gone when Following unmounts or the Twitch account changes.
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { X } from 'lucide-react';
@@ -24,7 +22,6 @@ export default function RecapFollowingCard() {
   const [failed, setFailed] = useState<{ year: number; text: string } | null>(null);
 
   if (userId === null) return null;
-  // The row belongs to the account that pressed X; any other account never sees it.
   const row = hidden !== null && hidden.userId === userId ? hidden : null;
 
   const hide = (year: number) => {

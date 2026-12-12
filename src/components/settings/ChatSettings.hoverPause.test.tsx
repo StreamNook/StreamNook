@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// Run with: npm test
-//
 // SN-299 in Settings > Chat > Chat Behavior: the Hover pause switch and its
 // Resume after line (desktop only), and the rows of that section writing one
 // path each through a draft that settles by its own write number.

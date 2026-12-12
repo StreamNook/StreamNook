@@ -76,8 +76,6 @@ export function boundsFor(now: Date): Bounds {
   return { ms, labels };
 }
 
-/** Whether two sets of bounds are the same values (bounds keep their
- *  identity until their values change, so a list does not ask again). */
 export function sameBounds(a: Bounds, b: Bounds): boolean {
   return (
     a.ms.length === b.ms.length &&
@@ -87,12 +85,9 @@ export function sameBounds(a: Bounds, b: Bounds): boolean {
   );
 }
 
-/** Ms from `now` to the next local midnight, when the bounds move on. */
 export function msToNextDay(now: Date): number {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime();
 }
-
-// ---------------------------------------------------------------- layout
 
 export const LATEST_HEIGHT = 112;
 export const HEADER_HEIGHT = 34;
@@ -102,21 +97,16 @@ export const ROW_HEIGHT = { modal: 76, screen: 80 } as const;
 export type ListItem = { kind: 'latest' } | { kind: 'header'; label: string; count: number } | { kind: 'row'; row: number };
 
 export interface Layout {
-  /** Items in the list. */
   count: number;
   item(i: number): ListItem;
   size(i: number): number;
   /** The item showing matched song `row` (row 0 is the Latest card when it shows). */
   itemOfRow(row: number): number;
-  /** The list's whole height. */
   total(): number;
-  /** Where item `i` starts, from the list's top. */
   offset(i: number): number;
-  /** The item at `px` from the list's top. */
   itemAt(px: number): number;
 }
 
-/** A run of rows, under a header or not, and where it starts. */
 interface Segment {
   label: string | null;
   rowStart: number;
@@ -125,7 +115,6 @@ interface Segment {
   offsetStart: number;
 }
 
-/** The last segment whose `key` is at or before `v` (segments are sorted). */
 function segmentAt(segments: Segment[], v: number, key: (s: Segment) => number): number {
   let lo = 0;
   let hi = segments.length - 1;
@@ -235,8 +224,6 @@ export function anchorDelta(before: Layout, after: Layout, row: number): number 
   return after.offset(after.itemOfRow(row)) - before.offset(before.itemOfRow(row));
 }
 
-// ---------------------------------------------------------------- held changes
-
 /**
  * Changes held while the list is scrolled away from its top. A song filed to
  * the top (new, or heard again) would move every row on screen down, and its
@@ -287,15 +274,12 @@ export function holdChange(held: HeldChanges, change: SongHistoryChange, scrolle
   return { held: { ...held, more: true }, apply: false };
 }
 
-/** The pill pressed, or the list back at its top: apply what waits. */
 export function releaseHeld(held: HeldChanges): HeldStep {
   return { held: NOTHING_HELD, apply: held.filed.length > 0 || held.more };
 }
 
-/** Songs the pill counts. */
 export const heldCount = (held: HeldChanges): number => held.filed.length;
 
-/** The list's first row, before and after a change, as far as it matters here. */
 export interface TopRow {
   key: string;
   last_ms: number;

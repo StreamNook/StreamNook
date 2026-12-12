@@ -1,8 +1,5 @@
-// One inbox view for a desktop surface (the island, MultiChat's Mentions
-// mode): Rust's `get_inbox_view` a page at a time, read again whenever Rust
-// says something in it changed. Rust owns the rows, their read state and the
-// counts; this keeps the loaded pages, and lets the surface show the viewer's
-// change at once while Rust confirms it.
+// One inbox view for a desktop surface (the island, MultiChat's Mentions mode):
+// Rust's `get_inbox_view` a page at a time. Rust owns the rows, read state and counts.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -18,9 +15,7 @@ import {
 import type { InboxFilterId, InboxItem, InboxSurface, InboxViewPayload } from '../../types';
 
 export const INBOX_PAGE = 20;
-/** `get_inbox_view` caps a page here. */
 export const INBOX_PAGE_MAX = 200;
-/** Changes come in bursts in a busy chat, so they are gathered for a moment. */
 const RELOAD_DELAY_MS = 120;
 const RELOAD_EVENTS = [
   MENTION_INBOX_CHANGED_EVENT,
@@ -33,14 +28,11 @@ const RELOAD_EVENTS = [
 export interface InboxViewState {
   rows: InboxItem[];
   hasMore: boolean;
-  /** The first answer came back (or failed). */
   loaded: boolean;
-  /** The next older page, when there is one. Answers whether it added rows:
-   *  false when the read failed or held nothing new. */
+  /** Answers whether it added rows: false when the read failed or held nothing new. */
   loadOlder: () => Promise<boolean>;
-  /** Show the viewer's change at once; the next read from Rust replaces it. */
+  /** The next read from Rust replaces the change. */
   patch: (fn: (rows: InboxItem[]) => InboxItem[]) => void;
-  /** Rust's chips for this inbox, in order, with their unread counts. */
   chips: InboxViewPayload['chips'];
 }
 
@@ -69,8 +61,6 @@ export function useInboxView(surface: InboxSurface, enabled: boolean, filter: In
     loadedCount.current = Math.max(INBOX_PAGE, rows.length);
   }, [rows.length]);
 
-  // The first pages again, as many as are loaded, after every change Rust
-  // reports (a new mention or whisper, a read, a removal, an account switch).
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
@@ -99,7 +89,6 @@ export function useInboxView(surface: InboxSurface, enabled: boolean, filter: In
       if (timer) clearTimeout(timer);
       timer = setTimeout(reload, RELOAD_DELAY_MS);
     };
-    // Another chip starts from its first page.
     loadedCount.current = INBOX_PAGE;
     reload();
     const unlistens = RELOAD_EVENTS.map((name) => listen(name, schedule));
@@ -114,7 +103,6 @@ export function useInboxView(surface: InboxSurface, enabled: boolean, filter: In
 
   const loadOlder = useCallback((): Promise<boolean> => {
     if (!enabled || !hasMore || !cursor.current) return Promise.resolve(false);
-    // One already coming: the list changes when it lands.
     if (loadingOlder.current) return Promise.resolve(true);
     loadingOlder.current = true;
     return invoke<InboxViewPayload>('get_inbox_view', { filter, surface, cursor: cursor.current, limit: INBOX_PAGE })

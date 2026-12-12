@@ -1,9 +1,7 @@
-// The title bar drops button's hover card: what you are earning, drawn as the
-// thing itself. The reward's own picture (a badge fitted on its tile, an item
-// filling it), what kind of reward it is and the game, then the progress with
-// the time still to go, the campaign's rewards as a strip with the one being
-// earned lit, and when the campaign ends. Sources send what they have; the
-// rest comes from the app's last Drops page model (dropPreview.ts).
+// The title bar drops button's hover card: what you are earning, drawn as the thing itself.
+// The reward's picture, its kind and game, the progress with time to go, the campaign's rewards
+// as a strip with the earned one lit, and when it ends. Sources send what they have; the rest
+// comes from the app's last Drops page model (dropPreview.ts).
 import { useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { CaretRight } from 'phosphor-react';
@@ -67,7 +65,6 @@ export function DropsPreviewCard({ drop: sent, channelName, percent }: Props) {
 
   const tiers = drop.tiers ?? [];
   const current = currentTierIndex(drop);
-  // Keep the lit tier in view when there are more than fit.
   const start = tiers.length <= MAX_TIERS ? 0 : Math.min(Math.max(0, current - 2), tiers.length - MAX_TIERS);
   const shownTiers = tiers.slice(start, start + MAX_TIERS);
 

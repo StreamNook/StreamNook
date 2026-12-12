@@ -45,7 +45,6 @@ import { LiveAlertChannelsModal } from './LiveAlertChannelsModal';
 void loadAlertTypes();
 void loadNoticeTypes();
 
-// The operating system's name for its own notifications.
 const SYSTEM_NAME = IS_MAC ? 'macOS' : IS_LINUX ? 'desktop' : 'Windows';
 
 // How long the page waits for that list before it draws without it. The list
@@ -54,8 +53,6 @@ const SYSTEM_NAME = IS_MAC ? 'macOS' : IS_LINUX ? 'desktop' : 'Windows';
 const ALERT_TYPES_WAIT_MS = 1200;
 const IS_WINDOWS_DESKTOP = !IS_MAC && !IS_LINUX;
 
-// What each type's notification does on desktop beyond its one-line detail,
-// behind the row's help glyph.
 const TYPE_HELP: Record<string, string> = {
   live: 'The moment it starts streaming. Clicking it opens the stream.',
   favorite_live: 'Even a favorite you do not follow on Twitch. Clicking it opens the stream.',
@@ -88,7 +85,6 @@ const TOAST_ANCHORS: { value: ToastPosition; col: number; row: number; label: st
   { value: 'bottom-right', col: 3, row: 3, label: 'Bottom right' },
 ];
 
-// Edge-spacing slider bounds, shared with the visualization math below.
 const EDGE_OFFSET_MIN = 8;
 const EDGE_OFFSET_MAX = 200;
 // How far (px) the selected slot lifts toward center across the full spacing
@@ -117,15 +113,12 @@ const ToastPositionPicker = ({
     <div className="flex items-center gap-4">
       <div className="glass-input rounded-lg p-2.5" style={{ width: 200 }}>
         <div className="relative grid grid-cols-3 grid-rows-3 gap-1" style={{ aspectRatio: '16 / 10' }}>
-          {/* faint screen-center marker so the box reads as a screen */}
           <div className="col-start-2 row-start-2 flex items-center justify-center">
             <span className="block w-1 h-1 rounded-full bg-textMuted/30" />
           </div>
           {TOAST_ANCHORS.map((anchor) => {
             const active = value === anchor.value;
             const anchorLabel = labelFor(anchor);
-            // Top anchors lift downward (away from the top edge), bottom anchors
-            // lift upward; only the selected slot moves, mirroring edge spacing.
             const isTop = anchor.row === 1;
             const lift = travelFraction * PICKER_MAX_TRAVEL * (isTop ? 1 : -1);
             return (
@@ -140,9 +133,6 @@ const ToastPositionPicker = ({
                     active ? 'bg-accent/10' : 'hover:bg-glass'
                   }`}
                 >
-                  {/* Every spot shows a toast-shaped slot so the available choices
-                      are obvious at rest; the selected one fills with accent and
-                      lifts off its edge to preview the current edge spacing. */}
                   <span
                     style={active ? { transform: `translateY(${lift}px)` } : undefined}
                     className={`block rounded-[3px] border transition-all ${
@@ -165,7 +155,6 @@ const ToastPositionPicker = ({
   );
 };
 
-// Shows a sample system notification ("Try one" lines).
 const TryButton = ({ onClick }: { onClick: () => void }) => {
   const t = useT();
   return (
@@ -195,8 +184,6 @@ const NotificationsSettings = () => {
   // macOS asks before StreamNook's first system notification; elsewhere this
   // is granted and never read.
   const { permission, ask } = useSystemNotifyPermission();
-  // Brief green flash on press, used as the Test button's feedback instead of a
-  // text/width swap. See handleTestNotification + the button's className.
   const [testFlash, setTestFlash] = useState(false);
   const [channelsOpen, setChannelsOpen] = useState(false);
 
@@ -279,7 +266,6 @@ const NotificationsSettings = () => {
     updateSettings({ ...settings, mentions: { ...mentions, ...updates } });
   };
   const mutedChats = mentions.muted_channels ?? [];
-  // A platform mark only where platforms mix in the list.
   const mutedMixed = new Set(mutedChats.map((r) => parseKey(r).provider)).size > 1;
 
   // Dev builds only. Gift subs arrive days apart, so there is otherwise no
@@ -312,8 +298,6 @@ const NotificationsSettings = () => {
     }
   };
 
-  // A sample channel points or prediction notification as the system shows
-  // it, with the extras turned on above. Sample numbers; nothing is spent.
   const handleTestPoints = async (kind: 'one' | 'prediction') => {
     try {
       await invoke('test_points_notification', { kind });
@@ -327,8 +311,6 @@ const NotificationsSettings = () => {
     // Played inside the press itself: a gesture-started sound plays under any
     // webview's audio policy, and it plays even if the sample fails to send.
     playTestNotificationSound(liveNotifications);
-    // Snap to green, then let it fade back to the glass surface (the fade-back
-    // lives on the glass-button class transition). Brief hold so it reads as a flash.
     setTestFlash(true);
     setTimeout(() => setTestFlash(false), 150);
     try {
@@ -694,11 +676,6 @@ const NotificationsSettings = () => {
               control={
                 <button
                   onClick={handleTestNotification}
-                  // Frosted glass-button (bevel + accent-tinted surface) to match
-                  // the rest of the app, not the old flat accent fill. Press
-                  // feedback is a subtle green flash: an inline green snaps on
-                  // (transition: none), then the glass-button's own transition
-                  // fades it back to the surface color.
                   className="glass-button flex items-center gap-2 px-4 py-2 rounded-lg text-textPrimary text-sm font-medium"
                   style={testFlash ? { backgroundColor: 'color-mix(in srgb, var(--color-success) 50%, var(--glass-under, transparent))', transition: 'none' } : undefined}
                 >

@@ -4,8 +4,6 @@
 // rows and their switches), the badge tiers (badgeTierOrder.json, read by
 // TS and Rust) and Rust's THIRD_PARTY_ORDER (the identity bundle's wire order
 // and the profile groups). A provider added to one of them alone fails here.
-// Fails without the change: BADGE_PROVIDERS is not exported and has no
-// partner list.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';

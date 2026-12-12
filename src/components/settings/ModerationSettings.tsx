@@ -44,7 +44,6 @@ function edgeOf(slider: unknown, line: unknown): ModEdge {
 
 const hoverOf = (style: unknown) => style !== 'none';
 
-/** One plain sentence per edge, so the row says what the picked one does. */
 const EDGE_DESCRIPTION: Record<ModEdge, string> = {
   slider: 'Press the dotted handle on a message\'s left edge and drag right: Delete, then longer timeouts, then Ban, which waits for a short pause. Let go to apply. Drag back, move off the message or press Esc to cancel.',
   buttons: 'Delete, a timeout and Ban as small buttons at the start of a message, one click each. Scroll over the timeout to make it longer or shorter.',

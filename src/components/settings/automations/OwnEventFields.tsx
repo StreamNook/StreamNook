@@ -13,7 +13,6 @@ const MAX_CHATS = 25;
 type RewardTrigger = Extract<AutomationTrigger, { kind: 'reward_redeemed' }>;
 type LiveTrigger = Extract<AutomationTrigger, { kind: 'live_change' }>;
 
-/** The words under a P3 trigger with nothing to pick. */
 const OWN_HINTS: Partial<Record<AutomationTrigger['kind'], string>> = {
   follow: 'Acts on each new follower of your channel.',
   poll_started: 'Acts when you start a poll in your channel.',
@@ -107,7 +106,6 @@ function RewardPicker({
   );
 }
 
-/** When fields of the four own-channel triggers (follow, reward, poll, prediction). */
 export function OwnEventFields({
   trigger,
   ownerId,
@@ -127,7 +125,6 @@ export function OwnEventFields({
   return hint ? <p className={HINT}>{hint}</p> : null;
 }
 
-/** "A channel goes live or offline": which of the two. */
 export function LiveChangeFields({ trigger, onChange }: { trigger: LiveTrigger; onChange: (next: AutomationTrigger) => void }) {
   return (
     <Field label="When it">

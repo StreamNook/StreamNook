@@ -1,13 +1,8 @@
-// Settings > Chat's pinned chat preview (unlabelled: it is simply chat). Rust
-// builds each scene's rows from real Twitch chat lines through the path a live
-// line takes (services/chat_preview.rs: parse, your rules, the row view), and
-// the REAL chat row (ChatMessage) draws them inside the same column chat uses.
-// So a cheer, a raid, an emote or a reply looks here exactly as chat draws it,
-// and every setting shows the moment it is saved. The rows follow the section
-// being read (names and badges, events, mentions, links, emotes, hidden
-// messages, highlights). The made-up chatters' 7TV cosmetics (not part of a
-// chat line) come from the overlay builder's samples through
-// PreviewChattersContext, never the chat-user store real chat completes from.
+// Settings > Chat's pinned chat preview. Rust builds each scene's rows through
+// the path a live line takes (services/chat_preview.rs), and the REAL chat row
+// draws them, so every setting shows exactly as chat draws it the moment it is
+// saved. The made-up chatters' 7TV cosmetics come from the overlay builder's
+// samples through PreviewChattersContext, never the chat-user store.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ScrollbarMarks } from '../chat/ScrollbarMarks';
 import { collectMarks, FALLBACK_MARK_KINDS } from '../chat/scrollbarMarkLayout';
@@ -44,7 +39,6 @@ import { useChatTopStack } from '../chat/chatTopStack';
 
 type Moderation = { type: 'timeout' | 'ban' | 'deleted'; duration?: number };
 
-/** Rust's answer (services/chat_preview.rs PreviewChat). */
 interface PreviewChat {
   rows: BackendChatMessage[];
   poll: PollView | null;
@@ -314,7 +308,6 @@ export function LiveChatPreview({
       ),
     [rows, marksOn, markKinds],
   );
-  // Like chat, the list sits on its newest line.
   const scrollerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {

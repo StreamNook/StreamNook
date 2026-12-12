@@ -12,62 +12,47 @@ import { Logger } from '../../utils/logger';
 import { claimLabel, dropPercent, dropRequirementText, obtainsContainer, twitchProgressLine } from '../../utils/dropRequirement';
 import { WATCHED_LINK_TO_CLAIM } from '../../stores/watchDropsStore';
 import { InventoryStalePill } from './InventoryStalePill';
-// Helper to check if a drop is collectible
-// Uses the is_collectible field from backend, with fallback to checking required_minutes_watched
-// Also checks inventory data as a secondary source since it has more accurate progress info
 function isDropCollectible(drop: TimeBasedDrop, inventoryItems?: InventoryItem[]): boolean {
-    // If is_collectible is explicitly set, use it
     if (typeof drop.is_collectible === 'boolean') {
         return drop.is_collectible;
     }
-    
-    // Check if required_minutes_watched is set and > 0
+
     if (drop.required_minutes_watched > 0) {
         return true;
     }
-    
-    // Fallback: Check inventory items for this drop's data
+
     // Inventory data often has more accurate required_minutes_watched values
     if (inventoryItems && inventoryItems.length > 0) {
         for (const item of inventoryItems) {
             const inventoryDrop = item.campaign.time_based_drops.find(d => d.id === drop.id);
             if (inventoryDrop) {
-                // Check inventory drop's is_collectible
                 if (typeof inventoryDrop.is_collectible === 'boolean') {
                     return inventoryDrop.is_collectible;
                 }
-                // Check inventory drop's required_minutes_watched
                 if (inventoryDrop.required_minutes_watched > 0) {
                     return true;
                 }
-                // Check inventory drop's progress.required_minutes_watched
                 if (inventoryDrop.progress && inventoryDrop.progress.required_minutes_watched > 0) {
                     return true;
                 }
             }
         }
     }
-    
-    // Check if the drop has progress data with required_minutes
+
     if (drop.progress && drop.progress.required_minutes_watched > 0) {
         return true;
     }
-    
-    // Default: not collectible if we can't determine watch time requirement
+
     return false;
 }
 
-// Helper to check if a campaign is collectible
-// A campaign is collectible if it has at least one collectible time_based_drop
 function isCampaignCollectible(campaign: DropCampaign, inventoryItems?: InventoryItem[]): boolean {
     if (!campaign.time_based_drops || campaign.time_based_drops.length === 0) {
         return false;
     }
-    // Campaign is collectible if ANY of its drops are collectible
     return campaign.time_based_drops.some(drop => isDropCollectible(drop, inventoryItems));
 }
 
-// Get the drop type label for a campaign
 function getCampaignDropType(campaign: DropCampaign, inventoryItems?: InventoryItem[]): { type: 'time' | 'instant' | 'mixed' | 'other' | 'sub'; label: string } {
     if (!campaign.time_based_drops || campaign.time_based_drops.length === 0) {
         return { type: 'other', label: 'Event/Special' };
@@ -87,18 +72,13 @@ function getCampaignDropType(campaign: DropCampaign, inventoryItems?: InventoryI
     }
 }
 
-// "How do I unlock this" text for a reward that can't be earned by watch time.
-// Twitch exposes no structured reason (subscription vs gift vs event), so we infer
-// it from the most reliable signals we DO have. The reward name is often the
-// clearest tell (e.g. "Gifted Sub Drop"), so it's checked first; the campaign
-// description is the next-best source, used verbatim when it carries real text.
-// Falls back to a generic note when nothing is informative.
+// Twitch exposes no structured unlock reason (subscription vs gift vs event), so it is
+// inferred: the reward name first (e.g. "Gifted Sub Drop"), then the campaign description.
 function unlockRequirementText(rewardName?: string, description?: string): string {
     const desc = (description || '').replace(/\s+/g, ' ').trim();
     const haystack = `${rewardName || ''} ${desc}`.toLowerCase();
 
-    // Match a known unlock condition by keyword. Order matters: "gifted sub" is
-    // more specific than a plain sub, and Prime is a distinct sub flavor.
+    // Order matters: "gifted sub" is more specific than a plain sub, and Prime is a distinct sub flavor.
     const mentionsSub = /\bsub(s|scribe|scriber|scription)?\b/.test(haystack);
     if (/\bgift/.test(haystack) && mentionsSub) {
         return 'Gift a subscription in a participating channel to unlock this reward.';
@@ -116,8 +96,6 @@ function unlockRequirementText(rewardName?: string, description?: string): strin
         return 'Follow a participating channel to unlock this reward.';
     }
 
-    // No recognizable condition: show the campaign's own description if it has any
-    // real text, otherwise a generic note.
     if (desc) return desc;
     return "Can't be earned by watching. This reward unlocks through a subscription, gift, or special action for its campaign.";
 }
@@ -173,11 +151,11 @@ function rewardKindLabel(kind: RewardKind): string {
 
 interface GameDetailPanelProps {
     game: UnifiedGame;
-    allGames: UnifiedGame[]; // All games for global drop metadata lookup
+    allGames: UnifiedGame[];
     progress: DropProgress[];
-    completedDrops: CompletedDrop[]; // List of all completed drops from inventory
-    earnedBadgeTitles: Set<string>; // Set of earned badge titles (lowercase) for name-based ownership matching
-    knownBadgeTitles: Set<string>; // Earned + global badge catalog titles (lowercase) for reward-kind labeling
+    completedDrops: CompletedDrop[];
+    earnedBadgeTitles: Set<string>; // lowercase
+    knownBadgeTitles: Set<string>; // lowercase; earned + global badge catalog
     /** Rewards this account cannot earn yet, by drop id, with what they need
      *  first (Rust's DropsOverview.locked_drops). They read like a reward out of
      *  reach: dimmed, no bar, after the rest, never in progress or ready. */
@@ -189,17 +167,14 @@ interface GameDetailPanelProps {
     onClose: () => void;
     onStopAutomation: () => void;
     onClaimDrop: (dropId: string, dropInstanceId?: string) => void;
-    onWatchChannel: (channelLogin: string, streamInfo?: TwitchStream) => void; // open a channel in the player to watch (native earn)
+    onWatchChannel: (channelLogin: string, streamInfo?: TwitchStream) => void;
 }
 
-// Helper to merge progress from inventory into campaigns
-// This ensures we show the most accurate progress data even if the progress array doesn't have it
 export function mergeProgressFromInventory(
     campaign: DropCampaign,
     inventoryItems: InventoryItem[],
     progressArray: DropProgress[]
 ): DropCampaign {
-    // Find matching inventory item for this campaign
     const inventoryItem = inventoryItems.find(item => 
         item.campaign.id === campaign.id ||
         item.campaign.name.toLowerCase() === campaign.name.toLowerCase()
@@ -207,9 +182,8 @@ export function mergeProgressFromInventory(
     
     if (!inventoryItem) return campaign;
     
-    // Merge progress from inventory into each drop
     const mergedDrops = campaign.time_based_drops.map(drop => {
-        // First check progress array (real-time updates take priority)
+        // Real-time progress updates take priority over inventory
         const progressEntry = progressArray.find(p => p.drop_id === drop.id);
         if (progressEntry) {
             return {
@@ -218,19 +192,16 @@ export function mergeProgressFromInventory(
             };
         }
         
-        // Then check inventory item for this drop's progress
         const inventoryDrop = inventoryItem.campaign.time_based_drops.find(d => d.id === drop.id);
         if (inventoryDrop?.progress) {
             return {
                 ...drop,
                 progress: inventoryDrop.progress,
-                // Also copy over required_minutes_watched from inventory if our drop has 0
                 required_minutes_watched: drop.required_minutes_watched || inventoryDrop.required_minutes_watched,
                 is_collectible: drop.is_collectible ?? (inventoryDrop.required_minutes_watched > 0),
             };
         }
         
-        // Use existing drop progress or keep as-is
         return drop;
     });
     
@@ -308,7 +279,6 @@ export default function GameDetailPanel({
         const r = pickResolverRef.current; pickResolverRef.current = null;
         r?.(null);
     };
-    // Merge inventory progress into active campaigns for accurate display
     const campaignsWithMergedProgress = game.active_campaigns.map(campaign =>
         mergeProgressFromInventory(campaign, game.inventory_items, progress)
     );
@@ -427,8 +397,8 @@ export default function GameDetailPanel({
         // A subscription reward is a drop to earn too, just not by watching.
         if ((drop.required_subs ?? 0) > 0) return true;
         const required = dp?.required_minutes_watched || drop.required_minutes_watched || 0;
-        if (required <= 0) return false; // reward isn't earned by watching
-        return (dp?.current_minutes_watched || 0) < required; // not yet 100% → still earnable
+        if (required <= 0) return false;
+        return (dp?.current_minutes_watched || 0) < required;
     };
 
     const incompleteCampaigns = listedCampaigns.filter(campaign =>
@@ -444,39 +414,30 @@ export default function GameDetailPanel({
         return !campaign.time_based_drops.some(isDropEarnable);
     });
     const earnableCampaignCount = incompleteCampaigns.length + completedCampaigns.length;
-    // Check if automation this game
-    // Use current_drop.game_name OR current_channel.game_name as fallback (current_drop may not be set immediately)
+    // current_drop may not be set immediately, so current_channel.game_name is the fallback
     const isProgressingThisGame = dropProgress?.active && (
         dropProgress.current_drop?.game_name?.toLowerCase() === game.name?.toLowerCase() ||
         dropProgress.current_channel?.game_name?.toLowerCase() === game.name?.toLowerCase()
     );
 
-    // Transform box art URL to higher resolution
-    // GQL API returns URLs with fixed dimensions (e.g., "52x72"), not placeholders
-    // Helix API returns URLs with {width}x{height} placeholders
-    // We need to handle both cases
+    // GQL returns fixed dimensions (e.g. "52x72"), Helix returns {width}x{height} placeholders
     const getHighResBoxArt = (url: string | undefined): string => {
         if (!url) return 'https://static-cdn.jtvnw.net/ttv-static/404_boxart-288x384.jpg';
 
-        // If URL has placeholders (Helix style), replace them
         if (url.includes('{width}') && url.includes('{height}')) {
             return url.replace('{width}', '288').replace('{height}', '384');
         }
 
-        // If URL has fixed dimensions (GQL style), replace them with high res
-        // Pattern: -WIDTHxHEIGHT.jpg or -WIDTHxHEIGHT.png
         const fixedDimensionPattern = /-\d+x\d+\.(jpg|png|jpeg|webp)/i;
         if (fixedDimensionPattern.test(url)) {
             return url.replace(fixedDimensionPattern, '-288x384.$1');
         }
 
-        // Fallback: return as-is
         return url;
     };
 
     const boxArtUrl = getHighResBoxArt(game.box_art_url);
 
-    // Calculate automation progress for this game
     let collectProgress = 0;
     let collectDropName = '';
 
@@ -512,15 +473,12 @@ export default function GameDetailPanel({
     return (
         <>
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
-            {/* Backdrop */}
             <div
                 className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
                 onClick={onClose}
             />
 
-            {/* Centered modal shell. Matches the app's modal primitive (cf. ChannelPickerModal). */}
             <div className="relative w-full max-w-lg max-h-[85vh] bg-background rounded-xl shadow-2xl border border-borderLight overflow-hidden flex flex-col animate-in fade-in zoom-in-95 duration-200">
-                {/* Header */}
                 <div className="flex items-start gap-3 px-5 py-4 border-b border-borderSubtle bg-backgroundSecondary">
                     <img
                         src={boxArtUrl}
@@ -575,14 +533,10 @@ export default function GameDetailPanel({
                     </button>
                 </div>
 
-                {/* Content - Scrollable */}
                 <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-6">
-                    {/* Rewards showcase: every reward this game's active campaigns offer, with your progress */}
                     {(() => {
                         const seen = new Set<string>();
                         const rewards = campaignsWithMergedProgress
-                            // Keep each drop paired with its campaign description so a locked
-                            // reward's tooltip can explain how it's actually earned.
                             .flatMap(c => c.time_based_drops.map(drop => ({ drop, campaignDescription: c.description })))
                             // Getting a ball is not a reward; its unlock tier shows it.
                             .filter(({ drop }) => !obtainsContainer(drop))
@@ -666,9 +620,6 @@ export default function GameDetailPanel({
                                     isCollectible,
                                     isEarnable,
                                     kind: getRewardKind(benefit, knownBadgeTitles),
-                                    // Only locked, unearned rewards need a "how to unlock" hint.
-                                    // The reward name is the strongest signal (e.g. "Gifted Sub Drop"),
-                                    // with the campaign description as the fallback source.
                                     requirement: !isCollectible && !isClaimed && !isReady && !locked
                                         ? dropRequirementText(drop) ?? unlockRequirementText(benefit?.name || drop.name, campaignDescription)
                                         : null,
@@ -819,25 +770,18 @@ export default function GameDetailPanel({
                         );
                     })()}
 
-                    {/* Currently Automation Section - Shows ONLY drops from the specific campaign being collected */}
                     {(() => {
-                        // Get the current campaign being collected (from dropProgress)
                         const currentCampaignName = dropProgress?.current_campaign;
-                        
-                        // Get ALL drops from this game's campaigns
+
                         const dropsFromCampaigns = game.active_campaigns.flatMap(c => c.time_based_drops);
 
-                        // ALSO get drops from inventory_items (which updates immediately with progress)
-
+                        // inventory_items updates immediately with progress
                         const dropsFromInventory = game.inventory_items.flatMap(item =>
                             item.campaign.time_based_drops
                         );
 
-                        // Combine drops from both sources for lookup
                         const allDropsForGame = [...dropsFromCampaigns, ...dropsFromInventory];
 
-                        // Build a LOCAL map: drop_id -> { drop, campaignName }
-                        // Include campaign name so we can filter by specific campaign
                         const localDropMap = new Map<string, { drop: typeof dropsFromCampaigns[0]; campaignName: string }>();
                         game.active_campaigns.forEach(campaign => {
                             campaign.time_based_drops.forEach(drop => {
@@ -850,17 +794,14 @@ export default function GameDetailPanel({
                             });
                         });
 
-                        // Build a GLOBAL drop map from ALL games' campaigns and inventory
-                        // This allows us to find metadata for drops we're automation that aren't in the current game's data
+                        // Covers drops being earned that are not in this game's own data
                         const globalDropMap = new Map<string, { drop: typeof allDropsForGame[0]; gameName: string; campaignName: string }>();
                         allGames.forEach(g => {
-                            // From active campaigns
                             g.active_campaigns.forEach(campaign => {
                                 campaign.time_based_drops.forEach(drop => {
                                     globalDropMap.set(drop.id, { drop, gameName: g.name, campaignName: campaign.name });
                                 });
                             });
-                            // From inventory items
                             g.inventory_items.forEach(item => {
                                 item.campaign.time_based_drops.forEach(drop => {
                                     globalDropMap.set(drop.id, { drop, gameName: g.name, campaignName: item.campaign.name });
@@ -870,7 +811,6 @@ export default function GameDetailPanel({
 
 
 
-                        // DEBUG: Log all IDs for comparison
                         Logger.debug('[GameDetailPanel] Game:', game.name);
                         Logger.debug('[GameDetailPanel] Current campaign being collected:', currentCampaignName);
                         Logger.debug('[GameDetailPanel] Drops from this game:', localDropMap.size);
@@ -878,30 +818,22 @@ export default function GameDetailPanel({
                         Logger.debug('[GameDetailPanel] All progress entries:', progress.length);
                         Logger.debug('[GameDetailPanel] Progress drop_ids:', progress.map(p => p.drop_id));
 
-                        // Filter progress entries that are actively being collected:
-                        // - Has some progress (current_minutes > 0)
-                        // - NOT yet 100% complete (still automation)
-                        // - NOT claimed
-                        // Drops at 100% go to "Your Collection" section instead
+                        // Drops at 100% go to "Your Collection" instead
                         const _totalMinutesWatched = progress.filter(p =>
                             p.current_minutes_watched > 0 &&
                             !p.is_claimed &&
                             // Minutes Twitch shows on a stage not earnable yet go nowhere.
                             !lockedDrops[p.drop_id] &&
-                            p.current_minutes_watched < p.required_minutes_watched // Not yet 100%
+                            p.current_minutes_watched < p.required_minutes_watched
                         );
 
-                        // ONLY show progress for drops that belong to the SPECIFIC CAMPAIGN being collected
-                        // This prevents showing drops from other campaigns in the same game
                         const progressForThisGame = _totalMinutesWatched.filter(p => {
-                            // First check if this drop belongs to this game
                             const localLookup = localDropMap.get(p.drop_id);
                             const globalLookup = globalDropMap.get(p.drop_id);
                             
                             const belongsToThisGame = localLookup || (globalLookup && globalLookup.gameName === game.name);
                             if (!belongsToThisGame) return false;
                             
-                            // If we know what campaign is being collected, filter to ONLY that campaign's drops
                             if (currentCampaignName) {
                                 const dropCampaignName = localLookup?.campaignName || globalLookup?.campaignName;
                                 if (dropCampaignName && dropCampaignName !== currentCampaignName) {
@@ -915,14 +847,11 @@ export default function GameDetailPanel({
 
                         Logger.debug('[GameDetailPanel] Active progress entries for current campaign:', progressForThisGame.length);
 
-                        // Map each progress entry to its drop object (for benefit image/name)
                         const dropsWithProgress = progressForThisGame.map(dropProg => {
-                            // First try local map (current game), then fall back to global map
                             const localLookup = localDropMap.get(dropProg.drop_id);
                             const globalLookup = globalDropMap.get(dropProg.drop_id);
 
                             if (localLookup) {
-                                // Found in current game's data
                                 const { drop: localDrop } = localLookup;
                                 const benefitImage = localDrop.benefit_edges?.[0]?.image_url || '';
                                 const benefitName = localDrop.benefit_edges?.[0]?.name || localDrop.name;
@@ -936,7 +865,6 @@ export default function GameDetailPanel({
                                     hasDropObject: true,
                                 };
                             } else if (globalLookup) {
-                                // Found in another game's data
                                 const { drop: globalDrop, gameName: dropGameName } = globalLookup;
                                 const benefitImage = globalDrop.benefit_edges?.[0]?.image_url || '';
                                 const benefitName = globalDrop.benefit_edges?.[0]?.name || globalDrop.name;
@@ -950,8 +878,6 @@ export default function GameDetailPanel({
                                     hasDropObject: true,
                                 };
                             } else {
-                                // Progress exists but no matching drop object found anywhere
-                                // Show fallback UI with just the progress data
                                 Logger.debug('[GameDetailPanel] ✗ No drop match for:', dropProg.drop_id);
                                 return {
                                     dropId: dropProg.drop_id,
@@ -966,11 +892,8 @@ export default function GameDetailPanel({
 
                         Logger.debug('[GameDetailPanel] Final drops with progress:', dropsWithProgress.length, 'matched:', dropsWithProgress.filter(d => d.hasDropObject).length);
 
-                        // Only show "Currently Automation" section if we are actually automation THIS specific game
-                        // This prevents showing the automation UI when viewing a different game's panel
                         if (!isProgressingThisGame) return null;
 
-                        // Don't show section if no drops with progress for this game
                         if (dropsWithProgress.length === 0) return null;
 
                         return (
@@ -1001,7 +924,6 @@ export default function GameDetailPanel({
                                     )}
                                 </div>
 
-                                {/* Show ALL drops with active progress */}
                                 {dropsWithProgress.length > 0 ? (
                                     <div className="space-y-2">
                                         {dropsWithProgress.map(({ dropId, progress: dropProg, benefitImage, benefitName }) => {
@@ -1014,7 +936,6 @@ export default function GameDetailPanel({
                                                     key={dropId}
                                                     className="flex items-center gap-3 p-2 rounded-lg bg-background/50 border border-success/20"
                                                 >
-                                                    {/* Benefit Image */}
                                                     <div className="relative shrink-0">
                                                         {benefitImage ? (
                                                             <img
@@ -1029,7 +950,6 @@ export default function GameDetailPanel({
                                                         )}
                                                     </div>
 
-                                                    {/* Drop Info */}
                                                     <div className="flex-1 min-w-0">
                                                         <Tooltip content={benefitName} delay={300} side="top">
                                                             <span className="text-xs font-medium text-textPrimary truncate block">
@@ -1087,7 +1007,6 @@ export default function GameDetailPanel({
                         );
                     })()}
 
-                    {/* Active Campaigns Section */}
                     {incompleteCampaigns.length > 0 && (
                         <div>
                             <h4 className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary mb-3">
@@ -1118,7 +1037,6 @@ export default function GameDetailPanel({
                         </div>
                     )}
 
-                    {/* Completed Campaigns Section */}
                     {completedCampaigns.length > 0 && (
                         <div>
                             <h4 className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-textPrimary mb-3">
@@ -1149,7 +1067,6 @@ export default function GameDetailPanel({
                         </div>
                     )}
 
-                    {/* No Active Campaigns */}
                     {game.active_campaigns.length === 0 && (
                         <div className="glass-panel p-6 text-center border border-dashed border-borderLight">
                             <Gift size={32} className="mx-auto text-textSecondary opacity-40 mb-2" />
@@ -1159,45 +1076,32 @@ export default function GameDetailPanel({
                         </div>
                     )}
 
-                    {/* Your Collection - Shows ONLY completed drops (100% watched) from inventory */}
                     {(() => {
-                        // Find completed drops (100% watched) - NOT in-progress
                         const localCompletedDrops: Array<{
                             dropId: string;
                             dropInstanceId?: string;
                             benefitImage: string;
                             benefitName: string;
                             isClaimed: boolean;
-                            isCollectible: boolean; // Track if this drop can be collected (time-based)
+                            isCollectible: boolean;
                         }> = [];
 
-                        // Track which drops we've added to avoid duplicates
                         const addedDropIds = new Set<string>();
 
-                        // DEBUG: Log what we're receiving
-
-
-                        // 1. Check inventory_items for completed/claimed drops
-                        // Each inventory item has its own progress data
                         game.inventory_items.forEach(item => {
 
 
                             item.campaign.time_based_drops.forEach((drop, dropIndex) => {
-                                // Check if this drop has internal progress data showing it's complete
                                 const dropProgress = drop.progress;
 
-                                // DEBUG: Log each drop's progress
                                 Logger.debug(`[Your Collection] Drop ${dropIndex}:`, drop.id, drop.name);
                                 Logger.debug('  - progress:', dropProgress);
                                 Logger.debug('  - drop.required_minutes_watched:', drop.required_minutes_watched);
 
-                                // Check completion using multiple methods:
-                                // 1. Progress field shows 100%
                                 const isCompleteByProgress = dropProgress &&
                                     dropProgress.current_minutes_watched >= dropProgress.required_minutes_watched &&
                                     dropProgress.required_minutes_watched > 0;
 
-                                // 2. Progress field shows 100% using drop's required minutes (fallback)
                                 const isCompleteByDropMinutes = dropProgress &&
                                     dropProgress.current_minutes_watched >= drop.required_minutes_watched &&
                                     drop.required_minutes_watched > 0;
@@ -1205,12 +1109,10 @@ export default function GameDetailPanel({
                                 const isComplete = isCompleteByProgress || isCompleteByDropMinutes;
                                 const isClaimed = dropProgress?.is_claimed || false;
 
-                                // Also check if claimed based on claimed_drops count
                                 const isClaimedByIndex = dropIndex < item.claimed_drops;
 
                                 Logger.debug('  - isComplete:', isComplete, 'isClaimed:', isClaimed, 'isClaimedByIndex:', isClaimedByIndex);
 
-                                // Include if: (a) complete based on progress, or (b) claimed based on index
                                 if (isComplete || (dropProgress?.is_claimed === true)) {
                                     if (!addedDropIds.has(drop.id)) {
                                         addedDropIds.add(drop.id);
@@ -1228,9 +1130,6 @@ export default function GameDetailPanel({
                             });
                         });
 
-                        // 2. Check progress array for any additional completed drops
-                        // (in case progress data is more up-to-date than inventory)
-                        // Build a set of valid drop IDs for this game
                         const gameDropIds = new Set<string>();
                         const dropInfoMap = new Map<string, { benefitImage: string; benefitName: string }>();
 
@@ -1241,7 +1140,6 @@ export default function GameDetailPanel({
                             });
                         });
 
-                        // 3. ALSO check active campaigns for completed drops (100% or claimed in current session)
                         game.active_campaigns.forEach(campaign => {
                             campaign.time_based_drops.forEach(drop => {
                                 gameDropIds.add(drop.id);
@@ -1249,7 +1147,6 @@ export default function GameDetailPanel({
                                     dropInfoMap.set(drop.id, collectionFace(drop, drop.progress));
                                 }
                                 
-                                // If this drop is complete or claimed, add it to the collection
                                 if (!addedDropIds.has(drop.id)) {
                                     const dropProgress = drop.progress || progress.find(p => p.drop_id === drop.id);
                                     if (dropProgress) {
@@ -1273,19 +1170,14 @@ export default function GameDetailPanel({
                             });
                         });
 
-                        // 4. ALSO check for drops completed via benefit ID matching (from backend completedDrops)
-                        // These are drops that are "owned" but have no progress data, so they didn't appear in previous checks
-                        // Create a completed benefit IDs set from backend data
                         const completedBenefitIds = ownedBenefitIds;
-                        
-                        // Scan all campaigns for drops with matching benefit IDs
+
                         const allCampaigns = [...game.active_campaigns, ...game.inventory_items.map(item => item.campaign)];
 
                         
                         allCampaigns.forEach(campaign => {
 
                             campaign.time_based_drops.forEach(drop => {
-                                // Skip if already added
                                 if (addedDropIds.has(drop.id)) {
 
                                     return;
@@ -1296,7 +1188,6 @@ export default function GameDetailPanel({
                                 
 
                                 
-                                // Check if this drop's benefit ID matches a completed benefit
                                 const hasBenefitMatch = drop.benefit_edges?.some(
                                     benefit => completedBenefitIds.has(benefit.id)
                                 );
@@ -1307,14 +1198,13 @@ export default function GameDetailPanel({
                                 const hasBadgeNameMatch = matchesEarnedBadge(drop.benefit_edges?.[0]?.name, earnedBadgeTitles);
 
                                 if (hasBenefitMatch || hasBadgeNameMatch) {
-                                    // This drop is owned via benefit ID (e.g., badge drop or item drop from expired campaign)
                                     addedDropIds.add(drop.id);
                                     localCompletedDrops.push({
                                         dropId: drop.id,
                                         benefitImage: drop.benefit_edges?.[0]?.image_url || '',
                                         benefitName: drop.benefit_edges?.[0]?.name || drop.name,
-                                        isClaimed: true, // Treat benefit-matched drops as claimed
-                                        isCollectible: false, // No progress data means not currently collectible
+                                        isClaimed: true,
+                                        isCollectible: false,
                                     });
 
                                 }
@@ -1323,15 +1213,12 @@ export default function GameDetailPanel({
 
                         progress.forEach(p => {
                             if (!gameDropIds.has(p.drop_id)) return;
-                            if (addedDropIds.has(p.drop_id)) return; // Skip if already added
+                            if (addedDropIds.has(p.drop_id)) return;
 
-                            // Include if:
-                            // - 100% complete (ready-to-claim)
-                            // - OR already claimed
-                            // Some claimed drops don't always keep an intuitive minutes state, so
-                            // we treat `is_claimed` as authoritative for "completed".
+                            // Some claimed drops don't keep an intuitive minutes state, so
+                            // is_claimed is authoritative for "completed".
                             const isComplete = p.current_minutes_watched >= p.required_minutes_watched &&
-                                p.required_minutes_watched > 0; // Only if collectible (has required watch time)
+                                p.required_minutes_watched > 0;
                             if (isComplete || p.is_claimed) {
                                 const dropInfo = dropInfoMap.get(p.drop_id);
                                 if (dropInfo) {
@@ -1341,7 +1228,7 @@ export default function GameDetailPanel({
                                         benefitImage: dropInfo.benefitImage,
                                         benefitName: dropInfo.benefitName,
                                         isClaimed: p.is_claimed,
-                                        isCollectible: p.required_minutes_watched > 0, // Collectible if has required watch time
+                                        isCollectible: p.required_minutes_watched > 0,
                                     });
                                 }
                             }
@@ -1356,7 +1243,6 @@ export default function GameDetailPanel({
                                 .map(d => d.id)
                         );
 
-                        // Sort: unclaimed first, then claimed
                         // A reward out of reach (an earlier form not held, or one
                         // Twitch holds behind the other rewards) is not collected,
                         // whatever minutes Twitch shows on it.
@@ -1365,10 +1251,9 @@ export default function GameDetailPanel({
                             !containerSources.has(d.dropId) && (d.isClaimed || (!lockedDrops[d.dropId] && !linkWaitIds.has(d.dropId)))
                         ).sort((a, b) => {
                             if (a.isClaimed === b.isClaimed) return 0;
-                            return a.isClaimed ? 1 : -1; // Unclaimed first
+                            return a.isClaimed ? 1 : -1;
                         });
 
-                        // Separate into unclaimed (ready to claim) and claimed
                         const unclaimedDrops = sortedDrops.filter(d => !d.isClaimed);
                         const claimedDrops = sortedDrops.filter(d => d.isClaimed);
 
@@ -1385,7 +1270,6 @@ export default function GameDetailPanel({
                                     </span>
                                 </h4>
 
-                                {/* Unclaimed completed drops - shown first with Claim button */}
                                 {unclaimedDrops.length > 0 && (
                                     <div className="space-y-2 mb-4">
                                         {unclaimedDrops.map(({ dropId, dropInstanceId, benefitImage, benefitName }) => (
@@ -1393,7 +1277,6 @@ export default function GameDetailPanel({
                                                 key={dropId}
                                                 className="flex items-center gap-3 p-2 rounded-lg bg-warning/10 border border-warning/30"
                                             >
-                                                {/* Benefit Image */}
                                                 <div className="relative shrink-0">
                                                     {benefitImage ? (
                                                         <img
@@ -1406,13 +1289,11 @@ export default function GameDetailPanel({
                                                             <Gift size={18} className="text-warning" />
                                                         </div>
                                                     )}
-                                                    {/* Ready badge */}
                                                     <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-warning flex items-center justify-center shadow-lg animate-pulse sn-decor">
                                                         <span className="text-[8px] font-bold text-black">!</span>
                                                     </div>
                                                 </div>
 
-                                                {/* Drop Info */}
                                                 <div className="flex-1 min-w-0">
                                                     <Tooltip content={benefitName} delay={300} side="top">
                                                         <span className="text-xs font-medium text-textPrimary truncate block">
@@ -1424,7 +1305,6 @@ export default function GameDetailPanel({
                                                     </p>
                                                 </div>
 
-                                                {/* Claim Button */}
                                                 <button
                                                     onClick={() => onClaimDrop(dropId, dropInstanceId)}
                                                     className="px-3 py-1.5 bg-success hover:bg-success/80 text-white text-xs font-bold rounded-lg transition-all shadow-lg animate-pulse sn-decor shrink-0"
@@ -1436,7 +1316,6 @@ export default function GameDetailPanel({
                                     </div>
                                 )}
 
-                                {/* Grid of claimed drops */}
                                 {claimedDrops.length > 0 && (
                                     <div className="grid grid-cols-4 gap-4">
                                         {claimedDrops.map(({ dropId, benefitImage, benefitName }) => (
@@ -1444,7 +1323,6 @@ export default function GameDetailPanel({
                                             <div
                                                 className="group relative pt-1 pr-1"
                                             >
-                                                {/* Drop Reward Image Container */}
                                                 <div className="w-full aspect-square rounded-lg border border-highlight-purple/40 bg-highlight-purple/10 p-1">
                                                     {benefitImage ? (
                                                         <img
@@ -1460,7 +1338,6 @@ export default function GameDetailPanel({
                                                     )}
                                                 </div>
 
-                                                {/* Checkmark badge - positioned outside the container */}
                                                 <div className="absolute top-0 right-0 w-5 h-5 rounded-full bg-success flex items-center justify-center shadow-lg border-2 border-background">
                                                     <Check size={10} className="text-white" />
                                                 </div>
@@ -1499,7 +1376,6 @@ export default function GameDetailPanel({
     );
 }
 
-// Sub-component for campaign cards
 interface CampaignCardProps {
     campaign: DropCampaign;
     inventoryItems: InventoryItem[];
@@ -1512,8 +1388,8 @@ interface CampaignCardProps {
     lockedDrops: Record<string, string>;
     dropProgress: DropProgressStatus | null;
     onClaimDrop: (dropId: string, dropInstanceId?: string) => void;
-    onWatch: () => void; // native: open the channel picker to watch this campaign
-    pickChannel: () => Promise<PickedDropChannel | null>; // plugin: open the picker, resolve the choice
+    onWatch: () => void;
+    pickChannel: () => Promise<PickedDropChannel | null>;
     /** The provider can work drops with separate per-reward progress. */
     canMineSeparate: boolean;
 }
@@ -1530,22 +1406,14 @@ function CampaignCard({
     pickChannel,
     canMineSeparate,
 }: CampaignCardProps) {
-    // Per-campaign controls are contributed by a provider (an opt-in plugin)
-    // into a generic slot; core renders whatever is hung there and passes the
-    // campaign context. With no provider this is empty and the card just shows
-    // native progress.
     const cardActions = usePluginUiRegistry(selectSlot(DROPS_CARD_ACTION_SLOT));
-    // Prefer embedded progress (drop.progress) and fall back to the global progress[] state.
     const resolveDropProgress = (dropId: string, embedded?: DropProgress) => {
         return progress.find(p => p.drop_id === dropId) || embedded || null;
     };
     
-    // Check if this campaign is collectible (has time-based drops with watch time requirements)
-    // Pass inventory items to check them as a fallback source for required_minutes_watched
     const isCollectible = isCampaignCollectible(campaign, inventoryItems);
     const dropType = getCampaignDropType(campaign, inventoryItems);
 
-    // Get all drop rewards with their images - directly from drops
     const dropRewards = campaign.time_based_drops.map(drop => {
         const benefit = drop.benefit_edges?.[0];
         const dropProgress = resolveDropProgress(drop.id, drop.progress);
@@ -1572,29 +1440,24 @@ function CampaignCard({
             requiredSubs: drop.required_subs ?? 0,
             imageUrl: benefit?.image_url || '',
             benefitName: benefit?.name || drop.name,
-            isClaimed: dropProgress?.is_claimed || false, // Only trust actual claim status, not benefit ID matching
+            isClaimed: dropProgress?.is_claimed || false,
             // Earned = claimed here OR owned from a previous/expired campaign instance.
             // Drives the "done" look in the timeline so a completed campaign doesn't
             // render as grey/0%. isClaimed stays for the actual Claim affordance.
             isEarned: (dropProgress?.is_claimed || false) || isGloballyCompleted,
-            progressPercent, // Show actual progress, not forced 100%
+            progressPercent,
             isLocked,
             isInProgress: progressPercent > 0 && progressPercent < 100 && !dropProgress?.is_claimed,
             // Twitch grants it only once the game account is linked.
             waitsOnLink: !!drop.needs_link,
-            isCollectible: isDropCollectible(drop, inventoryItems), // Track if drop is collectible - check inventory as fallback
-            isGloballyCompleted, // Track if this drop was earned from a previous/expired campaign
+            isCollectible: isDropCollectible(drop, inventoryItems),
+            isGloballyCompleted,
         };
     });
 
-    // Every watch-time reward already earned — the campaign is done, so we show a
-    // "Completed" tag instead of prompting the user to go watch it again.
     const watchTimeRewards = dropRewards.filter(r => (r.requiredMinutes || 0) > 0);
     const allEarned = watchTimeRewards.length > 0 && watchTimeRewards.every(r => r.isEarned);
 
-    // A subscription drop is earned by subscribing on a channel that offers it,
-    // so it gets the same channel picker as a watch drop: pick a live one, go
-    // there, subscribe.
     const subToEarn = !isCollectible && dropRewards.some(r => r.requiredSubs > 0 && !r.isEarned);
 
     // Something is still left to earn here (unclaimed, below 100%), so an
@@ -1615,13 +1478,11 @@ function CampaignCard({
 
     return (
         <div className="glass-panel p-4 border border-borderLight">
-            {/* Campaign Header */}
             <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2 flex-1 min-w-0 pr-2">
                     <span className="text-xs text-textSecondary font-medium truncate">
                         {campaign.name}
                     </span>
-                    {/* Drop Type Badge */}
                     {dropType.type === 'time' && (
                         <span className="px-1.5 py-0.5 text-[9px] font-semibold rounded bg-accent/20 text-accent border border-accent/30 shrink-0 flex items-center gap-1">
                             <Clock size={9} />
@@ -1886,7 +1747,6 @@ function CampaignCard({
                             </span>
                         </div>
 
-                        {/* Single fill bar with a checkpoint marker per reward milestone */}
                         <div className="relative h-3">
                             <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-background border border-borderLight overflow-hidden">
                                 <div

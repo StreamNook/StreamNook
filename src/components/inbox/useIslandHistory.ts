@@ -1,11 +1,7 @@
-// The notification centre's own history (go-lives, drops, rewards, gifts,
-// badges, update notices) as Rust keeps it (`services/island_history.rs`: the
-// order, the 200-entry and one-month limits, the file). The island sends what
-// happened and draws the list each answer hands back; nothing here decides what
-// is kept.
-//
-// Why TS: only the hand-off. An edit's answer is applied only when it is the
-// newest the island has seen, because two answers can arrive out of order.
+// The notification centre's history (go-lives, drops, rewards, gifts, badges, update notices) as
+// Rust keeps it (`services/island_history.rs`: order, the 200-entry and one-month limits, the file).
+// The island sends what happened and draws each answer; nothing here decides what is kept.
+// An edit's answer is applied only when it is the newest seen, because answers can arrive out of order.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Logger } from '../../utils/logger';

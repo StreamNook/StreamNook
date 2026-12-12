@@ -1,11 +1,9 @@
-// The gallery's date orders and the detail line's date are Rust's:
-// `standing.added[key].order` is each badge's place in the one Newest First
-// order the phone wall and the site share (services/badge_index.rs), and
-// `label` is its date as every surface words it. This file only looks them up,
-// so no comparator here carries date logic of its own.
+// The gallery's date orders and the detail line's date are Rust's: `standing.added[key].order` is each
+// badge's place in the one Newest First order the phone wall and the site share (services/badge_index.rs),
+// and `label` is its date as every surface words it. This file only looks them up, so no comparator here
+// carries date logic of its own.
 import type { AddedDate, BadgeStanding } from '../../services/badgeStanding';
 
-/** The standing's `added` map, or nothing while the standing is still loading. */
 export type AddedMap = Record<string, AddedDate> | null | undefined;
 
 export interface BadgeRef {

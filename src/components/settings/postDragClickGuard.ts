@@ -25,7 +25,6 @@ const onPointerDown = () => {
   disarmPostDragClickGuard();
 };
 
-/** Swallow the next click (re-arming an armed guard is a no-op). */
 export function armPostDragClickGuard(): void {
   if (armed) return;
   armed = true;
@@ -35,7 +34,6 @@ export function armPostDragClickGuard(): void {
   window.addEventListener('pointerdown', onPointerDown, true);
 }
 
-/** Lets go: the next click goes through. */
 export function disarmPostDragClickGuard(): void {
   if (!armed) return;
   armed = false;

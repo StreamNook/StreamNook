@@ -1,11 +1,8 @@
 // What the member card's loader writes into its state, decided as plain data so
-// it can be tested without React. `useMemberProfile` (memberProfile.ts) calls
-// these and applies the answer with its setters.
-//
-// Two rules live here. A late first-paint card (Rust's `get_profile_snapshot`)
-// fills only the fields no live source has set yet. And a live read that
-// FAILED never counts as live: only an answered read may block the card or
-// replace what it drew.
+// it can be tested without React. Two rules live here: a late first-paint card
+// fills only the fields no live source has set yet, and a live read that
+// FAILED never counts as live (only an answered read may block the card or
+// replace what it drew).
 
 import type { CSSProperties } from 'react';
 

@@ -1,9 +1,4 @@
 // @vitest-environment node
-// Run with: npm test
-//
-// The builder draws Undo and Redo in its header, both disabled on a fresh
-// overlay with nothing to undo. The history rules themselves are covered in
-// editHistory.test.ts; this checks the builder wires the buttons in.
 
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';

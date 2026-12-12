@@ -102,7 +102,6 @@ describe('Settings primitives auto-localization', () => {
     expect(sub).not.toBeNull();
     expect(host.textContent).toContain('Déplier au survol');
 
-    // Live locale switch updates rendered labels reactively
     await act(async () => {
       updateDict({
         'settings-section-window': 'Ventana',

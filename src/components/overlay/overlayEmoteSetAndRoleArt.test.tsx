@@ -1,8 +1,4 @@
 // @vitest-environment node
-// Run with: npm test
-//
-// 7TV emote set rows, the custom moderator and VIP art switch, the system rows
-// the live preview leaves out, and the live preview's channel holds.
 
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';

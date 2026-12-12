@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Tooltip, type TooltipChildProps, type TooltipProps } from './Tooltip';
 import { useTooltipStore } from '../../stores/TooltipStore';
 
-// Renders <Tooltip> around a probe and returns the props the clone handed it.
 function cloned(tip: Omit<TooltipProps, 'children'>, child: TooltipChildProps = {}): TooltipChildProps {
   let seen: TooltipChildProps = {};
   const Probe = (props: TooltipChildProps) => {

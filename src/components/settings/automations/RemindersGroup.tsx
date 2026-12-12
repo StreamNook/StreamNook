@@ -1,8 +1,6 @@
-// The Reminders group on the Automations page: every reminder in one card, one
-// row each with its schedule, chat, when it last posted, its ⋯ menu and its
-// switch. Reminders stay reminders: "Edit in Reminders" opens their own section,
-// and "Make it a rule" is the only way one joins the rules. The page draws the
-// section around this (the settings search reads sections from
+// The Reminders group on the Automations page: every reminder in one card, one row each.
+// Reminders stay reminders: "Edit in Reminders" opens their own section, and "Make it a rule" is the only way
+// one joins the rules. The page draws the section around this (the settings search reads sections from
 // AutomationsSettings.tsx only).
 import { createElement, useState } from 'react';
 import { CalendarClock, ExternalLink, MessageSquareText, Timer, Undo2, Workflow } from 'lucide-react';

@@ -20,7 +20,6 @@ export function TwitchGlyph({ size = 16, className = '' }: { size?: number; clas
   );
 }
 
-// The Twitch verified / partner mark (scalloped badge with an inset checkmark).
 export function TwitchVerifiedMark({ size = 16, className = '' }: { size?: number; className?: string }) {
   return (
     <svg

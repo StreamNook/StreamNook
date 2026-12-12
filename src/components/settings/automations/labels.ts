@@ -40,7 +40,6 @@ import type {
   AutomationTrigger,
 } from '../../../types';
 
-/** The mark leading a rule's row: what it waits for. */
 export const TRIGGER_ICONS: Record<AutomationTrigger['kind'], LucideIcon> = {
   mention: AtSign,
   message: MessageSquareText,
@@ -59,7 +58,6 @@ export const TRIGGER_ICONS: Record<AutomationTrigger['kind'], LucideIcon> = {
   delay: Clock,
 };
 
-/** The mark of each step in the Add a step menu. */
 export const ACTION_ICONS: Record<AutomationAction['kind'], LucideIcon> = {
   reply: Reply,
   send: MessageSquare,
@@ -99,7 +97,6 @@ export const ACTION_MENU: Record<AutomationAction['kind'], { section: string; he
   leave_chat: { section: 'More', help: 'Stop keeping a chat joined' },
 };
 
-/** The order of the menu's groups. */
 export const ACTION_MENU_SECTIONS = ['In chat', 'Moderate', 'Just for you', 'More'];
 
 export const ROLE_ITEMS: { id: AutomationSenderRole; label: string }[] = [
@@ -135,7 +132,6 @@ export const PLATFORM_ITEMS: { id: AutomationPlatform; label: string }[] = [
   { id: 'tiktok', label: 'TikTok' },
 ];
 
-/** An action's name in the editor. */
 export const ACTION_NAMES: Record<AutomationAction['kind'], string> = {
   reply: 'Reply',
   send: 'Post a message',

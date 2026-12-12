@@ -20,7 +20,6 @@ export function BadgeProgressBar({ progress, className = '' }: { progress: Badge
   );
 }
 
-/** The two quiet lines a tooltip or detail card shows under the name. */
 export function BadgeProgressLines({ progress }: { progress: BadgeProgress }) {
   const suffix = progress.kind === 'tenure' ? '' : ' watched';
   return (

@@ -13,9 +13,8 @@ const VALUE_KEYS = new Set([
   'PageDown',
 ]);
 
-/** Volume as a percent of the sound's own level, shared by every place a sound
- *  is chosen so every slider means the same thing. Letting go of the slider
- *  plays the sound at the new level. */
+/** Percent of the sound's own level, shared by every place a sound is chosen so
+ *  every slider means the same thing. */
 export function SoundVolume({
   value,
   onChange,

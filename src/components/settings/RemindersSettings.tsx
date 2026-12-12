@@ -58,7 +58,6 @@ const Tag: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <code className="px-1 py-0.5 bg-background/40 rounded text-textPrimary font-mono text-[11px]">{children}</code>
 );
 
-// Compact label + numeric stepper used by the minute-based triggers.
 const MinutesField: React.FC<{
   label: string;
   value: number | undefined;
@@ -78,9 +77,7 @@ const MinutesField: React.FC<{
   </label>
 );
 
-// Number + unit (seconds / minutes / hours) field. Stores the value in seconds
-// so any amount can be set. Picks the friendliest unit on mount, then lets the
-// user change either piece.
+// Stores the value in seconds so any amount can be set.
 const UNIT_FACTOR: Record<'s' | 'm' | 'h', number> = { s: 1, m: 60, h: 3600 };
 const DurationField: React.FC<{
   label: string;
@@ -155,7 +152,6 @@ const RemindersSettings = () => {
   const currentStream = useAppStore((s) => s.currentStream);
   const openSettings = useAppStore((s) => s.openSettings);
   const [showDocs, setShowDocs] = useState(false);
-  // Reminders turned into rules (backend-owned list); each shows as "Now a rule".
   const convertedIds = useMemo(
     () => new Set(settings.automations?.converted_reminders ?? []),
     [settings.automations],
@@ -206,7 +202,7 @@ const RemindersSettings = () => {
     saveReminder({ op: 'remove', id }, id);
   };
 
-  // Move up and Move down: the writer takes the new 0-based place and clamps it, so no copy of the list is sent.
+  // The writer takes the new 0-based place and clamps it, so no copy of the list is sent.
   const moveReminder = (id: string, direction: -1 | 1) => {
     const index = reminders.findIndex((r) => r.id === id);
     if (index === -1) return;
@@ -355,7 +351,6 @@ const RemindersSettings = () => {
             className={`bg-glass/30 rounded-lg p-3 space-y-3 ${convertedIds.has(reminder.id) ? 'opacity-70' : ''}`}
           >
             {convertedIds.has(reminder.id) && <ConvertedNote reminderId={reminder.id} />}
-            {/* Header: enable · name · reorder · delete */}
             <div className="flex items-center gap-2">
               <button
                 onClick={() => saveReminder({ op: 'set_enabled', id: reminder.id, enabled: !reminder.enabled }, reminder.id)}
@@ -409,7 +404,6 @@ const RemindersSettings = () => {
               </div>
             </div>
 
-            {/* The message */}
             <label className="block">
               <span className="mb-1 block text-[11px] text-textMuted">Message to post</span>
               <textarea
@@ -422,7 +416,6 @@ const RemindersSettings = () => {
               />
             </label>
 
-            {/* Trigger picker */}
             <SegmentedSelect
               fullWidth={IS_MOBILE}
               value={reminder.trigger}
@@ -430,7 +423,6 @@ const RemindersSettings = () => {
               onChange={(v) => updateReminder(reminder.id, { trigger: v })}
             />
 
-            {/* Trigger-specific fields */}
             <div className="px-0.5">
               {reminder.trigger === 'interval' && (
                 <DurationField
@@ -514,7 +506,6 @@ const RemindersSettings = () => {
               )}
             </div>
 
-            {/* Repeat + channel scope */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-borderSubtle/40">
               <div className="flex items-center gap-2 text-[13px] text-textSecondary">
                 <span>Repeat</span>

@@ -11,8 +11,8 @@ export interface GlassSelectProps {
     value: string;
     onChange: (value: string) => void;
     options: DropdownOption[];
-    className?: string; // Additional classes for the trigger
-    placement?: 'top' | 'bottom'; // Controls dropdown open direction
+    className?: string;
+    placement?: 'top' | 'bottom';
 }
 
 export const GlassSelect = ({ value, onChange, options, className = '', placement = 'bottom' }: GlassSelectProps) => {

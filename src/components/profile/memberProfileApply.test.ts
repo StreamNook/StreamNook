@@ -192,7 +192,6 @@ describe('the live 7TV read steps', () => {
     bttvPro: null,
   };
 
-  // What the hook does with a first-paint plan: merge its partial fields.
   const merge = <T extends object>(prev: T, part: Partial<T> | undefined): T => (part ? { ...prev, ...part } : prev);
 
   const emptyRow: Row = { seventv: null, twitch: null, thirdParty: [], bttvPro: null };

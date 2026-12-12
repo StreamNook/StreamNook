@@ -1,8 +1,6 @@
-// The song link's QR code: encoded at level H for an ordinary link, at a
-// lighter level for a long one, and not at all (no code, no button) for one
-// too long for any; the logo's square centered and small enough for its level
-// to cover, clear of the finder patterns, the timing rows and the format
-// areas; and every other dark module drawn as one rounded square of its own.
+// The song link's QR code: level H for an ordinary link, a lighter level for a long one, none (no button) for one
+// too long for any; the logo's square centered and small enough for its level to cover, clear of the finder patterns,
+// timing rows and format areas; and every other dark module drawn as one rounded square of its own.
 import { describe, expect, it } from 'vitest';
 import { QrCodeDataType } from 'uqr';
 import {

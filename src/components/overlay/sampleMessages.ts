@@ -1,9 +1,7 @@
-// Realistic sample feed for the overlay builder preview. These mirror the exact
-// BackendChatMessage shape the live overlay will receive over the WebSocket, so
-// the preview renders through the same path as real data. Paints are pure-CSS
-// 7TV-style gradients (no external asset, so they always render); emotes and
-// badges are well-known global art on each platform's own CDN, so the demo never
-// shows broken images. Every chatter and channel name here is made up.
+// Realistic sample feed for the overlay builder preview, in the exact
+// BackendChatMessage shape the live overlay receives, so it renders through the
+// same path as real data. Paints are pure CSS; emotes and badges are global art
+// on each platform's own CDN. Every chatter and channel name here is made up.
 
 import type { BackendChatMessage, MessageSegment } from '../../services/twitchChat';
 import type { ProviderId } from '../../types/providers';
@@ -97,7 +95,6 @@ const hex = (h: string) => {
   return { hex: h, r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255, a: 1 };
 };
 
-// Build a linear-gradient paint (the most common 7TV paint style).
 const linearPaint = (
   id: string,
   name: string,
@@ -144,7 +141,6 @@ const PAINT_SUNSET = linearPaint('paint-sunset', 'Sunset', 80, [[0, '#ff9a5c'], 
 const PAINT_ICE = linearPaint('paint-ice', 'Glacier', 115, [[0, '#e0fbff'], [0.5, '#8fd8ff'], [1, '#4aa8ff']], ['#02233a', 0, 1, 2]);
 const PAINT_GALAXY = linearPaint('paint-galaxy', 'Galaxy', 125, [[0, '#5b2a86'], [0.4, '#8a5cff'], [0.7, '#3a86ff'], [1, '#00d4ff']], ['#05010f', 0, 1, 3]);
 
-// ── Badges ─────────────────────────────────────────────────────────────────
 // Twitch's global badge art from its badge CDN. Channels upload their own
 // subscriber art; these are Twitch's defaults for a channel without it.
 const TWITCH_BADGE = (uuid: string) => `https://static-cdn.jtvnw.net/badges/v1/${uuid}/3`;
@@ -201,7 +197,6 @@ const seventv = (i: number): Partial<OverlayMessage> => ({
 const SN_BADGE_GOLD = 'https://streamnook.app/cosmetics/streamnook-badge-gold.png';
 const AVATAR = 'https://static-cdn.jtvnw.net/jtv_user_pictures/xarth/404_user_70x70.png';
 
-// ── Emotes ─────────────────────────────────────────────────────────────────
 // Well-known emotes on each provider's own CDN: Twitch globals, the BTTV and FFZ
 // global sets, and the most-used 7TV uploads of each classic.
 const t = (content: string): MessageSegment => ({ type: 'text', content });
@@ -303,7 +298,6 @@ const say = (...parts: Array<string | MessageSegment>): MessageSegment[] => {
   for (const part of parts) {
     const prev = out[out.length - 1];
     if (typeof part === 'string') {
-      // Words join the text run before them, or open one after an emote.
       if (prev?.type === 'text') out[out.length - 1] = t(`${prev.content} ${part}`);
       else out.push(t(prev ? ` ${part}` : part));
     } else if (prev?.type === 'text') {
@@ -474,7 +468,6 @@ export const SAMPLE_MESSAGES: OverlayMessage[] = withClock([
     say(LUL, LUL),
     { badges: [NO_AUDIO] },
   ),
-  // ── The visible tail at the default canvas starts about here ──
   base('s-nia', 'twitch', 'night_owl_nia', 'night_owl_nia', '#c792ea',
     say('wait what did i miss'),
   ),
@@ -496,7 +489,6 @@ export const SAMPLE_MESSAGES: OverlayMessage[] = withClock([
       }),
     },
   ),
-  // A first-time chatter, so the "First-time chatters" outline previews.
   base('s-first', 'twitch', 'saltwater_sam', 'saltwater_sam', '#daa520',
     say('hi! first stream i caught live'),
     { tags: { 'first-msg': '1' }, metadata: meta({ is_first_message: true }) },
@@ -510,7 +502,6 @@ export const SAMPLE_MESSAGES: OverlayMessage[] = withClock([
       }),
     },
   ),
-  // A Twitch chat GIF from a Tier 2 subscriber.
   base('s-gif', 'twitch', 'confetti_cat', 'confetti_cat', '#ff69b4',
     say('FINALLY', SAMPLE_GIF),
     { badges: [SUB_3], ...seventv(1) },
@@ -593,10 +584,8 @@ export function samplesFocusing(settingKey: string | null): OverlayMessage[] {
   return [...SAMPLE_MESSAGES.filter((m) => m !== focus), focus];
 }
 
-/** Whether `settingKey` has an example that samplesFocusing brings into view. */
 export const hasSampleFocus = (settingKey: string): boolean => settingKey in SAMPLE_FOCUS;
 
-// ── Flowing preview ────────────────────────────────────────────────────────
 // A pool of believable cross-platform chatters and lines, plus a generator that
 // emits one random message. The builder's "Flow" toggle appends these on a timer
 // so the preview reads like a live chat. Preview-only — the published overlay
@@ -644,7 +633,6 @@ const FLOW_CHATTERS: FlowChatter[] = [
   { provider: 'tiktok', username: 'heart_spammer', display: 'heart spammer', color: '#25f4ee' },
 ];
 
-// Mostly short, the way a busy chat actually reads.
 const FLOW_LINES = [
   'W', 'GG', 'LMAO', 'true', 'clean', 'no shot', 'real', 'lol', 'NO WAY', 'wait what',
   "who's winning", 'chat is this real', 'actually insane', "he's so locked in", 'mods where',
@@ -672,7 +660,6 @@ const SEVENTV_EMOTES: MessageSegment[] = [
   BEDGE, OKAYGE, GIGACHAD, PRAYGE, LETSGO, ICANT, OMEGALUL,
 ];
 const ZERO_WIDTH: MessageSegment[] = [RAIN_TIME, PETPET];
-// Base emotes a zero-width overlay reads well on.
 const ZW_BASES: MessageSegment[] = [PEEPO_HAPPY, OKAYGE, GIGACHAD, CAT_BAG, COOL_CAT];
 
 // Stable hash so a given chatter's badge loadout is the SAME on every message
@@ -878,7 +865,6 @@ export function randomSampleMessage(): OverlayMessage {
   return msg(flowLine(c));
 }
 
-/** A small starter batch so the flow preview isn't empty on the first frame. */
 export function seedFlowMessages(n = 8): OverlayMessage[] {
   return Array.from({ length: n }, () => randomSampleMessage());
 }

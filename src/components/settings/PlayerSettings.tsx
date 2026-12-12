@@ -141,7 +141,6 @@ const PlayerSettings = () => {
   const followedStreams = useAppStore((s) => s.followedStreams);
   const videoPlayer = settings.video_player;
 
-  // Patch a few top-level video_player fields at once.
   const setVideoPlayer = (patch: Partial<typeof videoPlayer>) => {
     updateSettings({ ...settings, video_player: { ...videoPlayer, ...patch } });
   };
@@ -176,9 +175,8 @@ const PlayerSettings = () => {
   // The row description says so rather than leaving it to be discovered.
   const revealNeedsShift = aboutRevealNeedsShift(videoPlayer);
 
-  // Audio boost: a compressor + makeup-gain stage on the player audio. Merge the
-  // persisted values over the shared defaults so a missing/partial object still
-  // renders, and write the whole object back (it persists as one nested field).
+  // Persisted values merge over the shared defaults so a partial object still renders;
+  // the whole object is written back (it persists as one nested field).
   const audioBoost = { ...DEFAULT_AUDIO_BOOST, ...(videoPlayer?.audio_boost ?? {}) };
   const setAudioBoost = (patch: Partial<typeof audioBoost>) => {
     updateSettings({
@@ -186,11 +184,9 @@ const PlayerSettings = () => {
       video_player: { ...videoPlayer, audio_boost: { ...audioBoost, ...patch } },
     });
   };
-  // Shared fader descriptors (Boost first, then the five compressor params).
   const boostFaders = audioBoostFaderDefs(audioBoost);
 
-  // Song identification: capture length + retry count. Merge persisted over
-  // defaults and write the whole nested object back, mirroring audio boost.
+  // Written back whole, like audio boost.
   const songId = { ...DEFAULT_SONG_ID, ...(videoPlayer?.song_id ?? {}) };
   const setSongId = (patch: Partial<typeof songId>) => {
     updateSettings({

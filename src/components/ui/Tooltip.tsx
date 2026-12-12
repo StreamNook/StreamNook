@@ -2,7 +2,6 @@ import React, { useEffect, useId, useRef } from "react";
 import { useTooltipStore } from "../../stores/TooltipStore";
 import { IS_MOBILE } from "../../utils/platform";
 
-/** The props the tooltip reads from, and injects into, its single child. */
 export interface TooltipChildProps {
   onMouseEnter?: (e: React.MouseEvent) => void;
   onMouseLeave?: (e: React.MouseEvent) => void;
@@ -28,9 +27,7 @@ export interface TooltipProps {
   delay?: number;
   children: React.ReactElement<TooltipChildProps>;
   disabled?: boolean;
-  // Optional override for the tooltip container's class list. When provided,
-  // replaces the default chrome entirely (rounded-md, bg-black/80, border…).
-  // Used by callers that need a non-rectangular container, e.g. pill-shaped.
+  // Replaces the default chrome entirely, for non-rectangular containers (a pill).
   containerClassName?: string;
   /** Open only once the pointer actually moves over the child. Chromium sends
    *  mouseenter (but no mousemove) when content scrolls under a still cursor,
@@ -123,18 +120,16 @@ export const Tooltip: React.FC<TooltipProps> = ({
     scheduleShow(tooltipId, delay, () => {
       const rect = targetElement.getBoundingClientRect();
       showTooltip(tooltipId, latestContent.current, rect, side, containerClassName, latestGap.current);
-      // It's okay, if we hover over something else, the store overrides it.
     });
   };
 
   const handleMouseEnter = (e: React.MouseEvent) => {
-    // Call original handler if exists
     if (children.props.onMouseEnter) {
       children.props.onMouseEnter(e);
     }
     if (requirePointerMove) return;
 
-    // Store reference to element synchronously because e.currentTarget becomes null after event bubbling
+    // Read synchronously: e.currentTarget becomes null after event bubbling.
     arm(e.currentTarget as HTMLElement);
   };
 
@@ -227,8 +222,6 @@ export const Tooltip: React.FC<TooltipProps> = ({
     hideTooltip(tooltipId);
   };
 
-  // A string tooltip names a child that has no name of its own, or describes
-  // one that does.
   const accessible =
     typeof content !== 'string'
       ? null
@@ -254,7 +247,6 @@ export const Tooltip: React.FC<TooltipProps> = ({
     onFocus: handleFocus,
     onBlur: handleBlur,
     ...accessible,
-    // Remove title attribute to prevent native tooltip
     title: undefined,
   });
 };

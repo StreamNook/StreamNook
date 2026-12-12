@@ -1,11 +1,7 @@
-// Single source of truth for desktop Settings organization: sidebar groups,
-// page metadata, Chat's 4 sub-page partition, legacy tab/section resolution,
-// and search / Command Palette breadcrumbs.
-//
-// Legacy SettingsTab values ('Chat', 'Keybindings', 'Command Palette', 'Cache',
-// 'Backup') stay valid across AppStore, SETTINGS_INDEX, commandPaletteSources,
-// and streamnook://settings/... links; resolveSettingsTarget maps every one of
-// them onto the right desktop page and section without breaking callers.
+// Single source of truth for desktop Settings organization: sidebar groups, page metadata, Chat's
+// sub-page partition, legacy tab/section resolution, and search / Command Palette breadcrumbs.
+// Legacy SettingsTab values stay valid across AppStore, SETTINGS_INDEX, commandPaletteSources and
+// streamnook://settings/... links; resolveSettingsTarget maps each onto its desktop page and section.
 
 import {
   Bell,
@@ -261,7 +257,6 @@ const CHAT_SUBPAGE_LABEL: Record<ChatSubpage, string> = {
 
 /** Every desktop Chat <SettingsSection label="..."> mapped to its sub-page. */
 export const CHAT_SECTION_PAGE: Record<string, ChatSubpage> = {
-  // Appearance & Layout (10)
   'Chat Placement': 'layout',
   'Full Screen Chat': 'layout',
   'Docked Chats': 'layout',
@@ -273,7 +268,6 @@ export const CHAT_SECTION_PAGE: Record<string, ChatSubpage> = {
   Links: 'layout',
   'User Cards': 'layout',
 
-  // Events & Cards (8)
   'Chat Events': 'events',
   'Polls & Predictions': 'events',
   'Hype Train': 'events',
@@ -283,7 +277,6 @@ export const CHAT_SECTION_PAGE: Record<string, ChatSubpage> = {
   Drops: 'events',
   'YouTube Chat': 'events',
 
-  // Highlights & Filters (12)
   'Chat Profiles': 'highlights',
   'Mentions & Replies': 'highlights',
   'Highlight Appearance': 'highlights',
@@ -297,7 +290,6 @@ export const CHAT_SECTION_PAGE: Record<string, ChatSubpage> = {
   'Repeated Messages': 'highlights',
   'Filters & Search': 'highlights',
 
-  // Input & Tools (10)
   'Chat Input': 'input',
   Autocomplete: 'input',
   'Image Uploads': 'input',
@@ -351,7 +343,6 @@ export function chatPageId(subpage: ChatSubpage): SettingsPageId {
   return CHAT_PAGE_BY_SUBPAGE[subpage];
 }
 
-/** Resolve a Chat section label or DOM id to its desktop sub-page, or null when unknown. */
 export function lookupChatSubpage(section?: string | null, sectionId?: string | null): ChatSubpage | null {
   if (section) {
     const direct = CHAT_SECTION_PAGE[section] ?? CHAT_SECTION_LEGACY_ALIASES[section];
@@ -378,7 +369,6 @@ export interface ResolvedSettingsTarget {
   scrollSectionId?: string;
 }
 
-/** Map any legacy SettingsTab + optional section/sectionId to its desktop page and scroll target. */
 export function resolveSettingsTarget(
   tab?: SettingsTab | string | null,
   section?: string | null,

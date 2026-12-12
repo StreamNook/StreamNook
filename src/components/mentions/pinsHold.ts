@@ -1,9 +1,7 @@
-// The hold rule for the pins block (SN-284, D16). While a pointer moved on the
-// block in the last 2 seconds, or a finger is down on it, nothing under the
-// pointer may be removed or move: a pin whose time is up stays drawn, and a
-// pin that would be inserted above what the pointer is on waits. New pins that
-// arrive at the bottom (the newest end) still appear. When the hold lets go the
-// block shows Rust's answer as it is.
+// The hold rule for the pins block (SN-284). While a pointer moved on the block
+// in the last 2 seconds, or a finger is down on it, nothing under the pointer
+// may be removed or move: an expired pin stays drawn, and a pin that would be
+// inserted above the pointer waits. New pins at the newest end still appear.
 
 import type { MentionPin } from '../../types';
 

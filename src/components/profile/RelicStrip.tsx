@@ -1,8 +1,7 @@
-// A member's earned Relics on their profile: the featured Relic (from the
-// equipment relic_primary slot) shown large with its name + source, then a capped
-// row of other owned relics as icons. "View all" opens the Reliquary (the full
-// collection). Reads owned relics from the cosmetics registry and the featured one
-// from the equipment model. Renders nothing for members with no relics.
+// A member's earned Relics on their profile: the featured Relic (the equipment
+// relic_primary slot) large with its name and source, then a capped row of
+// other owned relics as icons. "View all" opens the Reliquary. Renders nothing
+// for members with no relics.
 
 import { useContext, useEffect, useState } from 'react';
 import { Gem } from 'lucide-react';
@@ -17,7 +16,6 @@ import { Tooltip } from '../ui/Tooltip';
 import { Reliquary } from './Reliquary';
 import type { ActiveEquipment } from '../../services/cosmetics/types';
 
-// Non-featured relics shown inline before collapsing into "+N" / the Reliquary.
 const MAX_ICONS = 6;
 
 export function RelicStrip({ userId }: { userId: string | null | undefined }) {
@@ -57,15 +55,11 @@ function RelicStripBody({
   const relics = getAllCosmetics().filter((c) => c.kind === 'relic' && owned.has(c.slug));
   if (relics.length === 0) return null;
 
-  // The equipped relic leads; fall back to the first owned when none is equipped.
   const featuredSlug = equipment.relic_primary ?? relics[0].slug;
   const featured = relics.find((r) => r.slug === featuredSlug) ?? relics[0];
   const others = relics.filter((r) => r.slug !== featured.slug);
   const featuredAsset = resolveCosmeticAsset(featured);
 
-  // Only the featured relic gets the name + description; the rest are compact
-  // icons so the strip stays clean no matter how many are earned. Overflow beyond
-  // the cap collapses into the Reliquary.
   const shownOthers = others.slice(0, MAX_ICONS);
   const overflow = others.length - shownOthers.length;
 

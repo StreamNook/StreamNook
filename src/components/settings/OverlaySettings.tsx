@@ -1,11 +1,7 @@
-// Settings > Stream Overlay: the shared overlay builder, hosted by the desktop app.
-//
-// The builder itself (components/overlay/builder) is the same component
-// streamnook.app/overlays runs. This file supplies what only the app can: Rust
-// makes the overlays API calls with its own copy of the Twitch token
-// (src-tauri/src/commands/streamnook_api.rs, streamnook_api_request), so the page
-// never holds it; channel lookups go through Rust; and the live preview reads
-// the app's own chat pipeline.
+// Settings > Stream Overlay: the shared overlay builder (components/overlay/builder, also run by streamnook.app/overlays).
+// Rust makes the overlays API calls with its own copy of the Twitch token (streamnook_api_request in
+// src-tauri/src/commands/streamnook_api.rs), so the page never holds it; channel lookups go through Rust;
+// the live preview reads the app's own chat pipeline.
 
 import { useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';

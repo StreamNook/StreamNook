@@ -61,7 +61,6 @@ import streamNookBadgeArt from '../../assets/streamnook-badge-gold.png';
 // and the same helpers the real chat row uses, so a setting whose name cannot
 // say what it looks like can show it instead.
 
-/** The resolved chat design the preview draws with (ChatSettings' `cd`). */
 export interface PreviewDesign {
   show_dividers: boolean;
   alternating_backgrounds: boolean;
@@ -132,7 +131,6 @@ export const SettingPreview = ({
   </div>
 );
 
-/** The chat column the sample lines sit in. */
 const PreviewChat = ({
   design,
   entrance,
@@ -260,7 +258,6 @@ const DELETED_CAPTIONS: Record<DeletedMessageStyle, string> = {
   hidden: 'removed from chat',
 };
 
-/** Two removed messages (a timeout and a deletion) between ordinary ones. */
 export const DeletedMessagePreview = ({
   design,
   style,
@@ -539,7 +536,6 @@ export const ModHoverPreview = ({ stored }: { stored: ChatDesignSettings | undef
         <Row>
           <div className="relative isolate bg-glass">
             <PreviewLine design={design} who={LOOTGOBLIN} text="free subs at the link in my bio" minutesAgo={2} />
-            {/* The chat row's cluster (ChatMessage), shown at rest. */}
             <div
               className="absolute top-px right-2 z-[50] flex items-center gap-0.5 p-0.5 rounded-lg backdrop-blur-md border border-white/10 shadow-[0_4px_12px_rgba(0,0,0,0.4)]"
               style={{ backgroundColor: 'color-mix(in srgb, var(--color-background-tertiary) calc(95% + (1 - var(--glass-strength, 1)) * 5%), transparent)' }}

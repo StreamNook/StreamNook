@@ -1,11 +1,6 @@
-// Run with: npm test
-//
-// Hidden phrases and command filters in overlay files. Entries saved before the
-// builder capped new ones can be long: they travel whole up to
-// OVERLAY_FILE_TEXT_ENTRY_MAX, and a longer one is left out and reported. The
-// inputs and results match the desktop half's test
-// (overlay_file.rs long_list_entries_travel_whole_up_to_the_cap), so a file
-// opens the same in the app and on the site.
+// Hidden phrases and command filters in overlay files: long entries travel whole up to OVERLAY_FILE_TEXT_ENTRY_MAX,
+// a longer one is left out and reported. Inputs and results match the desktop half's test
+// (overlay_file.rs long_list_entries_travel_whole_up_to_the_cap), so a file opens the same in the app and on the site.
 
 import { describe, expect, it } from 'vitest';
 

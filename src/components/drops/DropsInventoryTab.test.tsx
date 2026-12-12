@@ -66,7 +66,6 @@ describe('a campaign that needs a linked game account', () => {
     expect(html).not.toContain('Claim All');
     expect(html).toContain('>0</div><div class="text-xs text-textSecondary">Ready to Claim</div>');
     expect(html).toContain('Connect account');
-    // Linked, the same reward is one to claim.
     expect(render([item({ linked: true, link: LINK, have: 60 })])).toMatch(ONE_TO_CLAIM);
   });
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyPages, historyChanged, pageLanded, pagesFor, pagesToDrop, startSearch, type PageState } from './songPaging';
 
-/** A landed page that must count (fails the test when it does not). */
 function landed<R>(next: PageState<R> | null): PageState<R> {
   expect(next).not.toBeNull();
   return next as PageState<R>;

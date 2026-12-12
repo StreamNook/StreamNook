@@ -1,6 +1,4 @@
 // @vitest-environment node
-// Run with: npm test
-//
 // Every overlay setting survives an overlay file unchanged and draws the same
 // after import. The fixture changes every setting from its default and covers
 // every option of every choice and both ends of every number range; the Rust

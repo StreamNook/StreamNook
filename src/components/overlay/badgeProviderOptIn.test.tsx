@@ -1,6 +1,4 @@
 // @vitest-environment node
-// Run with: npm test
-//
 // Badge providers added after overlays were in use (OPT_IN_BADGE_PROVIDERS)
 // start off: an overlay draws them only once its streamer switches them on,
 // while the older providers still show unless hidden.

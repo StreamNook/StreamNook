@@ -1,8 +1,6 @@
-// The building blocks the automations page shares: a group (its heading over a
-// card whose rows are split by hairlines), a labeled field with its error under
-// it, a switch line, a number field, a names field, a labeled disclosure for
-// the less common choices, the ⋯ and Add menus, and the small marks (run, the
-// Live or Test tag, a note, a warning, a face).
+// The building blocks the automations page shares: groups, labeled fields,
+// switch and number lines, a disclosure for the less common choices, the ⋯ and
+// Add menus, and the small marks (run, Live or Test tag, note, warning, face).
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';

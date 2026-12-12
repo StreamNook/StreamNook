@@ -2,9 +2,7 @@
 //
 // Settings search reads loose words: filler dropped, phrases kept whole, other
 // words for the same idea accepted, and a long query needs only most of its
-// ideas. Found when "readability", "emote names", "name next to the emote" and
-// "emote name beside" all came back empty although Emote words was what each
-// person meant. Rust's phone search runs the same cases (settings_catalog.rs).
+// ideas. Rust's phone search runs the same cases (settings_catalog.rs).
 
 import { describe, expect, it } from 'vitest';
 import cases from './searchWords.cases.json';

@@ -1,6 +1,5 @@
-// The identity chips beside a person's name: their worn 7TV paint, their
-// StreamNook atmosphere, and a link to their 7TV profile. One set, used by the
-// plain user card and a member's card, so the two always match.
+// The identity chips beside a person's name. One set, used by the plain user card and
+// a member's card, so the two always match.
 
 import { computePaintStyle } from '../../services/seventvService';
 import type { Atmosphere } from '../../services/atmospheres';
@@ -11,12 +10,9 @@ import { Tooltip } from '../ui/Tooltip';
 
 type Side = 'top' | 'bottom';
 
-/** The glass chip every identity chip shares: a soft top highlight and bottom
- *  shade, so a paint or atmosphere fill reads as a surface, not a sticker. */
 const CHIP =
   'relative inline-flex flex-shrink-0 items-center gap-1.5 overflow-hidden rounded-md border border-transparent px-2 py-0.5 text-[11px] font-bold leading-[1.35] shadow-[inset_1px_1px_0_0_rgba(255,255,255,0.10),inset_-1px_-1px_0_0_rgba(0,0,0,0.18)] transition-all hover:ring-1 hover:ring-accent/50 cursor-pointer';
 
-/** The worn 7TV paint, drawn as the chip's fill with its name knocked out. */
 export function PaintChip({
   paint,
   color,
@@ -52,7 +48,6 @@ export function PaintChip({
   );
 }
 
-/** The applied StreamNook atmosphere, filled with its own swatch. */
 export function AtmosphereChip({ atmosphere, side = 'top' }: { atmosphere: Atmosphere; side?: Side }) {
   return (
     <Tooltip content={`Atmosphere: ${atmosphere.name}`} side={side}>
@@ -78,7 +73,6 @@ export function AtmosphereChip({ atmosphere, side = 'top' }: { atmosphere: Atmos
   );
 }
 
-/** Opens the person's 7TV profile, labeled with the 7TV logo. */
 export function SevenTvProfileButton({ seventvUserId, side = 'top' }: { seventvUserId: string; side?: Side }) {
   return (
     <Tooltip content="Open 7TV profile" side={side}>

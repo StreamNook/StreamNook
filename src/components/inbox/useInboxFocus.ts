@@ -1,9 +1,6 @@
-// Shows a pinned mention's entry in an inbox list (SN-284). A pin from another
-// chat asks the inbox to open at its entry (`requestMentionFocus`); the list
-// that is on screen finds the row (loading older pages while it is not among
-// the loaded ones, up to the end of the list), scrolls it to the middle and
-// highlights it for a moment. The row keeps its own opener. A list that does not
-// have it by its last page says so, so the tap is never left looking dead.
+// Shows a pinned mention's entry in an inbox list (SN-284): loads older pages
+// until the row is found, scrolls it to the middle and highlights it. A list
+// that lacks it by its last page says so, so the tap is never left looking dead.
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import {
@@ -23,7 +20,6 @@ export function mentionRowIdsOf(row: InboxItem): string[] {
   return row.kind === 'mention' ? [row.entry.id, ...row.folded.map((f) => f.id)] : [];
 }
 
-/** The row_id of the first mention row that holds `id`, or null. */
 export function rowHolding(rows: readonly InboxItem[], id: string): string | null {
   for (const r of rows) {
     if (r.kind === 'mention' && mentionRowIdsOf(r).includes(id)) return r.row_id;

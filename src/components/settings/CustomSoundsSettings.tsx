@@ -1,9 +1,7 @@
-// Custom sounds: pick an audio file and it becomes a choice in every sound
-// picker (highlights, mentions, notifications) under the id `file:<id>`. Rust
-// copies the file into the app's own sounds folder and adds the entry in one
-// step, so moving or deleting the original never breaks it; playback goes
-// through the asset protocol and nothing is uploaded anywhere. Sounds added
-// before imports existed keep pointing at the user's own file.
+// Custom sounds become a choice in every sound picker under the id `file:<id>`. Rust
+// copies the file into the app's own sounds folder, so moving or deleting the original
+// never breaks it; playback goes through the asset protocol and nothing is uploaded.
+// Sounds added before imports existed keep pointing at the user's own file.
 
 import { EntryInput } from './entryInput';
 import { invoke } from '@tauri-apps/api/core';
@@ -31,8 +29,6 @@ const CustomSoundsSettings = () => {
       if (!path) return;
       await invoke<CustomSound>('add_custom_sound', { path });
     } catch (err) {
-      // A cancelled dialog resolves to null above; anything here is a refusal
-      // from the import (type, size) or a dialog that could not open.
       useAppStore.getState().addToast(typeof err === 'string' ? err : 'Could not add that sound.', 'error');
     }
   };

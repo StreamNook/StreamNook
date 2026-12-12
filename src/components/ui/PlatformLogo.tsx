@@ -1,8 +1,7 @@
 // The marks of the platforms StreamNook ships on, keyed by the `platform` Rust
-// reports in `ClientIdentity` (`std::env::consts::OS`). Paths are the Simple
-// Icons marks (CC0), the same ones streamnook.app/downloads draws, and like
-// there they are one color (`currentColor`) so they follow the text around
-// them. iPhone shares the Apple mark with macOS, as it does on the site.
+// reports in `ClientIdentity`. Paths are the Simple Icons marks (CC0), the same
+// ones streamnook.app/downloads draws, in `currentColor` so they follow the
+// text. iPhone shares the Apple mark with macOS, as it does on the site.
 
 export type PlatformKey = 'windows' | 'macos' | 'linux' | 'android' | 'ios';
 

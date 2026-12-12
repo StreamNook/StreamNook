@@ -71,7 +71,6 @@ const SubscriptionsSection = ({ login }: { login: string }) => {
                 login,
                 channel: s.channelLogin,
               }).catch(() => null);
-              // Lifetime months subscribed, not the current streak.
               return [s.channelLogin.toLowerCase(), data?.lifetime_months ?? 0] as const;
             }),
         );
@@ -100,7 +99,6 @@ const SubscriptionsSection = ({ login }: { login: string }) => {
   const primeCount = active.filter((s) => s.isPrime).length;
   const giftCount = active.filter((s) => s.isGift && !s.isPrime).length;
 
-  // Sum past periods per channel (a channel can have several lapsed periods).
   const pastByChannel = new Map<string, { name: string; tier: 1 | 2 | 3; months: number }>();
   for (const p of pastAll) {
     const k = p.channelLogin.toLowerCase();
@@ -114,7 +112,6 @@ const SubscriptionsSection = ({ login }: { login: string }) => {
   }
   const activeByChannel = new Map(active.map((s) => [s.channelLogin.toLowerCase(), s]));
 
-  // ── Spend ──────────────────────────────────────────────────────────────
   // Count each channel's FULL tenure once. Active channels use IVR cumulative
   // months (the lifetime total, which already includes any earlier lapsed
   // periods) at the current tier. Past-only channels price each lapsed period
@@ -129,12 +126,11 @@ const SubscriptionsSection = ({ login }: { login: string }) => {
     if (!s.isPrime && !s.isGift) spend += TIER_PRICE[s.tier] * Math.max(1, m);
   }
   for (const p of pastAll) {
-    if (activeByChannel.has(p.channelLogin.toLowerCase())) continue; // covered by cumulative
+    if (activeByChannel.has(p.channelLogin.toLowerCase())) continue;
     spend += TIER_PRICE[p.tier] * p.months;
     totalMonths += p.months;
   }
 
-  // ── Display rows: union of active + past channels ──────────────────────
   const rowKeys = new Set<string>([...activeByChannel.keys(), ...pastByChannel.keys()]);
   const rows: Row[] = [...rowKeys]
     .map((k): Row => {
@@ -177,7 +173,6 @@ const SubscriptionsSection = ({ login }: { login: string }) => {
         <p className="text-sm italic text-textSecondary">No subscriptions found.</p>
       ) : (
         <>
-          {/* Spend headline */}
           <div className="glaze-inset rounded-[10px] mb-3.5 p-3.5">
             <div className="mb-1 flex items-center gap-2">
               <DollarSign size={15} strokeWidth={2.25} style={{ color: '#8fd4b4' }} />
@@ -200,7 +195,6 @@ const SubscriptionsSection = ({ login }: { login: string }) => {
             </p>
           </div>
 
-          {/* Breakdown */}
           <div className="mb-4 flex flex-wrap gap-2 text-[11px]">
             <span className="rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 text-textSecondary">
               {paid.length} paid

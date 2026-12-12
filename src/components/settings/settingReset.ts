@@ -1,19 +1,7 @@
-// Reset arrows for settings rows: an arrow beside a row's title appears only
-// while that setting differs from what a fresh install starts with, and
-// clicking it puts the default back.
-//
-// The defaults are Rust's (`get_default_settings`, which is
-// `Settings::default()`, phone values on a phone build). Groups the frontend
-// owns are absent there, so a reset removes the key and the page's own
-// fallback applies, the same as on a fresh install; a row names that fallback
-// beside the path so the arrow can tell whether it still matches.
-//
-// Why this runs in the page: a reset is the same write the row's control
-// makes, so it goes through `updateSettings` and gets that path's side effects
-// (Discord connect, diagnostics, chat placement) and its cross-window patch.
-// Whether to show the arrow is a comparison against the store the row already
-// renders from; asking Rust would cost a round trip per change and lag the
-// control.
+// Reset arrows for settings rows. Defaults are Rust's (`get_default_settings`); a group
+// the frontend owns is absent there, so a reset removes the key and the page's own
+// fallback applies. This runs in the page so a reset goes through `updateSettings`
+// (side effects, cross-window patch) and the arrow compares against the store the row renders from.
 
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
@@ -51,8 +39,6 @@ function read(root: unknown, path: string): unknown {
   return cur;
 }
 
-/** A copy of `root` with `path` set to `value`, or removed when `value` is
- *  undefined. Objects along the way are copied, never mutated. */
 function write(root: Json, path: string, value: unknown): Json {
   const [head, ...rest] = path.split('.');
   const next = { ...root };
@@ -87,17 +73,14 @@ function same(a: unknown, b: unknown): boolean {
 const parse = (spec: ResetSpec): [string, unknown] =>
   typeof spec === 'string' ? [spec, undefined] : [spec[0], spec[1]];
 
-/** Whether every setting the specs name still holds its default. */
 export function atDefault(settings: Settings, defaults: Settings, specs: ResetSpec[]): boolean {
   return specs.map(parse).every(([path, fallback]) =>
     same(read(settings, path) ?? fallback, read(defaults, path) ?? fallback),
   );
 }
 
-/** `settings` with every setting the specs name put back to its default:
- *  Rust's value first, the row's fallback for a key Rust does not hold. Only
- *  a key with neither is removed, so a field a typed Rust struct requires is
- *  never dropped from the save. */
+/** Only a key with neither Rust's value nor a row fallback is removed, so a field a
+ *  typed Rust struct requires is never dropped from the save. */
 export function withDefaults(settings: Settings, defaults: Settings, specs: ResetSpec[]): Settings {
   let next = settings as unknown as Json;
   for (const [path, fallback] of specs.map(parse)) {
@@ -107,10 +90,8 @@ export function withDefaults(settings: Settings, defaults: Settings, specs: Rese
   return next as unknown as Settings;
 }
 
-/** Returns `resetFor(...specs)`: undefined while every setting it names still
- *  holds its default (so the row shows no arrow), otherwise a function that
- *  restores them all. A row with more than one control names every key it
- *  covers, so they reset as a unit. */
+/** `resetFor(...specs)` is undefined while every setting it names holds its default (no
+ *  arrow). A row with more than one control names every key so they reset as a unit. */
 export function useSettingReset() {
   const settings = useAppStore((s) => s.settings);
   const [defaults, setDefaults] = useState<Settings | null>(cached);
@@ -138,9 +119,7 @@ export function useSettingReset() {
   };
 }
 
-/** A fresh install's value at `path` (Rust's defaults), or undefined until
- *  they load. For a row whose control writes several keys at once, so its
- *  arrow compares what the viewer sees, not each stored key. */
+/** Undefined until Rust's defaults load. For a row whose control writes several keys at once. */
 export function useSettingDefault(path: string): unknown {
   const [defaults, setDefaults] = useState<Settings | null>(cached);
   useEffect(() => {
@@ -156,11 +135,8 @@ export function useSettingDefault(path: string): unknown {
   return defaults ? read(defaults, path) : undefined;
 }
 
-/** Restores a row's settings and returns the settings it saved. */
 export type ResetFn = () => Settings;
 
-/** A reset that also runs what the row's control runs after a change (a
- *  runtime switch, a refresh), handed the settings the reset saved. */
 export const thenRun = (
   reset: ResetFn | undefined,
   after: (next: Settings) => void,

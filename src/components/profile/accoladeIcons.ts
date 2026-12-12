@@ -45,7 +45,6 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-/** The medallions' lucide icons by name. */
 export const ACCOLADE_ICONS: Record<string, LucideIcon> = {
   'message-circle': MessageCircle,
   megaphone: Megaphone,

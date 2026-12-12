@@ -43,7 +43,6 @@ export function MentionContextCard({
     openedFor.current = entry.id;
     if (!isOpen) toggle?.();
   }, [placed, isOpen, toggle, entry.id]);
-  // Rust's text color for the sender, drawn as is.
   const color = entry.sender_color || undefined;
   const ago = agoLabel(new Date(entry.at_ms).toISOString());
   const dismiss = (
@@ -54,7 +53,6 @@ export function MentionContextCard({
 
   if (stack) {
     if (!stack.placed || stack.form === 'folded') return null;
-    // One line: what it is, who, and a press to read it.
     if (stack.form !== 'open') {
       return (
         <StackCard kind="mention_context" control={stack} measure={measure}>

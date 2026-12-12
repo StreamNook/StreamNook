@@ -14,12 +14,8 @@ export type CardChipKind =
 // affordable there. LIVE sits on every card and pulses its dot on hover instead.
 const SHINES: ReadonlySet<CardChipKind> = new Set(['drops', 'hype', 'hype-golden']);
 
-/** A status chip on a stream or category card (LIVE, DROPS, hype train,
- *  viewers, watch streak, a drop READY or DONE) in the title bar's material:
- *  the same frosted `.chrome-glaze` capsule, lit in the chip's own colour. The
- *  LIVE dot and the shine sweep are child elements because the glaze owns both
- *  pseudo-elements (its rim and its specular). Other props (a Tooltip's
- *  handlers, a style) reach the element. */
+/** The LIVE dot and the shine sweep are child elements because the glaze owns
+ *  both pseudo-elements (its rim and its specular). */
 export const CardChip = ({
   kind,
   size = 'sm',

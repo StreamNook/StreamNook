@@ -1,12 +1,7 @@
 // Your songs: every song you identified, newest heard first. One body for both
 // shells, the desktop's modal (SongsPanelHost) and the phone's You > Songs
-// screen (mobile/screens/SongsScreen). Rust keeps, searches and pages the songs
-// (services/song_id/history.rs) and keeps each cover's colors
-// (cover_tint.rs); this draws a window of the list (the newest song as the
-// Latest card, then the songs in time groups) and one song's detail over the
-// list, which stays mounted so it keeps its scroll. A song's page takes its
-// cover's hue as a wash over the whole panel (utils/coverTint.ts fits it to
-// the theme, so every word stays as readable as the theme makes it).
+// screen (mobile/screens/SongsScreen). Rust keeps, searches and pages the songs;
+// this draws a window of the list and one song's detail over it.
 import {
   memo,
   useCallback,
@@ -120,7 +115,6 @@ const serverVersion = () => 0;
 /** The theme's version: colors fitted to it are fitted again when it moves. */
 const useThemeVersion = () => useSyncExternalStore(subscribeTheme, themeVersion, serverVersion);
 
-// ---------------------------------------------------------------- measuring
 
 interface Box {
   x: number;
@@ -175,7 +169,6 @@ function useLateTint(tint: CoverTint | null | undefined, drawn: boolean): boolea
   return has && atFirst === false;
 }
 
-// ---------------------------------------------------------------- pieces
 
 /** A cover, or the music mark when there is none or it will not load. Tries
  *  `fallback` (the full cover) when a small copy is refused, and fades in once
@@ -329,7 +322,6 @@ function EdgeFade({
   );
 }
 
-// ---------------------------------------------------------------- the list
 
 interface RowData {
   layout: Layout;
@@ -567,7 +559,6 @@ function CloseButton({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ---------------------------------------------------------------- a song's page
 
 /** A song's top bar. The phone keeps the list's own header row and arrow (the
  *  song's title below names the page); the modal keeps its Close where the

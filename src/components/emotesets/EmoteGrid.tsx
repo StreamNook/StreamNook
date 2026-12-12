@@ -94,12 +94,10 @@ export default function EmoteGrid({ setId, canManage, reloadKey, onCountChange, 
     load();
   }, [load, reloadKey]);
 
-  // Reset to page 1 when the set or query changes.
   useEffect(() => {
     setPage(1);
   }, [setId, activeQuery]);
 
-  // Drop any pending filter debounce on unmount.
   useEffect(() => () => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
   }, []);
@@ -164,7 +162,6 @@ export default function EmoteGrid({ setId, canManage, reloadKey, onCountChange, 
 
   return (
     <div className="h-full flex flex-col">
-      {/* In-set search */}
       <div className="px-4 py-2 shrink-0">
         <div className="relative max-w-sm">
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-textMuted" />
@@ -209,7 +206,6 @@ export default function EmoteGrid({ setId, canManage, reloadKey, onCountChange, 
         )}
       </div>
 
-      {/* Pagination */}
       {pageCount > 1 && (
         // The same flipper as the title bar, with the page count in the slot
         // the divider usually occupies. Paging is navigation, so it gets the
@@ -271,7 +267,6 @@ function EmoteTile({
 
   return (
     <div className="group relative glass-panel rounded-lg p-2 flex flex-col items-center">
-      {/* Image (click for detail) */}
       <button
         onClick={onOpenDetail}
         className="h-14 w-full flex items-center justify-center cursor-pointer"
@@ -285,7 +280,6 @@ function EmoteTile({
         />
       </button>
 
-      {/* Name / rename */}
       {renaming ? (
         <input
           autoFocus
@@ -319,7 +313,6 @@ function EmoteTile({
         </div>
       )}
 
-      {/* Hover actions */}
       {!renaming && (
         <div className="absolute top-1 right-1 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
           {confirmRemove ? (

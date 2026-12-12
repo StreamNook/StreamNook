@@ -3,7 +3,6 @@
 // names joined by a dot. This is the app's twin of the site's sharpUrls, and both are
 // tested against badgeSharpArt.fixture.json.
 export const SHARP_ORIGIN = 'https://cdn.streamnook.app/twitch-badges/';
-/** Two 64-hex names joined by one dot. */
 export const SHARP_BASE_RE = /^[0-9a-f]{64}\.[0-9a-f]{64}$/;
 
 export interface SharpUrls {

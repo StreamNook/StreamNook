@@ -67,7 +67,6 @@ export default function DropsInventoryTab({
     const [searchTerm, setSearchTerm] = useState('');
     const [filterStatus, setFilterStatus] = useState<FilterStatus>('all');
 
-    // Group inventory items by game
     const gameGroups = useMemo(() => {
         const groups = new Map<string, {
             gameName: string;
@@ -151,16 +150,13 @@ export default function DropsInventoryTab({
         });
 
         return Array.from(groups.values()).sort((a, b) => {
-            // Sort by claimable first, then by name
             if (a.claimableDrops !== b.claimableDrops) return b.claimableDrops - a.claimableDrops;
             return a.gameName.localeCompare(b.gameName);
         });
     }, [inventoryItems, progress, lockedDrops]);
 
-    // Filter games based on search and status filter
     const filteredGroups = useMemo(() => {
         return gameGroups.filter(group => {
-            // Search filter
             if (searchTerm) {
                 const lowerSearch = searchTerm.toLowerCase();
                 const matchesGame = group.gameName.toLowerCase().includes(lowerSearch);
@@ -170,7 +166,6 @@ export default function DropsInventoryTab({
                 if (!matchesGame && !matchesCampaign) return false;
             }
 
-            // Status filter
             switch (filterStatus) {
                 case 'claimable':
                     return group.claimableDrops > 0;
@@ -203,7 +198,6 @@ export default function DropsInventoryTab({
         [progress, lockedDrops],
     );
 
-    // Claim all drops for a game (with delay between claims)
     const [claimingGameId, setClaimingGameId] = useState<string | null>(null);
 
     const handleClaimAllForGame = useCallback(async (gameId: string, _gameName: string) => {
@@ -220,7 +214,6 @@ export default function DropsInventoryTab({
             const { dropId, dropInstanceId } = claimableDrops[i];
             onClaimDrop(dropId, dropInstanceId);
 
-            // Add 500ms delay between claims (except for last one)
             if (i < claimableDrops.length - 1) {
                 await new Promise(resolve => setTimeout(resolve, 500));
             }
@@ -229,7 +222,6 @@ export default function DropsInventoryTab({
         setClaimingGameId(null);
     }, [gameGroups, getClaimableDropsForGame, onClaimDrop]);
 
-    // Calculate totals
     const totals = useMemo(() => {
         let total = 0;
         let claimed = 0;
@@ -246,7 +238,6 @@ export default function DropsInventoryTab({
         return { total, claimed, claimable, inProgress };
     }, [gameGroups]);
 
-    // Transform box art URL to higher resolution
     const getHighResBoxArt = (url: string | undefined): string => {
         if (!url) return 'https://static-cdn.jtvnw.net/ttv-static/404_boxart-144x192.jpg';
 
@@ -301,7 +292,6 @@ export default function DropsInventoryTab({
 
     return (
         <div className="h-full flex flex-col">
-            {/* Header Stats */}
             <div className="px-4 pt-4 pb-3 border-b border-borderSubtle bg-backgroundSecondary/50">
                 <div className="grid grid-cols-4 gap-3 mb-4">
                     <div className="glass-panel p-3 text-center">
@@ -322,7 +312,6 @@ export default function DropsInventoryTab({
                     </div>
                 </div>
 
-                {/* Search and Filter */}
                 <div className="flex items-center gap-3">
                     <div className="relative flex-1">
                         <input
@@ -366,9 +355,7 @@ export default function DropsInventoryTab({
                 </div>
             </div>
 
-            {/* Games List */}
             <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-3">
-                {/* Completed Drops Section */}
                 {completedDrops.length > 0 && (
                     <div className="glass-panel border border-success/30 overflow-hidden">
                         <button
@@ -406,7 +393,6 @@ export default function DropsInventoryTab({
                                         <div
                                             className="group glass-panel border border-success/20 hover:border-success/40 rounded-lg overflow-hidden transition-all hover:scale-105"
                                         >
-                                            {/* Drop Image */}
                                             <div className="relative aspect-square bg-backgroundSecondary">
                                                 <img
                                                     src={drop.image_url}
@@ -414,20 +400,17 @@ export default function DropsInventoryTab({
                                                     className="w-full h-full object-contain"
                                                     loading="lazy"
                                                 />
-                                                {/* Completed Overlay */}
                                                 <div className="absolute inset-0 bg-success/20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                                                     <div className="w-10 h-10 rounded-full bg-success flex items-center justify-center">
                                                         <Check size={20} className="text-white" />
                                                     </div>
                                                 </div>
-                                                {/* Count Badge */}
                                                 {drop.total_count > 1 && (
                                                     <div className="absolute top-1 right-1 px-1.5 py-0.5 rounded-full bg-success text-white text-[10px] font-bold shadow-lg">
                                                         x{drop.total_count}
                                                     </div>
                                                 )}
                                             </div>
-                                            {/* Drop Info */}
                                             <div className="p-2">
                                                 <Tooltip content={drop.name} delay={300} side="bottom">
                                                     <span className="text-xs font-medium text-textPrimary truncate block">
@@ -475,14 +458,12 @@ export default function DropsInventoryTab({
                                     }}
                                     className="w-full flex items-center gap-3 p-3 hover:bg-surface/50 transition-colors cursor-pointer"
                                 >
-                                    {/* Box Art */}
                                     <img
                                         src={getHighResBoxArt(group.boxArtUrl)}
                                         alt={group.gameName}
                                         className="w-12 h-16 rounded-lg object-cover border border-borderLight shadow-md shrink-0"
                                     />
 
-                                    {/* Game Info */}
                                     <div className="flex-1 text-left min-w-0">
                                         <h3 className="font-bold text-textPrimary truncate">
                                             {group.gameName}
@@ -504,7 +485,6 @@ export default function DropsInventoryTab({
                                         </div>
                                     </div>
 
-                                    {/* Status Indicators */}
                                     <div className="flex items-center gap-2 shrink-0">
                                         {group.connectUrl && <ConnectButton url={group.connectUrl} />}
                                         {group.linkToClaimDrops > 0 && (
@@ -562,7 +542,6 @@ export default function DropsInventoryTab({
                                     </div>
                                 </div>
 
-                                {/* Expanded Content */}
                                 {isExpanded && (
                                     <div className="border-t border-borderSubtle bg-background/50 p-3 space-y-4">
                                         {group.items.map(item => (
@@ -629,7 +608,6 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
                 </div>
             )}
 
-            {/* Campaign Progress */}
             <div className="mb-3">
                 <div className="flex items-center justify-between text-xs mb-1">
                     <span className="text-textSecondary">Campaign Progress</span>
@@ -645,14 +623,12 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
                 </div>
             </div>
 
-            {/* Drops Grid */}
             <div className="space-y-2">
                 {drops.map(drop => {
                     const dropProgress = drop.progress || progress.find(p => p.drop_id === drop.id);
                     const currentMinutes = dropProgress?.current_minutes_watched || 0;
                     const requiredMinutes = dropProgress?.required_minutes_watched || drop.required_minutes_watched;
                     
-                    // Check if this drop is collectible (time-based with watch requirement)
                     const collectible = isDropCollectible(drop);
                     
                     // For time-based drops: complete when watched >= required
@@ -693,7 +669,6 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
                                         : 'bg-background/50 border border-borderLight'
                                 }`}
                         >
-                            {/* Benefit Image */}
                             <div className="relative w-10 h-10 rounded-lg shrink-0 overflow-hidden bg-backgroundSecondary border border-borderLight">
                                 {benefit?.image_url ? (
                                     <img
@@ -717,7 +692,6 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
                                         <span className="text-[8px] font-bold text-black">!</span>
                                     </div>
                                 )}
-                                {/* Special indicator for non-collectible drops */}
                                 {!collectible && !isClaimed && !lockedWords && (
                                     <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-highlight-purple flex items-center justify-center shadow-lg">
                                         <Star size={8} className="text-white" />
@@ -725,7 +699,6 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
                                 )}
                             </div>
 
-                            {/* Drop Info */}
                             <div className="flex-1 min-w-0">
                                 <Tooltip content={benefit?.name || drop.name} delay={300} side="top">
                                     <span className={`text-xs font-medium truncate block ${lockedWords ? 'text-textSecondary' : 'text-textPrimary'}`}>
@@ -755,13 +728,11 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
                                     ) : isClaimable ? (
                                         <span className="text-[10px] text-warning font-semibold animate-pulse sn-decor">Ready to claim!</span>
                                     ) : !collectible ? (
-                                        // Non-collectible drop: show what's required
                                         <span className="text-[10px] text-highlight-purple font-medium flex items-center gap-1">
                                             <Ban size={10} />
                                             {requirement ?? 'Requires gift/sub or special action'}
                                         </span>
                                     ) : (
-                                        // Normal time-based drop progress
                                         <>
                                             <div className="flex-1 h-1 bg-background rounded-full overflow-hidden border border-borderLight max-w-[100px]">
                                                 <div
@@ -789,14 +760,12 @@ export function CampaignSection({ item, progress, onClaimDrop, getStatusBadge, l
                                 </button>
                             ) : null}
 
-                            {/* Event/Special Badge for non-collectible drops */}
                             {!collectible && !isClaimed && !isClaimable && !lockedWords && (
                                 <span className="px-2 py-1 text-[9px] font-semibold rounded bg-highlight-purple/20 text-highlight-purple border border-highlight-purple/30 shrink-0 whitespace-nowrap">
                                     {(drop.required_subs ?? 0) > 0 ? 'Subscribe' : 'Event Only'}
                                 </span>
                             )}
 
-                            {/* Expired Warning for Claimable */}
                             {isExpired && readyLook && (
                                 <Tooltip content="Campaign expired - claim before it's gone!" delay={200} side="top">
                                     <div className="flex items-center gap-1 text-highlight-orange">

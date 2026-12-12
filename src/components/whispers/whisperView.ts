@@ -23,7 +23,6 @@ export const COUNTER_FROM = 450;
 /** Characters as Rust counts them (Unicode scalar values, not UTF-16 units). */
 export const scalarLength = (text: string): number => Array.from(text).length;
 
-/** Whether the trimmed text is over Rust's limit. */
 export const isOverLimit = (text: string): boolean => scalarLength(text.trim()) > MAX_LEN;
 
 /** "487/500" once the trimmed text nears the limit, else nothing. */
@@ -124,7 +123,6 @@ export function draftRow(
 export const mergeDraft = (rows: WhisperRowMeta[], draft: WhisperRowMeta | null): WhisperRowMeta[] =>
   draft && !rows.some((r) => r.key === draft.key || r.user_id === draft.user_id) ? [draft, ...rows] : rows;
 
-/** The list in the order the viewer picked. */
 export function sortRows(rows: WhisperRowMeta[], option: SortOption): WhisperRowMeta[] {
   const copy = rows.slice();
   if (option === 'name') copy.sort((a, b) => a.user_name.localeCompare(b.user_name));
@@ -149,7 +147,6 @@ export function ownerChanged(listOwner: string | null | undefined, eventOwner: s
   return !!listOwner && !!eventOwner && listOwner !== eventOwner;
 }
 
-/** Whether a sync is running, from the archive event. */
 export const archiveSyncing = (payload: unknown): boolean =>
   !!payload && typeof payload === 'object' && (payload as { syncing?: unknown }).syncing === true;
 

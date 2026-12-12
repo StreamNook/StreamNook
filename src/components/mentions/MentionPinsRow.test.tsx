@@ -54,7 +54,6 @@ import type { MentionPin } from '../../types';
 const BADGE_2X = 'https://static-cdn.jtvnw.net/badges/v1/sub12/2';
 const EMOTE = 'https://cdn.7tv.app/emote/abc/2x.webp';
 
-/** A pin from another chat, with badge art and an emote Rust carried. */
 function otherChatPin(): MentionPin {
   const base = samplePin(1, 'mention', 'pixelfox', '#1E90FF', '@you Kappa hello', '9:45 PM');
   return {

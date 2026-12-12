@@ -13,11 +13,6 @@ function editWords(edit: Record<string, unknown>) {
   );
 }
 
-/**
- * The words the spell checker has been taught, with a way to add and remove
- * them. Most entries arrive from "Add to dictionary" in the composer's
- * right-click menu; this panel is how you take one back out after a mis-click.
- */
 export const SpellcheckDictionary: React.FC = () => {
   const words = useAppStore((s) => s.settings.chat_input?.spellcheck_custom_words) ?? [];
   const [draft, setDraft] = useState('');

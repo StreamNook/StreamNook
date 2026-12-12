@@ -1,9 +1,4 @@
 // @vitest-environment node
-// Run with: npm test
-//
-// Max lines holds for GIF rows too. A GIF sits inline in the clamped line
-// block, top-aligned, so the clamp counts its line as one and hides whole lines
-// after the cap: a Tier 2/3 GIF can no longer carry a long message past it.
 
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -28,7 +23,6 @@ describe('Max lines on a GIF row', () => {
     it(`clamps the row with the GIF in it (giant placement ${giantEmoteAlign})`, () => {
       const html = render({ maxMessageLines: 2, giantEmoteAlign });
       expect(html).toContain('-webkit-line-clamp:2');
-      // The GIF stays inside the clamped line block, inline after the name.
       const clampAt = html.indexOf('-webkit-line-clamp:2');
       const gifAt = html.indexOf('giphy.gif');
       expect(gifAt).toBeGreaterThan(clampAt);
@@ -46,11 +40,6 @@ describe('Max lines on a GIF row', () => {
   });
 });
 
-// A GIF too wide for what is left of the name's line wraps below it (a 400px
-// overlay at GIF size 1.50x). A plain cap of one line then cut the GIF's whole
-// line away and the GIF vanished. The row measures the line the GIF starts on
-// and the cap always reaches it: the GIF's line counts as one line and the
-// text clamps around it.
 describe('Max lines with a GIF wider than the rest of the name line', () => {
   // Boxes as the browser reports them for everything before the GIF, at a 16px
   // font: the badge (middle-aligned), the name, and "FINALLY" on line 0.
@@ -96,7 +85,6 @@ describe('Max lines with a GIF wider than the rest of the name line', () => {
     const gifAt = html.indexOf('giphy.gif');
     const tag = html.slice(html.lastIndexOf('<img', gifAt), html.indexOf('>', gifAt) + 1);
     expect(tag).toContain('data-overlay-gif=""');
-    // Before the browser has measured anything, the cap is the setting's.
     expect(html).toContain('-webkit-line-clamp:1');
   });
 });

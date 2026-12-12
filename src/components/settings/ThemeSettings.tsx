@@ -136,7 +136,6 @@ const DesktopThemeCard = ({ theme, isSelected, onSelect, isCustom, onEdit }: The
                 backgroundColor: palette.background,
             }}
         >
-            {/* Color Preview */}
             <div className="flex gap-1.5 mb-2">
                 <Tooltip content="Accent" side="top">
                 <div
@@ -170,7 +169,6 @@ const DesktopThemeCard = ({ theme, isSelected, onSelect, isCustom, onEdit }: The
                 </Tooltip>
             </div>
 
-            {/* Theme Info */}
             <div className="mb-1 flex items-center justify-between">
                 <h4
                     className="font-semibold text-sm"
@@ -200,14 +198,12 @@ const DesktopThemeCard = ({ theme, isSelected, onSelect, isCustom, onEdit }: The
                 {translatedDesc}
             </p>
 
-            {/* Selection Indicator */}
             {isSelected && (
                 <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-accent flex items-center justify-center">
                     <Check size={12} className="text-background" strokeWidth={3} />
                 </div>
             )}
 
-            {/* Custom Badge */}
             {isCustom && (
                 /* glass-exempt: a label on the theme's own preview swatch. */
                 <div className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded text-[10px] font-medium bg-accent/20 text-accent">
@@ -215,7 +211,6 @@ const DesktopThemeCard = ({ theme, isSelected, onSelect, isCustom, onEdit }: The
                 </div>
             )}
 
-            {/* Hover effect overlay */}
             <div
                 className="absolute inset-0 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
                 style={{
@@ -324,9 +319,7 @@ const ThemeSettings = () => {
             ? getOledTheme(settings.oled_accent)
             : getThemeByIdWithCustom(themeId, customThemes);
         if (theme) {
-            // Apply theme immediately
             applyTheme(theme);
-            // Save to settings
             updateSettings({ ...settings, theme: themeId });
         }
     };
@@ -386,18 +379,14 @@ const ThemeSettings = () => {
         let newCustomThemes: CustomTheme[];
 
         if (existingIndex >= 0) {
-            // Update existing
             newCustomThemes = [...customThemes];
             newCustomThemes[existingIndex] = theme;
         } else {
-            // Add new
             newCustomThemes = [...customThemes, theme];
         }
 
-        // Apply the theme
         applyTheme(customThemeToTheme(theme));
 
-        // Save to settings
         updateSettings({
             ...settings,
             theme: theme.id,
@@ -411,7 +400,6 @@ const ThemeSettings = () => {
     const handleDeleteCustomTheme = (themeId: string) => {
         const newCustomThemes = customThemes.filter((t) => t.id !== themeId);
         
-        // If the deleted theme was active, switch to default
         const newActiveTheme = currentThemeId === themeId ? 'winters-glass' : currentThemeId;
         const themeToApply = getThemeById(newActiveTheme) || themes[0];
         applyTheme(themeToApply);
@@ -631,7 +619,6 @@ const ThemeSettings = () => {
             );
         });
 
-    // Show creator view
     if (isCreating) {
         return (
             <ThemeCreator
@@ -744,7 +731,6 @@ const ThemeSettings = () => {
 
     return (
         <div className="space-y-5">
-            {/* Header Row */}
             <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-2">
                     <Palette size={18} className="text-accent" />
@@ -833,7 +819,6 @@ const ThemeSettings = () => {
                 {fontPicker}
             </div>
 
-            {/* Custom Themes Section */}
             {customThemes.length > 0 && (
                 <div className="space-y-3">
                     <div className="flex items-center gap-2">
@@ -852,7 +837,6 @@ const ThemeSettings = () => {
                 </div>
             )}
 
-            {/* Theme Categories */}
             {themeCategories.map((category) => {
                 const categoryThemes = availableThemes.filter((th) => th.category === category.id);
                 if (categoryThemes.length === 0) return null;
@@ -897,7 +881,6 @@ const ThemeSettings = () => {
                 );
             })}
 
-            {/* Theme Tips */}
             <div className="p-3 rounded-lg bg-surface/50 border border-borderSubtle mb-4">
                 <p className="text-xs text-textMuted flex items-center gap-2">
                     <Sparkles size={14} />

@@ -12,8 +12,7 @@ import { usePluginCatalog } from '../../stores/pluginCatalogStore';
 interface SettingsSearchResultsProps {
   query: string;
   onSelect: (entry: SettingsIndexEntry) => void;
-  /** Precomputed results. When omitted, the full settings index is searched.
-   *  A scoped surface (e.g. MultiChat) passes its own merged result set. */
+  /** When omitted, the full settings index is searched. */
   results?: SettingsIndexEntry[];
   /** Scoped surfaces (e.g. MultiChat) keep flat Tab › Section breadcrumbs. */
   scoped?: boolean;
@@ -71,10 +70,7 @@ const SettingsSearchResults = ({
     return [...pluginSearchRows(query, installedPlugins, catalog), ...searchSettings(query)];
   }, [provided, query, needsVersion, installedPlugins, catalog]);
 
-  // Group full-Settings search hits by their tree destination (preserving
-  // relevance order: the best-matching destination rises to the top), so broad
-  // queries like "badges" separate Chat from Stream Overlay and Notifications
-  // cleanly instead of dumping 15 mixed rows in one list.
+  // Relevance order is preserved: the best-matching destination rises to the top.
   const grouped = useMemo(() => {
     if (scoped) return null;
     const order: { key: string; label: string; items: { entry: SettingsIndexEntry; localCrumbs: string[] }[] }[] = [];

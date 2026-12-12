@@ -106,14 +106,12 @@ const EmotePrefetchSection = () => {
             <span>{progress.warning}</span>
           </div>
         )}
-        {/* IDLE */}
         {phase === 'idle' && (
           <button onClick={scan} className={primaryBtn}>
             <RefreshCw size={15} /> Scan follows
           </button>
         )}
 
-        {/* SCANNING */}
         {phase === 'scanning' && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2 text-[13px] text-textPrimary">
@@ -129,7 +127,6 @@ const EmotePrefetchSection = () => {
           </div>
         )}
 
-        {/* PLANNED */}
         {phase === 'planned' && progress && (
           <div className="flex flex-col gap-3">
             {progress.to_download === 0 ? (
@@ -155,7 +152,6 @@ const EmotePrefetchSection = () => {
           </div>
         )}
 
-        {/* DOWNLOADING */}
         {phase === 'downloading' && progress && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2 text-[13px] text-textPrimary">
@@ -172,7 +168,6 @@ const EmotePrefetchSection = () => {
           </div>
         )}
 
-        {/* COMPLETE / CANCELLED */}
         {(phase === 'complete' || phase === 'cancelled') && progress && (
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2 text-[13px] text-textPrimary">

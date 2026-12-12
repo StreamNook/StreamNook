@@ -57,7 +57,6 @@ export function usePrimitiveT(): PrimitiveTranslateFn {
   );
 }
 
-/** Convert a canonical English UI label into a stable Fluent key slug. */
 export function slugifyKey(raw: string): string {
   return raw
     .toLowerCase()
@@ -181,7 +180,6 @@ interface SettingsSectionProps {
   icon?: ReactNode;
 }
 
-/** The count chip after a section's name. */
 const SectionCount = ({ count }: { count: number }) => (
   <span className="inline-flex items-center rounded-full bg-textPrimary/[0.07] px-2 py-px text-[11px] font-semibold normal-case tracking-normal tabular-nums text-textSecondary">
     {count}
@@ -220,7 +218,6 @@ const PhoneSettingsSection = ({
     data-settings-nav-label={displayLabel}
     className={className}
   >
-    {/* An accessory sits on the heading's line, centered on it. */}
     <div className={accessory ? 'flex items-center justify-between gap-3 pr-2' : undefined}>
       <GroupLabel
         as="h3"
@@ -655,7 +652,6 @@ export const SegmentedSelect = <T extends string>({
         boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.32), inset 0 0 0 1px rgba(151,177,185,0.12)',
       }}
     >
-      {/* The sliding thumb — one shared element that animates between segments. */}
       <div
         aria-hidden
         style={{

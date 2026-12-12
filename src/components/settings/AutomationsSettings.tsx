@@ -1,9 +1,7 @@
-// Settings > Automations. One raised card says whether rules run and holds this
-// device's away; then the reminders, the rules, what they did (with Try a
-// message), and the limits every rule shares, folded behind their summary. A
-// rule opens its editor in place of the page. Rust owns the rules and every
-// write to them (the automations commands); the limits are ordinary settings,
-// written field by field. Phones show the same page.
+// Settings > Automations: the status card, reminders, rules, activity log and
+// the limits every rule shares. A rule opens its editor in place of the page.
+// Rust owns the rules and every write to them (the automations commands); the
+// limits are ordinary settings. Phones show the same page.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, Coffee, Plus, SlidersHorizontal } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';

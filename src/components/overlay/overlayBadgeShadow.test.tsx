@@ -1,6 +1,4 @@
 // @vitest-environment node
-// Run with: npm test
-//
 // Badge art resolution, the shadow and what it sits behind, the entrance fill that
 // lets finished rows leave the compositor, and typed slider values.
 

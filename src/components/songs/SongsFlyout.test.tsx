@@ -72,7 +72,6 @@ describe('the player sees the popover as an open menu', () => {
 });
 
 describe('where the popover opens', () => {
-  // The smallest window, with the player's buttons at its top right.
   const smallest = { w: 800, h: 600 };
   const split = { left: 700, right: 752, top: 12, bottom: 44 };
 

@@ -1,9 +1,7 @@
-// What your rules did, in one card with two tabs. Activity: what rules did,
-// would do in Test, and skipped, newest first, grouped Today and Earlier, with
-// a filter and Clear; the newest few show until "Show all activity". New
-// entries arrive while the page is open: Rust sends them only to the windows
-// watching, so this window listens to its own events. Try a message runs a
-// sample against every rule (TryIt).
+// What your rules did, in one card with two tabs: the activity log (newest
+// first, grouped Today and Earlier) and Try a message (TryIt), which runs a
+// sample against every rule. Rust sends new entries only to the windows
+// watching, so this window listens to its own events.
 import { useEffect, useEffectEvent, useState } from 'react';
 import { Check, ChevronRight, CircleSlash, FlaskConical, History, MonitorSmartphone, Trash2, type LucideIcon } from 'lucide-react';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';

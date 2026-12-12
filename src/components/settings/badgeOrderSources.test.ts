@@ -3,9 +3,8 @@
 // Rust owns chat_design.badge_order and chat_design.hidden_badge_providers
 // (adopt_backend_owned), so a page that resets either through updateSettings
 // (`resetFor(...)`) is silently undone. They reset through edit_settings_list's
-// reset op instead (DESIGN-C 3.3, round 2 Minor 7). This reads every source
-// file under src/ (tests excepted) for a resetFor( call naming either field,
-// in any quote style, in a tuple list, or as a chat_design object key.
+// reset op instead. This reads every source file under src/ (tests excepted)
+// for a resetFor( call naming either field, in any quote style.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -65,7 +64,6 @@ describe('the badge lists never reset through updateSettings', () => {
     expect(namesABadgeList(fine[0])).toBe(false);
   });
 
-  // Fails on dev: ChatSettings.tsx resets hidden_badge_providers with resetFor.
   it('no source file resets either badge list with resetFor', () => {
     const hits: string[] = [];
     for (const file of walk(SRC)) {

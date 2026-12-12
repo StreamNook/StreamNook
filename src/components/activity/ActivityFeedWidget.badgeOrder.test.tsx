@@ -94,7 +94,6 @@ afterEach(() => {
 });
 
 describe('the activity feed passes the badge order down', () => {
-  // Fails without the change: ActivityRow / ActorIdentity pass no rank.
   it("each row's badges get the list's one rank object", () => {
     act(() => root.render(<ActivityFeedWidget activeKeys={['twitch:chan']} />));
     expect(seen.ranks.length).toBeGreaterThan(0);
@@ -103,8 +102,6 @@ describe('the activity feed passes the badge order down', () => {
     expect((rank as { order: readonly string[] }).order[0]).toBe('streamnook');
   });
 
-  // Fails when a row builds or receives a new rank per render: the memoized
-  // ActivityRow then re-renders on every reread.
   it('a settings reread with an unchanged order re-renders no row', () => {
     act(() => root.render(<ActivityFeedWidget activeKeys={['twitch:chan']} />));
     const before = seen.ranks.length;

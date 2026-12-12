@@ -66,14 +66,11 @@ export function MemberProfileHero({
   const plate = useProfileLink({ memberId: userId, login: info?.login, loadFinished: !loading, expectMember: true });
   return (
     <>
-    {/* Hero band — identity + rank over the atmosphere (most present here).
-        Doubles as the drag handle. */}
     <div
       onPointerDown={onDragStart}
       style={{ borderBottomColor: headerBorder }}
       className="relative z-[2] flex-shrink-0 cursor-grab border-b border-white/[0.06] shadow-[0_12px_24px_-12px_rgba(0,0,0,0.85)] active:cursor-grabbing"
     >
-      {/* Readability scrim so the identity reads over a busy backdrop. */}
       <div
         className="pointer-events-none absolute inset-0 z-[1]"
         style={{
@@ -99,11 +96,9 @@ export function MemberProfileHero({
           transition={holdStill ? { duration: 0 } : { duration: 7, repeat: Infinity, ease: 'easeInOut' }}
         />
       )}
-      {/* Top + bottom specular hairlines (catch light, seam into content). */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[2] h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] h-px bg-gradient-to-r from-transparent via-white/[0.12] to-transparent" />
 
-      {/* Identity — seated and vertically centered in the hero. */}
       <div className="relative z-10 flex items-center gap-3 p-4">
         <div className="flex min-w-0 flex-1 items-center gap-3.5">
           <span className="flex h-16 w-16 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/[0.04] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18),0_4px_12px_rgba(0,0,0,0.5)] ring-1 ring-inset ring-white/15">
@@ -122,8 +117,6 @@ export function MemberProfileHero({
             )}
           </span>
           <div className="min-w-0 flex-1">
-            {/* Name, then the 7TV paint it wears (as on the chat user card),
-                then the Preview pill. */}
             <div className="flex min-w-0 items-center gap-2">
               <span
                 className="truncate text-xl font-bold leading-tight text-textPrimary"
@@ -219,17 +212,12 @@ export function MemberProfileHero({
                   </div>
                 );
               })()}
-              {/* The StreamNook atmosphere behind this profile and their 7TV
-                  profile (the paint chip sits beside the name above). */}
               {(effectiveTheme?.atmosphere || seventvUserId) && (
                 <div className="flex flex-wrap items-center gap-1.5" onPointerDown={(e) => e.stopPropagation()}>
                   {effectiveTheme?.atmosphere && <AtmosphereChip atmosphere={effectiveTheme.atmosphere} side="bottom" />}
                   {seventvUserId && <SevenTvProfileButton seventvUserId={seventvUserId} side="bottom" />}
                 </div>
               )}
-              {/* Profile views — a subtle public counter. Hideable via the
-                  'views' visibility toggle (honored here so the live preview
-                  reflects what others see). */}
               {profileViews != null && !isStatHidden(effectiveHiddenSections, 'views') && (
                 <Tooltip content="Profile views" side="bottom">
                   <span className="flex items-center gap-1 text-[11px] leading-none text-textMuted">

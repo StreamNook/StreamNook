@@ -14,7 +14,6 @@ export function markedLinks(providers: SongProvider[], max = 3): SongProvider[] 
   return providers.filter((p) => !p.search && markOf(p.name) !== 'music').slice(0, max);
 }
 
-/** What a song's page shows under its links. */
 export interface SongLinks {
   /** "Listen on": the track's own links, then its Shazam page. */
   listen: SongProvider[];

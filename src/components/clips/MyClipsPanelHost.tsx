@@ -1,10 +1,7 @@
 // The desktop's Your clips: every clip this account made, newest first, as
-// Rust lists them (`my_clips_list`: Twitch's own list of the clips you made,
-// with the ones just made here standing in until Twitch lists them, all
-// worded by Rust: age, length, link). Opened from the title bar's account
-// menu; a modal over the window like Your songs, and a clip plays in the clip
-// player over it, so closing the clip comes back to the list. The phones'
-// twins are mobile/screens/MyClipsScreen.tsx and the iPhone's MyClipsScreen.
+// Rust lists them (`my_clips_list`). A modal over the window like Your songs;
+// a clip plays in the clip player over it. The phones' twins are
+// mobile/screens/MyClipsScreen.tsx and the iPhone's MyClipsScreen.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -17,7 +14,6 @@ import ErrorBoundary from '../ErrorBoundary';
 import { VOD_FALLBACK_THUMB } from '../../utils/vodProgress';
 import { Logger } from '../../utils/logger';
 
-/** One row of `my_clips_list` (Rust `MyClipRow`). */
 interface MyClip {
   slug: string;
   title: string;
@@ -44,7 +40,6 @@ const HEADING = {
 
 const EASE = [0.2, 0.8, 0.2, 1] as const;
 
-/** What Tab can reach inside the dialog: shown, enabled controls. */
 function tabStops(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>('button, input, a[href], [tabindex]:not([tabindex="-1"])')].filter(
     (el) => !el.hasAttribute('disabled') && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden',

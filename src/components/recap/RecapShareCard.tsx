@@ -1,13 +1,7 @@
-// The share card, drawn last in every story. With StreamNook's part it offers
-// three pictures to pick from: Twitch's Recap, StreamNook's own, and the two
-// together. It shows the picture a share sends: for Twitch's Recap, Twitch's
-// own share image when the story has one, else the PNG Rust draws and keeps
-// for the year; StreamNook's and the two together are always Rust's
-// (`recap_share_preview`, the very bytes Copy, Save and Share send). One
-// button per share action the shell offers. A result shows in place on the
-// pressed button for 1.5 s (D17): toasts would draw under the story. The emote
-// line shows once Twitch granted the Recap emote, from the answer or the
-// `recap-emote-granted` event the story passes in.
+// The share card, drawn last in every story: pictures to pick from (Twitch's Recap, StreamNook's
+// own, both together), shown as the very bytes a share sends. StreamNook's are always Rust's
+// (`recap_share_preview`). A result shows in place on the pressed button for 1.5 s, because
+// toasts would draw under the story.
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { AlertCircle, Check, ExternalLink } from 'lucide-react';

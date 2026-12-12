@@ -71,7 +71,6 @@ export default function AddEmotesDrawer({ setId, setName, onClose, onAdded, onOp
     run();
   }, [run]);
 
-  // Drop any pending search debounce on unmount.
   useEffect(() => () => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
   }, []);
@@ -141,7 +140,6 @@ export default function AddEmotesDrawer({ setId, setName, onClose, onAdded, onOp
         // so a translucent panel made the search hard to read.
         className="absolute top-0 right-0 bottom-0 z-30 w-[620px] max-w-[94%] bg-tertiary border-l border-borderSubtle shadow-[-12px_0_40px_rgba(0,0,0,0.5)] flex flex-col"
       >
-        {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-borderSubtle shrink-0">
           <div className="min-w-0">
             <div className="text-sm font-semibold text-textPrimary">Add emotes</div>
@@ -155,7 +153,6 @@ export default function AddEmotesDrawer({ setId, setName, onClose, onAdded, onOp
           </button>
         </div>
 
-        {/* Search + controls */}
         <div className="px-4 py-2 space-y-2 shrink-0">
           <div className="relative">
             <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-textMuted" />
@@ -197,7 +194,6 @@ export default function AddEmotesDrawer({ setId, setName, onClose, onAdded, onOp
           </div>
         </div>
 
-        {/* Results */}
         <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-4 pb-3">
           {loading ? (
             <div className="h-full flex items-center justify-center">

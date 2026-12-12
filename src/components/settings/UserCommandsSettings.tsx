@@ -21,8 +21,6 @@ async function editCommands(edit: Record<string, unknown>): Promise<UserSlashCom
   }
 }
 
-// Inline code chip used throughout the docs panel for placeholder names
-// and short snippets. Single visual treatment, no decoration.
 const Tag: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <code className="px-1 py-0.5 bg-background/40 rounded text-textPrimary font-mono text-[11px]">{children}</code>
 );
@@ -36,7 +34,6 @@ const UserCommandsSettings = () => {
     void editCommands({ op: 'update', id, patch });
   };
 
-  // A typed field: the text as stored comes back for the field to show.
   const saveField = (id: string, field: 'trigger' | 'expansion' | 'description') => async (text: string) => {
     const list = await editCommands({ op: 'update', id, patch: { [field]: text } });
     return list?.find((c) => c.id === id)?.[field];

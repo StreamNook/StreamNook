@@ -12,9 +12,8 @@ import {
   type MembershipStatusCopy,
 } from '../../services/membershipStatus';
 
-// The member's own StreamNook membership: a status line (paid or gifted, when
-// a gift ends and when their own billing resumes, as streamnook.app computes
-// it) plus lifetime tenure. Renders nothing for members with neither.
+// The member's own StreamNook membership: a status line as streamnook.app computes it
+// plus lifetime tenure. Renders nothing for members with neither.
 
 const dateLabel = (iso: string): string => new Date(iso).toLocaleDateString();
 
@@ -42,7 +41,6 @@ const Row = ({ label, value }: { label: string; value: string }) => (
   </div>
 );
 
-/** A status is a fact, not a control: a dot and words. */
 const StatusLine = ({ copy }: { copy: MembershipStatusCopy }) => (
   <div className="mb-3 px-2">
     <div className="flex items-start gap-2">
@@ -67,8 +65,6 @@ const MembershipSection = ({ userId }: { userId: string }) => {
     return () => { alive = false; };
   }, [userId]);
 
-  // Rust fetches and caches the status; a gift arriving while the profile is
-  // open pushes the new one.
   useEffect(() => {
     let alive = true;
     getMembershipStatus().then((s) => {
@@ -88,9 +84,8 @@ const MembershipSection = ({ userId }: { userId: string }) => {
   const m = membership;
   const queuedGiftMonths = status?.giftMonthsQueued ?? 0;
 
-  // Prefer server-verified tenure & dates from `/api/v1/membership/status` (SN-817);
-  // anon-key direct reads on `user_subscriber_state` fail RLS since 2026-11-22 and
-  // previously fell back to a bogus `0`.
+  // Server-verified tenure from `/api/v1/membership/status` (SN-817): anon-key direct
+  // reads on `user_subscriber_state` fail RLS since 2026-11-22.
   const serverHasTenure = status?.totalMonths != null;
   const legacyHasTenure = !!m && (m.totalMonths > 0 || !!m.firstSubscribedAt || !!m.lastPaidAt);
   const totalMonths = serverHasTenure
@@ -105,8 +100,7 @@ const MembershipSection = ({ userId }: { userId: string }) => {
 
   const live = m ? m.status === 'active' || m.status === 'past_due' || m.status === 'trialing' : false;
   const pillKey = m && live && m.cancelAtPeriodEnd && m.status !== 'past_due' ? 'ending' : (m?.status ?? '');
-  // The status line replaces the pill and the renewal row when the server
-  // answered; both stay as the fallback for an older server or offline.
+  // Both the pill and the renewal row stay as the fallback for an older server or offline.
   const pill = copy ? null : STATUS_PILL[pillKey] ?? null;
 
   return (
