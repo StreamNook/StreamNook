@@ -422,8 +422,8 @@ changelog-signoff-wish = Discord で教えてください
 chat-menu-dock = チャットをドッキング
 # Detach chat panel into a floating/separate view.
 chat-menu-undock = チャットを切り離す
-chat-menu-dock-desc = チャットを配信ウィンドウに戻します
-chat-menu-undock-desc = 配信ウィンドウからチャットを隠します
+chat-menu-dock-desc = 次にどの配信を見ても、このチャットを横に開いたままにします
+chat-menu-undock-desc = 他の配信の横にこのチャットを開いたままにするのをやめます
 chat-menu-dock-list = ドッキング中のチャット
 chat-menu-dock-list-desc = 隣に並べて表示する追加チャットを選びます
 chat-menu-dock-another = 別のチャットをドッキング

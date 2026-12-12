@@ -422,8 +422,8 @@ changelog-signoff-wish = Conte pra gente no Discord
 chat-menu-dock = Acoplar chat
 # Detach chat panel into a floating/separate view.
 chat-menu-undock = Desacoplar chat
-chat-menu-dock-desc = Prender o chat de volta à janela da live
-chat-menu-undock-desc = Ocultar o chat da janela da live
+chat-menu-dock-desc = Manter este chat aberto ao lado do que você assistir depois
+chat-menu-undock-desc = Parar de manter este chat aberto ao lado de outras lives
 chat-menu-dock-list = Chats acoplados
 chat-menu-dock-list-desc = Escolha quais chats extras ficam ao lado deste
 chat-menu-dock-another = Acoplar outro chat

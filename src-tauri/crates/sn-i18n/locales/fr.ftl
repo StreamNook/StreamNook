@@ -422,8 +422,8 @@ changelog-signoff-wish = Dites-le-nous sur Discord
 chat-menu-dock = Ancrer le chat
 # Detach chat panel into a floating/separate view.
 chat-menu-undock = Détacher le chat
-chat-menu-dock-desc = Rattacher le chat à la fenêtre du stream
-chat-menu-undock-desc = Masquer le chat de la fenêtre du stream
+chat-menu-dock-desc = Garder ce chat ouvert à côté de ce que vous regardez ensuite
+chat-menu-undock-desc = Ne plus garder ce chat ouvert à côté des autres streams
 chat-menu-dock-list = Chats ancrés
 chat-menu-dock-list-desc = Choisir quels autres chats s'affichent à côté de celui-ci
 chat-menu-dock-another = Ancrer un autre chat

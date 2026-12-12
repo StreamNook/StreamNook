@@ -459,12 +459,12 @@ palette-section-recent-chatters = Recent Chatters
 palette-section-streamers = Streamers
 changelog-signoff-prompt = Did we miss something or break a corner you love?
 changelog-signoff-wish = Tell us in the Discord
-# Attach chat panel back into the main window.
+# Keep this channel's chat open beside whichever stream plays next.
 chat-menu-dock = Dock chat
-# Detach chat panel into a floating/separate view.
+# Stop keeping this channel's chat open beside other streams.
 chat-menu-undock = Undock chat
-chat-menu-dock-desc = Attach chat back to the stream window
-chat-menu-undock-desc = Hide chat from the stream window
+chat-menu-dock-desc = Keep this chat open beside whatever you watch next
+chat-menu-undock-desc = Stop keeping this chat open beside other streams
 chat-menu-dock-list = Docked chats
 chat-menu-dock-list-desc = Choose which extra chats sit beside this one
 chat-menu-dock-another = Dock another chat
