@@ -50,6 +50,11 @@ pub async fn get_translation_language(code: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub async fn stop_translation_language(code: String) -> Result<(), String> {
+    chat_translate::stop_language(&code).await
+}
+
+#[tauri::command]
 pub async fn remove_translation_language(code: String) -> Result<(), String> {
     chat_translate::remove_language(&code).await
 }

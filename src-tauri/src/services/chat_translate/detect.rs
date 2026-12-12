@@ -5,6 +5,8 @@
 //! sentences made to look like chat (short, no accents or capitals, shorthand). It is tied
 //! to the languages and the `words`, `features` and `bucket` functions below.
 
+use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 const LANGUAGES: &[&str] = &[
@@ -41,8 +43,28 @@ impl Guess {
         self.ranked[0].0
     }
 
+    /// How likely the leading language is. Both written forms of Chinese count for either.
     pub fn confidence(&self) -> f32 {
-        self.ranked[0].1
+        let lead = self.language();
+        let same = |language: &str| language == lead || (is_chinese(language) && is_chinese(lead));
+        self.ranked.iter().filter(|(l, _)| same(l)).map(|(_, p)| p).sum()
+    }
+
+    /// The language is clear, and for Chinese the written form too.
+    pub fn is_settled_by_script(&self) -> bool {
+        self.by_script && self.ranked[0].1 >= 0.8
+    }
+
+    /// The guess for someone who reads `language`: Chinese that could be either written form
+    /// is the form they read.
+    pub fn read_by(&self, language: &'static str) -> Guess {
+        let either_form = is_chinese(self.language()) && self.chance_of(SIMPLIFIED) == self.chance_of(TRADITIONAL);
+        if !either_form || !is_chinese(language) {
+            return self.clone();
+        }
+        let mut ranked: Vec<_> = self.ranked.iter().copied().filter(|(l, _)| !is_chinese(l)).collect();
+        ranked.insert(0, (language, self.confidence()));
+        Guess { ranked, ..self.clone() }
     }
 
     pub fn chance_of(&self, language: &str) -> f32 {
@@ -140,17 +162,28 @@ pub fn detect(text: &str) -> Option<Guess> {
     }
 }
 
+const SIMPLIFIED: &str = "zh-Hans";
+const TRADITIONAL: &str = "zh-Hant";
+
+pub fn is_chinese(language: &str) -> bool {
+    language == SIMPLIFIED || language == TRADITIONAL
+}
+
+/// Common characters that only one written form of Chinese uses: those GB 2312 has and Big5
+/// lacks on the first line, and the other way around on the second.
+static FORMS: LazyLock<[HashSet<char>; 2]> = LazyLock::new(|| {
+    let mut lines = include_str!("chinese_forms.txt").lines().map(|line| line.chars().collect());
+    [(); 2].map(|()| lines.next().unwrap_or_default())
+});
+
 /// Han characters alone: the written form picks between the two kinds of Chinese, and
 /// Japanese stays possible so a Japanese room can claim the line.
 fn chinese(text: &str) -> Vec<(&'static str, f32)> {
-    const SIMPLIFIED: &str = "这个们时说对没还过开关见问题样头发动电视现门马车东两买卖谁请让给边听写读爱进远运钱错难风飞黄欢乐来国会学长";
-    const TRADITIONAL: &str = "這個們時說對沒還過開關見問題樣頭發動電視現門馬車東兩買賣誰請讓給邊聽寫讀愛進遠運錢錯難風飛黃歡樂來國會學長";
-    let tells = |set: &str, other: &str| text.chars().filter(|c| set.contains(*c) && !other.contains(*c)).count();
-    let (simplified, traditional) = (tells(SIMPLIFIED, TRADITIONAL), tells(TRADITIONAL, SIMPLIFIED));
-    if traditional > simplified {
-        vec![("zh-Hant", 0.85), ("zh-Hans", 0.08), ("ja", 0.07)]
-    } else {
-        vec![("zh-Hans", 0.75), ("ja", 0.15), ("zh-Hant", 0.1)]
+    let [simplified, traditional] = [0, 1].map(|form| text.chars().filter(|c| FORMS[form].contains(c)).count());
+    match simplified.cmp(&traditional) {
+        Ordering::Greater => vec![(SIMPLIFIED, 0.85), (TRADITIONAL, 0.08), ("ja", 0.07)],
+        Ordering::Less => vec![(TRADITIONAL, 0.85), (SIMPLIFIED, 0.08), ("ja", 0.07)],
+        Ordering::Equal => vec![(SIMPLIFIED, 0.425), (TRADITIONAL, 0.425), ("ja", 0.15)],
     }
 }
 
@@ -279,6 +312,28 @@ mod tests {
             assert!(guess.by_script, "{line}");
         }
         assert_eq!(unsupported_name("ka"), Some("Georgian"));
+    }
+
+    #[test]
+    fn chinese_that_could_be_either_form_is_the_readers_own() {
+        for line in ["晚安", "主播加油", "笑死", "真的假的"] {
+            let guess = detect(line).unwrap();
+            assert!(!guess.is_settled_by_script(), "{line}");
+            assert!(guess.confidence() > 0.8, "it is still clearly Chinese: {line}");
+            assert_eq!(guess.read_by("zh-Hant").language(), "zh-Hant");
+            assert_eq!(guess.read_by("zh-Hans").language(), "zh-Hans");
+            assert_eq!(guess.read_by("en"), guess);
+        }
+        for line in ["what time does the tournament start", "今のプレイ上手すぎる", "alguien sabe a que hora empieza"] {
+            let guess = detect(line).unwrap();
+            assert_eq!(guess.read_by("zh-Hant"), guess, "{line}");
+        }
+        for (line, form) in [("好厉害", "zh-Hans"), ("太強了吧", "zh-Hant"), ("台灣隊加油", "zh-Hant"), ("今天的比赛真的太精彩了", "zh-Hans")] {
+            let guess = detect(line).unwrap();
+            assert!(guess.is_settled_by_script(), "{line}");
+            assert_eq!(guess.read_by("zh-Hant").language(), form, "{line}");
+            assert_eq!(guess.read_by("zh-Hans").language(), form, "{line}");
+        }
     }
 
     #[test]

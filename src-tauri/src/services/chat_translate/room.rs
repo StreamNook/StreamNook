@@ -23,7 +23,7 @@ enum Trust {
 fn trust_in(guess: &Guess) -> Trust {
     let enough = |letters: usize, confidence: f32, words: usize| {
         if guess.by_script {
-            guess.letters >= letters
+            guess.is_settled_by_script() && guess.letters >= letters
         } else {
             guess.confidence() >= confidence && guess.words >= words
         }

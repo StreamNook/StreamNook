@@ -41,8 +41,9 @@ const ICON_BUTTON =
 function LanguageRow({ language }: { language: TranslationLanguage }) {
   const [removing, setRemoving] = useState(false);
   const failed = language.state === 'failed';
+  const coming = language.state === 'downloading';
   const detail =
-    language.state === 'downloading'
+    coming
       ? `Downloading ${language.percent}%`
       : failed
         ? languageProblem(language)
@@ -51,9 +52,9 @@ function LanguageRow({ language }: { language: TranslationLanguage }) {
   const remove = async () => {
     setRemoving(true);
     try {
-      await invoke('remove_translation_language', { code: language.code });
+      await invoke(coming ? 'stop_translation_language' : 'remove_translation_language', { code: language.code });
     } catch {
-      useAppStore.getState().addToast(`Couldn't remove ${language.name}`, 'error');
+      useAppStore.getState().addToast(`Couldn't ${coming ? 'stop' : 'remove'} ${language.name}`, 'error');
     }
     setRemoving(false);
   };
@@ -68,7 +69,7 @@ function LanguageRow({ language }: { language: TranslationLanguage }) {
       <div className="min-w-0 flex-1">
         <span className="text-[12.5px] font-medium text-textPrimary">{language.name}</span>
         <span
-          className={`text-textSecondary ${failed ? 'block text-[11px]' : 'ml-2 text-[11.5px]'} ${language.state === 'downloading' ? 'tabular-nums' : ''}`}
+          className={`text-textSecondary ${failed ? 'block text-[11px]' : 'ml-2 text-[11.5px]'} ${coming ? 'tabular-nums' : ''}`}
         >
           {detail}
         </span>
@@ -80,15 +81,15 @@ function LanguageRow({ language }: { language: TranslationLanguage }) {
           </button>
         </Tooltip>
       )}
-      <Tooltip content={language.state === 'downloading' ? 'Stop' : 'Remove from this device'} side="top">
+      <Tooltip content={coming ? 'Stop' : 'Remove from this device'} side="top">
         <button
           type="button"
           disabled={removing}
           onClick={() => void remove()}
-          aria-label={language.state === 'downloading' ? `Stop downloading ${language.name}` : `Remove ${language.name}`}
+          aria-label={coming ? `Stop downloading ${language.name}` : `Remove ${language.name}`}
           className={`${ICON_BUTTON} hover:bg-error/15 hover:text-error`}
         >
-          {language.state === 'downloading' ? <X size={13} weight="bold" aria-hidden /> : <Trash size={13} weight="bold" aria-hidden />}
+          {coming ? <X size={13} weight="bold" aria-hidden /> : <Trash size={13} weight="bold" aria-hidden />}
         </button>
       </Tooltip>
     </li>

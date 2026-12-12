@@ -166,6 +166,7 @@ async fn everyone_waiting_for_a_language_shares_one_download() {
     assert_eq!(spanish.state, LanguageState::Downloading);
     assert_eq!(spanish.waiting_ids.len(), 10);
     assert_eq!(spanish.rooms, ["room"]);
+    until(|| store.state().languages().languages[0].percent > 0).await;
     cdn.stall.add_permits(100);
     for click in clicks {
         assert_eq!(click.await.unwrap(), Ok(()));
@@ -193,7 +194,7 @@ async fn a_file_that_is_not_what_was_promised_is_never_kept() {
     cdn.wrong.store(true, Ordering::SeqCst);
     let store = Store::serving(world.directions, folder.0.clone(), cdn.url.clone(), quiet());
     let route = [world.direction("es", "en")];
-    assert_eq!(store.get_for_click(&route, "1").await, Err(Reason::BadFile));
+    assert_eq!(store.get_for_click(&route, "1").await, Err(Problem { reason: Reason::BadFile, language: Some("es") }));
     assert!(folder.files().is_empty());
     let failed = store.languages().await;
     let spanish = find(&failed, "es").unwrap();
@@ -213,7 +214,7 @@ async fn no_network_says_offline_and_holds_auto_back() {
     let (world, folder) = (world(), Folder::new("offline"));
     let store = Store::serving(world.directions, folder.0.clone(), "http://127.0.0.1:1/".into(), quiet());
     let route = [world.direction("es", "en")];
-    assert_eq!(store.get_for_click(&route, "1").await, Err(Reason::Offline));
+    assert_eq!(store.get_for_click(&route, "1").await, Err(Problem { reason: Reason::Offline, language: Some("es") }));
     assert!(store.state().held_back(&key(route[0])));
     let long_ago = Instant::now().checked_sub(HOLDS[0] + Duration::from_secs(1));
     if let Some(at) = long_ago {
@@ -260,11 +261,77 @@ async fn removing_a_language_stops_its_download_and_answers_who_waited() {
     };
     until(|| cdn.asked.load(Ordering::SeqCst) == 1).await;
     tokio::time::timeout(Duration::from_secs(2), store.remove("es", &idle_worker())).await.expect("at once").unwrap();
-    assert_eq!(click.await.unwrap(), Err(Reason::Cancelled));
+    assert_eq!(click.await.unwrap().map_err(|p| p.reason), Err(Reason::Cancelled));
     cdn.stall.add_permits(100);
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert_eq!(folder.files(), [REMOVED]);
     assert_eq!(store.get_for_click(&route, "2").await, Ok(()), "asking again starts afresh");
+}
+
+#[test]
+fn a_file_that_finishes_after_its_language_was_removed_is_not_kept() {
+    let (world, folder) = (world(), Folder::new("late"));
+    let store = Store::serving(world.directions, folder.0.clone(), String::new(), quiet());
+    let file = &world.direction("es", "en").model;
+    let install = |cancelled: bool| store.install(file, &world.files[&file.sha256], &watch::channel(cancelled).1);
+    assert_eq!(install(true), Err(Reason::Cancelled));
+    assert!(folder.files().is_empty());
+    assert_eq!(install(false), Ok(()));
+    assert_eq!(folder.files(), [file.sha256.clone()]);
+}
+
+#[tokio::test]
+async fn stopping_a_download_keeps_what_is_already_here() {
+    let (world, folder) = (world(), Folder::new("stop"));
+    let cdn = serve(world.files.clone(), false).await;
+    let store = Store::serving(world.directions, folder.0.clone(), cdn.url.clone(), quiet());
+    let (here, coming) = ([world.direction("es", "en")], [world.direction("en", "es")]);
+    store.get_for_click(&here, "1").await.unwrap();
+
+    let stalled = serve(world.files.clone(), true).await;
+    let store = Store::serving(world.directions, folder.0.clone(), stalled.url.clone(), quiet());
+    assert!(!store.check_for_room(&coming, "room", true).await);
+    until(|| stalled.asked.load(Ordering::SeqCst) == 1).await;
+    store.stop("es", &idle_worker()).await.unwrap();
+    let languages = store.languages().await;
+    assert_eq!(find(&languages, "es").unwrap().state, LanguageState::Installed);
+    assert!(store.state().has(here[0]));
+    assert!(!store.check_for_room(&coming, "room", true).await);
+    assert!(store.state().downloads.is_empty(), "auto does not start it again");
+
+    stalled.stall.add_permits(100);
+    assert_eq!(store.get_for_click(&coming, "2").await, Ok(()), "a click does");
+
+    let empty = Folder::new("stop-all");
+    let store = Store::serving(world.directions, empty.0.clone(), serve(world.files.clone(), true).await.url, quiet());
+    assert!(!store.check_for_room(&here, "room", true).await);
+    store.stop("es", &idle_worker()).await.unwrap();
+    assert_eq!(find(&store.languages().await, "es").unwrap().state, LanguageState::Removed, "with nothing here it is a removal");
+}
+
+#[tokio::test]
+async fn another_target_language_forgets_what_rooms_were_waiting_for() {
+    let (world, folder) = (world(), Folder::new("target"));
+    let store = Store::serving(world.directions, folder.0.clone(), "http://127.0.0.1:1/".into(), quiet());
+    let route = [world.direction("en", "de")];
+    store.read_in("de");
+    assert!(!store.check_for_room(&route, "room", true).await);
+    until(|| store.state().downloads.is_empty()).await;
+    store.read_in("de");
+    assert_eq!(find(&store.languages().await, "de").unwrap().rooms, ["room"]);
+    store.read_in("en");
+    assert!(find(&store.languages().await, "de").unwrap().rooms.is_empty());
+}
+
+#[tokio::test]
+async fn a_route_names_the_language_that_failed() {
+    let (world, folder) = (world(), Folder::new("blame"));
+    let cdn = serve(world.files.clone(), false).await;
+    let spanish = [world.direction("es", "en")];
+    Store::serving(world.directions, folder.0.clone(), cdn.url.clone(), quiet()).get_for_click(&spanish, "1").await.unwrap();
+    let store = Store::serving(world.directions, folder.0.clone(), "http://127.0.0.1:1/".into(), quiet());
+    let failed = store.get_for_click(&[spanish[0], world.direction("en", "de")], "2").await;
+    assert_eq!(failed, Err(Problem { reason: Reason::Offline, language: Some("de") }));
 }
 
 #[tokio::test]

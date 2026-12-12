@@ -25,9 +25,10 @@ export interface TranslationAnswer {
   status: 'translated' | 'same_language' | 'skipped' | 'failed';
   translated_spans: string[];
   detected_lang: string;
-  detected_name: string;
   target_lang: string;
   reason?: TranslationReason;
+  /** The language `reason` is about, which is not always the one the line is in. */
+  problem_name?: string;
 }
 
 export interface TranslationLanguage {
@@ -50,17 +51,18 @@ export interface MessageTranslationEntry {
   status: 'loading' | 'translated' | 'same_language' | 'error';
   translatedSpans: string[];
   detectedLang: string;
-  detectedName: string;
   targetLang: string;
   requestedTarget: string;
   manual: boolean;
   showOriginal: boolean;
   reason?: TranslationReason;
+  problemName?: string;
 }
 
 export const EMPTY_TRANSLATION: MessageTranslationEntry | null = null;
 
-const MAX_ENTRIES = 600;
+/** More than the longest chat on screen holds, so no row in it loses its translation. */
+const MAX_ENTRIES = 1_200;
 const NO_LANGUAGES: TranslationLanguage[] = [];
 
 type Entries = Map<string, MessageTranslationEntry>;
@@ -71,9 +73,9 @@ function withEntries(prev: Entries, changes: readonly [string, MessageTranslatio
     next.delete(id);
     if (entry) next.set(id, entry);
   }
-  for (const oldest of next.keys()) {
+  for (const [oldest, entry] of next) {
     if (next.size <= MAX_ENTRIES) break;
-    next.delete(oldest);
+    if (entry.status !== 'loading') next.delete(oldest);
   }
   return next;
 }
@@ -84,12 +86,12 @@ function entryOf(answer: TranslationAnswer, requestedTarget: string, manual: boo
     status: answer.status === 'failed' ? 'error' : answer.status,
     translatedSpans: answer.translated_spans,
     detectedLang: answer.detected_lang,
-    detectedName: answer.detected_name,
     targetLang: answer.target_lang,
     requestedTarget,
     manual,
     showOriginal: answer.status !== 'translated',
     reason: answer.reason,
+    problemName: answer.problem_name,
   };
 }
 
@@ -135,7 +137,6 @@ export const useChatTranslationStore = create<ChatTranslationState>((set, get) =
       status: 'loading',
       translatedSpans: [],
       detectedLang: '',
-      detectedName: '',
       targetLang: targetLanguage,
       requestedTarget: targetLanguage,
       manual: true,

@@ -274,6 +274,7 @@ allow = [
   "get_translation_languages",
   "get_translation_language",
   "remove_translation_language",
+  "stop_translation_language",
   "toggle_channel_auto_translate",
   "reset_builtin_chat_profile",
   "update_channel_info",

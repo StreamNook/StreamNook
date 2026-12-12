@@ -2938,6 +2938,9 @@ pub(crate) enum FetchStop {
     Unreachable(String),
     /// The server answered and will not serve the file.
     Refused(reqwest::StatusCode),
+    /// The relay answered for the host that was asked and does not pass this path on, which
+    /// says nothing about the file.
+    RefusedByRelay(reqwest::StatusCode),
     TooLarge(usize),
     GaveUp { attempts: u32, last: String },
 }
@@ -2946,7 +2949,7 @@ impl std::fmt::Display for FetchStop {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             FetchStop::Unreachable(last) => write!(f, "no connection: {last}"),
-            FetchStop::Refused(status) => write!(f, "HTTP {status}"),
+            FetchStop::Refused(status) | FetchStop::RefusedByRelay(status) => write!(f, "HTTP {status}"),
             FetchStop::TooLarge(max) => write!(f, "larger than {max} bytes"),
             FetchStop::GaveUp { attempts, last } => write!(f, "gave up after {attempts} connections: {last}"),
         }
@@ -3006,9 +3009,11 @@ pub(crate) async fn fetch_resumable_with(
         } else if status.is_success() {
             // A server that ignores Range sends the whole file again.
             body.clear();
-        } else if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS || answered_by_another_host(url, &response) {
+        } else if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS {
             last_error = format!("HTTP {status}");
             continue;
+        } else if answered_by_another_host(url, &response) {
+            return Err(FetchStop::RefusedByRelay(status));
         } else {
             return Err(FetchStop::Refused(status));
         }
@@ -3046,8 +3051,6 @@ pub(crate) async fn fetch_resumable_with(
     Err(FetchStop::GaveUp { attempts: patience.attempts, last: last_error })
 }
 
-/// The relay answered for the host that was asked. It refuses paths it does not know with
-/// its own 404, which says nothing about the file.
 fn answered_by_another_host(asked: &str, response: &reqwest::Response) -> bool {
     url::Url::parse(asked).is_ok_and(|asked| asked.host_str() != response.url().host_str())
 }

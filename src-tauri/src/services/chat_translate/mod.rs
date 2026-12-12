@@ -18,7 +18,7 @@ mod worker;
 
 use crate::models::settings::Settings;
 use catalog::Direction;
-use detect::{detect, Guess};
+use detect::{detect, is_chinese, Guess};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, LazyLock};
 pub use store::Languages;
@@ -56,6 +56,26 @@ pub enum Reason {
     Cancelled,
 }
 
+/// Why a line was not translated, and the language whose files are to blame. A route can
+/// need two languages, and only one of them may be missing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Problem {
+    pub reason: Reason,
+    pub language: Option<&'static str>,
+}
+
+impl From<Reason> for Problem {
+    fn from(reason: Reason) -> Problem {
+        Problem { reason, language: None }
+    }
+}
+
+impl Problem {
+    fn with(direction: &'static Direction, reason: Reason) -> Problem {
+        Problem { reason, language: Some(direction.language()) }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct Line {
     pub id: String,
@@ -80,11 +100,12 @@ pub struct Translation {
     pub status: Status,
     pub translated_spans: Vec<String>,
     pub detected_lang: String,
-    /// The detected language's name, for messages about it.
-    pub detected_name: String,
     pub target_lang: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<Reason>,
+    /// The language `reason` is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem_name: Option<String>,
 }
 
 struct Translator {
@@ -121,6 +142,7 @@ pub async fn translate_auto(lines: Vec<Line>, target: String) -> Result<Vec<Tran
         return Ok(lines.into_iter().map(|line| Translation::skipped(line, &target)).collect());
     }
     let translator = translator()?;
+    translator.store.read_in(model_target(&target));
     Ok(futures::future::join_all(lines.into_iter().map(|line| translator.auto(line, &target))).await)
 }
 
@@ -131,6 +153,12 @@ pub async fn languages() -> Result<Languages, String> {
 pub async fn get_language(code: &str) -> Result<(), String> {
     translator()?.store.get(code).await;
     Ok(())
+}
+
+/// Stops a language on its way and keeps what is already here.
+pub async fn stop_language(code: &str) -> Result<(), String> {
+    let translator = translator()?;
+    translator.store.stop(code, &translator.worker).await
 }
 
 pub async fn remove_language(code: &str) -> Result<(), String> {
@@ -153,8 +181,8 @@ impl Translator {
     async fn click(&self, line: Line, target: String) -> Translation {
         let to = model_target(&target);
         let spans = Spans::of(&line.text_spans);
-        let Some(guess) = detect(&spans.joined()) else {
-            return Translation::skipped(line, &target);
+        let Some(guess) = detect(&spans.joined()).map(|guess| guess.read_by(to)) else {
+            return Translation::failed(line, "und", &target, Reason::UnknownLanguage.into());
         };
         let installed = self.store.installed().await;
         let room = room::key(&line.channel);
@@ -165,30 +193,30 @@ impl Translator {
             from
         });
         let Some(from) = from else {
-            return Translation::failed(line, "und", &target, Reason::UnknownLanguage);
+            return Translation::failed(line, "und", &target, Reason::UnknownLanguage.into());
         };
         if catalog::same_for_readers(from, to) {
             return Translation::same(line, from, &target);
         }
         let Some(route) = catalog::route(from, to) else {
-            return Translation::failed(line, from, &target, Reason::Unsupported);
+            return Translation::failed(line, from, &target, Reason::Unsupported.into());
         };
         match self.run_click(&route, &spans.tidied(from), &line.id).await {
             Ok(done) => Translation::done(line, &spans, done, from, &target),
-            Err(reason) => Translation::failed(line, from, &target, reason),
+            Err(problem) => Translation::failed(line, from, &target, problem),
         }
     }
 
     /// A damaged file is deleted when it is found, so one more try downloads it again.
-    async fn run_click(&self, route: &[&'static Direction], spans: &[String], id: &str) -> Result<Vec<String>, Reason> {
+    async fn run_click(&self, route: &[&'static Direction], spans: &[String], id: &str) -> Result<Vec<String>, Problem> {
         let mut retried = false;
         loop {
             self.store.get_for_click(route, id).await?;
             match self.worker.translate(route.to_vec(), spans.to_vec(), None).await {
                 Ok(done) => return Ok(done),
-                Err(Stopped::Failed(Reason::BadFile)) if !retried => retried = true,
-                Err(Stopped::Failed(reason)) => return Err(reason),
-                Err(Stopped::Shed) => return Err(Reason::Cancelled),
+                Err(Stopped::Failed(Problem { reason: Reason::BadFile, .. })) if !retried => retried = true,
+                Err(Stopped::Failed(problem)) => return Err(problem),
+                Err(Stopped::Shed) => return Err(Reason::Cancelled.into()),
             }
         }
     }
@@ -208,7 +236,7 @@ impl Translator {
             (settled.clone(), room.speaks(settled.language()), room.earns(settled.language()))
         });
         let from = settled.language();
-        if catalog::same_for_readers(from, to) {
+        if catalog::same_for_readers(from, to) || (is_chinese(from) && is_chinese(to)) {
             return Translation::same(line, from, target);
         }
         if settled.confidence() < if at_home { SURE_AT_HOME } else { SURE_ABROAD } {
@@ -306,15 +334,14 @@ impl Spans {
 
 impl Translation {
     fn new(line: Line, status: Status, from: &str, target: &str) -> Translation {
-        let name = catalog::name(from).or_else(|| detect::unsupported_name(from)).unwrap_or_default();
         Translation {
             id: line.id,
             status,
             translated_spans: line.text_spans,
             detected_lang: from.to_string(),
-            detected_name: name.to_string(),
             target_lang: target.to_string(),
             reason: None,
+            problem_name: None,
         }
     }
 
@@ -326,8 +353,14 @@ impl Translation {
         Translation::new(line, Status::SameLanguage, from, target)
     }
 
-    fn failed(line: Line, from: &str, target: &str, reason: Reason) -> Translation {
-        Translation { reason: Some(reason), ..Translation::new(line, Status::Failed, from, target) }
+    fn failed(line: Line, from: &str, target: &str, problem: Problem) -> Translation {
+        let language = problem.language.unwrap_or(from);
+        let name = catalog::name(language).or_else(|| detect::unsupported_name(language));
+        Translation {
+            reason: Some(problem.reason),
+            problem_name: name.map(str::to_string),
+            ..Translation::new(line, Status::Failed, from, target)
+        }
     }
 
     fn done(line: Line, spans: &Spans, translated: Vec<String>, from: &str, target: &str) -> Translation {

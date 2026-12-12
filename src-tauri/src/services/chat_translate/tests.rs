@@ -25,6 +25,44 @@ fn an_unclear_click_takes_a_language_we_have_or_says_it_cannot_tell() {
     assert_eq!(language_of_click(&guess, "en", |l| l == "fr"), None, "never a language it does not look like");
 }
 
+fn offline_translator(name: &str) -> Translator {
+    let folder = std::env::temp_dir().join(format!("sn-translate-{name}-{}", uuid::Uuid::new_v4()));
+    Translator { store: Store::unreachable(folder), worker: Worker::new(Box::new(|_| Err(Reason::Engine))) }
+}
+
+#[tokio::test]
+async fn a_failed_download_blames_the_language_that_is_missing() {
+    let translator = offline_translator("blame");
+    let failed = translator.click(line("1", &["that clutch was insane how did he hit that"], "a"), "de".into()).await;
+    assert_eq!((failed.status, failed.reason), (Status::Failed, Some(Reason::Offline)));
+    assert_eq!(failed.detected_lang, "en");
+    assert_eq!(failed.problem_name.as_deref(), Some("German"), "English is never downloaded");
+}
+
+#[tokio::test]
+async fn a_click_always_gets_an_answer() {
+    let translator = offline_translator("answer");
+    for text in ["123", "???", "o"] {
+        let answer = translator.click(line(text, &[text], "a"), "en".into()).await;
+        assert_ne!(answer.status, Status::Skipped, "{text}");
+    }
+}
+
+#[tokio::test]
+async fn auto_leaves_chinese_alone_for_someone_who_reads_chinese() {
+    let translator = offline_translator("chinese");
+    let lines = ["晚安", "台灣隊加油", "主播今天几点下播", "笑死", "太強了吧", "好厉害", "這個遊戲很難", "真的假的", "今天的比赛真的太精彩了"];
+    for target in ["zh-TW", "zh-CN"] {
+        for text in lines {
+            let answer = translator.auto(line(text, &[text], "chinese-room"), target).await;
+            assert_eq!(answer.status, Status::SameLanguage, "{text} for {target}");
+        }
+    }
+    assert!(translator.store.languages().await.languages.is_empty(), "and downloads nothing");
+    let own = translator.click(line("1", &["晚安"], "chinese-room"), "zh-TW".into()).await;
+    assert_eq!(own.status, Status::SameLanguage);
+}
+
 #[test]
 fn lines_everyone_understands_are_left_alone() {
     for text in ["gg", "LOL", "gg ez", "o7", "W", "haha lol", "xD", "123", "??"] {

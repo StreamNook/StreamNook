@@ -94,7 +94,9 @@ describe('ChatTranslationSettings', () => {
 
     await act(async () => row('es')!.querySelector<HTMLButtonElement>('button[aria-label="Remove Spanish"]')!.click());
     expect(invokeMock).toHaveBeenCalledWith('remove_translation_language', { code: 'es' });
-    expect(row('ja')!.querySelector('button[aria-label="Stop downloading Japanese"]')).toBeTruthy();
+    await act(async () => row('ja')!.querySelector<HTMLButtonElement>('button[aria-label="Stop downloading Japanese"]')!.click());
+    expect(invokeMock).toHaveBeenCalledWith('stop_translation_language', { code: 'ja' });
+    expect(invokeMock).not.toHaveBeenCalledWith('remove_translation_language', { code: 'ja' });
   });
 
   it('says why a language failed and tries again', async () => {

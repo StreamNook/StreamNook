@@ -46,7 +46,6 @@ const translated = (id: string, text: string): TranslationAnswer => ({
   status: 'translated',
   translated_spans: [text],
   detected_lang: 'es',
-  detected_name: 'Spanish',
   target_lang: 'en',
 });
 
@@ -198,15 +197,22 @@ describe('chatTranslationStore & memo isolation', () => {
     vi.useRealTimers();
   });
 
-  it('keeps the newest 600 translations', async () => {
-    const lines = Array.from({ length: 605 }, (_, i) => line(`msg-${i}`, `hola ${i}`));
-    invokeMock.mockResolvedValue(lines.map((l) => translated(l.id, `en:${l.text_spans[0]}`)));
-    await useChatTranslationStore.getState().translateLines(lines, 'en');
+  it('keeps the newest translations and every line still waiting for one', async () => {
+    const lines = Array.from({ length: 1_205 }, (_, i) => line(`msg-${i}`, `hola ${i}`));
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === 'translate_chat_message'
+        ? new Promise(() => {})
+        : Promise.resolve(lines.map((l) => translated(l.id, `en:${l.text_spans[0]}`))),
+    );
+    const { translateMessage, translateLines } = useChatTranslationStore.getState();
+    void translateMessage(line('clicked', 'Hola'), 'en');
+    await translateLines(lines, 'en');
     const entries = useChatTranslationStore.getState().entries;
-    expect(entries.size).toBe(600);
-    expect(entries.has('msg-4')).toBe(false);
-    expect(entries.has('msg-5')).toBe(true);
-    expect(entries.has('msg-604')).toBe(true);
+    expect(entries.size).toBe(1_200);
+    expect(entries.get('clicked')?.status).toBe('loading');
+    expect(entries.has('msg-5')).toBe(false);
+    expect(entries.has('msg-6')).toBe(true);
+    expect(entries.has('msg-1204')).toBe(true);
   });
 
   it('asks once for a line two panes show at the same time', async () => {

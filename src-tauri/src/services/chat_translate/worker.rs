@@ -2,7 +2,7 @@
 //! auto-translated lines, keeps a few engines loaded and ends after a quiet spell.
 
 use super::catalog::Direction;
-use super::Reason;
+use super::{Problem, Reason};
 use std::collections::VecDeque;
 use std::num::NonZeroUsize;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -29,7 +29,7 @@ pub type Loader = dyn Fn(&'static Direction) -> Result<Box<dyn Translate>, Reaso
 pub enum Stopped {
     /// Newer lines mattered more.
     Shed,
-    Failed(Reason),
+    Failed(Problem),
 }
 
 type Answer = Result<Vec<String>, Stopped>;
@@ -152,17 +152,27 @@ impl Worker {
             return;
         }
         let worker = Arc::clone(self);
-        let thread = std::thread::Builder::new().name("chat-translate".into()).spawn(move || worker.run());
+        let thread = std::thread::Builder::new().name("chat-translate".into()).spawn(move || {
+            if catch_unwind(AssertUnwindSafe(|| worker.run())).is_err() {
+                log::warn!("[ChatTranslate] the translation thread failed; the next line starts another");
+                worker.let_everyone_go();
+            }
+        });
         match thread {
             Ok(_) => queue.running = true,
             Err(e) => {
                 log::warn!("[ChatTranslate] no thread to translate on: {e}");
                 let waiting: Vec<Job> = queue.clicks.drain(..).chain(queue.auto.drain(..)).collect();
                 for job in waiting {
-                    let _ = job.reply.send(Err(Stopped::Failed(Reason::Engine)));
+                    let _ = job.reply.send(Err(Stopped::Failed(Reason::Engine.into())));
                 }
             }
         }
+    }
+
+    /// Answers every waiting line by dropping it, so none waits for a thread that is gone.
+    fn let_everyone_go(&self) {
+        *self.queue() = Queue::default();
     }
 
     fn run(&self) {
@@ -233,7 +243,7 @@ impl Worker {
                 }
                 let engine = catch_unwind(AssertUnwindSafe(|| (self.load)(direction)))
                     .unwrap_or(Err(Reason::BadFile))
-                    .map_err(Stopped::Failed)?;
+                    .map_err(|reason| Stopped::Failed(Problem::with(direction, reason)))?;
                 loaded.push(Loaded { direction, engine });
                 loaded.len() - 1
             }
@@ -247,7 +257,7 @@ impl Worker {
             }
             Err(_) => {
                 log::warn!("[ChatTranslate] the {} to {} engine failed on a line", direction.from, direction.to);
-                Err(Stopped::Failed(Reason::Engine))
+                Err(Stopped::Failed(Problem::with(direction, Reason::Engine)))
             }
         }
     }
@@ -376,9 +386,35 @@ mod tests {
     #[tokio::test]
     async fn a_failing_line_costs_only_itself() {
         let (worker, loads) = worker(LONG);
-        assert_eq!(worker.translate(one("es", "en"), text("boom"), None).await, Err(Stopped::Failed(Reason::Engine)));
+        assert_eq!(worker.translate(one("es", "en"), text("boom"), None).await, Err(Stopped::Failed(Problem { reason: Reason::Engine, language: Some("es") })));
         assert_eq!(worker.translate(one("es", "en"), text("hola"), None).await, Ok(text("en<hola>")));
         assert_eq!(loads.load(Ordering::SeqCst), 2, "the engine that failed is not used again");
+    }
+
+    struct FailsWhenFreed;
+
+    impl Translate for FailsWhenFreed {
+        fn translate(&self, text: &str) -> String {
+            text.to_uppercase()
+        }
+    }
+
+    impl Drop for FailsWhenFreed {
+        fn drop(&mut self) {
+            panic!("engine failed while it was freed");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_thread_that_dies_leaves_no_one_waiting() {
+        let worker = Worker::ending_after(Box::new(|_| Ok(Box::new(FailsWhenFreed))), LONG);
+        assert_eq!(worker.translate(one("es", "en"), text("hola"), None).await, Ok(text("HOLA")));
+        worker.unload("es").await;
+        while worker.queue().running {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let next = tokio::time::timeout(Duration::from_secs(5), worker.translate(one("es", "en"), text("adios"), None));
+        assert_eq!(next.await.expect("answered"), Ok(text("ADIOS")));
     }
 
     #[tokio::test]

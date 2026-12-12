@@ -14,8 +14,8 @@ export interface TranslationProblem {
   retry: boolean;
 }
 
-export function translationProblem(entry: Pick<MessageTranslationEntry, 'reason' | 'detectedName'>): TranslationProblem {
-  const language = entry.detectedName || 'this language';
+export function translationProblem(entry: Pick<MessageTranslationEntry, 'reason' | 'problemName'>): TranslationProblem {
+  const language = entry.problemName || 'this language';
   switch (entry.reason) {
     case 'unknown_language':
       return {
@@ -48,7 +48,7 @@ export function translationProblem(entry: Pick<MessageTranslationEntry, 'reason'
 
 /** Why a language isn't on this device, for its row in Settings and the pill in chat. */
 export function languageProblem(language: Pick<TranslationLanguage, 'name'> & { reason?: TranslationReason }): string {
-  return translationProblem({ reason: language.reason, detectedName: language.name }).full;
+  return translationProblem({ reason: language.reason, problemName: language.name }).full;
 }
 
 /** The name Rust files a room under: a Twitch login, or `platform:channel` anywhere else. */

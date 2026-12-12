@@ -212,17 +212,17 @@ describe('ChatMessage translation UI', () => {
     });
     expect(loading()).toBe('Getting Spanish 40%');
 
-    const failed = { id: 'msg-wait', status: 'failed', reason: 'offline', detected_name: 'Spanish', translated_spans: [] };
+    const failed = { id: 'msg-wait', status: 'failed', reason: 'offline', detected_lang: 'en', problem_name: 'German', translated_spans: [] };
     await act(async () => answers[0](failed));
     const problem = () => host.querySelector<HTMLButtonElement>('[data-translation-error]');
-    expect(problem()?.textContent).toBe("Couldn't get Spanish");
+    expect(problem()?.textContent).toBe("Couldn't get German");
     expect(problem()?.getAttribute('aria-label')).toContain('Check your connection');
 
     await act(async () => problem()!.click());
     expect(answers).toHaveLength(2);
     expect(loading()).toBe('Getting Spanish 40%');
 
-    const unknown = { id: 'msg-wait', status: 'failed', reason: 'unknown_language', detected_name: '', translated_spans: [] };
+    const unknown = { id: 'msg-wait', status: 'failed', reason: 'unknown_language', translated_spans: [] };
     await act(async () => answers[1](unknown));
     expect(problem()?.textContent).toBe("Can't tell the language");
     await act(async () => problem()!.click());

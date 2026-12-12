@@ -3,7 +3,7 @@
 
 use super::catalog::{self, Direction, ModelFile};
 use super::worker::{Translate, Worker};
-use super::Reason;
+use super::{Problem, Reason};
 use crate::services::universal_cache_service::{fetch_resumable_with, FetchStop, Patience};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -81,6 +81,8 @@ struct State {
     wanted: BTreeMap<&'static str, BTreeSet<Key>>,
     rooms: BTreeMap<&'static str, BTreeSet<String>>,
     waiting: HashMap<String, Vec<&'static str>>,
+    /// The language chats were last translated into.
+    reader: Option<&'static str>,
 }
 
 impl State {
@@ -96,6 +98,7 @@ impl State {
             wanted: BTreeMap::new(),
             rooms: BTreeMap::new(),
             waiting: HashMap::new(),
+            reader: None,
         }
     }
 
@@ -129,7 +132,7 @@ impl State {
             .map(|f| (f.sha256.as_str(), f.size))
             .collect();
         let coming: Vec<_> = directions.iter().filter_map(|d| Some((self.downloads.get(&key(d))?, d.packed()))).collect();
-        let failed = directions.iter().find_map(|d| self.failures.get(&key(d)));
+        let failed = directions.iter().filter_map(|d| self.failures.get(&key(d))).find(|f| f.reason != Reason::Cancelled);
         let (state, reason) = if !coming.is_empty() {
             (LanguageState::Downloading, None)
         } else if let Some(failure) = failed {
@@ -185,6 +188,11 @@ impl Store {
     fn serving(directions: &'static [Direction], folder: PathBuf, source: String, announce: Box<Announce>) -> Arc<Store> {
         let state = Mutex::new(State::new(directions));
         Arc::new(Store { directions, folder, source, state, read: OnceCell::new(), announce })
+    }
+
+    #[cfg(test)]
+    pub fn unreachable(folder: PathBuf) -> Arc<Store> {
+        Store::serving(catalog::directions(), folder, "http://127.0.0.1:1/".into(), Box::new(|_| {}))
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -248,9 +256,25 @@ impl Store {
         self.directions.iter().filter(|d| state.has(d)).map(Direction::language).collect()
     }
 
+    /// Notes the language chats are being translated into. What rooms wanted for another one
+    /// is wanted no more.
+    pub fn read_in(&self, language: &'static str) {
+        let forgot = {
+            let mut state = self.state();
+            if state.reader.replace(language) == Some(language) {
+                return;
+            }
+            state.wanted.clear();
+            !std::mem::take(&mut state.rooms).is_empty()
+        };
+        if forgot {
+            self.tell();
+        }
+    }
+
     /// Gets everything `route` needs for a clicked message and returns once it is here or
     /// cannot be.
-    pub async fn get_for_click(self: &Arc<Self>, route: &[&'static Direction], id: &str) -> Result<(), Reason> {
+    pub async fn get_for_click(self: &Arc<Self>, route: &[&'static Direction], id: &str) -> Result<(), Problem> {
         self.ready().await;
         let missing: Vec<_> = {
             let state = self.state();
@@ -266,10 +290,10 @@ impl Store {
             store.state().waiting.remove(&id);
             store.tell();
         });
-        let downloads: Vec<_> = missing.iter().map(|d| self.start(d)).collect();
+        let downloads: Vec<_> = missing.iter().map(|d| (*d, self.start(d))).collect();
         self.tell();
-        for done in downloads {
-            finished(done).await?;
+        for (direction, done) in downloads {
+            finished(done).await.map_err(|reason| Problem::with(direction, reason))?;
         }
         drop(no_longer_waiting);
         Ok(())
@@ -325,6 +349,35 @@ impl Store {
             }
         }
         self.tell();
+    }
+
+    /// Stops a language on its way. What is here of it stays, and auto-translate leaves the
+    /// rest alone until someone asks. With nothing here yet, this is a removal.
+    pub async fn stop(self: &Arc<Self>, code: &str, worker: &Arc<Worker>) -> Result<(), String> {
+        self.ready().await;
+        let code = catalog::known(code).ok_or_else(|| format!("no language {code}"))?;
+        let stopping: Option<Vec<_>> = {
+            let mut state = self.state();
+            let here = self.directions.iter().any(|d| d.language() == code && state.has(d));
+            here.then(|| {
+                let coming: Vec<_> = state.downloads.keys().filter(|key| language_of(key) == code).copied().collect();
+                let stop = |key: Key| {
+                    state.failures.insert(key, Failure { reason: Reason::Cancelled, at: Instant::now(), times: 1 });
+                    let download = &state.downloads[&key];
+                    let _ = download.cancel.send(true);
+                    download.done.clone()
+                };
+                coming.into_iter().map(stop).collect()
+            })
+        };
+        let Some(stopping) = stopping else {
+            return self.remove(code, worker).await;
+        };
+        for done in stopping {
+            let _ = finished(done).await;
+        }
+        self.tell();
+        Ok(())
     }
 
     /// Deletes a language and keeps auto-translate from bringing it back. Downloads are
@@ -476,7 +529,7 @@ impl Store {
         let client = crate::services::http::client();
         let fetched = fetch_resumable_with(client, &url, file.packed as usize, PATIENCE, &progress).await;
         fetched.map(|(bytes, _)| bytes).map_err(|stop| match stop {
-            FetchStop::Unreachable(_) | FetchStop::GaveUp { .. } => Reason::Offline,
+            FetchStop::Unreachable(_) | FetchStop::RefusedByRelay(_) | FetchStop::GaveUp { .. } => Reason::Offline,
             FetchStop::Refused(_) | FetchStop::TooLarge(_) => Reason::BadFile,
         })
     }
@@ -518,7 +571,14 @@ impl Store {
 
     fn trusted_bytes(&self, file: &'static ModelFile) -> Result<Vec<u8>, Reason> {
         let path = self.folder.join(&file.sha256);
-        let bytes = std::fs::read(&path).unwrap_or_default();
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(e) => {
+                log::warn!("[ChatTranslate] {} can't be read: {e}", path.display());
+                return Err(Reason::DiskRefused);
+            }
+        };
         let trusted = self.state().trusted.contains(file.sha256.as_str());
         if bytes.len() as u64 == file.size && (trusted || sha256(&bytes) == file.sha256) {
             self.state().trusted.insert(&file.sha256);
