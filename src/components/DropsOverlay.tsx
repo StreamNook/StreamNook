@@ -1,7 +1,7 @@
-import { X, Gift } from 'lucide-react';
+import { Gift } from 'phosphor-react';
 import { useAppStore } from '../stores/AppStore';
 import DropsCenter from './DropsCenter';
-import { Tooltip } from './ui/Tooltip';
+import { OverlayPage } from './ui/OverlayPage';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useT } from '../i18n';
 
@@ -34,24 +34,16 @@ export default function DropsOverlay() {
             style={{ willChange: "transform, opacity" }}
             className="w-[95vw] max-w-[1800px] h-[90vh] liquid-glass-panel flex flex-col overflow-hidden relative z-10"
           >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-borderSubtle">
-          <h2 className="text-lg font-semibold text-textPrimary flex items-center gap-2">
-            <Gift size={20} className="text-accent" />
-            {t('drops-overlay-title')}
-          </h2>
-          <Tooltip content={t('common-close')} delay={200} side="left">
-            <button
-              onClick={() => setShowDropsOverlay(false)}
-              className="p-1.5 text-textSecondary hover:text-textPrimary hover:bg-glass rounded transition-all duration-200"
+            <OverlayPage
+              icon={<Gift size={18} weight="bold" className="text-accent" aria-hidden />}
+              title={t('drops-overlay-title')}
+              closeLabel={t('common-close')}
+              onClose={() => setShowDropsOverlay(false)}
             >
-              <X size={18} />
-            </button>
-          </Tooltip>
-        </div>
-
-        <div className="flex-1 overflow-hidden">
-          <DropsCenter />
-        </div>
+              <div className="min-h-0 flex-1">
+                <DropsCenter />
+              </div>
+            </OverlayPage>
         </motion.div>
         </motion.div>
       )}

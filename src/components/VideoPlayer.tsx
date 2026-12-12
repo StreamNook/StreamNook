@@ -24,6 +24,7 @@ import { usemultiNookStore } from '../stores/multiNookStore';
 import { useChannelSocial } from '../hooks/useChannelSocial';
 import { useLiveTagsWatch } from '../hooks/useLiveTagsWatch';
 import { ARMED_DANGER_CLASS } from '../hooks/useConfirmPress';
+import { PlayerTogether } from './PlayerTogether';
 import StreamTitleWithEmojis from './StreamTitleWithEmojis';
 import PlayerTagLine from './PlayerTagLine';
 import PlayerStatsOverlay from './PlayerStatsOverlay';
@@ -3663,6 +3664,7 @@ const VideoPlayer = () => {
               {/* Mirrors the mobile player's info block so both clients read the
                   same. The live ring is gated on media type: this overlay also
                   serves VODs, clips, and offline chat, where it would be a lie. */}
+              <div className="flex min-w-0 items-center gap-2">
               {isTwitchStream && (currentStream.user_id || currentStream.user_login) ? (
                 <Tooltip content={`Open ${currentStream.user_name || currentStream.user_login}'s profile`} side="bottom" delay={300}>
                   <button
@@ -3733,6 +3735,10 @@ const VideoPlayer = () => {
                   )}
                 </div>
               )}
+              {isTwitchStream && currentMediaType === 'live' && currentStream.user_id && currentStream.user_login && (
+                <PlayerTogether login={currentStream.user_login} userId={currentStream.user_id} />
+              )}
+              </div>
               {currentStream.title?.trim() && (
                 <Tooltip content={currentStream.title} side="bottom" delay={300}>
                 <h3

@@ -1,7 +1,7 @@
-import { PuzzlePiece, X } from 'phosphor-react';
+import { PuzzlePiece } from 'phosphor-react';
 import { useAppStore } from '../stores/AppStore';
 import PluginsSettings from './settings/PluginsSettings';
-import { Tooltip } from './ui/Tooltip';
+import { OverlayPage } from './ui/OverlayPage';
 import { motion, AnimatePresence } from 'framer-motion';
 
 /** The plugin Marketplace, opened from the title bar; hosts the full plugin manager. */
@@ -32,24 +32,15 @@ export default function MarketplaceOverlay() {
             transition={{ type: 'spring', stiffness: 350, damping: 25 }}
             className="w-[95vw] max-w-[1100px] h-[90vh] liquid-glass-panel flex flex-col overflow-hidden relative z-10"
           >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-borderSubtle">
-              <h2 className="text-lg font-semibold text-textPrimary flex items-center gap-2">
-                <PuzzlePiece size={20} className="text-accent" />
-                Marketplace
-              </h2>
-              <Tooltip content="Close" delay={200} side="left">
-                <button
-                  onClick={() => setShowMarketplaceOverlay(false)}
-                  className="p-1.5 text-textSecondary hover:text-textPrimary hover:bg-glass rounded transition-all duration-200"
-                >
-                  <X size={18} />
-                </button>
-              </Tooltip>
-            </div>
-
-            <div className="scrollbar-thin flex-1 overflow-y-auto px-5 py-5">
-              <PluginsSettings />
-            </div>
+            <OverlayPage
+              icon={<PuzzlePiece size={18} weight="bold" className="text-accent" aria-hidden />}
+              title="Marketplace"
+              onClose={() => setShowMarketplaceOverlay(false)}
+            >
+              <div className="scrollbar-thin flex-1 overflow-y-auto px-5 py-5">
+                <PluginsSettings />
+              </div>
+            </OverlayPage>
           </motion.div>
         </motion.div>
       )}

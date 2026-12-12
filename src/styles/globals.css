@@ -1270,6 +1270,51 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
   transform: scale(1.12);
 }
 
+/* ===== Overlay page header =====
+   One row: title, tabs, the open tab's controls, Close. Controls that do not fit drop to
+   a second row as a whole; Close keeps its corner whatever wraps. */
+.overlay-page-header {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 48px;
+  padding: 8px 52px 8px 16px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.overlay-page-tabs {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+.overlay-page-tabs--after-title {
+  padding-left: 12px;
+  background: linear-gradient(var(--color-border-light), var(--color-border-light)) left center / 1px 18px no-repeat;
+}
+.overlay-page-controls {
+  display: flex;
+  flex: 1 0 auto;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.overlay-page-controls--own-row {
+  justify-content: flex-start;
+}
+:is(.overlay-page-tabs, .overlay-page-controls):empty {
+  display: none;
+}
+.overlay-page-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+}
+
 /* ===== Chat header =====
    The title bar's vocabulary at chat scale: a lit status dot, a real title,
    the live numbers in one capsule and the actions in another. Both capsules
@@ -1462,9 +1507,6 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
 .chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-filter .dropdown-label,
 .chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-profile .dropdown-label {
   display: none;
-}
-.chat-header-row:is([data-density='2'], [data-density='3'], [data-density='4'], [data-density='5']) .chat-header-faces {
-  padding: 0 4px;
 }
 .chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5']) .chat-header-uptime,
 .chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5']) .chat-header-rule,

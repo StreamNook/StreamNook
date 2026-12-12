@@ -275,7 +275,8 @@ export function TogetherChip({
   allowMultiNook = false,
 }: {
   collab: ChannelGroup;
-  variant: 'name' | 'header';
+  /** `video` sits over moving pictures, so it is dark glass and white on every theme. */
+  variant: 'name' | 'header' | 'video';
   onOpenChannel?: (login: string) => void;
   allowMultiNook?: boolean;
 }) {
@@ -332,13 +333,16 @@ export function TogetherChip({
     : null;
 
   const trigger =
-    variant === 'name' ? (
+    variant === 'video' ? (
+      <NameCredit
+        collab={collab}
+        lit={` border border-white/15 !text-white transition-colors hover:!bg-black/45 ${anchor ? '!bg-black/45' : '!bg-black/30'}`}
+      />
+    ) : variant === 'name' ? (
       <NameCredit collab={collab} lit={` transition-colors hover:bg-white/[0.18]${anchor ? ' !bg-white/[0.18]' : ''}`} />
     ) : (
-      // The chat header's scale: a 26px capsule of the flat glaze, 18px faces,
-      // 11.5px semibold, like every other object in that row.
       <span
-        className={`chrome-glaze chrome-glaze--flat chat-header-capsule chat-header-faces gap-1.5 pl-1 pr-2.5 font-semibold text-textPrimary transition-[filter] hover:brightness-125${anchor ? ' brightness-125' : ''}`}
+        className={`chrome-glaze chrome-glaze--flat chat-header-capsule gap-1.5 pl-1 pr-2.5 font-semibold text-textPrimary transition-[filter] hover:brightness-125${anchor ? ' brightness-125' : ''}`}
       >
         <CollabAvatarStack collab={collab} size={18} />
         <span className="chat-header-badge-label">Together</span>

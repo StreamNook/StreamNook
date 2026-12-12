@@ -1,9 +1,10 @@
 import { useState, useMemo, useCallback, type JSX } from 'react';
-import { Package, Gift, Check, Clock, AlertCircle, ChevronDown, ChevronRight, Search, Filter, Sparkles, Ban, Star, Link2 } from 'lucide-react';
+import { Package, Gift, Check, Clock, AlertCircle, ChevronDown, ChevronRight, Filter, Sparkles, Ban, Star, Link2 } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import type { InventoryItem, DropProgress, CampaignStatus, CompletedDrop } from '../../types';
 import { Tooltip } from '../ui/Tooltip';
 import { Dropdown } from '../ui/Dropdown';
+import { OverlayControls, OverlaySearch } from '../ui/OverlayPage';
 import { Toggle } from '../ui/Toggle';
 import { claimLabel, dropRequirementText, twitchProgressLine } from '../../utils/dropRequirement';
 import { WATCHED_LINK_TO_CLAIM } from '../../stores/watchDropsStore';
@@ -293,7 +294,7 @@ export default function DropsInventoryTab({
     return (
         <div className="h-full flex flex-col">
             <div className="px-4 pt-4 pb-3 border-b border-borderSubtle bg-backgroundSecondary/50">
-                <div className="grid grid-cols-4 gap-3 mb-4">
+                <div className="grid grid-cols-4 gap-3">
                     <div className="glass-panel p-3 text-center">
                         <div className="text-2xl font-bold text-textPrimary">{totals.total}</div>
                         <div className="text-xs text-textSecondary">Total Drops</div>
@@ -312,48 +313,39 @@ export default function DropsInventoryTab({
                     </div>
                 </div>
 
-                <div className="flex items-center gap-3">
-                    <div className="relative flex-1">
-                        <input
-                            type="text"
-                            placeholder="Search games or campaigns..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full bg-background border border-borderLight rounded-lg pl-9 pr-4 py-2 text-sm focus:border-accent focus:outline-none"
-                        />
-                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-textSecondary" />
-                    </div>
-                    <Dropdown
-                        value={filterStatus}
-                        onChange={setFilterStatus}
-                        ariaLabel="Filter drops"
-                        className="py-2"
-                        leadingIcon={<Filter size={15} />}
-                        options={[
-                            { value: 'all', label: 'All Drops' },
-                            { value: 'claimable', label: 'Ready to Claim' },
-                            { value: 'in_progress', label: 'In Progress' },
-                            { value: 'claimed', label: 'Claimed' },
-                            { value: 'expired', label: 'Expired Campaigns' },
-                        ]}
-                    />
-                    <span aria-hidden className="h-5 w-px shrink-0 bg-borderSubtle" />
-                    <Tooltip
-                        content="Claims each drop, and opens each mystery reward, as soon as it's ready. Off, finished drops wait here for you to claim."
-                        delay={300}
-                        side="bottom"
-                    >
-                        <label className="flex shrink-0 cursor-pointer items-center gap-2.5 text-[13px] text-textSecondary">
-                            Claim automatically
-                            <Toggle
-                                enabled={autoClaim}
-                                onChange={() => onAutoClaimChange(!autoClaim)}
-                                ariaLabel="Claim automatically"
-                            />
-                        </label>
-                    </Tooltip>
-                </div>
             </div>
+
+            <OverlayControls>
+                <OverlaySearch value={searchTerm} onChange={setSearchTerm} placeholder="Search games or campaigns" />
+                <Dropdown
+                    value={filterStatus}
+                    onChange={setFilterStatus}
+                    ariaLabel="Filter drops"
+                    className="h-8 text-[13px]"
+                    leadingIcon={<Filter size={14} />}
+                    options={[
+                        { value: 'all', label: 'All Drops' },
+                        { value: 'claimable', label: 'Ready to Claim' },
+                        { value: 'in_progress', label: 'In Progress' },
+                        { value: 'claimed', label: 'Claimed' },
+                        { value: 'expired', label: 'Expired Campaigns' },
+                    ]}
+                />
+                <Tooltip
+                    content="Claims each drop, and opens each mystery reward, as soon as it's ready. Off, finished drops wait here for you to claim."
+                    delay={300}
+                    side="bottom"
+                >
+                    <label className="flex h-8 shrink-0 cursor-pointer items-center gap-2 pl-1 text-[13px] text-textSecondary">
+                        Claim automatically
+                        <Toggle
+                            enabled={autoClaim}
+                            onChange={() => onAutoClaimChange(!autoClaim)}
+                            ariaLabel="Claim automatically"
+                        />
+                    </label>
+                </Tooltip>
+            </OverlayControls>
 
             <div className="flex-1 overflow-y-auto custom-scrollbar p-4 space-y-3">
                 {completedDrops.length > 0 && (

@@ -415,7 +415,7 @@ mod tests {
             for path in &row.paths {
                 let top = path.split('.').next().unwrap();
                 assert!(
-                    known.get(top).is_some() || matches!(top, "custom_themes" | "chat_highlights" | "chat_filters" | "chat_commands" | "chat_customization" | "font" | "font_custom" | "glass_transparency"),
+                    known.get(top).is_some() || matches!(top, "custom_themes" | "chat_header" | "chat_highlights" | "chat_filters" | "chat_commands" | "chat_customization" | "font" | "font_custom" | "glass_transparency"),
                     "{} has an unknown path {path}",
                     row.title
                 );

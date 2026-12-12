@@ -111,7 +111,6 @@ import { PlatformLoginButton } from './PlatformLoginButton';
 import { useAccountRosterStore } from '../stores/accountRosterStore';
 import { signInReasonText, twitchSignInReason } from '../utils/twitchSignIn';
 import { ProviderLogo } from './ProviderLogo';
-import { TogetherChip } from './SharedViewers';
 import { useAppStore } from '../stores/AppStore';
 import { useChannelState, watchChannel, unwatchChannel, refreshChannelState } from '../stores/channelStateStore';
 import { useProviderEmoteStore } from '../stores/providerEmoteStore';
@@ -2994,7 +2993,6 @@ const ChatWidgetInner = ({
   // faces; Rust reads it with the group), so people know whose chatters these
   // are.
   const sharedChatGroup = isTwitch ? (channelState?.shared_chat ?? null) : null;
-  const collab = isTwitch ? (channelState?.collab ?? sharedChatGroup) : null;
 
   // Auto-heal a set whose 7TV rows are not this channel's real dictionary. Rust
   // says so with `seven_tv_ok`: false when the channel document fetch failed and
@@ -6480,18 +6478,6 @@ const ChatWidgetInner = ({
         surfaceId={pinSurfaceId}
         filterId={filterId}
         onFilterIdChange={setFilterId}
-      />
-    ),
-    together: viewerCount !== null && !streamerModeActive && collab && (
-      <TogetherChip
-        variant="header"
-        collab={collab}
-        // A popout or MultiChat pane has no player of its own to
-        // switch and no grid of its own to fill.
-        onOpenChannel={
-          channelOverride ? undefined : (login) => void useAppStore.getState().startStream(login)
-        }
-        allowMultiNook={!channelOverride}
       />
     ),
     viewers:

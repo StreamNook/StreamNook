@@ -7,7 +7,6 @@ import {
   FolderOpen,
   Globe,
   Key,
-  MagnifyingGlass,
   Plus,
   PuzzlePiece,
   Scroll,
@@ -24,6 +23,7 @@ import { SettingsSection } from './_primitives';
 import { Tooltip } from '../ui/Tooltip';
 import TierBadge from '../plugins/TierBadge';
 import OfficialBadge from '../plugins/OfficialBadge';
+import { OverlayControls, OverlaySearch, OverlayTabs } from '../ui/OverlayPage';
 import PluginConsentModal, { ConsentSubject } from '../plugins/PluginConsentModal';
 import PluginDetailOverlay from '../plugins/PluginDetailOverlay';
 import PluginPanelRenderer from '../plugins/PluginPanelRenderer';
@@ -343,39 +343,20 @@ const PluginsSettings = () => {
 
   return (
     <div className="flex flex-col gap-5">
-      {/* App-store tabs + search */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-1 rounded-lg bg-white/[0.03] p-1">
-          {(['discover', 'installed', 'sources'] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTab(t)}
-              className={`rounded-md px-3.5 py-1.5 text-[12px] font-medium capitalize transition-colors ${
-                tab === t ? 'bg-white/[0.08] text-textPrimary' : 'text-textSecondary hover:text-textPrimary'
-              }`}
-            >
-              {t === 'installed' && plugins.length > 0 ? `Installed (${plugins.length})` : t}
-            </button>
-          ))}
-        </div>
-        {tab === 'discover' && (
-          <div className="relative ml-auto min-w-[200px] flex-1 sm:max-w-[320px]">
-            <MagnifyingGlass
-              size={14}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-textMuted"
-            />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search plugins..."
-              aria-label="Search plugins"
-              className="glass-input w-full rounded-lg py-2 pl-9 pr-3 text-[13px] text-textPrimary"
-            />
-          </div>
-        )}
-      </div>
+      <OverlayTabs
+        tabs={[
+          { id: 'discover', label: 'Discover' },
+          { id: 'installed', label: 'Installed', count: plugins.length || undefined },
+          { id: 'sources', label: 'Sources' },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      {tab === 'discover' && (
+        <OverlayControls>
+          <OverlaySearch value={search} onChange={setSearch} placeholder="Search plugins" />
+        </OverlayControls>
+      )}
 
       {/* Discover */}
       {tab === 'discover' &&

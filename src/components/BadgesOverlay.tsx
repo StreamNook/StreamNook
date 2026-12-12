@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useMemo, useSyncExternalStore } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { createPortal } from 'react-dom';
-import { X, ArrowUpDown, RefreshCw, Check, Search, ExternalLink, Lock } from 'lucide-react';
+import { X, RefreshCw, Check, ExternalLink, Lock } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useAppStore } from '../stores/AppStore';
@@ -10,6 +10,8 @@ import { MissingNowStrip } from './badge/MissingNowStrip';
 import { EvolutionPicker } from './badge/EvolutionPicker';
 import { getProfileFromMemoryCache, getFullProfileWithFallback } from '../services/cosmeticsCache';
 import { getUlidTimestamp, getFormattedCreationDate } from '../utils/ulid';
+import { Dropdown } from './ui/Dropdown';
+import { OverlayControls, OverlayPage, OverlaySearch, OverlayTabs } from './ui/OverlayPage';
 import { Tooltip } from './ui/Tooltip';
 import { motion } from 'framer-motion';
 import {
@@ -80,6 +82,33 @@ interface BadgeWithMetadata extends BadgeVersion {
 }
 
 type SortOption = 'date-newest' | 'date-oldest' | 'usage-high' | 'usage-low' | 'available' | 'coming-soon';
+
+const SORT_OPTIONS: { value: SortOption; label: string }[] = [
+  { value: 'date-newest', label: 'Newest' },
+  { value: 'date-oldest', label: 'Oldest' },
+  { value: 'usage-high', label: 'Most used' },
+  { value: 'usage-low', label: 'Least used' },
+  { value: 'available', label: 'Available now' },
+  { value: 'coming-soon', label: 'Coming soon' },
+];
+
+const TwitchMark = () => (
+  <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+    <path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z" />
+  </svg>
+);
+
+const SeventvMark = () => (
+  <svg className="h-3.5 w-3.5" viewBox="0 0 28 21" fill="currentColor" aria-hidden>
+    <path d="M20.7465 5.48825L21.9799 3.33745L22.646 2.20024L21.4125 0.0494437V0H14.8259L17.2928 4.3016L17.9836 5.48825H20.7465Z" />
+    <path d="M7.15395 19.9258L14.5546 7.02104L15.4673 5.43884L13.0004 1.13724L12.3097 0.0247596H1.8995L0.666057 2.17556L0 3.31276L1.23344 5.46356V5.51301H9.12745L2.96025 16.267L2.09685 17.7998L3.33029 19.9506V20H7.15395" />
+    <path d="M17.4655 19.9257H21.2398L26.1736 11.3225L27.037 9.83924L25.8036 7.68844V7.63899H22.0046L19.5377 11.9406L19.365 12.262L16.8981 7.96038L16.7255 7.63899L14.2586 11.9406L13.5679 13.1272L17.2682 19.5796L17.4655 19.9257Z" />
+  </svg>
+);
+
+const LogoMark = ({ src }: { src: string }) => (
+  <img src={src} alt="" className="h-3.5 w-3.5 object-contain" draggable={false} />
+);
 
 interface BadgeSet {
   set_id: string;
@@ -1222,6 +1251,19 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
     !standingFailed &&
     (sortBy === 'date-newest' || sortBy === 'date-oldest' || sortBy === 'available' || sortBy === 'coming-soon');
 
+  const otherClientBadges = chatClientBadges.filter((b) => b.provider !== 'bttv');
+  const owned = !isAuthenticated
+    ? null
+    : activeTab === 'twitch-badges' && totalGlobalBadges > 0
+      ? { have: collectedCount, total: totalGlobalBadges, word: 'collected', loading: loadingUserBadges }
+      : activeTab === '7tv-badges' && seventvBadges.length > 0
+        ? { have: userOwned7TVBadgeIds.size, total: seventvBadges.length, word: 'owned', loading: loadingUser7TVCosmetics }
+        : activeTab === '7tv-paints' && seventvPaints.length > 0
+          ? { have: userOwned7TVPaintIds.size, total: seventvPaints.length, word: 'owned', loading: loadingUser7TVCosmetics }
+          : activeTab === 'chat-clients' && otherClientBadges.length > 0
+            ? { have: otherClientBadges.filter((b) => b.owned).length, total: otherClientBadges.length, word: 'owned', loading: false }
+            : null;
+
   // Message for the Twitch tab when the active view has no badges. The
   // status filters can legitimately match nothing (e.g. no badge is currently
   // mid-event), so explain that rather than implying the catalog is empty.
@@ -1253,179 +1295,79 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
         // it so a badge or atmosphere is seen on neutral glass.
         className="sn-light-off liquid-glass-panel w-[90vw] h-[85vh] max-w-7xl flex flex-col relative z-10 overflow-hidden"
       >
-        <div className="flex items-center justify-between p-4 border-b border-borderSubtle">
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setActiveTab('twitch-badges')}
-                className={`px-4 py-2 rounded-lg transition-all flex items-center gap-2 ${
-                  activeTab === 'twitch-badges'
-                    ? 'glass-button text-accent shadow-[0_0_15px_rgba(var(--color-accent-rgb),0.25)]'
-                    : 'text-textSecondary hover:text-textPrimary'
-                }`}
+        <OverlayPage onClose={onClose}>
+        <OverlayTabs
+          tabs={[
+            { id: 'twitch-badges', label: 'Badges', icon: <TwitchMark />, count: badgesWithMetadata.length },
+            { id: '7tv-badges', label: 'Badges', icon: <SeventvMark />, count: loadingSeventvBadges ? '…' : seventvBadges.length },
+            { id: '7tv-paints', label: 'Paints', icon: <SeventvMark />, count: loadingSeventvPaints ? '…' : seventvPaints.length },
+            { id: 'streamnook', label: 'StreamNook', icon: <LogoMark src={streamNookLogo} /> },
+            {
+              id: 'bttv',
+              label: 'BetterTTV',
+              icon: <LogoMark src={betterttvLogo} />,
+              count: loadingChatClientBadges
+                ? '…'
+                : chatClientBadges.filter((b) => b.provider === 'bttv').length + (myBttvProBadge ? 1 : 0),
+            },
+            {
+              id: 'chat-clients',
+              label: 'Chat Clients',
+              icon: <LogoMark src={chatterinoLogo} />,
+              count: loadingChatClientBadges ? '…' : otherClientBadges.length,
+            },
+          ]}
+          value={activeTab}
+          onChange={setActiveTab}
+        />
+        <OverlayControls>
+          {owned && (
+            <span className="whitespace-nowrap px-1 text-[13px] tabular-nums text-textSecondary">
+              <span className="font-semibold text-textPrimary">{owned.loading ? '…' : owned.have.toLocaleString()}</span>
+              {` of ${owned.total.toLocaleString()} ${owned.word}`}
+            </span>
+          )}
+          {activeTab === 'twitch-badges' && (
+            <>
+              <Dropdown
+                value={sortBy}
+                onChange={setSortBy}
+                triggerPrefix="Sort"
+                align="right"
+                ariaLabel="Sort badges"
+                className="h-8 text-[13px]"
+                options={SORT_OPTIONS}
+              />
+              <Tooltip
+                content={
+                  refreshing
+                    ? 'Checking Twitch for new badges'
+                    : cacheAge
+                      ? `Checked ${cacheAge} day${cacheAge === 1 ? '' : 's'} ago. Check Twitch again`
+                      : 'Check Twitch for new badges'
+                }
+                side="bottom"
               >
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/>
-                </svg>
-                Badges
-                <span className="text-xs opacity-70">({badgesWithMetadata.length})</span>
-              </button>
-              
-              <button
-                onClick={() => setActiveTab('7tv-badges')}
-                className={`px-4 py-2 rounded-lg transition-all flex items-center gap-2 ${
-                  activeTab === '7tv-badges'
-                    ? 'glass-button text-[#29b6f6] shadow-[0_0_15px_rgba(41,182,246,0.3)]'
-                    : 'text-textSecondary hover:text-textPrimary'
-                }`}
-              >
-                <svg className="w-4 h-4" viewBox="0 0 28 21" fill="currentColor">
-                  <path d="M20.7465 5.48825L21.9799 3.33745L22.646 2.20024L21.4125 0.0494437V0H14.8259L17.2928 4.3016L17.9836 5.48825H20.7465Z" />
-                  <path d="M7.15395 19.9258L14.5546 7.02104L15.4673 5.43884L13.0004 1.13724L12.3097 0.0247596H1.8995L0.666057 2.17556L0 3.31276L1.23344 5.46356V5.51301H9.12745L2.96025 16.267L2.09685 17.7998L3.33029 19.9506V20H7.15395" />
-                  <path d="M17.4655 19.9257H21.2398L26.1736 11.3225L27.037 9.83924L25.8036 7.68844V7.63899H22.0046L19.5377 11.9406L19.365 12.262L16.8981 7.96038L16.7255 7.63899L14.2586 11.9406L13.5679 13.1272L17.2682 19.5796L17.4655 19.9257Z" />
-                </svg>
-                Badges
-                <span className="text-xs opacity-70">({loadingSeventvBadges ? '...' : seventvBadges.length})</span>
-              </button>
-              
-              <button
-                onClick={() => setActiveTab('7tv-paints')}
-                className={`px-4 py-2 rounded-lg transition-all flex items-center gap-2 ${
-                  activeTab === '7tv-paints'
-                    ? 'glass-button text-[#29b6f6] shadow-[0_0_15px_rgba(41,182,246,0.3)]'
-                    : 'text-textSecondary hover:text-textPrimary'
-                }`}
-              >
-                <svg className="w-4 h-4" viewBox="0 0 28 21" fill="currentColor">
-                  <path d="M20.7465 5.48825L21.9799 3.33745L22.646 2.20024L21.4125 0.0494437V0H14.8259L17.2928 4.3016L17.9836 5.48825H20.7465Z" />
-                  <path d="M7.15395 19.9258L14.5546 7.02104L15.4673 5.43884L13.0004 1.13724L12.3097 0.0247596H1.8995L0.666057 2.17556L0 3.31276L1.23344 5.46356V5.51301H9.12745L2.96025 16.267L2.09685 17.7998L3.33029 19.9506V20H7.15395" />
-                  <path d="M17.4655 19.9257H21.2398L26.1736 11.3225L27.037 9.83924L25.8036 7.68844V7.63899H22.0046L19.5377 11.9406L19.365 12.262L16.8981 7.96038L16.7255 7.63899L14.2586 11.9406L13.5679 13.1272L17.2682 19.5796L17.4655 19.9257Z" />
-                </svg>
-                Paints
-                <span className="text-xs opacity-70">({loadingSeventvPaints ? '...' : seventvPaints.length})</span>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('streamnook')}
-                className={`px-4 py-2 rounded-lg transition-all flex items-center gap-2 ${
-                  activeTab === 'streamnook'
-                    ? 'glass-button text-accent shadow-[0_0_15px_rgba(var(--color-accent-rgb),0.25)]'
-                    : 'text-textSecondary hover:text-textPrimary'
-                }`}
-              >
-                <img src={streamNookLogo} alt="" className="w-4 h-4 object-contain" draggable={false} />
-                StreamNook
-              </button>
-
-              <button
-                onClick={() => setActiveTab('bttv')}
-                className={`px-4 py-2 rounded-lg transition-all flex items-center gap-2 ${
-                  activeTab === 'bttv'
-                    ? 'glass-button text-[#e84b4b] shadow-[0_0_15px_rgba(232,75,75,0.3)]'
-                    : 'text-textSecondary hover:text-textPrimary'
-                }`}
-              >
-                <img src={betterttvLogo} alt="" className="w-4 h-4 object-contain" draggable={false} />
-                BetterTTV
-                <span className="text-xs opacity-70">({loadingChatClientBadges ? '...' : chatClientBadges.filter(b => b.provider === 'bttv').length + (myBttvProBadge ? 1 : 0)})</span>
-              </button>
-
-              <button
-                onClick={() => setActiveTab('chat-clients')}
-                className={`px-4 py-2 rounded-lg transition-all flex items-center gap-2 whitespace-nowrap shrink-0 ${
-                  activeTab === 'chat-clients'
-                    ? 'glass-button text-accent-on-surface shadow-[0_0_15px_rgba(var(--color-accent-rgb),0.25)]'
-                    : 'text-textSecondary hover:text-textPrimary'
-                }`}
-              >
-                <img src={chatterinoLogo} alt="" className="w-4 h-4 object-contain" draggable={false} />
-                Chat Clients
-                <span className="text-xs opacity-70">({loadingChatClientBadges ? '...' : chatClientBadges.filter(b => b.provider !== 'bttv').length})</span>
-              </button>
-
-              {activeTab !== 'streamnook' && (
-                <div className="relative ml-auto shrink-0">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textSecondary" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={`Search ${activeTab === 'twitch-badges' ? 'badges' : activeTab === '7tv-badges' ? '7TV badges' : activeTab === 'bttv' ? 'BetterTTV badges' : activeTab === 'chat-clients' ? 'badges' : '7TV paints'}...`}
-                    className="w-48 pl-9 pr-3 py-2 glass-input text-sm text-textPrimary placeholder-textSecondary focus:outline-none transition-colors"
-                  />
-                </div>
-              )}
-            </div>
-            
-            {isAuthenticated && (
-              <>
-                {activeTab === 'twitch-badges' && totalGlobalBadges > 0 && (
-                  <div className="flex items-center gap-2 px-3 py-1.5 glass-badge">
-                    <Check size={14} className="text-green-400" />
-                    {loadingUserBadges ? (
-                      <div className="w-4 h-4 border-2 border-t-transparent border-accent rounded-full animate-spin" />
-                    ) : (
-                      <span className="text-sm text-textPrimary">
-                        <span className="font-semibold text-accent">{collectedCount}</span>
-                        <span className="text-textSecondary"> / {totalGlobalBadges} collected</span>
-                      </span>
-                    )}
-                  </div>
-                )}
-                
-                {activeTab === '7tv-badges' && seventvBadges.length > 0 && (
-                  <div className="flex items-center gap-2 px-3 py-1.5 glass-badge">
-                    <Check size={14} className="text-[#29b6f6]" />
-                    {loadingUser7TVCosmetics ? (
-                      <div className="w-4 h-4 border-2 border-t-transparent border-[#29b6f6] rounded-full animate-spin" />
-                    ) : (
-                      <span className="text-sm text-textPrimary">
-                        <span className="font-semibold text-[#29b6f6]">{userOwned7TVBadgeIds.size}</span>
-                        <span className="text-textSecondary"> / {seventvBadges.length} owned</span>
-                      </span>
-                    )}
-                  </div>
-                )}
-                
-                {activeTab === '7tv-paints' && seventvPaints.length > 0 && (
-                  <div className="flex items-center gap-2 px-3 py-1.5 glass-badge">
-                    <Check size={14} className="text-[#29b6f6]" />
-                    {loadingUser7TVCosmetics ? (
-                      <div className="w-4 h-4 border-2 border-t-transparent border-[#29b6f6] rounded-full animate-spin" />
-                    ) : (
-                      <span className="text-sm text-textPrimary">
-                        <span className="font-semibold text-[#29b6f6]">{userOwned7TVPaintIds.size}</span>
-                        <span className="text-textSecondary"> / {seventvPaints.length} owned</span>
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {activeTab === 'chat-clients' && (() => {
-                  const nonBttv = chatClientBadges.filter(b => b.provider !== 'bttv');
-                  if (nonBttv.length === 0) return null;
-                  return (
-                    <div className="flex items-center gap-2 px-3 py-1.5 glass-badge whitespace-nowrap shrink-0">
-                      <Check size={14} className="text-accent-on-surface" />
-                      <span className="text-sm text-textPrimary">
-                        <span className="font-semibold text-accent-on-surface">{nonBttv.filter(b => b.owned).length}</span>
-                        <span className="text-textSecondary"> / {nonBttv.length} owned</span>
-                      </span>
-                    </div>
-                  );
-                })()}
-              </>
-            )}
-          </div>
-          <Tooltip content="Close" side="bottom">
-            <button
-              onClick={onClose}
-              className="p-2 hover:bg-white/5 rounded-lg transition-colors"
-            >
-              <X size={20} className="text-textSecondary" />
-            </button>
-          </Tooltip>
-        </div>
+                <button
+                  type="button"
+                  onClick={forceRefreshBadges}
+                  disabled={refreshing || loadingMetadata}
+                  aria-label="Check Twitch for new badges"
+                  className="grid h-8 w-8 place-items-center rounded-lg text-textSecondary transition-colors hover:bg-textPrimary/[0.08] hover:text-textPrimary disabled:opacity-50"
+                >
+                  <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
+                </button>
+              </Tooltip>
+            </>
+          )}
+          {activeTab !== 'streamnook' && (
+            <OverlaySearch
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder={activeTab === '7tv-paints' ? 'Search paints' : 'Search badges'}
+            />
+          )}
+        </OverlayControls>
 
         <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
           {activeTab === 'twitch-badges' && (
@@ -1466,101 +1408,16 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
                 />
               )}
 
-              <div className="flex items-center gap-3 mb-6">
-                <div className="flex items-center gap-2 text-textSecondary">
-                  <ArrowUpDown size={16} />
-                  <span className="text-sm font-medium">Sort by:</span>
+              {(loadingMetadata || newBadgesCount > 0) && (
+                <div className="mb-4 flex items-center gap-2 text-sm text-textSecondary">
+                  <div className="h-4 w-4 animate-spin rounded-full border-b-2 border-accent" />
+                  <span>
+                    {loadingMetadata
+                      ? 'Loading badge data'
+                      : `Getting ${newBadgesCount} new badge${newBadgesCount === 1 ? '' : 's'}`}
+                  </span>
                 </div>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setSortBy('date-newest')}
-                    className={`px-3 py-1.5 rounded-lg text-sm transition-colors ${sortBy === 'date-newest'
-                      ? 'glass-button text-accent shadow-[0_0_10px_rgba(var(--color-accent-rgb),0.3)]'
-                      : 'hover:bg-white/5 text-textSecondary hover:text-white'
-                      }`}
-                  >
-                    Newest First
-                  </button>
-                  <button
-                    onClick={() => setSortBy('date-oldest')}
-                    className={`px-3 py-1.5 rounded-lg text-sm transition-colors ${sortBy === 'date-oldest'
-                      ? 'glass-button text-accent shadow-[0_0_10px_rgba(var(--color-accent-rgb),0.3)]'
-                      : 'hover:bg-white/5 text-textSecondary hover:text-white'
-                      }`}
-                  >
-                    Oldest First
-                  </button>
-                  <button
-                    onClick={() => setSortBy('usage-high')}
-                    className={`px-3 py-1.5 rounded-lg text-sm transition-colors ${sortBy === 'usage-high'
-                      ? 'glass-button text-accent shadow-[0_0_10px_rgba(var(--color-accent-rgb),0.3)]'
-                      : 'hover:bg-white/5 text-textSecondary hover:text-white'
-                      }`}
-                  >
-                    Most Used
-                  </button>
-                  <button
-                    onClick={() => setSortBy('usage-low')}
-                    className={`px-3 py-1.5 rounded-lg text-sm transition-colors ${sortBy === 'usage-low'
-                      ? 'glass-button text-accent shadow-[0_0_10px_rgba(var(--color-accent-rgb),0.3)]'
-                      : 'hover:bg-white/5 text-textSecondary hover:text-white'
-                      }`}
-                  >
-                    Least Used
-                  </button>
-                  <button
-                    onClick={() => setSortBy('available')}
-                    className={`px-3 py-1.5 rounded-lg text-sm transition-colors flex items-center gap-2 ${sortBy === 'available'
-                      ? 'glass-button text-green-400 border-green-500/30 shadow-[0_0_10px_color-mix(in_srgb,var(--color-success)_30%,transparent)]'
-                      : 'hover:bg-white/5 text-textSecondary hover:text-white'
-                      }`}
-                  >
-                    <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse sn-decor"></span>
-                    Available Now
-                  </button>
-                  <button
-                    onClick={() => setSortBy('coming-soon')}
-                    className={`px-3 py-1.5 rounded-lg text-sm transition-colors flex items-center gap-2 ${sortBy === 'coming-soon'
-                      ? 'glass-button text-blue-400 border-blue-500/30 shadow-[0_0_10px_color-mix(in_srgb,var(--color-info)_30%,transparent)]'
-                      : 'hover:bg-white/5 text-textSecondary hover:text-white'
-                      }`}
-                  >
-                    <span className="w-2 h-2 bg-blue-500 rounded-full animate-pulse sn-decor"></span>
-                    Coming Soon
-                  </button>
-                </div>
-                {loadingMetadata && (
-                  <div className="ml-auto flex items-center gap-2 text-textSecondary text-sm">
-                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-accent"></div>
-                    <span>Loading badge data...</span>
-                  </div>
-                )}
-                {newBadgesCount > 0 && !loadingMetadata && (
-                  <div className="ml-auto flex items-center gap-2 text-yellow-500 text-sm">
-                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-yellow-500"></div>
-                    <span>Fetching {newBadgesCount} new badge{newBadgesCount !== 1 ? 's' : ''}...</span>
-                  </div>
-                )}
-                {!loadingMetadata && newBadgesCount === 0 && (
-                  <div className="ml-auto flex items-center gap-2">
-                    {cacheAge !== null && cacheAge > 0 && (
-                      <span className="text-textSecondary text-xs">
-                        Cache age: {cacheAge} day{cacheAge !== 1 ? 's' : ''}
-                      </span>
-                    )}
-                    <Tooltip content="Force refresh badges from Twitch API" side="top">
-                      <button
-                        onClick={forceRefreshBadges}
-                        disabled={refreshing}
-                        className="flex items-center gap-1 px-2 py-1 glass-button-static rounded text-xs text-textSecondary hover:text-textPrimary transition-colors disabled:opacity-50"
-                      >
-                        <RefreshCw size={12} className={refreshing ? 'animate-spin' : ''} />
-                        {refreshing ? 'Refreshing...' : 'Refresh'}
-                      </button>
-                    </Tooltip>
-                  </div>
-                )}
-              </div>
+              )}
 
               {displayedTwitchBadges.length === 0 && (
                 <div className="flex items-center justify-center py-20">
@@ -2182,6 +2039,7 @@ const BadgesOverlay = ({ onClose, onBadgeClick, initialPaintId, initialBadgeId, 
             />
           )}
         </div>
+        </OverlayPage>
       </motion.div>
 
       {selectedSeventvBadge && createPortal(

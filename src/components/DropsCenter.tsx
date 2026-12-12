@@ -1,10 +1,10 @@
 import { useEffect, useState, useMemo, useRef, useCallback } from 'react';
-import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../stores/AppStore';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Search, Gift, MonitorPlay, BarChart3, Package, ArrowDownUp, SlidersHorizontal, Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { Gift, MonitorPlay, BarChart3, Package, ArrowDownUp, SlidersHorizontal, Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { useInstalledPlugins } from '../stores/installedPluginsStore';
 import { PluginHomeSection, PluginOffNotice, useSlotWithOffNotices } from './plugins/PluginOffNotice';
 import { Dropdown } from './ui/Dropdown';
@@ -21,6 +21,7 @@ import DropsStatsTab from './drops/DropsStatsTab';
 import DropsInventoryTab from './drops/DropsInventoryTab';
 import { InventoryStalePill } from './drops/InventoryStalePill';
 import { PartialNotice } from './drops/PartialNotice';
+import { OverlayControls, OverlaySearch, OverlayTabs } from './ui/OverlayPage';
 import { usePartialRetry } from './drops/partialRetry';
 import {
     patchGameConnection,
@@ -909,97 +910,18 @@ export default function DropsCenter() {
                 </defs>
             </svg>
 
-            {/* Header with Tabs */}
-            <div className="flex items-center justify-center gap-2 px-4 py-3 bg-backgroundSecondary border-b border-borderSubtle shrink-0 relative z-20">
-                {/* Tab Navigation - Framer Motion Sliding Highlight Style (Centered) */}
-                <LayoutGroup>
-                <div className="flex items-center glass-panel px-1.5 py-1 rounded-xl">
-                    <button
-                        onClick={() => setActiveTab('games')}
-                        className={`group relative flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-300 whitespace-nowrap ${activeTab === 'games'
-                            ? 'text-textPrimary'
-                            : 'text-textSecondary hover:text-textPrimary'
-                            }`}
-                    >
-                        {activeTab === 'games' && (
-                            <motion.div
-                                layoutId="dropsTabHighlight"
-                                className="absolute inset-0 glass-button-static rounded-lg"
-                                transition={{ type: "spring", stiffness: 350, damping: 30 }}
-                            />
-                        )}
-                        <span className={`relative z-10 flex items-center gap-2 transition-all duration-300 ${activeTab !== 'games' ? 'group-hover:drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]' : ''}`}>
-                            <MonitorPlay size={16} />
-                            <span>Campaigns</span>
-                        </span>
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('inventory')}
-                        className={`group relative flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-300 whitespace-nowrap ${activeTab === 'inventory'
-                            ? 'text-textPrimary'
-                            : 'text-textSecondary hover:text-textPrimary'
-                            }`}
-                    >
-                        {activeTab === 'inventory' && (
-                            <motion.div
-                                layoutId="dropsTabHighlight"
-                                className="absolute inset-0 glass-button-static rounded-lg"
-                                transition={{ type: "spring", stiffness: 350, damping: 30 }}
-                            />
-                        )}
-                        <span className={`relative z-10 flex items-center gap-2 transition-all duration-300 ${activeTab !== 'inventory' ? 'group-hover:drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]' : ''}`}>
-                            <Package size={16} />
-                            <span>Inventory</span>
-                        </span>
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('stats')}
-                        className={`group relative flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-300 whitespace-nowrap ${activeTab === 'stats'
-                            ? 'text-textPrimary'
-                            : 'text-textSecondary hover:text-textPrimary'
-                            }`}
-                    >
-                        {activeTab === 'stats' && (
-                            <motion.div
-                                layoutId="dropsTabHighlight"
-                                className="absolute inset-0 glass-button-static rounded-lg"
-                                transition={{ type: "spring", stiffness: 350, damping: 30 }}
-                            />
-                        )}
-                        <span className={`relative z-10 flex items-center gap-2 transition-all duration-300 ${activeTab !== 'stats' ? 'group-hover:drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]' : ''}`}>
-                            <BarChart3 size={16} />
-                            <span>Stats</span>
-                        </span>
-                    </button>
-                    {hasSettingsTab && (
-                    <button
-                        onClick={() => setActiveTab('settings')}
-                        className={`group relative flex items-center gap-2 px-3 py-1.5 text-sm font-medium rounded-lg transition-all duration-300 whitespace-nowrap ${activeTab === 'settings'
-                            ? 'text-textPrimary'
-                            : 'text-textSecondary hover:text-textPrimary'
-                            }`}
-                    >
-                        {activeTab === 'settings' && (
-                            <motion.div
-                                layoutId="dropsTabHighlight"
-                                className="absolute inset-0 glass-button-static rounded-lg"
-                                transition={{ type: "spring", stiffness: 350, damping: 30 }}
-                            />
-                        )}
-                        <span className={`relative z-10 flex items-center gap-2 transition-all duration-300 ${activeTab !== 'settings' ? 'group-hover:drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]' : ''}`}>
-                            <SlidersHorizontal size={16} />
-                            <span>Settings</span>
-                        </span>
-                    </button>
-                    )}
-                </div>
-                </LayoutGroup>
-
-                {/* No sign-out here: the Drops approval rides the Twitch
-                    sign-in, and signing out of Twitch removes it. The games
-                    browsing controls live in their own toolbar row below, so a
-                    descriptive filter label never crowds the centered tabs. */}
-            </div>
+            <OverlayTabs
+                tabs={[
+                    { id: 'games', label: 'Campaigns', icon: <MonitorPlay size={15} /> },
+                    { id: 'inventory', label: 'Inventory', icon: <Package size={15} /> },
+                    { id: 'stats', label: 'Stats', icon: <BarChart3 size={15} /> },
+                    ...(hasSettingsTab
+                        ? [{ id: 'settings' as const, label: 'Settings', icon: <SlidersHorizontal size={15} /> }]
+                        : []),
+                ]}
+                value={activeTab}
+                onChange={setActiveTab}
+            />
 
             {activeTab === 'games' && settingsHome.off.length > 0 && (
                 <div className="space-y-1 px-4 pt-2">
@@ -1009,45 +931,33 @@ export default function DropsCenter() {
                 </div>
             )}
 
-            {/* Games browsing toolbar: filter + sort on the left, search on the
-                right. Full-width row so labels never fight the tabs for space. */}
             {activeTab === 'games' && (
-                <div className="flex items-center justify-between gap-3 px-4 py-2 bg-backgroundSecondary border-b border-borderSubtle shrink-0 relative z-10">
-                    <div className="flex items-center gap-3">
-                        <SegmentedSelect
-                            value={showAllDrops ? 'all' : 'mineable'}
-                            onChange={(v) => setShowAllDrops(v === 'all')}
-                            options={[
-                                { value: 'mineable', label: 'Watch to earn' },
-                                { value: 'all', label: 'All drops' },
-                            ]}
-                        />
-                        <Dropdown
-                            value={sortMode}
-                            onChange={setSortMode}
-                            triggerPrefix="Sort"
-                            align="left"
-                            ariaLabel="Sort games"
-                            leadingIcon={<ArrowDownUp size={13} />}
-                            options={[
-                                { value: 'recommended', label: 'Recommended' },
-                                { value: 'newest', label: 'Newest' },
-                                { value: 'oldest', label: 'Oldest' },
-                            ]}
-                        />
-                        {inventoryStale && <InventoryStalePill />}
-                    </div>
-                    <div className="relative">
-                        <input
-                            type="text"
-                            placeholder="Search games..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="glass-input pl-8 pr-4 py-1.5 text-sm w-48 focus:w-64 transition-all focus:outline-none"
-                        />
-                        <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-textSecondary" />
-                    </div>
-                </div>
+                <OverlayControls>
+                    {inventoryStale && <InventoryStalePill />}
+                    <SegmentedSelect
+                        value={showAllDrops ? 'all' : 'mineable'}
+                        onChange={(v) => setShowAllDrops(v === 'all')}
+                        options={[
+                            { value: 'mineable', label: 'Watch to earn' },
+                            { value: 'all', label: 'All drops' },
+                        ]}
+                    />
+                    <Dropdown
+                        value={sortMode}
+                        onChange={setSortMode}
+                        triggerPrefix="Sort"
+                        align="right"
+                        ariaLabel="Sort games"
+                        className="h-8 text-[13px]"
+                        leadingIcon={<ArrowDownUp size={13} />}
+                        options={[
+                            { value: 'recommended', label: 'Recommended' },
+                            { value: 'newest', label: 'Newest' },
+                            { value: 'oldest', label: 'Oldest' },
+                        ]}
+                    />
+                    <OverlaySearch value={searchTerm} onChange={setSearchTerm} placeholder="Search games" />
+                </OverlayControls>
             )}
 
             <PartialNotice retry={partialRetry} className="mx-4 mt-3 shrink-0" />
