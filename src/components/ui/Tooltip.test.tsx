@@ -55,6 +55,22 @@ describe('Tooltip', () => {
     expect(useTooltipStore.getState().content).toBe('Sign in to send');
   });
 
+  it('stays out of the way of the menu its own button has open', () => {
+    const menuButton = (expanded: boolean) =>
+      cloned({ content: 'Pick a chat', delay: 250 }, { 'aria-haspopup': 'listbox', 'aria-expanded': expanded });
+    const hover = { currentTarget: { getBoundingClientRect: () => rect } } as unknown as React.MouseEvent;
+
+    const open = menuButton(true);
+    open.onMouseEnter?.(hover);
+    vi.advanceTimersByTime(250);
+    expect(useTooltipStore.getState().isVisible).toBe(false);
+    expect(open['aria-label']).toBe('Pick a chat');
+
+    menuButton(false).onMouseEnter?.(hover);
+    vi.advanceTimersByTime(250);
+    expect(useTooltipStore.getState().isVisible).toBe(true);
+  });
+
   it('ignores a touch on a disabled child', () => {
     const p = cloned({ content: 'Sign in to send' }, { disabled: true });
     p.onPointerEnter?.(pointer('touch'));

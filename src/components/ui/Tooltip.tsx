@@ -3,6 +3,8 @@ import { useTooltipStore } from "../../stores/TooltipStore";
 import { IS_MOBILE } from "../../utils/platform";
 
 export interface TooltipChildProps {
+  'aria-haspopup'?: React.AriaAttributes['aria-haspopup'];
+  'aria-expanded'?: React.AriaAttributes['aria-expanded'];
   onMouseEnter?: (e: React.MouseEvent) => void;
   onMouseLeave?: (e: React.MouseEvent) => void;
   onMouseMove?: (e: React.MouseEvent) => void;
@@ -83,12 +85,14 @@ export const Tooltip: React.FC<TooltipProps> = ({
     };
   }, [cancelShow, hideTooltip, tooltipId]);
 
+  const ownMenuOpen = Boolean(children.props['aria-haspopup']) && children.props['aria-expanded'] === true;
+
   useEffect(() => {
-    if (disabled || !content) {
+    if (disabled || !content || ownMenuOpen) {
       cancelShow(tooltipId);
       hideTooltip(tooltipId);
     }
-  }, [disabled, content, cancelShow, hideTooltip, tooltipId]);
+  }, [disabled, content, ownMenuOpen, cancelShow, hideTooltip, tooltipId]);
 
   // A label that changes while it shows (a toggle right after its click)
   // updates in place, as a native title did. Strings only: rich content is a
@@ -117,6 +121,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
   }
 
   const arm = (targetElement: HTMLElement) => {
+    if (ownMenuOpen) return;
     scheduleShow(tooltipId, delay, () => {
       const rect = targetElement.getBoundingClientRect();
       showTooltip(tooltipId, latestContent.current, rect, side, containerClassName, latestGap.current);
