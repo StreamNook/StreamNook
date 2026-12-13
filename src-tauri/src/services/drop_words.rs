@@ -108,6 +108,11 @@ pub fn resets_in(at_ms: Option<i64>, now_ms: i64) -> String {
     }
 }
 
+/// What one day of a multi-day drop asks for.
+pub fn minutes_a_day(drop: &TimeBasedDrop) -> u32 {
+    (drop.required_minutes_watched as f64 / drop.required_days.max(1) as f64).round() as u32
+}
+
 /// Twitch's progress on a multi-day or subscription drop as one line:
 /// "You got Bulbasaur", "Ready to open", "1 of 2 subs",
 /// "Day 2 of 3 · 5/20 min today · resets in 23h". None when Twitch reported
@@ -137,7 +142,7 @@ pub fn progress_line(drop: &TimeBasedDrop, now_ms: i64) -> Option<String> {
     }
     let days = drop.required_days;
     if days > 1 && drop.required_minutes_watched > 0 {
-        let per_day = (drop.required_minutes_watched as f64 / days as f64).round() as u32;
+        let per_day = minutes_a_day(drop);
         // Twitch counts today in days_done as soon as today's minutes are in
         // ("20/20m (Day 2)" at days_done 2); the next day opens when this
         // window closes.

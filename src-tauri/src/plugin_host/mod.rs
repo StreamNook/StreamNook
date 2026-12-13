@@ -152,9 +152,16 @@ pub struct PendingInstall {
     pub prepared: install::PreparedInstall,
 }
 
-/// The evolution locks the last drops-settings push carried, so a lock check
-/// pushes again only when they changed.
-static SENT_LOCKED: std::sync::Mutex<Option<HashMap<String, String>>> = std::sync::Mutex::new(None);
+/// What the last drops-settings push said about evolving, so a check pushes
+/// again only when it changed.
+static SENT_EVOLUTION: std::sync::Mutex<Option<EvolutionSent>> = std::sync::Mutex::new(None);
+
+#[derive(PartialEq, Clone)]
+struct EvolutionSent {
+    locked: HashMap<String, String>,
+    auto_swap: bool,
+    home: HashMap<String, String>,
+}
 
 const SUPERVISOR_HANDOFF_POLLS: u32 = 150;
 
@@ -183,12 +190,24 @@ impl HostInner {
         }
     }
 
+    async fn evolution_now(&self) -> EvolutionSent {
+        use tauri::Manager;
+        let locked = crate::services::evolution::autopilot_locked(&self.app).await;
+        let (auto_swap, home) = self
+            .app
+            .try_state::<crate::models::settings::AppState>()
+            .and_then(|s| s.settings.lock().ok().map(|s| (s.evolution_auto_swap, s.evolution_home.clone())))
+            .unwrap_or_default();
+        EvolutionSent { locked, auto_swap, home }
+    }
+
     /// Pushes the drops settings again when the evolution lines this account
     /// can't start changed since the last push (a fresh list, a badge earned).
     pub async fn refresh_evolution_locks(&self) {
         self.freshen_second_list().await;
-        let locked = crate::services::evolution::autopilot_locked(&self.app).await;
-        let changed = SENT_LOCKED.lock().map(|s| s.as_ref() != Some(&locked)).unwrap_or(true);
+        crate::services::evolution::keep_swapping(&self.app).await;
+        let now = self.evolution_now().await;
+        let changed = SENT_EVOLUTION.lock().map(|s| s.as_ref() != Some(&now)).unwrap_or(true);
         if changed {
             self.push_drops_settings().await;
         }
@@ -241,10 +260,10 @@ impl HostInner {
         self.freshen_second_list().await;
         // The locks first: reading them looks up any stage's unknown base,
         // which the line order below then reads too.
-        let evolution_locked = crate::services::evolution::autopilot_locked(&self.app).await;
+        let evolution = self.evolution_now().await;
         let evolution_bases = crate::services::evolution::evolution_bases().await;
-        if let Ok(mut sent) = SENT_LOCKED.lock() {
-            *sent = Some(evolution_locked.clone());
+        if let Ok(mut sent) = SENT_EVOLUTION.lock() {
+            *sent = Some(evolution.clone());
         }
         let settings = state.drops_service.lock().await.get_settings().await;
         let Ok(mut values) = serde_json::to_value(&settings) else {
@@ -263,8 +282,11 @@ impl HostInner {
             // tiers it can no longer start, in words (`closed_tiers`).
             map.insert(
                 "evolution_locked".into(),
-                json!(evolution_locked),
+                json!(evolution.locked),
             );
+            // The daily swap between lines, and the line the viewer picked.
+            map.insert("evolution_auto_swap".into(), json!(evolution.auto_swap));
+            map.insert("evolution_home".into(), json!(evolution.home));
         }
         let generation = self.push_generation.fetch_add(1, Ordering::AcqRel) + 1;
         for tx in targets {

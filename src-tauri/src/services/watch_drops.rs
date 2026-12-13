@@ -2048,6 +2048,10 @@ async fn step(app: &AppHandle, h: &Handles) -> Option<Duration> {
     send(out);
     #[cfg(desktop)]
     crate::services::drop_slot::model_rebuilt();
+    if playing {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { crate::services::evolution::keep_swapping(&app).await });
+    }
     // While a stream plays here the stall clock needs a look each minute, and
     // with nothing to earn here yet, a campaign that just opened for it does.
     Some(with_state(|s| {

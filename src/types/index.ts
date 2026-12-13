@@ -2037,6 +2037,10 @@ export interface Settings {
   // Pokémon evolution campaigns whose strip the viewer closed, by campaign id.
   // The board (Rust) leaves them out; edited only through set_evolution_closed.
   evolution_closed?: string[];
+  // The next Pokémon takes a turn once the one evolving has its minutes for the day. Absent: on.
+  evolution_auto_swap?: boolean;
+  // The line picked on each track, first in line each day. Written only by Rust.
+  evolution_home?: Record<string, string>;
   chat_design?: ChatDesignSettings;
   chat_highlights?: ChatHighlightSettings;
   chat_customization?: ChatCustomizationSettings;

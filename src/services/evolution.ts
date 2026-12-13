@@ -3,6 +3,8 @@
 // only fetches it and sends the equip; the lane grouping, the base-badge check
 // and the progress words all live in Rust.
 import { invoke } from '@tauri-apps/api/core';
+import { useAppStore } from '../stores/AppStore';
+import { setSettingsFields } from '../utils/settingsFields';
 
 export interface EvolutionBadge {
   title: string;
@@ -38,6 +40,8 @@ export interface EvolutionLane {
   from: string | null;
   /** The current stage's progress in words. */
   line: string | null;
+  /** Today's minutes are in. */
+  day_done: boolean;
 }
 
 export interface EvolutionTrack {
@@ -69,6 +73,29 @@ export function setEvolutionClosed(campaignId: string, closed: boolean): Promise
   return invoke<void>('set_evolution_closed', { campaignId, closed });
 }
 
+export const AUTO_SWAP_LABEL = 'Auto swap';
+export const AUTO_SWAP_DETAIL =
+  "When today's minutes are in, the next Pokémon takes a turn. The one you pick goes first each day.";
+
+/** Whether a track has more than one line left to take turns. */
+export const takesTurns = (track: EvolutionTrack) =>
+  track.lanes.filter((l) => l.current !== null && !l.blocked_by).length > 1;
+
+/** The daily swap (Rust `evolution::keep_swapping`), and its switch. */
+export function useAutoSwap(): [boolean, () => void] {
+  const on = useAppStore((s) => s.settings.evolution_auto_swap ?? true);
+  const flip = () => {
+    const show = (next: boolean) =>
+      useAppStore.setState((s) => ({ settings: { ...s.settings, evolution_auto_swap: next } }));
+    show(!on);
+    setSettingsFields({ evolution_auto_swap: !on }).catch(() => {
+      show(on);
+      useAppStore.getState().addToast("Couldn't save that. Try again in a moment.", 'error');
+    });
+  };
+  return [on, flip];
+}
+
 /** Words for the toast after a close; its Undo brings the strip back. */
 export const EVOLUTION_CLOSED_TOAST = 'Evolution hidden until the next Pokémon event';
 
@@ -82,6 +109,7 @@ export function laneTarget(lane: EvolutionLane): EvolutionStage | null {
 export function laneDetail(lane: EvolutionLane, equipped: boolean): string {
   if (lane.current === null) return 'All evolved';
   if (lane.blocked_by) return `Needs ${lane.blocked_by}`;
+  if (lane.day_done) return 'Done for today';
   if (equipped) return 'Evolving';
   const target = laneTarget(lane);
   return lane.from ? `From ${lane.from}` : `${target?.total_days ?? 3} days to evolve`;

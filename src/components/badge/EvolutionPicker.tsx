@@ -5,6 +5,8 @@ import { Check, X } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
 import {
+  AUTO_SWAP_DETAIL,
+  AUTO_SWAP_LABEL,
   EVOLUTION_CLOSED_TOAST,
   endsLabel,
   equipEvolutionLane,
@@ -13,10 +15,13 @@ import {
   laneTarget,
   setEvolutionClosed,
   shownLane,
+  takesTurns,
+  useAutoSwap,
   type EvolutionBoard,
   type EvolutionLane,
   type EvolutionTrack,
 } from '../../services/evolution';
+import { Toggle } from '../ui/Toggle';
 import { Tooltip } from '../ui/Tooltip';
 
 // Same height as a Missing card, so the two strips share one rhythm.
@@ -51,6 +56,7 @@ export const EvolutionPicker = () => {
   const [board, setBoard] = useState<EvolutionBoard | null>(lastBoard);
   const [pending, setPending] = useState<{ track: string; lane: string } | null>(null);
   const [placeholderPx] = useState(lastHeight);
+  const [autoSwap, flipAutoSwap] = useAutoSwap();
   const rootRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(
@@ -145,7 +151,17 @@ export const EvolutionPicker = () => {
         return (
           <section key={track.track_id} className="mb-6">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="missing-now-title">Evolution</h3>
+              <h3 className="missing-now-title mr-auto">Evolution</h3>
+              {takesTurns(track) && (
+                <Tooltip content={AUTO_SWAP_DETAIL} delay={400}>
+                  <div className="-my-1 mr-1 flex items-center gap-2">
+                    <label htmlFor={`auto-swap-${track.track_id}`} className="text-[12px] text-textSecondary cursor-pointer">
+                      {AUTO_SWAP_LABEL}
+                    </label>
+                    <Toggle id={`auto-swap-${track.track_id}`} enabled={autoSwap} onChange={flipAutoSwap} />
+                  </div>
+                </Tooltip>
+              )}
               <Tooltip content="Hide until the next Pokémon event" delay={400}>
                 <button
                   type="button"

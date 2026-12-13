@@ -1686,6 +1686,14 @@ pub struct Settings {
     /// Edited only through `set_evolution_closed`.
     #[serde(default)]
     pub evolution_closed: Vec<String>,
+    /// When the Pokémon being evolved has its minutes for the day, the next one
+    /// that can still earn takes its place (`services::evolution::keep_swapping`).
+    #[serde(default = "default_true")]
+    pub evolution_auto_swap: bool,
+    /// The line the viewer picked on each track, which goes first each day.
+    /// Written only by `set_evolution_home`.
+    #[serde(default)]
+    pub evolution_home: std::collections::HashMap<String, String>,
     #[serde(default)]
     pub chat_design: ChatDesignSettings,
     #[serde(default)]
@@ -2714,6 +2722,8 @@ impl Default for Settings {
             hidden_channels: vec![],
             hidden_channel_defaults: HiddenRealms::default(),
             evolution_closed: vec![],
+            evolution_auto_swap: true,
+            evolution_home: std::collections::HashMap::new(),
             provider_follows: vec![],
             youtube_chat_view: YouTubeChatView::default(),
             channel_links: vec![],
@@ -3503,6 +3513,7 @@ impl Settings {
         self.chat_design.hidden_badge_providers = authoritative.chat_design.hidden_badge_providers.clone();
         self.stream_queue.items = authoritative.stream_queue.items.clone();
         self.cosmetics.looks = authoritative.cosmetics.looks.clone();
+        self.evolution_home = authoritative.evolution_home.clone();
     }
 
     /// The Pin mentions stamp (SN-284): set to `now_ms` when the saved switch

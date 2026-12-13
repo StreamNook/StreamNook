@@ -432,14 +432,17 @@ pub async fn get_evolution_board(
     Ok(crate::services::evolution::board(&app_handle, force.unwrap_or(false)).await)
 }
 
-/// Equip an evolution line on Twitch, as twitch.tv's Drops panel does.
+/// Equip an evolution line on Twitch, as twitch.tv's Drops panel does. The line
+/// picked here goes first each day when lines swap by themselves.
 #[tauri::command]
 pub async fn equip_evolution_lane(
     app_handle: crate::rt::AppHandle,
     track: String,
     lane: String,
 ) -> Result<(), String> {
-    crate::services::evolution::equip(&app_handle, &track, &lane).await
+    crate::services::evolution::equip(&app_handle, &track, &lane).await?;
+    super::settings::set_evolution_home(&app_handle, &track, &lane);
+    Ok(())
 }
 
 /// The live Drops campaign that awards a badge, when one is running, so a

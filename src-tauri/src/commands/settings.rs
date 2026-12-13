@@ -190,9 +190,13 @@ pub(crate) fn commit_settings_patch(
     flush_now_if_phone_idle();
     let stream_queue_touched = keys.iter().any(|k| k == "stream_queue");
     let cosmetics_touched = keys.iter().any(|k| k == "cosmetics");
+    let evolving_touched = keys.iter().any(|k| k == "evolution_auto_swap");
     let _ = app.emit(SETTINGS_UPDATED_EVENT, SettingsUpdated { source, keys });
     if stream_queue_touched {
         let _ = app.emit(crate::services::stream_queue::STREAM_QUEUE_CHANGED, &settings.stream_queue);
+    }
+    if evolving_touched {
+        state.plugin_host.push_drops_settings();
     }
     if cosmetics_touched {
         let _ = app.emit(crate::services::cosmetic_closet::COSMETICS_CLOSET_CHANGED, &settings.cosmetics.looks);
@@ -722,6 +726,27 @@ pub async fn set_evolution_closed(
     // Every evolution strip reads the board again, so each one hides or returns.
     let _ = app.emit("badge-standing-changed", ());
     Ok(())
+}
+
+/// The evolution line the viewer picked on `track`, kept for the daily swap
+/// (`services::evolution::next_up`). Tracks Twitch no longer lists are dropped.
+pub fn set_evolution_home(app: &AppHandle, track: &str, lane: &str) {
+    use tauri::Manager;
+    let state = app.state::<AppState>();
+    let settings = {
+        let Ok(mut s) = state.settings.lock() else { return };
+        if s.evolution_home.get(track).map(String::as_str) == Some(lane) {
+            return;
+        }
+        let listed = crate::services::reward_drops::track_groups();
+        s.evolution_home.retain(|held, _| listed.iter().any(|g| &g.track == held));
+        s.evolution_home.insert(track.to_string(), lane.to_string());
+        s.clone()
+    };
+    if let Err(e) = write_settings_to_disk(&settings) {
+        log::warn!("[Evolution] could not keep the picked line: {e}");
+    }
+    state.plugin_host.push_drops_settings();
 }
 
 /// Hide (`hidden`) or show again one channel in every browse list, edited in
@@ -1304,9 +1329,13 @@ pub(crate) fn apply_imported_settings(
     write_settings_to_disk_sync(&imported)?;
     let stream_queue_touched = keys.iter().any(|k| k == "stream_queue");
     let cosmetics_touched = keys.iter().any(|k| k == "cosmetics");
+    let evolving_touched = keys.iter().any(|k| k == "evolution_auto_swap");
     let _ = app.emit(SETTINGS_UPDATED_EVENT, SettingsUpdated { source: None, keys });
     if stream_queue_touched {
         let _ = app.emit(crate::services::stream_queue::STREAM_QUEUE_CHANGED, &imported.stream_queue);
+    }
+    if evolving_touched {
+        state.plugin_host.push_drops_settings();
     }
     if cosmetics_touched {
         let _ = app.emit(crate::services::cosmetic_closet::COSMETICS_CLOSET_CHANGED, &imported.cosmetics.looks);
@@ -1857,6 +1886,14 @@ mod patch_tests {
         patch.insert("pin_mentions_enabled_at_ms".into(), serde_json::json!(1));
         let next = apply_settings_patch(&current, patch).unwrap();
         assert_eq!(next.pin_mentions_enabled_at_ms, Some(77), "a patch never writes the stamp");
+        // Nor the evolution line the viewer picked.
+        current.evolution_home.insert("t".into(), "slowpoke".into());
+        let mut patch = serde_json::Map::new();
+        patch.insert("evolution_home".into(), serde_json::json!({}));
+        patch.insert("evolution_auto_swap".into(), serde_json::json!(false));
+        let next = apply_settings_patch(&current, patch).unwrap();
+        assert_eq!(next.evolution_home, current.evolution_home);
+        assert!(!next.evolution_auto_swap);
         // Off to on in a patch: stamped by the writer.
         let mut patch = serde_json::Map::new();
         patch.insert("chat_design".into(), {

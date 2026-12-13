@@ -77,6 +77,21 @@ pub struct EvolutionLane {
     pub from: Option<String>,
     /// The current stage's progress in words ("Day 1 of 3 · 5/20 min today").
     pub line: Option<String>,
+    /// Today's minutes are in: watching moves it again when its next day opens.
+    pub day_done: bool,
+    /// Minutes of the day under way, 0 when none is open.
+    #[serde(skip)]
+    pub minutes_today: u32,
+}
+
+impl EvolutionLane {
+    fn stage(&self) -> Option<&EvolutionStage> {
+        self.current.and_then(|i| self.stages.get(i))
+    }
+
+    fn ready_to_claim(&self) -> bool {
+        self.stage().is_some_and(|s| s.ready_to_claim)
+    }
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -191,6 +206,10 @@ pub(crate) fn build_board(
                         (Some(0), Some(b)) if !b.owned => Some(b.title.clone()),
                         _ => None,
                     };
+                    let minutes_today = current.map_or(0, |i| open_day_minutes(stage_drops[i], now_ms));
+                    let day_done = current.is_some_and(|i| {
+                        minutes_today > 0 && minutes_today >= crate::services::drop_words::minutes_a_day(stage_drops[i])
+                    });
                     let line = current.and_then(|i| crate::services::drop_words::progress_line(stage_drops[i], now_ms));
                     let from = match current {
                         Some(i) if i > 0 => Some(stages[i - 1].title.clone()),
@@ -207,6 +226,8 @@ pub(crate) fn build_board(
                         blocked_by,
                         from,
                         line,
+                        day_done,
+                        minutes_today,
                     })
                 })
                 .collect();
@@ -224,6 +245,49 @@ pub(crate) fn build_board(
         })
         .collect();
     EvolutionBoard { tracks: out }
+}
+
+/// Minutes of a multi-day drop's day while its window is open. Twitch also
+/// counts minutes on a line that never opened a day; those are not a day's.
+fn open_day_minutes(drop: &TimeBasedDrop, now_ms: i64) -> u32 {
+    drop.progress
+        .as_ref()
+        .and_then(|p| p.twitch_progress.as_ref())
+        .filter(|t| drop.required_days > 1 && t.window_expires_at.is_some_and(|at| at.timestamp_millis() > now_ms))
+        .map_or(0, |t| t.minutes_today)
+}
+
+/// The line to equip in place of one watching no longer moves today: its day
+/// is done, its stage waits to be claimed, or the line is finished. The
+/// viewer's own pick (`home`) goes first, then a day already started, then
+/// Twitch's order. None while the equipped line still earns, when nothing is
+/// equipped (the first pick is the viewer's), or when no other line can earn:
+/// `locked` holds the stages this account cannot start (`autopilot_locked`). Pure.
+pub(crate) fn next_up<'a>(
+    track: &'a EvolutionTrack,
+    home: Option<&str>,
+    locked: &'a HashMap<String, String>,
+) -> Option<&'a EvolutionLane> {
+    let equipped = track.lanes.iter().find(|l| l.equipped)?;
+    if equipped.current.is_some() && !equipped.day_done && !equipped.ready_to_claim() {
+        return None;
+    }
+    waiting_lines(track, locked)
+        .min_by_key(|l| (Some(l.lane_id.as_str()) != home, std::cmp::Reverse(l.minutes_today)))
+}
+
+/// The lines beside the equipped one that watching could move right now.
+fn waiting_lines<'a>(
+    track: &'a EvolutionTrack,
+    locked: &'a HashMap<String, String>,
+) -> impl Iterator<Item = &'a EvolutionLane> {
+    track.lanes.iter().filter(move |l| {
+        !l.equipped
+            && l.can_equip
+            && !l.day_done
+            && !l.ready_to_claim()
+            && l.stage().is_some_and(|s| !locked.contains_key(&s.group_id))
+    })
 }
 
 /// The evolution stages watching cannot move for this account, by reward
@@ -781,13 +845,19 @@ async fn selections(
 /// The board for the signed-in Drops account. Empty when nothing can be
 /// evolved right now or there is no Drops sign-in, so a surface can hide.
 pub async fn board(app: &crate::rt::AppHandle, force: bool) -> EvolutionBoard {
+    board_within(app, if force { 0 } else { CAMPAIGNS_SECS }, force).await
+}
+
+/// The board from a drops list at most `list_secs` old, with the equipped
+/// lines asked again when `ask_equipped`.
+async fn board_within(app: &crate::rt::AppHandle, list_secs: u64, ask_equipped: bool) -> EvolutionBoard {
     use tauri::Manager;
     let Some(state) = app.try_state::<crate::models::settings::AppState>() else {
         return EvolutionBoard::default();
     };
     let (campaigns, groups, selected) = {
         let service = state.drops_service.lock().await;
-        let campaigns = match service.reward_campaigns(if force { 0 } else { CAMPAIGNS_SECS }).await {
+        let campaigns = match service.reward_campaigns(list_secs).await {
             Ok(c) => c,
             Err(e) => {
                 debug!("[Evolution] no second drops list: {}", e);
@@ -804,7 +874,7 @@ pub async fn board(app: &crate::rt::AppHandle, force: bool) -> EvolutionBoard {
         if tracks.is_empty() {
             return EvolutionBoard::default();
         }
-        let selected = match selections(&service, &tracks, force).await {
+        let selected = match selections(&service, &tracks, ask_equipped).await {
             Ok(s) => s,
             Err(e) => {
                 warn!("[Evolution] could not read the equipped lanes: {}", e);
@@ -841,6 +911,61 @@ pub(crate) fn set_closed(list: &mut Vec<String>, campaign_id: &str, closed: bool
             true
         }
         _ => false,
+    }
+}
+
+/// How old the drops list may be while another line waits for its turn.
+const SWAP_LIST_SECS: u64 = 120;
+const SWAP_RETRY_SECS: u64 = 600;
+
+static SWAPPING: Lazy<tokio::sync::Mutex<Option<Instant>>> = Lazy::new(|| tokio::sync::Mutex::new(None));
+
+/// Moves each track on to the next line once the equipped one has its day
+/// (`next_up`). Called each minute a stream earns here and while a drops
+/// plugin runs; asks Twitch only while another line could take a turn.
+pub async fn keep_swapping(app: &crate::rt::AppHandle) {
+    use tauri::Manager;
+    let Ok(mut refused_at) = SWAPPING.try_lock() else { return };
+    if refused_at.is_some_and(|at| at.elapsed().as_secs() < SWAP_RETRY_SECS) {
+        return;
+    }
+    let Some(state) = app.try_state::<crate::models::settings::AppState>() else { return };
+    let picks = || state.settings.lock().ok().filter(|s| s.evolution_auto_swap).map(|s| s.evolution_home.clone());
+    if picks().is_none() {
+        return;
+    }
+    let known = board(app, false).await;
+    if known.tracks.is_empty() {
+        return;
+    }
+    let locked = autopilot_locked(app).await;
+    if !known.tracks.iter().any(|t| waiting_lines(t, &locked).next().is_some()) {
+        return;
+    }
+    // A line picked on twitch.tv counts as the viewer's until one is picked here.
+    for track in &known.tracks {
+        let picked_here = picks().is_some_and(|homes| homes.contains_key(&track.track_id));
+        if let Some(lane) = track.lanes.iter().find(|l| !picked_here && l.equipped && l.current.is_some()) {
+            crate::commands::settings::set_evolution_home(app, &track.track_id, &lane.lane_id);
+        }
+    }
+    let seen = board_within(app, SWAP_LIST_SECS, false).await;
+    let Some(homes) = picks() else { return };
+    let home = |t: &EvolutionTrack| homes.get(&t.track_id).map(String::as_str);
+    if !seen.tracks.iter().any(|t| next_up(t, home(t), &locked).is_some()) {
+        return;
+    }
+    // The viewer, another device or Autopilot may have changed lines since.
+    let now = board_within(app, SWAP_LIST_SECS, true).await;
+    for track in &now.tracks {
+        let Some(next) = next_up(track, home(track), &locked) else { continue };
+        match equip(app, &track.track_id, &next.lane_id).await {
+            Ok(()) => info!(
+                "[Evolution] today's minutes are in, now evolving into {}",
+                next.stage().map(|s| s.title.as_str()).unwrap_or_default()
+            ),
+            Err(_) => *refused_at = Some(Instant::now()),
+        }
     }
 }
 
@@ -984,6 +1109,64 @@ mod tests {
         let pichu = &b.tracks[0].lanes[1];
         assert_eq!(pichu.blocked_by.as_deref(), Some("Pichu"));
         assert!(!pichu.can_equip);
+    }
+
+    /// Three lines, each as (minutes, whether its day is open, ready to claim).
+    fn three_lines(equipped: Option<&str>, lines: [(u32, bool, bool); 3]) -> EvolutionTrack {
+        let names = ["Slowbro", "Golduck", "Prinplup"];
+        let drops = names
+            .iter()
+            .zip(lines)
+            .map(|(name, (minutes, open, ready))| {
+                let mut p = progress(&format!("g-{name}"), 0, minutes, ready, false);
+                if open {
+                    p["twitch_progress"]["window_expires_at"] = json!("2026-10-22T10:00:00Z");
+                }
+                stage_drop(&format!("g-{name}"), name, p)
+            })
+            .collect();
+        let groups: Vec<TrackGroup> =
+            names.iter().map(|n| group(&format!("g-{n}"), Some(&format!("lane-{n}")))).collect();
+        let selections = equipped.map(|l| (TRACK.to_string(), l.to_string())).into_iter().collect();
+        let now = at("2026-10-21T12:00:00Z").timestamp_millis();
+        build_board(&[campaign(drops)], &groups, &selections, &BadgeIndex::default(), now).tracks.remove(0)
+    }
+
+    fn turn(track: &EvolutionTrack, home: Option<&str>, locked: &[&str]) -> Option<String> {
+        let locked = locked.iter().map(|id| (id.to_string(), "Psyduck".to_string())).collect();
+        next_up(track, home, &locked).map(|l| l.lane_id.clone())
+    }
+
+    #[test]
+    fn a_line_with_its_day_in_gives_the_next_one_its_turn() {
+        let day = (20, true, false);
+        let fresh = (0, false, false);
+        // Twitch counts 63 on a line that never opened a day: it can still earn.
+        let t = three_lines(Some("lane-Slowbro"), [day, (63, false, false), fresh]);
+        assert_eq!(t.lanes.iter().map(|l| l.day_done).collect::<Vec<_>>(), [true, false, false]);
+        assert_eq!(turn(&t, None, &[]).as_deref(), Some("lane-Golduck"));
+        // The viewer's pick goes first, and a line this account can't start never does.
+        assert_eq!(turn(&t, Some("lane-Prinplup"), &[]).as_deref(), Some("lane-Prinplup"));
+        assert_eq!(turn(&t, None, &["g-Golduck"]).as_deref(), Some("lane-Prinplup"));
+        assert_eq!(turn(&t, None, &["g-Golduck", "g-Prinplup"]), None);
+        // A day already started is finished before a new one is begun.
+        let t = three_lines(Some("lane-Slowbro"), [day, fresh, (7, true, false)]);
+        assert_eq!(turn(&t, None, &[]).as_deref(), Some("lane-Prinplup"));
+        // Earned and waiting to be claimed: watching moves nothing there either.
+        let t = three_lines(Some("lane-Slowbro"), [(20, true, true), fresh, fresh]);
+        assert_eq!(turn(&t, None, &[]).as_deref(), Some("lane-Golduck"));
+    }
+
+    #[test]
+    fn a_line_still_earning_is_never_swapped_away() {
+        let day = (20, true, false);
+        let fresh = (0, false, false);
+        let t = three_lines(Some("lane-Golduck"), [day, (19, true, false), fresh]);
+        assert_eq!(turn(&t, Some("lane-Prinplup"), &[]), None);
+        let t = three_lines(None, [day, fresh, fresh]);
+        assert_eq!(turn(&t, None, &[]), None);
+        let t = three_lines(Some("lane-Slowbro"), [day, day, day]);
+        assert_eq!(turn(&t, None, &[]), None);
     }
 
     #[test]
