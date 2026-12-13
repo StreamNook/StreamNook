@@ -2,6 +2,9 @@ import { useEffect, type ReactNode } from 'react';
 import { MotionConfig, MotionGlobalConfig } from 'framer-motion';
 import { useMotionMode } from '../themes/nookmas/useMotionMode';
 import { isWindowHidden, onWindowVisibility } from '../utils/windowVisibility';
+import { releaseClosedLayouts } from '../utils/releaseClosedLayouts';
+
+releaseClosedLayouts();
 
 /**
  * Finishes animations at once while a window that was on screen is hidden. An
