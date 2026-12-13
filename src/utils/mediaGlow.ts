@@ -49,6 +49,10 @@ function canTryCors(url: string): boolean {
  *  two samples can never interleave on it. */
 let thumbCanvas: HTMLCanvasElement | null = null;
 
+/** Each thumbnail's answer, so a card that comes back neither downloads nor reads it again. */
+const thumbGlows = new Map<string, string | null>();
+const THUMB_GLOWS_KEPT = 500;
+
 /**
  * Tint a card from its thumbnail, using an image of our own.
  *
@@ -66,6 +70,11 @@ let thumbCanvas: HTMLCanvasElement | null = null;
  */
 export async function sampleImageGlow(url: string, target: HTMLElement): Promise<void> {
   if (!canTryCors(url)) return;
+  const known = thumbGlows.get(url);
+  if (known !== undefined) {
+    if (known) target.style.setProperty('--stream-glow', known);
+    return;
+  }
   try {
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -91,6 +100,8 @@ export async function sampleImageGlow(url: string, target: HTMLElement): Promise
       width: W,
       height: H,
     });
+    if (thumbGlows.size >= THUMB_GLOWS_KEPT) thumbGlows.delete(thumbGlows.keys().next().value!);
+    thumbGlows.set(url, glow?.overall ?? null);
     if (glow?.overall) target.style.setProperty('--stream-glow', glow.overall);
   } catch {
     // Tainted canvas, or the element went away mid-sample. Either way the card
@@ -139,7 +150,7 @@ async function sampleImageGlowInRust(url: string, target: HTMLElement): Promise<
  *
  * Marking the element rather than remembering URLs in a module-level Set keeps
  * it bounded for free: the mark dies with the card, and a card that comes back
- * pays one sample, which is what Rust's cache is for. Set BEFORE the await, so
+ * takes the colour already read (`thumbGlows`). Set BEFORE the await, so
  * two renders in the same tick cannot both fire.
  */
 export function glowThumbProps(url: string | undefined) {

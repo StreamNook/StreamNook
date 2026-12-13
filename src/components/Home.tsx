@@ -83,6 +83,7 @@ import { TogetherChip } from './SharedViewers';
 import { groupFor } from '../utils/sharedViewers';
 import { signInReasonText, useTwitchSignInReason } from '../utils/twitchSignIn';
 import { ARMED_DANGER_CLASS, useConfirmPress } from '../hooks/useConfirmPress';
+import { useFirstScreen } from '../hooks/useFirstScreen';
 import RecapFollowingCard from './recap/RecapFollowingCard';
 interface DropCampaign {
     id: string;
@@ -106,6 +107,8 @@ interface DropCampaign {
  */
 const FAVORITES_GRAIN_MASK =
   'linear-gradient(to bottom, transparent 0%, white 38%, white 62%, transparent 100%)';
+
+const FIRST_OFFLINE_CARDS = 12;
 
 const QuickAddButton = ({ stream }: { stream: TwitchStream }) => {
     const rowKey = makeKey(streamProvider(stream), stream.user_login);
@@ -2549,6 +2552,8 @@ const Home = () => {
             return (tsById.get(b.id) ?? 0) - (tsById.get(a.id) ?? 0);
         });
     }, [offlineChannels, offlineLastBroadcasts, favoriteVersion]);
+    const [reopensScrolled] = useState(() => useAppStore.getState().homeScrollTop > 0);
+    const firstOfflineChannels = useFirstScreen(sortedOfflineChannels, FIRST_OFFLINE_CARDS, 'offline', reopensScrolled);
 
     // Load-bearing in the empty-state test further down: favourites are
     // SUBTRACTED from `displayStreams`, so without counting them there,
@@ -4353,7 +4358,7 @@ const Home = () => {
                                             </h3>
                                         </div>
                                         <div className="flex flex-wrap gap-3 px-2 pb-6 relative z-0 mt-2">
-                                            {sortedOfflineChannels.map(renderOfflineCard)}
+                                            {firstOfflineChannels.map(renderOfflineCard)}
                                             {isLoadingOfflineChannels && (
                                                 <div className="flex items-center justify-center p-2 w-[180px] sm:w-[200px]">
                                                     <Loader2 size={16} className="animate-spin text-accent" />

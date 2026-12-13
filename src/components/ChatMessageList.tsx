@@ -29,6 +29,7 @@ import { stripesFor, type StripeRow } from '../utils/chatStripes';
 import { createHoverPause, hoverBandPx, joinView, newerThan, type ThawCause } from '../utils/hoverPause';
 import { useHoverPauseConfig, useHoverPauseInput } from '../hooks/useHoverPause';
 import { HoverPauseChip } from './chat/HoverPauseChip';
+import { useNewestFirst } from '../hooks/useFirstScreen';
 import { sameRepeatEntry, type RepeatEntry } from '../utils/messageRepeat';
 import { tsOf } from '../hooks/useBlendedChatSource';
 import { findNearestTimestampIndex } from './multichat/splitSyncScroll';
@@ -47,6 +48,8 @@ export interface ChatListScrollSyncApi {
 const NEWEST_ROWS_PAINTED = 40;
 
 const USER_SCROLL_INPUT_WINDOW_MS = 250;
+
+const FIRST_CHAT_ROWS = 30;
 
 /** On the phone the list meets the player band at its top edge: rows fade in
  *  over 24px there instead of being cut by a hard line. On the list's box, so
@@ -412,7 +415,7 @@ interface ChatMessageListProps {
  * with no JavaScript height estimation or measurement.
  */
 const ChatMessageList = memo(function ChatMessageList({
-  messages: liveMessages,
+  messages: allMessages,
   emptyNote,
   isPaused,
   onScroll,
@@ -450,6 +453,7 @@ const ChatMessageList = memo(function ChatMessageList({
   scrollSyncRef,
   onUserScrollTimestamp,
 }: ChatMessageListProps) {
+  const liveMessages = useNewestFirst(allMessages, FIRST_CHAT_ROWS, 'chat', highlightedMessageId !== null);
   // The spacer at the top of the list: how much of it the floating chrome (the
   // header, the top-of-chat stack) covers. A host that measured it says so with
   // `headerInset`, even when something in flow already cleared the header.
