@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { BarChart3, Users, CheckCircle2, Trophy } from 'lucide-react';
 import { useAppStore } from '../stores/AppStore';
+import { useVoteCardWaits } from '../utils/voteCards';
 import { BannerStatus, OverlayBanner, StackCardPresence, ShareRow } from './chat/OverlayBanner';
 import { drawsCard, givesItsPlace, iconNote, useCardNote, useStackPresence, type StackCardControl } from './chat/chatTopStack';
 import { useDeadlineClock } from '../utils/deadlineClock';
@@ -31,9 +32,7 @@ const PollOverlay = ({ channelId, stack, previewView }: PollOverlayProps) => {
   const { addToast, currentStream } = useAppStore();
   const currentChannelId = previewView ? undefined : channelId || currentStream?.user_id;
 
-  const pollsStartCollapsed = useAppStore(
-    (s) => s.settings.chat_design?.polls_start_collapsed ?? false,
-  );
+  const pollsStartCollapsed = useVoteCardWaits('polls');
 
   // Rust's card, tagged with the channel it belongs to so a channel switch
   // shows nothing until the new channel's card arrives.

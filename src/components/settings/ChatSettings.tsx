@@ -7,6 +7,7 @@ import type { ChatSubpage } from './settingsTree';
 import { invoke } from '@tauri-apps/api/core';
 import { X } from 'lucide-react';
 import { useAppStore } from '../../stores/AppStore';
+import { VOTE_CARD_WAITS, voteCardWaits } from '../../utils/voteCards';
 import { useClientCapabilities } from '../../stores/clientCapabilitiesStore';
 import { usePlatformAccountStore } from '../../stores/platformAccountStore';
 import { useAccountRosterStore } from '../../stores/accountRosterStore';
@@ -700,8 +701,8 @@ const ChatSettings = ({
     link_preview_trusted_domains: stored?.link_preview_trusted_domains ?? [],
     pinned_collapsed_style: stored?.pinned_collapsed_style ?? 'bar',
     pinned_start_collapsed: stored?.pinned_start_collapsed ?? true,
-    polls_start_collapsed: stored?.polls_start_collapsed ?? false,
-    predictions_start_collapsed: stored?.predictions_start_collapsed ?? false,
+    polls_start_collapsed: voteCardWaits(stored, 'polls'),
+    predictions_start_collapsed: voteCardWaits(stored, 'predictions'),
     show_hype_train: stored?.show_hype_train ?? true,
     hype_confetti: stored?.hype_confetti ?? true,
     confetti_auto_clear: stored?.confetti_auto_clear ?? false,
@@ -1579,12 +1580,12 @@ const ChatSettings = ({
             <SubControls>
               <SubControl
                 title="Collapsed"
-                onReset={resetFor(['chat_design.polls_start_collapsed', false])}
+                onReset={resetFor(['chat_design.polls_start_collapsed', VOTE_CARD_WAITS])}
                 control={
                   <Toggle
-                    enabled={cd.polls_start_collapsed ?? false}
+                    enabled={cd.polls_start_collapsed}
                     onChange={() =>
-                      setDesign({ polls_start_collapsed: !(cd.polls_start_collapsed ?? false) })
+                      setDesign({ polls_start_collapsed: !cd.polls_start_collapsed })
                     }
                   />
                 }
@@ -1611,12 +1612,12 @@ const ChatSettings = ({
             <SubControls>
               <SubControl
                 title="Collapsed"
-                onReset={resetFor(['chat_design.predictions_start_collapsed', false])}
+                onReset={resetFor(['chat_design.predictions_start_collapsed', VOTE_CARD_WAITS])}
                 control={
                   <Toggle
-                    enabled={cd.predictions_start_collapsed ?? false}
+                    enabled={cd.predictions_start_collapsed}
                     onChange={() =>
-                      setDesign({ predictions_start_collapsed: !(cd.predictions_start_collapsed ?? false) })
+                      setDesign({ predictions_start_collapsed: !cd.predictions_start_collapsed })
                     }
                   />
                 }

@@ -370,11 +370,11 @@ export interface ChatDesignSettings {
   // Pinned messages start collapsed to the compact bar when entering a channel;
   // expanding is a per-channel choice that lasts until you switch. Default true.
   pinned_start_collapsed?: boolean;
-  // Live polls open collapsed to their header instead of expanded. Independent
-  // of `show_polls`, which hides the card entirely. Default false (polls open).
+  // A live poll waits as one line until it is pressed. Independent of `show_polls`,
+  // which hides the card entirely. Absent: on for desktop, off for the phones (utils/voteCards).
   polls_start_collapsed?: boolean;
-  // Live predictions open collapsed to their strip. A prediction already closed
-  // and waiting for its result starts collapsed either way. Default false.
+  // The same for a live prediction. One already closed and waiting for its result
+  // starts as a line either way.
   predictions_start_collapsed?: boolean;
   /** Show the Hype Train progress bar at the top of chat while a hype train runs. Default true. */
   show_hype_train?: boolean;
@@ -2086,6 +2086,7 @@ export interface Settings {
   multi_nook_slots?: MultiNookSlot[];
   multi_nook_chat_hidden?: boolean;
   multi_nook_tuck_bars?: boolean; // Sliced only: "Make room for chat", the toolbar slides away and each slice's chat header folds to one line. Never in a preset.
+  vote_cards_adopted?: boolean; // Set once the saved "open by itself" nobody chose was cleared
   multi_nook_start_volume_adopted?: boolean; // Set once saved tiles at the old fixed 50% moved to Start volume
   /** How the MultiNook tiles are arranged. Rust reads it leniently and fills the default. */
   multi_nook_layout?: MultiNookLayout;

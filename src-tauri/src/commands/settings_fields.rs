@@ -112,8 +112,8 @@ pub fn frontend_owned_defaults() -> Value {
         },
         // Typed groups whose optional fields stay absent until chosen.
         "chat_design": {
-            "polls_start_collapsed": false,
-            "predictions_start_collapsed": false,
+            "polls_start_collapsed": !cfg!(mobile),
+            "predictions_start_collapsed": !cfg!(mobile),
             "show_hype_train": true,
             "hype_confetti": true,
             "confetti_auto_clear": false,

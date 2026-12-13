@@ -508,6 +508,7 @@ fn load_settings_from_file() -> Result<Settings, Box<dyn std::error::Error>> {
     settings.map_legacy_event_keys();
     settings.retire_oled_v2();
     settings.adopt_multi_nook_start_volume_once();
+    settings.adopt_vote_cards_once();
     services::favorite_channels::repair(&mut settings);
     // SN-284: a file with Pin mentions on and no stamp (written before the
     // stamp existed) is stamped with now, once, and saved. A file that holds a

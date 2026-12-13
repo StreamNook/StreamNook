@@ -635,7 +635,7 @@ pub struct ChatDesignSettings {
     pub pinned_start_collapsed: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub polls_start_collapsed: Option<bool>,
-    /// Live predictions open collapsed to their strip (default false).
+    /// Live predictions wait as a strip (absent: on for desktop, off for the phones).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub predictions_start_collapsed: Option<bool>,
     /// Show confetti bursts when a Hype Train levels up (default true, SN-789).
@@ -1762,6 +1762,11 @@ pub struct Settings {
     /// once there; `Default` is true, so a fresh install never runs it.
     #[serde(default)]
     pub multi_nook_start_volume_adopted: bool,
+    /// Set once polls and predictions stopped opening by themselves on this install.
+    /// Any chat setting used to save the old `false` for both, a value nobody chose;
+    /// `adopt_vote_cards_once` clears it one time.
+    #[serde(default)]
+    pub vote_cards_adopted: bool,
     /// How the MultiNook tiles are arranged (grid, or one main tile with the
     /// rest small).
     #[serde(default)]
@@ -2741,6 +2746,7 @@ impl Default for Settings {
             multi_nook_chat_hidden: false,
             multi_nook_tuck_bars: false,
             multi_nook_start_volume_adopted: true,
+            vote_cards_adopted: true,
             multi_nook_layout: MultiNookLayout::default(),
             show_mod_logs: false,
             keybindings: HashMap::new(),
@@ -3581,6 +3587,18 @@ impl Settings {
         }
     }
 
+    /// One-time clearing of a poll or prediction saved as opening by itself (see
+    /// `vote_cards_adopted`), so both follow the shell's own default.
+    pub fn adopt_vote_cards_once(&mut self) {
+        if self.vote_cards_adopted {
+            return;
+        }
+        for saved in [&mut self.chat_design.polls_start_collapsed, &mut self.chat_design.predictions_start_collapsed] {
+            *saved = saved.filter(|collapsed| *collapsed);
+        }
+        self.vote_cards_adopted = true;
+    }
+
     /// One-time move of saved MultiNook tiles from the old fixed 50% to the
     /// player's Start volume. Every tile opened before Start volume applied
     /// to the grid was saved at exactly 0.5, a value nobody chose.
@@ -3798,6 +3816,26 @@ mod backup_persistence_tests {
         let mut parsed: Settings = serde_json::from_value(json).expect("parse");
         parsed.enable_low_latency_engine_once();
         assert!(parsed.video_player.experimental_low_latency);
+    }
+
+    #[test]
+    fn a_saved_open_vote_card_is_cleared_once_and_a_later_choice_stays() {
+        assert!(Settings::default().vote_cards_adopted);
+
+        let mut value = serde_json::to_value(Settings::default()).expect("serialize");
+        value.as_object_mut().expect("settings is an object").remove("vote_cards_adopted");
+        value["chat_design"]["polls_start_collapsed"] = serde_json::json!(false);
+        value["chat_design"]["predictions_start_collapsed"] = serde_json::json!(true);
+        let mut old: Settings = serde_json::from_value(value).expect("parse");
+        assert!(!old.vote_cards_adopted);
+        old.adopt_vote_cards_once();
+        assert_eq!(old.chat_design.polls_start_collapsed, None);
+        assert_eq!(old.chat_design.predictions_start_collapsed, Some(true));
+        assert!(old.vote_cards_adopted);
+
+        old.chat_design.polls_start_collapsed = Some(false);
+        old.adopt_vote_cards_once();
+        assert_eq!(old.chat_design.polls_start_collapsed, Some(false));
     }
 
     #[test]

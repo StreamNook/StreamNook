@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../../stores/AppStore';
+import { useVoteCardWaits } from '../../utils/voteCards';
 import { Logger } from '../../utils/logger';
 import { IS_MOBILE } from '../../utils/platform';
 
@@ -367,10 +368,8 @@ export function useChatTopStack(
   const row = !phone && !IS_MOBILE;
   const [notes, setNotes] = useState<Partial<Record<StackKind, StackNote>>>({});
   const order = useAppStore((s) => s.settings.chat_overlay_order) ?? 'prediction-first';
-  const pollsStartCollapsed = useAppStore((s) => s.settings.chat_design?.polls_start_collapsed ?? false);
-  const predictionsStartCollapsed = useAppStore(
-    (s) => s.settings.chat_design?.predictions_start_collapsed ?? false,
-  );
+  const pollsStartCollapsed = useVoteCardWaits('polls');
+  const predictionsStartCollapsed = useVoteCardWaits('predictions');
   const [predictionWaiting, setPredictionWaiting] = useState(false);
 
   const [ids, setIds] = useState<Partial<Record<StackKind, string>>>({});
