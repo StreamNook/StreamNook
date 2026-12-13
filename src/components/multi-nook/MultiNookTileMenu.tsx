@@ -203,7 +203,7 @@ const MultiNookTileMenuOpen: React.FC = () => {
       }
     } catch (err) {
       Logger.warn('[MultiNookTileMenu] Picture in Picture failed:', err);
-      useAppStore.getState().addToast('Could not toggle Picture in Picture for this stream', 'error');
+      useAppStore.getState().addToast("Couldn't change Picture in Picture for this stream", 'error');
     }
   };
 

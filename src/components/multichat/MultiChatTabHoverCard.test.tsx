@@ -910,7 +910,7 @@ describe('MultiChatTabHoverCard', () => {
     });
 
     const failedEl = host.querySelector('[data-testid="failed-unknown"]')!;
-    expect(failedEl.textContent).toContain('Stream status unavailable');
+    expect(failedEl.textContent).toContain("Couldn't check if they're live");
     expect(failedEl.textContent).not.toContain('Checking stream status...');
   });
 });

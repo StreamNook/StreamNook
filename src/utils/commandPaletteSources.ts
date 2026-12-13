@@ -94,7 +94,7 @@ function buildChatProfileQuickActions(): PaletteItem[] {
       id: 'qa.chatProfile.default',
       section: 'Quick Actions',
       title: 'Switch chat profile: Default',
-      subtitle: 'Use base chat settings with no profile overrides',
+      subtitle: 'Your normal chat settings, unchanged',
       keywords: 'chat profile preset switch default base settings reset',
       icon: { kind: 'lucide', name: 'sliders-horizontal' },
       run: () => void switchActiveChatProfile(null),

@@ -54,7 +54,7 @@ export const MobileChatProfileSheet: React.FC<MobileChatProfileSheetProps> = ({
         <GroupRow
           onClick={() => handleSelect(null)}
           icon={<SlidersHorizontal size={20} className={activeId === null ? 'text-accent' : 'text-textSecondary'} />}
-          detail="Base chat settings"
+          detail="Your normal chat settings"
           trailing={
             activeId === null ? (
               <Check size={18} weight="bold" className="text-accent" aria-hidden />
@@ -106,7 +106,7 @@ export const MobileChatProfileSheet: React.FC<MobileChatProfileSheetProps> = ({
       )}
 
       <GroupFooter className="px-4 pt-2">
-        Profiles apply overrides at view time without overwriting your base chat settings.
+        A profile changes how chat looks while it is on. Your normal chat settings stay as they are.
       </GroupFooter>
     </MobileSheet>
   );

@@ -50,7 +50,7 @@ const StreamNookHighlightsSettings = () => {
   return (
     <SettingsSection
       label="StreamNook"
-      description="Optional StreamNook-native chat highlights and background member alerts."
+      description="Highlights for StreamNook members in chat, and alerts when they chat in your other open channels."
     >
       <SettingsRow
         title="Tier highlights"
@@ -68,7 +68,7 @@ const StreamNookHighlightsSettings = () => {
       <SettingsRow
         title="StreamNook user alerts"
         onReset={resetFor(['chat_highlights.streamnook_user_notify', 'off'])}
-        description="Alerts you when another StreamNook member chats in an open background channel so you can jump straight to that chat."
+        description="Tells you when another StreamNook member chats in a channel you have open but are not looking at, so you can jump to it."
       >
         {IS_MOBILE ? (
           <SegmentedSelect<Exclude<StreamnookUserNotifyMode, 'island'>>

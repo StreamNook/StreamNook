@@ -337,7 +337,7 @@ export function summarizeChatProfile(
   if (ov.hide_shared_chat === true) parts.push('Hide shared chat');
   if (ov.highlight_display_style) parts.push(`Highlights: ${ov.highlight_display_style}`);
   if (ov.filter_preset) parts.push(`Filter: ${ov.filter_preset}`);
-  if (parts.length === 0) return 'Matches base settings';
+  if (parts.length === 0) return 'Same as your normal settings';
   return parts.slice(0, 4).join(' · ') + (parts.length > 4 ? ` +${parts.length - 4}` : '');
 }
 

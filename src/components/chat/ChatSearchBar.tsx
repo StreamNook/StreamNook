@@ -49,7 +49,7 @@ const HINTS: Array<{ label: string; insert: string; title: string }> = [
   { label: 'badge:', insert: 'badge:', title: 'Sender wears a badge, e.g. badge:moderator' },
   { label: 'has:link', insert: 'has:link ', title: 'Messages containing a link' },
   { label: 'regex:', insert: 'regex:', title: 'Regular expression (quote it if it has spaces)' },
-  { label: '!', insert: '!', title: 'Negate the next term, e.g. !from:nightbot' },
+  { label: '!', insert: '!', title: 'Leave out the next word, e.g. !from:nightbot' },
 ];
 
 const IN_HINT = {

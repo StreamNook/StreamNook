@@ -511,7 +511,7 @@ export function SplitInputRouter({
     if (activeRestrictedList.length > 0) return null;
     if (activeReply) return unsendableReason(activeReply.channel);
     if (effectiveBroadcast) {
-      if (uniqueSendablePanes.length === 0) return 'No connected split panes can send messages.';
+      if (uniqueSendablePanes.length === 0) return 'None of these chats can send right now.';
       return null;
     }
     if (activePane) return unsendableReason(activePane.entry);
@@ -995,8 +995,8 @@ export function SplitInputRouter({
         ? `Retry in ${namedRooms(targets.map((c) => c.channelName))}...`
         : effectiveBroadcast
           ? targets.length === 0
-            ? 'No connected split panes to broadcast to...'
-            : `Broadcast to all ${targets.length} ${targets.length === 1 ? 'channel' : 'channels'}...`
+            ? 'None of these chats can send right now'
+            : `Send to all ${targets.length} ${targets.length === 1 ? 'channel' : 'channels'}...`
           : `Message #${pillEntry.channelName}...`;
 
   const sendDisabled =

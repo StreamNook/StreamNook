@@ -524,7 +524,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Chat Profiles',
     sectionId: 'settings-section-chat-profiles',
     title: 'Chat profiles',
-    description: 'Named presets like Watching, Streaming, Modding, and Fast Chat with sparse overrides over base chat settings.'
+    description: 'Saved ways for chat to look and filter, like Watching, Streaming, Modding and Fast Chat, that you can switch between. Presets.'
   },
   {
     tab: 'Chat',
@@ -891,7 +891,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Chat',
     section: 'Message Layout',
     title: 'Padding style',
-    description: 'Density preset for chat rows: Cozy, Compact, or Twitch side and row padding.'
+    description: 'How much room each message gets: Cozy, Compact or Twitch. Density, spacing, padding.'
   },
   {
     tab: 'Chat',
@@ -1244,7 +1244,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Chat Behavior',
     title: 'Stay paused while hovered',
     parent: 'Hover pause',
-    description: 'Keep chat paused for as long as your mouse stays over it, and only start the resume countdown once your pointer leaves. Until mouse leaves, hold while hovered.'
+    description: 'Keep chat paused for as long as your mouse stays over it, and start counting down only once it leaves. Until mouse leaves, hold while hovered.'
   },
   {
     tab: 'Chat',
@@ -1480,7 +1480,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     tab: 'Chat',
     section: 'StreamNook',
     title: 'StreamNook user alerts',
-    description: 'Alerts you when another StreamNook member chats in an open background channel so you can jump straight to that chat.'
+    description: 'Tells you when another StreamNook member chats in a channel you have open but are not looking at, so you can jump to it.'
   },
   {
     tab: 'Chat',
@@ -2124,7 +2124,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Streamer Mode',
     sectionId: 'settings-section-streamer-mode',
     title: 'Auto-switch profile when live',
-    description: 'Automatically activate a chat profile while OBS, Streamlabs, or Prism Live Studio is running, independent of Streamer Mode privacy hiding.'
+    description: 'Switches to a chat profile by itself while OBS, Streamlabs or Prism Live Studio is running, even with Streamer Mode off.'
   },
   {
     tab: 'Moderation',

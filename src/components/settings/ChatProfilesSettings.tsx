@@ -250,7 +250,7 @@ export default function ChatProfilesSettings() {
 
   const filterPresetOptions = useMemo(
     () => [
-      { value: '', label: 'Inherit (no filter)' },
+      { value: '', label: 'Same as normal' },
       { value: 'mod', label: 'Mods only' },
       { value: 'sub', label: 'Subs only' },
       { value: 'ascii', label: 'ASCII only' },
@@ -274,11 +274,11 @@ export default function ChatProfilesSettings() {
     <SettingsSection
       id={sectionIdFromLabel('Chat Profiles')}
       label="Chat Profiles"
-      description="Named presets that adjust chat layout, filters, and notices at view time without overwriting your base settings."
+      description="Saved ways for chat to look and filter that you can switch between. Your normal chat settings stay as they are."
     >
       <SettingsRow
         title="Chat profiles"
-        description="Switch active preset or customize sparse overrides. Unset fields inherit your base settings."
+        description="Pick one to use, or edit one. Anything you leave unset follows your normal chat settings."
       >
         <div className="mt-2 flex w-full flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
@@ -292,9 +292,9 @@ export default function ChatProfilesSettings() {
               }`}
             >
               <span className="min-w-0">
-                <span className="block font-medium">Default (Base settings)</span>
+                <span className="block font-medium">Default</span>
                 <span className="block truncate text-[11px] text-textMuted">
-                  Uses your normal chat settings with no profile overrides
+                  Your normal chat settings, unchanged
                 </span>
               </span>
               {activeId === null && <Check size={14} weight="bold" className="shrink-0" aria-hidden />}
@@ -697,12 +697,11 @@ export default function ChatProfilesSettings() {
                             aria-hidden
                           />
                           <span>
-                            Global{' '}
                             {[botsConflict && 'Hide bots', cmdsConflict && 'Hide commands']
                               .filter(Boolean)
                               .join(' and ')}{' '}
-                            is turned on under Hidden Messages, so setting it Off in this profile
-                            will not unhide messages that are already hidden globally.
+                            {botsConflict && cmdsConflict ? 'are' : 'is'} on for every chat under Hidden
+                            Messages, so those messages stay hidden here too.
                           </span>
                         </div>
                       )}
@@ -848,7 +847,7 @@ export default function ChatProfilesSettings() {
       {!IS_MOBILE && (
         <SettingsRow
           title="Auto-switch when broadcasting"
-          description="Automatically activate a chat profile while OBS, Streamlabs, or Prism Live Studio is running, even if Streamer Mode is off."
+          description="Switches to a chat profile by itself while OBS, Streamlabs or Prism Live Studio is running, even with Streamer Mode off."
         >
           <Dropdown
             ariaLabel="Auto-switch when broadcasting"

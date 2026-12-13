@@ -139,6 +139,6 @@ describe('GameDetailPanel earnable counts and stale indicator', () => {
         const campaign = makeCampaign('c-1', 'Watch Drop', [makeDrop({ id: 'w-1', name: 'Reward' })]);
         const html = renderPanel(makeGame([campaign]), true);
         expect(html).toContain('role="status"');
-        expect(html).toContain('Showing saved progress (Twitch sync delayed)');
+        expect(html).toContain('Showing your saved progress while Twitch catches up');
     });
 });

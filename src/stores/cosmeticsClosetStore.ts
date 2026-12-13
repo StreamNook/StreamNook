@@ -360,7 +360,7 @@ export function formatClosetApplySummary(result: ClosetApplyResult): {
   if (result.applied.length > 0) {
     return {
       kind: 'warning',
-      message: `Partially applied "${result.lookName}". ${reasons}`,
+      message: `Applied part of "${result.lookName}". ${reasons}`,
     };
   }
   return {

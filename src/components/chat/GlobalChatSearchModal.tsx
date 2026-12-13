@@ -39,11 +39,11 @@ function stripInPredicates(raw: string): string {
 const HINTS: ReadonlyArray<{ label: string; insert: string; tip: string }> = [
   { label: 'from:', insert: 'from:', tip: 'Messages from a user (comma for several)' },
   { label: 'in:', insert: 'in:', tip: 'Limit to one open channel, e.g. in:forsen' },
-  { label: 'is:sub', insert: 'is:sub ', tip: 'Filter by flag: sub, highlighted, reply, mention, cheer-msg' },
+  { label: 'is:sub', insert: 'is:sub ', tip: 'One kind of message: sub, highlighted, reply, mention, cheer-msg' },
   { label: 'badge:', insert: 'badge:', tip: 'Sender wears a badge, e.g. badge:moderator' },
   { label: 'has:link', insert: 'has:link ', tip: 'Messages containing a link' },
   { label: 'regex:', insert: 'regex:', tip: 'Regular expression (quote spaces)' },
-  { label: '!', insert: '!', tip: 'Negate the next term, e.g. !from:nightbot' },
+  { label: '!', insert: '!', tip: 'Leave out the next word, e.g. !from:nightbot' },
 ];
 
 function formatTime(ts: number): string {

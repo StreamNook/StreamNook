@@ -327,7 +327,7 @@ export function TabHoverBody({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[11.5px] text-textSecondary">
           {provider !== 'twitch' && <ProviderMark provider={provider} size={12} onDark />}
-          <span>{hoverStatus === 'error' ? 'Stream status unavailable' : 'Checking stream status...'}</span>
+          <span>{hoverStatus === 'error' ? "Couldn't check if they're live" : 'Checking stream status...'}</span>
         </div>
         {showUnread && (
           <span className="inline-flex shrink-0 items-center rounded-full bg-[var(--color-unread,#ef4444)] px-2 py-0.5 text-[10.5px] font-semibold text-white">

@@ -271,7 +271,7 @@ export default function ChatProfilePopover({
                             Follow global ({globalProfile ? globalProfile.name : 'Default'})
                           </span>
                           <span className="block truncate text-[10.5px] text-textMuted">
-                            Tracks your active global profile
+                            Uses whichever profile you pick for every chat
                           </span>
                         </span>
                       </span>
@@ -295,7 +295,7 @@ export default function ChatProfilePopover({
                       <span className="min-w-0">
                         <span className="block truncate font-medium">Default</span>
                         <span className="block truncate text-[10.5px] text-textMuted">
-                          Base settings
+                          Your normal chat settings
                         </span>
                       </span>
                     </span>

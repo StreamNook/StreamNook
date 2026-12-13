@@ -1471,13 +1471,13 @@ const MobileChatPaneInner: React.FC<{
         const profileRejected = hasProfileFilter && !passesProfile(rawRow);
         const message =
           adHocRejected && profileRejected
-            ? 'Message is hidden by active filters and chat profile'
+            ? 'Your filters and chat profile hide this message'
             : profileRejected
-              ? 'Message is hidden by active chat profile'
-              : 'Message is hidden by active filters';
+              ? 'Your chat profile hides this message'
+              : 'Your filters hide this message';
         const label =
           adHocRejected && profileRejected
-            ? 'Clear filters & profile'
+            ? 'Clear filters and profile'
             : profileRejected
               ? 'Switch to Default'
               : 'Clear filters';
@@ -1508,10 +1508,10 @@ const MobileChatPaneInner: React.FC<{
       if (outcome === 'collapsed_or_hidden') {
         useAppStore
           .getState()
-          .addToast('Message is collapsed or hidden by display settings', 'info');
+          .addToast('Your chat settings hide this message', 'info');
         return;
       }
-      useAppStore.getState().addToast('Message is older than the chat buffer', 'info');
+      useAppStore.getState().addToast('This message is too old to still be in chat', 'info');
     };
     const take = () => {
       if (!paneRef.current || paneRef.current.getClientRects().length === 0) return;

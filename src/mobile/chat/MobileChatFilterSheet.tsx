@@ -30,7 +30,7 @@ const PRIMARY_PRESETS: readonly { view: RustLocalView; label: string; detail: st
   { view: 'mod', label: 'Mods only', detail: 'Broadcaster and moderators' },
   { view: 'sub', label: 'Subs only', detail: 'Subscribers, founders, and staff' },
   { view: 'nobots', label: 'Hide bots', detail: 'Known chat bots and bot-badged accounts' },
-  { view: 'nocmds', label: 'Hide commands', detail: 'Messages starting with command prefixes' },
+  { view: 'nocmds', label: 'Hide commands', detail: 'Messages that start with ! or /' },
 ];
 
 const PRESET_ICON: Record<RustLocalView, React.ReactNode> = {

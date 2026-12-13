@@ -457,7 +457,7 @@ export default function MultiChatViewPicker({
               <PanelRow
                 icon={<ArrowsDownUp size={17} aria-hidden />}
                 label="Sync scroll"
-                detail="Align split panes by message time"
+                detail="Scrolling one chat scrolls the others to the same moment"
                 on={splitTools.syncScroll}
                 onToggle={splitTools.onToggleSyncScroll}
               />

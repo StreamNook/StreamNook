@@ -180,7 +180,7 @@ export const MobileChatSearchSheet: React.FC<Props> = ({
             </div>
           ) : !trimmed ? (
             <div className="px-4 py-6 text-center text-[13px] text-textMuted">
-              Type a word, username, or predicate like from:user or is:sub.
+              Type a word or a name, or narrow it with from:user or is:sub.
             </div>
           ) : (
             <ul className="space-y-1" role="listbox">

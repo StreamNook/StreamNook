@@ -148,7 +148,7 @@ const ModerationSettings = () => {
         {!IS_MOBILE && (
           <SettingsRow
             title="Auto-switch profile when live"
-            description="Switch to a chat profile automatically while broadcasting software is running, even when Streamer Mode privacy hiding is off."
+            description="Switches to a chat profile by itself while OBS, Streamlabs or Prism Live Studio is running, even with Streamer Mode off."
           >
             <Dropdown
               ariaLabel="Auto-switch profile when live"
