@@ -1,7 +1,8 @@
 import { type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { AnimatePresence, motion, useIsPresent } from 'framer-motion';
-import { STACK_GAP_PX } from './chatTopStack';
+import { AnimatePresence, motion, useIsPresent, type Variants } from 'framer-motion';
+import { STACK_GAP_PX, type StackMark } from './chatTopStack';
+import { MARKS_ROOM, StackMarks, marksStyle } from './StackMarks';
 import { BANNER_STYLE, GLAZE_BANNER } from '../ui/glazeButtons';
 
 // How a card leaves the stack: it fades where it is, then folds its height
@@ -11,14 +12,45 @@ const LEAVE_FADE_S = 0.2;
 const LEAVE_FOLD_S = 0.2;
 const LEAVE_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
+// A card whose place another card takes goes at once: it became an icon, or it led and
+// the next card leads now. Two cards fading through each other would push the chat down.
+export const LEAVE_VARIANTS: Variants = {
+  leave: (atOnce: boolean) =>
+    atOnce
+      ? { opacity: 0, height: 0, marginBottom: -STACK_GAP_PX, transition: { duration: 0 } }
+      : {
+          opacity: 0,
+          height: 0,
+          marginBottom: -STACK_GAP_PX,
+          transition: {
+            opacity: { duration: LEAVE_FADE_S, ease: LEAVE_EASE },
+            height: { delay: LEAVE_FADE_S, duration: LEAVE_FOLD_S, ease: LEAVE_EASE },
+            marginBottom: { delay: LEAVE_FADE_S, duration: LEAVE_FOLD_S, ease: LEAVE_EASE },
+          },
+        },
+};
+
 /**
  * Wraps one stack card so it plays its exit instead of vanishing. `onLeft`
  * is useStackPresence's release: the card's slot goes back to the stack only
  * once the fade and fold are done. Render it on every path (empty when the
  * card has nothing to show) so the same instance sees the card go.
  */
-export function StackCardPresence({ onLeft, children }: { onLeft: () => void; children?: ReactNode }) {
-  return <AnimatePresence onExitComplete={onLeft}>{children}</AnimatePresence>;
+export function StackCardPresence({
+  onLeft,
+  atOnce = false,
+  children,
+}: {
+  onLeft: () => void;
+  /** Another card takes its place in the same frame (`givesItsPlace`). */
+  atOnce?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <AnimatePresence onExitComplete={onLeft} custom={atOnce}>
+      {children}
+    </AnimatePresence>
+  );
 }
 
 /**
@@ -59,6 +91,8 @@ interface OverlayBannerProps {
   stripLine?: ReactNode;
   /** Place in the stack (a flex `order`). */
   order?: number;
+  /** The other cards as icons at the end of the head, when this card leads. */
+  marks?: readonly StackMark[];
   /** Fixed footer rendered below the scrollable body, outside its scroll fade. */
   footer?: ReactNode;
   /** Body, rendered only while expanded. */
@@ -75,6 +109,7 @@ export function OverlayBanner({
   onToggleExpanded,
   stripLine,
   order,
+  marks,
   footer,
   children,
 }: OverlayBannerProps) {
@@ -94,25 +129,20 @@ export function OverlayBanner({
         height: { duration: 0 },
         marginBottom: { duration: 0 },
       }}
-      exit={{
-        opacity: 0,
-        height: 0,
-        marginBottom: -STACK_GAP_PX,
-        transition: {
-          opacity: { duration: LEAVE_FADE_S, ease: LEAVE_EASE },
-          height: { delay: LEAVE_FADE_S, duration: LEAVE_FOLD_S, ease: LEAVE_EASE },
-          marginBottom: { delay: LEAVE_FADE_S, duration: LEAVE_FOLD_S, ease: LEAVE_EASE },
-        },
-      }}
+      variants={LEAVE_VARIANTS}
+      custom={false}
+      exit="leave"
       className={`flex flex-col min-h-0 ${isExpanded ? 'shrink' : 'shrink-0'} ${present ? '' : 'pointer-events-none'}`}
       style={order === undefined ? undefined : { order }}
     >
-      <div className={`${GLAZE_BANNER} relative flex flex-col min-h-0 overflow-hidden`} style={BANNER_STYLE}>
+      <div className={`${GLAZE_BANNER} relative flex flex-col min-h-0 overflow-hidden`} style={{ ...BANNER_STYLE, ...marksStyle(marks) }}>
+        <StackMarks marks={marks} />
         <button
           type="button"
           onClick={onToggleExpanded}
           aria-expanded={isExpanded}
-          className="shrink-0 w-full h-[34px] flex items-center gap-2 pl-2.5 pr-2.5 text-left hover:bg-textPrimary/[0.04] active:bg-textPrimary/[0.06] transition-colors"
+          className="shrink-0 w-full h-[34px] flex items-center gap-2 pl-2.5 text-left hover:bg-textPrimary/[0.04] active:bg-textPrimary/[0.06] transition-colors"
+          style={{ paddingRight: `calc(10px + ${MARKS_ROOM})` }}
         >
           <span className="w-5 h-5 shrink-0 flex items-center justify-center">
             {isExpanded && openIcon ? openIcon : icon}

@@ -12,6 +12,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../../stores/AppStore';
 import { Logger } from '../../utils/logger';
+import { IS_MOBILE } from '../../utils/platform';
 
 /** The eight cards of the stack (SN-284), in Rust's order. The poll, prediction
  *  and drop cards report themselves; the others are reported by their host
@@ -28,7 +29,27 @@ export type StackKind =
   | 'mention_pins';
 
 /** How Rust says a card is drawn (`Form` in services/chat_top_stack.rs). */
-export type StackForm = 'strip' | 'open' | 'folded' | 'floor' | 'full' | 'count_line';
+export type StackForm = 'strip' | 'open' | 'folded' | 'floor' | 'full' | 'count_line' | 'side';
+
+/** Whether a slot of this form draws its card. A folded card draws nowhere; a
+ *  `side` one is only its icon at the end of the lead card (StackMarks). */
+export const drawsCard = (form: StackForm | null | undefined): boolean => form !== 'folded' && form !== 'side';
+
+/** What a card is about in a few words, for its icon's tooltip, and whether
+ *  there is something to do in it right now (a vote still open). */
+export interface StackNote {
+  text: string;
+  live?: boolean;
+}
+
+/** One icon at the end of the lead card. */
+export interface StackMark {
+  kind: StackKind;
+  note: StackNote | null;
+  /** This card is the one open under the lead: its icon stays, lit, and folds it. */
+  active: boolean;
+  onPress: () => void;
+}
 
 export interface StackSlot {
   kind: StackKind;
@@ -92,6 +113,8 @@ export interface StackRequest {
   heights: Partial<Record<StackKind, CardHeights>>;
   /** The lower third: strips only, nothing opens, the pins show as their floor. */
   strips_only: boolean;
+  /** One row: a lead card with the others as icons at its end (the desktop). */
+  row?: boolean;
   /** The chat this surface shows, so the answer names its room key. */
   provider: string | null;
   channel: string | null;
@@ -119,7 +142,17 @@ export interface StackCardControl {
   /** The prediction says whether it is closed and waiting for its result,
    *  which keeps it from opening by itself. The other cards never call it. */
   onWaiting: (waiting: boolean) => void;
+  /** The other cards as icons, on the lead card only; empty everywhere else. */
+  marks?: StackMark[];
+  /** What the card's own icon says when it is one. */
+  onNote?: (note: StackNote | null) => void;
 }
+
+/** The room the icons take at the end of the lead card, in pixels. */
+export const marksWidth = (count: number): number => (count > 0 ? count * MARK_PX + 10 : 0);
+/** One icon's press target. */
+export const MARK_PX = 24;
+const NO_MARKS: StackMark[] = [];
 
 /** Rust's `CARD_ORDER` (services/chat_top_stack.rs); chatTopStack.test.ts reads
  *  the Rust array and compares. */
@@ -141,11 +174,18 @@ export const STEP_OUT_FOR: readonly StackKind[] = ['hype', 'prediction', 'poll',
 /** What draws while Rust cannot answer: every card a strip, the viewer's own
  *  pick open, and the fundraiser left out while a card of the step-out set is
  *  up, as Rust's rule leaves it out. */
-export function fallbackLayout(cards: readonly StackKind[], opened: StackKind | null): StackLayout {
+export function fallbackLayout(cards: readonly StackKind[], opened: StackKind | null, row = false): StackLayout {
   const stepOut = cards.some((k) => STEP_OUT_FOR.includes(k));
   const shown = stepOut ? cards.filter((k) => k !== 'charity') : cards;
+  const lead = shown.find((k) => k !== 'mention_pins');
+  const formOf = (kind: StackKind): StackForm => {
+    if (kind === opened) return 'open';
+    if (!row) return 'strip';
+    if (kind === 'mention_pins') return 'floor';
+    return kind === lead ? 'strip' : 'side';
+  };
   return {
-    slots: shown.map((kind) => ({ kind, open: kind === opened, form: kind === opened ? 'open' : 'strip', height: 0 })),
+    slots: shown.map((kind) => ({ kind, open: kind === opened, form: formOf(kind), height: 0 })),
     max_height: 0,
     height: 0,
     room_key: '',
@@ -269,6 +309,31 @@ export function slotControl(
   };
 }
 
+/** The icons of the lead card: every `side` slot, and the card open under the lead.
+ *  They keep one order whatever opens or closes, so an icon never moves under the
+ *  pointer. A hype train has nothing to open, so its icon folds the card that took
+ *  its place. */
+export function marksOf(
+  slots: readonly StackSlot[],
+  notes: Partial<Record<StackKind, StackNote>>,
+  toggle: (kind: StackKind) => void,
+  row = true,
+): StackMark[] {
+  if (!row) return NO_MARKS;
+  const lead = slots.find((s) => drawsCard(s.form));
+  const under = (s: StackSlot) => s !== lead && s.open && s.form === 'open';
+  const sides = slots.filter((s) => s.form === 'side');
+  if (sides.length === 0 && !slots.some(under)) return NO_MARKS;
+  const opened = slots.find((s) => s.open)?.kind;
+  const beside = [...sides, ...slots.filter(under)].sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
+  return beside.map((s) => ({
+    kind: s.kind,
+    note: notes[s.kind] ?? null,
+    active: under(s),
+    onPress: () => toggle(s.kind === 'hype' && opened ? opened : s.kind),
+  }));
+}
+
 /** Lays out the stack in `column`, the chat column whose height caps it. */
 export function useChatTopStack(
   column: HTMLElement | null,
@@ -298,6 +363,9 @@ export function useChatTopStack(
     onChannelPinOpenRef.current = onChannelPinOpen;
   }, [onChannelPinOpen]);
   const onlyKey = only ? only.join('|') || '-' : '';
+  // The desktop draws one row; the phones keep their strips.
+  const row = !phone && !IS_MOBILE;
+  const [notes, setNotes] = useState<Partial<Record<StackKind, StackNote>>>({});
   const order = useAppStore((s) => s.settings.chat_overlay_order) ?? 'prediction-first';
   const pollsStartCollapsed = useAppStore((s) => s.settings.chat_design?.polls_start_collapsed ?? false);
   const predictionsStartCollapsed = useAppStore(
@@ -400,6 +468,7 @@ export function useChatTopStack(
       channel_pin_opened: channelPinOpened,
       heights: measured,
       strips_only: stripsOnly,
+      ...(row ? { row } : {}),
       provider,
       channel,
     };
@@ -412,7 +481,7 @@ export function useChatTopStack(
         // Rust's rule says) and the viewer's own pick still opens, so nothing is
         // lost but the automatic open.
         Logger.debug('[ChatTopStack] layout failed:', err);
-        if (live) setLayout(fallbackLayout(cards, opened));
+        if (live) setLayout(fallbackLayout(cards, opened, row));
       });
     return () => {
       live = false;
@@ -429,6 +498,7 @@ export function useChatTopStack(
     channelPinOpened,
     measured,
     stripsOnly,
+    row,
     provider,
     channel,
   ]);
@@ -476,8 +546,12 @@ export function useChatTopStack(
     const key = roomKeyRef.current;
     if (key) keptChoices.set(choiceKey(surfaceRef.current, key, phoneRef.current), { opened: next.opened, folded: next.folded });
     // Drawn at once rather than a round trip later; Rust's answer confirms it.
-    setLayout((l) => l && { ...l, slots: next.slots });
-  }, []);
+    // In one row that holds for the lead opening or folding in place; any other
+    // tap moves a card between an icon and the place under the lead, which only
+    // Rust decides, so it waits for the answer.
+    const inPlace = before[0]?.kind === kind && before.every((s) => s.kind === kind || !s.open);
+    if (!row || inPlace) setLayout((l) => l && { ...l, slots: next.slots });
+  }, [row]);
 
   // One callback pair per kind for the hook's life, so a card's presence
   // effect never re-runs (and re-reports) because the layout moved.
@@ -492,9 +566,20 @@ export function useChatTopStack(
             onWaiting: (waiting: boolean) => {
               if (k === 'prediction') setPredictionWaiting(waiting);
             },
+            onNote: (note: StackNote | null) =>
+              setNotes((prev) => {
+                if (note === null) {
+                  if (!(k in prev)) return prev;
+                  const rest = { ...prev };
+                  delete rest[k];
+                  return rest;
+                }
+                const had = prev[k];
+                return had?.text === note.text && had.live === note.live ? prev : { ...prev, [k]: note };
+              }),
           },
         ]),
-      ) as Record<StackKind, Pick<StackCardControl, 'onToggle' | 'onPresence' | 'onWaiting'>>,
+      ) as Record<StackKind, Pick<StackCardControl, 'onToggle' | 'onPresence' | 'onWaiting' | 'onNote'>>,
     [toggle, report],
   );
 
@@ -502,12 +587,14 @@ export function useChatTopStack(
   const asked = cards.length > 0;
   const control = useMemo(() => {
     const slots = asked ? (layout?.slots ?? []) : [];
+    const marks = marksOf(slots, notes, (k) => handlers[k].onToggle(), row);
+    const lead = slots.find((s) => drawsCard(s.form))?.kind;
     return Object.fromEntries(
       KINDS.map((k) => {
-        return [k, { ...slotControl(slots, k), ...handlers[k] }];
+        return [k, { ...slotControl(slots, k), ...handlers[k], marks: k === lead ? marks : NO_MARKS }];
       }),
     ) as Record<StackKind, StackCardControl>;
-  }, [layout, handlers, asked]);
+  }, [layout, handlers, asked, notes, row]);
 
   return {
     control,
@@ -527,6 +614,11 @@ export const STACK_GAP_PX = 4;
 // a slot for a card that is gone.
 const LEAVE_FALLBACK_MS = 1000;
 
+/** Whether another card takes this one's place the moment it goes: it is an icon
+ *  already, or it leads with others waiting beside it. */
+export const givesItsPlace = (stack: StackCardControl | undefined): boolean =>
+  stack?.form === 'side' || (stack?.marks?.length ?? 0) > 0;
+
 /**
  * Reports a card's presence to its stack for as long as it is mounted. A card
  * that appears is reported at once, so its slot opens as it fades in. A card
@@ -537,15 +629,16 @@ const LEAVE_FALLBACK_MS = 1000;
  */
 export function useStackPresence(stack: StackCardControl | undefined, id: string | null): () => void {
   const onPresence = stack?.onPresence;
+  const handsOver = givesItsPlace(stack);
   // A folded card is not drawn, so it has no exit to wait for.
-  const drawn = id !== null && (stack?.placed ?? false) && stack?.form !== 'folded';
+  const drawn = id !== null && (stack?.placed ?? false) && drawsCard(stack?.form);
   const idRef = useRef(id);
   // Whether the last render drew the card, i.e. whether there is an exit to wait for.
   const drawnRef = useRef(false);
 
   useEffect(() => {
     idRef.current = id;
-    if (id !== null || !drawnRef.current) {
+    if (id !== null || !drawnRef.current || handsOver) {
       onPresence?.(id);
       return;
     }
@@ -553,7 +646,7 @@ export function useStackPresence(stack: StackCardControl | undefined, id: string
       if (idRef.current === null) onPresence?.(null);
     }, LEAVE_FALLBACK_MS);
     return () => clearTimeout(timer);
-  }, [onPresence, id]);
+  }, [onPresence, id, handsOver]);
   // Declared after the effect above, which reads the previous render's value.
   useEffect(() => {
     drawnRef.current = drawn;
@@ -578,4 +671,16 @@ export function useCardPresence(stack: StackCardControl | undefined, id: string 
     onPresence?.(id);
   }, [onPresence, id]);
   useEffect(() => () => onPresence?.(null), [onPresence]);
+}
+
+/** A vote's icon note: its headline and where it stands ("1:20", "Closed"). */
+export const iconNote = (title: string, status: string | null | undefined): string =>
+  status ? `${title} \u00b7 ${status}` : title;
+
+/** Tells the stack what a card's icon says while the card is one. */
+export function useCardNote(stack: StackCardControl | undefined, text: string | null, live = false): void {
+  const onNote = stack?.onNote;
+  useEffect(() => {
+    onNote?.(text === null ? null : { text, live });
+  }, [onNote, text, live]);
 }

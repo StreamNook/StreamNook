@@ -10,7 +10,8 @@ import { agoLabel } from '../../utils/lastLive';
 import { BANNER_STYLE, GLAZE_BANNER, GLAZE_PILL } from '../ui/glazeButtons';
 import { Tooltip } from '../ui/Tooltip';
 import { StackCard } from '../chat/ChatOverlayStack';
-import { useCardPresence, type StackCardControl, type StackKind } from '../chat/chatTopStack';
+import { drawsCard, useCardNote, useCardPresence, type StackCardControl, type StackKind } from '../chat/chatTopStack';
+import { MARKS_ROOM } from '../chat/StackMarks';
 
 const KIND_WORDS: Record<MentionKind, string> = {
   mention: 'mentioned you',
@@ -32,6 +33,7 @@ export function MentionContextCard({
   measure?: (kind: StackKind, form: 'strip' | 'open' | 'line', height: number) => void;
 }) {
   useCardPresence(stack, stack ? entry.id : null);
+  useCardNote(stack, `${entry.sender_name} ${KIND_WORDS[entry.kind]}`);
   // The message the viewer just opened is what they came for: the card opens
   // once as it appears (a fold after that is theirs).
   const openedFor = useRef<string | null>(null);
@@ -52,13 +54,13 @@ export function MentionContextCard({
   );
 
   if (stack) {
-    if (!stack.placed || stack.form === 'folded') return null;
+    if (!stack.placed || !drawsCard(stack.form)) return null;
     if (stack.form !== 'open') {
       return (
         <StackCard kind="mention_context" control={stack} measure={measure}>
           <div
-            className={`${GLAZE_BANNER} flex h-9 w-full items-center gap-2 overflow-hidden pl-3 pr-1.5`}
-            style={BANNER_STYLE}
+            className={`${GLAZE_BANNER} flex h-9 w-full items-center gap-2 overflow-hidden pl-3`}
+            style={{ ...BANNER_STYLE, paddingRight: `calc(6px + ${MARKS_ROOM})` }}
             data-mention-context={entry.id}
           >
             <button
@@ -85,7 +87,7 @@ export function MentionContextCard({
       style={BANNER_STYLE}
       data-mention-context={entry.id}
     >
-      <div className="flex h-5 items-center justify-between gap-3">
+      <div className="flex h-5 items-center justify-between gap-3" style={{ paddingRight: MARKS_ROOM }}>
         <span className="text-[11px] font-medium uppercase tracking-wide text-textSecondary">
           Older than chat history
         </span>

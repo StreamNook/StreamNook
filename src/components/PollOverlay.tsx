@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { BarChart3, Users, CheckCircle2, Trophy } from 'lucide-react';
 import { useAppStore } from '../stores/AppStore';
 import { BannerStatus, OverlayBanner, StackCardPresence, ShareRow } from './chat/OverlayBanner';
-import { useStackPresence, type StackCardControl } from './chat/chatTopStack';
+import { drawsCard, givesItsPlace, iconNote, useCardNote, useStackPresence, type StackCardControl } from './chat/chatTopStack';
 import { useDeadlineClock } from '../utils/deadlineClock';
 import { Logger } from '../utils/logger';
 import type { PollPush, PollView } from '../types';
@@ -84,12 +84,15 @@ const PollOverlay = ({ channelId, stack, previewView }: PollOverlayProps) => {
   // In a stack Rust decides which card is open, and this one reports itself so
   // it gets a slot; on its own it keeps its own fold.
   const released = useStackPresence(stack, pollId);
+  useCardNote(stack, view ? iconNote(view.title, view.badge) : null, view?.can_vote ?? false);
   const isExpanded = stack ? stack.open : expandedHere;
   const toggle = stack ? stack.onToggle : () => setExpandedHere(!expandedHere);
 
   // Folded into "N more cards" (or no slot yet): nothing is drawn, so the stack never
   // runs past the height Rust gave it, but the poll stays mounted and keeps its slot.
-  if (!view || (stack && (!stack.placed || stack.form === 'folded'))) return <StackCardPresence onLeft={released} />;
+  if (!view || (stack && (!stack.placed || !drawsCard(stack.form)))) {
+    return <StackCardPresence onLeft={released} atOnce={givesItsPlace(stack)} />;
+  }
 
   const pendingChoice = pending?.pollId === view.poll_id ? pending.choiceId : null;
   const canTap = view.can_vote && !pendingChoice;
@@ -124,6 +127,7 @@ const PollOverlay = ({ channelId, stack, previewView }: PollOverlayProps) => {
       onToggleExpanded={toggle}
       badges={status}
       order={stack?.order}
+      marks={stack?.marks}
     >
       <div className="px-1.5 space-y-0.5">
         {view.choices.map((choice) => {

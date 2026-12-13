@@ -7,7 +7,8 @@ import { useEffect, type ReactNode } from 'react';
 import { StackCard } from './ChatOverlayStack';
 import { FadeScroller } from './FadeScroller';
 import { BANNER_STYLE, GLAZE_BANNER } from '../ui/glazeButtons';
-import type { StackCardControl, StackKind } from './chatTopStack';
+import { drawsCard, useCardNote, type StackCardControl, type StackKind } from './chatTopStack';
+import { MARKS_ROOM } from './StackMarks';
 import { CaretDown } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import type { ProviderId } from '../../types/providers';
@@ -105,6 +106,7 @@ export function PinnedBar({
     onPresence(stackId);
   }, [onPresence, stackId]);
   useEffect(() => () => onPresence?.(null), [onPresence]);
+  useCardNote(stack, pins.length > 0 ? `${pins[0].sender_name}: ${pins[0].message_text}` : null);
   // With `after` the column stays mounted with no pin, so what it holds (the
   // pinned mentions) keeps its place and state when a pin comes or goes.
   if (pins.length === 0 && !after) return null;
@@ -117,7 +119,7 @@ export function PinnedBar({
     hasPins &&
     !showOpen &&
     collapsedStyle !== 'hidden' &&
-    (stack ? stack.placed && stack.form !== 'folded' : true);
+    (stack ? stack.placed && drawsCard(stack.form) : true);
   const expand = (pinId: string) => {
     stack?.onToggle();
     onExpand(pinId);
@@ -190,6 +192,7 @@ export function PinnedBar({
                       <button
                         type="button"
                         onClick={() => onUnpin(pin.message_id)}
+                        style={i === 0 ? { right: `calc(8px + ${MARKS_ROOM})` } : undefined}
                         className="absolute top-2 right-2 z-10 p-1.5 rounded-lg text-textSecondary/70 hover:text-red-400 hover:bg-red-500/15 transition-colors pointer-events-auto"
                         aria-label="Unpin message"
                       >
@@ -219,7 +222,7 @@ export function PinnedBar({
                     )}
                     <div className="flex-1 min-w-0 pt-0.5">
                       {/* Name + badges row */}
-                      <div className="flex items-center gap-1.5 flex-wrap">
+                      <div className="flex items-center gap-1.5 flex-wrap" style={i === 0 ? { paddingRight: MARKS_ROOM } : undefined}>
                         {/* Badges and name exactly as a chat row draws them:
                             chat-order badges, 7TV, third-party, StreamNook,
                             then the name in its paint. */}
@@ -328,8 +331,8 @@ export function PinnedBar({
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
               onClick={() => expand(pin.id)}
               data-stack-form="strip"
-              style={BANNER_STYLE}
-              className={`${stack ? "" : "max-w-sm mt-2"} ${GLAZE_BANNER} relative group w-full pointer-events-auto overflow-hidden flex items-center gap-2.5 !px-3.5 !py-2.5 text-left transition-colors`}
+              style={{ ...BANNER_STYLE, paddingRight: `calc(14px + ${MARKS_ROOM})` }}
+              className={`${stack ? "" : "max-w-sm mt-2"} ${GLAZE_BANNER} relative group w-full pointer-events-auto overflow-hidden flex items-center gap-2.5 !pl-3.5 !py-2.5 text-left transition-colors`}
             >
               <svg className="w-3.5 h-3.5 text-accent flex-shrink-0" fill="currentColor" viewBox="0 0 16 16">
                 <path d="M4.146.146A.5.5 0 0 1 4.5 0h7a.5.5 0 0 1 .5.5c0 .68-.342 1.174-.646 1.479-.126.125-.25.224-.354.298v4.431l.078.048c.203.127.476.314.751.555C12.36 7.775 13 8.527 13 9.5a.5.5 0 0 1-.5.5h-4v4.5a.5.5 0 0 1-1 0V10h-4A.5.5 0 0 1 3 9.5c0-.973.64-1.725 1.17-2.189A5.921 5.921 0 0 1 5 6.708V2.277a2.77 2.77 0 0 1-.354-.298C4.342 1.674 4 1.179 4 .5a.5.5 0 0 1 .146-.354z"/>

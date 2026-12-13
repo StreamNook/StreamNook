@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { Trophy, Users, CheckCircle2 } from 'lucide-react';
 import { ChannelPointsIcon } from './ChannelPointsIcon';
 import { BannerStatus, OverlayBanner, StackCardPresence, ShareRow } from './chat/OverlayBanner';
-import { useStackPresence, type StackCardControl } from './chat/chatTopStack';
+import { drawsCard, givesItsPlace, iconNote, useCardNote, useStackPresence, type StackCardControl } from './chat/chatTopStack';
 import { useAppStore } from '../stores/AppStore';
 import { useChannelEmotes } from '../stores/chatConnectionStore';
 import { EmoteText, useTextEmotes } from '../utils/emoteText';
@@ -161,6 +161,7 @@ const PredictionOverlay = ({ channelId, channelLogin, stack, previewView, previe
   // acted on, so Rust leaves it folded unless the viewer opens it (SN-264).
   const waiting = view?.phase === 'locked' || view?.phase === 'resolving';
   const onWaiting = stack?.onWaiting;
+  useCardNote(stack, view ? iconNote(view.title, view.badge) : null, canPredict);
   useEffect(() => {
     onWaiting?.(waiting);
   }, [onWaiting, waiting]);
@@ -170,7 +171,9 @@ const PredictionOverlay = ({ channelId, channelLogin, stack, previewView, previe
 
   // Folded into "N more cards" (or no slot yet): nothing is drawn, so the stack never
   // runs past the height Rust gave it, but the prediction stays mounted and keeps its slot.
-  if (!view || (stack && (!stack.placed || stack.form === 'folded'))) return <StackCardPresence onLeft={released} />;
+  if (!view || (stack && (!stack.placed || !drawsCard(stack.form)))) {
+    return <StackCardPresence onLeft={released} atOnce={givesItsPlace(stack)} />;
+  }
 
   const handlePredict = async () => {
     if (!currentChannelId || !side || !bet || submitting) return;
@@ -333,6 +336,7 @@ const PredictionOverlay = ({ channelId, channelLogin, stack, previewView, previe
       onToggleExpanded={toggle}
       badges={status}
       order={stack?.order}
+      marks={stack?.marks}
       footer={betFooter}
     >
       <div className="px-1.5 pb-1.5 space-y-0.5">
