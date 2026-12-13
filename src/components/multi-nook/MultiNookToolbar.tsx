@@ -3,10 +3,9 @@ import { useDroppable, useDraggable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import { isGridVisible, usemultiNookStore } from '../../stores/multiNookStore';
 import { useTutorialStore } from '../../stores/tutorialStore';
-import { MultiNookSlot } from '../../types';
 import { makeKey } from '../../utils/providerKey';
 import { GRID_PICKER_PROVIDERS, gridRefusal } from '../../types/providers';
-import { Plus, Maximize2, Minimize2, MessageSquare, MessageSquareOff, Loader2, X, ArrowLeft, ArrowDownLeft, ExternalLink, RefreshCcw, ShieldCheck, Search, Radio, Volume2, VolumeX, Eye, EyeOff } from 'lucide-react';
+import { Plus, Maximize2, Minimize2, MessageSquare, MessageSquareOff, Loader2, X, ArrowLeft, RefreshCcw, ShieldCheck, Search, Radio, Volume2, VolumeX, Eye, EyeOff } from 'lucide-react';
 import { Tooltip } from '../ui/Tooltip';
 import { useAppStore } from '../../stores/AppStore';
 import { ChannelItem, useChannelSearch, itemKey, parseTypedChannel } from './channelSearch';
@@ -14,8 +13,7 @@ import { ChannelResultRow } from './ChannelResultRow';
 import MultiNookPresets from './MultiNookPresets';
 import MultiNookLayoutPicker from './MultiNookLayoutPicker';
 import { alignTiles } from './tileSync';
-import { SevenTvAvatar } from '../SevenTvAvatar';
-import { slotSevenTvId } from './slotSevenTvId';
+import { NookStreamTabs } from './NookStreamTabs';
 import { tuckSlideStyle, useTuckHold } from './tuckReveal';
 
 /** The toolbar tucked away ("Make room for chat"): it slides over the top of the stage instead of taking a row. */
@@ -45,7 +43,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
   tuck,
   tuckSlideRef,
 }) => {
-  const { slots, addSlot, undockSlot, swapDockedSlot, popInSlot, focusPopoutSlot, isChatHidden, toggleChatHidden, toggleMultiNook, resyncAllSlots, isAllMuted, toggleAllMuted, maximizedSlotId, pipOverlaysHidden, togglePipOverlaysHidden } = usemultiNookStore();
+  const { slots, addSlot, isChatHidden, toggleChatHidden, toggleMultiNook, resyncAllSlots, isAllMuted, toggleAllMuted, maximizedSlotId, pipOverlaysHidden, togglePipOverlaysHidden } = usemultiNookStore();
   const minimizedSlots = slots.filter(s => s.isMinimized);
   const poppedOutSlots = slots.filter(s => s.poppedOut);
   const visibleCount = slots.filter(isGridVisible).length;
@@ -205,19 +203,12 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
   const strip = (
       <div
         ref={tuck ? undefined : setDockRef}
-        className={`relative flex h-11 items-center justify-between bg-transparent px-3 ${tuck ? 'pointer-events-none' : ''}`}
+        className={`nook-toolbar relative h-11 bg-transparent px-3 ${tuck ? 'pointer-events-none' : ''}`}
       >
-        {isDragging && !tuck && (
-          <DockDropOutline
-            isOver={isOver}
-            labelled={minimizedSlots.length === 0 && poppedOutSlots.length === 0}
-          />
-        )}
-
         {/* Leaving the grid, either way round: Browse keeps every tile playing
             behind Home, Exit stops them. Two ways out of one surface, so they
             share a cluster and a hairline separates them. */}
-        <div className="flex items-center gap-3 flex-1 overflow-hidden mr-4">
+        <div className="flex justify-self-start">
           <div className="chrome-glaze titlebar-icon-group shrink-0 pointer-events-auto">
             {slots.length > 0 ? (
               <>
@@ -253,33 +244,16 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
             )}
           </div>
 
-          {/* Docked streams live between the two clusters, scrolling if there
-              are more of them than fit. Still mounted and still playing; the
-              pill is how you bring one back. */}
-          {(minimizedSlots.length > 0 || poppedOutSlots.length > 0 || (slots.length === 0 && isTutorialDocked)) && (
-            <div className="flex items-center gap-2 flex-1 overflow-x-auto scrollbar-none mask-edges py-1 pointer-events-auto">
-                {minimizedSlots.map((slot) => (
-                  <DraggableDockPill
-                    key={slot.id}
-                    slot={slot}
-                    dockedPrefix={dockedPrefix}
-                    onSwap={() => swapDockedSlot(slot.id)}
-                    onUndock={() => undockSlot(slot.id)}
-                  />
-                ))}
+        </div>
 
-                {poppedOutSlots.map((slot) => (
-                  <PoppedOutPill
-                    key={slot.id}
-                    slot={slot}
-                    onFocus={() => void focusPopoutSlot(slot.id)}
-                    onPopIn={() => void popInSlot(slot.id)}
-                  />
-                ))}
-                
-                {slots.length === 0 && isTutorialDocked && (
-                  <TutorialDockPill onUndock={() => setTutorialDocked(false)} />
-                )}
+        <div className="flex min-w-0 justify-center">
+          <NookStreamTabs
+            dockedPrefix={dockedPrefix}
+            landing={!isDragging || tuck ? 'none' : isOver ? 'over' : 'ready'}
+          />
+          {slots.length === 0 && isTutorialDocked && (
+            <div className="flex items-center gap-2 flex-1 overflow-x-auto scrollbar-none mask-edges py-1 pointer-events-auto">
+                <TutorialDockPill onUndock={() => setTutorialDocked(false)} />
               </div>
           )}
         </div>
@@ -290,7 +264,7 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
             (resync, mute all), decide what is shown beside them (mod logs,
             chat). The cluster is one surface so the eleven-ish controls read as
             a toolkit rather than as a row of loose buttons. */}
-        <div className="chrome-glaze titlebar-icon-group relative z-30 shrink-0 pointer-events-auto">
+        <div className="chrome-glaze titlebar-icon-group relative z-30 justify-self-end pointer-events-auto">
           {/* Add Stream — Collapsible search */}
           <div ref={searchContainerRef} className="relative">
             {/* Collapsed, this is one more icon in the cluster and wears no
@@ -616,95 +590,15 @@ const DockDropOutline: React.FC<{ isOver: boolean; labelled: boolean }> = ({ isO
   >
     {labelled && (
       <span
-        className={`text-[10px] font-bold uppercase tracking-widest transition-colors duration-200 ${
+        className={`text-[11.5px] font-semibold transition-colors duration-200 ${
           isOver ? 'text-accent' : 'text-textMuted'
         }`}
       >
-        {isOver ? 'Release to dock' : 'Drag here to dock'}
+        {isOver ? 'Release to dock' : 'Drop here to dock as a tab'}
       </span>
     )}
   </div>
 );
-
-/** Draggable pill for a docked/minimized stream */
-const DraggableDockPill: React.FC<{
-  slot: MultiNookSlot;
-  dockedPrefix: string;
-  onSwap: () => void;
-  onUndock: () => void;
-}> = ({ slot, dockedPrefix, onSwap, onUndock }) => {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    isDragging: isPillDragging,
-  } = useDraggable({
-    id: `${dockedPrefix}${slot.id}`,
-  });
-
-  const style = transform
-    ? {
-        transform: CSS.Translate.toString(transform),
-        zIndex: isPillDragging ? 50 : undefined,
-      }
-    : undefined;
-
-  return (
-    <Tooltip content="Click to swap with the focused stream · Drag onto the grid to restore" delay={500} side="bottom">
-      <div
-        ref={setNodeRef}
-        style={style}
-        // Glaze, not glass. The pill sits between the two glaze clusters, so a
-        // flat glass button here put a third material in a strip that is only
-        // 44px tall. `--control` is the variant for a glazed surface that IS
-        // the button: it lifts under the pointer instead of relying on a
-        // separate hover fill.
-        className={`
-          group flex h-[30px] items-center gap-2 pl-1 pr-1 chrome-glaze chrome-glaze--control
-          cursor-grab active:cursor-grabbing
-          transition-all duration-300 shrink-0 touch-none
-          ${isPillDragging
-            ? 'opacity-80 scale-105 shadow-[0_0_20px_rgba(var(--color-accent-rgb),0.3)] ring-1 ring-accent'
-            : 'hover:text-white'
-          }
-        `}
-        onClick={() => !isPillDragging && onSwap()}
-        {...attributes}
-        {...listeners}
-      >
-        <div className="flex items-center gap-1.5 opacity-80 group-hover:opacity-100 transition-opacity">
-        {slot.profileImageUrl ? (
-          <SevenTvAvatar
-            cosmeticsId={slotSevenTvId(slot)}
-            px={20}
-            src={slot.profileImageUrl}
-            alt=""
-            className="w-5 h-5 rounded-full object-cover shadow-sm bg-black/20"
-          />
-        ) : (
-          <div className="w-2 h-2 ml-2 rounded-full bg-accent animate-pulse sn-decor"></div>
-        )}
-        <span className="text-xs font-semibold text-textPrimary truncate max-w-[100px] select-none pr-1">
-          {slot.channelName || slot.channelLogin}
-        </span>
-      </div>
-      <Tooltip content="Restore to grid" delay={200} side="bottom">
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onUndock();
-          }}
-          className="w-5 h-5 flex items-center justify-center rounded-full bg-accent/10 text-accent hover:bg-accent hover:text-white transition-all ml-1"
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <Maximize2 size={10} strokeWidth={3} />
-        </button>
-      </Tooltip>
-    </div>
-  </Tooltip>
-  );
-};
 
 /** Draggable fake pill for the tutorial */
 const TutorialDockPill: React.FC<{
@@ -770,49 +664,6 @@ const TutorialDockPill: React.FC<{
   </Tooltip>
   );
 };
-
-const PoppedOutPill: React.FC<{
-  slot: MultiNookSlot;
-  onFocus: () => void;
-  onPopIn: () => void;
-}> = ({ slot, onFocus, onPopIn }) => (
-  <div className="group flex h-[30px] items-center gap-1 pl-1 pr-1 chrome-glaze chrome-glaze--control shrink-0">
-    <Tooltip content="Focus stream window" delay={300} side="bottom">
-      <button
-        type="button"
-        aria-label={`Focus ${slot.channelName || slot.channelLogin} window`}
-        onClick={onFocus}
-        className="flex items-center gap-1.5 opacity-85 hover:opacity-100 transition-opacity pr-1"
-      >
-        {slot.profileImageUrl ? (
-          <SevenTvAvatar
-            cosmeticsId={slotSevenTvId(slot)}
-            px={20}
-            src={slot.profileImageUrl}
-            alt=""
-            className="w-5 h-5 rounded-full object-cover shadow-sm bg-black/20"
-          />
-        ) : (
-          <div className="w-2 h-2 ml-2 rounded-full bg-accent animate-pulse sn-decor" />
-        )}
-        <span className="text-xs font-semibold text-textPrimary truncate max-w-[100px] select-none">
-          {slot.channelName || slot.channelLogin}
-        </span>
-        <ExternalLink size={11} className="text-accent shrink-0" />
-      </button>
-    </Tooltip>
-    <Tooltip content="Pop back into grid" delay={200} side="bottom">
-      <button
-        type="button"
-        aria-label={`Pop ${slot.channelName || slot.channelLogin} back into grid`}
-        onClick={onPopIn}
-        className="w-5 h-5 flex items-center justify-center rounded-full bg-accent/10 text-accent hover:bg-accent hover:text-white transition-all"
-      >
-        <ArrowDownLeft size={11} strokeWidth={2.5} />
-      </button>
-    </Tooltip>
-  </div>
-);
 
 export default MultiNookToolbar;
 

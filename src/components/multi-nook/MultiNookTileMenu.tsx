@@ -3,7 +3,6 @@ import { useShallow } from 'zustand/react/shallow';
 import {
   Maximize2,
   Minimize2,
-  Undo2,
   X as XIcon,
   MessageSquarePlus,
   Share2,
@@ -17,6 +16,7 @@ import {
   ExternalLink,
   PictureInPicture2,
 } from 'lucide-react';
+import { Tabs } from 'phosphor-react';
 import { useContextMenuStore } from '../../stores/contextMenuStore';
 import { isGridVisible, usemultiNookStore } from '../../stores/multiNookStore';
 import { useAppStore } from '../../stores/AppStore';
@@ -325,8 +325,8 @@ const MultiNookTileMenuOpen: React.FC = () => {
             )}
 
             <button onClick={run(() => dockSlot(slotId))} className={ROW}>
-              <Undo2 size={16} />
-              <span>Dock</span>
+              <Tabs size={16} />
+              <span>Dock as a tab</span>
             </button>
           </>
         )}
@@ -334,7 +334,7 @@ const MultiNookTileMenuOpen: React.FC = () => {
         {isDocked && (
           <button onClick={run(() => undockSlot(slotId))} className={ROW}>
             <Maximize2 size={16} />
-            <span>Restore to grid</span>
+            <span>Put back on the grid</span>
           </button>
         )}
 

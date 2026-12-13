@@ -1554,6 +1554,200 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
   outline-offset: -1.5px;
 }
 
+/* The tabs sit in the middle of the stage, and give way to the groups beside them only
+   when there is no room. */
+.nook-toolbar {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  align-items: center;
+  column-gap: 12px;
+}
+
+/* MultiNook's streams as tabs in the toolbar. On screen, a tab is lit by its own
+   streamer's colors and the focused one wears an accent rim; docked ones stay unlit with
+   a hairline between them. */
+.nook-tabs {
+  display: flex;
+  min-width: 0;
+  padding: 2px;
+}
+.nook-tabs [data-tab-scroller] {
+  scrollbar-width: none;
+}
+.nook-tab {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  width: 184px;
+  min-width: 34px;
+  height: 30px;
+  container-type: inline-size;
+  border-radius: 9999px;
+  color: var(--color-text-secondary);
+  transition: background-color 0.15s ease, color 0.15s ease;
+  animation: nook-tab-in 0.18s ease-out;
+}
+@keyframes nook-tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.nook-tab[data-place='docked'] + .nook-tab[data-place='docked']::before {
+  content: '';
+  position: absolute;
+  left: -1.5px;
+  width: 1px;
+  height: 14px;
+  background: var(--color-border-subtle);
+}
+.nook-tab-light {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--color-accent) 24%, transparent);
+  opacity: 0;
+  transition: opacity 0.22s ease, box-shadow 0.22s ease;
+}
+.nook-tab-light > span {
+  position: absolute;
+  inset: -40px -10px;
+  background-position: center;
+  background-size: cover;
+  filter: blur(16px) saturate(1.7);
+}
+.nook-tab-light::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    color-mix(in srgb, var(--color-background) 38%, transparent),
+    color-mix(in srgb, var(--color-background) 62%, transparent)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.nook-tab:hover {
+  color: var(--color-text-primary);
+}
+.nook-tab:hover .nook-tab-light {
+  opacity: 0.4;
+}
+.nook-tab.nook-tab:hover::before,
+.nook-tab.nook-tab:hover + .nook-tab::before {
+  background: transparent;
+}
+.nook-tab:is([data-place='screen'], [data-place='front']) {
+  color: var(--color-text-primary);
+}
+.nook-tab[data-place='screen'] .nook-tab-light {
+  opacity: 0.8;
+}
+.nook-tab[data-place='front'] .nook-tab-light {
+  opacity: 1;
+}
+.nook-tab[data-place='front'] .nook-tab-light::after {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 75%, transparent),
+    inset 0 0 12px color-mix(in srgb, var(--color-accent) 38%, transparent);
+}
+.nook-tab[data-place='front'],
+.nook-tab--landing {
+  min-width: 112px;
+}
+.nook-tab-main {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px;
+  border-radius: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.nook-tab:hover .nook-tab-main,
+.nook-tab:has(:focus-visible) .nook-tab-main {
+  mask-image: linear-gradient(to left, transparent 46px, #000 64px);
+}
+.nook-tab[data-place='docked'] .nook-tab-main {
+  cursor: grab;
+}
+.nook-tab-main:focus-visible,
+.nook-tab-action:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--color-accent) 70%, transparent);
+  outline-offset: -1.5px;
+}
+.nook-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nook-tab-actions {
+  position: absolute;
+  inset-block: 0;
+  right: 5px;
+  display: none;
+  align-items: center;
+}
+.nook-tab:hover .nook-tab-actions,
+.nook-tab:has(:focus-visible) .nook-tab-actions {
+  display: flex;
+}
+.nook-tab-action {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  color: var(--color-text-secondary);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.nook-tab-action:hover {
+  color: var(--color-text-primary);
+  background: rgba(255, 255, 255, 0.14);
+}
+.nook-tab--landing {
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-secondary) 35%, transparent);
+}
+.nook-tab--landing.is-over {
+  color: var(--color-text-primary);
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 60%, transparent);
+}
+.nook-tabs--held {
+  width: max-content;
+  cursor: grabbing;
+}
+@container (max-width: 76px) {
+  .nook-tab-main.nook-tab-main.nook-tab-main {
+    padding: 0;
+    mask-image: none;
+  }
+  .nook-tab-name,
+  .nook-tab-actions.nook-tab-actions {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nook-tab {
+    animation: none;
+  }
+}
+
 /* The moderator's Chat / Mods switch. Words at rest, icons when the header is
    at its narrowest. */
 .chat-header-seg {

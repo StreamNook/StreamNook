@@ -35,9 +35,9 @@ import { TwitchVerifiedMark } from '../ui/TwitchGlyph';
 import { ProviderLogo } from '../ProviderLogo';
 import { OfflineCard } from '../OfflineRoomScreen';
 import { useOfflineRoom } from '../../hooks/useOfflineRoom';
-import { ArrowLeftRight, ExternalLink, GripHorizontal, Undo2, Loader2, Maximize2, Minimize2, Plus, Check, Radio, CircleAlert } from 'lucide-react';
+import { ArrowLeftRight, ExternalLink, GripHorizontal, Loader2, Maximize2, Minimize2, Plus, Check, Radio, CircleAlert } from 'lucide-react';
 import type { SizeTier } from './nookLayout';
-import { Heart, HeartBreak, X as XIcon } from 'phosphor-react';
+import { Heart, HeartBreak, Tabs, X as XIcon } from 'phosphor-react';
 import { Logger } from '../../utils/logger';
 import {
   AUDIO_BOOST_BUTTON_HTML,
@@ -53,6 +53,7 @@ import { AudioBoostControls } from '../AudioBoostFaders';
 import { canGridProvider, PROVIDER_WATCH, type ProviderId } from '../../types/providers';
 import { SevenTvAvatar } from '../SevenTvAvatar';
 import { slotSevenTvId } from './slotSevenTvId';
+import { slotStream } from './slotStream';
 import { tileClickAction } from './tileClick';
 import { CLICK_TOGGLE_DELAY_MS, releaseTypingFocus } from '../../utils/pauseRoutes';
 import { setVideoSource } from '../../utils/activeVideo';
@@ -590,19 +591,7 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
     }
     useContextMenuStore.getState().openTileMenu(
       e,
-      {
-        id: '',
-        user_id: channelId || '',
-        user_name: channelName || channelLogin,
-        user_login: channelLogin,
-        title: title || '',
-        viewer_count: 0,
-        game_name: slot.gameName || '',
-        thumbnail_url: '',
-        profile_image_url: profileImageUrl || '',
-        started_at: slot.offline || slot.loadError ? '' : (slot.startedAt || ''),
-        ...((provider ?? 'twitch') === 'twitch' ? {} : { provider }),
-      },
+      slotStream(slot),
       id,
     );
   };
@@ -1068,14 +1057,14 @@ const MultiNookCellInner: React.FC<MultiNookCellProps> = ({
             </Tooltip>
             )}
 
-            {/* Dock (minimize to the tray strip) — hidden while maximized */}
+            {/* Dock (becomes a tab in the toolbar): hidden while maximized */}
             {!isMaximized && !mini && (
-              <Tooltip content="Dock: keeps playing in the toolbar" delay={200} side="top">
+              <Tooltip content="Dock as a tab: keeps playing up top" delay={200} side="top">
                 <button
                   onClick={() => dockSlot(id)}
                   className={glassButton}
                 >
-                  <Undo2 className="w-4 h-4 text-white" />
+                  <Tabs className="w-4 h-4 text-white" />
                 </button>
               </Tooltip>
             )}

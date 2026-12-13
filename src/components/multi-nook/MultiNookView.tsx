@@ -23,6 +23,7 @@ import {
   rectSwappingStrategy,
 } from '@dnd-kit/sortable';
 import { ArrowDownLeft, ArrowUpFromLine, ExternalLink } from 'lucide-react';
+import { Tabs } from 'phosphor-react';
 import { AnimatePresence } from 'framer-motion';
 import { MultiNookCell } from './MultiNookCell';
 import MultiNookToolbar from './MultiNookToolbar';
@@ -955,34 +956,41 @@ export const MultiNookView: React.FC = () => {
           onPointerLeave={tucked ? () => setPointerTile(null) : undefined}
         >
           {visibleSlots.length === 0 && !showUndockZone ? (
-            poppedOutSlots.length > 0 ? (
+            trayCount > 0 ? (
               <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center">
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.04] ring-1 ring-white/10">
-                  <ExternalLink size={20} className="text-accent" />
+                  {poppedOutSlots.length > 0 ? (
+                    <ExternalLink size={20} className="text-accent" />
+                  ) : (
+                    <Tabs size={22} className="text-accent" aria-hidden />
+                  )}
                 </div>
                 <div className="space-y-1">
                   <h2 className="text-base font-semibold text-textPrimary">
-                    {minimizedSlots.length > 0
-                      ? 'Streams are popped out or docked'
-                      : 'All streams are popped out'}
+                    {poppedOutSlots.length === 0
+                      ? 'Every stream is docked'
+                      : minimizedSlots.length > 0
+                        ? 'Streams are popped out or docked'
+                        : 'All streams are popped out'}
                   </h2>
                   <p className="text-xs text-textSecondary">
-                    {poppedOutSlots.length === 1
-                      ? '1 stream is open in its own window.'
-                      : `${poppedOutSlots.length} streams are open in their own windows.`}
+                    {poppedOutSlots.length === 0
+                      ? 'They are still playing. Click a tab at the top to bring one up.'
+                      : poppedOutSlots.length === 1
+                        ? '1 stream is open in its own window.'
+                        : `${poppedOutSlots.length} streams are open in their own windows.`}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
-                    for (const s of poppedOutSlots) {
-                      void popInSlot(s.id);
-                    }
+                    for (const s of poppedOutSlots) void popInSlot(s.id);
+                    if (poppedOutSlots.length === 0) for (const s of minimizedSlots) undockSlot(s.id);
                   }}
                   className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold chrome-glaze chrome-glaze--control text-textPrimary hover:text-accent"
                 >
                   <ArrowDownLeft size={14} />
-                  Pop all back in
+                  {poppedOutSlots.length === 0 ? 'Put them all back' : 'Pop all back in'}
                 </button>
               </div>
             ) : (
@@ -1108,13 +1116,13 @@ const UndockDropZone: React.FC<{ dropId: string }> = ({ dropId }) => {
         }
       `}
     >
-      <div className={`flex items-center gap-3 transition-all duration-300 ${isOver ? 'scale-105' : ''}`}>
+      <div className="chrome-glaze flex h-9 items-center gap-2 rounded-full px-4">
         <ArrowUpFromLine
-          size={20}
-          className={`transition-colors duration-300 ${isOver ? 'text-accent' : 'text-textMuted'}`}
+          size={16}
+          className={`transition-colors duration-200 ${isOver ? 'text-accent' : 'text-textSecondary'}`}
         />
-        <span className={`text-sm font-bold uppercase tracking-widest transition-colors duration-300 ${isOver ? 'text-accent' : 'text-textMuted'}`}>
-          {isOver ? 'Release to restore' : 'Drop here to restore to grid'}
+        <span className="text-[13px] font-semibold text-textPrimary">
+          {isOver ? 'Release to add it to the grid' : 'Drop here to add it to the grid'}
         </span>
       </div>
     </div>
