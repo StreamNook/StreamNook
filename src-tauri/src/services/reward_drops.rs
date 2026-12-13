@@ -301,11 +301,19 @@ fn group_drop(
                 && s["status"].as_str() == Some("IN_PROGRESS")
                 && uint(&s["currentMinutesWatched"]) > required_minutes)
     });
+    // A campaign's details give every multi-day tier the campaign's one shared
+    // counter, started or not: 206 on five Pokémon never begun (read
+    // 2026-12-13). Minutes count toward a day only once its window opened.
+    let shared_counter = !inventory_self.is_some_and(Value::is_object) && required_days > 1;
     let progress = own.and_then(|s| {
         let status = s["status"].as_str().unwrap_or_default();
-        let minutes = uint(&s["currentMinutesWatched"]);
-        let subs_done = uint(&s["currentSubs"]);
         let days_done = uint(&s["grantCount"]);
+        let minutes = if shared_counter && days_done == 0 && !s["currentWindow"].is_object() {
+            0
+        } else {
+            uint(&s["currentMinutesWatched"])
+        };
+        let subs_done = uint(&s["currentSubs"]);
         // A subscription tier is how a container is obtained (a Special Great
         // Ball). Twitch marks it CLAIMABLE once the subs are in, but the ball
         // is opened through its watch tier: here it simply means "you have it".
@@ -633,16 +641,37 @@ pub fn build(
 pub struct TrackGroup {
     pub campaign_id: String,
     pub campaign_name: String,
+    pub start_at: DateTime<Utc>,
     pub end_at: DateTime<Utc>,
     pub group_id: String,
     pub track: String,
     pub lane: Option<String>,
+    /// Whether this account can work on it, by Twitch's own inventory. `None`
+    /// when the answer carried no inventory.
+    pub open: Option<bool>,
+}
+
+/// Whether a tier's own progress proves it was worked on. Its status and
+/// minutes do not: a campaign's details say IN_PROGRESS for every tier.
+fn begun(own: &Value) -> bool {
+    uint(&own["grantCount"]) > 0
+        || own["currentWindow"].is_object()
+        || matches!(own["status"].as_str(), Some("CLAIMABLE" | "CLAIMED" | "FULFILLED"))
 }
 
 /// Every running campaign's track groups, in Twitch's order. Pure, from the
 /// same answers `build` reads.
 pub fn track_groups_from(list: &[Value], details: &Value, now: DateTime<Utc>) -> Vec<TrackGroup> {
     let mut out = Vec::new();
+    let in_progress: Option<HashSet<&str>> =
+        details["currentUser"]["inventory"]["viewerRewardDropCampaignsInProgress"].as_array().map(|campaigns| {
+            campaigns
+                .iter()
+                .flat_map(|c| c["rewardGroups"].as_array().into_iter().flatten())
+                .filter(|g| g["self"].is_object())
+                .filter_map(|g| text(g, "id"))
+                .collect()
+        });
     for (i, item) in list.iter().enumerate() {
         let detail = &details[format!("c{i}")];
         let Some(id) = text(item, "id") else { continue };
@@ -658,10 +687,12 @@ pub fn track_groups_from(list: &[Value], details: &Value, now: DateTime<Utc>) ->
             out.push(TrackGroup {
                 campaign_id: id.to_string(),
                 campaign_name: text(item, "name").unwrap_or(id).to_string(),
+                start_at,
                 end_at,
                 group_id: group_id.to_string(),
                 track: track.to_string(),
                 lane: text(g, "lane").map(str::to_string),
+                open: in_progress.as_ref().map(|ids| ids.contains(group_id) || begun(&g["self"])),
             });
         }
     }
@@ -986,6 +1017,48 @@ mod tests {
         // A campaign that has ended has no track groups.
         let later = DateTime::parse_from_rfc3339("2027-02-01T00:00:00Z").unwrap().with_timezone(&Utc);
         assert!(track_groups_from(&list, &details, later).is_empty());
+    }
+
+    #[test]
+    fn only_the_pokemon_twitchs_inventory_names_is_open_and_the_shared_counter_is_not_its_day() {
+        // Brandon's account as Twitch answered on 2026-12-13: Piplup held, the
+        // other three first forms not, and nothing of this event begun.
+        let shared = json!({ "status": "IN_PROGRESS", "currentMinutesWatched": 206, "currentSubs": 0, "grantCount": 0,
+                             "currentWindow": null, "hasPreconditionsMet": true });
+        let untouched = json!({ "status": "IN_PROGRESS", "currentMinutesWatched": 0, "currentSubs": 0, "grantCount": 0,
+                                "currentWindow": null, "hasPreconditionsMet": true });
+        let claimed = json!({ "status": "CLAIMED", "currentMinutesWatched": 20, "grantCount": 3,
+                              "currentWindow": { "expiresAt": "2026-11-05T00:37:28Z" } });
+        let tier = |id: &str, lane: &str, own: &Value| {
+            json!({ "id": id, "name": id, "track": "pokemon#t", "lane": lane, "self": own,
+                    "progressCriteria": { "requirementType": "WATCH", "requirements": { "minutesWatched": 20, "subs": null },
+                                          "repeatableConfig": { "repeatableTimes": 3 } },
+                    "rewards": [ { "id": format!("r-{id}"), "name": id, "pool": null } ] })
+        };
+        let list = vec![json!({ "id": "holiday", "name": "Pokémon Holiday Collection", "brand": "Pokemon",
+                                "startsAt": "2026-12-10T18:00:00Z", "endsAt": "2027-03-02T07:59:59Z", "game": null })];
+        let mut answer = json!({
+            "c0": { "id": "holiday", "rewardGroups": [
+                tier("Empoleon", "lane-piplup", &shared),
+                tier("Golduck", "lane-psyduck", &shared),
+                tier("Prinplup", "lane-piplup", &untouched),
+                tier("Blastoise", "lane-squirtle", &claimed)
+            ] },
+            "currentUser": { "id": "u1", "inventory": { "viewerRewardDropCampaignsInProgress": [
+                { "id": "holiday", "rewardGroups": [ { "id": "Prinplup", "self": untouched } ] }
+            ] } }
+        });
+        let at = DateTime::parse_from_rfc3339("2026-12-13T22:40:00Z").unwrap().with_timezone(&Utc);
+        let open = |answer: &Value| -> Vec<Option<bool>> {
+            track_groups_from(&list, answer, at).iter().map(|g| g.open).collect()
+        };
+        assert_eq!(open(&answer), vec![Some(false), Some(false), Some(true), Some(true)]);
+        let drops = &build(&list, &answer, &mut HashMap::new(), at)[0].time_based_drops;
+        let started: Vec<&str> =
+            drops.iter().filter(|d| d.progress.is_some()).map(|d| d.name.as_str()).collect();
+        assert_eq!(started, vec!["Blastoise"]);
+        answer["currentUser"]["inventory"] = Value::Null;
+        assert_eq!(open(&answer), vec![None; 4], "no inventory in the answer proves nothing");
     }
 
     #[test]

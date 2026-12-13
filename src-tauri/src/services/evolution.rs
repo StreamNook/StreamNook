@@ -82,6 +82,9 @@ pub struct EvolutionLane {
     /// Minutes of the day under way, 0 when none is open.
     #[serde(skip)]
     pub minutes_today: u32,
+    /// Whether Twitch lets this account work on the current stage, when it said.
+    #[serde(skip)]
+    pub open: Option<bool>,
 }
 
 impl EvolutionLane {
@@ -178,19 +181,29 @@ pub(crate) fn build_board(
             let lanes: Vec<EvolutionLane> = lanes
                 .into_iter()
                 .filter_map(|(lane_id, members)| {
-                    let listed: Vec<&TimeBasedDrop> =
-                        members.iter().filter_map(|g| drops.get(g.group_id.as_str()).copied()).collect();
+                    let listed: Vec<(&TimeBasedDrop, Option<bool>)> = members
+                        .iter()
+                        .filter_map(|g| drops.get(g.group_id.as_str()).map(|d| (*d, g.open)))
+                        .collect();
                     if listed.is_empty() {
                         return None;
                     }
-                    let titles: Vec<String> = listed.iter().map(|d| stage_title(d)).collect();
-                    let stage_drops: Vec<&TimeBasedDrop> =
+                    let titles: Vec<String> = listed.iter().map(|(d, _)| stage_title(d)).collect();
+                    let mut ordered: Vec<(&TimeBasedDrop, Option<bool>)> =
                         evolution_order(&titles, |t| badges.base_of.get(&badge_key(t)).cloned())
                             .into_iter()
                             .map(|i| listed[i])
                             .collect();
+                    let current = ordered.iter().position(|(d, _)| !stage(d, badges).earned);
+                    // The stage Twitch has open is the one being worked on,
+                    // whatever the badge copy leaves unsaid about the order.
+                    let opened = ordered.iter().position(|(d, open)| *open == Some(true) && !stage(d, badges).earned);
+                    if let (Some(from), Some(to)) = (current, opened) {
+                        ordered[from..=to].rotate_right(1);
+                    }
+                    let open = current.and_then(|i| ordered[i].1);
+                    let stage_drops: Vec<&TimeBasedDrop> = ordered.iter().map(|(d, _)| *d).collect();
                     let stages: Vec<EvolutionStage> = stage_drops.iter().map(|d| stage(d, badges)).collect();
-                    let current = stages.iter().position(|s| !s.earned);
                     // A line's first stage evolves from a badge the copy names;
                     // every later one from the stage before it, which is earned
                     // by the time it is current.
@@ -202,8 +215,10 @@ pub(crate) fn build_board(
                             image_url: String::new(),
                             owned: false,
                         }));
-                    let blocked_by = match (current, &base) {
-                        (Some(0), Some(b)) if !b.owned => Some(b.title.clone()),
+                    let blocked_by = match (current, &base, open) {
+                        (_, _, Some(true)) => None,
+                        (Some(0), Some(b), _) if !b.owned => Some(b.title.clone()),
+                        (Some(0), None, Some(false)) => Some(UNCONFIRMED_WORDS.to_string()),
                         _ => None,
                     };
                     let minutes_today = current.map_or(0, |i| open_day_minutes(stage_drops[i], now_ms));
@@ -228,17 +243,28 @@ pub(crate) fn build_board(
                         line,
                         day_done,
                         minutes_today,
+                        open,
                     })
                 })
                 .collect();
             if lanes.is_empty() {
                 return None;
             }
+            // Twitch adds a new event's lines to the track of the one before,
+            // so the newest campaign names the track: hiding October's leaves
+            // December's to show.
+            let on_track = || groups.iter().filter(|g| g.track == first.track && g.lane.is_some());
+            let newest = on_track().max_by_key(|g| g.start_at).unwrap_or(first);
+            let next_end = on_track()
+                .filter(|g| lanes.iter().any(|l| l.current.is_some() && g.lane.as_ref() == Some(&l.lane_id)))
+                .map(|g| g.end_at)
+                .min()
+                .unwrap_or(newest.end_at);
             Some(EvolutionTrack {
                 track_id: first.track.clone(),
-                campaign_id: first.campaign_id.clone(),
-                campaign_name: first.campaign_name.clone(),
-                ends_ms: first.end_at.timestamp_millis(),
+                campaign_id: newest.campaign_id.clone(),
+                campaign_name: newest.campaign_name.clone(),
+                ends_ms: next_end.timestamp_millis(),
                 equipped_lane,
                 lanes,
             })
@@ -503,7 +529,7 @@ pub(crate) fn unconfirmed_from(campaigns: &[DropCampaign], groups: &[TrackGroup]
     let board = build_board(campaigns, groups, &HashMap::new(), badges, 0);
     let mut out = HashMap::new();
     for lane in board.tracks.iter().flat_map(|t| &t.lanes) {
-        if lane.current != Some(0) || lane.base.is_some() {
+        if lane.current != Some(0) || lane.base.is_some() || lane.open == Some(true) {
             continue;
         }
         for stage in &lane.stages {
@@ -603,6 +629,9 @@ pub async fn locked_rewards(app: &crate::rt::AppHandle) -> HashMap<String, Strin
 
 /// The words a locked evolution stage shows: "Needs the Gastly badge first".
 pub fn locked_words(needs: &str) -> String {
+    if needs == UNCONFIRMED_WORDS {
+        return format!("Needs {needs}");
+    }
     format!("Needs the {needs} badge first")
 }
 
@@ -631,6 +660,45 @@ pub(crate) fn evolution_order(titles: &[String], base_of: impl Fn(&str) -> Optio
         order.push(next);
     }
     order
+}
+
+/// The one base in a line its badge copy leaves out, worked out from the rest:
+/// Prinplup evolves from Piplup, which is no stage of the line, so Empoleon
+/// evolves from Prinplup. As (title, base). Nothing where the line's start is
+/// unknown or more than one base is missing. Pure.
+pub(crate) fn inferred_bases(
+    campaigns: &[DropCampaign],
+    groups: &[TrackGroup],
+    base_of: impl Fn(&str) -> Option<String>,
+) -> Vec<(String, String)> {
+    let titles: HashMap<&str, String> = campaigns
+        .iter()
+        .flat_map(|c| c.time_based_drops.iter())
+        .map(|d| (d.id.as_str(), stage_title(d)))
+        .collect();
+    let mut lines: HashMap<(&str, &str), Vec<&String>> = HashMap::new();
+    for g in groups {
+        if let (Some(lane), Some(title)) = (g.lane.as_deref(), titles.get(g.group_id.as_str())) {
+            lines.entry((g.track.as_str(), lane)).or_default().push(title);
+        }
+    }
+    lines
+        .into_values()
+        .filter_map(|stages| {
+            let keys: HashSet<String> = stages.iter().map(|t| badge_key(t)).collect();
+            let bases: HashSet<String> = stages.iter().filter_map(|t| base_of(t)).map(|b| badge_key(&b)).collect();
+            let mut missing = stages.iter().filter(|t| base_of(t).is_none());
+            let (Some(title), None) = (missing.next(), missing.next()) else { return None };
+            if bases.is_subset(&keys) || bases.contains(&badge_key(title)) {
+                return None;
+            }
+            let mut last = stages.iter().filter(|t| *t != title && !bases.contains(&badge_key(t)));
+            match (last.next(), last.next()) {
+                (Some(base), None) => Some((title.to_string(), base.to_string())),
+                _ => None,
+            }
+        })
+        .collect()
 }
 
 /// The badge a stage awards, by its reward's name.
@@ -747,13 +815,16 @@ async fn badge_index(app: &crate::rt::AppHandle, campaigns: &[DropCampaign], gro
         .into_iter()
         .collect();
     let catalogue = std::sync::Arc::new(crate::services::badge_standing::load_catalogue().await);
-    let index = index_of(owned.clone(), catalogue.clone()).await;
+    let mut index = index_of(owned.clone(), catalogue.clone()).await;
     let missing: Vec<CatalogueBadge> =
         stages_without_base(campaigns, groups, &index, &catalogue).into_iter().cloned().collect();
-    if missing.is_empty() || !learn_bases(missing).await {
-        return index;
+    if !missing.is_empty() && learn_bases(missing).await {
+        index = index_of(owned, catalogue).await;
     }
-    index_of(owned, catalogue).await
+    for (title, base) in inferred_bases(campaigns, groups, |t| index.base_of.get(&badge_key(t)).cloned()) {
+        index.base_of.insert(badge_key(&title), base);
+    }
+    index
 }
 
 async fn index_of(owned: HashSet<String>, catalogue: std::sync::Arc<Vec<CatalogueBadge>>) -> BadgeIndex {
@@ -790,7 +861,7 @@ async fn index_of(owned: HashSet<String>, catalogue: std::sync::Arc<Vec<Catalogu
 /// line's stages by it, as the board does, since it has no badge copy of its own.
 pub(crate) async fn evolution_bases() -> HashMap<String, String> {
     let catalogue = crate::services::badge_standing::load_catalogue().await;
-    tokio::task::spawn_blocking(move || {
+    let mut bases: HashMap<String, String> = tokio::task::spawn_blocking(move || {
         let metadata = crate::services::badge_standing::load_metadata(&catalogue);
         catalogue
             .iter()
@@ -803,7 +874,14 @@ pub(crate) async fn evolution_bases() -> HashMap<String, String> {
             .collect()
     })
     .await
-    .unwrap_or_default()
+    .unwrap_or_default();
+    let inferred = inferred_bases(
+        &crate::services::reward_drops::cached(),
+        &crate::services::reward_drops::track_groups(),
+        |t| bases.iter().find(|(title, _)| badge_key(title) == badge_key(t)).map(|(_, base)| base.clone()),
+    );
+    bases.extend(inferred);
+    bases
 }
 
 fn cached_selections(tracks: &[String]) -> Option<HashMap<String, String>> {
@@ -1020,10 +1098,12 @@ mod tests {
         TrackGroup {
             campaign_id: "evo".into(),
             campaign_name: "Pokemon Evolutions".into(),
+            start_at: at("2026-10-16T17:00:00Z"),
             end_at: at("2027-01-30T22:59:59.999Z"),
             group_id: id.into(),
             track: if lane.is_some() { TRACK.into() } else { "balls#b".into() },
             lane: lane.map(str::to_string),
+            open: None,
         }
     }
 
@@ -1155,6 +1235,102 @@ mod tests {
         // Earned and waiting to be claimed: watching moves nothing there either.
         let t = three_lines(Some("lane-Slowbro"), [(20, true, true), fresh, fresh]);
         assert_eq!(turn(&t, None, &[]).as_deref(), Some("lane-Golduck"));
+    }
+
+    /// Brandon's account on 2026-12-13: October's Wartortle line finished and
+    /// still equipped, Piplup held, and the holiday event's lines on the same
+    /// track with only Prinplup open. `open`: what Twitch's inventory said.
+    fn holiday(index: &BadgeIndex, open: impl Fn(&str) -> Option<bool>) -> (Vec<DropCampaign>, Vec<TrackGroup>, EvolutionTrack) {
+        let stages = [
+            ("Wartortle", "lane-squirtle"),
+            ("Empoleon", "lane-piplup"),
+            ("Golduck", "lane-psyduck"),
+            ("Prinplup", "lane-piplup"),
+        ];
+        let campaigns = vec![campaign(
+            stages
+                .iter()
+                .map(|(t, _)| {
+                    let own = if *t == "Wartortle" { progress(&format!("g-{t}"), 3, 0, false, true) } else { Value::Null };
+                    stage_drop(&format!("g-{t}"), t, own)
+                })
+                .collect(),
+        )];
+        let groups: Vec<TrackGroup> = stages
+            .iter()
+            .map(|(t, lane)| {
+                let mut g = group(&format!("g-{t}"), Some(lane));
+                if *t != "Wartortle" {
+                    g.campaign_id = "holiday".into();
+                    g.start_at = at("2026-12-10T18:00:00Z");
+                    g.end_at = at("2027-03-02T07:59:59Z");
+                }
+                g.open = if *t == "Wartortle" { Some(true) } else { open(t) };
+                g
+            })
+            .collect();
+        let equipped = HashMap::from([(TRACK.to_string(), "lane-squirtle".to_string())]);
+        let now = at("2026-12-13T22:40:00Z").timestamp_millis();
+        let track = build_board(&campaigns, &groups, &equipped, index, now).tracks.remove(0);
+        (campaigns, groups, track)
+    }
+
+    fn piplup_held() -> BadgeIndex {
+        let mut badges = BadgeIndex::default();
+        for (t, owned) in [("Piplup", true), ("Prinplup", false), ("Empoleon", false), ("Golduck", false), ("Wartortle", true)] {
+            badges.by_title.insert(badge_key(t), (t.into(), format!("https://cdn/{t}"), owned));
+        }
+        badges.base_of.insert(badge_key("Prinplup"), "Piplup".into());
+        badges
+    }
+
+    fn stages_of<'a>(track: &'a EvolutionTrack, lane: &str) -> Vec<&'a str> {
+        let lane = track.lanes.iter().find(|l| l.lane_id == lane).unwrap();
+        lane.stages.iter().map(|s| s.title.as_str()).collect()
+    }
+
+    #[test]
+    fn a_finished_line_gives_way_to_the_one_twitch_has_open() {
+        let open = |t: &str| Some(t == "Prinplup");
+        for badges in [piplup_held(), BadgeIndex::default()] {
+            let (campaigns, groups, t) = holiday(&badges, open);
+            assert_eq!(stages_of(&t, "lane-piplup"), ["Prinplup", "Empoleon"]);
+            let mut locked = locked_from(&campaigns, &groups, &badges);
+            locked.extend(unconfirmed_from(&campaigns, &groups, &badges));
+            assert!(!locked.contains_key("g-Prinplup"));
+            assert_eq!(locked.get("g-Empoleon").map(String::as_str), Some("Prinplup"));
+            assert_eq!(next_up(&t, None, &locked).map(|l| l.lane_id.as_str()), Some("lane-piplup"));
+            let golduck = t.lanes.iter().find(|l| l.lane_id == "lane-psyduck").unwrap();
+            assert!(!golduck.can_equip);
+            assert_eq!(golduck.blocked_by.as_deref(), Some(UNCONFIRMED_WORDS));
+            assert_eq!(locked_words(&locked["g-Golduck"]), "Needs its first form");
+        }
+    }
+
+    #[test]
+    fn a_later_stage_whose_copy_names_no_base_follows_the_one_before_it() {
+        let mut badges = piplup_held();
+        let (campaigns, groups, _) = holiday(&badges, |_| None);
+        let infer = |b: &BadgeIndex| inferred_bases(&campaigns, &groups, |t| b.base_of.get(&badge_key(t)).cloned());
+        assert_eq!(infer(&badges), vec![("Empoleon".to_string(), "Prinplup".to_string())]);
+        badges.base_of.insert(badge_key("Empoleon"), "Prinplup".into());
+        assert!(infer(&badges).is_empty());
+        let (campaigns, groups, t) = holiday(&badges, |_| None);
+        assert_eq!(stages_of(&t, "lane-piplup"), ["Prinplup", "Empoleon"]);
+        let locked = locked_from(&campaigns, &groups, &badges);
+        assert_eq!(locked.get("g-Empoleon").map(String::as_str), Some("Prinplup"));
+        badges.base_of.remove(&badge_key("Prinplup"));
+        assert!(infer(&badges).is_empty(), "a line whose start is unknown is never guessed");
+    }
+
+    #[test]
+    fn a_new_event_on_the_same_track_shows_after_the_old_one_was_hidden() {
+        let (_, _, t) = holiday(&piplup_held(), |t| Some(t == "Prinplup"));
+        assert_eq!(t.campaign_id, "holiday");
+        assert_eq!(t.ends_ms, at("2027-03-02T07:59:59Z").timestamp_millis());
+        let board = || EvolutionBoard { tracks: vec![t.clone()] };
+        assert_eq!(without_closed(board(), &["evo".to_string()]).tracks.len(), 1);
+        assert!(without_closed(board(), &["holiday".to_string()]).tracks.is_empty());
     }
 
     #[test]

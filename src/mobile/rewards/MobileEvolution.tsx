@@ -306,7 +306,7 @@ export function MobileEvolution() {
                 </button>
               </div>
               <p className="text-[11.5px] text-textMuted truncate">
-                {progress ?? (active ? 'Evolving' : 'Pick a Pokémon to evolve · one at a time')}
+                {progress ?? (active && active.current !== null ? 'Evolving' : 'Pick a Pokémon to evolve · one at a time')}
                 {' · ends '}
                 <span className="font-medium text-textSecondary">{endsLabel(track.ends_ms)}</span>
               </p>
