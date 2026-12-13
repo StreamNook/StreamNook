@@ -33,7 +33,8 @@ const PanelChannelList = ({
   value: PanelChannel[];
   onChange: (next: PanelChannel[]) => void;
 }) => {
-  const { followedStreams, loadFollowedStreams } = useAppStore();
+  const followedStreams = useAppStore((s) => s.followedStreams);
+  const loadFollowedStreams = useAppStore((s) => s.loadFollowedStreams);
   const [input, setInput] = useState('');
   const [results, setResults] = useState<ChannelResult[]>([]);
   const [searching, setSearching] = useState(false);

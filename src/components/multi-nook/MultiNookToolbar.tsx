@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useDroppable, useDraggable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import { isGridVisible, usemultiNookStore } from '../../stores/multiNookStore';
@@ -43,7 +44,33 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
   tuck,
   tuckSlideRef,
 }) => {
-  const { slots, addSlot, isChatHidden, toggleChatHidden, toggleMultiNook, resyncAllSlots, isAllMuted, toggleAllMuted, maximizedSlotId, pipOverlaysHidden, togglePipOverlaysHidden } = usemultiNookStore();
+  const {
+    slots,
+    addSlot,
+    isChatHidden,
+    toggleChatHidden,
+    toggleMultiNook,
+    resyncAllSlots,
+    isAllMuted,
+    toggleAllMuted,
+    maximizedSlotId,
+    pipOverlaysHidden,
+    togglePipOverlaysHidden,
+  } = usemultiNookStore(
+    useShallow((s) => ({
+      slots: s.slots,
+      addSlot: s.addSlot,
+      isChatHidden: s.isChatHidden,
+      toggleChatHidden: s.toggleChatHidden,
+      toggleMultiNook: s.toggleMultiNook,
+      resyncAllSlots: s.resyncAllSlots,
+      isAllMuted: s.isAllMuted,
+      toggleAllMuted: s.toggleAllMuted,
+      maximizedSlotId: s.maximizedSlotId,
+      pipOverlaysHidden: s.pipOverlaysHidden,
+      togglePipOverlaysHidden: s.togglePipOverlaysHidden,
+    })),
+  );
   const minimizedSlots = slots.filter(s => s.isMinimized);
   const poppedOutSlots = slots.filter(s => s.poppedOut);
   const visibleCount = slots.filter(isGridVisible).length;
@@ -94,7 +121,12 @@ const MultiNookToolbar: React.FC<MultiNookToolbarProps> = ({
     reset: resetSearch,
     // An offline channel is a tile too: it shows its offline card, keeps its
     // chat, and starts playing when the channel goes live.
-  } = useChannelSearch({ excludeKeys: existingKeys, providers: GRID_PICKER_PROVIDERS, includeOffline: true });
+  } = useChannelSearch({
+    excludeKeys: existingKeys,
+    providers: GRID_PICKER_PROVIDERS,
+    includeOffline: true,
+    active: isSearchOpen,
+  });
 
   // Focus input when the panel opens, and refresh the live-following list so it's
   // current the moment the panel appears.

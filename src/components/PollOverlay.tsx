@@ -29,7 +29,8 @@ interface PollOverlayProps {
 
 const PollOverlay = ({ channelId, stack, previewView }: PollOverlayProps) => {
   const t = useT();
-  const { addToast, currentStream } = useAppStore();
+  const addToast = useAppStore((s) => s.addToast);
+  const currentStream = useAppStore((s) => s.currentStream);
   const currentChannelId = previewView ? undefined : channelId || currentStream?.user_id;
 
   const pollsStartCollapsed = useVoteCardWaits('polls');

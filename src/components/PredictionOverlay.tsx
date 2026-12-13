@@ -52,7 +52,8 @@ const RESULT_STYLES: Record<ResultView['tone'], string> = {
 
 const PredictionOverlay = ({ channelId, channelLogin, stack, previewView, previewBet }: PredictionOverlayProps) => {
   const t = useT();
-  const { addToast, currentStream } = useAppStore();
+  const addToast = useAppStore((s) => s.addToast);
+  const currentStream = useAppStore((s) => s.currentStream);
   const currentChannelId = previewView ? undefined : channelId || currentStream?.user_id;
   const currentChannelLogin = previewView ? undefined : channelLogin || currentStream?.user_login;
 

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState, useCallback, useEffect, useRef } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { motion, AnimatePresence, type Transition } from 'framer-motion';
 import {
     Check,
@@ -201,7 +202,16 @@ const SetupWizard = ({ isOpen, onClose }: SetupWizardProps) => {
     const youtubeOffered = usePlatformAccountStore((s) => s.youtube.canSignIn);
     const tiktokOffered = usePlatformAccountStore((s) => s.tiktok.canSignIn);
 
-    const { addToast, settings, updateSettings, isAuthenticated, checkAuthStatus, loginToTwitch } = useAppStore();
+    const { addToast, settings, updateSettings, isAuthenticated, checkAuthStatus, loginToTwitch } = useAppStore(
+        useShallow((s) => ({
+          addToast: s.addToast,
+          settings: s.settings,
+          updateSettings: s.updateSettings,
+          isAuthenticated: s.isAuthenticated,
+          checkAuthStatus: s.checkAuthStatus,
+          loginToTwitch: s.loginToTwitch,
+        })),
+    );
     const unlistenRefs = useRef<Array<() => void>>([]);
     const [hasSwiped, setHasSwiped] = useState(false);
 

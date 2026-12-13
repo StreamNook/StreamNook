@@ -241,6 +241,8 @@ export interface ChannelSearchOptions {
   /** Also suggest offline favorites and follows (chat pickers: offline chat
    *  is the same room). Off for surfaces that need something to watch. */
   includeOffline?: boolean;
+  /** False while the picker is closed: no list is built for a surface nobody sees. */
+  active?: boolean;
 }
 
 /**
@@ -258,7 +260,12 @@ export interface ChannelSearchOptions {
  * composite is exactly the kind of change that must not compile until every
  * caller has been looked at.
  */
-export function useChannelSearch({ excludeKeys, providers = ['twitch'], includeOffline = false }: ChannelSearchOptions) {
+export function useChannelSearch({
+  excludeKeys,
+  providers = ['twitch'],
+  includeOffline = false,
+  active = true,
+}: ChannelSearchOptions) {
   const followedStreams = useAppStore((s) => s.followedStreams);
   const favoriteChannels = useAppStore((s) => (includeOffline ? s.settings.favorite_channels : undefined));
   const offlineFollows = useAppStore((s) => (includeOffline ? s.offlineFollowedChannels : undefined));
@@ -292,16 +299,17 @@ export function useChannelSearch({ excludeKeys, providers = ['twitch'], includeO
   // app-local and live in followsStore, because those platforms expose no
   // followed-channels API to us. Both feed one list.
   const followingItems = useMemo(() => {
+    if (!active) return [];
     const twitch = wantsTwitch ? followedStreams.map(streamToItem) : [];
     const others = Object.values(providerLive)
       .filter((row) => row.is_live && providerSig.split(',').includes(row.provider))
       .sort((a, b) => b.viewer_count - a.viewer_count)
       .map(streamToItem);
     return filterFollowing([...twitch, ...others], excludeKeys, query);
-  }, [followedStreams, providerLive, providerSig, wantsTwitch, excludeKeys, query]);
+  }, [active, followedStreams, providerLive, providerSig, wantsTwitch, excludeKeys, query]);
 
   const offlineItems = useMemo(() => {
-    if (!includeOffline) return [];
+    if (!active || !includeOffline) return [];
     // Everything live anywhere we know of, so a favorite that went live is
     // never offered as offline.
     const liveKeys = new Set<string>([
@@ -318,7 +326,7 @@ export function useChannelSearch({ excludeKeys, providers = ['twitch'], includeO
       query,
       providers: providerSig.split(',') as ProviderId[],
     });
-  }, [includeOffline, followedStreams, providerLive, favoritesLive, favoriteChannels, offlineFollows, lastBroadcasts, excludeKeys, query, providerSig]);
+  }, [active, includeOffline, followedStreams, providerLive, favoritesLive, favoriteChannels, offlineFollows, lastBroadcasts, excludeKeys, query, providerSig]);
 
   const searchItems = useMemo(() => {
     const followingKeys = new Set([...followingItems, ...offlineItems].map(itemKey));
