@@ -236,6 +236,73 @@ export function diagnoseLookIssues(
   return issues;
 }
 
+const choiceWorn = <T>(choice: ClosetChoice<T>, known: boolean, worn: T | null, same: (a: T, b: T) => boolean) =>
+  choice.mode === 'keep' || (known && (choice.mode === 'clear' ? worn === null : worn !== null && same(choice.value, worn)));
+
+const choicesMade = (look: CosmeticLook): number =>
+  [look.twitchBadge, look.seventvBadge, look.seventvPaint, look.chatColor, look.streamnookBadge].filter(
+    (choice) => choice.mode !== 'keep',
+  ).length;
+
+/** Whether everything this look sets is what the person wears now. */
+export function isWearingLook(
+  look: CosmeticLook,
+  ext: ExternalPickerView | null,
+  sn: StreamNookPickerView | null,
+): boolean {
+  if (choicesMade(look) === 0) return false;
+  const on7tv = Boolean(ext?.seventv_signed_in);
+  const paint = ext?.paints.find((p) => p.worn);
+  const badge = ext?.seventv_badges.find((b) => b.worn);
+  const twitch = ext?.twitch_selectable.find((b) => b.is_selected);
+  const member = sn && !sn.badge_hidden ? sn.badges.find((b) => b.worn) : undefined;
+  const sameId = (a: ClosetSeventvCosmetic, b: ClosetSeventvCosmetic) => a.id === b.id;
+  return (
+    choiceWorn(look.seventvPaint, on7tv, paint ? { id: paint.id } : null, sameId) &&
+    choiceWorn(look.seventvBadge, on7tv, badge ? { id: badge.badge.id } : null, sameId) &&
+    choiceWorn(
+      look.twitchBadge,
+      Boolean(ext),
+      twitch ? { setId: twitch.id, version: twitch.version } : null,
+      (a, b) => a.setId === b.setId && a.version === b.version,
+    ) &&
+    choiceWorn(
+      look.chatColor,
+      Boolean(ext),
+      ext?.chat_color || null,
+      (a, b) => normalizeTwitchChatColor(a) === normalizeTwitchChatColor(b),
+    ) &&
+    choiceWorn(look.streamnookBadge, Boolean(sn), member?.slug ?? null, (a, b) => a === b)
+  );
+}
+
+/** The look worn now. Of several that fit, the one that says the most about it. */
+export function wornLookId(
+  looks: readonly CosmeticLook[],
+  ext: ExternalPickerView | null,
+  sn: StreamNookPickerView | null,
+): string | null {
+  let best: CosmeticLook | null = null;
+  for (const look of looks) {
+    if (isWearingLook(look, ext, sn) && (!best || choicesMade(look) > choicesMade(best))) best = look;
+  }
+  return best?.id ?? null;
+}
+
+/** A name for the look worn now, for anyone who saves it without typing one. */
+export function suggestLookName(looks: readonly CosmeticLook[], ext: ExternalPickerView | null): string {
+  const base = (
+    ext?.paints.find((p) => p.worn)?.name ||
+    ext?.seventv_badges.find((b) => b.worn)?.badge.title ||
+    ext?.twitch_selectable.find((b) => b.is_selected)?.title ||
+    'My look'
+  ).slice(0, 36);
+  const taken = new Set(looks.map((look) => look.name));
+  let name = base;
+  for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
+  return name;
+}
+
 export function buildQuickSeventvBadgeSelection(
   nextId: string | null,
   entry: ExternalPickerView['seventv_badges'][number] | null,

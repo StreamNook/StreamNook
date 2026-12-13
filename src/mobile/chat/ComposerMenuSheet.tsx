@@ -470,7 +470,7 @@ export const ComposerMenuSheet: React.FC<Props> = ({
             icon={<Palette size={ICON} className="text-textSecondary" />}
             trailing={<CaretRight size={16} className="text-textMuted" />}
           >
-            Chat identity & Closet
+            Closet and badges
           </GroupRow>
         )}
 

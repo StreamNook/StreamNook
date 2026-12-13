@@ -17,6 +17,7 @@ import {
   MAX_CLOSET_LOOKS,
   twitchChatColorHex,
   useCosmeticsClosetStore,
+  wornLookId,
 } from '../../stores/cosmeticsClosetStore';
 import { computePaintStyle } from '../../services/seventvService';
 import { useAppStore } from '../../stores/AppStore';
@@ -390,6 +391,7 @@ export const CosmeticsScreen: React.FC = () => {
   const currentColor = ext?.named_colors.find((c) => c.hex.toLowerCase() === chatHex);
   const previewBadges = wornPreviewBadges(sn, ext);
   const closetLooks = useCosmeticsClosetStore((s) => s.looks);
+  const wornClosetId = wornLookId(closetLooks, ext, sn);
   const applyingLookId = useCosmeticsClosetStore((s) => s.applyingLookId);
   const shadowMode = useAppStore((s) => s.settings.cosmetics?.paint_shadows) ?? 'all';
   const [savingClosetOpen, setSavingClosetOpen] = useState(false);
@@ -554,7 +556,10 @@ export const CosmeticsScreen: React.FC = () => {
                         ? `${look.name} (${uniqueWarnings.join(', ')})`
                         : look.name
                     }
-                    className="inline-flex min-h-[44px] max-w-[180px] shrink-0 items-center gap-1.5 rounded-full border border-borderSubtle bg-tertiary px-3 text-xs font-semibold disabled:opacity-50"
+                    aria-pressed={look.id === wornClosetId}
+                    className={`inline-flex min-h-[44px] max-w-[180px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold disabled:opacity-50 ${
+                      look.id === wornClosetId ? 'border-accent bg-accent/15' : 'border-borderSubtle bg-tertiary'
+                    }`}
                   >
                     {busy ? (
                       <CircleNotch size={13} className="shrink-0 animate-spin text-accent-on-surface" aria-hidden />

@@ -75,6 +75,8 @@ import { isYouTubeChannelId, parseChannelInput, parseTikTokLink } from './parseC
 import { lookupError, resolveKickSlug, resolveYouTubeIdentifier } from '../services/channelLookup';
 import { switchActiveChatProfile } from '../stores/chatProfileStore';
 import { getProfilesList, summarizeChatProfile } from './chatProfiles';
+import { ensureCosmeticsClosetStarted, useCosmeticsClosetStore } from '../stores/cosmeticsClosetStore';
+import { wearLook } from './closetActions';
 
 const LANGUAGE_KEYWORDS = 'language langue idioma sprache português portugues 言語 locale';
 const LOCALE_ALIASES: Record<string, string> = {
@@ -112,6 +114,19 @@ function buildChatProfileQuickActions(): PaletteItem[] {
     });
   }
   return items;
+}
+
+function buildClosetQuickActions(): PaletteItem[] {
+  ensureCosmeticsClosetStarted();
+  return useCosmeticsClosetStore.getState().looks.map((look) => ({
+    id: `qa.closet.${look.id}`,
+    section: 'Quick Actions',
+    title: `Wear look: ${look.name}`,
+    subtitle: 'Badges, paint and name color from your Closet',
+    keywords: `closet look outfit badge paint color wear switch ${look.name.toLowerCase()}`,
+    icon: { kind: 'lucide', name: 'sparkles' },
+    run: () => void wearLook(look),
+  }));
 }
 
 function buildLanguageQuickActions(): PaletteItem[] {
@@ -702,6 +717,7 @@ function buildQuickActions(queueCount: number): PaletteItem[] {
     },
     ...buildLanguageQuickActions(),
     ...buildChatProfileQuickActions(),
+    ...buildClosetQuickActions(),
   );
 
   items.push(

@@ -538,7 +538,7 @@ export const SETTINGS_INDEX: SettingsIndexEntry[] = [
     section: 'Chat Header',
     sectionId: 'settings-section-chat-header',
     title: 'Show the bar',
-    description: 'Show or hide the bar above chat (the chat header), choose what is on it and drag it in order: linked chats, look and filter, viewers, pinned message, translate, search, pop out.'
+    description: 'Show or hide the bar above chat (the chat header), choose what is on it and drag it in order: linked chats, look and filter, chat profile, closet, viewers, pinned message, translate, search, pop out.'
   },
   {
     tab: 'Chat',

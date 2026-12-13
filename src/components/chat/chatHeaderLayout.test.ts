@@ -42,12 +42,12 @@ describe('the bar above chat', () => {
 
   it('lists every widget, the hidden ones where they normally sit', () => {
     expect(chatHeaderRows(DEFAULT_CHAT_HEADER)).toEqual([
-      'platforms', 'viewers', 'look', 'pinned', 'translate', 'search', 'popout',
+      'platforms', 'viewers', 'look', 'profile', 'closet', 'pinned', 'translate', 'search', 'popout',
     ]);
     expect(chatHeaderRows(['popout', 'viewers'])).toEqual([
-      'platforms', 'popout', 'viewers', 'look', 'pinned', 'translate', 'search',
+      'platforms', 'popout', 'viewers', 'look', 'profile', 'closet', 'pinned', 'translate', 'search',
     ]);
-    expect(chatHeaderRows([])).toHaveLength(7);
+    expect(chatHeaderRows([])).toHaveLength(9);
   });
 
   it('ships as three capsules, so the buttons read as one set', () => {

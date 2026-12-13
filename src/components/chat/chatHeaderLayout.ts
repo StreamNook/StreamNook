@@ -3,7 +3,9 @@
 export const CHAT_HEADER_WIDGETS = {
   platforms: { name: 'Linked chats', about: 'Chats from other platforms' },
   viewers: { name: 'Viewers', about: 'How many are watching, and who' },
-  look: { name: 'Look and filter', about: 'Your badges, chat profile and filters' },
+  look: { name: 'Look and filter', about: 'Your closet, chat profile and filters' },
+  profile: { name: 'Chat profile', about: 'Switch how chat looks in one press' },
+  closet: { name: 'Closet', about: 'Switch badges, paint and name color' },
   pinned: { name: 'Pinned message', about: 'Only there while a message is pinned' },
   translate: { name: 'Translate', about: 'Read this chat in your language' },
   search: { name: 'Search', about: 'Find a message or a person' },
@@ -52,6 +54,8 @@ type Kind = 'buttons' | 'numbers' | 'own';
 const KIND: Record<ChatHeaderPart, Kind> = {
   platforms: 'own',
   look: 'buttons',
+  profile: 'buttons',
+  closet: 'buttons',
   viewers: 'numbers',
   uptime: 'numbers',
   pinned: 'buttons',

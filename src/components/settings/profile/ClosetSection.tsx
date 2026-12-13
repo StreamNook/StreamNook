@@ -21,6 +21,8 @@ import {
   diagnoseLookIssues,
   ensureCosmeticsClosetStarted,
   formatClosetApplySummary,
+  suggestLookName,
+  wornLookId,
   MAX_CLOSET_LOOKS,
   NAMED_TWITCH_CHAT_COLORS,
   normalizeTwitchChatColor,
@@ -33,6 +35,7 @@ import {
 } from '../../../stores/cosmeticsClosetStore';
 import { computePaintStyle } from '../../../services/seventvService';
 import { useNameColorAdjust } from '../../../hooks/useNameColor';
+import { deleteLookWithUndo } from '../../../utils/closetActions';
 import { Tooltip } from '../../ui/Tooltip';
 import type { ExternalPickerView, StreamNookPickerView } from '../../../types/profileView';
 
@@ -68,12 +71,14 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
     [ext, adjustNameColor],
   );
 
+  const wornId = wornLookId(looks, ext, sn);
+  const suggestedName = suggestLookName(looks, ext);
+
   const handleSaveCurrent = async () => {
-    const trimmed = newName.trim();
-    if (!trimmed || savingNew) return;
+    if (savingNew) return;
     setSavingNew(true);
     try {
-      const draft = buildLookFromPickerState(trimmed, ext, sn, { isMember });
+      const draft = buildLookFromPickerState(newName.trim() || suggestedName, ext, sn, { isMember });
       await useCosmeticsClosetStore.getState().saveLook(draft);
       setNewName('');
       useAppStore.getState().addToast(`Saved "${draft.name}" to your Closet.`, 'success');
@@ -132,20 +137,8 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
   };
 
   const handleDelete = async (look: CosmeticLook) => {
-    try {
-      await useCosmeticsClosetStore.getState().deleteLook(look.id);
-      if (editing?.id === look.id) setEditing(null);
-      useAppStore.getState().addToast(`Deleted '${look.name}'`, 'info', {
-        label: 'Undo',
-        onClick: () => {
-          void useCosmeticsClosetStore.getState().saveLook(look).catch((err) => {
-            useAppStore.getState().addToast(String(err), 'error');
-          });
-        },
-      });
-    } catch (err) {
-      useAppStore.getState().addToast(String(err), 'error');
-    }
+    if (editing?.id === look.id) setEditing(null);
+    await deleteLookWithUndo(look);
   };
 
   const handleSaveEdit = async () => {
@@ -177,7 +170,7 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
           </span>
         </div>
         <p className="text-xs text-textSecondary">
-          Save badge, paint, and color presets to swap your chat look in one click.
+          Save your badges, paint and name color as a look, then switch between looks in one press.
         </p>
       </div>
 
@@ -193,14 +186,14 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
           maxLength={40}
-          placeholder="Name your current look (e.g. Cozy, Raid Night)..."
+          placeholder={suggestedName}
           aria-label="Save current look name"
           disabled={looks.length >= MAX_CLOSET_LOOKS}
           className="min-w-0 flex-1 rounded-lg border border-borderSubtle bg-textPrimary/[0.04] px-3 py-1.5 text-xs text-textPrimary placeholder:text-textMuted focus:border-accent/60 focus:outline-none"
         />
         <button
           type="submit"
-          disabled={!newName.trim() || savingNew || looks.length >= MAX_CLOSET_LOOKS}
+          disabled={savingNew || looks.length >= MAX_CLOSET_LOOKS}
           className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/15 px-3 text-xs font-semibold text-accent-on-surface transition-colors hover:bg-accent/25 disabled:cursor-not-allowed disabled:border-borderSubtle disabled:bg-textPrimary/[0.05] disabled:text-textMuted disabled:opacity-75"
         >
           {savingNew ? (
@@ -208,7 +201,7 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
           ) : (
             <FloppyDisk size={13} weight="bold" aria-hidden />
           )}
-          Save current look
+          Save this look
         </button>
       </form>
 
@@ -314,14 +307,17 @@ export function ClosetSection({ userId, login, ext, sn, isMember, onApplied }: C
                       type="button"
                       disabled={Boolean(applyingLookId)}
                       onClick={() => void handleApply(look)}
-                      className="inline-flex h-7 items-center gap-1 rounded-md border border-accent/40 bg-accent/15 px-2.5 text-xs font-semibold text-accent-on-surface transition-colors hover:bg-accent/25 disabled:opacity-50"
+                      aria-pressed={look.id === wornId}
+                      className={`inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs font-semibold text-accent-on-surface transition-colors disabled:opacity-50 ${
+                        look.id === wornId ? 'border-transparent' : 'border-accent/40 bg-accent/15 hover:bg-accent/25'
+                      }`}
                     >
                       {busy ? (
                         <CircleNotch size={12} className="animate-spin" aria-hidden />
                       ) : (
-                        <Check size={12} weight="bold" aria-hidden />
+                        look.id === wornId && <Check size={12} weight="bold" aria-hidden />
                       )}
-                      Apply
+                      {look.id === wornId ? 'Wearing' : 'Wear'}
                     </button>
                     <Tooltip content="Edit look" side="top">
                       <button

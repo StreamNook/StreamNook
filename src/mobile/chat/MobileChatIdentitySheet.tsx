@@ -2,31 +2,18 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import {
-  ArrowSquareOut,
-  Check,
-  CircleNotch,
-  FloppyDisk,
-  MagnifyingGlass,
-  Prohibit,
-  Trash,
-  WarningCircle,
-} from 'phosphor-react';
+import { ArrowSquareOut, MagnifyingGlass, Prohibit } from 'phosphor-react';
 import { MobileSheet } from '../ui/MobileSheet';
 import { useAppStore } from '../../stores/AppStore';
 import {
-  buildLookFromPickerState,
   buildQuickSeventvBadgeSelection,
-  diagnoseLookIssues,
   ensureCosmeticsClosetStarted,
-  formatClosetApplySummary,
-  MAX_CLOSET_LOOKS,
   NAMED_TWITCH_CHAT_COLORS,
   normalizeTwitchChatColor,
   twitchChatColorHex,
   useCosmeticsClosetStore,
-  type CosmeticLook,
 } from '../../stores/cosmeticsClosetStore';
+import { ClosetLooks } from '../../components/chat/ClosetLooks';
 import { usePicksStore } from '../profile/picksStore';
 import { applyLocalCosmeticSelection } from '../../services/cosmeticsCache';
 import { computePaintStyle } from '../../services/seventvService';
@@ -51,8 +38,6 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
   onManageInEditProfile,
 }) => {
   const [tab, setTab] = useState<'closet' | 'swap'>('closet');
-  const [newLookName, setNewLookName] = useState('');
-  const [saving, setSaving] = useState(false);
   const [swapQuery, setSwapQuery] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const pendingManageRef = useRef(false);
@@ -60,7 +45,6 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
   const currentUser = useAppStore((s) => s.currentUser);
   const shadowMode = useAppStore((s) => s.settings.cosmetics?.paint_shadows) ?? 'all';
   const looks = useCosmeticsClosetStore((s) => s.looks);
-  const applyingLookId = useCosmeticsClosetStore((s) => s.applyingLookId);
   const ext = usePicksStore((s) => s.ext);
   const sn = usePicksStore((s) => s.sn);
 
@@ -114,46 +98,6 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
     if (!filterTerm) return list;
     return list.filter((p) => p.name.toLowerCase().includes(filterTerm));
   }, [ext, filterTerm]);
-
-  const handleSaveCurrent = async () => {
-    const trimmed = newLookName.trim();
-    if (!trimmed || saving) return;
-    setSaving(true);
-    try {
-      const draft = buildLookFromPickerState(trimmed, ext, sn);
-      await useCosmeticsClosetStore.getState().saveLook(draft);
-      setNewLookName('');
-      useAppStore.getState().addToast(`Saved "${draft.name}" to your Closet.`, 'success');
-    } catch (err) {
-      useAppStore.getState().addToast(String(err), 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleApplyLook = async (look: CosmeticLook) => {
-    if (!userId || applyingLookId) return;
-    try {
-      const res = await useCosmeticsClosetStore.getState().applyLook(look.id, userId, login);
-      const summary = formatClosetApplySummary(res);
-      useAppStore
-        .getState()
-        .addToast(
-          summary.message,
-          summary.kind === 'error' ? 'error' : summary.kind === 'warning' ? 'warning' : 'success',
-        );
-    } catch (err) {
-      useAppStore.getState().addToast(String(err), 'error');
-    }
-  };
-
-  const handleDeleteLook = async (look: CosmeticLook) => {
-    try {
-      await useCosmeticsClosetStore.getState().deleteLook(look.id);
-    } catch (err) {
-      useAppStore.getState().addToast(String(err), 'error');
-    }
-  };
 
   const handleQuickTwitchBadge = async (badge: ChatIdentityBadge) => {
     if (!ext || badge.is_selected || busyKey) return;
@@ -265,7 +209,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
           onManageInEditProfile?.();
         }
       }}
-      title="Chat identity & Closet"
+      title="Closet and badges"
       maxHeightFraction={0.82}
     >
       <div className="space-y-3 px-4 pb-5">
@@ -279,7 +223,7 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
 
         <div
           role="tablist"
-          aria-label="Chat identity sections"
+          aria-label="Change your look"
           className="grid grid-cols-2 gap-1 rounded-xl border border-borderSubtle bg-textPrimary/[0.04] p-1"
         >
           <button
@@ -306,145 +250,13 @@ export const MobileChatIdentitySheet: React.FC<MobileChatIdentitySheetProps> = (
                 : 'text-textSecondary'
             }`}
           >
-            Quick Swap
+            One at a time
           </button>
         </div>
 
         {tab === 'closet' ? (
           <div className="space-y-3">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleSaveCurrent();
-              }}
-              className="flex items-center gap-2"
-            >
-              <input
-                type="text"
-                value={newLookName}
-                onChange={(e) => setNewLookName(e.target.value)}
-                maxLength={40}
-                placeholder="Save current look..."
-                aria-label="New look name"
-                disabled={looks.length >= MAX_CLOSET_LOOKS}
-                className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-borderSubtle bg-textPrimary/[0.04] px-3 text-sm text-textPrimary placeholder:text-textMuted focus:border-accent/60 focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={!newLookName.trim() || saving || looks.length >= MAX_CLOSET_LOOKS}
-                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/15 px-3.5 text-sm font-semibold text-accent-on-surface disabled:opacity-45"
-              >
-                {saving ? (
-                  <CircleNotch size={16} className="animate-spin" aria-hidden />
-                ) : (
-                  <FloppyDisk size={16} weight="bold" aria-hidden />
-                )}
-                Save
-              </button>
-            </form>
-
-            {looks.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-borderSubtle px-4 py-6 text-center text-sm text-textMuted">
-                Save your active badges, paint, and chat color as a 1-tap look.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {looks.map((look) => {
-                  const issues = diagnoseLookIssues(look, ext, sn);
-                  const uniqueWarnings = [...new Set(issues.map((i) => i.label))];
-                  const busy = applyingLookId === look.id;
-                  const paintVal = look.seventvPaint.mode === 'set' ? look.seventvPaint.value : null;
-                  const lookPaint = paintVal
-                    ? ext?.paints.find((p) => p.id === paintVal.id) ?? null
-                    : null;
-                  const lookColorHex =
-                    look.chatColor.mode === 'set'
-                      ? twitchChatColorHex(look.chatColor.value) ?? activeColorHex
-                      : activeColorHex;
-                  const twVal = look.twitchBadge.mode === 'set' ? look.twitchBadge.value : null;
-                  const twUrl = twVal
-                    ? twVal.imageUrl ||
-                      ext?.twitch_selectable.find(
-                        (b) => b.id === twVal.setId && b.version === twVal.version,
-                      )?.image_url
-                    : undefined;
-                  const stvVal = look.seventvBadge.mode === 'set' ? look.seventvBadge.value : null;
-                  const stvBadgeUrl = stvVal
-                    ? stvVal.imageUrl ||
-                      ext?.seventv_badges.find((b) => b.badge.id === stvVal.id)?.badge.url
-                    : undefined;
-                  const snSlug = look.streamnookBadge.mode === 'set' ? look.streamnookBadge.value : null;
-                  const snBadgeUrl = snSlug
-                    ? sn?.badges.find((b) => b.slug === snSlug)?.image_url
-                    : undefined;
-
-                  return (
-                    <div
-                      key={look.id}
-                      className="flex items-center gap-2 rounded-xl border border-borderSubtle bg-textPrimary/[0.03] px-3 py-2.5"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          {twUrl && <img src={twUrl} alt="" className="h-4 w-4 shrink-0 object-contain" />}
-                          {stvBadgeUrl && (
-                            <img src={stvBadgeUrl} alt="" className="h-4 w-4 shrink-0 object-contain" />
-                          )}
-                          {snBadgeUrl && (
-                            <img src={snBadgeUrl} alt="" className="h-4 w-4 shrink-0 object-contain" />
-                          )}
-                          <span
-                            className="min-w-0 truncate text-sm font-semibold"
-                            style={
-                              lookPaint
-                                ? computePaintStyle(lookPaint.def as never, lookColorHex, shadowMode)
-                                : { color: lookColorHex }
-                            }
-                          >
-                            {look.name}
-                          </span>
-                        </div>
-                        {uniqueWarnings.length > 0 && (
-                          <div className="mt-1 flex flex-wrap gap-1">
-                            {uniqueWarnings.map((warn) => (
-                              <span
-                                key={warn}
-                                className={`inline-flex items-center gap-1 rounded-full border border-warning/35 bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning ${LIGHT_WARN}`}
-                              >
-                                <WarningCircle size={11} weight="bold" aria-hidden />
-                                {warn}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        disabled={Boolean(applyingLookId)}
-                        onClick={() => void handleApplyLook(look)}
-                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-accent/40 bg-accent/15 px-3 text-xs font-semibold text-accent-on-surface disabled:opacity-50"
-                      >
-                        {busy ? (
-                          <CircleNotch size={14} className="animate-spin" aria-hidden />
-                        ) : (
-                          <Check size={14} weight="bold" aria-hidden />
-                        )}
-                        Apply
-                      </button>
-
-                      <button
-                        type="button"
-                        aria-label={`Delete ${look.name}`}
-                        onClick={() => void handleDeleteLook(look)}
-                        className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl text-textMuted active:bg-error/10 active:text-error"
-                      >
-                        <Trash size={17} aria-hidden />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            <ClosetLooks userId={userId} login={login} displayName={displayName} fallbackColor={activeColorHex} size="touch" />
 
             {onManageInEditProfile && (
               <button

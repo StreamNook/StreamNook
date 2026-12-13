@@ -88,13 +88,13 @@ describe('ChatIdentityPopover', () => {
       root.render(<ChatIdentityPopover />);
     });
 
-    const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Chat identity and Closet"]')!;
+    const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Closet and badges"]')!;
     await act(async () => {
       trigger.click();
     });
 
     usePicksStore.setState({ ext: null });
-    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Chat identity and Closet"]')!;
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Closet and badges"]')!;
     const input = dialog.querySelector<HTMLInputElement>('input[aria-label="New look name"]')!;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
 
@@ -122,7 +122,7 @@ describe('ChatIdentityPopover', () => {
 
     expect(deleteLookSpy).toHaveBeenCalledWith(savedDraft.id);
     expect(addToastSpy).toHaveBeenCalledWith(
-      "Deleted 'Cozy'",
+      'Deleted "Cozy"',
       'info',
       expect.objectContaining({ label: 'Undo' }),
     );
@@ -141,16 +141,16 @@ describe('ChatIdentityPopover', () => {
       root.render(<ChatIdentityPopover />);
     });
 
-    const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Chat identity and Closet"]')!;
+    const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Closet and badges"]')!;
     const focusSpy = vi.spyOn(trigger, 'focus');
 
     await act(async () => {
       trigger.click();
     });
 
-    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Chat identity and Closet"]')!;
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Closet and badges"]')!;
     const swapTab = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button[role="tab"]')).find(
-      (b) => b.textContent?.includes('Quick Swap'),
+      (b) => b.textContent?.includes('One at a time'),
     )!;
     await act(async () => {
       swapTab.click();
@@ -177,7 +177,7 @@ describe('ChatIdentityPopover', () => {
     await act(async () => {
       trigger.click();
     });
-    const reopened = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Chat identity and Closet"]')!;
+    const reopened = document.body.querySelector<HTMLElement>('[role="dialog"][aria-label="Closet and badges"]')!;
     const reopenedInput = reopened.querySelector<HTMLInputElement>('input[aria-label="Search badges and paints"]')!;
     expect(reopenedInput.value).toBe('');
 

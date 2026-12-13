@@ -320,7 +320,7 @@ export function summarizeChatProfile(
   if (ov.show_badges === false) parts.push('Hide badges');
   else if (ov.show_badges === true) parts.push('Show badges');
   if (ov.hide_bots === true) parts.push('Hide bots');
-  if (ov.hide_commands === true) parts.push('Hide cmds');
+  if (ov.hide_commands === true) parts.push('Hide commands');
   if (ov.repeat_mode === 'collapse') parts.push('Collapse repeats');
   else if (ov.repeat_mode === 'label') parts.push('Label repeats');
   else if (ov.repeat_mode === 'off') parts.push('No repeat collapse');

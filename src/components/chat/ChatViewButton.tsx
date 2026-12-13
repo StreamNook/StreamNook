@@ -1,7 +1,7 @@
 // How your chat looks, behind one button: your name and badges, the chat profile and the
 // filter. Each row opens the same panel its own button opens elsewhere, from here.
 import { useRef, useState, type ReactNode } from 'react';
-import { BookmarkSimple, Funnel, Palette, SlidersHorizontal } from 'phosphor-react';
+import { BookmarkSimple, CoatHanger, Funnel, SlidersHorizontal } from 'phosphor-react';
 import ChatHeaderMenu, { type ChatHeaderMenuItem } from './ChatHeaderMenu';
 import { useChatProfileControl } from './chatProfileContextStore';
 import { useAppStore } from '../../stores/AppStore';
@@ -11,7 +11,7 @@ import type { PopoverControl } from './usePopoverTrigger';
 export type LookPanel = 'identity' | 'profiles' | 'filter';
 
 const ROWS: Record<LookPanel, Pick<ChatHeaderMenuItem, 'icon' | 'label'>> = {
-  identity: { icon: <Palette size={15} />, label: 'Name and badges' },
+  identity: { icon: <CoatHanger size={15} />, label: 'Closet and badges' },
   profiles: { icon: <BookmarkSimple size={15} />, label: 'Chat profile' },
   filter: { icon: <Funnel size={15} />, label: 'Filter' },
 };
@@ -45,7 +45,7 @@ export default function ChatViewButton({
       <ChatHeaderMenu
         items={items}
         label={['Look and filter', ...items.flatMap((item) => item.note ?? [])].join(' \u00b7 ')}
-        name="Look and filter: name and badges, chat profile, filter"
+        name="Look and filter: closet and badges, chat profile, filter"
         icon={<SlidersHorizontal size={14} weight="bold" aria-hidden />}
         lit={items.some((item) => item.active)}
         onOpen={() => setShown(null)}

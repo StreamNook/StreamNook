@@ -4,32 +4,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
-import {
-  ArrowSquareOut,
-  Check,
-  CircleNotch,
-  FloppyDisk,
-  MagnifyingGlass,
-  Palette,
-  Prohibit,
-  Trash,
-  WarningCircle,
-  X,
-} from 'phosphor-react';
+import { ArrowSquareOut, CoatHanger, MagnifyingGlass, Prohibit, X } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import {
-  buildLookFromPickerState,
   buildQuickSeventvBadgeSelection,
-  diagnoseLookIssues,
   ensureCosmeticsClosetStarted,
-  formatClosetApplySummary,
-  MAX_CLOSET_LOOKS,
   NAMED_TWITCH_CHAT_COLORS,
   normalizeTwitchChatColor,
   twitchChatColorHex,
   useCosmeticsClosetStore,
-  type CosmeticLook,
 } from '../../stores/cosmeticsClosetStore';
+import { ClosetLooks } from './ClosetLooks';
 import { usePicksStore } from '../../mobile/profile/picksStore';
 import { applyLocalCosmeticSelection } from '../../services/cosmeticsCache';
 import { computePaintStyle } from '../../services/seventvService';
@@ -70,8 +55,6 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
   const [tab, setTab] = useState<'closet' | 'swap'>('closet');
   const [coords, setCoords] = useState<PopoverCoords>({ top: 48, left: 8 });
   const { open, setOpen, triggerRef } = usePopoverTrigger(control, (from) => setCoords(computeCoords(from)));
-  const [newLookName, setNewLookName] = useState('');
-  const [saving, setSaving] = useState(false);
   const [swapQuery, setSwapQuery] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -79,7 +62,6 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
   const currentUser = useAppStore((s) => s.currentUser);
   const shadowMode = useAppStore((s) => s.settings.cosmetics?.paint_shadows) ?? 'all';
   const looks = useCosmeticsClosetStore((s) => s.looks);
-  const applyingLookId = useCosmeticsClosetStore((s) => s.applyingLookId);
   const ext = usePicksStore((s) => s.ext);
   const sn = usePicksStore((s) => s.sn);
 
@@ -206,58 +188,6 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
     return list.filter((p) => p.name.toLowerCase().includes(filterTerm));
   }, [ext, filterTerm]);
 
-  const handleSaveCurrent = async () => {
-    const trimmed = newLookName.trim();
-    if (!trimmed || saving) return;
-    setSaving(true);
-    try {
-      let currentExt = usePicksStore.getState().ext;
-      let currentSn = usePicksStore.getState().sn;
-      if (currentExt === null && userId) {
-        await usePicksStore.getState().loadPicks({ userId, login, displayName });
-        currentExt = usePicksStore.getState().ext;
-        currentSn = usePicksStore.getState().sn;
-      }
-      const draft = buildLookFromPickerState(trimmed, currentExt, currentSn);
-      await useCosmeticsClosetStore.getState().saveLook(draft);
-      setNewLookName('');
-      useAppStore.getState().addToast(`Saved "${draft.name}" to your Closet.`, 'success');
-    } catch (err) {
-      useAppStore.getState().addToast(String(err), 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleApplyLook = async (look: CosmeticLook) => {
-    if (!userId || applyingLookId) return;
-    try {
-      const res = await useCosmeticsClosetStore.getState().applyLook(look.id, userId, login);
-      const summary = formatClosetApplySummary(res);
-      useAppStore
-        .getState()
-        .addToast(summary.message, summary.kind === 'error' ? 'error' : summary.kind === 'warning' ? 'warning' : 'success');
-    } catch (err) {
-      useAppStore.getState().addToast(String(err), 'error');
-    }
-  };
-
-  const handleDeleteLook = async (look: CosmeticLook) => {
-    try {
-      await useCosmeticsClosetStore.getState().deleteLook(look.id);
-      useAppStore.getState().addToast(`Deleted '${look.name}'`, 'info', {
-        label: 'Undo',
-        onClick: () => {
-          void useCosmeticsClosetStore.getState().saveLook(look).catch((err) => {
-            useAppStore.getState().addToast(String(err), 'error');
-          });
-        },
-      });
-    } catch (err) {
-      useAppStore.getState().addToast(String(err), 'error');
-    }
-  };
-
   const handleQuickTwitchBadge = async (badge: ChatIdentityBadge) => {
     if (!login || !ext || badge.is_selected || busyKey) return;
     const before = ext;
@@ -361,12 +291,12 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
   };
 
   const triggerButton = (
-    <Tooltip content="Chat identity & Closet" side="bottom" disabled={open} suppressPointerFocus>
+    <Tooltip content="Closet: change your look" side="bottom" disabled={open} suppressPointerFocus>
       <button
         ref={triggerRef}
         type="button"
         onClick={handleToggleOpen}
-        aria-label="Chat identity and Closet"
+        aria-label="Closet and badges"
         aria-haspopup="dialog"
         aria-expanded={open}
         className={
@@ -381,7 +311,7 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
               }`
         }
       >
-        <Palette size={variant === 'header' ? 11 : 12} weight="bold" aria-hidden />
+        <CoatHanger size={variant === 'header' ? 14 : 13} weight="bold" aria-hidden />
       </button>
     </Tooltip>
   );
@@ -403,7 +333,7 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
               <motion.div
                 ref={popoverRef}
                 role="dialog"
-                aria-label="Chat identity and Closet"
+                aria-label="Closet and badges"
                 tabIndex={-1}
                 data-keeps-player-fullscreen=""
                 data-sn-owns-keys=""
@@ -425,10 +355,8 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
               >
                 <div className="flex items-center justify-between gap-2 pb-2">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <Palette size={13} weight="bold" className="shrink-0 text-accent-on-surface" aria-hidden />
-                    <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-textMuted">
-                      Chat identity
-                    </span>
+                    <CoatHanger size={15} weight="bold" className="shrink-0 text-accent-on-surface" aria-hidden />
+                    <span className="truncate text-[13px] font-semibold text-textPrimary">Closet and badges</span>
                   </div>
                   <button
                     type="button"
@@ -487,14 +415,14 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
                           : 'text-textSecondary'
                       }
                     >
-                      : looking sharp
+                      : how you look in chat
                     </span>
                   </span>
                 </div>
 
                 <div
                   role="tablist"
-                  aria-label="Chat identity views"
+                  aria-label="Change your look"
                   className="mb-2.5 grid grid-cols-2 gap-1 rounded-lg border border-borderSubtle bg-textPrimary/[0.04] p-0.5"
                 >
                   <button
@@ -521,172 +449,13 @@ export default function ChatIdentityPopover({ variant = 'header', control }: Cha
                         : 'text-textSecondary hover:text-textPrimary'
                     }`}
                   >
-                    Quick Swap
+                    One at a time
                   </button>
                 </div>
 
                 {tab === 'closet' ? (
                   <div className="space-y-2">
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        void handleSaveCurrent();
-                      }}
-                      className="flex items-center gap-1.5"
-                    >
-                      <input
-                        type="text"
-                        value={newLookName}
-                        onChange={(e) => setNewLookName(e.target.value)}
-                        maxLength={40}
-                        placeholder="Save current look..."
-                        aria-label="New look name"
-                        disabled={looks.length >= MAX_CLOSET_LOOKS}
-                        className="min-w-0 flex-1 rounded-lg border border-borderSubtle bg-textPrimary/[0.04] px-2.5 py-1.5 text-xs text-textPrimary placeholder:text-textMuted focus:border-accent/60 focus:outline-none"
-                      />
-                      <Tooltip
-                        content={
-                          looks.length >= MAX_CLOSET_LOOKS
-                            ? `Closet limit reached (${MAX_CLOSET_LOOKS})`
-                            : 'Save current look'
-                        }
-                        side="top"
-                      >
-                        <button
-                          type="submit"
-                          disabled={!newLookName.trim() || saving || looks.length >= MAX_CLOSET_LOOKS}
-                          aria-label="Save current look"
-                          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-accent/40 bg-accent/15 px-2.5 text-xs font-medium text-accent-on-surface transition-colors hover:bg-accent/25 disabled:cursor-not-allowed disabled:border-borderSubtle disabled:bg-textPrimary/[0.05] disabled:text-textMuted disabled:opacity-75"
-                        >
-                          {saving ? (
-                            <CircleNotch size={12} className="animate-spin" aria-hidden />
-                          ) : (
-                            <FloppyDisk size={12} weight="bold" aria-hidden />
-                          )}
-                          Save
-                        </button>
-                      </Tooltip>
-                    </form>
-
-                    <div className="custom-scrollbar max-h-64 space-y-1.5 overflow-y-auto pr-0.5">
-                      {looks.length === 0 ? (
-                        <p className="rounded-lg border border-dashed border-textMuted/30 px-3 py-4 text-center text-xs text-textMuted">
-                          Save your current badges, paint, and color as a 1-click Closet look.
-                        </p>
-                      ) : (
-                        looks.map((look) => {
-                          const issues = diagnoseLookIssues(look, ext, sn);
-                          const uniqueWarnings = [...new Set(issues.map((i) => i.label))];
-                          const busy = applyingLookId === look.id;
-                          const paintVal = look.seventvPaint.mode === 'set' ? look.seventvPaint.value : null;
-                          const lookPaint = paintVal
-                            ? ext?.paints.find((p) => p.id === paintVal.id) ?? null
-                            : null;
-                          const rawLookColorHex =
-                            look.chatColor.mode === 'set'
-                              ? twitchChatColorHex(look.chatColor.value) ?? activeColorHex
-                              : activeColorHex;
-                          const lookColorHex = adjustNameColor(rawLookColorHex) ?? rawLookColorHex;
-                          const twVal = look.twitchBadge.mode === 'set' ? look.twitchBadge.value : null;
-                          const twUrl = twVal
-                            ? twVal.imageUrl ||
-                              ext?.twitch_selectable.find(
-                                (b) => b.id === twVal.setId && b.version === twVal.version,
-                              )?.image_url
-                            : undefined;
-                          const stvVal = look.seventvBadge.mode === 'set' ? look.seventvBadge.value : null;
-                          const stvBadgeUrl = stvVal
-                            ? stvVal.imageUrl ||
-                              ext?.seventv_badges.find((b) => b.badge.id === stvVal.id)?.badge.url
-                            : undefined;
-                          const snSlug = look.streamnookBadge.mode === 'set' ? look.streamnookBadge.value : null;
-                          const snBadgeUrl = snSlug
-                            ? sn?.badges.find((b) => b.slug === snSlug)?.image_url
-                            : undefined;
-
-                          return (
-                            <div
-                              key={look.id}
-                              className="flex items-center gap-2 rounded-lg border border-borderSubtle bg-textPrimary/[0.03] px-2.5 py-2"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  {twUrl && (
-                                    <img
-                                      src={twUrl}
-                                      alt=""
-                                      className="h-3.5 w-3.5 shrink-0 object-contain"
-                                    />
-                                  )}
-                                  {stvBadgeUrl && (
-                                    <img
-                                      src={stvBadgeUrl}
-                                      alt=""
-                                      className="h-3.5 w-3.5 shrink-0 object-contain"
-                                    />
-                                  )}
-                                  {snBadgeUrl && (
-                                    <img
-                                      src={snBadgeUrl}
-                                      alt=""
-                                      className="h-3.5 w-3.5 shrink-0 object-contain"
-                                    />
-                                  )}
-                                  <span
-                                    className="truncate text-xs font-semibold"
-                                    style={
-                                      lookPaint
-                                        ? computePaintStyle(lookPaint.def as never, lookColorHex, shadowMode)
-                                        : { color: lookColorHex }
-                                    }
-                                  >
-                                    {look.name}
-                                  </span>
-                                </div>
-                                {uniqueWarnings.length > 0 && (
-                                  <div className="mt-1 flex flex-wrap items-center gap-1">
-                                    {uniqueWarnings.map((warn) => (
-                                      <span
-                                        key={warn}
-                                        className={`inline-flex items-center gap-1 rounded-full border border-warning/35 bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning ${LIGHT_WARN}`}
-                                      >
-                                        <WarningCircle size={10} weight="bold" aria-hidden />
-                                        {warn}
-                                      </span>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-
-                              <button
-                                type="button"
-                                disabled={Boolean(applyingLookId)}
-                                onClick={() => void handleApplyLook(look)}
-                                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-accent/40 bg-accent/15 px-2 text-[11px] font-semibold text-accent-on-surface transition-colors hover:bg-accent/25 disabled:cursor-not-allowed disabled:opacity-50"
-                              >
-                                {busy ? (
-                                  <CircleNotch size={11} className="animate-spin" aria-hidden />
-                                ) : (
-                                  <Check size={11} weight="bold" aria-hidden />
-                                )}
-                                Apply
-                              </button>
-
-                              <Tooltip content="Delete look" side="top">
-                                <button
-                                  type="button"
-                                  aria-label={`Delete ${look.name}`}
-                                  onClick={() => void handleDeleteLook(look)}
-                                  className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-textMuted transition-colors hover:bg-error/10 hover:text-error"
-                                >
-                                  <Trash size={12} aria-hidden />
-                                </button>
-                              </Tooltip>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
+                    <ClosetLooks userId={userId} login={login} displayName={displayName} fallbackColor={activeColorHex} />
 
                     <div className="border-t border-borderSubtle pt-2">
                       <button

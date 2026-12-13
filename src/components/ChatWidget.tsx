@@ -6450,6 +6450,7 @@ const ChatWidgetInner = ({
         ? undefined
         : 'Combined chat is off in Settings',
     popout: popOutItem ? undefined : 'Shows on the chat beside the stream',
+    closet: isTwitch && isAuthenticated ? undefined : isTwitch ? 'Sign in to Twitch to use it' : 'Shows in Twitch chats',
   };
   const lookPanel = (id: LookPanel, control: PopoverControl) =>
     id === 'identity' ? (
@@ -6466,7 +6467,19 @@ const ChatWidgetInner = ({
       />
     );
   const canDressUp = isTwitch && isAuthenticated && Boolean(currentUser?.user_id);
+  // A narrow bar drops these two only while Look and filter is there to open them from.
+  const swapClass = `contents ${pickedParts.includes('look') ? 'chat-header-shortcut' : ''}`;
   const headerWidgets: Partial<Record<ChatHeaderPart, React.ReactNode>> = {
+    profile: (
+      <span className={swapClass}>
+        <ChatProfilePopover />
+      </span>
+    ),
+    closet: canDressUp && (
+      <span className={swapClass}>
+        <ChatIdentityPopover />
+      </span>
+    ),
     look: (
       <ChatViewButton
         panels={canDressUp ? ['identity', 'profiles', 'filter'] : ['profiles', 'filter']}

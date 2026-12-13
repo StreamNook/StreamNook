@@ -46,7 +46,7 @@ afterEach(async () => {
 it('opens the panel picked from its menu, and Escape puts it away', async () => {
   expect(host.querySelectorAll('button')).toHaveLength(1);
   await press(button());
-  expect(row('Name and badges')).toBeUndefined();
+  expect(row('Closet and badges')).toBeUndefined();
   await press(row('Filter')!);
   expect(panel()?.textContent).toContain('Mods only');
   await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));

@@ -23,6 +23,8 @@ import { CSS } from '@dnd-kit/utilities';
 import { motion } from 'framer-motion';
 import {
   ArrowSquareOut,
+  BookmarkSimple,
+  CoatHanger,
   DotsSixVertical,
   LinkSimple,
   MagnifyingGlass,
@@ -50,6 +52,8 @@ import {
 const ICONS: Record<ChatHeaderWidget, Icon | ((props: IconProps) => React.ReactElement)> = {
   platforms: LinkSimple,
   look: SlidersHorizontal,
+  profile: BookmarkSimple,
+  closet: CoatHanger,
   viewers: () => <LiveDot />,
   pinned: PushPin,
   translate: Translate,

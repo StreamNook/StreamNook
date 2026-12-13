@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, GearSix, Globe, SlidersHorizontal, X } from 'phosphor-react';
+import { BookmarkSimple, Check, GearSix, Globe, SlidersHorizontal, X } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
 import { switchActiveChatProfile } from '../../stores/chatProfileStore';
 import { getProfilesList, summarizeChatProfile } from '../../utils/chatProfiles';
@@ -173,12 +173,12 @@ export default function ChatProfilePopover({
         {profile ? (
           <ChatProfileIconGlyph
             icon={profile.icon}
-            size={11}
+            size={13}
             weight="fill"
             style={accentColor ? { color: accentColor } : undefined}
           />
         ) : (
-          <SlidersHorizontal size={11} weight="bold" aria-hidden />
+          <BookmarkSimple size={13} weight="bold" aria-hidden />
         )}
         {profile && (
           <span className="dropdown-label max-w-[96px] truncate text-[11px] font-medium">
@@ -234,8 +234,9 @@ export default function ChatProfilePopover({
                 className="glass-flyout rounded-xl border border-borderSubtle p-1.5 shadow-xl outline-none"
               >
                 <div className="flex items-center justify-between px-2 py-1">
-                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-textMuted">
-                    Chat profiles
+                  <span className="flex items-center gap-1.5 text-[13px] font-semibold text-textPrimary">
+                    <BookmarkSimple size={15} weight="bold" className="shrink-0 text-accent-on-surface" aria-hidden />
+                    Chat profile
                   </span>
                   <button
                     type="button"

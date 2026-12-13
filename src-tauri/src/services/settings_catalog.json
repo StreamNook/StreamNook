@@ -2450,7 +2450,7 @@
    ],
    "nested": false,
    "logo": null,
-   "detail": "Show or hide the bar above chat, and choose what is on it and in what order: linked chats, look and filter, viewers, pinned message, translate, search and pop out.",
+   "detail": "Show or hide the bar above chat, and choose what is on it and in what order: linked chats, look and filter, chat profile, closet, viewers, pinned message, translate, search and pop out.",
    "aliases": [
     "chat header",
     "hide chat header",
