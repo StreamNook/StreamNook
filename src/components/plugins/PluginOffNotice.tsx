@@ -7,8 +7,10 @@ import type { ComponentType } from 'react';
 import { useInstalledPlugins } from '../../stores/installedPluginsStore';
 import { usePluginUiRegistry, selectSlot } from '../../plugins-ui/registry';
 import type { PluginInfo } from '../../types/plugins';
-import PluginIcon from './PluginIcon';
+import { ArrowCircleUp, LockKey, Power, WarningCircle } from 'phosphor-react';
+import PluginMark from './PluginMark';
 import { Logger } from '../../utils/logger';
+import { ACCENT_BUTTON, ACCENT_FILL } from '../ui/glazeButtons';
 import {
   PluginStatusLine,
   PluginSwitch,
@@ -25,9 +27,9 @@ export interface OffNoticeCopy {
   button: string | null;
 }
 
-/** The words of the off notice for one plugin (plan section 3 table). Pure. */
-export function offNoticeCopy(plugin: PluginInfo, now: number = Date.now()): OffNoticeCopy {
-  const title = `${plugin.name} is off`;
+/** The words of the off notice for one plugin (plan section 3 table). Pure. A header that already names the plugin passes `named: false`. */
+export function offNoticeCopy(plugin: PluginInfo, now: number = Date.now(), named = true): OffNoticeCopy {
+  const title = named ? `${plugin.name} is off` : "It's off";
   const reason = plugin.status.reason;
   const button = turnOnLabel(plugin);
   switch (reason?.kind) {
@@ -76,11 +78,13 @@ const NoticeButton = ({
   label,
   phase,
   onPress,
+  primary = false,
 }: {
   plugin: PluginInfo;
   label: string;
   phase: 'idle' | 'busy' | 'failed';
   onPress: () => void;
+  primary?: boolean;
 }) => (
   <span className="flex flex-shrink-0 items-center gap-2">
     {phase === 'failed' && (
@@ -90,42 +94,86 @@ const NoticeButton = ({
       type="button"
       disabled={phase === 'busy'}
       onClick={onPress}
-      className="rounded-lg border border-accent/25 bg-accent/15 px-3 py-1.5 text-[12px] font-medium text-textPrimary transition-colors hover:bg-accent/25 disabled:cursor-default disabled:opacity-60"
+      style={primary ? ACCENT_FILL : undefined}
+      className={
+        primary
+          ? `${ACCENT_BUTTON} min-h-9 px-4 py-2 disabled:cursor-default`
+          : 'rounded-lg border border-accent/25 bg-accent/15 px-3 py-1.5 text-[12px] font-medium text-textPrimary transition-colors hover:bg-accent/25 disabled:cursor-default disabled:opacity-60'
+      }
     >
       {phase === 'busy' ? 'Turning on...' : label}
     </button>
   </span>
 );
 
+export type OffNoticePlacement = 'standalone' | 'under-header' | 'centered';
+
 interface PluginOffNoticeProps {
   pluginId: string;
   variant: 'card' | 'strip';
   /** What the slot owner hides while the plugin is off, named in the strip. */
   extra?: string;
+  /** Where the card sits: on its own, flat under a header that names the plugin, or as a centered block. */
+  placement?: OffNoticePlacement;
 }
 
-export const PluginOffNotice = ({ pluginId, variant, extra = 'Collect' }: PluginOffNoticeProps) => {
+export const PluginOffNotice = ({
+  pluginId,
+  variant,
+  extra = 'Collect',
+  placement = 'standalone',
+}: PluginOffNoticeProps) => {
   const plugin = useInstalledPlugins((s) => s.plugins.find((p) => p.id === pluginId));
   if (!plugin || plugin.status.state !== 'off') return null;
   if (variant === 'strip' && !stripApplies(plugin)) return null;
   return variant === 'strip' ? (
     <StripBody plugin={plugin} extra={extra} />
   ) : (
-    <CardBody plugin={plugin} />
+    <CardBody plugin={plugin} placement={placement} />
   );
 };
 
-const CardBody = ({ plugin }: { plugin: PluginInfo }) => {
+const ReasonGlyph = ({ plugin, size }: { plugin: PluginInfo; size: number }) => {
+  const kind = plugin.status.reason?.kind;
+  if (kind === 'permission') return <LockKey size={size} weight="fill" className="text-warning" />;
+  if (kind === 'needs_app') return <ArrowCircleUp size={size} weight="fill" className="text-warning" />;
+  if (kind === 'crashed' || plugin.status.ui_error) {
+    return <WarningCircle size={size} weight="fill" className="text-warning" />;
+  }
+  return <Power size={size} weight="bold" className="text-textMuted" />;
+};
+
+const CardBody = ({ plugin, placement }: { plugin: PluginInfo; placement: OffNoticePlacement }) => {
   const { phase, run } = useTurnOn(plugin);
-  const copy = offNoticeCopy(plugin);
+  const copy = offNoticeCopy(plugin, Date.now(), placement === 'standalone');
+  if (placement === 'centered') {
+    return (
+      <div className="flex flex-col items-center py-10 text-center">
+        <span className="opacity-60">
+          <PluginMark pluginId={plugin.id} size={40} />
+        </span>
+        <div className="mt-3 text-[16px] font-semibold text-textPrimary">{copy.title}</div>
+        {copy.body && (
+          <p className="mt-1 max-w-[360px] text-[12px] leading-relaxed text-textSecondary">{copy.body}</p>
+        )}
+        {copy.button && (
+          <div className="mt-4">
+            <NoticeButton plugin={plugin} label={copy.button} phase={phase} onPress={run} primary />
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
-    <div className="glass-panel flex items-center gap-3 rounded-lg p-4">
-      <ToneDot tone={statusTone(plugin)} />
+    <div className={`flex items-start gap-3 ${placement === 'standalone' ? 'glass-panel rounded-lg p-4' : ''}`}>
+      <span className="mt-0.5 flex w-7 flex-shrink-0 justify-center">
+        <ReasonGlyph plugin={plugin} size={18} />
+      </span>
       <div className="min-w-0 flex-1">
         <div className="text-[14px] font-semibold text-textPrimary">{copy.title}</div>
         {copy.body && <p className="mt-0.5 text-[12px] leading-relaxed text-textSecondary">{copy.body}</p>}
       </div>
-      {copy.button && <NoticeButton plugin={plugin} label={copy.button} phase={phase} onPress={run} />}
+      {copy.button && <NoticeButton plugin={plugin} label={copy.button} phase={phase} onPress={run} primary />}
     </div>
   );
 };
@@ -216,16 +264,12 @@ const PromptBlock = ({ plugin }: { plugin: PluginInfo }) => {
   );
 };
 
-/** Icon, name and the one switch. The live status line stays on the Installed card. */
+/** The plugin's mark, its name and the one switch. The live status line stays on the Installed card. */
 export const PluginHomeHeader = ({ plugin }: { plugin: PluginInfo }) => (
   <div className="flex items-center gap-3">
-    <PluginIcon
-      official={plugin.source !== 'local-dev'}
-      author={plugin.author}
-      tier={plugin.tier}
-      sizeClass="h-7 w-7 rounded-lg"
-      glyphSize={14}
-    />
+    <span className="flex w-7 flex-shrink-0 justify-center">
+      <PluginMark pluginId={plugin.id} size={22} />
+    </span>
     <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-textPrimary">{plugin.name}</span>
     <PluginSwitch plugin={plugin} />
   </div>
@@ -235,9 +279,11 @@ export const PluginHomeHeader = ({ plugin }: { plugin: PluginInfo }) => (
 export const PluginHomeSection = ({
   plugin,
   live,
+  centeredOff = false,
 }: {
   plugin: PluginInfo;
   live: SlotContributionLike[];
+  centeredOff?: boolean;
 }) => {
   const mine = live.filter((c) => c.pluginId === plugin.id);
   const off = plugin.status.state === 'off';
@@ -246,7 +292,7 @@ export const PluginHomeSection = ({
       <PluginHomeHeader plugin={plugin} />
       <PromptBlock plugin={plugin} />
       {off ? (
-        <PluginOffNotice pluginId={plugin.id} variant="card" />
+        <PluginOffNotice pluginId={plugin.id} variant="card" placement={centeredOff ? 'centered' : 'under-header'} />
       ) : mine.length > 0 ? (
         mine.map((c) => <c.Component key={`${c.pluginId}:${c.id}`} />)
       ) : (

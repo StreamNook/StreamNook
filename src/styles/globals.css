@@ -4352,6 +4352,11 @@ html[data-motion="reduced"] .sub-progress-fill {
     0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
+input:where(.glass-input)::placeholder,
+textarea:where(.glass-input)::placeholder {
+  color: var(--color-text-muted);
+}
+
 .glass-input {
   background: var(--color-surface);
   border: 1px solid var(--color-border-subtle);

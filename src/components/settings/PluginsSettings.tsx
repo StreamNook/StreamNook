@@ -28,6 +28,7 @@ import PluginConsentModal, { ConsentSubject } from '../plugins/PluginConsentModa
 import PluginDetailOverlay from '../plugins/PluginDetailOverlay';
 import PluginPanelRenderer from '../plugins/PluginPanelRenderer';
 import PluginIcon from '../plugins/PluginIcon';
+import PluginMark from '../plugins/PluginMark';
 import InstalledBadge from '../plugins/InstalledBadge';
 import { usePluginUiRegistry } from '../../plugins-ui/registry';
 import {
@@ -362,12 +363,7 @@ const PluginsSettings = () => {
       {tab === 'discover' &&
         (catalog.length === 0 ? (
           <div className="flex flex-col items-center py-12 text-center">
-            <div
-              className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl"
-              style={{ background: 'rgba(165, 185, 150, 0.14)', boxShadow: TILE_BEVEL }}
-            >
-              <PuzzlePiece className="h-6 w-6 text-textPrimary" />
-            </div>
+            <PuzzlePiece size={40} className="mb-4 text-accent-on-surface opacity-60" />
             {otherPlatformOnly > 0 ? (
               <>
                 <h2 className="text-[16px] font-semibold text-textPrimary">
@@ -415,7 +411,7 @@ const PluginsSettings = () => {
                       setDetail({ entry, source });
                     }
                   }}
-                  className="flex cursor-pointer flex-col rounded-xl border border-white/5 bg-white/[0.03] p-3.5 text-left transition-colors hover:bg-white/[0.06]"
+                  className="glass-panel flex cursor-pointer flex-col rounded-lg p-3.5 text-left transition-colors hover:bg-glass-hover"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
@@ -429,6 +425,7 @@ const PluginsSettings = () => {
                         iconUrl={entry.icon_url}
                         official={!!entry.official}
                         author={entry.author.name}
+                        authorVerified={entry.author.verified}
                         tier={entry.tier}
                         sizeClass="h-5 w-5 rounded"
                         glyphSize={10}
@@ -462,7 +459,7 @@ const PluginsSettings = () => {
                           e.stopPropagation();
                           void installFromSource(source, entry);
                         }}
-                        className="glass-button px-2.5 py-1 text-[11px] font-medium text-accent disabled:cursor-default disabled:text-textMuted"
+                        className="glass-button px-2.5 py-1 text-[11px] font-medium text-textPrimary disabled:cursor-default disabled:text-textMuted"
                       >
                         {entry.needs_app
                           ? `Needs StreamNook ${entry.needs_app}`
@@ -484,12 +481,7 @@ const PluginsSettings = () => {
       {tab === 'installed' &&
         (plugins.length === 0 ? (
         <div className="flex flex-col items-center py-10 text-center">
-          <div
-            className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl"
-            style={{ background: 'rgba(165, 185, 150, 0.14)', boxShadow: TILE_BEVEL }}
-          >
-            <PuzzlePiece className="h-6 w-6 text-textPrimary" />
-          </div>
+          <PuzzlePiece size={40} className="mb-4 text-accent-on-surface opacity-60" />
           <h2 className="text-[16px] font-semibold text-textPrimary">Nothing installed yet.</h2>
           <p className="mt-1.5 max-w-[400px] text-[13px] leading-relaxed text-textSecondary">
             Find plugins in Discover.
@@ -503,6 +495,7 @@ const PluginsSettings = () => {
         <SettingsSection
           label="Installed"
           description="Plugins add features to StreamNook. Each one can only do what its card lists."
+          icon={<PuzzlePiece size={14} weight="fill" />}
           bare
         >
           {pendingUpdates.length >= 2 && (
@@ -539,16 +532,17 @@ const PluginsSettings = () => {
             const isUpdating = updating.includes(plugin.id);
             return (
               <div key={plugin.id} className="glass-panel rounded-lg p-4">
-                <div className="flex items-center gap-3.5">
+                <div className="flex items-start gap-3.5">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
+                      <PluginMark pluginId={plugin.id} size={18} />
                       <span className="truncate text-[14px] font-semibold text-textPrimary">
                         {plugin.name}
                       </span>
                       {pluginOfficial && <OfficialBadge />}
                       <TierBadge tier={plugin.tier} />
                       {plugin.source === 'local-dev' && (
-                        <span className="rounded border border-sky-400/20 bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-300">
+                        <span className="rounded bg-textPrimary/[0.08] px-1.5 py-0.5 text-[11px] font-medium text-textSecondary">
                           Dev
                         </span>
                       )}
@@ -556,19 +550,11 @@ const PluginsSettings = () => {
                     <div className="mt-0.5">
                       <PluginStatusLine plugin={plugin} />
                     </div>
-                    <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-textMuted">
-                      <span className="flex-shrink-0">v{plugin.version} by</span>
-                      <PluginIcon
-                        official={pluginOfficial}
-                        author={plugin.author}
-                        tier={plugin.tier}
-                        sizeClass="h-5 w-5 rounded"
-                        glyphSize={10}
-                      />
-                      <span className="truncate">{plugin.author}</span>
+                    <p className="mt-0.5 truncate text-[12px] text-textMuted">
+                      v{plugin.version} by {plugin.author}
                     </p>
                   </div>
-                  <div className="flex flex-shrink-0 items-center gap-0.5">
+                  <div className="-mt-0.5 flex flex-shrink-0 items-center gap-0.5">
                     <OpenHomeButton plugin={plugin} />
                     {hasSettings && (
                       <button
@@ -671,7 +657,7 @@ const PluginsSettings = () => {
                 </Reveal>
 
                 <Reveal open={isExpanded}>
-                  <p className="mt-3 px-0.5 text-[12px] leading-relaxed text-textSecondary">
+                  <p className="mt-3 text-[12px] leading-relaxed text-textSecondary">
                     {plugin.description}
                   </p>
                   <div className="mt-3 rounded-lg bg-white/[0.02] py-1.5">
@@ -800,7 +786,7 @@ const PluginsSettings = () => {
                     {source.name}
                   </span>
                   {source.official && (
-                    <span className="rounded border border-emerald-400/20 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
+                    <span className="rounded bg-success/15 px-1.5 py-0.5 text-[11px] font-medium text-textPrimary">
                       Official
                     </span>
                   )}

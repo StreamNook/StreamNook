@@ -2,7 +2,7 @@
 // the one on/off switch and the door to a plugin's home.
 
 import { useEffect, useState } from 'react';
-import { ArrowSquareOut } from 'phosphor-react';
+import { ArrowRight } from 'phosphor-react';
 import { Toggle } from '../ui/Toggle';
 import { Tooltip } from '../ui/Tooltip';
 import { useAppStore } from '../../stores/AppStore';
@@ -164,8 +164,8 @@ export const OpenHomeButton = ({ plugin }: { plugin: PluginInfo }) => {
       onClick={() => useAppStore.getState().openPluginHome(plugin.id)}
       className="flex flex-shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
     >
-      <ArrowSquareOut size={14} />
       Open in {plugin.home.place}
+      <ArrowRight size={14} />
     </button>
   );
 };

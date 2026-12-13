@@ -3,9 +3,6 @@ import { PuzzlePiece } from 'phosphor-react';
 import { capabilityLines, consentButtonLabel, ConsentSubject } from '../../types/plugins';
 import TierBadge from './TierBadge';
 
-// Canonical bevel recipe lives in globals.css as --bevel-tile.
-const TILE_BEVEL = 'var(--bevel-tile)';
-
 export type { ConsentSubject };
 
 interface Props {
@@ -43,12 +40,7 @@ const PluginConsentModal = ({ subject, onConfirm, onCancel }: Props) => {
             className="glass-panel relative max-h-[85vh] w-[460px] max-w-[90vw] overflow-y-auto p-6"
           >
             <div className="flex items-start gap-3.5">
-              <div
-                className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl"
-                style={{ background: 'rgba(165, 185, 150, 0.16)', boxShadow: TILE_BEVEL }}
-              >
-                <PuzzlePiece size={20} className="text-textPrimary" />
-              </div>
+              <PuzzlePiece size={28} className="flex-shrink-0 text-accent-on-surface" />
               <div className="min-w-0 flex-1">
                 <h2 className="text-[15px] font-bold leading-snug text-textPrimary">
                   {subject.action} {subject.name}?

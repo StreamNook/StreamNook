@@ -1,12 +1,10 @@
 import { Check } from 'phosphor-react';
 
-/** A green confirmation that a plugin is installed. Uses the bordered chip
- *  style (the tier/official chips' old look), now reserved for this status so
- *  it stands on its own: the official mark is an icon next to the name and the
- *  tier is a soft pill, leaving this chip style to read as "installed". */
+/** A confirmation that a plugin is installed: the theme's success tint and
+ *  check, with the word in the text color so it reads on light themes too. */
 const InstalledBadge = () => (
-  <span className="inline-flex items-center gap-1 rounded border border-emerald-400/20 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
-    <Check size={11} weight="bold" />
+  <span className="inline-flex items-center gap-1 rounded bg-success/15 px-1.5 py-0.5 text-[11px] font-medium text-textPrimary">
+    <Check size={11} weight="bold" className="text-success" />
     Installed
   </span>
 );

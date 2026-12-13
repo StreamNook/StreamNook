@@ -92,7 +92,7 @@ describe('Drops with an installed plugin that is off', () => {
     await mount();
     expect(tab('Settings')).toBeTruthy();
     await act(async () => tab('Settings')!.click());
-    expect(host.textContent).toContain('Autopilot is off');
+    expect(host.textContent).toContain("It's off");
     const turnOn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Turn on')!;
     await act(async () => turnOn.click());
     expect(invoke).toHaveBeenCalledWith('plugins_set_enabled', { pluginId: 'app.example.autopilot', enabled: true });
@@ -115,7 +115,7 @@ describe('Drops with an installed plugin that is off', () => {
     useInstalledPlugins.setState({ plugins: [autopilot({ kind: 'you' })], loaded: true });
     useAppStore.setState({ dropsTabRequest: 'settings' });
     await mount();
-    expect(host.textContent).toContain('Autopilot is off');
+    expect(host.textContent).toContain("It's off");
     expect(useAppStore.getState().dropsTabRequest).toBeNull();
   });
 

@@ -23,6 +23,7 @@ import {
 } from 'react';
 import { motion } from 'framer-motion';
 import { Award, ChevronDown, Play, Plus, TriangleAlert, X } from 'lucide-react';
+import { Activity } from 'phosphor-react';
 import { ACCENT_BUTTON, ACCENT_FILL, GLAZE_PILL } from '../ui/glazeButtons';
 import SectionNav from '../settings/SectionNav';
 import { descKey, ResetArrow, SegmentedSelect, slugifyKey, usePrimitiveT, useRowName, useSectionName } from '../settings/_primitives';
@@ -41,7 +42,7 @@ export function SettingsPage({ railKey, children }: { railKey: string; children:
   const scrollRef = useRef<HTMLDivElement>(null);
   return (
     <div ref={scrollRef} className="h-full overflow-y-auto custom-scrollbar animate-in fade-in">
-      <div className="mx-auto flex max-w-[1024px] justify-center gap-10 px-6 pb-10 pt-6">
+      <div className="mx-auto flex max-w-[1024px] justify-center gap-10 pb-10">
         <div className="w-full min-w-0 max-w-3xl space-y-8">{children}</div>
         <SectionNav containerRef={scrollRef} tabKey={railKey} />
       </div>
@@ -618,7 +619,12 @@ export function StatusCard({
       >
         <div className="animate-enter-fade motion-reduce:animate-none">
         <div className="flex min-h-[22px] flex-wrap items-center gap-2">
-          <span className="text-[12px] font-semibold uppercase tracking-[0.12em] text-textMuted">{label}</span>
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.12em] text-textMuted">
+            <span className="inline-flex text-accent-on-surface" aria-hidden>
+              <Activity size={13} weight="bold" />
+            </span>
+            {label}
+          </span>
           {tag && (
             <span
               className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-semibold text-textPrimary"
@@ -753,14 +759,18 @@ export function Disclosure({
   id,
   title,
   summary,
+  variant = 'card',
   children,
 }: {
   id: string;
   title: string;
   /** What is set inside, in one line, shown while shut. */
   summary: string;
+  /** `row`: a hairline-topped row inside a card that already frames it, with no glaze of its own. */
+  variant?: 'card' | 'row';
   children: ReactNode;
 }) {
+  const flat = variant === 'row';
   const [open, setOpen] = useState(() => readDisclosureOpen(id));
   // `mounted` keeps the content in the tree through the closing animation;
   // `shown` is the animated height; `settled` lets a fully open fold stop
@@ -804,9 +814,12 @@ export function Disclosure({
         aria-expanded={open}
         aria-controls={bodyId}
         onClick={toggle}
-        // The glaze, lit a little brighter under the pointer, like the chrome's own controls.
-        className="chrome-glaze chrome-glaze--control flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-text-primary)]"
-        style={FOLD_GLAZE}
+        className={`flex w-full items-center justify-between gap-4 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-text-primary)] ${
+          flat
+            ? `${CARD_RULE} mt-3 pt-3`
+            : 'chrome-glaze chrome-glaze--control px-4 py-3.5'
+        }`}
+        style={flat ? undefined : FOLD_GLAZE}
       >
         <span className="min-w-0">
           <span className="block text-[14px] font-semibold text-textPrimary">{title}</span>
@@ -833,7 +846,7 @@ export function Disclosure({
               className="transition-opacity duration-[220ms] ease-out motion-reduce:transition-none"
               style={{ paddingTop: 8, opacity: shown ? 1 : 0 }}
             >
-              <div className="chrome-glaze settings-glaze px-4">{children}</div>
+              {flat ? children : <div className="chrome-glaze settings-glaze px-4">{children}</div>}
             </div>
           )}
         </div>

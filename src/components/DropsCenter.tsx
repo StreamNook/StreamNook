@@ -1209,9 +1209,11 @@ export default function DropsCenter() {
                     so a contribution that manages its own scroll (h-full) is
                     bounded, and a plain one still scrolls here. */}
                 {activeTab === 'settings' && (
-                    <div className="h-full overflow-y-auto custom-scrollbar space-y-4 p-4">
+                    <div className="h-full overflow-y-auto custom-scrollbar space-y-4 p-4 [scrollbar-gutter:stable]">
                         {settingsHome.installed.map((plugin) => (
-                            <PluginHomeSection key={plugin.id} plugin={plugin} live={settingsHome.live} />
+                            <div key={plugin.id} className="mx-auto w-full max-w-3xl">
+                                <PluginHomeSection plugin={plugin} live={settingsHome.live} centeredOff />
+                            </div>
                         ))}
                         {settingsHome.installed.length === 0 &&
                             settingsHome.live.map((c) => <c.Component key={`${c.pluginId}:${c.id}`} />)}

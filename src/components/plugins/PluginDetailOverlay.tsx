@@ -20,6 +20,7 @@ import OfficialBadge from './OfficialBadge';
 import MarkdownLite from './MarkdownLite';
 import PluginChanges from './PluginChanges';
 import { Tooltip } from '../ui/Tooltip';
+import { formatWhen } from '../../utils/formatWhen';
 import { Logger } from '../../utils/logger';
 import PluginIcon from './PluginIcon';
 
@@ -37,7 +38,7 @@ const formatDate = (value: string | null | undefined) => {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  return formatWhen(date, undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 };
 
 const Stat = ({
@@ -168,6 +169,7 @@ const PluginDetailOverlay = ({ entry, sourceName, installed, busy, onInstall, on
                     iconUrl={entry.icon_url}
                     official={!!entry.official}
                     author={entry.author.name}
+                    authorVerified={entry.author.verified}
                     tier={entry.tier}
                     sizeClass="h-5 w-5 rounded"
                     glyphSize={12}

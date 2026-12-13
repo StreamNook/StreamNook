@@ -14,7 +14,9 @@ vi.mock('@tauri-apps/api/event', () => ({
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../../stores/AppStore';
 import { useInstalledPlugins } from '../../stores/installedPluginsStore';
-import { PluginOffNotice, offNoticeCopy, stripApplies } from './PluginOffNotice';
+import { PluginHomeHeader, PluginOffNotice, offNoticeCopy, stripApplies } from './PluginOffNotice';
+import PluginIcon from './PluginIcon';
+import { usePluginUiRegistry } from '../../plugins-ui/registry';
 import { OpenHomeButton, PluginSwitch, statusLine, uninstallCopy, whenText } from './pluginParts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -292,5 +294,47 @@ describe('the never-blank invariant', () => {
       const source = readFileSync(resolve(__dirname, '../..', HOME_SLOT_OWNERS[slot]), 'utf8');
       expect(source, `${HOME_SLOT_OWNERS[slot]} owns ${slot}`).toContain(`useSlotWithOffNotices('${slot}')`);
     }
+  });
+});
+
+describe('the mark beside a plugin name', () => {
+  const adfree = () =>
+    plugin(
+      { id: 'app.example.adfree', name: 'Ad-Free', author: 'community', home: { slot: 'integrations.settings', place: 'Integrations' } },
+      {},
+    );
+
+  it('draws the icon the plugin registered, never an author avatar', () => {
+    const Shield = ({ size }: { size?: number | string }) => <svg data-testid="slot-icon" width={size} />;
+    usePluginUiRegistry.setState({
+      slots: {
+        'integrations.settings': [
+          { pluginId: 'app.example.adfree', id: 'a', label: 'Ad-Free', Icon: Shield, Component: () => null },
+        ],
+      },
+    });
+    act(() => root.render(<PluginHomeHeader plugin={adfree()} />));
+    expect(host.querySelector('[data-testid="slot-icon"]')).toBeTruthy();
+    expect(host.querySelector('img')).toBeNull();
+  });
+
+  it('falls back to a neutral puzzle piece when nothing is registered or listed', () => {
+    usePluginUiRegistry.setState({ slots: {} });
+    act(() => root.render(<PluginHomeHeader plugin={adfree()} />));
+    expect(host.querySelector('img')).toBeNull();
+    expect(host.querySelector('svg')).toBeTruthy();
+  });
+
+  it('never guesses a GitHub avatar for an author the source did not verify', () => {
+    act(() => root.render(<PluginIcon author="community" tier="B" sizeClass="h-5 w-5" glyphSize={10} />));
+    expect(host.querySelector('img')).toBeNull();
+    act(() => root.render(<PluginIcon author="octo" authorVerified tier="B" sizeClass="h-5 w-5" glyphSize={10} />));
+    expect(host.querySelector('img')?.getAttribute('src')).toContain('github.com/octo.png');
+  });
+
+  it('names the plugin in the off title only where no header does', () => {
+    const p = off({ kind: 'you' });
+    expect(offNoticeCopy(p, NOW, false).title).toBe("It's off");
+    expect(offNoticeCopy(p, NOW).title).toBe('Autopilot is off');
   });
 });

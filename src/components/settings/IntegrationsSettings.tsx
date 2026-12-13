@@ -74,7 +74,7 @@ const IntegrationsSettings = () => {
         <div className="w-full space-y-3">
         {features.discordRpc && (
         <div className="glass-panel rounded-lg p-4">
-          <div className="flex items-center gap-3.5">
+          <div className="flex items-start gap-3.5">
             {/* Just the two marks with a + between them, signalling StreamNook and
                 Discord working together — no tiles, aligned on one line. */}
             <div className="flex flex-shrink-0 items-center gap-1.5">
@@ -95,22 +95,24 @@ const IntegrationsSettings = () => {
                 Show what you're watching on your Discord profile.
               </p>
             </div>
-            {settings.discord_presence && (
-              <button
-                type="button"
-                onClick={() => setEditor({})}
-                className="flex flex-shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
-              >
-                <SlidersHorizontal size={14} />
-                Customize
-              </button>
-            )}
-            <Toggle
-              enabled={settings.discord_rpc_enabled}
-              onChange={() =>
-                updateSettings({ ...settings, discord_rpc_enabled: !settings.discord_rpc_enabled })
-              }
-            />
+            <div className="-mt-0.5 flex flex-shrink-0 items-center gap-1">
+              {settings.discord_presence && (
+                <button
+                  type="button"
+                  onClick={() => setEditor({})}
+                  className="flex flex-shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
+                >
+                  <SlidersHorizontal size={14} />
+                  Customize
+                </button>
+              )}
+              <Toggle
+                enabled={settings.discord_rpc_enabled}
+                onChange={() =>
+                  updateSettings({ ...settings, discord_rpc_enabled: !settings.discord_rpc_enabled })
+                }
+              />
+            </div>
           </div>
         </div>
         )}
