@@ -1545,6 +1545,11 @@ class MainActivity : TauriActivity() {
     dm.registerDisplayListener(displayListener, null)
   }
 
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    MemoryBridge.trim(level)
+  }
+
   override fun onDestroy() {
     // A finished activity's taps go with it; a configuration recreate keeps
     // them for the new instance, which takes ownership in onCreate.

@@ -9,7 +9,6 @@
 //! per theme by `floored`, so a pale channel color still reads on a light
 //! theme and a dark one on a dark theme.
 
-use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -17,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
 use crate::services::twitch_service::TwitchService;
+use crate::utils::capped::{capped, Capped};
 
 /// A failed lookup is retried after this long, not on every row.
 const RETRY_AFTER: Duration = Duration::from_secs(60);
@@ -38,9 +38,9 @@ enum Entry {
     Failed(Instant),
 }
 
-fn cache() -> &'static Mutex<HashMap<String, Entry>> {
-    static CACHE: OnceLock<Mutex<HashMap<String, Entry>>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+fn cache() -> &'static Mutex<Capped<Entry>> {
+    static CACHE: OnceLock<Mutex<Capped<Entry>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(capped()))
 }
 
 /// The partner channel behind `room_id`, its color floored for a dark or light
@@ -50,7 +50,7 @@ pub async fn source(room_id: &str, dark: bool) -> Option<SharedSource> {
         return None;
     }
     {
-        let cache = cache().lock().await;
+        let mut cache = cache().lock().await;
         match cache.get(room_id) {
             Some(Entry::Known(found)) => return Some(themed(found.clone(), dark)),
             Some(Entry::Failed(at)) if at.elapsed() < RETRY_AFTER => return None,
@@ -61,11 +61,11 @@ pub async fn source(room_id: &str, dark: bool) -> Option<SharedSource> {
     let mut cache = cache().lock().await;
     match read {
         Some(found) => {
-            cache.insert(room_id.to_string(), Entry::Known(found.clone()));
+            cache.put(room_id.to_string(), Entry::Known(found.clone()));
             Some(themed(found, dark))
         }
         None => {
-            cache.insert(room_id.to_string(), Entry::Failed(Instant::now()));
+            cache.put(room_id.to_string(), Entry::Failed(Instant::now()));
             None
         }
     }
@@ -78,7 +78,7 @@ pub fn cached(room_id: &str, dark: bool) -> Option<SharedSource> {
     if room_id.is_empty() {
         return None;
     }
-    if let Ok(cache) = cache().try_lock() {
+    if let Ok(mut cache) = cache().try_lock() {
         match cache.get(room_id) {
             Some(Entry::Known(found)) => return Some(themed(found.clone(), dark)),
             Some(Entry::Failed(at)) if at.elapsed() < RETRY_AFTER => return None,
@@ -217,6 +217,11 @@ fn hsl_to_rgb(h: f64, s: f64, l: f64) -> (u8, u8, u8) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[tokio::test]
+    async fn the_partners_remembered_are_bounded() {
+        assert_eq!(cache().lock().await.cap().get(), crate::utils::capped::CAP);
+    }
 
     #[test]
     fn the_answer_gives_the_channel_and_its_own_color() {

@@ -74,6 +74,7 @@ pub(crate) fn dec_bridge_users() {
     let _ = BRIDGE_USERS.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
         Some(n.saturating_sub(1))
     });
+    crate::services::seventv_cosmetics_resolver::chat_closed();
 }
 
 /// The app handle, stored at startup so providers can spawn the hidden webviews

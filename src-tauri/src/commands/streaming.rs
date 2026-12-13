@@ -1370,8 +1370,8 @@ pub fn rewind_locked(restricted: bool, subscribed: Option<bool>) -> bool {
 /// take a little while to get its recording, so a negative answer expires
 /// sooner than a positive one.
 static LIVE_REWIND_CACHE: std::sync::LazyLock<
-    std::sync::Mutex<std::collections::HashMap<String, (LiveRewindInfo, std::time::Instant)>>,
-> = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    std::sync::Mutex<crate::utils::capped::Capped<(LiveRewindInfo, std::time::Instant)>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(crate::utils::capped::capped()));
 const LIVE_REWIND_CACHE_POSITIVE: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 const LIVE_REWIND_CACHE_NEGATIVE: std::time::Duration = std::time::Duration::from_secs(2 * 60);
 
@@ -1424,7 +1424,7 @@ async fn left_off_secs(channel: &str, video_id: &str, recorded_at: Option<&str>)
 }
 
 async fn live_rewind_lookup(channel: &str) -> LiveRewindInfo {
-    if let Ok(cache) = LIVE_REWIND_CACHE.lock() {
+    if let Ok(mut cache) = LIVE_REWIND_CACHE.lock() {
         if let Some((info, at)) = cache.get(channel) {
             let ttl = if info.available {
                 LIVE_REWIND_CACHE_POSITIVE
@@ -1466,7 +1466,7 @@ async fn live_rewind_lookup(channel: &str) -> LiveRewindInfo {
         }
     };
     if let Ok(mut cache) = LIVE_REWIND_CACHE.lock() {
-        cache.insert(channel.to_string(), (info.clone(), std::time::Instant::now()));
+        cache.put(channel.to_string(), (info.clone(), std::time::Instant::now()));
     }
     info
 }
@@ -2159,7 +2159,12 @@ mod liveness_tests {
 
 #[cfg(test)]
 mod rewind_lock_tests {
-    use super::rewind_locked;
+    use super::{rewind_locked, LIVE_REWIND_CACHE};
+
+    #[test]
+    fn the_rewind_answers_remembered_are_bounded() {
+        assert_eq!(LIVE_REWIND_CACHE.lock().unwrap().cap().get(), crate::utils::capped::CAP);
+    }
 
     #[test]
     fn only_a_restricted_recording_and_a_known_non_subscriber_lock_rewind() {

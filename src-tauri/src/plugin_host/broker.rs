@@ -476,21 +476,13 @@ pub fn append_plugin_log(plugin_id: &str, level: &str, message: &str) {
         log::log!(plugin_log_level(level), "[Plugin:{}] {}", plugin_id, message);
     }
     if let Ok(dir) = registry::plugin_state_dir(plugin_id) {
-        let path = dir.join("plugin.log");
-        if std::fs::metadata(&path).is_ok_and(|m| m.len() > PLUGIN_LOG_MAX_BYTES) {
-            let _ = std::fs::rename(&path, dir.join("plugin.log.1"));
-        }
         let line = format!(
             "{} [{}] {}\n",
             chrono::Utc::now().to_rfc3339(),
             level,
             message
         );
-        let _ = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
-            .and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
+        registry::append_rotating(&dir.join("plugin.log"), &line, PLUGIN_LOG_MAX_BYTES);
     }
 }
 

@@ -636,12 +636,10 @@ struct InstanceCacheEntry {
 const INSTANCE_TTL_OK: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 const INSTANCE_TTL_MISS: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
-fn instance_cache() -> &'static std::sync::Mutex<std::collections::HashMap<String, InstanceCacheEntry>>
-{
-    static CACHE: std::sync::OnceLock<
-        std::sync::Mutex<std::collections::HashMap<String, InstanceCacheEntry>>,
-    > = std::sync::OnceLock::new();
-    CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+fn instance_cache() -> &'static std::sync::Mutex<crate::utils::capped::Capped<InstanceCacheEntry>> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<crate::utils::capped::Capped<InstanceCacheEntry>>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(crate::utils::capped::capped()))
 }
 
 /// Ask best-logs which justlog instances hold THIS user's logs in THIS channel,
@@ -662,7 +660,7 @@ async fn resolve_justlog_instances(
     let key = format!("{}/{}", channel, username);
     // Serve from cache while fresh — this is what keeps us from pelting best-logs
     // on every single user-card open (repeat opens of the same user are free).
-    if let Ok(cache) = instance_cache().lock() {
+    if let Ok(mut cache) = instance_cache().lock() {
         if let Some(entry) = cache.get(&key) {
             let ttl = if entry.instances.is_empty() {
                 INSTANCE_TTL_MISS
@@ -678,7 +676,7 @@ async fn resolve_justlog_instances(
     let instances = fetch_bestlogs_instances(client, channel, username).await;
 
     if let Ok(mut cache) = instance_cache().lock() {
-        cache.insert(
+        cache.put(
             key,
             InstanceCacheEntry {
                 instances: instances.clone(),

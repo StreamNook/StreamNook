@@ -381,6 +381,20 @@ impl SoloUpstream {
     }
 }
 
+/// Counts the upstreams installed, so a stop can tell that a start came in
+/// beside it.
+static SOLO_INSTALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Lets go of the stopped stream's segments and re-signer. `installs` is the
+/// count when the stop began: a start that installed its own since owns both.
+async fn release_stopped_upstream(installs: u64) {
+    let mut refresher = REFRESHER.lock().await;
+    if SOLO_INSTALLS.load(std::sync::atomic::Ordering::SeqCst) == installs {
+        *refresher = None;
+        clear_pseg(&PSEG);
+    }
+}
+
 /// Put `upstream` in place for the relay, with the start lock held.
 async fn install_solo_upstream(upstream: SoloUpstream) -> Result<()> {
     if let Some(current) = &upstream.session {
@@ -388,6 +402,7 @@ async fn install_solo_upstream(upstream: SoloUpstream) -> Result<()> {
             anyhow::bail!("the stream this start belongs to is no longer playing");
         }
     }
+    SOLO_INSTALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     set_upstream_profile(upstream.profile);
     set_manifest_refresher(upstream.refresher).await;
     Ok(())
@@ -489,13 +504,22 @@ impl PsegMap {
         idx
     }
 
+    /// Keeps a downloaded body, unless the map was cleared since the download
+    /// began: its stream is gone and nothing will ask for it.
+    fn keep(&mut self, index: u32, bytes: bytes::Bytes) {
+        if !self.by_index.contains_key(&index) {
+            return;
+        }
+        self.cache.insert(index, bytes);
+        self.trim_cache(index);
+    }
+
     /// Drop prefetched bodies the player has moved past. Bytes are the expensive
     /// thing here, so this window is much tighter than the URL map's: a live
     /// playlist only ever references a handful of segments at once.
     fn trim_cache(&mut self, newest: u32) {
         const KEEP: u32 = 8;
-        let cutoff = newest.saturating_sub(KEEP);
-        self.cache.retain(|k, _| *k > cutoff);
+        self.cache.retain(|k, _| k.saturating_add(KEEP) > newest);
     }
 }
 
@@ -541,8 +565,7 @@ fn prefetch_segment_in(map: &SharedPseg, index: u32, adapt: &str) {
         if let Ok(mut m) = map.lock() {
             m.inflight.remove(&index);
             if let Some(bytes) = fetched {
-                m.cache.insert(index, bytes);
-                m.trim_cache(index);
+                m.keep(index, bytes);
             }
         }
     });
@@ -623,8 +646,7 @@ pub(crate) async fn serve_pseg_for(
             Ok(bytes) => {
                 transfer.finish(bytes.len() as u64);
                 if let Ok(mut m) = map.lock() {
-                    m.cache.insert(index, bytes.clone());
-                    m.trim_cache(index);
+                    m.keep(index, bytes.clone());
                 }
                 media_response(bytes)
             }
@@ -1531,8 +1553,7 @@ impl StreamServer {
                             .and_then(|s| s.parse::<u32>().ok())
                         {
                             if let Ok(mut m) = pseg_map().lock() {
-                                m.cache.insert(index, bytes.clone());
-                                m.trim_cache(index);
+                                m.keep(index, bytes.clone());
                             }
                         }
                         media_response(bytes)
@@ -1652,6 +1673,10 @@ impl StreamServer {
                 // straight from the CDN and they never come back through here).
                 let generic = upstream_profile() == UpstreamProfile::GenericHls;
                 if generic {
+                    // Stopped while this was fetched: its segments are not wanted.
+                    if proxy_url.lock().await.is_none() {
+                        return Ok(empty_cors(404));
+                    }
                     let work = crate::services::ad_detect::retarget_playlist(text)
                         .unwrap_or_else(|| text.to_string());
                     // Absolute segment URLs would be fetched straight from the
@@ -1847,11 +1872,13 @@ impl StreamServer {
     }
 
     pub async fn stop() -> Result<()> {
+        let installs = SOLO_INSTALLS.load(std::sync::atomic::Ordering::SeqCst);
         if let Some(handle) = SERVER_HANDLE.lock().await.take() {
             handle.abort();
         }
         *PROXY_URL.lock().await = None;
         *CURRENT_PORT.lock().await = None;
+        release_stopped_upstream(installs).await;
         reset_ad_state();
         set_solo_session(None);
         crate::services::link_adapt::end(crate::services::link_adapt::SOLO);
@@ -2114,6 +2141,63 @@ mod relay_rewrite_tests {
             .unwrap();
             assert_eq!(upstream_profile(), UpstreamProfile::GenericHls);
             assert!(REFRESHER.lock().await.is_none(), "the earlier stream's re-signer is gone");
+
+            install_solo_upstream(SoloUpstream::twitch()).await.unwrap();
+        });
+    }
+
+    fn pseg_held(index: u32) -> (bool, bool) {
+        let m = pseg_map().lock().unwrap();
+        (m.cache.contains_key(&index), m.by_index.contains_key(&index))
+    }
+
+    fn fill_pseg() -> u32 {
+        let mut m = pseg_map().lock().unwrap();
+        let index = m.intern("https://example.test/seg/1.ts");
+        m.keep(index, bytes::Bytes::from_static(b"segment"));
+        index
+    }
+
+    fn a_refresher() -> Refresher {
+        Arc::new(|| Box::pin(async { None }) as futures::future::BoxFuture<'static, Option<String>>)
+    }
+
+    #[test]
+    fn a_stop_lets_the_streams_segments_and_re_signer_go() {
+        let _state = solo_state();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            set_manifest_refresher(Some(a_refresher())).await;
+            let segment = fill_pseg();
+            assert_eq!(pseg_held(segment), (true, true));
+
+            StreamServer::stop().await.unwrap();
+            assert_eq!(pseg_held(segment), (false, false));
+            assert!(REFRESHER.lock().await.is_none());
+
+            pseg_map().lock().unwrap().keep(segment, bytes::Bytes::from_static(b"late"));
+            assert!(!pseg_held(segment).0, "a download finishing after the stop is not kept");
+        });
+    }
+
+    #[test]
+    fn a_start_beside_a_stop_keeps_its_own_segments_and_re_signer() {
+        let _state = solo_state();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let installs = SOLO_INSTALLS.load(std::sync::atomic::Ordering::SeqCst);
+            install_solo_upstream(SoloUpstream {
+                profile: UpstreamProfile::GenericHls,
+                refresher: Some(a_refresher()),
+                session: None,
+            })
+            .await
+            .unwrap();
+            let segment = fill_pseg();
+
+            release_stopped_upstream(installs).await;
+            assert_eq!(pseg_held(segment), (true, true));
+            assert!(REFRESHER.lock().await.is_some());
 
             install_solo_upstream(SoloUpstream::twitch()).await.unwrap();
         });

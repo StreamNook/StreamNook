@@ -519,7 +519,6 @@ allow = [
   "get_universal_cached_item",
   "save_universal_cached_item",
   "sync_universal_cache_data",
-  "cleanup_universal_cache",
   "clear_all_universal_cache",
   "get_universal_cache_statistics",
   "open_universal_cache_folder",

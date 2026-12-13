@@ -28,6 +28,9 @@
 -keep class app.streamnook.CastBridge {
     native <methods>;
 }
+-keep class app.streamnook.MemoryBridge {
+    native <methods>;
+}
 
 # WorkManager instantiates workers reflectively from the class name it persisted
 # when the work was enqueued, so a rename fails only after an update, on jobs

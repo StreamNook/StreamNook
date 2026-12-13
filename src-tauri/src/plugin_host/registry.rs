@@ -311,27 +311,48 @@ pub fn save(registry: &Registry) -> Result<()> {
     Ok(())
 }
 
+fn rotated(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".1");
+    PathBuf::from(name)
+}
+
+/// Appends `line` to the log at `path`. Past `max_bytes` the file is first
+/// moved to `<name>.1` (one old file kept), so a log never fills the disk.
+pub fn append_rotating(path: &Path, line: &str, max_bytes: u64) {
+    if std::fs::metadata(path).is_ok_and(|m| m.len() > max_bytes) {
+        let _ = std::fs::rename(path, rotated(path));
+    }
+    let _ = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
+}
+
+const AUDIT_FILE: &str = "audit.log";
+/// Many thousands of handovers, and small enough to show whole.
+const AUDIT_MAX_BYTES: u64 = 1024 * 1024;
+
 /// Appends a line to the plugin's local audit log (credential handovers).
 pub fn audit_append(plugin_id: &str, line: &str) {
     if let Ok(dir) = plugin_state_dir(plugin_id) {
-        let path = dir.join("audit.log");
         let stamped = format!("{} {}\n", chrono::Utc::now().to_rfc3339(), line);
-        let _ = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-            .and_then(|mut f| std::io::Write::write_all(&mut f, stamped.as_bytes()));
+        append_rotating(&dir.join(AUDIT_FILE), &stamped, AUDIT_MAX_BYTES);
     }
 }
 
+/// The audit log, oldest line first, the file rotated out before it included.
 pub fn audit_read(plugin_id: &str) -> Vec<String> {
-    plugin_state_dir(plugin_id)
-        .ok()
-        .map(|dir| dir.join("audit.log"))
-        .filter(|p| p.exists())
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .map(|text| text.lines().map(|l| l.to_string()).collect())
-        .unwrap_or_default()
+    plugin_state_dir(plugin_id).map(|dir| read_rotated(&dir.join(AUDIT_FILE))).unwrap_or_default()
+}
+
+fn read_rotated(path: &Path) -> Vec<String> {
+    [rotated(path), path.to_path_buf()]
+        .iter()
+        .filter_map(|p| std::fs::read_to_string(p).ok())
+        .flat_map(|text| text.lines().map(str::to_string).collect::<Vec<_>>())
+        .collect()
 }
 
 /// Persisted panel state for a plugin (schema registered over RPC plus values).
@@ -373,6 +394,28 @@ pub fn read_json_file(path: &PathBuf) -> Option<serde_json::Value> {
 pub fn write_json_file(path: &PathBuf, value: &serde_json::Value) -> Result<()> {
     std::fs::write(path, serde_json::to_string_pretty(value)?)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod rotation_tests {
+    use super::*;
+
+    #[test]
+    fn a_full_log_rotates_once_and_the_newest_lines_read_last() {
+        let dir = std::env::temp_dir().join(format!("sn-audit-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(AUDIT_FILE);
+        for i in 0..1_000 {
+            append_rotating(&path, &format!("line {i}\n"), 500);
+        }
+        let size = |p: &Path| std::fs::metadata(p).unwrap().len();
+        assert!(size(&path) <= 520 && size(&rotated(&path)) <= 520);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "one old file");
+        let lines = read_rotated(&path);
+        assert_eq!(lines.last().map(String::as_str), Some("line 999"));
+        assert!(lines.len() > 50 && lines.len() < 120);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
 
 #[cfg(test)]

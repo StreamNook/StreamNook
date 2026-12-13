@@ -14,7 +14,8 @@
 //! seek, a seek the buffer can answer is answered from it at once, and one it
 //! cannot waits for the scrubbing to settle (a tick with no further jump) before
 //! fetching. A clip replays a window of its source VOD: positions arrive in the
-//! clip's own clock and are shifted by `start_offset`.
+//! clip's own clock and are shifted by `start_offset`. Rows more than
+//! `KEEP_BEHIND` behind the playhead are let go; a rewind past them fetches.
 //!
 //! One session at a time (the phones play one VOD at a time).
 
@@ -36,6 +37,10 @@ const REFILL_WITHIN: usize = 40;
 const SEEK_BACK_SECS: f64 = 0.75;
 /// A forward jump past this is a seek, not playback.
 const SEEK_FWD_SECS: f64 = 20.0;
+/// Shown rows kept behind the playhead, for a rewind answered without a fetch.
+const KEEP_BEHIND: usize = 1_000;
+/// Shown rows past `KEEP_BEHIND` before a trim, so one trim covers many ticks.
+const TRIM_SLACK: usize = 250;
 
 /// A replayed row: anything with an id the buffer can dedupe on.
 pub trait ReplayRow: Clone {
@@ -73,6 +78,9 @@ struct Engine<M = ChatMessage> {
     /// The next row not yet shown.
     ptr: usize,
     seen: HashSet<String>,
+    /// The newest offset trimmed off the front of `buffer`; None while it still
+    /// starts where the session (or the last seek) began.
+    trimmed_to: Option<f64>,
     last_time: f64,
     fetching: bool,
     next_fetch: f64,
@@ -101,6 +109,7 @@ impl<M: ReplayRow> Engine<M> {
             buffer: Vec::new(),
             ptr: 0,
             seen: HashSet::new(),
+            trimmed_to: None,
             last_time: position,
             fetching: false,
             next_fetch: 0.0,
@@ -146,6 +155,9 @@ impl<M: ReplayRow> Engine<M> {
         let mut added = 0;
         let mut newest = self.next_fetch;
         for (offset, message) in page {
+            if self.trimmed_to.is_some_and(|t| offset <= t) {
+                continue;
+            }
             if !self.seen.insert(message.row_id().to_string()) {
                 continue;
             }
@@ -163,13 +175,18 @@ impl<M: ReplayRow> Engine<M> {
     }
 
     /// Show everything up to `vt` again from the buffer. None when the buffer does not reach
-    /// it: it starts after `vt`, or `vt` is past what has been fetched.
+    /// it: it starts after `vt`, or `vt` is past what has been fetched. Also None at the edge
+    /// of a trim, where a fetch would bring back rows the buffer let go.
     fn reseek(&mut self, vt: f64) -> Option<ReplayStep<M>> {
         let first = self.buffer.first()?.0;
         if vt < first - 1.0 || vt > self.next_fetch + 1.0 {
             return None;
         }
-        self.ptr = self.buffer.iter().take_while(|(o, _)| *o <= vt).count();
+        let shown = self.buffer.iter().take_while(|(o, _)| *o <= vt).count();
+        if shown < VISIBLE_MAX && self.trimmed_to.is_some_and(|t| vt < t + LEAD_SECS) {
+            return None;
+        }
+        self.ptr = shown;
         let from = self.ptr.saturating_sub(VISIBLE_MAX);
         Some(ReplayStep {
             reset: true,
@@ -183,11 +200,27 @@ impl<M: ReplayRow> Engine<M> {
         self.buffer.clear();
         self.ptr = 0;
         self.seen.clear();
+        self.trimmed_to = None;
         self.fetching = false;
         self.frontier = false;
         self.seek_pending = false;
         self.next_fetch = (vt - LEAD_SECS).max(self.start_offset);
         self.start_fetch(self.next_fetch)
+    }
+
+    /// Let go of shown rows more than `KEEP_BEHIND` behind the playhead, with their ids.
+    /// Rows the next page can overlap stay, so their ids still catch a repeat.
+    fn trim(&mut self) {
+        if self.ptr <= KEEP_BEHIND + TRIM_SLACK {
+            return;
+        }
+        let overlap = self.next_fetch - LEAD_SECS;
+        let cut = self.buffer[..self.ptr - KEEP_BEHIND].iter().take_while(|(o, _)| *o < overlap).count();
+        for (offset, message) in self.buffer.drain(..cut) {
+            self.seen.remove(message.row_id());
+            self.trimmed_to = Some(self.trimmed_to.map_or(offset, |t| t.max(offset)));
+        }
+        self.ptr -= cut;
     }
 
     fn tick(&mut self, t: f64) -> (ReplayStep<M>, Fetch) {
@@ -234,6 +267,7 @@ impl<M: ReplayRow> Engine<M> {
         } else {
             None
         };
+        self.trim();
         (step, fetch)
     }
 }
@@ -377,5 +411,71 @@ mod tests {
         e.fetching = true;
         e.absorb(0, page(&[(2.0, "b"), (3.0, "c")]));
         assert_eq!(e.buffer.len(), 3);
+    }
+
+    /// The recorded chat of a VOD with four comments a second, as Twitch pages it: the
+    /// comments from a whole second on.
+    fn recorded(from: f64) -> Result<Vec<(f64, Row)>, String> {
+        let first = (from.floor() as usize) * 4;
+        Ok((first..first + 100).map(|n| ((n / 4) as f64, Row(format!("m{n}")))).collect())
+    }
+
+    fn play(e: &mut E, from: usize, to: usize, fetch: &mut Fetch) -> Vec<String> {
+        let mut shown = Vec::new();
+        for t in from..=to {
+            if let Some((generation, offset)) = fetch.take() {
+                e.absorb(generation, recorded(offset));
+            }
+            let (step, next) = e.tick(t as f64);
+            *fetch = next;
+            shown.extend(ids(&step));
+        }
+        shown
+    }
+
+    #[test]
+    fn a_long_replay_keeps_a_bounded_buffer_and_shows_every_row_once() {
+        let (mut e, mut fetch) = E::new("v", "c", 0.0, None, 0.0);
+        let shown = play(&mut e, 0, 3_600, &mut fetch);
+        let wanted: Vec<String> = (0..3_601 * 4).map(|n| format!("m{n}")).collect();
+        assert_eq!(shown, wanted, "no row missing or repeated across trims");
+        assert!(e.buffer.len() <= KEEP_BEHIND + TRIM_SLACK + 200, "{} rows kept", e.buffer.len());
+        assert_eq!(e.seen.len(), e.buffer.len());
+        assert!(e.ptr >= KEEP_BEHIND);
+    }
+
+    #[test]
+    fn a_rewind_past_the_kept_rows_fetches_them_again() {
+        let (mut e, mut fetch) = E::new("v", "c", 0.0, None, 0.0);
+        play(&mut e, 0, 3_600, &mut fetch);
+        let (step, none) = e.tick(600.0);
+        assert!(step.reset && step.loading && step.rows.is_empty());
+        assert_eq!(none, None);
+        let (_, mut again) = e.tick(601.0);
+        assert_eq!(again.map(|(_, offset)| offset), Some(586.0));
+        let shown = play(&mut e, 602, 700, &mut again);
+        let wanted: Vec<String> = (586 * 4..701 * 4).map(|n| format!("m{n}")).collect();
+        assert_eq!(shown, wanted);
+    }
+
+    #[test]
+    fn a_rewind_to_the_trim_edge_never_shows_a_cut_off_pane() {
+        let (mut e, mut fetch) = E::new("v", "c", 0.0, None, 0.0);
+        play(&mut e, 0, 3_600, &mut fetch);
+        let edge = e.trimmed_to.expect("a long replay trims");
+        assert!(e.reseek(edge).is_none());
+        assert!(e.reseek(edge + 2.0).is_none());
+        let inside = e.reseek(edge + 100.0).expect("kept rows answer at once");
+        assert_eq!(inside.rows.len(), VISIBLE_MAX);
+    }
+
+    #[test]
+    fn a_page_reaching_back_past_the_trim_adds_nothing_twice() {
+        let (mut e, mut fetch) = E::new("v", "c", 0.0, None, 0.0);
+        play(&mut e, 0, 3_600, &mut fetch);
+        let edge = e.trimmed_to.expect("a long replay trims");
+        let held = e.buffer.len();
+        e.absorb(e.generation, recorded(edge - 10.0));
+        assert_eq!(e.buffer.len(), held);
     }
 }

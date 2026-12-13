@@ -148,6 +148,10 @@ fn cache_summary(app: &AppHandle) -> String {
         pair(crate::services::mod_log_storage_service::cache_counts())
     ));
     parts.push(format!("7tv_subs={}", n(crate::services::seventv_eventapi::sub_count())));
+    parts.push(format!(
+        "7tv_wearers={}",
+        n(crate::services::seventv_cosmetics_resolver::wearer_count())
+    ));
     // Which other-platform chats are actually open, so a report of "it is still
     // loading a source I turned off" is settled from the log.
     for (id, count) in crate::services::providers::open_channel_counts() {

@@ -447,14 +447,7 @@ pub(crate) async fn probe(url: &str, timeout: std::time::Duration) -> Probe {
     if super::badges::check_url(url).is_err() {
         return Probe::Failed;
     }
-    let Ok(client) = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(timeout)
-        .build()
-    else {
-        return Probe::Failed;
-    };
-    match client.get(url).send().await {
+    match crate::services::http::client_no_redirect().get(url).timeout(timeout).send().await {
         Ok(resp) => Probe::Status(resp.status().as_u16()),
         Err(_) => Probe::Failed,
     }

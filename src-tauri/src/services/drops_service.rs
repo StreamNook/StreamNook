@@ -750,6 +750,15 @@ fn load_lifetime_points_collected() -> i64 {
     }
 }
 
+/// Points claims kept this session; the lifetime total counts every one.
+const POINTS_HISTORY_MAX: usize = 500;
+
+fn push_points_claim(history: &mut Vec<ChannelPointsClaim>, claim: ChannelPointsClaim) {
+    history.push(claim);
+    let over = history.len().saturating_sub(POINTS_HISTORY_MAX);
+    history.drain(..over);
+}
+
 /// Persist the cumulative auto-claimed channel points. Best-effort; IO errors are ignored.
 fn save_lifetime_points_collected(points: i64) {
     if let Some(path) = lifetime_stats_path() {
@@ -2329,7 +2338,7 @@ impl DropsService {
         let claimed_points = claim.points_earned.max(0) as i64;
         {
             let mut history = self.channel_points_history.write().await;
-            history.push(claim);
+            push_points_claim(&mut history, claim);
         }
         if claimed_points > 0 {
             let total = {
@@ -3419,6 +3428,27 @@ mod shared_inventory_tests {
         assert_eq!(p.drop_instance_id.as_deref(), Some("inst-1"));
         assert!(!p.is_claimed && p.twitch_progress.is_none());
         assert!(inventory_progress_from_json(&serde_json::json!({ "data": null })).is_empty());
+    }
+
+    #[test]
+    fn the_points_history_keeps_the_newest_claims() {
+        let mut history = Vec::new();
+        for n in 0..POINTS_HISTORY_MAX + 10 {
+            push_points_claim(
+                &mut history,
+                ChannelPointsClaim {
+                    id: n.to_string(),
+                    channel_id: "1".into(),
+                    channel_name: "chan".into(),
+                    points_earned: 10,
+                    claimed_at: Utc::now(),
+                    claim_type: ChannelPointsClaimType::Watch,
+                },
+            );
+        }
+        assert_eq!(history.len(), POINTS_HISTORY_MAX);
+        assert_eq!(history.first().map(|c| c.id.as_str()), Some("10"));
+        assert_eq!(history.last().map(|c| c.id.as_str()), Some("509"));
     }
 
     #[test]

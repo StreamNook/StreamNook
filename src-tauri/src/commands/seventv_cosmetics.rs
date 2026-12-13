@@ -536,8 +536,8 @@ async fn own_pick_made(paint: Option<Option<&str>>, badge: Option<Option<&str>>)
     };
     resolver::note_own_pick(&twitch_id, paint, badge);
     if chat_row_view::enabled() {
-        let worn = resolver::resolve(twitch_id.clone()).await;
-        let view = chat_row_view::worn_view(&worn.data.paints, &worn.data.badges);
+        let worn = resolver::resolve_worn(twitch_id.clone()).await;
+        let view = chat_row_view::worn_definitions_view(&worn.data);
         let frame = chat_row_view::cosmetics_frame("", "twitch", &twitch_id, &view);
         crate::services::irc_service::post_frame_to_all(frame).await;
     }

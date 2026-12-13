@@ -84,45 +84,43 @@ fn in_use(key: &str) -> bool {
     in_use_map().lock().map(|m| m.get(key).is_some_and(|ids| !ids.is_empty())).unwrap_or(false)
 }
 
-/// Keep at most this many recently visited idle YouTube channels in memory so
-/// channel hopping stays bounded without losing instant re-entry.
-const MAX_IDLE_YT_EMOTE_ROOMS: usize = 12;
+/// The chat opened as `identifier` shows the channel `channel_id`.
+pub fn open(identifier: &str, channel_id: &str) {
+    if let Ok(mut m) = in_use_map().lock() {
+        m.entry(channel_id.to_lowercase()).or_default().insert(identifier.to_lowercase());
+    }
+}
+
+/// Whether a chat opened as `identifier` is open.
+pub fn is_shown(identifier: &str) -> bool {
+    in_use_map().lock().map(|m| m.values().any(|ids| ids.contains(identifier))).unwrap_or(false)
+}
 
 /// The chat opened as `identifier` was left: a channel no chat shows any more
 /// stops its retries, lets its held rows go, and evicts idle rooms past the cap.
 pub fn release(identifier: &str) {
     let identifier = identifier.to_lowercase();
     let mut gone = Vec::new();
-    let active: HashSet<String> = match in_use_map().lock() {
-        Ok(mut m) => {
-            m.retain(|key, ids| {
-                ids.remove(&identifier);
-                if ids.is_empty() {
-                    gone.push(key.clone());
-                    return false;
-                }
-                true
-            });
-            m.keys().cloned().collect()
-        }
-        Err(_) => HashSet::new(),
-    };
+    if let Ok(mut m) = in_use_map().lock() {
+        m.retain(|key, ids| {
+            ids.remove(&identifier);
+            if ids.is_empty() {
+                gone.push(key.clone());
+                return false;
+            }
+            true
+        });
+    }
     for key in gone {
         HELD.drop_key(&key);
     }
+    evict_idle();
+}
+
+fn evict_idle() {
+    let open: HashSet<String> = in_use_map().lock().map(|m| m.keys().cloned().collect()).unwrap_or_default();
     if let Ok(mut s) = store().lock() {
-        let mut idle: Vec<(String, Instant)> = s
-            .iter()
-            .filter(|(k, _)| !active.contains(*k))
-            .map(|(k, v)| (k.clone(), v.fetched_at))
-            .collect();
-        if idle.len() > MAX_IDLE_YT_EMOTE_ROOMS {
-            idle.sort_by_key(|(_, ts)| *ts);
-            let drop_count = idle.len() - MAX_IDLE_YT_EMOTE_ROOMS;
-            for (k, _) in idle.into_iter().take(drop_count) {
-                s.remove(&k);
-            }
-        }
+        table_repair::evict_idle(&mut s, &open, |c| c.fetched_at);
     }
 }
 
@@ -284,11 +282,6 @@ async fn refresh_inner(identifier: &str, channel_id: &str, mode: Mode) -> bool {
     // The channel id IS the key (see store_key); `identifier` is only for logs
     // and for knowing which chats hold the channel open.
     let key = channel_id.to_lowercase();
-    if mode == Mode::Normal {
-        if let Ok(mut s) = in_use_map().lock() {
-            s.entry(key.clone()).or_default().insert(identifier.to_lowercase());
-        }
-    }
     // No set in memory yet (first use this run): seed the saved one so this
     // chat parses 7TV words from its first message, marked stale so the fetch
     // below still runs. Only whole answers are ever saved.
@@ -330,6 +323,9 @@ async fn refresh_inner(identifier: &str, channel_id: &str, mode: Mode) -> bool {
             if whole { "" } else { " (partial)" }
         );
         repair_rows(&key, whole).await;
+    }
+    if !in_use(&key) {
+        evict_idle();
     }
     if !whole {
         log::warn!("[YouTube] 7TV channel set for {} did not fully resolve; retrying in the background", key);
@@ -599,6 +595,18 @@ mod tests {
 
         hold_row(&row("m2", "UCrule4", "OMEGALUL"));
         assert_eq!(HELD.len(key), 0, "a whole table needs no repair");
+    }
+
+    #[tokio::test]
+    async fn a_fetch_finishing_after_the_chat_was_left_does_not_bring_it_back() {
+        let key = "uclateleave";
+        install_table(key, table(&[("EZ", "glob1")]), true);
+        open("@LateLeave", "UClateleave");
+        assert!(in_use(key) && is_shown("@lateleave"));
+        release("@LateLeave");
+        refresh("@lateleave", "UClateleave").await;
+        assert!(!in_use(key));
+        assert!(!is_shown("@lateleave"));
     }
 
     #[test]

@@ -9,6 +9,7 @@ use crate::services::providers::{kick_emotes, youtube, youtube_emotes};
 use crate::services::universal_cache_service::{self, CacheType};
 use crate::services::account_store::AccountStore;
 use crate::services::{cache_service, irc_service};
+use crate::utils::capped::{capped_at, Capped};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -402,15 +403,23 @@ pub async fn match_emote_tokens(
 }
 
 /// Display names of subscription emote owners (and of the streamers the `@`
-/// list leads with), kept for the life of the process. An id Helix answered
+/// list leads with), the `OWNER_NAMES_KEPT` used last. An id Helix answered
 /// without is not asked again; its section keeps the "Channel <id>" title. The
 /// third field is when the last lookup failed outright (no token, no network,
 /// a refusal): that is no verdict on any id, and Helix waits a minute.
-type OwnerNames = (HashMap<String, String>, HashSet<String>, Option<std::time::Instant>);
+type OwnerNames = (Capped<String>, Capped<()>, Option<std::time::Instant>);
+
+/// Far past the channels one account can hold emotes from, since one picker
+/// asks for all of them together.
+const OWNER_NAMES_KEPT: usize = 2048;
+
+fn new_owner_names() -> OwnerNames {
+    (capped_at(OWNER_NAMES_KEPT), capped_at(OWNER_NAMES_KEPT), None)
+}
 
 fn owner_names() -> &'static std::sync::Mutex<OwnerNames> {
     static NAMES: std::sync::OnceLock<std::sync::Mutex<OwnerNames>> = std::sync::OnceLock::new();
-    NAMES.get_or_init(Default::default)
+    NAMES.get_or_init(|| std::sync::Mutex::new(new_owner_names()))
 }
 
 /// How long a failed owner-name lookup keeps Helix from being asked again.
@@ -428,6 +437,19 @@ mod owner_lookup_tests {
     use std::time::{Duration, Instant};
 
     #[test]
+    fn owner_names_are_bounded_and_one_picker_fits_whole() {
+        let (mut names, mut unknown, _) = new_owner_names();
+        for i in 0..OWNER_NAMES_KEPT + 100 {
+            names.put(i.to_string(), "name".to_string());
+            unknown.put(i.to_string(), ());
+        }
+        assert_eq!((names.len(), unknown.len()), (OWNER_NAMES_KEPT, OWNER_NAMES_KEPT));
+        assert!(names.contains((OWNER_NAMES_KEPT + 99).to_string().as_str()));
+        assert!(!names.contains("0"));
+        assert!((100..OWNER_NAMES_KEPT + 100).all(|i| names.contains(i.to_string().as_str())));
+    }
+
+    #[test]
     fn a_failed_lookup_waits_a_minute() {
         let now = Instant::now();
         assert!(lookup_due(None, now), "never failed: ask");
@@ -441,7 +463,7 @@ async fn resolve_owner_names(ids: Vec<String>) -> HashMap<String, String> {
     let missing: Vec<String> = {
         let guard = owner_names().lock().unwrap_or_else(|e| e.into_inner());
         if lookup_due(guard.2, std::time::Instant::now()) {
-            ids.iter().filter(|id| !guard.0.contains_key(*id) && !guard.1.contains(*id)).cloned().collect()
+            ids.iter().filter(|id| !guard.0.contains(*id) && !guard.1.contains(*id)).cloned().collect()
         } else {
             Vec::new()
         }
@@ -454,10 +476,10 @@ async fn resolve_owner_names(ids: Vec<String>) -> HashMap<String, String> {
                 for id in missing {
                     match found.get(&id) {
                         Some((_, display, _)) => {
-                            guard.0.insert(id, display.clone());
+                            guard.0.put(id, display.clone());
                         }
                         None => {
-                            guard.1.insert(id);
+                            guard.1.put(id, ());
                         }
                     }
                 }
@@ -469,7 +491,7 @@ async fn resolve_owner_names(ids: Vec<String>) -> HashMap<String, String> {
             }
         }
     }
-    let guard = owner_names().lock().unwrap_or_else(|e| e.into_inner());
+    let mut guard = owner_names().lock().unwrap_or_else(|e| e.into_inner());
     ids.into_iter().filter_map(|id| guard.0.get(&id).map(|n| (id, n.clone()))).collect()
 }
 
@@ -478,7 +500,7 @@ async fn resolve_owner_names(ids: Vec<String>) -> HashMap<String, String> {
 /// unless the last lookup failed under a minute ago.
 fn owner_name_now(id: &str) -> Option<String> {
     {
-        let guard = owner_names().lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = owner_names().lock().unwrap_or_else(|e| e.into_inner());
         if let Some(name) = guard.0.get(id) {
             return Some(name.clone());
         }

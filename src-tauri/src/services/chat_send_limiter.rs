@@ -235,6 +235,39 @@ struct ChannelFacts {
     pending: VecDeque<(Instant, Option<u64>)>,
 }
 
+/// How long a closed chat's own sends still shape the next one there. Longer
+/// than any slow mode, so leaving and coming back never forgets a wait.
+const LEFT_KEEP: Duration = Duration::from_secs(30 * 60);
+
+/// Follow-answer generations, process-wide: a countdown left over from a chat
+/// that closed never matches the same chat opened again.
+static NEXT_FOLLOW: AtomicU64 = AtomicU64::new(1);
+
+impl ChannelFacts {
+    fn set_follow(&mut self, follow: FollowFact) -> u64 {
+        self.follow = follow;
+        self.follow_gen = NEXT_FOLLOW.fetch_add(1, Ordering::Relaxed);
+        self.follow_gen
+    }
+
+    /// Nothing known about the room itself, only when the account last sent.
+    fn roomless(&self) -> bool {
+        self.modes == RoomModes::default()
+            && self.role.is_none()
+            && !self.viewer_is_sub
+            && self.room_id.is_none()
+            && self.follow == FollowFact::NotAsked
+    }
+
+    /// A booked or recent send that can still hold the next one back.
+    fn paces(&self, now: Instant) -> bool {
+        let recent = |at: Instant| now.saturating_duration_since(at) < LEFT_KEEP;
+        !self.pending.is_empty()
+            || [self.last_slot, self.last_sent, self.last_chat_line].into_iter().flatten().any(recent)
+            || self.last_text.as_ref().is_some_and(|(_, at)| recent(*at))
+    }
+}
+
 struct Limiter {
     /// Every send and booked slot of the account, oldest first, each with the
     /// window budget of the role it went out under. A later booking must never
@@ -353,6 +386,19 @@ impl Limiter {
 
     fn facts(&mut self, channel: &str) -> &mut ChannelFacts {
         self.channels.entry(key(channel)).or_default()
+    }
+
+    /// `channel`'s chat closed: what its room said (modes, role, follow) goes,
+    /// and so does every closed chat whose last send no longer matters.
+    fn leave(&mut self, channel: &str, now: Instant) {
+        if let Some(facts) = self.channels.get_mut(&key(channel)) {
+            facts.modes = RoomModes::default();
+            facts.role = None;
+            facts.viewer_is_sub = false;
+            facts.room_id = None;
+            facts.set_follow(FollowFact::NotAsked);
+        }
+        self.channels.retain(|_, f| !f.roomless() || f.paces(now));
     }
 
     /// Marks the account subscribed in every open channel whose user id is
@@ -1164,7 +1210,6 @@ pub fn acquire_within_as(
     acquire_within_on(account, channel, text, max_wait)
 }
 
-/// `acquire_within_as` on a known limiter.
 #[cfg(test)]
 thread_local! {
     static ENGINE_BOOKINGS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -1176,6 +1221,7 @@ pub(crate) fn engine_bookings_for_test() -> usize {
     ENGINE_BOOKINGS.with(|c| c.get())
 }
 
+/// `acquire_within_as` on a known limiter.
 pub(crate) fn acquire_within_on(account: LimiterKey, channel: &str, text: &str, max_wait: Duration) -> Result<(Duration, Ticket), Refusal> {
     #[cfg(test)]
     ENGINE_BOOKINGS.with(|c| c.set(c.get() + 1));
@@ -1448,13 +1494,25 @@ pub fn own_follow_wanted(channel: &str) -> Option<String> {
 /// not following, `None` no answer. Returns the countdown generation.
 pub fn note_own_follow(channel: &str, answer: Option<Option<DateTime<Utc>>>) -> u64 {
     let mut l = limiter();
-    let facts = l.facts(channel);
-    facts.follow = match answer {
+    l.facts(channel).set_follow(match answer {
         Some(since) => FollowFact::Known(since),
         None => FollowFact::Unanswered,
-    };
-    facts.follow_gen += 1;
-    facts.follow_gen
+    })
+}
+
+/// Nothing is counting `channel`'s followers-only wait down any more (its room
+/// closed while the answer was coming or the countdown slept): the next
+/// ROOMSTATE there looks the follow up again.
+pub fn forget_own_follow(channel: &str) {
+    if let Some(facts) = limiter().channels.get_mut(&key(channel)) {
+        facts.set_follow(FollowFact::NotAsked);
+    }
+}
+
+/// `channel`'s chat closed. Its modes, role and follow are forgotten; its last
+/// sends keep pacing until they are too old to matter.
+pub fn forget_channel(channel: &str) {
+    limiter().leave(channel, Instant::now());
 }
 
 /// The account followed (or unfollowed) the channel whose user id is
@@ -1466,9 +1524,8 @@ pub fn note_own_follow_by_room_id(room_id: &str, following: bool) -> Vec<(String
     let mut touched = Vec::new();
     for (channel, facts) in l.channels.iter_mut() {
         if facts.room_id.as_deref() == Some(room_id) {
-            facts.follow = FollowFact::Known(following.then_some(now));
-            facts.follow_gen += 1;
-            touched.push((channel.clone(), facts.follow_gen));
+            let gen = facts.set_follow(FollowFact::Known(following.then_some(now)));
+            touched.push((channel.clone(), gen));
         }
     }
     touched
@@ -2031,7 +2088,51 @@ mod tests {
         assert_eq!(f["modes"]["slow_seconds"], 30);
     }
 
+    #[test]
+    fn a_closed_chat_forgets_its_room_and_stops_its_countdown() {
+        let mut l = lim();
+        let t = base();
+        let waiting = |l: &mut Limiter| {
+            let facts = l.facts("chan");
+            facts.modes.followers_only_minutes = Some(10);
+            facts.room_id = Some("1".into());
+            facts.set_follow(FollowFact::Known(Some(Utc::now())))
+        };
+        let old = waiting(&mut l);
+        assert!(l.follow_tick("chan", old, Utc::now()).is_some());
+
+        l.leave("#Chan", t);
+        assert!(l.channels.is_empty(), "never sent there, so nothing is kept");
+        assert!(l.follow_tick("chan", old, Utc::now()).is_none());
+
+        let new = waiting(&mut l);
+        assert_ne!(old, new);
+        assert!(l.follow_tick("chan", old, Utc::now()).is_none(), "the old countdown stays stopped");
+        assert!(l.follow_tick("chan", new, Utc::now()).is_some());
+    }
+
+    #[test]
+    fn a_closed_chat_still_paces_its_last_send_until_it_is_old() {
+        let mut l = lim();
+        let t = base();
+        note_role(&mut l, "chan", "");
+        l.record("chan", "hello", t);
+        l.leave("chan", t);
+        assert_eq!(l.known_channels(), ["chan"]);
+        assert_eq!(l.refusal("chan", "hello", t + ms(1_000)), Some(Refusal::Duplicate));
+
+        note_role(&mut l, "open", "moderator/1");
+        l.leave("other", t + LEFT_KEEP);
+        assert_eq!(l.known_channels(), ["open"], "an open chat's facts stay");
+    }
+
     // ---- automations' bookings ----------------------------------------------
+
+    impl Limiter {
+        fn known_channels(&self) -> Vec<&str> {
+            self.channels.keys().map(String::as_str).collect()
+        }
+    }
 
     fn base() -> Instant {
         Instant::now() + Duration::from_secs(100)

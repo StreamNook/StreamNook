@@ -89,6 +89,16 @@ pub fn is_placed_label(label: &str) -> bool {
         .any(|k| label.starts_with(k.prefix()))
 }
 
+/// A window named for one opening: its label ends in the time it opened, or
+/// carries a count. It never comes back, so its place is never saved.
+pub fn is_one_use_label(label: &str) -> bool {
+    let opened_at = |last: &str| last.len() >= 13 && last.bytes().all(|b| b.is_ascii_digit());
+    label.rsplit('-').next().is_some_and(opened_at)
+        || ["kick-resolve-", "kick-sync-", "profile-", "subscribe-"]
+            .iter()
+            .any(|prefix| label.starts_with(prefix))
+}
+
 /// What an open request did.
 #[derive(Serialize, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -1589,6 +1599,27 @@ mod tests {
         assert!(is_placed_label("plugin-drops-farmer-main"));
         assert!(is_placed_label("overlay-rainyyay"));
         assert!(!is_placed_label("main"));
+    }
+
+    #[test]
+    fn a_window_named_for_one_opening_is_never_remembered() {
+        for label in [
+            "bits-1797145200123",
+            "charity-rainyyay-1797145200123",
+            "identity-update-1797145200123",
+            "seventv-refresh-1797145200123",
+            "twitch-integrity-1797145200123",
+            "yt-potoken-1797145200123",
+            "youtube-switch-1797145200123",
+            "kick-resolve-loochy-2",
+            "kick-sync-shown-3",
+            "kick-sync-3",
+        ] {
+            assert!(is_one_use_label(label), "{label}");
+        }
+        for label in ["main", "kick-login", "youtube-login", "tiktok-feed", "twitch-session"] {
+            assert!(!is_one_use_label(label), "{label}");
+        }
     }
 
     #[test]

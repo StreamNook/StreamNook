@@ -13,9 +13,11 @@
 
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
+
+use crate::utils::capped::{capped_at, Capped};
 
 /// How many actions a channel keeps.
 const PER_CHANNEL: usize = 100;
@@ -55,10 +57,16 @@ pub struct LogEntry {
     pub expires_at_ms: Option<i64>,
 }
 
-static LOG: OnceLock<Mutex<HashMap<String, VecDeque<LogEntry>>>> = OnceLock::new();
+/// How many channels keep a log. The one let go is the channel with neither an
+/// action nor a look at its log for the longest.
+const CHANNELS: usize = 64;
 
-fn log() -> std::sync::MutexGuard<'static, HashMap<String, VecDeque<LogEntry>>> {
-    LOG.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap_or_else(|e| e.into_inner())
+type Rooms = Capped<VecDeque<LogEntry>>;
+
+static LOG: OnceLock<Mutex<Rooms>> = OnceLock::new();
+
+fn log() -> std::sync::MutexGuard<'static, Rooms> {
+    LOG.get_or_init(|| Mutex::new(capped_at(CHANNELS))).lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn s<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
@@ -229,13 +237,16 @@ pub fn entry_from(event: &Value, at_ms: i64) -> Option<LogEntry> {
 
 /// Keep one entry, newest last, and answer it.
 pub fn record(entry: LogEntry) -> LogEntry {
-    let mut map = log();
-    let ring = map.entry(entry.channel.clone()).or_default();
+    keep(&mut log(), &entry);
+    entry
+}
+
+fn keep(rooms: &mut Rooms, entry: &LogEntry) {
+    let ring = rooms.get_or_insert_mut(entry.channel.clone(), VecDeque::new);
     if ring.len() >= PER_CHANNEL {
         ring.pop_front();
     }
     ring.push_back(entry.clone());
-    entry
 }
 
 /// A `channel.moderate` event arrived: keep it and tell the shells.
@@ -255,10 +266,6 @@ pub fn on_moderate_event(event: &Value, sent_at_ms: Option<i64>) {
 pub fn recent(channel: &str) -> Vec<LogEntry> {
     let key = channel.trim_start_matches('#').to_lowercase();
     log().get(&key).map(|r| r.iter().rev().cloned().collect()).unwrap_or_default()
-}
-
-pub fn clear_all() {
-    log().clear();
 }
 
 /// The room's recent moderator actions, newest first.
@@ -375,6 +382,23 @@ mod tests {
         let ban = json!({ "broadcaster_user_login": "host", "moderator_user_name": "Kay", "action": "shared_chat_ban",
                           "shared_chat_ban": { "user_id": "7", "user_login": "cy" } });
         assert_eq!(entry_from(&ban, AT).unwrap().line, "Kay banned cy");
+    }
+
+    #[test]
+    fn a_channel_with_no_news_for_the_longest_is_the_one_let_go() {
+        let mut rooms: Rooms = capped_at(CHANNELS);
+        let action = |channel: &str| {
+            let ev = json!({ "broadcaster_user_login": channel, "moderator_user_name": "Kay", "action": "clear" });
+            entry_from(&ev, AT).unwrap()
+        };
+        for i in 0..CHANNELS + 20 {
+            keep(&mut rooms, &action(&format!("room{i}")));
+            keep(&mut rooms, &action("busy"));
+        }
+        assert_eq!(rooms.len(), CHANNELS);
+        assert_eq!(rooms.peek("busy").map(VecDeque::len), Some(CHANNELS + 20));
+        assert!(!rooms.contains("room0"));
+        assert!(rooms.contains(format!("room{}", CHANNELS + 19).as_str()));
     }
 
     #[test]

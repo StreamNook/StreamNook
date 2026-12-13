@@ -64,49 +64,37 @@ fn in_use(slug: &str) -> bool {
     in_use_set().lock().map(|s| s.contains(slug)).unwrap_or(false)
 }
 
-/// Keep at most this many recently visited idle Kick channels in memory so
-/// channel hopping stays bounded without losing instant re-entry.
-const MAX_IDLE_KICK_EMOTE_ROOMS: usize = 12;
+/// The channel's chat is opening. Only this marks a channel as open: resolving
+/// one (to watch it, or to show a profile) does not.
+pub fn open(slug: &str) {
+    if let Ok(mut s) = in_use_set().lock() {
+        s.insert(slug.to_lowercase());
+    }
+}
+
+/// Whether the channel's chat is open.
+pub fn is_open(slug: &str) -> bool {
+    in_use(&slug.to_lowercase())
+}
 
 /// The channel's chat was left: its retries stop, its held rows go, and idle
 /// rooms beyond the cap are evicted from memory.
 pub fn release(slug: &str) {
     let slug = slug.to_lowercase();
-    let active: HashSet<String> = match in_use_set().lock() {
-        Ok(mut s) => {
-            s.remove(&slug);
-            s.clone()
-        }
-        Err(_) => HashSet::new(),
-    };
+    if let Ok(mut s) = in_use_set().lock() {
+        s.remove(&slug);
+    }
     HELD.drop_key(&slug);
+    evict_idle();
+}
 
+fn evict_idle() {
+    let open = in_use_set().lock().map(|s| s.clone()).unwrap_or_default();
     if let Ok(mut s) = store().lock() {
-        let mut idle: Vec<(String, Instant)> = s
-            .iter()
-            .filter(|(k, _)| !active.contains(*k))
-            .map(|(k, v)| (k.clone(), v.fetched_at))
-            .collect();
-        if idle.len() > MAX_IDLE_KICK_EMOTE_ROOMS {
-            idle.sort_by_key(|(_, ts)| *ts);
-            let drop_count = idle.len() - MAX_IDLE_KICK_EMOTE_ROOMS;
-            for (k, _) in idle.into_iter().take(drop_count) {
-                s.remove(&k);
-            }
-        }
+        table_repair::evict_idle(&mut s, &open, |c| c.fetched_at);
     }
     if let Ok(mut n) = native_store().lock() {
-        if n.len() > MAX_IDLE_KICK_EMOTE_ROOMS + active.len() {
-            let idle_keys: Vec<String> = n
-                .keys()
-                .filter(|k| !active.contains(*k))
-                .cloned()
-                .collect();
-            let drop_count = idle_keys.len().saturating_sub(MAX_IDLE_KICK_EMOTE_ROOMS);
-            for k in idle_keys.into_iter().take(drop_count) {
-                n.remove(&k);
-            }
-        }
+        table_repair::evict_idle(&mut n, &open, |set| set.stored_at);
     }
 }
 
@@ -142,9 +130,14 @@ pub struct KickNativeEmoteEntry {
 // Per-slug native emotes, captured from kick.com/emotes/{slug} during resolve.
 // Unlike the 7TV set above, this endpoint is Cloudflare-gated, so the resolver
 // webview pushes the data in (store_native) rather than us fetching it directly.
-static NATIVE: OnceLock<Mutex<HashMap<String, Vec<KickNativeEmoteEntry>>>> = OnceLock::new();
+static NATIVE: OnceLock<Mutex<HashMap<String, NativeSet>>> = OnceLock::new();
 
-fn native_store() -> &'static Mutex<HashMap<String, Vec<KickNativeEmoteEntry>>> {
+struct NativeSet {
+    emotes: Vec<KickNativeEmoteEntry>,
+    stored_at: Instant,
+}
+
+fn native_store() -> &'static Mutex<HashMap<String, NativeSet>> {
     NATIVE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -156,7 +149,10 @@ pub fn store_native(slug: &str, emotes: Vec<KickNativeEmoteEntry>) {
         return;
     }
     if let Ok(mut s) = native_store().lock() {
-        s.insert(slug.to_lowercase(), emotes);
+        s.insert(slug.to_lowercase(), NativeSet { emotes, stored_at: Instant::now() });
+    }
+    if !is_open(slug) {
+        evict_idle();
     }
 }
 
@@ -174,7 +170,7 @@ pub fn inline_native_emotes(slug: &str, text: &str) -> String {
     let Ok(store) = native_store().lock() else {
         return text.to_string();
     };
-    let Some(emotes) = store.get(&slug.to_lowercase()) else {
+    let Some(emotes) = store.get(&slug.to_lowercase()).map(|set| &set.emotes) else {
         return text.to_string();
     };
     if emotes.is_empty() {
@@ -230,7 +226,7 @@ pub fn with_seventv<R>(slug: &str, f: impl FnOnce(&HashMap<String, KickEmote>) -
 /// the resolver has reported them.
 pub fn with_native<R>(slug: &str, f: impl FnOnce(&[KickNativeEmoteEntry]) -> R) -> Option<R> {
     let s = native_store().lock().ok()?;
-    s.get(&slug.to_lowercase()).map(|list| f(list))
+    s.get(&slug.to_lowercase()).map(|set| f(&set.emotes))
 }
 
 /// The channel's emotes (Kick native sets + 7TV) as an `EmoteSet` for the
@@ -284,6 +280,7 @@ pub async fn channel_emote_set(slug: &str) -> EmoteSet {
     if let Ok(s) = native_store().lock() {
         if let Some(list) = s.get(&slug.to_lowercase()) {
             set.kick = list
+                .emotes
                 .iter()
                 .map(|e| Emote {
                     id: e.id.clone(),
@@ -391,11 +388,6 @@ enum Mode {
 /// answer was whole.
 async fn refresh_inner(slug: &str, user_id: u64, mode: Mode) -> bool {
     let slug = slug.to_lowercase();
-    if mode == Mode::Normal {
-        if let Ok(mut s) = in_use_set().lock() {
-            s.insert(slug.clone());
-        }
-    }
     // No set in memory yet (first use this run): seed the saved one so this
     // chat parses 7TV words from its first message, marked stale so the fetch
     // below still runs. Only whole answers are ever saved.
@@ -434,6 +426,9 @@ async fn refresh_inner(slug: &str, user_id: u64, mode: Mode) -> bool {
     if install != Install::Keep {
         log::info!("[Kick] 7TV emotes for {slug} (user {user_id}): {count} loaded{}", if whole { "" } else { " (partial)" });
         repair_rows(&slug, whole).await;
+    }
+    if !in_use(&slug) {
+        evict_idle();
     }
     if !whole {
         log::warn!("[Kick] 7TV channel set for {} did not fully resolve; retrying in the background", slug);
@@ -803,6 +798,20 @@ mod tests {
         release("KICK_RULE3_RELEASE");
         assert!(!in_use(slug), "the retry loop sees the chat is gone");
         assert_eq!(HELD.len(slug), 0);
+    }
+
+    #[tokio::test]
+    async fn fetching_a_channels_emotes_does_not_mark_its_chat_open() {
+        let slug = "kick_resolve_only";
+        install_table(slug, table(&[("EZ", "glob1")]), true);
+        refresh(slug, 1).await;
+        assert!(!is_open(slug), "a resolve or the picker is not an open chat");
+        open("KICK_RESOLVE_ONLY");
+        refresh(slug, 1).await;
+        assert!(is_open(slug));
+        release(slug);
+        refresh(slug, 1).await;
+        assert!(!is_open(slug), "a resolve finishing after the chat was left does not bring it back");
     }
 
     #[test]

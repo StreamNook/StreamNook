@@ -12,13 +12,14 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::Emitter;
-use tokio::io::{BufReader};
+use tokio::io::{AsyncWrite, BufReader};
 use tokio::process::{ChildStdin};
 use tokio::sync::{mpsc, oneshot, Mutex as TokioMutex, Notify};
 use tokio::time::timeout;
 
+use super::queue::command_queue;
 use super::registry::{InstalledPlugin, OffReason, Power};
-use super::transport::{read_frame, write_frame};
+use super::transport::{read_frame, write_frame, ReaderStalled};
 use super::{HostInner, RunningHandle};
 
 struct SupervisionEntry {
@@ -199,7 +200,57 @@ enum RunOutcome {
 const LAUNCH_RETRY_SETTLES_AFTER: Duration = Duration::from_secs(10 * 60);
 
 type Pending = Arc<TokioMutex<HashMap<u64, oneshot::Sender<Value>>>>;
-type Writer = Arc<TokioMutex<ChildStdin>>;
+type Writer = Arc<PluginStdin<ChildStdin>>;
+
+/// A plugin that neither takes its input nor sends a frame for this long has
+/// stopped working.
+const WRITE_PATIENCE: Duration = Duration::from_secs(10);
+/// One that still sends but has not read its full pipe for this long has too.
+const WRITE_LIMIT: Duration = Duration::from_secs(30);
+
+/// The plugin's stdin, one frame at a time. A plugin that stops reading ends
+/// this run like a crash, reported on `stalled`.
+struct PluginStdin<W> {
+    pipe: TokioMutex<W>,
+    /// Part of a frame is stuck in the pipe, so nothing can follow it.
+    broken: AtomicBool,
+    last_heard: std::sync::Mutex<tokio::time::Instant>,
+    stalled: mpsc::Sender<String>,
+}
+
+impl<W: AsyncWrite + Unpin> PluginStdin<W> {
+    fn new(pipe: W, stalled: mpsc::Sender<String>) -> Self {
+        Self {
+            pipe: TokioMutex::new(pipe),
+            broken: AtomicBool::new(false),
+            last_heard: std::sync::Mutex::new(tokio::time::Instant::now()),
+            stalled,
+        }
+    }
+
+    /// The plugin sent a frame.
+    fn heard(&self) {
+        *self.last_heard.lock().unwrap_or_else(|e| e.into_inner()) = tokio::time::Instant::now();
+    }
+
+    fn quiet_for(&self) -> Duration {
+        self.last_heard.lock().unwrap_or_else(|e| e.into_inner()).elapsed()
+    }
+
+    async fn send(&self, frame: &Value) -> Result<()> {
+        let mut pipe = self.pipe.lock().await;
+        if self.broken.load(Ordering::SeqCst) {
+            return Err(ReaderStalled.into());
+        }
+        let busy_but_alive = |waited: Duration| waited < WRITE_LIMIT && self.quiet_for() < WRITE_PATIENCE;
+        let sent = write_frame(&mut *pipe, frame, WRITE_PATIENCE, busy_but_alive).await;
+        if sent.as_ref().is_err_and(|e| e.is::<ReaderStalled>()) {
+            self.broken.store(true, Ordering::SeqCst);
+            let _ = self.stalled.try_send("stopped reading its input".to_string());
+        }
+        sent
+    }
+}
 
 /// Outer supervision loop for one plugin: runs the process, restarts with
 /// backoff (1s, 5s, 25s; more than 3 restarts in 10 minutes disables the
@@ -322,10 +373,10 @@ async fn run_once(host: &Arc<HostInner>, record: &InstalledPlugin, generation: u
         spawn_stderr_logger(record.id.clone(), stderr);
     }
 
-    let writer: Writer = Arc::new(TokioMutex::new(stdin));
+    let (exit_tx, mut exit_rx) = mpsc::channel::<String>(1);
+    let writer: Writer = Arc::new(PluginStdin::new(stdin, exit_tx.clone()));
     let pending: Pending = Arc::new(TokioMutex::new(HashMap::new()));
     let next_id = Arc::new(AtomicU64::new(1));
-    let (exit_tx, mut exit_rx) = mpsc::channel::<String>(1);
 
     // Reader task: routes every incoming frame for this process lifetime.
     {
@@ -338,6 +389,7 @@ async fn run_once(host: &Arc<HostInner>, record: &InstalledPlugin, generation: u
             loop {
                 match read_frame(&mut reader).await {
                     Ok(Some(frame)) => {
+                        writer.heard();
                         route_frame(&host, &record, &writer, &pending, frame).await;
                     }
                     Ok(None) => {
@@ -401,7 +453,7 @@ async fn run_once(host: &Arc<HostInner>, record: &InstalledPlugin, generation: u
     }
 
     // Register as running.
-    let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel::<SupCmd>();
+    let (cmd_tx, mut cmd_rx) = command_queue(&record.id);
     let own_tx = cmd_tx.clone();
     {
         let mut running = host.running.write().await;
@@ -492,8 +544,9 @@ async fn run_once(host: &Arc<HostInner>, record: &InstalledPlugin, generation: u
         tokio::select! {
             cmd = cmd_rx.recv() => match cmd {
                 Some(SupCmd::Event { method, params }) => {
-                    if notify_frame(&writer, &method, params).await.is_err() {
-                        break RunOutcome::Crashed("write failed while sending an event".into());
+                    if let Err(e) = notify_frame(&writer, &method, params).await {
+                        let _ = child.kill().await;
+                        break RunOutcome::Crashed(format!("write failed while sending an event: {e}"));
                     }
                 }
                 Some(SupCmd::Request { method, params, reply }) => {
@@ -561,12 +614,9 @@ async fn request(
     let (tx, rx) = oneshot::channel::<Value>();
     pending.lock().await.insert(id, tx);
     let frame = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
-    {
-        let mut w = writer.lock().await;
-        if let Err(e) = write_frame(&mut *w, &frame).await {
-            pending.lock().await.remove(&id);
-            return Err(anyhow!("write failed: {e}"));
-        }
+    if let Err(e) = writer.send(&frame).await {
+        pending.lock().await.remove(&id);
+        return Err(anyhow!("write failed: {e}"));
     }
     match timeout(Duration::from_secs(timeout_secs), rx).await {
         Ok(Ok(response)) => {
@@ -587,8 +637,7 @@ async fn request(
 /// Sends a host-to-plugin notification.
 async fn notify_frame(writer: &Writer, method: &str, params: Value) -> Result<()> {
     let frame = json!({ "jsonrpc": "2.0", "method": method, "params": params });
-    let mut w = writer.lock().await;
-    write_frame(&mut *w, &frame).await
+    writer.send(&frame).await
 }
 
 /// Routes one incoming frame from the plugin.
@@ -627,8 +676,7 @@ async fn route_frame(
                     Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
                     Err(err) => json!({ "jsonrpc": "2.0", "id": id, "error": err.to_value() }),
                 };
-                let mut w = writer.lock().await;
-                let _ = write_frame(&mut *w, &response).await;
+                let _ = writer.send(&response).await;
             });
         }
         // Notification from the plugin. `log` and `set_status` are handled;
@@ -664,11 +712,74 @@ fn spawn_stderr_logger(plugin_id: String, stderr: tokio::process::ChildStderr) {
 }
 
 #[cfg(test)]
+mod stdin_tests {
+    use super::*;
+    use tokio::io::AsyncReadExt;
+
+    fn big_frame() -> Value {
+        json!({ "jsonrpc": "2.0", "method": "on_chat_message", "params": "x".repeat(200_000) })
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_plugin_that_stops_reading_ends_its_run_after_ten_seconds() {
+        let (pipe, _reader) = tokio::io::duplex(1024);
+        let (tx, mut stalled) = mpsc::channel(1);
+        let stdin = PluginStdin::new(pipe, tx);
+        let began = tokio::time::Instant::now();
+        assert!(stdin.send(&big_frame()).await.is_err());
+        assert!(began.elapsed() >= WRITE_PATIENCE && began.elapsed() < WRITE_PATIENCE * 2);
+        assert!(stalled.try_recv().is_ok(), "the supervisor hears of it");
+        assert!(stdin.send(&json!({})).await.is_err(), "nothing follows half a frame");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_slow_plugin_that_keeps_reading_gets_the_whole_burst() {
+        let (pipe, mut reader) = tokio::io::duplex(1024);
+        let (tx, mut stalled) = mpsc::channel(1);
+        let stdin = PluginStdin::new(pipe, tx);
+        let slow = tokio::spawn(async move {
+            let mut buf = vec![0u8; 1024];
+            let mut total = 0;
+            while let Ok(n) = reader.read(&mut buf).await {
+                if n == 0 {
+                    break;
+                }
+                total += n;
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            total
+        });
+        stdin.send(&big_frame()).await.expect("slow is not stuck");
+        assert!(stalled.try_recv().is_err());
+        drop(stdin);
+        assert!(slow.await.unwrap() > 200_000);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_plugin_still_talking_gets_longer_but_not_forever() {
+        let (pipe, _reader) = tokio::io::duplex(1024);
+        let (tx, _stalled) = mpsc::channel(1);
+        let stdin = Arc::new(PluginStdin::new(pipe, tx));
+        let talking = stdin.clone();
+        let talk = tokio::spawn(async move {
+            loop {
+                talking.heard();
+                tokio::time::sleep(Duration::from_secs(3)).await;
+            }
+        });
+        let began = tokio::time::Instant::now();
+        assert!(stdin.send(&big_frame()).await.is_err());
+        assert!(began.elapsed() >= WRITE_LIMIT && began.elapsed() < WRITE_LIMIT * 2);
+        talk.abort();
+    }
+}
+
+#[cfg(test)]
 mod supervision_tests {
     use super::*;
 
     fn handle(generation: u64) -> RunningHandle {
-        let (cmd_tx, _rx) = mpsc::unbounded_channel::<SupCmd>();
+        let (cmd_tx, _rx) = command_queue("test");
         RunningHandle {
             generation,
             hooks: Default::default(),

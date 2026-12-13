@@ -17,7 +17,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
@@ -99,6 +99,24 @@ pub(crate) fn decide(held: Option<(Standing, usize)>, whole: bool, fetched_len: 
         None => Install::Replace { save: false },
         Some((Standing::Partial, len)) if fetched_len > len => Install::Replace { save: false },
         Some(_) => Install::Keep,
+    }
+}
+
+/// How many recently visited channels no chat shows keep their emotes in
+/// memory, so channel hopping stays bounded without losing instant re-entry.
+pub(crate) const MAX_IDLE_ROOMS: usize = 12;
+
+/// Drops the channels no chat shows past `MAX_IDLE_ROOMS`, oldest `at` first.
+pub(crate) fn evict_idle<V>(rooms: &mut HashMap<String, V>, open: &HashSet<String>, at: impl Fn(&V) -> Instant) {
+    let mut idle: Vec<(String, Instant)> = rooms
+        .iter()
+        .filter(|(key, _)| !open.contains(*key))
+        .map(|(key, room)| (key.clone(), at(room)))
+        .collect();
+    let excess = idle.len().saturating_sub(MAX_IDLE_ROOMS);
+    idle.sort_by_key(|(_, at)| *at);
+    for (key, _) in idle.into_iter().take(excess) {
+        rooms.remove(&key);
     }
 }
 
@@ -422,6 +440,19 @@ mod tests {
 
     fn json_of(segments: &[MessageSegment]) -> Value {
         serde_json::to_value(segments).unwrap()
+    }
+
+    #[test]
+    fn idle_channels_past_the_cap_go_oldest_first_and_open_ones_stay() {
+        let start = Instant::now();
+        let mut rooms: HashMap<String, Instant> =
+            (0..MAX_IDLE_ROOMS + 5).map(|i| (format!("c{i}"), start + Duration::from_secs(i as u64))).collect();
+        let open = HashSet::from(["c0".to_string()]);
+        evict_idle(&mut rooms, &open, |at| *at);
+        assert_eq!(rooms.len(), MAX_IDLE_ROOMS + 1);
+        assert!(rooms.contains_key("c0"), "its chat is open");
+        assert!(!rooms.contains_key("c1"));
+        assert!(rooms.contains_key(&format!("c{}", MAX_IDLE_ROOMS + 4)), "the newest stays");
     }
 
     #[test]

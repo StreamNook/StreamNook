@@ -11,6 +11,7 @@ pub mod home;
 pub mod install;
 pub mod manifest;
 pub mod process;
+pub mod queue;
 pub mod registry;
 pub mod signing;
 pub mod status;
@@ -26,7 +27,7 @@ use std::sync::Arc;
 use std::time::Instant;
 use crate::rt::AppHandle;
 use tauri::Emitter;
-use tokio::sync::{mpsc, oneshot, Mutex as TokioMutex, RwLock as TokioRwLock};
+use tokio::sync::{oneshot, Mutex as TokioMutex, RwLock as TokioRwLock};
 
 use process::SupCmd;
 use registry::{OffReason, Power, Registry, SourceEntry};
@@ -78,7 +79,7 @@ pub struct RunningHandle {
     /// fills), used to route action calls and light up UI generically.
     pub actions: HashSet<String>,
     pub provides: HashSet<String>,
-    pub cmd_tx: mpsc::UnboundedSender<SupCmd>,
+    pub cmd_tx: queue::CmdSender,
     pub plugin_version: String,
 }
 
@@ -239,7 +240,7 @@ impl HostInner {
     pub async fn push_drops_settings(&self) {
         use tauri::Manager;
         let _push = self.push_lock.lock().await;
-        let targets: Vec<mpsc::UnboundedSender<SupCmd>> = {
+        let targets: Vec<queue::CmdSender> = {
             let running = self.running.read().await;
             running
                 .values()
@@ -1623,7 +1624,7 @@ mod power_flow_tests {
     }
 
     fn handle(provides: &[&str]) -> RunningHandle {
-        let (cmd_tx, _rx) = mpsc::unbounded_channel();
+        let (cmd_tx, _rx) = queue::command_queue("test");
         RunningHandle {
             generation: 1,
             hooks: HashSet::new(),

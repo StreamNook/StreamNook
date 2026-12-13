@@ -24,13 +24,15 @@
 
 use futures::future::{BoxFuture, FutureExt, Shared};
 use futures::stream::{self, StreamExt};
+use crate::models::chat_layout::{PaintView, ViewBadge};
 use lru::LruCache;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
+use serde_json::value::RawValue;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 use tokio::sync::{oneshot, Notify};
 
@@ -59,9 +61,10 @@ const USER_TTL: Duration = Duration::from_secs(5 * 60);
 /// A hard failure (network, 5xx, rejected batch) is retried soon, so a 7TV blip
 /// cannot strand a real user without their paint for the full TTL.
 const HARD_FAIL_TTL: Duration = Duration::from_secs(30);
-/// Bounded because the TTL decides FRESHNESS, not residency: an expired entry
-/// is refetched on read anyway, so evicting a cold one discards nothing a read
-/// would have used.
+/// Expired answers are dropped at most this often, as new ones arrive.
+const SWEEP_INTERVAL: Duration = Duration::from_secs(60);
+/// Most chatters held at once. An expired entry is refetched on read anyway,
+/// so evicting a cold one discards nothing a read would have used.
 #[cfg(mobile)]
 const USER_CACHE_CAPACITY: usize = 1500;
 #[cfg(not(mobile))]
@@ -109,13 +112,85 @@ const PICTURE_SELECTION: &str = "{ style { activeProfilePicture { id images { ur
 /// is the public sign that a chatter's personal set is live.
 const SUBSCRIBER_ROLE_ID: &str = "01F37R3RFR0000K96678WEQT01";
 
-/// A chatter's cosmetics in the shape the renderer reads: the worn paint and
-/// badge (each `selected: true`) and their 7TV account id. An inventory lookup
-/// fills the lists with everything owned instead.
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
-pub struct UserCosmetics {
-    pub paints: Vec<Value>,
-    pub badges: Vec<Value>,
+/// One paint or badge as a wearer carries it: 7TV's definition marked
+/// `selected: true`, held as the JSON it goes out as. The catalog and every
+/// chatter wearing it share this one copy. Kept as text because a parsed
+/// `Value` of the same definition takes about ten times the memory.
+#[derive(Clone)]
+pub struct Definition(Arc<DefinitionData>);
+
+struct DefinitionData {
+    id: Arc<str>,
+    json: Box<RawValue>,
+    /// What a native shell draws for it, worked out on the first row.
+    paint_view: OnceLock<Option<Box<PaintView>>>,
+    badge_view: OnceLock<Option<Box<ViewBadge>>>,
+}
+
+impl Definition {
+    /// None for a definition without an id, which nobody can be wearing.
+    fn new(definition: Value) -> Option<Self> {
+        let definition = selected(definition);
+        let id: Arc<str> = definition.get("id")?.as_str()?.into();
+        let json = serde_json::value::to_raw_value(&definition).ok()?;
+        Some(Self(Arc::new(DefinitionData {
+            id,
+            json,
+            paint_view: OnceLock::new(),
+            badge_view: OnceLock::new(),
+        })))
+    }
+
+    pub fn id(&self) -> &str {
+        &self.0.id
+    }
+
+    pub fn to_value(&self) -> Value {
+        serde_json::from_str(self.0.json.get()).unwrap_or_default()
+    }
+
+    pub fn paint_view(&self) -> Option<PaintView> {
+        self.0
+            .paint_view
+            .get_or_init(|| crate::services::chat_row_view::paint_view(&self.to_value()).map(Box::new))
+            .as_deref()
+            .cloned()
+    }
+
+    pub fn badge_view(&self) -> Option<ViewBadge> {
+        self.0
+            .badge_view
+            .get_or_init(|| crate::services::chat_row_view::seventv_badge(&self.to_value()).map(Box::new))
+            .as_deref()
+            .cloned()
+    }
+}
+
+impl std::fmt::Debug for Definition {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0.json.get())
+    }
+}
+
+impl PartialEq for Definition {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || self.0.json.get() == other.0.json.get()
+    }
+}
+
+impl Serialize for Definition {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.json.serialize(serializer)
+    }
+}
+
+/// An account's cosmetics in the shape the renderer reads, with their 7TV
+/// account id. An inventory lists everything owned as plain JSON; a chatter's
+/// answer (`WornCosmetics`) is the worn paint and badge, each `selected: true`.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct UserCosmetics<D = Value> {
+    pub paints: Vec<D>,
+    pub badges: Vec<D>,
     #[serde(rename = "seventvUserId", skip_serializing_if = "Option::is_none")]
     pub seventv_user_id: Option<String>,
     /// The profile picture this user set on 7TV, if any.
@@ -128,6 +203,41 @@ pub struct UserCosmetics {
     /// emote lane when this person is looked up as a chatter.
     #[serde(skip)]
     pub(crate) personal_set: Option<String>,
+}
+
+pub type WornCosmetics = UserCosmetics<Definition>;
+
+impl<D> Default for UserCosmetics<D> {
+    fn default() -> Self {
+        Self {
+            paints: Vec::new(),
+            badges: Vec::new(),
+            seventv_user_id: None,
+            profile_picture: None,
+            picture_id: None,
+            personal_set: None,
+        }
+    }
+}
+
+impl WornCosmetics {
+    fn into_values(self) -> UserCosmetics {
+        UserCosmetics {
+            paints: self.paints.iter().map(Definition::to_value).collect(),
+            badges: self.badges.iter().map(Definition::to_value).collect(),
+            seventv_user_id: self.seventv_user_id,
+            profile_picture: self.profile_picture,
+            picture_id: self.picture_id,
+            personal_set: self.personal_set,
+        }
+    }
+
+    fn last_worn(&self) -> LastWorn {
+        LastWorn {
+            paint: self.paints.first().map(|d| d.0.id.clone()),
+            badge: self.badges.first().map(|d| d.0.id.clone()),
+        }
+    }
 }
 
 /// One rendition of a profile picture. 7TV's 1x is 32 px square.
@@ -151,8 +261,8 @@ pub struct ProfilePicture {
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct CosmeticsLookup {
-    pub data: UserCosmetics,
+pub struct CosmeticsLookup<D = Value> {
+    pub data: UserCosmetics<D>,
     /// True when 7TV never gave a real answer, as opposed to "this user has no
     /// cosmetics". Callers short-TTL their own caches on it.
     #[serde(rename = "hardFail")]
@@ -162,13 +272,35 @@ pub struct CosmeticsLookup {
     pub stale: bool,
 }
 
+pub type WornLookup = CosmeticsLookup<Definition>;
+
 // ---- Catalog ----------------------------------------------------------------
+
+type Definitions = HashMap<Arc<str>, Definition>;
 
 #[derive(Default)]
 struct Catalog {
-    paints: HashMap<String, Value>,
-    badges: HashMap<String, Value>,
+    paints: Definitions,
+    badges: Definitions,
     fetched_at_ms: i64,
+}
+
+/// The file: 7TV's definitions as 7TV wrote them, without the `selected` mark.
+#[derive(Serialize)]
+struct StoredCatalogOut<'a> {
+    at: i64,
+    badges: &'a [Value],
+    paints: &'a [Value],
+}
+
+#[derive(Deserialize)]
+struct StoredCatalog<'a> {
+    #[serde(default)]
+    at: i64,
+    #[serde(borrow, default)]
+    badges: Vec<&'a RawValue>,
+    #[serde(borrow, default)]
+    paints: Vec<&'a RawValue>,
 }
 
 static CATALOG: RwLock<Option<Catalog>> = RwLock::new(None);
@@ -195,29 +327,54 @@ fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
-fn catalog_from(paints: &[Value], badges: &[Value], fetched_at_ms: i64) -> Catalog {
-    let by_id = |items: &[Value]| {
-        items
-            .iter()
-            .filter_map(|v| Some((v.get("id")?.as_str()?.to_string(), v.clone())))
-            .collect::<HashMap<_, _>>()
+fn definitions_from(items: impl Iterator<Item = Value>) -> Definitions {
+    items.filter_map(Definition::new).map(|def| (def.0.id.clone(), def)).collect()
+}
+
+/// Takes the definitions by value, so each parsed one is freed as soon as its
+/// text is made.
+fn catalog_from(paints: Vec<Value>, badges: Vec<Value>, fetched_at_ms: i64) -> Catalog {
+    Catalog {
+        paints: definitions_from(paints.into_iter()),
+        badges: definitions_from(badges.into_iter()),
+        fetched_at_ms,
+    }
+}
+
+/// The file's catalog, parsed one definition at a time. None when the file is
+/// torn or holds no paints.
+fn catalog_from_stored(raw: &str) -> Option<Catalog> {
+    let stored: StoredCatalog = serde_json::from_str(raw).ok()?;
+    if stored.paints.is_empty() {
+        return None;
+    }
+    let parsed = |items: Vec<&RawValue>| {
+        definitions_from(items.into_iter().filter_map(|item| serde_json::from_str(item.get()).ok()))
     };
-    Catalog { paints: by_id(paints), badges: by_id(badges), fetched_at_ms }
+    Some(Catalog { paints: parsed(stored.paints), badges: parsed(stored.badges), fetched_at_ms: stored.at })
+}
+
+/// A refreshed catalog takes over the copies that did not change, so chatters
+/// resolved before and after the refresh still share one. Only a definition
+/// 7TV changed has two, until its last wearer expires.
+fn keep_unchanged(next: &mut Definitions, old: &Definitions) {
+    for (id, def) in next.iter_mut() {
+        if let Some(same) = old.get(id) {
+            if *same == *def {
+                *def = same.clone();
+            }
+        }
+    }
 }
 
 fn seed_catalog_from_disk() -> bool {
-    let Some(raw) = catalog_path().and_then(|p| std::fs::read_to_string(p).ok()) else {
+    let Some(catalog) =
+        catalog_path().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|raw| catalog_from_stored(&raw))
+    else {
         return false;
     };
-    let Ok(stored) = serde_json::from_str::<Value>(&raw) else { return false };
-    let paints = stored.get("paints").and_then(Value::as_array).cloned().unwrap_or_default();
-    if paints.is_empty() {
-        return false;
-    }
-    let badges = stored.get("badges").and_then(Value::as_array).cloned().unwrap_or_default();
-    let at = stored.get("at").and_then(Value::as_i64).unwrap_or(0);
     if let Ok(mut slot) = CATALOG.write() {
-        *slot = Some(catalog_from(&paints, &badges, at));
+        *slot = Some(catalog);
     }
     true
 }
@@ -232,33 +389,40 @@ fn catalog_fresh() -> bool {
 
 async fn fetch_catalog() {
     let query = format!("{{ paints {{ paints {PAINT_FIELDS} }} badges {{ badges {BADGE_FIELDS} }} }}");
-    let Some(data) = request_gql(&query).await else {
+    let Some(mut data) = request_gql(&query).await else {
         log::warn!("[7TV] cosmetic catalog fetch failed");
         return;
     };
-    let paints = data.pointer("/paints/paints").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut take_list = |path: &str| match data.pointer_mut(path).map(Value::take) {
+        Some(Value::Array(items)) => items,
+        _ => Vec::new(),
+    };
+    let paints = take_list("/paints/paints");
     // A degraded response must never empty a catalog we already have: a chatter
     // resolving against nothing renders with no paint at all.
     if paints.is_empty() {
         return;
     }
-    let badges = data.pointer("/badges/badges").and_then(Value::as_array).cloned().unwrap_or_default();
+    let badges = take_list("/badges/badges");
     let at = now_ms();
     // Loud on purpose: once per launch, or once a day. A repeat means an id we
     // keep failing to find is driving a refetch loop.
     log::info!("[7TV] cosmetic catalog fetched: {} paints, {} badges", paints.len(), badges.len());
+    let body = serde_json::to_string(&StoredCatalogOut { at, badges: &badges, paints: &paints }).ok();
+    let keep_badges = badges.is_empty();
+    let mut next = catalog_from(paints, badges, at);
     if let Ok(mut slot) = CATALOG.write() {
-        let keep_badges = badges.is_empty();
-        let mut next = catalog_from(&paints, &badges, at);
-        if keep_badges {
-            if let Some(old) = slot.take() {
+        if let Some(old) = slot.take() {
+            keep_unchanged(&mut next.paints, &old.paints);
+            if keep_badges {
                 next.badges = old.badges;
+            } else {
+                keep_unchanged(&mut next.badges, &old.badges);
             }
         }
         *slot = Some(next);
     }
-    if let Some(path) = catalog_path() {
-        let body = json!({ "at": at, "paints": paints, "badges": badges }).to_string();
+    if let (Some(path), Some(body)) = (catalog_path(), body) {
         let _ = tokio::task::spawn_blocking(move || std::fs::write(path, body)).await;
     }
 }
@@ -369,36 +533,38 @@ fn selected(mut definition: Value) -> Value {
 /// A chatter's worn cosmetics, from their active ids plus the catalog. With no
 /// definition the badge still renders from its CDN path, so an unknown badge
 /// shows art rather than disappearing while the catalog refreshes.
-fn worn_cosmetics(user: &Value) -> UserCosmetics {
-    let mut out = UserCosmetics {
+fn worn_cosmetics(user: &Value) -> WornCosmetics {
+    let catalog = CATALOG.read().ok();
+    worn_from_catalog(user, catalog.as_ref().and_then(|c| c.as_ref()))
+}
+
+fn worn_from_catalog(user: &Value, catalog: Option<&Catalog>) -> WornCosmetics {
+    let mut out = WornCosmetics {
         seventv_user_id: user.get("id").and_then(Value::as_str).map(String::from),
         ..Default::default()
     };
     out.picture_id = user.pointer("/style/activeProfilePictureId").and_then(Value::as_str).map(String::from);
     out.profile_picture = out.picture_id.as_deref().and_then(known_picture).flatten();
-    let catalog = CATALOG.read().ok();
-    let catalog = catalog.as_ref().and_then(|c| c.as_ref());
     if let Some(paint_id) = user.pointer("/style/activePaint/id").and_then(Value::as_str) {
         match catalog.and_then(|c| c.paints.get(paint_id)) {
-            Some(def) => out.paints.push(selected(def.clone())),
+            Some(def) => out.paints.push(def.clone()),
             None => refresh_catalog_for_unknown(paint_id),
         }
     }
     if let Some(badge) = user.pointer("/style/activeBadge").filter(|b| !b.is_null()) {
         if let Some(badge_id) = badge.get("id").and_then(Value::as_str) {
-            let def = catalog.and_then(|c| c.badges.get(badge_id)).cloned();
-            if def.is_none() {
+            let known = catalog.and_then(|c| c.badges.get(badge_id)).cloned();
+            if known.is_none() {
                 refresh_catalog_for_unknown(badge_id);
             }
-            let def = def.unwrap_or_else(|| {
-                json!({
+            out.badges.extend(known.or_else(|| {
+                Definition::new(json!({
                     "id": badge_id,
                     "name": "",
                     "description": badge.get("description").and_then(Value::as_str).unwrap_or_default(),
                     "images": [],
-                })
-            });
-            out.badges.push(selected(def));
+                }))
+            }));
         }
     }
     out
@@ -540,7 +706,7 @@ type PictureRead = Shared<BoxFuture<'static, ()>>;
 static PICTURE_READS: Mutex<Option<HashMap<String, PictureRead>>> = Mutex::new(None);
 
 /// A worn picture whose images are not known yet: (cosmetics id, picture id).
-fn unfilled(id: &str, user: &UserCosmetics) -> Option<(String, String)> {
+fn unfilled(id: &str, user: &WornCosmetics) -> Option<(String, String)> {
     let picture_id = user.picture_id.as_ref()?;
     (user.profile_picture.is_none() && known_picture(picture_id).is_none())
         .then(|| (id.to_string(), picture_id.clone()))
@@ -792,7 +958,7 @@ fn has_kept(id: &str) -> bool {
 }
 
 /// This chatter's kept answer, drawn the way a live one is.
-fn kept_cosmetics(id: &str) -> Option<UserCosmetics> {
+fn kept_cosmetics(id: &str) -> Option<WornCosmetics> {
     let kept = with_kept(|store| store.users.get(id).cloned())?;
     let user = json!({
         "id": kept.seventv_user,
@@ -842,23 +1008,100 @@ struct Cached {
     hard_fail: bool,
     /// A kept answer standing in for a failed lookup.
     stale: bool,
-    data: UserCosmetics,
+    data: WornCosmetics,
     /// The personal emote lane has been told about this user's set. A list
     /// surface's lookup leaves it false, so the first chat lookup still tells it.
     personal_noted: bool,
 }
 
-static USERS: Mutex<Option<LruCache<String, Cached>>> = Mutex::new(None);
+impl Cached {
+    fn lifetime(&self) -> Duration {
+        if self.hard_fail {
+            HARD_FAIL_TTL
+        } else {
+            USER_TTL
+        }
+    }
+}
+
+/// The ids of an answer, for `entitlement_is_change`.
+#[derive(Clone, Default)]
+struct LastWorn {
+    paint: Option<Arc<str>>,
+    badge: Option<Arc<str>>,
+}
+
+struct Wearers {
+    live: LruCache<String, Cached>,
+    /// Chatters whose answer expired: only what they wore, so a live 7TV change
+    /// for someone who spoke a while ago is still told apart from a replay.
+    lapsed: LruCache<String, LastWorn>,
+    swept_at: Instant,
+}
+
+impl Wearers {
+    fn with_capacity(capacity: usize) -> Self {
+        let capacity = NonZeroUsize::new(capacity.max(1)).expect("non-zero capacity");
+        Self { live: LruCache::new(capacity), lapsed: LruCache::new(capacity), swept_at: Instant::now() }
+    }
+
+    fn insert(&mut self, id: &str, entry: Cached) {
+        if self.swept_at.elapsed() >= SWEEP_INTERVAL {
+            self.sweep();
+        }
+        self.lapsed.pop(id);
+        self.live.put(id.to_string(), entry);
+    }
+
+    /// Drop every answer past its lifetime, keeping only its ids.
+    fn sweep(&mut self) {
+        self.swept_at = Instant::now();
+        let expired: Vec<String> = self
+            .live
+            .iter()
+            .rev()
+            .filter(|(_, entry)| entry.at.elapsed() >= entry.lifetime())
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in expired {
+            if let Some(entry) = self.live.pop(id.as_str()) {
+                self.lapsed.put(id, entry.data.last_worn());
+            }
+        }
+    }
+
+    fn forget(&mut self, id: &str) {
+        self.live.pop(id);
+        self.lapsed.pop(id);
+    }
+
+    fn last_worn(&self, id: &str) -> Option<LastWorn> {
+        self.live.peek(id).map(|entry| entry.data.last_worn()).or_else(|| self.lapsed.peek(id).cloned())
+    }
+}
+
+static USERS: Mutex<Option<Wearers>> = Mutex::new(None);
+
+/// Chatters whose cosmetics are held, for the resource log. None while busy.
+pub fn wearer_count() -> Option<usize> {
+    USERS.try_lock().ok().map(|guard| guard.as_ref().map_or(0, |w| w.live.len()))
+}
+
+fn store_entry(id: &str, entry: Cached) {
+    if let Ok(mut guard) = USERS.lock() {
+        guard.get_or_insert_with(|| Wearers::with_capacity(USER_CACHE_CAPACITY)).insert(id, entry);
+    }
+}
 
 /// A cached lookup and whether this chat lookup is the one to tell the
 /// personal emote lane. A worn picture whose images arrived since is attached
 /// here; one whose images never arrived keeps the entry only `HARD_FAIL_TTL`,
 /// so the next resolve asks again.
-fn cached(id: &str, chatter: bool) -> Option<(CosmeticsLookup, bool)> {
+fn cached(id: &str, chatter: bool) -> Option<(WornLookup, bool)> {
     // Read before the cache lock: a picture nobody shows is never missing.
     let pictures_wanted = pictures_shown();
     let mut guard = USERS.lock().ok()?;
-    let entry = guard.as_mut()?.get_mut(id)?;
+    let entry = guard.as_mut()?.live.get_mut(id)?;
     let mut picture_missing = false;
     if entry.data.profile_picture.is_none() {
         if let Some(picture_id) = entry.data.picture_id.as_deref() {
@@ -868,7 +1111,7 @@ fn cached(id: &str, chatter: bool) -> Option<(CosmeticsLookup, bool)> {
             }
         }
     }
-    let ttl = if entry.hard_fail || picture_missing { HARD_FAIL_TTL } else { USER_TTL };
+    let ttl = if picture_missing { HARD_FAIL_TTL } else { entry.lifetime() };
     if entry.at.elapsed() >= ttl {
         return None;
     }
@@ -879,34 +1122,28 @@ fn cached(id: &str, chatter: bool) -> Option<(CosmeticsLookup, bool)> {
     Some((CosmeticsLookup { data: entry.data.clone(), hard_fail: entry.hard_fail, stale: entry.stale }, note))
 }
 
-fn remember(id: &str, lookup: &CosmeticsLookup, personal_noted: bool) {
-    if let Ok(mut guard) = USERS.lock() {
-        guard
-            .get_or_insert_with(|| {
-                LruCache::new(NonZeroUsize::new(USER_CACHE_CAPACITY).expect("non-zero capacity"))
-            })
-            .put(
-                id.to_string(),
-                Cached {
-                    at: Instant::now(),
-                    hard_fail: lookup.hard_fail,
-                    stale: lookup.stale,
-                    data: lookup.data.clone(),
-                    personal_noted,
-                },
-            );
-    }
+fn remember(id: &str, lookup: &WornLookup, personal_noted: bool) {
+    store_entry(
+        id,
+        Cached {
+            at: Instant::now(),
+            hard_fail: lookup.hard_fail,
+            stale: lookup.stale,
+            data: lookup.data.clone(),
+            personal_noted,
+        },
+    );
 }
 
 /// What a lookup comes to once 7TV has answered (`Some`) or failed (`None`),
 /// cached for every window. A failure draws the chatter's kept answer, marked
 /// stale; with nothing kept it reads as a plain failure, as before.
-fn settle(id: &str, answer: Option<UserCosmetics>, chatter: bool) -> CosmeticsLookup {
+fn settle(id: &str, answer: Option<WornCosmetics>, chatter: bool) -> WornLookup {
     let lookup = match answer {
-        Some(data) => CosmeticsLookup { data, hard_fail: false, stale: false },
+        Some(data) => WornLookup { data, hard_fail: false, stale: false },
         None => match kept_cosmetics(id) {
-            Some(data) => CosmeticsLookup { data, hard_fail: true, stale: true },
-            None => CosmeticsLookup { data: UserCosmetics::default(), hard_fail: true, stale: false },
+            Some(data) => WornLookup { data, hard_fail: true, stale: true },
+            None => WornLookup { data: WornCosmetics::default(), hard_fail: true, stale: false },
         },
     };
     remember(id, &lookup, chatter);
@@ -918,14 +1155,14 @@ fn settle(id: &str, answer: Option<UserCosmetics>, chatter: bool) -> CosmeticsLo
 
 /// Hand a chatter's personal emote set to the personal emote lane. Personal
 /// emotes are a Twitch feature; the bare id is the Twitch one.
-fn note_personal_set(id: &str, data: &UserCosmetics) {
+fn note_personal_set(id: &str, data: &WornCosmetics) {
     if let (("TWITCH", twitch_id), Some(set_id)) = (platform_of(id), data.personal_set.as_deref()) {
         crate::services::seventv_eventapi::personal_set_seen(twitch_id, set_id);
     }
 }
 
 /// None = hard failure for that user's chunk.
-type Waiter = oneshot::Sender<Option<UserCosmetics>>;
+type Waiter = oneshot::Sender<Option<WornCosmetics>>;
 
 #[derive(Default)]
 struct Queue {
@@ -965,7 +1202,7 @@ fn chunks_of(ids: Vec<String>) -> Vec<Vec<String>> {
 
 /// Resolve one chunk: Some(result per id), or None for the whole chunk when 7TV
 /// gave no data (a hard failure, never "these users have nothing").
-async fn resolve_chunk(chunk: &[String]) -> Option<HashMap<String, UserCosmetics>> {
+async fn resolve_chunk(chunk: &[String]) -> Option<HashMap<String, WornCosmetics>> {
     let data = request_gql(&user_query(chunk, ACTIVE_ONLY_SELECTION)).await?;
     let mut resolved = 0;
     let mut kept_changed = false;
@@ -1003,7 +1240,7 @@ async fn drain() {
         return;
     }
     let ids: Vec<String> = waiters.keys().cloned().collect();
-    let results: Vec<(Vec<String>, Option<HashMap<String, UserCosmetics>>)> = stream::iter(chunks_of(ids))
+    let results: Vec<(Vec<String>, Option<HashMap<String, WornCosmetics>>)> = stream::iter(chunks_of(ids))
         .map(|chunk| async move {
             let resolved = resolve_chunk(&chunk).await;
             (chunk, resolved)
@@ -1048,20 +1285,33 @@ fn start_drain(immediate: bool) {
 /// Puts a chatter's cosmetics in the cache as if 7TV had answered.
 #[cfg(test)]
 pub(crate) fn remember_for_test(id: &str, data: UserCosmetics) {
-    remember(id, &CosmeticsLookup { data, hard_fail: false, stale: false }, true);
+    let data = WornCosmetics {
+        paints: data.paints.into_iter().filter_map(Definition::new).collect(),
+        badges: data.badges.into_iter().filter_map(Definition::new).collect(),
+        seventv_user_id: data.seventv_user_id,
+        profile_picture: data.profile_picture,
+        picture_id: data.picture_id,
+        personal_set: data.personal_set,
+    };
+    remember(id, &WornLookup { data, hard_fail: false, stale: false }, true);
 }
 
 /// What a chatter is wearing when the cache already knows, without asking
 /// 7TV. A failed lookup reads as unknown so the caller asks again; one a kept
 /// answer stands in for is drawn until it is due that re-check.
-pub fn peek(id: &str) -> Option<UserCosmetics> {
+pub fn peek_worn(id: &str) -> Option<WornCosmetics> {
     let data = {
         let guard = USERS.lock().ok()?;
-        let entry = guard.as_ref()?.peek(id)?;
-        let ttl = if entry.hard_fail { HARD_FAIL_TTL } else { USER_TTL };
-        ((!entry.hard_fail || entry.stale) && entry.at.elapsed() < ttl).then(|| entry.data.clone())?
+        let entry = guard.as_ref()?.live.peek(id)?;
+        ((!entry.hard_fail || entry.stale) && entry.at.elapsed() < entry.lifetime()).then(|| entry.data.clone())?
     };
-    Some(with_pick(id, data, false))
+    Some(worn_with_pick(id, data))
+}
+
+/// `peek_worn` as plain JSON values, parsed for this caller alone. For a card
+/// or a picker; a chat row reads `peek_worn`.
+pub fn peek(id: &str) -> Option<UserCosmetics> {
+    peek_worn(id).map(WornCosmetics::into_values)
 }
 
 // ---- The viewer's own picks ----------------------------------------------------
@@ -1105,56 +1355,73 @@ fn current_pick(id: &str) -> Option<Pick> {
     map.get(id).cloned()
 }
 
-/// An answer with the viewer's recent pick laid over it. An inventory keeps
-/// every item and moves the `selected` mark; a worn answer becomes the picked
+/// A worn answer with the viewer's recent pick laid over it: the picked
 /// definition alone (or nothing).
-fn with_pick(id: &str, mut data: UserCosmetics, inventory: bool) -> UserCosmetics {
+fn worn_with_pick(id: &str, mut data: WornCosmetics) -> WornCosmetics {
     let Some(pick) = current_pick(id) else { return data };
     let catalog = CATALOG.read().ok();
     let catalog = catalog.as_ref().and_then(|c| c.as_ref());
-    let apply = |list: &mut Vec<Value>, chosen: &Option<String>, defs: Option<&HashMap<String, Value>>| {
-        if inventory {
-            for item in list.iter_mut() {
-                let on = chosen.as_deref().is_some_and(|c| item.get("id").and_then(Value::as_str) == Some(c));
-                if let Some(obj) = item.as_object_mut() {
-                    if on {
-                        obj.insert("selected".into(), Value::Bool(true));
-                    } else {
-                        obj.remove("selected");
-                    }
+    let wear = |list: &mut Vec<Definition>, chosen: Option<&str>, defs: Option<&Definitions>| {
+        let def = chosen.and_then(|c| {
+            list.iter().find(|d| d.id() == c).cloned().or_else(|| defs?.get(c).cloned())
+        });
+        *list = def.into_iter().collect();
+    };
+    if let Some(paint) = &pick.paint {
+        wear(&mut data.paints, paint.as_deref(), catalog.map(|c| &c.paints));
+    }
+    if let Some(badge) = &pick.badge {
+        wear(&mut data.badges, badge.as_deref(), catalog.map(|c| &c.badges));
+    }
+    data
+}
+
+/// An inventory with the viewer's recent pick laid over it: every item stays
+/// and the `selected` mark moves.
+fn inventory_with_pick(id: &str, mut data: UserCosmetics) -> UserCosmetics {
+    let Some(pick) = current_pick(id) else { return data };
+    let mark = |list: &mut Vec<Value>, chosen: Option<&str>| {
+        for item in list.iter_mut() {
+            let on = chosen.is_some_and(|c| item.get("id").and_then(Value::as_str) == Some(c));
+            if let Some(obj) = item.as_object_mut() {
+                if on {
+                    obj.insert("selected".into(), Value::Bool(true));
+                } else {
+                    obj.remove("selected");
                 }
             }
-        } else {
-            let def = chosen.as_deref().and_then(|c| {
-                list.iter().find(|v| v.get("id").and_then(Value::as_str) == Some(c)).cloned().or_else(|| defs?.get(c).cloned())
-            });
-            *list = def.map(selected).into_iter().collect();
         }
     };
     if let Some(paint) = &pick.paint {
-        apply(&mut data.paints, paint, catalog.map(|c| &c.paints));
+        mark(&mut data.paints, paint.as_deref());
     }
     if let Some(badge) = &pick.badge {
-        apply(&mut data.badges, badge, catalog.map(|c| &c.badges));
+        mark(&mut data.badges, badge.as_deref());
     }
     data
 }
 
 /// What one chatter is wearing. Cached for every window; concurrent asks for
 /// the same chatter share one lookup.
-pub async fn resolve(id: String) -> CosmeticsLookup {
+pub async fn resolve_worn(id: String) -> WornLookup {
     resolve_as(id, true).await
+}
+
+/// `resolve_worn` as plain JSON values, parsed for this caller alone.
+pub async fn resolve(id: String) -> CosmeticsLookup {
+    let WornLookup { data, hard_fail, stale } = resolve_worn(id).await;
+    CosmeticsLookup { data: data.into_values(), hard_fail, stale }
 }
 
 /// `chatter`: the person is in a chat this app shows, so their personal emote
 /// set is fetched. A list surface (a streamer's avatar) asks with false and
 /// gets the same batch and cache without that.
-async fn resolve_as(id: String, chatter: bool) -> CosmeticsLookup {
+async fn resolve_as(id: String, chatter: bool) -> WornLookup {
     if let Some((hit, note)) = cached(&id, chatter) {
         if note {
             note_personal_set(&id, &hit.data);
         }
-        return CosmeticsLookup { data: with_pick(&id, hit.data, false), hard_fail: hit.hard_fail, stale: hit.stale };
+        return WornLookup { data: worn_with_pick(&id, hit.data), hard_fail: hit.hard_fail, stale: hit.stale };
     }
     let (tx, mut rx) = oneshot::channel();
     match enqueue(&id, tx) {
@@ -1183,15 +1450,15 @@ async fn resolve_as(id: String, chatter: bool) -> CosmeticsLookup {
     } else {
         rx.await.ok().flatten()
     };
-    let CosmeticsLookup { data, hard_fail, stale } = settle(&id, answer, chatter);
-    CosmeticsLookup { data: with_pick(&id, data, false), hard_fail, stale }
+    let WornLookup { data, hard_fail, stale } = settle(&id, answer, chatter);
+    WornLookup { data: worn_with_pick(&id, data), hard_fail, stale }
 }
 
 /// Drop one chatter from the cache so the next lookup asks 7TV again.
 pub fn invalidate(id: &str) {
     if let Ok(mut guard) = USERS.lock() {
-        if let Some(lru) = guard.as_mut() {
-            lru.pop(id);
+        if let Some(wearers) = guard.as_mut() {
+            wearers.forget(id);
         }
     }
     if let Ok(mut guard) = INVENTORIES.lock() {
@@ -1210,27 +1477,74 @@ pub fn invalidate(id: &str) {
 pub fn entitlement_is_change(id: &str, kind: &str, action: &str, ref_id: Option<&str>) -> bool {
     let Some(ref_id) = ref_id else { return false };
     let Ok(guard) = USERS.lock() else { return false };
-    let Some(entry) = guard.as_ref().and_then(|lru| lru.peek(id)) else { return false };
-    let list = match kind {
-        "BADGE" => &entry.data.badges,
-        "PAINT" => &entry.data.paints,
+    guard.as_ref().is_some_and(|wearers| differs_from_worn(wearers, id, kind, action, ref_id))
+}
+
+fn differs_from_worn(wearers: &Wearers, id: &str, kind: &str, action: &str, ref_id: &str) -> bool {
+    let Some(last) = wearers.last_worn(id) else { return false };
+    let worn = match kind {
+        "BADGE" => last.badge,
+        "PAINT" => last.paint,
         _ => return false,
     };
-    let worn = list.first().and_then(|v| v.get("id")).and_then(Value::as_str);
+    let names_worn = worn.as_deref() == Some(ref_id);
     if action == "delete" {
-        worn == Some(ref_id)
+        names_worn
     } else {
-        worn != Some(ref_id)
+        !names_worn
     }
 }
 
 pub fn clear() {
-    if let Ok(mut guard) = USERS.lock() {
-        *guard = None;
-    }
+    forget_wearers();
     if let Ok(mut guard) = INVENTORIES.lock() {
         *guard = None;
     }
+}
+
+fn forget_wearers() {
+    if let Ok(mut guard) = USERS.lock() {
+        *guard = None;
+    }
+}
+
+/// When the newest chat closed, while its release is waiting.
+static LAST_CHAT_CLOSED: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// How long is left until the cache may go, given when the newest chat closed.
+fn release_wait(closed_at: Instant) -> Duration {
+    USER_TTL.saturating_sub(closed_at.elapsed())
+}
+
+/// Note a closing. True when no release is waiting yet, so one must start.
+fn note_closed(slot: &Mutex<Option<Instant>>) -> bool {
+    slot.lock().is_ok_and(|mut closed| closed.replace(Instant::now()).is_none())
+}
+
+/// A chat closed, on any platform. Once none has been open for `USER_TTL`, by
+/// when every answer has expired anyway, the cache is released. A reconnect or
+/// a phone back from the background inside that time keeps its names painted.
+pub fn chat_closed() {
+    if !note_closed(&LAST_CHAT_CLOSED) {
+        return;
+    }
+    tauri::async_runtime::spawn(async {
+        loop {
+            let left = LAST_CHAT_CLOSED.lock().ok().and_then(|at| at.map(release_wait)).unwrap_or_default();
+            if left.is_zero() {
+                break;
+            }
+            tokio::time::sleep(left).await;
+        }
+        if let Ok(mut closed) = LAST_CHAT_CLOSED.lock() {
+            *closed = None;
+        }
+        let chat_open = crate::services::providers::has_active_bridge_users()
+            || !crate::services::irc_service::IrcService::current_channel_list().await.is_empty();
+        if !chat_open {
+            forget_wearers();
+        }
+    });
 }
 
 /// Drop every cached profile picture; the next lookup asks 7TV again.
@@ -1276,19 +1590,39 @@ fn inventory_from_answer(data: &Value, id: &str) -> Option<Inventory> {
     Some(Inventory { cosmetics })
 }
 
+/// A big collection is tens of megabytes parsed, so it goes when its window
+/// ends rather than when the next card opens.
+fn drop_old_inventories<T>(map: &mut HashMap<String, (Instant, T)>) {
+    map.retain(|_, (at, _)| at.elapsed() < INVENTORY_TTL);
+}
+
 /// Everything an account OWNS. Only the profile card, the cosmetics picker and
 /// the attainables view need this, one account at a time, so the heavy query is
 /// affordable exactly there and nowhere else. Concurrent asks share one request.
 pub async fn owned(id: &str) -> Option<Inventory> {
+    let mut asked = false;
     let flight = {
         let mut guard = INVENTORIES.lock().unwrap_or_else(|e| e.into_inner());
         let map = guard.get_or_insert_with(HashMap::new);
-        map.retain(|_, (at, _)| at.elapsed() < INVENTORY_TTL);
+        drop_old_inventories(map);
         map.entry(id.to_string())
-            .or_insert_with(|| (Instant::now(), fetch_inventory(id.to_string()).boxed().shared()))
+            .or_insert_with(|| {
+                asked = true;
+                (Instant::now(), fetch_inventory(id.to_string()).boxed().shared())
+            })
             .1
             .clone()
     };
+    if asked {
+        tauri::async_runtime::spawn(async {
+            tokio::time::sleep(INVENTORY_TTL).await;
+            if let Ok(mut guard) = INVENTORIES.lock() {
+                if let Some(map) = guard.as_mut() {
+                    drop_old_inventories(map);
+                }
+            }
+        });
+    }
     let answer = flight.await;
     if answer.is_none() {
         // A failure is not an answer to keep: the next open asks again.
@@ -1349,7 +1683,7 @@ pub async fn profile_pictures(ids: Vec<String>) -> HashMap<String, Option<Profil
     ids.sort_unstable();
     ids.dedup();
     ids.truncate(PICTURE_LOOKUP_MAX);
-    let lookups: Vec<(String, CosmeticsLookup)> = futures::future::join_all(ids.into_iter().map(|id| async move {
+    let lookups: Vec<(String, WornLookup)> = futures::future::join_all(ids.into_iter().map(|id| async move {
         let lookup = resolve_as(id.clone(), false).await;
         (id, lookup)
     }))
@@ -1375,7 +1709,7 @@ pub async fn profile_pictures(ids: Vec<String>) -> HashMap<String, Option<Profil
 /// The owned cosmetics alone, as the picker reads them, with the viewer's
 /// recent pick marked.
 pub async fn inventory(id: &str) -> Option<UserCosmetics> {
-    owned(id).await.map(|i| with_pick(id, i.cosmetics, true))
+    owned(id).await.map(|i| inventory_with_pick(id, i.cosmetics))
 }
 
 /// Disk-cache requests for every piece of art in an inventory: each badge's
@@ -1448,15 +1782,149 @@ mod tests {
     fn a_recent_own_pick_wins_over_a_lagging_answer() {
         let paints = vec![json!({ "id": "p1", "name": "One", "selected": true }), json!({ "id": "p2", "name": "Two" })];
         note_own_pick("pick-test", Some(Some("p2")), None);
-        let inv = with_pick("pick-test", UserCosmetics { paints: paints.clone(), ..Default::default() }, true);
+        let inv = inventory_with_pick("pick-test", UserCosmetics { paints: paints.clone(), ..Default::default() });
         assert!(inv.paints[0].get("selected").is_none());
         assert_eq!(inv.paints[1]["selected"], true);
-        let worn = with_pick("pick-test", UserCosmetics { paints: paints.clone(), ..Default::default() }, false);
+        let defs: Vec<Definition> = paints.into_iter().filter_map(Definition::new).collect();
+        let worn = worn_with_pick("pick-test", WornCosmetics { paints: defs.clone(), ..Default::default() });
         assert_eq!(worn.paints.len(), 1);
-        assert_eq!(worn.paints[0]["id"], "p2");
+        assert_eq!(worn.paints[0].id(), "p2");
+        assert_eq!(worn.paints[0].to_value()["selected"], true);
         note_own_pick("pick-test", Some(None), None);
-        let off = with_pick("pick-test", UserCosmetics { paints, ..Default::default() }, false);
+        let off = worn_with_pick("pick-test", WornCosmetics { paints: defs, ..Default::default() });
         assert!(off.paints.is_empty());
+    }
+
+    fn gradient_paint(id: &str, name: &str) -> Value {
+        json!({ "id": id, "name": name, "description": "", "data": {
+            "layers": [{ "id": "l1", "opacity": 1, "ty": {
+                "__typename": "PaintLayerTypeLinearGradient", "angle": 90, "repeating": false,
+                "stops": [
+                    { "at": 0, "color": { "hex": "#FF0000FF", "r": 255, "g": 0, "b": 0, "a": 255 } },
+                    { "at": 0.35, "color": { "hex": "#0000FFFF", "r": 0, "g": 0, "b": 255, "a": 255 } } ] } }],
+            "shadows": [] } })
+    }
+
+    fn two_paint_catalog(second: &str) -> Catalog {
+        catalog_from(
+            vec![gradient_paint("p1", "Sunset"), gradient_paint("p2", second)],
+            vec![json!({ "id": "b1", "name": "Sub", "images": [] })],
+            7,
+        )
+    }
+
+    #[test]
+    fn every_chatter_wearing_a_paint_shares_the_catalogs_one_copy() {
+        let catalog = two_paint_catalog("Dusk");
+        let mut wearers = Wearers::with_capacity(1000);
+        for i in 0..600 {
+            wearers.insert(&i.to_string(), entry(worn_from_catalog(&wearing_p1_b1(), Some(&catalog)), Duration::ZERO));
+        }
+        assert_eq!(Arc::strong_count(&catalog.paints["p1"].0), 601);
+        assert_eq!(Arc::strong_count(&catalog.badges["b1"].0), 601);
+        let any = wearers.live.peek("42").expect("held");
+        assert!(Arc::ptr_eq(&any.data.paints[0].0, &catalog.paints["p1"].0));
+    }
+
+    #[test]
+    fn a_worn_answer_goes_out_exactly_as_the_marked_definition_did() {
+        let catalog = two_paint_catalog("Dusk");
+        let worn = worn_from_catalog(&wearing_p1_b1(), Some(&catalog));
+        let plain = UserCosmetics {
+            paints: vec![selected(gradient_paint("p1", "Sunset"))],
+            badges: vec![selected(json!({ "id": "b1", "name": "Sub", "images": [] }))],
+            seventv_user_id: Some("7tv-kept".into()),
+            ..Default::default()
+        };
+        let shared = WornLookup { data: worn, hard_fail: false, stale: false };
+        let before = CosmeticsLookup { data: plain.clone(), hard_fail: false, stale: false };
+        assert_eq!(serde_json::to_string(&shared).unwrap(), serde_json::to_string(&before).unwrap());
+        assert_eq!(serde_json::to_value(&shared).unwrap(), serde_json::to_value(&before).unwrap());
+
+        let view = crate::services::chat_row_view::worn_definitions_view(&shared.data);
+        assert_eq!(view, crate::services::chat_row_view::worn_view(&plain.paints, &plain.badges));
+        assert!(view.paint.is_some() && view.badge.is_some());
+        assert_eq!(shared.data.into_values(), plain);
+    }
+
+    #[test]
+    fn a_refreshed_catalog_keeps_the_copy_of_every_unchanged_definition() {
+        let old = two_paint_catalog("Dusk");
+        let worn = worn_from_catalog(&wearing_p1_b1(), Some(&old));
+        let mut next = two_paint_catalog("Dusk, recolored");
+        keep_unchanged(&mut next.paints, &old.paints);
+        assert!(Arc::ptr_eq(&next.paints["p1"].0, &worn.paints[0].0));
+        assert!(!Arc::ptr_eq(&next.paints["p2"].0, &old.paints["p2"].0));
+        assert_eq!(next.paints["p2"].to_value()["name"], "Dusk, recolored");
+        drop(old);
+        assert_eq!(Arc::strong_count(&next.paints["p1"].0), 2, "the new catalog and the one wearer");
+        assert_eq!(Arc::strong_count(&next.paints["p2"].0), 1);
+    }
+
+    #[test]
+    fn the_catalog_file_reads_back_as_the_same_catalog() {
+        let (paints, badges) = (vec![gradient_paint("p1", "Sunset")], vec![json!({ "id": "b1", "images": [] })]);
+        let body = serde_json::to_string(&StoredCatalogOut { at: 7, badges: &badges, paints: &paints }).unwrap();
+        assert_eq!(body, json!({ "at": 7, "badges": badges, "paints": paints }).to_string());
+        let read = catalog_from_stored(&body).expect("a catalog");
+        let made = catalog_from(paints, badges, 7);
+        assert_eq!(read.paints, made.paints);
+        assert_eq!(read.badges, made.badges);
+        assert_eq!(read.fetched_at_ms, 7);
+        assert!(catalog_from_stored(r#"{"at":7,"badges":[],"paints":[]}"#).is_none());
+        assert!(catalog_from_stored(r#"{"at":7,"pai"#).is_none());
+    }
+
+    #[test]
+    fn expired_wearers_leave_on_insert_and_the_cap_keeps_the_newest() {
+        let mut wearers = Wearers::with_capacity(3);
+        wearers.insert("old", entry(worn(Some("b-old"), Some("p-old")), USER_TTL + Duration::from_secs(1)));
+        wearers.insert("fresh", entry(worn(Some("b1"), None), Duration::from_secs(1)));
+        assert_eq!(wearers.live.len(), 2, "swept at most once an interval");
+
+        wearers.swept_at = Instant::now().checked_sub(SWEEP_INTERVAL).unwrap();
+        wearers.insert("new", entry(worn(None, None), Duration::ZERO));
+        assert!(!wearers.live.contains("old"));
+        assert!(wearers.live.contains("fresh") && wearers.live.contains("new"));
+
+        // What an expired chatter wore is still known, so a replay is not a
+        // change and a real one is.
+        assert!(!differs_from_worn(&wearers, "old", "PAINT", "create", "p-old"));
+        assert!(differs_from_worn(&wearers, "old", "PAINT", "create", "p-new"));
+        assert!(differs_from_worn(&wearers, "old", "BADGE", "delete", "b-old"));
+
+        // Answered again, their ids come from the live entry alone.
+        wearers.insert("old", entry(worn(None, Some("p-new")), Duration::ZERO));
+        assert!(!wearers.lapsed.contains("old"));
+        assert!(!differs_from_worn(&wearers, "old", "PAINT", "create", "p-new"));
+
+        for i in 0..10 {
+            wearers.insert(&format!("n{i}"), entry(worn(None, None), Duration::ZERO));
+        }
+        assert_eq!(wearers.live.len(), 3);
+        assert!(wearers.live.contains("n9") && wearers.live.contains("n8") && wearers.live.contains("n7"));
+
+        wearers.forget("n9");
+        assert!(wearers.last_worn("n9").is_none());
+    }
+
+    #[test]
+    fn closings_share_one_release_that_waits_out_the_newest() {
+        let slot = Mutex::new(None);
+        assert!(note_closed(&slot));
+        assert!(!note_closed(&slot));
+        assert!(release_wait(Instant::now()) > USER_TTL - Duration::from_secs(5));
+        assert!(release_wait(Instant::now().checked_sub(USER_TTL).unwrap()).is_zero());
+        *slot.lock().unwrap() = None;
+        assert!(note_closed(&slot));
+    }
+
+    #[test]
+    fn an_inventory_goes_once_its_window_ends() {
+        let past = Instant::now().checked_sub(INVENTORY_TTL).unwrap();
+        let mut map = HashMap::from([("a".to_string(), (past, 1)), ("b".to_string(), (Instant::now(), 2))]);
+        drop_old_inventories(&mut map);
+        assert_eq!(map.keys().collect::<Vec<_>>(), ["b"]);
     }
 
     #[test]
@@ -1538,8 +2006,8 @@ mod tests {
     fn seed_catalog() {
         if let Ok(mut slot) = CATALOG.write() {
             *slot = Some(catalog_from(
-                &[json!({ "id": "p1", "name": "Sunset" })],
-                &[json!({ "id": "b1", "name": "Sub", "images": [] })],
+                vec![json!({ "id": "p1", "name": "Sunset" })],
+                vec![json!({ "id": "b1", "name": "Sub", "images": [] })],
                 now_ms(),
             ));
         }
@@ -1559,15 +2027,18 @@ mod tests {
         let lookup = settle("90000101", None, false);
         assert!(lookup.hard_fail && lookup.stale);
         assert_eq!(lookup.data.seventv_user_id.as_deref(), Some("7tv-kept"));
-        assert_eq!(lookup.data.paints, vec![json!({ "id": "p1", "name": "Sunset", "selected": true })]);
-        assert_eq!(lookup.data.badges[0]["id"], "b1");
+        assert_eq!(
+            lookup.data.paints[0].to_value(),
+            json!({ "id": "p1", "name": "Sunset", "selected": true })
+        );
+        assert_eq!(lookup.data.badges[0].id(), "b1");
         // A row stamped from the cache draws it too, until the re-check is due.
         assert_eq!(peek("90000101").map(|u| u.paints.len()), Some(1));
         let (hit, _) = cached("90000101", false).expect("cached for the short TTL");
         assert!(hit.stale && hit.hard_fail);
 
         // 7TV answering again replaces it.
-        let fresh = settle("90000101", Some(UserCosmetics::default()), false);
+        let fresh = settle("90000101", Some(WornCosmetics::default()), false);
         assert!(!fresh.hard_fail && !fresh.stale);
         assert_eq!(peek("90000101").map(|u| u.paints.len()), Some(0));
 
@@ -1634,10 +2105,9 @@ mod tests {
             "activePaint": { "id": "p1" }, "activeBadge": { "id": "b1", "description": "d" } } });
         let worn = worn_cosmetics(&user);
         assert_eq!(worn.seventv_user_id.as_deref(), Some("7tv-user"));
-        assert_eq!(worn.paints, vec![json!({ "id": "p1", "name": "Sunset", "selected": true })]);
-        assert_eq!(worn.badges[0]["selected"], true);
-        // The shared definition itself is not marked.
-        assert!(CATALOG.read().unwrap().as_ref().unwrap().paints["p1"].get("selected").is_none());
+        assert_eq!(worn.paints.len(), 1);
+        assert_eq!(worn.paints[0].to_value(), json!({ "id": "p1", "name": "Sunset", "selected": true }));
+        assert_eq!(worn.badges[0].to_value()["selected"], true);
     }
 
     fn fixture() -> Value {
@@ -1711,32 +2181,29 @@ mod tests {
         assert!(wire.get("picture_id").is_none() && wire.get("pictureId").is_none());
     }
 
-    fn put_cached(id: &str, data: UserCosmetics, age: Duration, personal_noted: bool) {
-        let mut guard = USERS.lock().unwrap();
-        guard
-            .get_or_insert_with(|| LruCache::new(NonZeroUsize::new(USER_CACHE_CAPACITY).unwrap()))
-            .put(
-                id.to_string(),
-                Cached {
-                    at: Instant::now().checked_sub(age).unwrap(),
-                    hard_fail: false,
-                    stale: false,
-                    data,
-                    personal_noted,
-                },
-            );
-    }
-
-    fn wearing(picture_id: &str) -> UserCosmetics {
-        UserCosmetics { picture_id: Some(picture_id.into()), ..Default::default() }
-    }
-
-    fn worn(badge: Option<&str>, paint: Option<&str>) -> UserCosmetics {
-        UserCosmetics {
-            badges: badge.map(|b| vec![json!({ "id": b, "selected": true })]).unwrap_or_default(),
-            paints: paint.map(|p| vec![json!({ "id": p, "selected": true })]).unwrap_or_default(),
-            ..Default::default()
+    fn entry(data: WornCosmetics, age: Duration) -> Cached {
+        Cached {
+            at: Instant::now().checked_sub(age).unwrap(),
+            hard_fail: false,
+            stale: false,
+            data,
+            personal_noted: true,
         }
+    }
+
+    fn put_cached(id: &str, data: WornCosmetics, age: Duration, personal_noted: bool) {
+        store_entry(id, Cached { personal_noted, ..entry(data, age) });
+    }
+
+    fn wearing(picture_id: &str) -> WornCosmetics {
+        WornCosmetics { picture_id: Some(picture_id.into()), ..Default::default() }
+    }
+
+    fn worn(badge: Option<&str>, paint: Option<&str>) -> WornCosmetics {
+        let only = |id: Option<&str>| -> Vec<Definition> {
+            id.and_then(|id| Definition::new(json!({ "id": id }))).into_iter().collect()
+        };
+        WornCosmetics { badges: only(badge), paints: only(paint), ..Default::default() }
     }
 
     #[test]
@@ -1786,13 +2253,13 @@ mod tests {
         let (hit, _) = cached("90000003", true).expect("within USER_TTL");
         assert!(hit.data.profile_picture.is_none());
         // No picture worn at all: the full TTL as well.
-        put_cached("90000004", UserCosmetics::default(), HARD_FAIL_TTL + Duration::from_secs(1), true);
+        put_cached("90000004", WornCosmetics::default(),HARD_FAIL_TTL + Duration::from_secs(1), true);
         assert!(cached("90000004", true).is_some());
     }
 
     #[test]
     fn a_list_lookup_leaves_the_personal_set_to_the_first_chat_lookup() {
-        let data = UserCosmetics { personal_set: Some("set-1".into()), ..Default::default() };
+        let data = WornCosmetics { personal_set: Some("set-1".into()), ..Default::default() };
         put_cached("90000005", data, Duration::from_secs(1), false);
         // A list surface never hands the set on.
         assert_eq!(cached("90000005", false).map(|(_, note)| note), Some(false));

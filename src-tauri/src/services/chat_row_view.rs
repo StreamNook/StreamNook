@@ -703,7 +703,7 @@ fn color_hex(color: &Value) -> Option<String> {
 }
 
 /// The 7TV badge a chatter wears, as art: its 2x image, else 7TV's CDN path.
-fn seventv_badge(def: &Value) -> Option<ViewBadge> {
+pub(crate) fn seventv_badge(def: &Value) -> Option<ViewBadge> {
     let id = def.get("id").and_then(Value::as_str)?;
     let images = def.get("images").and_then(Value::as_array).cloned().unwrap_or_default();
     let url = images
@@ -779,6 +779,15 @@ pub fn worn_view(paints: &[Value], badges: &[Value]) -> WornView {
     }
 }
 
+/// `worn_view` of a chatter's shared definitions, each worked out only once
+/// however many rows and chatters wear it.
+pub fn worn_definitions_view(worn: &crate::services::seventv_cosmetics_resolver::WornCosmetics) -> WornView {
+    WornView {
+        paint: worn.paints.first().and_then(|def| def.paint_view()),
+        badge: worn.badges.first().and_then(|def| def.badge_view()),
+    }
+}
+
 /// Chatters whose cosmetics lookup is in flight, so one busy chatter starts one.
 static PENDING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
@@ -801,17 +810,17 @@ fn end_lookup(id: &str) {
 /// lookup is then started and its answer posted as `ROW_COSMETICS`).
 fn known_cosmetics(msg: &ChatMessage) -> Option<WornView> {
     let id = crate::services::seventv_cosmetics_resolver::cosmetics_id(&msg.provider, &msg.user_id)?;
-    if let Some(user) = crate::services::seventv_cosmetics_resolver::peek(&id) {
-        return Some(worn_view(&user.paints, &user.badges));
+    if let Some(user) = crate::services::seventv_cosmetics_resolver::peek_worn(&id) {
+        return Some(worn_definitions_view(&user));
     }
     if tokio::runtime::Handle::try_current().is_ok() && begin_lookup(&id) {
         let channel = msg.channel.trim_start_matches('#').to_lowercase();
         let user_id = msg.user_id.clone();
         let provider = msg.provider.clone();
         tokio::spawn(async move {
-            let lookup = crate::services::seventv_cosmetics_resolver::resolve(id.clone()).await;
+            let lookup = crate::services::seventv_cosmetics_resolver::resolve_worn(id.clone()).await;
             end_lookup(&id);
-            let worn = worn_view(&lookup.data.paints, &lookup.data.badges);
+            let worn = worn_definitions_view(&lookup.data);
             if worn == WornView::default() {
                 return;
             }
@@ -834,11 +843,11 @@ pub async fn repaint_changed_author(twitch_id: &str) {
         return;
     };
     crate::services::seventv_cosmetics_resolver::invalidate(&id);
-    let lookup = crate::services::seventv_cosmetics_resolver::resolve(id).await;
+    let lookup = crate::services::seventv_cosmetics_resolver::resolve_worn(id).await;
     if lookup.hard_fail {
         return; // 7TV did not answer; what is drawn stays until it does
     }
-    let worn = worn_view(&lookup.data.paints, &lookup.data.badges);
+    let worn = worn_definitions_view(&lookup.data);
     // No room named: every open room repaints the author (a removed paint
     // included, which is why an empty answer is sent too).
     let frame = cosmetics_frame("", "twitch", twitch_id, &worn);
@@ -934,8 +943,8 @@ fn stamp_pins_with(prefs: &Prefs, pins: &mut [Value], channel_id: &str) {
         }
         let sender_id = pin.get("sender_id").and_then(Value::as_str).unwrap_or_default().to_string();
         let worn = crate::services::seventv_cosmetics_resolver::cosmetics_id("twitch", &sender_id)
-            .and_then(|id| crate::services::seventv_cosmetics_resolver::peek(&id))
-            .map(|user| worn_view(&user.paints, &user.badges));
+            .and_then(|id| crate::services::seventv_cosmetics_resolver::peek_worn(&id))
+            .map(|user| worn_definitions_view(&user));
         let shown = |provider: &str| {
             prefs.show_third_party_badges && !prefs.hidden_badge_providers.iter().any(|p| p == provider)
         };
@@ -1017,8 +1026,8 @@ fn whisper_sender_view_with(
         }
     }
     let worn = crate::services::seventv_cosmetics_resolver::cosmetics_id("twitch", user_id)
-        .and_then(|id| crate::services::seventv_cosmetics_resolver::peek(&id))
-        .map(|user| worn_view(&user.paints, &user.badges));
+        .and_then(|id| crate::services::seventv_cosmetics_resolver::peek_worn(&id))
+        .map(|user| worn_definitions_view(&user));
     let shown = |provider: &str| {
         prefs.show_third_party_badges && !prefs.hidden_badge_providers.iter().any(|p| p == provider)
     };
@@ -1049,12 +1058,12 @@ pub fn warm_whisper_sender(user_id: &str) {
     let Some(id) = crate::services::seventv_cosmetics_resolver::cosmetics_id("twitch", user_id) else {
         return;
     };
-    if crate::services::seventv_cosmetics_resolver::peek(&id).is_some() {
+    if crate::services::seventv_cosmetics_resolver::peek_worn(&id).is_some() {
         return;
     }
     if tokio::runtime::Handle::try_current().is_ok() && begin_lookup(&id) {
         tokio::spawn(async move {
-            let _ = crate::services::seventv_cosmetics_resolver::resolve(id.clone()).await;
+            let _ = crate::services::seventv_cosmetics_resolver::resolve_worn(id.clone()).await;
             end_lookup(&id);
         });
     }

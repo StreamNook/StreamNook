@@ -60,14 +60,9 @@ static HTTP: Lazy<reqwest::Client> = Lazy::new(|| {
         .unwrap_or_else(|_| reqwest::Client::new())
 });
 
-/// A parsed master, kept so a quality switch re-selects from memory instead of
+/// Parsed masters, kept so a quality switch re-selects from memory instead of
 /// paying for another multi-second hidden-webview resolve.
-struct CachedMaster {
-    qualities: Vec<PlaybackQuality>,
-    at: Instant,
-}
-
-static MASTERS: Lazy<Mutex<HashMap<String, CachedMaster>>> = Lazy::new(|| Mutex::new(HashMap::new()));
+static MASTERS: Lazy<Mutex<HashMap<String, (Instant, Vec<PlaybackQuality>)>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
 // --- Official API response shapes ------------------------------------------
 
@@ -530,9 +525,9 @@ impl KickSource {
     {
         if !force {
             if let Ok(cache) = MASTERS.lock() {
-                if let Some(entry) = cache.get(slug) {
-                    if entry.at.elapsed() < MASTER_TTL && !entry.qualities.is_empty() {
-                        return Ok(entry.qualities.clone());
+                if let Some((at, qualities)) = cache.get(slug) {
+                    if at.elapsed() < MASTER_TTL && !qualities.is_empty() {
+                        return Ok(qualities.clone());
                     }
                 }
             }
@@ -577,13 +572,7 @@ impl KickSource {
             return Err(anyhow!("Kick master playlist for '{}' had no variants", slug));
         }
         if let Ok(mut cache) = MASTERS.lock() {
-            cache.insert(
-                slug.to_string(),
-                CachedMaster {
-                    qualities: qualities.clone(),
-                    at: Instant::now(),
-                },
-            );
+            crate::utils::capped::put_fresh(&mut cache, slug.to_string(), qualities.clone(), MASTER_TTL);
         }
         Ok(qualities)
     }

@@ -253,7 +253,7 @@ pub fn lifecycle(state: String) {
         }
         "memory_warning" => {
             info!("[iOS] memory warning; dropping the in-memory caches");
-            sn_tauri_headless::async_runtime::spawn(purge_memory_caches());
+            sn_tauri_headless::async_runtime::spawn(crate::memory_purge::purge());
         }
         other => warn!("[iOS] unknown lifecycle state {other}"),
     }
@@ -312,30 +312,6 @@ async fn loopback_answers(port: u16) -> bool {
     .await
     .map(|r| r.is_ok())
     .unwrap_or(false)
-}
-
-/// The in-memory caches that refill on their own: channel emote sets, badge
-/// and profile caches, 7TV cosmetics and pictures, BTTV Pro badges and emoji
-/// images. Live chat state (the joined channels' emotes, personal emotes) is
-/// kept, so nothing on screen loses what it shows.
-async fn purge_memory_caches() {
-    use tauri::Manager;
-
-    if let Some(app) = crate::services::providers::app_handle() {
-        if let Some(emotes) = app.try_state::<crate::commands::emotes::EmoteServiceState>() {
-            emotes.0.read().await.clear_cache().await;
-        }
-    }
-    if let Err(e) = crate::commands::badge_service::clear_badge_cache_unified().await {
-        debug!("[iOS] badge caches not cleared: {e}");
-    }
-    let _ = crate::commands::profile_cache::clear_profile_cache().await;
-    crate::services::seventv_cosmetics_resolver::clear();
-    crate::services::seventv_cosmetics_resolver::clear_pictures();
-    crate::services::bttv_pro_service::clear_cache().await;
-    crate::commands::app::clear_emoji_cache();
-    crate::services::chat_translate::free_memory().await;
-    info!("[iOS] in-memory caches dropped");
 }
 
 /// Asks the shell to open a web link outside the app (`host_request` kind

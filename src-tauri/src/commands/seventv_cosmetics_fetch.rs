@@ -21,6 +21,24 @@ static BADGES_REFRESHING: AtomicBool = AtomicBool::new(false);
 static PAINTS_REFRESHING: AtomicBool = AtomicBool::new(false);
 static PAINT_USAGE_REFRESHING: AtomicBool = AtomicBool::new(false);
 
+/// How long a fetched list stays in memory once nothing fetches it again.
+const CATALOG_HOLD: Duration = Duration::from_secs(30 * 60);
+
+/// Keeps a fetched list, and drops it after `CATALOG_HOLD` unless a newer one
+/// took its place.
+async fn keep<T: Send + Sync + 'static>(cache: &'static TimedCache<T>, items: Vec<T>) {
+    let fetched_at = Instant::now();
+    let slot = cache.get_or_init(|| RwLock::new(None));
+    *slot.write().await = Some((fetched_at, items));
+    tokio::spawn(async move {
+        tokio::time::sleep(CATALOG_HOLD).await;
+        let mut held = slot.write().await;
+        if held.as_ref().is_some_and(|(at, _)| *at == fetched_at) {
+            *held = None;
+        }
+    });
+}
+
 // ============================================================================
 // DATA MODELS - Badges
 // ============================================================================
@@ -249,8 +267,7 @@ pub async fn get_all_seventv_badges() -> Result<Vec<SevenTVGlobalBadge>, String>
                 tokio::spawn(async {
                     if let Ok(fresh) = fetch_seventv_badges_live().await {
                         if !fresh.is_empty() {
-                            let c = BADGES_CACHE.get_or_init(|| RwLock::new(None));
-                            *c.write().await = Some((Instant::now(), fresh));
+                            keep(&BADGES_CACHE, fresh).await;
                         }
                     }
                     BADGES_REFRESHING.store(false, Ordering::Release);
@@ -262,7 +279,7 @@ pub async fn get_all_seventv_badges() -> Result<Vec<SevenTVGlobalBadge>, String>
 
     let badges = fetch_seventv_badges_live().await?;
     if !badges.is_empty() {
-        *cache.write().await = Some((Instant::now(), badges.clone()));
+        keep(&BADGES_CACHE, badges.clone()).await;
     }
     Ok(badges)
 }
@@ -306,8 +323,7 @@ pub async fn get_all_seventv_paints() -> Result<Vec<SevenTVGlobalPaint>, String>
                 tokio::spawn(async {
                     if let Ok(fresh) = fetch_seventv_paints_live().await {
                         if !fresh.is_empty() {
-                            let c = PAINTS_CACHE.get_or_init(|| RwLock::new(None));
-                            *c.write().await = Some((Instant::now(), fresh));
+                            keep(&PAINTS_CACHE, fresh).await;
                         }
                     }
                     PAINTS_REFRESHING.store(false, Ordering::Release);
@@ -319,7 +335,7 @@ pub async fn get_all_seventv_paints() -> Result<Vec<SevenTVGlobalPaint>, String>
 
     let paints = fetch_seventv_paints_live().await?;
     if !paints.is_empty() {
-        *cache.write().await = Some((Instant::now(), paints.clone()));
+        keep(&PAINTS_CACHE, paints.clone()).await;
     }
     Ok(paints)
 }
@@ -409,8 +425,7 @@ pub async fn get_seventv_paint_usage() -> Result<Vec<SevenTVPaintUsage>, String>
                 tokio::spawn(async {
                     if let Ok(fresh) = fetch_seventv_paint_usage_live().await {
                         if !fresh.is_empty() {
-                            let c = PAINT_USAGE_CACHE.get_or_init(|| RwLock::new(None));
-                            *c.write().await = Some((Instant::now(), fresh));
+                            keep(&PAINT_USAGE_CACHE, fresh).await;
                         }
                     }
                     PAINT_USAGE_REFRESHING.store(false, Ordering::Release);
@@ -422,7 +437,30 @@ pub async fn get_seventv_paint_usage() -> Result<Vec<SevenTVPaintUsage>, String>
 
     let usage = fetch_seventv_paint_usage_live().await?;
     if !usage.is_empty() {
-        *cache.write().await = Some((Instant::now(), usage.clone()));
+        keep(&PAINT_USAGE_CACHE, usage.clone()).await;
     }
     Ok(usage)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    static LIST: TimedCache<u8> = OnceLock::new();
+
+    async fn held() -> Option<Vec<u8>> {
+        LIST.get()?.read().await.as_ref().map(|(_, items)| items.clone())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_list_nothing_fetches_again_leaves_memory_and_a_newer_one_keeps_its_own_time() {
+        keep(&LIST, vec![1]).await;
+        tokio::time::sleep(CATALOG_HOLD / 2).await;
+        std::thread::sleep(Duration::from_millis(2));
+        keep(&LIST, vec![2]).await;
+        tokio::time::sleep(CATALOG_HOLD * 3 / 4).await;
+        assert_eq!(held().await, Some(vec![2]));
+        tokio::time::sleep(CATALOG_HOLD / 2).await;
+        assert_eq!(held().await, None);
+    }
 }

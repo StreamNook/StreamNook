@@ -20,6 +20,8 @@ use super::{
 use crate::models::chat_layout::{
     Badge, ChatMessage, LayoutResult, MessageMetadata, MessageSegment, ReplyInfo,
 };
+use crate::services::seventv_eventapi;
+use crate::utils::capped::{capped, put_keeping, Capped};
 use anyhow::{anyhow, Result};
 use async_trait::async_trait;
 use futures::{SinkExt, StreamExt};
@@ -98,12 +100,11 @@ pub struct KickViewerState {
 /// Cached viewer state per channel, with the time each was taken. Negatives are
 /// cached too, so a probe that fails (signed out, bot-defense block) backs off
 /// for the full window instead of retrying on every render.
-static KICK_CAN_MOD: OnceLock<std::sync::Mutex<HashMap<String, (KickViewerState, Instant)>>> =
-    OnceLock::new();
+static KICK_CAN_MOD: OnceLock<std::sync::Mutex<Capped<(KickViewerState, Instant)>>> = OnceLock::new();
 const MOD_TTL: Duration = Duration::from_secs(300);
 
-fn mod_cache() -> &'static std::sync::Mutex<HashMap<String, (KickViewerState, Instant)>> {
-    KICK_CAN_MOD.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+fn mod_cache() -> &'static std::sync::Mutex<Capped<(KickViewerState, Instant)>> {
+    KICK_CAN_MOD.get_or_init(|| std::sync::Mutex::new(capped()))
 }
 
 struct Connection {
@@ -168,6 +169,7 @@ impl ChatProvider for KickProvider {
             let mut consumers = HashSet::new();
             consumers.insert(window.to_string());
             conns.insert(slug.clone(), Connection { consumers, task: None });
+            kick_emotes::open(&slug);
         }
 
         // Count this pending connection as a bridge user IMMEDIATELY - before the
@@ -191,7 +193,10 @@ impl ChatProvider for KickProvider {
                 // Resolution failed: release the bridge-user count we took above
                 // and free the reserved slot so a retry can run.
                 dec_bridge_users();
-                self.conns.lock().await.remove(&slug);
+                let mut conns = self.conns.lock().await;
+                conns.remove(&slug);
+                kick_emotes::release(&slug);
+                seventv_eventapi::unsubscribe_channel_on(&slug, "kick").await;
                 return Err(e);
             }
         };
@@ -241,9 +246,10 @@ impl ChatProvider for KickProvider {
             // modes to the next client that attaches.
             crate::services::irc_service::remove_provider_room_state(&key::make_key("kick", &slug))
                 .await;
-            // And its live 7TV feed: nothing reads this channel's set now.
-            crate::services::seventv_eventapi::unsubscribe_channel_on(&slug, "kick").await;
+            // And its live 7TV feed: nothing reads this channel's set now. Marked
+            // left first, so a resolve finishing now subscribes to nothing.
             kick_emotes::release(&slug);
+            crate::services::seventv_eventapi::unsubscribe_channel_on(&slug, "kick").await;
         }
         Ok(())
     }
@@ -265,6 +271,7 @@ impl ChatProvider for KickProvider {
                 log::debug!("[Kick] released '{}' with window '{}'", slug, window);
             }
             crate::services::chat_history::ChatHistory::clear_channel(&key::make_key("kick", slug));
+            kick_emotes::release(slug);
             dropped.push(slug.clone());
             false
         });
@@ -274,7 +281,6 @@ impl ChatProvider for KickProvider {
             crate::services::irc_service::remove_provider_room_state(&key::make_key("kick", &slug))
                 .await;
             crate::services::seventv_eventapi::unsubscribe_channel_on(&slug, "kick").await;
-            kick_emotes::release(&slug);
         }
     }
 
@@ -464,7 +470,7 @@ pub async fn viewer_state(slug: &str) -> KickViewerState {
     if let Some((state, at)) = mod_cache()
         .lock()
         .ok()
-        .and_then(|m| m.get(&slug_lc).cloned())
+        .and_then(|mut m| m.get(&slug_lc).cloned())
     {
         if at.elapsed() < MOD_TTL {
             return state;
@@ -503,7 +509,7 @@ pub async fn viewer_state(slug: &str) -> KickViewerState {
         state.subscribed_for
     );
     if let Ok(mut m) = mod_cache().lock() {
-        m.insert(slug_lc, (state.clone(), Instant::now()));
+        m.put(slug_lc, (state.clone(), Instant::now()));
     }
     state
 }
@@ -641,10 +647,10 @@ pub struct KickChannelMeta {
 }
 
 // Per-channel live metadata captured during resolve, keyed by lowercase slug.
-static KICK_META: OnceLock<std::sync::Mutex<HashMap<String, KickChannelMeta>>> = OnceLock::new();
+static KICK_META: OnceLock<std::sync::Mutex<Capped<KickChannelMeta>>> = OnceLock::new();
 
-fn kick_meta_cache() -> &'static std::sync::Mutex<HashMap<String, KickChannelMeta>> {
-    KICK_META.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+fn kick_meta_cache() -> &'static std::sync::Mutex<Capped<KickChannelMeta>> {
+    KICK_META.get_or_init(|| std::sync::Mutex::new(capped()))
 }
 
 /// The cached live metadata for a slug, if resolved. Returned by the
@@ -653,12 +659,12 @@ pub fn channel_meta(slug: &str) -> Option<KickChannelMeta> {
     kick_meta_cache()
         .lock()
         .ok()
-        .and_then(|m| m.get(&slug.to_lowercase()).cloned())
+        .and_then(|mut m| m.get(&slug.to_lowercase()).cloned())
 }
 
 // When each slug's meta was committed, kept beside `KICK_META` and written only
 // by `commit_resolved`, so a signed playback URL's age is known.
-static KICK_META_AT: OnceLock<std::sync::Mutex<HashMap<String, Instant>>> = OnceLock::new();
+static KICK_META_AT: OnceLock<std::sync::Mutex<Capped<Instant>>> = OnceLock::new();
 
 /// How long a committed playback URL is trusted when its signature carries no
 /// readable `exp` claim.
@@ -667,12 +673,12 @@ const PLAYBACK_FRESH_FALLBACK: Duration = Duration::from_secs(60);
 /// as stale, so the player never opens a URL that expires while it loads.
 const PLAYBACK_EXP_MARGIN_SECS: u64 = 15;
 
-fn meta_stamps() -> &'static std::sync::Mutex<HashMap<String, Instant>> {
-    KICK_META_AT.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+fn meta_stamps() -> &'static std::sync::Mutex<Capped<Instant>> {
+    KICK_META_AT.get_or_init(|| std::sync::Mutex::new(capped()))
 }
 
 fn meta_stamp(slug_lc: &str) -> Option<Instant> {
-    meta_stamps().lock().ok().and_then(|m| m.get(slug_lc).copied())
+    meta_stamps().lock().ok().and_then(|mut m| m.get(slug_lc).copied())
 }
 
 fn unix_now() -> u64 {
@@ -785,8 +791,9 @@ pub(crate) async fn resolve_channel(slug: &str) -> Result<u64> {
 fn commit_resolved(slug_lc: &str, resolved: ResolvedChannel) {
     // Seed the room modes we already learned during resolve, so a channel that is
     // (say) subscriber-only says so immediately instead of only after the next
-    // ChatroomUpdatedEvent, which may never come.
-    if let Some(settings) = &resolved.chatroom_settings {
+    // ChatroomUpdatedEvent, which may never come. Only for an open chat: leaving
+    // one is what clears its modes.
+    if let Some(settings) = resolved.chatroom_settings.as_ref().filter(|_| kick_emotes::is_open(slug_lc)) {
         let key = key::make_key("kick", slug_lc);
         let rs = build_roomstate(settings, &key);
         tokio::spawn(async move {
@@ -796,31 +803,30 @@ fn commit_resolved(slug_lc: &str, resolved: ResolvedChannel) {
     }
     if !resolved.sub_badges.is_empty() {
         if let Ok(mut m) = sub_badges_cache().lock() {
-            m.insert(slug_lc.to_string(), resolved.sub_badges);
+            put_keeping(&mut m, slug_lc.to_string(), resolved.sub_badges, kick_emotes::is_open);
         }
     }
     if let Some(meta) = resolved.meta {
         let uid = meta.user_id;
         if let Ok(mut m) = kick_meta_cache().lock() {
-            m.insert(slug_lc.to_string(), meta);
+            put_keeping(&mut m, slug_lc.to_string(), meta, kick_emotes::is_open);
         }
         if let Ok(mut m) = meta_stamps().lock() {
-            m.insert(slug_lc.to_string(), Instant::now());
+            put_keeping(&mut m, slug_lc.to_string(), Instant::now(), kick_emotes::is_open);
         }
         if let Some(uid) = uid {
             let slug_owned = slug_lc.to_string();
+            let chat = seventv_eventapi::want_channel_if(slug_lc, "kick", || kick_emotes::is_open(slug_lc));
             tokio::spawn(async move {
                 kick_emotes::refresh(&slug_owned, uid).await;
                 // Live 7TV events for this channel (emote-set edits + present
                 // users' cosmetics), the same feed Twitch channels get. Skips
                 // itself when the channel isn't on 7TV, leaving the TTL refetch
-                // above as the only source, exactly as before.
-                crate::services::seventv_eventapi::subscribe_channel_on(
-                    &slug_owned,
-                    &uid.to_string(),
-                    "kick",
-                )
-                .await;
+                // above as the only source, exactly as before, and when its chat
+                // is not open or was left while the emotes were fetched.
+                if let Some(chat) = chat {
+                    seventv_eventapi::subscribe_wanted(&slug_owned, &uid.to_string(), "kick", chat).await;
+                }
             });
         }
     }
@@ -832,10 +838,10 @@ fn commit_resolved(slug_lc: &str, resolved: ResolvedChannel) {
 pub fn invalidate_meta(slug: &str) {
     let slug_lc = slug.to_lowercase();
     if let Ok(mut m) = kick_meta_cache().lock() {
-        m.remove(&slug_lc);
+        m.pop(&slug_lc);
     }
     if let Ok(mut m) = meta_stamps().lock() {
-        m.remove(&slug_lc);
+        m.pop(&slug_lc);
     }
 }
 
@@ -848,7 +854,7 @@ static RESOLVE_SEQ: AtomicU64 = AtomicU64::new(0);
 // Per-channel custom subscriber badges (months -> image src) captured from the
 // channel API during resolution, keyed by slug. std Mutex for sync reads from
 // the (sync) message parser.
-static SUB_BADGES: OnceLock<std::sync::Mutex<HashMap<String, Vec<(u32, String)>>>> = OnceLock::new();
+static SUB_BADGES: OnceLock<std::sync::Mutex<Capped<Vec<(u32, String)>>>> = OnceLock::new();
 
 fn pending() -> &'static Mutex<HashMap<String, oneshot::Sender<ResolvedChannel>>> {
     PENDING.get_or_init(|| Mutex::new(HashMap::new()))
@@ -859,8 +865,8 @@ fn pending_emotes(
     PENDING_EMOTES.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn sub_badges_cache() -> &'static std::sync::Mutex<HashMap<String, Vec<(u32, String)>>> {
-    SUB_BADGES.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+fn sub_badges_cache() -> &'static std::sync::Mutex<Capped<Vec<(u32, String)>>> {
+    SUB_BADGES.get_or_init(|| std::sync::Mutex::new(capped()))
 }
 
 /// Called by `report_kick_chatroom` when the resolver webview (keyed by its unique
@@ -2125,7 +2131,7 @@ fn parse_badges(identity: Option<&Value>, slug: &str) -> Vec<Badge> {
     let subs = sub_badges_cache()
         .lock()
         .ok()
-        .and_then(|m| m.get(&slug.to_lowercase()).cloned());
+        .and_then(|mut m| m.get(&slug.to_lowercase()).cloned());
 
     // (sort_order, Badge). Kick renders the MERGED set of `badges` (role badges)
     // and `badges_v2` (level / gamification art) ordered by each entry's
@@ -2231,7 +2237,7 @@ pub(crate) fn sub_badge_or_lowest(subs: &[(u32, String)], months: u32) -> Option
 /// The Kick channel `slug`'s custom subscriber art from the resolve cache, as
 /// `sub_badge_or_lowest` picks it.
 pub fn sub_badge_art(slug: &str, months: u32) -> Option<String> {
-    let subs = sub_badges_cache().lock().ok().and_then(|m| m.get(&slug.to_lowercase()).cloned())?;
+    let subs = sub_badges_cache().lock().ok().and_then(|mut m| m.get(&slug.to_lowercase()).cloned())?;
     sub_badge_or_lowest(&subs, months)
 }
 
@@ -2469,6 +2475,21 @@ mod playback_freshness_tests {
         invalidate_meta("Freshness-Stamp-Test");
         assert_eq!(meta_stamp(slug), None);
         assert!(channel_meta(slug).is_none());
+    }
+
+    #[test]
+    fn channels_resolved_without_a_chat_are_forgotten_and_an_open_chats_is_kept() {
+        let mut metas = crate::utils::capped::capped_at::<KickChannelMeta>(8);
+        kick_emotes::open("meta-cap-open");
+        put_keeping(&mut metas, "meta-cap-open".into(), meta_with(None), kick_emotes::is_open);
+        for i in 0..40 {
+            put_keeping(&mut metas, format!("meta-cap-{i}"), meta_with(None), kick_emotes::is_open);
+        }
+        kick_emotes::release("meta-cap-open");
+        assert_eq!(metas.len(), 8);
+        assert!(metas.contains("meta-cap-open"), "sending needs it as long as the chat is open");
+        assert!(metas.contains("meta-cap-39") && !metas.contains("meta-cap-0"));
+        assert_eq!(kick_meta_cache().lock().unwrap().cap().get(), crate::utils::capped::CAP);
     }
 
     #[test]

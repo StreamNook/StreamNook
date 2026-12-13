@@ -12,16 +12,18 @@
 //! Files live at <cache_dir>/emote_sets/<channel_id>.json, one per channel.
 //! Kick and YouTube 7TV sets, which are keyed differently and hold their own
 //! emote shape, live beside them as <provider>-<key>.json (`load_provider`).
+//! Once after launch, the set files nothing has read or written for
+//! `UNTOUCHED_DAYS` are deleted (`sweep_untouched`).
 
 use anyhow::{Context, Result};
 use log::{debug, warn};
 use once_cell::sync::Lazy;
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::services::cache_service::get_cache_dir;
 use crate::services::emote_service::EmoteSet;
@@ -110,12 +112,129 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Days a set file may go without being read or written before it is deleted.
+const UNTOUCHED_DAYS: u32 = 30;
+
+/// Set files read or written by this run, by file name. The sweep never deletes
+/// one of them.
+static USED_THIS_RUN: Lazy<Mutex<HashSet<String>>> = Lazy::new(|| Mutex::new(HashSet::new()));
+
+fn note_used(used: &Mutex<HashSet<String>>, path: &Path) {
+    if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+        used.lock().unwrap_or_else(|e| e.into_inner()).insert(name.to_string());
+    }
+}
+
+/// Moves the modified time of a set that was just read to now, at most once a
+/// day, so the file of a channel that is still visited never looks abandoned.
+fn refresh_modified(path: &Path, now: SystemTime) {
+    let modified = fs::metadata(path).and_then(|m| m.modified());
+    let fresh = modified.is_ok_and(|at| now.duration_since(at).map_or(true, |age| age < DAY));
+    if fresh {
+        return;
+    }
+    let touched = fs::OpenOptions::new().write(true).open(path).and_then(|file| file.set_modified(now));
+    if let Err(e) = touched {
+        debug!("[EmoteSetCache] could not refresh {}: {}", path.display(), e);
+    }
+}
+
+/// The saved file's bytes, with its 7TV image URLs in the format the app asks
+/// for today. `None` when there is no file yet, the normal cold path.
+fn read_set_file(path: &Path) -> Option<Vec<u8>> {
+    note_used(&USED_THIS_RUN, path);
+    let mut bytes = fs::read(path).ok()?;
+    refresh_modified(path, SystemTime::now());
+    seventv_avif_to_webp(&mut bytes);
+    Some(bytes)
+}
+
+const SEVENTV_EMOTE_URL: &[u8] = b"https://cdn.7tv.app/emote/";
+
+/// Rewrites every 7TV emote URL in a saved set from `<tier>.avif` (or
+/// `<tier>_static.avif`) to `.webp`, in place. Sets saved by earlier versions
+/// name the AVIF files; any other URL is left alone.
+fn seventv_avif_to_webp(json: &mut [u8]) {
+    let mut from = 0;
+    while let Some(found) = json[from..].windows(SEVENTV_EMOTE_URL.len()).position(|w| w == SEVENTV_EMOTE_URL) {
+        let start = from + found + SEVENTV_EMOTE_URL.len();
+        let end = json[start..].iter().position(|b| *b == b'"').map_or(json.len(), |n| start + n);
+        if is_tiered_avif(&json[start..end]) {
+            json[end - 5..end].copy_from_slice(b".webp");
+        }
+        from = end;
+    }
+}
+
+/// Whether `rest`, a 7TV emote URL after `/emote/`, is `<id>/<tier>.avif` or
+/// `<id>/<tier>_static.avif`.
+fn is_tiered_avif(rest: &[u8]) -> bool {
+    let Some(slash) = rest.iter().position(|b| *b == b'/') else {
+        return false;
+    };
+    let (id, file) = (&rest[..slash], &rest[slash + 1..]);
+    let Some(stem) = file.strip_suffix(b".avif") else {
+        return false;
+    };
+    let tier = stem.strip_suffix(b"_static").unwrap_or(stem);
+    !id.is_empty() && matches!(tier, b"1x" | b"2x" | b"3x" | b"4x")
+}
+
+/// Whether `name` is the file of a channel's emote set. Other small records
+/// (sign-in ids, smiley styles) share the folder and are never swept.
+fn is_set_file(name: &str) -> bool {
+    let Some(stem) = name.strip_suffix(".json") else {
+        return false;
+    };
+    let twitch = !stem.is_empty() && stem.bytes().all(|b| b.is_ascii_digit());
+    twitch || stem.starts_with("kick7tv-") || stem.starts_with("youtube7tv-")
+}
+
+/// Deletes the emote sets of channels nobody has opened for `UNTOUCHED_DAYS`.
+/// Reads the folder, so call it from a blocking thread.
+pub fn sweep_untouched() {
+    let Ok(dir) = store_dir() else {
+        return;
+    };
+    let removed = sweep_untouched_in(&dir, SystemTime::now(), &USED_THIS_RUN);
+    if removed > 0 {
+        log::info!("[EmoteSetCache] removed {removed} emote sets untouched for {UNTOUCHED_DAYS} days");
+    }
+}
+
+/// `sweep_untouched` of `dir` at `now`. A file in `used` stays whatever its age;
+/// `used` is held from that check until the file is deleted, and a read adds its
+/// file there first, so a set being read is never deleted under the reader.
+fn sweep_untouched_in(dir: &Path, now: SystemTime, used: &Mutex<HashSet<String>>) -> usize {
+    let Ok(files) = fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut removed = 0;
+    for file in files.flatten() {
+        let name = file.file_name();
+        let Some(name) = name.to_str().filter(|name| is_set_file(name)) else {
+            continue;
+        };
+        let untouched = file
+            .metadata()
+            .and_then(|m| m.modified())
+            .is_ok_and(|at| now.duration_since(at).is_ok_and(|age| age > DAY * UNTOUCHED_DAYS));
+        if !untouched {
+            continue;
+        }
+        let used = used.lock().unwrap_or_else(|e| e.into_inner());
+        if !used.contains(name) && fs::remove_file(file.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
 fn read_stored(channel_id: &str) -> Option<StoredEmoteSet> {
     let path = path_for(channel_id).ok()?;
-    let bytes = match fs::read(&path) {
-        Ok(b) => b,
-        Err(_) => return None, // no file yet, the normal cold path
-    };
+    let bytes = read_set_file(&path)?;
     match serde_json::from_slice::<StoredEmoteSet>(&bytes) {
         Ok(stored) => {
             record_count(channel_id, stored.set.seven_tv.len(), stored.version);
@@ -194,6 +313,7 @@ fn write_set(channel_id: &str, set: &EmoteSet) {
             return;
         }
     };
+    note_used(&USED_THIS_RUN, &path);
     // Serialize by reference (no clone of the set) via a transient JSON value.
     let value = serde_json::json!({
         "saved_at": now_secs(),
@@ -224,7 +344,7 @@ fn write_set(channel_id: &str, set: &EmoteSet) {
 /// text while a large set downloaded, and rows already parsed never recover.
 pub fn load_provider<T: serde::de::DeserializeOwned>(provider: &str, key: &str) -> Option<T> {
     let path = path_for(&format!("{provider}-{key}")).ok()?;
-    let bytes = fs::read(&path).ok()?;
+    let bytes = read_set_file(&path)?;
     match serde_json::from_slice::<T>(&bytes) {
         Ok(v) => Some(v),
         Err(e) => {
@@ -243,6 +363,7 @@ pub fn save_provider<T: serde::Serialize>(provider: &str, key: &str, value: &T) 
             return;
         }
     };
+    note_used(&USED_THIS_RUN, &path);
     match serde_json::to_vec(value) {
         Ok(bytes) => {
             if let Err(e) = fs::write(&path, &bytes) {
@@ -256,4 +377,86 @@ pub fn save_provider<T: serde::Serialize>(provider: &str, key: &str, value: &T) 
 /// The file `load_provider` and `save_provider` use for `provider` and `key`.
 pub(crate) fn provider_path(provider: &str, key: &str) -> Option<PathBuf> {
     path_for(&format!("{provider}-{key}")).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("sn-emote-sets-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn file_aged(dir: &Path, name: &str, days: u32, now: SystemTime) -> PathBuf {
+        let path = dir.join(name);
+        fs::write(&path, b"{}").unwrap();
+        fs::OpenOptions::new().write(true).open(&path).unwrap().set_modified(now - DAY * days).unwrap();
+        path
+    }
+
+    #[test]
+    fn only_sets_untouched_for_thirty_days_and_not_in_use_are_deleted() {
+        let dir = scratch_dir("sweep");
+        let now = SystemTime::now();
+        let gone = [
+            file_aged(&dir, "101400190.json", 31, now),
+            file_aged(&dir, "kick7tv-someone.json", 40, now),
+            file_aged(&dir, "youtube7tv-ucabc.json", 400, now),
+        ];
+        let kept = [
+            file_aged(&dir, "118202507.json", 29, now),
+            file_aged(&dir, "121513552.json", 90, now),
+            file_aged(&dir, "login_ids-all.json", 400, now),
+            file_aged(&dir, "twitch_smiley_style-249031143.json", 400, now),
+        ];
+        let used = Mutex::new(HashSet::new());
+        note_used(&used, &kept[1]);
+
+        assert_eq!(sweep_untouched_in(&dir, now, &used), 3);
+        assert!(gone.iter().all(|f| !f.exists()));
+        assert!(kept.iter().all(|f| f.exists()), "recent sets, the one in use and other records stay");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reading_a_set_keeps_it_from_the_next_sweep() {
+        let dir = scratch_dir("touch");
+        let now = SystemTime::now();
+        let path = file_aged(&dir, "101400190.json", 29, now);
+        refresh_modified(&path, now);
+        let next_run = Mutex::new(HashSet::new());
+        assert_eq!(sweep_untouched_in(&dir, now + DAY * 2, &next_run), 0, "a visited channel stays");
+        assert_eq!(sweep_untouched_in(&dir, now + DAY * 31, &next_run), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_saved_set_never_names_a_7tv_avif() {
+        let dir = scratch_dir("avif");
+        let path = dir.join("101400190.json");
+        let saved = concat!(
+            r#"{"a":"https://cdn.7tv.app/emote/01FMDRJGJ00001FS6N1BY0TQNG/1x.avif","#,
+            r#""b":"https://cdn.7tv.app/emote/60ae7316f7c927fad14e6ca2/4x_static.avif","#,
+            r#""c":"https://cdn.7tv.app/emote/60ae7316f7c927fad14e6ca2/2x.webp","#,
+            r#""d":"https://cdn.other.example/emote/1/1x.avif","#,
+            r#""e":"https://cdn.7tv.app/paint/1/layer/2/1x.avif","#,
+            r#""f":"https://cdn.7tv.app/emote/60ae7316f7c927fad14e6ca2/notes.avif","#,
+            r#""name":"café.avif"}"#,
+        );
+        fs::write(&path, saved).unwrap();
+
+        let read: HashMap<String, String> = serde_json::from_slice(&read_set_file(&path).unwrap()).unwrap();
+
+        assert_eq!(read["a"], "https://cdn.7tv.app/emote/01FMDRJGJ00001FS6N1BY0TQNG/1x.webp");
+        assert_eq!(read["b"], "https://cdn.7tv.app/emote/60ae7316f7c927fad14e6ca2/4x_static.webp");
+        assert_eq!(read["c"], "https://cdn.7tv.app/emote/60ae7316f7c927fad14e6ca2/2x.webp");
+        assert_eq!(read["d"], "https://cdn.other.example/emote/1/1x.avif", "another provider is untouched");
+        assert_eq!(read["e"], "https://cdn.7tv.app/paint/1/layer/2/1x.avif", "only emotes change");
+        assert_eq!(read["f"], "https://cdn.7tv.app/emote/60ae7316f7c927fad14e6ca2/notes.avif");
+        assert_eq!(read["name"], "caf\u{e9}.avif");
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

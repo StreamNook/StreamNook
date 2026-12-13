@@ -183,7 +183,7 @@ struct DashStream {
     /// request just fetched the same segment again. Since prefetch warms sq+1
     /// and the player asks for sq+1 next, that was the common case, not a rare
     /// race: every segment was downloaded and remuxed twice.
-    inflight: Mutex<HashMap<(bool, u64), Arc<tokio::sync::Mutex<()>>>>,
+    inflight: Inflight,
     last_segment_warn: Mutex<Option<Instant>>,
     /// Throttle for the segment cost breakdown below. Separate from
     /// `last_segment_warn` on purpose: one throttles failures, this throttles a
@@ -194,6 +194,39 @@ struct DashStream {
     end_check_inflight: std::sync::atomic::AtomicBool,
     /// When the last broadcast check for this stream started.
     last_end_check: Mutex<Option<Instant>>,
+}
+
+type Gate = Arc<tokio::sync::Mutex<()>>;
+type Inflight = Mutex<HashMap<(bool, u64), Gate>>;
+
+/// One caller's place at a segment's gate. The last caller to leave takes the
+/// gate out of the map, whether its fetch finished, failed or was cancelled.
+struct SegmentTurn<'a> {
+    inflight: &'a Inflight,
+    key: (bool, u64),
+    gate: Option<Gate>,
+}
+
+impl<'a> SegmentTurn<'a> {
+    fn take(inflight: &'a Inflight, key: (bool, u64)) -> Result<(Self, Gate)> {
+        let mut map = inflight.lock().map_err(|_| anyhow!("inflight poisoned"))?;
+        let gate = Arc::clone(map.entry(key).or_default());
+        Ok((Self { inflight, key, gate: Some(Arc::clone(&gate)) }, gate))
+    }
+}
+
+impl Drop for SegmentTurn<'_> {
+    fn drop(&mut self) {
+        let mut map = self.inflight.lock().unwrap_or_else(|e| e.into_inner());
+        // Given up with the map locked, so of two callers leaving at once the
+        // second one sees that it is the last: only the map's copy and its own.
+        if let Some(gate) = self.gate.take() {
+            let mine = map.get(&self.key).is_some_and(|held| Arc::ptr_eq(held, &gate));
+            if mine && Arc::strong_count(&gate) <= 2 {
+                map.remove(&self.key);
+            }
+        }
+    }
 }
 
 static REGISTRY: Lazy<Mutex<HashMap<String, Arc<DashStream>>>> =
@@ -1243,16 +1276,7 @@ impl DashStream {
 /// pays nothing, and a first caller that FAILED leaves the second to try for
 /// itself rather than inheriting an error it never saw.
 async fn fetch_once(self: &Arc<Self>, video: bool, sq: u64) -> Result<Bytes> {
-    let gate = {
-        let mut f = self
-            .inflight
-            .lock()
-            .map_err(|_| anyhow!("inflight poisoned"))?;
-        Arc::clone(
-            f.entry((video, sq))
-                .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(()))),
-        )
-    };
+    let (_turn, gate) = SegmentTurn::take(&self.inflight, (video, sq))?;
     let _held = gate.lock().await;
 
     if let Some(hit) = self.cached_segment(video, sq) {
@@ -1261,19 +1285,10 @@ async fn fetch_once(self: &Arc<Self>, video: bool, sq: u64) -> Result<Bytes> {
 
     // `Bytes::from(Vec)` takes ownership of the remux buffer; the cache insert
     // and the served body then share it by refcount.
-    let outcome = self
-        .fetch_and_remux(video, sq)
+    self.fetch_and_remux(video, sq)
         .await
         .map(Bytes::from)
-        .inspect(|out| self.store_segment(video, sq, out.clone()));
-
-    // Dropped only after the bytes are cached, so a caller arriving now takes the
-    // cache hit rather than opening a fresh gate. A waiter already blocked holds
-    // its own Arc, so removing the entry cannot strand it.
-    if let Ok(mut f) = self.inflight.lock() {
-        f.remove(&(video, sq));
-    }
-    outcome
+        .inspect(|out| self.store_segment(video, sq, out.clone()))
 }
 
 /// Fetch one segment upstream and convert it to fMP4.
@@ -1728,6 +1743,27 @@ mod tests {
             .expect("waiter task panicked");
         assert!(ok, "the waiter should have been served from cache");
         assert_eq!(st.cached_segment(true, 97).unwrap(), Bytes::from_static(b"REAL"));
+    }
+
+    /// A player that seeks or closes drops its request mid-fetch. Its gate used
+    /// to stay in the map for as long as the stream ran.
+    #[tokio::test]
+    async fn a_cancelled_segment_request_leaves_no_gate_behind() {
+        let st = a_stream("a", a_session(5.0, 100));
+        tokio::select! {
+            biased;
+            _ = st.fetch_once(true, 97) => {}
+            _ = std::future::ready(()) => {}
+        }
+        assert!(st.inflight.lock().unwrap().is_empty());
+
+        let (first, gate) = SegmentTurn::take(&st.inflight, (true, 98)).unwrap();
+        let (second, waiting) = SegmentTurn::take(&st.inflight, (true, 98)).unwrap();
+        assert!(Arc::ptr_eq(&gate, &waiting), "both wait at one gate");
+        drop((gate, first));
+        assert!(st.inflight.lock().unwrap().contains_key(&(true, 98)), "still someone's turn");
+        drop((waiting, second));
+        assert!(st.inflight.lock().unwrap().is_empty());
     }
 
     #[test]

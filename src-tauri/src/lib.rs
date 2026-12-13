@@ -434,6 +434,8 @@ mod cast_plugin;
 mod commands;
 #[cfg(target_os = "ios")]
 mod ios_ffi;
+#[cfg(any(mobile, test))]
+mod memory_purge;
 /// Process entry for the CEF-based Linux build; `main.rs` calls `enter`
 /// before anything else.
 #[cfg(target_os = "linux")]
@@ -1169,20 +1171,14 @@ pub fn run() {
             // window every time, so saved geometry must not restore (and shrink)
             // them. Excluding them also stops a stale small size from leaving
             // their content webview mismatched and blank.
-            // The generated-label utility webviews (profile-<user>-<ts>,
-            // kick-resolve-*, identity-fetch-*, seventv-login-*) accrete one
-            // entry per unique label forever - the state file had grown to
-            // 176 windows - so they are excluded too. Popouts (overlay-*,
-            // multichat-*, plugin-*) are placed and remembered by
-            // commands/popout_window.rs in physical pixels instead.
+            // Windows named for one use would add an entry per opening forever
+            // (the state file had grown to 176 windows), so they are excluded
+            // too. Popouts (overlay-*, multichat-*, plugin-*) are placed and
+            // remembered by commands/popout_window.rs in physical pixels instead.
             .with_filter(|label| {
                 !(label == "twitch-login"
                     || label == "drops-login"
-                    || label.starts_with("subscribe-")
-                    || label.starts_with("profile-")
-                    || label.starts_with("kick-resolve-")
-                    || label.starts_with("identity-fetch-")
-                    || label.starts_with("seventv-login-")
+                    || commands::popout_window::is_one_use_label(label)
                     || commands::popout_window::is_placed_label(label))
             })
             // The main window is created hidden and revealed on first paint;
@@ -1244,6 +1240,7 @@ pub fn run() {
                 services::stream_manager::clear_label(webview.label());
                 // The old page's pinned-mention stacks are gone with it (SN-284).
                 services::mention_pins::window_page_started(webview.label());
+                services::channel_state::release_window(webview.label());
             }
             // A reload drops the old page's open dialogs: its wrapper never got
             // to say they closed, so Performance mode would read the window as
@@ -2865,7 +2862,6 @@ pub fn run() {
             get_universal_cached_item,
             save_universal_cached_item,
             sync_universal_cache_data,
-            cleanup_universal_cache,
             clear_all_universal_cache,
             get_universal_cache_statistics,
             open_universal_cache_folder,
@@ -3482,6 +3478,7 @@ pub fn run() {
                 // recommended poll and the Discover lists running after Go Live,
                 // or a close to the tray, destroyed the main window.
                 services::home_snapshot::release_window(&label);
+                services::channel_state::release_window(&label);
                 // And its chat tab strips' live watches.
                 services::chat_dock_live::release_window(&app_handle, &label);
                 // The emote menu closes with the chat window it types into.

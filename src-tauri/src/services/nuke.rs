@@ -254,6 +254,28 @@ fn announce(channel: &str) {
     }
 }
 
+/// How many rooms keep their last nuke for `/undo`.
+const ROOMS_KEPT: usize = 64;
+
+/// Past `ROOMS_KEPT`, the oldest nukes can no longer be undone. A room with a
+/// window still open keeps its own.
+fn forget_oldest(s: &mut State) {
+    let excess = s.last.len().saturating_sub(ROOMS_KEPT);
+    if excess == 0 {
+        return;
+    }
+    let mut closed: Vec<(u64, String)> = s
+        .last
+        .iter()
+        .filter(|(ch, _)| !s.active.contains_key(*ch))
+        .filter_map(|(ch, record)| record.lock().ok().map(|r| (r.id, ch.clone())))
+        .collect();
+    closed.sort_unstable();
+    for (_, ch) in closed.into_iter().take(excess) {
+        s.last.remove(&ch);
+    }
+}
+
 /// Remember a nuke that just ran, and open its future window when it has one.
 /// Returns the record's id.
 pub fn remember(channel: &str, broadcaster_id: &str, parsed: &ParsedNuke, affected: Vec<Affected>, now_ms: i64) -> u64 {
@@ -281,6 +303,7 @@ pub fn remember(channel: &str, broadcaster_id: &str, parsed: &ParsedNuke, affect
             s.active.entry(ch.clone()).or_default().push(record);
             recount(&s);
         }
+        forget_oldest(&mut s);
     }
     if opened {
         announce(&ch);
@@ -622,6 +645,36 @@ mod tests {
         let plan = take_last("winroom").unwrap();
         assert_eq!(plan.affected.len(), 1);
         assert!(take_last("winroom").is_none());
+    }
+
+    #[test]
+    fn only_the_latest_rooms_keep_a_nuke_to_undo_and_an_open_window_keeps_its_own() {
+        let parsed = parse_nuke_args("raid ban 1m").unwrap();
+        let record = |id: u64| {
+            Arc::new(Mutex::new(Record {
+                id,
+                channel: format!("room{id}"),
+                broadcaster_id: "42".into(),
+                source: parsed.source.clone(),
+                pattern: parsed.pattern.clone(),
+                action: parsed.action,
+                ran_at_ms: 0,
+                affected: Vec::new(),
+                initial_affected: 0,
+                future_expires_ms: 0,
+                seen: HashSet::new(),
+            }))
+        };
+        let mut s = State::default();
+        s.active.insert("room0".into(), vec![record(0)]);
+        for id in 0..ROOMS_KEPT as u64 + 10 {
+            s.last.insert(format!("room{id}"), record(id));
+            forget_oldest(&mut s);
+        }
+        assert_eq!(s.last.len(), ROOMS_KEPT);
+        assert!(s.last.contains_key("room0"), "its window is open");
+        assert!(!s.last.contains_key("room1"));
+        assert!(s.last.contains_key(&format!("room{}", ROOMS_KEPT + 9)), "the newest can be undone");
     }
 
     #[test]

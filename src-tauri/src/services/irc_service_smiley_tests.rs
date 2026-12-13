@@ -56,7 +56,7 @@ async fn a_table_installed_after_a_switch_wears_the_switched_set() {
     // A fetch began while the account wore the robots; the switch lands before it installs.
     test_wear("42", "monkeys");
     let installed =
-        IrcService::install_fetched_set(key, "smiley-install-id", 0, robot_table(), true, false)
+        IrcService::install_fetched_set(TableFor::WithoutJoin, key, "smiley-install-id", 0, robot_table(), true, false)
             .await;
     assert!(installed);
     let ids = held_ids(key).await;

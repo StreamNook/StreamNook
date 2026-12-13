@@ -191,6 +191,60 @@ fn sub_key(channel_name: &str, platform: &str) -> String {
     }
 }
 
+/// One opening of a channel's chat. Handed out while the chat is open and good
+/// only until it is left, so a subscription that was still waiting on a lookup
+/// registers nothing for a chat that is gone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wanted(u64);
+
+/// The channels whose chat is open, by sub key, with their current `Wanted`.
+/// Checked under the subscription table's write lock; leaving takes the entry
+/// out first and the subscription after, so one of the two always sees the other.
+fn wanted_channels() -> &'static std::sync::Mutex<HashMap<String, Wanted>> {
+    static WANTED: OnceLock<std::sync::Mutex<HashMap<String, Wanted>>> = OnceLock::new();
+    WANTED.get_or_init(Default::default)
+}
+
+fn want(key: &str) -> Wanted {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let mut wanted = wanted_channels().lock().unwrap_or_else(|e| e.into_inner());
+    *wanted
+        .entry(key.to_string())
+        .or_insert_with(|| Wanted(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
+}
+
+fn still_wanted(key: &str, ticket: Wanted) -> bool {
+    wanted_channels().lock().unwrap_or_else(|e| e.into_inner()).get(key) == Some(&ticket)
+}
+
+fn forget_want(key: &str) {
+    wanted_channels().lock().unwrap_or_else(|e| e.into_inner()).remove(key);
+}
+
+/// The channel's ticket if `open` says its chat is open, for a caller with
+/// work to do before it subscribes. `open` is asked after the ticket is taken,
+/// so a chat left in between (its state first, then `unsubscribe_channel_on`)
+/// never keeps one.
+pub fn want_channel_if(channel_name: &str, platform: &str, open: impl FnOnce() -> bool) -> Option<Wanted> {
+    let key = sub_key(channel_name, platform);
+    let ticket = want(&key);
+    if open() {
+        return Some(ticket);
+    }
+    forget_want(&key);
+    None
+}
+
+/// Puts a subscription in the table unless its chat was left meanwhile or
+/// another window's got there first.
+fn register(map: &mut HashMap<String, ChannelSub>, key: &str, sub: &ChannelSub, ticket: Wanted) -> bool {
+    if !still_wanted(key, ticket) || map.contains_key(key) {
+        return false;
+    }
+    map.insert(key.to_string(), sub.clone());
+    true
+}
+
 /// Subscribe to a Twitch channel's 7TV events. Thin wrapper over
 /// `subscribe_channel_on` so every existing Twitch call site is unchanged.
 pub async fn subscribe_channel(channel_name: &str, channel_id: &str) {
@@ -208,17 +262,29 @@ pub async fn subscribe_channel(channel_name: &str, channel_id: &str) {
 /// emote fetch already parsed them), never the channel document. Callers on the
 /// join path still spawn this rather than await it.
 pub async fn subscribe_channel_on(channel_name: &str, channel_id: &str, platform: &str) {
+    if SERVICE.get().is_none() {
+        return;
+    }
+    let ticket = want(&sub_key(channel_name, platform));
+    subscribe_wanted(channel_name, channel_id, platform, ticket).await;
+}
+
+/// `subscribe_channel_on` for the chat opening `ticket` stands for; does
+/// nothing once that chat was left.
+pub async fn subscribe_wanted(channel_name: &str, channel_id: &str, platform: &str, ticket: Wanted) {
     let Some(svc) = SERVICE.get() else {
         return;
     };
 
     let key = sub_key(channel_name, platform);
-    if svc.subs.read().await.contains_key(&key) {
-        return; // already subscribed (e.g. IRC reconnect re-running the hook)
+    if !still_wanted(&key, ticket) || svc.subs.read().await.contains_key(&key) {
+        return; // left, or already subscribed (e.g. IRC reconnect re-running the hook)
     }
 
     let Some(ids) = resolve_ids(&svc.http, channel_id, platform).await else {
-        schedule_subscribe_retry(channel_name, channel_id, platform);
+        if still_wanted(&key, ticket) {
+            schedule_subscribe_retry(channel_name, channel_id, platform, ticket);
+        }
         return;
     };
     if let Ok(mut retries) = subscribe_retries().lock() {
@@ -244,10 +310,9 @@ pub async fn subscribe_channel_on(channel_name: &str, channel_id: &str, platform
         // Two windows joining the same channel at once both pass the read check
         // above; only the first past this write may register.
         let mut map = svc.subs.write().await;
-        if map.contains_key(&key) {
+        if !register(&mut map, &key, &sub, ticket) {
             return;
         }
-        map.insert(key.clone(), sub.clone());
     }
     let _ = svc.cmd_tx.send(Cmd::Subscribe(sub.clone()));
     info!(
@@ -264,10 +329,11 @@ pub async fn unsubscribe_channel(channel_name: &str) {
 
 /// Unsubscribe a channel on a given platform (its chat closed).
 pub async fn unsubscribe_channel_on(channel_name: &str, platform: &str) {
+    let key = sub_key(channel_name, platform);
+    forget_want(&key);
     let Some(svc) = SERVICE.get() else {
         return;
     };
-    let key = sub_key(channel_name, platform);
     if let Ok(mut retries) = subscribe_retries().lock() {
         retries.remove(&key);
     }
@@ -277,14 +343,23 @@ pub async fn unsubscribe_channel_on(channel_name: &str, platform: &str) {
     }
 }
 
-/// Drop all subscriptions (full chat teardown). The socket stays up but idle.
+/// A Kick or YouTube chat's key (see `sub_key`).
+fn is_provider_key(key: &str) -> bool {
+    key.contains(':')
+}
+
+/// Drop every Twitch subscription (the Twitch connection is being torn down).
+/// The socket stays up but idle. Kick and YouTube chats keep theirs: they stay
+/// open through a Twitch restart, and leaving one takes its own down.
 pub async fn clear_all() {
+    wanted_channels().lock().unwrap_or_else(|e| e.into_inner()).retain(|key, _| is_provider_key(key));
     let Some(svc) = SERVICE.get() else {
         return;
     };
     let drained: Vec<ChannelSub> = {
         let mut map = svc.subs.write().await;
-        map.drain().map(|(_, v)| v).collect()
+        let twitch: Vec<String> = map.keys().filter(|key| !is_provider_key(key)).cloned().collect();
+        twitch.iter().filter_map(|key| map.remove(key)).collect()
     };
     for sub in drained {
         let _ = svc.cmd_tx.send(Cmd::Unsubscribe(sub));
@@ -376,7 +451,7 @@ fn subscribe_retries() -> &'static std::sync::Mutex<HashMap<String, u8>> {
 /// Try a subscription whose id lookup failed again, 30 s and then 120 s
 /// later. A failed lookup used to read as "not on 7TV", so the channel got no
 /// live emote updates for the rest of the session.
-fn schedule_subscribe_retry(channel_name: &str, channel_id: &str, platform: &str) {
+fn schedule_subscribe_retry(channel_name: &str, channel_id: &str, platform: &str, ticket: Wanted) {
     let key = sub_key(channel_name, platform);
     let attempt = {
         let Ok(mut retries) = subscribe_retries().lock() else { return };
@@ -398,9 +473,9 @@ fn schedule_subscribe_retry(channel_name: &str, channel_id: &str, platform: &str
     let (name, id, platform) = (channel_name.to_string(), channel_id.to_string(), platform.to_string());
     tokio::spawn(async move {
         sleep(Duration::from_secs(wait)).await;
-        let still_wanted = subscribe_retries().lock().map(|r| r.contains_key(&key)).unwrap_or(false);
-        if still_wanted {
-            subscribe_channel_on(&name, &id, &platform).await;
+        let pending = subscribe_retries().lock().map(|r| r.contains_key(&key)).unwrap_or(false);
+        if pending {
+            subscribe_wanted(&name, &id, &platform, ticket).await;
         }
     });
 }
@@ -1588,6 +1663,50 @@ pub fn sub_count() -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn a_sub(name: &str, platform: &str) -> ChannelSub {
+        ChannelSub {
+            channel_name: name.to_string(),
+            channel_id: "1".to_string(),
+            platform: platform.to_string(),
+            emote_set_id: None,
+            seventv_user_id: Some("u".to_string()),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_chat_left_during_the_id_lookup_registers_nothing() {
+        let key = sub_key("left-mid-lookup", "kick");
+        let mut map = HashMap::new();
+        let ticket = want(&key);
+
+        unsubscribe_channel_on("left-mid-lookup", "kick").await;
+        assert!(!register(&mut map, &key, &a_sub("left-mid-lookup", "kick"), ticket));
+        assert!(map.is_empty());
+
+        let rejoined = want(&key);
+        assert_ne!(rejoined, ticket);
+        assert!(!register(&mut map, &key, &a_sub("left-mid-lookup", "kick"), ticket), "the old opening stays gone");
+        assert!(register(&mut map, &key, &a_sub("left-mid-lookup", "kick"), rejoined));
+        assert!(!register(&mut map, &key, &a_sub("left-mid-lookup", "kick"), rejoined), "one subscription per channel");
+        forget_want(&key);
+    }
+
+    #[test]
+    fn two_windows_opening_one_chat_share_its_ticket() {
+        let key = sub_key("shared-ticket", "twitch");
+        assert_eq!(want(&key), want(&key));
+        forget_want(&key);
+    }
+
+    #[test]
+    fn a_chat_that_is_not_open_gets_no_ticket() {
+        assert_eq!(want_channel_if("not-open", "kick", || false), None);
+        assert!(!wanted_channels().lock().unwrap().contains_key("kick:not-open"));
+        let ticket = want_channel_if("is-open", "kick", || true).expect("open");
+        assert!(still_wanted("kick:is-open", ticket));
+        forget_want("kick:is-open");
+    }
 
     #[test]
     fn a_set_switch_is_read_from_the_nested_connection_change() {

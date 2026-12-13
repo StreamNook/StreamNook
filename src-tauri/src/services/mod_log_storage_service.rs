@@ -11,8 +11,10 @@
 // Persistence: an in-memory store seeded from disk ONCE per session (the file
 // plus the journal of actions recorded since its last write), each recorded
 // action appended to the journal before its command returns, and a background
-// task that folds the store into the file every 30 s and cuts the journal
-// (flush_now does the same for shutdown paths). A crash loses nothing, and a
+// task that folds the store into the file at most every 5 minutes and cuts the
+// journal (flush_now does the same for shutdown paths). A fold first lets go of
+// the channels past MAX_CHANNELS whose last action or opening is oldest, never
+// one the account moderates or has open. A crash loses nothing, and a
 // busy moderated chat costs a line per action instead of a rewrite of every
 // channel's log. Actions recorded while a write is in flight queue up and go
 // to disk together, so a burst costs one sync per batch, not one per action.
@@ -85,8 +87,15 @@ const OVERFLOW_TRIES: u64 = 8;
 const HELD_TRIES: u64 = 8;
 /// How many snapshots set aside as unreadable are kept.
 const KEEP_UNREADABLE: usize = 3;
-/// How often the store is folded into the file (and the journal cut).
-const FOLD_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
+/// How often the store is folded into the file (and the journal cut) while it
+/// changes. The journal holds every action meanwhile.
+const FOLD_EVERY: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+/// How often a changed store is looked at: a fold that failed, and a snapshot
+/// or journal that could not be read, are tried again this soon.
+const FOLD_TICK: std::time::Duration = std::time::Duration::from_secs(30);
+/// Channels whose log is kept, newest first. One the account moderates or has
+/// open counts toward this but is never let go.
+const MAX_CHANNELS: usize = 150;
 // Keep at most this many entries per channel on disk. Mod actions are
 // infrequent, so this is plenty of history without unbounded growth.
 const MAX_PER_CHANNEL: usize = 500;
@@ -135,6 +144,9 @@ static HELD_REMOVAL_OWED: AtomicBool = AtomicBool::new(false);
 /// next journal write syncs the directory before it counts as durable.
 #[cfg(not(windows))]
 static RENAME_UNSYNCED: AtomicBool = AtomicBool::new(false);
+/// Channels this session's chat said the account moderates or owns. A fold
+/// writes the ones with a log into the store, so later sessions know too.
+static MODERATED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 /// How many times a snapshot read has slept before reading again.
 #[cfg(test)]
 static SNAPSHOT_RETRY_SLEEPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -167,14 +179,15 @@ fn ensure_flush_task() {
             return;
         }
         tokio::spawn(async {
+            let mut folded: Option<std::time::Instant> = None;
             loop {
-                tokio::time::sleep(FOLD_EVERY).await;
-                if !DIRTY.load(Ordering::Acquire) {
+                tokio::time::sleep(FOLD_TICK).await;
+                if !DIRTY.load(Ordering::Acquire) || !fold_due(folded.map(|at| at.elapsed()), store_is_partial()) {
                     continue;
                 }
                 let flushed = tokio::task::spawn_blocking(ModLogStorageService::flush_now).await;
                 match flushed {
-                    Ok(Ok(())) => {}
+                    Ok(Ok(())) => folded = Some(std::time::Instant::now()),
                     // flush_now restored DIRTY itself on failure.
                     Ok(Err(e)) => {
                         debug!("[ModLogStorage] debounced flush failed (will retry): {}", e)
@@ -184,6 +197,23 @@ fn ensure_flush_task() {
             }
         });
     }
+}
+
+/// Whether a changed store folds at this tick: `FOLD_EVERY` after the last fold
+/// that landed, and at every tick while its files still have to be read.
+fn fold_due(since_last: Option<std::time::Duration>, partial: bool) -> bool {
+    partial || since_last.is_none_or(|since| since >= FOLD_EVERY)
+}
+
+/// The account moderates or owns `channel` (its chat said so): its log is never
+/// let go for newer channels.
+pub fn note_moderated(channel: &str) {
+    let mut moderated = MODERATED.lock().unwrap_or_else(|e| e.into_inner());
+    moderated.get_or_insert_with(HashSet::new).insert(channel.to_lowercase());
+}
+
+fn moderated_this_session() -> HashSet<String> {
+    MODERATED.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default()
 }
 
 #[derive(Debug, Serialize, Deserialize, Default)]
@@ -196,6 +226,12 @@ pub struct ModLogStorage {
     /// (a crash between the rename and the cut) is never applied twice.
     #[serde(default)]
     pub journal_seq: u64,
+    /// Channels with a log here that the account moderates or owns.
+    #[serde(default, skip_serializing_if = "HashSet::is_empty")]
+    moderated: HashSet<String>,
+    /// When each channel's log was last opened this session (unix ms).
+    #[serde(skip)]
+    opened: HashMap<String, i64>,
     /// True while the snapshot could not be read, or the journal rewrite that
     /// renumbers its partial lines is not durable yet: `channels` is never
     /// written over the snapshot.
@@ -240,6 +276,43 @@ impl ModLogStorage {
             return Route::Held(held);
         }
         Route::Journal(op, self.partial)
+    }
+
+    /// Remember which logged channels are in `moderated`.
+    fn keep_moderated(&mut self, moderated: HashSet<String>) {
+        self.moderated.extend(moderated);
+        let channels = &self.channels;
+        self.moderated.retain(|channel| channels.contains_key(channel));
+    }
+
+    /// Let go of the logs past `MAX_CHANNELS`, the ones whose last action or
+    /// opening is oldest first. Channels in `open` stay, and so do those the
+    /// account moderates: known from their chat, or from an entry of the
+    /// moderator feed, which only a moderator gets.
+    fn let_old_channels_go(&mut self, open: &HashSet<String>) {
+        let over = self.channels.len().saturating_sub(MAX_CHANNELS);
+        if over == 0 {
+            return;
+        }
+        let mut oldest: Vec<(i64, String)> = self
+            .channels
+            .iter()
+            .filter(|(channel, entries)| {
+                !open.contains(*channel)
+                    && !self.moderated.contains(*channel)
+                    && !entries.iter().any(|entry| text(entry, "source") == "eventsub")
+            })
+            .map(|(channel, entries)| {
+                let acted = entries.iter().rev().find_map(timestamp_ms).unwrap_or(0);
+                let opened = self.opened.get(channel).copied().unwrap_or(0);
+                (acted.max(opened), channel.clone())
+            })
+            .collect();
+        oldest.sort();
+        for (_, channel) in oldest.into_iter().take(over) {
+            self.channels.remove(&channel);
+            self.opened.remove(&channel);
+        }
     }
 }
 
@@ -568,6 +641,11 @@ impl ModLogStorageService {
                 return Ok(());
             };
             storage.journal_seq = covered;
+            storage.keep_moderated(moderated_this_session());
+            // Without the list of open chats nothing is let go at this fold.
+            if let Some(open) = crate::services::irc_service::joined_now() {
+                storage.let_old_channels_go(&open);
+            }
             match serde_json::to_string(&*storage) {
                 Ok(j) => j,
                 Err(e) => {
@@ -634,7 +712,11 @@ impl ModLogStorageService {
     pub fn load_channel(app_handle: &AppHandle, channel: &str) -> Result<Vec<serde_json::Value>, String> {
         let key = channel.to_lowercase();
         Self::with_store(app_handle, |storage| {
-            storage.channels.get(&key).cloned().unwrap_or_default()
+            let entries = storage.channels.get(&key).cloned().unwrap_or_default();
+            if !entries.is_empty() {
+                storage.opened.insert(key, chrono::Utc::now().timestamp_millis());
+            }
+            entries
         })
     }
 
@@ -2682,6 +2764,46 @@ mod journal_tests {
         assert_eq!(written.channels["chan"][0]["id"], "x1");
         assert_eq!(written.channels["keep"][0]["id"], "k1");
         assert_eq!(fs::read(&journal).unwrap(), b"{\"op\":\"base\",\"seq\":1}\n");
+    }
+
+    /// One action at `at_s` seconds past a fixed time.
+    fn action(source: &str, at_s: i64) -> Vec<serde_json::Value> {
+        let at = chrono::DateTime::from_timestamp(1_760_000_000 + at_s, 0).unwrap().to_rfc3339();
+        vec![json!({ "id": at, "action": "ban", "timestamp": at, "source": source })]
+    }
+
+    #[test]
+    fn only_the_newest_channels_logs_are_kept_and_never_at_the_cost_of_a_moderated_or_open_one() {
+        let mut storage = ModLogStorage::default();
+        for n in 0..(MAX_CHANNELS as i64 + 50) {
+            storage.channels.insert(format!("chan{n}"), action("irc", 1_000 + n));
+        }
+        storage.channels.insert("mine".into(), action("irc", 0));
+        storage.channels.insert("modded".into(), action("eventsub", 1));
+        storage.channels.insert("open".into(), action("irc", 2));
+        storage.channels.insert("looked_at".into(), action("irc", 3));
+        storage.opened.insert("looked_at".into(), i64::MAX);
+        storage.keep_moderated(HashSet::from(["mine".to_string(), "never_logged".to_string()]));
+        assert_eq!(storage.moderated.len(), 1, "only channels with a log are written down");
+
+        storage.let_old_channels_go(&HashSet::from(["open".to_string()]));
+        assert_eq!(storage.channels.len(), MAX_CHANNELS);
+        for kept in ["mine", "modded", "open", "looked_at", "chan199"] {
+            assert!(storage.channels.contains_key(kept), "{kept} stays");
+        }
+        assert!(!storage.channels.contains_key("chan0"), "the oldest goes first");
+
+        let saved = serde_json::to_string(&storage).unwrap();
+        let read: ModLogStorage = serde_json::from_str(&saved).unwrap();
+        assert!(read.moderated.contains("mine"), "a later session still knows it");
+    }
+
+    #[test]
+    fn a_changed_store_folds_at_most_every_five_minutes_unless_its_files_are_unread() {
+        assert!(fold_due(None, false));
+        assert!(!fold_due(Some(FOLD_TICK), false));
+        assert!(fold_due(Some(FOLD_EVERY), false));
+        assert!(fold_due(Some(FOLD_TICK), true));
     }
 
     #[test]
