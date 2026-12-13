@@ -6,6 +6,7 @@ import { LinkPreviewCard } from './chat/LinkPreviewCard';
 import { fetchLinkPreview, prettyUrlLabel, type LinkPreview, type LinkPreviewKind } from '../services/linkPreviewService';
 import { Tooltip } from './ui/Tooltip';
 import { SocialLogo } from './ui/SocialLogo';
+import { boundedSet } from '../utils/boundedMap';
 import { socialBrandColor } from '../utils/socialBrandColor';
 
 // A link that only resolves to the generic page scrape says nothing a pill does
@@ -16,6 +17,7 @@ const CARD_KINDS: ReadonlySet<LinkPreviewKind> = new Set([
 
 // Session-lifetime: the drawer reopens constantly and a channel's links rarely
 // change. null = the link has no card, so it is drawn as a pill.
+const CARD_CACHE_MAX = 200;
 const cardCache = new Map<string, LinkPreview | null>();
 
 const toCard = (p: LinkPreview | null): LinkPreview | null => (p && CARD_KINDS.has(p.kind) ? p : null);
@@ -65,9 +67,16 @@ export const SocialLinks = memo(({ links }: { links: SocialMediaLink[] }) => {
   useEffect(() => {
     let cancelled = false;
     for (const link of links) {
-      if (!link.card || cardCache.has(link.url)) continue;
+      if (!link.card) continue;
+      const known = cardCache.get(link.url);
+      if (known !== undefined) {
+        // Back to the newest end, so the links on screen are the last to go.
+        cardCache.delete(link.url);
+        cardCache.set(link.url, known);
+        continue;
+      }
       void fetchLinkPreview(link.url).then((p) => {
-        cardCache.set(link.url, toCard(p));
+        boundedSet(cardCache, link.url, toCard(p), CARD_CACHE_MAX);
         if (!cancelled) redraw();
       });
     }

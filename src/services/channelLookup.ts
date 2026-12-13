@@ -12,6 +12,7 @@
 //     the account, so Rust tries both spellings and stores the one Kick reports.
 
 import { invoke } from '@tauri-apps/api/core';
+import { boundedSet } from '../utils/boundedMap';
 import { isYouTubeLegacyPath, kickSlugHasTwoSpellings } from '../utils/parseChannelInput';
 
 /** The identifier to store for a parsed YouTube identifier. Rejects with a line
@@ -29,6 +30,7 @@ export async function resolveKickSlug(slug: string): Promise<string> {
   return invoke<string>('resolve_kick_slug', { name: slug });
 }
 
+const YOUTUBE_TITLES_MAX = 256;
 const youTubeTitles = new Map<string, Promise<string | null>>();
 
 /** A YouTube channel's name for its `UC…` id, or null when YouTube won't say.
@@ -44,7 +46,7 @@ export function youTubeChannelTitle(channelId: string): Promise<string | null> {
         youTubeTitles.delete(channelId);
         return null;
       });
-    youTubeTitles.set(channelId, title);
+    boundedSet(youTubeTitles, channelId, title, YOUTUBE_TITLES_MAX);
   }
   return title;
 }

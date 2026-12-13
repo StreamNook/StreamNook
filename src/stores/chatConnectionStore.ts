@@ -219,6 +219,8 @@ interface ChannelSlice {
   roomState: RoomState;
   userBadges: string | null;
   deletedMessageIds: Set<string>;
+  /** Marks added since `deletedMessageIds` was last pruned. */
+  marksSincePrune: number;
   clearedUserContexts: Map<string, ClearedUserEntry>;
   pinnedMessage: any | null;
   refCount: number;
@@ -534,11 +536,21 @@ export function subscribeChannelEmotes(channel: string, cb: () => void): () => v
   set.add(cb);
   return () => {
     const s = emoteSubscribers.get(key);
-    if (s) {
-      s.delete(cb);
-      if (s.size === 0) emoteSubscribers.delete(key);
-    }
+    if (!s) return;
+    s.delete(cb);
+    if (s.size > 0) return;
+    emoteSubscribers.delete(key);
+    // A hook re-running for the same channel lets go and takes hold again in
+    // one commit, so the set is only dropped if nobody has by the end of it.
+    queueMicrotask(() => {
+      if (!emoteSetWanted(key)) emoteCache.delete(key);
+    });
   };
+}
+
+/** Whether a joined chat or a mounted picker still reads this channel's set. */
+function emoteSetWanted(key: string): boolean {
+  return emoteSubscribers.has(key) || useChatConnectionStore.getState().channels.has(key);
 }
 
 /** Cache read only: it never fetches, so call `ensureChannelEmotes` first or alongside. */
@@ -639,8 +651,11 @@ export async function ensureChannelEmotes(
         // Twitch's text faces follow the account's current smiley set, so a
         // fetch that began before a switch cannot store the old faces.
         if (provider === 'twitch') set = withSmileySwap(set);
-        emoteCache.set(key, set);
-        notifyEmoteSubscribers(key);
+        // The channel may have been left while this ran; the caller still gets it.
+        if (emoteSetWanted(key)) {
+          emoteCache.set(key, set);
+          notifyEmoteSubscribers(key);
+        }
       }
       return set;
     } catch (err) {
@@ -905,27 +920,44 @@ function scheduleFlush(immediate = false, channelKey?: string): void {
   }
 }
 
-// Deletion marks (CLEARMSG) accumulate one id per moderation event for the
-// life of the slice. A mark may only be dropped when it is provably inert:
-// the id is still in seenMessageIds (so a backfill re-insert is DEDUPED away
-// and the mark can never style anything again) while its row is gone from the
-// buffer. Marks for ids NOT in the dedup set are kept - the backfill could
-// re-insert those messages and they must still render moderated. Never pruned
-// by age (a CLEARMSG can land seconds after its row scrolled out).
-const MOD_MARK_PRUNE_THRESHOLD = 1000;
-function pruneModerationMarks(slice: ChannelSlice): void {
-  if (slice.deletedMessageIds.size <= MOD_MARK_PRUNE_THRESHOLD) return;
-  const inBuffer = new Set<string>();
-  for (const m of slice.messages) {
-    const id = typeof m === 'string' ? m.match(/(?:^|;)id=([^;]+)/)?.[1] : (m as any)?.id;
-    if (id) inBuffer.add(id);
+// Deletion marks (CLEARMSG) arrive one id per moderation event for the life of
+// the slice. Every mark whose row is in the buffer is kept, so a shown row can
+// never lose its strike, and so are the newest few hundred, which cover a
+// history backfill bringing back a row that was deleted while it was away.
+const MOD_MARK_KEEP_NEWEST = 500;
+const MOD_MARK_PRUNE_EVERY = 256;
+
+export function pruneDeletedMarks(marks: Set<string>, rows: readonly unknown[]): Set<string> {
+  const shown = new Set<string>();
+  for (const row of rows) {
+    if (typeof row === 'string') {
+      const id = row.match(/(?:^@?|;)id=([^;]+)/)?.[1];
+      if (id) shown.add(id);
+      continue;
+    }
+    const m = row as { id?: string; tags?: Record<string, string> } | null;
+    if (m?.id) shown.add(m.id);
+    if (m?.tags?.id) shown.add(m.tags.id);
   }
   const kept = new Set<string>();
-  for (const id of slice.deletedMessageIds) {
-    const inert = slice.seenMessageIds.has(id) && !inBuffer.has(id);
-    if (!inert) kept.add(id);
+  const firstNewest = marks.size - MOD_MARK_KEEP_NEWEST;
+  let i = 0;
+  for (const id of marks) {
+    if (i >= firstNewest || shown.has(id)) kept.add(id);
+    i += 1;
   }
-  slice.deletedMessageIds = kept;
+  return kept;
+}
+
+function markMessageDeleted(slice: ChannelSlice, id: string): void {
+  const marks = new Set(slice.deletedMessageIds).add(id);
+  slice.marksSincePrune += 1;
+  if (slice.marksSincePrune < MOD_MARK_PRUNE_EVERY) {
+    slice.deletedMessageIds = marks;
+    return;
+  }
+  slice.marksSincePrune = 0;
+  slice.deletedMessageIds = pruneDeletedMarks(marks, slice.messages);
 }
 
 // Amortized, backfill-safe dedup-set trim. The buffer is NOT a superset of
@@ -976,7 +1008,6 @@ function flushPending(): void {
     // Copy-on-write (see the helpers above pushMessage): the array identity
     // changes with its content, so consumers can memoize on it.
     slice.messages = trimWithEventRetention(slice.messages.concat(queued), limit, slice.liveMessageCount);
-    pruneModerationMarks(slice);
     for (const row of queued) {
       if (row && typeof row !== 'string' && typeof row.id === 'string') committedIds.push(row.id);
     }
@@ -1138,6 +1169,7 @@ function emptySlice(
     roomState: { ...EMPTY_ROOM_STATE },
     userBadges: null,
     deletedMessageIds: new Set(),
+    marksSincePrune: 0,
     clearedUserContexts: new Map(),
     pinnedMessage: null,
     refCount: 0,
@@ -2705,7 +2737,7 @@ function handleWsMessage(raw: string) {
         const modSettings = useAppStore.getState().settings.moderation;
         const ignoreClear = modSettings?.ignore_clear_chat ?? false;
         const apply = (slice: ChannelSlice) => {
-          if (!ignoreClear) slice.deletedMessageIds = new Set(slice.deletedMessageIds).add(parsed.target_msg_id);
+          if (!ignoreClear) markMessageDeleted(slice, parsed.target_msg_id);
         };
         if (ch) withSlice(ch, apply);
         else for (const s of useChatConnectionStore.getState().channels.values()) apply(s);
@@ -4101,8 +4133,8 @@ async function finishRelease(key: string, channel: string, provider: ProviderId)
   clearChannelRetry(key);
   // Free per-channel state the slice didn't own: the pending flush queue and the
   // resolved emote set (1 to 3 MB of metadata that otherwise stayed pinned for
-  // the whole session after the last consumer left). emoteSubscribers is left to
-  // its component-driven unsubscribe lifecycle.
+  // the whole session after the last consumer left). A picker still mounted on
+  // this channel keeps the set until it unsubscribes.
   pendingByChannel.delete(key);
   dirtyRevisionChannels.delete(key);
   if (
@@ -4112,7 +4144,7 @@ async function finishRelease(key: string, channel: string, provider: ProviderId)
   ) {
     disarmFlushTimers();
   }
-  emoteCache.delete(key);
+  if (!emoteSetWanted(key)) emoteCache.delete(key);
   inflightEmoteFetches.delete(key);
   try {
     if (provider === 'twitch') {

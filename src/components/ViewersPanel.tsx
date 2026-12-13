@@ -69,8 +69,20 @@ const SECTIONS: { role: RoleKey; label: string; icon: LucideIcon }[] = [
 ];
 
 const CHATTERS_CACHE_MAX = 8;
-const CHATTERS_CACHE_TTL_MS = 2 * 60_000;
 const chattersCache = new Map<string, { data: ChannelChatters; ts: number }>();
+
+function dropExpiredChatters(now: number): void {
+  for (const [k, v] of chattersCache) {
+    if (now - v.ts >= CACHE_TTL_MS) chattersCache.delete(k);
+  }
+}
+
+/** A list can name 100,000 people, so a closed panel keeps one only while
+ *  reopening would still show it. */
+function releaseChattersOnClose(): void {
+  dropExpiredChatters(Date.now());
+  if (chattersCache.size > 0) setTimeout(() => dropExpiredChatters(Date.now()), CACHE_TTL_MS);
+}
 
 type LoadState =
   | { kind: 'loading' }
@@ -85,9 +97,7 @@ async function fetchChatters(broadcasterId: string, channelLogin: string): Promi
   const key = channelLogin.toLowerCase();
   const now = Date.now();
   chattersCache.delete(key);
-  for (const [k, v] of chattersCache) {
-    if (now - v.ts > CHATTERS_CACHE_TTL_MS) chattersCache.delete(k);
-  }
+  dropExpiredChatters(now);
   while (chattersCache.size >= CHATTERS_CACHE_MAX) {
     const oldest = chattersCache.keys().next().value;
     if (oldest === undefined) break;
@@ -238,6 +248,8 @@ export default function ViewersPanel({ broadcasterId, channelLogin, onUsernameCl
       window.clearInterval(id);
     };
   }, [broadcasterId, channelLogin]);
+
+  useEffect(() => releaseChattersOnClose, []);
 
   useEffect(() => {
     const el = bodyRef.current;

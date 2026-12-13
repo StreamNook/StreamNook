@@ -77,14 +77,12 @@ import { CardWatchSection } from './profile/CardWatchSection';
 import { initialProfileCardPosition } from './profile/cardPlacement';
 import { ARMED_DANGER_CLASS, useConfirmPress } from '../hooks/useConfirmPress';
 
-// messageHistory arrives from two sources:
-//   1. The frontend's in-session userMessageHistory Map (full ParsedMessage shape
-//      with username/color/badges/tags). Used by the inline-popup fallback path.
-//   2. The Rust user_message_history_service via get_user_message_history,
-//      which returns a compact UserMessageSummary { id, content, timestamp, color }.
-//      Used by the popout window path (the default).
-// The reader below prefers top-level `id`/`timestamp` when present and falls back
-// to the IRC tags map for the frontend-cache shape.
+/** Messages kept from while the card is open: what Rust keeps per chatter. */
+const LIVE_MESSAGES_KEPT = 200;
+
+// messageHistory comes from the Rust user_message_history_service, as compact
+// UserMessageSummary rows { id, content, timestamp, color }. The reader below
+// prefers top-level `id`/`timestamp` and falls back to the IRC tags map.
 interface ParsedMessage {
   username?: string;
   content: string;
@@ -840,7 +838,7 @@ const UserProfileCard = ({
           )
         : false;
 
-  // In-session messages that arrive WHILE the card is open, polled from the Rust
+  // In-session messages that arrive WHILE the card is open, pushed by the Rust
   // history service so the timeline stays live (works across the popout-window
   // boundary — the service is a shared backend singleton). Same shape as the
   // messageHistory prop; deduped against it by id in the render.
@@ -1260,7 +1258,9 @@ const UserProfileCard = ({
       if (cancelled || event.payload.user_key !== key) return;
       const msg = event.payload.message;
       if (!msg?.id) return;
-      setLiveMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : prev.concat(msg)));
+      setLiveMessages((prev) =>
+        prev.some((m) => m.id === msg.id) ? prev : prev.concat(msg).slice(-LIVE_MESSAGES_KEPT),
+      );
     });
     return () => {
       cancelled = true;

@@ -3339,7 +3339,8 @@ function TitleBar({
           if (cancelled) return;
           setIsMaximized(await win.isMaximized());
         });
-        unlistenResize = unlisten;
+        if (cancelled) unlisten();
+        else unlistenResize = unlisten;
       } catch (err) {
         Logger.warn('[MultiChatWindow] isMaximized tracking failed:', err);
       }
@@ -3480,7 +3481,7 @@ function TitleBar({
                     </button>
                   </Tooltip>
                   <Tooltip
-                    content={splitTools.syncScroll ? 'Disable sync scroll' : 'Enable sync scroll'}
+                    content={splitTools.syncScroll ? 'Stop scrolling these chats together' : 'Scroll these chats together'}
                     delay={200}
                   >
                     <button

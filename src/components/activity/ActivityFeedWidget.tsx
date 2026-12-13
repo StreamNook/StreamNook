@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, startTransition, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 import { useActivityStore } from '../../stores/activityStore';
@@ -24,6 +24,7 @@ import { SevenTvAvatar } from '../SevenTvAvatar';
 import { sevenTvIdForStream } from '../../services/sevenTvPictures';
 import { useProfilePictureSource } from '../../hooks/useProfilePicture';
 import { useTwitchIdentity } from '../../utils/avatarCache';
+import { boundedSet } from '../../utils/boundedMap';
 
 // "combined" = all open sources (each row labeled with its stream); "current" =
 // only the active tab. Blended mode forces combined.
@@ -76,11 +77,12 @@ function FilterChip({
 // can fail, so without it saved events showed no source picture on reopen. The
 // live resolve below still refreshes them and covers any new source.
 const SOURCE_AVATAR_KEY = 'sn-source-avatars-v1';
+const SOURCE_AVATARS_MAX = 256;
 function loadSourceAvatars(): Map<string, string> {
   try {
     const raw = localStorage.getItem(SOURCE_AVATAR_KEY);
     const obj = raw ? (JSON.parse(raw) as Record<string, string>) : {};
-    return new Map(Object.entries(obj));
+    return new Map(Object.entries(obj).slice(-SOURCE_AVATARS_MAX));
   } catch {
     return new Map();
   }
@@ -129,7 +131,7 @@ function SourceAvatar({ provider, login, color }: { provider: ProviderId; login:
     };
     void resolve().then((u) => {
       if (!u) return;
-      sourceAvatarCache.set(cacheKey, u);
+      boundedSet(sourceAvatarCache, cacheKey, u, SOURCE_AVATARS_MAX);
       persistSourceAvatars();
       if (active) setUrl(u);
     });
@@ -298,6 +300,23 @@ interface ActivityFeedWidgetProps {
 }
 
 const TOP_STICK_PX = 60;
+const ACTIVITY_ROWS_STEP = 200;
+/** How far above the last drawn row the next step is drawn, so the end is never reached first. */
+const REVEAL_AHEAD_PX = 1200;
+
+/** How far down the reader has gone: the oldest row drawn, held by id so events
+ *  arriving above never take rows off the bottom while they read. */
+interface ActivityReach {
+  lastId: string;
+  count: number;
+}
+
+/** How many of the newest events to draw. At the top that is one step. */
+function drawnActivityRows(events: readonly ActivityEvent[], reach: ActivityReach | null): number {
+  if (!reach) return Math.min(events.length, ACTIVITY_ROWS_STEP);
+  const at = events.findIndex((e) => e.id === reach.lastId);
+  return Math.min(events.length, Math.max(ACTIVITY_ROWS_STEP, at === -1 ? reach.count : at + 1));
+}
 
 const ActivityRow = memo(function ActivityRow({
   e,
@@ -306,12 +325,15 @@ const ActivityRow = memo(function ActivityRow({
   sourceName,
   targetCurrency,
   badgeRank,
+  older,
 }: {
   e: ActivityEvent;
   fontSize: number;
   multiSource: boolean;
   sourceName?: string;
   targetCurrency: string;
+  /** Past the newest step: shown and put away in place, with no entrance or exit. */
+  older: boolean;
   /** The viewer's badge order, read once by the list (content-stable, so the memo holds). */
   badgeRank: BadgeOrderRank;
 }) {
@@ -362,9 +384,9 @@ const ActivityRow = memo(function ActivityRow({
     return (
       <motion.div
         layout
-        initial={{ opacity: 0, scale: 0.92 }}
+        initial={older ? false : { opacity: 0, scale: 0.92 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0 }}
+        exit={older ? undefined : { opacity: 0 }}
         transition={{
           layout: { type: 'spring', stiffness: 500, damping: 40 },
           scale: { type: 'spring', stiffness: 420, damping: 22 },
@@ -418,9 +440,9 @@ const ActivityRow = memo(function ActivityRow({
     return (
       <motion.div
         layout
-        initial={{ opacity: 0, scale: 0.92 }}
+        initial={older ? false : { opacity: 0, scale: 0.92 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0 }}
+        exit={older ? undefined : { opacity: 0 }}
         transition={{
           layout: { type: 'spring', stiffness: 500, damping: 40 },
           scale: { type: 'spring', stiffness: 420, damping: 22 },
@@ -484,9 +506,9 @@ const ActivityRow = memo(function ActivityRow({
   return (
     <motion.div
       layout
-      initial={{ opacity: 0 }}
+      initial={older ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
+      exit={older ? undefined : { opacity: 0 }}
       transition={{ layout: { type: 'spring', stiffness: 500, damping: 40 }, opacity: { duration: 0.2 } }}
       className="rounded-md border px-2.5 py-1.5"
       style={{ ...activityHighlightStyle(color), fontSize: `${fontSize}px` }}
@@ -605,6 +627,74 @@ function FoldedActivity({
   );
 }
 
+function ActivityList({
+  events,
+  fontSize,
+  multiSource,
+  sources,
+  targetCurrency,
+  badgeRank,
+}: {
+  events: ActivityEvent[];
+  fontSize: number;
+  multiSource: boolean;
+  sources?: Record<string, string>;
+  targetCurrency: string;
+  badgeRank: BadgeOrderRank;
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [reach, setReach] = useState<ActivityReach | null>(null);
+  const drawn = drawnActivityRows(events, reach);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && el.scrollTop <= TOP_STICK_PX) el.scrollTop = 0;
+  }, [events.length]);
+
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (el.scrollTop <= TOP_STICK_PX) {
+      if (reach) startTransition(() => setReach(null));
+      return;
+    }
+    const nearEnd = el.scrollHeight - el.scrollTop - el.clientHeight < REVEAL_AHEAD_PX;
+    if (reach && !(nearEnd && drawn < events.length)) return;
+    const count = Math.min(events.length, nearEnd ? drawn + ACTIVITY_ROWS_STEP : drawn);
+    if (count > 0) startTransition(() => setReach({ lastId: events[count - 1].id, count }));
+  };
+
+  return (
+    <div
+      ref={scrollRef}
+      onScroll={onScroll}
+      data-scroll-root=""
+      className="scrollbar-thin min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-2"
+    >
+      {events.length === 0 ? (
+        <div className="px-2 py-6 text-center text-xs text-textMuted">
+          Subs, raids, gifts and other events from your sources will appear here.
+        </div>
+      ) : (
+        <AnimatePresence initial={false}>
+          {events.slice(0, drawn).map((e, i) => (
+            <ActivityRow
+              key={e.id}
+              e={e}
+              fontSize={fontSize}
+              multiSource={multiSource}
+              sourceName={sources?.[e.channel.toLowerCase()] ?? sources?.[e.channel]}
+              targetCurrency={targetCurrency}
+              badgeRank={badgeRank}
+              older={i >= ACTIVITY_ROWS_STEP}
+            />
+          ))}
+        </AnimatePresence>
+      )}
+    </div>
+  );
+}
+
 export const ActivityFeedWidget = memo(function ActivityFeedWidget({
   activeKeys,
   currentKey,
@@ -693,12 +783,6 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
       ),
     [events, shownSet, hidden],
   );
-
-  const scrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el && el.scrollTop <= TOP_STICK_PX) el.scrollTop = 0;
-  }, [visible.length]);
 
   // Folded, only what happened since this window opened counts: yesterday's subs are
   // history, not news.
@@ -913,27 +997,14 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
         </>,
         document.body,
       )}
-      <div ref={scrollRef} data-scroll-root="" className="scrollbar-thin min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-2">
-        {visible.length === 0 ? (
-          <div className="px-2 py-6 text-center text-xs text-textMuted">
-            Subs, raids, gifts and other events from your sources will appear here.
-          </div>
-        ) : (
-          <AnimatePresence initial={false}>
-            {visible.map((e) => (
-              <ActivityRow
-                key={e.id}
-                e={e}
-                fontSize={fontSize}
-                multiSource={multiSource}
-                sourceName={sources?.[e.channel.toLowerCase()] ?? sources?.[e.channel]}
-                targetCurrency={targetCurrency}
-                badgeRank={badgeRank}
-              />
-            ))}
-          </AnimatePresence>
-        )}
-      </div>
+      <ActivityList
+        events={visible}
+        fontSize={fontSize}
+        multiSource={multiSource}
+        sources={sources}
+        targetCurrency={targetCurrency}
+        badgeRank={badgeRank}
+      />
     </div>
   );
 });

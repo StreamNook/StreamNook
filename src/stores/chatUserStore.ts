@@ -130,6 +130,21 @@ function enqueueCosmeticUpdate(userId: string, paint: any, seventvBadge: any) {
   scheduleStoreFlush();
 }
 
+// New chatters arrive many to a flush in a fast chat, and cloning an 8,000-entry
+// map for each one is the cost this spares: addUser writes into the live map and
+// this hands subscribers one fresh reference per microtask. `usernameToId` is
+// only ever read at call time, so it keeps its reference.
+let sightingFlushScheduled = false;
+
+function scheduleSightingFlush() {
+  if (sightingFlushScheduled) return;
+  sightingFlushScheduled = true;
+  queueMicrotask(() => {
+    sightingFlushScheduled = false;
+    useChatUserStore.setState((state) => ({ users: new Map(state.users) }));
+  });
+}
+
 // ── Identity changes (color / rename) ────────────────────────────────────────
 // Same coalescing contract as the cosmetics above, but for the rare mid-session
 // identity change (a /color, a display-name edit). Its own pending map + flush:
@@ -638,10 +653,9 @@ function pushCologne(memberId: string, chatKey: string, cosmetics: CologneCosmet
 // per-channel message cap tops out at ~1150), so the least-recently-seen users
 // evicted here have long since scrolled out of view across every surface; if one
 // speaks again they are simply re-added (a cheap cosmetics re-resolve).
-// Phones pay for this map twice over: addUser clones it (and usernameToId) on
-// EVERY message, so the per-message cost tracks occupancy, and a three-hour
-// session in a busy channel pins it at the cap. A lower ceiling there cuts that
-// clone volume proportionally. Desktop keeps 8000 unchanged.
+// Every store flush clones this map, so its cost tracks occupancy, and a
+// three-hour session in a busy channel pins it at the cap. A lower ceiling on
+// phones cuts that clone volume proportionally. Desktop keeps 8000 unchanged.
 const MAX_TRACKED_USERS = IS_MOBILE ? 1500 : 8000;
 const USER_EVICT_SLACK = 1000;
 
@@ -728,24 +742,23 @@ export const useChatUserStore = create<ChatUserStore>((set, get) => ({
     }
 
     // First sight of this user. Insert their base shape, then resolve cosmetics.
-    set((state) => {
-      const newUsers = new Map(state.users);
-      const newUsernameToId = new Map(state.usernameToId);
-      newUsers.set(user.userId, {
-        ...user,
-        lastSeen: Date.now(),
-        paint: existingUser?.paint,
-        seventvBadge: existingUser?.seventvBadge,
-        thirdPartyBadges: existingUser?.thirdPartyBadges,
-        atmosphereId: existingUser?.atmosphereId,
-        cologne: existingUser?.cologne,
-        themeHiddenInChat: existingUser?.themeHiddenInChat,
-      });
-      newUsernameToId.set(usernameKey(user.userId, user.username), user.userId);
-      // First-sight is the only path that grows the map, so cap it here.
-      evictStaleUsers(newUsers, newUsernameToId);
-      return { users: newUsers, usernameToId: newUsernameToId };
+    // Into the live maps, so a caller reading straight after sees them; the
+    // subscribers hear about the whole burst once, from scheduleSightingFlush.
+    const { users, usernameToId } = get();
+    users.set(user.userId, {
+      ...user,
+      lastSeen: Date.now(),
+      paint: existingUser?.paint,
+      seventvBadge: existingUser?.seventvBadge,
+      thirdPartyBadges: existingUser?.thirdPartyBadges,
+      atmosphereId: existingUser?.atmosphereId,
+      cologne: existingUser?.cologne,
+      themeHiddenInChat: existingUser?.themeHiddenInChat,
     });
+    usernameToId.set(usernameKey(user.userId, user.username), user.userId);
+    // First-sight is the only path that grows the map, so cap it here.
+    evictStaleUsers(users, usernameToId);
+    scheduleSightingFlush();
 
     // Apply resolved 7TV cosmetics. A genuine answer (the user has a paint, or
     // genuinely has none) sets paint and seventvBadge (possibly to null) so the

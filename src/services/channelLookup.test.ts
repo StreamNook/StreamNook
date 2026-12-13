@@ -55,6 +55,19 @@ describe('youTubeChannelTitle', () => {
     expect(invoke).toHaveBeenCalledTimes(2);
   });
 
+  it('remembers the newest 256 ids', async () => {
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockResolvedValue({ title: 'Name' });
+    for (let i = 0; i < 300; i += 1) await youTubeChannelTitle(`UCbounded${i}`);
+    vi.mocked(invoke).mockClear();
+    await youTubeChannelTitle('UCbounded299');
+    await youTubeChannelTitle('UCbounded44');
+    expect(invoke).not.toHaveBeenCalled();
+    await youTubeChannelTitle('UCbounded43');
+    expect(invoke).toHaveBeenCalledTimes(1);
+    vi.mocked(invoke).mockReset();
+  });
+
   it('reads a blank title as no name', async () => {
     vi.mocked(invoke).mockResolvedValueOnce({ title: '   ' });
     await expect(youTubeChannelTitle('UCaaaaaaaaaaaaaaaaaaaaaa')).resolves.toBeNull();

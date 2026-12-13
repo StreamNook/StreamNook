@@ -15,7 +15,7 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({
 }));
 
 import type { Atmosphere } from '../../services/atmospheres';
-import { fillNookStillAtmospheres } from './LiveOverlayFeed';
+import { dropGoneArrivals, fillNookStillAtmospheres } from './LiveOverlayFeed';
 import type { OverlayMessage } from './sampleMessages';
 
 const baseMsg = (id: string, image?: string): OverlayMessage =>
@@ -66,5 +66,31 @@ describe('LiveOverlayFeed still atmosphere wiring', () => {
 
     const profileSrc = readFileSync(resolve(__dirname, '../settings/ProfileSettings.tsx'), 'utf8');
     expect(profileSrc).toContain("selectProfileTheme(a.id, 'subscriber', a.unlock?.kind === 'accolade' || isDevAtmosphere(");
+  });
+});
+
+describe('dropGoneArrivals', () => {
+  const rowsOf = (...ids: string[]) => ids.map((id) => ({ m: { id } }));
+
+  it('forgets rows no source holds once they pile up, and keeps the order of the ones held', () => {
+    const arrivals = new Map(Array.from({ length: 2001 }, (_, i) => [`m${i}`, i] as const));
+    dropGoneArrivals(arrivals, rowsOf('m5', 'm1999', 'm2000'));
+    expect([...arrivals]).toEqual([['m5', 5], ['m1999', 1999], ['m2000', 2000]]);
+  });
+
+  it('never grows past the cap over a long stream, and leaves a short one alone', () => {
+    const arrivals = new Map<string, number>();
+    const held: string[] = [];
+    let largest = 0;
+    for (let i = 0; i < 20_000; i += 1) {
+      arrivals.set(`m${i}`, i);
+      held.push(`m${i}`);
+      if (held.length > 150) held.shift();
+      dropGoneArrivals(arrivals, rowsOf(...held));
+      largest = Math.max(largest, arrivals.size);
+      if (i === 1500) expect(arrivals.size).toBe(1501);
+    }
+    expect(largest).toBeLessThanOrEqual(2001);
+    expect(held.every((id) => arrivals.has(id))).toBe(true);
   });
 });

@@ -38,7 +38,7 @@ describe('the owners carry only the named edits', () => {
   });
 
   it("ChatWidget's jump, carry and card hold sit where they belong", () => {
-    expect(between(widget, 'const scrollToMessage = useCallback(', 'const handleReplyClick = useCallback(')).toContain(
+    expect(between(widget, 'const scrollToMessage = useStableHandler(', 'const handleReplyClick = useCallback(')).toContain(
       'drawnRef.current?.(messageId)',
     );
     expect(between(widget, 'const handlePauseIntent = useCallback(', 'const handleListScroll = useCallback(')).toContain(
@@ -48,7 +48,7 @@ describe('the owners carry only the named edits', () => {
     expect(count(widget, 'setPauseCarry(')).toBe(2);
     expect(widget).toContain('carried={pauseCarry}');
     expect(
-      between(widget, 'const handleUsernameClick = useCallback(', 'handleUsernameClickRef.current = handleUsernameClick;'),
+      between(widget, 'const handleUsernameClick = useStableHandler(', 'handleUsernameClickRef.current = handleUsernameClick;'),
     ).toContain("chatHold(anchor, 'userCard')");
   });
 

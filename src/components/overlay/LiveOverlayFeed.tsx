@@ -68,6 +68,16 @@ export const fillNookStillAtmospheres = (
     return { ...message, atmosphere: { ...message.atmosphere, image: stillUrl } };
   });
 
+const ARRIVALS_KEPT = 2000;
+
+/** Forgets the arrival order of rows no source holds any more. Swept only once
+ *  the gone ones outnumber the rows held, so a big feed never sweeps per flush. */
+export function dropGoneArrivals(arrivals: Map<string, number>, rows: ReadonlyArray<{ m: { id: string } }>): void {
+  if (arrivals.size <= ARRIVALS_KEPT || arrivals.size <= rows.length * 2) return;
+  const held = new Set(rows.map((r) => r.m.id));
+  for (const id of arrivals.keys()) if (!held.has(id)) arrivals.delete(id);
+}
+
 export interface LiveSource { provider: ProviderId; channel: string; }
 
 type UsersMap = ReturnType<typeof useChatUserStore.getState>['users'];
@@ -185,7 +195,6 @@ export const LiveOverlayFeed = ({ sources, style, superSample = 1 }: { sources: 
   const customRoleArt = style.ffzCustomRoleBadges === true;
   const [roleArt, setRoleArt] = useState<ReadonlyMap<string, RoomRoleArt | null>>(() => new Map());
   const roleArtAskedRef = useRef<Set<string>>(new Set());
-  const registeredRef = useRef<Set<string>>(new Set());
   const badgeInitRef = useRef<Set<string>>(new Set());
   const sharedBadgeRoomsRef = useRef<Set<string>>(new Set());
   const [badgeRoomsLoaded, setBadgeRoomsLoaded] = useState(0);
@@ -242,7 +251,7 @@ export const LiveOverlayFeed = ({ sources, style, superSample = 1 }: { sources: 
   // avatar ride the message), so they need no registration.
   useEffect(() => {
     void revision;
-    const addUser = useChatUserStore.getState().addUser;
+    const { addUser, users } = useChatUserStore.getState();
     for (const s of valid) {
       const key = sliceKeyFor(s.provider, s.channel);
       const slice = useChatConnectionStore.getState().channels.get(key);
@@ -269,8 +278,7 @@ export const LiveOverlayFeed = ({ sources, style, superSample = 1 }: { sources: 
             .then((art) => setRoleArt((prev) => new Map(prev).set(roomId, art ?? null)))
             .catch(() => roleArtAskedRef.current.delete(roomId));
         }
-        if (m.user_id && !registeredRef.current.has(m.user_id)) {
-          registeredRef.current.add(m.user_id);
+        if (m.user_id && !users.has(m.user_id)) {
           addUser({ userId: m.user_id, username: m.username, displayName: m.display_name || m.username, color: m.color || '#9147ff' });
         }
       }
@@ -316,6 +324,7 @@ export const LiveOverlayFeed = ({ sources, style, superSample = 1 }: { sources: 
         rows.push({ m, seq, provider: s.provider, roomId });
       }
     }
+    dropGoneArrivals(order.map, rows);
     rows.sort((a, b) => a.seq - b.seq);
     const out: Array<{ message: OverlayMessage; atm: Atmosphere | null | undefined }> = [];
     let needsStill = false;

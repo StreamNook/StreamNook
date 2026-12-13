@@ -79,6 +79,9 @@ async function load(catchUp: unknown = null) {
   h.invoke.mockImplementation(async (command: string) => (command === 'get_own_smilies' ? catchUp : undefined));
   const store = await import('./chatConnectionStore');
   const needs = await import('../utils/settingNeeds');
+  // A set is only held for a channel somebody is reading.
+  store.subscribeChannelEmotes(CHANNEL, () => {});
+  store.subscribeChannelEmotes(store.emoteCacheKey('xqc', 'kick'), () => {});
   await settle();
   return { store, needs };
 }

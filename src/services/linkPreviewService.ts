@@ -5,6 +5,7 @@
 // answers. This module decides WHICH urls are allowed to auto-expand (a
 // trusted-domain allowlist) on the web-rendered rows.
 
+import { boundedSet } from '../utils/boundedMap';
 import { Logger } from '../utils/logger';
 import type { LinkCardShape } from './twitchChat';
 
@@ -205,6 +206,7 @@ export function fetchLinkPreview(url: string): Promise<LinkPreview | null> {
   return promise;
 }
 
+const EXPECTED_CARDS_MAX = 500;
 const expectedCards = new Map<string, LinkCardShape | null>();
 
 export function linkPreviewExpectedNow(url: string): LinkCardShape | null | undefined {
@@ -223,7 +225,7 @@ export async function linkPreviewExpected(url: string): Promise<LinkCardShape | 
   try {
     const { invoke } = await import('@tauri-apps/api/core');
     const shape = (await invoke<LinkCardShape | null>('link_preview_expected', { url })) ?? null;
-    expectedCards.set(url, shape);
+    boundedSet(expectedCards, url, shape, EXPECTED_CARDS_MAX);
     return shape;
   } catch {
     return null;

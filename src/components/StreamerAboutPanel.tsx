@@ -4,6 +4,7 @@ import { ExternalLink, Users } from 'lucide-react';
 import { ChannelAboutData, ChannelPanel as ChannelPanelType } from '../types/panels';
 import { Logger } from '../utils/logger';
 import { useAppStore } from '../stores/AppStore';
+import { boundedSet } from '../utils/boundedMap';
 import { formatViewerCount } from '../utils/streamStats';
 import { SevenTvAvatar } from './SevenTvAvatar';
 import { SocialLinks } from './SocialLinks';
@@ -22,6 +23,7 @@ interface SimilarChannel {
 
 // Session-lifetime cache: About drawers reopen constantly and the set changes
 // slowly, so one fetch per channel per session is plenty.
+const SIMILAR_CACHE_MAX = 64;
 const similarCache = new Map<string, SimilarChannel[]>();
 
 // A link inside a description opens in the browser and wins over the card's
@@ -237,7 +239,7 @@ const StreamerAboutPanel = memo(({ channelLogin, hideHero, scrollRef, onChannelS
     setSimilarStreams(null);
     invoke<SimilarChannel[]>('get_similar_channels', { channelLogin: key })
       .then((rows) => {
-        similarCache.set(key, rows);
+        boundedSet(similarCache, key, rows, SIMILAR_CACHE_MAX);
         if (!cancelled) setSimilarStreams(rows);
       })
       .catch((err) => {

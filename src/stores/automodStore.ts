@@ -6,6 +6,7 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { boundedSet } from '../utils/boundedMap';
 import { Logger } from '../utils/logger';
 
 export interface HeldMessage {
@@ -41,6 +42,18 @@ export interface HeldRowData {
 }
 
 const DECIDED_CAP = 50;
+const RESOLVED_CAP = 200;
+
+function withResolved(
+  resolved: AutomodState['resolved'],
+  messageId: string,
+  entry: AutomodState['resolved'][string],
+): AutomodState['resolved'] {
+  const next = new Map(Object.entries(resolved));
+  next.delete(messageId);
+  boundedSet(next, messageId, entry, RESOLVED_CAP);
+  return Object.fromEntries(next);
+}
 
 interface AutomodState {
   /** channel (lowercase login) -> held rows, oldest first */
@@ -79,7 +92,7 @@ function ensureListeners(set: (fn: (s: AutomodState) => Partial<AutomodState>) =
           : s.decided[channel];
         return {
           held: { ...s.held, [channel]: list.filter((r) => r.message_id !== message_id) },
-          resolved: { ...s.resolved, [message_id]: { status, moderator, at: Date.now() } },
+          resolved: withResolved(s.resolved, message_id, { status, moderator, at: Date.now() }),
           ...(decided ? { decided: { ...s.decided, [channel]: decided } } : {}),
         };
       });
