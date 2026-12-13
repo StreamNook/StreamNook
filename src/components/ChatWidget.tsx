@@ -1945,11 +1945,10 @@ const ChatWidgetInner = ({
   });
   // The header row compacts in place instead of pushing its last controls past
   // the edge, where the header clips them (a moderator's Chat / Mods switch is
-  // wide enough to do that at an ordinary chat width). Five steps, each giving
-  // up less than the next: tighter spacing and the duplicate viewers button;
-  // the switch's words, the filter's label and the word "Together" become
-  // their icons; the uptime goes; the viewer count goes; the pin switch keeps
-  // only its pictures and the combine button waits.
+  // wide enough to do that at an ordinary chat width). Six steps, each giving
+  // up less than the next: tighter spacing; words become their icons; the
+  // uptime goes; the buttons that are also in More go; the viewer count goes;
+  // the chat list keeps only its pictures and the combine button waits.
   // Steps 1 through 3 also run to keep the header title whole before
   // truncating it; the rest wait for a real overflow. Written straight
   // to the element, so a resize never re-renders the chat.

@@ -70,7 +70,7 @@ export default function ChatTranslateButton({ chat, rooms, variant = 'header', a
 
   const look =
     variant === 'header'
-      ? `chat-header-btn ${open ? 'is-active' : on ? '!text-accent-on-surface' : ''}`
+      ? `chat-header-btn ${open ? 'is-active' : on ? '!text-accent-on-surface' : 'chat-header-shortcut'}`
       : `inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors ${
           on || open
             ? 'border-accent/40 bg-accent/10 text-accent-on-surface'

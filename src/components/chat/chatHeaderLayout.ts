@@ -2,8 +2,8 @@
 // ships with. "More" always closes the bar and is not a choice.
 export const CHAT_HEADER_WIDGETS = {
   platforms: { name: 'Linked chats', about: 'Chats from other platforms' },
-  look: { name: 'Look and filter', about: 'Your badges, chat profile and filters' },
   viewers: { name: 'Viewers', about: 'How many are watching, and who' },
+  look: { name: 'Look and filter', about: 'Your badges, chat profile and filters' },
   pinned: { name: 'Pinned message', about: 'Only there while a message is pinned' },
   translate: { name: 'Translate', about: 'Read this chat in your language' },
   search: { name: 'Search', about: 'Find a message or a person' },
@@ -18,7 +18,7 @@ export type ChatHeaderPart = ChatHeaderWidget | 'uptime' | 'menu';
 const EVERY_WIDGET = Object.keys(CHAT_HEADER_WIDGETS) as ChatHeaderWidget[];
 const HIDDEN_BAR = 'hidden';
 
-export const DEFAULT_CHAT_HEADER: readonly ChatHeaderWidget[] = ['platforms', 'look', 'viewers', 'pinned'];
+export const DEFAULT_CHAT_HEADER: readonly ChatHeaderWidget[] = ['platforms', 'viewers', 'look', 'pinned'];
 
 const isWidget = (id: string): id is ChatHeaderWidget => Object.hasOwn(CHAT_HEADER_WIDGETS, id);
 

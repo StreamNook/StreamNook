@@ -1532,25 +1532,27 @@ html[data-theme-tone="light"] .sn-armed-chip-ink {
 .chat-header-row:is([data-density='3'], [data-density='4'], [data-density='5'], [data-density='6']) .chat-header-stats--uptime-only {
   display: none;
 }
-/* Last: the count goes and a button for the same list takes its place. */
+/* Then the buttons whose action is also in More, with a capsule that held nothing
+   else, and the pin's caret. */
+.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-shortcut,
+.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-tools:not(:has(> :not(.chat-header-shortcut))),
+.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-btn--pin > svg:last-child {
+  display: none;
+}
+/* Then the count goes and a button for the same list takes its place. */
 .chat-header-viewers-list {
   display: none;
 }
-.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-stats {
+.chat-header-row:is([data-density='5'], [data-density='6']) .chat-header-stats {
   display: none;
 }
-.chat-header-row:is([data-density='4'], [data-density='5'], [data-density='6']) .chat-header-viewers-list {
+.chat-header-row:is([data-density='5'], [data-density='6']) .chat-header-viewers-list {
   display: flex;
 }
-/* Past the live numbers: the chat list capsule keeps its picture and count
-   and drops the name, which its tooltip still gives, and the way into
-   combining waits for room. */
-.chat-header-row:is([data-density='5'], [data-density='6']) .chat-dock-name,
-.chat-header-row:is([data-density='5'], [data-density='6']) .blend-trigger {
-  display: none;
-}
-/* Last of all, the buttons whose action is also in More. */
-.chat-header-row[data-density='6'] .chat-header-shortcut {
+/* Last of all: the chat list capsule keeps its picture and count and drops the
+   name, which its tooltip still gives, and the way into combining waits for room. */
+.chat-header-row[data-density='6'] .chat-dock-name,
+.chat-header-row[data-density='6'] .blend-trigger {
   display: none;
 }
 

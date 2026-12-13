@@ -42,12 +42,20 @@ describe('the bar above chat', () => {
 
   it('lists every widget, the hidden ones where they normally sit', () => {
     expect(chatHeaderRows(DEFAULT_CHAT_HEADER)).toEqual([
-      'platforms', 'look', 'viewers', 'pinned', 'translate', 'search', 'popout',
+      'platforms', 'viewers', 'look', 'pinned', 'translate', 'search', 'popout',
     ]);
     expect(chatHeaderRows(['popout', 'viewers'])).toEqual([
-      'platforms', 'look', 'popout', 'viewers', 'pinned', 'translate', 'search',
+      'platforms', 'popout', 'viewers', 'look', 'pinned', 'translate', 'search',
     ]);
     expect(chatHeaderRows([])).toHaveLength(7);
+  });
+
+  it('ships as three capsules, so the buttons read as one set', () => {
+    expect(chatHeaderGroups([...DEFAULT_CHAT_HEADER, 'menu']).map((group) => group.widgets)).toEqual([
+      ['platforms'],
+      ['viewers'],
+      ['look', 'pinned', 'menu'],
+    ]);
   });
 
   it('shares a capsule between neighbours of one kind', () => {
