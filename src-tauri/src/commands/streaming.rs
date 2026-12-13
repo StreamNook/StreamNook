@@ -56,12 +56,19 @@ pub(crate) fn playback_ended_args(stream_id: &str, sid: Option<&str>) -> serde_j
 /// Tells a playback plugin a stream stopped. Never blocks the stop: the call
 /// runs on its own task and only when some plugin handles the action.
 pub(crate) fn tell_playback_ended(host: std::sync::Arc<crate::plugin_host::PluginHost>, stream_id: &str) {
-    let stream_id = stream_id.to_string();
+    let (stream_id, sid) = host.hand_back().plugin_side(stream_id);
+    tell_session_ended(host, stream_id, sid);
+}
+
+fn tell_session_ended(
+    host: std::sync::Arc<crate::plugin_host::PluginHost>,
+    stream_id: String,
+    sid: Option<String>,
+) {
     tokio::spawn(async move {
         if !host.handles_action(PLAYBACK_ENDED_HOOK).await {
             return;
         }
-        let sid = host.hand_back().sid_for(&stream_id);
         let args = playback_ended_args(&stream_id, sid.as_deref());
         if let Err(e) = host.invoke_action(PLAYBACK_ENDED_HOOK, args).await {
             debug!("[Streaming] playback.ended for '{}' not delivered: {}", stream_id, e);
@@ -117,7 +124,25 @@ fn tell_playback_entitled(
 /// above-1080p tiers the viewer's login unlocks onto whatever master it
 /// resolves. Returns `None` whenever the plugin path does not produce a
 /// playable result, so the caller falls back to the core resolution.
+///
+/// A promoted tile's session that this start replaces is ended only after the
+/// plugin answered, so the picture on screen keeps its feed until then.
 pub(crate) async fn resolve_via_plugin(
+    state: &State<'_, AppState>,
+    stream_id: &str,
+    channel: &str,
+    quality: &str,
+    core: &Result<tr::ResolvedLive, anyhow::Error>,
+) -> Option<tr::ResolvedLive> {
+    let replaced = state.plugin_host.hand_back().take_promoted(stream_id);
+    let resolved = ask_playback_plugin(state, stream_id, channel, quality, core).await;
+    if let Some((plugin_stream_id, sid)) = replaced {
+        tell_session_ended(state.plugin_host.clone(), plugin_stream_id, sid);
+    }
+    resolved
+}
+
+async fn ask_playback_plugin(
     state: &State<'_, AppState>,
     stream_id: &str,
     channel: &str,
@@ -2425,7 +2450,7 @@ https://video-weaver.example/chunked.m3u8\n";
         let one = &multi[multi.find("pub async fn stop_multi_nook(").unwrap()..];
         assert!(one[..one.find("MultiNookServer::stop_instance").unwrap()].contains("tell_playback_ended_from_app("));
         let all = &multi[multi.find("pub async fn stop_all_multi_nooks(").unwrap()..];
-        assert!(all[..all.find("MultiNookServer::stop_all()").unwrap()].contains("tell_every_tile_ended().await"));
+        assert!(all[..all.find("MultiNookServer::stop_all()").unwrap()].contains("tell_tiles_ended_except(None).await"));
         assert!(streaming.contains("tokio::spawn(async move {\n        if !host.handles_action(PLAYBACK_ENDED_HOOK).await"));
     }
 }

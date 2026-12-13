@@ -39,10 +39,15 @@ pub async fn handle_host_method(
             if host.hand_back.is_stopping(&record.id) {
                 return Err(RpcErr::unknown_stream("a plugin that is stopping"));
             }
-            let stream_id = params
+            let plugin_stream_id = params
                 .get("stream_id")
                 .and_then(|v| v.as_str())
                 .ok_or_else(|| RpcErr::invalid_params("stream_id is required"))?;
+            let stream_id = host
+                .hand_back
+                .app_side(&record.id, plugin_stream_id)
+                .ok_or_else(|| RpcErr::unknown_stream(plugin_stream_id))?;
+            let stream_id = stream_id.as_str();
             let playlist_url = params
                 .get("playlist_url")
                 .and_then(|v| v.as_str())
@@ -410,6 +415,27 @@ fn validate_panel_schema(schema: &Value) -> Result<(), RpcErr> {
 #[cfg(desktop)]
 const DROPS_STATUS_SLOT: &str = "drops.status";
 
+const PLAYBACK_STATUS_SLOT: &str = "playback.status";
+
+/// Sends the plugin's last playback status again, after one of its streams
+/// changed place in the app and before it has anything new to say.
+pub fn resend_playback_status(host: &Arc<HostInner>, plugin_id: &str) {
+    let value = {
+        let Ok(mut all) = host.slot_values.lock() else {
+            return;
+        };
+        let Some(held) = all.get_mut(plugin_id).and_then(|s| s.get_mut(PLAYBACK_STATUS_SLOT)) else {
+            return;
+        };
+        *held = host.hand_back.status_for_app(plugin_id, held.take());
+        held.clone()
+    };
+    let _ = host.app.emit(
+        "plugin://status",
+        json!({ "plugin_id": plugin_id, "slot": PLAYBACK_STATUS_SLOT, "value": value }),
+    );
+}
+
 /// `set_status` notification: the plugin pushes a value into a named status
 /// slot it declared. The host forwards it to the frontend as a `plugin://status`
 /// event for whatever UI region owns that slot. Slots the plugin did not
@@ -421,7 +447,10 @@ pub fn handle_set_status(host: &Arc<HostInner>, record: &InstalledPlugin, params
     if !record.granted.status.iter().any(|s| s == slot) {
         return;
     }
-    let value = params.get("value").cloned().unwrap_or(Value::Null);
+    let mut value = params.get("value").cloned().unwrap_or(Value::Null);
+    if slot == PLAYBACK_STATUS_SLOT {
+        value = host.hand_back.status_for_app(&record.id, value);
+    }
     let shown_changed = {
         let Ok(mut all) = host.slot_values.lock() else {
             return;

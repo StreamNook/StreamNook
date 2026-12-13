@@ -673,6 +673,18 @@ impl PluginHost {
         &self.inner.hand_back
     }
 
+    /// A tile's plugin-served stream now plays in the main player: the plugin
+    /// keeps serving it, and what it says about it is read as the main stream.
+    pub fn move_to_solo(&self, tile: &str, channel: &str) {
+        let solo = crate::services::stream_server::SOLO_STREAM_ID;
+        if !self.inner.hand_back.rekey_note(tile, solo, channel) {
+            return;
+        }
+        if let Some(plugin_id) = self.inner.hand_back.plugin_of(solo) {
+            broker::resend_playback_status(&self.inner, &plugin_id);
+        }
+    }
+
     /// Starts every enabled plugin and the emitters. `loaded` is the registry
     /// setup already read, seeded and migrated (`load_prepared`), used as it is;
     /// with `None` (the phones, which have no background mode) it is loaded,

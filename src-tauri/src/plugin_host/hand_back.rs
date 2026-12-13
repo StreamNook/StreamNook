@@ -28,6 +28,9 @@ pub struct StreamNote {
     pub channel: String,
     pub quality: String,
     pub sid: Option<String>,
+    /// The stream id the plugin resolved this under. It differs from the key
+    /// the note is kept at once a tile was promoted to the solo player.
+    pub plugin_stream_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -101,6 +104,7 @@ impl HandBackBook {
                 channel: channel.to_string(),
                 quality: quality.to_string(),
                 sid: sid.map(str::to_string),
+                plugin_stream_id: stream_id.to_string(),
             },
         );
     }
@@ -118,9 +122,66 @@ impl HandBackBook {
         true
     }
 
-    /// The session id the plugin returned with its last resolve for `stream_id`.
-    pub fn sid_for(&self, stream_id: &str) -> Option<String> {
-        self.book().notes.get(stream_id).and_then(|n| n.sid.clone())
+    pub(super) fn plugin_of(&self, stream_id: &str) -> Option<String> {
+        self.book().notes.get(stream_id).map(|n| n.plugin_id.clone())
+    }
+
+    /// The stream id and session id the plugin knows `stream_id` by.
+    pub fn plugin_side(&self, stream_id: &str) -> (String, Option<String>) {
+        match self.book().notes.get(stream_id) {
+            Some(n) => (n.plugin_stream_id.clone(), n.sid.clone()),
+            None => (stream_id.to_string(), None),
+        }
+    }
+
+    /// The app's stream a plugin means by `plugin_stream_id`: a promoted tile's
+    /// id is the solo stream, and the id that tile took over names nothing.
+    pub fn app_side(&self, plugin_id: &str, plugin_stream_id: &str) -> Option<String> {
+        let book = self.book();
+        let moved = book
+            .notes
+            .iter()
+            .find(|(_, n)| n.plugin_id == plugin_id && n.plugin_stream_id == plugin_stream_id);
+        if let Some((stream_id, _)) = moved {
+            return Some(stream_id.clone());
+        }
+        let taken_over = book
+            .notes
+            .get(plugin_stream_id)
+            .is_some_and(|n| n.plugin_id == plugin_id);
+        (!taken_over).then(|| plugin_stream_id.to_string())
+    }
+
+    /// A start on a stream that still plays a promoted tile's session: that
+    /// session's plugin side, to be ended before the new resolve.
+    pub fn take_promoted(&self, stream_id: &str) -> Option<(String, Option<String>)> {
+        let mut book = self.book();
+        let note = book.notes.get(stream_id)?;
+        if note.plugin_stream_id == stream_id {
+            return None;
+        }
+        book.notes.remove(stream_id).map(|n| (n.plugin_stream_id, n.sid))
+    }
+
+    /// A playback status value with the plugin's stream ids turned into the
+    /// app's, and streams the app no longer has left out.
+    pub fn status_for_app(&self, plugin_id: &str, mut value: serde_json::Value) -> serde_json::Value {
+        let Some(streams) = value.get_mut("streams").and_then(|s| s.as_array_mut()) else {
+            return value;
+        };
+        streams.retain_mut(|stream| {
+            let Some(id) = stream.get("stream_id").and_then(|v| v.as_str()) else {
+                return true;
+            };
+            match self.app_side(plugin_id, id) {
+                Some(app_id) => {
+                    stream["stream_id"] = app_id.into();
+                    true
+                }
+                None => false,
+            }
+        });
+        value
     }
 
     fn bases_for(&self, plugin_id: &str) -> HashSet<String> {
@@ -517,7 +578,13 @@ mod tests {
     use super::*;
 
     fn note(plugin: &str, channel: &str) -> StreamNote {
-        StreamNote { plugin_id: plugin.into(), channel: channel.into(), quality: "best".into(), sid: None }
+        StreamNote {
+            plugin_id: plugin.into(),
+            channel: channel.into(),
+            quality: "best".into(),
+            sid: None,
+            plugin_stream_id: "solo".into(),
+        }
     }
 
     fn session(id: &str, channel: &str, ticket: u64) -> Session {
@@ -663,6 +730,68 @@ mod tests {
         );
         assert_eq!(found.len(), 1, "the promoted stream is handed back when the plugin stops");
         assert!(!book.rekey_note("missing", "solo", "x"), "a core-served tile has no note to move");
+    }
+
+    fn promoted_book() -> HandBackBook {
+        let book = HandBackBook::default();
+        for (id, channel, sid) in [("solo", "old", "sid-1"), ("tile-a", "kept", "sid-9"), ("tile-b", "closed", "sid-7")] {
+            book.note_served("ad-free", 1, id, channel, "best", "http://127.0.0.1:4100/relay/x.m3u8", Some(sid));
+        }
+        assert!(book.rekey_note("tile-a", "solo", "kept"));
+        book
+    }
+
+    #[test]
+    fn a_promoted_tiles_server_switch_reaches_the_main_player() {
+        let book = promoted_book();
+        assert_eq!(book.app_side("ad-free", "tile-a").as_deref(), Some("solo"));
+        assert_eq!(book.app_side("ad-free", "tile-b").as_deref(), Some("tile-b"));
+        assert_eq!(book.app_side("ad-free", "solo"), None, "the stream that played there before is gone");
+        assert_eq!(book.app_side("other-plugin", "solo").as_deref(), Some("solo"));
+        assert_eq!(HandBackBook::default().app_side("ad-free", "solo").as_deref(), Some("solo"));
+    }
+
+    #[test]
+    fn closing_a_promoted_stream_ends_the_session_the_plugin_knows() {
+        let book = promoted_book();
+        assert_eq!(book.plugin_side("solo"), ("tile-a".to_string(), Some("sid-9".to_string())));
+        assert_eq!(book.plugin_side("never-noted"), ("never-noted".to_string(), None));
+    }
+
+    #[test]
+    fn a_new_start_takes_the_promoted_session_once() {
+        let book = promoted_book();
+        assert_eq!(book.take_promoted("solo"), Some(("tile-a".to_string(), Some("sid-9".to_string()))));
+        assert_eq!(book.take_promoted("solo"), None);
+        assert_eq!(book.take_promoted("tile-b"), None, "a stream under its own id is replaced by the plugin itself");
+        assert_eq!(book.app_side("ad-free", "solo").as_deref(), Some("solo"), "the solo id is the plugin's again");
+    }
+
+    #[test]
+    fn the_players_status_follows_a_promoted_tile() {
+        let book = promoted_book();
+        let sent = serde_json::json!({ "v": 1, "summary": "s", "streams": [
+            { "stream_id": "solo", "channel": "old" },
+            { "stream_id": "tile-a", "channel": "kept" },
+            { "stream_id": "tile-b", "channel": "closed" },
+        ] });
+        let shown = book.status_for_app("ad-free", sent);
+        assert_eq!(shown["streams"], serde_json::json!([
+            { "stream_id": "solo", "channel": "kept" },
+            { "stream_id": "tile-b", "channel": "closed" },
+        ]));
+        assert_eq!(shown["summary"], "s");
+        let other = serde_json::json!({ "progress": 3 });
+        assert_eq!(book.status_for_app("ad-free", other.clone()), other);
+    }
+
+    #[test]
+    fn promoting_ends_the_streams_it_replaces_before_the_relays_stop() {
+        let src = include_str!("../commands/multi_nook.rs").replace("\r\n", "\n");
+        let promote = &src[src.find("pub async fn promote_multi_nook_tile").unwrap()..src.find("pub async fn get_active_multi_nooks").unwrap()];
+        let at = |needle: &str| promote.find(needle).unwrap_or_else(|| panic!("{needle} missing"));
+        assert!(at("move_to_solo(") < at("tell_tiles_ended_except(Some(&stream_id))"));
+        assert!(at("tell_tiles_ended_except(Some(&stream_id))") < at("MultiNookServer::stop_all()"));
     }
 
     #[test]

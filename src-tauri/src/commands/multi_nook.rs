@@ -959,19 +959,21 @@ pub async fn stop_all_multi_nooks() -> Result<(), String> {
     );
     crate::services::watch_minutes::clear_tiles();
     crate::services::watch_session::clear_playing_tiles();
-    tell_every_tile_ended().await;
+    tell_tiles_ended_except(None).await;
     MultiNookServer::stop_all().await.map_err(|e| e.to_string())
 }
 
-/// Each tile still running is told to the playback plugin as ended, before the
-/// relays go down. `stop_all_for_closed_main` reaches this through
-/// `stop_all_multi_nooks`.
-async fn tell_every_tile_ended() {
+/// Each tile still running, but for `kept` (one the main player takes over),
+/// is told to the playback plugin as ended, before the relays go down.
+/// `stop_all_for_closed_main` reaches this through `stop_all_multi_nooks`.
+async fn tell_tiles_ended_except(kept: Option<&str>) {
     let Some(app) = crate::services::stream_server::app_handle() else {
         return;
     };
     for stream_id in MultiNookServer::get_active_streams().await {
-        crate::commands::streaming::tell_playback_ended_from_app(&app, &stream_id);
+        if kept != Some(stream_id.as_str()) {
+            crate::commands::streaming::tell_playback_ended_from_app(&app, &stream_id);
+        }
     }
 }
 
@@ -1109,21 +1111,22 @@ pub async fn promote_multi_nook_tile(
     // The promoted channel's watching continues as the main player's session.
     crate::services::watch_minutes::clear_tiles();
     crate::services::watch_session::clear_playing_tiles();
-    MultiNookServer::stop_all().await.map_err(|e| e.to_string())?;
 
     // Register the solo session only once the relay is serving, matching
     // `start_live`: the plugin protocol's "solo" stream id must always address a
     // live relay.
+    crate::commands::streaming::tell_playback_ended(
+        state.plugin_host.clone(),
+        crate::services::stream_server::SOLO_STREAM_ID,
+    );
     if let Some(ref s) = status {
         crate::services::stream_server::set_solo_session(Some(s.channel.clone()));
         if s.mode == "plugin" {
-            state.plugin_host.hand_back().rekey_note(
-                &stream_id,
-                crate::services::stream_server::SOLO_STREAM_ID,
-                &s.channel,
-            );
+            state.plugin_host.move_to_solo(&stream_id, &s.channel);
         }
     }
+    tell_tiles_ended_except(Some(&stream_id)).await;
+    MultiNookServer::stop_all().await.map_err(|e| e.to_string())?;
 
     debug!(
         "[MultiNook] '{}' promoted to the solo player on port {} without resolving again",
