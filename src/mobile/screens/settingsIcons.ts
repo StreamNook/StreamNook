@@ -230,7 +230,7 @@ const BY_TITLE: Record<string, LucideIcon> = {
   'Translate from': ListFilter,
   'Translate every chat': Languages,
   'Languages on this device': HardDrive,
-  'What it shows': PanelRight,
+  'Show the bar': PanelRight,
   Overlay: PictureInPicture2,
   Layout: PanelRight,
   'Keep screen on': Sun,

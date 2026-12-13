@@ -2065,7 +2065,7 @@ export interface Settings {
   automation_prefs?: AutomationPrefs;
   chat_profiles?: ChatProfilesSettings;
   chat_translation?: ChatTranslationSettings;
-  /** What the chat header shows, in order. Absent: the usual set. Empty: nothing. */
+  /** What the bar above chat shows, in order. Absent: the usual set. With "hidden" in it: no bar. */
   chat_header?: string[] | null;
   /** The phones' Chats screen keeps the screen on while in front, until 30 min pass with no touch. Default on. */
   chats_keep_screen_on?: boolean;

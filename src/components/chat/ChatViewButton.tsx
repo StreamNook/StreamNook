@@ -4,42 +4,41 @@ import { useRef, useState, type ReactNode } from 'react';
 import { BookmarkSimple, Funnel, Palette, SlidersHorizontal } from 'phosphor-react';
 import ChatHeaderMenu, { type ChatHeaderMenuItem } from './ChatHeaderMenu';
 import { useChatProfileControl } from './chatProfileContextStore';
-import type { ChatHeaderWidget } from './chatHeaderLayout';
 import { useAppStore } from '../../stores/AppStore';
 import { LOCAL_VIEW_LABEL, useActiveLocalViews } from '../../stores/localChatViewStore';
 import type { PopoverControl } from './usePopoverTrigger';
 
-const ROWS: Partial<Record<ChatHeaderWidget, Pick<ChatHeaderMenuItem, 'icon' | 'label'>>> = {
+export type LookPanel = 'identity' | 'profiles' | 'filter';
+
+const ROWS: Record<LookPanel, Pick<ChatHeaderMenuItem, 'icon' | 'label'>> = {
   identity: { icon: <Palette size={15} />, label: 'Name and badges' },
   profiles: { icon: <BookmarkSimple size={15} />, label: 'Chat profile' },
   filter: { icon: <Funnel size={15} />, label: 'Filter' },
 };
 
 export default function ChatViewButton({
-  widgets,
+  panels,
   channelKey,
   surfaceId,
   filterId,
   panel,
 }: {
-  widgets: readonly ChatHeaderWidget[];
+  panels: readonly LookPanel[];
   channelKey: string | null | undefined;
   surfaceId?: string | null;
   filterId?: string | null;
-  panel: (id: ChatHeaderWidget, control: PopoverControl) => ReactNode;
+  panel: (id: LookPanel, control: PopoverControl) => ReactNode;
 }) {
   const button = useRef<HTMLButtonElement>(null);
-  const [shown, setShown] = useState<ChatHeaderWidget | null>(null);
+  const [shown, setShown] = useState<LookPanel | null>(null);
   const { profile } = useChatProfileControl();
   const views = useActiveLocalViews(channelKey, surfaceId);
   const saved = useAppStore((s) => s.settings.chat_query?.filters?.find((f) => f.id === filterId && f.enabled));
   const filters = views.flatMap((v) => (v === 'r9k' ? [] : [LOCAL_VIEW_LABEL[v]])).concat(saved ? [saved.name || saved.expr] : []);
   const filtering = filters.length > 1 ? `${filters.length} filters` : (filters[0] ?? null);
-  const items = widgets.flatMap((id): ChatHeaderMenuItem[] => {
-    const row = ROWS[id];
-    if (!row) return [];
+  const items = panels.map((id): ChatHeaderMenuItem => {
     const on = id === 'filter' ? filtering : id === 'profiles' ? (profile?.name ?? null) : null;
-    return [{ key: id, ...row, note: on ?? undefined, active: on !== null, onSelect: () => setShown(id) }];
+    return { key: id, ...ROWS[id], note: on ?? undefined, active: on !== null, onSelect: () => setShown(id) };
   });
   return (
     <>
@@ -52,7 +51,7 @@ export default function ChatViewButton({
         onOpen={() => setShown(null)}
         buttonRef={button}
       />
-      {widgets.map((id) => (
+      {panels.map((id) => (
         <span key={id} className="contents">
           {panel(id, {
             open: shown === id,

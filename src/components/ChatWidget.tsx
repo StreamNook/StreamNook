@@ -26,18 +26,14 @@ import { switchActiveChatProfile } from '../stores/chatProfileStore';
 import { useAutoTranslateFeed } from '../hooks/useAutoTranslateFeed';
 import { isChannelAutoTranslateEnabled } from '../utils/chatTranslation';
 import { translateWholeChat, useTargetName } from '../utils/translateWholeChat';
-import ChatDropsButton from './chat/ChatDropsButton';
-import ChatSpeedStat from './chat/ChatSpeedStat';
-import ChatTextSizeButton from './chat/ChatTextSizeButton';
 import ChatTranslateButton from './chat/ChatTranslateButton';
-import ChatHeaderArrange from './chat/ChatHeaderArrange';
+import ChatHeaderArrange, { type ChatHeaderAbsences } from './chat/ChatHeaderArrange';
 import {
   chatHeaderGroups,
-  chatHeaderLayout,
-  placeChatHeaderWidget,
+  chatHeaderHidden,
+  pickedChatHeader,
   type ChatHeaderGroup,
-  type ChatHeaderWidget,
-  lookWidgets,
+  type ChatHeaderPart,
 } from './chat/chatHeaderLayout';
 import { followLanguages } from '../stores/chatTranslationStore';
 import { passesProfileFilters } from '../utils/chatProfiles';
@@ -87,7 +83,7 @@ import type { ProviderId } from '../types/providers';
 import { useT } from '../i18n';
 import { chatConnectionStatus } from '../stores/chatConnectionStore';
 import { TUCK_CONCEAL_MS, TUCK_REVEAL_MS, useTuckReveal } from './multi-nook/tuckReveal';
-import { ArrowSquareOut, CaretDown, ChatCircle, Chats, Lightning, MagnifyingGlass, PaperPlaneTilt, PictureInPicture, PushPin, SidebarSimple, SquaresFour, Timer, Translate, WarningCircle, X, type Icon } from 'phosphor-react';
+import { ArrowSquareOut, CaretDown, ChatCircle, Chats, Lightning, MagnifyingGlass, PaperPlaneTilt, PencilSimple, PushPin, SidebarSimple, Timer, Translate, WarningCircle, X } from 'phosphor-react';
 import {
   extractComposerEmotes,
   isRealMessageId,
@@ -100,7 +96,7 @@ import {
 import { COMPOSER_STRIP, COMPOSER_STRIP_STYLE } from './ui/glazeButtons';
 import { ChatDockPanel, ChatDockSwitcher, ChatDockTabs } from './chat/ChatDock';
 import { useDockSwitcherFloor } from '../hooks/useChatDock';
-import ChatViewButton from './chat/ChatViewButton';
+import ChatViewButton, { type LookPanel } from './chat/ChatViewButton';
 import type { PopoverControl } from './chat/usePopoverTrigger';
 import { LiveDot } from './ui/LiveDot';
 import ChatHeaderMenu, { type ChatHeaderMenuItem } from './chat/ChatHeaderMenu';
@@ -6404,9 +6400,9 @@ const ChatWidgetInner = ({
 
   headerMenuItems.push({
     key: 'arrange',
-    icon: <SquaresFour size={15} />,
-    label: 'Arrange this bar',
-    detail: 'Pick what shows here, or hide it all',
+    icon: <PencilSimple size={15} />,
+    label: 'Edit this bar',
+    detail: 'Choose what shows here and in what order',
     onSelect: () => setArrangingHeader(true),
   });
 
@@ -6414,17 +6410,20 @@ const ChatWidgetInner = ({
     channelId: (channelOverride ? channelOverride.user_id : currentStream?.user_id) ?? '',
     login: (channelOverride ? channelOverride.user_login : currentStream?.user_login) ?? '',
   };
-  const headerLayout = chatHeaderLayout(settings.chat_header);
-  const translateAsked = headerLayout.includes('translate');
-  // Translating shows itself while it is on, unless the header was emptied on purpose.
-  const headerOrder =
-    translateAsked || headerLayout.length === 0 || (!autoTranslateActive && !translatePanelOpen)
-      ? headerLayout
-      : placeChatHeaderWidget(
-          headerLayout,
-          'translate',
-          headerLayout.includes('menu') ? headerLayout.indexOf('menu') : headerLayout.length,
-        );
+  const pickedParts = pickedChatHeader(settings.chat_header);
+  const translateAsked = pickedParts.includes('translate');
+  const translateJoins = !translateAsked && (autoTranslateActive || translatePanelOpen);
+  // Translating shows itself while it is on. The player bar already shows live time, so the
+  // chat beside it leaves that out.
+  const headerParts: ChatHeaderPart[] = chatHeaderHidden(settings.chat_header)
+    ? []
+    : [
+        ...pickedParts.flatMap((id): ChatHeaderPart[] =>
+          id === 'viewers' && showUptime && !hasPlayerBesideIt ? ['viewers', 'uptime'] : [id],
+        ),
+        ...(translateJoins ? (['translate'] as const) : []),
+        'menu',
+      ];
   const viewersList = viewersListButton && (
     <Tooltip content={activeView === 'viewers' ? 'Back to chat' : 'Viewers'} side="bottom">
       <button
@@ -6446,34 +6445,17 @@ const ChatWidgetInner = ({
       </button>
     </Tooltip>
   );
-  // The player bar already shows live time, so there it has to be asked for.
-  const uptimeWanted =
-    showUptime && (headerLayout.includes('uptime') || (!hasPlayerBesideIt && headerLayout.includes('viewers')));
-  // One of the menu's actions as a button of its own.
-  const headerShortcut = (key: 'dock' | 'popout' | 'float', Mark: Icon) => {
-    const item = headerMenuItems.find((held) => held.key === key);
-    return (
-      item && (
-        <Tooltip content={item.label} side="bottom">
-          <button
-            type="button"
-            data-chat-header-shortcut={key}
-            onClick={(e) => {
-              e.stopPropagation();
-              item.onSelect();
-            }}
-            className={`chat-header-btn chat-header-shortcut ${item.active ? '!text-accent-on-surface' : ''}`}
-            aria-label={item.label}
-            aria-pressed={item.active}
-          >
-            <Mark size={13} weight={item.active ? 'fill' : 'bold'} aria-hidden />
-          </button>
-        </Tooltip>
-      )
-    );
+  const popOutItem = headerMenuItems.find((item) => item.key === 'popout');
+  const canLinkChats = isMainSurface && Boolean(homeChannel);
+  const headerAbsences: ChatHeaderAbsences = {
+    platforms: !canLinkChats
+      ? 'Shows on the chat beside the stream'
+      : blendEnabled
+        ? undefined
+        : 'Combined chat is off in Settings',
+    popout: popOutItem ? undefined : 'Shows on the chat beside the stream',
   };
-  const dropsInHeader = isTwitch && activeView === 'chat' && !headerTucked && headerLayout.includes('drops');
-  const lookPanel = (id: ChatHeaderWidget, control?: PopoverControl) =>
+  const lookPanel = (id: LookPanel, control: PopoverControl) =>
     id === 'identity' ? (
       <ChatIdentityPopover variant="header" control={control} />
     ) : id === 'profiles' ? (
@@ -6488,11 +6470,10 @@ const ChatWidgetInner = ({
       />
     );
   const canDressUp = isTwitch && isAuthenticated && Boolean(currentUser?.user_id);
-  const inLook = lookWidgets(headerLayout).filter((id) => id !== 'identity' || canDressUp);
-  const headerWidgets: Partial<Record<ChatHeaderWidget, React.ReactNode>> = {
-    look: inLook.length > 0 && (
+  const headerWidgets: Partial<Record<ChatHeaderPart, React.ReactNode>> = {
+    look: (
       <ChatViewButton
-        widgets={inLook}
+        panels={canDressUp ? ['identity', 'profiles', 'filter'] : ['profiles', 'filter']}
         channelKey={panelChannelKey}
         surfaceId={pinSurfaceId}
         filterId={filterId}
@@ -6541,9 +6522,6 @@ const ChatWidgetInner = ({
         onClosePanel={() => setBlendPanel('closed')}
       />
     ),
-    identity: canDressUp && lookPanel('identity'),
-    profiles: lookPanel('profiles'),
-    filter: lookPanel('filter'),
     viewers:
       !headerTucked &&
       (showViewerCount ? (
@@ -6558,9 +6536,7 @@ const ChatWidgetInner = ({
           </span>
         </Tooltip>
       ) : null),
-    uptime: !headerTucked && uptimeWanted && <UptimeStat textRef={holdUptimeSpan} />,
-    speed: pausedCountKeys !== '' && <ChatSpeedStat rooms={pausedCountKeys} />,
-    drops: dropsInHeader && <ChatDropsButton {...dropsChannel} />,
+    uptime: !headerTucked && <UptimeStat textRef={holdUptimeSpan} />,
     search: activeView === 'chat' && (
       <Tooltip content="Search chat" side="bottom">
         <button
@@ -6576,10 +6552,21 @@ const ChatWidgetInner = ({
         </button>
       </Tooltip>
     ),
-    textsize: <ChatTextSizeButton />,
-    dock: headerShortcut('dock', SidebarSimple),
-    popout: headerShortcut('popout', ArrowSquareOut),
-    float: headerShortcut('float', PictureInPicture),
+    popout: popOutItem && (
+      <Tooltip content={popOutItem.label} side="bottom">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            popOutItem.onSelect();
+          }}
+          className="chat-header-btn chat-header-shortcut"
+          aria-label={popOutItem.label}
+        >
+          <ArrowSquareOut size={13} weight="bold" aria-hidden />
+        </button>
+      </Tooltip>
+    ),
     pinned: pinnedMessages.length > 0 && (() => {
       const isUnseen = (pinnedMessages[0]?.id || '') !== seenPinIdRef.current;
       return (
@@ -6613,15 +6600,11 @@ const ChatWidgetInner = ({
     ),
     menu: <ChatHeaderMenu items={headerMenuItems} onOpen={followLanguages} />,
   };
-  const uptimeRidesAlong = uptimeWanted && !headerLayout.includes('uptime');
   const headerGroups =
     activeView === 'modroom'
       ? []
       : chatHeaderGroups(
-          (uptimeRidesAlong
-            ? placeChatHeaderWidget(headerOrder, 'uptime', headerOrder.indexOf('viewers') + 1)
-            : headerOrder
-          ).filter((id) => headerWidgets[id] || (id === 'viewers' && viewersList)),
+          headerParts.filter((id) => headerWidgets[id] || (id === 'viewers' && viewersList)),
           Boolean(headerWidgets.viewers),
         );
   const renderHeaderGroup = ({ key, kind, widgets }: ChatHeaderGroup) => {
@@ -7024,6 +7007,12 @@ const ChatWidgetInner = ({
                 ref={setHeaderRowEl}
                 className={`chat-header-row flex items-center gap-2 ${pinnedMessages.length > 0 ? 'pointer-events-auto cursor-pointer' : ''}`}
                 onClick={pinnedMessages.length > 0 ? togglePinned : undefined}
+                onContextMenu={(e) => {
+                  if (IS_MOBILE || activeView === 'modroom') return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setArrangingHeader(true);
+                }}
               >
                 {!headerTucked && headerIsLed && (
                   <span className={`chat-header-dot ${isConnected ? '' : 'chat-header-dot--off'}`} aria-hidden />
@@ -7206,7 +7195,9 @@ const ChatWidgetInner = ({
           </div>
         )}
 
-        {arrangingHeader && <ChatHeaderArrange anchor={chromeEl} onClose={() => setArrangingHeader(false)} />}
+        {arrangingHeader && (
+          <ChatHeaderArrange anchor={chromeEl} absences={headerAbsences} onClose={() => setArrangingHeader(false)} />
+        )}
 
         {/* Staging area removed - using direct rendering with ResizeObserver */}
 
@@ -7377,7 +7368,7 @@ const ChatWidgetInner = ({
         {/* Drops progress for the channel this account is earning on. Rust
             decides which reward and how far along; the bar only draws it, and
             its drawer floats over chat. */}
-        {activeView === 'chat' && isTwitch && !dropsInHeader && (
+        {activeView === 'chat' && isTwitch && (
           <DropsChatBar
             {...dropsChannel}
             headerInset={paneTop}

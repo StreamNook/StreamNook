@@ -1868,7 +1868,7 @@ pub struct Settings {
     pub chat_profiles: ChatProfilesSettings,
     #[serde(default, deserialize_with = "lenient_chat_translation")]
     pub chat_translation: ChatTranslationSettings,
-    /// What the chat header shows, in order. Absent: the usual set. Empty: nothing.
+    /// What the bar above chat shows, in order. Absent: the usual set. With "hidden" in it: no bar.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_string_list")]
     pub chat_header: Option<Vec<String>>,
     /// Catch-all for preference groups the frontend manages but this struct does

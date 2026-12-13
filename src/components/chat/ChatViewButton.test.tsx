@@ -27,7 +27,7 @@ beforeEach(async () => {
   await act(async () =>
     root.render(
       <ChatViewButton
-        widgets={['profiles', 'filter']}
+        panels={['profiles', 'filter']}
         channelKey="forsen"
         surfaceId="main-chat"
         panel={(id, control) =>

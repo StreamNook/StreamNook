@@ -76,7 +76,8 @@ import { Logger } from '../../utils/logger';
 import { parseKey } from '../../utils/providerKey';
 import { CHAT_PROVIDERS, PROVIDERS, type ProviderId } from '../../types/providers';
 import { ProviderMark } from '../ProviderLogo';
-import { ChatHeaderTrays } from '../chat/ChatHeaderArrange';
+import { ChatHeaderList, setChatHeaderHidden } from '../chat/ChatHeaderArrange';
+import { chatHeaderHidden } from '../chat/chatHeaderLayout';
 import EmoteProviderLogo from '../chat/EmoteProviderLogo';
 import streamNookMark from '../../assets/streamnook-logo-128.webp';
 import chatterinoLogo from '../../assets/chatterino-logo.svg';
@@ -3975,16 +3976,29 @@ const ChatSettings = ({
       {show('layout') && caps.chat_dock && !hidePlacement && (
         <SettingsSection
           label="Chat Header"
-          description="The bar above chat: viewers, filters and the rest."
+          description="The bar above chat, and what is on it."
         >
           <SettingsRow
-            title="What it shows"
+            title="Show the bar"
             onReset={resetFor(['chat_header', null])}
-            description="Drag to reorder, or press a piece to move it in or out. Some only appear when there is something to show, like a pinned message."
+            description={
+              chatHeaderHidden(settings.chat_header)
+                ? 'Hidden, so chat starts at the very top.'
+                : 'Switch on what you want on it. Drag a handle to reorder.'
+            }
+            control={
+              <Toggle
+                enabled={!chatHeaderHidden(settings.chat_header)}
+                ariaLabel="Show the bar above chat"
+                onChange={() => setChatHeaderHidden(!chatHeaderHidden(settings.chat_header))}
+              />
+            }
           >
-            <div className="mt-2.5 max-w-xl">
-              <ChatHeaderTrays />
-            </div>
+            {!chatHeaderHidden(settings.chat_header) && (
+              <div className="-mx-2.5 mt-2">
+                <ChatHeaderList />
+              </div>
+            )}
           </SettingsRow>
         </SettingsSection>
       )}

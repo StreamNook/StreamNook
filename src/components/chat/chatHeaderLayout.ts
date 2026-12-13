@@ -1,86 +1,79 @@
-// What the chat header shows and in what order. The saved list is the whole truth: an empty
-// list is an empty header. Nothing saved means the header StreamNook ships with.
+// What the bar above chat shows and in what order. Nothing saved means the bar StreamNook
+// ships with. "More" always closes the bar and is not a choice.
 export const CHAT_HEADER_WIDGETS = {
-  platforms: 'Linked chats',
-  look: 'Look and filter',
-  identity: 'Name and badges',
-  profiles: 'Chat profile',
-  filter: 'Filter',
-  viewers: 'Viewers',
-  uptime: 'Live time',
-  speed: 'Chat speed',
-  drops: 'Drops',
-  pinned: 'Pinned message',
-  translate: 'Translate',
-  search: 'Search',
-  textsize: 'Text size',
-  dock: 'Dock',
-  popout: 'Pop out',
-  float: 'Float over desktop',
-  menu: 'More',
+  platforms: { name: 'Linked chats', about: 'Chats from other platforms' },
+  look: { name: 'Look and filter', about: 'Your badges, chat profile and filters' },
+  viewers: { name: 'Viewers', about: 'How many are watching, and who' },
+  pinned: { name: 'Pinned message', about: 'Only there while a message is pinned' },
+  translate: { name: 'Translate', about: 'Read this chat in your language' },
+  search: { name: 'Search', about: 'Find a message or a person' },
+  popout: { name: 'Pop out', about: 'Open this chat in its own window' },
 } as const;
 
 export type ChatHeaderWidget = keyof typeof CHAT_HEADER_WIDGETS;
 
-export const DEFAULT_CHAT_HEADER: readonly ChatHeaderWidget[] = [
-  'platforms',
-  'look',
-  'viewers',
-  'pinned',
-  'menu',
-];
+/** Everything the bar can draw: the choices, "More", and the live time beside the viewers. */
+export type ChatHeaderPart = ChatHeaderWidget | 'uptime' | 'menu';
 
-/** What "Look and filter" holds, less any that stands on the bar by itself. */
-const LOOK_WIDGETS: readonly ChatHeaderWidget[] = ['identity', 'profiles', 'filter'];
+const EVERY_WIDGET = Object.keys(CHAT_HEADER_WIDGETS) as ChatHeaderWidget[];
+const HIDDEN_BAR = 'hidden';
 
-export const lookWidgets = (layout: readonly ChatHeaderWidget[]): ChatHeaderWidget[] =>
-  LOOK_WIDGETS.filter((id) => !layout.includes(id));
-
-/** Widgets of one kind that stand beside each other share a capsule. */
-type Kind = 'buttons' | 'numbers' | 'own';
-const KIND: Record<ChatHeaderWidget, Kind> = {
-  platforms: 'own',
-  look: 'buttons',
-  identity: 'buttons',
-  profiles: 'buttons',
-  filter: 'buttons',
-  viewers: 'numbers',
-  uptime: 'numbers',
-  speed: 'numbers',
-  drops: 'buttons',
-  pinned: 'buttons',
-  translate: 'buttons',
-  search: 'buttons',
-  textsize: 'buttons',
-  dock: 'buttons',
-  popout: 'buttons',
-  float: 'buttons',
-  menu: 'buttons',
-};
+export const DEFAULT_CHAT_HEADER: readonly ChatHeaderWidget[] = ['platforms', 'look', 'viewers', 'pinned'];
 
 const isWidget = (id: string): id is ChatHeaderWidget => Object.hasOwn(CHAT_HEADER_WIDGETS, id);
 
-export function chatHeaderLayout(saved: readonly string[] | null | undefined): readonly ChatHeaderWidget[] {
-  return saved ? [...new Set(saved)].filter(isWidget) : DEFAULT_CHAT_HEADER;
+type Saved = readonly string[] | null | undefined;
+
+export const chatHeaderHidden = (saved: Saved): boolean => !!saved && (saved.length === 0 || saved.includes(HIDDEN_BAR));
+
+/** What was picked, in order, whether or not the bar is hidden. */
+export function pickedChatHeader(saved: Saved): readonly ChatHeaderWidget[] {
+  return saved?.length ? [...new Set(saved)].filter(isWidget) : DEFAULT_CHAT_HEADER;
 }
 
-export function hiddenChatHeaderWidgets(layout: readonly ChatHeaderWidget[]): ChatHeaderWidget[] {
-  return (Object.keys(CHAT_HEADER_WIDGETS) as ChatHeaderWidget[]).filter((id) => !layout.includes(id));
+/** What to save. The usual bar saves as nothing, and a hidden one keeps what was picked. */
+export function savedChatHeader(picked: readonly ChatHeaderWidget[], hidden = false): string[] | null {
+  if (hidden) return [HIDDEN_BAR, ...picked];
+  return picked.join() === DEFAULT_CHAT_HEADER.join() ? null : [...picked, 'menu'];
 }
+
+/** Every widget for the list that edits the bar: the shown ones in their order, and each of
+ *  the others after the one it normally follows. */
+export function chatHeaderRows(picked: readonly ChatHeaderWidget[]): ChatHeaderWidget[] {
+  const rows = [...picked];
+  EVERY_WIDGET.forEach((id, i) => {
+    if (!rows.includes(id)) rows.splice(i === 0 ? 0 : rows.indexOf(EVERY_WIDGET[i - 1]) + 1, 0, id);
+  });
+  return rows;
+}
+
+/** Widgets of one kind that stand beside each other share a capsule. */
+type Kind = 'buttons' | 'numbers' | 'own';
+const KIND: Record<ChatHeaderPart, Kind> = {
+  platforms: 'own',
+  look: 'buttons',
+  viewers: 'numbers',
+  uptime: 'numbers',
+  pinned: 'buttons',
+  translate: 'buttons',
+  search: 'buttons',
+  popout: 'buttons',
+  menu: 'buttons',
+};
 
 export interface ChatHeaderGroup {
   /** Steady while widgets come and go, so a menu open in the group stays open. */
   key: string;
   kind: Kind;
-  widgets: ChatHeaderWidget[];
+  widgets: ChatHeaderPart[];
 }
 
-/** The capsules for the widgets that have something to show right now. Without a count, the
+/** The capsules for the parts that have something to show right now. Without a count, the
  *  viewers are a button like the others. */
-export function chatHeaderGroups(widgets: readonly ChatHeaderWidget[], viewersCounted = true): ChatHeaderGroup[] {
-  const kindOf = (id: ChatHeaderWidget) => (id === 'viewers' && !viewersCounted ? 'buttons' : KIND[id]);
+export function chatHeaderGroups(parts: readonly ChatHeaderPart[], viewersCounted = true): ChatHeaderGroup[] {
+  const kindOf = (id: ChatHeaderPart) => (id === 'viewers' && !viewersCounted ? 'buttons' : KIND[id]);
   const groups: ChatHeaderGroup[] = [];
-  for (const id of widgets) {
+  for (const id of parts) {
     const last = groups[groups.length - 1];
     if (last && last.kind === kindOf(id) && last.kind !== 'own') last.widgets.push(id);
     else {
@@ -90,22 +83,4 @@ export function chatHeaderGroups(widgets: readonly ChatHeaderWidget[], viewersCo
     }
   }
   return groups;
-}
-
-/** `widgets` with `id` put where it fits best: after the last of its kind, and never past a
- *  closing "More". */
-export function addChatHeaderWidget(widgets: readonly ChatHeaderWidget[], id: ChatHeaderWidget): ChatHeaderWidget[] {
-  const end = widgets[widgets.length - 1] === 'menu' && id !== 'menu' ? widgets.length - 1 : widgets.length;
-  const alike = widgets.slice(0, end).map((held) => KIND[held]).lastIndexOf(KIND[id]);
-  return placeChatHeaderWidget(widgets, id, alike === -1 ? end : alike + 1);
-}
-
-/** `widgets` with `id` moved to `at`, or taken out when `at` is null. */
-export function placeChatHeaderWidget(
-  widgets: readonly ChatHeaderWidget[],
-  id: ChatHeaderWidget,
-  at: number | null,
-): ChatHeaderWidget[] {
-  const rest = widgets.filter((held) => held !== id);
-  return at === null ? rest : [...rest.slice(0, at), id, ...rest.slice(at)];
 }

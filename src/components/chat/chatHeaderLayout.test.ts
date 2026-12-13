@@ -1,59 +1,67 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_CHAT_HEADER,
-  lookWidgets,
-  addChatHeaderWidget,
   chatHeaderGroups,
-  chatHeaderLayout,
-  hiddenChatHeaderWidgets,
-  placeChatHeaderWidget,
+  chatHeaderHidden,
+  chatHeaderRows,
+  pickedChatHeader,
+  savedChatHeader,
+  type ChatHeaderWidget,
 } from './chatHeaderLayout';
 
-describe('the chat header layout', () => {
-  it('is the shipped one until something is saved, and empty when saved empty', () => {
-    expect(chatHeaderLayout(undefined)).toBe(DEFAULT_CHAT_HEADER);
-    expect(chatHeaderLayout(null)).toBe(DEFAULT_CHAT_HEADER);
-    expect(chatHeaderLayout([])).toEqual([]);
+describe('the bar above chat', () => {
+  it('is the shipped one until something is saved', () => {
+    expect(pickedChatHeader(undefined)).toBe(DEFAULT_CHAT_HEADER);
+    expect(pickedChatHeader(null)).toBe(DEFAULT_CHAT_HEADER);
+    expect(chatHeaderHidden(undefined)).toBe(false);
+    expect(chatHeaderHidden(null)).toBe(false);
   });
 
   it('drops names it does not know and repeats', () => {
-    expect(chatHeaderLayout(['menu', 'gone', 'viewers', 'menu', 'toString'])).toEqual(['menu', 'viewers']);
+    expect(pickedChatHeader(['speed', 'search', 'viewers', 'search', 'toString', 'menu'])).toEqual(['search', 'viewers']);
+  });
+
+  it('can show nothing but More without being hidden', () => {
+    const saved = savedChatHeader([]);
+    expect(pickedChatHeader(saved)).toEqual([]);
+    expect(chatHeaderHidden(saved)).toBe(false);
+  });
+
+  it('keeps what was picked while it is hidden', () => {
+    const picked: ChatHeaderWidget[] = ['search', 'viewers'];
+    const saved = savedChatHeader(picked, true);
+    expect(chatHeaderHidden(saved)).toBe(true);
+    expect(pickedChatHeader(saved)).toEqual(picked);
+    expect(chatHeaderHidden(savedChatHeader(picked))).toBe(false);
+    expect(chatHeaderHidden([])).toBe(true);
+  });
+
+  it('saves the usual bar as nothing, so it follows what StreamNook ships', () => {
+    expect(savedChatHeader(DEFAULT_CHAT_HEADER)).toBeNull();
+  });
+
+  it('lists every widget, the hidden ones where they normally sit', () => {
+    expect(chatHeaderRows(DEFAULT_CHAT_HEADER)).toEqual([
+      'platforms', 'look', 'viewers', 'pinned', 'translate', 'search', 'popout',
+    ]);
+    expect(chatHeaderRows(['popout', 'viewers'])).toEqual([
+      'platforms', 'look', 'popout', 'viewers', 'pinned', 'translate', 'search',
+    ]);
+    expect(chatHeaderRows([])).toHaveLength(7);
   });
 
   it('shares a capsule between neighbours of one kind', () => {
-    expect(chatHeaderGroups(['platforms', 'filter', 'menu', 'viewers', 'uptime', 'pinned'])).toEqual([
+    expect(chatHeaderGroups(['platforms', 'look', 'search', 'viewers', 'uptime', 'pinned', 'menu'])).toEqual([
       { key: 'platforms', kind: 'own', widgets: ['platforms'] },
-      { key: 'buttons-0', kind: 'buttons', widgets: ['filter', 'menu'] },
+      { key: 'buttons-0', kind: 'buttons', widgets: ['look', 'search'] },
       { key: 'numbers-0', kind: 'numbers', widgets: ['viewers', 'uptime'] },
-      { key: 'buttons-1', kind: 'buttons', widgets: ['pinned'] },
+      { key: 'buttons-1', kind: 'buttons', widgets: ['pinned', 'menu'] },
     ]);
   });
 
   it('puts viewers without a count among the buttons', () => {
-    expect(chatHeaderGroups(['filter', 'viewers', 'menu'], false).map((group) => group.widgets)).toEqual([
-      ['filter', 'viewers', 'menu'],
+    expect(chatHeaderGroups(['look', 'viewers', 'menu'], false).map((group) => group.widgets)).toEqual([
+      ['look', 'viewers', 'menu'],
     ]);
-  });
-
-  it('moves, adds and takes out', () => {
-    expect(placeChatHeaderWidget(['filter', 'viewers', 'menu'], 'menu', 0)).toEqual(['menu', 'filter', 'viewers']);
-    expect(placeChatHeaderWidget(['filter'], 'translate', 1)).toEqual(['filter', 'translate']);
-    expect(placeChatHeaderWidget(['filter', 'menu'], 'filter', null)).toEqual(['menu']);
-    expect(hiddenChatHeaderWidgets(DEFAULT_CHAT_HEADER)).toEqual([
-      'identity', 'profiles', 'filter', 'uptime', 'speed', 'drops', 'translate', 'search', 'textsize', 'dock', 'popout', 'float',
-    ]);
-  });
-
-  it('keeps in "Look and filter" only what has no button of its own', () => {
-    expect(lookWidgets(DEFAULT_CHAT_HEADER)).toEqual(['identity', 'profiles', 'filter']);
-    expect(lookWidgets(['look', 'filter', 'menu'])).toEqual(['identity', 'profiles']);
-  });
-
-  it('adds a piece beside its own kind and before More', () => {
-    expect(addChatHeaderWidget(['filter', 'viewers', 'menu'], 'speed')).toEqual(['filter', 'viewers', 'speed', 'menu']);
-    expect(addChatHeaderWidget(['filter', 'viewers', 'menu'], 'search')).toEqual(['filter', 'search', 'viewers', 'menu']);
-    expect(addChatHeaderWidget(['viewers', 'menu'], 'drops')).toEqual(['viewers', 'drops', 'menu']);
-    expect(addChatHeaderWidget(['filter'], 'menu')).toEqual(['filter', 'menu']);
-    expect(addChatHeaderWidget([], 'menu')).toEqual(['menu']);
   });
 });

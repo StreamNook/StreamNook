@@ -2444,23 +2444,21 @@
   {
    "page": "chat",
    "section": "Chat Header",
-   "title": "What it shows",
+   "title": "Show the bar",
    "paths": [
     "chat_header"
    ],
    "nested": false,
    "logo": null,
-   "detail": "Pick what the bar above chat shows and in what order, or hide it all: viewers, live time, chat speed, drops, search, text size, filters, translate and more.",
+   "detail": "Show or hide the bar above chat, and choose what is on it and in what order: linked chats, look and filter, viewers, pinned message, translate, search and pop out.",
    "aliases": [
     "chat header",
     "hide chat header",
     "stream chat title",
     "chat toolbar",
     "chat widgets",
-    "chat speed",
-    "messages per minute",
-    "text size button",
-    "search button"
+    "search button",
+    "pop out button"
    ],
    "hidden_on_ios": true,
    "needs": "chat_dock"
