@@ -12,7 +12,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Activity, Check, Lock, ShieldCheck } from 'lucide-react';
-import { ArrowsDownUp, ChatText } from 'phosphor-react';
+import { ArrowLineLeft, ArrowsDownUp, Broadcast, Browsers, ChatText, House } from 'phosphor-react';
 import { Tooltip } from '../ui/Tooltip';
 import { Toggle } from '../ui/Toggle';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
@@ -169,6 +169,36 @@ export interface ViewPanels {
   onToggleActivity: () => void;
 }
 
+/** One thing to do with the window, for a title bar too narrow for its button. */
+export interface ViewAction {
+  id: 'main' | 'restore' | 'window' | 'live';
+  label: string;
+  detail: string;
+  onPick: () => void;
+}
+
+const ACTION_ICON: Record<ViewAction['id'], ReactNode> = {
+  main: <House size={17} aria-hidden />,
+  restore: <ArrowLineLeft size={17} aria-hidden />,
+  window: <Browsers size={17} aria-hidden />,
+  live: <Broadcast size={17} aria-hidden />,
+};
+
+function ActionButton({ action, onPick }: { action: ViewAction; onPick: () => void }) {
+  return (
+    <Tooltip content={action.detail} side="top" delay={400} describe>
+      <button
+        type="button"
+        onClick={onPick}
+        className="flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-textSecondary transition-colors hover:bg-white/[0.06] hover:text-textPrimary"
+      >
+        <span className="flex-shrink-0">{ACTION_ICON[action.id]}</span>
+        <span className="min-w-0 truncate">{action.label}</span>
+      </button>
+    </Tooltip>
+  );
+}
+
 export interface ViewModRoom {
   unread: number;
   mentions: number;
@@ -200,6 +230,8 @@ interface MultiChatViewPickerProps {
   /** Total live viewers, shown in the header when the title bar's own viewer
    *  count has no room (a narrow window); null hides it. */
   watching?: number | null;
+  /** Window actions the title bar has no room for. */
+  actions?: ViewAction[];
 }
 
 export default function MultiChatViewPicker({
@@ -215,6 +247,7 @@ export default function MultiChatViewPicker({
   splitTools,
   panels,
   watching = null,
+  actions,
 }: MultiChatViewPickerProps) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -300,8 +333,8 @@ export default function MultiChatViewPicker({
         <div
           role="dialog"
           aria-label="View"
-          className="glass-flyout fixed z-[1001] !p-2"
-          style={{ top: pos.top, left: pos.left, width: pos.width }}
+          className="glass-flyout fixed z-[1001] overflow-y-auto scrollbar-thin !p-2"
+          style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: `calc(100vh - ${pos.top + MENU_MARGIN}px)` }}
         >
           <div className="flex items-baseline justify-between px-2.5 pb-1 pt-1">
             <p className="text-[13px] font-semibold text-textPrimary">View</p>
@@ -449,6 +482,18 @@ export default function MultiChatViewPicker({
                 on={panels.activity}
                 onToggle={panels.onToggleActivity}
               />
+            </>
+          )}
+
+          {actions && actions.length > 0 && (
+            <>
+              <div className="mx-2.5 my-2 h-px bg-white/[0.06]" />
+              <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-textMuted">Window</p>
+              <div className="grid grid-cols-2 gap-0.5">
+                {actions.map((a) => (
+                  <ActionButton key={a.id} action={a} onPick={pick(a.onPick)} />
+                ))}
+              </div>
             </>
           )}
         </div>,

@@ -41,6 +41,8 @@ export interface MultiChatPaneProps {
    *  `pane:<entry key>` in a column, so a pane's pins and its open and folded
    *  cards survive a reorder and never share a key with a pane of the same chat. */
   surfaceId?: string;
+  /** The tab above already names this chat, so its header does not say it again. */
+  namedAbove?: boolean;
   profileId?: string | null;
   onProfileIdChange?: (id: string | null | undefined) => void;
   hideComposer?: boolean;
@@ -95,6 +97,7 @@ function TwitchChatPane({
   filterId,
   onFilterIdChange,
   surfaceId,
+  namedAbove,
   profileId,
   onProfileIdChange,
   hideComposer,
@@ -192,6 +195,7 @@ function TwitchChatPane({
       filterId={filterId}
       onFilterIdChange={onFilterIdChange}
       surfaceId={surfaceId}
+      namedAbove={namedAbove}
       profileId={profileId}
       onProfileIdChange={onProfileIdChange}
       hideComposer={hideComposer}
@@ -245,6 +249,7 @@ function ProviderViaChatWidget({
   filterId,
   onFilterIdChange,
   surfaceId,
+  namedAbove,
   profileId,
   onProfileIdChange,
   hideComposer,
@@ -334,6 +339,7 @@ function ProviderViaChatWidget({
       filterId={filterId}
       onFilterIdChange={onFilterIdChange}
       surfaceId={surfaceId}
+      namedAbove={namedAbove}
       profileId={profileId}
       onProfileIdChange={onProfileIdChange}
       hideComposer={hideComposer}

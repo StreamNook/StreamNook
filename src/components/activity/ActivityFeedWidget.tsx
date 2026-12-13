@@ -16,6 +16,7 @@ import { ProviderLogo } from '../ProviderLogo';
 import { parseKey } from '../../utils/providerKey';
 import { CURRENCY_OPTIONS, symbolToCode, convert, formatMoney, preloadRates } from '../../services/currencyService';
 import { Coins, SlidersHorizontal, Check } from 'lucide-react';
+import { CaretDown, CaretUp } from 'phosphor-react';
 import { createPortal } from 'react-dom';
 import { Tooltip } from '../ui/Tooltip';
 import type { ActivityEvent, ActivityKind } from '../../types/activity';
@@ -289,6 +290,9 @@ interface ActivityFeedWidgetProps {
   currentKey?: string | null;
   // Blended mode (one streamer across platforms) forces the combined scope.
   blended?: boolean;
+  // One line with the latest event instead of the feed; nothing at all until something happens.
+  folded?: boolean;
+  onFoldedChange?: (folded: boolean) => void;
   // Composite key + bare login -> display name, for the per-row source label.
   sources?: Record<string, string>;
 }
@@ -545,10 +549,68 @@ const ActivityRow = memo(function ActivityRow({
   );
 });
 
+/** The feed folded to one line: the latest event and how many there were. */
+function FoldedActivity({
+  latest,
+  count,
+  targetCurrency,
+  badgeRank,
+  onOpen,
+}: {
+  latest: ActivityEvent | null;
+  count: number;
+  targetCurrency: string;
+  badgeRank: BadgeOrderRank;
+  onOpen: () => void;
+}) {
+  const gifted = latest && (latest.kind === 'giftbomb' || latest.kind === 'subgift') ? (latest.gift_count ?? 1) : 0;
+  const said = !latest
+    ? ''
+    : gifted > 0
+      ? `${gifted} ${gifted === 1 ? 'sub' : 'subs'}`
+      : statPill(latest, targetCurrency) || detailFor(latest);
+  return (
+    <AnimatePresence initial={false}>
+      {latest && (
+        <motion.button
+          key="folded-activity"
+          type="button"
+          onClick={onOpen}
+          aria-expanded={false}
+          aria-label={`Activity: ${count} new. Open the feed`}
+          data-activity-folded=""
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: 34, opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          className="group flex w-full items-center gap-2 overflow-hidden border-t border-borderSubtle bg-background px-3 text-left text-[12.5px] transition-colors hover:bg-textPrimary/[0.04]"
+        >
+          <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: colorForKind(latest.kind) }} />
+          <motion.span
+            key={latest.id}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2 }}
+            className="flex min-w-0 flex-1 items-center gap-1.5"
+          >
+            <ActorIdentity e={latest} badgeRank={badgeRank} />
+            <span className="shrink-0 text-textMuted">{gifted > 0 ? 'gifted' : labelForKind(latest.kind)}</span>
+            {said && <span className="min-w-0 truncate font-semibold text-textPrimary">{said}</span>}
+          </motion.span>
+          {count > 1 && <span className="shrink-0 text-[11.5px] tabular-nums text-textMuted">{count} new</span>}
+          <CaretUp size={12} weight="bold" aria-hidden className="shrink-0 text-textMuted transition-colors group-hover:text-textPrimary" />
+        </motion.button>
+      )}
+    </AnimatePresence>
+  );
+}
+
 export const ActivityFeedWidget = memo(function ActivityFeedWidget({
   activeKeys,
   currentKey,
   blended,
+  folded = false,
+  onFoldedChange,
   sources,
 }: ActivityFeedWidgetProps) {
   const events = useActivityStore((s) => s.events);
@@ -638,10 +700,40 @@ export const ActivityFeedWidget = memo(function ActivityFeedWidget({
     if (el && el.scrollTop <= TOP_STICK_PX) el.scrollTop = 0;
   }, [visible.length]);
 
+  // Folded, only what happened since this window opened counts: yesterday's subs are
+  // history, not news.
+  const [openedAt] = useState(() => Date.now());
+  const fresh = folded ? visible.filter((e) => Date.parse(e.timestamp) >= openedAt) : [];
+  if (folded) {
+    return (
+      <FoldedActivity
+        latest={fresh[0] ?? null}
+        count={fresh.length}
+        targetCurrency={targetCurrency}
+        badgeRank={badgeRank}
+        onOpen={() => onFoldedChange?.(false)}
+      />
+    );
+  }
+
   return (
     <div className="flex h-full flex-col bg-background">
       <div className="flex items-center gap-3 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-textMuted">
-        <span>Activity</span>
+        {onFoldedChange ? (
+          <Tooltip content="Fold to one line">
+            <button
+              type="button"
+              onClick={() => onFoldedChange(true)}
+              aria-expanded
+              className="-ml-1 flex items-center gap-1.5 rounded px-1 uppercase tracking-wide transition-colors hover:text-textPrimary"
+            >
+              <CaretDown size={12} weight="bold" aria-hidden />
+              Activity
+            </button>
+          </Tooltip>
+        ) : (
+          <span>Activity</span>
+        )}
         {showScopeToggle && (
           <div className="flex items-center gap-2">
             <FilterChip active={scope === 'combined'} onClick={() => setScope('combined')}>

@@ -14,7 +14,7 @@
 // re-launches. `channel`+`channelId` seed the window when first opened from a
 // "Pop out chat" action; once persisted state exists it takes precedence.
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
@@ -76,7 +76,7 @@ import { sanitizePersistedChannelProfile } from '../../utils/chatProfiles';
 import { sectionIdFromLabel } from '../settings/sectionId';
 import MultiChatToasts from './MultiChatToasts';
 import ViewerCounter from './ViewerCounter';
-import MultiChatViewPicker, { type MultiChatView, type ViewModRoom, type ViewSplitTools } from './MultiChatViewPicker';
+import MultiChatViewPicker, { type MultiChatView, type ViewAction, type ViewModRoom, type ViewSplitTools } from './MultiChatViewPicker';
 import type { ExternalReplyTarget } from '../ChatWidget';
 import {
   deriveVisibleSplitPanes,
@@ -267,6 +267,8 @@ interface PersistedWindowState {
   activityHeight?: number;
   /** Whether the activity-feed pane is shown. */
   showActivityFeed?: boolean;
+  /** The activity feed is its one-line bar (which draws nothing until something happens). */
+  activityFolded?: boolean;
   /** Whether the merged "blended" chat view is active. */
   isBlendedMode?: boolean;
   /** Whether the mentions feed (every open source, mentions/replies/highlights
@@ -396,6 +398,10 @@ function loadPersistedState(windowId: string | null): PersistedWindowState | nul
           typeof (parsed as any).showActivityFeed === 'boolean'
             ? (parsed as any).showActivityFeed
             : undefined,
+        activityFolded:
+          typeof (parsed as any).activityFolded === 'boolean'
+            ? (parsed as any).activityFolded
+            : undefined,
         isBlendedMode:
           typeof (parsed as any).isBlendedMode === 'boolean'
             ? (parsed as any).isBlendedMode
@@ -424,6 +430,7 @@ function persistState(
   modLogsHeight: number,
   activityHeight: number,
   showActivityFeed: boolean,
+  activityFolded: boolean,
   isBlendedMode: boolean,
   isMentionsMode: boolean,
   layoutTree: SplitNode | null,
@@ -439,6 +446,7 @@ function persistState(
       modLogsHeight,
       activityHeight,
       showActivityFeed,
+      activityFolded,
       isBlendedMode,
       isMentionsMode,
       layoutTree,
@@ -553,14 +561,15 @@ export default function MultiChatWindow() {
     const layoutMode: LayoutMode = persisted?.layoutMode ?? 1;
     const showModLogs = persisted?.showModLogs ?? false;
     const modLogsHeight = clampModLogsHeight(persisted?.modLogsHeight ?? DEFAULT_MOD_LOGS_HEIGHT);
-    // First run (no saved window state): default the activity feed ON at ~a quarter
-    // of the window, so a brand-new streamer sees their follows/gifts/subs without
-    // hunting for the toggle. Returning users keep whatever they last chose.
+    // First run (no saved window state): the activity feed is on, folded to one line
+    // that appears with the first follow, gift or sub; opened, it takes a quarter of
+    // the window. Returning users keep whatever they last chose.
     const firstTime = !persisted;
     const activityHeight = clampModLogsHeight(
       persisted?.activityHeight ?? (firstTime ? Math.round(window.innerHeight * 0.25) : DEFAULT_ACTIVITY_HEIGHT),
     );
     const showActivityFeed = persisted?.showActivityFeed ?? firstTime;
+    const activityFolded = persisted?.activityFolded ?? true;
     // Restore blended mode only on a pure reopen — a `replace` seed (popping out
     // MultiNook tiles) is asking for a fresh split layout, not the merged feed.
     const isBlendedMode = params.replace ? false : (persisted?.isBlendedMode ?? false);
@@ -610,6 +619,7 @@ export default function MultiChatWindow() {
         modLogsHeight,
         activityHeight,
         showActivityFeed,
+        activityFolded,
         isBlendedMode,
         isMentionsMode,
         layoutTree,
@@ -625,6 +635,7 @@ export default function MultiChatWindow() {
       modLogsHeight,
       activityHeight,
       showActivityFeed,
+      activityFolded,
       isBlendedMode,
       isMentionsMode,
       layoutTree,
@@ -731,6 +742,14 @@ export default function MultiChatWindow() {
   // Activity feed pane (subs, raids, gifts, hearts across this window's sources).
   // MultiChat-only; it reads a separate store and never affects normal chat.
   const [showActivityFeed, setShowActivityFeed] = useState<boolean>(initial.showActivityFeed);
+  const [activityFolded, setActivityFolded] = useState<boolean>(initial.activityFolded);
+  const activityOpen = showActivityFeed && !activityFolded;
+  // The button shows the whole feed or puts it away; the feed's own chevron folds it
+  // to its one line instead.
+  const toggleActivity = useCallback(() => {
+    setShowActivityFeed(!activityOpen);
+    setActivityFolded(false);
+  }, [activityOpen]);
   // User pref: keep the activity + mod-log panes collecting (and holding their data
   // in memory) while closed, vs freeing them on close.
   const [keepPanesCollecting, setKeepPanesCollecting] = useState<boolean>(loadKeepPanesCollecting);
@@ -986,6 +1005,7 @@ export default function MultiChatWindow() {
       modLogsHeight,
       activityHeight,
       showActivityFeed,
+      activityFolded,
       isBlendedMode,
       isMentionsMode,
       layoutTree,
@@ -999,6 +1019,7 @@ export default function MultiChatWindow() {
     modLogsHeight,
     activityHeight,
     showActivityFeed,
+    activityFolded,
     isBlendedMode,
     isMentionsMode,
     layoutTree,
@@ -2131,6 +2152,7 @@ export default function MultiChatWindow() {
       setIsBlendedMode(true);
       setModsMode(false);
       if (typeof profile.showActivityFeed === 'boolean') setShowActivityFeed(profile.showActivityFeed);
+      setActivityFolded(false);
       if (typeof profile.showModLogs === 'boolean') setShowModLogs(profile.showModLogs);
       void hideMainApp();
       setLive(true);
@@ -2147,6 +2169,7 @@ export default function MultiChatWindow() {
   // Either way, drop to the standalone MultiChat surface.
   const startGoLiveSetup = useCallback(() => {
     goLiveEngagedRef.current = true;
+    setActivityFolded(false);
     setLive(true);
     if (channels.length > 0) {
       saveGoLive();
@@ -2317,6 +2340,94 @@ export default function MultiChatWindow() {
     [isBlendedMode, channels, selectChannel],
   );
 
+  // One chat and not live: its tab moves into the title bar and the row under it goes.
+  // With Go Live on, the row stays for its red switch.
+  const soloBar = channels.length === 1 && !live;
+  const soloMenuActions: ViewAction[] = [
+    { id: 'main', label: 'Open main app', detail: 'Brings the StreamNook window forward', onPick: () => void showMainApp() },
+    {
+      id: 'restore',
+      label: 'Watch in main app',
+      detail: 'Moves this chat there and closes this window',
+      onPick: () =>
+        void (async () => {
+          if (channels.length !== 1) return;
+          await watchInMain(channels[0]);
+          await closeWindow();
+        })(),
+    },
+    { id: 'window', label: 'New window', detail: 'Another MultiChat window. Splitting this one uses less memory', onPick: () => void openMultiChatWindow({ newWindow: true }) },
+    {
+      id: 'live',
+      label: 'Go Live',
+      detail: goLiveExists ? 'Load my sources and close the main app' : 'Set up the chats you stream with',
+      onPick: goLiveExists ? applyGoLive : startGoLiveSetup,
+    },
+  ];
+  const tabStrip = (
+    <TabStrip
+      inTitleBar={soloBar}
+      channels={channels}
+      liveByKey={sourceLive.byKey}
+      active={activeKey}
+      visibleSet={visibleSet}
+      layoutMode={layoutMode}
+      isBlendedMode={isBlendedMode}
+      isChatHidden={modsMode || isMentionsMode}
+      onSelect={selectChannel}
+      onRemove={removeChannel}
+      onWatchInMain={async (key) => {
+        const entry = channels.find((c) => entryKey(c) === key);
+        if (!entry) return;
+        await watchInMain(entry);
+        // Drop the tab — main now owns this channel. Popout's auto-hide-main
+        // event won't suppress main's chat anymore for it.
+        removeChannel(key);
+      }}
+      onMoveToNewWindow={async (key) => {
+        const entry = channels.find((c) => entryKey(c) === key);
+        if (!entry || (entry.provider ?? 'twitch') !== 'twitch') return;
+        await openMultiChatWindow({
+          newWindow: true,
+          channel: entry.channel,
+          channelId: entry.channelId ?? undefined,
+          channelName: entry.channelName,
+        });
+        removeChannel(key);
+      }}
+      onNewWindow={() => void openMultiChatWindow({ newWindow: true })}
+      onReorder={(source, target) => {
+        setChannels((prev) => {
+          const fromIdx = prev.findIndex((c) => entryKey(c) === source);
+          const toIdx = prev.findIndex((c) => entryKey(c) === target);
+          if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return prev;
+          const next = [...prev];
+          const [moved] = next.splice(fromIdx, 1);
+          // Insert before the target's new index. After splicing the source
+          // out, the target's index shifts left by 1 if source was earlier
+          // in the list — compensate so the drop lands where the user
+          // visually aimed.
+          const insertAt = fromIdx < toIdx ? toIdx - 1 : toIdx;
+          next.splice(insertAt, 0, moved);
+          return next;
+        });
+      }}
+      onAddClick={() => {
+        setShowAdd(true);
+        setAddError(null);
+      }}
+      goLiveHasProfile={goLiveExists}
+      goLiveCanSave={channels.length > 0}
+      goLiveLive={live}
+      goLiveOpenChannels={channels}
+      onGoLiveLoad={applyGoLive}
+      onGoLiveSave={saveGoLive}
+      onGoLiveProfileChanged={refreshGoLive}
+      onGoLiveStartSetup={startGoLiveSetup}
+      onGoLiveExit={exitLive}
+    />
+  );
+
   return (
     <ManageProfilesProvider onManageProfiles={openProfilesSettings}>
     <div className="flex h-screen flex-col bg-background text-textPrimary">
@@ -2409,8 +2520,10 @@ export default function MultiChatWindow() {
         }}
         showModLogs={showModLogs}
         onToggleModLogs={() => setShowModLogs((v) => !v)}
-        showActivityFeed={showActivityFeed}
-        onToggleActivityFeed={() => setShowActivityFeed((v) => !v)}
+        showActivityFeed={activityOpen}
+        onToggleActivityFeed={toggleActivity}
+        tabs={soloBar ? tabStrip : undefined}
+        menuActions={soloBar ? soloMenuActions : undefined}
         onOpenMainApp={showMainApp}
         liveStats={sourceLive.stats}
       />
@@ -2424,66 +2537,7 @@ export default function MultiChatWindow() {
         keepPanesCollecting={keepPanesCollecting}
         onKeepPanesCollectingChange={updateKeepPanesCollecting}
       />
-      <TabStrip
-        channels={channels}
-        liveByKey={sourceLive.byKey}
-        active={activeKey}
-        visibleSet={visibleSet}
-        layoutMode={layoutMode}
-        isBlendedMode={isBlendedMode}
-        isChatHidden={modsMode || isMentionsMode}
-        onSelect={selectChannel}
-        onRemove={removeChannel}
-        onWatchInMain={async (key) => {
-          const entry = channels.find((c) => entryKey(c) === key);
-          if (!entry) return;
-          await watchInMain(entry);
-          // Drop the tab — main now owns this channel. Popout's auto-hide-main
-          // event won't suppress main's chat anymore for it.
-          removeChannel(key);
-        }}
-        onMoveToNewWindow={async (key) => {
-          const entry = channels.find((c) => entryKey(c) === key);
-          if (!entry || (entry.provider ?? 'twitch') !== 'twitch') return;
-          await openMultiChatWindow({
-            newWindow: true,
-            channel: entry.channel,
-            channelId: entry.channelId ?? undefined,
-            channelName: entry.channelName,
-          });
-          removeChannel(key);
-        }}
-        onNewWindow={() => void openMultiChatWindow({ newWindow: true })}
-        onReorder={(source, target) => {
-          setChannels((prev) => {
-            const fromIdx = prev.findIndex((c) => entryKey(c) === source);
-            const toIdx = prev.findIndex((c) => entryKey(c) === target);
-            if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return prev;
-            const next = [...prev];
-            const [moved] = next.splice(fromIdx, 1);
-            // Insert before the target's new index. After splicing the source
-            // out, the target's index shifts left by 1 if source was earlier
-            // in the list — compensate so the drop lands where the user
-            // visually aimed.
-            const insertAt = fromIdx < toIdx ? toIdx - 1 : toIdx;
-            next.splice(insertAt, 0, moved);
-            return next;
-          });
-        }}
-        onAddClick={() => {
-          setShowAdd(true);
-          setAddError(null);
-        }}
-        goLiveHasProfile={goLiveExists}
-        goLiveCanSave={channels.length > 0}
-        goLiveLive={live}
-        goLiveOpenChannels={channels}
-        onGoLiveLoad={applyGoLive}
-        onGoLiveSave={saveGoLive}
-        onGoLiveProfileChanged={refreshGoLive}
-        onGoLiveStartSetup={startGoLiveSetup}
-        onGoLiveExit={exitLive}
-      />
+      {!soloBar && tabStrip}
       <AnimatePresence initial={false}>
         {showAdd && (
           <motion.div
@@ -2805,6 +2859,7 @@ export default function MultiChatWindow() {
                         provider={entry.provider}
                         isActive={isSplitMode && sharedInputActive ? isTargetPane : paneKey === activeKey}
                         surfaceId={`pane:${paneKey}`}
+                        namedAbove={!isSplitMode}
                         filterId={entry.filterId ?? null}
                         onFilterIdChange={(id) => {
                           setChannels((prev) =>
@@ -2886,18 +2941,20 @@ export default function MultiChatWindow() {
         {showActivityFeed && channels.length > 0 && (
           <div
             className="flex flex-shrink-0 flex-col overflow-hidden"
-            style={{ height: activityHeight }}
+            style={activityOpen ? { height: activityHeight } : undefined}
           >
-            <Tooltip content="Drag to resize activity">
+            {activityOpen && <Tooltip content="Drag to resize activity">
               <div
                 onMouseDown={startActivityResize}
                 className="group flex h-1 w-full flex-shrink-0 cursor-ns-resize items-center justify-center"
               >
                 <div className="h-px w-full bg-borderLight transition-colors group-hover:bg-accent" />
               </div>
-            </Tooltip>
+            </Tooltip>}
             <div className="min-h-0 flex-1 overflow-hidden">
               <ActivityFeedWidget
+                folded={!activityOpen}
+                onFoldedChange={setActivityFolded}
                 activeKeys={activityKeys}
                 currentKey={activeKey}
                 blended={isBlendedMode}
@@ -3223,6 +3280,11 @@ interface TitleBarProps {
   onToggleActivityFeed: () => void;
   onOpenMainApp: () => void;
   liveStats: SourceLive[];
+  /** One chat open: its tab and the add button sit here, in place of the heading and
+   *  of a whole row under this bar that held one tab. */
+  tabs?: ReactNode;
+  /** What a narrow window with its tab in this bar has no room for, for the View menu. */
+  menuActions?: ViewAction[];
 }
 
 function TitleBar({
@@ -3249,6 +3311,8 @@ function TitleBar({
   onToggleActivityFeed,
   onOpenMainApp,
   liveStats,
+  tabs,
+  menuActions,
 }: TitleBarProps) {
   // Track maximized state so the corner-control icon swaps between
   // CornersOut (maximize) and CornersIn (restore) — same behavior as
@@ -3258,6 +3322,8 @@ function TitleBar({
   const compact = width < COMPACT_TITLE_BAR_BELOW;
   // Only while the View menu is there to carry it instead.
   const viewersInMenu = compact && canSplit;
+  // The tab needs the room the window actions would take; they are in the menu.
+  const actionsInMenu = compact && !!tabs;
   const watching = totalViewers(liveStats);
   const anyLive = liveStats.some((s) => s.isLive);
   useEffect(() => {
@@ -3297,17 +3363,18 @@ function TitleBar({
           controls on the right always stay inside it. */}
       <div
         data-tauri-drag-region
-        className="pointer-events-none flex min-w-0 items-center gap-2"
+        className={`flex min-w-0 items-center gap-2 ${tabs ? '' : 'pointer-events-none'}`}
       >
-        <img
+        {!actionsInMenu && <img
           src={streamNookLogoUrl}
           alt="StreamNook"
           className="h-4 w-4 flex-shrink-0 object-contain"
           draggable={false}
-        />
+        />}
+        {tabs}
         {/* A narrow window has room for a letter or two of it, and the active
             tab right below already names the chat. */}
-        {!(compact && canSplit) && (
+        {!tabs && !(compact && canSplit) && (
           <span className="truncate text-xs font-semibold tracking-wide text-textSecondary">
             {heading}
           </span>
@@ -3316,14 +3383,15 @@ function TitleBar({
 
       {/* min-w-0: a viewer count wider than expected gives way here instead of
           pushing the window's buttons out of the window. */}
-      <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center justify-center overflow-hidden px-2">
-        {!viewersInMenu && <ViewerCounter stats={liveStats} />}
+      <div data-tauri-drag-region className={`flex min-w-0 flex-1 items-center justify-center overflow-hidden ${actionsInMenu ? 'basis-0 shrink-[999]' : 'px-2'}`}>
+        {/* With one chat open its own header, right below, has the count. */}
+        {!viewersInMenu && !tabs && <ViewerCounter stats={liveStats} />}
       </div>
 
       {/* One View menu instead of a row of seven toggles: the row did not fit a
           new window's 402 px and pushed the window's own buttons out of it. */}
       {canSplit && (
-        <div className="mr-2 flex-shrink-0">
+        <div className={`flex-shrink-0 ${actionsInMenu ? 'ml-1.5 mr-1' : 'mr-2'}`}>
           <MultiChatViewPicker
             view={view}
             columns={layoutMode === 1 ? 2 : layoutMode}
@@ -3336,6 +3404,7 @@ function TitleBar({
             modRoom={modRoom}
             splitTools={splitTools}
             watching={viewersInMenu && anyLive ? watching : null}
+            actions={actionsInMenu ? menuActions : undefined}
             panels={
               compact
                 ? {
@@ -3350,7 +3419,7 @@ function TitleBar({
         </div>
       )}
 
-      <div className="flex flex-shrink-0 items-center gap-2" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+      <div className={`flex flex-shrink-0 items-center ${actionsInMenu ? 'gap-0.5' : 'gap-2'}`} style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
         {/* Grouped action icons, wearing the same chrome glaze as the core app's
             title bar so the popout reads as first-class chrome rather than a
             looser one-off.
@@ -3366,7 +3435,7 @@ function TitleBar({
             pair whenever it is hidden, which is most of the time. The divider is
             the same one the layout cluster above already uses. */}
         <div className="chrome-glaze chrome-glaze--flat titlebar-icon-group">
-          <Tooltip content="Open main app" delay={200}>
+          {!actionsInMenu && <Tooltip content="Open main app" delay={200}>
             <button
               type="button"
               onClick={onOpenMainApp}
@@ -3375,8 +3444,8 @@ function TitleBar({
             >
               <House size={17} />
             </button>
-          </Tooltip>
-          {canRestore && (
+          </Tooltip>}
+          {canRestore && !actionsInMenu && (
             <Tooltip content="Restore to main app" delay={200}>
               <button
                 type="button"
@@ -3388,7 +3457,7 @@ function TitleBar({
               </button>
             </Tooltip>
           )}
-          <span className="mx-0.5 h-4 w-px bg-borderSubtle" aria-hidden />
+          {!actionsInMenu && <span className="mx-0.5 h-4 w-px bg-borderSubtle" aria-hidden />}
           {/* On a narrow window these two live in the View menu instead. With
               no chat open there is no View menu, and nothing for them to show. */}
           {!(compact && canSplit) && (
@@ -3467,7 +3536,7 @@ function TitleBar({
             the core app so they read as window chrome rather than app actions.
             Same caption geometry as the main window: this is a real window with
             a real corner, and the two bars are the same 40px over the same px-3. */}
-        <div className="flex items-center titlebar-window-controls -mr-3">
+        <div className={`flex items-center titlebar-window-controls -mr-3 ${actionsInMenu ? '[&_.titlebar-window-btn]:!w-10' : ''}`}>
           <Tooltip content="Minimize" delay={200}>
             <button
               type="button"
@@ -3536,6 +3605,8 @@ interface TabStripProps {
   onGoLiveProfileChanged: () => void;
   onGoLiveStartSetup: () => void;
   onGoLiveExit: () => void;
+  /** The one chat's tab drawn inside the title bar instead of a row of its own. */
+  inTitleBar?: boolean;
 }
 
 interface TabContextMenuState {
@@ -3573,7 +3644,13 @@ function TabStrip({
   onGoLiveProfileChanged,
   onGoLiveStartSetup,
   onGoLiveExit,
+  inTitleBar = false,
 }: TabStripProps) {
+  const compact = useWindowWidth() < COMPACT_TITLE_BAR_BELOW;
+  // A narrow title bar has room for the tab and the add button; the rest is in
+  // the View menu.
+  const bare = inTitleBar && compact;
+  const barButton = inTitleBar ? 'h-[30px] w-[30px]' : 'h-8 w-8 portrait:h-9 portrait:w-9';
   const [contextMenu, setContextMenu] = useState<TabContextMenuState | null>(null);
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [isDraggingTab, setIsDraggingTab] = useState(false);
@@ -3589,11 +3666,95 @@ function TabStrip({
     return () => window.removeEventListener('keydown', onKey);
   }, [contextMenu]);
 
+  const tabs = (
+    <div className={`flex items-center gap-1.5 ${inTitleBar ? 'min-w-0' : 'min-w-max'}`}>
+    {channels.map((c) => {
+      // Provider-namespaced identity — bare `c.channel` collides when the
+      // same name is open on two providers (Twitch + Kick "TheBurntPeanut").
+      const key = entryKey(c);
+      // In tabs mode the single active tab is highlighted; in split mode
+      // every channel currently rendered as a column shows as active so
+      // the strip mirrors which channels are visible. Blended view focuses
+      // none of them — the feed is merged — so all tabs read as inactive.
+      const isActive =
+        isChatHidden || isBlendedMode
+          ? false
+          : layoutMode === 1
+            ? key === active
+            : visibleSet.has(key);
+      // In split mode all visible tabs are "seen" continuously; in tabs
+      // mode only the active tab is seen. Blended view shows every source's
+      // messages in the merged feed, so all are "seen" (no unread badges).
+      const isVisible =
+        isChatHidden
+          ? false
+          : isBlendedMode
+            ? true
+            : layoutMode === 1
+              ? key === active
+              : visibleSet.has(key);
+      return (
+        <TabButton
+          key={key}
+          entry={c}
+          live={liveByKey.get(key)}
+          isActive={isActive && !inTitleBar}
+          inTitleBar={inTitleBar}
+          isVisible={isVisible}
+          isDragOver={dragOver === key}
+          isDraggingTab={isDraggingTab}
+          contextMenuOpen={contextMenu !== null}
+          onSelect={() => onSelect(key)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setContextMenu({ channel: key, x: e.clientX, y: e.clientY });
+          }}
+          onRemove={() => onRemove(key)}
+          onDragStart={(e) => {
+            setIsDraggingTab(true);
+            e.dataTransfer.setData('application/multichat-tab', key);
+            e.dataTransfer.effectAllowed = 'move';
+          }}
+          onDragEnd={() => {
+            setIsDraggingTab(false);
+            setDragOver(null);
+          }}
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes('application/multichat-tab')) {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'move';
+              setDragOver(key);
+            }
+          }}
+          onDragLeave={() => {
+            setDragOver((prev) => (prev === key ? null : prev));
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            const source = e.dataTransfer.getData('application/multichat-tab');
+            setIsDraggingTab(false);
+            setDragOver(null);
+            if (source && source !== key) onReorder(source, key);
+          }}
+        />
+      );
+    })}
+    </div>
+  );
+
   return (
-    <div className="flex flex-shrink-0 items-center gap-2 border-b border-borderSubtle bg-glass/30 px-3 py-2.5 portrait:py-3.5 shadow-sm backdrop-blur-sm">
+    <div
+      data-tab-strip={inTitleBar ? 'title-bar' : 'row'}
+      className={
+        inTitleBar
+          ? 'flex min-w-0 items-center gap-1.5'
+          : 'flex flex-shrink-0 items-center gap-2 border-b border-borderSubtle bg-glass/30 px-3 py-2.5 portrait:py-3.5 shadow-sm backdrop-blur-sm'
+      }
+    >
       {/* Permanent, pinned-left Go Live control: one click loads the streamer's
           saved sources + filters (blended) and flips to a red "Live Chat". */}
-      <GoLiveControl
+      {!bare && <GoLiveControl
         hasProfile={goLiveHasProfile}
         canSave={goLiveCanSave}
         live={goLiveLive}
@@ -3603,94 +3764,22 @@ function TabStrip({
         onProfileChanged={onGoLiveProfileChanged}
         onStartSetup={onGoLiveStartSetup}
         onExitLive={onGoLiveExit}
-      />
-      <div className="h-5 w-px flex-shrink-0 bg-borderSubtle" aria-hidden />
+      />}
+      {!inTitleBar && <div className="h-5 w-px flex-shrink-0 bg-borderSubtle" aria-hidden />}
       {/* Only the tabs scroll. The new-window and add buttons sit outside the
           scroller, so a narrow window (a new one is 402 px) can't push "+" off
           its right edge. While the tabs fit, the buttons still follow the last
           tab, because the scroller takes only the width its tabs need. */}
-      <TabScroller activeKey={active} count={channels.length}>
-        <div className="flex min-w-max items-center gap-1.5">
-        {channels.map((c) => {
-          // Provider-namespaced identity — bare `c.channel` collides when the
-          // same name is open on two providers (Twitch + Kick "TheBurntPeanut").
-          const key = entryKey(c);
-          // In tabs mode the single active tab is highlighted; in split mode
-          // every channel currently rendered as a column shows as active so
-          // the strip mirrors which channels are visible. Blended view focuses
-          // none of them — the feed is merged — so all tabs read as inactive.
-          const isActive =
-            isChatHidden || isBlendedMode
-              ? false
-              : layoutMode === 1
-                ? key === active
-                : visibleSet.has(key);
-          // In split mode all visible tabs are "seen" continuously; in tabs
-          // mode only the active tab is seen. Blended view shows every source's
-          // messages in the merged feed, so all are "seen" (no unread badges).
-          const isVisible =
-            isChatHidden
-              ? false
-              : isBlendedMode
-                ? true
-                : layoutMode === 1
-                  ? key === active
-                  : visibleSet.has(key);
-          return (
-            <TabButton
-              key={key}
-              entry={c}
-              live={liveByKey.get(key)}
-              isActive={isActive}
-              isVisible={isVisible}
-              isDragOver={dragOver === key}
-              isDraggingTab={isDraggingTab}
-              contextMenuOpen={contextMenu !== null}
-              onSelect={() => onSelect(key)}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setContextMenu({ channel: key, x: e.clientX, y: e.clientY });
-              }}
-              onRemove={() => onRemove(key)}
-              onDragStart={(e) => {
-                setIsDraggingTab(true);
-                e.dataTransfer.setData('application/multichat-tab', key);
-                e.dataTransfer.effectAllowed = 'move';
-              }}
-              onDragEnd={() => {
-                setIsDraggingTab(false);
-                setDragOver(null);
-              }}
-              onDragOver={(e) => {
-                if (e.dataTransfer.types.includes('application/multichat-tab')) {
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = 'move';
-                  setDragOver(key);
-                }
-              }}
-              onDragLeave={() => {
-                setDragOver((prev) => (prev === key ? null : prev));
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                const source = e.dataTransfer.getData('application/multichat-tab');
-                setIsDraggingTab(false);
-                setDragOver(null);
-                if (source && source !== key) onReorder(source, key);
-              }}
-            />
-          );
-        })}
-        </div>
-      </TabScroller>
+      {inTitleBar ? tabs : (
+        <TabScroller activeKey={active} count={channels.length}>{tabs}</TabScroller>
+      )}
       <div className="flex flex-shrink-0 items-center gap-1.5">
-        <Tooltip content="New MultiChat window. Each window uses its own memory; splitting this one costs nothing extra." side="bottom">
+        {!bare && <Tooltip content="New MultiChat window. Each window uses its own memory; splitting this one costs nothing extra." side="bottom">
           <button
             type="button"
             onClick={onNewWindow}
             aria-label="New MultiChat window"
-            className="chrome-glaze chrome-glaze--flat chrome-glaze--control flex h-8 w-8 portrait:h-9 portrait:w-9 items-center justify-center text-textSecondary hover:text-accent"
+            className={`chrome-glaze chrome-glaze--flat chrome-glaze--control flex ${barButton} items-center justify-center text-textSecondary hover:text-accent`}
             style={{
               transition: 'color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease',
             }}
@@ -3700,12 +3789,12 @@ function TabStrip({
               <path d="M8 5V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-1" />
             </svg>
           </button>
-        </Tooltip>
+        </Tooltip>}
         <button
           type="button"
           onClick={onAddClick}
           aria-label="Add channel"
-          className="chrome-glaze chrome-glaze--flat chrome-glaze--control flex h-8 w-8 portrait:h-9 portrait:w-9 items-center justify-center text-textSecondary hover:text-accent"
+          className={`chrome-glaze chrome-glaze--flat chrome-glaze--control flex ${barButton} items-center justify-center text-textSecondary hover:text-accent`}
           // Same blur-compositing fix as the tabs: `--flat` has no live
           // backdrop-filter, and transition only cheap properties (never `all`).
           style={{
@@ -3755,6 +3844,9 @@ interface TabButtonProps {
   /** Undefined or not yet known: no dot and no live word. */
   live?: SourceLive;
   isActive: boolean;
+  /** The only chat, in the title bar: nothing to be active against, so it wears the
+   *  bar's glaze, and a long name gives way to the window's own buttons. */
+  inTitleBar?: boolean;
   isVisible: boolean;
   isDragOver: boolean;
   isDraggingTab: boolean;
@@ -3778,6 +3870,7 @@ function TabButton({
   entry,
   live,
   isActive,
+  inTitleBar = false,
   isVisible,
   isDragOver,
   isDraggingTab,
@@ -3811,7 +3904,8 @@ function TabButton({
   return (
     <div
       data-tab-key={entryKey(entry)}
-      className={`group relative transition-opacity ${
+      data-tauri-drag-region="false"
+      className={`group relative min-w-0 transition-opacity ${
         isDragOver ? 'opacity-60' : ''
       }`}
       // Drop target only — drag-source role is on the inner <button> below.
@@ -3848,7 +3942,9 @@ function TabButton({
         }}
         onClick={onSelect}
         onContextMenu={onContextMenu}
-        className={`relative flex items-center justify-center px-7 py-2 portrait:py-2.5 text-xs portrait:text-sm font-bold tracking-wide ${
+        className={`relative flex min-w-0 max-w-full items-center justify-center text-xs font-bold tracking-wide ${
+          inTitleBar ? 'h-[30px] pl-7 pr-[18px] !text-textPrimary' : 'px-7 py-2 portrait:py-2.5 portrait:text-sm'
+        } ${
           isActive
             ? `${ACCENT_BUTTON} !text-xs portrait:!text-sm font-extrabold`
             : 'chrome-glaze chrome-glaze--flat chrome-glaze--control text-textSecondary hover:text-textPrimary'
@@ -3884,7 +3980,9 @@ function TabButton({
             {unreadLabel}
           </span>
         )}
-        <span
+        {/* In the title bar the window's own close button is right there; the tab's
+            menu still has Close tab. */}
+        {!inTitleBar && <span
           role="button"
           aria-label={`Remove ${entry.channel}`}
           onMouseDown={(e) => e.stopPropagation()}
@@ -3904,7 +4002,7 @@ function TabButton({
             <line x1="1.5" y1="1.5" x2="6.5" y2="6.5" />
             <line x1="6.5" y1="1.5" x2="1.5" y2="6.5" />
           </svg>
-        </span>
+        </span>}
       </button>
       </MultiChatTabHover>
       {isDragOver && (

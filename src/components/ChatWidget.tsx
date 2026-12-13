@@ -396,6 +396,9 @@ export interface ChatWidgetProps {
    *  or `pane:<...>`. Absent: the main window's chat is `main-chat`, any other
    *  override is a pane of its own room. */
   surfaceId?: string;
+  /** The MultiChat tab above already names this chat: the header keeps its platform mark
+   *  and name out, and leads with the stream instead. */
+  namedAbove?: boolean;
   profileId?: string | null;
   onProfileIdChange?: (id: string | null | undefined) => void;
   hideComposer?: boolean;
@@ -1106,6 +1109,7 @@ const ChatWidgetInner = ({
   filterId: filterIdProp,
   onFilterIdChange,
   surfaceId: surfaceIdProp,
+  namedAbove = false,
   hideComposer = false,
   onExternalReply,
   onExternalInsertText,
@@ -6645,7 +6649,9 @@ const ChatWidgetInner = ({
     !isConnected && connectionStatus !== 'connecting'
       ? connectionWord
       : channelOverride && !isMainSurface
-        ? channelOverride.user_name || channelOverride.user_login || null
+        ? namedAbove
+          ? null
+          : channelOverride.user_name || channelOverride.user_login || null
         : isSharedChat && !sharedChatGroup
           ? t('chat-status-shared')
           : currentMediaType === 'offline_chat'
@@ -7008,7 +7014,7 @@ const ChatWidgetInner = ({
                 )}
                 {/* MultiChat panes: show which platform this chat is from, so split
                     columns are identifiable at a glance. */}
-                {channelOverride && !isMainSurface && (
+                {channelOverride && !isMainSurface && !namedAbove && (
                   <ProviderLogo provider={channelOverride.provider ?? 'twitch'} size={13} className="flex-shrink-0" />
                 )}
                 <AnimatePresence mode="wait" initial={false}>
@@ -7100,10 +7106,20 @@ const ChatWidgetInner = ({
                     Twitch's chat header carries neither. */}
                 {channelOverride && !isMainSurface && currentStream?.title && activeView !== 'modroom' && (
                   <Tooltip content={currentStream.title} side="bottom">
-                    <p className="min-w-0 flex-1 truncate text-[10px] font-normal leading-4 text-textMuted">
-                      {currentStream.game_name ? `${currentStream.game_name} · ` : ''}
-                      {currentStream.title}
-                    </p>
+                    {namedAbove ? (
+                      <p className="flex h-4 min-w-0 flex-1 flex-wrap gap-x-1.5 overflow-hidden text-[11.5px] leading-4 text-textMuted">
+                        {currentStream.game_name && (
+                          <span className="max-w-full truncate font-semibold text-textSecondary">{currentStream.game_name}</span>
+                        )}
+                        {/* With no room for a few words of it, the title wraps out of sight whole. */}
+                        <span className="min-w-[72px] flex-1 truncate">{currentStream.title}</span>
+                      </p>
+                    ) : (
+                      <p className="min-w-0 flex-1 truncate text-[10px] font-normal leading-4 text-textMuted">
+                        {currentStream.game_name ? `${currentStream.game_name} · ` : ''}
+                        {currentStream.title}
+                      </p>
+                    )}
                   </Tooltip>
                 )}
                 {!headerIsLed && headerGroups.slice(0, 1).map(renderHeaderGroup)}
