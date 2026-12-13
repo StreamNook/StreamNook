@@ -37,6 +37,7 @@ import {
   placeChatHeaderWidget,
   type ChatHeaderGroup,
   type ChatHeaderWidget,
+  lookWidgets,
 } from './chat/chatHeaderLayout';
 import { followLanguages } from '../stores/chatTranslationStore';
 import { passesProfileFilters } from '../utils/chatProfiles';
@@ -86,7 +87,7 @@ import type { ProviderId } from '../types/providers';
 import { useT } from '../i18n';
 import { chatConnectionStatus } from '../stores/chatConnectionStore';
 import { TUCK_CONCEAL_MS, TUCK_REVEAL_MS, useTuckReveal } from './multi-nook/tuckReveal';
-import { ArrowSquareOut, CaretDown, ChatCircle, Chats, Lightning, MagnifyingGlass, PaperPlaneTilt, PictureInPicture, PushPin, SidebarSimple, SquaresFour, Timer, Translate, UsersThree, WarningCircle, X, type Icon } from 'phosphor-react';
+import { ArrowSquareOut, CaretDown, ChatCircle, Chats, Lightning, MagnifyingGlass, PaperPlaneTilt, PictureInPicture, PushPin, SidebarSimple, SquaresFour, Timer, Translate, WarningCircle, X, type Icon } from 'phosphor-react';
 import {
   extractComposerEmotes,
   isRealMessageId,
@@ -99,6 +100,9 @@ import {
 import { COMPOSER_STRIP, COMPOSER_STRIP_STYLE } from './ui/glazeButtons';
 import { ChatDockPanel, ChatDockSwitcher, ChatDockTabs } from './chat/ChatDock';
 import { useDockSwitcherFloor } from '../hooks/useChatDock';
+import ChatViewButton from './chat/ChatViewButton';
+import type { PopoverControl } from './chat/usePopoverTrigger';
+import { LiveDot } from './ui/LiveDot';
 import ChatHeaderMenu, { type ChatHeaderMenuItem } from './chat/ChatHeaderMenu';
 import { dockChat, setDockPanelOpen, undockChat, useChatDockStore } from '../stores/chatDockStore';
 import {
@@ -326,17 +330,17 @@ function ViewersStat({
   count,
   open,
   onToggle,
-  iconSize = 13,
+  live,
 }: {
   count: number;
   open: boolean;
   /** Absent where there is no list to open. */
   onToggle?: () => void;
-  iconSize?: number;
+  live: boolean;
 }) {
   const body = (
     <>
-      <UsersThree size={iconSize} weight="fill" />
+      {live && <LiveDot />}
       {count.toLocaleString()}
     </>
   );
@@ -6475,7 +6479,32 @@ const ChatWidgetInner = ({
     );
   };
   const dropsInHeader = isTwitch && activeView === 'chat' && !headerTucked && headerLayout.includes('drops');
+  const lookPanel = (id: ChatHeaderWidget, control?: PopoverControl) =>
+    id === 'identity' ? (
+      <ChatIdentityPopover variant="header" control={control} />
+    ) : id === 'profiles' ? (
+      <ChatProfilePopover control={control} />
+    ) : (
+      <ChatFilterPopover
+        channelKey={panelChannelKey}
+        surfaceId={pinSurfaceId}
+        filterId={filterId}
+        onFilterIdChange={setFilterId}
+        control={control}
+      />
+    );
+  const canDressUp = isTwitch && isAuthenticated && Boolean(currentUser?.user_id);
+  const inLook = lookWidgets(headerLayout).filter((id) => id !== 'identity' || canDressUp);
   const headerWidgets: Partial<Record<ChatHeaderWidget, React.ReactNode>> = {
+    look: inLook.length > 0 && (
+      <ChatViewButton
+        widgets={inLook}
+        channelKey={panelChannelKey}
+        surfaceId={pinSurfaceId}
+        filterId={filterId}
+        panel={lookPanel}
+      />
+    ),
     // Which platforms this feed draws from, as one control with a switch per platform. A
     // switch drops that platform out of THIS streamer's feed, stored with the link in Rust;
     // the global switches belong to Settings.
@@ -6518,20 +6547,13 @@ const ChatWidgetInner = ({
         onClosePanel={() => setBlendPanel('closed')}
       />
     ),
-    identity: isTwitch && isAuthenticated && Boolean(currentUser?.user_id) && <ChatIdentityPopover variant="header" />,
-    profiles: <ChatProfilePopover />,
-    filter: (
-      <ChatFilterPopover
-        channelKey={panelChannelKey}
-        surfaceId={pinSurfaceId}
-        filterId={filterId}
-        onFilterIdChange={setFilterId}
-      />
-    ),
+    identity: canDressUp && lookPanel('identity'),
+    profiles: lookPanel('profiles'),
+    filter: lookPanel('filter'),
     viewers:
       !headerTucked &&
       (showViewerCount ? (
-        <ViewersStat count={viewerCount} open={activeView === 'viewers'} onToggle={viewersListButton} />
+        <ViewersStat count={viewerCount} open={activeView === 'viewers'} onToggle={viewersListButton} live={!knownOffline} />
       ) : knownOffline && viewerCount === null && !liveStartedAt ? (
         <Tooltip
           content={lastLiveAt ? `Last live ${new Date(lastLiveAt).toLocaleString()}` : 'Not streaming right now'}
@@ -6987,7 +7009,7 @@ const ChatWidgetInner = ({
                 {(showViewerCount || (showUptime && !hasPlayerBesideIt)) && (
                   <div className="chrome-glaze chrome-glaze--flat chat-header-stats !h-4 !gap-1.5 !px-1.5 !text-[10.5px]">
                     {showViewerCount && (
-                      <ViewersStat count={viewerCount} open={activeView === 'viewers'} onToggle={viewersListButton} iconSize={11} />
+                      <ViewersStat count={viewerCount} open={activeView === 'viewers'} onToggle={viewersListButton} live={!knownOffline} />
                     )}
                     {showViewerCount && showUptime && !hasPlayerBesideIt && <span className="chat-header-rule" aria-hidden />}
                     {showUptime && !hasPlayerBesideIt && <UptimeStat textRef={holdUptimeSpan} iconSize={11} />}

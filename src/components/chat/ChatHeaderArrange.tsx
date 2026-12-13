@@ -21,6 +21,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { motion } from 'framer-motion';
 import {
   ArrowSquareOut,
+  BookmarkSimple,
   DotsThree,
   Funnel,
   Gift,
@@ -34,12 +35,13 @@ import {
   TextAa,
   Timer,
   Translate,
-  UsersThree,
   LinkSimple,
   X,
   type Icon,
+  type IconProps,
 } from 'phosphor-react';
 import { useAppStore } from '../../stores/AppStore';
+import { LiveDot } from '../ui/LiveDot';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
 import { setSettingsFields } from '../../utils/settingsFields';
 import {
@@ -52,12 +54,13 @@ import {
   type ChatHeaderWidget,
 } from './chatHeaderLayout';
 
-const ICONS: Record<ChatHeaderWidget, Icon> = {
+const ICONS: Record<ChatHeaderWidget, Icon | ((props: IconProps) => React.ReactElement)> = {
   platforms: LinkSimple,
+  look: SlidersHorizontal,
   identity: Palette,
-  profiles: SlidersHorizontal,
+  profiles: BookmarkSimple,
   filter: Funnel,
-  viewers: UsersThree,
+  viewers: () => <LiveDot />,
   uptime: Timer,
   speed: Lightning,
   drops: Gift,

@@ -55,12 +55,12 @@ it('a press moves a piece in or out, at once and saved', async () => {
   await press('Show Live time');
   const shown = addChatHeaderWidget(DEFAULT_CHAT_HEADER, 'uptime');
   expect(tray('shown')).toEqual(shown);
-  await press('Hide Filter');
-  expect(tray('hidden')).toContain('filter');
+  await press('Hide Look and filter');
+  expect(tray('hidden')).toContain('look');
   expect(tray('hidden')).not.toContain('uptime');
   expect(saved()).toEqual([
     'set_settings_fields',
-    { changes: { chat_header: shown.filter((id) => id !== 'filter') } },
+    { changes: { chat_header: shown.filter((id) => id !== 'look') } },
   ]);
 });
 

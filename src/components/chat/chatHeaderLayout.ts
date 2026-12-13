@@ -2,6 +2,7 @@
 // list is an empty header. Nothing saved means the header StreamNook ships with.
 export const CHAT_HEADER_WIDGETS = {
   platforms: 'Linked chats',
+  look: 'Look and filter',
   identity: 'Name and badges',
   profiles: 'Chat profile',
   filter: 'Filter',
@@ -23,18 +24,23 @@ export type ChatHeaderWidget = keyof typeof CHAT_HEADER_WIDGETS;
 
 export const DEFAULT_CHAT_HEADER: readonly ChatHeaderWidget[] = [
   'platforms',
-  'identity',
-  'profiles',
-  'filter',
+  'look',
   'viewers',
   'pinned',
   'menu',
 ];
 
+/** What "Look and filter" holds, less any that stands on the bar by itself. */
+const LOOK_WIDGETS: readonly ChatHeaderWidget[] = ['identity', 'profiles', 'filter'];
+
+export const lookWidgets = (layout: readonly ChatHeaderWidget[]): ChatHeaderWidget[] =>
+  LOOK_WIDGETS.filter((id) => !layout.includes(id));
+
 /** Widgets of one kind that stand beside each other share a capsule. */
 type Kind = 'buttons' | 'numbers' | 'own';
 const KIND: Record<ChatHeaderWidget, Kind> = {
   platforms: 'own',
+  look: 'buttons',
   identity: 'buttons',
   profiles: 'buttons',
   filter: 'buttons',

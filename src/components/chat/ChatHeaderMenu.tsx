@@ -2,7 +2,7 @@
 // this chat, pop it out, float it over other apps) in words, behind one
 // button, so the header's always-visible buttons stay the ones used minute to
 // minute. Same glass panel, portal and dismissal as the app's Dropdown.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { DotsThree } from 'phosphor-react';
@@ -14,18 +14,38 @@ export interface ChatHeaderMenuItem {
   key: string;
   icon: ReactNode;
   label: string;
-  /** One short line under the label: what the action does. */
+  /** What the action does, for a row pointed at. */
   detail?: string;
+  /** At the row's end: what it is set to. */
+  note?: string;
   /** Shown as on (the chat is pinned, say). */
   active?: boolean;
   onSelect: () => void;
 }
 
-const MENU_WIDTH = 236;
+const MENU_WIDTH = 224;
 
-export default function ChatHeaderMenu({ items, onOpen }: { items: ChatHeaderMenuItem[]; onOpen?: () => void }) {
+export default function ChatHeaderMenu({
+  items,
+  onOpen,
+  label = 'More',
+  name = 'More chat actions',
+  icon = <DotsThree size={16} weight="bold" />,
+  lit = false,
+  buttonRef,
+}: {
+  items: ChatHeaderMenuItem[];
+  onOpen?: () => void;
+  label?: string;
+  name?: string;
+  icon?: ReactNode;
+  /** Something behind it is on. */
+  lit?: boolean;
+  buttonRef?: RefObject<HTMLButtonElement | null>;
+}) {
   const [open, setOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const ownRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = buttonRef ?? ownRef;
   const menuRef = useRef<HTMLDivElement>(null);
   const [style, setStyle] = useState<React.CSSProperties>({});
 
@@ -65,7 +85,7 @@ export default function ChatHeaderMenu({ items, onOpen }: { items: ChatHeaderMen
 
   return (
     <>
-      <Tooltip content="More" side="bottom" disabled={open} suppressPointerFocus>
+      <Tooltip content={label} side="bottom" disabled={open} suppressPointerFocus>
         <button
           ref={triggerRef}
           type="button"
@@ -77,12 +97,12 @@ export default function ChatHeaderMenu({ items, onOpen }: { items: ChatHeaderMen
             }
             setOpen((o) => !o);
           }}
-          className={`chat-header-btn ${open ? 'is-active' : ''}`}
-          aria-label="More chat actions"
+          className={`chat-header-btn ${open ? 'is-active' : lit ? '!text-accent-on-surface' : ''}`}
+          aria-label={name}
           aria-haspopup="menu"
           aria-expanded={open}
         >
-          <DotsThree size={16} weight="bold" />
+          {icon}
         </button>
       </Tooltip>
       {createPortal(
@@ -100,8 +120,8 @@ export default function ChatHeaderMenu({ items, onOpen }: { items: ChatHeaderMen
               className="glass-flyout rounded-xl"
             >
               {items.map((item) => (
+                <Tooltip key={item.key} content={item.detail} side="left" delay={500} disabled={!item.detail} suppressPointerFocus describe>
                 <button
-                  key={item.key}
                   type="button"
                   role="menuitem"
                   onClick={(e) => {
@@ -109,16 +129,15 @@ export default function ChatHeaderMenu({ items, onOpen }: { items: ChatHeaderMen
                     setOpen(false);
                     item.onSelect();
                   }}
-                  className="flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-white/[0.06]"
+                  className="flex h-8 w-full items-center gap-2.5 rounded-lg px-2 text-left transition-colors hover:bg-textPrimary/[0.07] focus-visible:bg-textPrimary/[0.07] focus-visible:outline-none"
                 >
-                  <span className={`mt-0.5 flex shrink-0 items-center ${item.active ? 'text-accent' : 'text-textSecondary'}`}>
+                  <span className={`grid w-[17px] shrink-0 place-items-center ${item.active ? 'text-accent' : 'text-textSecondary'}`}>
                     {item.icon}
                   </span>
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-sm text-textPrimary">{item.label}</span>
-                    {item.detail && <span className="text-[11px] leading-4 text-textMuted">{item.detail}</span>}
-                  </span>
+                  <span className="min-w-0 flex-1 truncate text-[13px] text-textPrimary">{item.label}</span>
+                  {item.note && <span className="max-w-[45%] shrink-0 truncate text-[12px] text-textSecondary">{item.note}</span>}
                 </button>
+                </Tooltip>
               ))}
             </motion.div>
           )}

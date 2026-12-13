@@ -7,6 +7,7 @@ import { switchActiveChatProfile } from '../../stores/chatProfileStore';
 import { getProfilesList, summarizeChatProfile } from '../../utils/chatProfiles';
 import { sectionIdFromLabel } from '../settings/sectionId';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { usePopoverTrigger, type PopoverControl } from './usePopoverTrigger';
 import { useTooltipStore } from '../../stores/TooltipStore';
 import { Tooltip } from '../ui/Tooltip';
 import { useChatProfileControl, useManageProfiles } from './chatProfileContextStore';
@@ -15,6 +16,8 @@ import { ChatProfileIconGlyph } from './ChatProfileIconGlyph';
 const POPOVER_WIDTH = 304;
 
 export interface ChatProfilePopoverProps {
+  /** Opened from another button, which it hangs from; it draws none of its own. */
+  control?: PopoverControl;
   variant?: 'header' | 'bar';
   onManageProfiles?: () => void;
 }
@@ -34,11 +37,11 @@ function computeCoords(el: HTMLElement | null): PopoverCoords {
 
 export default function ChatProfilePopover({
   variant = 'header',
+  control,
   onManageProfiles,
 }: ChatProfilePopoverProps) {
-  const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<PopoverCoords>({ top: 48, left: 8 });
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const { open, setOpen, triggerRef } = usePopoverTrigger(control, (from) => setCoords(computeCoords(from)));
   const popoverRef = useRef<HTMLDivElement>(null);
 
   const chatProfiles = useAppStore((s) => s.settings.chat_profiles);
@@ -198,7 +201,7 @@ export default function ChatProfilePopover({
 
   return (
     <>
-      {variant === 'header' ? (
+      {control ? null : variant === 'header' ? (
         <div className="chat-header-profile">
           {triggerButton}
         </div>

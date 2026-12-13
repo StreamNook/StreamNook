@@ -10,6 +10,7 @@ import {
   type RustLocalView,
 } from '../../stores/localChatViewStore';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { usePopoverTrigger, type PopoverControl } from './usePopoverTrigger';
 import { useTooltipStore } from '../../stores/TooltipStore';
 import { Tooltip } from '../ui/Tooltip';
 
@@ -23,6 +24,8 @@ const PRIMARY_PRESETS: readonly { view: RustLocalView; label: string; shortLabel
 ];
 
 export interface ChatFilterPopoverProps {
+  /** Opened from another button, which it hangs from; it draws none of its own. */
+  control?: PopoverControl;
   channelKey: string | null;
   surfaceId?: string | null;
   filterId: string | null;
@@ -49,10 +52,10 @@ export default function ChatFilterPopover({
   filterId,
   onFilterIdChange,
   variant = 'header',
+  control,
 }: ChatFilterPopoverProps) {
-  const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState<PopoverCoords>({ top: 48, left: 8 });
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const { open, setOpen, triggerRef } = usePopoverTrigger(control, (from) => setCoords(computeCoords(from)));
   const popoverRef = useRef<HTMLDivElement>(null);
 
   const activeViews = useActiveLocalViews(channelKey, surfaceId);
@@ -193,7 +196,7 @@ export default function ChatFilterPopover({
 
   return (
     <>
-      {variant === 'header' ? (
+      {control ? null : variant === 'header' ? (
         <div className="chat-header-filter">
           {triggerButton}
         </div>

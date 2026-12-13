@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_CHAT_HEADER,
+  lookWidgets,
   addChatHeaderWidget,
   chatHeaderGroups,
   chatHeaderLayout,
@@ -39,8 +40,13 @@ describe('the chat header layout', () => {
     expect(placeChatHeaderWidget(['filter'], 'translate', 1)).toEqual(['filter', 'translate']);
     expect(placeChatHeaderWidget(['filter', 'menu'], 'filter', null)).toEqual(['menu']);
     expect(hiddenChatHeaderWidgets(DEFAULT_CHAT_HEADER)).toEqual([
-      'uptime', 'speed', 'drops', 'translate', 'search', 'textsize', 'dock', 'popout', 'float',
+      'identity', 'profiles', 'filter', 'uptime', 'speed', 'drops', 'translate', 'search', 'textsize', 'dock', 'popout', 'float',
     ]);
+  });
+
+  it('keeps in "Look and filter" only what has no button of its own', () => {
+    expect(lookWidgets(DEFAULT_CHAT_HEADER)).toEqual(['identity', 'profiles', 'filter']);
+    expect(lookWidgets(['look', 'filter', 'menu'])).toEqual(['identity', 'profiles']);
   });
 
   it('adds a piece beside its own kind and before More', () => {

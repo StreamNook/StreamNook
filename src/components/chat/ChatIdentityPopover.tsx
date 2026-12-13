@@ -35,6 +35,7 @@ import { applyLocalCosmeticSelection } from '../../services/cosmeticsCache';
 import { computePaintStyle } from '../../services/seventvService';
 import { useNameColorAdjust } from '../../hooks/useNameColor';
 import { useOutsidePress } from '../../hooks/useOutsidePress';
+import { usePopoverTrigger, type PopoverControl } from './usePopoverTrigger';
 import { useTooltipStore } from '../../stores/TooltipStore';
 import { openProfileCustomizeInMain } from '../../utils/openProfileCustomizeInMain';
 import { Tooltip } from '../ui/Tooltip';
@@ -46,6 +47,8 @@ const LIGHT_WARN =
   '[html[data-theme-tone=light]_&]:text-[color-mix(in_srgb,var(--color-warning)_52%,black)]';
 
 export interface ChatIdentityPopoverProps {
+  /** Opened from another button, which it hangs from; it draws none of its own. */
+  control?: PopoverControl;
   variant?: 'header' | 'bar';
 }
 
@@ -63,15 +66,14 @@ function computeCoords(el: HTMLElement | null): PopoverCoords {
   return { top, left: Math.round(left) };
 }
 
-export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentityPopoverProps) {
-  const [open, setOpen] = useState(false);
+export default function ChatIdentityPopover({ variant = 'header', control }: ChatIdentityPopoverProps) {
   const [tab, setTab] = useState<'closet' | 'swap'>('closet');
   const [coords, setCoords] = useState<PopoverCoords>({ top: 48, left: 8 });
+  const { open, setOpen, triggerRef } = usePopoverTrigger(control, (from) => setCoords(computeCoords(from)));
   const [newLookName, setNewLookName] = useState('');
   const [saving, setSaving] = useState(false);
   const [swapQuery, setSwapQuery] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
   const currentUser = useAppStore((s) => s.currentUser);
@@ -386,7 +388,7 @@ export default function ChatIdentityPopover({ variant = 'header' }: ChatIdentity
 
   return (
     <>
-      {variant === 'header' ? (
+      {control ? null : variant === 'header' ? (
         <div className="chat-header-identity">
           {triggerButton}
         </div>
